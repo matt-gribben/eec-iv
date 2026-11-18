@@ -1,0 +1,151 @@
+# Rev 1 20200704 Odd Direct 0x100 Offset Test.
+# Rev 2 20210304 SFR+100 All Address Modes.
+
+SYM   5 "WDG_Timer" :W
+# SYM  10 "STACK_8061"                    # For 8061
+SYM  10 "HSO_Itr_Pndg"                    # For 8065
+
+SYM  20 "STACK_8065"
+SYM  26 "Stack_Now"
+SYM  27 "Stack_Vsn"
+
+
+sym   30 "Log_ScrRg1"
+sym   31 "Log_ScrRg1^"
+sym   32 "Log_ScrRg2"
+sym   33 "Log_ScrRg2^"
+
+sym   36 "Seq_Stt"                        # Set to 1 when test sequence completes
+sym   3A "Fail_Val"
+sym   3B "Fail_Val^"
+sym   3C "+100_Md_Val"
+sym   3D "+100_Md_Val^"
+
+sym  40  "AddrModeFlgs"                #Y # Enable test of SFR+100 Address Mode
+SYM   40 "Drct_OpA"                   :B0 # Enable Word Direct Odd Operand A
+SYM   40 "Drct_OpB"                   :B1 # Enable Word Direct Odd Operand B
+SYM   40 "Drct_OpAB"                  :B2 # Enable Word Direct Odd Operand A and B
+SYM   40 "Immdt_OpB"                  :B3 # Enable Immediate Odd Operand B
+SYM   40 "Indrt_OpB"                  :B4 # Enable Indirect Odd Operand B
+SYM   40 "AIncr_OpB"                  :B5 # Enable Auto Increment Odd Operand B
+SYM   40 "SIndx_OpB"                  :B6 # Enable Short Index Odd Operand B
+SYM   40 "Lindx_OpB"                  :B7 # Enable Long Index Odd Operand B
+
+sym  40  "AddrModeFlgs^"               #Y # Enable test of SFR+100 Address Mode
+SYM   41 "SIndx_OpD"                  :B0 # Enable Short Index Odd Operand D
+SYM   41 "Lindx_OpD"                  :B1 # Enable Long Index Odd Operand D
+
+
+
+
+
+sym  102 "Drct_OpA_Rg"
+sym  103 "Drct_OpA_Rg^"
+sym  108 "Drct_OpAB_RgB"
+sym  109 "Drct_OpAB_RgB^"
+sym  10A "Immdt_OpB_Rg"
+sym  10B "Immdt_OpB_Rg^"
+sym  10C "Indrt_OpB_Rg"
+sym  10D "Indrt_OpB_Rg^"
+sym  10E "AIncr_OpB_Rg"
+sym  10F "AIncr_OpB_Rg^"
+
+sym  110 "SIndx_OpB_Rg"
+sym  111 "SIndx_OpB_Rg^"
+sym  112 "SIndx_OpB_Rg^^"
+sym  113 "SIndx_OpB_Rg^^^"
+sym  114 "SIndx_OpD_Rg"
+sym  115 "SIndx_OpD_Rg^"
+sym  116 "SIndx_OpD_Rg^^"
+sym  117 "SIndx_OpD_Rg^^^"
+sym  118 "Drct_OpB_Rg"
+sym  119 "Drct_OpB_Rg^"
+sym  11A "LIndx_OpB_Rg"
+sym  11B "LIndx_OpB_Rg^"
+sym  11C "Drct_OpAB_RgA"
+sym  11D "Drct_OpAB_RgA^"
+sym  11E "LIndx_OpD_Rg"
+sym  11E "LIndx_OpD_Rg^"
+
+
+sym  402 "SFR02_Rslt"                  #W # SFR02 Read contents after test
+sym  408 "SFR08_Rslt"                  #W # SFR08 Read contents after test
+sym  40A "SFR0A_Rslt"                  #W # SFR0A Read contents after test
+sym  40C "SFR0C_Rslt"                  #W # SFR0C Read contents after test
+sym  40E "SFR0E_Rslt"                  #W # SFR0E Read contents after test
+
+sym  410 "SFR10_Rslt"                  #W # SFR10 Read contents after test
+sym  412 "SFR12_Rslt"                  #W # SFR12 Read contents after test
+sym  414 "SFR14_Rslt"                  #W # SFR14 Read contents after test
+sym  416 "SFR16_Rslt"                  #W # SFR16 Read contents after test
+sym  418 "SFR18_Rslt"                  #W # SFR18 Read contents after test
+sym  41A "SFR1A_Rslt"                  #W # SFR1A Read contents after test
+sym  41C "SFR1C_Rslt"                  #W # SFR1C Read contents after test
+sym  41E "SFR1E_Rslt"                  #W # SFR1A Read contents after test
+
+
+sym  502 "R102_Drct_OpA_Rslt"          #W # R102 Read contents after Drct_OpA test
+sym  508 "R108_Drct_OpAB_RsltB"        #W # R108 Read contents after Drct_OpAB test
+sym  50A "R10A_Immdt_OpB_Rslt"         #W # R10A Read contents after Immdt_OpB test
+sym  50C "R10C_Indrt_OpB_Rslt"         #W # R10C Read contents after Indrt_OpB test
+sym  50E "R10E_AIncr_OpB_Rslt"         #W # R10E Read contents after AIncr_OpB test
+
+sym  510 "R110_SIndx_OpB_Rslt"         #W # R110 Read contents after SIndx_OpB test
+sym  512 "R112_SIndx_OpB_Rslt^^"       #W # R112 Read contents after SIndx_OpB test
+sym  514 "R114_SIndx_OpD_Rslt"         #W # R114 Read contents after SIndx_OpD test
+sym  516 "R116_SIndx_OpD_Rslt^^"       #W # R116 Read contents after SIndx_OpD test
+sym  518 "R118_Drct_OpB_Rslt"          #W # R118 Read contents after Drct_OpB test
+sym  51A "R11A_LIndx_OpB_Rslt"         #W # R11A Read contents after LIndx_OpB test
+sym  51C "R11C_Drct_OpAB_RsltA"        #W # R11C Read contents after Drct_OpAB test
+sym  51E "R11E_LIndx_OpD_Rslt"         #W # R11E Read contents after LIndx_OpD test
+
+
+sym  600 "Seq_Cmplt"                      # Sequence status for logging
+sym  601 "8061/5"                         # Micro Processor version for logging
+sym  602 "Exit_PSW"                       # PSW after calculations
+
+sym  60E "AIncr++_Val"                    # Value in Auto increment register after Increment
+
+byt 2005 2005
+SYM 2005 "S.Z_0x2005"                     
+wor 2008 200F
+SYM 2008 "S.Z_ChkSumAdj"
+SYM 200a "S.ROM_TO"
+SYM 200C "ROM_Size"
+SYM 200e "CC_EXE_TIME"
+
+byt 2060 2061                             # some typical content for sadx to find
+wor 2062 2071                             # some typical content for sadx to find
+
+
+Sub 2072 "Sub2072_Itr_Rtn"
+Sub 2100 "Sub2100_Stt_Rst"                # Start up and Reset setup
+
+fil 21E7 21FF
+
+SYM 2200 "Sub2200_Stack_Cfg"              # Set stack pointer
+wor 2204 2205
+SYM 2204 "S.STACK_SFR"                    # Default 8065 stack. See definition for 8061.
+
+fil 220A 22FF
+
+Sub 2300 "Sub2300_Stack_Chk"              # Check stack is working
+wor 2324 2325
+sym 2324 "S.T_Mode_Flgs"                  # Select enables tests in Binary Editor Scalars Tab
+fil 2325 233F
+
+Sub 2340 "Sub2340_Test"                   # Do PSW tests
+
+wor 3a3b 3a3c
+sym 3A3B "S.Indrt_Val"                    # Scalar Value for Indirect Mode Test
+
+wor c000 c001                             # some typical content for sad* to find
+wor c100 c101
+wor c200 c201
+wor c300 c301
+wor c400 c401
+wor c500 c501
+wor c600 c601
+wor c700 c701
+
+tex ffeb ffee

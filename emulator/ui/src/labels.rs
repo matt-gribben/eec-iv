@@ -1,0 +1,87 @@
+//! Strategy-specific names for pins and channels, with generic fallbacks.
+//!
+//! The A9L names come from the openEEC A9L disassembly comments (research corpus). Lamp polarity
+//! is not known yet, so the UI shows raw bit values.
+
+pub struct Labels {
+    pub name: &'static str,
+    /// A/D channels 0-F.
+    pub ad: [&'static str; 16],
+    /// HSI pins 0-7.
+    pub hsi: [&'static str; 8],
+    /// LSO port (SFR 02) bits 0-7.
+    pub lso: [&'static str; 8],
+    /// Bidirectional port (SFR 03) bits 0-7.
+    pub bidi: [&'static str; 8],
+    /// LSO bit drawn as the large self-test / check-engine lamp.
+    pub mil_bit: Option<u8>,
+}
+
+pub static A9L: Labels = Labels {
+    name: "A9L",
+    ad: ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "spare", "spare", "spare"],
+    hsi: ["PIP", "KI", "BP", "STI", "-", "CID", "VSS", "IDM"],
+    lso: ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"],
+    bidi: ["?", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "?"],
+    mil_bit: Some(5),
+};
+
+pub static GENERIC: Labels = Labels {
+    name: "generic",
+    ad: ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "AD10", "AD11", "AD12", "AD13", "AD14", "AD15"],
+    hsi: ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"],
+    lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
+    bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
+    mil_bit: None,
+};
+
+/// Picks a preset from the ROM file name.
+pub fn for_rom(name: &str) -> &'static Labels {
+    if name.to_ascii_uppercase().contains("A9L") { &A9L } else { &GENERIC }
+}
+
+/// Interrupt mask / pending bits 0-7 (vector 0x2010 + 2*bit).
+pub const INT_BITS: [&str; 8] = ["HSO2", "TMR", "AD", "HSIdat", "EXT", "HSO1", "HSI1", "HSI0"];
+
+/// I/O status (SFR 0A) bits 0-7, as the core models them (SM Table 5-3): HSO file full, HSI FIFO
+/// 8+ entries, HSI data ready, A/D done, in interrupt service, level in service; b6-7 always read
+/// as one (labelled "b6=1" / "b7=1" so they do not look like counts).
+pub const IOS_BITS: [&str; 8] = ["HSO full", "HSI ovf", "HSI rdy", "AD rdy", "in svc", "svc hi", "b6=1", "b7=1"];
+
+/// SFR names for 02-0F (index = address - 2).
+pub const SFR_NAMES: [&str; 14] = [
+    "LSO",
+    "BIDI",
+    "AD lo / cmd",
+    "AD hi / WD",
+    "timer lo",
+    "timer hi",
+    "int mask",
+    "int pending",
+    "I/O status",
+    "HSI sample",
+    "HSI mask",
+    "HSI data / HSO cmd",
+    "HSI time / HSO time lo",
+    "HSI time / HSO time hi",
+];
+
+pub fn sfr_name(addr: usize) -> Option<&'static str> {
+    addr.checked_sub(2).and_then(|i| SFR_NAMES.get(i)).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_from_file_name() {
+        assert_eq!(for_rom("A9L.bin").name, "A9L");
+        assert_eq!(for_rom("my-a9l-dump.BIN").name, "A9L");
+        assert_eq!(for_rom("GUFB.bin").name, "generic");
+        assert_eq!(sfr_name(0x02), Some("LSO"));
+        assert_eq!(sfr_name(0x0F), Some("HSI time / HSO time hi"));
+        assert_eq!(sfr_name(0x10), None);
+        assert_eq!(sfr_name(0x00), None);
+    }
+}

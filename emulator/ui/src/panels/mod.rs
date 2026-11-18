@@ -1,0 +1,7 @@
+//! The window's panels, each an `impl EecApp` block returning a concrete element type.
+
+pub mod bottom;
+pub mod cpu;
+pub mod disasm;
+pub mod periph;
+pub mod toolbar;

@@ -1,0 +1,94 @@
+# 09 — Calibrations
+
+**Topic ID:** `calibrations`  
+**Status:** Research partial (IDs identified; public ROM dumps **not** obtained)  
+**Last updated:** 2026-08-03  
+**Depth:** deep for target IDs; dump integrity pending physical/community acquisition
+
+## Purpose
+
+Per-strategy / per-calibration notes for Ford EEC-IV (and related) binaries used for reverse engineering, diagnostics, and emulator validation. Priority targets for this corpus:
+
+| Catch code | Family | Dump status |
+|------------|--------|-------------|
+| **1GAA** | BOA Cosworth 24V EMA-100 | **Not found** in public archives |
+| **1GAB** | BOA Cosworth 24V EMA-100 | **Not found** in public archives |
+| **BABY** | BOA Cosworth 24V EMA-100 | **Not found** in public archives |
+
+## Key questions this area answers
+
+- What vehicle, engine, hardware code, and strategy base each catch code maps to (**FACT** vs **UNKNOWN**).
+- Where public dumps are advertised, if anywhere, and integrity (size / sha256) when obtained.
+- How dump formats (raw, Moates, BE, TwEECer) map into CPU address space for an emulator.
+- How these European Cosworth calibrations relate to better-documented US strategies (GUFB/A9L, etc.).
+
+## Directory layout
+
+| Path | Contents |
+|------|----------|
+| [1GAA/](./1GAA/) | Early BOA Cosworth calibration notes |
+| [1GAB/](./1GAB/) | Mid/revision BOA Cosworth calibration notes |
+| [BABY/](./BABY/) | Late BOA Cosworth calibration notes |
+| [roms/](./roms/) | Binary dumps + [MANIFEST.md](./roms/MANIFEST.md) |
+| [rom-format.md](./rom-format.md) | Binary layout, bank/strategy/cal split, checksums |
+| [strategy-structure.md](./strategy-structure.md) | How strategies and calibrations attach (banks, IDs, tools, emulator loaders) |
+| [comparison.md](./comparison.md) | Side-by-side 1GAA vs 1GAB vs BABY |
+
+Each calibration folder should contain:
+
+- `README.md` — short index
+- `technical-notes.md` — FACT/UNKNOWN research
+- `sources.md` — URL bibliography
+
+## Quick reference — priority calibrations
+
+| Catch | OE / VM part (12A650) | Hardware | Vehicle / engine | Years | Market | Strategy (community) |
+|-------|----------------------|----------|------------------|-------|--------|----------------------|
+| **1GAA** | 91GB-12A650-**AA** | EEC-IV **EMA-100** | Scorpio/Granada Cosworth **BOA** 2.9 24V | 91–93 | Europe (UK Granada Scorpio) | **GTAS4** (sailorbob) |
+| **1GAB** | 91GB-12A650-**AB** | EEC-IV **EMA-100** | Same family | 91–93 | Europe | **UNKNOWN** exact name; same family as 1GAA |
+| **BABY** | 91GB-12A650-**AC** | EEC-IV **EMA-100** | Same family (later catch) | 91–93 | Europe | **UNKNOWN** exact name; hardware-interchangeable with 1GAA per field report |
+
+**FACT:** ATC Drivetrain UK and Car Electronics UK list all three as *Scorpio Cosworth 24V 2.9 litre, 91–93, Ford EEC IV EMA-100*.  
+**FACT:** Community (fordscorpio, Retro Rides) treats BABY / 1GAA / 1GAB as the common **BOA** ECU catch codes (not BOB).
+
+## Closely related / commonly confused IDs
+
+| ID | Notes |
+|----|-------|
+| **EXIT** | BOB (later “bug-eye” Scorpio Cosworth) ECU catch code — **not** BOA; different wiring era, PATS on some later cars |
+| **AMOK** | Later **EEC-V** Granada/Scorpio 2.9 24V; hardware still sometimes labeled EMA-100 class — different generation |
+| **GHAJ0** / **ANTI**, **CARD**, **QUIK**, **COSY** | Escort RS Cosworth **turbo I4** strategies/bins — different engine; sailorbob published ANTI.bin + def historically |
+| **7GYA**, **8GHB** | Scorpio **2.9 Cologne 12V** (non-Cosworth) EEC program codes in US-oriented lists |
+| US Merkur Scorpio 2.9 | **Cologne 12V**, speed-density; **not** Cosworth 24V |
+
+## Dump acquisition status (2026-08-03)
+
+Searched extensively:
+
+- eectuning.org (dump threads confirm TwEECer **can** extract 1GAA bins from hardware; no public file links)
+- GitHub public repos (no 1GAA/1GAB/BABY/GTAS4 bins)
+- ATC / reman listings (hardware sales only)
+- passionford GHAJ0/ANTI (Escort Cosworth only — different cal)
+- archive.org / general web for direct `.bin` URLs
+
+**Result:** No legally shared, direct public download URL for 1GAA, 1GAB, or BABY binaries was found.  
+**How to obtain (community practice):** J3 read with TwEECer RT / Moates QuarterHorse (or F2E box reader) from a physical EMA-100 module; place file under `roms/` and update MANIFEST with sha256.
+
+See [roms/MANIFEST.md](./roms/MANIFEST.md).
+
+## Cross-links
+
+| Corpus area | Relevance |
+|-------------|-----------|
+| [`../03-instruction-set/`](../03-instruction-set/) | 8061 decode for strategy disassembly (SAD / Ghidra-806x) |
+| [`../04-memory-map/`](../04-memory-map/) | Load base `0x2000`, KAM, SFR map shared by EEC-IV |
+| [`../08-emulator-notes/`](../08-emulator-notes/) | [`rom-load-and-bin-format.md`](../08-emulator-notes/rom-load-and-bin-format.md) — loader rules |
+| [`../07-tools-and-community/`](../07-tools-and-community/) | BE defs, TwEECer, Moates dump tools |
+| [`../02-processors/8061/`](../02-processors/8061/) | Expected CPU class for single-bank EEC-IV |
+
+## Legend
+
+- **FACT** — stated by a primary or consistent secondary source (cited in per-cal `sources.md`)
+- **INFERENCE** — reasoned; may be wrong
+- **UNKNOWN** — not found or conflicting
+- **CONFLICT** — sources disagree

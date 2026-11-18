@@ -1,0 +1,62 @@
+# Rev 1.1 20210403 Odd Direct 0x100 Offset Test. Renamed EEC versions to uP versions.
+
+
+200e   \n    # Interrupt Vectors (service routines)
+2010 # 8061 and 8065 through to x201F
+2020 # 8065 through to x205F
+
+205F   \n    # Rbase content for sad*
+
+2072 # Handle interrupt and return
+
+20FF   \n    # Jump from L2000 Startup and Reset
+20FF   \n    # Setup Testing Environment
+2103 # Get \s2204 Address on startup or reset\n
+2103 # Change on Scalar Tab of BE definition\n
+2103 # Select 8061 or 8065 to match hardware\n
+2103 # EEC must reset after change\n
+
+2108 # Clear registers for Rbase loading
+2117 # Clear Log registers
+212F # Load Rbase registers
+213B   \n    # Loop from L2142 until all Rbases loaded
+
+2144   \n    # Cont all Rbases loaded
+2144   \n    # Clear logging Reg's
+214A # and \s403
+
+21FF   \n    # Configure Stack
+21FF   \n    # Jump from L21E5 log Reg's cleared
+
+
+22FF   \n    # Check \s2204 setting is valid for hardware
+22FF   \n    # Jump from L2208 Stack set
+22FF   \n    # Loop from L2305 until Fluffy bites
+22FF   \n    # Loop from L231A until Fluffy bites
+22FF   \n    # Loop from L241E Repeat Check & Test Sequence
+
+2300 # Has \s2204 changed
+2307 # Try stack function
+230E # Test stack round trip
+2311 # against uP version
+
+231B   \n    # Jump from L230E 8065 stack
+231E   \n    # Jump from L2314 8061 stack
+231F # Fluffy!
+2321 # Heel!
+
+233F   \n    # Jump from L2323 Stack Check complete
+2340 # Load test value for Direct Odd Mode Addressing
+234E # Load test value for unsupported odd mode.
+2352 # Load Log Regsiter with Test Value\n
+2352 # If R+100 is supported d100 will be logged\n
+2352 # If R+100 is unsupported d15,162 will be logged
+2355 # Store result to RAM address
+
+2359 \n\n    # Indicate sequence completed. Have not reset.
+
+235A # Cleared on startup and on reset
+2363 # Store stack version to logging address
+2369 # POP Exit PSW to log address
+236D # Repeat Stack Check\n
+236D # then Test Sequence

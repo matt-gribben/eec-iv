@@ -1,0 +1,630 @@
+//! The window's view: owns the [`Machine`] on the main thread, drives it from a 16 ms timer task
+//! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
+
+use crate::hsi_inputs::{self, HsiInputs};
+use crate::labels::{self, Labels};
+use crate::listing::Listing;
+use crate::machine::{Machine, Rom, StopReason};
+use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
+use crate::theme;
+use gpui_kit::component::alert::Alert;
+use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::slider::{SliderEvent, SliderState};
+use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::*;
+use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
+
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, OpenRom, Quit]);
+
+/// Shortest wait between run-loop ticks, so input and rendering always get some of the main
+/// thread even when a tick overruns [`TICK`].
+const MIN_IDLE: Duration = Duration::from_millis(4);
+/// Least time between two "watchdog reset" toasts while resets keep coming.
+const WD_TOAST_EVERY: Duration = Duration::from_secs(5);
+
+/// Default ROM when none is given on the command line (the openEEC A9L image in the corpus).
+pub const DEFAULT_ROM: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin");
+
+/// Command-line options: `eec-ui [rom.bin] [--run] [--speed 1x|10x|max]`.
+#[derive(Clone, Debug)]
+pub struct Args {
+    pub rom: Option<PathBuf>,
+    pub run: bool,
+    pub speed: Speed,
+}
+
+impl Args {
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
+        let mut out = Args { rom: None, run: false, speed: Speed::X1 };
+        let mut it = args.into_iter();
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--run" => out.run = true,
+                "--speed" => {
+                    let v = it.next().ok_or("--speed needs 1x, 10x or max")?;
+                    out.speed = Speed::parse(&v).ok_or_else(|| format!("unknown speed {v:?} (use 1x, 10x or max)"))?;
+                }
+                "-h" | "--help" => return Err("usage: eec-ui [rom.bin] [--run] [--speed 1x|10x|max]".into()),
+                s if s.starts_with("--") => return Err(format!("unknown option {s}")),
+                _ if out.rom.is_none() => out.rom = Some(PathBuf::from(a)),
+                _ => return Err(format!("unexpected argument {a:?}")),
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BannerKind {
+    Info,
+    Warning,
+    Error,
+}
+
+pub struct Banner {
+    pub kind: BannerKind,
+    pub text: SharedString,
+    /// A "Stopped: ..." banner. It describes the current stop, so Run, Step and Reset clear it.
+    pub stop: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BottomTab {
+    Memory = 0,
+    HsoLog = 1,
+    Trace = 2,
+}
+
+pub struct EecApp {
+    pub(crate) focus: FocusHandle,
+    pub(crate) machine: Machine,
+    pub(crate) running: bool,
+    pub(crate) speed: Speed,
+    pacer: Pacer,
+    meter: SpeedMeter,
+    last_tick: Instant,
+    pub(crate) frame_ms: f32,
+    pub(crate) banner: Option<Banner>,
+    pub(crate) labels: &'static Labels,
+    pub(crate) hsi: HsiInputs,
+    pub(crate) rpm_slider: Entity<SliderState>,
+    pub(crate) ad_sliders: Vec<Entity<SliderState>>,
+    pub(crate) listing: Listing,
+    pub(crate) disasm_scroll: UniformListScrollHandle,
+    pub(crate) follow_pc: bool,
+    pub(crate) goto_input: Entity<InputState>,
+    pub(crate) mem_input: Entity<InputState>,
+    pub(crate) mem_scroll: UniformListScrollHandle,
+    pub(crate) hso_scroll: UniformListScrollHandle,
+    pub(crate) trace_scroll: UniformListScrollHandle,
+    pub(crate) tab: BottomTab,
+    /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
+    seen_wd_resets: u64,
+    /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
+    last_wd_toast: Option<Instant>,
+    /// The default ROM path, when it was looked for (no ROM given on the command line).
+    pub(crate) tried_default: Option<PathBuf>,
+    _subs: Vec<Subscription>,
+    _run: Task<()>,
+}
+
+impl EecApp {
+    pub fn new(args: Args, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut subs = Vec::new();
+
+        let machine = Machine::default();
+        let mut ad_sliders = Vec::with_capacity(16);
+        for ch in 0..16usize {
+            let v = machine.ad_values[ch] as f32;
+            let s = cx.new(|_| SliderState::new().max(1023.0).min(0.0).step(1.0).default_value(v));
+            subs.push(cx.subscribe_in(&s, window, move |this: &mut EecApp, _, ev: &SliderEvent, window, cx| {
+                let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
+                this.machine.set_ad(ch, v.start().round().clamp(0.0, 1023.0) as u16);
+                if let SliderEvent::Release(_) = ev {
+                    // The slider thumb stops propagation, so the root never took focus back.
+                    this.refocus(window, cx);
+                }
+                cx.notify();
+            }));
+            ad_sliders.push(s);
+        }
+        let rpm_slider = hsi_inputs::rpm_slider(cx);
+        subs.push(cx.subscribe_in(&rpm_slider, window, |this: &mut EecApp, _, ev: &SliderEvent, window, cx| {
+            match ev {
+                SliderEvent::Change(v) => this.hsi.pip_rpm = v.start(),
+                SliderEvent::Release(v) => {
+                    this.hsi.pip_rpm = v.start();
+                    this.refocus(window, cx);
+                }
+            }
+            cx.notify();
+        }));
+
+        let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
+        subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                let text = input.read(cx).value();
+                match parse_addr(&text) {
+                    Ok(a) => this.goto_disasm(a),
+                    Err(e) => this.set_banner(BannerKind::Warning, e),
+                }
+                window.focus(&this.focus, cx);
+                cx.notify();
+            }
+        }));
+        let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
+        subs.push(cx.subscribe_in(&mem_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
+            if let InputEvent::PressEnter { .. } = ev {
+                let text = input.read(cx).value();
+                match parse_addr(&text) {
+                    Ok(a) => this.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top),
+                    Err(e) => this.set_banner(BannerKind::Warning, e),
+                }
+                window.focus(&this.focus, cx);
+                cx.notify();
+            }
+        }));
+
+        // The run loop. Holding the Task (not detaching it) cancels it when the view is dropped.
+        // Ticks start every TICK: the wait is what is left of the period after the tick's own work
+        // (at least MIN_IDLE), so Max and 10x get about FRAME_BUDGET of every TICK.
+        let run = cx.spawn_in(window, async move |this: WeakEntity<EecApp>, cx: &mut AsyncWindowContext| {
+            let mut wait = TICK;
+            loop {
+                cx.background_executor().timer(wait).await;
+                let start = Instant::now();
+                if this.update_in(cx, |app, window, cx| app.tick(window, cx)).is_err() {
+                    break;
+                }
+                wait = TICK.saturating_sub(start.elapsed()).max(MIN_IDLE);
+            }
+        });
+
+        let mut app = EecApp {
+            focus,
+            machine,
+            running: false,
+            speed: args.speed,
+            pacer: Pacer::default(),
+            meter: SpeedMeter::default(),
+            last_tick: Instant::now(),
+            frame_ms: 0.0,
+            banner: None,
+            labels: &labels::GENERIC,
+            hsi: HsiInputs::default(),
+            rpm_slider,
+            ad_sliders,
+            listing: Listing::default(),
+            disasm_scroll: UniformListScrollHandle::new(),
+            follow_pc: true,
+            goto_input,
+            mem_input,
+            mem_scroll: UniformListScrollHandle::new(),
+            hso_scroll: UniformListScrollHandle::new(),
+            trace_scroll: UniformListScrollHandle::new(),
+            tab: BottomTab::Memory,
+            seen_wd_resets: 0,
+            last_wd_toast: None,
+            tried_default: None,
+            _subs: subs,
+            _run: run,
+        };
+
+        let path = args.rom.clone().or_else(|| {
+            let p = PathBuf::from(DEFAULT_ROM);
+            app.tried_default = Some(p.clone());
+            p.is_file().then_some(p)
+        });
+        if let Some(path) = path {
+            match Rom::from_path(path) {
+                Ok(rom) => app.load_rom(rom),
+                Err(e) => app.set_banner(BannerKind::Error, e),
+            }
+        }
+        if args.run && app.machine.cpu.is_some() {
+            app.start_run();
+        }
+        app
+    }
+
+    pub(crate) fn has_rom(&self) -> bool {
+        self.machine.cpu.is_some()
+    }
+
+    pub(crate) fn set_banner(&mut self, kind: BannerKind, text: impl Into<SharedString>) {
+        self.banner = Some(Banner { kind, text: text.into(), stop: false });
+    }
+
+    /// Drops a "Stopped: ..." banner (load and parse errors stay until dismissed).
+    fn clear_stop_banner(&mut self) {
+        if self.banner.as_ref().is_some_and(|b| b.stop) {
+            self.banner = None;
+        }
+    }
+
+    /// Gives keyboard focus back to the window root, so Space / S / F10 reach the app again.
+    /// Needed after clicks on controls that stop the root's own focus-on-mouse-down.
+    pub(crate) fn refocus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+    }
+
+    // ------------------------------------------------------------------ commands
+
+    pub(crate) fn load_rom(&mut self, rom: Rom) {
+        let (name, size) = (rom.name.clone(), rom.image.len());
+        if size == 0 {
+            // Checked before loading, so the current machine (if any) is left alone.
+            self.set_banner(BannerKind::Error, format!("can't load {name}: the file is empty (0 bytes)"));
+            return;
+        }
+        match self.machine.load(rom) {
+            Ok(()) => {
+                self.labels = labels::for_rom(&name);
+                self.running = false;
+                self.banner = None;
+                self.seen_wd_resets = 0;
+                self.last_wd_toast = None;
+                if let Some((kind, text)) = rom_size_notice(&name, size) {
+                    self.set_banner(kind, text);
+                }
+                self.listing.clear();
+                self.rebuild_listing();
+                self.rebase_clock();
+                self.show_pc(true);
+            }
+            Err(e) => self.set_banner(BannerKind::Error, e),
+        }
+    }
+
+    fn rebuild_listing(&mut self) {
+        if let Some(cpu) = self.machine.cpu.as_ref() {
+            let base = if self.listing.rows.is_empty() { cpu.bus.rom_start } else { self.listing.base };
+            self.listing.build(base, |a| cpu.decode_at(a).len);
+        }
+    }
+
+    pub(crate) fn rebase_clock(&mut self) {
+        self.pacer.reset();
+        self.meter.reset();
+        self.last_tick = Instant::now();
+    }
+
+    pub(crate) fn start_run(&mut self) {
+        if !self.has_rom() {
+            return;
+        }
+        self.machine.begin_run();
+        self.running = true;
+        if self.banner.as_ref().is_some_and(|b| b.stop || b.kind != BannerKind::Error) {
+            self.banner = None;
+        }
+        self.rebase_clock();
+    }
+
+    pub(crate) fn pause(&mut self) {
+        self.running = false;
+        self.show_pc(true);
+    }
+
+    pub(crate) fn toggle_run(&mut self) {
+        if self.running { self.pause() } else { self.start_run() }
+    }
+
+    pub(crate) fn step_once(&mut self) {
+        if !self.has_rom() {
+            return;
+        }
+        self.running = false;
+        self.clear_stop_banner(); // a new stop from this step replaces it below
+        let out = self.machine.step();
+        if let Some(r) = out.stop {
+            self.stopped(r);
+        }
+        self.show_pc(true);
+    }
+
+    pub(crate) fn reset(&mut self) {
+        match self.machine.reset() {
+            Ok(()) => {
+                // No begin_run here, even while running: the fresh CPU never stopped at its
+                // reset vector, so a breakpoint there must still fire.
+                self.seen_wd_resets = 0;
+                self.last_wd_toast = None;
+                self.clear_stop_banner();
+                self.rebase_clock();
+                self.show_pc(true);
+            }
+            Err(e) => self.set_banner(BannerKind::Error, e),
+        }
+    }
+
+    fn stopped(&mut self, reason: StopReason) {
+        self.running = false;
+        let kind = match reason {
+            StopReason::Breakpoint(_) => BannerKind::Info,
+            StopReason::Illegal { .. } => BannerKind::Error,
+            StopReason::WatchdogReset { .. } => BannerKind::Warning,
+        };
+        self.banner = Some(Banner { kind, text: format!("Stopped: {reason}").into(), stop: true });
+        self.show_pc(true);
+    }
+
+    /// Brings PC into view. `exact` (paused) makes PC a row start, re-syncing the listing.
+    fn show_pc(&mut self, exact: bool) {
+        if !self.follow_pc {
+            return;
+        }
+        let Some(cpu) = self.machine.cpu.as_ref() else { return };
+        let pc = cpu.pc;
+        let row = if exact {
+            Some(self.listing.ensure(pc, |a| cpu.decode_at(a).len))
+        } else {
+            self.listing.nearest_row(pc)
+        };
+        if let Some(row) = row {
+            self.disasm_scroll.scroll_to_item(row, ScrollStrategy::Center);
+        }
+    }
+
+    pub(crate) fn goto_disasm(&mut self, addr: u16) {
+        let Some(cpu) = self.machine.cpu.as_ref() else { return };
+        let row = self.listing.ensure(addr, |a| cpu.decode_at(a).len);
+        self.follow_pc = false;
+        self.disasm_scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
+    }
+
+    pub(crate) fn open_rom_dialog(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Open ROM".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let rom = cx.background_executor().spawn(async move { Rom::from_path(path) }).await;
+            let _ = this.update(cx, |this, cx| {
+                match rom {
+                    Ok(rom) => this.load_rom(rom),
+                    Err(e) => this.set_banner(BannerKind::Error, e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    // ------------------------------------------------------------------ run loop
+
+    fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let dt = now.duration_since(self.last_tick);
+        self.last_tick = now;
+        if !self.running || !self.has_rom() {
+            return;
+        }
+        self.hsi.apply_to(&mut self.machine);
+        let budget = self.pacer.budget(self.speed, dt);
+        let deadline = now + FRAME_BUDGET;
+        let out = self.machine.run(budget, u64::MAX, || Instant::now() >= deadline);
+        self.pacer.consume(self.speed, out.states);
+        let end = Instant::now();
+        self.frame_ms = end.duration_since(now).as_secs_f32() * 1000.0;
+        if let Some(cpu) = self.machine.cpu.as_ref() {
+            self.meter.record(end, cpu.states);
+        }
+        match out.stop {
+            Some(r) => self.stopped(r),
+            None => self.show_pc(false),
+        }
+        self.toast_new_resets(window, cx);
+        // Follow the tail only while the list is at its end (None: nothing to scroll yet), so the
+        // user can scroll back through the log while the emulator runs.
+        if self.tab == BottomTab::HsoLog && self.hso_scroll.is_scrolled_to_end() != Some(false) {
+            self.hso_scroll.scroll_to_bottom();
+        }
+        if self.tab == BottomTab::Trace && self.machine.trace_on && self.trace_scroll.is_scrolled_to_end() != Some(false) {
+            self.trace_scroll.scroll_to_bottom();
+        }
+        cx.notify();
+    }
+
+    /// Effective speed (emulated / wall time), while running.
+    pub(crate) fn effective_speed(&self) -> Option<f64> {
+        if self.running { self.meter.ratio() } else { None }
+    }
+
+    /// Toasts watchdog resets that did not stop the run, at most once per [`WD_TOAST_EVERY`].
+    /// Resets in between are counted into the next toast (the status line shows the running total).
+    fn toast_new_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
+        if self.machine.break_on.watchdog {
+            self.seen_wd_resets = resets; // the stop banner already says so
+        } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| t.elapsed() >= WD_TOAST_EVERY) {
+            let n = resets - self.seen_wd_resets;
+            self.seen_wd_resets = resets;
+            self.last_wd_toast = Some(Instant::now());
+            struct WdToast;
+            window.push_notification(
+                Notification::warning(format!("{n} watchdog reset(s); {resets} in total")).id::<WdToast>(),
+                cx,
+            );
+        }
+    }
+}
+
+impl HsiInputs {
+    fn apply_to(&self, m: &mut Machine) {
+        if let Some(cpu) = m.cpu.as_mut() {
+            self.apply(cpu);
+        }
+    }
+}
+
+/// Usual ROM image sizes: 8K, 16K, 32K, 56K (2000-FFFF) and 64K.
+const USUAL_ROM_SIZES: [usize; 5] = [0x2000, 0x4000, 0x8000, 0xE000, 0x10000];
+
+/// A banner for an image whose size is unusual, or `None` for a normal one. `size` is non-zero
+/// (empty images are rejected before loading).
+pub fn rom_size_notice(name: &str, size: usize) -> Option<(BannerKind, String)> {
+    if size < 0x20 {
+        Some((
+            BannerKind::Warning,
+            format!("{name} is only {size} bytes: the interrupt vectors at 2010-201F are not in the image, and the rest of 2000-FFFF reads FF"),
+        ))
+    } else if size > 0xE000 && size != 0x10000 {
+        Some((BannerKind::Info, format!("{name} is {size} bytes; only the first 0xE000 were mapped at 2000")))
+    } else if !USUAL_ROM_SIZES.contains(&size) {
+        Some((BannerKind::Info, format!("{name} is {size} bytes (not 8K/16K/32K/56K/64K); the rest of 2000-FFFF reads FF")))
+    } else {
+        None
+    }
+}
+
+/// A path for display: canonical when it exists, otherwise with `.` and `..` collapsed lexically.
+pub fn display_path(p: &Path) -> String {
+    if let Ok(c) = std::fs::canonicalize(p) {
+        return c.display().to_string();
+    }
+    let mut out = PathBuf::new();
+    for comp in p.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {} // "/.." is "/"
+                _ => out.push(".."),
+            },
+            c => out.push(c),
+        }
+    }
+    out.display().to_string()
+}
+
+/// Parses a hex address such as "2000", "0x1e00" or "$1E00".
+pub fn parse_addr(text: &str) -> Result<u16, String> {
+    let t = text.trim();
+    let h = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).or_else(|| t.strip_prefix('$')).unwrap_or(t);
+    u16::from_str_radix(h, 16).map_err(|e| format!("Bad address {t:?}: {e}"))
+}
+
+impl Render for EecApp {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.theme();
+        let (bg, fg, border) = (t.background, t.foreground, t.border);
+
+        let banner = self.banner.as_ref().map(|b| {
+            let alert = match b.kind {
+                BannerKind::Info => Alert::info("banner", b.text.clone()),
+                BannerKind::Warning => Alert::warning("banner", b.text.clone()),
+                BannerKind::Error => Alert::error("banner", b.text.clone()),
+            };
+            alert.banner().on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.banner = None;
+                cx.notify();
+            }))
+        });
+
+        let main = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_h_0()
+            .child(self.render_cpu(cx))
+            .child(self.render_disasm(cx))
+            .child(self.render_periph(cx));
+
+        div()
+            .id("root")
+            .key_context("EecUi")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &RunPause, _, cx| {
+                this.toggle_run();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &StepOnce, _, cx| {
+                this.step_once();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ResetMachine, _, cx| {
+                this.reset();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &OpenRom, _, cx| this.open_rom_dialog(cx)))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(bg)
+            .text_color(fg)
+            .text_size(px(theme::T_UI))
+            .child(self.render_toolbar(cx))
+            .child(self.render_status(cx))
+            .children(banner)
+            .child(main)
+            .child(div().border_t_1().border_color(border).child(self.render_bottom(cx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
+    use super::{Args, BannerKind, display_path, parse_addr, rom_size_notice};
+    use crate::run_loop::Speed;
+    use std::path::{Path, PathBuf};
+
+    fn args(v: &[&str]) -> Result<Args, String> {
+        Args::parse(v.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn parse_addresses() {
+        assert_eq!(parse_addr("2000"), Ok(0x2000));
+        assert_eq!(parse_addr(" 0x1e00 "), Ok(0x1E00));
+        assert_eq!(parse_addr("$ffff"), Ok(0xFFFF));
+        assert!(parse_addr("10000").is_err());
+        assert!(parse_addr("zz").is_err());
+        assert!(parse_addr("").is_err());
+    }
+
+    #[test]
+    fn rom_size_notices() {
+        for size in [0x2000, 0x4000, 0x8000, 0xE000, 0x10000] {
+            assert!(rom_size_notice("r.bin", size).is_none(), "size {size:#X}");
+        }
+        assert!(matches!(rom_size_notice("r.bin", 1), Some((BannerKind::Warning, _))));
+        assert!(matches!(rom_size_notice("r.bin", 0x1F), Some((BannerKind::Warning, _))));
+        let (kind, text) = rom_size_notice("r.bin", 0x20).unwrap();
+        assert!(kind == BannerKind::Info && text.contains("reads FF"));
+        let (kind, text) = rom_size_notice("r.bin", 0xE001).unwrap();
+        assert!(kind == BannerKind::Info && text.contains("only the first 0xE000"));
+        assert!(!text.contains("reads FF"));
+    }
+
+    #[test]
+    fn display_paths_collapse_dot_dot() {
+        let p = Path::new("/nonexistent-eec-ui/a/b/../../research/./x.bin");
+        assert_eq!(display_path(p), "/nonexistent-eec-ui/research/x.bin");
+        assert_eq!(display_path(Path::new("../x/../y")), "../y");
+    }
+
+    #[test]
+    fn parse_args() {
+        let a = args(&["rom.bin", "--run", "--speed", "max"]).unwrap();
+        assert_eq!(a.rom, Some(PathBuf::from("rom.bin")));
+        assert!(a.run);
+        assert_eq!(a.speed, Speed::Max);
+        assert!(args(&["--speed"]).is_err());
+        assert!(args(&["--speed", "warp"]).is_err());
+        assert!(args(&["a", "b"]).is_err());
+        assert!(args(&["--frobnicate"]).is_err());
+        assert_eq!(args(&[]).unwrap().rom, None);
+    }
+}

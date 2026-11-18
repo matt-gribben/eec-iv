@@ -1,0 +1,60 @@
+# Rev 1.1 20210403 Odd Direct 0x100 Offset Test. Renamed EEC versions to uP versions.
+
+
+SYM   5 "WDG_Timer" :W
+SYM  10 "STACK_8061"
+SYM  20 "STACK_8065"
+SYM  26 "Stack_Now"
+SYM  27 "Stack_Vsn"
+
+sym   30 "Log_Rg"
+sym   31 "Log_Rg^"
+sym   3A "Even_Md_Rg"
+sym   3B "Even_Md_Rg^"
+sym   3C "Odd_Md_Val"
+sym   3D "Odd_Md_Val"
+
+sym  13A "Odd_Md_Rg"
+sym  13B "Odd_Md_Rg^"
+
+
+
+sym  402 "Seq_Cmplt"                      # Sequence status for logging
+sym  403 "8061/5"                         # EEC uP version for logging
+sym  404 "Exit_PSW"                       # PSW after calculations
+
+sym  410 "Mode_Result"
+
+
+wor 2008 200F
+SYM 2008 "S.Z_ChkSumAdj"
+SYM 200a "S.ROM_TO"
+SYM 200C "ROM_Size"
+SYM 200e "CC_EXE_TIME"
+
+byt 2060 2061                             # some typical content for sadx to find
+wor 2062 2071                             # some typical content for sadx to find
+
+
+Sub 2072 "Sub2072_Itr_Rtn"
+Sub 2100 "Sub2100_Stt_Rst"                # Start up and Reset setup
+
+fil 21E7 21FF
+
+SYM 2200 "Sub2200_Stack_Cfg"              # Set stack pointer
+SYM 2204 "S.STACK_SFR"                    # Default 8065 stack. See definition for 8061
+Sub 2300 "Sub2300_Stack_Chk"              # Check stack is working
+
+fil 2325 233F
+
+Sub 2340 "Sub2340_Test"                   # Do PSW tests
+
+
+wor c000 c001                             # some typical content for sadx to find
+wor c100 c101
+wor c200 c201
+wor c300 c301
+wor c400 c401
+wor c500 c501
+wor c600 c601
+wor c700 c701

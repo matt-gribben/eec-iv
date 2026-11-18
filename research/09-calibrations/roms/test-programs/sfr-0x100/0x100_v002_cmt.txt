@@ -1,0 +1,107 @@
+# Rev 1 20200704 Odd Direct 0x100 Offset Test.
+# Rev 2 20210304 SFR+100 All Address Modes.
+
+
+200e   \n#####       Interrupt Vectors (service routines)
+2010 # 8061 and 8065 through to x201F
+2020 # 8065 through to x205F
+
+205F   \n#####       Rbase content for sadx
+
+2071   \n    # Vect  from L2010 through L201F // L205F \t83 Interrupt Vector List
+2072 # Handle interrupt and return
+
+20FF   \n    # SJump from L2002 upon Startup and Reset
+20FF   \n#####       Setup Testing Environment
+
+
+
+2103 # Get \s2204 Address on startup or reset\n
+2103 # Change on Scalar Tab of BE definition\n
+2103 # Select 8061 or 8065 to match hardware\n
+2103 # EEC must reset after change\n
+
+2108 # Clear registers for Rbase loading
+2114 # Load Logging Scratch registers
+2118 # with default value
+211C # Clear registers
+212F # Load Rbase registers
+
+213B \n\n    # DJNZ  Loop from L2142 until all Rbases loaded \t83\s2100
+
+2144   \n    # Cont  Rbase load complete. Clear logging Reg's.
+
+21CC # and \s601 = 0
+
+21FF   \n    # SJump from L21E5 logging Reg's cleared \t83\s2100
+21FF   \n#####       Configure Stack
+
+
+22FF   \n    # SJump from L2208 Stack set \t83\s2200
+22FF   \n    # JNE   Loop from L2305 until Fluffy bites. Stack address mismatch. \t83\s2300
+22FF   \n    # SJump Loop from L231A until Fluffy bites. Stack not setup. \t83\s2300
+22FF   \n    # Jump  Loop from L25BE Repeat Check & Test Sequence \t83\s2340
+22FF   \n#####       Check \s2204 setting is valid for hardware before running test sequence
+
+2300 # Has \s2204 changed
+2307 # Try stack function
+230E # Test stack round trip
+2311 # against uP version
+
+231B   \n    # JB    from L230E \s26:5=1 8065 stack \t83\s2300
+231E \n\n    # JB    from L2314 \s26:4=1 8061 stack \t83\s2300
+231F # Fluffy!
+2321 # Heel!
+2323 # Load Tests to enable
+
+233F   \n    # SJump from L2327 Stack Check complete \t83\s2300
+233F   \n#####       Commence test sequence with Direct Operand A
+2340 # Is \s40:0 test enabled
+2346 # Load successful test value
+234A # Load failed test value
+234E # Load offset register with
+2353 # failed test value
+2358 # Load Scratch register with failed value
+235B # Test SFR+100
+
+2360 \n\n    # JNB   from L2340 \s40:0 = 0 Test skipped, defaults logged \t83\s2340
+2361 # If SFR+100 is supported d100 will be logged
+2366 # If SFR+100 is unsupported d15,162 will be logged
+
+236E \n\n##### Cont. Direct Operand B
+238F \n\n    # JNB   from L2340 \s40:1 = 0 Test skipped, defaults logged \t83\s2340
+
+239D \n\n##### Cont. Direct Operand A and B
+23D4 \n\n    # JNB   from L239E \s40:2 = 0 Test skipped, defaults logged \t83\s2340
+
+23F0 \n\n##### Cont. Immediate Operand B
+241E \n\n    # JNB   from L23F1 \s40:3 = 0 Test skipped, defaults logged \t83\s2340
+
+242C \n\n##### Cont. Indirect Operand B
+2448 # ***Address x3B3A needs to contain 0x64***
+244D \n\n    # JNB   from L242D \s40:4 = 0 Test skipped, defaults logged \t83\s2340
+
+245B \n\n##### Cont. Auto Increment Operand B
+2481 \n\n    # JNB   from L245C \s40:5 = 0 Test skipped, defaults logged \t83\s2340
+
+248F \n\n##### Cont. Short Index Operand B
+24C3 \n\n    # JNB   from L2490 \s40:6 = 0 Test skipped, defaults logged \t83\s2340
+
+24DF \n\n##### Cont. Long Index Operand B
+250A \n\n    # JNB   from L24E0 \s40:7 = 0 Test skipped, defaults logged \t83\s2340
+
+2518 \n\n##### Cont. Short Index Operand D
+2555 \n\n    # JB    from L2519 \s40:6 = 1 Test skipped, defaults logged \t83\s2340
+2555   \n    # JNB   from L251C \s41:0 = 0 & \s40:6 = 0 Test skipped, defaults logged \t83\s2340
+
+2571 \n\n##### Cont.  Long Index Operand D
+259C \n\n    # JB    from L2572 \s40:7 = 1 Test skipped, defaults logged \t83\s2340
+259C   \n    # JNB   from L2575 \s41:1 = 0 & \s40:7 = 0 Test skipped, defaults logged \t83\s2340
+
+25AA \n\n
+25AB # Indicate sequence completed. Have not reset.\n
+25AB # Cleared on startup and on reset.
+25B4 # Store stack version to logging address
+25BA # POP Exit PSW to log address
+25BE # Loop Stack Check\n
+25BE # then Test Sequence

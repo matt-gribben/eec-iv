@@ -1,0 +1,89 @@
+use eec_emu::machine_with_rom;
+use std::collections::HashMap;
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let image = std::fs::read(&a[1]).unwrap();
+    let secs: f64 = a[2].parse().unwrap();
+    let pins: u8 = u8::from_str_radix(&a[3], 16).unwrap();
+    let mut cpu = machine_with_rom(&image).unwrap();
+    cpu.bus.periph.hsi_pins = pins;
+    // AD overrides: ch=hex10bit,...
+    if a.len() > 4 {
+        for kv in a[4].split(',') {
+            if kv.is_empty() { continue; }
+            let mut it = kv.split('=');
+            let ch = usize::from_str_radix(it.next().unwrap(), 16).unwrap();
+            let v = u16::from_str_radix(it.next().unwrap(), 16).unwrap();
+            cpu.bus.periph.ad_inputs[ch] = v;
+        }
+    }
+    let watch: Vec<u16> = std::env::var("WATCH").unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(|s| u16::from_str_radix(s,16).unwrap()).collect();
+    let pcs: HashMap<u16,&str> = [(0x6f12,"KOEO_entry"),(0x780d,"Do_KOEO"),(0x7870,"Test1"),(0x78d2,"Test2"),(0x79e4,"Sub70_outputs"),(0x79ad,"Sub68"),(0x79ce,"Sub69"),(0x6f83,"Sub45_dump"),(0x7b01,"Sub75"),(0x7b1b,"Sub76"),(0x808c,"Sub102_wait"),(0x7844,"Do_Csum"),(0x827d,"HW_Check"),(0x8440,"Reboot8440"),(0x2032,"Reset_All"),(0x7a76,"Test_IO"),(0x7a91,"OpenCChk"),(0x8434,"Sub119")].into_iter().collect();
+    let st_per_s = 5_000_000.0;
+    if let Ok(pr) = std::env::var("PRERUN") {
+        let pr: f64 = pr.parse().unwrap();
+        cpu.bus.periph.hsi_pins = 0xFF;
+        while (cpu.states as f64) < pr * st_per_s { cpu.step(); }
+        println!("prerun done: R2A={:02x} [700]={:02x} [7b0]={:02x} [7e2]={:02x} Rd8={:02x}", cpu.bus.peek8(0x2a), cpu.bus.peek8(0x700), cpu.bus.peek8(0x7b0), cpu.bus.peek8(0x7e2), cpu.bus.peek8(0xd8));
+        cpu.reset();
+        cpu.bus.periph.hsi_pins = pins;
+        let s0 = cpu.states; let _ = s0;
+    }
+    let base_states = cpu.states;
+    let limit = base_states + (secs * st_per_s) as u64;
+    let mut last_lso = cpu.bus.periph.lso & 0x20;
+    let mut last_t = 0.0f64;
+    let mut lastw: Vec<u8> = watch.iter().map(|&w| cpu.bus.peek8(w)).collect();
+    let mut pc_count: HashMap<u16,u64> = HashMap::new();
+    let mut steps = 0u64;
+    let mut ontime: Vec<(f64,f64)> = vec![];
+    let mut on_start = 0.0;
+    let bp_half: u64 = std::env::var("BPHALF").ok().map(|v| v.parse().unwrap()).unwrap_or(0);
+    let occ: bool = std::env::var("OCC").is_ok();
+    let mut next_bp = bp_half;
+    while cpu.states < limit {
+        if bp_half > 0 && cpu.states >= next_bp { let p = cpu.bus.periph.hsi_pins ^ 0x04; cpu.bus.periph.set_hsi_pins(p); next_bp += bp_half; }
+        if std::env::var("FPM").is_ok() { let fp = (cpu.bus.periph.lso >> 7) & 1; let m = cpu.bus.peek8(0x930) & !0x04 | (fp << 2); cpu.bus.write8(0x930, m); }
+        if occ {
+            let lso = cpu.bus.periph.lso; let lio = cpu.bus.periph.bidir_out;
+            let n = if std::env::var("OCCNOPWM").is_ok() { ((lso>>7)&1) + ((lio>>4)&1) + ((lio>>3)&1) } else { ((lso>>7)&1) + ((lso>>2)&1) + ((lio>>4)&1) + ((lio>>3)&1) + ((lio>>1)&1) };
+            cpu.bus.periph.ad_inputs[3] = 0x100 + 0x30 * n as u16;
+        }
+        let pc = cpu.pc;
+        let t = (cpu.states - base_states) as f64 / st_per_s;
+        if let Some(n) = pcs.get(&pc) {
+            let c = pc_count.entry(pc).or_default(); *c += 1;
+            if *c <= 3 { println!("{:10.4}s PC {:04x} {} R38={:02x} R30={:02x} R2A={:02x} R2B={:02x} R1A={:02x} Rd4={:04x}", t, pc, n, cpu.bus.peek8(0x38), cpu.bus.peek8(0x30), cpu.bus.peek8(0x2a), cpu.bus.peek8(0x2b), cpu.bus.peek8(0x1a), cpu.bus.peek16(0xd4)); }
+        }
+        if pc == 0x7bb2 { println!("{:10.4}s SaveTCode code={:02x} R30={:02x} R38={:02x}", t, cpu.bus.peek8(0x1a), cpu.bus.peek8(0x30), cpu.bus.peek8(0x38)); }
+        if pc == 0x34ce { println!("{:10.4}s STO word start Vip_code={:04x} fast={} hyper={} goose={}", t, cpu.bus.peek16(0xd4), (cpu.bus.peek8(0xd6)>>4)&1, (cpu.bus.peek8(0x2c)>>4)&1, (cpu.bus.peek8(0xd9)>>1)&1); }
+        if std::env::var("STODBG").is_ok() && (pc == 0x3484 || pc==0x3513 || pc==0x351a) { println!("{:10.4}s pc={:04x} R50={:04x} R54={:02x} R55={:02x} R56={:02x} Rda={:04x} R8c={:04x} R8e={:02x} hi[389]={:02x} R76={:04x} timer={:04x}", t, pc, cpu.bus.peek16(0x50), cpu.bus.peek8(0x54), cpu.bus.peek8(0x55), cpu.bus.peek8(0x56), cpu.bus.peek16(0xda), cpu.bus.peek16(0x8c), cpu.bus.peek8(0x8e), cpu.bus.peek8(0x389), cpu.bus.peek16(0x76), cpu.bus.periph.timer); }
+        let ev = cpu.step();
+        steps += 1;
+        let _ = ev;
+        let l = cpu.bus.periph.lso & 0x20;
+        let t2 = (cpu.states - base_states) as f64 / st_per_s;
+        if l != last_lso {
+            if l != 0 { on_start = t2; } else { ontime.push((on_start, t2 - on_start)); }
+            if std::env::var("LSOLOG").is_ok() { println!("{:10.4}s LSO5 -> {} (dt {:.4})", t2, l>>5, t2-last_t); }
+            last_lso = l; last_t = t2;
+        }
+        for (i,&w) in watch.iter().enumerate() {
+            let v = cpu.bus.peek8(w);
+            if v != lastw[i] { println!("{:10.4}s [{:04x}] {:02x}->{:02x} pc={:04x}", t2, w, lastw[i], v, pc); lastw[i]=v; }
+        }
+    }
+    if std::env::var("HSODBG").is_ok() {
+        for e in cpu.bus.periph.hso_log.iter() { let t=e.state as f64/5e6; if t>0.095 && t<0.125 { println!("HSO fired t={:.5} time={:04x} cmd={:02x}", t, e.time, e.cmd); } }
+        println!("CAM now: {:?} timer={:04x}", cpu.bus.periph.hso_cam, cpu.bus.periph.timer);
+    }
+    if std::env::var("HSIREADS").is_ok() { let r=&cpu.bus.periph.hsi_reads; for x in r.iter().take(400) { println!("hsiread {:.6} {:02x}", x.0 as f64/5e6, x.1); } }
+    println!("lso={:02x} lio={:02x}", cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
+    println!("steps={} wd_resets={} intr={:?}", steps, cpu.stats.watchdog_resets, cpu.stats.interrupts);
+    print!("342 table:"); for i in 0..0x14 { print!(" {:02x}", cpu.bus.peek8(0x342+i)); } println!();
+    print!("356 table:"); for i in 0..0x14 { print!(" {:02x}", cpu.bus.peek8(0x356+i)); } println!();
+    println!("R2A={:02x} R2B={:02x} R2C={:02x} Rd6={:02x} Rd8={:02x} Rd9={:02x} Ra1={:02x} R46={:02x} R38={:02x}", cpu.bus.peek8(0x2a), cpu.bus.peek8(0x2b), cpu.bus.peek8(0x2c), cpu.bus.peek8(0xd6), cpu.bus.peek8(0xd8), cpu.bus.peek8(0xd9), cpu.bus.peek8(0xa1), cpu.bus.peek8(0x46), cpu.bus.peek8(0x38));
+    // summarise pulses: print on-pulses (start, width)
+    if std::env::var("PULSES").is_ok() { for (s,w) in &ontime { println!("ON at {:9.4}s width {:.4}s", s, w); } }
+    println!("pulses={}", ontime.len());
+}

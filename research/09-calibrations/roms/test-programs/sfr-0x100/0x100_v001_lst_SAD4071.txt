@@ -1,0 +1,261 @@
+
+####################################################################################################
+#
+# Disassembly listing of binary '0x100_v001' (8065, 1 banks) by SAD Version 4.0.7.1 (25 Jun 2020)
+# See '0x100_v001_msg.txt' for warnings, results and other information
+
+# Explanation of extra flags and formats - 
+#   R general register. Extra prefix letters shown for mixed size opcodes (e.g DIVW)
+#   l=long (4 bytes), w=word (2 bytes), y=byte, s=signed. Unsigned is default.
+#   [ ]=use value as an address   (addresses are always word) 
+#   @=value is an address (to symbol),  '++' increment register after operation.
+# Processor status flags (for conditional jumps)
+#   CY=carry, STC=sticky, OVF=overflow, OVT=overflow trap
+#
+####################################################################################################
+
+
+
+2000: ff                  nop                    
+2001: fa                  di                     disable intps;
+2002: 20,fc               sjmp  2100             goto Sub2100_Stt_Rst;
+
+2004: ff,ff,ff,ff         ???   
+
+2008: f0,5f               word   5ff0            S.Z_ChkSumAdj
+200a: ff,ff               word   ffff            S.ROM_TO
+200c: 00,e0               word   e000            ROM_Size
+200e: 5d,00               word     5d            CC_EXE_TIME
+
+    # Interrupt Vectors (service routines)
+2010: 72,20               vect  2072             Sub2072_Itr_Rtn                   # 8061 and 8065 through to x201F
+2012: 72,20               vect  2072             Sub2072_Itr_Rtn
+2014: 72,20               vect  2072             Sub2072_Itr_Rtn
+2016: 72,20               vect  2072             Sub2072_Itr_Rtn
+2018: 72,20               vect  2072             Sub2072_Itr_Rtn
+201a: 72,20               vect  2072             Sub2072_Itr_Rtn
+201c: 72,20               vect  2072             Sub2072_Itr_Rtn
+201e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2020: 72,20               vect  2072             Sub2072_Itr_Rtn                   # 8065 through to x205F
+2022: 72,20               vect  2072             Sub2072_Itr_Rtn
+2024: 72,20               vect  2072             Sub2072_Itr_Rtn
+2026: 72,20               vect  2072             Sub2072_Itr_Rtn
+2028: 72,20               vect  2072             Sub2072_Itr_Rtn
+202a: 72,20               vect  2072             Sub2072_Itr_Rtn
+202c: 72,20               vect  2072             Sub2072_Itr_Rtn
+202e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2030: 72,20               vect  2072             Sub2072_Itr_Rtn
+2032: 72,20               vect  2072             Sub2072_Itr_Rtn
+2034: 72,20               vect  2072             Sub2072_Itr_Rtn
+2036: 72,20               vect  2072             Sub2072_Itr_Rtn
+2038: 72,20               vect  2072             Sub2072_Itr_Rtn
+203a: 72,20               vect  2072             Sub2072_Itr_Rtn
+203c: 72,20               vect  2072             Sub2072_Itr_Rtn
+203e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2040: 72,20               vect  2072             Sub2072_Itr_Rtn
+2042: 72,20               vect  2072             Sub2072_Itr_Rtn
+2044: 72,20               vect  2072             Sub2072_Itr_Rtn
+2046: 72,20               vect  2072             Sub2072_Itr_Rtn
+2048: 72,20               vect  2072             Sub2072_Itr_Rtn
+204a: 72,20               vect  2072             Sub2072_Itr_Rtn
+204c: 72,20               vect  2072             Sub2072_Itr_Rtn
+204e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2050: 72,20               vect  2072             Sub2072_Itr_Rtn
+2052: 72,20               vect  2072             Sub2072_Itr_Rtn
+2054: 72,20               vect  2072             Sub2072_Itr_Rtn
+2056: 72,20               vect  2072             Sub2072_Itr_Rtn
+2058: 72,20               vect  2072             Sub2072_Itr_Rtn
+205a: 72,20               vect  2072             Sub2072_Itr_Rtn
+205c: 72,20               vect  2072             Sub2072_Itr_Rtn
+205e: 72,20               vect  2072             Sub2072_Itr_Rtn
+
+    # Rbase content for sad*
+2060: 08                  byte      8
+2061: 01                  byte      1
+2062: 00,c0               word   c000
+2064: 00,c1               word   c100
+2066: 00,c2               word   c200
+2068: 00,c3               word   c300
+206a: 00,c4               word   c400
+206c: 00,c5               word   c500
+206e: 00,c6               word   c600
+2070: 00,c7               word   c700
+
+   Sub2072_Itr_Rtn:
+2072: f0                  ret                    return;                           # Handle interrupt and return
+
+2073 -> 20ff = 0xff  ## fill ## 
+
+
+    # Jump from L2000 Startup and Reset
+    # Setup Testing Environment
+   Sub2100_Stt_Rst:
+2100: c0,26,00            stw   R0,R26           Stack_Now = 0;
+2103: b3,01,04,22,26      ldb   R26,[R0+2204]    Stack_Now = S.STACK_SFR;          # Get S.STACK_SFR Address on startup or reset
+                                                                                   # Change on Scalar Tab of BE definition
+                                                                                   # Select 8061 or 8065 to match hardware
+                                                                                   # EEC must reset after change
+
+2108: c0,24,00            stw   R0,R24           R24 = 0;                          # Clear registers for Rbase loading
+210b: c0,28,00            stw   R0,R28           R28 = 0;
+210e: c0,2a,00            stw   R0,R2a           R2a = 0;
+2111: c0,2c,00            stw   R0,R2c           R2c = 0;
+2114: c0,2e,00            stw   R0,R2e           R2e = 0;
+2117: c0,30,00            stw   R0,R30           Log_Rg = 0;                       # Clear Log registers
+211a: c0,32,00            stw   R0,R32           R32 = 0;
+211d: c0,34,00            stw   R0,R34           R34 = 0;
+2120: c0,36,00            stw   R0,R36           R36 = 0;
+2123: c0,38,00            stw   R0,R38           R38 = 0;
+2126: c0,3a,00            stw   R0,R3a           Even_Md_Rg = 0;
+2129: c0,3c,00            stw   R0,R3c           Odd_Md_Val = 0;
+212c: c0,3e,00            stw   R0,R3e           R3e = 0;
+212f: a1,62,20,24         ldw   R24,2062         R24 = 2062;                       # Load Rbase registers
+2133: a1,f0,00,28         ldw   R28,f0           R28 = f0;
+2137: b3,01,60,20,2a      ldb   R2a,[R0+2060]    R2a = [2060];
+    # Loop from L2142 until all Rbases loaded
+213c: a2,25,2c            ldw   R2c,[R24++]      R2c = [R24++];
+213f: c2,29,2c            stw   R2c,[R28++]      [R28++] = R2c;
+2142: e0,2a,f7            djnz  R2a,213c         R2a--;
+                                                 if (R2a != 0) goto 213c;
+    # Cont all Rbases loaded
+    # Clear logging Reg's
+2145: c3,01,00,04,00      stw   R0,[R0+400]      [400] = 0;
+214a: c3,01,02,04,00      stw   R0,[R0+402]      Seq_Cmplt = 0;                    # and 8061/5
+214f: c3,01,04,04,00      stw   R0,[R0+404]      Exit_PSW = 0;
+2154: c3,01,06,04,00      stw   R0,[R0+406]      [406] = 0;
+2159: c3,01,08,04,00      stw   R0,[R0+408]      [408] = 0;
+215e: c3,01,0a,04,00      stw   R0,[R0+40a]      [40a] = 0;
+2163: c3,01,0c,04,00      stw   R0,[R0+40c]      [40c] = 0;
+2168: c3,01,0e,04,00      stw   R0,[R0+40e]      [40e] = 0;
+216d: c3,01,10,04,00      stw   R0,[R0+410]      Mode_Result = 0;
+2172: c3,01,12,04,00      stw   R0,[R0+412]      [412] = 0;
+2177: c3,01,14,04,00      stw   R0,[R0+414]      [414] = 0;
+217c: c3,01,16,04,00      stw   R0,[R0+416]      [416] = 0;
+2181: c3,01,18,04,00      stw   R0,[R0+418]      [418] = 0;
+2186: c3,01,1a,04,00      stw   R0,[R0+41a]      [41a] = 0;
+218b: c3,01,1c,04,00      stw   R0,[R0+41c]      [41c] = 0;
+2190: c3,01,1e,04,00      stw   R0,[R0+41e]      [41e] = 0;
+2195: c3,01,20,04,00      stw   R0,[R0+420]      [420] = 0;
+219a: c3,01,22,04,00      stw   R0,[R0+422]      [422] = 0;
+219f: c3,01,24,04,00      stw   R0,[R0+424]      [424] = 0;
+21a4: c3,01,26,04,00      stw   R0,[R0+426]      [426] = 0;
+21a9: c3,01,28,04,00      stw   R0,[R0+428]      [428] = 0;
+21ae: c3,01,2a,04,00      stw   R0,[R0+42a]      [42a] = 0;
+21b3: c3,01,2c,04,00      stw   R0,[R0+42c]      [42c] = 0;
+21b8: c3,01,2e,04,00      stw   R0,[R0+42e]      [42e] = 0;
+21bd: c3,01,30,04,00      stw   R0,[R0+430]      [430] = 0;
+21c2: c3,01,32,04,00      stw   R0,[R0+432]      [432] = 0;
+21c7: c3,01,34,04,00      stw   R0,[R0+434]      [434] = 0;
+21cc: c3,01,36,04,00      stw   R0,[R0+436]      [436] = 0;
+21d1: c3,01,38,04,00      stw   R0,[R0+438]      [438] = 0;
+21d6: c3,01,3a,04,00      stw   R0,[R0+43a]      [43a] = 0;
+21db: c3,01,3c,04,00      stw   R0,[R0+43c]      [43c] = 0;
+21e0: c3,01,3e,04,00      stw   R0,[R0+43e]      [43e] = 0;
+21e5: 20,19               sjmp  2200             goto Sub2200_Stack_Cfg;
+
+21e7: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+21f7: ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+
+    # Configure Stack
+    # Jump from L21E5 log Reg's cleared
+   Sub2200_Stack_Cfg:
+2200: ff                  nop                    
+2201: a1,00,02,20         ldw   R20,200          STACK_8065 = 200;
+2205: c9,00,21            push  2100             push(Sub2100_Stt_Rst);
+2208: 20,f6               sjmp  2300             goto Sub2300_Stack_Chk;
+
+220a -> 22ff = 0xff  ## fill ## 
+
+
+    # Check S.STACK_SFR setting is valid for hardware
+    # Jump from L2208 Stack set
+    # Loop from L2305 until Fluffy bites
+    # Loop from L231A until Fluffy bites
+    # Loop from L241E Repeat Check & Test Sequence
+   Sub2300_Stack_Chk:
+2300: 9b,01,04,22,26      cmpb  R26,[R0+2204]                                      # Has S.STACK_SFR changed
+2305: d7,f9               jne   2300             if (Stack_Now != S.STACK_SFR) goto Sub2300_Stack_Chk;
+2307: c8,26               push  R26              push(Stack_Now);                  # Try stack function
+2309: c0,26,00            stw   R0,R26           Stack_Now = 0;
+230c: cc,26               pop   R26              Stack_Now = pop();
+230e: 3d,26,0b            jb    B5,R26,231c      if (B5_Stack_Now = 0)  {          # Test stack round trip
+2311: b1,01,27            ldb   R27,1            Stack_Vsn = 1;                    # against uP version
+2314: 3c,26,08            jb    B4,R26,231f      if (B4_Stack_Now = 1) goto 231f;
+2317: c4,27,00            stb   R0,R27           Stack_Vsn = 0;
+231a: 27,e4               sjmp  2300             goto Sub2300_Stack_Chk; }
+
+    # Jump from L230E 8065 stack
+231c: b1,05,27            ldb   R27,5            Stack_Vsn = 5; }
+    # Jump from L2314 8061 stack
+231f: 11,05               clrb  R5               WDG_Timer = 0;                    # Fluffy!
+2321: 11,05               clrb  R5               WDG_Timer = 0;                    # Heel!
+2323: 20,1b               sjmp  2340             goto Sub2340_Test;
+
+2325: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+2335: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+
+    # Jump from L2323 Stack Check complete
+   Sub2340_Test:
+2340: a1,64,00,3c         ldw   R3c,64           Odd_Md_Val = 64;                  # Load test value for Direct Odd Mode Addressing
+2344: c7,01,3a,01,3c      stb   R3c,[R0+13a]     Odd_Md_Rg = Odd_Md_Val;
+2349: c7,01,3b,01,3d      stb   R3d,[R0+13b]     Odd_Md_Rg^ = Odd_Md_Val;
+234e: a1,3a,3b,3a         ldw   R3a,3b3a         Even_Md_Rg = 3b3a;                # Load test value for unsupported odd mode.
+2352: a0,3b,30            ldw   R30,R13a         Log_Rg = Odd_Md_Rg;               # Load Log Regsiter with Test Value
+                                                                                   # If R+100 is supported d100 will be logged
+                                                                                   # If R+100 is unsupported d15,162 will be logged
+2355: c3,01,10,04,30      stw   R30,[R0+410]     Mode_Result = Log_Rg;             # Store result to RAM address
+
+    # Indicate sequence completed. Have not reset.
+235a: a1,01,00,36         ldw   R36,1            R36 = 1;                          # Cleared on startup and on reset
+235e: c7,01,02,04,36      stb   R36,[R0+402]     Seq_Cmplt = R36;
+2363: c7,01,03,04,27      stb   R27,[R0+403]     8061/5 = Stack_Vsn;               # Store stack version to logging address
+2368: f2                  pushp                  push(PSW);
+2369: cf,01,04,04         pop   [R0+404]         Exit_PSW = pop();                 # POP Exit PSW to log address
+236d: e7,90,ff            jump  2300             goto Sub2300_Stack_Chk;           # Repeat Stack Check
+                                                                                   # then Test Sequence
+
+2370 -> bfff = 0xff  ## fill ## 
+
+
+c000: 00,c1               word   c100
+
+c002 -> c0ff = 0xff  ## fill ## 
+
+
+c100: 00,c2               word   c200
+
+c102 -> c1ff = 0xff  ## fill ## 
+
+
+c200: 00,c3               word   c300
+
+c202 -> c2ff = 0xff  ## fill ## 
+
+
+c300: 00,c4               word   c400
+
+c302 -> c3ff = 0xff  ## fill ## 
+
+
+c400: 00,c5               word   c500
+
+c402 -> c4ff = 0xff  ## fill ## 
+
+
+c500: 00,c6               word   c600
+
+c502 -> c5ff = 0xff  ## fill ## 
+
+
+c600: 00,c7               word   c700
+
+c602 -> c6ff = 0xff  ## fill ## 
+
+
+c700: ff,c7               word   c7ff
+
+c702 -> ffea = 0xff  ## fill ## 
+
+ffeb: 6a,73,61,56,01      ???   
+fff0: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+

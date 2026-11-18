@@ -1,0 +1,45 @@
+# 05 — Hardware I/O
+
+## Purpose
+
+Deep notes on EEC-IV vehicle and on-chip I/O: sensors, actuators, signal characteristics, how strategy typically samples/controls them, and what an 8061/8065 emulator must model for genuine ROM dumps to run.
+
+This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link processor details to `../02-processors/` and register addresses to `../04-memory-map/`.
+
+## Key questions this area answers
+
+- Which on-chip peripherals (HSI, HSO, A/D, LSO, ports) attach to which sensors/actuators?
+- What are the electrical/timing characteristics of each major I/O path?
+- How does strategy typically sample inputs and schedule outputs (PIP-synced fuel/spark, background A/D, PWM idle, etc.)?
+- What side effects, timers, and interrupt paths must an emulator implement so ROM code does not hang, limp, or fault?
+
+## Files in this topic
+
+| File | Contents |
+|------|----------|
+| [technical-notes.md](./technical-notes.md) | Main deep body: architecture, sensors, actuators, strategy patterns, emulator notes |
+| [tables.md](./tables.md) | Pinouts, register maps, transfer functions, signal tables |
+| [sources.md](./sources.md) | Bibliography with URLs, access dates, reliability notes |
+| [open-questions.md](./open-questions.md) | Conflicts, unknowns, next verification targets |
+| [signal-characteristics.md](./signal-characteristics.md) | Quick reference: voltage/frequency/timing per channel |
+| [hsi-sti-sto.md](./hsi-sti-sto.md) | 8061 HSI unit, STI input, LSO/STO output, HSO command rules, A9L KOEO inputs and STO code timing; implemented in the emulator. Source reports in [`hsi-koeo-research/`](./hsi-koeo-research/) |
+| [j3-service-port.md](./j3-service-port.md) | J3/MBus protocol, bus modes, ROM dump procedures (8763 vs 87C66), checksum, emulation and live-data routes |
+
+## Related folders
+
+- [`../01-eec-iv-system/`](../01-eec-iv-system/) — system context, module packaging
+- [`../02-processors/8061/`](../02-processors/8061/), [`../02-processors/8065/`](../02-processors/8065/) — HSI/HSO/ADC silicon details
+- [`../04-memory-map/`](../04-memory-map/) — MMIO addresses for I/O registers
+- [`../06-diagnostics/`](../06-diagnostics/) — KOEO/KOER, STI/STO, Output State Check, FPM
+- [`../08-emulator-notes/`](../08-emulator-notes/) — how to implement peripheral models
+- [`../09-calibrations/`](../09-calibrations/) — strategy/calibration use of I/O scalars and tables
+- [`../10-sources/`](../10-sources/) — saved PDFs (Cloud eectec10/eectch98, GUFB, etc.)
+
+## Scope notes
+
+- **In scope:** Injector drivers, TFI/EDIS ignition, MAF/MAP/BAP, TPS, ECT, ACT/IAT, O2/HEGO, ISC/IAC, EGR (EVR/EVP/PFE), fuel pump relay/FPM, VSS, transmission-related I/O (NDS, TSS, TOT, shift solenoids where EEC-IV drives them).
+- **Out of scope here:** Full OBD-I code lists (see diagnostics), full calibration table dumps (see calibrations), M-bus memory companion chips except where they affect I/O.
+
+## Status
+
+Deep research pass completed 2026-08-03. Primary sources: Tom Cloud *Technical Notes on the EEC-IV MCU* (1997/1998), Intel 8061 architecture summaries, Ford service/training material mirrored online, EDIS/TFI community reverse-engineering, GUFB strategy change log cross-check. Many exact on-board driver IC part numbers and HSO channel-to-pin maps remain vehicle-specific — see open questions.

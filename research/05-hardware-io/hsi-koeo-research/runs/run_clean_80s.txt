@@ -1,0 +1,96 @@
+    0.0000s PC 2032 Reset_All R38=00 R30=00 R2A=00 R2B=00 R1A=00 Rd4=0000
+    0.0133s PC 6f12 KOEO_entry R38=00 R30=d8 R2A=00 R2B=20 R1A=ac Rd4=0000
+    0.0133s PC 780d Do_KOEO R38=00 R30=00 R2A=00 R2B=20 R1A=ac Rd4=0000
+    0.0134s PC 827d HW_Check R38=00 R30=00 R2A=00 R2B=24 R1A=ac Rd4=0000
+    0.0152s [01d7] 00->aa pc=83b5
+    0.0152s [01d7] aa->55 pc=83c0
+    0.0152s [01d7] 55->00 pc=83cb
+    0.0302s PC 7844 Do_Csum R38=00 R30=00 R2A=00 R2B=20 R1A=ac Rd4=0000
+    0.1056s STO word start Vip_code=0005 fast=0 hyper=1 goose=1
+    0.1121s PC 6f12 KOEO_entry R38=00 R30=d8 R2A=00 R2B=20 R1A=ac Rd4=4000
+    0.1182s PC 6f12 KOEO_entry R38=00 R30=d8 R2A=00 R2B=20 R1A=ac Rd4=4000
+    0.1182s [002a] 00->40 pc=7838
+    0.1218s PC 780d Do_KOEO R38=00 R30=00 R2A=40 R2B=20 R1A=00 Rd4=0000
+    0.1254s PC 780d Do_KOEO R38=00 R30=00 R2A=40 R2B=20 R1A=00 Rd4=0000
+    4.0044s [002a] 40->44 pc=6e5d
+    4.0044s [01d7] 00->01 pc=7085
+    4.0083s PC 808c Sub102_wait R38=01 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    4.0122s PC 808c Sub102_wait R38=01 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    4.0162s PC 808c Sub102_wait R38=01 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.1296s [01d7] 01->03 pc=7085
+    5.1335s PC 7870 Test1 R38=03 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.1343s [01d7] 03->04 pc=7085
+    5.1381s PC 78d2 Test2 R38=04 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.1394s [01d7] 04->05 pc=7085
+    5.1431s PC 79e4 Sub70_outputs R38=05 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.1434s PC 7a76 Test_IO R38=05 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.2480s PC 79e4 Sub70_outputs R38=05 R30=00 R2A=44 R2B=20 R1A=16 Rd4=0000
+    5.2480s PC 7a76 Test_IO R38=05 R30=00 R2A=44 R2B=20 R1A=16 Rd4=0000
+    5.3529s PC 79e4 Sub70_outputs R38=05 R30=00 R2A=44 R2B=20 R1A=16 Rd4=0000
+    5.3529s PC 7a91 OpenCChk R38=05 R30=00 R2A=44 R2B=20 R1A=16 Rd4=0000
+    5.4580s PC 7a76 Test_IO R38=05 R30=00 R2A=44 R2B=20 R1A=16 Rd4=0000
+    5.5632s PC 7a91 OpenCChk R38=05 R30=00 R2A=44 R2B=20 R1A=18 Rd4=0000
+    5.6677s [01d7] 05->06 pc=7085
+    5.6716s PC 79ad Sub68 R38=06 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.6756s PC 79ad Sub68 R38=06 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    5.6795s PC 79ad Sub68 R38=06 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    7.6318s [01d7] 06->07 pc=7085
+    7.6357s PC 79ce Sub69 R38=07 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    7.6397s PC 79ce Sub69 R38=07 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    7.6437s PC 79ce Sub69 R38=07 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    9.6299s [01d7] 07->08 pc=7085
+    9.6339s PC 6f83 Sub45_dump R38=08 R30=00 R2A=44 R2B=20 R1A=00 Rd4=0000
+    9.6339s SaveTCode code=11 R30=00 R38=08
+    9.6339s SaveTCode code=00 R30=01 R38=08
+    9.6346s STO word start Vip_code=0021 fast=1 hyper=0 goose=0
+    9.7146s STO word start Vip_code=4004 fast=1 hyper=0 goose=0
+    9.7947s STO word start Vip_code=0aa8 fast=1 hyper=0 goose=0
+    9.8747s STO word start Vip_code=0000 fast=1 hyper=0 goose=0
+    9.9547s STO word start Vip_code=2100 fast=0 hyper=0 goose=0
+   17.9548s STO word start Vip_code=0840 fast=0 hyper=0 goose=0
+   25.9548s STO word start Vip_code=4000 fast=0 hyper=0 goose=0
+   33.9549s STO word start Vip_code=8400 fast=0 hyper=0 goose=0
+   41.9549s STO word start Vip_code=00aa fast=0 hyper=0 goose=0
+   49.9550s STO word start Vip_code=2aa1 fast=0 hyper=0 goose=0
+   57.9550s STO word start Vip_code=0000 fast=0 hyper=0 goose=0
+   57.9567s [01d7] 08->09 pc=7085
+   57.9607s PC 7b01 Sub75 R38=09 R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+   57.9647s PC 7b01 Sub75 R38=09 R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+   57.9687s PC 7b01 Sub75 R38=09 R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+   65.9580s [01d7] 09->0a pc=7085
+   65.9618s PC 7b1b Sub76 R38=0a R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+   65.9658s PC 7b1b Sub76 R38=0a R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+   65.9697s PC 7b1b Sub76 R38=0a R30=58 R2A=44 R2B=20 R1A=00 Rd4=0000
+steps=57365342 wd_resets=0 intr=[0, 508, 0, 0, 0, 79140, 0, 25471]
+342 table: 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+356 table: 15 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+R2A=44 R2B=20 R2C=20 Rd6=00 Rd8=40 Rd9=00 Ra1=84 R46=00 R38=04
+ON at    0.1057s width 0.0021s
+ON at    0.1099s width 0.0020s
+ON at    9.6346s width 0.0050s
+ON at    9.6596s width 0.0050s
+ON at    9.7247s width 0.0050s
+ON at    9.7847s width 0.0050s
+ON at    9.8097s width 0.0050s
+ON at    9.8197s width 0.0050s
+ON at    9.8297s width 0.0050s
+ON at    9.8397s width 0.0050s
+ON at    9.8497s width 0.0050s
+ON at   13.9548s width 0.5000s
+ON at   16.4548s width 0.5000s
+ON at   20.9549s width 0.5000s
+ON at   23.4549s width 0.5000s
+ON at   32.9549s width 0.5000s
+ON at   38.9550s width 0.5000s
+ON at   41.4550s width 0.5000s
+ON at   42.4550s width 0.5000s
+ON at   43.4550s width 0.5000s
+ON at   44.4550s width 0.5000s
+ON at   45.4550s width 0.5000s
+ON at   49.9550s width 0.5000s
+ON at   52.4550s width 0.5000s
+ON at   53.4550s width 0.5000s
+ON at   54.4550s width 0.5000s
+ON at   55.4550s width 0.5000s
+ON at   56.4550s width 0.5000s
+pulses=28

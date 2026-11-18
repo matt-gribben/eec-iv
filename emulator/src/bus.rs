@@ -1,0 +1,176 @@
+//! System bus for an 8061 EEC-IV module: flat 64 KiB address space with
+//! - 0x0000-0x0001 hard-wired zero register,
+//! - 0x0002-0x000F SFRs (delegated to [`Periph`]),
+//! - 0x0010-0x1FFF register file + external RAM/KAM (plain RAM here),
+//! - ROM from 0x2000 (write-protected; writes are counted and ignored).
+//!
+//! The M-Bus (slave PC / DAR) is deliberately NOT modelled: research note
+//! `08-emulator-notes/technical-notes.md` §4.2 recommends a flat memory abstraction for v1.
+
+use crate::periph::Periph;
+
+/// External (off-chip) I/O window.  HWREF Table 2-4: "0900-09FF Reserved for I/O and CART
+/// Expansion"; "^0930 - Hardware Calibration Select Port"; "^092F - Bidirectional Off-Chip I/O
+/// Port".  Only addresses registered in [`Bus::input_ports`] are modelled; the rest is RAM.
+pub const EXT_IO: std::ops::RangeInclusive<u16> = 0x0900..=0x09FF;
+
+pub struct Bus {
+    pub mem: Box<[u8; 0x10000]>,
+    /// First address that is ROM (normally 0x2000).
+    pub rom_start: u16,
+    /// Last ROM address (inclusive).
+    pub rom_end: u16,
+    pub periph: Periph,
+    pub stats: BusStats,
+    /// Read-only external input ports in the 0x0900-0x09FF window: (address, level).  Reads
+    /// return the level; writes still land in the backing RAM.  Empty by default.  Example:
+    /// A9L reads its fuel-pump monitor on 0x0930 bit 2 (INFERENCE from @26bd, see
+    /// `research/05-hardware-io/hsi-sti-sto.md`).
+    pub input_ports: Vec<(u16, u8)>,
+}
+
+#[derive(Default, Debug, Clone)]
+pub struct BusStats {
+    pub rom_writes: u64,
+    pub last_rom_write: Option<(u16, u8)>,
+    /// Odd-address word accesses to external memory (modelled as A0 toggle).
+    pub odd_word_accesses: u64,
+    /// Odd-address word accesses inside the register file (behaviour UNKNOWN).
+    pub odd_word_internal: u64,
+}
+
+impl Bus {
+    pub fn new() -> Bus {
+        Bus {
+            mem: Box::new([0xFF; 0x10000]),
+            rom_start: 0x2000,
+            rom_end: 0x1FFF,
+            periph: Periph::new(),
+            stats: BusStats::default(),
+            input_ports: Vec::new(),
+        }
+    }
+
+    /// Load a ROM image.  Images of 64 KiB map file offset 0 to address 0x0000;
+    /// anything up to 56 KiB maps file offset 0 to 0x2000 (`09-calibrations/rom-format.md`).
+    pub fn load_rom(&mut self, image: &[u8]) -> Result<(), String> {
+        let (base, data): (usize, &[u8]) = match image.len() {
+            0x10000 => (0x2000, &image[0x2000..]),
+            n if n <= 0xE000 => (0x2000, image),
+            // A few tool exports append a short trailer after a 56K image (eecanalyzer's GSALI
+            // X2P.bin has 16 extra bytes; its first 56K differ from mercury64's GSALI_X2P.bin
+            // in only 2 bytes, and both pass the checksum).
+            // Only the 0x2000-0xFFFF window can be ROM, so keep the first 56K.
+            n if n < 0xE000 + 0x100 => (0x2000, &image[..0xE000]),
+            n => return Err(format!("unsupported image size {} (multi-bank 8065 images not supported yet)", n)),
+        };
+        // RAM below the ROM starts cleared (the strategy initialises it); ROM area unprogrammed = FF.
+        for b in self.mem[..base].iter_mut() {
+            *b = 0;
+        }
+        self.mem[base..base + data.len()].copy_from_slice(data);
+        for b in self.mem[base + data.len()..].iter_mut() {
+            *b = 0xFF;
+        }
+        self.rom_start = base as u16;
+        // Treat the whole 0x2000-0xFFFF window as ROM: a 32K image still has nothing writable above it.
+        self.rom_end = 0xFFFF;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn read8(&mut self, addr: u16) -> u8 {
+        match addr {
+            0x0000 | 0x0001 => 0,
+            0x0002..=0x000F => self.periph.read_sfr(addr as u8),
+            _ => self.peek_mem(addr),
+        }
+    }
+
+    #[inline]
+    fn peek_mem(&self, addr: u16) -> u8 {
+        if !self.input_ports.is_empty() && EXT_IO.contains(&addr) {
+            if let Some(&(_, v)) = self.input_ports.iter().find(|p| p.0 == addr) {
+                return v;
+            }
+        }
+        self.mem[addr as usize]
+    }
+
+    /// Set (or add) an external input port level.
+    pub fn set_input_port(&mut self, addr: u16, value: u8) {
+        match self.input_ports.iter_mut().find(|p| p.0 == addr) {
+            Some(p) => p.1 = value,
+            None => self.input_ports.push((addr, value)),
+        }
+    }
+
+    /// Read without side effects (for disassembly/debugging).
+    #[inline]
+    pub fn peek8(&self, addr: u16) -> u8 {
+        match addr {
+            0x0000 | 0x0001 => 0,
+            0x0002..=0x000F => self.periph.peek_sfr(addr as u8),
+            _ => self.peek_mem(addr),
+        }
+    }
+
+    #[inline]
+    pub fn write8(&mut self, addr: u16, v: u8) {
+        match addr {
+            0x0000 | 0x0001 => {}
+            0x0002..=0x000F => self.periph.write_sfr(addr as u8, v),
+            a if a >= self.rom_start && a <= self.rom_end => {
+                self.stats.rom_writes += 1;
+                self.stats.last_rom_write = Some((a, v));
+            }
+            _ => self.mem[addr as usize] = v,
+        }
+    }
+
+    /// Address of the second byte of a word access.
+    ///
+    /// INFERENCE (from HWREF App. A-2, which describes the memory side): external MBus memories
+    /// select the byte within a word with DAR bit A0, and the strobe for the second byte
+    /// *toggles* A0 without carrying into the other address bits.  So a word access at an odd
+    /// external address X uses X then X-1.  Strategies do make such accesses (e.g. CBAZA
+    /// `stw R56,[R54+21]` with R54 = 0x0940), but they target the I/O-like 0x0940+ region, so
+    /// what real hardware does there is unverified.
+    /// UNKNOWN: odd word access inside the on-chip register file (< 0x100); linear here.
+    #[inline]
+    fn second_byte(&mut self, addr: u16) -> u16 {
+        if addr & 1 == 0 {
+            addr.wrapping_add(1)
+        } else if addr >= 0x100 {
+            self.stats.odd_word_accesses += 1;
+            addr ^ 1
+        } else {
+            self.stats.odd_word_internal += 1;
+            addr.wrapping_add(1)
+        }
+    }
+
+    pub fn read16(&mut self, addr: u16) -> u16 {
+        let lo = self.read8(addr) as u16;
+        let a2 = self.second_byte(addr);
+        let hi = self.read8(a2) as u16;
+        lo | (hi << 8)
+    }
+
+    pub fn write16(&mut self, addr: u16, v: u16) {
+        self.write8(addr, v as u8);
+        let a2 = self.second_byte(addr);
+        self.write8(a2, (v >> 8) as u8);
+    }
+
+    pub fn peek16(&self, addr: u16) -> u16 {
+        let a2 = if addr & 1 != 0 && addr >= 0x100 { addr ^ 1 } else { addr.wrapping_add(1) };
+        self.peek8(addr) as u16 | ((self.peek8(a2) as u16) << 8)
+    }
+}
+
+impl Default for Bus {
+    fn default() -> Self {
+        Bus::new()
+    }
+}

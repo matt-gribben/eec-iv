@@ -1,0 +1,774 @@
+//! 8061 on-chip peripherals: interrupt controller, master I/O timer, watchdog, A/D, HSI, HSO,
+//! LSO and BIDI ports.
+//!
+//! SFR map (Ford Software Manual Fig 5-6; `research/03-instruction-set/technical-notes.md` §2.1):
+//!   02 LSO port          03 bidirectional I/O
+//!   04 A/D lo / (w) A/D command     05 A/D hi / (w) watchdog
+//!   06-07 master I/O timer           08 interrupt mask   09 interrupt pending
+//!   0A I/O status        0B HSI sample   0C HSI transition mask
+//!   0D HSI data / (w) HSO command    0E-0F HSI time / (w) HSO time
+//!
+//! Citations: "SM" = EEC-IV Software Manual (Ford page, PDF page); "HWREF" = EEC-IV Custom ICs
+//! Architecture Hardware Reference.  The research behind this file is in
+//! `research/05-hardware-io/hsi-sti-sto.md`.  Anything not stated by Ford is marked INFERENCE.
+
+use std::collections::VecDeque;
+
+/// Interrupt pending/mask bit numbers (vector = 0x2010 + 2*bit).
+pub mod irq {
+    pub const HSO2: u8 = 0; // 0x2010
+    pub const TIMER_OVF: u8 = 1; // 0x2012
+    pub const AD_DONE: u8 = 2; // 0x2014
+    pub const HSI_DATA: u8 = 3; // 0x2016
+    pub const EXT_INT: u8 = 4; // 0x2018
+    pub const HSO1: u8 = 5; // 0x201A
+    pub const HSI1: u8 = 6; // 0x201C
+    pub const HSI0: u8 = 7; // 0x201E
+
+    /// HSI0 (highest), HSI1, HSO1 are the "high" priority level (Ford pocket B / eectch98 Table 14).
+    pub fn is_high(bit: u8) -> bool {
+        bit >= 5
+    }
+}
+
+/// Master I/O timer prescale: one count per 12 machine states (HWREF 5-21: "once every twelve
+/// machine states").
+pub const TIMER_PRESCALE: u32 = 12;
+/// Watchdog expiry window in machine states (Ford: 46,080 min .. 49,152 max). We use the max.
+pub const WATCHDOG_STATES: u64 = 49_152;
+/// A/D conversion time in machine states (Ford: 176).
+pub const AD_STATES: u32 = 176;
+/// Machine states per second: 15 MHz crystal, 3 clocks per state.
+pub const STATES_PER_SECOND: u64 = 5_000_000;
+
+/// HSI FIFO depth.  FACT (SM 5-13, PDF 245): "11x24-bit word FIFO stack" plus a separate
+/// holding buffer.  Whether the total is 11 or 12 events is UNKNOWN; we hold 11 + 1.
+pub const HSI_FIFO_DEPTH: usize = 11;
+/// HSO command file depth.  FACT (SM 5-17, PDF 249): "a 12x24-bit word output command file".
+pub const HSO_CAM_DEPTH: usize = 12;
+
+/// I/O status (0x0A) bits.  FACT (SM Table 5-3, 5-9, PDF 241).
+pub const IOS_HSO_FULL: u8 = 0x01;
+pub const IOS_HSI_OVF: u8 = 0x02;
+pub const IOS_HSI_READY: u8 = 0x04;
+pub const IOS_AD_READY: u8 = 0x08;
+pub const IOS_IN_SERVICE: u8 = 0x10;
+pub const IOS_LEVEL_HIGH: u8 = 0x20;
+/// Bits 6-7 always read as one (SM 5-8, PDF 240).
+pub const IOS_ALWAYS_ONE: u8 = 0xC0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HsoEntry {
+    pub time: u16,
+    pub cmd: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HsoEvent {
+    pub time: u16,
+    pub cmd: u8,
+    pub state: u64,
+}
+
+/// One HSI capture: the state of all 8 pins and the master-timer tag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HsiEvent {
+    pub pins: u8,
+    pub time: u16,
+}
+
+/// A change of the LSO latch (SFR 0x02), stamped with the machine-state count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PortChange {
+    pub state: u64,
+    pub value: u8,
+}
+
+pub struct Periph {
+    /// LSO latch (SFR 0x02).  FACT (SM 5-22, PDF 254): "When a bit is set to "1", the
+    /// corresponding output is set high"; reset clears it.
+    pub lso: u8,
+    /// Every change of the LSO latch (STO is bit 5 on A9L), up to `lso_log_limit` entries.
+    pub lso_log: Vec<PortChange>,
+    pub lso_log_limit: usize,
+    /// Machine state of the first LSO change dropped because `lso_log` was full.  Decoding past
+    /// this point would be wrong, so decoders stop here.
+    pub lso_log_truncated_at: Option<u64>,
+    /// BIDI latch as written (SFR 0x03).  Only bits 0-1 drive pins (SM 5-21, PDF 252-253); the
+    /// whole byte is kept because strategies write their full output image here.
+    pub bidir_out: u8,
+    /// Externally driven levels for the two BIDI pins (harness input; open = 1).
+    pub bidir_in: u8,
+
+    pub timer: u16,
+    prescale: u32,
+
+    pub int_mask: u8,
+    pub int_pending: u8,
+    /// Stack of priority levels currently in service (true = high).  8061 tracks this in
+    /// I/O status b4/b5; RETI pops it.  INFERENCE: modelled as a stack to allow high-in-low nesting.
+    in_service: Vec<bool>,
+    /// Stored I/O status bits that are not computed live (b3 A/D ready).
+    pub io_status: u8,
+    /// Software writes to 0x0A (they cannot change status conditions; SM 5-8).
+    pub io_status_writes: u64,
+
+    // A/D
+    /// Harness input per channel, 10-bit.  Channels 13-15 are not converted: they read analog
+    /// ground (SM A/D channel table), so entries 13-15 are ignored.
+    pub ad_inputs: [u16; 16],
+    ad_channel: u8,
+    ad_busy: u32,
+    ad_result: u16,
+
+    // Watchdog
+    pub watchdog_enabled: bool,
+    wd_age: u64,
+    pub watchdog_expired: bool,
+    pub watchdog_kicks: u64,
+
+    // HSI
+    /// Pin levels driven by the harness (bit n = HSIn, 1 = high).  Change with [`Periph::set_hsi_pins`].
+    hsi_pins: u8,
+    pub hsi_mask: u8,
+    hsi_fifo: VecDeque<HsiEvent>,
+    hsi_hold: HsiEvent,
+    hsi_hold_valid: bool,
+    /// Captures dropped because the FIFO was full.
+    pub hsi_lost: u64,
+    /// Total captures accepted into the FIFO.
+    pub hsi_captures: u64,
+    /// Square-wave generators per HSI pin: half period in machine states (0 = off).
+    /// Private so that `hsi_square_next` can never be left stale; use `set_hsi_square_wave`.
+    hsi_square_half: [u64; 8],
+    hsi_square_next: [u64; 8],
+    /// HSI0/HSI1 interrupt edges.  FACT (SM Table 5-5, 5-27): "transition in either direction";
+    /// HWREF 5-3.11.1 says "rising-edge".  UNKNOWN which is right; default both edges.
+    pub hsi_irq_rising_only: bool,
+
+    // HSO
+    hso_time_latch: u16,
+    /// A command written while the file was full waits in the holding register.  FACT (SM
+    /// Table 5-3 b0 "HSO stack or holding buffer full"); a further write overwrites it.
+    hso_hold_cmd: Option<u8>,
+    pub hso_cam: Vec<HsoEntry>,
+    /// HSO commands executed (`hso_log` is capped; this is not).
+    pub hso_fired: u64,
+    pub hso_log: Vec<HsoEvent>,
+    pub hso_log_limit: usize,
+    pub hso_overflows: u64,
+    /// HSO output pins for channels 0-9 (bit n = channel n).
+    pub hso_pins: u16,
+
+    pub states: u64,
+}
+
+impl Periph {
+    pub fn new() -> Periph {
+        let mut p = Periph {
+            lso: 0,
+            lso_log: Vec::new(),
+            lso_log_limit: 100_000,
+            lso_log_truncated_at: None,
+            bidir_out: 0,
+            bidir_in: 0xFF,
+            timer: 0,
+            prescale: 0,
+            int_mask: 0,
+            int_pending: 0,
+            in_service: Vec::new(),
+            io_status: IOS_AD_READY,
+            io_status_writes: 0,
+            ad_inputs: [0x200; 16],
+            ad_channel: 0,
+            ad_busy: 0,
+            ad_result: 0,
+            watchdog_enabled: true,
+            wd_age: 0,
+            watchdog_expired: false,
+            watchdog_kicks: 0,
+            hsi_pins: 0xFF,
+            hsi_mask: 0,
+            hsi_fifo: VecDeque::with_capacity(HSI_FIFO_DEPTH),
+            hsi_hold: HsiEvent::default(),
+            hsi_hold_valid: false,
+            hsi_lost: 0,
+            hsi_captures: 0,
+            hsi_square_half: [0; 8],
+            hsi_square_next: [0; 8],
+            hsi_irq_rising_only: false,
+            hso_time_latch: 0,
+            hso_hold_cmd: None,
+            hso_cam: Vec::new(),
+            hso_fired: 0,
+            hso_log: Vec::new(),
+            hso_log_limit: 10_000,
+            hso_overflows: 0,
+            hso_pins: 0,
+            states: 0,
+        };
+        p.reset();
+        p
+    }
+
+    /// Reset as on the RESET pin (keeps harness inputs, generators and logs).
+    /// FACT (SM Table 5-7, 5-35, PDF 267): LSO cleared; BIDI outputs low; I/O status 11001000;
+    /// HSI FIFO emptied, transition mask and holding registers cleared; HSO output pins low.
+    /// The interrupt mask and pending registers are "Not Cleared" by Ford, so a reset keeps them; `new()` (power-on)
+    /// starts them at 0.  A9L clears them itself (@20f0, @20fe).
+    pub fn reset(&mut self) {
+        self.set_lso(0);
+        self.bidir_out = 0;
+        self.timer = 0;
+        self.prescale = 0;
+        self.in_service.clear();
+        self.io_status = IOS_AD_READY;
+        self.ad_busy = 0;
+        self.wd_age = 0;
+        self.watchdog_expired = false;
+        self.hsi_mask = 0;
+        self.hsi_fifo.clear();
+        self.hsi_hold = HsiEvent::default();
+        self.hsi_hold_valid = false;
+        self.hso_cam.clear();
+        self.hso_hold_cmd = None;
+        self.hso_time_latch = 0;
+        self.hso_pins = 0;
+        // HSI pin levels and square-wave generators are outside the chip: a reset leaves them alone.
+    }
+
+    /// Live value of the I/O status register (0x0A).  FACT (SM Table 5-3): b0 HSO file full,
+    /// b1 HSI FIFO holds 8 or more items, b2 HSI data available, b3 A/D done/idle, b4 in
+    /// interrupt service, b5 level of the interrupt in service, b6-7 read as one.
+    pub fn io_status_value(&self) -> u8 {
+        let mut v = IOS_ALWAYS_ONE | (self.io_status & IOS_AD_READY);
+        if self.hso_cam.len() >= HSO_CAM_DEPTH || self.hso_hold_cmd.is_some() {
+            v |= IOS_HSO_FULL;
+        }
+        // INFERENCE: the count is of FIFO slots only, not the holding buffer (HWREF 5-25).
+        if self.hsi_fifo.len() >= 8 {
+            v |= IOS_HSI_OVF;
+        }
+        if self.hsi_hold_valid {
+            v |= IOS_HSI_READY;
+        }
+        if let Some(&high) = self.in_service.last() {
+            v |= IOS_IN_SERVICE;
+            if high {
+                v |= IOS_LEVEL_HIGH;
+            }
+        }
+        v
+    }
+
+    pub fn peek_sfr(&self, addr: u8) -> u8 {
+        match addr {
+            0x02 => self.lso,
+            // Only BIDI bits 0-1 exist; bits 2-7 read as one (SM Table 5-7 "111111XX").
+            // A pin reads low if either the latch drives it low or something external does.
+            0x03 => 0xFC | (self.bidir_out & self.bidir_in & 0x03),
+            // FACT (A9L Read_AD @222e): low nibble = channel converted; value = (hi << 8 | lo & F0),
+            // i.e. a left-justified result.  10-bit resolution assumed (Ford: 10-bit A/D) -> b7-6 used.
+            0x04 => (((self.ad_result & 3) as u8) << 6) | (self.ad_channel & 0x0F),
+            0x05 => (self.ad_result >> 2) as u8,
+            0x06 => self.timer as u8,
+            0x07 => (self.timer >> 8) as u8,
+            0x08 => self.int_mask,
+            0x09 => self.int_pending,
+            0x0A => self.io_status_value(),
+            // FACT (HWREF 5-3.7.1, PDF 79): the sample register follows all eight pins,
+            // whatever the transition mask says.  The 2-16 state latency is not modelled.
+            0x0B => self.hsi_pins,
+            0x0C => self.hsi_mask,
+            0x0D => self.hsi_hold.pins,
+            0x0E => self.hsi_hold.time as u8,
+            0x0F => (self.hsi_hold.time >> 8) as u8,
+            _ => 0,
+        }
+    }
+
+    pub fn read_sfr(&mut self, addr: u8) -> u8 {
+        let v = self.peek_sfr(addr);
+        if addr == 0x0D && self.hsi_hold_valid {
+            // FACT (HWREF 5-3.7.4, PDF 81): "Upon reading the data holding register, bit 2 in
+            // the I/O status register is cleared and the next oldest data item in the stack, if
+            // any, is transferred".  SM 5-14 also says both registers must be read first;
+            // INFERENCE (strong): the 0x0D read alone triggers it, because A9L's warm-reboot
+            // flush loop @20f2-20f9 reads only 0x0D.
+            self.hsi_hold_valid = false;
+            self.hsi_transfer();
+        }
+        v
+    }
+
+    fn set_lso(&mut self, v: u8) {
+        if v != self.lso {
+            if self.lso_log.len() < self.lso_log_limit {
+                self.lso_log.push(PortChange { state: self.states, value: v });
+            } else if self.lso_log_truncated_at.is_none() {
+                self.lso_log_truncated_at = Some(self.states);
+            }
+        }
+        self.lso = v;
+    }
+
+    /// Empty the LSO change log (e.g. after a key cycle).
+    pub fn clear_lso_log(&mut self) {
+        self.lso_log.clear();
+        self.lso_log_truncated_at = None;
+    }
+
+    pub fn write_sfr(&mut self, addr: u8, v: u8) {
+        match addr {
+            0x02 => self.set_lso(v),
+            0x03 => self.bidir_out = v,
+            0x04 => {
+                self.ad_channel = v & 0x0F;
+                self.ad_busy = AD_STATES;
+                self.io_status &= !IOS_AD_READY;
+            }
+            0x05 => {
+                // Any write to 05 services the watchdog (Ford A3; A9L does `incb R5`).
+                self.wd_age = 0;
+                self.watchdog_kicks += 1;
+            }
+            0x06 | 0x07 => {} // timer is read-only
+            0x08 => self.int_mask = v,
+            0x09 => self.int_pending = v,
+            // FACT (SM 5-8): writes to b0-3 and b6-7 do not affect status; writing b4/b5 is
+            // "not recommended".  We ignore all writes and count them.
+            0x0A => self.io_status_writes += 1,
+            0x0B => {} // sample register is read-only
+            0x0C => self.hsi_mask = v,
+            0x0D => {
+                // HSO command: time must already be in 0E/0F ("write time before command").
+                // FACT (SM Fig 5-9): bits 6-7 are not stored.
+                if self.hso_cam.len() >= HSO_CAM_DEPTH {
+                    // The holding register keeps it until a file slot frees.  The time is taken
+                    // from 0E/0F when it moves into the file (they are the holding register).
+                    if self.hso_hold_cmd.replace(v & 0x3F).is_some() {
+                        self.hso_overflows += 1; // an earlier held command was overwritten
+                    }
+                } else {
+                    self.hso_cam.push(HsoEntry { time: self.hso_time_latch, cmd: v & 0x3F });
+                }
+            }
+            0x0E => self.hso_time_latch = (self.hso_time_latch & 0xFF00) | v as u16,
+            0x0F => self.hso_time_latch = (self.hso_time_latch & 0x00FF) | ((v as u16) << 8),
+            _ => {}
+        }
+    }
+
+    // ------------------------------------------------------------------------------- HSI
+
+    /// Current HSI pin levels.
+    pub fn hsi_pins(&self) -> u8 {
+        self.hsi_pins
+    }
+
+    /// Drive the HSI pins (harness input).  Each changed pin is a transition, timed now.
+    pub fn set_hsi_pins(&mut self, new: u8) {
+        let t = self.timer;
+        self.set_hsi_pins_at(new, t);
+    }
+
+    /// As `set_hsi_pins`, for a transition that happened when the master timer read `tnow`.
+    fn set_hsi_pins_at(&mut self, new: u8, tnow: u16) {
+        let changed = self.hsi_pins ^ new;
+        if changed == 0 {
+            return;
+        }
+        self.hsi_pins = new;
+        // FACT (SM 5-15, PDF 247): "Any transition on HSI0 or HSI1 will set a corresponding
+        // interrupt pending bit ... even if the input is disable (masked)".
+        for (pin, bit) in [(0u8, irq::HSI0), (1u8, irq::HSI1)] {
+            let m = 1 << pin;
+            if changed & m != 0 && (!self.hsi_irq_rising_only || new & m != 0) {
+                self.int_pending |= 1 << bit;
+            }
+        }
+        // FACT (SM 5-12, PDF 244): "A transition in either direction on any one of the port's
+        // eight software-enabled inputs ... allows the port to capture the state of all inputs".
+        if changed & self.hsi_mask != 0 {
+            // FACT (SM 5-13 / Fig 5-7): the time tag is 1-2 counts after the edge; we use +2.
+            let ev = HsiEvent { pins: new, time: tnow.wrapping_add(2) };
+            if self.hsi_fifo.len() >= HSI_FIFO_DEPTH {
+                // FACT (HWREF PDF 80): "subsequent FIFO load requests are ignored".
+                self.hsi_lost += 1;
+            } else {
+                self.hsi_fifo.push_back(ev);
+                self.hsi_captures += 1;
+            }
+            self.hsi_transfer();
+        }
+    }
+
+    /// Move the oldest FIFO entry into the holding registers if they are free.
+    /// FACT (SM PDF 246/259): HSI data-available interrupt (bit 3) on each transfer.
+    fn hsi_transfer(&mut self) {
+        if !self.hsi_hold_valid {
+            if let Some(ev) = self.hsi_fifo.pop_front() {
+                self.hsi_hold = ev;
+                self.hsi_hold_valid = true;
+                self.int_pending |= 1 << irq::HSI_DATA;
+            }
+        }
+    }
+
+    /// Number of captures waiting (FIFO plus holding register).
+    pub fn hsi_queued(&self) -> usize {
+        self.hsi_fifo.len() + self.hsi_hold_valid as usize
+    }
+
+    /// Start (or stop with 0) a square wave on HSI pin `pin` with the given half period in
+    /// machine states.  The first edge comes one half period from now.
+    pub fn set_hsi_square_wave(&mut self, pin: u8, half_period_states: u64) {
+        let i = (pin & 7) as usize;
+        self.hsi_square_half[i] = half_period_states;
+        self.hsi_square_next[i] = self.states + half_period_states;
+    }
+
+    /// Half period (machine states) of the square wave on HSI pin `pin`, 0 = off.
+    pub fn hsi_square_wave(&self, pin: u8) -> u64 {
+        self.hsi_square_half[(pin & 7) as usize]
+    }
+
+    fn run_hsi_generators(&mut self) {
+        for i in 0..8 {
+            let half = self.hsi_square_half[i];
+            if half == 0 {
+                continue;
+            }
+            while self.states >= self.hsi_square_next[i] {
+                // tick() has already advanced the timer past the edge; tag the capture with the
+                // timer value at the scheduled edge, not at the end of the instruction.
+                let at = self.hsi_square_next[i];
+                self.hsi_square_next[i] += half;
+                let behind = (self.states - at).saturating_sub(self.prescale as u64);
+                let t_at = self.timer.wrapping_sub(behind.div_ceil(TIMER_PRESCALE as u64) as u16);
+                let p = self.hsi_pins ^ (1 << i);
+                self.set_hsi_pins_at(p, t_at);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------- timing
+
+    /// Advance peripherals by `states` machine states.
+    pub fn tick(&mut self, states: u32) {
+        self.states += states as u64;
+        // Master I/O timer
+        self.prescale += states;
+        while self.prescale >= TIMER_PRESCALE {
+            self.prescale -= TIMER_PRESCALE;
+            let (t, ovf) = self.timer.overflowing_add(1);
+            self.timer = t;
+            if ovf {
+                self.int_pending |= 1 << irq::TIMER_OVF;
+            }
+            self.hso_match(t);
+        }
+        self.run_hsi_generators();
+        // A/D
+        if self.ad_busy > 0 {
+            if self.ad_busy <= states {
+                self.ad_busy = 0;
+                self.ad_result = if self.ad_channel >= 13 { 0 } else { self.ad_inputs[self.ad_channel as usize] & 0x3FF };
+                self.int_pending |= 1 << irq::AD_DONE;
+                self.io_status |= IOS_AD_READY;
+            } else {
+                self.ad_busy -= states;
+            }
+        }
+        // Watchdog
+        if self.watchdog_enabled {
+            self.wd_age += states as u64;
+            if self.wd_age > WATCHDOG_STATES {
+                self.watchdog_expired = true;
+            }
+        }
+    }
+
+    fn hso_match(&mut self, now: u16) {
+        if self.hso_cam.is_empty() {
+            return;
+        }
+        let mut i = 0;
+        while i < self.hso_cam.len() {
+            if self.hso_cam[i].time == now {
+                let e = self.hso_cam.remove(i);
+                if self.hso_log.len() < self.hso_log_limit {
+                    self.hso_log.push(HsoEvent { time: e.time, cmd: e.cmd, state: self.states });
+                }
+                self.hso_fired += 1;
+                self.hso_fire(e.cmd);
+            } else {
+                i += 1;
+            }
+        }
+        // A freed slot takes the held command (after matching, so it cannot fire this tick).
+        if self.hso_cam.len() < HSO_CAM_DEPTH {
+            if let Some(cmd) = self.hso_hold_cmd.take() {
+                self.hso_cam.push(HsoEntry { time: self.hso_time_latch, cmd });
+            }
+        }
+    }
+
+    /// Execute an HSO command.  FACT (SM Fig 5-9 / 5-18 / Table 5-5, PDF 249-259):
+    /// - channels 0-9: output pin = bit 4; bit 5 set -> "Output Interrupt #1" (bit 5, 0x201A);
+    /// - channels A-E: no pin; bit 5 set -> Output Interrupt #1 (without bit 5: UNKNOWN, nothing);
+    /// - channel F: Output Interrupt #2 (bit 0, 0x2010), plus #1 if bit 5 is set.
+    fn hso_fire(&mut self, cmd: u8) {
+        let ch = cmd & 0x0F;
+        if ch <= 9 {
+            if cmd & 0x10 != 0 {
+                self.hso_pins |= 1 << ch;
+            } else {
+                self.hso_pins &= !(1 << ch);
+            }
+        }
+        if ch == 0x0F {
+            self.int_pending |= 1 << irq::HSO2;
+        }
+        if cmd & 0x20 != 0 {
+            self.int_pending |= 1 << irq::HSO1;
+        }
+    }
+
+    // ------------------------------------------------------------------------------- interrupts
+
+    /// Highest-priority interrupt that may be taken now (ignores PSW.I, which the CPU checks).
+    pub fn irq_poll(&self) -> Option<u8> {
+        let mut cand = self.int_pending & self.int_mask;
+        match self.in_service.last() {
+            Some(true) => return None,          // high in service: nothing nests
+            Some(false) => cand &= 0b1110_0000, // low in service: only high level
+            None => {}
+        }
+        if cand == 0 {
+            None
+        } else {
+            Some(7 - cand.leading_zeros() as u8)
+        }
+    }
+
+    pub fn irq_enter(&mut self, bit: u8) {
+        self.int_pending &= !(1 << bit);
+        self.in_service.push(irq::is_high(bit));
+    }
+
+    pub fn irq_return(&mut self) {
+        self.in_service.pop();
+    }
+
+    pub fn in_service_depth(&self) -> usize {
+        self.in_service.len()
+    }
+}
+
+impl Default for Periph {
+    fn default() -> Self {
+        Periph::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hsi_fifo_order_pop_on_data_read_and_overflow() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04; // only HSI2 captures
+        p.timer = 100;
+        p.set_hsi_pins(0xFB); // HSI2 falls
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSI_READY, IOS_HSI_READY);
+        assert_ne!(p.int_pending & (1 << irq::HSI_DATA), 0);
+        p.timer = 200;
+        p.set_hsi_pins(0xFF); // HSI2 rises
+        // time first (no side effect), then data (pops)
+        assert_eq!(p.read_sfr(0x0E) as u16 | (p.read_sfr(0x0F) as u16) << 8, 102);
+        assert_eq!(p.read_sfr(0x0D), 0xFB);
+        assert_eq!(p.read_sfr(0x0E) as u16 | (p.read_sfr(0x0F) as u16) << 8, 202);
+        assert_eq!(p.read_sfr(0x0D), 0xFF);
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSI_READY, 0);
+        // empty: stale data, no pop
+        assert_eq!(p.read_sfr(0x0D), 0xFF);
+        // overflow: 1 in the holding register + 11 in the FIFO, the rest lost
+        for i in 0..20u8 {
+            p.set_hsi_pins(if i % 2 == 0 { 0xFB } else { 0xFF });
+        }
+        assert_eq!(p.hsi_queued(), 12);
+        assert_eq!(p.hsi_lost, 8);
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSI_OVF, IOS_HSI_OVF);
+    }
+
+    #[test]
+    fn hsi0_hsi1_interrupt_regardless_of_mask_and_masked_pins_do_not_capture() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0;
+        p.set_hsi_pins(0xFE);
+        p.set_hsi_pins(0xFC);
+        assert_eq!(p.int_pending & 0xC0, 0xC0);
+        assert_eq!(p.hsi_queued(), 0);
+        assert_eq!(p.peek_sfr(0x0B), 0xFC, "sample register follows all pins");
+    }
+
+    #[test]
+    fn io_status_reset_value_and_bidi_read() {
+        let p = Periph::new();
+        assert_eq!(p.peek_sfr(0x0A), 0xC8, "SM Table 5-7: 11001000");
+        assert_eq!(p.peek_sfr(0x03), 0xFC, "BIDI outputs low after reset");
+    }
+
+    #[test]
+    fn hso_channel_rules() {
+        let mut p = Periph::new();
+        for (cmd, expect) in [(0x2Au8, 1u8 << irq::HSO1), (0x0F, 1 << irq::HSO2), (0x13, 0)] {
+            p.int_pending = 0;
+            p.write_sfr(0x0E, 5);
+            p.write_sfr(0x0F, 0);
+            p.write_sfr(0x0D, cmd | 0xC0); // bits 6-7 are not stored
+            p.tick(5 * TIMER_PRESCALE);
+            assert_eq!(p.int_pending & !(1 << irq::TIMER_OVF), expect, "cmd {:02x}", cmd);
+            p.timer = 0;
+        }
+        assert_eq!(p.hso_pins, 1 << 3);
+        assert!(p.hso_log.iter().all(|e| e.cmd & 0xC0 == 0));
+    }
+
+    #[test]
+    fn square_wave_generator_makes_captures() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04;
+        p.set_hsi_square_wave(2, 15_700);
+        for _ in 0..=(15_700 * 4 / 12) {
+            p.tick(12);
+        }
+        assert_eq!(p.hsi_captures, 4);
+    }
+
+    #[test]
+    fn io_status_live_bits_and_writes_ignored() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04;
+        // b1: 8 or more items in the FIFO (holding register not counted)
+        for k in 0..9u8 {
+            p.set_hsi_pins(if k % 2 == 0 { 0xFB } else { 0xFF });
+        }
+        assert_eq!(p.hsi_queued(), 9); // 1 held + 8 in the FIFO
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSI_OVF, IOS_HSI_OVF);
+        p.read_sfr(0x0D);
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSI_OVF, 0, "7 in the FIFO");
+        // writes cannot change status
+        let before = p.peek_sfr(0x0A);
+        p.write_sfr(0x0A, 0x00);
+        p.write_sfr(0x0A, 0xFF);
+        assert_eq!(p.peek_sfr(0x0A), before);
+        assert_eq!(p.io_status_writes, 2);
+        // b4/b5: high-level interrupt in service
+        p.irq_enter(irq::HSO1);
+        assert_eq!(p.peek_sfr(0x0A) & 0x30, 0x30);
+        p.irq_return();
+        p.irq_enter(irq::TIMER_OVF);
+        assert_eq!(p.peek_sfr(0x0A) & 0x30, 0x10);
+        // b0: HSO file full
+        let mut p = Periph::new();
+        for t in 0..HSO_CAM_DEPTH as u8 {
+            p.write_sfr(0x0E, 100 + t);
+            p.write_sfr(0x0D, 0x0A);
+        }
+        assert_eq!(p.peek_sfr(0x0A) & IOS_HSO_FULL, IOS_HSO_FULL);
+    }
+
+    #[test]
+    fn hsi_data_interrupt_on_each_transfer() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04;
+        p.set_hsi_pins(0xFB);
+        p.set_hsi_pins(0xFF);
+        p.int_pending = 0;
+        p.read_sfr(0x0D); // second entry moves into the holding register
+        assert_ne!(p.int_pending & (1 << irq::HSI_DATA), 0);
+        p.int_pending = 0;
+        p.read_sfr(0x0D); // nothing left
+        assert_eq!(p.int_pending & (1 << irq::HSI_DATA), 0);
+    }
+
+    #[test]
+    fn reset_clears_hsi_hso_but_not_pins_or_generators() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04;
+        p.set_hsi_square_wave(2, 1000);
+        p.set_hsi_pins(0xFB);
+        p.set_hsi_pins(0xFF);
+        p.write_sfr(0x0E, 1);
+        p.write_sfr(0x0D, 0x13);
+        p.tick(2 * TIMER_PRESCALE);
+        assert_eq!(p.hso_pins, 1 << 3);
+        let next = p.hsi_square_next[2];
+        p.reset();
+        assert_eq!((p.hsi_queued(), p.hsi_mask, p.peek_sfr(0x0D), p.hso_pins), (0, 0, 0, 0));
+        assert!(p.hso_cam.is_empty());
+        assert_eq!(p.hsi_pins(), 0xFF, "pins are outside the chip");
+        assert_eq!(p.hsi_square_next[2], next, "generators keep their phase");
+    }
+
+    #[test]
+    fn hso_pin_clear_bidi_input_and_ad_ground_channels() {
+        let mut p = Periph::new();
+        p.write_sfr(0x0E, 1);
+        p.write_sfr(0x0D, 0x13); // set HSO3
+        p.write_sfr(0x0E, 2);
+        p.write_sfr(0x0D, 0x03); // clear HSO3
+        p.tick(3 * TIMER_PRESCALE);
+        assert_eq!(p.hso_pins, 0);
+        assert_eq!(p.hso_fired, 2);
+        // BIDI: a pin reads low if the outside pulls it low even with the latch high
+        p.write_sfr(0x03, 0x03);
+        p.bidir_in = 0xFE;
+        assert_eq!(p.peek_sfr(0x03), 0xFE);
+        // A/D channels 13-15 read analog ground
+        p.ad_inputs[13] = 0x3FF;
+        p.write_sfr(0x04, 13);
+        p.tick(AD_STATES);
+        assert_eq!((p.peek_sfr(0x05), p.peek_sfr(0x04)), (0, 13));
+    }
+
+    #[test]
+    fn hso_holding_buffer_takes_the_13th_command() {
+        let mut p = Periph::new();
+        for t in 0..HSO_CAM_DEPTH as u8 {
+            p.write_sfr(0x0E, 10 + t);
+            p.write_sfr(0x0D, 0x0A);
+        }
+        p.write_sfr(0x0E, 50);
+        p.write_sfr(0x0D, 0x2A); // held
+        p.write_sfr(0x0D, 0x2B); // overwrites the held command
+        assert_eq!(p.hso_overflows, 1);
+        assert_eq!(p.hso_cam.len(), HSO_CAM_DEPTH);
+        p.tick(10 * TIMER_PRESCALE); // first entry (time 10) fires, frees a slot
+        assert_eq!(p.hso_cam.len(), HSO_CAM_DEPTH);
+        assert!(p.hso_cam.contains(&HsoEntry { time: 50, cmd: 0x2B }));
+    }
+
+    #[test]
+    fn generator_time_tag_is_two_counts_after_the_edge() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x04;
+        p.set_hsi_square_wave(2, 1_000);
+        // uneven instruction-sized steps
+        for k in 0..400 {
+            p.tick(if k % 2 == 0 { 33 } else { 47 });
+        }
+        let mut n = 0;
+        while p.hsi_queued() > 0 {
+            n += 1;
+            let tag = p.read_sfr(0x0E) as u16 | (p.read_sfr(0x0F) as u16) << 8;
+            p.read_sfr(0x0D);
+            let edge_count = (n * 1_000 / TIMER_PRESCALE as u64) as u16;
+            assert_eq!(tag, edge_count + 2, "edge {}", n);
+        }
+        assert!(n >= 10);
+    }
+}

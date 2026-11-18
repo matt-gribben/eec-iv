@@ -1,0 +1,282 @@
+//! Self-Test Output (STO) decoder: turns the logged edges of the STO line into trouble codes.
+//!
+//! On A9L, STO is LSO (SFR 0x02) bit 5, 1 = STO active / MIL on (FACT: @3521 `orb R46,20`
+//! "MIL ON", written to the port only at @25fe).  Other strategies may use another bit.
+//!
+//! Timing (FACT from the A9L encoder constants @34e8-34ff and Sub45/Sub46; see
+//! `research/05-hardware-io/hsi-sti-sto.md` §4.6).  One pulse is one ON cell:
+//!
+//! | mode  | cell   | gap: same digit | next digit | next code | before / after separator |
+//! |-------|--------|-----------------|------------|-----------|--------------------------|
+//! | slow  | 0.5 s  | 1 cell          | 4 cells    | 8 cells   | 18 / 11 cells            |
+//! | fast  | 5 ms   | 1 cell          | 4 cells    | 8 cells   | 12 / 11 cells            |
+//! | hyper | 2 ms   | (ROM-OK burst: ON-OFF-ON)                                            |
+//!
+//! Edges can land up to ~1 ms late (they are serviced by the 1 ms HSO tick), so gaps only
+//! stretch.  The classifier thresholds below sit between the nominal values.
+//!
+//! A code is its digits, each digit being a run of pulses.  A one-digit code reads as digit×10,
+//! so the separator (a single pulse) reads as 10.
+
+use crate::periph::{PortChange, STATES_PER_SECOND};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PulseClass {
+    /// 1.0-3.5 ms: "hyper" pulses (A9L's ROM-OK burst after reset).
+    Hyper,
+    /// 3.5-40 ms: fast codes (for STAR-type testers).
+    Fast,
+    /// 0.25-1.2 s: slow codes (readable on a lamp or voltmeter).
+    Slow,
+    /// STO held on for 1.2 s or more (e.g. output-state test, or a HW_Check failure hang).
+    Level,
+    /// Anything else.
+    Other,
+}
+
+impl PulseClass {
+    pub fn of_width(w: f64) -> PulseClass {
+        match w {
+            w if (0.0010..0.0035).contains(&w) => PulseClass::Hyper,
+            w if (0.0035..0.040).contains(&w) => PulseClass::Fast,
+            w if (0.25..1.2).contains(&w) => PulseClass::Slow,
+            w if w >= 1.2 => PulseClass::Level,
+            _ => PulseClass::Other,
+        }
+    }
+
+    /// Gap (seconds) at or above which the next pulse starts a new code; a code is complete
+    /// once this much quiet has followed it.  None for classes that do not carry codes.
+    pub fn code_gap(self) -> Option<f64> {
+        self.gap_limits().map(|g| g.1)
+    }
+
+    /// (same digit below, next digit below; next code at or above), in seconds.
+    fn gap_limits(self) -> Option<(f64, f64)> {
+        match self {
+            PulseClass::Fast => Some((0.012, 0.030)),
+            PulseClass::Slow => Some((1.25, 3.0)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pulse {
+    /// Start time in seconds (from machine state 0).
+    pub start: f64,
+    pub width: f64,
+    pub class: PulseClass,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoBlock {
+    pub class: PulseClass,
+    pub start: f64,
+    pub end: f64,
+    pub pulses: usize,
+    /// Decoded codes (only for Fast and Slow blocks).
+    pub codes: Vec<u16>,
+}
+
+impl StoBlock {
+    /// Split the codes at the first separator (10): (on-demand codes, continuous-memory codes).
+    /// For a slow block every code appears twice; this returns them as sent.
+    pub fn split_at_separator(&self) -> (Vec<u16>, Vec<u16>) {
+        match self.codes.iter().position(|&c| c == 10) {
+            Some(i) => (self.codes[..i].to_vec(), self.codes[i + 1..].to_vec()),
+            None => (self.codes.clone(), Vec::new()),
+        }
+    }
+}
+
+fn secs(state: u64) -> f64 {
+    state as f64 / STATES_PER_SECOND as f64
+}
+
+/// Extract ON pulses of `bit` from a port change log.  `initial` is the port value before the
+/// first logged change; `end_state` closes a pulse that is still ON.
+pub fn pulses(log: &[PortChange], bit: u8, initial: u8, end_state: u64) -> Vec<Pulse> {
+    assert!(bit < 8, "port bit must be 0-7");
+    let m = 1u8 << bit;
+    let mut on = initial & m != 0;
+    let mut start = 0u64;
+    let mut out = Vec::new();
+    let push = |s: u64, e: u64, out: &mut Vec<Pulse>| {
+        let width = secs(e.saturating_sub(s));
+        out.push(Pulse { start: secs(s), width, class: PulseClass::of_width(width) });
+    };
+    for ch in log.iter().take_while(|c| c.state <= end_state) {
+        let now = ch.value & m != 0;
+        if now == on {
+            continue;
+        }
+        if now {
+            start = ch.state;
+        } else {
+            push(start, ch.state, &mut out);
+        }
+        on = now;
+    }
+    if on {
+        push(start, end_state, &mut out);
+    }
+    out
+}
+
+fn finish_code(digits: &mut Vec<u16>, codes: &mut Vec<u16>) {
+    if digits.is_empty() {
+        return;
+    }
+    // Saturating: a malformed train must not panic (real codes have 2 or 3 digits).
+    let code = if digits.len() == 1 {
+        digits[0].saturating_mul(10)
+    } else {
+        digits.iter().fold(0u16, |acc, &d| acc.saturating_mul(10).saturating_add(d))
+    };
+    codes.push(code);
+    digits.clear();
+}
+
+/// Group pulses into blocks of one class and decode Fast/Slow blocks into codes.
+pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
+    let mut blocks: Vec<StoBlock> = Vec::new();
+    let mut digits: Vec<u16> = Vec::new();
+    let mut count: u16 = 0;
+    let mut prev_end = 0.0;
+    for p in pulses {
+        let same_block = blocks.last().is_some_and(|b| b.class == p.class);
+        if !same_block {
+            if let Some(b) = blocks.last_mut() {
+                if count > 0 {
+                    digits.push(count);
+                }
+                finish_code(&mut digits, &mut b.codes);
+            }
+            count = 0;
+            blocks.push(StoBlock { class: p.class, start: p.start, end: p.start + p.width, pulses: 0, codes: Vec::new() });
+        } else if let Some((digit_gap, code_gap)) = p.class.gap_limits() {
+            let gap = p.start - prev_end;
+            if gap >= digit_gap {
+                digits.push(count);
+                count = 0;
+                if gap >= code_gap {
+                    let b = blocks.last_mut().expect("block exists");
+                    finish_code(&mut digits, &mut b.codes);
+                }
+            }
+        }
+        if p.class.gap_limits().is_some() {
+            count = count.saturating_add(1);
+        }
+        prev_end = p.start + p.width;
+        let b = blocks.last_mut().expect("block exists");
+        b.pulses += 1;
+        b.end = prev_end;
+    }
+    if let Some(b) = blocks.last_mut() {
+        if count > 0 {
+            digits.push(count);
+        }
+        finish_code(&mut digits, &mut b.codes);
+    }
+    for b in &mut blocks {
+        if b.class.gap_limits().is_none() {
+            b.codes.clear();
+        }
+    }
+    blocks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Build a log from (on_seconds, off_seconds) pairs starting at `t0`.
+    fn train(t0: f64, cells: &[(f64, f64)]) -> Vec<PortChange> {
+        let mut t = t0;
+        let mut log = Vec::new();
+        for &(on, off) in cells {
+            log.push(PortChange { state: (t * 5e6) as u64, value: 0x20 });
+            t += on;
+            log.push(PortChange { state: (t * 5e6) as u64, value: 0 });
+            t += off;
+        }
+        log
+    }
+
+    /// Encode codes as the A9L encoder does: cell `c`, gaps 1/4/8 cells, separator gaps 18/11.
+    fn encode(codes: &[u16], c: f64, sep_before: f64) -> Vec<(f64, f64)> {
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        for (i, &code) in codes.iter().enumerate() {
+            let digits: Vec<u16> = if code % 10 == 0 && code < 100 { vec![code / 10] } else { code.to_string().bytes().map(|b| (b - b'0') as u16).collect() };
+            for (j, &d) in digits.iter().enumerate() {
+                for k in 0..d {
+                    let last_pulse = k + 1 == d;
+                    let gap = if !last_pulse {
+                        1.0
+                    } else if j + 1 < digits.len() {
+                        4.0
+                    } else if codes.get(i + 1) == Some(&10) {
+                        sep_before
+                    } else if code == 10 {
+                        11.0
+                    } else {
+                        8.0
+                    };
+                    out.push((c, gap * c));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn decodes_fast_and_slow_blocks() {
+        let mut log = train(1.0, &encode(&[11, 10, 11], 0.005, 12.0));
+        log.extend(train(5.0, &encode(&[11, 11, 10, 11, 11], 0.5, 18.0)));
+        let p = pulses(&log, 5, 0, 1_000_000_000);
+        let b = decode(&p);
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0].class, PulseClass::Fast);
+        assert_eq!(b[0].codes, vec![11, 10, 11]);
+        assert_eq!(b[1].class, PulseClass::Slow);
+        assert_eq!(b[1].codes, vec![11, 11, 10, 11, 11]);
+        assert_eq!(b[1].split_at_separator(), (vec![11, 11], vec![11, 11]));
+    }
+
+    #[test]
+    fn decodes_multi_code_list_and_three_digit_codes() {
+        let codes = [22, 23, 34, 67, 79, 81, 10, 15];
+        let log = train(0.5, &encode(&codes, 0.005, 12.0));
+        let b = decode(&pulses(&log, 5, 0, 1_000_000_000));
+        assert_eq!(b[0].codes, codes.to_vec());
+        let log = train(0.5, &encode(&[111, 10, 111], 0.5, 18.0));
+        assert_eq!(decode(&pulses(&log, 5, 0, 1_000_000_000))[0].codes, vec![111, 10, 111]);
+    }
+
+    #[test]
+    fn late_edges_and_level() {
+        // every edge up to 1 ms late still decodes
+        let cells: Vec<(f64, f64)> = encode(&[23, 10, 15], 0.005, 12.0).into_iter().map(|(on, off)| (on + 0.001, off + 0.001)).collect();
+        let b = decode(&pulses(&train(0.0, &cells), 5, 0, 1_000_000_000));
+        assert_eq!(b[0].codes, vec![23, 10, 15]);
+        // a pulse still on at the end becomes a Level
+        let log = vec![PortChange { state: 0, value: 0x20 }];
+        let b = decode(&pulses(&log, 5, 0, 10_000_000));
+        assert_eq!(b[0].class, PulseClass::Level);
+    }
+
+    #[test]
+    fn malformed_trains_do_not_panic() {
+        // 7,000 hyper pulses then one fast pulse: no digit accounting for hyper pulses
+        let mut log = train(0.0, &vec![(0.002, 0.002); 7_000]);
+        log.extend(train(100.0, &[(0.005, 0.005)]));
+        let b = decode(&pulses(&log, 5, 0, u64::MAX));
+        assert_eq!(b.last().unwrap().codes, vec![10]);
+        // a 6-digit fast "code" (six digits of 8) saturates instead of overflowing
+        let digits: Vec<(f64, f64)> = (0..6).flat_map(|_| vec![(0.005, 0.005); 8].into_iter().chain([(0.005, 0.020)])).collect();
+        let b = decode(&pulses(&train(0.0, &digits), 5, 0, u64::MAX));
+        assert_eq!(b[0].codes, vec![u16::MAX]);
+    }
+}

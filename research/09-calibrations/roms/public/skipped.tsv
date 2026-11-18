@@ -1,0 +1,26 @@
+original_path	reason
+dantob_aus-eec/0000/0DDB.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/0000/0DDB.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/87DA/7DAC.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/87DA/7DBC.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/87DA/7DBC.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/90DA/0DBF.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/90DA/0DBF.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/91DA/1DCD.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/91DA/1DCD.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/91DA/1DKD.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/91DA/1DKD.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/93DA/3DAC.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/93DA/3DAC.64k.bin	layout duplicate of the 56k file
+dantob_aus-eec/93DA/3DBC.256k.bin	layout duplicate of the 56k file
+dantob_aus-eec/93DA/3DBC.64k.bin	layout duplicate of the 56k file
+mercury64_PocketSim/KID2/0x100_v001.bin	synthetic test program -> test-programs/
+mercury64_PocketSim/KID2/0x100_v002.bin	synthetic test program -> test-programs/
+mercury64_PocketSim/KID2/BERTHA.bin	no-FFFA-anywhere,differs-56593B-from-BIGBERTHA/BERTHA.bin
+mercury64_PocketSim/KID2/KID2_ass.bin	nonstandard-size;modified/working-copy
+mercury64_PocketSim/KID2/KID2_v2_2022-07-26_NODL.bin	modified/working-copy
+mercury64_PocketSim/KID2/KID2patchedNew.bin	modified/working-copy
+mercury64_PocketSim/KID2/romraider/KID2_rr.bin	modified/working-copy
+mercury64_PocketSim/KID2rr.bin	modified/working-copy
+openeec_TestBins/x/0x100_v001.bin	synthetic test program -> test-programs/
+openeec_TestBins/x/0x100_v002.bin	synthetic test program -> test-programs/

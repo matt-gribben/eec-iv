@@ -1,0 +1,27 @@
+[package]
+name = "eec-emu"
+version = "0.1.0"
+edition = "2021"
+description = "Ford EEC-IV (Intel 8061) CPU emulator, disassembler and test harness"
+
+[dependencies]
+
+[profile.release]
+debug = true
+
+# The A9L KOEO tests emulate ~70 s of ECU time; keep the core fast in debug/test builds too.
+[profile.dev.package.eec-emu]
+opt-level = 3
+
+[[bin]]
+name = "eec-dis"
+path = "src/bin/eec-dis.rs"
+
+[[bin]]
+name = "eec-run"
+path = "src/bin/eec-run.rs"
+
+[workspace]
+members = [".", "ui"]
+# Keep `cargo build` / `cargo test` at the root GPUI-free; build the UI with `cargo run -p eec-ui`.
+default-members = ["."]

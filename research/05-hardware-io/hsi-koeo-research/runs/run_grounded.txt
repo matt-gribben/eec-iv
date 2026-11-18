@@ -1,0 +1,50 @@
+       0.0 ms n=0 pc=2000 LSO ff -> 00  (bit5 STO=0)
+       0.0 ms [092F]=00 R47=00
+       0.0 ms pc=2000 R46.5 -> 0
+       6.9 ms [092F]=10 R47=41
+      11.9 ms n=9213 pc=25fe LSO 00 -> c0  (bit5 STO=0)
+      12.9 ms pc=3521 R46.5 -> 1
+      12.9 ms pc=3527 R46.5 -> 0
+      13.0 ms n=9947 pc=25fe LSO c0 -> c8  (bit5 STO=0)
+     102.0 ms pc=3521 R46.5 -> 1
+     102.1 ms n=82729 pc=25fe LSO c8 -> e8  (bit5 STO=1)
+     156.4 ms n=121833 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     157.5 ms n=122569 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     285.4 ms n=214461 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     286.4 ms n=215192 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     414.4 ms n=307167 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     415.4 ms n=307936 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     543.4 ms n=399877 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     544.4 ms n=400576 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     672.3 ms n=492523 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     673.3 ms n=493236 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     801.3 ms n=585215 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     802.3 ms n=585941 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+     930.3 ms n=677468 pc=25fe LSO e8 -> e0  (bit5 STO=1)
+     931.3 ms n=678174 pc=25fe LSO e0 -> e8  (bit5 STO=1)
+    1003.9 ms n=730075 pc=25fe LSO e8 -> 68  (bit5 STO=1)
+    1059.3 ms n=769708 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1060.4 ms n=770457 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1188.3 ms n=861933 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1189.4 ms n=862643 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1317.4 ms n=954170 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1318.4 ms n=954896 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1446.4 ms n=1046424 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1447.4 ms n=1047117 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1575.4 ms n=1138633 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1576.4 ms n=1139407 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1704.4 ms n=1230903 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1705.5 ms n=1231611 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1833.5 ms n=1323132 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1834.5 ms n=1323858 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    1962.5 ms n=1415364 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+    1963.5 ms n=1416084 pc=25fe LSO 60 -> 68  (bit5 STO=1)
+    2007.9 ms n=1447830 pc=25fe LSO 68 -> 60  (bit5 STO=1)
+--- hits ---
+2000 reset_vec               1  first at 0.0 ms
+34c8 STO_code_start          1  first at 102.0 ms
+3521 STO_bit                 2  first at 12.9 ms
+6e49 Do_SelfTest          7116  first at 12.8 ms
+6f12 KOEO_enter           7116  first at 12.9 ms
+77b4 Reset_STO               1  first at 12.9 ms
+R2a=04 R2b=20 Rd6=08 Rd4=4000 R46=60 R47=41 LSO=60 bidi=41

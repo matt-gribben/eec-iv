@@ -1,0 +1,10 @@
+[package]
+name = "eec-ui"
+version = "0.1.0"
+edition = "2024"
+description = "GPUI front-end for the eec-emu EEC-IV (8061) emulator"
+publish = false
+
+[dependencies]
+eec-emu = { path = ".." }
+gpui-kit = "=0.8.1"

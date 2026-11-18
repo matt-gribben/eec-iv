@@ -1,0 +1,82 @@
+# eec-emu — Ford EEC-IV (Intel 8061) emulator
+
+A Rust emulator for the 8061 CPU used in Ford EEC-IV engine computers.
+- Built from the research corpus in [`../research`](../research). Every behaviour traces to a source or is labelled as an inference.
+- Goal: run genuine EEC-IV ROM dumps, eventually the BOA Cosworth **1GAA / 1GAB / BABY** strategies.
+
+## Status (2026-11-18)
+
+| Milestone (`research/08-emulator-notes/readiness-report.md`) | State | Evidence |
+|---|---|---|
+| **M0** decode | ✅ | All **8,171** instructions in SAD's A9L listing decode to the same bytes, length, mnemonic and operands/branch targets (`tests/a9l_listing.rs`). NORM operands are excluded because SAD renders them wrongly. |
+| **M1** ALU / flags | ✅ (8061) | Flag rules from Ford Software Manual Tables 3-3/3-4. Unit tests for overflow/true-sign N, carry=no-borrow, ADC/SBB Z from the result alone (Ford's Table 3-4 says otherwise; see `implementation-findings.md` F13), ST, mul/div, shifts. **A9L's own CPU self-test (HW_Check @827d) passes** (it reaches RAM_test @839a, not the failure exit @837e). |
+| **M2** reset / control flow / stack | ✅ | SCALL/CALL/RET, PUSHP/POPP, DJNZ, SKIP. **A9L's own ROM checksum routine (0x7844) computes 0** on the stock image and ≠0 when 1 bit is flipped. |
+| **M3** interrupts | ✅ first model | 8 vectors, mask/pending, two-level in-service gating, EI latency, DI-POPP hold-off, RETI |
+| **M4** timer + watchdog | ✅ first model | Master I/O timer (÷12 states, overflow IRQ), watchdog (write 0x05, 49,152-state expiry → reset) |
+| M5 HSI/HSO | ✅ first model | HSI: sample register, enable mask, 11-deep FIFO + holding register, pin interrupts, data-available interrupt, pin square-wave generators. HSO: 12-deep command file, Ford channel/interrupt rules, output pins 0-9. Spec: `research/05-hardware-io/hsi-sti-sto.md`. No crank/PIP simulation yet. |
+| M6 genuine dump | ✅ smoke | **112 of 113** public EEC-IV images pass `eec-run`'s health verdict over 2M instructions: no illegal opcodes, no watchdog resets, watchdog serviced, interrupts taken. The 113th (P3M) is 8065 code. This is a smoke test: it does not prove the strategies compute correct outputs. |
+| M7 self-test / KOEO | ✅ A9L | **A9L runs its KOEO self-test end to end** and its STO line decodes to Ford trouble codes (`src/sto.rs`): clean bench → fast 11/10/11, slow 11 11/10/11 11; default inputs → 22 23 34 67 79 81 82 85 87 84 / 10 / 15 (`tests/a9l_koeo.rs`). Emulated results, not compared with a real module. |
+| M8 8065 | ⬜ | |
+| M9 trace validation | ⬜ | J3 captures in `research/11-j3-interface/captures/` are the starting point |
+
+Speed: A9L runs at roughly **20× real time** in a release build (5M instructions ≈ 7.0 s of emulated ECU time in about 0.35 s on the development Mac). This is approximate, because per-instruction state counts are still coarse (see Known gaps). The run shows about one HSO 1 ms tick per emulated millisecond, which is consistent, but it comes from the same state counter, so it is not an independent check.
+
+## Use
+
+```bash
+cargo test                       # decode oracle + semantics + A9L checksum + A9L boot
+cargo build --release
+./target/release/eec-dis ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin 2000 40
+./target/release/eec-run ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin --steps 5000000
+./target/release/eec-run <rom> --trace 200 --odd-report --no-watchdog
+# A9L KOEO self-test with a valid KAM; prints the decoded trouble codes
+./target/release/eec-run ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin --a9l-koeo --prerun 3 --seconds 57
+```
+
+`eec-run` ends with `verdict: OK` or `verdict: FAIL <reasons>`. It exits with status 3 on FAIL and status 1 if the image cannot be loaded. 56 KB images with a short trailer (eecanalyzer's `X2P.bin` has +16 bytes) are mapped using the first 0xE000 bytes.
+
+ROM images are Ford copyright and are **not** copied into this crate. Tests read them from `../research/09-calibrations/roms/` and skip if absent. **Exception:** `testdata/A9L_lst.txt` is the OpenEEC SAD disassembly listing, and it contains the A9L code bytes. Keep this repository private like the rest of the corpus.
+
+## Layout
+
+| File | Role |
+|---|---|
+| `src/decode.rs` | Decoder + SAD-compatible disassembly |
+| `src/cpu.rs` | Execution, flags, stack, interrupt entry, coarse state timing (T1) |
+| `src/bus.rs` | 64 KiB map: zero register, SFR dispatch, RAM, write-protected ROM, A0-toggle odd word access, external input ports (0x0900-0x09FF) |
+| `src/periph.rs` | Interrupt controller, master timer, watchdog, A/D, HSI, HSO, LSO (with change log), BIDI |
+| `src/sto.rs` | STO decoder: pulse classes (hyper/fast/slow/level) and trouble codes |
+| `src/harness.rs` | Bench side: input models (A9L OCC/FPM), A9L KOEO inputs, key cycle keeping KAM, `run_seconds` |
+| `ui/` | GPUI front-end (`cargo run -p eec-ui`) |
+| `src/bin/eec-dis.rs`, `src/bin/eec-run.rs` | CLI tools |
+| `tests/` | Oracle and semantic tests. `testdata/A9L_lst.txt` = OpenEEC SAD listing. |
+
+## Behaviours established while building (also recorded in `research/08-emulator-notes/implementation-findings.md`)
+
+1. **8061 vectoring does not clear PSW.I.** Every A9L ISR is `pushp … di; popp; reti` with no `ei`. That only works if I is still 1 inside the ISR. Nesting is gated by the I/O-status in-service bits; RETI ends the service level.
+2. **SKIP (00) is a 1-byte opcode** that continues at addr+2. The skipped byte is a separate entry point (`stc; skip; clc` idiom).
+3. **A/D register format** (from A9L Read_AD):
+   - The A/D low register's low nibble holds the channel converted.
+   - The value is `hi<<8 | lo&F0`, left-justified.
+   - Completion is I/O status **bit 3**, which is polled. I/O status bit 2 = HSI ready.
+4. **Short-index displacement is signed** (Ford text, confirmed by SAD's `[R22-5a]` rendering).
+5. **Odd-address word access** to external memory is modelled as addr then addr^1 (A0 toggle). This is an INFERENCE from HWREF App. A-2, which describes the memory side. The observed uses (e.g. CBAZA `stw R56,[R54+21]` with R54 = 0x0940) target the I/O-like region at 0x0940+. Their real effect is not yet verified.
+6. Strategies write to addresses inside the ROM window. A9L writes 0xC000 (commented "h/w switch for console?"). ANTI and all 8 CBAZA-set strategies write-complement-compare-restore the word at 0xE002, which is a probe for whether RAM is present there. These writes are ignored and counted for now.
+
+## Known gaps / next steps
+
+- **Timing:** state counts are coarse (T1). Transcribe Ford pocket guide C4–C10 per-mode tables.
+- **Engine running (KOER):** needs a PIP/crank simulator on HSI0 (and CID/VSS), then KOER and continuous self-test.
+- **Bench models are A9L-specific** (`src/harness.rs`). The OCC model is a bench invention that makes the output tests pass, not a model of the real circuit. Other strategies need their own pin/port maps before KOEO means anything for them.
+- **8065 (M8):** P3M and the 112 KB / 256 KB images need it.
+- **SFR+0x100 test programs** (`research/09-calibrations/roms/test-programs/sfr-0x100/`): these probe whether direct accesses to SFR addresses hit RAM at +0x100. The real-ECU answers are in `.xls` logs, which need a BIFF reader. They are the best ground truth for the SFR read-back model.
+- Inferences / unknowns kept explicit in code:
+  - HSO → interrupt mapping is now from Ford (bit 5 → HSO 1, channel F → HSO 2); channels A-E without bit 5 are UNKNOWN
+  - ADC/SBB Z rule (result only; Ford contradicts itself)
+  - HSI: which read pops the FIFO (0x0D), HSI0/HSI1 edge polarity (both edges by default), FIFO total 11 vs 12
+  - in-service nesting model
+  - odd word access (external inferred, register file unknown)
+  - ST rule (MCS-96 style "any 1 before the last shift"; Ford's wording is ambiguous)
+  - NORM's C flag (cleared)
+  - divide-by-zero result (V=1, quotient all ones)
+  - instruction timing (coarse T1)

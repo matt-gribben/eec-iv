@@ -1,0 +1,492 @@
+
+####################################################################################################
+#
+# Disassembly listing of binary '0x100_v002'    8065  1 bank     SAD Version 4.0.7.13 (20 Mar 2021)
+# See '0x100_v002_msg.txt' for warnings, results and other information
+
+# Explanation of extra flags and formats - 
+#   R general register. Extra prefix letters shown for mixed size opcodes (e.g DIVW)
+
+#   l=long (4 bytes), w=word (2 bytes), y=byte, s=signed. Unsigned is default.
+#   [ ]=use value as an address   (addresses are always word) 
+#   @=value is an address (to symbol),  '++' increment register after operation.
+
+# Processor status flags (for conditional jumps)
+#   CY=carry, STC=sticky, OVF=overflow, OVT=overflow trap
+#
+####################################################################################################
+
+
+2000: ff                  nop                    
+2001: fa                  di                     interrupts OFF;
+2002: 20,fc               sjmp  2100             goto Sub2100_Stt_Rst;
+
+2004: ff                  ???   
+
+2005: ff                  byte     ff            S.Z_0x2005
+
+2006: ff,ff               ???   
+
+2008: 70,27               word   2770            S.Z_ChkSumAdj
+200a: ff,ff               word   ffff            S.ROM_TO
+200c: 00,e0               word   e000            ROM_Size
+200e: 5d,00               word     5d            CC_EXE_TIME
+
+#####       Interrupt Vectors (service routines)
+2010: 72,20               vect  2072             Sub2072_Itr_Rtn                   # 8061 and 8065 through to x201F
+2012: 72,20               vect  2072             Sub2072_Itr_Rtn
+2014: 72,20               vect  2072             Sub2072_Itr_Rtn
+2016: 72,20               vect  2072             Sub2072_Itr_Rtn
+2018: 72,20               vect  2072             Sub2072_Itr_Rtn
+201a: 72,20               vect  2072             Sub2072_Itr_Rtn
+201c: 72,20               vect  2072             Sub2072_Itr_Rtn
+201e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2020: 72,20               vect  2072             Sub2072_Itr_Rtn                   # 8065 through to x205F
+2022: 72,20               vect  2072             Sub2072_Itr_Rtn
+2024: 72,20               vect  2072             Sub2072_Itr_Rtn
+2026: 72,20               vect  2072             Sub2072_Itr_Rtn
+2028: 72,20               vect  2072             Sub2072_Itr_Rtn
+202a: 72,20               vect  2072             Sub2072_Itr_Rtn
+202c: 72,20               vect  2072             Sub2072_Itr_Rtn
+202e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2030: 72,20               vect  2072             Sub2072_Itr_Rtn
+2032: 72,20               vect  2072             Sub2072_Itr_Rtn
+2034: 72,20               vect  2072             Sub2072_Itr_Rtn
+2036: 72,20               vect  2072             Sub2072_Itr_Rtn
+2038: 72,20               vect  2072             Sub2072_Itr_Rtn
+203a: 72,20               vect  2072             Sub2072_Itr_Rtn
+203c: 72,20               vect  2072             Sub2072_Itr_Rtn
+203e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2040: 72,20               vect  2072             Sub2072_Itr_Rtn
+2042: 72,20               vect  2072             Sub2072_Itr_Rtn
+2044: 72,20               vect  2072             Sub2072_Itr_Rtn
+2046: 72,20               vect  2072             Sub2072_Itr_Rtn
+2048: 72,20               vect  2072             Sub2072_Itr_Rtn
+204a: 72,20               vect  2072             Sub2072_Itr_Rtn
+204c: 72,20               vect  2072             Sub2072_Itr_Rtn
+204e: 72,20               vect  2072             Sub2072_Itr_Rtn
+2050: 72,20               vect  2072             Sub2072_Itr_Rtn
+2052: 72,20               vect  2072             Sub2072_Itr_Rtn
+2054: 72,20               vect  2072             Sub2072_Itr_Rtn
+2056: 72,20               vect  2072             Sub2072_Itr_Rtn
+2058: 72,20               vect  2072             Sub2072_Itr_Rtn
+205a: 72,20               vect  2072             Sub2072_Itr_Rtn
+205c: 72,20               vect  2072             Sub2072_Itr_Rtn
+205e: 72,20               vect  2072             Sub2072_Itr_Rtn
+
+#####       Rbase content for sadx
+2060: 08                  byte      8
+2061: 01                  byte      1
+2062: 00,c0               word   c000
+2064: 00,c1               word   c100
+2066: 00,c2               word   c200
+2068: 00,c3               word   c300
+206a: 00,c4               word   c400
+206c: 00,c5               word   c500
+206e: 00,c6               word   c600
+2070: 00,c7               word   c700
+
+    # Vect  from L2010 through L201F // L205F                                       Interrupt Vector List
+   Sub2072_Itr_Rtn:
+2072: f0                  ret                    return;                           # Handle interrupt and return
+
+2073 -> 20ff = 0xff  ## fill ## 
+
+
+    # SJump from L2002 upon Startup and Reset
+#####       Setup Testing Environment
+   Sub2100_Stt_Rst:
+2100: c0,26,00            stw   R0,R26           Stack_Now = 0;
+2103: b3,01,04,22,26      ldb   R26,[R0+2204]    Stack_Now = S.STACK_SFR;          # Get S.STACK_SFR Address on startup or reset
+                                                                                   # Change on Scalar Tab of BE definition
+                                                                                   # Select 8061 or 8065 to match hardware
+                                                                                   # EEC must reset after change
+
+2108: c0,24,00            stw   R0,R24           R24 = 0;                          # Clear registers for Rbase loading
+210b: c0,28,00            stw   R0,R28           R28 = 0;
+210e: c0,2a,00            stw   R0,R2a           R2a = 0;
+2111: c0,2c,00            stw   R0,R2c           R2c = 0;
+2114: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;                # Load Logging Scratch registers
+2118: a1,55,55,32         ldw   R32,5555         Log_ScrRg2 = 5555;                # with default value
+211c: c0,34,00            stw   R0,R34           R34 = 0;                          # Clear registers
+211f: c0,36,00            stw   R0,R36           c4 = 0;
+2122: c0,38,00            stw   R0,R38           R38 = 0;
+2125: c0,3a,00            stw   R0,R3a           Fail_Val = 0;
+2128: c0,3c,00            stw   R0,R3c           c4 = 0;
+212b: ff                  nop                    
+212c: c0,40,00            stw   R0,R40           AddrModeFlgs = 0;
+212f: a1,62,20,24         ldw   R24,2062         R24 = 2062;                       # Load Rbase registers
+2133: a1,f0,00,28         ldw   R28,f0           R28 = f0;
+2137: b3,01,60,20,2a      ldb   R2a,[R0+2060]    R2a = [2060];
+
+    # DJNZ  Loop from L2142 until all Rbases loaded                                Sub2100_Stt_Rst
+213c: a2,25,2c            ldw   R2c,[R24++]      R2c = [R24++];
+213f: c2,29,2c            stw   R2c,[R28++]      [R28++] = R2c;
+2142: e0,2a,f7            djnz  R2a,213c         R2a--;
+                                                 if (R2a != 0) goto 213c;
+    # Cont  Rbase load complete. Clear logging Reg's.
+2145: c3,01,02,04,00      stw   R0,[R0+402]      SFR02_Rslt = 0;
+214a: c3,01,18,04,00      stw   R0,[R0+418]      SFR18_Rslt = 0;
+214f: c3,01,1c,04,00      stw   R0,[R0+41c]      SFR1C_Rslt = 0;
+2154: c3,01,08,04,00      stw   R0,[R0+408]      SFR08_Rslt = 0;
+2159: c3,01,0a,04,00      stw   R0,[R0+40a]      SFR0A_Rslt = 0;
+215e: c3,01,0c,04,00      stw   R0,[R0+40c]      SFR0C_Rslt = 0;
+2163: c3,01,0e,04,00      stw   R0,[R0+40e]      SFR0E_Rslt = 0;
+2168: c3,01,10,04,00      stw   R0,[R0+410]      SFR10_Rslt = 0;
+216d: c3,01,12,04,00      stw   R0,[R0+412]      SFR12_Rslt = 0;
+2172: c3,01,14,04,00      stw   R0,[R0+414]      SFR14_Rslt = 0;
+2177: c3,01,16,04,00      stw   R0,[R0+416]      SFR16_Rslt = 0;
+217c: c3,01,1a,04,00      stw   R0,[R0+41a]      SFR1A_Rslt = 0;
+2181: c3,01,1e,04,00      stw   R0,[R0+41e]      SFR1E_Rslt = 0;
+2186: c3,01,02,05,00      stw   R0,[R0+502]      R102_Drct_OpA_Rslt = 0;
+218b: c3,01,18,05,00      stw   R0,[R0+518]      R118_Drct_OpB_Rslt = 0;
+2190: c3,01,1c,05,00      stw   R0,[R0+51c]      R11C_Drct_OpAB_RsltA = 0;
+2195: c3,01,08,05,00      stw   R0,[R0+508]      R108_Drct_OpAB_RsltB = 0;
+219a: c3,01,0a,05,00      stw   R0,[R0+50a]      R10A_Immdt_OpB_Rslt = 0;
+219f: c3,01,0c,05,00      stw   R0,[R0+50c]      R10C_Indrt_OpB_Rslt = 0;
+21a4: c3,01,0e,05,00      stw   R0,[R0+50e]      R10E_AIncr_OpB_Rslt = 0;
+21a9: c3,01,10,05,00      stw   R0,[R0+510]      R110_SIndx_OpB_Rslt = 0;
+21ae: c3,01,12,05,00      stw   R0,[R0+512]      R112_SIndx_OpB_Rslt^^ = 0;
+21b3: c3,01,14,05,00      stw   R0,[R0+514]      R114_SIndx_OpD_Rslt = 0;
+21b8: c3,01,16,05,00      stw   R0,[R0+516]      R116_SIndx_OpD_Rslt^^ = 0;
+21bd: c3,01,1a,05,00      stw   R0,[R0+51a]      R11A_LIndx_OpB_Rslt = 0;
+21c2: c3,01,1e,05,00      stw   R0,[R0+51e]      R11E_LIndx_OpD_Rslt = 0;
+21c7: c3,01,00,06,00      stw   R0,[R0+600]      Seq_Cmplt = 0;
+21cc: c3,01,02,06,00      stw   R0,[R0+602]      Exit_PSW = 0;                     # and 8061/5 = 0
+21d1: c3,01,04,06,00      stw   R0,[R0+604]      [604] = 0;
+21d6: c3,01,06,06,00      stw   R0,[R0+606]      [606] = 0;
+21db: c3,01,08,06,00      stw   R0,[R0+608]      [608] = 0;
+21e0: c3,01,0e,06,00      stw   R0,[R0+60e]      AIncr++_Val = 0;
+21e5: 20,19               sjmp  2200             goto Sub2200_Stack_Cfg;
+
+21e7: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+21f7: ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+
+    # SJump from L21E5 logging Reg's cleared                                       Sub2100_Stt_Rst
+#####       Configure Stack
+   Sub2200_Stack_Cfg:
+2200: ff                  nop                    
+2201: a1,00,02,20         ldw   R20,200          STACK_8065 = 200;
+2205: c9,00,21            push  2100             push(Sub2100_Stt_Rst);
+2208: 20,f6               sjmp  2300             goto Sub2300_Stack_Chk;
+
+220a -> 22ff = 0xff  ## fill ## 
+
+
+    # SJump from L2208 Stack set                                                   Sub2200_Stack_Cfg
+    # JNE   Loop from L2305 until Fluffy bites. Stack address mismatch.            Sub2300_Stack_Chk
+    # SJump Loop from L231A until Fluffy bites. Stack not setup.                   Sub2300_Stack_Chk
+    # Jump  Loop from L25BE Repeat Check & Test Sequence                           Sub2340_Test
+#####       Check S.STACK_SFR setting is valid for hardware before running test sequence
+   Sub2300_Stack_Chk:
+2300: 9b,01,04,22,26      cmpb  R26,[R0+2204]                                      # Has S.STACK_SFR changed
+2305: d7,f9               jne   2300             if (Stack_Now != S.STACK_SFR) goto Sub2300_Stack_Chk;
+2307: c8,26               push  R26              push(Stack_Now);                  # Try stack function
+2309: c0,26,00            stw   R0,R26           Stack_Now = 0;
+230c: cc,26               pop   R26              Stack_Now = pop();
+230e: 3d,26,0b            jb    B5,R26,231c      if (B5_Stack_Now = 0)  {          # Test stack round trip
+2311: b1,01,27            ldb   R27,1            Stack_Vsn = 1;                    # against uP version
+2314: 3c,26,08            jb    B4,R26,231f      if (B4_Stack_Now = 1) goto 231f;
+2317: c4,27,00            stb   R0,R27           Stack_Vsn = 0;
+231a: 27,e4               sjmp  2300             goto Sub2300_Stack_Chk; }
+
+    # JB    from L230E B5_Stack_Now=1 8065 stack                                   Sub2300_Stack_Chk
+231c: b1,05,27            ldb   R27,5            Stack_Vsn = 5; }
+
+    # JB    from L2314 B4_Stack_Now=1 8061 stack                                   Sub2300_Stack_Chk
+231f: 11,05               clrb  R5               WDG_Timer = 0;                    # Fluffy!
+2321: 11,05               clrb  R5               WDG_Timer = 0;                    # Heel!
+2323: a1,00,00,40         ldw   R40,0            AddrModeFlgs = 0;                 # Load Tests to enable
+2327: 20,17               sjmp  2340             goto Sub2340_Test;
+
+2329: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+2339: ff,ff,ff,ff,ff,ff,fffill  
+
+    # SJump from L2327 Stack Check complete                                        Sub2300_Stack_Chk
+#####       Commence test sequence with Direct Operand A
+   Sub2340_Test:
+2340: 30,40,1e            jnb   B0,R40,2361      if (Drct_OpA = 1)  {              # Is Drct_OpA test enabled
+2343: a0,00,02            ldw   R2,R0            LSO_Port = 0;
+2346: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;                 # Load successful test value
+234a: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;                  # Load failed test value
+234e: c7,01,02,01,3a      stb   R3a,[R0+102]     Drct_OpA_Rg = Fail_Val;           # Load offset register with
+2353: c7,01,03,01,3b      stb   R3b,[R0+103]     Drct_OpA_Rg^ = Fail_Val^;         # failed test value
+2358: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;            # Load Scratch register with failed value
+235b: c0,03,3c            stw   R3c,R2           LSO_Port = +100_Md_Val;           # Test SFR+100
+235e: a0,03,30            ldw   R30,R2           Log_ScrRg1 = LSO_Port; }
+
+    # JNB   from L2340 Drct_OpA = 0 Test skipped, defaults logged                  Sub2340_Test
+2361: c3,01,02,05,30      stw   R30,[R0+502]     R102_Drct_OpA_Rslt = Log_ScrRg1;  # If SFR+100 is supported d100 will be logged
+2366: c3,01,02,06,02      stw   R2,[R0+602]      Exit_PSW = LSO_Port;              # If SFR+100 is unsupported d15,162 will be logged
+236b: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Direct Operand B
+236f: 31,40,1e            jnb   B1,R40,2390      if (Drct_OpB = 1)  {
+2372: a0,00,18            ldw   R18,R0           HSO_Status = 0;
+2375: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+2379: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+237d: c7,01,18,01,3a      stb   R3a,[R0+118]     Drct_OpB_Rg = Fail_Val;
+2382: c7,01,19,01,3b      stb   R3b,[R0+119]     Drct_OpB_Rg^ = Fail_Val^;
+2387: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+238a: a0,3c,19            ldw   R18,R3c          HSO_Status = 64;
+238d: c0,30,19            stw   R18,R30          Log_ScrRg1 = HSO_Status; }
+
+    # JNB   from L2340 Drct_OpB = 0 Test skipped, defaults logged                  Sub2340_Test
+2390: c3,01,18,05,30      stw   R30,[R0+518]     R118_Drct_OpB_Rslt = Log_ScrRg1;
+2395: c3,01,18,04,18      stw   R18,[R0+418]     SFR18_Rslt = HSO_Status;
+239a: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Direct Operand A and B
+239e: 32,40,34            jnb   B2,R40,23d5      if (Drct_OpAB = 1)  {
+23a1: a0,00,1c            ldw   R1c,R0           HSO_TimeCnt = 0;
+23a4: a0,00,08            ldw   R8,R0            INT_Mask = 0;
+23a7: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+23ab: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+23af: c7,01,1c,01,3a      stb   R3a,[R0+11c]     Drct_OpAB_RgA = Fail_Val;
+23b4: c7,01,1d,01,3b      stb   R3b,[R0+11d]     Drct_OpAB_RgA^ = Fail_Val^;
+23b9: c7,01,08,01,3a      stb   R3a,[R0+108]     Drct_OpAB_RgB = Fail_Val;
+23be: c7,01,09,01,3b      stb   R3b,[R0+109]     Drct_OpAB_RgB^ = Fail_Val^;
+23c3: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+23c6: a0,3a,32            ldw   R32,R3a          Log_ScrRg2 = Fail_Val;
+23c9: a0,3c,1d            ldw   R1c,R3c          HSO_TimeCnt = 64;
+23cc: a0,1d,09            ldw   R8,R1c           INT_Mask = HSO_TimeCnt;
+23cf: c0,30,1d            stw   R1c,R30          Log_ScrRg1 = HSO_TimeCnt;
+23d2: c0,32,09            stw   R8,R32           Log_ScrRg2 = INT_Mask; }
+
+    # JNB   from L239E Drct_OpAB = 0 Test skipped, defaults logged                 Sub2340_Test
+23d5: c3,01,1c,05,30      stw   R30,[R0+51c]     R11C_Drct_OpAB_RsltA = Log_ScrRg1;
+23da: c3,01,1c,04,1c      stw   R1c,[R0+41c]     SFR1C_Rslt = HSO_TimeCnt;
+23df: c3,01,08,05,32      stw   R32,[R0+508]     R108_Drct_OpAB_RsltB = Log_ScrRg2;
+23e4: c3,01,08,04,08      stw   R8,[R0+408]      SFR08_Rslt = INT_Mask;
+23e9: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+23ed: a1,55,55,32         ldw   R32,5555         Log_ScrRg2 = 5555;
+
+##### Cont. Immediate Operand B
+23f1: 33,40,2b            jnb   B3,R40,241f      if (Immdt_OpB = 1)  {
+23f4: a0,00,0a            ldw   Ra,R0            IO_Status = 0;
+23f7: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+23fb: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+23ff: c7,01,0a,01,3a      stb   R3a,[R0+10a]     Immdt_OpB_Rg = Fail_Val;
+2404: c7,01,0b,01,3b      stb   R3b,[R0+10b]     Immdt_OpB_Rg^ = Fail_Val^;
+2409: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+240c: 89,3a,3b,0b         cmpw  Ra,3b3a          
+2410: d7,0a               jne   241c             if (IO_Status = 3b3a)  {
+2412: c7,01,0a,01,3c      stb   R3c,[R0+10a]     Immdt_OpB_Rg = +100_Md_Val;
+2417: c7,01,0b,01,3d      stb   R3d,[R0+10b]     Immdt_OpB_Rg^ = +100_Md_Val^; }
+241c: a0,0b,30            ldw   R30,Ra           Log_ScrRg1 = IO_Status; }
+
+    # JNB   from L23F1 Immdt_OpB = 0 Test skipped, defaults logged                 Sub2340_Test
+241f: c3,01,0a,05,30      stw   R30,[R0+50a]     R10A_Immdt_OpB_Rslt = Log_ScrRg1;
+2424: c3,01,0a,04,0a      stw   Ra,[R0+40a]      SFR0A_Rslt = IO_Status;
+2429: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Indirect Operand B
+242d: 34,40,1e            jnb   B4,R40,244e      if (Indrt_OpB = 1)  {
+2430: a0,00,0c            ldw   Rc,R0            HSI_Mask = 0;
+2433: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+2437: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+243b: c7,01,0c,01,3a      stb   R3a,[R0+10c]     Indrt_OpB_Rg = Fail_Val;
+2440: c7,01,0d,01,3b      stb   R3b,[R0+10d]     Indrt_OpB_Rg^ = Fail_Val^;
+2445: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+2448: a2,3a,0d            ldw   Rc,[R3a]         HSI_Mask = [Fail_Val];            # ***Address x3B3A needs to contain 0x64***
+244b: a0,0d,30            ldw   R30,Rc           Log_ScrRg1 = HSI_Mask; }
+
+    # JNB   from L242D Indrt_OpB = 0 Test skipped, defaults logged                 Sub2340_Test
+244e: c3,01,0c,05,30      stw   R30,[R0+50c]     R10C_Indrt_OpB_Rslt = Log_ScrRg1;
+2453: c3,01,0c,04,0c      stw   Rc,[R0+40c]      SFR0C_Rslt = HSI_Mask;
+2458: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Auto Increment Operand B
+245c: 35,40,23            jnb   B5,R40,2482      if (AIncr_OpB = 1)  {
+245f: a0,00,0e            ldw   Re,R0            HSO_Time = 0;
+2462: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+2466: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+246a: c7,01,0e,01,3a      stb   R3a,[R0+10e]     AIncr_OpB_Rg = Fail_Val;
+246f: c7,01,0f,01,3b      stb   R3b,[R0+10f]     AIncr_OpB_Rg^ = Fail_Val^;
+2474: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+2477: a2,3b,0f            ldw   Re,[R3a++]       HSO_Time = [Fail_Val];
+247a: a0,0f,30            ldw   R30,Re           Log_ScrRg1 = HSI_Time;
+247d: c3,01,0e,06,3a      stw   R3a,[R0+60e]     AIncr++_Val = Fail_Val; }
+
+    # JNB   from L245C AIncr_OpB = 0 Test skipped, defaults logged                 Sub2340_Test
+2482: c3,01,0e,05,30      stw   R30,[R0+50e]     R10E_AIncr_OpB_Rslt = Log_ScrRg1;
+2487: c3,01,0e,04,0e      stw   Re,[R0+40e]      SFR0E_Rslt = HSI_Time;
+248c: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Short Index Operand B
+2490: 36,40,31            jnb   B6,R40,24c4      if (SIndx_OpB = 1)  {
+2493: c0,44,00            stw   R0,R44           R44 = 0;
+2496: c0,46,00            stw   R0,R46           R46 = 0;
+2499: a0,00,10            ldw   R10,R0           HSO_Itr_Pndg = 0;
+249c: a0,00,12            ldw   R12,R0           HSO_IntMask1 = 0;
+249f: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+24a3: a1,02,00,74         ldw   R74,2            R74 = 2;
+24a7: a1,32,00,3a         ldw   R3a,32           Fail_Val = 32;
+24ab: c7,01,10,01,3a      stb   R3a,[R0+110]     SIndx_OpB_Rg = Fail_Val;
+24b0: c7,01,11,01,3b      stb   R3b,[R0+111]     SIndx_OpB_Rg^ = Fail_Val^;
+24b5: a1,3a,3b,30         ldw   R30,3b3a         Log_ScrRg1 = 3b3a;
+24b9: 4f,3c,10,11,44      ml3w  R44,R10,[R3c+10] lR44 = HSO_Itr_Pndg * R74;
+24be: a0,44,30            ldw   R30,R44          Log_ScrRg1 = R44;
+24c1: a0,46,32            ldw   R32,R46          Log_ScrRg2 = R46; }
+
+    # JNB   from L2490 SIndx_OpB = 0 Test skipped, defaults logged                 Sub2340_Test
+24c4: c3,01,10,05,30      stw   R30,[R0+510]     R110_SIndx_OpB_Rslt = Log_ScrRg1;
+24c9: c3,01,12,05,32      stw   R32,[R0+512]     R112_SIndx_OpB_Rslt^^ = Log_ScrRg2;
+24ce: c3,01,10,04,10      stw   R10,[R0+410]     SFR10_Rslt = HSO_Itr_Pndg;
+24d3: c3,01,12,04,12      stw   R12,[R0+412]     SFR12_Rslt = HSO_IntMask1;
+24d8: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+24dc: a1,55,55,32         ldw   R32,5555         Log_ScrRg2 = 5555;
+
+##### Cont. Long Index Operand B
+24e0: 37,40,28            jnb   B7,R40,250b      if (Lindx_OpB = 1)  {
+24e3: c0,44,00            stw   R0,R44           R44 = 0;
+24e6: a0,00,1a            ldw   R1a,R0           HSI_Mode = 0;
+24e9: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+24ed: a1,d6,3a,74         ldw   R74,3ad6         R74 = 3ad6;
+24f1: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+24f5: c7,01,1a,01,3a      stb   R3a,[R0+11a]     LIndx_OpB_Rg = Fail_Val;
+24fa: c7,01,1b,01,3b      stb   R3b,[R0+11b]     LIndx_OpB_Rg^ = Fail_Val^;
+24ff: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+2502: 4b,01,74,00,1b,44   sb3w  R44,R1a,[R0+74]  R44 = HSI_Mode - R74;
+2508: a0,44,30            ldw   R30,R44          Log_ScrRg1 = R44; }
+
+    # JNB   from L24E0 Lindx_OpB = 0 Test skipped, defaults logged                 Sub2340_Test
+250b: c3,01,1a,05,30      stw   R30,[R0+51a]     R11A_LIndx_OpB_Rslt = Log_ScrRg1;
+2510: c3,01,1a,04,1a      stw   R1a,[R0+41a]     SFR1A_Rslt = HSI_Mode;
+2515: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+##### Cont. Short Index Operand D
+2519: 3e,40,3a            jb    B6,R40,2556      if (SIndx_OpB = 0)  {
+251c: 30,41,37            jnb   B0,R41,2556      if (SIndx_OpD = 1)  {
+251f: a0,00,14            ldw   R14,R0           HSO_IntPend2 = 0;
+2522: a0,00,16            ldw   R16,R0           HSO_IntMask2 = 0;
+2525: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+2529: a1,01,00,74         ldw   R74,1            R74 = 1;
+252d: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+2531: c7,01,14,01,3a      stb   R3a,[R0+114]     SIndx_OpD_Rg = Fail_Val;
+2536: c7,01,15,01,3b      stb   R3b,[R0+115]     SIndx_OpD_Rg^ = Fail_Val^;
+253b: c7,01,16,01,3a      stb   R3a,[R0+116]     SIndx_OpD_Rg^^ = Fail_Val;
+2540: c7,01,17,01,3b      stb   R3b,[R0+117]     SIndx_OpD_Rg^^^ = Fail_Val^;
+2545: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+2548: a0,3a,32            ldw   R32,R3a          Log_ScrRg2 = Fail_Val;
+254b: 4f,3c,10,3c,15      ml3w  R14,R3c,[R3c+10] HSO_IntPend2 = +100_Md_Val * R74;
+2550: a0,15,30            ldw   R30,R14          Log_ScrRg1 = HSO_IntPend2;
+2553: a0,17,32            ldw   R32,R16          Log_ScrRg2 = HSO_IntMask2; } }
+
+    # JB    from L2519 SIndx_OpB = 1 Test skipped, defaults logged                 Sub2340_Test
+    # JNB   from L251C SIndx_OpD = 0 & SIndx_OpB = 0 Test skipped, defaults logged Sub2340_Test
+2556: c3,01,14,05,30      stw   R30,[R0+514]     R114_SIndx_OpD_Rslt = Log_ScrRg1;
+255b: c3,01,16,05,32      stw   R32,[R0+516]     R116_SIndx_OpD_Rslt^^ = Log_ScrRg2;
+2560: c3,01,14,04,14      stw   R14,[R0+414]     SFR14_Rslt = HSO_IntPend2;
+2565: c3,01,16,04,16      stw   R16,[R0+416]     SFR16_Rslt = HSO_IntMask2;
+256a: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+256e: a1,55,55,32         ldw   R32,5555         Log_ScrRg2 = 5555;
+
+##### Cont.  Long Index Operand D
+2572: 3f,40,28            jb    B7,R40,259d      if (Lindx_OpB = 0)  {
+2575: 31,41,25            jnb   B1,R41,259d      if (Lindx_OpD = 1)  {
+2578: a0,00,1e            ldw   R1e,R0           HSO_LastUsed = 0;
+257b: a1,64,00,3c         ldw   R3c,64           +100_Md_Val = 64;
+257f: a1,d6,3a,74         ldw   R74,3ad6         R74 = 3ad6;
+2583: a1,3a,3b,3a         ldw   R3a,3b3a         Fail_Val = 3b3a;
+2587: c7,01,1e,01,3a      stb   R3a,[R0+11e]     LIndx_OpD_Rg = Fail_Val;
+258c: c7,01,1f,01,3b      stb   R3b,[R0+11f]     R11f = Fail_Val^;
+2591: a0,3a,30            ldw   R30,R3a          Log_ScrRg1 = Fail_Val;
+2594: 4b,01,74,00,3a,1f   sb3w  R1e,R3a,[R0+74]  HSO_LastUsed = Fail_Val - R74;
+259a: a0,1f,30            ldw   R30,R1e          Log_ScrRg1 = HSO_LastUsed; } }
+
+    # JB    from L2572 Lindx_OpB = 1 Test skipped, defaults logged                 Sub2340_Test
+    # JNB   from L2575 Lindx_OpD = 0 & Lindx_OpB = 0 Test skipped, defaults logged Sub2340_Test
+259d: c3,01,1e,05,30      stw   R30,[R0+51e]     R11E_LIndx_OpD_Rslt = Log_ScrRg1;
+25a2: c3,01,1e,04,1e      stw   R1e,[R0+41e]     SFR1E_Rslt = HSO_LastUsed;
+25a7: a1,55,55,30         ldw   R30,5555         Log_ScrRg1 = 5555;
+
+
+25ab: a1,01,00,36         ldw   R36,1            Seq_Stt = 1;                      # Indicate sequence completed. Have not reset.
+                                                                                   # Cleared on startup and on reset.
+25af: c7,01,00,06,36      stb   R36,[R0+600]     Seq_Cmplt = Seq_Stt;
+25b4: c7,01,01,06,27      stb   R27,[R0+601]     8061/5 = Stack_Vsn;               # Store stack version to logging address
+25b9: f2                  pushp                  push(PSW);
+25ba: cf,01,02,06         pop   [R0+602]         Exit_PSW = pop();                 # POP Exit PSW to log address
+25be: e7,3f,fd            jump  2300             goto Sub2300_Stack_Chk;           # Loop Stack Check
+                                                                                   # then Test Sequence
+
+25c1 -> 3b39 = 0xff  ## fill ## 
+
+
+3b3a: 64,00               word     64
+
+3b3c -> bfff = 0xff  ## fill ## 
+
+
+c000: ff,ff               word   ffff
+
+c002 -> c0ae = 0xff  ## fill ## 
+
+c0af: 00,c1,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c0bf -> c0ff = 0xff  ## fill ## 
+
+
+c100: ff,ff               word   ffff
+
+c102 -> c1ae = 0xff  ## fill ## 
+
+c1af: 00,c2,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c1bf -> c1ff = 0xff  ## fill ## 
+
+
+c200: ff,ff               word   ffff
+
+c202 -> c2ae = 0xff  ## fill ## 
+
+c2af: 00,c3,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c2bf -> c2ff = 0xff  ## fill ## 
+
+
+c300: ff,ff               word   ffff
+
+c302 -> c3ae = 0xff  ## fill ## 
+
+c3af: 00,c4,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c3bf -> c3ff = 0xff  ## fill ## 
+
+
+c400: ff,ff               word   ffff
+
+c402 -> c4ae = 0xff  ## fill ## 
+
+c4af: 00,c5,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c4bf -> c4ff = 0xff  ## fill ## 
+
+
+c500: ff,ff               word   ffff
+
+c502 -> c5ae = 0xff  ## fill ## 
+
+c5af: 00,c6,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c5bf -> c5ff = 0xff  ## fill ## 
+
+
+c600: ff,ff               word   ffff
+
+c602 -> c6ae = 0xff  ## fill ## 
+
+c6af: 00,c7,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c6bf -> c6ff = 0xff  ## fill ## 
+
+
+c700: ff,ff               word   ffff
+
+c702 -> c7af = 0xff  ## fill ## 
+
+c7b0: c7,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  ???  
+c7c0 -> ffea = 0xff  ## fill ## 
+
+
+ffeb: 6a,73,61,56         text                                                     "jsaV"
+
+ffef: 02                  ???   
+fff0: ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff,ff  fill  
+
+ ##########   END of Listing   ##########
+
