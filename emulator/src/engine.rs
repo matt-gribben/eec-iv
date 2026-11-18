@@ -7,7 +7,7 @@
 //!
 //! Everything runs on emulated time (machine states), never wall time. The physics steps every
 //! [`STEP_STATES`] (1 ms); between steps the per-instruction work is a couple of compares.
-//! PIP edges are scheduled once each, from a continuous crank phase, through
+//! PIP edges are scheduled once each, from a continuous crank position, through
 //! [`Periph::schedule_hsi_edge`](crate::periph::Periph::schedule_hsi_edge), so they are captured
 //! with exact timer tags. An RPM change applies from the next step.
 //!
@@ -25,6 +25,9 @@ const SPS: f64 = STATES_PER_SECOND as f64;
 
 /// Physics step: 1 ms of emulated time.
 pub const STEP_STATES: u64 = 5_000;
+
+/// Exhaust delay line length, in steps (1 ms each).
+const EXH_RING: usize = 1024;
 
 /// A9L pin and channel assignments (listing header; research §0, §5.2, §6.0).
 pub mod pins {
@@ -126,6 +129,35 @@ pub fn maf_counts(units: f64) -> u16 {
     if units < 43.0 { 117 } else { 977 }
 }
 
+/// Injector offset (dead time) against battery voltage: (volts × 16, offset in 31.25 µs units),
+/// X descending. The A9L function at 0x9B30 (Pwofs; research engine-sim-a9l.md §5.3). FACT
+/// (ROM bytes). Used as the plant injector's real dead time: INFERENCE that the calibration
+/// matches the stock injector.
+pub const INJ_OFFSET: [(u8, u8); 12] =
+    [(255, 29), (224, 29), (208, 32), (192, 37), (176, 45), (160, 54), (144, 65), (128, 83), (112, 113), (96, 177), (88, 240), (0, 240)];
+
+/// Injector dead time at `vbat` volts, seconds.
+pub fn injector_dead_time(vbat: f64) -> f64 {
+    let x = (vbat * 16.0).clamp(0.0, 255.0);
+    for w in INJ_OFFSET.windows(2) {
+        let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
+        if x <= x0 && x >= x1 {
+            return (y1 + (x - x1) * (y0 - y1) / (x0 - x1)) * 31.25e-6;
+        }
+    }
+    240.0 * 31.25e-6
+}
+
+/// A/D counts for a heated EGO sensor at `volts`, through the module's input stage.
+/// FACT (research §7.1): the strategy reads < 855 counts as rich. INFERENCE: the stage inverts,
+/// and 855 counts is the sensor's 0.45 V switch point; 0.85 V (rich) reads about 400 counts and
+/// 0.05 V (lean) the top of the range. With `inverted = false` the sensor volts go straight in
+/// (0.45 V would be 92 counts), the polarity the listing's comments suggest.
+pub fn ego_counts(volts: f64, inverted: bool) -> u16 {
+    let c = if inverted { 1367.0 - 1137.0 * volts } else { volts * 1023.0 / 5.0 };
+    c.round().clamp(0.0, 1000.0) as u16
+}
+
 fn f_from_c(c: f64) -> f64 {
     c * 9.0 / 5.0 + 32.0
 }
@@ -150,8 +182,10 @@ pub struct EngineConfig {
     pub displacement_l: f64,
     /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
     pub ve: f64,
-    /// kg/h per ROM MAF unit. UNKNOWN: 0.3168 (Cloud's published table) or 0.25 (the listing's
-    /// "÷4" scale). Only matters when comparing the ROM's value with a physical airflow.
+    /// kg/h per ROM MAF unit: 0.25 (the listing's "÷4" scale), not Cloud's 0.3168. Settled by
+    /// emulation: with 19 lb/h injectors, open-loop λ measured from the delivered fuel matches
+    /// the ROM's commanded Lambse at 0.25, and closed loop then holds Lambse at about 1.0
+    /// (at 0.3168 the engine ran 17 % lean of command; tests/engine_a9l.rs).
     pub maf_kgh_per_unit: f64,
     /// Heat capacity of the engine and the coolant around it, J/K. INFERENCE (~70 kJ/K gives a
     /// 10-15 minute warm-up at idle).
@@ -171,6 +205,35 @@ pub struct EngineConfig {
     /// (100-250).
     pub tp_closed: u16,
     pub tp_wot: u16,
+    /// Injector static flow, g/s. INFERENCE: stock 19 lb/h (2.39 g/s) at rated pressure.
+    pub injector_gps: f64,
+    /// Stoichiometric air/fuel ratio by mass.
+    pub stoich: f64,
+    /// The module's EGO input inverts the sensor (see [`ego_counts`]). FACT from the closed-loop
+    /// integrator's direction; kept as a setting until a test settles it.
+    pub ego_inverted: bool,
+    /// Extra air the thermactor pump adds upstream of the EGO sensors (AM1 and AM2 both on), as a
+    /// fraction of engine airflow. INFERENCE.
+    pub air_injection: f64,
+    /// Seconds of running before the heated EGO sensors switch. INFERENCE.
+    pub ego_warmup_s: f64,
+    /// Combustion torque per gram of air per engine cycle at best spark and λ 0.9, N·m.
+    /// INFERENCE: fuel energy (43 MJ/kg at 14.7:1) at 38 % indicated efficiency over 4π rad.
+    pub torque_per_gram: f64,
+    /// Friction mean effective pressure: a + b × kRPM, bar; pumping adds (1 − MAP/baro) bar.
+    pub fmep_bar: (f64, f64),
+    /// Engine, flywheel and clutch inertia, kg·m².
+    pub inertia: f64,
+    /// Below this the engine stalls.
+    pub stall_rpm: f64,
+    /// Gear ratios (Borg-Warner T5) and final drive.
+    pub gears: [f64; 5],
+    pub final_drive: f64,
+    pub wheel_radius_m: f64,
+    pub mass_kg: f64,
+    /// Drag area Cd × A, m², and rolling resistance coefficient.
+    pub cda: f64,
+    pub crr: f64,
 }
 
 impl Default for EngineConfig {
@@ -184,7 +247,7 @@ impl Default for EngineConfig {
             crank_rpm: 200.0,
             displacement_l: 4.94,
             ve: 0.8,
-            maf_kgh_per_unit: 0.3168,
+            maf_kgh_per_unit: 0.25,
             heat_capacity: 70_000.0,
             thermostat_open_c: 89.0,
             thermostat_full_c: 100.0,
@@ -195,6 +258,21 @@ impl Default for EngineConfig {
             vbat_charging: 14.2,
             tp_closed: 176,
             tp_wot: 900,
+            injector_gps: 2.394,
+            stoich: 14.64,
+            ego_inverted: true,
+            air_injection: 0.35,
+            ego_warmup_s: 15.0,
+            torque_per_gram: 88.0,
+            fmep_bar: (0.97, 0.15),
+            inertia: 0.25,
+            stall_rpm: 400.0,
+            gears: [2.95, 1.94, 1.34, 1.00, 0.63],
+            final_drive: 2.73,
+            wheel_radius_m: 0.316,
+            mass_kg: 1550.0,
+            cda: 0.72,
+            crr: 0.012,
         }
     }
 }
@@ -206,8 +284,8 @@ pub enum EngineMode {
     /// Starter turning the engine at `crank_rpm`. With `auto_start`, it becomes `Run` once the
     /// module has fired injectors and spark for at least half a second.
     Crank,
-    /// Running at the target RPM (held, as on a dyno; the engine does not yet answer the
-    /// module's idle-air or spark commands).
+    /// Running. RPM comes from the torque balance (air, spark and fuel from the module against
+    /// friction, pumping and the vehicle), or is held at the target with `hold_rpm`.
     Run,
 }
 
@@ -215,15 +293,21 @@ pub enum EngineMode {
 #[derive(Clone, Debug)]
 pub struct EngineControls {
     pub mode: EngineMode,
-    /// Target RPM while running.
+    /// Hold RPM at `rpm` whatever the module does (a dyno). Off: the engine answers the module's
+    /// idle air, spark and fuel, and drives the vehicle.
+    pub hold_rpm: bool,
+    /// Target RPM with `hold_rpm`.
     pub rpm: f64,
     /// Throttle opening, 0 (closed) to 1 (wide open).
     pub throttle: f64,
     pub ambient_c: f64,
-    /// Road speed, MPH.
+    /// Road speed with `hold_rpm` (rollers), MPH. Without it, speed comes from the vehicle model.
     pub mph: f64,
-    /// Transmission in gear (NDS reads "in gear") instead of neutral / clutch in.
-    pub in_gear: bool,
+    /// Gear: 0 = neutral, 1-5. The clutch is worked by the simulated driver: it slips on take-off
+    /// and engages fully once the engine can pull. NDS reads "in gear" when engaged.
+    pub gear: u8,
+    /// Brake pedal, 0-1.
+    pub brake: f64,
     /// Multiplies the thermal model's time (warm-up, cool-down) to save waiting.
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
@@ -239,8 +323,10 @@ impl Default for EngineControls {
             rpm: 700.0,
             throttle: 0.0,
             ambient_c: 20.0,
+            hold_rpm: false,
             mph: 0.0,
-            in_gear: false,
+            gear: 0,
+            brake: 0.0,
             warmup_rate: 1.0,
             signature_pip: true,
             auto_start: true,
@@ -262,6 +348,25 @@ pub struct EngineState {
     pub mode_s: f64,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
+    /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (cylinders 1-4 and
+    /// 5-8), from the fuel the injectors delivered. Above 1 is lean. 0 when not measured.
+    pub lambda: [f64; 2],
+    /// λ seen by each EGO sensor: after the exhaust delay and any injected air.
+    pub lambda_exh: [f64; 2],
+    /// EGO sensor output, volts (EGO1 = cylinders 1-4, EGO2 = 5-8).
+    pub ego_v: [f64; 2],
+    /// Fuel delivered, g/s, all cylinders.
+    pub fuel_gps: f64,
+    /// Seconds the EGO sensors have been hot.
+    pub ego_hot_s: f64,
+    /// Road speed, MPH.
+    pub mph: f64,
+    /// Net engine torque at the flywheel (combustion less friction and pumping), N·m.
+    pub torque_nm: f64,
+    /// Clutch engagement, 0-1.
+    pub clutch: f64,
+    /// The engine stalled (fell below the stall speed while running).
+    pub stalled: bool,
 }
 
 /// What the simulator measured on the module's outputs.
@@ -291,9 +396,15 @@ pub struct EngineSim {
     /// The state of the last `update`, to notice a rebuilt CPU (states going backwards).
     last_state: u64,
     next_step: u64,
-    /// Crank position in PIP units (0 .. pips_per_cycle), valid at `phase_state`.
-    phase: f64,
-    phase_state: u64,
+    /// The next PIP edge (machine state, level), not yet scheduled; `None` when the crank is
+    /// stopped. When RPM changes, the time left to it is rescaled.
+    crank_next: Option<(u64, bool)>,
+    /// PIP number within the engine cycle (0 = cylinder 1, the signature PIP).
+    pip_k: u32,
+    /// States per PIP that `crank_next` was computed with.
+    crank_spp: f64,
+    /// The state of the current physics step.
+    step_state: u64,
     /// Latest scheduled PIP rising edges (machine states), newest last.
     pip_rises: [u64; 3],
     /// Bookkeeping for output measurement.
@@ -307,6 +418,19 @@ pub struct EngineSim {
     lso_high: [u64; 8],
     vss_half: u64,
     attached: bool,
+    /// Fuel per engine cycle per bank (g), from each cylinder's latest pulse.
+    fuel_step: [f64; 2],
+    /// BIDI output latch at the last step (AM1 = bit 3, AM2 = bit 4).
+    bidi: u8,
+    /// Machine state of the latest spark.
+    last_spark: u64,
+    /// Vehicle speed, m/s.
+    speed_ms: f64,
+    /// Smoothed fuel mass flow per bank, g/s.
+    fuel_bank_gps: [f64; 2],
+    /// λ per bank per step, for the exhaust transport delay (newest at `exh_head`).
+    exh_ring: Vec<[f64; 2]>,
+    exh_head: usize,
 }
 
 impl EngineSim {
@@ -322,6 +446,15 @@ impl EngineSim {
                 vbat: cfg.vbat_rest,
                 mode_s: 0.0,
                 thermostat: 0.0,
+                lambda: [0.0; 2],
+                lambda_exh: [0.0; 2],
+                ego_v: [0.0; 2],
+                fuel_gps: 0.0,
+                ego_hot_s: 0.0,
+                mph: 0.0,
+                torque_nm: 0.0,
+                clutch: 0.0,
+                stalled: false,
             },
             cfg,
             ctl: EngineControls::default(),
@@ -329,8 +462,10 @@ impl EngineSim {
             bench: A9lBench::new(),
             last_state: 0,
             next_step: 0,
-            phase: 0.0,
-            phase_state: 0,
+            crank_next: None,
+            pip_k: 0,
+            crank_spp: 0.0,
+            step_state: 0,
             pip_rises: [0; 3],
             seen_spout: 0,
             seen_clears: [0; 10],
@@ -342,6 +477,13 @@ impl EngineSim {
             lso_high: [0; 8],
             vss_half: 0,
             attached: false,
+            fuel_step: [0.0; 2],
+            bidi: 0,
+            last_spark: 0,
+            speed_ms: 0.0,
+            fuel_bank_gps: [0.0; 2],
+            exh_ring: vec![[0.0; 2]; EXH_RING],
+            exh_head: 0,
         }
     }
 
@@ -385,7 +527,8 @@ impl EngineSim {
         self.vss_half = 0;
         self.last_state = now;
         self.next_step = now;
-        self.phase_state = now;
+        self.crank_next = None;
+        self.step_state = now;
         self.pip_rises = [0; 3];
         self.seen_spout = p.hso_records[pins::SPOUT as usize].sets;
         for ch in 0..10 {
@@ -403,7 +546,8 @@ impl EngineSim {
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
         self.run_mode(dt);
-        self.schedule_crank(cpu, now + STEP_STATES);
+        self.step_state = now;
+        self.schedule_crank(cpu, now, now + STEP_STATES);
         self.physics(dt);
         self.drive_inputs(cpu);
     }
@@ -411,64 +555,65 @@ impl EngineSim {
     fn run_mode(&mut self, dt: f64) {
         let s = &mut self.state;
         s.mode_s += dt;
-        let target = match self.ctl.mode {
-            EngineMode::Off => 0.0,
-            EngineMode::Crank => {
-                let fired = self.fuel_since_crank > 0 && self.sparks_since_crank > 0;
-                if self.ctl.auto_start && fired && s.mode_s >= 0.5 {
-                    self.ctl.mode = EngineMode::Run;
-                    s.mode_s = 0.0;
-                }
-                self.cfg.crank_rpm
+        if self.ctl.mode == EngineMode::Crank {
+            let fired = self.fuel_since_crank > 0 && self.sparks_since_crank > 0;
+            s.stalled = false;
+            if self.ctl.auto_start && fired && s.mode_s >= 0.5 {
+                self.ctl.mode = EngineMode::Run;
+                s.mode_s = 0.0;
+                s.stalled = false;
             }
-            EngineMode::Run => self.ctl.rpm.clamp(0.0, self.cfg.max_rpm),
-        };
-        if self.ctl.mode != EngineMode::Crank {
+        } else {
             self.fuel_since_crank = 0;
             self.sparks_since_crank = 0;
         }
-        // Starter engages at once; the engine spins up and down at about 3,000 RPM/s.
-        let rate = 3_000.0 * dt;
-        s.rpm = match self.ctl.mode {
-            EngineMode::Crank if s.rpm < target => target,
-            _ => s.rpm + (target - s.rpm).clamp(-rate, rate),
-        };
-        if s.rpm < 1.0 {
-            s.rpm = 0.0;
+        if self.ctl.mode == EngineMode::Crank {
+            // The starter turns the engine at its own speed.
+            s.rpm = s.rpm.max(self.cfg.crank_rpm);
+        } else if self.ctl.hold_rpm {
+            // Dyno: RPM follows the target at about 3,000 RPM/s; Off spins down the same way.
+            let target = if self.ctl.mode == EngineMode::Run { self.ctl.rpm.clamp(0.0, self.cfg.max_rpm) } else { 0.0 };
+            let rate = 3_000.0 * dt;
+            s.rpm += (target - s.rpm).clamp(-rate, rate);
+            if s.rpm < 1.0 {
+                s.rpm = 0.0;
+            }
         }
+        // Otherwise `physics` integrates the torque balance.
     }
 
-    /// Schedule every PIP edge before `end`, from the continuous crank phase.
-    fn schedule_crank(&mut self, cpu: &mut Cpu, end: u64) {
+    /// Schedule every PIP edge before `end`. Each edge is scheduled exactly once; the one after
+    /// it is computed from the RPM of the moment, and if RPM changes before it is due, the time
+    /// left to it is rescaled, so the crank position stays continuous.
+    fn schedule_crank(&mut self, cpu: &mut Cpu, now: u64, end: u64) {
         let rpm = self.state.rpm;
         if rpm <= 0.0 {
-            self.phase_state = end;
+            self.crank_next = None;
             return;
         }
         let spp = SPS * 60.0 / (rpm * self.cfg.pips_per_rev); // states per PIP
-        let cycle = self.cfg.pips_per_cycle as f64;
-        loop {
-            let k = self.phase.floor();
-            let frac = self.phase - k;
-            let signature = self.ctl.signature_pip && (k as u32).is_multiple_of(self.cfg.pips_per_cycle);
+        let mut next = match self.crank_next {
+            Some((at, level)) if at > now && self.crank_spp > 0.0 => {
+                (now + ((at - now) as f64 * spp / self.crank_spp).round() as u64, level)
+            }
+            Some(e) => e,
+            None => (now, true), // starting to turn: a PIP rises now
+        };
+        self.crank_spp = spp;
+        while next.0 < end {
+            let (at, rising) = next;
+            cpu.bus.periph.schedule_hsi_edge(at, pins::PIP, rising);
+            let signature = self.ctl.signature_pip && self.pip_k == 0;
             let duty = if signature { self.cfg.signature_duty } else { self.cfg.normal_duty };
-            let (edge, level) = if frac < duty - 1e-9 { (k + duty, false) } else { (k + 1.0, true) };
-            let at = self.phase_state + ((edge - self.phase) * spp).round() as u64;
-            if at >= end {
-                break;
-            }
-            cpu.bus.periph.schedule_hsi_edge(at, pins::PIP, level);
-            if level {
+            next = if rising {
                 self.pip_rises = [self.pip_rises[1], self.pip_rises[2], at];
-            }
-            self.phase = if edge >= cycle { edge - cycle } else { edge };
-            self.phase_state = at;
+                (at + (duty * spp).round().max(1.0) as u64, false)
+            } else {
+                self.pip_k = (self.pip_k + 1) % self.cfg.pips_per_cycle;
+                (at + ((1.0 - duty) * spp).round().max(1.0) as u64, true)
+            };
         }
-        self.phase += (end - self.phase_state) as f64 / spp;
-        if self.phase >= cycle {
-            self.phase -= cycle;
-        }
-        self.phase_state = end;
+        self.crank_next = Some(next);
     }
 
     /// Spark advance, injector pulses, IDM and output duty cycles since the last step.
@@ -481,6 +626,7 @@ impl EngineSim {
             self.out.sparks += 1;
             self.sparks_since_crank += 1;
             let t = spout.last_set;
+            self.last_spark = t;
             let [a, b, c] = self.pip_rises;
             let (prev, last) = if c != 0 && c <= t { (b, c) } else { (a, b) };
             if prev != 0 && last > prev && last <= t {
@@ -495,21 +641,33 @@ impl EngineSim {
             p.schedule_hsi_edge(at, pins::IDM, true);
             p.schedule_hsi_edge(at + 2_500, pins::IDM, false);
         }
-        // Injectors.
+        // Injectors: the latest pulse of each cylinder. Fuel per engine cycle is taken from
+        // each cylinder's latest pulse (open time less the dead time, at the injector's static
+        // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
+        let dead = injector_dead_time(self.state.vbat);
+        let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
+        self.fuel_step = [0.0; 2];
         for (cyl, &ch) in pins::INJ.iter().enumerate() {
             let r = p.hso_records[ch as usize];
             let ch = ch as usize;
-            if r.clears != self.seen_clears[ch] {
-                self.out.inj_pulses += r.clears - self.seen_clears[ch];
+            let pulses = r.clears - self.seen_clears[ch];
+            if pulses != 0 {
+                self.out.inj_pulses += pulses;
                 self.seen_clears[ch] = r.clears;
                 self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / SPS * 1e3;
             }
             open += r.high_states - self.seen_high[ch];
             self.seen_high[ch] = r.high_states;
+            let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
+            if recent {
+                let grams = (self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0) * self.cfg.injector_gps;
+                self.fuel_step[cyl / 4] += grams; // per engine cycle
+            }
         }
         self.out.inj_open_states = open;
         self.fuel_since_crank += open;
+        self.bidi = p.bidir_out;
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
         self.lso_account(now, p.lso);
         let k = (dt / 0.1).min(1.0);
@@ -545,11 +703,108 @@ impl EngineSim {
 
         // Air. INFERENCE: the manifold is a divider between the inlet openings (throttle, idle
         // bypass, leakage) and the engine's pumping; constants give about 0.3 bar at idle.
-        let area = 0.01 + 0.05 * self.out.isc_duty + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
+        // The idle bypass valve can take a warm engine in neutral from about 600 to over 2,000
+        // RPM (A9L's KOER asks for 1600), with idle near 30 % duty.
+        let area = 0.01 + 0.10 * self.out.isc_duty + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
         s.map_ratio = if running { area / (area + 1.6e-4 * s.rpm) } else { 1.0 };
         let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
         let target_flow = rho * cfg.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
         s.airflow_kgh += (target_flow - s.airflow_kgh) * (dt / 0.03).min(1.0);
+
+        // Fuel and mixture per bank: grams per engine cycle (720°) times cycles per second.
+        let cycle_s = if running { 120.0 / s.rpm } else { 0.2 };
+        for b in 0..2 {
+            self.fuel_bank_gps[b] = if running { self.fuel_step[b] / cycle_s } else { 0.0 };
+        }
+        s.fuel_gps = self.fuel_bank_gps[0] + self.fuel_bank_gps[1];
+        let air_bank_gps = s.airflow_kgh / 3.6 / 2.0;
+        for b in 0..2 {
+            s.lambda[b] = if running && self.fuel_bank_gps[b] > 1e-4 {
+                (air_bank_gps / (self.fuel_bank_gps[b] * cfg.stoich)).min(4.0)
+            } else {
+                0.0
+            };
+        }
+        // Exhaust: the mixture reaches the sensors after the exhaust stroke and the pipe
+        // (INFERENCE: 40 ms plus one engine cycle). Thermactor air added upstream (AM1 and AM2
+        // both on, research §8.2) leans what the sensors see.
+        self.exh_head = (self.exh_head + 1) % EXH_RING;
+        self.exh_ring[self.exh_head] = s.lambda;
+        let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
+        let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
+        let upstream_air = self.bidi >> 3 & 1 == 1 && self.bidi >> 4 & 1 == 1;
+        for (exh, &l) in s.lambda_exh.iter_mut().zip(&seen) {
+            *exh = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
+        }
+        // Heated EGO sensors: switch once hot; about 0.85 V rich, 0.05 V lean, 0.45 V at λ = 1.
+        // Cold, or with no exhaust flow, they sit near 0.3 V.
+        s.ego_hot_s = if running { s.ego_hot_s + dt } else { (s.ego_hot_s - dt).max(0.0) };
+        let hot = s.ego_hot_s >= cfg.ego_warmup_s;
+        for b in 0..2 {
+            let l = s.lambda_exh[b];
+            let target = if hot && running && l > 0.0 { 0.45 + 0.4 * ((1.0 - l) * 40.0).tanh() } else { 0.3 };
+            s.ego_v[b] += (target - s.ego_v[b]) * (dt / 0.06).min(1.0);
+        }
+
+        // Torque and motion (not while cranking or on the dyno).
+        let now = self.step_state;
+        let spark_recent = self.last_spark != 0 && now.saturating_sub(self.last_spark) < (0.1 * SPS) as u64;
+        let lam = (s.lambda[0] + s.lambda[1]) / 2.0;
+        let air_g_cycle = s.airflow_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
+        // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
+        let mbt = 25.0 + 15.0 * (1.0 - s.map_ratio);
+        let f_spark = match self.out.spark_adv {
+            Some(a) if spark_recent => (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0),
+            _ => 0.0,
+        };
+        // Mixture: best near λ 0.9, misfire beyond 1.6 or below 0.5 (and nothing with no fuel).
+        let f_lambda = if (0.5..1.6).contains(&lam) { (1.0 - 1.2 * (lam - 0.9).powi(2)).max(0.0) } else { 0.0 };
+        let firing = ctl.mode == EngineMode::Run;
+        let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
+        let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
+        let loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+        s.torque_nm = combustion - loss;
+        let free = ctl.mode != EngineMode::Crank && !ctl.hold_rpm;
+        let w_e = s.rpm * std::f64::consts::PI / 30.0;
+        let gear = ctl.gear.min(5) as usize;
+        let ratio = if gear > 0 { cfg.gears[gear - 1] * cfg.final_drive } else { 0.0 };
+        // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
+        if gear == 0 || !free {
+            s.clutch = 0.0;
+        } else {
+            let slip = w_e - self.speed_ms / cfg.wheel_radius_m * ratio;
+            let rate = if s.rpm < 900.0 && slip > 20.0 { -2.0 } else { 1.0 };
+            s.clutch = (s.clutch + rate * dt).clamp(0.0, 1.0);
+        }
+        let w_wheel_e = self.speed_ms / cfg.wheel_radius_m * ratio;
+        let t_clutch = if ratio > 0.0 { (30.0 * (w_e - w_wheel_e)).clamp(-600.0 * s.clutch, 600.0 * s.clutch) } else { 0.0 };
+        if free {
+            // The starter helps for the first moments after the engine catches.
+            let starter = if firing && s.mode_s < 0.8 && s.rpm < 500.0 { 80.0 } else { 0.0 };
+            let w = (w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt).max(0.0);
+            s.rpm = (w * 30.0 / std::f64::consts::PI).min(cfg.max_rpm);
+            if s.rpm < 1.0 && combustion == 0.0 {
+                s.rpm = 0.0;
+            }
+            if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
+                s.stalled = true;
+            }
+            // Vehicle: clutch torque through the gearbox against drag, rolling and the brake.
+            let v = self.speed_ms;
+            let drive = t_clutch * ratio * 0.92 / cfg.wheel_radius_m;
+            let moving = v > 0.05;
+            let resist = 0.5 * 1.2 * cfg.cda * v * v
+                + if moving { cfg.crr * cfg.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * cfg.mass_kg * 9.81 * 0.9 } else { 0.0 };
+            let mut v_new = v + (drive - resist) / cfg.mass_kg * dt;
+            if !moving && drive <= 0.0 {
+                v_new = 0.0;
+            }
+            self.speed_ms = v_new.max(0.0);
+            s.mph = self.speed_ms * 2.23694;
+        } else {
+            s.mph = ctl.mph.max(0.0);
+            self.speed_ms = s.mph / 2.23694;
+        }
 
         // Coolant. INFERENCE: ~30 % of the fuel's heat reaches the coolant (about 240 W per
         // kg/h of air); the radiator passes heat once the thermostat opens, helped by the
@@ -559,7 +814,7 @@ impl EngineSim {
         let amb = ctl.ambient_c;
         let heat_in = if running { 244.0 * s.airflow_kgh } else { 0.0 };
         s.thermostat = ((s.ect_c - cfg.thermostat_open_c) / (cfg.thermostat_full_c - cfg.thermostat_open_c)).clamp(0.0, 1.0);
-        let kph = ctl.mph * 1.609;
+        let kph = s.mph * 1.609;
         let radiator = (150.0 + 0.15 * s.rpm + 15.0 * kph) * (0.03 + 0.97 * s.thermostat);
         let heat_out = (radiator + 12.0) * (s.ect_c - amb);
         s.ect_c += (heat_in - heat_out) / cfg.heat_capacity * tdt;
@@ -576,6 +831,9 @@ impl EngineSim {
             _ => cfg.vbat_rest,
         };
         s.vbat += (v - s.vbat) * (dt / 0.3).min(1.0);
+        if s.stalled && self.ctl.mode == EngineMode::Run {
+            self.ctl.mode = EngineMode::Off;
+        }
     }
 
     fn drive_inputs(&mut self, cpu: &mut Cpu) {
@@ -592,17 +850,17 @@ impl EngineSim {
         ad[pins::TP] = tp.round() as u16;
         ad[pins::ECT] = thermistor_counts(f_from_c(s.ect_c));
         ad[pins::ACT] = thermistor_counts(f_from_c(s.act_c));
-        ad[pins::NDS] = if self.ctl.in_gear { 980 } else { 704 };
-        // EGO: until the exhaust model exists, alternate rich/lean at 1 Hz while running.
-        // FACT (research §7.1): below 855 counts reads rich, at or above reads lean.
-        let ego = if s.rpm > 0.0 && (p.states / (SPS as u64 / 2)).is_multiple_of(2) { 400 } else { 980 };
-        ad[pins::EGO1] = ego;
-        ad[pins::EGO2] = ego;
-        // EVP: closed-valve position, rising with EGR vacuum duty. INFERENCE (research §8.3).
-        ad[pins::EVP] = (96.0 + 300.0 * (self.out.evr_duty - 0.15).max(0.0)).round() as u16;
+        // NDS: neutral or clutch pressed reads 704 counts, in gear 980 (research §6.7).
+        let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
+        ad[pins::NDS] = if in_gear { 980 } else { 704 };
+        ad[pins::EGO1] = ego_counts(s.ego_v[0], c.ego_inverted);
+        ad[pins::EGO2] = ego_counts(s.ego_v[1], c.ego_inverted);
+        // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
+        // INFERENCE (research §8.3; KOER wants a rise of more than 80 counts as the duty ramps).
+        ad[pins::EVP] = (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16;
 
         // Road speed.
-        let hz = self.ctl.mph.max(0.0) / c.vss_mph_per_hz;
+        let hz = s.mph.max(0.0) / c.vss_mph_per_hz;
         let half = if hz > 0.5 { (SPS / (2.0 * hz)).round() as u64 } else { 0 };
         if half != self.vss_half {
             p.retune_hsi_square_wave(pins::VSS, half);

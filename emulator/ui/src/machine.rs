@@ -1017,6 +1017,7 @@ pub(crate) mod tests {
         assert_eq!(m.owned_hsi(), engine::pins::OWNED);
         let e = m.engine_mut().unwrap();
         e.set_temperature(85.0);
+        e.ctl.hold_rpm = true;
         e.ctl.mode = EngineMode::Crank;
         run_sliced(&mut m, 4.0, 800_000);
         assert_eq!(m.engine().unwrap().ctl.mode, EngineMode::Run);

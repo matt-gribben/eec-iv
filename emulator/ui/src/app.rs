@@ -85,6 +85,7 @@ pub struct EngineSliders {
     pub rpm: Entity<SliderState>,
     pub throttle: Entity<SliderState>,
     pub mph: Entity<SliderState>,
+    pub brake: Entity<SliderState>,
     pub ambient: Entity<SliderState>,
 }
 
@@ -178,6 +179,7 @@ impl EecApp {
             rpm: engine_slider(300.0, 6400.0, 50.0, 700.0, |c, v| c.rpm = v),
             throttle: engine_slider(0.0, 100.0, 1.0, 0.0, |c, v| c.throttle = v / 100.0),
             mph: engine_slider(0.0, 120.0, 1.0, 0.0, |c, v| c.mph = v),
+            brake: engine_slider(0.0, 100.0, 1.0, 0.0, |c, v| c.brake = v / 100.0),
             ambient: engine_slider(-20.0, 45.0, 1.0, 20.0, |c, v| c.ambient_c = v),
         };
 
@@ -485,11 +487,12 @@ impl EecApp {
             self.engine_from_sliders_pending = false;
             let s = &self.engine_sliders;
             let val = |e: &Entity<SliderState>| e.read(cx).value().start() as f64;
-            let (rpm, throttle, mph, ambient) = (val(&s.rpm), val(&s.throttle), val(&s.mph), val(&s.ambient));
+            let (rpm, throttle, mph, brake, ambient) = (val(&s.rpm), val(&s.throttle), val(&s.mph), val(&s.brake), val(&s.ambient));
             if let Some(e) = self.machine.engine_mut() {
                 e.ctl.rpm = rpm;
                 e.ctl.throttle = throttle / 100.0;
                 e.ctl.mph = mph;
+                e.ctl.brake = brake / 100.0;
                 e.ctl.ambient_c = ambient;
             }
         }

@@ -27,10 +27,12 @@ fn show(e: &EngineSim, r: &A9lReadings) {
     );
 }
 
-/// Hot engine: key on 2 s, crank until it starts by itself, then run 5 s at `rpm`.
+/// Hot engine on the dyno (RPM held): key on 2 s, crank until it starts by itself, then run
+/// 5 s at `rpm`.
 fn started(rom: &[u8], rpm: f64) -> (Cpu, EngineSim) {
     let mut cpu = machine_with_rom(rom).unwrap();
     let mut e = EngineSim::a9l();
+    e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.0);
     e.ctl.mode = EngineMode::Crank;
@@ -74,6 +76,7 @@ fn without_a_signature_pip_fuel_never_syncs() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let mut e = EngineSim::a9l();
+    e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     e.ctl.signature_pip = false;
     run(&mut cpu, &mut e, 1.0);
@@ -105,6 +108,7 @@ fn warm_up_reaches_and_holds_the_thermostat() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let mut e = EngineSim::a9l();
+    e.ctl.hold_rpm = true;
     e.set_temperature(20.0);
     e.ctl.warmup_rate = 20.0;
     run(&mut cpu, &mut e, 1.0);
@@ -226,3 +230,163 @@ fn sensor_curves_match_the_stock_rom_tables() {
         assert_eq!((w(o), w(o + 2)), (x, y), "MAF pair {i}");
     }
 }
+
+
+/// Closed loop with fuel-driven EGO sensors: the module trims to λ = 1 in both banks, and its
+/// own Lambse stays near 1 (the MAF unit and injector size agree with the calibration).
+/// With the EGO input stage not inverted, the loop runs away instead: the polarity is settled.
+#[test]
+fn closed_loop_holds_stoichiometric_and_ego_polarity_is_inverted() {
+    let Some(rom) = common::a9l_image() else { return };
+    for inverted in [true, false] {
+        let (mut cpu, mut e) = started(&rom, 800.0);
+        e.cfg.ego_inverted = inverted;
+        run(&mut cpu, &mut e, 65.0);
+        let (mut lam, mut lambse, mut n) = ([0.0f64; 2], (f64::MAX, f64::MIN), 0.0);
+        for _ in 0..40 {
+            let r = run(&mut cpu, &mut e, 0.25);
+            assert!(r.closed_loop, "closed loop");
+            for (sum, l) in lam.iter_mut().zip(e.state.lambda) {
+                *sum += l;
+            }
+            lambse = (lambse.0.min(r.lambse1), lambse.1.max(r.lambse1));
+            n += 1.0;
+        }
+        let lam = [lam[0] / n, lam[1] / n];
+        eprintln!("inverted {inverted}: sim λ {lam:.3?}  Lambse {:.3}..{:.3}", lambse.0, lambse.1);
+        if inverted {
+            assert!(lam.iter().all(|l| (l - 1.0).abs() < 0.02), "sim λ {lam:?}");
+            assert!(lambse.0 > 0.95 && lambse.1 < 1.08, "Lambse {lambse:?}");
+            assert!(lambse.1 - lambse.0 > 0.005, "Lambse oscillates");
+        } else {
+            assert!(lam.iter().all(|l| (l - 1.0).abs() > 0.1), "runs away: sim λ {lam:?}");
+        }
+    }
+}
+
+
+/// A hot engine running free (RPM from the torque balance), after it has started by itself.
+fn started_free(rom: &[u8]) -> (Cpu, EngineSim) {
+    let mut cpu = machine_with_rom(rom).unwrap();
+    let mut e = EngineSim::a9l();
+    e.set_temperature(88.0);
+    run(&mut cpu, &mut e, 1.0);
+    e.ctl.mode = EngineMode::Crank;
+    run(&mut cpu, &mut e, 3.0);
+    assert_eq!(e.ctl.mode, EngineMode::Run, "started");
+    (cpu, e)
+}
+
+/// The module holds idle on its own through the idle-air valve, and brings the engine back to
+/// idle after a blip of the throttle.
+#[test]
+fn module_controls_a_free_running_idle() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started_free(&rom);
+    let mut idle = Vec::new();
+    for _ in 0..20 {
+        let r = run(&mut cpu, &mut e, 1.0);
+        idle.push(e.state.rpm);
+        assert!((r.rpm - e.state.rpm).abs() < 15.0);
+    }
+    let (lo, hi) = idle[5..].iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+    eprintln!("idle {lo:.0}-{hi:.0} RPM, idle valve {:.0} %", e.out.isc_duty * 100.0);
+    assert!(lo > 600.0 && hi < 900.0 && hi - lo < 80.0, "steady idle: {lo:.0}-{hi:.0}");
+    assert!((0.1..0.8).contains(&e.out.isc_duty), "idle valve in its working range");
+    e.ctl.throttle = 0.3;
+    let r = run(&mut cpu, &mut e, 1.5);
+    assert!(r.rpm > 2500.0, "revs up: {}", r.rpm);
+    e.ctl.throttle = 0.0;
+    let r = run(&mut cpu, &mut e, 20.0);
+    assert!((600.0..900.0).contains(&r.rpm), "back to idle (the dashpot decays slowly): {}", r.rpm);
+    assert!(!e.state.stalled);
+}
+
+/// A drive: take off in first, change up to fourth, cruise, brake to a stop. Speed and RPM come
+/// from the vehicle model and the module reads both correctly.
+#[test]
+fn drive_through_the_gears() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started_free(&rom);
+    run(&mut cpu, &mut e, 5.0);
+    for (gear, throttle, secs) in [(1, 0.25, 6.0), (2, 0.3, 5.0), (3, 0.3, 5.0), (4, 0.12, 10.0)] {
+        e.ctl.gear = gear;
+        e.ctl.throttle = throttle;
+        let r = run(&mut cpu, &mut e, secs);
+        eprintln!("gear {gear}: {:.0} RPM {:.1} mph (ROM {} mph), clutch {:.2}", r.rpm, e.state.mph, cpu.bus.peek8(0x2BD), e.state.clutch);
+        assert!(!e.state.stalled, "no stall in gear {gear}");
+        assert!(e.state.clutch > 0.99, "clutch engaged");
+        let expected = e.state.mph / 2.23694 / e.cfg.wheel_radius_m * e.cfg.gears[gear as usize - 1] * e.cfg.final_drive * 30.0 / std::f64::consts::PI;
+        assert!((r.rpm - expected).abs() < 60.0, "RPM {} follows road speed ({expected:.0})", r.rpm);
+        assert!((cpu.bus.peek8(0x2BD) as f64 - e.state.mph).abs() <= 2.0);
+    }
+    assert!(e.state.mph > 30.0, "cruising: {:.1} mph", e.state.mph);
+    e.ctl.throttle = 0.0;
+    e.ctl.gear = 0;
+    e.ctl.brake = 0.5;
+    let r = run(&mut cpu, &mut e, 10.0);
+    assert!(e.state.mph < 0.1, "stopped");
+    assert!((600.0..950.0).contains(&r.rpm) && !e.state.stalled, "idling: {}", r.rpm);
+}
+
+/// Lugging the engine in fifth from walking pace stalls it.
+#[test]
+fn lugging_in_top_gear_stalls() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started_free(&rom);
+    run(&mut cpu, &mut e, 3.0);
+    e.ctl.gear = 1;
+    e.ctl.throttle = 0.2;
+    run(&mut cpu, &mut e, 4.0);
+    e.ctl.throttle = 0.0;
+    e.ctl.gear = 5; // straight into fifth at about 10 mph
+    run(&mut cpu, &mut e, 6.0);
+    assert!(e.state.stalled && e.ctl.mode == EngineMode::Off, "stalled at {:.0} RPM, {:.1} mph", e.state.rpm, e.state.mph);
+}
+
+/// KOER: warm engine idling in neutral, STI grounded. The module runs its engine-running tests
+/// (1600 RPM hold, EGO lean/rich, air injection, EGR, spark, 1000 RPM hold) against the engine
+/// model and reports engine ID 4 (8 cylinders), then 11 (pass).
+#[test]
+fn koer_passes() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started_free(&rom);
+    run(&mut cpu, &mut e, 30.0);
+    cpu.bus.periph.clear_lso_log();
+    cpu.bus.periph.lso_log_limit = 5_000_000;
+    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & a9l_pins::STI_GROUNDED);
+    let mut peak = 0.0f64;
+    for _ in 0..30 {
+        run(&mut cpu, &mut e, 1.0);
+        peak = peak.max(e.state.rpm);
+    }
+    assert!((1350.0..1850.0).contains(&peak), "idle-up to about 1600 RPM: {peak:.0}");
+    run(&mut cpu, &mut e, 90.0);
+    let blocks = harness::sto_blocks(&cpu, 5);
+    for b in &blocks {
+        eprintln!("{:?} {:8.3}-{:8.3}s codes {:?}", b.class, b.start, b.end, b.codes);
+    }
+    let codes: Vec<_> = blocks.iter().filter(|b| b.class != PulseClass::Hyper).map(|b| b.codes.clone()).collect();
+    assert_eq!(codes, vec![vec![40], vec![11], vec![11, 11]], "engine ID, then fast and slow 11");
+    assert!(!e.state.stalled);
+}
+
+
+/// Every PIP edge arrives: through five minutes of RPM changes the module never loses cylinder
+/// sync (a skipped PIP shows as a doubled period and drops sync for about 0.1 s, so this samples
+/// every 50 ms). Regression: an edge whose time rounded to the end of a 1 ms window was skipped.
+#[test]
+fn no_pip_is_ever_dropped() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started(&rom, 700.0);
+    let plan: [(f64, f64, f64); 6] = [(30.0, 700.0, 0.0), (40.0, 1800.0, 0.15), (60.0, 2500.0, 0.25), (40.0, 1200.0, 0.05), (30.0, 700.0, 0.0), (40.0, 3000.0, 0.3)];
+    for (secs, rpm, throttle) in plan {
+        e.ctl.rpm = rpm;
+        e.ctl.throttle = throttle;
+        for _ in 0..(secs as usize * 20) {
+            let r = run(&mut cpu, &mut e, 0.05);
+            assert!(r.synced, "sync lost at {:.0} RPM (ROM reads {:.0})", e.state.rpm, r.rpm);
+        }
+    }
+}
+
