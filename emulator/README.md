@@ -68,6 +68,7 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 - **Timing:** state counts are coarse (T1). Transcribe Ford pocket guide C4–C10 per-mode tables.
 - **Engine running (KOER):** needs a PIP/crank simulator on HSI0 (and CID/VSS), then KOER and continuous self-test.
 - **Bench models are A9L-specific** (`src/harness.rs`). The OCC model is a bench invention that makes the output tests pass, not a model of the real circuit. Other strategies need their own pin/port maps before KOEO means anything for them.
+- **Pinout view:** a 60-pin connector view showing pin states, with controls to drive inputs. Planned, not started; see `docs/plans/pinout-view.md`.
 - **8065 (M8):** P3M and the 112 KB / 256 KB images need it.
 - **SFR+0x100 test programs** (`research/09-calibrations/roms/test-programs/sfr-0x100/`): these probe whether direct accesses to SFR addresses hit RAM at +0x100. The real-ECU answers are in `.xls` logs, which need a BIFF reader. They are the best ground truth for the SFR read-back model.
 - Inferences / unknowns kept explicit in code:
