@@ -5,7 +5,11 @@
 //!
 //! Layout: toolbar and status line; CPU and register file (left, `panels/cpu.rs`); disassembly
 //! (centre, `panels/disasm.rs`); peripherals and harness inputs (right, `panels/periph.rs`,
-//! `hsi_inputs.rs`); Memory / HSO log / Trace tabs (bottom, `panels/bottom.rs`).
+//! `hsi_inputs.rs`); Memory / HSO log / Trace / Engine tabs (bottom, `panels/bottom.rs`,
+//! `panels/engine.rs`).
+//!
+//! Keys: Space run/pause, S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM
+//! kept), Cmd-O open, Cmd-Q quit.
 //! The emulator session and its stepping logic (`machine.rs`, `run_loop.rs`, `listing.rs`) are
 //! GPUI-free and unit-tested.
 
@@ -18,7 +22,7 @@ mod panels;
 mod run_loop;
 mod theme;
 
-use app::{Args, EecApp, OpenRom, Quit, ResetMachine, RunPause, StepOnce};
+use app::{Args, EecApp, KeyCycle, OpenRom, Quit, ResetMachine, RunPause, StepOnce};
 use gpui_kit::*;
 
 fn main() {
@@ -39,6 +43,7 @@ fn main() {
             KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
             KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
             KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
+            KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
             KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
             KeyBinding::new("cmd-q", Quit, None),
         ]);

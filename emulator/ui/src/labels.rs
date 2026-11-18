@@ -3,6 +3,9 @@
 //! The A9L names come from the openEEC A9L disassembly comments (research corpus). Lamp polarity
 //! is not known yet, so the UI shows raw bit values.
 
+use eec_emu::harness;
+use std::ops::RangeInclusive;
+
 pub struct Labels {
     pub name: &'static str,
     /// A/D channels 0-F.
@@ -13,8 +16,13 @@ pub struct Labels {
     pub lso: [&'static str; 8],
     /// Bidirectional port (SFR 03) bits 0-7.
     pub bidi: [&'static str; 8],
-    /// LSO bit drawn as the large self-test / check-engine lamp.
+    /// LSO bit drawn as the large self-test / check-engine lamp (also the STO line decoded
+    /// into trouble codes).
     pub mil_bit: Option<u8>,
+    /// Keep-Alive Memory range, kept across a key cycle. `None`: unknown, so no key cycle.
+    pub kam: Option<RangeInclusive<u16>>,
+    /// The A9L bench models (in-range sensors, BP pulses, OCC/FPM) apply to this strategy.
+    pub a9l_bench: bool,
 }
 
 pub static A9L: Labels = Labels {
@@ -24,6 +32,8 @@ pub static A9L: Labels = Labels {
     lso: ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"],
     bidi: ["?", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "?"],
     mil_bit: Some(5),
+    kam: Some(harness::A9L_KAM),
+    a9l_bench: true,
 };
 
 pub static GENERIC: Labels = Labels {
@@ -33,6 +43,8 @@ pub static GENERIC: Labels = Labels {
     lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
     bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
     mil_bit: None,
+    kam: None,
+    a9l_bench: false,
 };
 
 /// Picks a preset from the ROM file name.

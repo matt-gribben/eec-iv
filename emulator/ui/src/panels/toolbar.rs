@@ -78,11 +78,23 @@ impl EecApp {
                 Button::new("reset")
                     .small()
                     .label("Reset")
-                    .tooltip("Reload the ROM image (Cmd-R)")
+                    .tooltip("Power-on reset: reload the ROM image, Keep-Alive Memory is lost (Cmd-R)")
                     .tab_stop(false)
                     .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.reset();
+                        refocus(this, window, cx);
+                    })),
+            )
+            .child(
+                Button::new("key-cycle")
+                    .small()
+                    .label("Key cycle")
+                    .tooltip("Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)")
+                    .tab_stop(false)
+                    .disabled(!has_rom || self.labels.kam.is_none())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.key_cycle();
                         refocus(this, window, cx);
                     })),
             )

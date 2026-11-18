@@ -1,11 +1,13 @@
 //! Right panel: peripheral state (outputs, timer, interrupts, HSO, A/D, watchdog) and the harness
-//! inputs (A/D sliders, HSI placeholders, STO placeholder). Data comes from `Machine::periph_view`.
+//! inputs (A/D sliders, HSI controls) and the trouble codes decoded from the STO line. Data comes
+//! from `Machine::periph_view` and `Machine::sto_blocks`.
 
 use crate::app::EecApp;
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
 use crate::theme::{self, LAMP_ON, MIL_ON, MONO};
+use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::{h_flex, v_flex};
@@ -30,16 +32,27 @@ impl EecApp {
         };
 
         let hsi = self.render_hsi(labels, cx);
+        let codes = self.render_codes(cx);
 
+        let owned = self.machine.owned_ad();
+        let live_ad = self.machine.cpu.as_ref().map(|c| c.bus.periph.ad_inputs);
         let ad_rows = (0..16usize).map(|ch| {
-            let raw = self.machine.ad_values[ch];
+            let by_model = owned >> ch & 1 == 1;
+            let raw = match live_ad {
+                Some(live) if by_model => live[ch],
+                _ => self.machine.ad_values[ch],
+            };
             h_flex()
                 .gap_2()
                 .h(px(20.))
                 .text_size(px(theme::T_NOTE))
                 .child(div().w(px(18.)).font_family(MONO).text_color(muted).child(format!("{ch:X}")))
                 .child(div().w(px(40.)).child(labels.ad[ch]))
-                .child(div().flex_1().child(Slider::new(&self.ad_sliders[ch]).disabled(!has_rom)))
+                .child(div().flex_1().child(if by_model {
+                    div().text_color(muted).child(if self.machine.engine().is_some() { "driven by the engine" } else { "driven by the bench" }).into_any_element()
+                } else {
+                    Slider::new(&self.ad_sliders[ch]).disabled(!has_rom).into_any_element()
+                }))
                 .child(div().w(px(30.)).font_family(MONO).text_right().child(format!("{raw}")))
                 .child(div().w(px(42.)).font_family(MONO).text_right().text_color(muted).child(format!("{:.3}V", raw as f32 * 5.0 / 1023.0)))
         });
@@ -59,10 +72,42 @@ impl EecApp {
             .child(note("Volts assume a 5 V reference: value * 5 / 1023"))
             .children(ad_rows)
             .child(hsi)
-            .child(theme::section("STO codes", cx))
-            .child(note("Placeholder: decoded trouble codes are not shown yet (the core's STO decoder is not wired in)."))
+            .child(codes)
             .overflow_y_scrollbar()
             .into_any_element()
+    }
+
+    /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
+    fn render_codes(&mut self, cx: &mut Context<Self>) -> Div {
+        let muted = theme::muted(cx);
+        let note = |text: String| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
+        let mut panel = v_flex().gap_1().w_full().child(theme::section("Trouble codes (STO)", cx));
+        let Some(bit) = self.labels.mil_bit else {
+            return panel.child(note("The STO output is not known for this strategy.".into()));
+        };
+        let full_at = self.machine.sto_log_full_at();
+        let blocks = self.machine.sto_blocks();
+        let latest = |class: PulseClass| blocks.iter().rev().find(|b| b.class == class && !b.codes.is_empty());
+        let (fast, slow) = (latest(PulseClass::Fast).cloned(), latest(PulseClass::Slow).cloned());
+        if fast.is_none() && slow.is_none() {
+            panel = panel.child(note(format!(
+                "None sent yet (decoding LSO bit {bit}). For KOEO: run a few seconds, key cycle (Cmd-K) so KAM is valid, ground STI and run. Codes start about 14 s later; 11 = pass."
+            )));
+        }
+        for (label, block) in [("slow", slow), ("fast", fast)] {
+            if let Some(b) = block {
+                panel = panel.child(code_row(label, &b));
+            }
+        }
+        if let Some(t) = full_at {
+            panel = panel.child(
+                div()
+                    .text_size(px(theme::T_NOTE))
+                    .text_color(rgb(theme::WARN))
+                    .child(format!("LSO log full at {t:.1} s: later codes are not decoded. Key cycle to start again.")),
+            );
+        }
+        panel
     }
 
     /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
@@ -153,6 +198,28 @@ impl EecApp {
             .child(theme::kv("watchdog", watchdog_text(v), cx))
             .child(theme::kv("watchdog age", "n/a (no core getter)", cx))
     }
+}
+
+/// One block of codes, split at the separator (10) into on-demand and continuous-memory codes.
+fn code_row(label: &'static str, b: &StoBlock) -> Div {
+    let (mut demand, mut memory) = b.split_at_separator();
+    if b.class == PulseClass::Slow {
+        // Slow codes are each sent twice.
+        demand.dedup();
+        memory.dedup();
+    }
+    let join = |c: &[u16]| if c.is_empty() { "-".to_string() } else { c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ") };
+    v_flex()
+        .child(
+            h_flex()
+                .gap_2()
+                .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
+                .child(div().font_family(MONO).child(format!("on demand: {}   memory: {}", join(&demand), join(&memory)))),
+        )
+        .child(div().pl(px(44.)).text_size(px(theme::T_NOTE)).font_family(MONO).child(format!(
+            "sent {:.1}-{:.1} s, {} pulses",
+            b.start, b.end, b.pulses
+        )))
 }
 
 fn row_label(label: &'static str, value: u8, cx: &App) -> Div {

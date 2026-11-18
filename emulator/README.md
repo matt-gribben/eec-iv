@@ -16,6 +16,7 @@ A Rust emulator for the 8061 CPU used in Ford EEC-IV engine computers.
 | M5 HSI/HSO | ✅ first model | HSI: sample register, enable mask, 11-deep FIFO + holding register, pin interrupts, data-available interrupt, pin square-wave generators. HSO: 12-deep command file, Ford channel/interrupt rules, output pins 0-9. Spec: `research/05-hardware-io/hsi-sti-sto.md`. No crank/PIP simulation yet. |
 | M6 genuine dump | ✅ smoke | **112 of 113** public EEC-IV images pass `eec-run`'s health verdict over 2M instructions: no illegal opcodes, no watchdog resets, watchdog serviced, interrupts taken. The 113th (P3M) is 8065 code. This is a smoke test: it does not prove the strategies compute correct outputs. |
 | M7 self-test / KOEO | ✅ A9L | **A9L runs its KOEO self-test end to end** and its STO line decodes to Ford trouble codes (`src/sto.rs`): clean bench → fast 11/10/11, slow 11 11/10/11 11; default inputs → 22 23 34 67 79 81 82 85 87 84 / 10 / 15 (`tests/a9l_koeo.rs`). Emulated results, not compared with a real module. |
+| Engine simulator | ✅ A9L, held RPM | `src/engine.rs`: PIP with signature pulse, IDM from SPOUT, VSS, BP and every A/D sensor from an engine model with warm-up. The module's own RPM, sync flags, ECT/ACT, battery, BP and MAF match the sim; spark advance and injector pulse width measured on the HSO pins match the ROM's Saftot and pulse width (`tests/engine_a9l.rs`). A 5-minute drive reaches closed loop 58 s after a hot start (the ROM's 60 s gate), reads road speed correctly (confirming 0.9 MPH per Hz VSS) and leaves no trouble codes for a KOEO afterwards. RPM is held, not yet driven by the module's idle-air and spark commands; EGO is a fixed 1 Hz toggle. Research: `research/05-hardware-io/engine-sim-a9l.md`. |
 | M8 8065 | ⬜ | |
 | M9 trace validation | ⬜ | J3 captures in `research/11-j3-interface/captures/` are the starting point |
 
@@ -47,6 +48,7 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 | `src/periph.rs` | Interrupt controller, master timer, watchdog, A/D, HSI, HSO, LSO (with change log), BIDI |
 | `src/sto.rs` | STO decoder: pulse classes (hyper/fast/slow/level) and trouble codes |
 | `src/harness.rs` | Bench side: input models (A9L OCC/FPM), A9L KOEO inputs, key cycle keeping KAM, `run_seconds` |
+| `src/engine.rs` | Engine simulator (A9L 5.0): crank signal, ignition feedback, sensors, warm-up, output measurement, and the module's own readings (`A9lReadings`) |
 | `ui/` | GPUI front-end (`cargo run -p eec-ui`) |
 | `src/bin/eec-dis.rs`, `src/bin/eec-run.rs` | CLI tools |
 | `tests/` | Oracle and semantic tests. `testdata/A9L_lst.txt` = OpenEEC SAD listing. |
@@ -66,9 +68,10 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 ## Known gaps / next steps
 
 - **Timing:** state counts are coarse (T1). Transcribe Ford pocket guide C4–C10 per-mode tables.
-- **Engine running (KOER):** needs a PIP/crank simulator on HSI0 (and CID/VSS), then KOER and continuous self-test.
+- **Engine model, next stages:** EGO from the measured fuel (closed loop), RPM driven by the module's idle-air duty and spark advance instead of held, then KOER. The MAF unit (0.3168 vs 0.25 kg/h per ROM unit), the EGO input polarity and the SPOUT edge are still config values to settle with tests (`research/05-hardware-io/engine-sim-a9l.md` §10).
 - **Bench models are A9L-specific** (`src/harness.rs`). The OCC model is a bench invention that makes the output tests pass, not a model of the real circuit. Other strategies need their own pin/port maps before KOEO means anything for them.
 - **Pinout view:** a 60-pin connector view showing pin states, with controls to drive inputs. Planned, not started; see `docs/plans/pinout-view.md`.
+- **UI:** the A9L self-test runs from the UI (STI switch, Key cycle ⌘K, trouble-code panel), and the Engine tab starts and drives the simulator. Max runs at about 8× real time in the UI.
 - **8065 (M8):** P3M and the 112 KB / 256 KB images need it.
 - **SFR+0x100 test programs** (`research/09-calibrations/roms/test-programs/sfr-0x100/`): these probe whether direct accesses to SFR addresses hit RAM at +0x100. The real-ECU answers are in `.xls` logs, which need a BIFF reader. They are the best ground truth for the SFR read-back model.
 - Inferences / unknowns kept explicit in code:

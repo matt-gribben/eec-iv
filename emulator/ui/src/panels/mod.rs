@@ -3,5 +3,6 @@
 pub mod bottom;
 pub mod cpu;
 pub mod disasm;
+pub mod engine;
 pub mod periph;
 pub mod toolbar;

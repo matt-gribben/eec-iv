@@ -1,6 +1,20 @@
 # Plan: ECU connector pinout view
 
 **Status:** planned, not started (written 2026-11-18, recorded 2026-11-19). Nothing below is implemented.
+
+**Update 2026-11-19:** the self-test now works without this view, and some of what this plan
+assumed has changed:
+- The HSI switches, STI ground and PIP slider drive the core through `Machine::set_inputs`
+  (`ui/src/machine.rs`), and the trouble-code panel decodes STO. The "retire the placeholders"
+  step below is done.
+- The vehicle side is a choice of plant: none, the A9L bench, or the engine simulator
+  (`src/engine.rs`). Each plant declares the HSI pins and A/D channels it drives
+  (`InputModel::owned_hsi` / `owned_ad`). The pin API's "who drives an input" should be built on
+  that ownership, with "Release" handing a pin back to the plant, not a separate mechanism.
+- HSO output pins now keep per-channel records (`Periph::hso_records`: last set/clear time,
+  counts, total high time), which covers the "small per-channel change log" this plan asked for.
+- The A9L HSI, HSO, A/D and LSO assignments are researched in
+  `research/05-hardware-io/engine-sim-a9l.md`; only the connector pin numbers remain for Phase 0.
 **Scope:** `eec-emu` core (`src/`), `eec-ui` front-end (`ui/`), and one research note in `research/05-hardware-io/`.
 
 ## Goal
@@ -86,9 +100,8 @@ The emulator can only run A9L (Mustang 5.0), because no Cosworth ROM is public. 
     - read-only activity for outputs;
     - "Release to bench".
 - **Profile selector:** A9L (live) or BOA (display-only, marked as such).
-- **Retire the placeholders:**
-  - Connect the existing "HSI model pending" switches (`ui/src/hsi_inputs.rs`, `HSI_MODEL_AVAILABLE = false`) to the pin API, so there is one way to drive inputs.
-  - Replace the STO placeholder with a panel that shows decoded codes from `harness::sto_blocks`.
+- **Retire the placeholders:** done (2026-11-19) without the pin API; see the update at the top.
+  The pin view should drive inputs through the same `Machine::set_inputs` path.
 - **Check:** take screenshots with the scratch `shot.sh`/`click` tools the UI agents built. Click pin 48 → Grounded, run, and confirm the codes appear on pin 17 and in the codes panel.
 
 ## Phase 3: review

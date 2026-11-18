@@ -3,9 +3,19 @@
 //! with plain `cargo test -p eec-ui`.
 //!
 //! Every read of `eec_emu` peripheral state for display goes through [`Machine::periph_view`], so
-//! a rename in the core (HSI/STI/STO work is in progress) only needs fixing here.
+//! a rename in the core only needs fixing here.
+//!
+//! Harness inputs ([`Inputs`]: HSI levels, STI, the PIP generator, the A9L bench) live here too.
+//! They are pushed into the CPU when they change and after every load, reset and key cycle, never
+//! once per frame: re-applying them each tick would restart the square-wave generators and fight
+//! the pins those generators drive. Models that must follow the outputs (the A9L bench) run
+//! before every instruction inside [`Machine::run`], as `harness::run_seconds` does.
 
-use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry};
+use crate::labels::{self, Labels};
+use eec_emu::engine::{self, EngineSim};
+use eec_emu::harness::{self, A9lBench, InputModel, a9l_pins};
+use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
+use eec_emu::sto::{self, StoBlock};
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
@@ -74,6 +84,116 @@ impl Default for BreakOn {
     fn default() -> Self {
         BreakOn { breakpoints: true, illegal: true, watchdog: true }
     }
+}
+
+/// PIP edges per crankshaft revolution for the PIP RPM control. FACT for A9L (PIPsC = 8 per
+/// 720°, research engine-sim-a9l.md §1.2); the engine simulator uses the same figure.
+pub const PIPS_PER_REV: f64 = 4.0;
+
+/// How often the decoded STO codes are refreshed while the LSO log is not changing (machine
+/// states, 0.1 s). A code is only complete once enough quiet has followed it, so the decode
+/// depends on the current time as well as on the log.
+const STO_REFRESH_STATES: u64 = 500_000;
+
+/// HSI3: the STI pin on every EEC-IV strategy seen so far.
+const STI_PIN: u8 = 3;
+
+/// Harness inputs set from the UI. They outlive the CPU and are re-applied after Reset, Open and
+/// key cycles.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inputs {
+    /// HSI pin levels, true = high. A pin a generator is driving ignores its entry.
+    pub pins: [bool; 8],
+    /// Holds HSI3 low: STI grounded, which requests the self-test.
+    pub sti_grounded: bool,
+    /// PIP (HSI0) square wave, as engine RPM ([`PIPS_PER_REV`]); 0 = off.
+    pub pip_rpm: f32,
+    /// What the module is plugged into, where the strategy's labels allow it (A9L).
+    pub plant: Plant,
+}
+
+/// What the module is plugged into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plant {
+    /// Nothing reacts: every input is what the controls say.
+    None,
+    /// The A9L bench: in-range sensors, BP pulses, OCC and the fuel-pump monitor following the
+    /// outputs. Enough for KOEO.
+    Bench,
+    /// The engine simulator: crank signal, ignition feedback and every sensor from a running
+    /// (or stopped) engine, plus the bench's OCC/FPM models.
+    Engine,
+}
+
+/// The input model the machine runs before every instruction (concrete, so the UI can reach the
+/// engine's controls and readouts).
+enum Model {
+    Bench(A9lBench),
+    Engine(Box<EngineSim>),
+}
+
+impl Model {
+    #[inline]
+    fn update(&mut self, cpu: &mut Cpu) {
+        match self {
+            Model::Bench(b) => b.update(cpu),
+            Model::Engine(e) => e.update(cpu),
+        }
+    }
+
+    fn owned_ad(&self) -> u16 {
+        match self {
+            Model::Bench(b) => b.owned_ad(),
+            Model::Engine(e) => e.owned_ad(),
+        }
+    }
+
+    fn owned_hsi(&self) -> u8 {
+        match self {
+            Model::Bench(b) => b.owned_hsi(),
+            Model::Engine(e) => e.owned_hsi(),
+        }
+    }
+
+    fn plant(&self) -> Plant {
+        match self {
+            Model::Bench(_) => Plant::Bench,
+            Model::Engine(_) => Plant::Engine,
+        }
+    }
+}
+
+impl Default for Inputs {
+    fn default() -> Self {
+        // All pins high: the core's idle state (SFR 0B reads FF), so applying the defaults does
+        // not ground STI or make HSI edges.
+        Inputs { pins: [true; 8], sti_grounded: false, pip_rpm: 0.0, plant: Plant::Bench }
+    }
+}
+
+impl Inputs {
+    /// Pin levels as a byte (bit n = HSIn), with STI forced low when grounded.
+    pub fn levels(&self) -> u8 {
+        let mut b = self.pins.iter().enumerate().fold(0u8, |acc, (i, &on)| acc | (on as u8) << i);
+        if self.sti_grounded {
+            b &= !(1 << STI_PIN);
+        }
+        b
+    }
+}
+
+/// Half period in machine states of the PIP square wave for `rpm` (0 = off).
+pub fn pip_half_period(rpm: f32) -> u64 {
+    if rpm < 1.0 {
+        return 0;
+    }
+    let pips_per_sec = rpm as f64 / 60.0 * PIPS_PER_REV;
+    (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
+}
+
+struct StoCache {
+    key: (usize, Option<u64>, u64),
+    blocks: Vec<StoBlock>,
 }
 
 /// One executed instruction, recorded before it ran.
@@ -176,7 +296,21 @@ pub struct Machine {
     pub trace_on: bool,
     pub trace: VecDeque<TraceEntry>,
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
+    /// Channels an input model owns ([`Machine::owned_ad`]) are driven by the model instead.
     pub ad_values: [u16; 16],
+    /// Names and strategy facts for the loaded ROM.
+    pub labels: &'static Labels,
+    inputs: Inputs,
+    /// Runs before every instruction: the A9L bench or the engine simulator.
+    model: Option<Model>,
+    /// STO-line transitions, moved out of the core's LSO log after every run. The core log is
+    /// then emptied: it also records every software-PWM change of the other LSO bits (about 1,300
+    /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time.
+    sto_edges: Vec<PortChange>,
+    sto_level: bool,
+    /// Where the core's log overflowed inside a single run, if it did; decoding stops there.
+    sto_gap: Option<u64>,
+    sto_cache: Option<StoCache>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -200,6 +334,13 @@ impl Default for Machine {
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
+            labels: &labels::GENERIC,
+            inputs: Inputs::default(),
+            model: None,
+            sto_edges: Vec::new(),
+            sto_level: false,
+            sto_gap: None,
+            sto_cache: None,
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -212,13 +353,18 @@ impl Machine {
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
+        let bench_was = self.plant() == Plant::Bench;
+        self.labels = labels::for_rom(&rom.name);
         self.cpu = Some(cpu);
         self.rom = Some(rom);
+        if !bench_was && self.plant() == Plant::Bench {
+            self.bench_presets();
+        }
         self.after_swap();
         Ok(())
     }
 
-    /// Reloads the current ROM image (a power-on reset).
+    /// Reloads the current ROM image (a power-on reset). A running engine stops.
     pub fn reset(&mut self) -> Result<(), String> {
         let Some(rom) = &self.rom else { return Err("no ROM loaded".into()) };
         self.cpu = Some(machine_with_rom(&rom.image)?);
@@ -226,23 +372,202 @@ impl Machine {
         Ok(())
     }
 
+    /// Power off and on again keeping Keep-Alive Memory (RAM outside KAM is lost), like turning
+    /// the key. A running engine stops with the power. The STO log restarts, so the codes panel
+    /// shows only this key cycle.
+    pub fn key_cycle(&mut self) -> Result<(), String> {
+        let kam = self.labels.kam.clone().ok_or("the Keep-Alive Memory range is not known for this strategy")?;
+        let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
+        harness::key_cycle(cpu, kam);
+        self.after_swap();
+        Ok(())
+    }
+
     fn after_swap(&mut self) {
-        if let Some(cpu) = self.cpu.as_mut() {
-            for (input, &v) in cpu.bus.periph.ad_inputs.iter_mut().zip(&self.ad_values) {
-                *input = v;
-            }
-        }
         self.trace.clear();
         self.resume_pc = None;
         self.skip_bp_at = None;
+        // Load, reset and key cycle all leave LSO at 0, which is where decoding starts.
+        if let Some(cpu) = self.cpu.as_mut() {
+            cpu.bus.periph.clear_lso_log();
+            // The module lost power: the engine stops with it (temperatures are kept).
+            if let Some(Model::Engine(e)) = self.model.as_mut() {
+                e.key_off(cpu);
+            }
+        }
+        self.sto_edges.clear();
+        self.sto_level = false;
+        self.sto_gap = None;
+        self.sto_cache = None;
         self.generation += 1;
+        self.apply_inputs();
         self.mark_baseline();
+    }
+
+    pub fn inputs(&self) -> &Inputs {
+        &self.inputs
+    }
+
+    /// The plant in use: the one asked for, where this strategy allows it.
+    pub fn plant(&self) -> Plant {
+        if self.labels.a9l_bench { self.inputs.plant } else { Plant::None }
+    }
+
+    /// Whether the A9L bench is running.
+    pub fn bench_active(&self) -> bool {
+        self.plant() == Plant::Bench
+    }
+
+    /// The engine simulator, while it is the plant.
+    pub fn engine(&self) -> Option<&EngineSim> {
+        match self.model.as_ref()? {
+            Model::Engine(e) => Some(e),
+            Model::Bench(_) => None,
+        }
+    }
+
+    pub fn engine_mut(&mut self) -> Option<&mut EngineSim> {
+        match self.model.as_mut()? {
+            Model::Engine(e) => Some(e),
+            Model::Bench(_) => None,
+        }
+    }
+
+    /// Changes the harness inputs and pushes them into the CPU. Turning the A9L bench on also sets
+    /// its in-range sensor values (TP, NDS, EVP), which the user can then move.
+    pub fn set_inputs(&mut self, f: impl FnOnce(&mut Inputs)) {
+        let bench_was = self.bench_active();
+        f(&mut self.inputs);
+        if !bench_was && self.bench_active() {
+            self.bench_presets();
+        }
+        self.apply_inputs();
+    }
+
+    fn bench_presets(&mut self) {
+        for (ch, v) in harness::A9L_KOEO_AD {
+            self.ad_values[ch] = v;
+        }
+    }
+
+    /// HSI pins driven by a generator or by the plant (their switches have no effect).
+    pub fn generator_pins(&self) -> u8 {
+        let owned = self.owned_hsi();
+        let mut m = owned;
+        if pip_half_period(self.inputs.pip_rpm) != 0 && owned & 1 == 0 {
+            m |= 1;
+        }
+        if self.bench_active() {
+            m |= 1 << a9l_pins::BP;
+        }
+        m
+    }
+
+    /// A/D channels the plant drives (their sliders have no effect).
+    pub fn owned_ad(&self) -> u16 {
+        self.model.as_ref().map_or(0, |m| m.owned_ad())
+    }
+
+    /// HSI pins the plant drives itself (scheduled edges or its own generators).
+    pub fn owned_hsi(&self) -> u8 {
+        self.model.as_ref().map_or(0, |m| m.owned_hsi())
+    }
+
+    /// Pushes [`Inputs`] and the A/D values into the CPU. Generators are only (re)started when
+    /// their rate changes, and pins a generator or the plant drives keep their current level, so
+    /// calling this again with unchanged inputs changes nothing.
+    fn apply_inputs(&mut self) {
+        let plant = self.plant();
+        if self.model.as_ref().map(Model::plant) != Some(plant).filter(|&p| p != Plant::None) {
+            if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
+                // The engine leaves: stop its crank signal and road-speed pulses.
+                e.key_off(cpu);
+                cpu.bus.periph.set_hsi_square_wave(engine::pins::VSS, 0);
+            }
+            self.model = match plant {
+                Plant::None => None,
+                Plant::Bench => Some(Model::Bench(A9lBench::new())),
+                Plant::Engine => Some(Model::Engine(Box::new(EngineSim::a9l()))),
+            };
+        }
+        let owned = self.owned_ad();
+        let owned_hsi = self.owned_hsi();
+        let gen_pins = self.generator_pins();
+        let want_levels = self.inputs.levels();
+        let mut want_half = [0u64; 8];
+        want_half[0] = pip_half_period(self.inputs.pip_rpm);
+        if plant == Plant::Bench {
+            want_half[a9l_pins::BP as usize] = harness::A9L_BP_HALF_PERIOD;
+        }
+        let Some(cpu) = self.cpu.as_mut() else { return };
+        let p = &mut cpu.bus.periph;
+        for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&self.ad_values).enumerate() {
+            if owned & (1 << ch) == 0 {
+                *input = v;
+            }
+        }
+        for pin in 0..8u8 {
+            if owned_hsi >> pin & 1 == 1 {
+                continue; // the plant runs this pin
+            }
+            let half = want_half[pin as usize];
+            if p.hsi_square_wave(pin) != half {
+                p.retune_hsi_square_wave(pin, half);
+            }
+        }
+        let cur = p.hsi_pins();
+        p.set_hsi_pins((cur & gen_pins) | (want_levels & !gen_pins));
+    }
+
+    /// Moves STO-line transitions out of the core's LSO log and empties it (see `sto_edges`).
+    fn harvest_sto(&mut self) {
+        let (Some(cpu), Some(bit)) = (self.cpu.as_mut(), self.labels.mil_bit) else { return };
+        let p = &mut cpu.bus.periph;
+        let m = 1u8 << bit;
+        for ch in &p.lso_log {
+            let on = ch.value & m != 0;
+            if on != self.sto_level {
+                self.sto_edges.push(PortChange { state: ch.state, value: ch.value & m });
+                self.sto_level = on;
+            }
+        }
+        if self.sto_gap.is_none() {
+            self.sto_gap = p.lso_log_truncated_at;
+        }
+        p.clear_lso_log();
+    }
+
+    /// Trouble-code blocks decoded from the STO line (the labels' lamp bit) since the last load,
+    /// reset or key cycle. Re-decoded when a new STO edge arrives, and every 0.1 s of emulated
+    /// time so a code completes once enough quiet has followed it.
+    pub fn sto_blocks(&mut self) -> &[StoBlock] {
+        let (Some(cpu), Some(bit)) = (self.cpu.as_ref(), self.labels.mil_bit) else { return &[] };
+        let now = cpu.bus.periph.states;
+        let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
+        if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
+            // As harness::sto_blocks: stop at an overflow and drop the block it cut short.
+            let mut blocks = sto::decode(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)));
+            if self.sto_gap.is_some() {
+                blocks.pop();
+            }
+            self.sto_cache = Some(StoCache { key, blocks });
+        }
+        self.sto_cache.as_ref().map_or(&[], |c| &c.blocks)
+    }
+
+    /// The core's LSO log overflowed inside one run, so codes after this many emulated seconds
+    /// are not decoded (only possible with a run longer than about 80 s).
+    pub fn sto_log_full_at(&self) -> Option<f64> {
+        Some(self.sto_gap? as f64 / STATES_PER_SECOND as f64)
     }
 
     pub fn set_ad(&mut self, ch: usize, value: u16) {
         let v = value.min(1023);
         if let Some(slot) = self.ad_values.get_mut(ch) {
             *slot = v;
+        }
+        if ch < 16 && self.owned_ad() & (1 << ch) != 0 {
+            return; // the model drives this channel; the value is used once it stops
         }
         if let Some(input) = self.cpu.as_mut().and_then(|c| c.bus.periph.ad_inputs.get_mut(ch)) {
             *input = v;
@@ -311,6 +636,9 @@ impl Machine {
                     instr: cpu.decode_at(pc),
                 });
             }
+            if let Some(model) = self.model.as_mut() {
+                model.update(cpu);
+            }
             let ev = cpu.step();
             n += 1;
             match ev {
@@ -338,7 +666,9 @@ impl Machine {
         if let Some(StopReason::Breakpoint(pc)) = stop {
             self.resume_pc = Some(pc);
         }
-        RunOutcome { instructions: n, states: cpu.states.saturating_sub(start_states), stop }
+        let states = cpu.states.saturating_sub(start_states);
+        self.harvest_sto();
+        RunOutcome { instructions: n, states, stop }
     }
 
     pub fn periph_view(&self) -> Option<PeriphView> {
@@ -606,6 +936,185 @@ pub(crate) mod tests {
         let err = m.load(Rom::from_bytes(None, vec![0; 0x20000]));
         assert!(err.is_err());
         assert!(m.cpu.is_some());
+    }
+
+    /// The openEEC A9L image from the research corpus (tests skip if it is absent).
+    fn a9l() -> Option<Machine> {
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let rom = Rom::from_path(path).ok()?;
+        let mut m = Machine::default();
+        m.load(rom).expect("A9L loads");
+        Some(m)
+    }
+
+    /// Runs `secs` of emulated time in `slice`-state runs, as the UI's ticks do.
+    fn run_sliced(m: &mut Machine, secs: f64, slice: u64) {
+        let end = m.cpu.as_ref().unwrap().states + (secs * 5e6) as u64;
+        loop {
+            let now = m.cpu.as_ref().unwrap().states;
+            if now >= end {
+                break;
+            }
+            let out = m.run(slice.min(end - now), u64::MAX, || false);
+            assert_eq!(out.stop, None, "no breakpoints, illegal opcodes or watchdog resets");
+        }
+    }
+
+    fn codes(blocks: &[StoBlock], class: eec_emu::sto::PulseClass) -> Vec<Vec<u16>> {
+        blocks.iter().filter(|b| b.class == class).map(|b| b.codes.clone()).collect()
+    }
+
+    /// The self-test as a user drives it: run with STI open (writes KAM), key cycle, ground STI
+    /// through the same `Inputs` the switches set, run on. Same codes as the core's harness test
+    /// (tests/a9l_koeo.rs), here through `Machine::run` in 10x-speed tick slices.
+    #[test]
+    fn a9l_koeo_self_test_from_the_ui_inputs() {
+        use eec_emu::sto::PulseClass;
+        let Some(mut m) = a9l() else { return };
+        assert!(m.bench_active(), "A9L bench is on by default");
+        assert_eq!(m.owned_ad(), 1 << 3, "the bench drives OCC");
+        let slice = 800_000; // one 16 ms tick at 10x
+        run_sliced(&mut m, 3.0, slice);
+        m.key_cycle().unwrap();
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 57.0, slice);
+        let blocks = m.sto_blocks().to_vec();
+        for b in &blocks {
+            eprintln!("{:?} {:8.3}-{:8.3}s pulses {:3} codes {:?}", b.class, b.start, b.end, b.pulses, b.codes);
+        }
+        assert_eq!(m.sto_log_full_at(), None);
+        assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]]);
+        assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
+    }
+
+    /// A long session before grounding STI: the core's LSO log alone would fill after about
+    /// 80 s and lose the codes; the UI keeps only STO edges, so they still decode.
+    #[test]
+    fn a9l_koeo_after_a_long_key_on() {
+        use eec_emu::sto::PulseClass;
+        let Some(mut m) = a9l() else { return };
+        let slice = 800_000;
+        run_sliced(&mut m, 3.0, slice);
+        m.key_cycle().unwrap();
+        run_sliced(&mut m, 120.0, slice);
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 57.0, slice);
+        assert_eq!(m.sto_log_full_at(), None);
+        assert!(m.cpu.as_ref().unwrap().bus.periph.lso_log.is_empty(), "core log drained after each run");
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]]);
+        assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
+    }
+
+    /// The engine through the UI path: start it, run in tick slices, and check the module sees
+    /// it; then switch clicks and the PIP slider must not disturb the pins the engine drives.
+    #[test]
+    fn engine_plant_runs_and_owns_its_pins() {
+        use eec_emu::engine::{A9lReadings, EngineMode};
+        let Some(mut m) = a9l() else { return };
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        assert_eq!(m.plant(), Plant::Engine);
+        assert_eq!(m.owned_hsi(), engine::pins::OWNED);
+        let e = m.engine_mut().unwrap();
+        e.set_temperature(85.0);
+        e.ctl.mode = EngineMode::Crank;
+        run_sliced(&mut m, 4.0, 800_000);
+        assert_eq!(m.engine().unwrap().ctl.mode, EngineMode::Run);
+        // Clicks on PIP / IDM switches and the PIP slider change nothing the engine drives.
+        m.set_inputs(|i| {
+            i.pins[0] = false;
+            i.pins[7] = false;
+            i.pip_rpm = 3000.0;
+        });
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
+        run_sliced(&mut m, 3.0, 800_000);
+        let r = A9lReadings::read(m.cpu.as_ref().unwrap());
+        assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
+        // A key cycle stops the engine with the power; temperatures are kept.
+        m.key_cycle().unwrap();
+        let e = m.engine().unwrap();
+        assert_eq!((e.ctl.mode, e.state.rpm), (EngineMode::Off, 0.0));
+        assert!(e.state.ect_c > 80.0);
+        // Back to the bench: the engine's PIP stops.
+        m.set_inputs(|i| i.plant = Plant::Bench);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.hsi_scheduled(), 0);
+        assert_eq!(p.hsi_square_wave(engine::pins::VSS), 0);
+        assert!(m.engine().is_none());
+    }
+
+    /// KOEO with the engine plant at its defaults (stopped, 20 °C): it must pass as on the bench.
+    #[test]
+    fn a9l_koeo_with_the_engine_plant_stopped() {
+        use eec_emu::sto::PulseClass;
+        let Some(mut m) = a9l() else { return };
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        run_sliced(&mut m, 3.0, 800_000);
+        m.key_cycle().unwrap();
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 57.0, 800_000);
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]], "{blocks:?}");
+        assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
+    }
+
+    #[test]
+    fn a9l_koeo_without_the_bench_reports_output_faults() {
+        // Bench off: OCC and the fuel-pump monitor no longer follow the outputs.
+        let Some(mut m) = a9l() else { return };
+        run_sliced(&mut m, 3.0, 800_000);
+        m.key_cycle().unwrap();
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.sti_grounded = true;
+        });
+        assert_eq!(m.owned_ad(), 0);
+        run_sliced(&mut m, 20.0, 800_000);
+        let blocks = m.sto_blocks().to_vec();
+        let fast = codes(&blocks, eec_emu::sto::PulseClass::Fast);
+        assert_eq!(fast.len(), 1);
+        assert_ne!(fast[0], vec![11, 10, 11], "missing bench loads must show up as codes");
+    }
+
+    #[test]
+    fn reapplying_inputs_leaves_generators_and_their_pins_alone() {
+        let Some(mut m) = a9l() else { return };
+        let bp = a9l_pins::BP;
+        assert_eq!(m.generator_pins(), 1 << bp);
+        m.run(100_000, u64::MAX, || false);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let (level, captures) = (p.hsi_pins() >> bp & 1, p.hsi_captures);
+        // A switch for the BP pin, and repeated applies, must not touch the generator's pin.
+        m.set_inputs(|i| i.pins[bp as usize] = level == 0);
+        m.set_inputs(|_| {});
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() >> bp & 1, level);
+        assert_eq!(p.hsi_captures, captures, "no extra edges");
+        assert_eq!(p.hsi_square_wave(bp), harness::A9L_BP_HALF_PERIOD);
+        // Grounding STI reaches the pin.
+        m.set_inputs(|i| i.sti_grounded = true);
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+    }
+
+    #[test]
+    fn inputs_survive_reset_and_pip_follows_rpm() {
+        let mut m = machine(spin_rom());
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| {
+            i.sti_grounded = true;
+            i.pip_rpm = 1500.0;
+        });
+        // GENERIC labels: no bench, no KAM.
+        assert!(!m.bench_active());
+        assert!(m.key_cycle().is_err());
+        m.reset().unwrap();
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() & 0x08, 0, "STI still grounded after reset");
+        // 1500 RPM, 4 PIPs per rev: 100 PIP/s, half period 5 ms = 25,000 states.
+        assert_eq!(p.hsi_square_wave(0), 25_000);
+        m.set_inputs(|i| i.pip_rpm = 0.0);
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
+        assert_eq!(pip_half_period(0.5), 0);
     }
 
     #[test]

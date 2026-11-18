@@ -77,6 +77,22 @@ pub struct HsiEvent {
     pub time: u16,
 }
 
+/// One HSO output pin (channels 0-9) as seen from outside: when it last went high and low, and
+/// totals. States are the machine state at which the timer reached the command's time, so
+/// differences are exact to the 2.4 us timer tick (a harness can measure pulse widths and edge
+/// timing without the capped event log).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HsoPinRecord {
+    pub last_set: u64,
+    pub last_clear: u64,
+    /// Low-to-high transitions.
+    pub sets: u64,
+    /// High-to-low transitions.
+    pub clears: u64,
+    /// Total machine states spent high, up to `last_clear`.
+    pub high_states: u64,
+}
+
 /// A change of the LSO latch (SFR 0x02), stamped with the machine-state count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PortChange {
@@ -145,6 +161,9 @@ pub struct Periph {
     /// HSI0/HSI1 interrupt edges.  FACT (SM Table 5-5, 5-27): "transition in either direction";
     /// HWREF 5-3.11.1 says "rising-edge".  UNKNOWN which is right; default both edges.
     pub hsi_irq_rising_only: bool,
+    /// Harness-scheduled HSI edges (machine state, pin, level), in state order.  Each fires with
+    /// the timer value at its scheduled state, like the square-wave generators.
+    hsi_schedule: VecDeque<(u64, u8, bool)>,
 
     // HSO
     hso_time_latch: u16,
@@ -159,6 +178,8 @@ pub struct Periph {
     pub hso_overflows: u64,
     /// HSO output pins for channels 0-9 (bit n = channel n).
     pub hso_pins: u16,
+    /// Per-channel record of the HSO output pins 0-9.
+    pub hso_records: [HsoPinRecord; 10],
 
     pub states: u64,
 }
@@ -197,6 +218,7 @@ impl Periph {
             hsi_square_half: [0; 8],
             hsi_square_next: [0; 8],
             hsi_irq_rising_only: false,
+            hsi_schedule: VecDeque::new(),
             hso_time_latch: 0,
             hso_hold_cmd: None,
             hso_cam: Vec::new(),
@@ -205,6 +227,7 @@ impl Periph {
             hso_log_limit: 10_000,
             hso_overflows: 0,
             hso_pins: 0,
+            hso_records: [HsoPinRecord::default(); 10],
             states: 0,
         };
         p.reset();
@@ -233,8 +256,12 @@ impl Periph {
         self.hso_cam.clear();
         self.hso_hold_cmd = None;
         self.hso_time_latch = 0;
-        self.hso_pins = 0;
-        // HSI pin levels and square-wave generators are outside the chip: a reset leaves them alone.
+        // Reset drives the HSO pins low: close any pulse in progress.
+        for ch in 0..10u8 {
+            self.set_hso_pin(ch, false, self.states);
+        }
+        // HSI pin levels, square-wave generators and scheduled edges are outside the chip: a
+        // reset leaves them alone.
     }
 
     /// Live value of the I/O status register (0x0A).  FACT (SM Table 5-3): b0 HSO file full,
@@ -428,9 +455,62 @@ impl Periph {
         self.hsi_square_next[i] = self.states + half_period_states;
     }
 
+    /// Change the half period of a running square wave without restarting it: the next edge
+    /// comes `half_period_states` after the previous one (or now, if that is already past).
+    /// Starts the wave if it is off, stops it with 0.
+    pub fn retune_hsi_square_wave(&mut self, pin: u8, half_period_states: u64) {
+        let i = (pin & 7) as usize;
+        let old = self.hsi_square_half[i];
+        if old == 0 || half_period_states == 0 {
+            self.set_hsi_square_wave(pin, half_period_states);
+            return;
+        }
+        let last_edge = self.hsi_square_next[i].saturating_sub(old);
+        self.hsi_square_half[i] = half_period_states;
+        self.hsi_square_next[i] = (last_edge + half_period_states).max(self.states);
+    }
+
     /// Half period (machine states) of the square wave on HSI pin `pin`, 0 = off.
     pub fn hsi_square_wave(&self, pin: u8) -> u64 {
         self.hsi_square_half[(pin & 7) as usize]
+    }
+
+    /// Drive HSI pin `pin` to `level` at machine state `at` (harness input).  The edge is
+    /// captured with the timer value at `at`, even though it is applied at the end of the
+    /// instruction that crosses it.  An edge at or before the current state fires on the next tick.
+    pub fn schedule_hsi_edge(&mut self, at: u64, pin: u8, level: bool) {
+        let e = (at, pin & 7, level);
+        // Edges almost always arrive in order; insert from the back.
+        let i = self.hsi_schedule.iter().rposition(|&(t, _, _)| t <= at).map_or(0, |i| i + 1);
+        self.hsi_schedule.insert(i, e);
+    }
+
+    /// Drop scheduled edges for the pins in `mask`.
+    pub fn clear_hsi_schedule(&mut self, mask: u8) {
+        self.hsi_schedule.retain(|&(_, pin, _)| mask & (1 << pin) == 0);
+    }
+
+    /// Number of scheduled HSI edges not yet applied.
+    pub fn hsi_scheduled(&self) -> usize {
+        self.hsi_schedule.len()
+    }
+
+    /// Timer value when the machine state was `at` (at most one instruction ago).
+    fn timer_at(&self, at: u64) -> u16 {
+        let behind = (self.states.saturating_sub(at)).saturating_sub(self.prescale as u64);
+        self.timer.wrapping_sub(behind.div_ceil(TIMER_PRESCALE as u64) as u16)
+    }
+
+    fn run_hsi_schedule(&mut self) {
+        while let Some(&(at, pin, level)) = self.hsi_schedule.front() {
+            if at > self.states {
+                break;
+            }
+            self.hsi_schedule.pop_front();
+            let p = if level { self.hsi_pins | 1 << pin } else { self.hsi_pins & !(1 << pin) };
+            let t = self.timer_at(at);
+            self.set_hsi_pins_at(p, t);
+        }
     }
 
     fn run_hsi_generators(&mut self) {
@@ -444,8 +524,7 @@ impl Periph {
                 // timer value at the scheduled edge, not at the end of the instruction.
                 let at = self.hsi_square_next[i];
                 self.hsi_square_next[i] += half;
-                let behind = (self.states - at).saturating_sub(self.prescale as u64);
-                let t_at = self.timer.wrapping_sub(behind.div_ceil(TIMER_PRESCALE as u64) as u16);
+                let t_at = self.timer_at(at);
                 let p = self.hsi_pins ^ (1 << i);
                 self.set_hsi_pins_at(p, t_at);
             }
@@ -466,9 +545,12 @@ impl Periph {
             if ovf {
                 self.int_pending |= 1 << irq::TIMER_OVF;
             }
-            self.hso_match(t);
+            // The increment happened `prescale` states before the end of this instruction.
+            let at = self.states - self.prescale as u64;
+            self.hso_match(t, at);
         }
         self.run_hsi_generators();
+        self.run_hsi_schedule();
         // A/D
         if self.ad_busy > 0 {
             if self.ad_busy <= states {
@@ -489,7 +571,7 @@ impl Periph {
         }
     }
 
-    fn hso_match(&mut self, now: u16) {
+    fn hso_match(&mut self, now: u16, at: u64) {
         if self.hso_cam.is_empty() {
             return;
         }
@@ -498,10 +580,10 @@ impl Periph {
             if self.hso_cam[i].time == now {
                 let e = self.hso_cam.remove(i);
                 if self.hso_log.len() < self.hso_log_limit {
-                    self.hso_log.push(HsoEvent { time: e.time, cmd: e.cmd, state: self.states });
+                    self.hso_log.push(HsoEvent { time: e.time, cmd: e.cmd, state: at });
                 }
                 self.hso_fired += 1;
-                self.hso_fire(e.cmd);
+                self.hso_fire(e.cmd, at);
             } else {
                 i += 1;
             }
@@ -518,20 +600,32 @@ impl Periph {
     /// - channels 0-9: output pin = bit 4; bit 5 set -> "Output Interrupt #1" (bit 5, 0x201A);
     /// - channels A-E: no pin; bit 5 set -> Output Interrupt #1 (without bit 5: UNKNOWN, nothing);
     /// - channel F: Output Interrupt #2 (bit 0, 0x2010), plus #1 if bit 5 is set.
-    fn hso_fire(&mut self, cmd: u8) {
+    fn hso_fire(&mut self, cmd: u8, at: u64) {
         let ch = cmd & 0x0F;
         if ch <= 9 {
-            if cmd & 0x10 != 0 {
-                self.hso_pins |= 1 << ch;
-            } else {
-                self.hso_pins &= !(1 << ch);
-            }
+            self.set_hso_pin(ch, cmd & 0x10 != 0, at);
         }
         if ch == 0x0F {
             self.int_pending |= 1 << irq::HSO2;
         }
         if cmd & 0x20 != 0 {
             self.int_pending |= 1 << irq::HSO1;
+        }
+    }
+
+    fn set_hso_pin(&mut self, ch: u8, high: bool, at: u64) {
+        let m = 1u16 << ch;
+        let was = self.hso_pins & m != 0;
+        let r = &mut self.hso_records[ch as usize];
+        if high && !was {
+            self.hso_pins |= m;
+            r.last_set = at;
+            r.sets += 1;
+        } else if !high && was {
+            self.hso_pins &= !m;
+            r.last_clear = at;
+            r.clears += 1;
+            r.high_states += at.saturating_sub(r.last_set);
         }
     }
 
@@ -646,6 +740,77 @@ mod tests {
             p.tick(12);
         }
         assert_eq!(p.hsi_captures, 4);
+    }
+
+    #[test]
+    fn scheduled_edges_are_tagged_with_the_timer_at_their_state() {
+        let mut p = Periph::new();
+        p.hsi_mask = 0x01;
+        // Out of order on purpose; 12 states per timer tick.
+        p.schedule_hsi_edge(1_200, 0, true);
+        p.schedule_hsi_edge(600, 0, false);
+        assert_eq!(p.hsi_scheduled(), 2);
+        // One long "instruction" crosses both edges.
+        p.tick(1_500);
+        assert_eq!(p.hsi_scheduled(), 0);
+        assert_eq!(p.hsi_pins() & 1, 1);
+        // Captured in order, each with the timer at its own state (+2 tag delay).
+        let first = p.hsi_hold;
+        assert_eq!((first.pins & 1, first.time), (0, 600 / 12 + 2));
+        let second = p.hsi_fifo.front().copied().unwrap();
+        assert_eq!((second.pins & 1, second.time), (1, 1_200 / 12 + 2));
+        p.schedule_hsi_edge(2_000, 0, false);
+        p.schedule_hsi_edge(2_100, 7, true);
+        p.clear_hsi_schedule(0x01);
+        assert_eq!(p.hsi_scheduled(), 1);
+    }
+
+    #[test]
+    fn hso_pin_records_time_each_pulse_at_its_timer_match() {
+        let mut p = Periph::new();
+        // ch 6 on at timer 100, off at timer 350: 250 ticks = 3,000 states.
+        p.write_sfr(0x0E, 100);
+        p.write_sfr(0x0F, 0);
+        p.write_sfr(0x0D, 0x16);
+        p.write_sfr(0x0E, 0x5E);
+        p.write_sfr(0x0F, 0x01);
+        p.write_sfr(0x0D, 0x06);
+        for _ in 0..100 {
+            p.tick(50); // instructions of 50 states: matches land mid-instruction
+        }
+        let r = p.hso_records[6];
+        assert_eq!((r.sets, r.clears), (1, 1));
+        assert_eq!(r.last_set, 100 * 12);
+        assert_eq!(r.last_clear - r.last_set, 3_000);
+        assert_eq!(r.high_states, 3_000);
+        assert_eq!(p.hso_log[0].state, 1_200, "log stamped at the match too");
+    }
+
+    #[test]
+    fn retune_keeps_the_phase_of_a_running_square_wave() {
+        let mut p = Periph::new();
+        p.set_hsi_square_wave(0, 1_200);
+        while p.hsi_pins() & 1 == 1 {
+            p.tick(12); // first edge at 1,200
+        }
+        let edge = p.states;
+        p.tick(600); // half-way to the next edge
+        p.retune_hsi_square_wave(0, 2_400);
+        assert_eq!(p.hsi_square_wave(0), 2_400);
+        // The next edge is 2,400 after the previous one, not 2,400 from now.
+        while p.hsi_pins() & 1 == 0 {
+            p.tick(12);
+        }
+        assert!((edge + 2_400..edge + 2_400 + 12).contains(&p.states), "edge at {}", p.states - edge);
+        // Retuning shorter than the time already elapsed gives an edge at once, not in the past.
+        p.tick(1_800);
+        p.retune_hsi_square_wave(0, 600);
+        let before = p.hsi_pins() & 1;
+        p.tick(12);
+        assert_ne!(p.hsi_pins() & 1, before, "overdue edge fires on the next tick");
+        // Off and on again.
+        p.retune_hsi_square_wave(0, 0);
+        assert_eq!(p.hsi_square_wave(0), 0);
     }
 
     #[test]

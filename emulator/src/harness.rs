@@ -14,6 +14,18 @@ use crate::sto::{self, StoBlock};
 /// Something that updates module inputs from module outputs.  Called before every instruction.
 pub trait InputModel {
     fn update(&mut self, cpu: &mut Cpu);
+
+    /// A/D channels this model writes on every update (bit n = channel n).  A front-end must not
+    /// offer manual control of them while the model runs, because the model overwrites it.
+    fn owned_ad(&self) -> u16 {
+        0
+    }
+
+    /// HSI pins this model drives (bit n = HSIn), by scheduled edges or generators.  A
+    /// front-end must leave them alone while the model runs.
+    fn owned_hsi(&self) -> u8 {
+        0
+    }
 }
 
 /// No reactive inputs.
@@ -69,7 +81,23 @@ impl InputModel for A9lBench {
             cpu.bus.set_input_port(Self::PORT_0930, fp << 2);
         }
     }
+
+    fn owned_ad(&self) -> u16 {
+        if self.occ { 1 << 3 } else { 0 }
+    }
 }
+
+/// A9L Keep-Alive Memory, from its listing header.
+pub const A9L_KAM: std::ops::RangeInclusive<u16> = 0x0700..=0x07FF;
+
+/// BP sensor square wave for A9L, as a half period in machine states.  An edge every
+/// 2.88-4.28 ms is in range (A9L checks 1200-1783 timer ticks between edges); 15,700 states is
+/// 3.14 ms per edge, i.e. a 159 Hz square wave.
+pub const A9L_BP_HALF_PERIOD: u64 = 15_700;
+
+/// In-range A/D values for an A9L KOEO run: (channel, counts).
+/// FACT-derived windows from the ROM (research §4.5): TP 100-250, NDS 556-951, EVP 60-138.
+pub const A9L_KOEO_AD: [(usize, u16); 3] = [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)];
 
 /// Power the module off and on again: RAM is lost, Keep-Alive Memory survives.
 /// `kam` is the KAM address range (A9L: 0x0700-0x07FF, from its listing header).
@@ -99,12 +127,10 @@ pub mod a9l_pins {
 pub fn a9l_koeo_inputs(cpu: &mut Cpu) {
     let p = &mut cpu.bus.periph;
     p.set_hsi_pins(a9l_pins::STI_GROUNDED);
-    // BP sensor: an edge every 2.88-4.28 ms is in range (A9L checks 1200-1783 timer ticks
-    // between edges).  15,700 states = 3.14 ms per edge, i.e. a 159 Hz square wave.
-    p.set_hsi_square_wave(a9l_pins::BP, 15_700);
-    p.ad_inputs[0x7] = 0x0B0; // TP: window 100-250
-    p.ad_inputs[0xA] = 0x2C0; // NDS: window 556-951
-    p.ad_inputs[0xC] = 0x060; // EVP: window 60-138
+    p.set_hsi_square_wave(a9l_pins::BP, A9L_BP_HALF_PERIOD);
+    for (ch, v) in A9L_KOEO_AD {
+        p.ad_inputs[ch] = v;
+    }
 }
 
 /// Result of [`run_seconds`].

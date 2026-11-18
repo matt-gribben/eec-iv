@@ -1,4 +1,5 @@
-//! Bottom tabs: Memory (hex dump of 0000-FFFF, peek reads), HSO event log, instruction trace.
+//! Bottom tabs: Memory (hex dump of 0000-FFFF, peek reads), HSO event log, instruction trace,
+//! and the engine simulator (`panels/engine.rs`).
 
 use crate::app::{BottomTab, EecApp};
 use crate::run_loop::SECS_PER_STATE;
@@ -30,22 +31,34 @@ impl EecApp {
                 this.tab = match ix {
                     1 => BottomTab::HsoLog,
                     2 => BottomTab::Trace,
+                    3 => BottomTab::Engine,
                     _ => BottomTab::Memory,
                 };
                 // Logs open at their newest entries.
                 match this.tab {
                     BottomTab::HsoLog => this.hso_scroll.scroll_to_bottom(),
                     BottomTab::Trace => this.trace_scroll.scroll_to_bottom(),
-                    BottomTab::Memory => {}
+                    BottomTab::Memory | BottomTab::Engine => {}
                 }
                 this.refocus(window, cx);
                 cx.notify();
             }))
             .child(Tab::new().label("Memory"))
             .child(Tab::new().label(format!("HSO log ({hso_len})")))
-            .child(Tab::new().label(format!("Trace ({trace_len})")));
+            .child(Tab::new().label(format!("Trace ({trace_len})")))
+            .child(Tab::new().label("Engine"));
+
+        if self.tab == BottomTab::Engine {
+            return v_flex()
+                .h(px(HEIGHT))
+                .flex_none()
+                .w_full()
+                .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)))
+                .child(self.render_engine(cx));
+        }
 
         let extra = match self.tab {
+            BottomTab::Engine => unreachable!("rendered above"),
             BottomTab::Memory => h_flex()
                 .gap_2()
                 .child(div().text_color(muted).child("peek reads"))
@@ -59,17 +72,17 @@ impl EecApp {
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
-            BottomTab::Memory => ("mem", if has_rom { 0x1000 } else { 0 }, self.mem_scroll.clone()),
+            BottomTab::Memory | BottomTab::Engine => ("mem", if has_rom { 0x1000 } else { 0 }, self.mem_scroll.clone()),
             BottomTab::HsoLog => ("hso", hso_len, self.hso_scroll.clone()),
             BottomTab::Trace => ("trace", trace_len, self.trace_scroll.clone()),
         };
         let list = match self.tab {
-            BottomTab::Memory => uniform_list(id, count, cx.processor(Self::mem_rows)),
+            BottomTab::Memory | BottomTab::Engine => uniform_list(id, count, cx.processor(Self::mem_rows)),
             BottomTab::HsoLog => uniform_list(id, count, cx.processor(Self::hso_rows)),
             BottomTab::Trace => uniform_list(id, count, cx.processor(Self::trace_rows)),
         };
         let header = match self.tab {
-            BottomTab::Memory => {
+            BottomTab::Memory | BottomTab::Engine => {
                 let mut h = String::from("addr  ");
                 for i in 0..16 {
                     let _ = write!(h, " {i:X} ");

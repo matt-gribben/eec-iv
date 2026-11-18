@@ -8,11 +8,13 @@
 //! interrupts), HSO (12-deep command file + holding register, Ford channel/interrupt rules,
 //! pins 0-9), LSO (with change log) and BIDI ports, an STO trouble-code decoder, and an
 //! A9L-specific bench harness (KOEO self-test runs end to end).
-//! Not yet modelled: crank/PIP simulation (KOER), 8065 banking, exact per-mode state timing.
+//! An engine simulator (`engine`) drives the crank signal and sensors from a simple engine model.
+//! Not yet modelled: 8065 banking, exact per-mode state timing.
 
 pub mod bus;
 pub mod cpu;
 pub mod decode;
+pub mod engine;
 pub mod harness;
 pub mod periph;
 pub mod sto;

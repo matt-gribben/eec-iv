@@ -1,7 +1,8 @@
 //! The window's view: owns the [`Machine`] on the main thread, drives it from a 16 ms timer task
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
-use crate::hsi_inputs::{self, HsiInputs};
+use crate::hsi_inputs;
+use crate::machine::Inputs;
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
 use crate::machine::{Machine, Rom, StopReason};
@@ -16,7 +17,7 @@ use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, OpenRom, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, Quit]);
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
@@ -76,6 +77,15 @@ pub enum BottomTab {
     Memory = 0,
     HsoLog = 1,
     Trace = 2,
+    Engine = 3,
+}
+
+/// Sliders of the Engine tab.
+pub struct EngineSliders {
+    pub rpm: Entity<SliderState>,
+    pub throttle: Entity<SliderState>,
+    pub mph: Entity<SliderState>,
+    pub ambient: Entity<SliderState>,
 }
 
 pub struct EecApp {
@@ -89,9 +99,13 @@ pub struct EecApp {
     pub(crate) frame_ms: f32,
     pub(crate) banner: Option<Banner>,
     pub(crate) labels: &'static Labels,
-    pub(crate) hsi: HsiInputs,
     pub(crate) rpm_slider: Entity<SliderState>,
     pub(crate) ad_sliders: Vec<Entity<SliderState>>,
+    pub(crate) engine_sliders: EngineSliders,
+    /// `machine.ad_values` changed without the sliders (bench presets); synced on the next tick.
+    ad_sliders_stale: bool,
+    /// The plant may have changed: copy the Engine tab's slider positions into the engine.
+    engine_from_sliders_pending: bool,
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
@@ -135,15 +149,37 @@ impl EecApp {
         }
         let rpm_slider = hsi_inputs::rpm_slider(cx);
         subs.push(cx.subscribe_in(&rpm_slider, window, |this: &mut EecApp, _, ev: &SliderEvent, window, cx| {
-            match ev {
-                SliderEvent::Change(v) => this.hsi.pip_rpm = v.start(),
-                SliderEvent::Release(v) => {
-                    this.hsi.pip_rpm = v.start();
-                    this.refocus(window, cx);
-                }
+            let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
+            let rpm = v.start();
+            this.set_inputs(|i| i.pip_rpm = rpm);
+            if let SliderEvent::Release(_) = ev {
+                this.refocus(window, cx);
             }
             cx.notify();
         }));
+
+        // Engine tab sliders: each writes one engine control. `max` is set before `min`, because
+        // SliderState::min clamps against the current max (default 100).
+        let mut engine_slider = |min: f32, max: f32, step: f32, v: f32, set: fn(&mut eec_emu::engine::EngineControls, f64)| {
+            let s = cx.new(|_| SliderState::new().max(max).min(min).step(step).default_value(v));
+            subs.push(cx.subscribe_in(&s, window, move |this: &mut EecApp, _, ev: &SliderEvent, window, cx| {
+                let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
+                if let Some(e) = this.machine.engine_mut() {
+                    set(&mut e.ctl, v.start() as f64);
+                }
+                if let SliderEvent::Release(_) = ev {
+                    this.refocus(window, cx);
+                }
+                cx.notify();
+            }));
+            s
+        };
+        let engine_sliders = EngineSliders {
+            rpm: engine_slider(300.0, 6400.0, 50.0, 700.0, |c, v| c.rpm = v),
+            throttle: engine_slider(0.0, 100.0, 1.0, 0.0, |c, v| c.throttle = v / 100.0),
+            mph: engine_slider(0.0, 120.0, 1.0, 0.0, |c, v| c.mph = v),
+            ambient: engine_slider(-20.0, 45.0, 1.0, 20.0, |c, v| c.ambient_c = v),
+        };
 
         let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
         subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
@@ -196,9 +232,11 @@ impl EecApp {
             frame_ms: 0.0,
             banner: None,
             labels: &labels::GENERIC,
-            hsi: HsiInputs::default(),
             rpm_slider,
             ad_sliders,
+            engine_sliders,
+            ad_sliders_stale: false,
+            engine_from_sliders_pending: false,
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
@@ -264,7 +302,8 @@ impl EecApp {
         }
         match self.machine.load(rom) {
             Ok(()) => {
-                self.labels = labels::for_rom(&name);
+                self.labels = self.machine.labels;
+                self.ad_sliders_stale = true; // the A9L bench may have set sensor values
                 self.running = false;
                 self.banner = None;
                 self.seen_wd_resets = 0;
@@ -343,6 +382,38 @@ impl EecApp {
         }
     }
 
+    /// Power off and on keeping Keep-Alive Memory (the self-test needs a valid KAM to pass).
+    pub(crate) fn key_cycle(&mut self) {
+        match self.machine.key_cycle() {
+            Ok(()) => {
+                self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
+                self.clear_stop_banner();
+                self.rebase_clock();
+                self.show_pc(true);
+            }
+            Err(e) => self.set_banner(BannerKind::Warning, format!("Can't key cycle: {e}")),
+        }
+    }
+
+    /// Changes the harness inputs (HSI switches, STI, PIP, plant) in the machine. A new engine
+    /// simulator picks up the Engine tab's slider positions.
+    pub(crate) fn set_inputs(&mut self, f: impl FnOnce(&mut Inputs)) {
+        self.machine.set_inputs(f);
+        self.ad_sliders_stale = true;
+        self.engine_from_sliders_pending = true;
+    }
+
+    fn sync_ad_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (slider, &v) in self.ad_sliders.iter().zip(&self.machine.ad_values) {
+            slider.update(cx, |s, cx| {
+                if s.value().start() != v as f32 {
+                    s.set_value(v as f32, window, cx);
+                }
+            });
+        }
+        self.ad_sliders_stale = false;
+    }
+
     fn stopped(&mut self, reason: StopReason) {
         self.running = false;
         let kind = match reason {
@@ -406,10 +477,25 @@ impl EecApp {
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
+        if self.ad_sliders_stale {
+            self.sync_ad_sliders(window, cx);
+            cx.notify();
+        }
+        if self.engine_from_sliders_pending {
+            self.engine_from_sliders_pending = false;
+            let s = &self.engine_sliders;
+            let val = |e: &Entity<SliderState>| e.read(cx).value().start() as f64;
+            let (rpm, throttle, mph, ambient) = (val(&s.rpm), val(&s.throttle), val(&s.mph), val(&s.ambient));
+            if let Some(e) = self.machine.engine_mut() {
+                e.ctl.rpm = rpm;
+                e.ctl.throttle = throttle / 100.0;
+                e.ctl.mph = mph;
+                e.ctl.ambient_c = ambient;
+            }
+        }
         if !self.running || !self.has_rom() {
             return;
         }
-        self.hsi.apply_to(&mut self.machine);
         let budget = self.pacer.budget(self.speed, dt);
         let deadline = now + FRAME_BUDGET;
         let out = self.machine.run(budget, u64::MAX, || Instant::now() >= deadline);
@@ -455,14 +541,6 @@ impl EecApp {
                 Notification::warning(format!("{n} watchdog reset(s); {resets} in total")).id::<WdToast>(),
                 cx,
             );
-        }
-    }
-}
-
-impl HsiInputs {
-    fn apply_to(&self, m: &mut Machine) {
-        if let Some(cpu) = m.cpu.as_mut() {
-            self.apply(cpu);
         }
     }
 }
@@ -556,6 +634,10 @@ impl Render for EecApp {
             }))
             .on_action(cx.listener(|this, _: &ResetMachine, _, cx| {
                 this.reset();
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &KeyCycle, _, cx| {
+                this.key_cycle();
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &OpenRom, _, cx| this.open_rom_dialog(cx)))
