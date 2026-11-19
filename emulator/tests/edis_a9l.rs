@@ -135,6 +135,65 @@ fn a9l_drives_synthetic_edis6_and_edis4() {
     }
 }
 
+/// A9L sends the same SAW whether or not the PIP carries a signature pulse. An EDIS PIP never
+/// has one, so the TFI is forced here (its PIP can carry one; it misreads the SAW as SPOUT, which
+/// does not matter on the dyno) and the run is split at each speed into one with and one without
+/// the signature. In both, every sample has Sapw (0x29C) = 1540 − 25.6 × Saftot and a SAW on
+/// HSO 5 of that width; Saftot and the SAW agree between the two within one 0.25° step of
+/// Saftot (the two runs drift apart by a few instructions, so a sample can catch one of them a
+/// step behind).
+#[test]
+fn a9l_sends_the_same_saw_with_and_without_a_signature_pip() {
+    let Some(mut cpu) = a9l_with(1, 8) else { return };
+    let mut e = EngineSim::a9l();
+    e.ctl.ignition = IgnitionChoice::Tfi;
+    assert!(e.ctl.signature_pip);
+    start_on_dyno(&mut cpu, &mut e, 800.0);
+    // (Sapw µs, Saftot °, the latest whole HSO 5 pulse µs), sampled with the pin low.
+    let saw = |cpu: &mut Cpu, e: &mut EngineSim| loop {
+        let r = cpu.bus.periph.hso_records[5];
+        if r.last_clear > r.last_set {
+            return (cpu.bus.peek16(0x29C) as f64, A9lReadings::read(cpu).spark_adv, (r.last_clear - r.last_set) as f64 / 5.0);
+        }
+        run(cpu, e, 0.0002);
+    };
+    for (rpm, throttle) in [(800.0, 0.0), (2500.0, 0.3), (4000.0, 0.0), (6000.0, 1.0)] {
+        e.ctl.rpm = rpm;
+        e.ctl.throttle = throttle;
+        run(&mut cpu, &mut e, 2.0);
+        cpu.bus.periph.hsi_edge_log = Some(Vec::new());
+        let (mut cpu2, mut e2) = (cpu.clone(), e.clone());
+        e2.ctl.signature_pip = false;
+        let (mut with, mut without) = (Vec::new(), Vec::new());
+        for _ in 0..20 {
+            run(&mut cpu, &mut e, 0.05);
+            run(&mut cpu2, &mut e2, 0.05);
+            with.push(saw(&mut cpu, &mut e));
+            without.push(saw(&mut cpu2, &mut e2));
+        }
+        for (name, samples) in [("with", &with), ("without", &without)] {
+            for &(sapw, saftot, hso) in samples {
+                assert!((sapw - (1540.0 - 25.6 * saftot)).abs() <= 1.0, "{rpm} RPM {name}: Sapw {sapw}, Saftot {saftot}");
+                assert!((hso - sapw).abs() <= 2.0 * 25.6 * 0.25 + 2.4, "{rpm} RPM {name}: SAW {hso} µs, Sapw {sapw}");
+            }
+        }
+        // The split took: the PIP high times have the short signature pulse in one run only.
+        let duty_spread = |cpu: &mut Cpu| {
+            let pip: Vec<(u64, bool)> = cpu.bus.periph.hsi_edge_log.take().unwrap().into_iter().filter(|e| e.1 == 0).map(|e| (e.0, e.2)).collect();
+            let highs: Vec<u64> = pip.windows(2).filter(|w| w[0].1 && !w[1].1).map(|w| w[1].0 - w[0].0).collect();
+            *highs.iter().min().unwrap() as f64 / *highs.iter().max().unwrap() as f64
+        };
+        let (a, b) = (duty_spread(&mut cpu), duty_spread(&mut cpu2));
+        assert!(a < 0.8 && b > 0.98, "{rpm} RPM: shortest/longest PIP high {a} with the signature, {b} without");
+        let mean = |v: &[(f64, f64, f64)], f: fn(&(f64, f64, f64)) -> f64| v.iter().map(f).sum::<f64>() / v.len() as f64;
+        let (a, b) = (mean(&with, |x| x.1), mean(&without, |x| x.1));
+        eprintln!("{rpm} RPM: Saftot {a:.3}° with the signature, {b:.3}° without");
+        assert!((a - b).abs() <= 0.25, "{rpm} RPM: Saftot {a} with, {b} without");
+        let (a, b) = (mean(&with, |x| x.2), mean(&without, |x| x.2));
+        assert!((a - b).abs() <= 25.6 * 0.25, "{rpm} RPM: SAW {a} µs with, {b} µs without");
+    }
+}
+
 /// Free-running EDIS-8 at idle with the SAW wire pulled: after five bad reads the EDIS fires on
 /// LOS (10° BTDC), the engine keeps running on that timing, and IDM keeps pulsing (no code 18
 /// cause). With the wire back the SAW advance returns.

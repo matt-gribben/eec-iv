@@ -137,13 +137,28 @@ pub struct IoMap {
     /// HSO channel of each injector, by injector number from 1. The fuel side: on A9L it stays
     /// eight injectors whatever ignition geometry is chosen.
     pub inj_hso: Vec<u8>,
+    /// Bank (from 0) each injector feeds, in `inj_hso` order. The fuel side's banks, which feed
+    /// the EGO sensors, are the strategy's and do not follow the ignition geometry: a synthetic
+    /// EDIS-4 or EDIS-6 on A9L keeps the V8's two banks of four.
+    pub inj_bank: Vec<u8>,
 }
 
 impl IoMap {
     /// A9L (research engine-sim-a9l.md §5.2): PIP HSI0, IDM HSI7, SPOUT (and the EDIS SAW) HSO5,
     /// injectors for cylinders 1-8 on HSO 6, 7, 0, 1, 4, 2, 3, 8.
     pub fn a9l() -> IoMap {
-        IoMap { pip_hsi: pins::PIP, idm_hsi: pins::IDM, spark_hso: pins::SPOUT, inj_hso: pins::INJ.to_vec() }
+        let inj_bank = EngineGeometry::v8_a9l().bank_of;
+        IoMap { pip_hsi: pins::PIP, idm_hsi: pins::IDM, spark_hso: pins::SPOUT, inj_hso: pins::INJ.to_vec(), inj_bank }
+    }
+
+    /// Banks on the fuel side (1 or 2).
+    pub fn fuel_banks(&self) -> usize {
+        self.inj_bank.iter().copied().max().map_or(1, |b| b as usize + 1)
+    }
+
+    /// The bank injector `i` (from 0) feeds.
+    pub fn injector_bank(&self, i: usize) -> usize {
+        self.inj_bank.get(i).map_or(0, |&b| b as usize)
     }
 }
 
@@ -745,7 +760,7 @@ pub struct EngineSim {
 impl EngineSim {
     pub fn new(cfg: EngineConfig) -> EngineSim {
         let ambient = EngineControls::default().ambient_c;
-        let banks = cfg.geometry.banks();
+        let banks = cfg.io.fuel_banks();
         let cylinders = cfg.geometry.cylinders() as usize;
         let injectors = cfg.io.inj_hso.len();
         EngineSim {
@@ -1015,16 +1030,14 @@ impl EngineSim {
         // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
         // each injector's latest pulse (open time less the dead time, at the injector's static
         // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
-        // Injector n feeds cylinder n's bank; injectors beyond the geometry's cylinders (an
-        // A9L fuel side under a synthetic 4- or 6-cylinder ignition) are shared out evenly.
+        // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
+        // geometry is fitted.
         let dead = injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
-        let g = &self.cfg.geometry;
-        let banks = g.banks();
-        self.fuel_step = PerBank::new(banks);
+        self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
         for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
-            let bank = if cyl < g.cylinders() as usize { g.bank(cyl as u8 + 1) } else { cyl % banks };
+            let bank = self.cfg.io.injector_bank(cyl);
             let r = p.hso_records[ch as usize];
             let ch = ch as usize;
             let pulses = r.clears - self.seen_clears[ch];
@@ -1105,7 +1118,7 @@ impl EngineSim {
 
         // Fuel and mixture per bank: grams per engine cycle (720°) times cycles per second.
         let cycle_s = if running { 120.0 / s.rpm } else { 0.2 };
-        let banks = cfg.geometry.banks();
+        let banks = cfg.io.fuel_banks();
         if self.fuel_bank_gps.len() != banks {
             self.fuel_bank_gps = PerBank::new(banks);
             s.lambda = PerBank::new(banks);
@@ -1384,6 +1397,45 @@ impl A9lReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs the engine alone (no strategy: a blank ROM that never runs) with only injector
+    /// `inj` (from 0) pulsing 3 ms every step, on the dyno at 1500 RPM, under `ignition`.
+    /// Returns the fuel per bank per cycle and the plant's bank count.
+    fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::default() });
+        e.ctl.ignition = ignition;
+        e.ctl.hold_rpm = true;
+        e.ctl.rpm = 1500.0;
+        e.ctl.mode = EngineMode::Run;
+        e.state.rpm = 1500.0;
+        let ch = e.cfg.io.inj_hso[inj] as usize;
+        for _ in 0..200 {
+            let p = &mut cpu.bus.periph;
+            p.states += STEP_STATES;
+            let r = &mut p.hso_records[ch];
+            (r.last_set, r.last_clear) = (p.states - 16_000, p.states - 1_000);
+            r.sets += 1;
+            r.clears += 1;
+            r.high_states += 15_000;
+            e.update(&mut cpu);
+        }
+        (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
+    }
+
+    /// The fuel side keeps A9L's V8 banks (injectors 1-4 on bank 1, 5-8 on bank 2) under any
+    /// ignition: a synthetic EDIS-6 or EDIS-4 changes the spark geometry, not which EGO sensor
+    /// an injector's fuel reaches.
+    #[test]
+    fn injectors_feed_the_v8_banks_under_any_ignition() {
+        for ignition in [IgnitionChoice::Tfi, IgnitionChoice::Edis8, IgnitionChoice::Edis6, IgnitionChoice::Edis4] {
+            for (inj, bank) in [(3, 0), (4, 1), (6, 1), (7, 1), (0, 0)] {
+                let (fuel, banks) = one_injector(ignition, inj);
+                assert_eq!(banks, 2, "{ignition:?}");
+                assert!(fuel[bank] > 0.0 && fuel[1 - bank] == 0.0, "{ignition:?}: injector {} fuels {fuel:?}", inj + 1);
+            }
+        }
+    }
 
     #[test]
     fn thermistor_inverse_reads_back_through_the_rom_table() {
