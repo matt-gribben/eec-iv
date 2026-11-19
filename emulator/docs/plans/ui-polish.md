@@ -50,6 +50,19 @@ Severity: **H** high, **M** medium, **L** low.
 
 ---
 
+### 1.1 Gates are capabilities, not strategy names
+
+No control is gated on a strategy name. Each is enabled when the loaded strategy's profile provides what it needs:
+
+| Control | Profile capability |
+|---|---|
+| Vehicle: Engine and Bench | Plant I/O map (HSI/HSO/A/D channels, sensor transfer curves, ignition kind, geometry) |
+| Dashboard | RAM map (RPM, spark, load, sync, lambda target, etc.) |
+| Key cycle | KAM range |
+| Codes, Run KOEO/KOER | STO line and code table |
+
+The profile is the strategy's definition ledger entry (`[plant]`, `[ram]`; definition-workbench plan component 4, ignition plan E4). Today A9L/GUFB is the only strategy with one, compiled in; that fact never appears in the UI. A missing capability shows as a disabled control with the tooltip `No profile for this strategy` (or `Unknown strategy` when the identity verdict is Unknown). In code, gate on `profile.has(Capability::Plant)` etc., never on `a9l`/`labels.a9l_bench`.
+
 ## 2. Tokens
 
 **Where they live:**
@@ -247,7 +260,7 @@ Two more alignment fixes:
 | The emulated controller as a data source | **ECU** | module, module (A9L RAM), A9L RAM |
 | The loaded binary | **ROM** | ROM image, image, file |
 | Code/calibration family | **Strategy**, shown only when known (for example "A9L") | labels, generic |
-| A requirement on the strategy | **Requires A9L** (tooltip only) | "models the A9L strategy only", "not known for this strategy" |
+| A requirement on the strategy | **No profile for this strategy** (tooltip only) | "models the A9L strategy only", "not known for this strategy" |
 | Coolant / intake temperature | **ECT / ACT** | Coolant, Intake air |
 | Mass air flow | **MAF** | Airflow, MAF (module) |
 | Manifold pressure ratio | **MAP** | Manifold |
@@ -325,12 +338,12 @@ The **Gate** column names the state change that must land in the **same commit**
 | instruments.rs:496 with emulator/src/tables.rs:587-607 | long `used_when` research prose | Add a core field `notes` holding today's text; session.rs:1479 emits `notes` as well. `used_when` becomes the short line from 3.3 | UI renders `used_when` only |
 | emulator/src/tables.rs:600 | "Throttle opening faster than Aetar (Tar 20). Relative units (the absolute scale is not traced)." | `used_when` "Throttle rate above Aetar" | |
 | emulator/src/tables.rs:606 | "Idle logic, running: multiplies the desired idle air (raw; research §6.2)." | `used_when` "Idle, running. × desired ISC" | |
-| app.rs:489 | "This routine drives the engine simulator, which models the A9L strategy only." | CUT | Routine Run is disabled when `needs_engine() && !a9l_bench`, tooltip `Requires A9L` |
-| panels/engine.rs:36 | "The engine simulator models the A9L (Mustang 5.0) strategy; load an A9L image to use it." | CUT | Vehicle selector: Bench and Engine segments disabled, tooltip `Requires A9L` (section 4, L4). Until L4 lands, disable the Engine tab with the same tooltip |
+| app.rs:489 | "This routine drives the engine simulator, which models the A9L strategy only." | CUT | Routine Run is disabled when `needs_engine()` and the profile lacks the plant, tooltip `No profile for this strategy` |
+| panels/engine.rs:36 | "The engine simulator models the A9L (Mustang 5.0) strategy; load an A9L image to use it." | CUT | Vehicle selector: Bench and Engine segments disabled, tooltip `No profile for this strategy` (section 4, L4). Until L4 lands, disable the Engine tab with the same tooltip |
 | panels/engine.rs:34 | "The engine simulator is not the vehicle. Switch to it to start and drive a simulated 5.0 Mustang:" | CUT | The button stays until L4, relabelled `Use Engine`. L4 removes it |
-| instruments.rs:280 | "The dashboard reads the engine simulator and A9L's RAM; this strategy has neither yet, so the gauges are empty. Its tables and curves still work." | CUT | Dashboard tab disabled when `!a9l`, tooltip `Requires A9L`. Instruments then opens on Tables |
-| periph.rs:86 | "The STO output is not known for this strategy." | CUT | The Trouble codes section stays. MIL and every code field show `--`. The section header has the tooltip `Requires A9L` |
-| machine.rs:391 | "the Keep-Alive Memory range is not known for this strategy" | CUT (unreachable once gated) | ⌘K is a no-op whenever Key cycle is disabled (app.rs:427). The Key cycle button tooltip when disabled: `Requires A9L` |
+| instruments.rs:280 | "The dashboard reads the engine simulator and A9L's RAM; this strategy has neither yet, so the gauges are empty. Its tables and curves still work." | CUT | Dashboard tab disabled when the strategy profile lacks a RAM map, tooltip `No profile for this strategy`. Instruments then opens on Tables |
+| periph.rs:86 | "The STO output is not known for this strategy." | CUT | The Trouble codes section stays. MIL and every code field show `--`. The section header has the tooltip `No profile for this strategy` |
+| machine.rs:391 | "the Keep-Alive Memory range is not known for this strategy" | CUT (unreachable once gated) | ⌘K is a no-op whenever Key cycle is disabled (app.rs:427). The Key cycle button tooltip when disabled: `No profile for this strategy` |
 | periph.rs:133 | "self-test output / check engine (raw bit, polarity unknown)" | CUT | |
 | periph.rs:170 | "Lamps show the output latch. The core models only b0-1 as pins (b2-7 read as 1)." | CUT | |
 | periph.rs:199 | "watchdog age" / "n/a (no core getter)" | CUT the row | |
@@ -360,7 +373,7 @@ The **Gate** column names the state change that must land in the **same commit**
 | machine.rs:71 | "Watchdog reset after the instruction at {at:04X}; the CPU restarted at 2000" | `Watchdog reset at {at:04X}` | Status chip. Also machine.rs:68 "Breakpoint hit at {pc:04X}" becomes `Breakpoint at {pc:04X}`, and machine.rs:69 becomes `Illegal opcode {op:02X} at {addr:04X}` |
 | toolbar.rs:20 | "{name}  ({size} bytes, labels: {labels.name})" | Identity chip: `{name}   {kb} KB   {strategy}` (strategy omitted when generic; size in bytes when not a whole KB; full path in the tooltip) | All mono except the name |
 | toolbar.rs:81 | Tooltip "Power-on reset: reload the ROM image, Keep-Alive Memory is lost (Cmd-R)" | Tooltip `Reset, clears KAM` plus the kit binding | |
-| toolbar.rs:93 | Tooltip "Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)" | Tooltip `Key cycle, keeps KAM` plus the binding. Disabled: `Requires A9L` | |
+| toolbar.rs:93 | Tooltip "Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)" | Tooltip `Key cycle, keeps KAM` plus the binding. Disabled: `No profile for this strategy` | |
 | toolbar.rs:164 | Tooltip "Record the last 1000 instructions (slows Max)" | The control moves to the Trace tab header (section 4, L7). Label `Record`, tooltip `Last 1,000 instructions` | "(slows Max)" is a known-issue note |
 | toolbar.rs:188 | "Load a ROM to start" | CUT (run chip shows `No ROM`) | |
 | cpu.rs:111 | Legend "changed since the last run / step" | Legend `Changed` beside the LIVE swatch. The SFR swatch and its "SFR" label go (2.1) | |
@@ -594,7 +607,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 
 | # | Sev | Change | Files |
 |---|---|---|---|
-| L0 | H | **Strategy identity from the code, not the file name.** Today `labels::for_rom` (labels.rs:51-53, called at machine.rs:367) picks the A9L labels, bench, engine, KAM and MIL bit when the *file name* contains "A9L", while the table definition already comes from the code (`identity::identify(bus).strategy`, tables.rs:540). A renamed A9L file loses the Vehicle modes and Key cycle; a non-A9L file named "A9L" gains them. Pick `Labels` from `identity::identify(bus).strategy`, the same call the definition uses. **Every `Requires A9L` gate depends on this, so it lands with or before S1b.** The identity chip (L7, L14) shows the same strategy. | labels.rs:50-53, machine.rs:360-372 |
+| L0 | H | **Strategy identity from the code, not the file name.** Today `labels::for_rom` (labels.rs:51-53, called at machine.rs:367) picks the A9L labels, bench, engine, KAM and MIL bit when the *file name* contains "A9L", while the table definition already comes from the code (`identity::identify(bus).strategy`, tables.rs:540). A renamed A9L file loses the Vehicle modes and Key cycle; a non-A9L file named "A9L" gains them. Pick `Labels` from `identity::identify(bus).strategy`, the same call the definition uses. **Every `No profile for this strategy` gate depends on this, so it lands with or before S1b.** The identity chip (L7, L14) shows the same strategy. | labels.rs:50-53, machine.rs:360-372 |
 | L1 | H | **One bottom-panel height, user resizable.** Replace the fixed `HEIGHT 210` (bottom.rs:16) and the Routines `HEIGHT 360` (routines.rs:17) with `v_resizable` (gpui-component `resizable.rs:34`) between the columns and the bottom panel. Default 300, minimum 180, maximum 60 % of the window. Keep the size for the session (persist it once a settings file exists). This removes the 150 px jump between tabs (shots 12 vs 14) and the clipped Engine controls. | app.rs:799-840, panels/bottom.rs:54-66, panels/routines.rs:17 |
 | L2 | H | **Fixed tab labels.** `Memory  HSO log  Trace  Vehicle  Routines`. Counts and state move into each tab's own header row, right aligned, mono, grouped: `10,000 events`, `1,000 instructions`. Routine running state goes to the status bar (L3). | panels/bottom.rs:47-52, 70-80 |
 | L3 | H | **Status bar at the bottom edge, fixed slots.** Move `render_status` below the bottom panel (SURFACE, 22 px, T_NOTE). Details in the three rows below. | panels/toolbar.rs:181-221, app.rs:836-840 |
@@ -602,7 +615,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | | | Every value is in a fixed-width, right-aligned mono slot (Instructions 13 ch, Time 11 ch). CUT `frame`. Gives the tuner a persistent engine summary next to the debugger (visual H). | |
 | | | The banner becomes an overlay under the toolbar (no layout push). | |
 | L4 | H | **Vehicle tab** (replaces the Engine tab and the right-panel Vehicle block). Layout in the four rows below. Removes the duplicate plant selector and the duplicate RPM control (IA-04). | panels/engine.rs, hsi_inputs.rs:66-113, panels/bottom.rs, machine.rs (Plant labels only) |
-| | | Header row: `Vehicle` segmented `Manual | Bench | Engine` (Bench and Engine disabled with `Requires A9L` when `!a9l_bench`); in Engine mode, `Start` (primary) and `Stop` and the mode text (`Running 12 s`, mono). | |
+| | | Header row: `Vehicle` segmented `Manual | Bench | Engine` (Bench and Engine disabled with `No profile for this strategy` when the strategy profile lacks the plant); in Engine mode, `Start` (primary) and `Stop` and the mode text (`Running 12 s`, mono). | |
 | | | Left column (controls, `slider_row`, ROW_CTRL): Manual shows `PIP` (the generator, moved from hsi_inputs.rs:69). Engine shows Throttle, Gear, Clutch readout, Brake, Dyno, RPM, Rollers, Ambient, Warm-up, Cold/Hot, Signature PIP. Bench shows no controls. | |
 | | | Right side: the readout table `Engine | ECU`, numbers right aligned in fixed columns, `NO_VALUE` muted. An ECU value differing from the Engine value beyond a per-row tolerance is drawn in WARN (RPM 50, ECT 3 °F, MAF 5 %, spark 2°, λ 0.03). Readouts sit in two side-by-side groups of 9 rows, so nothing hides below the fold at the default height. | |
 | | | When Vehicle is not Engine, the Engine column header and values are `NO_VALUE`. Bench shows the ECU column only. | |
@@ -694,7 +707,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 - It is never replaced by text (periph.rs:51-55 today swaps the slider out and shifts the row).
 
 **Unavailable for this ROM:**
-- The control stays visible and is disabled, with the tooltip `Requires A9L`.
+- The control stays visible and is disabled, with the tooltip `No profile for this strategy`.
 - Readouts with no source show `NO_VALUE`.
 - No section is hidden and no prose is shown.
 - **Conflict resolved:** the copy audit wanted silent hiding, the workflow audit wanted disabled controls with a reason, and the visual audit wanted visible "Not available" text. The rule is disabled with the reason in a tooltip only.
@@ -705,15 +718,15 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | Control | Disabled when | Tooltip |
 |---|---|---|
 | Run/Pause, Step, Reset | no ROM | none (no-op shortcuts) |
-| Key cycle | no ROM, or no KAM range | `Requires A9L` (only when a ROM is loaded) |
+| Key cycle | no ROM, or no KAM range | `No profile for this strategy` (only when a ROM is loaded) |
 | Instruments | no ROM | none |
-| Vehicle: Bench, Engine | `!a9l_bench` | `Requires A9L` |
+| Vehicle: Bench, Engine | `!a9l_bench` | `No profile for this strategy` |
 | Vehicle: Start | Vehicle not Engine, or no ROM | none |
 | Vehicle: Stop | engine Off, or no ROM (today only `mode == Off`, engine.rs:136) | none |
-| Dashboard tab | `!a9l` | `Requires A9L` |
-| Routine Run | no ROM; parse error; `needs_engine() && !a9l_bench`; `needs_engine()` and Vehicle is not Engine | `Requires A9L` (third case), `Requires Engine vehicle` (fourth case) |
-| Run KOEO | no ROM, `!a9l_bench`, or a routine running | `Requires A9L` (the second case only) |
-| Run KOER | as Run KOEO, plus Vehicle is not Engine (the routine needs the engine) | `Requires A9L` / `Requires Engine vehicle` |
+| Dashboard tab | `!a9l` | `No profile for this strategy` |
+| Routine Run | no ROM; parse error; `needs_engine() && !a9l_bench`; `needs_engine()` and Vehicle is not Engine | `No profile for this strategy` (third case), `Requires Engine vehicle` (fourth case) |
+| Run KOEO | no ROM, `!a9l_bench`, or a routine running | `No profile for this strategy` (the second case only) |
+| Run KOER | as Run KOEO, plus Vehicle is not Engine (the routine needs the engine) | `No profile for this strategy` / `Requires Engine vehicle` |
 | Clear breakpoints | 0 breakpoints | none |
 
 **Tooltips on disabled controls:** gpui-component `Button` attaches its tooltip whatever the disabled state (button.rs:889-901), so the requirement tooltips work on buttons as is. Check `Tab` and `ToggleGroup` items in the running app; where a disabled item shows no tooltip, put the tooltip on a wrapping `div` with an id.
@@ -784,7 +797,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - `Clear flood`
   - `Iscflg {n}`
 - **Drop from the plan:**
-  - the source label ("A9L strategy RAM" / "plant estimate (no strategy profile)")
+  - the source label ("ECU" / "Engine")
   - the "INFERENCE" label on the ISC mode
   - the "(now 64)" phrasing
   - the "·" separators
@@ -853,7 +866,7 @@ Small, reviewable steps. Copy and tokens land first. Every gated cut lands with 
 | Step | Content | Verification |
 |---|---|---|
 | S1a | **No-ROM unification and leaked paths:** disasm.rs:80-84 (empty primitive with `Open ROM`), toolbar.rs:21, 188, periph.rs:30, cpu.rs:23, bottom.rs:116, instruments.rs:180-181, machine.rs:381 with the ⌘R no-op, Instruments disabled with no ROM. | Launch with a missing ROM path: shot 24 shows one `No ROM` and one button, and no path anywhere. ⌘R, ⌘K and ⌘I do nothing. `copy_lint` passes for these files |
-| S1b | **L0 identity from the code, then the A9L gates plus their cuts, one commit:** labels picked by `identity::identify`; app.rs:489, engine.rs:34, 36, 39 (`Use Engine`), instruments.rs:280, 282 (Dashboard tab gate, Tables default), periph.rs:86 (`NO_VALUE` plus header tooltip), machine.rs:391 plus app.rs:427 (⌘K no-op, Key cycle tooltip). | A ROM of another strategy (or a synthetic image from the core tests): every gated control is disabled with `Requires A9L`, no prose appears, no shortcut raises a banner. A9L.bin renamed to x.bin: everything stays enabled. Unit tests: `Machine::load` picks A9L labels for a renamed A9L image and generic labels for a synthetic one; `Machine::key_cycle` is still refused for unknown KAM (machine.rs:1187) |
+| S1b | **L0 identity from the code, then the A9L gates plus their cuts, one commit:** labels picked by `identity::identify`; app.rs:489, engine.rs:34, 36, 39 (`Use Engine`), instruments.rs:280, 282 (Dashboard tab gate, Tables default), periph.rs:86 (`NO_VALUE` plus header tooltip), machine.rs:391 plus app.rs:427 (⌘K no-op, Key cycle tooltip). | A ROM of another strategy (or a synthetic image from the core tests): every gated control is disabled with `No profile for this strategy`, no prose appears, no shortcut raises a banner. A9L.bin renamed to x.bin: everything stays enabled. Unit tests: `Machine::load` picks A9L labels for a renamed A9L image and generic labels for a synthetic one; `Machine::key_cycle` is still refused for unknown KAM (machine.rs:1187) |
 | S1c | **Tutorial and explanatory cuts:** periph.rs:72, 94, 107, 132-133, 170, 199; hsi_inputs.rs:35, 74, 77, 108-110; engine.rs:214, 216; cpu.rs:111; bottom.rs:72-78; routines.rs:71, 151. | Screenshots 01, 06-08, 12-14 retaken: none of the cut strings appear. `copy_lint` passes |
 | S1d | **Instruments and core copy:** instruments.rs:230, 244, 360-364, 394-451, 500, 555-582, 669, 685; tables.rs gains a `notes` field (emitted by session.rs:1479 next to `used_when`) and gets the short `used_when` lines; bus.rs:66; routine.rs strings; app.rs:742-747 with the tests at app.rs:873-876; routine.rs:948-949. | `cargo test -p eec-emu -p eec-ui -p eec-bench` passes. Shots 17-22 retaken: no research path, no "RPM (rpm)", no "·" badge |
 | S1e | **Terminology and casing pass:** every remaining row in 3.2 (M) and 3.3 (L), including labels.rs (update the test at labels.rs:95), the status-bar labels, the tab labels and window titles. Tooltips through `tooltip_with_action`. | `cargo test`. A grep of `ui/src` for `Coolant|Intake air|Idle air|Airflow|module|Function at|ended early|wanted` returns only identifiers and comments. Hovering Open ROM shows `Open ROM ⌘O` |
@@ -880,7 +893,7 @@ Run it on every string that can reach the screen: labels, tooltips, placeholders
 2. **No time words about the app.** Never "yet", "now" (as narration), "no longer", "new", "since" (about the app), "planned", "coming", "TODO", "not supported", "not known", "assumed", "about" (as a hedge).
 3. **No sources.** No research notes, doc names, plan names, file paths (a user's own file path only in a tooltip), code identifiers, `snake_case`, or "FACT/INFERENCE/UNKNOWN" labels.
 4. **No instructions or explanations.** No how-to sentences, formula explainers, or legends that restate a tooltip. If a procedure matters, make it a button.
-5. **Gaps are states, not text.** A missing capability is a disabled control with a requirement tooltip (`Requires A9L`), or `--` in a readout. Never a sentence.
+5. **Gaps are states, not text.** A missing capability is a disabled control with a requirement tooltip (`No profile for this strategy`), or `--` in a readout. Never a sentence.
 6. **Glossary terms only** (3.1). Vehicle / Manual / Bench / Engine / ECU / ROM / Curve / Table / Undefined / Aborted / Off / Acc / On / Start.
 7. **Case and wording.**
    - Sentence case.
