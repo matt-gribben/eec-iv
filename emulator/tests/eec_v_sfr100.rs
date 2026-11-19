@@ -115,7 +115,7 @@ fn result(c: &Cpu, addr: u16, bytes: u8) -> u32 {
 /// auto-increment test has run; Seq_Cmplt 1; 8061/5 = 5.
 #[test]
 fn v002_matches_the_vile_logs_test_by_test() {
-    for &(bit, addr, bytes, name) in &RESULTS {
+    for &(bit, addr, _, name) in &RESULTS {
         let Some(c) = run("0x100_v002.bin", 1 << bit, WordDirectA0::SelectsOddBank) else { return };
         for &(_, a, b, other) in &RESULTS {
             let expect = if a == addr {
