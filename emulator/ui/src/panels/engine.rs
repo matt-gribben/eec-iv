@@ -288,11 +288,14 @@ fn ignition_kind(e: &EngineSim) -> String {
     format!("{kind} ({why}){}", if spark_only { ", spark only" } else { "" })
 }
 
+/// The module's spark output as the ignition reads it: a SAW width for an EDIS (`-` before the
+/// first read and after the crank stops), SPOUT for a TFI.
 fn spark_output(st: &eec_emu::ignition::IgnitionStatus) -> String {
     let decoded = st.decoded_adv.map_or("-".into(), |a| format!("{a:.2}°"));
-    match st.saw_us {
-        Some(w) => format!("SAW {w:.1} µs = {decoded}"),
-        None => format!("SPOUT = {decoded}"),
+    match (st.kind, st.saw_us) {
+        (IgnitionKind::Edis(_), Some(w)) => format!("SAW {w:.1} µs = {decoded}"),
+        (IgnitionKind::Edis(_), None) => format!("SAW - = {decoded}"),
+        (IgnitionKind::Tfi, _) => format!("SPOUT = {decoded}"),
     }
 }
 
@@ -302,7 +305,7 @@ fn ignition_state(st: &eec_emu::ignition::IgnitionStatus) -> String {
         v.push("no sync".to_string());
     }
     if st.los {
-        v.push(format!("LOS 10° ({} fired)", st.los_fires));
+        v.push(format!("LOS ({} fired)", st.los_fires));
     }
     if st.bad_reads > 0 {
         v.push(format!("{} bad reads", st.bad_reads));
@@ -314,7 +317,8 @@ fn ignition_state(st: &eec_emu::ignition::IgnitionStatus) -> String {
         v.push(format!("{} misfired (open coil)", st.misses));
     }
     let defaults = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).count();
-    v.push(format!("{defaults} parameters are defaults"));
+    let unscoped = st.params.iter().filter(|p| p.label == eec_emu::ignition::UNSCOPED).count();
+    v.push(format!("{defaults} parameters are defaults, {unscoped} unscoped"));
     v.join(", ")
 }
 
@@ -387,4 +391,25 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
         .children(rows.into_iter().map(|(label, sim, ecu)| {
             h_flex().h(px(17.)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
+    use super::spark_output;
+    use eec_emu::ignition::{EdisModel, EdisParams, EdisVariant, Ignition, IgnitionKind, TfiParams};
+
+    /// An EDIS reads "SAW" whether or not it has read one yet (at key-on, while cranking before
+    /// the first read, after a stall); a TFI reads "SPOUT".
+    #[test]
+    fn spark_output_names_the_edis_saw_before_the_first_read() {
+        let fresh = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
+        assert_eq!(fresh.saw_us, None);
+        assert_eq!(spark_output(&fresh), "SAW - = -");
+        let mut read = fresh.clone();
+        (read.saw_us, read.decoded_adv) = (Some(1100.0), Some(17.03));
+        assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
+        let tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
+        assert_eq!(spark_output(&tfi), "SPOUT = -");
+    }
 }

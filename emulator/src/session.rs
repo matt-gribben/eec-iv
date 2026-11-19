@@ -1836,7 +1836,7 @@ fn harvest(st: &mut State, a9l: bool) {
 /// The ignition as the session reports it: what it is and why, what the module asked for
 /// (`commanded_adv`, A9L's Saftot) against what it decoded and fired, and every model parameter
 /// with its label. Parameters labelled UNKNOWN are defaults, not measurements; `defaults` lists
-/// them.
+/// them. `unscoped` lists those a source states but no scope has checked yet.
 fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let st = e.ignition_status();
     let src = e.ignition_source();
@@ -1847,6 +1847,7 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         .map(|p| map([("name", p.name.into()), ("value", p.value.into()), ("label", p.label.into()), ("source", p.source.into())]))
         .collect();
     let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
+    let unscoped: Vec<Value> = st.params.iter().filter(|p| p.label == crate::ignition::UNSCOPED).map(|p| p.name.into()).collect();
     map([
         ("kind", st.kind.name().into()),
         ("choice", e.ctl.ignition.name().into()),
@@ -1878,6 +1879,7 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("spark_out_open", e.ctl.faults.spark_out_open.into()),
         ("coil_open", e.ctl.faults.coil_open.into()),
         ("defaults", Value::List(defaults)),
+        ("unscoped", Value::List(unscoped)),
         ("params", Value::List(params)),
     ])
 }

@@ -560,8 +560,17 @@ pub struct EdisParams {
     /// Bad or missing reads before LOS. [DAI]: 5 cylinder events; [P874] "continued"; [GUFB]
     /// one PIP period; [MM] about 0.5 s. UNKNOWN; default 5.
     pub los_after: u32,
+    /// Valid reads in a row that end LOS. UNKNOWN (scope item 5, "LOS entry and exit counts");
+    /// no source gives it. Default 1.
+    pub los_exit_after: u32,
     /// LOS advance, degrees BTDC. FACT (every source): 10°.
     pub los_adv: f64,
+    /// Low-RPM LOS taper: below `los_taper_rpm` the LOS advance runs from `los_taper_from_adv`
+    /// at 0 RPM up to `los_adv` at `los_taper_rpm`, in a straight line. FACT [MM], single source:
+    /// "with no SAW below about 400 rpm, timing moves from near TDC up to 10°". The shape and the
+    /// end points are UNKNOWN (scope item 9). Off (0 RPM) by default, so LOS is 10° at any RPM.
+    pub los_taper_rpm: f64,
+    pub los_taper_from_adv: f64,
     /// Multi-spark: the enable code and its tolerance, and the offset. FACT [P676]: 2048 ±64 µs,
     /// +2048 µs.
     pub msd_code_us: f64,
@@ -578,6 +587,12 @@ pub struct EdisParams {
     pub msd_counter: MsdCounter,
     /// IDM pulse per firing, µs. FACT [DAI]: 512 µs.
     pub idm_us: f64,
+    /// With multi-spark, one IDM pulse per spark (`msd_spacing_deg` apart) instead of one per
+    /// event. UNKNOWN (scope item 7, "IDM per burst"). Default one per event.
+    pub idm_per_spark: bool,
+    /// The IDM line rests high and pulses low. UNKNOWN (scope item 8, "IDM polarity"). Default
+    /// positive pulses from a low line.
+    pub idm_inverted: bool,
     /// Key on, engine stopped: a short IDM pulse at this period. FACT [DAI]: 64 µs every
     /// 262.144 ms.
     pub idm_koeo_us: f64,
@@ -601,7 +616,10 @@ impl EdisParams {
             valid_min_us: 64.0,
             valid_max_us: 1792.0,
             los_after: 5,
+            los_exit_after: 1,
             los_adv: 10.0,
+            los_taper_rpm: 0.0,
+            los_taper_from_adv: 0.0,
             msd_code_us: 2048.0,
             msd_code_tol_us: 64.0,
             msd_offset_us: 2048.0,
@@ -611,6 +629,8 @@ impl EdisParams {
             msd_spacing_deg: 10.0,
             msd_counter: MsdCounter::Wrap,
             idm_us: 512.0,
+            idm_per_spark: false,
+            idm_inverted: false,
             idm_koeo_us: 64.0,
             idm_koeo_period_ms: 262.144,
             idm_delay: 50,
@@ -698,8 +718,9 @@ pub struct EdisModel {
     pub msd: bool,
     /// On limp-home timing. The module starts there (EDIS cars crank on LOS).
     pub los: bool,
-    /// Bad or missing reads in a row.
+    /// Bad or missing reads in a row, and valid ones in a row.
     pub bad_reads: u32,
+    pub good_reads: u32,
     /// The latest read: SAW high time in the window (µs), its count, and the result.
     pub last_width_us: Option<f64>,
     pub last_read: Option<SawRead>,
@@ -717,6 +738,8 @@ pub struct EdisModel {
     pub fired: Option<f64>,
     /// Next key-on-engine-stopped IDM pulse.
     koeo_next: Option<u64>,
+    /// With an inverted IDM, the line has been put at its high rest level.
+    idm_rest_sent: bool,
 }
 
 impl EdisModel {
@@ -736,6 +759,7 @@ impl EdisModel {
             msd: false,
             los: true,
             bad_reads: 0,
+            good_reads: 0,
             last_width_us: None,
             last_read: None,
             rejects: 0,
@@ -748,6 +772,7 @@ impl EdisModel {
             cto_pulses: 0,
             fired: None,
             koeo_next: None,
+            idm_rest_sent: false,
         }
     }
 
@@ -759,15 +784,40 @@ impl EdisModel {
     /// in LOS. Counters stay.
     pub fn lose_sync(&mut self) {
         let keep = (self.rejects, self.missing, self.incomplete, self.coil_fires, self.los_fires, self.misses, self.idm_pulses, self.cto_pulses);
-        *self = EdisModel { p: self.p, fired: self.fired, ..EdisModel::new(self.p) };
+        *self = EdisModel { p: self.p, fired: self.fired, idm_rest_sent: self.idm_rest_sent, ..EdisModel::new(self.p) };
         (self.rejects, self.missing, self.incomplete, self.coil_fires, self.los_fires, self.misses, self.idm_pulses, self.cto_pulses) = keep;
     }
 
-    fn decision_now(&self) -> Decision {
+    /// How an event fires now, at `rpm`.
+    fn decision_now(&self, rpm: f64) -> Decision {
         match self.latched {
             Some(adv) if !self.los => Decision { adv, sparks: self.sparks_for(adv), los: false },
-            _ => Decision { adv: self.p.los_adv, sparks: 1, los: true },
+            _ => Decision { adv: self.los_adv_at(rpm), sparks: 1, los: true },
         }
+    }
+
+    /// The LOS advance at `rpm`: `los_adv`, or on the low-RPM taper if one is set.
+    pub fn los_adv_at(&self, rpm: f64) -> f64 {
+        let p = &self.p;
+        if p.los_taper_rpm > 0.0 && rpm < p.los_taper_rpm {
+            p.los_taper_from_adv + (p.los_adv - p.los_taper_from_adv) * (rpm / p.los_taper_rpm).max(0.0)
+        } else {
+            p.los_adv
+        }
+    }
+
+    /// With an inverted IDM, raise the line to its rest level once.
+    fn idm_rest(&mut self, now: u64, out: &mut IgnOut) {
+        if self.p.idm_inverted && !self.idm_rest_sent {
+            out.edges.push((now, Line::Idm, true));
+            self.idm_rest_sent = true;
+        }
+    }
+
+    /// One IDM pulse starting at `at`, `width` states long, in the configured polarity.
+    fn idm_pulse(&self, at: u64, width: u64, out: &mut IgnOut) {
+        out.edges.push((at, Line::Idm, !self.p.idm_inverted));
+        out.edges.push((at + width, Line::Idm, self.p.idm_inverted));
     }
 
     fn sparks_for(&self, adv: f64) -> u8 {
@@ -800,7 +850,10 @@ impl EdisModel {
                     self.latched = Some(adv);
                     self.msd = msd;
                     self.bad_reads = 0;
-                    self.los = false;
+                    self.good_reads += 1;
+                    if self.good_reads >= self.p.los_exit_after {
+                        self.los = false;
+                    }
                 }
                 SawRead::EnableCode => self.msd_enabled = true,
                 SawRead::Missing | SawRead::Invalid => {
@@ -810,13 +863,14 @@ impl EdisModel {
                         self.rejects += 1;
                     }
                     self.bad_reads += 1;
+                    self.good_reads = 0;
                     if self.bad_reads >= self.p.los_after {
                         self.los = true;
                         self.msd = false;
                     }
                 }
             }
-            let d = self.decision_now();
+            let d = self.decision_now(rpm);
             self.decisions.push_back((k + 1, d));
         }
     }
@@ -824,7 +878,10 @@ impl EdisModel {
     /// Fire cylinder event `k` at state `t`. A spark decided after its angle had passed (the read
     /// came late in a 1 ms step) keeps its angle, so `t` can be before the window; its IDM edge
     /// still follows it by `idm_delay`, stamped in the past like the spark.
-    fn fire(&mut self, t: u64, k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
+    /// With `idm_per_spark`, a multi-spark event pulses IDM once per spark, `msd_spacing_deg`
+    /// apart at `dps` degrees per state (at least one pulse width apart).
+    #[allow(clippy::too_many_arguments)]
+    fn fire(&mut self, t: u64, dps: f64, k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
         let half = (g.cylinders() / 2).max(1) as u64;
         let order = self.p.variant.drive_order();
         let coil = order[(k % half) as usize % order.len()];
@@ -841,10 +898,13 @@ impl EdisModel {
         }
         self.fired = Some(d.adv);
         out.sparks.push(SparkEvent { state: t, cyl: g.cyl_of_event(k), partner: Some(g.cyl_of_event(k + half)), coil, adv_deg: d.adv, sparks: d.sparks, los: d.los });
-        let at = t + self.p.idm_delay;
-        out.edges.push((at, Line::Idm, true));
-        out.edges.push((at + (self.p.idm_us * SPS / 1e6).round() as u64, Line::Idm, false));
-        self.idm_pulses += 1;
+        let width = (self.p.idm_us * SPS / 1e6).round() as u64;
+        let pulses = if self.p.idm_per_spark { d.sparks.max(1) as u64 } else { 1 };
+        let spacing = if dps > 0.0 { (self.p.msd_spacing_deg / dps).round() as u64 } else { 0 }.max(width + 1);
+        for i in 0..pulses {
+            self.idm_pulse(t + self.p.idm_delay + i * spacing, width, out);
+            self.idm_pulses += 1;
+        }
     }
 
     /// PIP edges (from sync on), read points and firings for the window.
@@ -853,6 +913,8 @@ impl EdisModel {
         if w.started {
             self.lose_sync();
         }
+        self.idm_rest(w.now, out);
+        let rpm = w.dps * SPS / 6.0;
         if self.sync_at.is_none() {
             // The first tooth after the gap, from where the crank is now. The gap passes the
             // sensor once per revolution at `gap_btdc` before cylinder 1's TDC.
@@ -894,17 +956,17 @@ impl EdisModel {
             let d = if k >= self.first_decided_k {
                 match self.decisions.front() {
                     Some(&(dk, d)) if dk == k => d,
-                    Some(_) => self.decision_now(),
+                    Some(_) => self.decision_now(rpm),
                     None => break, // its read point has not passed yet
                 }
             } else {
-                self.decision_now()
+                self.decision_now(rpm)
             };
             let angle = g.tdc(k) - d.adv;
             if angle >= w.theta_end {
                 break;
             }
-            self.fire(w.time_of(angle), k, d, g, faults, out);
+            self.fire(w.time_of(angle), w.dps, k, d, g, faults, out);
             self.next_fire_k += 1;
         }
     }
@@ -914,12 +976,12 @@ impl EdisModel {
         if self.synced || self.sync_at.is_some() {
             self.lose_sync();
         }
+        self.idm_rest(now, out);
         let period = (self.p.idm_koeo_period_ms * 1e-3 * SPS).round() as u64;
         let width = (self.p.idm_koeo_us * 1e-6 * SPS).round() as u64;
         let mut t = *self.koeo_next.get_or_insert(now + period);
         while t < end {
-            out.edges.push((t, Line::Idm, true));
-            out.edges.push((t + width, Line::Idm, false));
+            self.idm_pulse(t, width, out);
             t += period;
         }
         self.koeo_next = Some(t);
@@ -929,26 +991,32 @@ impl EdisModel {
     pub fn params(&self) -> Vec<Param> {
         let p = &self.p;
         let d = "UNKNOWN (default)";
+        let u = UNSCOPED;
         vec![
             Param { name: "gap_btdc", value: p.variant.gap_btdc(), label: "FACT", source: "P874, DAI, MM" },
             Param { name: "pip_rise_btdc", value: p.pip_rise_btdc, label: d, source: "Ford P676/P874/GUFB say 10°; BG/MM and DAI disagree" },
             Param { name: "pip_duty", value: p.pip_duty, label: d, source: "P676 50 %; BG/MM: dwell-dependent" },
             Param { name: "pip_inverted", value: p.pip_inverted as u8 as f64, label: d, source: "Ford's description; not scoped" },
             Param { name: "sync_after_gap_deg", value: p.sync_after_gap_deg, label: d, source: "INFERENCE: the tooth after the gap" },
-            Param { name: "read_atdc", value: p.read_atdc, label: "FACT", source: "P874, P676: about 10° ATDC" },
+            Param { name: "read_atdc", value: p.read_atdc, label: u, source: "P874, P676: about 10° ATDC; scope item 3" },
             Param { name: "clock_us", value: p.clock_us, label: "FACT", source: "DAI: 250 kHz" },
             Param { name: "zero_us", value: p.zero_us, label: "FACT", source: "P874: 1536 − 25.6 × advance" },
-            Param { name: "valid_min_us", value: p.valid_min_us, label: "FACT", source: "P874" },
-            Param { name: "valid_max_us", value: p.valid_max_us, label: "FACT", source: "P874" },
+            Param { name: "valid_min_us", value: p.valid_min_us, label: u, source: "P874; BG measured 59° to 0°; scope item 6" },
+            Param { name: "valid_max_us", value: p.valid_max_us, label: u, source: "P874; BG measured 59° to 0°; scope item 6" },
             Param { name: "los_after", value: p.los_after as f64, label: d, source: "DAI 5 events; P874 'continued'; GUFB 1 PIP; MM 0.5 s" },
+            Param { name: "los_exit_after", value: p.los_exit_after as f64, label: d, source: "no source; scope item 5" },
             Param { name: "los_adv", value: p.los_adv, label: "FACT", source: "every source" },
-            Param { name: "msd_code_us", value: p.msd_code_us, label: "FACT", source: "P676: 2048 ±64 µs" },
+            Param { name: "los_taper_rpm", value: p.los_taper_rpm, label: d, source: "MM (single source): near TDC up to 10° below about 400 rpm; 0 = off; scope item 9" },
+            Param { name: "los_taper_from_adv", value: p.los_taper_from_adv, label: d, source: "MM: 'near TDC'; scope item 9" },
+            Param { name: "msd_code_us", value: p.msd_code_us, label: u, source: "P676: 2048 ±64 µs; scope item 6" },
             Param { name: "msd_max_rpm", value: p.msd_max_rpm, label: d, source: "P676 1200; others 1000 or 1800" },
             Param { name: "msd_max_sparks", value: p.msd_max_sparks as f64, label: d, source: "P676 4; DAI 3" },
             Param { name: "msd_spacing_deg", value: p.msd_spacing_deg, label: d, source: "not in any source" },
             Param { name: "msd_counter_wraps", value: (p.msd_counter == MsdCounter::Wrap) as u8 as f64, label: d, source: "P676 wraps bit 9; P874 saturates" },
-            Param { name: "idm_us", value: p.idm_us, label: "FACT", source: "DAI: 512 µs per firing" },
-            Param { name: "idm_koeo_period_ms", value: p.idm_koeo_period_ms, label: "FACT", source: "DAI: 64 µs every 262.144 ms" },
+            Param { name: "idm_us", value: p.idm_us, label: u, source: "DAI: 512 µs per firing; scope item 8" },
+            Param { name: "idm_per_spark", value: p.idm_per_spark as u8 as f64, label: d, source: "no source; scope item 7 (IDM per burst)" },
+            Param { name: "idm_inverted", value: p.idm_inverted as u8 as f64, label: d, source: "no source; scope item 8 (IDM polarity)" },
+            Param { name: "idm_koeo_period_ms", value: p.idm_koeo_period_ms, label: u, source: "DAI: 64 µs every 262.144 ms; scope item 8" },
             Param { name: "idm_delay_us", value: p.idm_delay as f64 * 1e6 / SPS, label: d, source: "INFERENCE" },
         ]
     }
@@ -998,12 +1066,17 @@ pub enum Ignition {
     Edis(Box<EdisModel>),
 }
 
+/// The label of a parameter a source states but that has not been checked on a module yet (an
+/// item of the scope list in research edis.md §10).
+pub const UNSCOPED: &str = "FACT, unscoped";
+
 /// One model parameter as reported: its value and where it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Param {
     pub name: &'static str,
     pub value: f64,
-    /// "FACT", "INFERENCE" or "UNKNOWN (default)": a default is not a measurement.
+    /// "FACT", [`UNSCOPED`] (a source states it; not yet checked on a module), "INFERENCE" or
+    /// "UNKNOWN (default)": a default is not a measurement.
     pub label: &'static str,
     pub source: &'static str,
 }
@@ -1295,8 +1368,13 @@ mod tests {
     /// strategy that answers each PIP rise it sees (cylinder event k) with a SAW `saw(k)` µs wide
     /// starting `start_deg` of crank after the rise (A9L sends it 30° after).
     fn run_edis(v: EdisVariant, rpm: f64, secs: f64, start_deg: f64, saw: &dyn Fn(u64) -> Option<f64>, faults: Faults) -> EdisRun {
-        let g = EngineGeometry::standard(v.cylinders(), 2.0).unwrap();
-        let mut m = EdisModel::new(EdisParams::new(v));
+        run_edis_with(EdisParams::new(v), rpm, secs, start_deg, saw, faults)
+    }
+
+    /// [`run_edis`] with parameters other than the defaults.
+    fn run_edis_with(p: EdisParams, rpm: f64, secs: f64, start_deg: f64, saw: &dyn Fn(u64) -> Option<f64>, faults: Faults) -> EdisRun {
+        let g = EngineGeometry::standard(p.variant.cylinders(), 2.0).unwrap();
+        let mut m = EdisModel::new(p);
         let shape = m.shape();
         let mut crank = Crank::new();
         let mut ring = HsoEdgeRing::default();
@@ -1603,6 +1681,105 @@ mod tests {
         for (s, &idm) in r.out.sparks.iter().zip(&rises) {
             assert_eq!(idm, s.state + delay, "{s:?}");
         }
+    }
+
+    /// The optional low-RPM LOS taper ([MM], single source): set to 400 RPM from TDC, LOS fires
+    /// at 5° at 200 RPM and 7.5° at 300 RPM, and the sparks land there against the PIP rise at
+    /// 10° BTDC. Off (the default), LOS is 10° at the PIP rise at any RPM.
+    #[test]
+    fn los_taper_below_400_rpm_when_set() {
+        let mut p = EdisParams::new(EdisVariant::Edis6);
+        p.los_taper_rpm = 400.0;
+        p.los_taper_from_adv = 0.0;
+        for (params, rpm, want) in [(p, 200.0, 5.0), (p, 300.0, 7.5), (p, 600.0, 10.0), (EdisParams::new(EdisVariant::Edis6), 200.0, 10.0)] {
+            let r = run_edis_with(params, rpm, 2.0, 30.0, &|_| None, Faults::default());
+            assert!(r.out.sparks.len() > 5 && r.out.sparks.iter().all(|s| s.los && (s.adv_deg - want).abs() < 1e-9), "{rpm} RPM: {:?}", r.out.sparks[0]);
+            let rises = pip_rises(&r.out);
+            let dps = 6.0 * rpm / SPS;
+            for s in &r.out.sparks {
+                let rise = *rises.iter().rev().find(|&&t| t <= s.state).unwrap();
+                let after = (s.state - rise) as f64 * dps;
+                assert!((after - (10.0 - want)).abs() < 0.01, "{rpm} RPM: {after}° after the PIP rise");
+            }
+        }
+    }
+
+    /// `los_exit_after` valid reads in a row end LOS: at 3, the module stays on LOS for two more
+    /// events after the SAW comes back (and at the start) than at the default 1.
+    #[test]
+    fn los_exit_needs_los_exit_after_valid_reads() {
+        let saw = |k: u64| (!(20..60).contains(&k)).then_some(793.6);
+        let runs = |p: EdisParams| {
+            let r = run_edis_with(p, 1500.0, 1.0, 30.0, &saw, Faults::default());
+            let los: Vec<bool> = r.out.sparks.iter().map(|s| s.los).collect();
+            los.chunk_by(|a, b| a == b).map(|c| (c[0], c.len())).collect::<Vec<_>>()
+        };
+        let one = runs(EdisParams::new(EdisVariant::Edis8));
+        let mut p = EdisParams::new(EdisVariant::Edis8);
+        p.los_exit_after = 3;
+        let three = runs(p);
+        assert_eq!(one.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false]);
+        assert_eq!(three.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false]);
+        assert_eq!((three[0].1, three[2].1), (one[0].1 + 2, one[2].1 + 2), "{one:?} {three:?}");
+    }
+
+    /// `idm_per_spark`: a multi-spark event pulses IDM once per spark, 10° apart; by default once
+    /// per event.
+    #[test]
+    fn idm_per_spark_with_multi_spark_when_set() {
+        let saw = |k: u64| Some(if k < 8 { 2048.0 } else { 2048.0 + 793.6 });
+        let mut p = EdisParams::new(EdisVariant::Edis8);
+        for (per_spark, want) in [(false, 1u8), (true, 3)] {
+            p.idm_per_spark = per_spark;
+            let r = run_edis_with(p, 900.0, 1.0, 30.0, &saw, Faults::default());
+            let last = r.out.sparks.last().unwrap();
+            assert_eq!(last.sparks, 3, "multi-spark: {last:?}");
+            let rises: Vec<u64> = r.out.edges.iter().filter(|e| e.1 == Line::Idm && e.2 && e.0 >= last.state).map(|e| e.0).collect();
+            assert_eq!(rises.len() as u8, want, "per spark {per_spark}");
+            assert_eq!(rises[0], last.state + p.idm_delay);
+            if per_spark {
+                let spacing = (10.0 / (6.0 * 900.0 / SPS)).round() as u64;
+                assert!(rises.windows(2).all(|w| w[1] - w[0] == spacing), "{rises:?}");
+            }
+        }
+    }
+
+    /// `idm_inverted`: the line is raised to rest once, then every pulse (firing or key-on
+    /// heartbeat) is low for its width.
+    #[test]
+    fn inverted_idm_rests_high_and_pulses_low() {
+        let mut p = EdisParams::new(EdisVariant::Edis6);
+        p.idm_inverted = true;
+        let mut m = EdisModel::new(p);
+        let mut out = IgnOut::default();
+        let mut now = 0;
+        while now < 2_000_000 {
+            m.idle(now, now + 5_000, &mut out);
+            now += 5_000;
+        }
+        let edges: Vec<(u64, bool)> = out.edges.iter().map(|e| (e.0, e.2)).collect();
+        assert_eq!(edges[..3], [(0, true), (us(262_144.0), false), (us(262_144.0 + 64.0), true)]);
+        let r = run_edis_with(p, 1200.0, 0.5, 30.0, &|_| Some(793.6), Faults::default());
+        let idm: Vec<(u64, bool)> = r.out.edges.iter().filter(|e| e.1 == Line::Idm).map(|e| (e.0, e.2)).collect();
+        assert_eq!(idm[0], (0, true), "rest level first");
+        assert_eq!(idm.len(), 1 + 2 * r.out.sparks.len());
+        for (s, pulse) in r.out.sparks.iter().zip(idm[1..].chunks(2)) {
+            assert_eq!(pulse, [(s.state + p.idm_delay, false), (s.state + p.idm_delay + us(512.0), true)]);
+        }
+    }
+
+    /// Parameters a source states but no scope has checked are labelled as such, and every new
+    /// UNKNOWN behaviour is reported as a default.
+    #[test]
+    fn unscoped_and_default_parameters_are_labelled() {
+        let params = EdisModel::new(EdisParams::new(EdisVariant::Edis6)).params();
+        let with = |label: &str| params.iter().filter(|p| p.label == label).map(|p| p.name).collect::<Vec<_>>();
+        assert_eq!(with(UNSCOPED), ["read_atdc", "valid_min_us", "valid_max_us", "msd_code_us", "idm_us", "idm_koeo_period_ms"]);
+        let defaults = with("UNKNOWN (default)");
+        for name in ["los_after", "los_exit_after", "los_taper_rpm", "los_taper_from_adv", "idm_per_spark", "idm_inverted", "pip_rise_btdc"] {
+            assert!(defaults.contains(&name), "{name}: {defaults:?}");
+        }
+        assert_eq!(with("FACT"), ["gap_btdc", "clock_us", "zero_us", "los_adv"]);
     }
 
     /// Key on, engine stopped: a 64 µs IDM pulse every 262.144 ms.
