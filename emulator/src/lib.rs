@@ -19,6 +19,7 @@ pub mod harness;
 pub mod identity;
 pub mod periph;
 pub mod routine;
+pub mod session;
 pub mod sto;
 pub mod tables;
 
