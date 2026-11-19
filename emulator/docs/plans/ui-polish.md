@@ -720,12 +720,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | Run/Pause, Step, Reset | no ROM | none (no-op shortcuts) |
 | Key cycle | no ROM, or no KAM range | `No profile for this strategy` (only when a ROM is loaded) |
 | Instruments | no ROM | none |
-| Vehicle: Bench, Engine | `!a9l_bench` | `No profile for this strategy` |
+| Vehicle: Bench, Engine | profile lacks the plant | `No profile for this strategy` |
 | Vehicle: Start | Vehicle not Engine, or no ROM | none |
 | Vehicle: Stop | engine Off, or no ROM (today only `mode == Off`, engine.rs:136) | none |
-| Dashboard tab | `!a9l` | `No profile for this strategy` |
-| Routine Run | no ROM; parse error; `needs_engine() && !a9l_bench`; `needs_engine()` and Vehicle is not Engine | `No profile for this strategy` (third case), `Requires Engine vehicle` (fourth case) |
-| Run KOEO | no ROM, `!a9l_bench`, or a routine running | `No profile for this strategy` (the second case only) |
+| Dashboard tab | profile lacks the RAM map | `No profile for this strategy` |
+| Routine Run | no ROM; parse error; `needs_engine()` and the profile lacks the plant; `needs_engine()` and Vehicle is not Engine | `No profile for this strategy` (third case), `Requires Engine vehicle` (fourth case) |
+| Run KOEO | no ROM, profile lacks the STO line, or a routine running | `No profile for this strategy` (the second case only) |
 | Run KOER | as Run KOEO, plus Vehicle is not Engine (the routine needs the engine) | `No profile for this strategy` / `Requires Engine vehicle` |
 | Clear breakpoints | 0 breakpoints | none |
 
