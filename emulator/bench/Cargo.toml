@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 eec-emu = { path = ".." }
 # preserve_order: responses keep the core's field order ("ok" first).
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
 [[bin]]
 name = "eec-bench"
