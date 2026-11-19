@@ -37,6 +37,13 @@ Reasons:
 - It uses SDL's mapping database, so Xbox button names (South/East/...) are normalised. `SDL_GAMECONTROLLERCONFIG` can patch a pad that maps wrong without a rebuild (FACT, `add_env_mappings`, default true).
 - SDL's macOS main-run-loop requirements could conflict with gpui owning the main loop. hidapi would mean writing report parsers.
 
+**C0 result (2026-11-19, FACT): gilrs 0.11.2 works with the user's Xbox controller on macOS** (one pad; transport and model not recorded). From a 30 s probe (`scratchpad padprobe`, gilrs `next_event` loop):
+- The pad was not listed by `gamepads()` at start-up; it arrived as a `Connected` event a moment later. The backend must handle connection as an event (hot-plug), not only a start-up scan.
+- Triggers arrive as `ButtonChanged(RightTrigger2 / LeftTrigger2, 0.0..1.0)` with intermediate values (0.20, 0.50, 0.70 seen), plus `ButtonPressed/Released` at the ends.
+- Face buttons map correctly: A = `South`, B = `East`, X = `West`, Y = `North` (HID usages 1, 2, 4, 5). Bumpers are `LeftTrigger` / `RightTrigger` (usages 7, 8). Menu = `Start` (12), View = `Select` (11). Sticks are `LeftStickX/Y`, `RightStickX/Y` in -1..1.
+- **The D-pad sends repeated `ButtonPressed` without a `Released` in between** (e.g. DPadRight pressed twice, DPadUp pressed while DPadRight was held). Edge detection must come from the pad's state (`Gamepad::is_pressed`) per tick, not from counting press events.
+- The Guide button produced no event (INFERENCE: macOS keeps it).
+
 Hedge: whether Xbox pads work through gilrs on macOS is UNKNOWN, so **step C0 of the plan is a hardware probe** (§7). If a transport fails, add a second backend in `ui/src/pad/gc.rs` on `objc2-game-controller`, behind the same `PadSource` trait. The mapping layer, config and tests do not change.
 
 Two cargo features in `ui/Cargo.toml`:
