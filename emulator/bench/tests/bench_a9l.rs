@@ -1,9 +1,9 @@
 //! `eec-bench` end to end on A9L: a JSON-lines script through the binary, and the same script
 //! through the library entry point. Skips if the A9L image is not in the research corpus.
 
-use eec_bench::serve;
-use eec_emu::session::Session;
-use serde_json::Value as Json;
+use eec_bench::{command_json, handle_line, parse_command, replay, serve, COMMANDS};
+use eec_emu::session::{image_hash, Session};
+use serde_json::{json, Value as Json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -96,4 +96,316 @@ fn script_through_the_library() {
     let served = serve(&mut s, full.as_bytes(), &mut out, Path::new(".")).unwrap();
     assert_eq!(served.errors, 1);
     check(&parse_lines(&String::from_utf8(out).unwrap()));
+}
+
+/// A scratch directory for one test, removed when it ends.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> TempDir {
+        let p = std::env::temp_dir().join(format!("eec-bench-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&p);
+        std::fs::create_dir_all(&p).unwrap();
+        TempDir(p)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn bench() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_eec-bench"))
+}
+
+/// The same script through the binary twice gives the same bytes on stdout.
+#[test]
+fn the_cli_output_is_byte_for_byte_repeatable() {
+    let Some(rom) = a9l() else { return };
+    let dir = TempDir::new("repeat");
+    let script = dir.0.join("dyno.jsonl");
+    std::fs::write(&script, format!("{SCRIPT}{{\"cmd\":\"outputs\",\"last\":20}}\n{{\"cmd\":\"log\"}}\n")).unwrap();
+    let run = || bench().arg(&rom).arg("--script").arg(&script).output().unwrap();
+    let (a, b) = (run(), run());
+    assert_eq!(a.status.code(), Some(3));
+    assert!(a.stdout.len() > 10_000, "a real run");
+    assert!(a.stdout == b.stdout, "two runs of the same script differ");
+}
+
+/// A relative load path in a script resolves against the script's directory, wherever the
+/// process runs from.
+#[test]
+fn relative_load_paths_resolve_against_the_script() {
+    let Some(rom) = a9l() else { return };
+    let dir = TempDir::new("relative");
+    let sub = dir.0.join("experiments");
+    std::fs::create_dir_all(sub.join("roms")).unwrap();
+    std::fs::copy(&rom, sub.join("roms/A9L copy.bin")).unwrap();
+    std::fs::write(sub.join("s.jsonl"), "{\"cmd\":\"load\",\"path\":\"roms/A9L copy.bin\"}\n{\"cmd\":\"run\",\"seconds\":0.1}\n").unwrap();
+    // Run from the parent directory, so the path would not resolve against the working one.
+    let out = bench().current_dir(&dir.0).arg("--script").arg("experiments/s.jsonl").output().unwrap();
+    let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    assert_eq!(out.status.code(), Some(0), "{lines:?}");
+    assert_eq!(lines[0]["name"], "A9L copy.bin");
+    assert_eq!(lines[0]["a9l_features"], true);
+    // Without --script the working directory is the base: the same request fails there.
+    let mut child = bench().current_dir(&dir.0).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"{\"cmd\":\"load\",\"path\":\"roms/A9L copy.bin\"}\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(3));
+}
+
+/// Every command maps JSON -> Command -> JSON -> Command and comes back equal, with every
+/// field the command table lists. `variant` has no catch-all arm, so a new command does not
+/// compile until it is given a sample here.
+#[test]
+fn every_command_round_trips_through_json() {
+    use eec_emu::session::Command as C;
+    fn variant(c: &C) -> &'static str {
+        match c {
+            C::Load { .. } => "load",
+            C::Info => "info",
+            C::Reset => "reset",
+            C::KeyCycle => "key_cycle",
+            C::Run(eec_emu::session::RunLength::Seconds(_)) => "run seconds",
+            C::Run(eec_emu::session::RunLength::Instructions(_)) => "run instructions",
+            C::SetAd { .. } => "set_ad",
+            C::SetHsi { .. } => "set_hsi",
+            C::SetPipRpm { .. } => "set_pip_rpm",
+            C::SetHsiWave { .. } => "set_hsi_wave",
+            C::Inputs => "inputs",
+            C::Outputs { .. } => "outputs",
+            C::Plant(_) => "plant",
+            C::Engine(_) => "engine",
+            C::Read { .. } => "read",
+            C::ReadWord { .. } => "read_word",
+            C::WriteRam { .. } => "write_ram",
+            C::PokeCal { .. } => "poke_cal",
+            C::Edits => "edits",
+            C::UndoEdits { .. } => "undo_edits",
+            C::Snapshot { .. } => "snapshot",
+            C::Restore { .. } => "restore",
+            C::DropSnapshot { .. } => "drop_snapshot",
+            C::Snapshots => "snapshots",
+            C::Diff { .. } => "diff",
+            C::Lookups => "lookups",
+            C::Definition => "definition",
+            C::TableCells { .. } => "table_cells",
+            C::FunctionPoints { .. } => "function_points",
+            C::Disassemble { .. } => "disassemble",
+            C::A9lReadings => "a9l_readings",
+            C::Codes => "codes",
+            C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
+            C::Routine { source: eec_emu::session::RoutineSource::Builtin(_), .. } => "routine builtin",
+            C::Log => "log",
+        }
+    }
+    let Some(rom) = a9l() else { return };
+    let bytes = std::fs::read(&rom).unwrap();
+    let path = rom.to_str().unwrap();
+    let requests = vec![
+        json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes)}),
+        json!({"cmd":"info"}),
+        json!({"cmd":"reset"}),
+        json!({"cmd":"key_cycle"}),
+        json!({"cmd":"run","seconds":0.1}),
+        json!({"cmd":"run","seconds":1.0e-7}),
+        json!({"cmd":"run","instructions":12345}),
+        json!({"cmd":"set_ad","channel":"0xC","counts":1023}),
+        json!({"cmd":"set_hsi","pins":"0xF7"}),
+        json!({"cmd":"set_pip_rpm","rpm":812.5}),
+        json!({"cmd":"set_pip_rpm","rpm":812.5,"pips_per_rev":3}),
+        json!({"cmd":"set_hsi_wave","pin":5,"hz":0.3}),
+        json!({"cmd":"inputs"}),
+        json!({"cmd":"outputs"}),
+        json!({"cmd":"outputs","last":7}),
+        json!({"cmd":"plant","plant":"engine"}),
+        json!({"cmd":"plant","plant":"bench"}),
+        json!({"cmd":"plant","plant":"none"}),
+        json!({"cmd":"engine"}),
+        json!({"cmd":"engine","mode":"crank","hold":true,"rpm":1500.25,"throttle":12.5,"brake":3,"gear":2,"mph":30.1,"ambient":-7,"temperature":88,"warmup_rate":10}),
+        json!({"cmd":"engine","mode":"run"}),
+        json!({"cmd":"engine","mode":"off","hold":false}),
+        json!({"cmd":"read","addr":"0x00A0","len":32}),
+        json!({"cmd":"read","addr":38260}),
+        json!({"cmd":"read_word","addr":"0xAE"}),
+        json!({"cmd":"write_ram","addr":"0x300","bytes":"01 02 ff"}),
+        json!({"cmd":"poke_cal","addr":"0x9574","bytes":[64,"0x41"]}),
+        json!({"cmd":"edits"}),
+        json!({"cmd":"undo_edits"}),
+        json!({"cmd":"undo_edits","last":2}),
+        json!({"cmd":"snapshot","name":"warm one"}),
+        json!({"cmd":"restore","name":"warm one"}),
+        json!({"cmd":"drop_snapshot","name":"warm one"}),
+        json!({"cmd":"snapshots"}),
+        json!({"cmd":"diff","a":"x"}),
+        json!({"cmd":"diff","a":"x","b":"y"}),
+        json!({"cmd":"lookups"}),
+        json!({"cmd":"definition"}),
+        json!({"cmd":"table_cells","addr":"0x9574","rows":8,"cols":10}),
+        json!({"cmd":"table_cells","addr":"0x9710","rows":8,"cols":7,"signed":true}),
+        json!({"cmd":"function_points","addr":"0x9504","word":true,"x_signed":true,"y_signed":false}),
+        json!({"cmd":"function_points","addr":"0x9B30"}),
+        json!({"cmd":"disassemble","addr":"0x56EC","count":3}),
+        json!({"cmd":"disassemble","addr":"0x56EC"}),
+        json!({"cmd":"a9l_readings"}),
+        json!({"cmd":"codes"}),
+        json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
+        json!({"cmd":"routine","builtin":"koeo"}),
+        json!({"cmd":"log"}),
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    for req in &requests {
+        let c1 = parse_command(req, Path::new(".")).unwrap_or_else(|e| panic!("{req}: {e}"));
+        seen.insert(variant(&c1));
+        let back = command_json(&c1);
+        let c2 = parse_command(&back, Path::new(".")).unwrap_or_else(|e| panic!("{back}: {e}"));
+        assert_eq!(c1, c2, "{req} -> {back}");
+        // Canonical: writing it again gives the same JSON.
+        assert_eq!(command_json(&c2), back);
+    }
+    assert_eq!(seen.len(), 35, "a sample for every command variant: {seen:?}");
+    // Every command in the table has a sample, and the samples use every field it lists.
+    for spec in COMMANDS.iter().filter(|c| c.name != "help") {
+        for f in spec.fields {
+            assert!(requests.iter().any(|r| r["cmd"] == spec.name && r.get(f.name).is_some()), "no sample uses {}.{}", spec.name, f.name);
+        }
+        assert!(requests.iter().any(|r| r["cmd"] == spec.name), "no sample for {}", spec.name);
+    }
+}
+
+/// The command sequence the proof uses: load A9L, engine plant, a routine and runs, a
+/// calibration edit, snapshot and restore, more running. `poke` is the bytes of the edit.
+fn proof_script(rom: &Path, poke: &str) -> String {
+    let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
+    format!(
+        r#"{{"cmd":"load","path":{path}}}
+{{"cmd":"set_ad","channel":1,"counts":600}}
+{{"cmd":"plant","plant":"engine"}}
+{{"cmd":"engine","hold":true,"temperature":88,"rpm":2000,"throttle":15}}
+{{"cmd":"run","seconds":1}}
+{{"cmd":"engine","mode":"crank"}}
+{{"cmd":"routine","text":"wait until running timeout 5\nthrottle 20 over 0.5\nwait 1\nexpect running\n","max_seconds":10}}
+{{"cmd":"info"}}
+{{"cmd":"snapshot","name":"base"}}
+{{"cmd":"poke_cal","addr":"0x95DE","bytes":{poke}}}
+{{"cmd":"run","seconds":0.7}}
+{{"cmd":"snapshot","name":"edited"}}
+{{"cmd":"restore","name":"base"}}
+{{"cmd":"run","seconds":0.3}}
+{{"cmd":"restore","name":"edited"}}
+{{"cmd":"write_ram","addr":"0x0300","bytes":[9,8,7]}}
+{{"cmd":"run","instructions":300000}}
+{{"cmd":"lookups"}}
+"#
+    )
+}
+
+/// pc, machine states, instructions, stack pointer.
+type Registers = (u16, u64, u64, u16);
+
+/// Everything a replay must reproduce: RAM, registers, ROM, outputs, and the session's view.
+fn machine_state(s: &mut Session) -> (Vec<u8>, Registers, Vec<u8>, Vec<Json>) {
+    let cpu = s.cpu().unwrap();
+    let ram: Vec<u8> = (0..0x2000u16).map(|a| cpu.bus.peek8(a)).collect();
+    let regs = (cpu.pc, cpu.states, cpu.stats.instructions, cpu.sp());
+    let image = s.current_image().unwrap();
+    let views = ["{\"cmd\":\"outputs\",\"last\":16384}", "{\"cmd\":\"inputs\"}", "{\"cmd\":\"lookups\"}", "{\"cmd\":\"edits\"}", "{\"cmd\":\"snapshots\"}", "{\"cmd\":\"engine\"}", "{\"cmd\":\"info\"}"]
+        .iter()
+        .map(|l| handle_line(s, l, Path::new(".")).unwrap())
+        .collect();
+    (ram, regs, image, views)
+}
+
+/// The phase 1 proof (docs/plans/definition-workbench.md): a command log, saved as text and
+/// replayed into a fresh session, gives identical RAM, registers, ROM and outputs. A log with a
+/// different poke gives different RAM.
+#[test]
+fn a_replayed_log_gives_the_same_machine() {
+    let Some(rom) = a9l() else { return };
+    let mut original = Session::new();
+    let mut out = Vec::new();
+    let served = serve(&mut original, proof_script(&rom, "[156]").as_bytes(), &mut out, Path::new(".")).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
+    let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();
+    let log: Json = serde_json::from_str(&log_line).unwrap();
+    let names: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
+    assert_eq!(names, ["load", "set_ad", "plant", "engine", "run", "engine", "routine", "snapshot", "poke_cal", "run", "snapshot", "restore", "run", "restore", "write_ram", "run"]);
+    assert_eq!(log["commands"][0]["image_hash"], image_hash(&std::fs::read(&rom).unwrap()));
+    let want = machine_state(&mut original);
+
+    // Replay the saved text: the log response line as it is, and the same log as JSON lines.
+    let as_lines: String = log["commands"].as_array().unwrap().iter().map(|c| format!("{c}\n")).collect();
+    for text in [log_line.clone(), as_lines] {
+        let mut fresh = Session::new();
+        let mut out = Vec::new();
+        let r = replay(&mut fresh, text.as_bytes(), &mut out, Path::new(".")).unwrap();
+        assert_eq!((r.responses, r.errors), (16, 0), "{}", String::from_utf8_lossy(&out));
+        let got = machine_state(&mut fresh);
+        assert!(got.0 == want.0, "RAM differs after replay");
+        assert_eq!(got.1, want.1, "registers (pc, states, instructions, sp)");
+        assert!(got.2 == want.2, "ROM differs after replay");
+        for (g, w) in got.3.iter().zip(&want.3) {
+            assert_eq!(g, w, "session view differs after replay");
+        }
+        // The replay's own log is the same log.
+        assert_eq!(handle_line(&mut fresh, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string(), log_line);
+    }
+
+    // A log with a different poke (156 -> 170 in the load-management spark table, which is in
+    // use at 2000 RPM and 15-20 % throttle) gives a different machine.
+    let changed = log_line.replace("\"bytes\":[156]", "\"bytes\":[170]");
+    assert_ne!(changed, log_line);
+    let mut other = Session::new();
+    let r = replay(&mut other, changed.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
+    assert_eq!(r.errors, 0);
+    let got = machine_state(&mut other);
+    let differ = got.0.iter().zip(&want.0).filter(|(a, b)| a != b).count();
+    assert!(differ > 0, "a different edit must give different RAM");
+    assert!(got.2 != want.2);
+}
+
+/// Replay refuses a log whose image is not the file it finds, and stops at the first failure.
+#[test]
+fn replay_checks_the_image_and_stops_at_a_failure() {
+    let Some(rom) = a9l() else { return };
+    let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
+    let wrong = format!("{{\"cmd\":\"load\",\"path\":{path},\"image_hash\":\"fnv1a64:0000000000000000\"}}\n{{\"cmd\":\"run\",\"seconds\":0.1}}\n");
+    let mut s = Session::new();
+    let mut out = Vec::new();
+    let r = replay(&mut s, wrong.as_bytes(), &mut out, Path::new(".")).unwrap();
+    assert_eq!((r.responses, r.errors), (1, 1), "stopped after the load");
+    let line: Json = serde_json::from_slice(out.split(|&b| b == b'\n').next().unwrap()).unwrap();
+    assert!(line["error"].as_str().unwrap().contains("not the image the log was recorded with"), "{line}");
+    // Through the binary: exit 3, and the right hash replays with exit 0.
+    let dir = TempDir::new("replay");
+    std::fs::write(dir.0.join("bad.jsonl"), &wrong).unwrap();
+    let out = bench().arg("--replay").arg(dir.0.join("bad.jsonl")).output().unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let good = wrong.replace("fnv1a64:0000000000000000", &image_hash(&std::fs::read(&rom).unwrap()));
+    std::fs::write(dir.0.join("good.jsonl"), &good).unwrap();
+    let out = bench().arg("--replay").arg(dir.0.join("good.jsonl")).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
+    assert_eq!(parse_lines(&String::from_utf8(out.stdout).unwrap()).len(), 2);
+    assert_eq!(bench().arg(&rom).arg("--replay").arg(dir.0.join("good.jsonl")).output().unwrap().status.code(), Some(2));
+}
+
+/// A ROM given on the command line is logged with an absolute path, so the log replays from
+/// anywhere.
+#[test]
+fn a_rom_argument_is_logged_with_an_absolute_path() {
+    let Some(rom) = a9l() else { return };
+    let mut child = bench().arg(&rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(b"{\"cmd\":\"run\",\"seconds\":0.2}\n{\"cmd\":\"log\"}\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    let log = &lines[2];
+    let p = log["commands"][0]["path"].as_str().unwrap();
+    assert!(Path::new(p).is_absolute(), "{p}");
+    let dir = TempDir::new("abs");
+    std::fs::write(dir.0.join("log.jsonl"), format!("{log}\n")).unwrap();
+    let out = bench().current_dir(&dir.0).arg("--replay").arg("log.jsonl").output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
 }

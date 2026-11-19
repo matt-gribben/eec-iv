@@ -57,7 +57,7 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 | `src/identity.rs` | Strategy identity: a static walk of the code from the reset and interrupt vectors (jump tables, pushed return addresses, inline call arguments); strategy id = hash of the code reached, calibration id = hash of the rest. Groups the 113 public images into 53 strategy ids (`research/09-calibrations/strategy-identity.md`, `cargo run --release --example identity_groups`) |
 | `src/routine.rs`, `routines/` | Routine parser and runner, built-in routines |
 | `src/engine.rs` | Engine simulator (A9L 5.0): crank signal, ignition feedback, sensors, warm-up, output measurement, and the module's own readings (`A9lReadings`) |
-| `src/session.rs` | The command layer: a `Session` (machine, plant, table cursor, inputs, calibration edits, snapshots) driven by `Command`s that return plain data. Every front end goes through it |
+| `src/session.rs` | The command layer: a `Session` (machine, plant, table cursor, inputs, output history, calibration edits, snapshots, command log) driven by `Command`s that return plain data. Every front end goes through it; a saved command log replays to the same machine |
 | `bench/` | `eec-bench`: JSON-lines CLI over the command layer, for scripts and agents (`bench/README.md`) |
 | `ui/` | GPUI front-end (`cargo run -p eec-ui`) |
 | `src/bin/eec-dis.rs`, `src/bin/eec-run.rs` | CLI tools |

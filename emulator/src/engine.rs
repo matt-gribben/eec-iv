@@ -320,6 +320,63 @@ pub enum EngineMode {
     Run,
 }
 
+/// An engine control a command or a routine step sets, with the range it accepts. The session's
+/// `engine` command and the routine parser both check values here, so a routine cannot set what
+/// the command refuses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    /// Target RPM (with hold, and while cranking).
+    Rpm,
+    /// Percent, 0-100.
+    Throttle,
+    /// Percent, 0-100.
+    Brake,
+    /// Roller speed, MPH.
+    Mph,
+    /// °C.
+    Ambient,
+    /// Coolant and intake air, °C.
+    Temperature,
+    /// Multiplier on the thermal model's time.
+    WarmupRate,
+}
+
+impl Control {
+    pub fn name(self) -> &'static str {
+        match self {
+            Control::Rpm => "rpm",
+            Control::Throttle => "throttle",
+            Control::Brake => "brake",
+            Control::Mph => "mph",
+            Control::Ambient => "ambient",
+            Control::Temperature => "temperature",
+            Control::WarmupRate => "warmup_rate",
+        }
+    }
+
+    /// The accepted range (inclusive) and its unit.
+    pub fn range(self) -> (f64, f64, &'static str) {
+        match self {
+            Control::Rpm => (0.0, 10_000.0, ""),
+            Control::Throttle | Control::Brake => (0.0, 100.0, " %"),
+            Control::Mph => (0.0, 200.0, " mph"),
+            Control::Ambient => (-40.0, 60.0, " °C"),
+            Control::Temperature => (-40.0, 130.0, " °C"),
+            Control::WarmupRate => (0.0, 1000.0, ""),
+        }
+    }
+
+    /// `v` if it is finite and in range, otherwise an error naming the range.
+    pub fn check(self, v: f64) -> Result<f64, String> {
+        let (lo, hi, unit) = self.range();
+        if v.is_finite() && (lo..=hi).contains(&v) {
+            return Ok(v);
+        }
+        let span = if lo < 0.0 { format!("{lo} to {hi}") } else { format!("{lo}-{hi}") };
+        Err(format!("{} must be {span}{unit}, not {v}", self.name()))
+    }
+}
+
 /// What the user sets.
 #[derive(Clone, Debug)]
 pub struct EngineControls {

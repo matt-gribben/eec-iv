@@ -140,10 +140,22 @@ pub struct TableCursor {
     rom_start: u16,
     hits: Vec<(u16, Hit)>,
     fn_hits: Vec<(u16, FuncHit)>,
-    /// Start address of the 1-D function being searched.
-    fn_start: u16,
+    /// 1-D searches in progress: (stack pointer during the search, function start). An interrupt
+    /// can stop a search and return into its loop; the stack pointer is the same when it
+    /// returns, so the search keeps its start instead of taking the advanced pointer as a new
+    /// one. An interrupt handler's own search runs at a lower stack pointer and has its own entry.
+    active: Vec<(u16, u16)>,
     last_pc: u16,
 }
+
+/// Bytes per point of a byte (X, Y) or word (X, Y) function.
+fn fn_step(word: bool) -> u16 {
+    if word { 4 } else { 2 }
+}
+
+/// Points a search can step over before it is not the same search (functions here are at most
+/// 64 points, see [`read_function`]).
+const MAX_FN_POINTS: u16 = 64;
 
 impl TableCursor {
     /// A cursor for the image on `bus` (finds its lookup routines).
@@ -166,12 +178,33 @@ impl TableCursor {
         }
         for h in [self.hooks.byte_fn, self.hooks.word_fn].into_iter().flatten() {
             if pc == h.entry && self.last_pc != h.loop_back {
-                self.fn_start = cpu.bus.peek16(h.ptr as u16);
+                self.enter_fn(cpu, h);
             } else if pc == h.end {
                 self.record_fn(cpu, h);
             }
         }
         self.last_pc = pc;
+    }
+
+    /// The search entry reached other than by its own loop: a new search, or an interrupt
+    /// returning into one (the previous instruction was the handler's `reti`).
+    #[cold]
+    fn enter_fn(&mut self, cpu: &Cpu, h: FuncHook) {
+        let sp = cpu.sp();
+        // Searches at a lower stack pointer belong to handlers that have returned (or to a
+        // machine that was reset); they cannot finish any more.
+        self.active.retain(|&(s, _)| s >= sp);
+        let ptr = cpu.bus.peek16(h.ptr as u16);
+        let step = fn_step(h.word);
+        if let Some(i) = self.active.iter().position(|&(s, _)| s == sp) {
+            let start = self.active[i].1;
+            let k = ptr.wrapping_sub(start);
+            if ptr >= start && k.is_multiple_of(step) && k / step < MAX_FN_POINTS {
+                return; // resumed: the pointer has only moved along the same function
+            }
+            self.active.swap_remove(i);
+        }
+        self.active.push((sp, ptr));
     }
 
     #[cold]
@@ -195,7 +228,11 @@ impl TableCursor {
 
     #[cold]
     fn record_fn(&mut self, cpu: &Cpu, h: FuncHook) {
-        let start = self.fn_start;
+        let sp = cpu.sp();
+        let Some(i) = self.active.iter().position(|&(s, _)| s == sp) else {
+            return; // the search started before the cursor was watching
+        };
+        let (_, start) = self.active.swap_remove(i);
         if start < self.rom_start {
             return;
         }
@@ -238,6 +275,7 @@ impl TableCursor {
     pub fn clear(&mut self) {
         self.hits.clear();
         self.fn_hits.clear();
+        self.active.clear();
         self.last_pc = 0;
     }
 }

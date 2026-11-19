@@ -6,8 +6,11 @@ mod common;
 use eec_emu::cpu::Cpu;
 use eec_emu::engine::{EngineMode, EngineSim};
 use eec_emu::harness;
+use eec_emu::identity;
 use eec_emu::machine_with_rom;
-use eec_emu::session::{Command, EngineSettings, PlantKind, RoutineSource, RunLength, Session, Value};
+use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::session::{Command, EngineSettings, PlantKind, RoutineSource, RunLength, Session, Value, MAX_OUTPUT_HISTORY};
+use eec_emu::tables;
 
 fn ram(cpu: &Cpu) -> Vec<u8> {
     (0..0x2000u16).map(|a| cpu.bus.peek8(a)).collect()
@@ -15,7 +18,7 @@ fn ram(cpu: &Cpu) -> Vec<u8> {
 
 fn load(rom: &[u8]) -> Session {
     let mut s = Session::new();
-    s.execute(Command::Load { name: "A9L.bin".into(), image: rom.to_vec() }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.to_vec() }).unwrap();
     s
 }
 
@@ -33,11 +36,17 @@ fn num(v: &Value, key: &str) -> f64 {
     v.get(key).and_then(Value::as_f64).unwrap_or_else(|| panic!("no number '{key}' in {v:?}"))
 }
 
+/// The MAF backflow correction (0x9BA0) multiplies the air charge on every PIP, so an edit to
+/// it changes RAM at any running point. 0xA0 is ×1.25 (stock cells are near 0x80, ×1.0).
+fn maf_edit() -> Command {
+    Command::PokeCal { addr: 0x9BA0, bytes: vec![0xA0; 80] }
+}
+
 /// A script that touches every kind of command: inputs, the engine, memory, edits, snapshots,
-/// lookups, disassembly, readings and a routine.
+/// lookups, disassembly, readings, outputs, the definition, a routine and the log.
 fn script(rom: &[u8]) -> Vec<Command> {
     vec![
-        Command::Load { name: "A9L.bin".into(), image: rom.to_vec() },
+        Command::Load { path: "A9L.bin".into(), image: rom.to_vec() },
         Command::Info,
         Command::SetAd { channel: 1, counts: 600 },
         Command::Plant(PlantKind::Engine),
@@ -50,23 +59,34 @@ fn script(rom: &[u8]) -> Vec<Command> {
         engine(|e| e.mode = Some(EngineMode::Crank)),
         secs(3.0),
         Command::Snapshot { name: "running".into() },
-        Command::PokeCal { addr: 0x9574, bytes: vec![0x40, 0x41, 0x42] },
         secs(0.5),
-        Command::A9lReadings,
-        Command::Diff { a: "running".into(), b: None },
+        Command::Snapshot { name: "plain".into() }, // 10: half a second unedited
         Command::Restore { name: "running".into() },
-        Command::Edits,
+        maf_edit(),
+        secs(0.5),
+        Command::A9lReadings,                                  // 14
+        Command::Diff { a: "plain".into(), b: None },          // 15: edited against unedited
+        Command::Restore { name: "running".into() },
+        Command::Edits,                                        // 17: the restore took the edit away
+        secs(0.5),
+        Command::Diff { a: "plain".into(), b: None },          // 19: unedited against unedited
         Command::Run(RunLength::Instructions(200_000)),
-        Command::Lookups,
+        Command::Lookups,                                      // 21
         Command::Read { addr: 0x00A0, len: 32 },
         Command::ReadWord { addr: 0x00AE },
         Command::WriteRam { addr: 0x0300, bytes: vec![1, 2, 3] },
         Command::TableCells { addr: 0x9574, rows: 8, cols: 10, signed: false },
         Command::FunctionPoints { addr: 0x9504, word: true, x_signed: false, y_signed: false },
         Command::Disassemble { addr: 0x56EC, count: 12 },
+        Command::SetHsiWave { pin: 4, hz: 50.0 },
+        Command::Inputs,
+        Command::Outputs { last: Some(50) },
+        Command::Definition,
         Command::Routine { source: RoutineSource::Text("throttle 10 over 0.5\nwait 1\nexpect running\n".into()), max_seconds: Some(5.0) },
         Command::KeyCycle,
         Command::Codes,
+        Command::DropSnapshot { name: "plain".into() },
+        Command::Log,
         Command::Info,
     ]
 }
@@ -89,10 +109,17 @@ fn the_same_commands_give_the_same_responses() {
         assert_eq!(x, y, "response {i} differs");
     }
     assert_eq!(ram_a, ram_b, "RAM identical");
-    // The script did something: the engine ran, the edit changed RAM, and lookups were recorded.
-    assert!(num(a[11].as_ref().unwrap(), "rpm") > 1400.0, "{:?}", a[11]);
-    assert!(num(a[12].as_ref().unwrap(), "count") > 0.0);
-    assert!(!a[16].as_ref().unwrap().get("tables").unwrap().as_list().unwrap().is_empty());
+    let r = |i: usize| a[i].as_ref().unwrap();
+    // The script did something: the engine ran and lookups were recorded.
+    assert!(num(r(14), "rpm") > 1400.0, "{:?}", r(14));
+    assert!(!r(21).get("tables").unwrap().as_list().unwrap().is_empty());
+    // The edit changed RAM: the edited run differs from the unedited run of the same half
+    // second from the same snapshot, which (19) does not differ from itself.
+    assert_eq!(num(r(19), "count"), 0.0, "{:?}", r(19));
+    assert_eq!(num(r(19), "rom_bytes_differ"), 0.0);
+    assert!(num(r(15), "count") > 0.0, "{:?}", r(15));
+    assert_eq!(num(r(15), "rom_bytes_differ"), 80.0, "the snapshot taken before the edit does not have it");
+    assert_eq!(num(r(17), "count"), 0.0, "restore brought back the edit record of the snapshot");
 }
 
 #[test]
@@ -179,7 +206,20 @@ fn an_engine_run_by_commands_matches_the_harness() {
     let c = s.cpu().unwrap();
     assert_eq!((c.pc, c.states, c.stats.instructions), (cpu.pc, cpu.states, cpu.stats.instructions));
     assert_eq!(ram(c), ram(&cpu), "RAM identical");
-    assert_eq!(c.bus.periph.hso_log, cpu.bus.periph.hso_log, "outputs identical");
+    // Outputs identical: the session moves the core's HSO log into its own history as it runs,
+    // so compare that history, event for event, with the harness's log.
+    assert!(!cpu.bus.periph.hso_log.is_empty() && cpu.bus.periph.hso_log.len() < cpu.bus.periph.hso_log_limit, "the harness log holds the whole run");
+    assert_eq!(c.bus.periph.hso_fired, cpu.bus.periph.hso_fired);
+    assert_eq!(c.bus.periph.lso, cpu.bus.periph.lso);
+    let outs = s.execute(Command::Outputs { last: Some(MAX_OUTPUT_HISTORY) }).unwrap();
+    assert_eq!(num(&outs, "hso_lost"), 0.0);
+    let hso = outs.get("hso_commands").and_then(Value::as_list).unwrap();
+    assert_eq!(hso.len(), cpu.bus.periph.hso_log.len(), "every HSO command");
+    for (got, want) in hso.iter().zip(&cpu.bus.periph.hso_log) {
+        let t = want.state as f64 / STATES_PER_SECOND as f64;
+        assert_eq!((got.get("t"), got.get("cmd"), got.get("time")), (Some(&Value::from(t)), Some(&Value::from(want.cmd)), Some(&Value::from(want.time))));
+    }
+    assert_eq!(num(&outs, "lso"), cpu.bus.periph.lso as f64);
     let se = s.engine().unwrap();
     assert_eq!(se.state.rpm.to_bits(), e.state.rpm.to_bits());
     assert_eq!(se.ctl.mode, EngineMode::Run);
@@ -210,4 +250,320 @@ fn routines_needing_the_engine_say_so() {
     let r = s.execute(Command::Routine { source: RoutineSource::Builtin("city-drive".into()), max_seconds: Some(10.0) }).unwrap();
     assert_eq!(r.get("status").and_then(Value::as_str), Some("aborted"));
     assert!(r.get("reason").and_then(Value::as_str).unwrap().contains("engine"), "{r:?}");
+}
+
+fn list(v: &Value, key: &str) -> Vec<Value> {
+    v.get(key).and_then(Value::as_list).unwrap_or_else(|| panic!("no list '{key}' in {v:?}")).to_vec()
+}
+
+fn fast_codes(s: &mut Session) -> Option<Value> {
+    let codes = s.execute(Command::Codes).unwrap();
+    list(&codes, "blocks").into_iter().rfind(|b| b.get("class").and_then(Value::as_str) == Some("fast")).and_then(|b| b.get("codes").cloned())
+}
+
+/// Identity is computed on load and shown by info; the A9L features follow the definition that
+/// `tables::definition_for` picks for the strategy.
+#[test]
+fn identity_and_the_a9l_gate() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    let info = s.execute(Command::Info).unwrap();
+    let bus = &machine_with_rom(&rom).unwrap().bus;
+    let id = identity::identify(bus);
+    let shown = info.get("identity").unwrap();
+    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(id.strategy.to_string().as_str()));
+    assert_eq!(shown.get("calibration").and_then(Value::as_str), Some(id.calibration.to_string().as_str()));
+    let def = tables::definition_for(bus).expect("A9L has a definition");
+    assert_eq!(info.get("definition").and_then(Value::as_str), Some(def.name.as_str()));
+    assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
+    // Another strategy (LA3) gets no A9L features, whatever its file is called.
+    if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
+        let mut s = Session::new();
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
+        assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
+        assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains("not GUFB"));
+        assert_eq!(s.execute(Command::Definition).unwrap().get("name"), Some(&Value::Null));
+    }
+}
+
+/// The definition command lists the built-in tables and functions with their scaling, axes and
+/// what the run confirmed; lookups carry the same provenance.
+#[test]
+fn definition_and_lookup_provenance() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(engine(|e| {
+        e.hold = Some(true);
+        e.temperature = Some(88.0);
+        e.rpm = Some(2000.0);
+        e.throttle = Some(15.0);
+    }))
+    .unwrap();
+    s.execute(secs(1.0)).unwrap();
+    s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
+    s.execute(secs(6.0)).unwrap();
+    let d = s.execute(Command::Definition).unwrap();
+    let def = tables::a9l();
+    assert_eq!(d.get("name").and_then(Value::as_str), Some(def.name.as_str()));
+    assert_eq!(d.get("source").and_then(Value::as_str), Some(def.source.as_str()));
+    let tabs = list(&d, "tables");
+    assert_eq!(tabs.len(), def.tables.len());
+    let t = tabs.iter().find(|t| t.get("addr").and_then(Value::as_str) == Some("0x9574")).unwrap();
+    assert_eq!((num(t, "rows"), num(t, "cols"), num(t, "scale")), (8.0, 10.0, 0.25));
+    assert_eq!(t.get("unit").and_then(Value::as_str), Some("° BTDC"));
+    assert_eq!(t.get("signed"), Some(&Value::Bool(false)));
+    let col_axis = t.get("col_axis").unwrap();
+    assert_eq!(col_axis.get("name").and_then(Value::as_str), Some("RPM"));
+    assert_eq!(list(col_axis, "labels")[6], Value::Num(2000.0));
+    // 0x9BA0 is read on every PIP with 10 columns: confirmed. A table never read is null.
+    let maf = tabs.iter().find(|t| t.get("addr").and_then(Value::as_str) == Some("0x9BA0")).unwrap();
+    assert_eq!(maf.get("confirmed"), Some(&Value::Bool(true)));
+    let trq = tabs.iter().find(|t| t.get("addr").and_then(Value::as_str) == Some("0x96C0")).unwrap();
+    let cursor_saw = s.execute(Command::Lookups).unwrap();
+    let seen_9_6c0 = list(&cursor_saw, "tables").iter().any(|t| t.get("addr").and_then(Value::as_str) == Some("0x96C0"));
+    assert_eq!(trq.get("confirmed") == Some(&Value::Null), !seen_9_6c0);
+    let funs = list(&d, "functions");
+    assert_eq!(funs.len(), def.functions.len());
+    let inj = funs.iter().find(|f| f.get("addr").and_then(Value::as_str) == Some("0x9B30")).unwrap();
+    assert_eq!(inj.get("width").and_then(Value::as_str), Some("byte"));
+    assert_eq!(inj.get("confirmed"), Some(&Value::Bool(true)), "{inj:?}");
+    // Lookups name the definition and say whether the call agreed with it.
+    let lk = list(&cursor_saw, "tables");
+    let row = lk.iter().find(|t| t.get("addr").and_then(Value::as_str) == Some("0x9BA0")).unwrap();
+    assert_eq!(row.get("definition").and_then(Value::as_str), Some(def.name.as_str()));
+    assert_eq!(row.get("confirmed"), Some(&Value::Bool(true)));
+    for f in list(&cursor_saw, "functions") {
+        let named = f.get("name") != Some(&Value::Null);
+        assert_eq!(f.get("definition") != Some(&Value::Null), named, "{f:?}");
+        assert_eq!(f.get("confirmed") != Some(&Value::Null), named, "{f:?}");
+    }
+}
+
+/// table_cells, function_points and disassemble give what tables.rs and the decoder give, and
+/// the values the research lists for A9L.
+#[test]
+fn reads_match_the_tables_module_and_the_decoder() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    let cells = s.execute(Command::TableCells { addr: 0x9574, rows: 8, cols: 10, signed: false }).unwrap();
+    let grid: Vec<Vec<f64>> = list(&cells, "cells").iter().map(|r| r.as_list().unwrap().iter().map(|c| c.as_f64().unwrap()).collect()).collect();
+    // An independent machine, read through tables.rs.
+    let reference = machine_with_rom(&rom).unwrap();
+    let bus = &reference.bus;
+    let want = tables::read_cells(bus, 0x9574, 80, false);
+    assert_eq!(grid.concat(), want);
+    // Research a9l-tables-and-idle.md: row 0 starts 28°, 28°, 28°, 31°; (7, 9) is 21°; (3, 7) is 40°.
+    assert_eq!(&grid[0][..4], &[112.0, 112.0, 112.0, 124.0]);
+    assert_eq!((grid[7][9] * 0.25, grid[3][7] * 0.25), (21.0, 40.0));
+    let signed = s.execute(Command::TableCells { addr: 0x9710, rows: 8, cols: 7, signed: true }).unwrap();
+    let flat: Vec<f64> = list(&signed, "cells").iter().flat_map(|r| r.as_list().unwrap().iter().map(|c| c.as_f64().unwrap()).collect::<Vec<_>>()).collect();
+    assert_eq!(flat, tables::read_cells(bus, 0x9710, 56, true));
+    let pts = s.execute(Command::FunctionPoints { addr: 0x9504, word: true, x_signed: false, y_signed: false }).unwrap();
+    let got: Vec<(f64, f64)> = list(&pts, "points").iter().map(|p| (p.as_list().unwrap()[0].as_f64().unwrap(), p.as_list().unwrap()[1].as_f64().unwrap())).collect();
+    assert_eq!(got, tables::read_function(bus, 0x9504, tables::Width::Word, false, false));
+    assert_eq!(&got[..3], &[(0.0, 32.0), (4000.0, 32.0), (7200.0, 74.0)]);
+    let d = s.execute(Command::Disassemble { addr: 0x56EC, count: 3 }).unwrap();
+    let ins = list(&d, "instructions");
+    assert_eq!(ins[0].get("bytes").and_then(Value::as_str), Some("a0 a6 30"));
+    assert_eq!(ins[0].get("text").and_then(Value::as_str), Some("ldw   R30,Ra6"));
+    assert_eq!(ins[2].get("addr").and_then(Value::as_str), Some("0x56F2"));
+    let cpu = &reference;
+    for i in &ins {
+        let a = u16::from_str_radix(i.get("addr").and_then(Value::as_str).unwrap().trim_start_matches("0x"), 16).unwrap();
+        assert_eq!(i.get("text").and_then(Value::as_str), Some(cpu.decode_at(a).to_string().as_str()));
+    }
+}
+
+/// A snapshot holds the plant, the lookup record, the inputs and the STO record as well as the
+/// CPU and the edits, and restore brings all of them back.
+#[test]
+fn restore_brings_back_plant_cursor_inputs_and_sto() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Bench)).unwrap();
+    s.execute(secs(3.0)).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
+    s.execute(Command::SetAd { channel: 1, counts: 777 }).unwrap();
+    s.execute(secs(16.0)).unwrap();
+    assert_eq!(fast_codes(&mut s), Some(Value::from(vec![11u16, 10, 11])), "KOEO codes before the snapshot");
+    let before = (s.execute(Command::Inputs).unwrap(), s.execute(Command::Lookups).unwrap(), s.execute(Command::Codes).unwrap());
+    s.execute(Command::Snapshot { name: "koeo".into() }).unwrap();
+    // Change every part: plant, inputs, and (by a reset) the cursor and the STO record.
+    s.execute(Command::Plant(PlantKind::None)).unwrap();
+    s.execute(Command::SetAd { channel: 1, counts: 5 }).unwrap();
+    s.execute(Command::SetHsi { pins: 0xFF }).unwrap();
+    s.execute(Command::Reset).unwrap();
+    assert!(list(&s.execute(Command::Lookups).unwrap(), "tables").is_empty());
+    assert!(list(&s.execute(Command::Codes).unwrap(), "blocks").is_empty());
+    s.execute(Command::Restore { name: "koeo".into() }).unwrap();
+    assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("bench"));
+    assert_eq!(s.execute(Command::Inputs).unwrap(), before.0, "inputs");
+    assert_eq!(s.execute(Command::Lookups).unwrap(), before.1, "lookup record");
+    assert_eq!(s.execute(Command::Codes).unwrap(), before.2, "STO record");
+}
+
+/// Inputs outlive the machine: a reset and a key cycle re-apply them.
+#[test]
+fn inputs_survive_reset_and_key_cycle() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::SetAd { channel: 9, counts: 333 }).unwrap();
+    s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
+    s.execute(Command::SetPipRpm { rpm: 900.0, pips_per_rev: Some(4) }).unwrap();
+    s.execute(Command::SetHsiWave { pin: 5, hz: 20.0 }).unwrap();
+    s.execute(secs(0.5)).unwrap();
+    let want = s.execute(Command::Inputs).unwrap();
+    let check = |s: &Session, what: &str| {
+        let p = &s.cpu().unwrap().bus.periph;
+        assert_eq!(p.ad_inputs[9], 333, "{what}: A/D");
+        assert_eq!(p.hsi_pins() & 0x08, 0, "{what}: STI grounded");
+        assert_eq!(p.hsi_square_wave(0), eec_emu::session::pip_half_period(900.0), "{what}: PIP");
+        assert_eq!(p.hsi_square_wave(5), 125_000, "{what}: HSI5 wave");
+    };
+    check(&s, "before");
+    s.execute(Command::Reset).unwrap();
+    check(&s, "after reset");
+    s.execute(secs(0.5)).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    check(&s, "after key cycle");
+    let after = s.execute(Command::Inputs).unwrap();
+    assert_eq!(after.get("ad_set"), want.get("ad_set"));
+    assert_eq!(after.get("wave_hz_set"), want.get("wave_hz_set"));
+    assert_eq!(after.get("hsi_set"), want.get("hsi_set"));
+}
+
+/// The STO record is moved out of the core's LSO log every million instructions inside a run;
+/// a KOEO self-test in one 16 s run (about 22 such moves) still decodes to 11 10 11.
+#[test]
+fn sto_codes_decode_after_one_long_run() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Bench)).unwrap();
+    s.execute(secs(3.0)).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
+    let r = s.execute(secs(16.0)).unwrap();
+    assert!(num(&r, "instructions") > 3_000_000.0, "several harvests inside the run: {r:?}");
+    assert_eq!(fast_codes(&mut s), Some(Value::from(vec![11u16, 10, 11])));
+    // The output history saw the STO line move too.
+    let o = s.execute(Command::Outputs { last: Some(10) }).unwrap();
+    assert!(num(&o, "lso_total") > 1000.0, "{o:?}");
+    assert_eq!(list(&o, "lso_changes").len(), 10);
+}
+
+/// diff counts ROM bytes that differ once a calibration edit is made.
+#[test]
+fn diff_counts_rom_bytes_after_a_poke() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Snapshot { name: "stock".into() }).unwrap();
+    s.execute(Command::PokeCal { addr: 0x9574, bytes: vec![0, 1, 2] }).unwrap();
+    let d = s.execute(Command::Diff { a: "stock".into(), b: None }).unwrap();
+    assert_eq!(num(&d, "rom_bytes_differ"), 3.0);
+    s.execute(Command::UndoEdits { last: None }).unwrap();
+    assert_eq!(num(&s.execute(Command::Diff { a: "stock".into(), b: None }).unwrap(), "rom_bytes_differ"), 0.0);
+}
+
+/// A reset stops a running engine (the CPU it was turning is gone), and the lookup record is
+/// cleared by a reset and by a key cycle.
+#[test]
+fn reset_stops_the_engine_and_clears_lookups() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(engine(|e| {
+        e.hold = Some(true);
+        e.temperature = Some(85.0);
+        e.rpm = Some(1500.0);
+    }))
+    .unwrap();
+    s.execute(secs(1.0)).unwrap();
+    s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
+    s.execute(secs(3.0)).unwrap();
+    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Run);
+    assert!(!list(&s.execute(Command::Lookups).unwrap(), "tables").is_empty());
+    s.execute(Command::Reset).unwrap();
+    let st = s.execute(engine(|_| {})).unwrap();
+    assert_eq!((st.get("mode").and_then(Value::as_str), num(&st, "rpm")), (Some("off"), 0.0));
+    let lk = s.execute(Command::Lookups).unwrap();
+    assert!(list(&lk, "tables").is_empty() && list(&lk, "functions").is_empty(), "{lk:?}");
+    s.execute(secs(1.0)).unwrap();
+    assert!(s.engine().unwrap().state.rpm < 1.0, "it stays stopped");
+    assert!(!list(&s.execute(Command::Lookups).unwrap(), "tables").is_empty());
+    s.execute(Command::KeyCycle).unwrap();
+    let lk = s.execute(Command::Lookups).unwrap();
+    assert!(list(&lk, "tables").is_empty() && list(&lk, "functions").is_empty(), "{lk:?}");
+}
+
+/// The engine command and routine steps refuse the same values with the same message
+/// (`engine::Control`), and refuse NaN.
+#[test]
+fn engine_command_and_routines_share_ranges() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    for (set, step, part) in [
+        (engine(|e| e.rpm = Some(f64::NAN)), "hold nan", "finite"),
+        (engine(|e| e.rpm = Some(20_000.0)), "hold 20000", "rpm must be 0-10000"),
+        (engine(|e| e.mph = Some(-1.0)), "rollers -1", "mph must be 0-200"),
+        (engine(|e| e.ambient = Some(61.0)), "ambient 61", "ambient must be -40 to 60"),
+        (engine(|e| e.temperature = Some(131.0)), "engine-temp 131", "temperature must be -40 to 130"),
+        (engine(|e| e.warmup_rate = Some(1001.0)), "warmup 1001", "warmup_rate must be 0-1000"),
+        (engine(|e| e.throttle = Some(100.5)), "throttle 100.5", "throttle must be 0-100"),
+    ] {
+        let e = s.execute(set).unwrap_err();
+        let r = s.execute(Command::Routine { source: RoutineSource::Text(format!("{step}\n")), max_seconds: Some(1.0) }).unwrap_err();
+        if part != "finite" {
+            assert!(e.contains(part), "engine: {e}");
+        } else {
+            assert!(e.contains("rpm must be"), "engine: {e}");
+        }
+        assert!(r.contains(part), "routine '{step}': {r}");
+    }
+    // Nothing reached the engine.
+    let st = s.execute(engine(|_| {})).unwrap();
+    assert_eq!((num(&st, "target_rpm"), num(&st, "ambient"), num(&st, "warmup_rate")), (700.0, 20.0, 1.0));
+}
+
+/// A snapshot saved under a name in use replaces it.
+#[test]
+fn snapshot_overwrites_by_name() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(secs(0.2)).unwrap();
+    s.execute(Command::Snapshot { name: "a".into() }).unwrap();
+    s.execute(secs(0.3)).unwrap();
+    let t2 = num(&s.execute(Command::Snapshot { name: "a".into() }).unwrap(), "time_s");
+    let all = list(&s.execute(Command::Snapshots).unwrap(), "snapshots");
+    assert_eq!(all.len(), 1);
+    assert_eq!(num(&all[0], "time_s"), t2);
+    s.execute(secs(0.3)).unwrap();
+    assert_eq!(num(&s.execute(Command::Restore { name: "a".into() }).unwrap(), "time_s"), t2);
+    assert!(t2 > 0.45);
+}
+
+/// When the bench (or engine) plant goes, its fuel-pump-monitor port 0x0930 goes too: the
+/// strategy reads RAM there again instead of the plant's last value.
+#[test]
+fn removing_the_plant_removes_its_input_port() {
+    let Some(rom) = common::a9l_image() else { return };
+    for kind in [PlantKind::Bench, PlantKind::Engine] {
+        let mut s = load(&rom);
+        s.execute(Command::Plant(kind)).unwrap();
+        s.execute(secs(0.5)).unwrap();
+        let ports = list(&s.execute(Command::Inputs).unwrap(), "input_ports");
+        assert_eq!(ports.len(), 1, "{kind:?}: {ports:?}");
+        assert_eq!(ports[0].get("addr").and_then(Value::as_str), Some("0x0930"));
+        s.execute(Command::WriteRam { addr: 0x0930, bytes: vec![0xA5] }).unwrap();
+        let held = s.execute(Command::Read { addr: 0x0930, len: 1 }).unwrap();
+        assert_ne!(held.get("bytes"), Some(&Value::from(vec![0xA5u8])), "{kind:?}: the plant's port hides RAM");
+        s.execute(Command::Plant(PlantKind::None)).unwrap();
+        assert!(s.cpu().unwrap().bus.input_ports.is_empty(), "{kind:?}");
+        let read = s.execute(Command::Read { addr: 0x0930, len: 1 }).unwrap();
+        assert_eq!(read.get("bytes"), Some(&Value::from(vec![0xA5u8])), "{kind:?}");
+        s.execute(secs(0.2)).unwrap();
+        assert!(s.cpu().unwrap().bus.input_ports.is_empty(), "{kind:?}: nothing sets it again");
+    }
 }
