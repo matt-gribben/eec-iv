@@ -125,7 +125,7 @@ fn main() {
         let first = &images[members[0]].id;
         let s = &first.stats;
         println!(
-            "strategy {} ({} instructions, {} code bytes; vectors {}, pushed {}, table sites {} cells {}, arg sites {}, rejected {}, not adjacent {}, illegal stops {}, conflicts {})",
+            "strategy {} ({} instructions, {} code bytes; vectors {}, pushed {}, table sites {} entries {}, arg sites {}, rejected {}, not adjacent {}, illegal stops {}, conflicts {})",
             sid.short(),
             first.instructions,
             first.code_bytes,

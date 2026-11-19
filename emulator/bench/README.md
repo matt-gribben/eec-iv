@@ -136,7 +136,7 @@ log: rerun the log to reproduce it (see "Command log and replay").
 - **Identity.** On `load` the emulator computes the strategy id (a hash of the code reachable
   from the reset and interrupt vectors), the calibration id (a hash of the rest), a fingerprint
   and a verdict, once, and `info` shows them (`research/09-calibrations/strategy-identity.md`).
-  The strategy id is written with its identity scheme (`v2-...`). A built-in definition applies
+  The strategy id is written with its identity scheme (`v3-...`). A built-in definition applies
   only to the strategies it is verified on. An image whose code is close to a verified strategy
   (a patched copy) is reported as related, with how many instructions differ, and the definition
   is not applied to it.
@@ -184,7 +184,7 @@ resolve against the script's directory with `--script` (or the log's directory w
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"identity":{"strategy":"v2-4d7a6124a078f92a","calibration":"2101717cc40aed16","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -207,9 +207,9 @@ A patched A9L (A9L2) is reported as related and gets no A9L features:
 
 ```json
 {"cmd":"load","path":"A9L2_220405.bin"}
-{"ok":true,"cmd":"load","name":"A9L2_220405.bin",...,"definition":null,"definition_match":{"kind":"related","definition":"A9L (GUFB family)","nearest":"GUFB","nearest_strategy":"v2-4d7a6124a078f92a","changed":49,"changed_constant":12,"added":134,"missing":12,"similarity":0.9775294695481336,"text":"nearest verified: GUFB (v2-4d7a6124a078f92a), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978"},"a9l_features":false,"identity":{"strategy":"v2-0856795d15b4f78a","calibration":"3e156fa35f2783d2","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},...}
+{"ok":true,"cmd":"load","name":"A9L2_220405.bin",...,"definition":null,"definition_match":{"kind":"related","definition":"A9L (GUFB family)","nearest":"GUFB","nearest_strategy":"v3-2c550ab8f545f046","changed":49,"changed_constant":12,"added":134,"missing":12,"similarity":0.9775294695481336,"text":"nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978"},"a9l_features":false,"identity":{"strategy":"v3-e449c592a23508e6","calibration":"6581d8814221d27f","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},...}
 {"cmd":"plant","plant":"engine"}
-{"ok":false,"cmd":"plant","error":"the engine plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (nearest verified: GUFB (v2-4d7a6124a078f92a), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
+{"ok":false,"cmd":"plant","error":"the engine plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
 ```
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |

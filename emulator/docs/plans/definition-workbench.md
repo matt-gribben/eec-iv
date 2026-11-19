@@ -23,9 +23,9 @@ another agent) can rerun the evidence rather than trust the author.
   functions) the input and the signs the caller asked for.
 - **Built-in A9L definition** (13 tables, 11 curves); tables marked confirmed when the module reads
   them with the defined column count.
-- **Strategy identity** (phase 1, `src/identity.rs`, scheme 2): strategy id = hash of the program a
-  static walk reaches (instructions, vectors, call arguments, the jump-table cells it reached code
-  through), calibration id = hash of the rest; ids carry the scheme (`v2-...`), and a verdict
+- **Strategy identity** (phase 1, `src/identity.rs`, scheme 3): strategy id = hash of the program a
+  static walk reaches (instructions, vectors, call arguments), calibration id = hash of the rest
+  (jump-table cells included); ids carry the scheme (`v3-...`), and a verdict
   marks images that are not 8061 programs. The UI's A9L labels and the command layer's A9L-only
   commands follow the same identity; `info` and `definition` show it, and report a patched copy
   (A9L2) as related to GUFB without applying the definition. Checked on the 113 public images

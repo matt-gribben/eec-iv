@@ -292,6 +292,27 @@ fn identity_and_the_a9l_gate() {
     }
 }
 
+/// A data word the walk's table scans read, edited to equal a table entry, is a calibration
+/// edit: the reached program is unchanged, so the image is still verified GUFB and keeps the A9L
+/// features. FACT (2026-11-19): under identity scheme 2, A9L with 0x2284 (2358) := 0x2c61 (the
+/// entry of the real cell at 0x22a4) was reported only related to GUFB and refused them.
+#[test]
+fn a_data_word_equal_to_a_table_entry_keeps_the_a9l_features() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut edited = rom.clone();
+    assert_eq!(u16::from_le_bytes([rom[0x284], rom[0x285]]), 0x2358);
+    edited[0x284..0x286].copy_from_slice(&0x2c61u16.to_le_bytes());
+    let mut s = load(&edited);
+    let info = s.execute(Command::Info).unwrap();
+    let id = identity::identify(&machine_with_rom(&rom).unwrap().bus);
+    let shown = info.get("identity").unwrap();
+    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(tables::GUFB.to_string().as_str()));
+    assert_ne!(shown.get("calibration").and_then(Value::as_str), Some(id.calibration.to_string().as_str()), "the edit is calibration");
+    assert_eq!(info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str), Some("verified"));
+    assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
+    s.execute(Command::KeyCycle).unwrap();
+}
+
 /// The A9L-only commands an image that is not GUFB must refuse.
 fn refuses_a9l_features(s: &mut Session, what: &str) {
     for kind in [PlantKind::Engine, PlantKind::Bench] {

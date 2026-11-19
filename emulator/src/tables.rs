@@ -634,7 +634,7 @@ pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMa
 /// sandbox. If `tests/identity.rs` reports it changed, regenerate it and the signature
 /// `signatures/gufb.sig` with `cargo run --release --example identity_groups -- --golden
 /// --signatures` (the example prints the new key).
-pub const GUFB: StrategyKey = StrategyKey { scheme: 2, id: StrategyId(0x4d7a_6124_a078_f92a) };
+pub const GUFB: StrategyKey = StrategyKey { scheme: 3, id: StrategyId(0x2c55_0ab8_f545_f046) };
 
 /// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`identity::CodeSignature`]).
 pub fn gufb_signature() -> CodeSignature {

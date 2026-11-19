@@ -1,8 +1,8 @@
 //! Strategy identity (`src/identity.rs`) over the public EEC-IV images: images of one strategy
 //! share a strategy id whatever their calibration or file layout, different strategies do not,
-//! calibration bytes never move the strategy id, the program's structure (vectors, inline
-//! arguments, jump-table cells) does, and the A9L definition applies to exactly the strategy it
-//! is verified on. Results and the full grouping: research `09-calibrations/strategy-identity.md`
+//! calibration bytes never move the strategy id unless they move the walk, the program's
+//! structure (vectors, inline arguments) does, and the A9L definition applies to exactly the
+//! strategy it is verified on. Results and the full grouping: research `09-calibrations/strategy-identity.md`
 //! (`cargo run --release --example identity_groups` prints it).
 //!
 //! The public corpus is in the repository, so these tests fail (they do not skip) when an image
@@ -500,11 +500,33 @@ fn seeds() -> u64 {
     std::env::var("IDENTITY_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120)
 }
 
+/// Whether two walked images reach the same program: the same instruction starts with the same
+/// bytes, the same interrupt vectors and the same inline arguments (sites, lengths and bytes).
+/// The strategy id hashes exactly these.
+fn same_program(a: &Bus, am: &CodeMap, b: &Bus, bm: &CodeMap) -> bool {
+    let bytes = |bus: &Bus, at: u16, n: u16| (0..n).map(|i| bus.peek8(at.wrapping_add(i))).collect::<Vec<u8>>();
+    let len = |bus: &Bus, at: u16| eec_emu::decode(at, |x| bus.peek8(x)).len as u16;
+    am.starts().eq(bm.starts())
+        && am.starts().all(|s| bytes(a, s, len(a, s)) == bytes(b, s, len(b, s)))
+        && bytes(a, 0x2010, 16) == bytes(b, 0x2010, 16)
+        && am.arg_sites == bm.arg_sites
+        && am.arg_sites.iter().all(|&(s, n)| bytes(a, s + len(a, s), n as u16) == bytes(b, s + len(b, s), n as u16))
+}
+
+/// What a whole-region randomisation did: bytes randomised, the seeds that moved the strategy
+/// id, and of those the seeds whose reached program was the same (none may be: the id must only
+/// move when the walk does).
+struct RegionRun {
+    bytes: usize,
+    moved: Vec<u64>,
+    hash_only: Vec<u64>,
+}
+
 /// Randomises every data byte from `lo` (default: 8 bytes after the last reached instruction) to
-/// the checksum end, `seeds()` times, and returns the seeds that moved the strategy id. Data is
-/// what is neither program nor a pointer cell (`CodeMap::is_pointer`: a table cell whose value
-/// is the address of reached code; the walk's scans depend on those, see its doc).
-fn randomise_region(rel: &str, lo: Option<u16>) -> (usize, Vec<u64>) {
+/// the checksum end, for each of `seeds`, and reports the seeds that moved the strategy id. Data
+/// is what is neither program nor a pointer cell (`CodeMap::is_pointer`: a table cell whose
+/// value is the address of reached code; the walk's scans depend on those, see its doc).
+fn randomise_region(rel: &str, lo: Option<u16>, seeds: std::ops::Range<u64>) -> RegionRun {
     let rom = image(rel);
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
@@ -513,17 +535,20 @@ fn randomise_region(rel: &str, lo: Option<u16>) -> (usize, Vec<u64>) {
     let lo = lo.unwrap_or(last + 8);
     let top = base.checksum_end.expect("checksum range");
     let region: Vec<u16> = (lo..=top).filter(|&a| !map.is_program(a) && !map.is_pointer(a)).collect();
-    let seeds: Vec<u64> = (0..seeds()).collect();
-    let moved = par_map(&seeds, |&s| {
+    let seeds: Vec<u64> = seeds.collect();
+    let results = par_map(&seeds, |&s| {
         let mut r = rom.clone();
         let mut seed = 0x9e37_79b9_7f4a_7c15_u64 ^ s.wrapping_mul(0x1000_0000_01b3);
         for &a in &region {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             r[offset(rom.len(), a)] = (seed >> 33) as u8;
         }
-        (id_of(&r).strategy != base.strategy).then_some(s)
+        let b = bus_of(&r);
+        let m = identity::code_map(&b);
+        (identity::identify_with(&b, &m).strategy != base.strategy).then(|| (s, same_program(&bus, &map, &b, &m)))
     });
-    (region.len(), moved.into_iter().flatten().collect())
+    let moved: Vec<(u64, bool)> = results.into_iter().flatten().collect();
+    RegionRun { bytes: region.len(), moved: moved.iter().map(|m| m.0).collect(), hash_only: moved.iter().filter(|m| m.1).map(|m| m.0).collect() }
 }
 
 /// Whole calibration regions randomised: A9L from its first defined table or curve (0x8DB0)
@@ -540,30 +565,30 @@ fn whole_region_randomisation_does_not_move_the_strategy_id() {
     assert_eq!(first, 0x8DB0);
     assert_eq!(identity::code_map(&bus_of(&a9l)).starts().last(), Some(0x8628));
     for (rel, lo) in [("openeec-A9L/A9L.bin", Some(first)), ("openeec-A9L/A9L.bin", None), ("eecanalyzer/GUF1/A9P.BIN", None), ("eecanalyzer/CBAZA/T4M0.BIN", None), ("eecanalyzer/ANY1/ANY1.bin", None)] {
-        let (n, moved) = randomise_region(rel, lo);
+        let RegionRun { bytes: n, moved, .. } = randomise_region(rel, lo, 0..seeds());
         assert!(n > 4000, "{rel}: {n} bytes");
         assert!(moved.is_empty(), "{rel}: {n} bytes randomised, seeds {moved:?} of {} moved the strategy id", seeds());
     }
 }
 
-/// DC and VP1 end their code with a table of records (DC 0x89b0, VP1 0x74a6) that mix code
-/// pointers with data words and run on into the randomised region. Scheme 1 hashed every cell a
-/// scan read whose value was the address of reached code, so a random word that happened to be
-/// one moved the id on every seed. Now only the cells through which the walk reached code are
-/// hashed. What remains is the walk itself (a limitation, not fixed): a random word a scan reads
-/// can point at real code or a few bytes before a routine, and the walk then reaches code nothing
-/// else reaches, starts an instruction inside a routine and loses it, or reaches a routine through
-/// that word instead of its own cell or another path. FACT (2026-11-19, seeds 0-119): DC moved
-/// on 28 (22 reached different code, 5 reached an entry through a new cell, 1 through another
-/// cell), VP1 on 28 (25 code, 3 new cell); the DA1 strategy (KID2/DA1, LUX0/DB1), whose table is
-/// at 0x89f0, moved on 36 (24, 7, 5). Under scheme 1 all three moved on every seed. The pins
-/// catch a return of that and any other growth.
+/// DC, VP1 and DA1 end their code with a table of records (DC 0x89b0, VP1 0x74a6, DA1 0x89f0)
+/// that mix code pointers with data words and run on into the randomised region. A random word a
+/// scan reads there can point at real code or a few bytes before a routine, and the walk then
+/// reaches code nothing else reaches, or starts an instruction inside a routine and loses it.
+/// That is a limitation of the walk, not fixed. The strategy id hashes only the reached program
+/// (no table cells since scheme 3), so every seed that moves it must have moved the walk: the
+/// test fails on any seed whose reached program is unchanged. Under scheme 1 all three moved on
+/// every seed, and under scheme 2 some seeds moved only the hash (DC 6, DA1 12, VP1 3 of
+/// 0-119, measured by a reviewer). FACT (2026-11-19, scheme 3, seeds 0-119): DC moved on 22,
+/// DA1 on 24 and VP1 on 25 (the scheme 2 counts less those hash-only seeds), each with a
+/// different reached program. The pins are these counts and catch any growth.
 #[test]
 fn whole_region_randomisation_of_record_tables_is_pinned() {
-    for (rel, pin) in [("eecanalyzer/DC/DC.BIN", PIN_DC), ("eecanalyzer/VP1/VP1.bin", PIN_VP1)] {
-        let (n, moved) = randomise_region(rel, None);
+    for (rel, pin) in [("eecanalyzer/DC/DC.BIN", PIN_DC), ("mercury64/KID2/DA1.bin", PIN_DA1), ("eecanalyzer/VP1/VP1.bin", PIN_VP1)] {
+        let RegionRun { bytes: n, moved, hash_only } = randomise_region(rel, None, 0..seeds());
         assert!(n > 5000, "{rel}: {n} bytes");
         eprintln!("{rel}: {n} bytes randomised, {} of {} seeds moved: {moved:?}", moved.len(), seeds());
+        assert!(hash_only.is_empty(), "{rel}: seeds {hash_only:?} moved the strategy id with the reached program unchanged");
         let first: Vec<u64> = moved.iter().copied().filter(|&s| s < 120).collect();
         assert!(first.len() <= pin, "{rel}: {} of seeds 0-119 moved the strategy id (pinned {pin}): {first:?}", first.len());
     }
@@ -571,9 +596,11 @@ fn whole_region_randomisation_of_record_tables_is_pinned() {
 
 /// The finding behind scheme 2: in DC, the data word at 0x89f0 (0x0600) set to 0x2000, the
 /// reset address, was read by the scan of the table at 0x89b0 as a cell pointing at reached code
-/// and hashed. Now it is not program, so the strategy id stays and the calibration id moves. The
-/// same holds for every data word the scans read in DC's and VP1's record tables, set to
-/// 0x2000.
+/// and hashed by scheme 1. It is a pointer cell, not program, so the strategy id stays and the
+/// calibration id moves. Every word in DC's and VP1's record tables that is not program, set to
+/// 0x2000, moves the strategy id exactly when it moves the reached program, and only a pointer
+/// cell can do that (DC 0x89e0 is the only cell holding its entry: without it the walk loses
+/// that routine).
 #[test]
 fn a_data_word_equal_to_a_code_address_is_not_a_table_cell() {
     let rom = image("eecanalyzer/DC/DC.BIN");
@@ -596,56 +623,165 @@ fn a_data_word_equal_to_a_code_address_is_not_a_table_cell() {
         let base = identity::identify_with(&bus, &map).strategy;
         let words: Vec<u16> = (lo..hi).step_by(2).filter(|&a| !map.is_program(a) && !map.is_program(a + 1) && bus.peek16(a) != 0x2000).collect();
         assert!(words.len() > 50, "{rel}: {} words", words.len());
-        let moved: Vec<u16> = par_map(&words, |&a| {
+        let results = par_map(&words, |&a| {
             let mut r = rom.clone();
             r[offset(rom.len(), a)] = 0x00;
             r[offset(rom.len(), a) + 1] = 0x20;
-            (id_of(&r).strategy != base).then_some(a)
-        })
-        .into_iter()
-        .flatten()
-        .collect();
-        assert!(moved.is_empty(), "{rel}: {} of {} words set to 0x2000 moved the strategy id: {moved:04x?}", moved.len(), words.len());
+            let b = bus_of(&r);
+            let m = identity::code_map(&b);
+            (same_program(&bus, &map, &b, &m), identity::identify_with(&b, &m).strategy != base)
+        });
+        let wrong: Vec<u16> = words.iter().zip(&results).filter(|(_, r)| r.0 == r.1).map(|(&a, _)| a).collect();
+        assert!(wrong.is_empty(), "{rel}: words set to 0x2000 where the id disagrees with the program: {wrong:04x?}");
+        let walk: Vec<u16> = words.iter().zip(&results).filter(|(_, r)| !r.0).map(|(&a, _)| a).collect();
+        assert!(walk.iter().all(|&a| map.is_pointer(a)), "{rel}: words that moved the walk: {walk:04x?}");
+        eprintln!("{rel}: {} words, the walk moved for {walk:04x?}", words.len());
+    }
+}
+
+/// Edits that change only data the scans read (a data word in a record table, or a word read
+/// past the end of a table, now equal to the entry of a real table cell) leave the reached
+/// program exactly as it was ([`same_program`]). The strategy id must then stay; the calibration
+/// id moves. FACT (2026-11-19): under scheme 2, which hashed the first cell any scan read with a
+/// not-yet-reached entry, each of these moved the strategy id (the data word took the real
+/// cell's place in the hash), and the A9L one made the session report the image as only related
+/// to GUFB.
+#[test]
+fn a_data_word_equal_to_a_table_entry_does_not_move_the_strategy_id() {
+    let cases: &[(&str, u16, &[u8])] = &[
+        // DC: byte 0x89b7 5e -> 86 makes the word at 0x89b6 0x860b (inside the record table at 0x89b0).
+        ("eecanalyzer/DC/DC.BIN", 0x89b7, &[0x86]),
+        ("eecanalyzer/DC/DE.bin", 0x89b7, &[0x86]),
+        // DC: the word at 0x89e8 (fe01) := 0x813c, the entry of the real cell at 0x7908.
+        ("eecanalyzer/DC/DC.BIN", 0x89e8, &[0x3c, 0x81]),
+        // A9L: the word at 0x2284 (2358) := 0x2c61, the entry of the real cell at 0x22a4.
+        ("openeec-A9L/A9L.bin", 0x2284, &[0x61, 0x2c]),
+    ];
+    for &(rel, at, bytes) in cases {
+        let rom = image(rel);
+        let bus = bus_of(&rom);
+        let map = identity::code_map(&bus);
+        let base = identity::identify_with(&bus, &map);
+        let mut r = rom.clone();
+        let o = offset(rom.len(), at);
+        r[o..o + bytes.len()].copy_from_slice(bytes);
+        let b2 = bus_of(&r);
+        let m2 = identity::code_map(&b2);
+        let edited = identity::identify_with(&b2, &m2);
+        assert!(same_program(&bus, &map, &b2, &m2), "{rel} {at:04x}: the reached program is unchanged");
+        assert_eq!(edited.strategy, base.strategy, "{rel} {at:04x} := {bytes:02x?}");
+        assert_ne!(edited.calibration, base.calibration, "{rel} {at:04x}: the edit is calibration");
+    }
+}
+
+/// The same over many edits: every data word the scans can read in DC's, VP1's and A9L's
+/// tables (not program, not a pointer cell) set in turn to four of the image's table entries
+/// (values of its pointer cells, a different four for each word). The strategy id moves exactly
+/// when the reached program does. FACT (2026-11-19): a reviewer set A9L's 79 such cells to each
+/// of 333 code addresses under scheme 2, and 5,286 of 26,307 edits moved the id with the program
+/// unchanged.
+#[test]
+fn data_words_set_to_table_entries_move_the_strategy_id_only_with_the_program() {
+    for (rel, ranges) in [
+        ("eecanalyzer/DC/DC.BIN", &[(0x89b0u16, 0x8ab0u16)][..]),
+        ("eecanalyzer/VP1/VP1.bin", &[(0x74a6, 0x75a6)][..]),
+        ("openeec-A9L/A9L.bin", &[(0x2284, 0x2344), (0x716c, 0x71e6)][..]),
+    ] {
+        let rom = image(rel);
+        let bus = bus_of(&rom);
+        let map = identity::code_map(&bus);
+        let base = identity::identify_with(&bus, &map);
+        let entries: Vec<u16> = map.table_cells.iter().map(|c| c.1).collect::<BTreeSet<u16>>().into_iter().collect();
+        let words: Vec<u16> = ranges.iter().flat_map(|&(lo, hi)| (lo..hi).step_by(2)).filter(|&a| [a, a + 1].iter().all(|&b| !map.is_program(b) && !map.is_pointer(b))).collect();
+        assert!(words.len() >= 40 && entries.len() >= 40, "{rel}: {} words, {} entries", words.len(), entries.len());
+        let edits: Vec<(u16, u16)> = words.iter().enumerate().flat_map(|(i, &a)| (0..4).map(move |k| (a, i * 4 + k))).map(|(a, j)| (a, entries[(j * 37) % entries.len()])).collect();
+        let results = par_map(&edits, |&(a, v)| {
+            let mut r = rom.clone();
+            r[offset(rom.len(), a)..offset(rom.len(), a) + 2].copy_from_slice(&v.to_le_bytes());
+            let b = bus_of(&r);
+            let m = identity::code_map(&b);
+            (same_program(&bus, &map, &b, &m), identity::identify_with(&b, &m).strategy != base.strategy)
+        });
+        let same = results.iter().filter(|r| r.0).count();
+        let wrong: Vec<_> = edits.iter().zip(&results).filter(|(_, r)| r.0 == r.1).map(|(e, r)| (format!("{:04x}:={:04x}", e.0, e.1), r.0)).collect();
+        eprintln!("{rel}: {} edits, {same} kept the program", edits.len());
+        assert!(same * 2 > edits.len(), "{rel}: only {same} of {} edits kept the program", edits.len());
+        assert!(wrong.is_empty(), "{rel}: {} edits where the id disagrees with the program (edit, program unchanged): {:?}", wrong.len(), &wrong[..wrong.len().min(10)]);
     }
 }
 
 /// The whole-region randomisation over every catalog image with a checksum range, each from 8
 /// bytes after its last reached instruction to the checksum end. Slow (`IDENTITY_SEEDS` per
-/// image), so run by hand: `IDENTITY_SEEDS=30 cargo test --release --test identity --
-/// --ignored catalog_region`. It prints one line per image and fails if a seed moved the id of
-/// an image other than the six whose record tables run into the region (see
-/// `whole_region_randomisation_of_record_tables_is_pinned`). FACT (2026-11-19, 30 seeds): 74 of
-/// the 80 never moved; DC, DC/DE and LUX0/DE moved on 4, LUX0/DB1 and KID2/DA1 on 8, VP1 on 7.
+/// image, default 120, at least 30; about 10 minutes), so run by hand: `cargo test --release
+/// --test identity -- --ignored catalog_region`. It prints one line per image and fails if a
+/// seed moved the id of an image with the reached program unchanged, or if more of seeds 0-29 or
+/// 0-119 moved an image than its pin in [`REGION_MOVES`] (0 for every image not listed).
+/// FACT (2026-11-19, scheme 3, seeds 0-119): 67 of the 80 images never moved; every seed that
+/// moved one changed its reached program. DC, DC/DE and LUX0/DE moved on 22 (3 of seeds 0-29),
+/// LUX0/DB1 and KID2/DA1 on 24 (4), VP1 on 25 (6): their record tables run into the region (see
+/// `whole_region_randomisation_of_record_tables_is_pinned`). The seven GSALI images moved on
+/// seed 115 alone: the walk reached 834 more instructions from 0x2ba3 (in M2Y), code in the
+/// code area that a random word read by a table scan led to.
 #[test]
 #[ignore]
 fn catalog_region_randomisation_does_not_move_the_strategy_id() {
-    const RECORD_TABLES: &[&str] = &["eecanalyzer/DC/DC.BIN", "eecanalyzer/DC/DE.bin", "eecanalyzer/LUX0/DE.BIN", "eecanalyzer/LUX0/DB1.BIN", "mercury64/KID2/DA1.bin", "eecanalyzer/VP1/VP1.bin"];
     let checksummed: Vec<&String> = all_ids().iter().filter(|(_, i)| i.checksum_end.is_some()).map(|(p, _)| p).collect();
     assert_eq!(checksummed.len(), 80);
-    eprintln!("{} checksummed images, {} seeds each", checksummed.len(), seeds());
+    let n = seeds().max(30);
+    eprintln!("{} checksummed images, {n} seeds each", checksummed.len());
     let mut bad = Vec::new();
     for rel in checksummed {
-        let (n, moved) = randomise_region(rel, None);
-        eprintln!("{rel}: {n} bytes, {} of {} seeds moved{}", moved.len(), seeds(), if moved.is_empty() { String::new() } else { format!(" {moved:?}") });
-        if !moved.is_empty() && !RECORD_TABLES.contains(&rel.as_str()) {
-            bad.push(format!("{rel}: {moved:?}"));
+        let RegionRun { bytes, moved, hash_only } = randomise_region(rel, None, 0..n);
+        eprintln!("{rel}: {bytes} bytes, {} of {n} seeds moved{}", moved.len(), if moved.is_empty() { String::new() } else { format!(" {moved:?}") });
+        if !hash_only.is_empty() {
+            bad.push(format!("{rel}: seeds {hash_only:?} moved the id with the program unchanged"));
+        }
+        let (pin30, pin120) = REGION_MOVES.iter().find(|p| p.0 == rel.as_str()).map_or((0, 0), |p| (p.1, p.2));
+        for (below, pin) in [(30, pin30), (120, pin120)] {
+            let k = moved.iter().filter(|&&s| s < below).count();
+            if k > pin {
+                bad.push(format!("{rel}: {k} of seeds 0-{} moved the id (pinned {pin}): {moved:?}", below - 1));
+            }
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// Seeds of 0-119 that moved DC's and VP1's strategy id
+/// The images whose strategy id the whole-region randomisation moved, and on how many of seeds
+/// 0-29 and 0-119 (`catalog_region_randomisation_does_not_move_the_strategy_id`, FACT
+/// 2026-11-19).
+const REGION_MOVES: &[(&str, usize, usize)] = &[
+    ("eecanalyzer/DC/DC.BIN", 3, 22),
+    ("eecanalyzer/DC/DE.bin", 3, 22),
+    ("eecanalyzer/LUX0/DE.BIN", 3, 22),
+    ("eecanalyzer/LUX0/DB1.BIN", 4, 24),
+    ("mercury64/KID2/DA1.bin", 4, 24),
+    ("eecanalyzer/VP1/VP1.bin", 6, 25),
+    ("eecanalyzer/GSALI/M2Y.BIN", 0, 1),
+    ("eecanalyzer/GSALI/X1A2.BIN", 0, 1),
+    ("eecanalyzer/GSALI/X2P.bin", 0, 1),
+    ("eecanalyzer/GSALI/Z1Z2.bin", 0, 1),
+    ("mercury64/KID2/GSALI_M2Y.BIN", 0, 1),
+    ("mercury64/KID2/GSALI_X2P.bin", 0, 1),
+    ("mercury64/KID2/GSALI_Z1Z2.bin", 0, 1),
+];
+
+/// Seeds of 0-119 that moved DC's, DA1's and VP1's strategy id
 /// (`whole_region_randomisation_of_record_tables_is_pinned`; more seeds are only reported).
-const PIN_DC: usize = 28;
-const PIN_VP1: usize = 28;
+const PIN_DC: usize = 22;
+const PIN_DA1: usize = 24;
+const PIN_VP1: usize = 25;
 
 // ------------------------------------------------------------------------- what the id covers
 
 /// The strategy id covers the program, not only its instructions: swapping two interrupt
-/// vectors, changing an inline call argument, or swapping two jump-table cells (the same code
-/// reached either way) each change it.
+/// vectors or changing an inline call argument each change it. Jump-table cells are not part
+/// of it (scheme 3): which cell the walk reaches an entry through depends on scan order, and a
+/// data word can equal an entry, so they are hashed with the calibration. Swapping two cells
+/// (the same code reached either way) moves the calibration id and not the strategy id. That is
+/// a limitation: such an image would still match the A9L definition.
 #[test]
-fn vectors_arguments_and_table_cells_are_part_of_the_strategy() {
+fn vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration() {
     let rom = image("openeec-A9L/A9L.bin");
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
@@ -674,16 +810,18 @@ fn vectors_arguments_and_table_cells_are_part_of_the_strategy() {
     assert_ne!(a.strategy, base.strategy, "argument 9166 -> 9168");
     // The background task list at 0x218a: Check_ConsoleD (84b1) and check_KAM (235d) swapped.
     assert!(map.table_cells.contains(&(0x218a, 0x84b1)) && map.table_cells.contains(&(0x218c, 0x235d)));
+    assert!(map.is_pointer(0x218a) && !map.is_program(0x218a));
     let (t, m) = edit(&|r| {
         let o = offset(r.len(), 0x218a);
         r.swap(o, o + 2);
         r.swap(o + 1, o + 3);
     });
     assert_eq!(m.instructions(), map.instructions());
-    assert_ne!(t.strategy, base.strategy, "swapped table cells");
+    assert_eq!(t.strategy, base.strategy, "swapped table cells");
+    assert_ne!(t.calibration, base.calibration, "swapped table cells");
 }
 
-/// `StrategyKey` carries the scheme: `v2-<16 hex digits>`. A key of another scheme with the
+/// `StrategyKey` carries the scheme: `v3-<16 hex digits>`. A key of another scheme with the
 /// same digits parses with that scheme and is a different key.
 #[test]
 fn strategy_keys_print_and_parse_with_their_scheme() {
@@ -750,8 +888,8 @@ fn non_programs_get_an_unknown_verdict() {
 }
 
 /// A 56 KB image (0x2000-0xFFFF) whose reset code is `ljmp` over the vectors to `to`, followed
-/// by FF; the 13 bytes after the jump and the vectors (all below the ROM, so no candidates) are
-/// distinct, so the 32 bytes at 0x2000 do not look like fill.
+/// by FF; the 13 bytes after the jump and the vectors are distinct, so the 32 bytes at 0x2000 do
+/// not look like fill (the vectors point into FF, so they are rejected).
 fn synthetic(to: u16) -> Vec<u8> {
     let mut rom = vec![0xFFu8; 0xE000];
     let rel = to.wrapping_sub(0x2003);
@@ -774,7 +912,10 @@ fn loads(rom: &mut [u8], at: u16, n: usize) -> u16 {
 /// The three verdict branches no real image takes, each on an input that reaches it and no
 /// earlier one: a reset path that runs into FF fill, one that runs off the end of memory at
 /// 0xFFFF, and a clean program of 12 instructions (the jump at 0x2000 and a loop of eleven;
-/// fewer than 1,000).
+/// fewer than 1,000). Two more inputs pin the fill branch's two halves and its order: the same
+/// small loop with FF after the reset jump, so the reset address itself looks like fill though
+/// no path stops in fill; and a reset path that both runs into fill and runs off the end, which
+/// is reported as fill.
 #[test]
 fn each_unknown_verdict_branch_has_its_own_input() {
     // Into fill: ten loads at 0x2020, then FF (`nop`) until the fill test stops the path.
@@ -792,17 +933,31 @@ fn each_unknown_verdict_branch_has_its_own_input() {
     let at = loads(&mut small, 0x2020, 10);
     let rel = 0x2020u16.wrapping_sub(at + 3);
     small[(at - 0x2000) as usize..(at - 0x2000) as usize + 3].copy_from_slice(&[0xE7, rel as u8, (rel >> 8) as u8]);
-    for (name, rom, want) in [
-        ("into fill", &fill, "unknown: the reset path runs into fill"),
-        ("off the end", &off, "unknown: the reset path runs off the end of memory"),
-        ("small loop", &small, "unknown: only 12 instructions reached"),
+    // Fill at the reset address: the small loop with FF in place of the distinct bytes after the
+    // reset jump (the vectors read 0xffff, outside the ROM).
+    let mut fill_at_reset = small.clone();
+    fill_at_reset[3..0x20].fill(0xFF);
+    // Both: ten loads at 0x2020, `jc 2043` (into FF), and on fall-through `ljmp ffe0` (the
+    // off-the-end block).
+    let mut both = synthetic(0x2020);
+    both[0xffe0 - 0x2000..].copy_from_slice(&off[0xffe0 - 0x2000..]);
+    let at = loads(&mut both, 0x2020, 10);
+    let (j, l) = ((at - 0x2000) as usize, 0xffe0u16.wrapping_sub(at + 5));
+    both[j..j + 5].copy_from_slice(&[0xDB, 0x03, 0xE7, l as u8, (l >> 8) as u8]);
+    for (name, rom, want, stops) in [
+        ("into fill", &fill, "unknown: the reset path runs into fill", (true, false)),
+        ("off the end", &off, "unknown: the reset path runs off the end of memory", (false, true)),
+        ("small loop", &small, "unknown: only 12 instructions reached", (false, false)),
+        ("fill at the reset address", &fill_at_reset, "unknown: the reset path runs into fill", (false, false)),
+        ("into fill and off the end", &both, "unknown: the reset path runs into fill", (true, true)),
     ] {
         let i = id_of(rom);
         eprintln!("{name}: {} {:?}", i.verdict, i.stats);
         assert_eq!(i.verdict.to_string(), want, "{name}: {:?}", i.stats);
         assert_eq!(i.stats.illegal_stops, 0, "{name}");
-        assert_eq!((i.stats.fill_stops > 0, i.stats.off_end > 0), (name == "into fill", name == "off the end"), "{name}: {:?}", i.stats);
+        assert_eq!((i.stats.fill_stops > 0, i.stats.off_end > 0), stops, "{name}: {:?}", i.stats);
     }
+    assert_eq!(id_of(&fill_at_reset).instructions, 12);
 }
 
 // ------------------------------------------------------------------------- the walk itself
@@ -865,8 +1020,10 @@ fn walk_matches_the_a9l_listing() {
     assert_eq!(data_hit, 0, "no byte SAD calls data is walked as code");
     assert!(odd_starts <= 1, "only 0x6f48 (SAD shows ??; it is `push 6f48`'s target)");
     assert!(agree >= 184 && wrong.is_empty(), "#args: {wrong:?}");
-    // The program bytes that are not instructions are what SAD lists as data of the program.
-    assert!(map.is_program(0x2010) && map.is_program(0x723f) && map.is_program(0x218a) && !map.is_program(0x91d7));
+    // The program bytes that are not instructions (vectors, inline arguments) are what SAD lists
+    // as data of the program; a jump-table cell is a pointer, not program.
+    assert!(map.is_program(0x2010) && map.is_program(0x723f) && !map.is_program(0x91d7));
+    assert!(map.is_pointer(0x218a) && !map.is_program(0x218a) && !map.is_pointer(0x91d7));
 }
 
 /// The sandbox on two A9L call sites the listing explains: `Test_IO` (0x7a76) reads four bytes

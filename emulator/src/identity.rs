@@ -2,13 +2,12 @@
 //! taken from the code itself rather than from a file name.
 //!
 //! - [`StrategyId`]: a hash of the program the static walk finds: every instruction it reaches
-//!   (with its address), the interrupt vectors (0x2010-0x201F), the inline argument bytes after
-//!   calls, and the jump-table cells through which the walk reached code (cell address and
-//!   value; see "Which table cells are program" below). Two images get the same id only if all
-//!   of these are identical.
+//!   (with its address), the interrupt vectors (0x2010-0x201F) and the inline argument bytes
+//!   after calls. Two images get the same id exactly when all of these are identical (barring a
+//!   hash collision). Jump-table cells are not in it (see "Table cells are not program" below).
 //! - [`CalibrationId`]: a hash of the ROM bytes that are not part of the program (the data), so
 //!   catch codes of one strategy get one strategy id and different calibration ids.
-//! - [`Identity::key`] qualifies the strategy id with [`IDENTITY_SCHEME`] (`v2-4d7a6124...`).
+//! - [`Identity::key`] qualifies the strategy id with [`IDENTITY_SCHEME`] (`v3-2c550ab8...`).
 //!   Ids from different schemes are not comparable.
 //! - [`Fingerprint`]: a second, much weaker record that does not depend on the walk or the
 //!   sandbox, for matching ids across scheme changes.
@@ -39,18 +38,21 @@
 //!    runs into the routine 0x2402 and then into a second table at 0x240e that no site
 //!    reaches otherwise); the adjacency rule below keeps such entries out of the calibration.
 //!
-//!    **Which table cells are program.** A cell is program (hashed into the strategy id, left
-//!    out of the calibration id) only when the walk reached code through it: the first cell any
-//!    scan read with that entry while the entry was neither reached nor tried, when the entry
-//!    was then accepted as that table candidate. Every other cell a scan read whose value is the
-//!    address of reached code is only a pointer ([`CodeMap::is_pointer`]): the scan goes on past
-//!    it, but it is hashed with the calibration, because a value that equals a code address may
-//!    be data. FACT (2026-11-19): DC's table at 0x89b0 holds records that mix code pointers with
-//!    data words (8a9a 2569 5900 5e0b, 7531 257d c900 5e0b, ...), and under scheme 1, which
-//!    hashed every such cell, setting the data word at 0x89f0 from 0x0600 to 0x2000 moved DC's
-//!    id. A real pointer to code that is also reached some other way is therefore not hashed
-//!    either: the strategy id does not see such a pointer change to another reached address
-//!    (the calibration id does).
+//!    **Table cells are not program.** Every cell a scan read whose value is the address of
+//!    reached code is a pointer ([`CodeMap::is_pointer`]): the walk depends on it (a scan goes on
+//!    past it, and an entry reached only through it would be lost without it), but it is hashed
+//!    with the calibration, not the strategy. FACT (2026-11-19): DC's table at 0x89b0 holds
+//!    records that mix code pointers with data words (8a9a 2569 5900 5e0b, 7531 257d c900 5e0b,
+//!    ...), so a value that equals a code address may be data. Scheme 1 hashed every such cell,
+//!    and setting the data word at 0x89f0 from 0x0600 to 0x2000 moved DC's id. Scheme 2 hashed
+//!    only the cell through which the walk first reached each entry, but which cell that is
+//!    depends on scan order: a data word read before the real cell and set to the same entry took
+//!    its place (DC 0x89b7 5e -> 86, DC 0x89e8 := 0x813c, A9L 0x2284 := 0x2c61, each with the
+//!    reached program unchanged). No rule that picks cells by their value can tell such a word
+//!    from a real cell, so scheme 3 hashes none. The cost: two images whose reached program is
+//!    identical but whose jump tables send an index to different reached routines (two cells
+//!    swapped) get the same strategy id and different calibration ids. Such an image would still
+//!    match the A9L definition; the walk cannot tell that edit from a calibration edit.
 //! 3. **Inline arguments after a call.** Some routines read the bytes that follow their
 //!    caller's `call` and return past them (A9L `Get_par` at 0x3695 serves the filters at
 //!    0x3654 and 0x365e: `call 365e` is followed by two argument bytes). Some never return to
@@ -112,11 +114,15 @@
 //! - randomising the bytes in which the members of five strategies differ leaves it unchanged
 //!   (120 fills in the test);
 //! - randomising every data byte (not program, not a pointer cell) from 8 bytes after the last
-//!   reached instruction to the checksum end leaves it unchanged in 74 of the 80 public images
-//!   with a checksum range (30 seeds each, by hand). It does not in DC, DC/DE, LUX0/DE, LUX0/DB1,
-//!   KID2/DA1 and VP1: their last table runs on into that region, and a random word a scan
-//!   reads there can point at real code, so the walk reaches different code or reaches a
-//!   routine through another cell (4, 8 and 7 of 30 seeds for the three strategies);
+//!   reached instruction to the checksum end leaves it unchanged in 67 of the 80 public images
+//!   with a checksum range (120 seeds each, by hand). It does not in DC, DC/DE, LUX0/DE,
+//!   LUX0/DB1, KID2/DA1 and VP1 (22 to 25 of 120 seeds): their last table runs on into that
+//!   region, and a random word a scan reads there can point at real code, so the walk reaches
+//!   different code. The seven GSALI images moved on one seed, where a random word led a scan
+//!   to code not reached otherwise. These are limitations of the walk: every seed that moved an
+//!   id changed the reached program;
+//! - setting data words the scans read (in DC's, VP1's and A9L's tables) to table entries moves
+//!   it only when the reached program moves;
 //! - on A9L the walk reaches no byte the listing calls data.
 //!
 //! # Versioning
@@ -156,8 +162,11 @@ use crate::decode::{decode, AOp, AluOp, Instr, Kind, LdKind, Size};
 /// accepted table cells in the strategy id; adjacency rule; data above the checksum in the
 /// calibration id). 2 = the same walk; only the table cells through which the walk reached an
 /// entry are program and hashed (scheme 1 also hashed every cell a scan read whose value was the
-/// address of reached code, so one data word in DC's table at 0x89b0 could move the id).
-pub const IDENTITY_SCHEME: u32 = 2;
+/// address of reached code, so one data word in DC's table at 0x89b0 could move the id). 3 = the
+/// same walk; no table cell is hashed into the strategy id, and all are hashed with the
+/// calibration (under scheme 2 a data word read before the real cell, set to the same entry,
+/// took its place in the hash).
+pub const IDENTITY_SCHEME: u32 = 3;
 
 /// FNV-1a, 64 bit.
 #[derive(Clone, Copy)]
@@ -242,7 +251,7 @@ impl FromStr for CalibrationId {
     }
 }
 
-/// A strategy id with the scheme it was computed by. Written `v2-4d7a6124a078f92a`.
+/// A strategy id with the scheme it was computed by. Written `v3-2c550ab8f545f046`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StrategyKey {
     pub scheme: u32,
@@ -332,8 +341,7 @@ pub struct WalkStats {
     pub pushed: usize,
     /// `push [..]; ret` sites whose table base was found.
     pub table_sites: usize,
-    /// Jump-table cells through which the walk reached code (the cells hashed into the strategy
-    /// id).
+    /// Table entries accepted as candidates (code the walk reached through a jump-table cell).
     pub table_entries: usize,
     /// Candidates (vectors, pushed addresses, table entries) rejected.
     pub rejected: usize,
@@ -357,14 +365,13 @@ pub struct WalkStats {
 
 const CODE: u8 = 1;
 const START: u8 = 2;
-/// Program bytes that are not instructions: vectors, jump-table cells the walk reached code
-/// through, inline arguments.
+/// Program bytes that are not instructions: vectors and inline arguments.
 const STRUCT: u8 = 4;
 /// During the walk: a table cell whose entry was accepted. Counts for adjacency, not for clashes
 /// (a scan can run past its table into code not reached yet).
 const CELL: u8 = 8;
 /// After the walk: a byte of a table cell the walk read whose value is the address of reached
-/// code but through which it reached nothing new (not program; see [`CodeMap::is_pointer`]).
+/// code (not program; see [`CodeMap::is_pointer`]).
 const POINTER: u8 = 16;
 
 /// The bytes the walk reached as code.
@@ -374,8 +381,8 @@ pub struct CodeMap {
     pub stats: WalkStats,
     /// Inline-argument length found at each call site that has some (call address, bytes).
     pub arg_sites: Vec<(u16, u8)>,
-    /// Jump-table cells through which the walk reached code: (cell address, entry), by cell
-    /// address (see the module docs).
+    /// Jump-table cells the walk read whose value is the address of reached code: (cell
+    /// address, entry), by cell address. Not program (see the module docs).
     pub table_cells: Vec<(u16, u16)>,
 }
 
@@ -385,18 +392,18 @@ impl CodeMap {
         self.flags[addr as usize] & CODE != 0
     }
 
-    /// Whether `addr` belongs to the program: an instruction, a vector, a jump-table cell the
-    /// walk reached code through, or an inline argument. Everything else is data.
+    /// Whether `addr` belongs to the program: an instruction, a vector or an inline argument.
+    /// Everything else is data, jump-table cells included (see [`CodeMap::is_pointer`]).
     pub fn is_program(&self, addr: u16) -> bool {
         self.flags[addr as usize] & (CODE | STRUCT) != 0
     }
 
     /// Whether `addr` is a byte of a table cell the walk read whose value is the address of
-    /// reached code, through which the walk reached nothing new: a pointer to code reached
-    /// otherwise, or data that happens to equal such an address (DC's table at 0x89b0 mixes
-    /// both). Not program: hashed with the calibration, not the strategy. But the walk depends on
-    /// it: a scan stops after `MAX_TABLE_MISSES` cells in a row that are not such addresses, so
-    /// changing one can end a scan before a later entry.
+    /// reached code ([`CodeMap::table_cells`]): a real pointer to code, or data that happens to
+    /// equal such an address (DC's table at 0x89b0 mixes both). Not program: hashed with the
+    /// calibration, not the strategy. But the walk depends on it: an entry reached only through
+    /// it is lost without it, and a scan stops after `MAX_TABLE_MISSES` cells in a row that are
+    /// not such addresses, so changing one can end a scan before a later entry.
     pub fn is_pointer(&self, addr: u16) -> bool {
         self.flags[addr as usize] & POINTER != 0
     }
@@ -444,7 +451,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    /// The strategy id with its scheme (`v2-...`).
+    /// The strategy id with its scheme (`v3-...`).
     pub fn key(&self) -> StrategyKey {
         StrategyKey { scheme: self.scheme, id: self.strategy }
     }
@@ -483,11 +490,6 @@ pub fn identify_with(bus: &Bus, map: &CodeMap) -> Identity {
         for i in 0..n as u16 {
             s.byte(bus.peek8(site.wrapping_add(len + i)));
         }
-    }
-    s.byte(0xA3);
-    for &(cell, v) in &map.table_cells {
-        s.word(cell);
-        s.word(v);
     }
 
     let checksum = checksum_table(bus);
@@ -794,25 +796,16 @@ pub fn code_map(bus: &Bus) -> CodeMap {
     arg_sites.sort();
     stats.arg_sites = arg_sites.len();
     stats.arg_bytes = arg_sites.iter().map(|&(_, n)| n as usize).sum();
-    // Table cells (see the module docs): the cell through which the walk reached an entry's code
-    // (the first cell that read the entry while it was neither reached nor tried, when the entry
-    // was then accepted as that table candidate), when the cell itself is not code. The other
-    // cells a scan read whose value is the address of reached code are only pointers: the scan
-    // went on past them, but they may be data that happens to equal such an address.
-    let mut cells: BTreeMap<u16, u16> = BTreeMap::new();
-    for &v in &w.table_accepted {
-        let Some(&cell) = w.proposer.get(&v) else { continue };
-        if is_start(&w.flags, v) && w.flags[cell as usize] & CODE == 0 && w.flags[cell as usize + 1] & CODE == 0 {
-            cells.insert(cell, v);
-        }
-    }
-    let pointers: BTreeSet<u16> = w
+    // Table cells (see the module docs): every cell a scan read whose value is the address of
+    // reached code, when the cell itself is not code. None is program: which cell the walk
+    // reached an entry through depends on scan order, and a data word can equal an entry.
+    let cells: BTreeMap<u16, u16> = w
         .cells
         .iter()
-        .filter(|&&(cell, v)| !cells.contains_key(&cell) && is_start(&w.flags, v) && w.flags[cell as usize] & CODE == 0 && w.flags[cell as usize + 1] & CODE == 0)
-        .map(|&(cell, _)| cell)
+        .filter(|&&(cell, v)| is_start(&w.flags, v) && w.flags[cell as usize] & CODE == 0 && w.flags[cell as usize + 1] & CODE == 0)
+        .copied()
         .collect();
-    stats.table_entries = cells.len();
+    stats.table_entries = w.table_accepted.iter().filter(|&&v| is_start(&w.flags, v)).count();
     stats.not_adjacent = w.waiting.keys().filter(|&&v| !is_start(&w.flags, v)).count();
     // The final program structure (cells marked during the walk may since have been dropped).
     let mut flags = w.flags;
@@ -822,21 +815,17 @@ pub fn code_map(bus: &Bus) -> CodeMap {
     for a in VECTORS {
         flags[a as usize] |= STRUCT;
     }
-    for &cell in cells.keys() {
-        flags[cell as usize] |= STRUCT;
-        flags[cell as usize + 1] |= STRUCT;
-    }
-    for &cell in &pointers {
-        for b in [cell, cell + 1] {
-            if flags[b as usize] & STRUCT == 0 {
-                flags[b as usize] |= POINTER;
-            }
-        }
-    }
     for &(site, n) in &arg_sites {
         let len = decode(site, |x| bus.peek8(x)).len as u16;
         for i in 0..n as u16 {
             flags[site.wrapping_add(len + i) as usize] |= STRUCT;
+        }
+    }
+    for &cell in cells.keys() {
+        for b in [cell, cell + 1] {
+            if flags[b as usize] & STRUCT == 0 {
+                flags[b as usize] |= POINTER;
+            }
         }
     }
     CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect() }
@@ -903,10 +892,8 @@ struct Walker<'a> {
     tables_done: BTreeSet<u16>,
     /// Every table cell scanned: (cell address, entry).
     cells: Vec<(u16, u16)>,
-    /// For each table entry, the first cell that proposed it (read it while it was neither
-    /// reached nor tried).
-    proposer: HashMap<u16, u16>,
-    /// Table entries accepted as candidates (the walk reached their code through a cell).
+    /// Table entries accepted as candidates (the walk reached their code through a cell; counted
+    /// in `WalkStats::table_entries`).
     table_accepted: BTreeSet<u16>,
     /// Walking an interrupt vector (where `reti` is expected).
     isr: bool,
@@ -1005,7 +992,6 @@ impl<'a> Walker<'a> {
             stats: WalkStats::default(),
             tables_done: BTreeSet::new(),
             cells: Vec::new(),
-            proposer: HashMap::new(),
             table_accepted: BTreeSet::new(),
             weak: BTreeSet::new(),
             isr: false,
@@ -1076,9 +1062,6 @@ impl<'a> Walker<'a> {
             }
             let v = self.bus.peek16(cell as u16);
             self.cells.push((cell as u16, v));
-            if v >= self.lo && self.flags[v as usize] & START == 0 && !self.tried.contains(&v) {
-                self.proposer.entry(v).or_insert(cell as u16);
-            }
             let ok = if self.flags[v as usize] & START != 0 {
                 true
             } else if self.waiting.contains_key(&v) {
