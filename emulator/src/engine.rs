@@ -23,7 +23,7 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel, A9L_BP_HALF_PERIOD};
-use crate::ignition::{Crank, EngineGeometry, Faults, IgnOut, Ignition, IgnitionStatus, Line, TfiModel, TfiParams};
+use crate::ignition::{Crank, EngineGeometry, Faults, IgnOut, Ignition, IgnitionStatus, Line, Moment, SparkOut, TfiModel, TfiParams};
 use crate::periph::STATES_PER_SECOND;
 use std::ops::{Index, IndexMut};
 
@@ -802,10 +802,12 @@ impl EngineSim {
     fn schedule_crank(&mut self, cpu: &mut Cpu, now: u64, end: u64) {
         let shape = self.ignition.shape(self.ctl.signature_pip);
         let g = &self.cfg.geometry;
-        let Some(w) = self.crank.begin(now, end, self.state.rpm, g, &shape) else { return };
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
-        self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
+        match self.crank.begin(now, end, self.state.rpm, g, &shape) {
+            Some(w) => self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out),
+            None => self.ignition.idle(now, end, &mut self.ign_out),
+        }
         self.apply_ignition(cpu);
     }
 
@@ -843,8 +845,11 @@ impl EngineSim {
         // Spark: the module's spark output, through the ignition module.
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
-        let rec = cpu.bus.periph.hso_records[self.cfg.io.spark_hso as usize];
-        self.ignition.measure(&rec, &self.crank, &self.cfg.geometry, now, self.ctl.faults, &mut self.ign_out);
+        let ch = self.cfg.io.spark_hso as usize;
+        let p = &cpu.bus.periph;
+        let so = SparkOut { record: &p.hso_records[ch], edges: &p.hso_edges[ch] };
+        let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults };
+        self.ignition.measure(so, &self.crank, &self.cfg.geometry, m, &mut self.ign_out);
         self.apply_ignition(cpu);
         let p = &mut cpu.bus.periph;
         // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
