@@ -24,6 +24,7 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 | [signal-characteristics.md](./signal-characteristics.md) | Quick reference: voltage/frequency/timing per channel |
 | [hsi-sti-sto.md](./hsi-sti-sto.md) | 8061 HSI unit, STI input, LSO/STO output, HSO command rules, A9L KOEO inputs and STO code timing; implemented in the emulator. Source reports in [`hsi-koeo-research/`](./hsi-koeo-research/) |
 | [engine-sim-a9l.md](./engine-sim-a9l.md) | What an engine simulator must generate for A9L (PIP and signature PIP, IDM, VSS, BP, sensor transfer tables from the ROM) and how to measure its outputs (injector and SPOUT channels, spark-advance formula); closed-loop and KOER requirements. Implemented in `emulator/src/engine.rs` |
+| [a9l-tables-and-idle.md](./a9l-tables-and-idle.md) | A9L tuning tables (spark, open-loop fuel and their axes), where to hook a live table cursor (PC 0x36EA), the load and pulse-width equation (MAF 0.3168 kg/h per count, two-slope injector model), the idle-speed target and the idle-air (ISC) loop |
 | [j3-service-port.md](./j3-service-port.md) | J3/MBus protocol, bus modes, ROM dump procedures (8763 vs 87C66), checksum, emulation and live-data routes |
 
 ## Related folders

@@ -344,6 +344,7 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   - **0.3168·Y kg/h** (Cloud's published kg/h; 835 kg/h at the top).
   
   The ratio between them is 1.267. Both columns are given. Compare the ROM's Maf (0x250) with the simulator's airflow in ROM units (Y), not in kg/h, until the load arithmetic is traced.
+- **Update 2026-11-19, settled:** **0.3168·Y kg/h**. The load and fuel arithmetic is traced in `a9l-tables-and-idle.md` §4.1-4.2 (every constant is a power of two at this scale; Load 1.0 is a full cylinder of standard air). Emulation agrees: with the module's two-slope injector model inverted in the simulator, open-loop λ from the delivered fuel matches Lambse within 2 % from idle to WOT (`emulator/tests/engine_a9l.rs`, `open_loop_lambda_matches_lambse`). The earlier emulator setting of Y/4 only balanced because a single-slope injector under-counted the fuel.
 
 | V | counts | Y | Y/4 (SAD scale) | Cloud kg/h |
 |---|---|---|---|---|

@@ -1,0 +1,14 @@
+name Hot restart
+about Stop a hot engine, let it heat-soak for a minute, and restart it.
+ambient 20
+warmup 1
+engine-temp 98
+start
+wait 20
+stop
+wait 60
+start
+wait 10
+expect running
+expect not stalled
+expect rpm 600..1100

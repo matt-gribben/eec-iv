@@ -1,0 +1,18 @@
+name Cold start and warm-up
+about A winter morning: start at -7 °C, idle while the engine warms (warm-up sped up 10x),
+about then wait for the module to go closed loop.
+ambient -7
+engine-temp -7
+warmup 10
+start
+wait 5
+expect running
+expect not stalled
+log fast idle while cold
+expect rpm 700..1600
+wait until ect >= 80 timeout 120
+log thermostat open
+wait until closed-loop timeout 180
+expect lambda 0.95..1.05
+expect rpm 600..950
+warmup 1

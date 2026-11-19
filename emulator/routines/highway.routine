@@ -1,0 +1,32 @@
+name Highway cruise
+about Accelerate through the gears onto the highway and cruise in fifth. Starts warm.
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5
+gear 1
+throttle 35 over 1
+wait until mph >= 15 timeout 15
+gear 2
+wait until mph >= 30 timeout 15
+gear 3
+wait until mph >= 45 timeout 15
+gear 4
+wait until mph >= 55 timeout 20
+gear 5
+wait until mph >= 62 timeout 30
+throttle 14 over 2
+wait 30
+expect mph 50..80
+expect not stalled
+expect lambda 0.95..1.05
+throttle 0
+brake 30
+wait until mph < 30 timeout 60
+gear N
+brake 60
+wait until mph < 1 timeout 30
+brake 0
+wait 5
+expect rpm 600..950

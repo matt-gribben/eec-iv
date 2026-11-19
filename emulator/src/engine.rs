@@ -182,10 +182,13 @@ pub struct EngineConfig {
     pub displacement_l: f64,
     /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
     pub ve: f64,
-    /// kg/h per ROM MAF unit: 0.25 (the listing's "÷4" scale), not Cloud's 0.3168. Settled by
-    /// emulation: with 19 lb/h injectors, open-loop λ measured from the delivered fuel matches
-    /// the ROM's commanded Lambse at 0.25, and closed loop then holds Lambse at about 1.0
-    /// (at 0.3168 the engine ran 17 % lean of command; tests/engine_a9l.rs).
+    /// Intake manifold volume (plenum and runners), litres. INFERENCE.
+    pub manifold_l: f64,
+    /// kg/h per ROM MAF unit: 0.3168 (0.011642 lb/min), Cloud's figure. FACT chain, physical unit
+    /// INFERENCE (strong): research `a9l-tables-and-idle.md` §4.1, where Load 1.0 is a full
+    /// cylinder of standard air and every fuel-chain constant is a power of two at this scale.
+    /// With the module's two-slope injector model, open-loop λ from the delivered fuel then
+    /// matches the commanded Lambse (tests/engine_a9l.rs).
     pub maf_kgh_per_unit: f64,
     /// Heat capacity of the engine and the coolant around it, J/K. INFERENCE (~70 kJ/K gives a
     /// 10-15 minute warm-up at idle).
@@ -205,8 +208,14 @@ pub struct EngineConfig {
     /// (100-250).
     pub tp_closed: u16,
     pub tp_wot: u16,
-    /// Injector static flow, g/s. INFERENCE: stock 19 lb/h (2.39 g/s) at rated pressure.
+    /// Injector flow, the module's own two-slope model (research `a9l-tables-and-idle.md` §4.2,
+    /// FACT from Low_slope [901C], Hi_slope [901E] and the 3.447 mg breakpoint): `injector_low_gps`
+    /// for the first `injector_breakpoint_g` of each pulse, `injector_gps` after it. The high
+    /// slope (19.64 lb/h) matches the stock 19 lb/h injectors. The simulator inverts the same
+    /// model, so the delivered fuel is what the module meant.
+    pub injector_low_gps: f64,
     pub injector_gps: f64,
+    pub injector_breakpoint_g: f64,
     /// Stoichiometric air/fuel ratio by mass.
     pub stoich: f64,
     /// The module's EGO input inverts the sensor (see [`ego_counts`]). FACT from the closed-loop
@@ -217,6 +226,14 @@ pub struct EngineConfig {
     pub air_injection: f64,
     /// Seconds of running before the heated EGO sensors switch. INFERENCE.
     pub ego_warmup_s: f64,
+    /// Cold fuel that does not burn (wets the port and cylinder walls, or leaves as unburned
+    /// hydrocarbons): this fraction at `cold_fuel_ref_c`, falling linearly to none at
+    /// `warm_fuel_c` (°C, coolant). It is why a cold engine needs the rich mixture the module
+    /// commands. INFERENCE: sized so the module's cold enrichment (Lambse about 0.65 at -7 °C and
+    /// 0.76 at 20 °C, at 1000 RPM) burns at about λ 0.93-0.96.
+    pub cold_fuel_loss: f64,
+    pub cold_fuel_ref_c: f64,
+    pub warm_fuel_c: f64,
     /// Combustion torque per gram of air per engine cycle at best spark and λ 0.9, N·m.
     /// INFERENCE: fuel energy (43 MJ/kg at 14.7:1) at 38 % indicated efficiency over 4π rad.
     pub torque_per_gram: f64,
@@ -236,6 +253,14 @@ pub struct EngineConfig {
     pub crr: f64,
 }
 
+impl EngineConfig {
+    /// Fuel delivered by an injector held open `secs` beyond its dead time, g.
+    pub fn injector_grams(&self, secs: f64) -> f64 {
+        let t_bp = self.injector_breakpoint_g / self.injector_low_gps;
+        if secs <= t_bp { secs * self.injector_low_gps } else { self.injector_breakpoint_g + (secs - t_bp) * self.injector_gps }
+    }
+}
+
 impl Default for EngineConfig {
     fn default() -> Self {
         EngineConfig {
@@ -247,7 +272,8 @@ impl Default for EngineConfig {
             crank_rpm: 200.0,
             displacement_l: 4.94,
             ve: 0.8,
-            maf_kgh_per_unit: 0.25,
+            manifold_l: 4.0,
+            maf_kgh_per_unit: 0.3168,
             heat_capacity: 70_000.0,
             thermostat_open_c: 89.0,
             thermostat_full_c: 100.0,
@@ -258,11 +284,16 @@ impl Default for EngineConfig {
             vbat_charging: 14.2,
             tp_closed: 176,
             tp_wot: 900,
-            injector_gps: 2.394,
+            injector_low_gps: 3.289,
+            injector_gps: 2.475,
+            injector_breakpoint_g: 3.447e-3,
             stoich: 14.64,
             ego_inverted: true,
             air_injection: 0.35,
             ego_warmup_s: 15.0,
+            cold_fuel_loss: 0.3,
+            cold_fuel_ref_c: -7.0,
+            warm_fuel_c: 80.0,
             torque_per_gram: 88.0,
             fmep_bar: (0.97, 0.15),
             inertia: 0.25,
@@ -342,14 +373,19 @@ pub struct EngineState {
     pub act_c: f64,
     /// Manifold pressure / barometric pressure.
     pub map_ratio: f64,
+    /// Air through the MAF meter, kg/h. Leads the cylinders' air while the manifold fills or
+    /// empties.
     pub airflow_kgh: f64,
+    /// Air into the cylinders, kg/h.
+    pub cyl_air_kgh: f64,
     pub vbat: f64,
     /// Seconds in the current Crank or Run mode.
     pub mode_s: f64,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (cylinders 1-4 and
-    /// 5-8), from the fuel the injectors delivered. Above 1 is lean. 0 when not measured.
+    /// 5-8), from the fuel the injectors delivered less what a cold engine fails to burn
+    /// (`EngineConfig::cold_fuel_loss`). Above 1 is lean. 0 when not measured.
     pub lambda: [f64; 2],
     /// λ seen by each EGO sensor: after the exhaust delay and any injected air.
     pub lambda_exh: [f64; 2],
@@ -443,6 +479,7 @@ impl EngineSim {
                 act_c: ambient,
                 map_ratio: 1.0,
                 airflow_kgh: 0.0,
+                cyl_air_kgh: 0.0,
                 vbat: cfg.vbat_rest,
                 mode_s: 0.0,
                 thermostat: 0.0,
@@ -661,7 +698,7 @@ impl EngineSim {
             self.seen_high[ch] = r.high_states;
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
-                let grams = (self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0) * self.cfg.injector_gps;
+                let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
                 self.fuel_step[cyl / 4] += grams; // per engine cycle
             }
         }
@@ -705,11 +742,27 @@ impl EngineSim {
         // bypass, leakage) and the engine's pumping; constants give about 0.3 bar at idle.
         // The idle bypass valve can take a warm engine in neutral from about 600 to over 2,000
         // RPM (A9L's KOER asks for 1600), with idle near 30 % duty.
+        //
+        // Manifold filling: pressure moves towards that balance with the time the engine takes to
+        // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
+        // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
+        // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
         let area = 0.01 + 0.10 * self.out.isc_duty + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
-        s.map_ratio = if running { area / (area + 1.6e-4 * s.rpm) } else { 1.0 };
         let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
-        let target_flow = rho * cfg.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
-        s.airflow_kgh += (target_flow - s.airflow_kgh) * (dt / 0.03).min(1.0);
+        let map_was = s.map_ratio;
+        if running {
+            let target = area / (area + 1.6e-4 * s.rpm);
+            let pumped_l_s = cfg.displacement_l * cfg.ve * s.rpm / 120.0;
+            let tau = (cfg.manifold_l / pumped_l_s.max(1.0)).clamp(0.01, 0.5);
+            s.map_ratio += (target - s.map_ratio) * (dt / tau).min(1.0);
+        } else {
+            s.map_ratio = 1.0;
+        }
+        s.cyl_air_kgh = rho * cfg.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
+        let filling_kgh = if running { rho * cfg.manifold_l * 1e-3 * (s.map_ratio - map_was) / dt * 3600.0 } else { 0.0 };
+        // The meter cannot read reverse flow; its own response is about 15 ms.
+        let meter = (s.cyl_air_kgh + filling_kgh).max(0.0);
+        s.airflow_kgh += (meter - s.airflow_kgh) * (dt / 0.015).min(1.0);
 
         // Fuel and mixture per bank: grams per engine cycle (720°) times cycles per second.
         let cycle_s = if running { 120.0 / s.rpm } else { 0.2 };
@@ -717,10 +770,12 @@ impl EngineSim {
             self.fuel_bank_gps[b] = if running { self.fuel_step[b] / cycle_s } else { 0.0 };
         }
         s.fuel_gps = self.fuel_bank_gps[0] + self.fuel_bank_gps[1];
-        let air_bank_gps = s.airflow_kgh / 3.6 / 2.0;
+        let air_bank_gps = s.cyl_air_kgh / 3.6 / 2.0;
+        let cold = ((cfg.warm_fuel_c - s.ect_c) / (cfg.warm_fuel_c - cfg.cold_fuel_ref_c)).clamp(0.0, 1.0);
+        let burned = 1.0 - cfg.cold_fuel_loss * cold;
         for b in 0..2 {
             s.lambda[b] = if running && self.fuel_bank_gps[b] > 1e-4 {
-                (air_bank_gps / (self.fuel_bank_gps[b] * cfg.stoich)).min(4.0)
+                (air_bank_gps / (self.fuel_bank_gps[b] * burned * cfg.stoich)).min(4.0)
             } else {
                 0.0
             };
@@ -750,7 +805,7 @@ impl EngineSim {
         let now = self.step_state;
         let spark_recent = self.last_spark != 0 && now.saturating_sub(self.last_spark) < (0.1 * SPS) as u64;
         let lam = (s.lambda[0] + s.lambda[1]) / 2.0;
-        let air_g_cycle = s.airflow_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
+        let air_g_cycle = s.cyl_air_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
         // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
         let mbt = 25.0 + 15.0 * (1.0 - s.map_ratio);
         let f_spark = match self.out.spark_adv {
@@ -812,7 +867,7 @@ impl EngineSim {
         // regulates).
         let tdt = dt * ctl.warmup_rate.max(0.0);
         let amb = ctl.ambient_c;
-        let heat_in = if running { 244.0 * s.airflow_kgh } else { 0.0 };
+        let heat_in = if running { 244.0 * s.cyl_air_kgh } else { 0.0 };
         s.thermostat = ((s.ect_c - cfg.thermostat_open_c) / (cfg.thermostat_full_c - cfg.thermostat_open_c)).clamp(0.0, 1.0);
         let kph = s.mph * 1.609;
         let radiator = (150.0 + 0.15 * s.rpm + 15.0 * kph) * (0.03 + 0.97 * s.thermostat);
@@ -820,7 +875,7 @@ impl EngineSim {
         s.ect_c += (heat_in - heat_out) / cfg.heat_capacity * tdt;
 
         // Intake air: ambient plus heat soak, less with more airflow.
-        let soak = if running { 0.08 + 0.25 / (1.0 + s.airflow_kgh / 15.0) } else { 0.35 };
+        let soak = if running { 0.08 + 0.25 / (1.0 + s.cyl_air_kgh / 15.0) } else { 0.35 };
         let act_target = amb + (s.ect_c - amb).max(0.0) * soak;
         s.act_c += (act_target - s.act_c) * (tdt / 60.0).min(1.0);
 

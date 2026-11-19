@@ -1,0 +1,21 @@
+name Dyno sweep
+about The engine held on a dyno (RPM set from outside) from idle to 6000 RPM at quarter throttle
+about and back, checking that the module follows. Starts warm.
+ambient 20
+warmup 1
+engine-temp 88
+hold 700
+start
+wait 5
+throttle 25
+rpm 6000 over 30
+wait 2
+expect ecu-rpm 5900..6100
+expect synced
+rpm 700 over 10
+throttle 0
+wait 5
+expect ecu-rpm 650..750
+hold off
+wait 5
+expect running

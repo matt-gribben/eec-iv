@@ -1,0 +1,28 @@
+name City drive
+about Three stop-start cycles through first, second and third, braking to a stop and idling
+about at each light. Starts warm.
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5
+repeat 3
+  gear 1
+  throttle 25 over 1
+  wait until mph >= 12 timeout 15
+  gear 2
+  throttle 30
+  wait until mph >= 25 timeout 15
+  gear 3
+  throttle 15
+  wait 8
+  expect not stalled
+  throttle 0
+  gear N
+  brake 50
+  wait until mph < 1 timeout 30
+  brake 0
+  wait 8
+  expect not stalled
+  expect rpm 600..950
+end

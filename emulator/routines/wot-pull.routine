@@ -1,0 +1,26 @@
+name Wide-open-throttle pull
+about Roll in second at about 20 mph, then full throttle to 5500 RPM. Starts warm.
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5
+gear 1
+throttle 20 over 1
+wait until mph >= 10 timeout 15
+gear 2
+throttle 10
+wait until mph >= 20 timeout 20
+log full throttle
+throttle 100 over 0.2
+wait until rpm >= 5500 timeout 20
+expect airflow > 400
+expect spark 10..40
+expect lambda 0.75..0.98
+throttle 0
+gear N
+brake 60
+wait until mph < 1 timeout 30
+brake 0
+wait 5
+expect not stalled

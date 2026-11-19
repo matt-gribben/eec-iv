@@ -1,0 +1,16 @@
+name KOER self-test
+about Key on, engine running: a warm engine idling in neutral, STI grounded. The module raises
+about idle to about 1600 RPM, checks the EGO sensors, air injection, EGR and spark, sends the
+about engine ID (40 on an 8-cylinder), then 11 (pass).
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 30
+sti ground
+wait until rpm >= 1350 timeout 30
+log idle raised for the test
+wait 100
+expect codes 11
+expect not stalled
+sti open

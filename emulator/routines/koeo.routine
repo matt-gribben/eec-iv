@@ -1,0 +1,11 @@
+name KOEO self-test
+about Key on, engine off: stop the engine, cycle the key, ground STI and read the codes.
+about A healthy module and engine send 11 (pass), 10 (separator), 11 (no stored codes).
+about Also runs with the bench as the vehicle.
+stop
+wait 2
+key cycle
+sti ground
+wait 57
+expect codes 11 10 11
+sti open

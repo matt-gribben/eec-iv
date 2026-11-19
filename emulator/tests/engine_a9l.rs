@@ -294,7 +294,11 @@ fn module_controls_a_free_running_idle() {
     assert!(lo > 600.0 && hi < 900.0 && hi - lo < 80.0, "steady idle: {lo:.0}-{hi:.0}");
     assert!((0.1..0.8).contains(&e.out.isc_duty), "idle valve in its working range");
     e.ctl.throttle = 0.3;
-    let r = run(&mut cpu, &mut e, 1.5);
+    for _ in 0..6 {
+        let r = run(&mut cpu, &mut e, 0.25);
+        eprintln!("blip: {:.0} RPM, adv {:?} (ROM {:.1}), λ {:.2}, air {:.0} kg/h, map {:.2}, torque {:.0}", r.rpm, e.out.spark_adv, r.spark_adv, e.state.lambda[0], e.state.airflow_kgh, e.state.map_ratio, e.state.torque_nm);
+    }
+    let r = A9lReadings::read(&cpu);
     assert!(r.rpm > 2500.0, "revs up: {}", r.rpm);
     e.ctl.throttle = 0.0;
     let r = run(&mut cpu, &mut e, 20.0);
@@ -390,3 +394,33 @@ fn no_pip_is_ever_dropped() {
     }
 }
 
+
+/// Open loop, the mixture the engine gets (from the injector pulses the module sends, through
+/// its own two-slope injector model) is the mixture the module asked for (Lambse), from idle to
+/// full load, warm and cold. This pins the MAF unit (0.3168 kg/h) and the injector model
+/// (research `a9l-tables-and-idle.md` §4).
+#[test]
+fn open_loop_lambda_matches_lambse() {
+    let Some(rom) = common::a9l_image() else { return };
+    for temp in [88.0, 20.0, -7.0] {
+        let mut cpu = machine_with_rom(&rom).unwrap();
+        let mut e = EngineSim::a9l();
+        e.cfg.cold_fuel_loss = 0.0; // compare the fuel delivered, not what burns
+        e.ctl.hold_rpm = true;
+        e.ctl.rpm = 1000.0;
+        e.ctl.ambient_c = temp;
+        e.set_temperature(temp);
+        run(&mut cpu, &mut e, 1.0);
+        e.ctl.mode = EngineMode::Crank;
+        run(&mut cpu, &mut e, 10.0);
+        for (rpm, throttle) in [(1000.0, 0.0), (2500.0, 0.3), (3000.0, 1.0), (5000.0, 1.0)] {
+            e.ctl.rpm = rpm;
+            e.ctl.throttle = throttle;
+            let r = run(&mut cpu, &mut e, 3.0);
+            assert!(!r.closed_loop);
+            let ratio = e.state.lambda[0] / r.lambse1;
+            eprintln!("{temp} °C {rpm} RPM throttle {throttle}: λ {:.3} Lambse {:.3}", e.state.lambda[0], r.lambse1);
+            assert!((ratio - 1.0).abs() < 0.02, "{temp} °C {rpm} RPM: λ {:.3} vs Lambse {:.3}", e.state.lambda[0], r.lambse1);
+        }
+    }
+}
