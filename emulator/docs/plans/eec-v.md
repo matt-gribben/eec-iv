@@ -2,7 +2,14 @@
 
 **Evidence** for this plan (census, scan tools, the 8065 shim, trace excerpts, web captures, the vehicle report) is in [`evidence/eec-v/`](./evidence/eec-v/).
 
-**Status:** planned, 2026-11-19. Nothing below is implemented. Scratch prototypes exist (a static census, an 8065 CPU/bus shim, traces); they are evidence, not code to merge.
+**Status:** V1 built on branch `eec-v-v1`, 2026-11-19; V2-V5 planned. V1 code: `src/image.rs` (classifier), `src/bus65.rs`, `src/cpu65.rs`, the 8065 decoder in `src/decode.rs`, `eec-dis`/`eec-run`. What the V1 proofs showed (FACT, run output of the tests named):
+- **EEC-IV unchanged.** The 112 healthy public EEC-IV images give the same `eec-run` verdict, 100k-instruction trace hash and 2M-instruction final-state hash as on 703f850, and all load as `CpuKind::I8061` (`tests/eec_iv_regression.rs`, baseline `testdata/eec-iv-regression.tsv`).
+- **Proof 1** (`tests/eec_v_sfr100.rs`). `0x100_v001` reproduces both logs: 100 (VILE) with Table 6-6 banking, 15162 (P3M) with A0 ignored. `0x100_v002`, one test at a time, reproduces every VILE result and all SFR read-back columns but two: SFR1E (logged 0xFF1F, emulated 0xFF00) and I/O status bit 0 during the indirect test. In P3M mode only 1 of the 10 v002 results is reproduced; the other nine read SFRs whose read-back is UNKNOWN.
+- **Proof 2** (`tests/eec_v.rs`). All 39 EEC-V images and P3M map; the code checksum sums to 0 for 39 of 39; XDT2 is [8, 1] and A4X2 is found by its sjmp stub; the swapped map fails on all 27 112 KB images; for 256 KB images the checksum allows 10 orders (NGIC9A5) and 2 (CBR2), and the content rules pick [0, 1, 8, 9].
+- **Proof 3.** BBS4, XDT2, NGIC9A5 and CBR2 boot through banking to the I/O-expander poll with no illegal opcode and no fetch outside code. With the expander inputs at 0xFF the poll never ends, so the 8065 watchdog resets them (steps 29,907 / 29,903 / 61,664 / 27,542).
+- **Proof 4.** Unit tests at BBS4 `8:2155`/`8:217d`, CBR2 `9:4259` (writes 0x0122, ASP untouched) and CBR2 `8:3018`-`3058` (ASP, stack bank 1, RETEI ALT) pass.
+- **Proof 5, partly.** P3M runs 10M instructions with no illegal opcode and reaches its main loop (BANK0 46,803 times) **only with the watchdog off**. With it on, P3M is reset in its ROM checksum loop (`8:3305`), because it services the watchdog from an interrupt handler (`8:4380 incb R5`, RETEI at `8:43e0`) and interrupts are V2.
+- **Brought forward from V2:** the 8065 watchdog (P5: 16 overflows of master-timer bit 7, any byte reference to 0x05, started by the first write), because the 8061 period reset every banked image during boot.
 **Scope:** `eec-emu` core (`src/`), `eec-bench`, `eec-ui`, and the profiles and ledger from the other plans.
 **Paths:** code paths are relative to `emulator/`; research paths are relative to the repo root. Line numbers are as of main on 2026-11-19. Worktree builds are moving `engine.rs`, `session.rs` and the UI, so treat every line number as a pointer to a symbol, not a fixed address.
 **Labels:** **FACT** (a source, a `file:line`, a ROM address, or run output), **INFERENCE**, **UNKNOWN**.
