@@ -1,0 +1,26 @@
+name EDIS limp-home (LOS)
+about Pull the module's spark output wire with the engine idling and plug it back in.
+about Written for EDIS (A9L with Hphidres 0x9449 = 1 sends a SAW; the engine simulator then fits
+about an EDIS-8): after five bad SAW reads the EDIS fires at 10° BTDC, the engine keeps running on
+about that timing and IDM keeps pulsing. On a TFI image (stock A9L) it checks the TFI's own
+about limp-home, firing at the PIP rise. Starts warm.
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5                      # an EDIS cranks on LOS; give it time to take the module's SAW
+expect running
+expect not ign-los
+expect spark-fired 5..45
+spark-out open
+wait 1
+expect ign-los
+expect spark-fired 9.5..10.5
+expect running
+wait 5
+expect running
+expect rpm > 450
+spark-out connected
+wait 1
+expect not ign-los
+expect running

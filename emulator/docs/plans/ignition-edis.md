@@ -1,6 +1,15 @@
 # Plan: ignition models for TFI and EDIS-4/6/8, with any cylinder count
 
-**Status:** planned, 2026-11-19. Nothing below is implemented.
+**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`); E4-E6 planned. What was proved:
+- **E1:** the dyno PIP, IDM and SPOUT edge trace of stock A9L is identical to main's (`tests/tfi_golden.rs` pins the counts and hashes recorded at 4b52fdb); every existing test passes unchanged; the TFI decode is exact for N = 4, 6 and 8 on a synthetic SPOUT; with SPOUT pulled the TFI fires at 10° and A9L idles on (`tests/engine_a9l.rs`).
+- **E2:** the EDIS-4/6/8 model passes every unit test listed in the phase table, without a ROM (`src/ignition.rs`).
+- **E3:** A9L with Hphidres = 1 on EDIS-8: its sparks land at Saftot within 0.19° from 800 to 6000 RPM (0.4° allowed), measured on the crank at each spark's machine state, not taken from the module's decision; it cranks on LOS and starts by itself; with the SAW pulled it goes to LOS at the fifth missing read and idles on at 10° with IDM pulsing; PIPsC 6 and 4 give 3 and 2 PIPs per rev with the sparks landing at Saftot within 0.16°; A9L's SAW is the same with and without a signature PIP; stock A9L stays TFI; `edis-los.routine` passes on both; snapshots and a replayed command log reproduce an EDIS run (`tests/edis_a9l.rs`, `tests/routines_a9l.rs`, `bench/tests/bench_a9l.rs`).
+- Departures from the design below:
+  - The coils fire at an analytic crank angle (marker plus fraction of 10° at the current speed), not from simulated teeth, so the acceleration error of the real decode is not modelled. A firing decided after its angle has passed (the read point and the angle fall in one 1 ms step: above about 44° at 6000 RPM on EDIS-8) is placed at its angle in the past, and so is its IDM edge.
+  - Torque uses the latest N/4 firings at their own advances times the share of cylinders that fired in 1.5 cycles (a whole-cycle average lagged too much and changed when a lugging engine stalls).
+  - The I/O map is a Rust `IoMap` for A9L, not yet a profile. It carries the fuel side's own bank map, so a synthetic EDIS-4 or EDIS-6 keeps A9L's two banks of four.
+  - Deferred: the "VR lost" fault moves to E5, with the ignition panel's fault switches; the dwell readout moves to E5 and a current-limit model to E6 (scope item 10). Neither is in E1-E3.
+  - Beyond the design: the UNKNOWN LOS exit count, a low-RPM LOS taper ([MM], off by default), IDM per spark in multi-spark, and IDM polarity are parameters, each reported as a default. Parameters a source states but no scope has checked (read point, valid range, multi-spark code, IDM widths) are labelled `FACT, unscoped`.
 **Research behind it:** [`research/05-hardware-io/edis.md`](../../../research/05-hardware-io/edis.md) (module
 behaviour, sources, the scope list), [`research/09-calibrations/ignition-by-strategy.md`](../../../research/09-calibrations/ignition-by-strategy.md)
 (which public strategies drive EDIS), and the integration survey

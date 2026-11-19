@@ -4,7 +4,7 @@ mod common;
 
 use eec_emu::engine::EngineSim;
 use eec_emu::machine_with_rom;
-use eec_emu::routine::{self, BenchHost, LogKind, RunStatus};
+use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RunStatus};
 
 fn run_builtin(file: &str) {
     let Some(rom) = common::a9l_image() else { return };
@@ -56,6 +56,94 @@ fn hot_restart() {
 #[test]
 fn stall() {
     run_builtin("stall.routine");
+}
+/// A routine stopped with a wire pulled, a coil open and the ignition forced leaves none of them
+/// behind, as with STI and the warm-up rate.
+#[test]
+fn ignition_faults_are_put_back_when_a_routine_ends() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let r = routine::parse("ignition edis-6\nspark-out open\ncoil B open\nwait 0.1\nexpect rpm > 99999\nwait 30").unwrap();
+    let mut run = routine::RoutineRun::new(r);
+    run.poll(&mut host);
+    while run.is_running() && run.failed < 1 {
+        eec_emu::harness::run_seconds(&mut host.cpu, &mut host.engine, 0.02);
+        run.poll(&mut host);
+    }
+    assert!(host.engine.ctl.faults.spark_out_open && host.engine.ctl.faults.coil_open == 0b10);
+    run.cancel(&mut host);
+    assert_eq!(host.engine.ctl.faults, eec_emu::ignition::Faults::default(), "faults put back");
+    assert_eq!(host.engine.ctl.ignition, eec_emu::engine::IgnitionChoice::Auto, "ignition put back");
+}
+
+/// `coil X open` for a coil the ignition does not have fails the step and changes nothing: the
+/// EDIS-4 has coils A and B, the TFI one coil. The count follows an `ignition` step at once,
+/// before the module is swapped at the next engine step, and under `auto` it is the
+/// calibration's.
+#[test]
+fn a_coil_the_ignition_lacks_fails_the_step() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    // Lines 9-10: back to Auto with the EDIS-8 fitted; stock A9L's calibration asks for the TFI.
+    let text = "wait 0.1\ncoil B open\nignition edis-4\ncoil C open\ncoil B open\nignition edis-8\ncoil D open\nwait 0.1\nignition auto\ncoil B open\n";
+    let run = host.run(routine::parse(text).unwrap(), 10.0);
+    let fails: Vec<(usize, &str)> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| (l.line, l.text.as_str())).collect();
+    assert_eq!(fails, [(2, "coil B: the tfi has coil A only"), (4, "coil C: the edis-4 has coils A-B only"), (10, "coil B: the tfi has coil A only")], "{:#?}", run.log);
+    assert_eq!(run.status, RunStatus::Finished);
+    assert_eq!(host.engine.ctl.faults.coil_open, 0, "put back at the end");
+    let opened: Vec<&str> = run.log.iter().filter(|l| l.text.ends_with(" open")).map(|l| l.text.as_str()).collect();
+    assert_eq!(opened, ["coil B open", "coil D open"]);
+}
+
+/// The EDIS signals read the EDIS: on A9L with Hphidres = 1 (EDIS-8) the module is synced, the
+/// SAW is A9L's 1540 − 25.6 × Saftot (about 1000-1200 µs at a warm idle), the commanded advance
+/// is Saftot and there is no multi-spark; on stock A9L (TFI) `edis-synced` is false and `saw`
+/// is not available.
+#[test]
+fn edis_signals_read_the_edis() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut edis = rom.clone();
+    edis[0x9449 - 0x2000] = 1;
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nexpect edis-synced\nexpect saw 600..1600\nexpect spark-cmd 5..40\nexpect spark-fired 5..40\nexpect not msd\nexpect not ign-los\n";
+    let mut host = BenchHost::new(machine_with_rom(&edis).unwrap(), EngineSim::a9l());
+    let run = host.run(routine::parse(text).unwrap(), 60.0);
+    for l in &run.log {
+        eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+    }
+    assert_eq!((run.status, run.failed, run.passed), (RunStatus::Finished, 0, 6));
+    // The SAW and the commanded advance are related as A9L sends them.
+    let saw = host.engine.ignition_status().saw_us.unwrap();
+    let cmd = host.readings().unwrap().spark_adv;
+    assert!((saw - (1540.0 - 25.6 * cmd)).abs() < 30.0, "SAW {saw} µs, Saftot {cmd}°");
+    let text = "wait 1\nexpect not edis-synced\nexpect saw 0..5000\n";
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let run = host.run(routine::parse(text).unwrap(), 10.0);
+    let fails: Vec<&str> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.text.as_str()).collect();
+    assert_eq!((run.passed, fails), (1, vec!["saw in 0..5000: not available"]));
+}
+
+/// On stock A9L (TFI) the routine checks the TFI's limp-home.
+#[test]
+fn edis_los_on_tfi() {
+    run_builtin("edis-los.routine");
+}
+
+/// The routine it was written for: A9L with Hphidres (0x9449) = 1 drives an EDIS-8. Every
+/// check passes, and the EDIS went through LOS and back.
+#[test]
+fn edis_los_on_edis() {
+    let Some(mut rom) = common::a9l_image() else { return };
+    rom[0x9449 - 0x2000] = 1; // Hphidres, in the image (the 32 KB image maps at 0x2000)
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "edis-los.routine").unwrap().1;
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let run = host.run(routine::parse(text).unwrap(), 900.0);
+    for l in &run.log {
+        eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+    }
+    assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
+    let st = host.engine.ignition_status();
+    assert_eq!(st.kind.name(), "edis-8");
+    assert!(st.synced && !st.los && st.missing >= 5 && st.los_fires > 0, "{st:?}");
 }
 
 /// Every built-in routine has a test above.

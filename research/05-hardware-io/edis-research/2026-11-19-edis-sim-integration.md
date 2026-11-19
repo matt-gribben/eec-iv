@@ -346,6 +346,7 @@ impl Ignition {
 - Add the GUFB EDIS path (Hphidres, Sapw 0x29C, the 1540/68/1796 constants, the 30° SAW start, SAW on HSO5) to engine-sim-a9l.md §5.5.
 - EDIS PIP phase, duty and the SAW start edge are UNKNOWN.
 - Spout_low_time at 0x348 read 0 in the probe in both modes (UNKNOWN; not looked into, and it contradicts engine-sim-a9l.md:270).
+  - Resolved later the same day (FACT, emulator run): the variable is at 0x248, not 0x348. `[R74+ca]` with R74 = 0x27E uses a signed short offset (0xCA = −0x36). 0x248 holds PIPH_PW in TFI mode and the SAW width in ticks in EDIS mode. engine-sim-a9l.md §5.5 and §10 are corrected.
 
 Sources
 -------

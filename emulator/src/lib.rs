@@ -17,6 +17,7 @@ pub mod decode;
 pub mod engine;
 pub mod harness;
 pub mod identity;
+pub mod ignition;
 pub mod periph;
 pub mod routine;
 pub mod session;
