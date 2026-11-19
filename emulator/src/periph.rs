@@ -257,6 +257,9 @@ pub struct Periph {
     pub hso_fired: u64,
     pub hso_log: Vec<HsoEvent>,
     pub hso_log_limit: usize,
+    /// Scheduled HSI edges as they were applied to the pins (machine state, pin, level), when
+    /// `Some`. Off by default; tests turn it on to pin the plant's input trace.
+    pub hsi_edge_log: Option<Vec<(u64, u8, bool)>>,
     pub hso_overflows: u64,
     /// HSO output pins for channels 0-9 (bit n = channel n).
     pub hso_pins: u16,
@@ -309,6 +312,7 @@ impl Periph {
             hso_fired: 0,
             hso_log: Vec::new(),
             hso_log_limit: 10_000,
+            hsi_edge_log: None,
             hso_overflows: 0,
             hso_pins: 0,
             hso_records: [HsoPinRecord::default(); 10],
@@ -592,6 +596,9 @@ impl Periph {
                 break;
             }
             self.hsi_schedule.pop_front();
+            if let Some(log) = &mut self.hsi_edge_log {
+                log.push((at, pin, level));
+            }
             let p = if level { self.hsi_pins | 1 << pin } else { self.hsi_pins & !(1 << pin) };
             let t = self.timer_at(at);
             self.set_hsi_pins_at(p, t);
