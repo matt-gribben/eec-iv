@@ -11,15 +11,17 @@
 //!    "discovered tables" view with no definition at all.
 //! 2. **Definitions, where known.** A [`Definition`] names tables and curves and gives axes and
 //!    units. [`a9l`] is built from `research/05-hardware-io/a9l-tables-and-idle.md` (FACT from
-//!    the listing and ROM bytes unless the research says otherwise) and applies to images whose
-//!    code matches A9L's at the spark lookups ([`Definition::matches`]): A9L and the GUFB family.
-//!    A defined table is *confirmed* once the cursor sees the strategy look it up with the same
-//!    column count, which catches a definition applied to the wrong image.
+//!    the listing and ROM bytes unless the research says otherwise). A definition applies to the
+//!    strategies (`identity::StrategyId`, the hash of the code) it has been verified on
+//!    ([`Definition::matches`]): for A9L, the GUFB strategy. A defined table is *confirmed* once
+//!    the cursor sees the strategy look it up with the same column count, which catches a
+//!    definition applied to the wrong image.
 //!
 //! [`TableCursor::observe`] must run before every instruction; it costs a few compares.
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::identity::{self, StrategyId};
 
 // ------------------------------------------------------------------------- lookup hooks
 
@@ -459,14 +461,21 @@ pub struct Definition {
     pub source: String,
     pub tables: Vec<TableDef>,
     pub functions: Vec<FuncDef>,
-    /// Code that must be present for the definition to apply: (address, bytes).
-    pub fingerprint: Vec<(u16, Vec<u8>)>,
+    /// The strategies the definition has been verified on: it applies to images with exactly
+    /// this code and to no others.
+    pub strategies: Vec<StrategyId>,
 }
 
 impl Definition {
-    /// Whether the image on `bus` has this definition's code.
+    /// Whether the image on `bus` runs one of this definition's strategies (walks the code, see
+    /// [`identity`]; about 0.1 s).
     pub fn matches(&self, bus: &Bus) -> bool {
-        !self.fingerprint.is_empty() && self.fingerprint.iter().all(|(a, bytes)| bytes.iter().enumerate().all(|(i, &b)| bus.peek8(a.wrapping_add(i as u16)) == b))
+        self.applies_to(identity::identify(bus).strategy)
+    }
+
+    /// Whether the definition is verified for `strategy`.
+    pub fn applies_to(&self, strategy: StrategyId) -> bool {
+        self.strategies.contains(&strategy)
     }
 
     pub fn table_at(&self, addr: u16) -> Option<&TableDef> {
@@ -483,15 +492,30 @@ pub fn confirmed(t: &TableDef, cursor: &TableCursor) -> Option<bool> {
     cursor.get(t.addr).map(|h| h.ncols as usize == t.ncols())
 }
 
-/// The built-in definitions; the first whose fingerprint matches applies.
+/// The built-in definitions; the first verified for the image's strategy applies.
 pub fn builtin() -> Vec<Definition> {
     vec![a9l()]
 }
 
-/// The definition for the image on `bus`, if a built-in one applies.
+/// The definition for the image on `bus`, if a built-in one is verified for its strategy.
 pub fn definition_for(bus: &Bus) -> Option<Definition> {
-    builtin().into_iter().find(|d| d.matches(bus))
+    let strategy = identity::identify(bus).strategy;
+    builtin().into_iter().find(|d| d.applies_to(strategy))
 }
+
+/// The GUFB strategy (`identity::StrategyId`), the only one the A9L definition is verified on.
+///
+/// FACT (`tests/identity.rs`, research `09-calibrations/strategy-identity.md`): every image the
+/// GUFB.xdf header lists (A9L, A9M, A3M, A3M1, A3M2, D3D, S0Z, X3Z; the A9L as openeec 32 KB,
+/// dantob 56 KB and kvitek) has this id, and A9L and A9M look up the definition's tables at its
+/// addresses with its column counts. Not verified, so not covered: GUF1 and GUFA (their tables
+/// are at other addresses, e.g. 955c and 9560 for A9L's 9574) and mercury64's A9L2, a patched
+/// GUFB that searches curves A9L does not and misses some A9L does.
+///
+/// The value depends on the walk and on the emulator that runs its sandbox; if
+/// `tests/identity.rs` reports it changed, rerun `cargo run --release --example identity_groups`
+/// and update it here.
+pub const GUFB: StrategyId = StrategyId(0xd606_4734_a9d2_ec1f);
 
 /// A9L (1989-93 Mustang 5.0 SFI-MA, GUFB family). Research `a9l-tables-and-idle.md`.
 pub fn a9l() -> Definition {
@@ -573,16 +597,13 @@ pub fn a9l() -> Definition {
         f("MAF transfer", 0x8DE2, Group::Sensor, Word, false, false, 1.0 / 4096.0, "MAF signal", "V", 0.3168, "kg/h", 1),
         f("ECT / ACT thermistor", 0x8DB0, Group::Sensor, Byte, false, true, 4.0, "Sensor input", "A/D counts", 2.0, "°F", 0),
     ];
-    // Update_advance's part-throttle lookups (56EC-571F): the code that reads 95C4 and 9614.
-    const SPARK_CODE: [u8; 52] = [
-        0xa0, 0xa6, 0x30, 0xa0, 0xa8, 0x32, 0xad, 0x0a, 0x34, 0x45, 0x94, 0x01, 0xf8, 0x38, 0xef, 0xed, 0xdf, 0xac, 0x3b, 0x3c, 0xaf, 0x74, 0x83, 0x38, 0x29, 0x44,
-        0xa0, 0x3c, 0x42, 0xa0, 0xa6, 0x30, 0xa0, 0xa8, 0x32, 0xad, 0x0a, 0x34, 0x45, 0xe4, 0x01, 0xf8, 0x38, 0xef, 0xd0, 0xdf, 0xac, 0x3b, 0x3c, 0x45, 0xc8, 0x00,
-    ];
+    // The 52-byte code fingerprint used before (Update_advance at 0x56EC) also matched GUF1 and
+    // GUFA, whose tables are elsewhere; the strategy id replaces it (see `GUFB`).
     Definition {
         name: "A9L (GUFB family)".into(),
         source: "built in: research/05-hardware-io/a9l-tables-and-idle.md".into(),
         tables,
         functions,
-        fingerprint: vec![(0x56EC, SPARK_CODE.to_vec())],
+        strategies: vec![GUFB],
     }
 }

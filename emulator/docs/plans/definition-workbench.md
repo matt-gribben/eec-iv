@@ -21,8 +21,13 @@ another agent) can rerun the evidence rather than trust the author.
   instruction pattern in all 113 public EEC-IV images, the 1-D function routines in 96. Every
   lookup is recorded with the table address, column count, rows read, live position, and (for
   functions) the input and the signs the caller asked for.
-- **Built-in A9L definition** (13 tables, 11 curves), applied by a code fingerprint; tables marked
-  confirmed when the module reads them with the defined column count.
+- **Built-in A9L definition** (13 tables, 11 curves); tables marked confirmed when the module reads
+  them with the defined column count.
+- **Strategy identity** (phase 1, `src/identity.rs`): strategy id = hash of the code a static walk
+  reaches, calibration id = hash of the rest. Checked on the 113 public images (53 strategy ids,
+  `research/09-calibrations/strategy-identity.md`). The A9L definition now applies by strategy id,
+  to GUFB only: GUF1 and GUFA, which the old code fingerprint also matched, keep their tables at
+  other addresses.
 - **Instruments window** with live tables and curves, and the raw "found by lookup" lists.
 - **Routines** (`src/routine.rs`): scripted runs on emulated time with checks. These become the
   agent's way to put the strategy into the conditions an experiment needs.
