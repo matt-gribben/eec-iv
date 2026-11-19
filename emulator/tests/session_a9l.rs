@@ -637,4 +637,5 @@ fn engine_ignition_settings_and_status() {
     assert_eq!(ign.get("kind").and_then(Value::as_str), Some("edis-8"));
     assert!(num(&ign, "los_fires") > 0.0 && num(&ign, "missing") >= 5.0, "{ign:?}");
     assert!(num(&ign, "commanded_adv") > 0.0 && (num(&ign, "fired_adv") - num(&ign, "commanded_adv")).abs() < 1.0, "{ign:?}");
+    assert!((num(&ign, "landed_adv") - num(&ign, "fired_adv")).abs() < 0.05, "the spark landed where it was decided: {ign:?}");
 }

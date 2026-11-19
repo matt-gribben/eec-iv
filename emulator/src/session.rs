@@ -1865,6 +1865,7 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("commanded_adv", commanded.into()),
         ("decoded_adv", st.decoded_adv.into()),
         ("fired_adv", st.fired_adv.into()),
+        ("landed_adv", e.out.spark_landed.into()),
         ("msd", st.msd.into()),
         ("msd_enabled", st.msd_enabled.into()),
         ("bad_reads", st.bad_reads.into()),

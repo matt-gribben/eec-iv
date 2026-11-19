@@ -122,7 +122,7 @@ log: rerun the log to reproduce it (see "Command log and replay").
     controlled with the `engine` command. Its ignition is a TFI, or an EDIS when the
     calibration asks for one (A9L: Hphidres 0x9449 set; PIPsC 0x9E61 = 4, 6 or 8 picks EDIS-4,
     -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
-    side stays the V8's.
+    side stays the V8's (eight injectors on two banks of four).
 
   A plant drives some A/D channels and HSI pins itself. The `plant` response lists them (bit n =
   channel or pin n). Your values for those are kept and used again once the plant changes. The
@@ -417,12 +417,12 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `warmup_rate` | multiplies the thermal model's time, 0-1000 (for example 10 warms up ten times faster) |
 | `ignition` | `"auto"` (from the calibration, the default), or force `"tfi"`, `"edis-4"`, `"edis-6"` or `"edis-8"`; a different cylinder count restarts the crank |
 | `spark_out_open` | `true`: the module's spark output (SPOUT or SAW) is disconnected, so the ignition goes to its limp-home timing (10° BTDC) |
-| `coil_open` | open coils as a bit mask, 0-15 (bit 0 = coil A); an open coil neither sparks nor pulses IDM |
+| `coil_open` | open coils as a bit mask (bit 0 = coil A); an open coil neither sparks nor pulses IDM. Only coils the ignition has (after this command's `ignition`) are accepted: bit 0 on a TFI, bits 0-1 on an EDIS-4, 0-2 on an EDIS-6, 0-3 on an EDIS-8. Bits set before a change to fewer coils stay set and do nothing until a module with that coil is fitted |
 
 Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine-temp`,
 `warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.
 Routines set the ignition with `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected`
-and `coil A-D open|ok`.
+and `coil A-D open|ok`. A `coil` step for a coil the ignition does not have fails and changes nothing.
 
 | Response field | Meaning |
 |---|---|
@@ -447,13 +447,14 @@ The `ignition` object:
 | `spark_only` | the geometry has fewer cylinders than the fuel side has injectors (a synthetic EDIS-4 or EDIS-6 on A9L) |
 | `synced`, `los` | EDIS crank sync; limp-home timing |
 | `saw_us` | EDIS: SAW high time in the latest read window, µs |
-| `commanded_adv`, `decoded_adv`, `fired_adv` | the module's advance (A9L Saftot), the advance decoded from its output, and the advance the coils fired at |
+| `commanded_adv`, `decoded_adv`, `fired_adv` | the module's advance (A9L Saftot), the advance decoded from its output, and the advance the ignition decided to fire the latest firing at |
+| `landed_adv` | where the latest firing landed, measured on the crank like a timing light (the TDC of its cylinder minus the crank angle at the spark); it does not use the decided advance |
 | `msd`, `msd_enabled` | EDIS multi-spark on, and enabled by the 2048 µs code |
 | `bad_reads`, `rejects`, `missing` | EDIS: bad or missing SAW reads in a row, and totals |
 | `coil_fires`, `coil_pins` | firings per coil (A first) and each coil's module pin (EDIS) |
 | `los_fires`, `misses`, `idm_pulses`, `cto_pulses` | firings on LOS, firings lost to open coils, IDM pulses, EDIS-4 tach pulses |
 | `spark_out_open`, `coil_open` | the fault switches |
-| `params`, `defaults` | every model parameter with its value, label (`FACT`, `INFERENCE`, `UNKNOWN (default)`) and source; `defaults` names those that are defaults, not measurements |
+| `params`, `defaults`, `unscoped` | every model parameter with its value, label (`FACT`, `FACT, unscoped`, `INFERENCE`, `UNKNOWN (default)`) and source; `defaults` names those that are defaults, not measurements; `unscoped` names those a source states but no scope on a real module has checked (research `edis.md` §10) |
 
 A hot start on the dyno at 1500 RPM:
 

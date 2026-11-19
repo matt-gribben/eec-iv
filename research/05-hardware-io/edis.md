@@ -207,11 +207,16 @@ The full table, method and data are in
 
 On A9L the byte is **Hphidres 0x9449**. With it set to 1, the SAW equals 1540 − 25.6 × Saftot to within 1 µs on HSO 5, from 800 to 6000 RPM. With PIPsC 0x9E61 set to 4, 6 or 8, the same SAW comes out at 2, 3 or 4 PIPs per rev. That gives a synthetic EDIS-4, EDIS-6 and EDIS-8 on the best-understood strategy (spark only; fuel calibration stays V8).
 
-Further FACTs from running A9L against the emulator's EDIS model (2026-11-19, `emulator/tests/edis_a9l.rs`):
+Further FACTs about A9L from running it against the emulator's EDIS model (2026-11-19, `emulator/tests/edis_a9l.rs`):
 
-- A9L sends the same SAW with and without a signature PIP, so an EDIS PIP (no signature) does not change its spark output.
+- A9L sends the same SAW with and without a signature PIP (800-6000 RPM: 1540 − 25.6 × Saftot either way, and Saftot the same within one 0.25° step), so an EDIS PIP (no signature) does not change its spark output.
 - With PIPsC = 6 or 4 and the PIP at 3 or 2 per rev, A9L's own RPM reading is right within 0.5 % from 800 to 6000 RPM.
-- A9L sends no SAW while cranking, so the EDIS fires every cranking spark on LOS (10°), and the engine still starts.
+- A9L sends no SAW while cranking (FACT, listing 0x28CF), so the module is on LOS for the whole crank.
+
+Results of the emulator's module model at its default parameters (not FACTs about a real EDIS):
+
+- The model fires every cranking spark at 10°, and A9L still starts. This is the default with the low-RPM taper off. It conflicts with [MM] (§3.4: below about 400 rpm with no SAW, timing moves from near TDC up to 10°), which the model can follow with `los_taper_rpm` set; which is right is scope item 9.
+- LOS comes after five missing reads because `los_after` defaults to 5 ([DAI]); the count is scope item 5.
 
 The decode itself is the model of §3.2 with the UNKNOWN parameters at their defaults; these runs check A9L's side, not a real module.
 

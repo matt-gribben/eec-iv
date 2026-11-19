@@ -139,6 +139,8 @@ pub struct Faults {
     /// The module's spark output (SPOUT or SAW) is disconnected.
     pub spark_out_open: bool,
     /// Coil primaries open (bit n = coil n, A = bit 0): that coil neither sparks nor pulses IDM.
+    /// The session and routines accept only coils the ignition has; a bit set before a change to
+    /// fewer coils stays set and does nothing until a module with that coil is fitted.
     pub coil_open: u8,
 }
 
@@ -1500,7 +1502,7 @@ mod tests {
             // 50 % duty: each rise is followed by a fall half a period later.
             let pip: Vec<(u64, bool)> = r.out.edges.iter().filter(|e| e.1 == Line::Pip).map(|e| (e.0, e.2)).collect();
             assert!(pip[0].1, "{v:?}: starts with a rise");
-            for p in pip.chunks_exact(2) {
+            for p in pip.as_chunks::<2>().0 {
                 assert!(p[0].1 && !p[1].1);
                 assert!(((p[1].0 - p[0].0) as f64 - 0.5 * period).abs() <= 1.0, "{v:?}: high {} of {period}", p[1].0 - p[0].0);
             }
@@ -1600,7 +1602,9 @@ mod tests {
     /// C = 7/4, D = 2/8. Each coil fires its pair in turn.
     #[test]
     fn coil_pairs_for_every_variant() {
-        let cases: [(EdisVariant, &[(u8, u8, u8)], &[u8]); 3] = [
+        // (variant, (cylinder, partner, coil) for each pair, drive order)
+        type Case = (EdisVariant, &'static [(u8, u8, u8)], &'static [u8]);
+        let cases: [Case; 3] = [
             (EdisVariant::Edis4, &[(1, 4, 0), (3, 2, 1)], &[0, 1]),
             (EdisVariant::Edis6, &[(1, 5, 0), (4, 3, 2), (2, 6, 1)], &[0, 2, 1]),
             (EdisVariant::Edis8, &[(1, 6, 0), (3, 5, 1), (7, 4, 2), (2, 8, 3)], &[0, 1, 2, 3]),

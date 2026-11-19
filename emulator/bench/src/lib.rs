@@ -143,7 +143,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("warmup_rate", "number 0-1000", Optional, "multiplies the thermal model's time"),
             f("ignition", "\"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\"", Optional, "the ignition module; auto (A9L): EDIS-N when Hphidres 0x9449 is set, N = PIPsC 0x9E61, else TFI"),
             f("spark_out_open", "true or false", Optional, "the module's spark output (SPOUT or SAW) disconnected"),
-            f("coil_open", "integer 0-15", Optional, "open coils, bit n = coil n (A = bit 0)"),
+            f("coil_open", "integer 0-15", Optional, "open coils, bit n = coil n (A = bit 0); only coils the ignition has"),
         ],
     },
     CommandSpec {

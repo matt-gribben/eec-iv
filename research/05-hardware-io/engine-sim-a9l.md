@@ -298,16 +298,19 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   - It starts 30° of crank after the PIP rise (2b34-2b3d: the PIP period × 1/3, 1/4 or 1/6 from the table at 0x2A38 by PIPsC), i.e. 20° ATDC of the cylinder whose PIP it follows.
   - No SAW while Undsp = 1 (28cf-28d6), so an EDIS car cranks on the module's LOS timing.
   - PIPsC [0x9E61] = 6 or 4 gives the same SAW at 3 or 2 PIPs per revolution, and A9L then reads the right RPM from that PIP rate (emulator, 800-6000 RPM, within 0.5 %). Its fuel calibration stays V8.
-  - A9L sends the same SAW with or without a signature PIP (emulator, 800-6000 RPM).
+  - A9L sends the same SAW with or without a signature PIP (emulator, 800-6000 RPM: 1540 − 25.6 × Saftot either way, Saftot the same within one 0.25° step).
 - **How the simulator fits an EDIS** (`emulator/src/engine.rs` `select_ignition`, `ignition.rs` `EdisModel`):
-  - On every 1 ms step it reads Hphidres and PIPsC. Hphidres ≠ 0 gives an EDIS-N with N = PIPsC (4, 6 or 8; other values use 8). The engine's geometry follows N; the injectors stay the eight A9L channels, so a synthetic EDIS-4 or EDIS-6 checks spark only. The engine command can force a kind instead.
+  - On every 1 ms step it reads Hphidres and PIPsC. Hphidres ≠ 0 gives an EDIS-N with N = PIPsC (4, 6 or 8; other values use 8). The engine's geometry follows N; the injectors stay the eight A9L channels on the V8's two banks of four (`IoMap::inj_bank`), so a synthetic EDIS-4 or EDIS-6 checks spark only. The engine command can force a kind instead.
   - The EDIS model reads the SAW from the HSO 5 edge ring: the high time between two read points (10° ATDC of consecutive cylinder events), counted in 4 µs, decoded as in `edis.md` §3.2. The decision fires the cylinder event after the read.
   - A9L's SAW (20° ATDC to at most 85° ATDC at 6000 RPM on EDIS-8) never spans the read point, so each SAW is read whole (FACT, from the timing above).
-- **Results** (FACT, `emulator/tests/edis_a9l.rs`):
-  - EDIS-8, dyno, 800-6000 RPM, closed and part throttle: the advance the coils fire at equals Saftot within 0.19°. The steady difference is one 4 µs count (0.156°) from the 1540 µs zero, or none when the 2.4 µs HSO tick rounds the width down. The SAW width equals 1540 − 25.6 × Saftot within 1.6 µs.
+- **Results about A9L** (FACT, emulator runs, `emulator/tests/edis_a9l.rs`):
+  - EDIS-8, dyno, 800-6000 RPM, closed and part throttle: the sparks land at Saftot within 0.19°, measured on the crank at each spark's machine state (not taken from the module's decided advance). The steady difference is one 4 µs count (0.156°) from the 1540 µs zero, or none when the 2.4 µs HSO tick rounds the width down. The SAW width equals 1540 − 25.6 × Saftot within 1.6 µs.
   - EDIS-6 and EDIS-4 (PIPsC 6 and 4): the same, within 0.16°, with each coil firing in turn.
-  - The engine cranks on LOS (every firing before the start is at 10°) and starts by itself.
-  - With the SAW wire pulled at idle, the EDIS goes to LOS at 10° after five missing reads, the engine idles on (about 630-725 RPM) and IDM keeps pulsing; with the wire back the module's advance returns.
+  - A9L starts by itself on an EDIS, sending no SAW until it is out of underspeed.
+  - With the SAW wire pulled at idle, A9L keeps running on the module's limp-home timing (about 630-725 RPM), and its Tslidm (0x1C4) peaks at 42, far below the 130 (Vidmtm) that logs code 18, so the IDM it sees is normal.
+- **Results of the module model at its default parameters** (not FACTs about a real EDIS; see `edis.md` §3.4 and §10):
+  - Every cranking firing is at 10° because the low-RPM LOS taper is off by default. [MM] says timing moves from near TDC up to 10° below about 400 rpm (single source, scope item 9); the model can follow it with `los_taper_rpm`.
+  - With the SAW pulled, LOS comes at exactly the fifth missing read because `los_after` defaults to 5 ([DAI]; the sources conflict, scope item 5), and it ends at the first valid read (`los_exit_after` 1, no source).
 
 ## 6. Sensor transfer functions
 
