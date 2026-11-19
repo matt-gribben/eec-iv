@@ -9,9 +9,13 @@
 //! - the loaded image (kept untouched) and the machine built from it ([`Cpu`]);
 //! - the plant: nothing, the A9L bench, or the engine simulator ([`Plant`]);
 //! - a [`TableCursor`] that sees every instruction before it runs, so lookups are recorded;
-//! - the harness inputs (A/D counts, HSI pin levels, a PIP square wave), which survive a reset;
+//! - the harness inputs (A/D counts, HSI pin levels, square waves such as PIP), which survive a
+//!   reset;
 //! - the calibration edits made with `poke_cal`, each with its old and new bytes;
-//! - named snapshots of all of the above.
+//! - a bounded history of the module's outputs (LSO port changes, HSO commands);
+//! - named snapshots of all of the above;
+//! - the command log: every state-changing command since the load, as [`Command::to_value`]
+//!   writes it, so a front end can save it and replay it into a fresh session.
 //!
 //! Invariants:
 //! - **The ROM in the machine is always the loaded image plus the edit record.** A reset rebuilds
@@ -19,23 +23,26 @@
 //!   it, so a restore puts the ROM and the record back together.
 //! - **Deterministic.** The same commands from the same image give identical responses. Maps keep
 //!   their insertion order, no response carries wall-clock time, and non-finite numbers become
-//!   [`Value::Null`].
+//!   [`Value::Null`]. The command log replayed from the same image gives the same machine.
 //! - **Errors are values.** A bad argument or a command that does not apply returns `Err(text)`;
 //!   nothing panics on input.
 //!
 //! Strategy guard: the A9L-only features (Keep-Alive Memory range for `key_cycle`, the module's
-//! readings, the bench and engine plants) apply when the built-in A9L definition matches the
-//! image's code ([`tables::definition_for`]). FACT for A9L itself; INFERENCE for the rest of the
-//! GUFB family it also matches (GUF1, GUFA), whose RAM layout has not been checked.
+//! readings and trouble codes, the bench and engine plants) apply when the built-in definition
+//! for the image's strategy ([`tables::definition_for`], which goes by the strategy id from
+//! [`identity`]) is the A9L one. That definition is verified on the GUFB strategy only, so the
+//! RAM addresses these features use are FACT for every image they apply to.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{self, A9lReadings, EngineMode, EngineSim};
+use crate::engine::{self, A9lReadings, Control, EngineMode, EngineSim};
 use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
+use crate::identity;
 use crate::machine_with_rom;
-use crate::periph::{PortChange, STATES_PER_SECOND};
+use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, TableCursor, Width};
+use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 
 // ------------------------------------------------------------------------------ values
@@ -221,8 +228,10 @@ pub enum RoutineSource {
 /// A command. See `emulator/bench/README.md` for each one with an example.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits and snapshots.
-    Load { name: String, image: Vec<u8> },
+    /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits, snapshots and the
+    /// command log. `path` is the file as the front end was given it (the log records it, with a
+    /// hash of `image`); `info` shows its last component as the name.
+    Load { path: String, image: Vec<u8> },
     Info,
     /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
     /// and the plant stay; a running engine stops.
@@ -232,7 +241,15 @@ pub enum Command {
     Run(RunLength),
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
-    SetPipRpm { rpm: f64 },
+    /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
+    /// revolution (default [`PIPS_PER_REV`], a V8).
+    SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
+    /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
+    SetHsiWave { pin: u8, hz: f64 },
+    /// The inputs as set and as the module sees them.
+    Inputs,
+    /// The module's recent outputs: the last `last` LSO changes and HSO commands.
+    Outputs { last: Option<usize> },
     Plant(PlantKind),
     /// Change engine controls (and report the engine's state). Needs the engine plant.
     Engine(EngineSettings),
@@ -245,13 +262,17 @@ pub enum Command {
     Edits,
     /// Undo the last `last` edits, or all of them.
     UndoEdits { last: Option<usize> },
+    /// Save the session state under `name` (not [`CURRENT`], which `diff` uses for the machine).
     Snapshot { name: String },
     Restore { name: String },
+    DropSnapshot { name: String },
     Snapshots,
     /// RAM bytes (0x0000-0x1FFF) that differ between snapshot `a` and snapshot `b` (or the
     /// current machine when `b` is `None`).
     Diff { a: String, b: Option<String> },
     Lookups,
+    /// The built-in definition that applies to the image: its tables and functions.
+    Definition,
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
@@ -260,9 +281,193 @@ pub enum Command {
     Codes,
     /// Run a routine to the end (or `max_seconds` of emulated time).
     Routine { source: RoutineSource, max_seconds: Option<f64> },
+    /// The command log: every state-changing command since the load.
+    Log,
+}
+
+/// The name `diff` uses for the machine as it is now; no snapshot may have it.
+pub const CURRENT: &str = "current";
+
+/// A 64-bit FNV-1a hash of `bytes`, as `"fnv1a64:<16 hex digits>"`. The command log records it
+/// with each `load` so a replay can check it has the same image. It detects a different or
+/// changed file; it is not a security check.
+pub fn image_hash(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("fnv1a64:{h:016x}")
+}
+
+/// Bytes as a list of numbers, as responses show them.
+fn byte_list(bytes: &[u8]) -> Value {
+    Value::List(bytes.iter().map(|&b| Value::Int(b as i64)).collect())
 }
 
 impl Command {
+    /// The command as a request: `{"cmd": name, field: value, ...}` with the field names and value
+    /// forms the JSON front end parses (`emulator/bench`), so `parse(to_value(c)) == c`. `load`
+    /// gives the path as given and the image's [`image_hash`] instead of the bytes. Optional
+    /// fields appear only when set; addresses are `"0x...."` strings.
+    pub fn to_value(&self) -> Value {
+        let mut m: Vec<(String, Value)> = vec![("cmd".into(), self.name().into())];
+        let mut put = |k: &str, v: Value| m.push((k.to_string(), v));
+        match self {
+            Command::Load { path, image } => {
+                put("path", path.clone().into());
+                put("image_hash", image_hash(image).into());
+            }
+            Command::Info
+            | Command::Reset
+            | Command::KeyCycle
+            | Command::Inputs
+            | Command::Edits
+            | Command::Snapshots
+            | Command::Lookups
+            | Command::Definition
+            | Command::A9lReadings
+            | Command::Codes
+            | Command::Log => {}
+            Command::Run(RunLength::Seconds(s)) => put("seconds", Value::Num(*s)),
+            Command::Run(RunLength::Instructions(n)) => put("instructions", (*n).into()),
+            Command::SetAd { channel, counts } => {
+                put("channel", (*channel).into());
+                put("counts", (*counts).into());
+            }
+            Command::SetHsi { pins } => put("pins", (*pins).into()),
+            Command::SetPipRpm { rpm, pips_per_rev } => {
+                put("rpm", Value::Num(*rpm));
+                if let Some(p) = pips_per_rev {
+                    put("pips_per_rev", (*p).into());
+                }
+            }
+            Command::SetHsiWave { pin, hz } => {
+                put("pin", (*pin).into());
+                put("hz", Value::Num(*hz));
+            }
+            Command::Outputs { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::Plant(kind) => put("plant", kind.name().into()),
+            Command::Engine(s) => {
+                if let Some(mode) = s.mode {
+                    put("mode", mode_name(mode).into());
+                }
+                let nums = [
+                    ("rpm", s.rpm),
+                    ("throttle", s.throttle),
+                    ("brake", s.brake),
+                    ("mph", s.mph),
+                    ("ambient", s.ambient),
+                    ("temperature", s.temperature),
+                    ("warmup_rate", s.warmup_rate),
+                ];
+                if let Some(h) = s.hold {
+                    put("hold", h.into());
+                }
+                if let Some(g) = s.gear {
+                    put("gear", g.into());
+                }
+                for (k, v) in nums {
+                    if let Some(x) = v {
+                        put(k, Value::Num(x));
+                    }
+                }
+            }
+            Command::Read { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::ReadWord { addr } => put("addr", hex(*addr)),
+            Command::WriteRam { addr, bytes } | Command::PokeCal { addr, bytes } => {
+                put("addr", hex(*addr));
+                put("bytes", byte_list(bytes));
+            }
+            Command::UndoEdits { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::Snapshot { name } | Command::Restore { name } | Command::DropSnapshot { name } => put("name", name.clone().into()),
+            Command::Diff { a, b } => {
+                put("a", a.clone().into());
+                if let Some(b) = b {
+                    put("b", b.clone().into());
+                }
+            }
+            Command::TableCells { addr, rows, cols, signed } => {
+                put("addr", hex(*addr));
+                put("rows", (*rows).into());
+                put("cols", (*cols).into());
+                put("signed", (*signed).into());
+            }
+            Command::FunctionPoints { addr, word, x_signed, y_signed } => {
+                put("addr", hex(*addr));
+                put("word", (*word).into());
+                put("x_signed", (*x_signed).into());
+                put("y_signed", (*y_signed).into());
+            }
+            Command::Disassemble { addr, count } => {
+                put("addr", hex(*addr));
+                put("count", (*count).into());
+            }
+            Command::Routine { source, max_seconds } => {
+                match source {
+                    RoutineSource::Text(t) => put("text", t.clone().into()),
+                    RoutineSource::Builtin(b) => put("builtin", b.clone().into()),
+                }
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+        }
+        Value::Map(m)
+    }
+
+    /// Whether the command can change the session (the machine, the plant, inputs, edits or
+    /// snapshots). Only these go into the command log; the rest only read. `engine` with no
+    /// fields only reports.
+    pub fn changes_state(&self) -> bool {
+        match self {
+            Command::Engine(s) => *s != EngineSettings::default(),
+            Command::Info
+            | Command::Inputs
+            | Command::Outputs { .. }
+            | Command::Read { .. }
+            | Command::ReadWord { .. }
+            | Command::Edits
+            | Command::Snapshots
+            | Command::Diff { .. }
+            | Command::Lookups
+            | Command::Definition
+            | Command::TableCells { .. }
+            | Command::FunctionPoints { .. }
+            | Command::Disassemble { .. }
+            | Command::A9lReadings
+            | Command::Codes
+            | Command::Log => false,
+            Command::Load { .. }
+            | Command::Reset
+            | Command::KeyCycle
+            | Command::Run(_)
+            | Command::SetAd { .. }
+            | Command::SetHsi { .. }
+            | Command::SetPipRpm { .. }
+            | Command::SetHsiWave { .. }
+            | Command::Plant(_)
+            | Command::WriteRam { .. }
+            | Command::PokeCal { .. }
+            | Command::UndoEdits { .. }
+            | Command::Snapshot { .. }
+            | Command::Restore { .. }
+            | Command::DropSnapshot { .. }
+            | Command::Routine { .. } => true,
+        }
+    }
+
     /// The command's name in the protocol.
     pub fn name(&self) -> &'static str {
         match self {
@@ -274,6 +479,9 @@ impl Command {
             Command::SetAd { .. } => "set_ad",
             Command::SetHsi { .. } => "set_hsi",
             Command::SetPipRpm { .. } => "set_pip_rpm",
+            Command::SetHsiWave { .. } => "set_hsi_wave",
+            Command::Inputs => "inputs",
+            Command::Outputs { .. } => "outputs",
             Command::Plant(_) => "plant",
             Command::Engine(_) => "engine",
             Command::Read { .. } => "read",
@@ -284,16 +492,28 @@ impl Command {
             Command::UndoEdits { .. } => "undo_edits",
             Command::Snapshot { .. } => "snapshot",
             Command::Restore { .. } => "restore",
+            Command::DropSnapshot { .. } => "drop_snapshot",
             Command::Snapshots => "snapshots",
             Command::Diff { .. } => "diff",
             Command::Lookups => "lookups",
+            Command::Definition => "definition",
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
             Command::Disassemble { .. } => "disassemble",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
+            Command::Log => "log",
         }
+    }
+}
+
+/// The protocol name of an engine mode.
+pub fn mode_name(m: EngineMode) -> &'static str {
+    match m {
+        EngineMode::Off => "off",
+        EngineMode::Crank => "crank",
+        EngineMode::Run => "run",
     }
 }
 
@@ -309,8 +529,20 @@ pub const MAX_TABLE_DIM: u16 = 64;
 pub const MAX_SNAPSHOTS: usize = 64;
 /// A routine stops after this much emulated time unless the command gives `max_seconds`.
 pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
-/// PIP pulses per crankshaft revolution for `set_pip_rpm` (a V8: 4 cylinders fire per rev).
+/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: a V8, where
+/// 4 cylinders fire per revolution (a 4-cylinder engine has 2, a V6 3).
 pub const PIPS_PER_REV: f64 = 4.0;
+/// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
+/// revolution is 5,333 Hz).
+pub const MAX_WAVE_HZ: f64 = 10_000.0;
+/// LSO changes and HSO commands kept for `outputs`, each (the newest are kept). A9L's software
+/// PWM changes the LSO port about 1,300 times per emulated second; a held engine at 2000 RPM
+/// fires about 1,300 HSO commands per second.
+pub const MAX_OUTPUT_HISTORY: usize = 16_384;
+/// `outputs` returns this many of each unless asked for more.
+pub const DEFAULT_OUTPUTS: usize = 100;
+/// Commands kept in the command log; past this the log is marked truncated.
+pub const MAX_LOG: usize = 100_000;
 /// The STO line on A9L: LSO bit 5 (FACT, `sto.rs`).
 const A9L_STO_BIT: u8 = 5;
 /// The LSO log is moved into the STO record at least this often (instructions), so it never
@@ -319,13 +551,21 @@ const HARVEST_EVERY: u64 = 1_000_000;
 /// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
 const ROUTINE_POLL_S: f64 = 0.02;
 
-/// Half period, in machine states, of a PIP square wave for `rpm` (0 = off).
+/// Half period, in machine states, of a PIP square wave for `rpm` with [`PIPS_PER_REV`] pulses
+/// per revolution (0 = off).
 pub fn pip_half_period(rpm: f64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    let pips_per_sec = rpm / 60.0 * PIPS_PER_REV;
-    (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
+    wave_half_period(rpm / 60.0 * PIPS_PER_REV)
+}
+
+/// Half period, in machine states, of a square wave of `hz` (0 = off).
+pub fn wave_half_period(hz: f64) -> u64 {
+    if hz.is_nan() || hz <= 0.0 {
+        return 0;
+    }
+    (STATES_PER_SECOND as f64 / hz / 2.0).round().max(1.0) as u64
 }
 
 // ------------------------------------------------------------------------------ state
@@ -371,6 +611,25 @@ impl Plant {
             Plant::Engine(e) => e.owned_hsi(),
         }
     }
+
+    /// HSI pins the plant drives, including the bench's BP generator (which the session runs
+    /// for the bench, see [`apply_inputs`]).
+    fn driven_hsi(&self) -> u8 {
+        match self {
+            Plant::Bench(_) => self.owned_hsi() | 1 << a9l_pins::BP,
+            _ => self.owned_hsi(),
+        }
+    }
+
+    /// External input ports (`Bus::input_ports`) the plant sets: the A9L fuel-pump monitor on
+    /// 0x0930 (the engine simulator includes the bench model). They must go when the plant does,
+    /// or the strategy keeps reading the plant's last value.
+    fn owned_ports(&self) -> &'static [u16] {
+        match self {
+            Plant::None => &[],
+            Plant::Bench(_) | Plant::Engine(_) => &[A9lBench::PORT_0930],
+        }
+    }
 }
 
 /// Harness inputs. They outlive the machine: a reset or key cycle re-applies them.
@@ -380,15 +639,45 @@ struct Inputs {
     ad: [u16; 16],
     /// HSI pin levels (bit n = HSIn, 1 = high). Pins a generator or the plant drives ignore it.
     hsi: u8,
-    /// PIP (HSI0) square wave as engine RPM; 0 = off.
-    pip_rpm: f64,
+    /// Square wave per HSI pin, Hz; 0 = off. Pin 0 is PIP (`set_pip_rpm`).
+    wave_hz: [f64; 8],
+    /// PIP pulses per revolution the last `set_pip_rpm` used (to show the PIP wave as RPM).
+    pips_per_rev: u8,
 }
 
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, pip_rpm: 0.0 }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: PIPS_PER_REV as u8 }
     }
+}
+
+/// The module's recent outputs, moved out of the core's logs at every harvest.
+#[derive(Clone, Debug, Default)]
+struct OutputHistory {
+    /// LSO port changes (every bit), newest last.
+    lso: VecDeque<PortChange>,
+    /// HSO commands as they fired, newest last.
+    hso: VecDeque<HsoEvent>,
+    /// Totals since the last load, reset or key cycle (including those no longer kept).
+    lso_total: u64,
+    hso_total: u64,
+    /// Core HSO counter at the last harvest, to count commands the core log could not hold.
+    hso_fired_seen: u64,
+    hso_lost: u64,
+}
+
+impl OutputHistory {
+    fn after_power(hso_fired: u64) -> OutputHistory {
+        OutputHistory { hso_fired_seen: hso_fired, ..OutputHistory::default() }
+    }
+}
+
+fn push_bounded<T>(q: &mut VecDeque<T>, v: T) {
+    if q.len() >= MAX_OUTPUT_HISTORY {
+        q.pop_front();
+    }
+    q.push_back(v);
 }
 
 /// One calibration edit: the bytes at `addr` were `old` and became `new`.
@@ -416,11 +705,13 @@ struct State {
     cursor: TableCursor,
     inputs: Inputs,
     sto: StoTrack,
+    outputs: OutputHistory,
     edits: Vec<CalEdit>,
 }
 
 /// The loaded image, as given.
 struct Image {
+    /// The file name (the last component of the path).
     name: String,
     bytes: Vec<u8>,
     /// Addresses the image's bytes are mapped to (inclusive).
@@ -428,14 +719,17 @@ struct Image {
     last: u16,
     /// File offset of `first`.
     offset: usize,
+    /// Strategy and calibration ids (`identity::identify`), as hex.
+    strategy: String,
+    calibration: String,
     definition: Option<Definition>,
+    /// The definition is the built-in A9L one: the A9L-only features apply (see the module docs).
+    a9l: bool,
 }
 
 impl Image {
-    /// The A9L-only features apply (see the module docs). The strategy-identity work
-    /// (`src/identity.rs`, built separately) will replace this fingerprint test.
     fn a9l(&self) -> bool {
-        self.definition.as_ref().is_some_and(|d| d.name.starts_with("A9L"))
+        self.a9l
     }
 
     fn contains(&self, addr: u16, len: usize) -> bool {
@@ -459,6 +753,10 @@ pub struct Session {
     image: Option<Image>,
     state: Option<State>,
     snapshots: Vec<(String, State)>,
+    /// State-changing commands since the load, as [`Command::to_value`] gives them. Not part of
+    /// a snapshot: a restore is itself a logged command.
+    log: Vec<Value>,
+    log_truncated: bool,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -472,10 +770,29 @@ impl Session {
         Session::default()
     }
 
-    /// Runs one command.
+    /// Runs one command. A state-changing command that succeeds is added to the command log
+    /// (a `load` starts a new log).
     pub fn execute(&mut self, cmd: Command) -> Response {
-        if let Command::Load { name, image } = cmd {
-            return self.load(name, image);
+        let logged = cmd.changes_state().then(|| cmd.to_value());
+        let is_load = matches!(cmd, Command::Load { .. });
+        let r = self.dispatch(cmd);
+        if let (Ok(_), Some(v)) = (&r, logged) {
+            if is_load {
+                self.log.clear();
+                self.log_truncated = false;
+            }
+            if self.log.len() < MAX_LOG {
+                self.log.push(v);
+            } else {
+                self.log_truncated = true;
+            }
+        }
+        r
+    }
+
+    fn dispatch(&mut self, cmd: Command) -> Response {
+        if let Command::Load { path, image } = cmd {
+            return self.load(path, image);
         }
         if self.state.is_none() {
             return Err(NO_IMAGE.into());
@@ -488,7 +805,10 @@ impl Session {
             Command::Run(len) => self.run(len),
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
-            Command::SetPipRpm { rpm } => self.set_pip_rpm(rpm),
+            Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
+            Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
+            Command::Inputs => Ok(self.inputs()),
+            Command::Outputs { last } => self.outputs(last),
             Command::Plant(kind) => self.set_plant(kind),
             Command::Engine(s) => self.engine_cmd(s),
             Command::Read { addr, len } => self.read(addr, len),
@@ -502,16 +822,28 @@ impl Session {
             Command::UndoEdits { last } => self.undo_edits(last),
             Command::Snapshot { name } => self.snapshot(name),
             Command::Restore { name } => self.restore(&name),
+            Command::DropSnapshot { name } => self.drop_snapshot(&name),
             Command::Snapshots => Ok(self.snapshot_list()),
             Command::Diff { a, b } => self.diff(&a, b.as_deref()),
             Command::Lookups => Ok(self.lookups()),
+            Command::Definition => Ok(self.definition()),
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
+            Command::Log => Ok(self.log_value()),
         }
+    }
+
+    /// The command log (see [`Command::Log`]).
+    pub fn log(&self) -> &[Value] {
+        &self.log
+    }
+
+    fn log_value(&self) -> Value {
+        map([("count", self.log.len().into()), ("truncated", self.log_truncated.into()), ("commands", Value::List(self.log.clone()))])
     }
 
     fn st(&self) -> &State {
@@ -557,7 +889,8 @@ impl Session {
 
     // -------------------------------------------------------------------------- load, reset
 
-    fn load(&mut self, name: String, bytes: Vec<u8>) -> Response {
+    fn load(&mut self, path: String, bytes: Vec<u8>) -> Response {
+        let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
         let cpu = machine_with_rom(&bytes).map_err(|e| format!("cannot load {name}: {e}"))?;
         // Bus::load_rom's mapping: a 64K file maps whole (its first 8K is under RAM and is not
@@ -568,10 +901,25 @@ impl Session {
             n if n <= 0xE000 => (0, n),
             _ => (0, 0xE000),
         };
+        // Identity once per load (a walk of the code, about 0.1 s). `definition_for` walks again
+        // inside; it is the one place that decides which definition applies.
+        let id = identity::identify(&cpu.bus);
         let definition = tables::definition_for(&cpu.bus);
+        let a9l = definition.as_ref().is_some_and(|d| d.name == tables::a9l().name);
         let cursor = TableCursor::for_image(&cpu.bus);
-        self.image = Some(Image { name, bytes, first: 0x2000, last: (0x2000 + len - 1) as u16, offset, definition });
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs: Inputs::default(), sto: StoTrack::default(), edits: Vec::new() };
+        self.image = Some(Image {
+            name,
+            bytes,
+            first: 0x2000,
+            last: (0x2000 + len - 1) as u16,
+            offset,
+            strategy: id.strategy.to_string(),
+            calibration: id.calibration.to_string(),
+            definition,
+            a9l,
+        });
+        let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs: Inputs::default(), sto: StoTrack::default(), outputs, edits: Vec::new() };
         after_power(&mut st);
         self.state = Some(st);
         self.snapshots.clear();
@@ -633,10 +981,7 @@ impl Session {
             ),
             ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
             ("a9l_features", img.a9l().into()),
-            // Placeholder: strategy identity (a hash of the code reachable from the vectors, and a
-            // calibration hash) is being built in `src/identity.rs` on a separate branch. Wire it
-            // in here when that lands; until then this field is always null.
-            ("identity", Value::Null),
+            ("identity", map([("strategy", img.strategy.clone().into()), ("calibration", img.calibration.clone().into())])),
             ("plant", st.plant.kind().name().into()),
             ("time_s", self.now_s().into()),
             ("states", st.cpu.states.into()),
@@ -676,10 +1021,10 @@ impl Session {
             since_harvest += 1;
             if since_harvest >= HARVEST_EVERY {
                 since_harvest = 0;
-                harvest_sto(st, a9l);
+                harvest(st, a9l);
             }
         }
-        harvest_sto(st, a9l);
+        harvest(st, a9l);
         t.states = st.cpu.states - start;
         t
     }
@@ -745,19 +1090,97 @@ impl Session {
         ]))
     }
 
-    fn set_pip_rpm(&mut self, rpm: f64) -> Response {
+    fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
         check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
+        let ppr = pips_per_rev.unwrap_or(PIPS_PER_REV as u8);
+        check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
-        check(st.plant.owned_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
-        st.inputs.pip_rpm = rpm;
+        check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
+        // Below 1 RPM the wave is off, as before pips_per_rev existed.
+        let hz = if rpm < 1.0 { 0.0 } else { rpm / 60.0 * ppr as f64 };
+        st.inputs.wave_hz[0] = hz;
+        st.inputs.pips_per_rev = ppr;
         apply_inputs(st);
-        Ok(map([("rpm", rpm.into()), ("half_period_states", pip_half_period(rpm).into())]))
+        Ok(map([("rpm", rpm.into()), ("pips_per_rev", ppr.into()), ("hz", hz.into()), ("half_period_states", wave_half_period(hz).into())]))
+    }
+
+    fn set_hsi_wave(&mut self, pin: u8, hz: f64) -> Response {
+        check(pin < 8, || "pin must be 0-7 (HSI0-HSI7)".into())?;
+        check(hz.is_finite() && (0.0..=MAX_WAVE_HZ).contains(&hz), || format!("hz must be 0-{MAX_WAVE_HZ} (0 = off)"))?;
+        let st = self.st_mut();
+        check(st.plant.driven_hsi() >> pin & 1 == 0, || format!("the plant drives HSI{pin}; choose the plant none first"))?;
+        st.inputs.wave_hz[pin as usize] = hz;
+        apply_inputs(st);
+        let half = st.cpu.bus.periph.hsi_square_wave(pin);
+        Ok(map([("pin", pin.into()), ("hz", hz.into()), ("half_period_states", half.into())]))
+    }
+
+    fn inputs(&self) -> Value {
+        let st = self.st();
+        let p = &st.cpu.bus.periph;
+        let plant_pins = st.plant.driven_hsi();
+        let waves: Vec<Value> = (0..8u8)
+            .filter(|&pin| p.hsi_square_wave(pin) != 0)
+            .map(|pin| {
+                let half = p.hsi_square_wave(pin);
+                map([
+                    ("pin", pin.into()),
+                    ("hz", (STATES_PER_SECOND as f64 / (2.0 * half as f64)).into()),
+                    ("half_period_states", half.into()),
+                    ("source", if plant_pins >> pin & 1 == 1 { "plant" } else { "input" }.into()),
+                ])
+            })
+            .collect();
+        let ports: Vec<Value> = st.cpu.bus.input_ports.iter().map(|&(a, v)| map([("addr", hex(a)), ("value", v.into())])).collect();
+        let i = &st.inputs;
+        map([
+            ("plant", st.plant.kind().name().into()),
+            ("ad", p.ad_inputs.to_vec().into()),
+            ("ad_set", i.ad.to_vec().into()),
+            ("owned_ad", st.plant.owned_ad().into()),
+            ("hsi_pins", p.hsi_pins().into()),
+            ("hsi_set", i.hsi.into()),
+            ("owned_hsi", plant_pins.into()),
+            ("pip_rpm", (i.wave_hz[0] * 60.0 / i.pips_per_rev as f64).into()),
+            ("pips_per_rev", i.pips_per_rev.into()),
+            ("waves", Value::List(waves)),
+            ("wave_hz_set", i.wave_hz.to_vec().into()),
+            ("input_ports", Value::List(ports)),
+        ])
+    }
+
+    fn outputs(&mut self, last: Option<usize>) -> Response {
+        let n = last.unwrap_or(DEFAULT_OUTPUTS);
+        check(n <= MAX_OUTPUT_HISTORY, || format!("last must be 0-{MAX_OUTPUT_HISTORY}"))?;
+        let a9l = self.img().a9l();
+        let st = self.st_mut();
+        harvest(st, a9l);
+        let secs = |s: u64| Value::from(s as f64 / STATES_PER_SECOND as f64);
+        let o = &st.outputs;
+        let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
+        let hso: Vec<Value> = o
+            .hso
+            .iter()
+            .skip(o.hso.len().saturating_sub(n))
+            .map(|e| map([("t", secs(e.state)), ("cmd", e.cmd.into()), ("time", e.time.into())]))
+            .collect();
+        let p = &st.cpu.bus.periph;
+        Ok(map([
+            ("lso", p.lso.into()),
+            ("bidi", p.bidir_out.into()),
+            ("hso_pins", p.hso_pins.into()),
+            ("lso_total", o.lso_total.into()),
+            ("hso_total", o.hso_total.into()),
+            ("hso_lost", o.hso_lost.into()),
+            ("lso_changes", Value::List(lso)),
+            ("hso_commands", Value::List(hso)),
+        ]))
     }
 
     fn set_plant(&mut self, kind: PlantKind) -> Response {
         let a9l = self.img().a9l();
         check(kind == PlantKind::None || a9l, || {
-            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image is not A9L / GUFB; use set_ad, set_hsi and set_pip_rpm instead", kind.name())
+            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead", kind.name())
         })?;
         let st = self.st_mut();
         if st.plant.kind() != kind {
@@ -766,6 +1189,9 @@ impl Session {
                 e.key_off(&mut st.cpu);
                 st.cpu.bus.periph.set_hsi_square_wave(engine::pins::VSS, 0);
             }
+            // The plant's input ports go with it (the next plant sets its own on its first update).
+            let ports = st.plant.owned_ports();
+            st.cpu.bus.input_ports.retain(|(a, _)| !ports.contains(a));
             st.plant = match kind {
                 PlantKind::None => Plant::None,
                 PlantKind::Bench => {
@@ -790,21 +1216,20 @@ impl Session {
         let Plant::Engine(e) = &mut self.st_mut().plant else {
             return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
         };
-        let pct = |v: Option<f64>, what: &str| match v {
-            Some(p) if !(p.is_finite() && (0.0..=100.0).contains(&p)) => Err(format!("{what} must be 0-100 %")),
-            _ => Ok(()),
-        };
-        pct(s.throttle, "throttle")?;
-        pct(s.brake, "brake")?;
-        let finite = |v: Option<f64>, lo: f64, hi: f64, what: &str| match v {
-            Some(x) if !(x.is_finite() && (lo..=hi).contains(&x)) => Err(format!("{what} must be {lo} to {hi}")),
-            _ => Ok(()),
-        };
-        finite(s.rpm, 0.0, 10_000.0, "rpm")?;
-        finite(s.mph, 0.0, 200.0, "mph")?;
-        finite(s.ambient, -40.0, 60.0, "ambient (°C)")?;
-        finite(s.temperature, -40.0, 130.0, "temperature (°C)")?;
-        finite(s.warmup_rate, 0.0, 1000.0, "warmup_rate")?;
+        // The ranges routine steps are held to as well (`engine::Control`).
+        for (v, c) in [
+            (s.rpm, Control::Rpm),
+            (s.throttle, Control::Throttle),
+            (s.brake, Control::Brake),
+            (s.mph, Control::Mph),
+            (s.ambient, Control::Ambient),
+            (s.temperature, Control::Temperature),
+            (s.warmup_rate, Control::WarmupRate),
+        ] {
+            if let Some(x) = v {
+                c.check(x)?;
+            }
+        }
         if let Some(g) = s.gear {
             check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
         }
@@ -904,15 +1329,24 @@ impl Session {
 
     fn snapshot(&mut self, name: String) -> Response {
         check(!name.is_empty() && name.len() <= 64, || "a snapshot name is 1-64 characters".into())?;
+        check(name != CURRENT, || format!("'{CURRENT}' is reserved: diff uses it for the machine as it is now"))?;
         let state = self.st().clone();
         match self.snapshots.iter_mut().find(|(n, _)| *n == name) {
             Some((_, s)) => *s = state,
             None => {
-                check(self.snapshots.len() < MAX_SNAPSHOTS, || format!("at most {MAX_SNAPSHOTS} snapshots; restore or reload to start again"))?;
+                check(self.snapshots.len() < MAX_SNAPSHOTS, || {
+                    format!("at most {MAX_SNAPSHOTS} snapshots; drop one with drop_snapshot, or reuse a name to replace that snapshot")
+                })?;
                 self.snapshots.push((name.clone(), state));
             }
         }
-        Ok(map([("name", name.into()), ("time_s", self.now_s().into())]))
+        Ok(map([("name", name.into()), ("time_s", self.now_s().into()), ("snapshots", self.snapshots.len().into())]))
+    }
+
+    fn drop_snapshot(&mut self, name: &str) -> Response {
+        self.find_snapshot(name)?;
+        self.snapshots.retain(|(n, _)| n != name);
+        Ok(map([("name", name.into()), ("snapshots", self.snapshots.len().into())]))
     }
 
     fn find_snapshot(&self, name: &str) -> Result<&State, String> {
@@ -946,6 +1380,7 @@ impl Session {
 
     fn diff(&self, a: &str, b: Option<&str>) -> Response {
         let sa = self.find_snapshot(a)?;
+        let b = b.filter(|&b| b != CURRENT);
         let sb = match b {
             Some(b) => self.find_snapshot(b)?,
             None => self.st(),
@@ -981,9 +1416,12 @@ impl Session {
             .tables()
             .into_iter()
             .map(|(addr, h)| {
+                let t = def.and_then(|d| d.table_at(addr));
                 map([
                     ("addr", hex(addr)),
-                    ("name", def.and_then(|d| d.table_at(addr)).map(|t| t.name.clone()).into()),
+                    ("name", t.map(|t| t.name.clone()).into()),
+                    ("definition", t.and(def).map(|d| d.name.clone()).into()),
+                    ("confirmed", t.and_then(|t| tables::confirmed(t, &st.cursor)).into()),
                     ("cols", h.ncols.into()),
                     ("rows_seen", (h.max_row as u16 + 1).into()),
                     ("row", h.row.into()),
@@ -998,9 +1436,12 @@ impl Session {
             .functions()
             .into_iter()
             .map(|(addr, h)| {
+                let f = def.and_then(|d| d.function_at(addr));
                 map([
                     ("addr", hex(addr)),
-                    ("name", def.and_then(|d| d.function_at(addr)).map(|f| f.name.clone()).into()),
+                    ("name", f.map(|f| f.name.clone()).into()),
+                    ("definition", f.and(def).map(|d| d.name.clone()).into()),
+                    ("confirmed", f.map(|f| function_confirmed(f, &h)).into()),
                     ("word", h.word.into()),
                     ("input", h.input.into()),
                     ("x_signed", h.x_signed.into()),
@@ -1011,6 +1452,57 @@ impl Session {
             })
             .collect();
         map([("tables", Value::List(tables)), ("functions", Value::List(functions))])
+    }
+
+    fn definition(&self) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let Some(d) = img.definition.as_ref() else {
+            return map([("name", Value::Null), ("source", Value::Null), ("tables", Value::List(vec![])), ("functions", Value::List(vec![]))]);
+        };
+        let axis = |a: &tables::Axis| map([("name", a.name.clone().into()), ("unit", a.unit.clone().into()), ("labels", a.labels.clone().into())]);
+        let tables: Vec<Value> = d
+            .tables
+            .iter()
+            .map(|t| {
+                map([
+                    ("name", t.name.clone().into()),
+                    ("addr", hex(t.addr)),
+                    ("group", t.group.name().into()),
+                    ("rows", t.nrows().into()),
+                    ("cols", t.ncols().into()),
+                    ("signed", t.signed.into()),
+                    ("scale", t.scale.into()),
+                    ("unit", t.unit.clone().into()),
+                    ("decimals", t.decimals.into()),
+                    ("row_axis", axis(&t.rows)),
+                    ("col_axis", axis(&t.cols)),
+                    ("used_when", t.used_when.clone().into()),
+                    ("confirmed", tables::confirmed(t, &st.cursor).into()),
+                ])
+            })
+            .collect();
+        let functions: Vec<Value> = d
+            .functions
+            .iter()
+            .map(|f| {
+                map([
+                    ("name", f.name.clone().into()),
+                    ("addr", hex(f.addr)),
+                    ("group", f.group.name().into()),
+                    ("width", if f.width == Width::Word { "word" } else { "byte" }.into()),
+                    ("x_signed", f.x_signed.into()),
+                    ("y_signed", f.y_signed.into()),
+                    ("x_name", f.x_name.clone().into()),
+                    ("x_unit", f.x_unit.clone().into()),
+                    ("x_scale", f.x_scale.into()),
+                    ("y_unit", f.y_unit.clone().into()),
+                    ("y_scale", f.y_scale.into()),
+                    ("y_decimals", f.y_decimals.into()),
+                    ("confirmed", st.cursor.get_fn(f.addr).map(|h| function_confirmed(f, &h)).into()),
+                ])
+            })
+            .collect();
+        map([("name", d.name.clone().into()), ("source", d.source.clone().into()), ("tables", Value::List(tables)), ("functions", Value::List(functions))])
     }
 
     fn table_cells(&self, addr: u16, rows: u16, cols: u16, signed: bool) -> Response {
@@ -1050,7 +1542,7 @@ impl Session {
     // -------------------------------------------------------------------------- A9L
 
     fn a9l_guard(&self, what: &str) -> Result<(), String> {
-        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image is not A9L / GUFB (the built-in A9L definition does not match its code)"))
+        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image's strategy is not GUFB (the built-in A9L definition does not apply to it)"))
     }
 
     fn a9l_readings(&self) -> Response {
@@ -1081,7 +1573,7 @@ impl Session {
             return Vec::new();
         }
         let st = self.st_mut();
-        harvest_sto(st, true);
+        harvest(st, true);
         let now = st.cpu.bus.periph.states;
         let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, A9L_STO_BIT, 0, st.sto.gap.unwrap_or(now)));
         if st.sto.gap.is_some() {
@@ -1204,14 +1696,25 @@ impl RoutineHost for Session {
 
 // ------------------------------------------------------------------------------ helpers
 
+/// Whether the strategy searched the defined function `f` as the definition describes it: the
+/// same width and input sign, and the same output sign where the search's sign bit is known.
+/// The function counterpart of [`tables::confirmed`].
+fn function_confirmed(f: &tables::FuncDef, h: &tables::FuncHit) -> bool {
+    h.word == (f.width == Width::Word) && h.x_signed == f.x_signed && h.y_signed.is_none_or(|y| y == f.y_signed)
+}
+
 /// Writes ROM bytes directly (the bus ignores the strategy's ROM writes; the tool may edit).
 fn write_rom(cpu: &mut Cpu, addr: u16, bytes: &[u8]) {
     cpu.bus.mem[addr as usize..addr as usize + bytes.len()].copy_from_slice(bytes);
 }
 
-/// After a load, reset or key cycle: the STO record and the lookups restart, inputs re-apply.
+/// After a load, reset or key cycle: the STO record, the output history and the lookups
+/// restart, inputs re-apply.
 fn after_power(st: &mut State) {
-    st.cpu.bus.periph.clear_lso_log();
+    let p = &mut st.cpu.bus.periph;
+    p.clear_lso_log();
+    p.hso_log.clear();
+    st.outputs = OutputHistory::after_power(p.hso_fired);
     st.sto = StoTrack::default();
     st.cursor.clear();
     apply_inputs(st);
@@ -1224,13 +1727,16 @@ fn generator_pins(st: &State) -> u8 {
 }
 
 /// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
-/// drive, the PIP and BP generators (retuned only when their rate changes), and the pin levels on
-/// pins no generator drives. With unchanged inputs it changes nothing.
+/// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
+/// rate changes), and the pin levels on pins no generator drives. With unchanged inputs it
+/// changes nothing.
 fn apply_inputs(st: &mut State) {
     let owned_ad = st.plant.owned_ad();
     let owned_hsi = st.plant.owned_hsi();
     let mut want_half = [0u64; 8];
-    want_half[0] = pip_half_period(st.inputs.pip_rpm);
+    for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
+        *half = wave_half_period(hz);
+    }
     if let Plant::Bench(_) = st.plant {
         want_half[a9l_pins::BP as usize] = harness::A9L_BP_HALF_PERIOD;
     }
@@ -1255,9 +1761,24 @@ fn apply_inputs(st: &mut State) {
     p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
 }
 
-/// Moves the STO line's edges out of the core's LSO log (A9L), then empties the log.
-fn harvest_sto(st: &mut State, a9l: bool) {
+/// Moves the core's LSO and HSO logs into the output history and the STO line's edges into the
+/// STO record (A9L), then empties both core logs. Runs at least every [`HARVEST_EVERY`]
+/// instructions, so neither core log fills (the LSO log holds 100,000 changes, the HSO log
+/// 10,000 commands).
+fn harvest(st: &mut State, a9l: bool) {
     let p = &mut st.cpu.bus.periph;
+    let out = &mut st.outputs;
+    for ch in &p.lso_log {
+        push_bounded(&mut out.lso, *ch);
+    }
+    out.lso_total += p.lso_log.len() as u64;
+    out.hso_total += p.hso_log.len() as u64;
+    let fired = p.hso_fired.saturating_sub(out.hso_fired_seen);
+    out.hso_lost = out.hso_lost.saturating_add(fired.saturating_sub(p.hso_log.len() as u64));
+    out.hso_fired_seen = p.hso_fired;
+    for e in p.hso_log.drain(..) {
+        push_bounded(&mut out.hso, e);
+    }
     if a9l {
         let m = 1u8 << A9L_STO_BIT;
         for ch in &p.lso_log {
@@ -1275,14 +1796,9 @@ fn harvest_sto(st: &mut State, a9l: bool) {
 }
 
 fn engine_status(e: &EngineSim) -> Value {
-    let mode = match e.ctl.mode {
-        EngineMode::Off => "off",
-        EngineMode::Crank => "crank",
-        EngineMode::Run => "run",
-    };
     let s = &e.state;
     map([
-        ("mode", mode.into()),
+        ("mode", mode_name(e.ctl.mode).into()),
         ("hold", e.ctl.hold_rpm.into()),
         ("target_rpm", e.ctl.rpm.into()),
         ("throttle", (e.ctl.throttle * 100.0).into()),
@@ -1316,7 +1832,7 @@ mod tests {
 
     fn loaded() -> Session {
         let mut s = Session::new();
-        s.execute(Command::Load { name: "synthetic".into(), image: synthetic() }).unwrap();
+        s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
         s
     }
 
@@ -1326,8 +1842,8 @@ mod tests {
         for c in [Command::Info, Command::Run(RunLength::Instructions(10)), Command::Lookups, Command::Edits] {
             assert_eq!(s.execute(c), Err(NO_IMAGE.into()));
         }
-        assert!(s.execute(Command::Load { name: "empty".into(), image: vec![] }).is_err());
-        assert!(s.execute(Command::Load { name: "huge".into(), image: vec![0; 0x20000] }).is_err());
+        assert!(s.execute(Command::Load { path: "empty".into(), image: vec![] }).is_err());
+        assert!(s.execute(Command::Load { path: "huge".into(), image: vec![0; 0x20000] }).is_err());
     }
 
     #[test]
@@ -1338,7 +1854,118 @@ mod tests {
         assert_eq!(i.get("image_first").and_then(Value::as_str), Some("0x2000"));
         assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0x9FFF"));
         assert_eq!(i.get("a9l_features").and_then(Value::as_bool), Some(false));
-        assert_eq!(i.get("identity"), Some(&Value::Null));
+        // The identity is the one identity::identify gives for the image (computed at load).
+        let id = identity::identify(&machine_with_rom(&synthetic()).unwrap().bus);
+        let want = map([("strategy", id.strategy.to_string().into()), ("calibration", id.calibration.to_string().into())]);
+        assert_eq!(i.get("identity"), Some(&want));
+        assert_eq!(i.get("name").and_then(Value::as_str), Some("synthetic"));
+    }
+
+    #[test]
+    fn info_names_the_file_not_the_path() {
+        let mut s = Session::new();
+        let i = s.execute(Command::Load { path: "../roms/x/A9L.bin".into(), image: synthetic() }).unwrap();
+        assert_eq!(i.get("name").and_then(Value::as_str), Some("A9L.bin"));
+        let i = s.execute(Command::Load { path: "C:\\roms\\T4M0.BIN".into(), image: synthetic() }).unwrap();
+        assert_eq!(i.get("name").and_then(Value::as_str), Some("T4M0.BIN"));
+    }
+
+    /// "current" means the machine in diff, so no snapshot may take it; drop_snapshot frees a
+    /// slot; the limit message says how to get under it.
+    #[test]
+    fn snapshot_names_and_the_limit() {
+        let mut s = loaded();
+        assert!(s.execute(Command::Snapshot { name: CURRENT.into() }).unwrap_err().contains("reserved"));
+        for i in 0..MAX_SNAPSHOTS {
+            s.execute(Command::Snapshot { name: format!("s{i}") }).unwrap();
+        }
+        let e = s.execute(Command::Snapshot { name: "one-more".into() }).unwrap_err();
+        assert!(e.contains("drop_snapshot") && e.contains("reuse a name"), "{e}");
+        s.execute(Command::Snapshot { name: "s3".into() }).unwrap(); // replacing needs no slot
+        let d = s.execute(Command::DropSnapshot { name: "s3".into() }).unwrap();
+        assert_eq!(d.get("snapshots"), Some(&Value::from(MAX_SNAPSHOTS - 1)));
+        assert!(s.execute(Command::Restore { name: "s3".into() }).unwrap_err().contains("no snapshot named 's3'"));
+        assert!(s.execute(Command::DropSnapshot { name: "s3".into() }).is_err());
+        s.execute(Command::Snapshot { name: "one-more".into() }).unwrap();
+        // diff's b "current" is the machine (as is no b at all).
+        let a = s.execute(Command::Diff { a: "s0".into(), b: Some(CURRENT.into()) }).unwrap();
+        assert_eq!(a, s.execute(Command::Diff { a: "s0".into(), b: None }).unwrap());
+    }
+
+    /// set_pip_rpm takes the pulses per revolution; set_hsi_wave puts a square wave on any pin;
+    /// inputs reads both back with the A/D and pin levels.
+    #[test]
+    fn square_waves_and_the_inputs_readback() {
+        let mut s = loaded();
+        let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(3) }).unwrap();
+        assert_eq!(r.get("hz"), Some(&Value::Num(75.0)));
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), wave_half_period(75.0));
+        assert!(s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(0) }).is_err());
+        s.execute(Command::SetHsiWave { pin: 6, hz: 100.0 }).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(6), 25_000);
+        for (pin, hz) in [(8, 10.0), (1, -1.0), (1, f64::NAN), (1, MAX_WAVE_HZ + 1.0)] {
+            assert!(s.execute(Command::SetHsiWave { pin, hz }).is_err(), "{pin} {hz}");
+        }
+        s.execute(Command::SetAd { channel: 4, counts: 321 }).unwrap();
+        s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
+        let i = s.execute(Command::Inputs).unwrap();
+        assert_eq!(i.get("ad").and_then(Value::as_list).map(|l| l[4].clone()), Some(Value::Int(321)));
+        assert_eq!(i.get("hsi_set"), Some(&Value::Int(0xF7)));
+        assert_eq!(i.get("pips_per_rev"), Some(&Value::Int(3)));
+        assert!((i.get("pip_rpm").and_then(Value::as_f64).unwrap() - 1500.0).abs() < 1e-9);
+        let waves = i.get("waves").and_then(Value::as_list).unwrap();
+        assert_eq!(waves.iter().map(|w| w.get("pin").cloned().unwrap()).collect::<Vec<_>>(), vec![Value::Int(0), Value::Int(6)]);
+        assert_eq!(waves[1].get("hz"), Some(&Value::Num(100.0)));
+        // The pins a wave drives do not follow set_hsi; the rest do.
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins() & !0x41, 0xF7 & !0x41);
+        // Off again.
+        s.execute(Command::SetHsiWave { pin: 6, hz: 0.0 }).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(6), 0);
+    }
+
+    /// The command log: state-changing commands that succeeded, in order, as requests; a load
+    /// starts it again.
+    #[test]
+    fn the_log_keeps_state_changing_commands() {
+        let mut s = loaded();
+        s.execute(Command::SetAd { channel: 2, counts: 700 }).unwrap();
+        s.execute(Command::Info).unwrap(); // a query: not logged
+        assert!(s.execute(Command::SetAd { channel: 2, counts: 7000 }).is_err()); // failed: not logged
+        s.execute(Command::Run(RunLength::Instructions(100))).unwrap();
+        s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![1, 2] }).unwrap();
+        let log = s.execute(Command::Log).unwrap();
+        let cmds = log.get("commands").and_then(Value::as_list).unwrap();
+        let names: Vec<&str> = cmds.iter().map(|c| c.get("cmd").and_then(Value::as_str).unwrap()).collect();
+        assert_eq!(names, ["load", "set_ad", "run", "poke_cal"]);
+        assert_eq!(cmds[0].get("path").and_then(Value::as_str), Some("synthetic"));
+        assert_eq!(cmds[0].get("image_hash").and_then(Value::as_str), Some(image_hash(&synthetic()).as_str()));
+        assert_eq!(cmds[3], map([("cmd", "poke_cal".into()), ("addr", "0x3000".into()), ("bytes", vec![1u8, 2].into())]));
+        assert_eq!(log.get("truncated"), Some(&Value::Bool(false)));
+        s.execute(Command::Load { path: "again".into(), image: synthetic() }).unwrap();
+        assert_eq!(s.log().len(), 1);
+        // The hash tells images apart.
+        assert_ne!(image_hash(&synthetic()), image_hash(&[0xFF; 0x8001]));
+        assert_eq!(image_hash(b""), "fnv1a64:cbf29ce484222325");
+    }
+
+    /// A routine cannot hold the session: an over-long `repeat` is refused before anything runs,
+    /// and `max_seconds` stops a routine that would wait longer.
+    #[test]
+    fn routines_are_bounded() {
+        let mut s = loaded();
+        let t = std::time::Instant::now();
+        let text = "repeat 1000000000\nlog spin\nend\n";
+        let e = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(1.0) }).unwrap_err();
+        assert!(e.contains(&format!("{}", routine::MAX_STEPS)), "{e}");
+        assert!(t.elapsed().as_secs_f64() < 2.0, "refused at once");
+        assert_eq!(s.now_s(), 0.0);
+        let r = s.execute(Command::Routine { source: RoutineSource::Text("wait 100\nlog never\n".into()), max_seconds: Some(0.5) }).unwrap();
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("aborted"), "{r:?}");
+        assert!(r.get("reason").and_then(Value::as_str).unwrap().contains("0.5 s"), "{r:?}");
+        let secs = r.get("seconds").and_then(Value::as_f64).unwrap();
+        assert!((0.5..0.55).contains(&secs), "stopped at max_seconds: {secs}");
+        // Non-finite values never reach the engine.
+        assert!(s.execute(Command::Routine { source: RoutineSource::Text("hold nan\n".into()), max_seconds: None }).unwrap_err().contains("finite"));
     }
 
     #[test]
@@ -1416,8 +2043,8 @@ mod tests {
         assert!(s.execute(Command::SetAd { channel: 2, counts: 1024 }).is_err());
         s.execute(Command::SetAd { channel: 2, counts: 700 }).unwrap();
         assert_eq!(s.cpu().unwrap().bus.periph.ad_inputs[2], 700);
-        assert!(s.execute(Command::SetPipRpm { rpm: f64::NAN }).is_err());
-        s.execute(Command::SetPipRpm { rpm: 1500.0 }).unwrap();
+        assert!(s.execute(Command::SetPipRpm { rpm: f64::NAN, pips_per_rev: None }).is_err());
+        s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
         assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), pip_half_period(1500.0));
         s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
         // HSI0 runs the PIP generator, so only the other pins follow the request.
@@ -1438,7 +2065,7 @@ mod tests {
         let mut big: Vec<u8> = (0..0x10000u32).map(|i| (i * 7) as u8).collect();
         big[0xFFFF] = 0xA0; // a 3-byte opcode (ldw) in the last byte
         let mut s = Session::new();
-        let i = s.execute(Command::Load { name: "64k".into(), image: big.clone() }).unwrap();
+        let i = s.execute(Command::Load { path: "64k".into(), image: big.clone() }).unwrap();
         assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
         assert_eq!(s.current_image().unwrap(), big, "the first 8K (under RAM) comes back as in the file");
         s.execute(Command::PokeCal { addr: 0xFFFF, bytes: vec![0x12] }).unwrap();
@@ -1453,7 +2080,7 @@ mod tests {
         s.execute(Command::FunctionPoints { addr: 0xFFFE, word: true, x_signed: false, y_signed: false }).unwrap();
 
         let trailer: Vec<u8> = (0..0xE010u32).map(|i| (i * 3) as u8).collect();
-        let i = s.execute(Command::Load { name: "56k+16".into(), image: trailer.clone() }).unwrap();
+        let i = s.execute(Command::Load { path: "56k+16".into(), image: trailer.clone() }).unwrap();
         assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
         assert_eq!(s.current_image().unwrap(), trailer, "the trailer is kept");
     }

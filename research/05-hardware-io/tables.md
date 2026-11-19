@@ -262,6 +262,8 @@ SAW_µs = 1536 − (25.6 × advance_degrees)
 
 Resolution: 4 µs.
 
+The strategies in the public set compute **1540** − 25.6×° and clip to 68–1796 µs (0x44–0x704); a +2048 µs offset requests multi-spark. Details and sources: [edis.md](./edis.md).
+
 ### 6.3 EDIS module pins (community pin tables)
 
 **4-cyl example**

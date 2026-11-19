@@ -241,7 +241,7 @@ EEC-IV ignition is almost always **distributed intelligence**: the module does *
 **FACT (Cloud + EDIS reverse-engineering community):**
 
 - Crank **36-1** toothed wheel + variable reluctance (VR) sensor feed the **EDIS module** (not the EEC directly).
-- EDIS synthesizes a **PIP** square wave to the EEC: **2 pulses per revolution**, ~50% duty (same electrical role as TFI PIP for RPM/fuel).
+- EDIS synthesizes a **PIP** square wave to the EEC: **one pulse per cylinder event, N_cyl/2 per revolution** (EDIS-4 = 2, EDIS-6 = 3, EDIS-8 = 4), ~50% duty, rising at 10° BTDC (same electrical role as TFI PIP for RPM/fuel). *Corrected 2026-11-19: this line said "2 pulses per revolution" for all EDIS, which holds only for EDIS-4; see [edis.md §2](./edis.md).*
 - EEC commands spark advance via **SAW** (Spark Angle Word): a **pulse-width-coded** signal, **not** a phase-shifted SPOUT.
 - EDIS fires wasted-spark coil packs; has finer crank resolution (tooth every 10°) than the EEC’s PIP (every 90° on V8).
 
@@ -264,7 +264,8 @@ SAW_pulsewidth_µs = 1536 − (25.6 × desired_advance_degrees)
 **Emulator relevance:**
 
 - For EDIS ROMs, model **SAW as pulse width**, not phase delay.
-- Still provide PIP edges into HSI at 2 pulses/rev.
+- Still provide PIP edges into HSI at N_cyl/2 pulses/rev (2, 3 or 4 for EDIS-4, -6, -8).
+- The strategies compute **1540** − 25.6×° and clip to 68–1796 µs (A9L 0x2AEA, all 15 SAW groups in the public set); the module's nominal zero is 1536 µs. Full EDIS model: [edis.md](./edis.md).
 - Missing tooth handling lives **inside EDIS**, not EEC — EEC never sees raw 36-1.
 
 ### 4.3 Strategy use of ignition inputs

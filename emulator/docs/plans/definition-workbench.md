@@ -33,6 +33,17 @@ another agent) can rerun the evidence rather than trust the author.
 - **Instruments window** with live tables and curves, and the raw "found by lookup" lists.
 - **Routines** (`src/routine.rs`): scripted runs on emulated time with checks. These become the
   agent's way to put the strategy into the conditions an experiment needs.
+- **Command layer and command log** (phase 1, `src/session.rs`, `bench/`): every state-changing
+  command is logged as a request (`load` with the path as given and an image hash); `eec-bench
+  --replay` runs a saved log in a fresh session. Proof: `bench/tests/bench_a9l.rs`,
+  `a_replayed_log_gives_the_same_machine` (identical RAM, registers, ROM and outputs; a log with
+  a different poke gives different RAM).
+- **Function lookups at their start only**: the cursor tracks a 1-D search by the stack pointer,
+  so an interrupt that returns into the search loop no longer records a new function a few bytes
+  in (67 of 123 entries on a 21 s A9L run were such before).
+- **Raw inputs and outputs** in the command layer: `inputs` reads back A/D, HSI levels and square
+  waves (any pin, `set_hsi_wave`; PIP with pulses per revolution); `outputs` returns the recent
+  LSO changes and HSO commands, for strategies with no engine model.
 
 ## Design principles
 
@@ -138,6 +149,12 @@ addresses have not been checked.
   function reads, probe, edit, snapshot and restore, define, export definition, export image,
   disassemble. An agent can then work a strategy end to end.
 - A session is a project folder per image (definition ledger, command logs, experiments, edits).
+- **Routine progress and cancel.** Today a `routine` request runs to its end (or `max_seconds`,
+  at most 3600 emulated seconds, about 3 minutes of wall time) and answers once; the agent sees
+  nothing until then and cannot stop it. For phase 6: report progress (the step and the emulated
+  time) while it runs, and accept a cancel, which `RoutineRun::cancel` already supports. In the
+  MCP server this is a progress notification and a cancellation request; in the CLI, progress
+  lines before the response.
 
 ### 7. UI
 

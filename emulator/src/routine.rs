@@ -27,6 +27,10 @@
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
+//! Values are checked as the text is read: engine controls against the ranges of the session's
+//! `engine` command (`engine::Control`), times must not be negative, and NaN and infinities are
+//! refused. A routine has at most [`MAX_STEPS`] steps once `repeat` blocks are copied out.
+//!
 //! Signals: `rpm` (engine), `ecu-rpm`, `mph`, `ect` and `act` (°C), `ect-f` (°F),
 //! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `lambda` (mean of the banks), `lambse`,
 //! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`;
@@ -36,7 +40,7 @@
 //! and the command line.
 
 use crate::cpu::Cpu;
-use crate::engine::{A9lReadings, EngineMode, EngineSim};
+use crate::engine::{A9lReadings, Control, EngineMode, EngineSim};
 use crate::harness::{self, a9l_pins, A9L_KAM};
 use crate::periph::STATES_PER_SECOND;
 use crate::sto::{PulseClass, StoBlock};
@@ -61,6 +65,10 @@ const START_TIMEOUT_S: f64 = 10.0;
 const STOP_TIMEOUT_S: f64 = 10.0;
 /// `wait until` gives up after this long unless a timeout is given.
 const DEFAULT_UNTIL_TIMEOUT_S: f64 = 60.0;
+/// Most steps a routine may have once its `repeat` blocks are expanded. Steps that do not wait
+/// all run in one poll, with no emulated time passing, so without a limit one routine could
+/// keep the host busy (and allocate) for as long as it liked.
+pub const MAX_STEPS: usize = 100_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
@@ -226,9 +234,28 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
+/// A finite number (`nan`, `inf` and `infinity` are refused).
 fn num(line: usize, s: Option<&str>, what: &str) -> Result<f64, ParseError> {
     let s = s.ok_or_else(|| ParseError { line, message: format!("missing {what}") })?;
-    s.parse::<f64>().map_err(|_| ParseError { line, message: format!("{what}: '{s}' is not a number") })
+    match s.parse::<f64>() {
+        Ok(v) if v.is_finite() => Ok(v),
+        _ => Err(ParseError { line, message: format!("{what}: '{s}' is not a finite number") }),
+    }
+}
+
+/// A duration in seconds: finite and not negative.
+fn seconds(line: usize, s: Option<&str>, what: &str) -> Result<f64, ParseError> {
+    let v = num(line, s, what)?;
+    if v < 0.0 {
+        return Err(ParseError { line, message: format!("{what} must not be negative, not {v}") });
+    }
+    Ok(v)
+}
+
+/// A value for an engine control, in the range the session's `engine` command accepts.
+fn control_value(line: usize, s: Option<&str>, c: Control) -> Result<f64, ParseError> {
+    let v = num(line, s, c.name())?;
+    c.check(v).map_err(|message| ParseError { line, message })
 }
 
 /// `OP VALUE`, `A..B`, or nothing (a flag must be set).
@@ -266,7 +293,7 @@ fn parse_signal(line: usize, s: Option<&str>) -> Result<Signal, ParseError> {
 fn parse_over(line: usize, words: &[&str]) -> Result<f64, ParseError> {
     match words {
         [] => Ok(0.0),
-        ["over", s] => num(line, Some(s), "ramp time"),
+        ["over", s] => seconds(line, Some(s), "ramp time"),
         _ => Err(ParseError { line, message: format!("unexpected '{}' (expected 'over SECONDS')", words.join(" ")) }),
     }
 }
@@ -310,22 +337,27 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 }
                 let (n, steps, _) = blocks.pop().unwrap();
                 let outer = &mut blocks.last_mut().unwrap().1;
-                for _ in 0..n {
-                    outer.extend(steps.iter().cloned());
+                // Checked before anything is copied: `repeat 1000000000` must fail at once.
+                let total = steps.len().checked_mul(n).and_then(|t| t.checked_add(outer.len()));
+                if total.is_none_or(|t| t > MAX_STEPS) {
+                    return Err(err(format!("the routine expands to more than {MAX_STEPS} steps (the limit for one routine; 'repeat' copies its block)")));
+                }
+                if !steps.is_empty() {
+                    for _ in 0..n {
+                        outer.extend(steps.iter().cloned());
+                    }
                 }
                 continue;
             }
             "start" => Action::Start,
             "stop" => Action::Stop,
             "throttle" | "brake" => {
-                let to = num(line, words.get(1).copied(), "percent")?;
-                if !(0.0..=100.0).contains(&to) {
-                    return Err(err(format!("{} must be 0-100 %", words[0])));
-                }
+                let c = if words[0] == "throttle" { Control::Throttle } else { Control::Brake };
+                let to = control_value(line, words.get(1).copied(), c)?;
                 let what = if words[0] == "throttle" { Ramp::Throttle } else { Ramp::Brake };
                 Action::Set { what, to: to / 100.0, over: parse_over(line, &words[2..])? }
             }
-            "rpm" => Action::Set { what: Ramp::Rpm, to: num(line, words.get(1).copied(), "RPM")?, over: parse_over(line, &words[2..])? },
+            "rpm" => Action::Set { what: Ramp::Rpm, to: control_value(line, words.get(1).copied(), Control::Rpm)?, over: parse_over(line, &words[2..])? },
             "gear" => match words.get(1).copied() {
                 Some("N" | "n" | "neutral" | "0") => Action::Gear(0),
                 Some(g) => match g.parse::<u8>() {
@@ -336,12 +368,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
             },
             "hold" => match words.get(1).copied() {
                 Some("off") => Action::Hold(None),
-                _ => Action::Hold(Some(num(line, words.get(1).copied(), "RPM")?)),
+                _ => Action::Hold(Some(control_value(line, words.get(1).copied(), Control::Rpm)?)),
             },
-            "rollers" => Action::Rollers(num(line, words.get(1).copied(), "MPH")?),
-            "ambient" => Action::Ambient(num(line, words.get(1).copied(), "°C")?),
-            "engine-temp" => Action::EngineTemp(num(line, words.get(1).copied(), "°C")?),
-            "warmup" => Action::Warmup(num(line, words.get(1).copied(), "rate")?),
+            "rollers" => Action::Rollers(control_value(line, words.get(1).copied(), Control::Mph)?),
+            "ambient" => Action::Ambient(control_value(line, words.get(1).copied(), Control::Ambient)?),
+            "engine-temp" => Action::EngineTemp(control_value(line, words.get(1).copied(), Control::Temperature)?),
+            "warmup" => Action::Warmup(control_value(line, words.get(1).copied(), Control::WarmupRate)?),
             "sti" => match words.get(1).copied() {
                 Some("ground" | "grounded" | "on") => Action::Sti(true),
                 Some("open" | "off") => Action::Sti(false),
@@ -355,12 +387,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 let tail = &words[3 + used..];
                 let timeout = match tail {
                     [] => DEFAULT_UNTIL_TIMEOUT_S,
-                    ["timeout", s] => num(line, Some(s), "timeout")?,
+                    ["timeout", s] => seconds(line, Some(s), "timeout")?,
                     _ => return Err(err(format!("unexpected '{}' (expected 'timeout SECONDS')", tail.join(" ")))),
                 };
                 Action::WaitUntil { signal, cmp, timeout }
             }
-            "wait" => Action::Wait(num(line, words.get(1).copied(), "seconds")?),
+            "wait" => Action::Wait(seconds(line, words.get(1).copied(), "seconds")?),
             "expect" if words.get(1) == Some(&"codes") => {
                 let codes = words[2..]
                     .iter()
@@ -387,7 +419,11 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
             "log" => Action::Log(rest()),
             w => return Err(err(format!("unknown step '{w}'"))),
         };
-        blocks.last_mut().unwrap().1.push(Step { line, action });
+        let current = &mut blocks.last_mut().unwrap().1;
+        if current.len() >= MAX_STEPS {
+            return Err(err(format!("the routine expands to more than {MAX_STEPS} steps (the limit for one routine)")));
+        }
+        current.push(Step { line, action });
     }
     if blocks.len() > 1 {
         let (_, _, line) = blocks.last().unwrap();
@@ -892,6 +928,49 @@ mod tests {
             assert_eq!(e.line, line, "{text:?}");
             assert!(e.message.contains(part), "{text:?}: {}", e.message);
         }
+    }
+
+    /// Routine steps get the same ranges as the session's engine command (`engine::Control`), and
+    /// no step takes NaN or an infinity.
+    #[test]
+    fn values_are_checked_like_the_engine_command() {
+        for (text, part) in [
+            ("hold nan\n", "not a finite number"),
+            ("rpm inf\n", "not a finite number"),
+            ("wait infinity\n", "not a finite number"),
+            ("throttle NaN\n", "not a finite number"),
+            ("expect rpm > nan\n", "not a finite number"),
+            ("hold 1e9\n", "rpm must be 0-10000"),
+            ("rpm 20000 over 2\n", "rpm must be 0-10000"),
+            ("rollers -5\n", "mph must be 0-200"),
+            ("ambient 500\n", "ambient must be -40 to 60"),
+            ("engine-temp -100\n", "temperature must be -40 to 130"),
+            ("warmup 1e6\n", "warmup_rate must be 0-1000"),
+            ("warmup -1\n", "warmup_rate must be 0-1000"),
+            ("brake 101\n", "brake must be 0-100"),
+            ("wait -1\n", "must not be negative"),
+            ("throttle 10 over -2\n", "must not be negative"),
+            ("wait until rpm > 3 timeout -1\n", "must not be negative"),
+        ] {
+            let e = parse(text).unwrap_err();
+            assert!(e.message.contains(part), "{text:?}: {}", e.message);
+        }
+        // The limits themselves are accepted.
+        parse("hold 10000\nrollers 200\nambient -40\nengine-temp 130\nwarmup 1000\nwait 0\n").unwrap();
+    }
+
+    /// `repeat` cannot expand a routine past MAX_STEPS, however it is nested, and a huge count
+    /// over an empty block returns at once instead of looping.
+    #[test]
+    fn repeats_are_limited() {
+        for text in ["repeat 100001\nlog x\nend\n", "repeat 1000\nrepeat 1000\nwait 1\nend\nend\n", "repeat 1e300\nlog x\nend\n", "repeat 50000\nlog a\nlog b\nend\nlog c\n"] {
+            let e = parse(text).unwrap_err();
+            assert!(e.message.contains(&format!("more than {MAX_STEPS} steps")), "{text:?}: {}", e.message);
+        }
+        let t = std::time::Instant::now();
+        assert!(parse("repeat 1e18\nend\n").unwrap().steps.is_empty());
+        assert!(t.elapsed().as_secs_f64() < 1.0, "an empty block is not iterated");
+        assert_eq!(parse("repeat 100000\nlog x\nend\n").unwrap().steps.len(), MAX_STEPS);
     }
 
     #[test]

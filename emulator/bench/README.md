@@ -4,18 +4,25 @@
 AI agent drive it. You send one JSON request per line and get one JSON response per line. You can:
 
 - load a ROM image and run it on emulated time;
-- set its inputs (A/D channels, HSI pins, a crank signal), or plug in a simulated engine;
+- set its inputs (A/D channels, HSI pins, square waves such as a crank signal), read them back,
+  or plug in a simulated engine;
+- watch its outputs (LSO port changes and HSO commands);
 - read and write its RAM;
 - edit its calibration;
 - snapshot and restore the whole machine, and compare RAM between snapshots;
-- list the calibration tables the strategy is reading;
+- list the calibration tables the strategy is reading, and the built-in definition where one
+  applies;
 - disassemble its code;
-- run scripted drives (routines).
+- run scripted drives (routines);
+- save the session's command log and replay it.
 
 It is a thin front end. Every command is defined once, in the emulator core
 (`emulator/src/session.rs`), and this crate only maps JSON to those commands and back. The planned
 MCP server and the UI use the same command layer
 (`emulator/docs/plans/definition-workbench.md`).
+
+Send `{"cmd":"help"}` for every command and its fields (generated from the same table the parser
+checks requests against), or `{"cmd":"help","command":"run"}` for one.
 
 ## Build and run
 
@@ -32,13 +39,18 @@ ROM=../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
 
 # One-off.
 echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench $ROM
+
+# Replay a saved command log (see "Command log and replay").
+./target/release/eec-bench --replay experiment.log.jsonl
 ```
 
 - **The ROM argument is optional.** With it, the image is loaded first and the load response is
-  the first output line. Without it, send a `load` request first.
+  the first output line. Without it, send a `load` request first. The command log records a ROM
+  argument by its absolute path.
+- **`--replay`** runs on its own (no ROM argument, no `--script`).
 - **Exit status:**
   - 0: every request succeeded.
-  - 3: at least one response had `"ok":false`.
+  - 3: at least one response had `"ok":false` (with `--replay`: the replay stopped at a failure).
   - 1: the ROM or the script cannot be read, or the ROM does not load.
   - 2: bad command-line arguments.
 - **Speed:** a release build runs A9L at roughly 20 times real time, so `{"cmd":"run","seconds":60}`
@@ -47,8 +59,9 @@ echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench $ROM
 
 ## Protocol
 
-- **Input:** one JSON object per line. Blank lines, and lines starting with `#` or `//`, are
-  skipped and get no response. A script file can therefore carry comments.
+- **Input:** one JSON object per line, in UTF-8. Blank lines, and lines starting with `#` or `//`,
+  are skipped and get no response. A script file can therefore carry comments. A line that is not
+  UTF-8 gets an error response and the session carries on.
 - **Output:** exactly one JSON object per request line, on one line, flushed straight away. You
   can drive the process through a pipe and read each answer as it comes.
 - **Request:** `"cmd"` names the command, the other fields are its arguments, and an optional
@@ -60,7 +73,10 @@ echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench $ROM
   Causes include a malformed line, an unknown command, an unknown or missing field, a value out
   of range, or a command that does not apply (for example `engine` when the plant is not the
   engine).
-- **Unknown fields are errors.** A misspelt argument is never silently ignored.
+- **Unknown fields are errors.** A misspelt argument is never silently ignored. The error names
+  every field the command takes and suggests the nearest one, for example
+  `"read: unknown field(s) adr ('adr': did you mean 'addr'?); missing 'addr'; read takes: addr (required), len (optional)"`.
+  A missing field gets the same list.
 
 ### Values
 
@@ -79,7 +95,7 @@ A response may contain `null` where a value is not known yet. For example, `spar
 
 The same requests from the same image always give the same responses, byte for byte. Responses
 carry emulated time (`time_s`), never wall-clock time. An experiment is therefore its command
-log: rerun the log to reproduce it.
+log: rerun the log to reproduce it (see "Command log and replay").
 
 ## Concepts
 
@@ -91,8 +107,11 @@ log: rerun the log to reproduce it.
 - **The image and edits.** The loaded file is never modified. `poke_cal` changes ROM bytes in the
   emulator and records each change (old and new bytes) so it can be listed and undone. A `reset`
   rebuilds the machine from the file and re-applies the edits.
-- **Inputs.** `set_ad`, `set_hsi` and `set_pip_rpm` set what the module's pins see. They survive
-  `reset` and `key_cycle`.
+- **Inputs.** `set_ad`, `set_hsi`, `set_pip_rpm` and `set_hsi_wave` set what the module's pins
+  see, and `inputs` reads them back. They survive `reset` and `key_cycle`.
+- **Outputs.** The session keeps the most recent 16,384 LSO port changes and 16,384 HSO commands
+  (since the last load, reset or key cycle). `outputs` returns them, so a strategy with no engine
+  model can be probed by what it drives.
 - **The plant** is what the module is plugged into:
   - `none`: nothing reacts. The inputs are exactly what you set.
   - `bench`: the A9L test bench. Sensors are in range, BP pulses, and the OCC and fuel-pump
@@ -103,39 +122,65 @@ log: rerun the log to reproduce it.
     controlled with the `engine` command.
 
   A plant drives some A/D channels and HSI pins itself. The `plant` response lists them (bit n =
-  channel or pin n). Your values for those are kept and used again once the plant changes.
-- **Snapshots** hold everything: the CPU, RAM, ROM, peripherals, plant, inputs, lookup record and
-  edit record. `restore` puts all of it back, including the edit list as it was at the
-  snapshot. Running from a restored snapshot repeats exactly what happened the first time.
+  channel or pin n). Your values for those are kept and used again once the plant changes. The
+  bench and engine plants also drive the fuel-pump-monitor input port (0x0930); it is removed
+  when the plant changes, so the strategy reads RAM there again.
+- **Snapshots** hold everything: the CPU, RAM, ROM, peripherals, plant, inputs, output history,
+  lookup record, trouble-code (STO) record and edit record. `restore` puts all of it back,
+  including the edit list as it was at the snapshot. Running from a restored snapshot repeats
+  exactly what happened the first time. The command log is not part of a snapshot: a `restore`
+  is itself logged.
 - **Lookups.** The emulator finds the strategy's table and function lookup routines by their
   instruction pattern and records every lookup. This needs no definition. `lookups` lists them
   with the live position in each table.
+- **Identity.** On `load` the emulator computes the strategy id (a hash of the code reachable
+  from the reset and interrupt vectors) and the calibration id (a hash of the rest), and `info`
+  shows both (`research/09-calibrations/strategy-identity.md`). A built-in definition applies by
+  strategy id.
 - **A9L-only features.** `key_cycle`, `a9l_readings`, `codes` and the `bench` and `engine` plants
-  apply only when the image is A9L (1989-93 Mustang 5.0) or its GUFB family. `info` shows this as
-  `"a9l_features": true`. The test is the built-in A9L definition's code fingerprint. It is FACT
-  for A9L itself; for the other GUFB-family images it matches (GUF1, GUFA) it is INFERENCE, because
-  their RAM layout has not been checked. On any other image these commands return an error that
-  says so. Use `set_ad`, `set_hsi`, `set_pip_rpm` and `run` there instead.
+  apply only when the built-in A9L definition applies, which means the image runs the GUFB
+  strategy (A9L, the 1989-93 Mustang 5.0, and the other GUFB images such as A9M). `info` shows
+  this as `"a9l_features": true`. The definition is verified on GUFB only, so the RAM addresses
+  these commands use are FACT wherever they apply. GUF1 and GUFA, which share most of the code,
+  are not GUFB and get these errors. On any other image the commands return an error that says
+  so. Use `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `run`, `inputs` and `outputs` there
+  instead.
 
 ## Commands
 
 Every example below is a real exchange with A9L. Long lists are shortened with `...` and long
 decimals are rounded. The `codes` example comes after the KOEO recipe (see Recipes).
 
+### help
+
+Lists every command with its fields: name, type, whether it is required, and what it does. It
+works before an image is loaded. The list is generated from the same table the parser checks
+requests against, so it cannot disagree with what the parser accepts.
+
+| Field | |
+|---|---|
+| `command` | optional: one command to describe |
+
+```json
+{"cmd":"help","command":"set_pip_rpm"}
+{"ok":true,"cmd":"help","protocol":"One JSON object per line: ...","commands":[{"name":"set_pip_rpm","about":"A PIP square wave on HSI0 for an engine speed.","fields":[{"name":"rpm","type":"number 0-20000","need":"required","about":"engine RPM; 0 = off"},{"name":"pips_per_rev","type":"integer 1-16","need":"optional","about":"PIP pulses per revolution; default 4 (a V8)"}]}]}
+```
+
 ### load
 
 Load an image: 32 KB, 56 KB or 64 KB. A 56 KB file with a short trailer is mapped using its first
-56 KB. `load` clears the plant, inputs, edits and snapshots. Relative paths resolve against the
-script's directory with `--script`, otherwise against the working directory. The response is the
-same as `info`.
+56 KB. `load` clears the plant, inputs, edits, snapshots and the command log. Relative paths
+resolve against the script's directory with `--script` (or the log's directory with
+`--replay`), otherwise against the working directory. The response is the same as `info`.
 
 | Field | |
 |---|---|
 | `path` | file to load |
+| `image_hash` | optional: the hash the command log records (`"fnv1a64:..."`). If the file's hash differs, the load is refused. |
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","a9l_features":true,"identity":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","a9l_features":true,"identity":{"strategy":"d6064734a9d2ec1f","calibration":"921a89e8c83e1155"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -144,13 +189,14 @@ Reports the image and the machine. It takes no fields.
 
 | Response field | Meaning |
 |---|---|
+| `name` | the file name (the last part of the path) |
 | `size` | file size in bytes |
 | `rom_start`, `rom_end` | the ROM window (writes there by the strategy are ignored) |
 | `image_first`, `image_last` | the addresses the file's bytes occupy; `poke_cal` works only here |
 | `hooks` | where the 2-D table lookup routine and the byte and word function searches were found (`null`: not found in this image) |
 | `definition` | the built-in definition that applies, or `null` |
-| `a9l_features` | the A9L-only commands apply |
-| `identity` | strategy identity: **always `null` for now**. A code hash is being built separately and will appear here. |
+| `a9l_features` | the A9L-only commands apply (the definition is the A9L one) |
+| `identity` | `{"strategy","calibration"}`: the strategy id (hash of the code) and the calibration id (hash of the rest), 16 hex digits each, computed once at load |
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |
 | `edits` | number of calibration edits |
@@ -163,7 +209,9 @@ Reports the image and the machine. It takes no fields.
 ### reset
 
 Power-on reset. The machine is rebuilt from the image with the edits re-applied, and RAM (and
-Keep-Alive Memory) is lost. The inputs and the plant stay, but a running engine stops.
+Keep-Alive Memory) is lost. The inputs and the plant stay, but a running engine stops. The lookup
+record, the output history and the trouble-code record start again (as they do after
+`key_cycle`).
 
 ```json
 {"cmd":"reset"}
@@ -247,24 +295,95 @@ requests the self-test.
 
 ### set_pip_rpm
 
-Runs a square wave on HSI0 (PIP) as a bare crank signal at the given engine speed: 4 pulses per
-revolution, as on a V8. 0 turns it off. This works on any strategy. With the engine plant, PIP
-comes from the engine instead and this is an error.
+Runs a square wave on HSI0 (PIP) as a bare crank signal at the given engine speed. PIP pulses
+once per cylinder firing, so the pulses per crankshaft revolution are half the cylinder count:
+4 on a V8 (the default), 3 on a V6, 2 on a four-cylinder. Below 1 RPM the wave is off. This works
+on any strategy. With the engine plant, PIP comes from the engine instead and this is an error.
 
 | Field | |
 |---|---|
 | `rpm` | 0-20000 |
+| `pips_per_rev` | optional, 1-16, default 4 |
+
+| Response field | Meaning |
+|---|---|
+| `hz` | the PIP frequency: rpm / 60 × pips_per_rev |
+| `half_period_states` | half a period in machine states (5,000,000 per second) |
 
 ```json
 {"cmd":"set_pip_rpm","rpm":800}
-{"ok":true,"cmd":"set_pip_rpm","rpm":800.0,"half_period_states":46875}
+{"ok":true,"cmd":"set_pip_rpm","rpm":800.0,"pips_per_rev":4,"hz":53.333,"half_period_states":46875}
+```
+
+### set_hsi_wave
+
+Runs a square wave on any HSI pin, for sensors that pulse (vehicle speed, a second crank or cam
+signal). 0 turns it off. A pin the plant drives is refused. `set_pip_rpm` is the same thing on
+pin 0, given as RPM. Each edge toggles the pin, starting from its level when the wave starts,
+and the first edge comes half a period later. The duty cycle is always 50 %, and the phase
+relative to other waves cannot be set (so a narrow signature pulse or a cam signal locked to
+PIP needs the engine plant).
+
+| Field | |
+|---|---|
+| `pin` | 0-7 |
+| `hz` | 0-10000 |
+
+```json
+{"cmd":"set_hsi_wave","pin":5,"hz":20}
+{"ok":true,"cmd":"set_hsi_wave","pin":5,"hz":20.0,"half_period_states":125000}
+```
+
+### inputs
+
+Reads the inputs back: what you set, and what the module sees now. It takes no fields.
+
+| Response field | Meaning |
+|---|---|
+| `plant` | the plant |
+| `ad` | the 16 A/D inputs as the module sees them (the plant's values on channels it drives) |
+| `ad_set` | the 16 values you set |
+| `owned_ad`, `owned_hsi` | channels and pins the plant drives (bit n = n) |
+| `hsi_pins`, `hsi_set` | the HSI pin levels now, and the levels you set |
+| `pip_rpm`, `pips_per_rev` | the PIP wave you set, as RPM |
+| `waves` | `[{"pin","hz","half_period_states","source"}]` for every pin with a square wave; `source` is `"input"` or `"plant"` |
+| `wave_hz_set` | the 8 frequencies you set (0 = off) |
+| `input_ports` | `[{"addr","value"}]`: external input ports the plant drives |
+
+```json
+{"cmd":"inputs"}
+{"ok":true,"cmd":"inputs","plant":"none","ad":[512,600,512,...],"ad_set":[512,600,512,...],"owned_ad":0,"hsi_pins":255,"hsi_set":255,"owned_hsi":0,"pip_rpm":800.0,"pips_per_rev":4,"waves":[{"pin":0,"hz":53.333,"half_period_states":46875,"source":"input"},{"pin":5,"hz":20.0,"half_period_states":125000,"source":"input"}],"wave_hz_set":[53.333,0.0,0.0,0.0,0.0,20.0,0.0,0.0],"input_ports":[]}
+```
+
+### outputs
+
+The module's outputs: the LSO port now and its recent changes, the BIDI latch, the HSO output
+pins, and the recent HSO commands, newest last. The session keeps the last 16,384 of each since
+the last load, reset or key cycle. This works on any strategy, with or without a plant.
+
+| Field | |
+|---|---|
+| `last` | optional, 0-16384: how many of each to return; default 100 |
+
+| Response field | Meaning |
+|---|---|
+| `lso`, `bidi`, `hso_pins` | the LSO port, the BIDI latch and the HSO pins (bit n = channel n) now |
+| `lso_total`, `hso_total` | changes and commands since the last load, reset or key cycle, including those no longer kept |
+| `hso_lost` | HSO commands the emulator could not record (0 unless something is wrong) |
+| `lso_changes` | `[{"t","value"}]`: emulated time and the new port value |
+| `hso_commands` | `[{"t","cmd","time"}]`: emulated time it fired, the HSO command byte, and the timer value it was scheduled for |
+
+```json
+{"cmd":"outputs","last":3}
+{"ok":true,"cmd":"outputs","lso":200,"bidi":89,"hso_pins":160,"lso_total":1871,"hso_total":1280,"hso_lost":0,"lso_changes":[{"t":0.9986834,"value":200},{"t":0.999698,"value":136},{"t":0.9997006,"value":200}],"hso_commands":[{"t":0.9974496,"cmd":42,"time":22388},{"t":0.9984576,"cmd":42,"time":22808},{"t":0.9994656,"cmd":42,"time":23228}]}
 ```
 
 ### plant
 
 Chooses what the module is plugged into: `"none"`, `"bench"` or `"engine"`. `bench` and `engine`
 are A9L only. Choosing `bench` also sets the in-range sensor values the self-test needs (TP 0x0B0,
-NDS 0x2C0, EVP 0x060). Leaving the engine stops it.
+NDS 0x2C0, EVP 0x060). Leaving the engine stops it. Leaving `bench` or `engine` also removes the
+fuel-pump-monitor input port (0x0930) they drive.
 
 | Response field | Meaning |
 |---|---|
@@ -285,14 +404,17 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 |---|---|
 | `mode` | `"off"`, `"crank"` (the starter; it becomes `"run"` by itself once the module delivers fuel and spark) or `"run"` |
 | `hold` | `true`: hold the RPM at `rpm` whatever the module does (a dyno). `false`: the RPM comes from the torque balance and the car |
-| `rpm` | the target RPM with `hold` |
+| `rpm` | the target RPM with `hold`, and the cranking speed; 0-10000 |
 | `throttle` | percent, 0-100 |
 | `brake` | percent, 0-100 |
 | `gear` | 0 (neutral) to 5; the simulated driver works the clutch |
-| `mph` | roller speed with `hold` |
-| `ambient` | ambient air, °C |
-| `temperature` | sets coolant and intake air, °C (a cold start, or a hot restart) |
-| `warmup_rate` | multiplies the thermal model's time (for example 10 warms up ten times faster) |
+| `mph` | roller speed with `hold`, 0-200 |
+| `ambient` | ambient air, °C, -40 to 60 |
+| `temperature` | sets coolant and intake air, °C, -40 to 130 (a cold start, or a hot restart) |
+| `warmup_rate` | multiplies the thermal model's time, 0-1000 (for example 10 warms up ten times faster) |
+
+Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine-temp`,
+`warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.
 
 | Response field | Meaning |
 |---|---|
@@ -414,23 +536,28 @@ byte-for-byte the loaded image.
 {"ok":true,"cmd":"undo_edits","undone":1,"remaining":0}
 ```
 
-### snapshot, restore, snapshots
+### snapshot, restore, drop_snapshot, snapshots
 
 `snapshot` saves the whole session state under a name. If the name exists it is replaced. You can
-keep up to 64 snapshots. `restore` returns to a snapshot, and you can restore the same one many
-times. `snapshots` lists them.
+keep up to 64 snapshots; `drop_snapshot` deletes one. `restore` returns to a snapshot, and you can
+restore the same one many times. `snapshots` lists them. The name `"current"` is reserved,
+because `diff` uses it for the machine as it is now.
 
 | Field | |
 |---|---|
-| `name` | 1-64 characters |
+| `name` | 1-64 characters, not `"current"` |
 
 ```json
 {"cmd":"snapshot","name":"warm"}
-{"ok":true,"cmd":"snapshot","name":"warm","time_s":7.0000038}
+{"ok":true,"cmd":"snapshot","name":"warm","time_s":7.0000038,"snapshots":1}
 {"cmd":"restore","name":"warm"}
 {"ok":true,"cmd":"restore","name":"warm","time_s":7.0000038,"edits":0}
 {"cmd":"snapshots"}
 {"ok":true,"cmd":"snapshots","snapshots":[{"name":"warm","time_s":7.0000038,"plant":"engine","edits":0}]}
+{"cmd":"drop_snapshot","name":"warm"}
+{"ok":true,"cmd":"drop_snapshot","name":"warm","snapshots":0}
+{"cmd":"snapshot","name":"current"}
+{"ok":false,"cmd":"snapshot","error":"'current' is reserved: diff uses it for the machine as it is now"}
 ```
 
 ### diff
@@ -458,22 +585,50 @@ and snapshot `b`. If `b` is omitted or `"current"`, `a` is compared with the mac
 ### lookups
 
 Lists every table and function lookup the strategy has made since the last load, reset or key
-cycle. It needs no definition. `name` is filled in where the built-in definition names the
-address.
+cycle. It needs no definition. Where the built-in definition names the address, `name` gives
+the name, `definition` says which definition it comes from, and `confirmed` says whether the
+strategy's call agrees with the definition (for a table: the same column count; for a function:
+the same width and signs). These three are `null` for addresses the definition does not name.
 
 | Response field | Meaning |
 |---|---|
-| `tables` | `[{"addr","name","cols","rows_seen","row","col","count","last_s"}]`: the column count the strategy passed, the rows it has read so far, the latest fractional row and column position, the number of lookups, and the emulated time of the latest one |
-| `functions` | `[{"addr","name","word","input","x_signed","y_signed","count","last_s"}]`: byte or word function, the latest raw input, and the signs the caller asked for |
+| `tables` | `[{"addr","name","definition","confirmed","cols","rows_seen","row","col","count","last_s"}]`: the column count the strategy passed, the rows it has read so far, the latest fractional row and column position, the number of lookups, and the emulated time of the latest one |
+| `functions` | `[{"addr","name","definition","confirmed","word","input","x_signed","y_signed","count","last_s"}]`: byte or word function, the latest raw input, and the signs the caller asked for |
 
 ```json
 {"cmd":"lookups"}
-{"ok":true,"cmd":"lookups","tables":[{"addr":"0x9160","name":"Injector timing (end of injection)","cols":10,"rows_seen":5,"row":0.0625,"col":5.5625,"count":166,"last_s":5.98},...],"functions":[{"addr":"0x8C18","name":null,"word":false,"input":93,"x_signed":true,"y_signed":false,"count":166,"last_s":5.98},...]}
+{"ok":true,"cmd":"lookups","tables":[{"addr":"0x9160","name":"Injector timing (end of injection)","definition":"A9L (GUFB family)","confirmed":true,"cols":10,"rows_seen":4,"row":0.3125,"col":4.9375,"count":234,"last_s":5.9932062},...],"functions":[{"addr":"0x8C18","name":null,"definition":null,"confirmed":null,"word":false,"input":93,"x_signed":true,"y_signed":false,"count":234,"last_s":5.992361},...]}
 ```
 
-The function list can contain entries a few bytes after a real function start that were seen
-only once or twice (for example 0x8CBA next to 0x8CB2). These are UNKNOWN: they are probably
-searches that an interrupt split. Judge a function by its `count`.
+Every function address is the start of a function, with one exception: a search cut short by a
+watchdog reset can leave a stale start until the next load, reset or key cycle. A search that an interrupt stops keeps its
+start when the interrupt returns: the cursor tells a resumed search from a new one by the stack
+pointer (`src/tables.rs`, `TableCursor`). Before 2026-11-19 it did not, and a 21-second A9L
+engine run listed 123 functions of which 67 were addresses inside another function's points
+(0x8CB6 and 0x8CBA inside 0x8CB2, and so on), some with counts up to 16; the same run now lists
+56, all real starts (`tests/tables_a9l.rs`, `functions_are_recorded_at_their_start_only`).
+
+### definition
+
+The built-in definition that applies to the image (see `info`): every table and function with
+its address, size, scaling, units, axes and what the run so far confirmed. `name` is `null` and
+the lists are empty when no definition applies. It takes no fields.
+
+| Response field | Meaning |
+|---|---|
+| `name`, `source` | the definition and where its contents come from |
+| `tables` | `[{"name","addr","group","rows","cols","signed","scale","unit","decimals","row_axis","col_axis","used_when","confirmed"}]`. Engineering value = cell × `scale`. Each axis is `{"name","unit","labels"}`, with one breakpoint per row or column. |
+| `functions` | `[{"name","addr","group","width","x_signed","y_signed","x_name","x_unit","x_scale","y_unit","y_scale","y_decimals","confirmed"}]`. `width` is `"byte"` or `"word"`. |
+
+`confirmed` is `true` when the strategy has looked the entry up as the definition describes it
+(the same column count for a table; the same width and signs for a function), `false` when it
+looked it up differently (the definition is wrong for this image), and `null` when it has not
+looked it up since the last load, reset or key cycle.
+
+```json
+{"cmd":"definition"}
+{"ok":true,"cmd":"definition","name":"A9L (GUFB family)","source":"built in: research/05-hardware-io/a9l-tables-and-idle.md","tables":[{"name":"Base part-throttle spark","addr":"0x9574","group":"Spark","rows":8,"cols":10,"signed":false,"scale":0.25,"unit":"° BTDC","decimals":1,"row_axis":{"name":"Load","unit":"","labels":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},"col_axis":{"name":"RPM","unit":"rpm","labels":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]},"used_when":"Part throttle. ...","confirmed":null},...],"functions":[...,{"name":"Closed-throttle spark vs RPM","addr":"0x94AC","group":"Spark","width":"word","x_signed":true,"y_signed":true,"x_name":"RPM","x_unit":"rpm","x_scale":0.25,"y_unit":"° BTDC","y_scale":0.25,"y_decimals":1,"confirmed":true},...]}
+```
 
 ### table_cells
 
@@ -576,6 +731,18 @@ Routines with driving steps need the engine plant. Without it the routine stops 
 `"status":"aborted"`. Steps that only use the module (`key cycle`, `sti ground`, `wait`,
 `expect codes`) also run on the bench.
 
+A routine cannot hold the session:
+
+- Its steps are checked when it is read, against the same ranges as the `engine` command. No
+  value may be NaN or an infinity, and no time may be negative.
+- It may have at most 100,000 steps once its `repeat` blocks are copied out
+  (`routine::MAX_STEPS`). A longer one, such as `repeat 1000000000`, is refused before it runs,
+  with an error that names the limit.
+- At `max_seconds` of emulated time a routine still running stops with `"status":"aborted"`.
+
+The routine runs to its end within the one request: there is no progress report and no way to
+cancel it part way (planned, see `docs/plans/definition-workbench.md`, phase 6).
+
 | Field | |
 |---|---|
 | `text` | the routine itself, with lines separated by `\n` |
@@ -593,6 +760,50 @@ Routines with driving steps need the engine plant. Without it the routine stops 
 {"cmd":"routine","text":"throttle 20 over 1\nwait 2\nexpect rpm 1400..1600\n","max_seconds":10}
 {"ok":true,"cmd":"routine","name":"Untitled","status":"finished","reason":null,"passed":1,"failed":0,"seconds":3.0001124,"log":[{"t":0.0,"line":1,"kind":"step","text":"throttle 20 % over 1 s"},{"t":1.0000346,"line":2,"kind":"step","text":"wait 2 s"},{"t":3.0001124,"line":3,"kind":"pass","text":"rpm in 1400..1600: 1500.0"},{"t":3.0001124,"line":0,"kind":"pass","text":"finished: 1 check(s) passed"}]}
 ```
+
+### log
+
+The command log: every command that changed the session since the `load`, in order, written as
+requests. Queries (`info`, `read`, `lookups`, `outputs`, `engine` with no fields, ...) and
+failed requests are not in it. A `load` starts a new log. Each `load` entry carries the path as
+it was given and the image's `image_hash`. It takes no fields.
+
+| Response field | Meaning |
+|---|---|
+| `count` | commands in the log |
+| `truncated` | `true` if the session ran more than 100,000 logged commands, after which the log stops growing and cannot be replayed exactly |
+| `commands` | the requests, each in the form `eec-bench` reads (addresses as hex strings, bytes as arrays; optional fields appear only when given) |
+
+```json
+{"cmd":"log"}
+{"ok":true,"cmd":"log","count":7,"truncated":false,"commands":[{"cmd":"load","path":"A9L.bin","image_hash":"fnv1a64:462e617b0005711e"},{"cmd":"set_pip_rpm","rpm":800.0,"pips_per_rev":4},{"cmd":"set_hsi_wave","pin":5,"hz":20.0},{"cmd":"set_ad","channel":1,"counts":600},{"cmd":"run","seconds":1.0},{"cmd":"snapshot","name":"a"},{"cmd":"drop_snapshot","name":"a"}]}
+```
+
+## Command log and replay
+
+An experiment is its command log. Save the `log` response, or its `commands` one per line, to a
+file, and replay it into a fresh session:
+
+```bash
+echo '{"cmd":"log"}' >> experiment.jsonl     # at the end of a script
+./target/release/eec-bench --script experiment.jsonl | tail -1 > experiment.log.jsonl
+./target/release/eec-bench --replay experiment.log.jsonl
+```
+
+- Each line of a replay file is a request, or a whole `log` response, whose `commands` are run in
+  order.
+- `load` checks `image_hash`. If the file at the path is not the image the log was made with, the
+  load fails.
+- Relative paths resolve against the replay file's directory. A ROM given on the command line
+  is logged with its absolute path, so its log replays from anywhere.
+- The replay stops at the first request that fails (exit status 3). Every logged command
+  succeeded when it was recorded, so a failure means the replay has gone a different way.
+- The replay gives the same RAM, registers, ROM and outputs as the original session, and the
+  same responses (`bench/tests/bench_a9l.rs`, `a_replayed_log_gives_the_same_machine`, which
+  also shows that a log with a different `poke_cal` gives different RAM). This is the phase 1
+  proof in `docs/plans/definition-workbench.md`.
+- The hash is a 64-bit FNV-1a of the file. It catches a different or changed file; it is not a
+  security check.
 
 ## Recipes
 
@@ -652,12 +863,15 @@ The edit has to hit a table that is in use. The same edit to the base part-throt
 ### A strategy with no definition
 
 On an image where `a9l_features` is false, drive the pins directly. Set the A/D channels you care
-about, give it a crank signal, run, and see which tables and functions it reads:
+about, give it a crank signal (with the right pulses per revolution for the engine), run, and see
+which tables and functions it reads and what it drives:
 
 ```json
-{"cmd":"set_pip_rpm","rpm":1500}
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":4}
 {"cmd":"run","seconds":5}
+{"cmd":"inputs"}
 {"cmd":"lookups"}
+{"cmd":"outputs","last":200}
 {"cmd":"table_cells","addr":"0x....","rows":8,"cols":10}
 ```
 
@@ -670,4 +884,7 @@ about, give it a crank signal, run, and see which tables and functions it reads:
 | `disassemble` | 1000 instructions |
 | `table_cells` | 64 × 64 |
 | snapshots | 64 |
-| routine | 3600 emulated seconds (default 1200) |
+| routine | 3600 emulated seconds (default 1200); 100,000 steps after `repeat` |
+| square waves | 10,000 Hz; 50 % duty; phase not settable |
+| output history | the last 16,384 LSO changes and 16,384 HSO commands |
+| command log | 100,000 commands |

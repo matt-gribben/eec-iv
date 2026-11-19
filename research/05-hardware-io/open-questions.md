@@ -48,7 +48,7 @@ Do not treat guesses below as facts in emulator code without verification.
 
 ## Ignition
 
-15. **SAW electrical levels and sample window** — Formula well established; exact EDIS sample point relative to PIP edge and invalid-width response need OEM or scope capture.
+15. **SAW electrical levels and sample window** — Formula well established; exact EDIS sample point relative to PIP edge and invalid-width response need OEM or scope capture. *Update 2026-11-19:* Ford patents give the read point as about 10° ATDC and the GUFB/A9L code starts SAW 30° after the PIP rise; the scope list is now in [edis.md §10](./edis.md).
 
 16. **CCD vs push-start TFI pin compatibility** — Documented in service lore; need definitive pin function matrix for gray vs black modules for harness emulator fixtures.
 

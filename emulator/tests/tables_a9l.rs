@@ -163,6 +163,66 @@ fn live_cursor_follows_the_module() {
     assert!(cursor.tables().iter().all(|(a, h)| *a >= cpu.bus.rom_start && h.col < h.ncols as f64 + 1.0));
 }
 
+/// Found functions that start inside another found function's points (`(inside, outer)`): a
+/// search resumed after an interrupt and recorded as a new function a few steps in.
+fn functions_inside_others(cpu: &Cpu, cursor: &TableCursor) -> Vec<(u16, u16)> {
+    let found = cursor.functions();
+    let mut bad = Vec::new();
+    for &(f, hf) in &found {
+        for &(g, hg) in &found {
+            let step = if hg.word { 4 } else { 2 };
+            let len = FuncDef::read_found(&cpu.bus, g, &hg).len() as u32 * step;
+            if g < f && (f as u32) < g as u32 + len && hf.word == hg.word {
+                bad.push((f, g));
+            }
+        }
+    }
+    bad
+}
+
+/// The cursor records a function at its start only. Before the fix (2026-11-19) an interrupt
+/// returning into the search loop made the cursor take the advanced pointer as a new start, and
+/// this run recorded entries inside real functions: 0x8C7C inside 0x8C78, 0x8CB6 and 0x8CBA
+/// inside 0x8CB2, and others (the failure message lists them if it comes back).
+#[test]
+fn functions_are_recorded_at_their_start_only() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let mut e = EngineSim::a9l();
+    let mut cursor = TableCursor::for_image(&cpu.bus);
+    e.ctl.hold_rpm = true;
+    e.set_temperature(20.0);
+    run(&mut cpu, &mut e, &mut cursor, 1.0);
+    e.ctl.mode = EngineMode::Crank;
+    e.ctl.rpm = 900.0;
+    run(&mut cpu, &mut e, &mut cursor, 5.0);
+    for (rpm, throttle) in [(2000.0, 0.15), (3500.0, 0.6), (1200.0, 0.0)] {
+        e.ctl.rpm = rpm;
+        e.ctl.throttle = throttle;
+        run(&mut cpu, &mut e, &mut cursor, 5.0);
+    }
+    let found = cursor.functions();
+    let def = tables::a9l();
+    let mut bad = functions_inside_others(&cpu, &cursor);
+    // Name each spurious entry once, with the outermost function it falls in.
+    bad.sort();
+    bad.dedup_by_key(|(f, _)| *f);
+    let listed: Vec<String> = bad.iter().map(|(f, g)| format!("{f:04X} (count {}) inside {g:04X}", cursor.get_fn(*f).unwrap().count)).collect();
+    assert!(bad.is_empty(), "{} of {} found functions start inside another: {}", bad.len(), found.len(), listed.join(", "));
+    // The same check against the built-in definition: nothing is found inside a defined curve
+    // except at the curve's own start.
+    for f in &def.functions {
+        let step = if f.width == tables::Width::Word { 4 } else { 2 };
+        let len = tables::read_function(&cpu.bus, f.addr, f.width, f.x_signed, f.y_signed).len() as u16 * step;
+        for (a, _) in &found {
+            assert!(!(*a > f.addr && *a < f.addr + len), "{a:04X} found inside {} at {:04X}", f.name, f.addr);
+        }
+    }
+    let named = found.iter().filter(|(a, _)| def.function_at(*a).is_some()).count();
+    eprintln!("{} functions found, {named} of them defined", found.len());
+    assert!(named >= 8, "the defined curves are still found at their starts ({named})");
+}
+
 /// Strategies with no definition still get a live view: their lookups are recorded with sane
 /// positions (column inside the column count, table inside the ROM).
 #[test]
