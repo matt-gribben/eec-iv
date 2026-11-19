@@ -33,6 +33,7 @@ fn main() {
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
         eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N]");
+        eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
     let mut steps: u64 = 5_000_000;
@@ -183,9 +184,11 @@ fn main() {
         let key = at(&cpu);
         *pc_hist.entry(key).or_default() += 1;
         let rom_writes = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.rom_writes, |x| x.stats.rom_writes);
-        let (pc0, odd0, rw0) = (key, cpu.bus.stats.odd_word_accesses, rom_writes(&cpu));
+        // 8065: odd word-direct register references (Table 6-6); 8061: odd external word accesses.
+        let odd_count = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.odd_word_accesses, |x| x.stats.odd_word_direct);
+        let (pc0, odd0, rw0) = (key, odd_count(&cpu), rom_writes(&cpu));
         let ev = cpu.step();
-        if odd_report && cpu.bus.stats.odd_word_accesses != odd0 {
+        if odd_report && odd_count(&cpu) != odd0 {
             *odd_sites.entry(pc0).or_default() += 1;
         }
         if odd_report && rom_writes(&cpu) != rw0 {
@@ -206,7 +209,7 @@ fn main() {
     println!("instructions: {}   machine states: {}  (~{:.1} ms of 8061 time @ 15 MHz)", cpu.stats.instructions, cpu.states, ms);
     println!("final PC {}  SP {:04x}  PSW {:04x}", show(at(&cpu)), cpu.sp(), cpu.psw());
     if is65 {
-        println!("interrupts: not modelled for the 8065 yet (none taken)");
+        println!("interrupts: none taken (the 8065 interrupt controller is not modelled)");
     } else {
         println!("interrupts taken by bit [HSO2,TMR,AD,HSIdat,EXT,HSO1,HSI1,HSI0]: {:?}", cpu.stats.interrupts);
     }
