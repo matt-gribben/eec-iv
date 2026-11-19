@@ -11,7 +11,7 @@ Legend: **A/D** = analog to 10-bit ADC · **HSI** = high-speed capture · **HSO*
 
 | Signal | Levels / waveform | Frequency / rate | Path into MCU | Strategy notes |
 |--------|-------------------|------------------|---------------|----------------|
-| **PIP** (TFI/EDIS) | ~0 / battery (~12 V) square; ~50% duty (Signature #1 ~35%) | N_cyl/2 pulses per rev (EDIS: 2/rev). Cloud cites ~45–55 Hz @ 1000 RPM (verify vs formula) | HSI | RPM, fuel/spark schedule; LOS if lost |
+| **PIP** (TFI/EDIS) | ~0 / battery (~12 V) square; ~50% duty (Signature #1 ~35%) | N_cyl/2 pulses per rev (EDIS too: EDIS-4 2/rev, EDIS-6 3/rev, EDIS-8 4/rev; see [edis.md](./edis.md)). Cloud cites ~45–55 Hz @ 1000 RPM (verify vs formula) | HSI | RPM, fuel/spark schedule; LOS if lost |
 | **IDM** | Filtered coil primary pulse or digital (CCD) | Same event rate as sparks | Digital/HSI | Diagnostics; PIP↔IDM tests |
 | **VSS±** | Differential pulse train | Speed-dependent (tone wheel) | HSI | MPH, dashpot, fans, cruise |
 | **MAP/BAP (Ford freq)** | ~5 V square, ~50% duty | ~90–162 Hz typical full range | HSI | Load/baro; **not** DC voltage |
@@ -32,7 +32,7 @@ Legend: **A/D** = analog to 10-bit ADC · **HSI** = high-speed capture · **HSO*
 | Signal | Levels / waveform | Timing | Path from MCU | Strategy notes |
 |--------|-------------------|--------|---------------|----------------|
 | **SPOUT** (TFI) | Logic square like PIP | Phase-delayed falling edge fires coil | HSO | Advance = delay vs PIP; open = LOS base timing |
-| **SAW** (EDIS) | +5 V pulse, width-coded | PW = 1536 − 25.6×° µs | HSO | Not phase delay; EDIS times spark |
+| **SAW** (EDIS) | +5 V pulse, width-coded | PW = 1536 − 25.6×° µs (module); strategies send 1540 − 25.6×°, clipped 68–1796 µs; +2048 µs = multi-spark ([edis.md](./edis.md)) | HSO | Not phase delay; EDIS times spark |
 | **Injectors** | Low-side to ground; +12 V feed | PW from fuel calc; bank or sequential vs PIP | HSO → drivers | Offset vs battery voltage |
 | **FP relay** | Low-side coil drive | On with run/crank rules | LSO | Brief KOEO prime |
 | **ISC/IAC** | PWM duty or stepper steps | Background update | LSO/PWM | Idle airflow |

@@ -550,7 +550,7 @@ If SPOUT lost → TFI LOS fires at PIP rising edge (base timing)
 **FACT** (Cloud):
 
 - Crank **36-1** wheel → **EDIS** module.
-- EDIS synthesizes PIP-like 50% signal to EEC (~2 pulses/rev) for RPM/injection phasing.
+- EDIS synthesizes PIP-like 50% signal to EEC, one pulse per cylinder event (EDIS-4 2/rev, EDIS-6 3/rev, EDIS-8 4/rev; corrected 2026-11-19, see `05-hardware-io/edis.md`) for RPM/injection phasing.
 - EEC commands advance via **PWM / SAW** (not phase-delayed SPOUT replica).
 - EDIS times coil packs (wasted spark) with finer angular resolution (updates every 10° vs EEC seeing coarser PIP).
 
