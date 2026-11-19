@@ -309,6 +309,40 @@ fn step_size_error_against_a_quarter_degree() {
 }
 
 #[test]
+fn cost_section_rows_at_the_prototypes_fast_settings() {
+    // The cost section came from `proto.rs fast`, a separate run that never searched TAU: it ran
+    // with the TAU default 1.4 (proto.rs main), not the calibrated 1.85, so its knock column needs
+    // that model. Same operating point as above. Each row: point count (the prototype printed
+    // v.len(), one more than the steps), IMEPg, error against 0.25°, pmax, knock onset xb.
+    let eng = engine_50();
+    let at = |step: f64| {
+        let pre = EnginePre::with_model(&eng, step, Model { knock_tau: 1.4, ..Model::default() });
+        let o = cycle(&pre, &CycleIn { spark_btdc: 22.0, ..wot(&pre, 3200.0, 0.85, 0.85, 87.0) });
+        (pre.steps() + 1, o)
+    };
+    let (_, r) = at(0.25);
+    let xb = |o: &CycleOut| o.knock_xb.expect("knock onset");
+    assert!((xb(&r) - 0.976_808_329_357_288_8).abs() < 1e-12, "knock at 0.25°: {:?}", r.knock_xb);
+    let rows = [
+        (1.0, 246, 11.080, -0.84, 48.73, 0.979_070_801_150_976_4),
+        (2.0, 124, 10.956, -1.96, 48.71, 0.986_375_171_244_382_6),
+        (3.0, 83, 10.833, -3.06, 48.72, 0.986_375_171_244_382_6),
+        (4.0, 63, 10.710, -4.16, 48.76, 0.986_375_171_244_382_6),
+    ];
+    for (step, points, imep, pct, pmax, knock) in rows {
+        let (n, o) = at(step);
+        assert_eq!(n, points, "points at {step}°");
+        printed(o.imep_g_bar(), imep, 3, &format!("IMEPg at {step}°"));
+        printed((o.imep_g_bar() / r.imep_g_bar() - 1.0) * 100.0, pct, 2, &format!("error at {step}°"));
+        printed(o.pmax_bar(), pmax, 2, &format!("pmax at {step}°"));
+        assert!((xb(&o) - knock).abs() < 1e-12, "knock at {step}°: {:?}", o.knock_xb);
+    }
+    // At the calibrated TAU the same point does not knock: the 1.85 search moved it clear.
+    let pre = EnginePre::new(&eng, 2.0);
+    assert_eq!(cycle(&pre, &CycleIn { spark_btdc: 22.0, ..wot(&pre, 3200.0, 0.85, 0.85, 87.0) }).knock_xb, None);
+}
+
+#[test]
 fn engine_file_cycle_is_bit_identical_on_repeat() {
     let eng = engine_50();
     let pre_a = EnginePre::new(&eng, 2.0);
