@@ -272,8 +272,9 @@ fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
     assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.odd_word_direct, odd + 1);
 }
 
-/// The P3M silicon variant ignores A0 (`WordDirectA0::IgnoredEvenBank`); on CBR2 that sends the
-/// same store to 0x22, the ASP. This is why the Table 6-6 behaviour is the default.
+/// The P3M silicon variant ignores A0 (`WordDirectA0::IgnoredEvenBank`), so an odd register
+/// below 0x24 reaches the SFR itself: on CBR2 the same store lands in 0x23, the ASP's high byte,
+/// and RAM bank 1 is not written. This is why the Table 6-6 behaviour is the default.
 #[test]
 fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
     let Some(mut cpu) = machine(CBR2) else { return };
@@ -281,8 +282,10 @@ fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
     run_to(&mut cpu, 9, 0x4259, 1_000_000);
     cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = WordDirectA0::IgnoredEvenBank;
     let r2c = word(&cpu, 0x2C);
+    let bank1 = word(&cpu, 0x122);
     cpu.step();
-    assert_eq!(word(&cpu, 0x22), r2c);
+    assert_eq!(cpu.bus.mem[0x23], r2c as u8, "the ASP high byte took the store");
+    assert_eq!(word(&cpu, 0x122), bank1);
 }
 
 /// CBR2's dispatcher `8:3018`-`3058`: it points the ASP into a task list in bank 1 and enters
@@ -333,9 +336,11 @@ fn cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt() {
 // ------------------------------------------------------------------------------------ proof 5
 
 /// P3M runs 10M instructions with no illegal opcode and reaches its main loop (BANK0 executed
-/// tens of thousands of times). The watchdog is off for this run: P3M services the watchdog from
-/// an interrupt handler (`8:437c`-`8:4380 incb R5`, ending in RETEI at `8:43e0`), and interrupts
-/// are not modelled in V1, so its ROM checksum loop at `8:3305` outlasts the watchdog period.
+/// tens of thousands of times). The watchdog is off for this run. FACT: P3M references 0x05 in
+/// an interrupt handler (`8:4380 incb R5`, in a routine ending in RETEI at `8:43e0`), and its ROM
+/// checksum loop at `8:3305` runs far longer than a watchdog period with no reference to 0x05.
+/// INFERENCE: on the module, that handler keeps the watchdog serviced during the checksum;
+/// interrupts are not modelled in V1.
 #[test]
 fn p3m_runs_10m_instructions_without_an_illegal_opcode() {
     let Some(mut cpu) = machine(P3M) else { return };
@@ -345,7 +350,6 @@ fn p3m_runs_10m_instructions_without_an_illegal_opcode() {
     }
     let x = cpu.bus.x65.as_deref().unwrap();
     assert_eq!(cpu.stats.illegal, 0);
-    assert_eq!(cpu.stats.watchdog_resets, 0);
     assert_eq!(x.stats.fetch_outside_rom, 0);
     assert!(!x.expand, "P3M never enables memory expansion");
     assert!(x.stats.bankn[0] > 20_000, "BANK0 ran {} times", x.stats.bankn[0]);

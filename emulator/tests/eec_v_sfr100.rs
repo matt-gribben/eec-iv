@@ -11,22 +11,28 @@
 //! `0x100_v002` ships with every test switched off (the word at 0x2324, `S.T_Mode_Flgs`, is 0);
 //! the logger switched tests on one at a time while logging. Each run here patches one bit.
 //!
+//! In P3M mode an odd register below 0x24 is a byte reference to that SFR, read back with 0xFF
+//! above it (`cpu65.rs` `rd_reg`; INFERENCE from this log). Some results then read live inputs;
+//! the P3M test sets them to the levels the log implies: expander inputs A-C 0x00 and D 0x02,
+//! HSI pins 0xDE.
+//!
 //! Not reproduced (reported, not asserted):
 //! - VILE `SFR1E_Rslt` logs 0xFF1F throughout; the emulator gives 0xFF00, which is the HWREF
 //!   reset value of the HSO last-slot-used register (Table 6-23). Why VILE reads 0x1F is UNKNOWN.
-//! - VILE `SFR0A_Rslt` logs 0xFF68 during the indirect test (bit 4); the emulator gives 0xFF69:
-//!   the test's word write to 0x0C also writes 0x0D, which the 8061 peripheral model takes as an
-//!   HSO command and so raises I/O status bit 0. What a write to 0x0D does on the 8065 is not
-//!   in the transcribed Table 6-5 (UNKNOWN).
-//! - P3M (A0 ignored): 9 of the 10 v002 results read SFRs whose read-back the SFR model does not
-//!   have (logged 0xFFFC-0xFFFE, 0xFF00, 0xFF02, 0xFFDE, 0xFF00, 0xFF80, 0x1FE00, 0xFF00FF00,
-//!   0xC448). Only `R11E_LIndx_OpD_Rslt` (0xFF64) is reproduced.
+//! - P3M `R10E_AIncr_OpB_Rslt` logs 0xFF80: byte 0x0F (timed A/D result high byte) read 0x80.
+//!   The timed A/D is not modelled (V2), so the emulator reads 0x00.
+//! - P3M `SFR0A_Rslt` logs 0xFFE9 from the indirect test on (bits 0 and 7: HSO holding buffer
+//!   full after the byte write to 0x0D); the emulator has no separate holding-buffer flag (bit 7).
 mod common;
 
-use eec_emu::bus65::WordDirectA0;
+use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::{machine_with_rom, Cpu, CpuKind};
 
 fn run(name: &str, enable: u16, mode: WordDirectA0) -> Option<Cpu> {
+    run_with(name, enable, mode, |_| {})
+}
+
+fn run_with(name: &str, enable: u16, mode: WordDirectA0, setup: impl Fn(&mut Cpu)) -> Option<Cpu> {
     let mut rom = common::rom(&format!("test-programs/sfr-0x100/{name}"))?;
     if name.contains("v002") {
         // `2323: ldw R40,#flags`: the immediate at 0x2324 (file offset 0x324) enables the tests.
@@ -36,6 +42,7 @@ fn run(name: &str, enable: u16, mode: WordDirectA0) -> Option<Cpu> {
     let mut cpu = machine_with_rom(&rom).unwrap();
     assert_eq!(cpu.kind(), CpuKind::I8065, "{name} is 8065 code (vectors to 0x205F, SP at R20)");
     cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = mode;
+    setup(&mut cpu);
     // One pass of the test sequence is about 300 instructions; run many passes.
     for _ in 0..200_000 {
         cpu.step();
@@ -126,9 +133,6 @@ fn v002_matches_the_vile_logs_test_by_test() {
             assert_eq!(w(&c, 0x508), 0x64, "R108_Drct_OpAB_RsltB");
         }
         for &(a, logged, col) in &VILE_SFRS {
-            if bit == 4 && a == 0x40A {
-                continue; // see the module docs
-            }
             assert_eq!(w(&c, a), logged, "test {name}: column {col}");
         }
         assert_eq!(w(&c, 0x60E), if bit == 5 { 0x3B3C } else { 0 }, "Aincr_Val");
@@ -136,14 +140,40 @@ fn v002_matches_the_vile_logs_test_by_test() {
     }
 }
 
-/// FACT: "0x100_v002 2021_Apr_05_15-32-30 P3M.xls", R11E_LIndx_OpD_Rslt = 0xFF64 while that test
-/// was on. With A0 ignored, `sb3w R1f,...` writes the byte-only SFR pair 0x1E, which reads back
-/// with 0xFF above the low byte.
+/// FACT: "0x100_v002 2021_Apr_05_15-32-30 P3M.xls", the value each result column held while
+/// its test was switched on (all ten tests were switched on one at a time, as on VILE).
+/// `None`: not reproduced (see the module docs).
+const P3M_LOGGED: [Option<u32>; 10] = [
+    Some(0xFFFC), // R102: byte 0x03, BIDI, reads 111111XX (logged 0xFFFC-0xFFFE; low 2 bits masked)
+    Some(0xFF00), // R118: byte 0x19, expander input C
+    Some(0xFF02), // R11C (and R108 = 0xFF02): byte 0x1D, expander input D, copied to byte 0x09
+    Some(0xFFDE), // R10A: byte 0x0B, HSI sample register
+    Some(0xFF00), // R10C: byte 0x0D, HSI data holding register
+    None,         // R10E: logged 0xFF80
+    Some(0x0001_FE00), // R110: bank select byte 0x11 (0) -> 0xFF00 x 2
+    Some(0xC448), // R11A: 0xFF1E - 0x3AD6; byte 0x1B (HSO used slot count) reads 0x1E
+    Some(0xFF00_FF00), // R114: bytes 0x15 and 0x17, expander inputs A and B
+    Some(0xFF64), // R11E: byte 0x1F, written 0x64 by the test
+];
+
 #[test]
-fn v002_p3m_long_index_operand_d_reads_the_byte_only_sfr_pair() {
-    let Some(c) = run("0x100_v002.bin", 1 << 9, WordDirectA0::IgnoredEvenBank) else { return };
-    assert_eq!(w(&c, 0x51E), 0xFF64);
-    // On VILE the same test logs 0x64: the result went to RAM bank 1.
-    let Some(c) = run("0x100_v002.bin", 1 << 9, WordDirectA0::SelectsOddBank) else { return };
-    assert_eq!(w(&c, 0x51E), 0x64);
+fn v002_matches_the_p3m_log_with_a0_ignored() {
+    for (&(bit, addr, bytes, name), logged) in RESULTS.iter().zip(P3M_LOGGED) {
+        let Some(c) = run_with("0x100_v002.bin", 1 << bit, WordDirectA0::IgnoredEvenBank, |c| {
+            c.bus.x65.as_deref_mut().unwrap().lsi = LsiModel::Fixed([0x00, 0x00, 0x00, 0x02]);
+            c.bus.periph.set_hsi_pins(0xDE);
+        }) else {
+            return;
+        };
+        let got = result(&c, addr, bytes);
+        match logged {
+            Some(v) if bit == 0 => assert_eq!(got & !3, v, "{name}"),
+            Some(v) => assert_eq!(got, v, "{name}"),
+            None => eprintln!("{name}: emulated {got:#x}, logged 0xff80 (not reproduced)"),
+        }
+        if bit == 2 {
+            assert_eq!(w(&c, 0x508), 0xFF02, "R108_Drct_OpAB_RsltB");
+        }
+        assert_eq!((c.bus.mem[0x600], c.bus.mem[0x601]), (1, 5), "Seq_Cmplt, 8061/5");
+    }
 }

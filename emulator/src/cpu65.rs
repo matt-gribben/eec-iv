@@ -51,6 +51,8 @@ pub struct Regs65 {
 
 #[derive(Clone, Copy)]
 enum Loc {
+    /// A register-direct operand, at the address [`Cpu::rmap`] gave.
+    Reg(u16),
     Mem(u16),
     Imm(u32),
 }
@@ -89,6 +91,11 @@ impl Cpu {
     // ------------------------------------------------------------- register file (Table 6-6)
 
     /// Physical on-chip address of an 8-bit register-direct reference of `size`.
+    ///
+    /// A word or double-word result is even, except in one case: with
+    /// [`WordDirectA0::IgnoredEvenBank`] (the P3M module), an odd register below 0x24 in RAM
+    /// bank pair 0/1 is returned odd, and [`Cpu::rd_reg`]/[`Cpu::wr_reg`] treat it as a byte
+    /// reference to that SFR (see there).
     fn rmap(&mut self, r: u8, size: Size) -> u16 {
         let rb = self.r65.rb;
         match size {
@@ -101,6 +108,7 @@ impl Cpu {
                 }
                 let bank = match x.word_direct_a0 {
                     WordDirectA0::SelectsOddBank => (rb & 2) | odd,
+                    WordDirectA0::IgnoredEvenBank if odd != 0 && rb & 2 == 0 && r < 0x24 => return r as u16,
                     WordDirectA0::IgnoredEvenBank => rb & 2,
                 };
                 (bank as u16) << 8 | (r & 0xFE) as u16
@@ -137,20 +145,52 @@ impl Cpu {
         }
     }
 
+    /// Read a register-direct operand at `addr` (from [`Cpu::rmap`]).
+    ///
+    /// An odd word address here is the P3M case: the reference reaches the odd SFR byte alone,
+    /// and reads back as that byte with 0xFF above it (a double word: two such words, at `addr`
+    /// and `addr + 2`). INFERENCE from the P3M log of `0x100_v002` ("... 15-32-30 P3M.xls"),
+    /// where six results fit this rule exactly: R102 0xFFFC (BIDI 111111XX), R10C 0xFF00, R110
+    /// 0x1FE00 (bank select 0 x 2), R11A 0xC448 (0xFF1E - 0x3AD6: used slot count 0x1E), R11E
+    /// 0xFF64, and, with the logged input levels, R118, R11C/R108, R10A and R114.
+    fn rd_reg(&mut self, addr: u16, size: Size) -> u32 {
+        if size == Size::Byte || addr & 1 == 0 {
+            return self.rd65(addr, size);
+        }
+        let lo = 0xFF00 | self.bus.read65(addr, Space::Data) as u32;
+        match size {
+            Size::Dword => lo | (0xFF00 | self.bus.read65(addr + 2, Space::Data) as u32) << 16,
+            _ => lo,
+        }
+    }
+
+    /// Write a register-direct operand at `addr` (from [`Cpu::rmap`]). In the P3M case (odd word
+    /// address) only the low byte is written, to the odd SFR (INFERENCE, as [`Cpu::rd_reg`]; a
+    /// double word also writes its third byte to `addr + 2`).
+    fn wr_reg(&mut self, addr: u16, size: Size, v: u32) {
+        if size == Size::Byte || addr & 1 == 0 {
+            return self.wr65(addr, size, v);
+        }
+        self.bus.write65(addr, v as u8, Space::Data);
+        if size == Size::Dword {
+            self.bus.write65(addr + 2, (v >> 16) as u8, Space::Data);
+        }
+    }
+
     /// Read register-direct operand `r` of `size`.
     fn reg(&mut self, r: u8, size: Size) -> u32 {
         let a = self.rmap(r, size);
-        self.rd65(a, size)
+        self.rd_reg(a, size)
     }
 
     fn set_reg(&mut self, r: u8, size: Size, v: u32) {
         let a = self.rmap(r, size);
-        self.wr65(a, size, v);
+        self.wr_reg(a, size, v);
     }
 
     fn resolve65(&mut self, a: AOp, size: Size) -> (Loc, Option<u8>) {
         match a {
-            AOp::Direct(r) => (Loc::Mem(self.rmap(r, size)), None),
+            AOp::Direct(r) => (Loc::Reg(self.rmap(r, size)), None),
             AOp::Imm(v) => (Loc::Imm(v as u32), None),
             AOp::Indirect(r) => (Loc::Mem(self.ptr(r)), None),
             AOp::IndirectInc(r) => (Loc::Mem(self.ptr(r)), Some(r)),
@@ -170,6 +210,7 @@ impl Cpu {
     fn read_a65(&mut self, a: AOp, size: Size) -> u32 {
         let (loc, inc) = self.resolve65(a, size);
         let v = match loc {
+            Loc::Reg(addr) => self.rd_reg(addr, size),
             Loc::Mem(addr) => self.rd65(addr, size),
             Loc::Imm(v) => v & size.mask(),
         };
@@ -179,8 +220,10 @@ impl Cpu {
 
     fn write_a65(&mut self, a: AOp, size: Size, v: u32) {
         let (loc, inc) = self.resolve65(a, size);
-        if let Loc::Mem(addr) = loc {
-            self.wr65(addr, size, v);
+        match loc {
+            Loc::Reg(addr) => self.wr_reg(addr, size, v),
+            Loc::Mem(addr) => self.wr65(addr, size, v),
+            Loc::Imm(_) => {}
         }
         self.post_inc65(inc, size);
     }
@@ -220,6 +263,8 @@ impl Cpu {
     /// - N "set correctly" (HWREF 8-8): the sign of the true quotient for a signed divide, 0 for
     ///   an unsigned one (INFERENCE: the sign of the truncated quotient; 0 for unsigned).
     /// - Divide by zero: V = 1, quotient all ones (UNKNOWN silicon behaviour, as on the 8061 path).
+    /// - A consequence of the stated signed rule: a signed divide by 1 or -1 always sets V
+    ///   (int(1 / 2) = 0). Whether the silicon does so is UNKNOWN.
     pub(crate) fn div65(&mut self, dividend: u32, divisor: u32, size: Size, signed: bool) -> (u32, u32) {
         let m = size.mask();
         let bits = if size == Size::Byte { 8 } else { 16 };
@@ -317,8 +362,8 @@ impl Cpu {
             Kind::Unary { op, size, reg } => match op {
                 UnOp::Clr => {
                     let a = self.rmap(reg, size);
-                    let _ = self.rd65(a, size);
-                    self.wr65(a, size, 0);
+                    let _ = self.rd_reg(a, size);
+                    self.wr_reg(a, size, 0);
                     self.f.z = true;
                     self.f.n = false;
                     self.f.v = false;
@@ -326,19 +371,19 @@ impl Cpu {
                 }
                 UnOp::Cpl => {
                     let a = self.rmap(reg, size);
-                    let r = !self.rd65(a, size) & size.mask();
-                    self.wr65(a, size, r);
+                    let r = !self.rd_reg(a, size) & size.mask();
+                    self.wr_reg(a, size, r);
                     self.set_zn_logic(r, size);
                 }
                 UnOp::Neg | UnOp::Inc | UnOp::Dec => {
                     let a = self.rmap(reg, size);
-                    let x = self.rd65(a, size);
+                    let x = self.rd_reg(a, size);
                     let r = match op {
                         UnOp::Neg => self.sub(0, x, 1, size),
                         UnOp::Inc => self.add(x, 1, 0, size),
                         _ => self.sub(x, 1, 1, size),
                     };
-                    self.wr65(a, size, r);
+                    self.wr_reg(a, size, r);
                 }
                 UnOp::Sex => {
                     let (src, dst) = if size == Size::Byte { (Size::Byte, Size::Word) } else { (Size::Word, Size::Dword) };

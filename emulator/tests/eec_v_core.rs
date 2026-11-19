@@ -42,7 +42,7 @@ fn machine(code: &[u8], bank1: &[(u16, &[u8])], bank8: &[(u16, &[u8])]) -> Cpu {
 
 /// Run until the PC reaches `CODE + len` (the end of the test code).
 fn run(cpu: &mut Cpu, len: usize) {
-    for _ in 0..1000 {
+    for _ in 0..100_000 {
         if cpu.pc == CODE + len as u16 {
             return;
         }
@@ -200,6 +200,20 @@ fn divide_sets_v_by_the_8065_rules_and_n_from_the_quotient() {
     assert!(!cpu.f.v);
 }
 
+/// Where the 8065 signed and unsigned rules differ: high half 2, divisor 5. Unsigned: 2 < 5, no
+/// overflow. Signed (SWMAN: |high half| >= int(|divisor| / 2)): 2 >= 2, overflow.
+#[test]
+fn signed_and_unsigned_divide_overflow_rules_differ() {
+    let code = [0xA1, 0x00, 0x00, 0x30, 0xA1, 0x02, 0x00, 0x32, 0xA1, 0x05, 0x00, 0x34, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert!(!cpu.f.v, "unsigned 0x20000 / 5 fits in 16 bits");
+    let code = [0xA1, 0x00, 0x00, 0x30, 0xA1, 0x02, 0x00, 0x32, 0xA1, 0x05, 0x00, 0x34, 0xFE, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert!(cpu.f.v, "signed: |2| >= int(5 / 2)");
+}
+
 #[test]
 fn norm_sets_n_from_the_result() {
     // ldw R30,0000; ldw R32,0001 (dword 0x0001_0000); norm R34,R30 -> 0x8000_0000, 15 shifts
@@ -289,6 +303,25 @@ fn sfr_access_is_chosen_by_width() {
     assert_eq!(cpu.bus.mem[0x36], 0x78, "b4 = memory expansion enable");
     assert!(cpu.bus.x65.as_deref().unwrap().expand);
     assert_eq!(w(&cpu, 0x38) & 0xFF00, 0xFF00);
+}
+
+/// HWREF Table 6-5 (via §6-5.2): a byte read of 0x07 is the timed A/D result low byte, a word
+/// read of 0x06 is the master I/O timer. (The timed A/D is not modelled, so its byte reads 0; the
+/// timer is the 8061 peripheral's 16-bit timer until V2.)
+#[test]
+fn byte_07_is_timed_ad_and_word_06_is_the_timer() {
+    let code = [
+        0xB1, 0x00, 0x31, // ldb R31,0
+        0xB1, 0x04, 0x32, // ldb R32,4
+        0xE0, 0x31, 0xFD, // djnz R31,$
+        0xE0, 0x32, 0xFA, // djnz R32,(djnz R31)
+        0xB0, 0x07, 0x30, // ldb R30,R7
+        0xA0, 0x06, 0x34, // ldw R34,R6
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert!(w(&cpu, 0x34) > 0xFF, "the timer has run past 0xFF ({:#x})", w(&cpu, 0x34));
+    assert_eq!(cpu.bus.mem[0x30], 0, "byte 0x07 is not the timer high byte");
 }
 
 // ------------------------------------------------------------------------- watchdog (HWREF §6-5.17)

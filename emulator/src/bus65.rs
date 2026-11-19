@@ -348,7 +348,12 @@ impl Bus {
             // A word write to 0x04 is the A/D command alone: the watchdog at 0x05 takes byte
             // references only (FACT: HWREF §6-5.17). INFERENCE: the high byte goes nowhere.
             0x04 => self.periph.write_sfr(0x04, v as u8),
-            0x02 | 0x0C | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
+            // A word write to 0x0C writes the HSI transition mask alone. INFERENCE from the
+            // `0x100_v002` logs: VILE's word write to 0x0C (indirect test) leaves I/O status at
+            // 0x68, while P3M's byte write to 0x0D in the same test raises bits 0 and 7 (0xE9),
+            // so the word write did not reach 0x0D.
+            0x0C => self.sfr65_write8(0x0C, v as u8),
+            0x02 | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
                 self.sfr65_write8(a, v as u8);
                 self.sfr65_write8(a + 1, (v >> 8) as u8);
             }
