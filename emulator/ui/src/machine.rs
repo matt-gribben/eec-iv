@@ -362,11 +362,13 @@ impl Machine {
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
-        self.labels = labels::for_rom(&rom.name);
-        // The lookup routines and the definition come from the image's code, so any EEC-IV ROM
-        // gets a live table view.
+        // The lookup routines, the definition and the labels come from the image's code (one walk
+        // of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a live table view
+        // and only the verified strategy gets the A9L names and bench.
+        let id = eec_emu::identity::identify(&cpu.bus);
+        self.labels = labels::for_strategy(id.key());
         self.cursor = TableCursor::for_image(&cpu.bus);
-        self.definition = tables::definition_for(&cpu.bus);
+        self.definition = tables::definition_for_identity(&id);
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         if !bench_was && self.plant() == Plant::Bench {
@@ -983,6 +985,25 @@ pub(crate) mod tests {
         let mut m = Machine::default();
         m.load(rom).expect("A9L loads");
         Some(m)
+    }
+
+    /// The A9L labels (and bench) follow the code, not the file name: the A9L bytes under another
+    /// name get them, a GUF1 image whose file name says nothing gets generic labels, and so does
+    /// a ROM named A9L that is not A9L.
+    #[test]
+    fn labels_follow_the_strategy_not_the_file_name() {
+        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv"));
+        let a9l = std::fs::read(corpus.join("openeec-A9L/A9L.bin")).expect("the public corpus is in the repository");
+        let mut m = Machine::default();
+        m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
+        assert_eq!(m.labels.name, "A9L");
+        assert!(m.definition.is_some());
+        let a9p = std::fs::read(corpus.join("eecanalyzer/GUF1/A9P.BIN")).unwrap();
+        m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
+        assert_eq!(m.labels.name, "generic");
+        assert!(m.definition.is_none());
+        m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
+        assert_eq!(m.labels.name, "generic");
     }
 
     /// Runs `secs` of emulated time in `slice`-state runs, as the UI's ticks do.

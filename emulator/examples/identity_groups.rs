@@ -2,20 +2,27 @@
 //! and prints the groups next to the catalog's folders and checksum validation.
 //!
 //! ```text
-//! cargo run --release --example identity_groups              # groups and folder splits
-//! cargo run --release --example identity_groups -- --dynamic # also: executed vs walked code
+//! cargo run --release --example identity_groups                 # groups and folder splits
+//! cargo run --release --example identity_groups -- --dynamic     # also: executed vs walked code
+//! cargo run --release --example identity_groups -- --golden      # rewrite tests/data/identity-golden.tsv
+//! cargo run --release --example identity_groups -- --signatures  # rewrite src/signatures/gufb.sig
 //! ```
 //!
-//! For each group: the strategy id, the reached code, and each member's path, calibration id and
-//! the catalog's checksum validation. Then every catalog folder whose images fall into more than
-//! one group, with how their code differs, and the GUF family against the 32 KB A9L.
+//! For each group: the strategy id, the reached code, and each member's path, calibration id,
+//! verdict and the catalog's checksum validation. Then every catalog folder whose images fall
+//! into more than one group, with how their code differs, and the GUF family against the 32 KB
+//! A9L. It ends with the GUFB key (`tables::GUFB` must equal it).
 //!
 //! `--dynamic` runs each image for 2 s of emulated time with no inputs (`harness::Static`) and
 //! reports how many of the instruction addresses it executed the static walk did not reach.
 //! This measures what the walk misses; it does not feed the identity.
+//!
+//! `--golden` and `--signatures` regenerate the pinned results after a change to the walk, the
+//! hashes or the emulator (bump `identity::IDENTITY_SCHEME` first, and update `tables::GUFB`
+//! to the key printed at the end).
 
 use eec_emu::harness::{InputModel, Static};
-use eec_emu::identity::{self, CodeMap, Identity, StrategyId};
+use eec_emu::identity::{self, CodeMap, CodeSignature, Identity, StrategyId};
 use eec_emu::{Bus, Cpu};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -49,37 +56,63 @@ fn dynamic(bus: &Bus, map: &CodeMap) -> (usize, usize) {
     (rom.len(), missed)
 }
 
+/// Walks every image, several at a time.
+fn walk_all(rows: Vec<(String, String, Bus)>) -> Vec<Image> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = rows.len().div_ceil(threads).max(1);
+    let mut rows = rows;
+    let mut parts = Vec::new();
+    while !rows.is_empty() {
+        let rest = rows.split_off(chunk.min(rows.len()));
+        parts.push(std::mem::replace(&mut rows, rest));
+    }
+    std::thread::scope(|s| {
+        let handles: Vec<_> = parts
+            .into_iter()
+            .map(|part| {
+                s.spawn(move || {
+                    part.into_iter()
+                        .map(|(path, validation, bus)| {
+                            let map = identity::code_map(&bus);
+                            let id = identity::identify_with(&bus, &map);
+                            Image { path, validation, bus, map, id }
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    })
+}
+
 fn main() {
-    let dyn_cov = std::env::args().any(|a| a == "--dynamic");
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations/roms/public");
-    let Ok(catalog) = std::fs::read_to_string(root.join("catalog.tsv")) else {
-        eprintln!("catalog not found under {}", root.display());
-        return;
-    };
-    let mut images = Vec::new();
-    let mut odd_images = 0;
+    let args: Vec<String> = std::env::args().collect();
+    let dyn_cov = args.iter().any(|a| a == "--dynamic");
+    let golden = args.iter().any(|a| a == "--golden");
+    let signatures = args.iter().any(|a| a == "--signatures");
+    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = here.join("../research/09-calibrations/roms/public");
+    let catalog = std::fs::read_to_string(root.join("catalog.tsv")).unwrap_or_else(|e| panic!("catalog not found under {}: {e}", root.display()));
+    let mut rows = Vec::new();
     for line in catalog.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
         if f.len() < 5 || f[0] != "eec-iv" {
             continue;
         }
-        let Ok(rom) = std::fs::read(root.join(f[1])) else {
-            eprintln!("missing {}", f[1]);
-            continue;
-        };
+        // A missing or unloadable image would make the golden file incomplete: stop.
+        let rom = std::fs::read(root.join(f[1])).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
         let mut bus = Bus::new();
-        if let Err(e) = bus.load_rom(&rom) {
-            eprintln!("{}: {e}", f[1]);
-            continue;
-        }
-        let map = identity::code_map(&bus);
-        let id = identity::identify_with(&bus, &map);
-        let odd = map.starts().filter(|&a| identity::odd_word_register(&eec_emu::decode(a, |x| bus.peek8(x)))).count();
+        bus.load_rom(&rom).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
+        rows.push((f[1].to_string(), f[4].to_string(), bus));
+    }
+    let images = walk_all(rows);
+    let mut odd_images = 0;
+    for im in &images {
+        let odd = im.map.starts().filter(|&a| identity::odd_word_register(&eec_emu::decode(a, |x| im.bus.peek8(x)))).count();
         if odd > 0 {
             odd_images += 1;
-            println!("{}: {odd} reached instructions name an odd word register", f[1]);
+            println!("{}: {odd} reached instructions name an odd word register", im.path);
         }
-        images.push(Image { path: f[1].to_string(), validation: f[4].to_string(), bus, map, id });
     }
     let mut groups: BTreeMap<StrategyId, Vec<usize>> = BTreeMap::new();
     for (i, im) in images.iter().enumerate() {
@@ -87,12 +120,12 @@ fn main() {
     }
     let mut order: Vec<_> = groups.iter().collect();
     order.sort_by_key(|(_, v)| images[v[0]].path.clone());
-    println!("{} images, {} strategy ids, {odd_images} images with odd word registers in reached code\n", images.len(), groups.len());
+    println!("{} images, {} strategy ids (scheme {}), {odd_images} images with odd word registers in reached code\n", images.len(), groups.len(), identity::IDENTITY_SCHEME);
     for (sid, members) in &order {
         let first = &images[members[0]].id;
         let s = &first.stats;
         println!(
-            "strategy {} ({} instructions, {} code bytes; vectors {}, pushed {}, table sites {} entries {}, arg sites {}, rejected {}, illegal stops {}, conflicts {})",
+            "strategy {} ({} instructions, {} code bytes; vectors {}, pushed {}, table sites {} cells {}, arg sites {}, rejected {}, not adjacent {}, illegal stops {}, conflicts {})",
             sid.short(),
             first.instructions,
             first.code_bytes,
@@ -102,6 +135,7 @@ fn main() {
             s.table_entries,
             s.arg_sites,
             s.rejected,
+            s.not_adjacent,
             s.illegal_stops,
             s.conflicts
         );
@@ -114,7 +148,8 @@ fn main() {
             } else {
                 String::new()
             };
-            println!("    {:<44} cal {}  data to {:04x} (checksum end {ck})  [{}]{dynamic}", im.path, im.id.calibration.short(), im.id.data_range.1, im.validation);
+            let above = if im.id.data_above > 0 { format!(" + {} bytes above", im.id.data_above) } else { String::new() };
+            println!("    {:<44} cal {}  data to {:04x}{above} (checksum end {ck})  {}  [{}]{dynamic}", im.path, im.id.calibration.short(), im.id.data_range.1, im.id.verdict, im.validation);
         }
     }
     println!("\nFolders split over more than one strategy id:");
@@ -143,14 +178,14 @@ fn main() {
     // code, tells them apart.
     println!("\nGroups whose shared instructions are byte-identical (walk differences, not code):");
     let reps: Vec<usize> = order.iter().map(|(_, m)| m[0]).collect();
+    let sigs: Vec<CodeSignature> = reps.iter().map(|&i| CodeSignature::of(&images[i].bus, &images[i].map, &images[i].path, images[i].id.key())).collect();
     let mut walk_only = 0;
-    for (x, &i) in reps.iter().enumerate() {
-        for &j in &reps[x + 1..] {
-            let (a, b) = (&images[i], &images[j]);
-            let d = identity::compare(&a.bus, &a.map, &b.bus, &b.map);
+    for x in 0..reps.len() {
+        for y in x + 1..reps.len() {
+            let d = identity::compare_signatures(&sigs[x], &sigs[y]);
             if d.changed == 0 && d.same > 100 {
                 walk_only += 1;
-                println!("    {} vs {}: {d:?}", a.path, b.path);
+                println!("    {} vs {}: {d:?}", images[reps[x]].path, images[reps[y]].path);
             }
         }
     }
@@ -175,11 +210,27 @@ fn main() {
             println!("    @{a} has {} ids: {:?}", ids.len(), ids.iter().map(|s| s.short()).collect::<Vec<_>>());
         }
     }
-    if let Some(a) = images.iter().find(|im| im.path.ends_with("openeec-A9L/A9L.bin")) {
-        println!("\nAgainst openeec-A9L/A9L.bin ({}):", a.id.strategy.short());
-        for b in images.iter().filter(|im| im.path.contains("GUF") || im.path.contains("A9L")) {
-            let d = identity::compare(&a.bus, &a.map, &b.bus, &b.map);
-            println!("    {:<44} {} {d:?} (similarity {:.3})", b.path, b.id.strategy.short(), d.similarity());
+    let a9l = images.iter().find(|im| im.path.ends_with("openeec-A9L/A9L.bin")).expect("openeec A9L in the catalog");
+    println!("\nAgainst openeec-A9L/A9L.bin ({}):", a9l.id.strategy.short());
+    for b in images.iter().filter(|im| im.path.contains("GUF") || im.path.contains("A9L")) {
+        let d = identity::compare(&a9l.bus, &a9l.map, &b.bus, &b.map);
+        println!("    {:<44} {} {d:?} (similarity {:.3})", b.path, b.id.strategy.short(), d.similarity());
+    }
+    println!("\nGUFB key (tables::GUFB): {}", a9l.id.key());
+    if golden {
+        let mut text = String::from("# Strategy identity of every EEC-IV image in research/09-calibrations/roms/public/catalog.tsv.\n# Written by `cargo run --release --example identity_groups -- --golden`; checked by tests/identity.rs.\n# path\tscheme\tstrategy\tcalibration\tverdict\n");
+        for im in &images {
+            text.push_str(&format!("{}\t{}\t{}\t{}\t{}\n", im.path, im.id.scheme, im.id.strategy, im.id.calibration, im.id.verdict));
         }
+        let out = here.join("tests/data/identity-golden.tsv");
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+        std::fs::write(&out, text).unwrap();
+        println!("wrote {}", out.display());
+    }
+    if signatures {
+        let sig = CodeSignature::of(&a9l.bus, &a9l.map, "GUFB", a9l.id.key());
+        let out = here.join("src/signatures/gufb.sig");
+        std::fs::write(&out, sig.to_bytes()).unwrap();
+        println!("wrote {} ({} instructions)", out.display(), sig.entries.len());
     }
 }

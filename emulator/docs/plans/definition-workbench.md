@@ -23,8 +23,10 @@ another agent) can rerun the evidence rather than trust the author.
   functions) the input and the signs the caller asked for.
 - **Built-in A9L definition** (13 tables, 11 curves); tables marked confirmed when the module reads
   them with the defined column count.
-- **Strategy identity** (phase 1, `src/identity.rs`): strategy id = hash of the code a static walk
-  reaches, calibration id = hash of the rest. Checked on the 113 public images (53 strategy ids,
+- **Strategy identity** (phase 1, `src/identity.rs`, scheme 1): strategy id = hash of the program a
+  static walk reaches (instructions, vectors, call arguments, jump-table cells), calibration id =
+  hash of the rest; ids carry the scheme (`v1-...`), and a verdict marks images that are not 8061
+  programs. The UI's A9L labels now follow the same identity. Checked on the 113 public images (53 strategy ids,
   `research/09-calibrations/strategy-identity.md`). The A9L definition now applies by strategy id,
   to GUFB only: GUF1 and GUFA, which the old code fingerprint also matched, keep their tables at
   other addresses.
@@ -60,7 +62,7 @@ addresses have not been checked.
   the way their strategy folders do (GUFB, CBAZA, LA3, …) before relying on it.
 - **Calibration identity** (catch code) = a hash of the data region, so one strategy's definition
   serves every calibration of it, and remaps diff against the right stock image.
-- The UI's A9L labels (`labels.rs`, by file name today) move to the same identity.
+- The UI's A9L labels (`labels.rs`) follow the same identity (done in phase 1).
 
 ### 2. Discovery
 

@@ -64,10 +64,12 @@
 //! **Adjacency.** A table entry is also accepted only when it **abuts the program found so
 //! far** (the byte before it, after any FF padding, is code, a vector, an accepted table cell or
 //! an inline argument, or its straight run of instructions ends where reached code starts) or
-//! reaches at least `MIN_ALONE` (12) instructions. Real routines are packed next to each other
-//! and to their tables; calibration bytes are not next to code. An entry that passes everything
-//! but this waits, and is tried again whenever nothing else is left, so a routine whose
-//! neighbours are found later is still accepted. FACT (2026-11-19, public corpus): 1,073 of the
+//! has at least `MIN_ALONE` (12) of its instructions in the 256 bytes from it (`near`; counting
+//! all it reaches let a data entry that jumps into code not reached yet borrow that code's
+//! size). Real routines are packed next to each other and to their tables; calibration bytes
+//! are not next to code. An entry that passes everything but this waits, and is tried again
+//! whenever nothing else is left, so a routine whose neighbours are found later is still
+//! accepted. FACT (2026-11-19, public corpus): 1,073 of the
 //! 11,443 candidates the walk accepted before this rule reach only 1 or 2 new instructions (A9L
 //! 0x807e `ldw; sjmp`), so short candidates cannot simply be refused; the one-byte change in A9L
 //! that turned 0x91d7 into `jump 2a52` (a cell of the accel enrichment table at 0x91cb) was
@@ -765,7 +767,7 @@ pub fn code_map(bus: &Bus) -> CodeMap {
     for a in VECTORS {
         flags[a as usize] |= STRUCT;
     }
-    for (&cell, _) in &cells {
+    for &cell in cells.keys() {
         flags[cell as usize] |= STRUCT;
         flags[cell as usize + 1] |= STRUCT;
     }
@@ -801,8 +803,8 @@ const MAX_ARGS: u16 = 16;
 const SANDBOX_SP: u16 = 0x1F00;
 /// Most FF padding bytes between a candidate and the program it abuts.
 const MAX_PAD: u32 = 32;
-/// A table entry that does not abut the program is still accepted when it reaches at least this many
-/// instructions. FACT (2026-11-19): randomising A9L's calibration region (12 fills, 76,000 start
+/// A table entry that does not abut the program is still accepted when at least this many of its
+/// instructions lie in the `NEAR` bytes from it (see [`near`]). FACT (2026-11-19): randomising A9L's calibration region (12 fills, 76,000 start
 /// addresses) never gave a passing candidate of more than 11 instructions; one ANY1 fill (13,500
 /// addresses) gave one of 16. Real routines found only through a table are often longer.
 const MIN_ALONE: usize = 12;
@@ -843,6 +845,10 @@ struct Walker<'a> {
     tried: BTreeSet<u16>,
     /// Candidates waiting to abut the program.
     waiting: BTreeMap<u16, Origin>,
+    /// Reached `push` instructions: of an immediate (address, value), and through a register
+    /// (possible jump-table sites).
+    push_imm: BTreeMap<u16, u16>,
+    push_ind: BTreeSet<u16>,
 }
 
 /// How a call came back in the sandbox.
@@ -855,6 +861,42 @@ enum CallEnd {
     Abandons(u8),
     /// Ran out of budget or hit an illegal opcode: assumed to return normally.
     Unknown,
+}
+
+/// The straight run of a candidate's instructions from `v`: each one starting where the one
+/// before it ends. Returns how many, and the address just after the last (0x10000 if the run
+/// reaches the end of memory).
+fn straight_run(v: u16, list: &[(u16, u8)]) -> (usize, u32) {
+    let lens: HashMap<u16, u8> = list.iter().copied().collect();
+    let (mut a, mut n) = (v as u32, 0);
+    while a <= 0xFFFF {
+        let Some(&len) = lens.get(&(a as u16)) else { break };
+        a += len as u32;
+        n += 1;
+    }
+    (n, a)
+}
+
+/// How many of a candidate's instructions start within `NEAR` bytes from `v` onwards. A real
+/// routine keeps most of its instructions right after its entry; a candidate made of data that
+/// jumps away into code not reached yet does not (GUFB's fd71 in a randomised CBAZA calibration
+/// was `jump 2fdd` and then 897 real instructions).
+fn near(v: u16, list: &[(u16, u8)]) -> usize {
+    list.iter().filter(|&&(a, _)| a >= v && (a as u32) < v as u32 + NEAR).count()
+}
+
+/// See [`near`].
+const NEAR: u32 = 0x100;
+
+/// Whether `op` is `ret`, and the length of a `call` (3) or `scall` (2) with that opcode (else
+/// 0). The decoder agrees for every opcode (`tests::opcode_kind_agrees_with_the_decoder`).
+fn opcode_kind(op: u8) -> (bool, u16) {
+    match op {
+        0xF0 => (true, 0),
+        0xEF => (false, 3),
+        0x28..=0x2F => (false, 2),
+        _ => (false, 0),
+    }
 }
 
 /// Where control can go after an instruction.
@@ -896,6 +938,8 @@ impl<'a> Walker<'a> {
             isr: false,
             tried: BTreeSet::new(),
             waiting: BTreeMap::new(),
+            push_imm: BTreeMap::new(),
+            push_ind: BTreeSet::new(),
         }
     }
 
@@ -1009,6 +1053,15 @@ impl<'a> Walker<'a> {
     fn commit(&mut self, list: &[(u16, u8)]) {
         for &(a, len) in list {
             self.flags[a as usize] |= START;
+            match self.ins(a).kind {
+                Kind::Push { a: AOp::Imm(t) } => {
+                    self.push_imm.insert(a, t);
+                }
+                Kind::Push { a: AOp::Indirect(_) | AOp::IndirectInc(_) | AOp::ShortIdx(..) | AOp::LongIdx(..) } => {
+                    self.push_ind.insert(a);
+                }
+                _ => {}
+            }
             for i in 0..len as u16 {
                 self.flags[a.wrapping_add(i) as usize] |= CODE;
             }
@@ -1097,9 +1150,9 @@ impl<'a> Walker<'a> {
 
     /// Whether a candidate that passed `explore` may be accepted where it is (see the module
     /// docs): vectors and pushed addresses always; table entries when they abut the program or
-    /// reach at least `MIN_ALONE` instructions.
+    /// have at least `MIN_ALONE` instructions near their entry.
     fn placed(&self, v: u16, origin: Origin, list: &[(u16, u8)]) -> bool {
-        origin != Origin::Table || list.len() >= MIN_ALONE || self.abuts(v, list)
+        origin != Origin::Table || near(v, list) >= MIN_ALONE || self.abuts(v, list)
     }
 
     /// Whether a candidate at `v` whose instructions are `list` abuts the program found so far:
@@ -1120,25 +1173,14 @@ impl<'a> Walker<'a> {
                 break;
             }
         }
-        let lens: HashMap<u16, u8> = list.iter().copied().collect();
-        let mut a = v as u32;
-        while let Some(&n) = lens.get(&(a as u16)) {
-            a += n as u32;
-            if a > 0xFFFF {
-                return false;
-            }
-        }
-        for _ in 0..=MAX_PAD {
-            if a > 0xFFFF {
-                return false;
-            }
+        let end = straight_run(v, list).1;
+        for a in end..=(end + MAX_PAD).min(0xFFFF) {
             if self.flags[a as usize] & START != 0 {
                 return true;
             }
             if self.bus.peek8(a as u16) != 0xFF {
                 return false;
             }
-            a += 1;
         }
         false
     }
@@ -1356,10 +1398,10 @@ impl<'a> Walker<'a> {
             cpu.bus.rom_data_windows = Some(vec![(ret, ret.saturating_add(MAX_ARGS))]);
         }
         for _ in 0..SANDBOX_STEPS {
-            let here = cpu.decode_at(cpu.pc);
-            let is_ret = matches!(here.kind, Kind::Ret);
-            if mask && matches!(here.kind, Kind::Call { .. } | Kind::Scall { .. }) {
-                let next = cpu.pc.wrapping_add(here.len as u16);
+            // From the opcode alone (`opcode_kind`), which is much cheaper than decoding twice.
+            let (is_ret, call_len) = opcode_kind(cpu.bus.peek8(cpu.pc));
+            if mask && call_len > 0 {
+                let next = cpu.pc.wrapping_add(call_len);
                 if let Some(w) = cpu.bus.rom_data_windows.as_mut() {
                     if !w.iter().any(|&(lo, _)| lo == next) {
                         w.push((next, next.saturating_add(MAX_ARGS)));
@@ -1398,29 +1440,14 @@ impl<'a> Walker<'a> {
 
     /// Immediates pushed by reached code that point into the ROM, not yet tried.
     fn pushed_targets(&self) -> Vec<u16> {
-        let mut v = Vec::new();
-        for a in 0..=0xFFFFu32 {
-            let a = a as u16;
-            if self.flags[a as usize] & START == 0 {
-                continue;
-            }
-            if let Kind::Push { a: AOp::Imm(t) } = self.ins(a).kind {
-                if t >= self.lo && self.flags[t as usize] & START == 0 && !self.tried.contains(&t) {
-                    v.push(t);
-                }
-            }
-        }
-        v
+        self.push_imm.values().copied().filter(|&t| t >= self.lo && self.flags[t as usize] & START == 0 && !self.tried.contains(&t)).collect()
     }
 
     /// The lowest computed-jump site (`push [..]` followed by `ret`) not yet scanned whose table
     /// base is known: (site, base).
     fn next_table(&mut self) -> Option<(u16, u16)> {
-        for a in 0..=0xFFFFu32 {
-            let a = a as u16;
-            if self.flags[a as usize] & START == 0 || self.tables_done.contains(&a) {
-                continue;
-            }
+        let sites: Vec<u16> = self.push_ind.iter().copied().filter(|a| !self.tables_done.contains(a)).collect();
+        for a in sites {
             let ins = self.ins(a);
             let Kind::Push { a: op } = ins.kind else { continue };
             let (reg, disp) = match op {
@@ -1519,6 +1546,37 @@ pub fn odd_word_register(ins: &Instr) -> bool {
         Kind::St { size, a, b } => wide(size) && (odd(b) || a_odd(a)),
         Kind::Push { a } | Kind::Pop { a } => a_odd(a),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opcode_kind_agrees_with_the_decoder() {
+        for op in 0..=255u8 {
+            let ins = decode(0x4000, |a| if a == 0x4000 { op } else { 0x10 });
+            let call = matches!(ins.kind, Kind::Call { .. } | Kind::Scall { .. });
+            let want = (matches!(ins.kind, Kind::Ret), if call { ins.len as u16 } else { 0 });
+            assert_eq!(opcode_kind(op), want, "opcode {op:02x}: {ins:?}");
+        }
+    }
+
+    #[test]
+    fn near_counts_only_instructions_just_after_the_entry() {
+        let list = [(0x9000, 3), (0x9003, 2), (0x2fdd, 4), (0x8fff, 1), (0x90ff, 1), (0x9100, 1)];
+        assert_eq!(near(0x9000, &list), 3);
+        assert_eq!(straight_run(0x9000, &list), (2, 0x9005));
+    }
+
+    #[test]
+    fn fingerprints_are_compatible_when_one_lacks_a_checksum() {
+        let f = |c: Option<u16>, r: u64| Fingerprint { checksum_table: c, reset_path: r };
+        assert!(f(Some(0x786a), 1).compatible(&f(None, 1)));
+        assert!(f(Some(0x786a), 1).compatible(&f(Some(0x786a), 1)));
+        assert!(!f(Some(0x786a), 1).compatible(&f(Some(0x7826), 1)));
+        assert!(!f(None, 1).compatible(&f(None, 2)));
     }
 }
 
