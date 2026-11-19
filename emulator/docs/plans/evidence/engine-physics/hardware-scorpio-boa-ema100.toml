@@ -1,0 +1,51 @@
+schema = "hardware/1"
+id     = "scorpio-cosworth-boa-ema100-1991"
+fits   = "ford-cosworth-boa-2.9-24v"
+module = { v = "EEC-IV EMA-100; catch 1GAA/1GAB/BABY; strategy GTAS4 for 1GAA", label = "FACT", src = "research/09-calibrations/1GAA/technical-notes.md s1" }
+
+[maf]
+kind = { v = "hot-wire mass air meter", label = "INFERENCE", src = "parts catalogues list a mass-air sensor for Scorpio Mk1 2.9i 24V; fordscorpio.co.uk/maffunction.htm describes a hot-wire 24v meter; a for-sale 'BOA MAF housing'. No Ford document seen." }
+part = { label = "UNKNOWN", src = "Bosch 0 280 202 063 is listed by one retailer, but that number range is vane meters (INFERENCE): treat as catalogue noise" }
+
+[maf.curve]
+label = "UNKNOWN"   # needs the 1GAA dump (origin cal:1GAA) or a bench sweep (origin part)
+
+[injectors]
+count         = { v = 6, label = "INFERENCE" }
+mode          = { v = "sequential", label = "INFERENCE", src = "BOB is sequential (fordscorpio.co.uk/24valve.htm); BOA UNKNOWN (1GAA technical-notes s6)" }
+rated_flow    = { unit = "lb/h", label = "UNKNOWN" }
+sizing_check  = { v = 20.4, unit = "lb/h", label = "INFERENCE", src = "calc: 195 PS = 143.4 kW; x 0.31 kg/kWh / 6 = 7.41 kg/h = 16.3 lb/h at 100 % duty, 20.4 lb/h at 80 % duty" }
+
+[injectors.dead_time]
+label = "UNKNOWN"
+
+[fuel_regulator]
+manifold_referenced = { v = true, label = "INFERENCE" }
+base_pressure       = { unit = "bar", label = "UNKNOWN" }
+
+[thermistor.curve]
+label = "UNKNOWN"   # INFERENCE: same Ford family as the 5.0; fordscorpio.co.uk/ectdata.htm is an image, not read
+
+[tps]
+kind = { v = "potentiometer", label = "INFERENCE" }
+
+[ego]
+count  = { label = "UNKNOWN", src = "catalyst standard on BOA (fordscorpio.co.uk/24valve.htm)" }
+heated = { v = true, label = "INFERENCE" }
+
+[ignition]
+kind        = { v = "EDIS-6", label = "FACT", src = "research/10-sources/edis/wikipedia-ford-edis.txt; msns-findedis-euro.txt" }
+module_part = { v = "90GB-12K072-AB", label = "FACT", src = "research/10-sources/edis/msns-findedis-euro.txt" }
+trigger     = { v = "36-1 wheel, VR sensor", label = "FACT", src = "research/05-hardware-io/edis.md (EDIS generic)" }
+gap_btdc    = { v = 60, unit = "deg", label = "FACT", src = "emulator/docs/plans/ignition-edis.md:81 (EDIS-6 generic)" }
+pip_per_rev = { v = 3, label = "FACT", src = "EDIS-6 generic" }
+coil_pairs  = { v = [[1, 5], [4, 3], [2, 6]], label = "INFERENCE", src = "research/05-hardware-io/edis.md s8 pairing rule on firing order" }
+
+[knock]
+fitted = { label = "UNKNOWN" }
+
+[idle_air]
+kind = { label = "UNKNOWN" }
+
+[egr]
+fitted = { v = false, label = "INFERENCE", src = "fordscorpio says EGR was added on BOB. CONFLICT: a Retro Rides BOA swap found an 'EPT sensor (EGR)' input" }

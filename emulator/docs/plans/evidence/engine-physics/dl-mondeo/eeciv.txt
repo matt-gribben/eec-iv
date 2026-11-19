@@ -1,0 +1,1574 @@
+Telephone:
+Fax:
+VAT Registration No.:
+
+Name:
+
+Manufacturer:
+
+Address:
+
+Model:
+Year:
+
+Ford
+
+1994
+
+Registration:
+Tel - Private:
+
+Mileage:
+
+Tel - Business:
+
+Job number:
+
+Terminal side
+
+Wire side
+
+Component/circuit
+description
+AC compressor clutch relay MT, with PATS
+
+ECM
+pin
+
+35
+
+Signal
+
+Condition
+
+Engine idling - AC ON
+
+Typical value
+
+Oscilloscope setting
+(Suggested settings Voltage/time per division)
+
+Wave form
+
+11-14 V
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+AC compressor clutch relay
+
+35
+
+Engine idling - AC ON accelerator pedal briefly
+fully depressed
+
+0-1 V briefly
+
+AC compressor clutch relay without PATS
+
+54
+
+Engine idling - AC ON
+
+11-14 V
+
+AC compressor clutch relay
+
+54
+
+Engine idling - AC ON accelerator pedal briefly
+fully depressed
+
+0-1 V briefly
+
+Air conditioning
+
+10
+
+Engine idling - AC OFF
+
+0V
+
+Air conditioning
+
+10
+
+Engine idling - AC ON AC compressor ON
+
+11-14 V
+
+Air conditioning - AT, with PATS
+
+12
+
+Battery
+
+1
+
+Ignition OFF
+
+11-14 V
+
+Brake pedal position (BPP)
+switch
+
+2
+
+Ignition ON - brake pedal
+released
+
+0V
+
+Brake pedal position (BPP)
+switch
+
+2
+
+Ignition ON - brake pedal
+depressed
+
+11-14 V
+
+Camshaft position (CMP)
+sensor
+
+24
+
+Engine idling
+
+Camshaft position (CMP)
+sensor
+
+46
+
+Engine idling
+
+0V
+
+Crankshaft position (CKP)
+sensor - MT
+
+55
+
+Engine idling
+
+0V
+
+Crankshaft position (CKP)
+sensor
+
+56
+
+Engine idling
+
+Data link connector (DLC) 1 1993-94
+
+17
+
+Ignition OFF
+
+0V
+
+Data link connector (DLC) 1
+
+17
+
+Engine idling
+
+11-14 V
+
+Data link connector (DLC) 1
+
+48
+
+Ignition OFF
+
+0V
+
+Data link connector (DLC) 1
+
+48
+
+Ignition ON
+
+5V
+
+Data link connector (DLC) 2
+
+18
+
+Ignition OFF
+
+0V
+
+Data link connector (DLC) 2
+
+18
+
+Ignition ON
+
+5V
+
+Data link connector (DLC) 2
+
+19
+
+Ignition OFF
+
+0V
+
+Data link connector (DLC) 2 MT, with PATS 1996
+
+49
+
+Ignition OFF
+
+0V
+
+Data link connector (DLC) 3 MT, with PATS 1995
+
+49
+
+Ignition OFF
+
+0V
+
+Connected pin - no test
+data available or random
+digital signal
+
+5 V/20 ms
+
+2 V/1 ms
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Connected pin - no test
+data available or random
+digital signal
+
+Digital multifunction display
+
+34
+
+Earth
+
+20
+
+Ignition ON
+
+0V
+
+Earth
+
+40
+
+Ignition ON
+
+0V
+
+Earth
+
+60
+
+Ignition ON
+
+0V
+
+Earth - MT
+
+16
+
+Ignition ON
+
+0V
+
+Earth - AT - through ignition
+control module (ICM)
+
+16
+
+Ignition ON
+
+0V
+
+Engine control relay
+
+37
+
+Ignition OFF
+
+0V
+
+Engine control relay
+
+37
+
+Ignition ON
+
+11-14 V
+
+Engine control relay
+
+57
+
+Ignition OFF
+
+0V
+
+Engine control relay
+
+57
+
+Ignition ON
+
+11-14 V
+
+Engine coolant blower motor
+relay 1
+
+13
+
+Connected pin - no test
+data available or random
+digital signal
+
+Engine coolant blower motor
+relay 2 - AC - AT, with PATS
+
+15
+
+Connected pin - no test
+data available or random
+digital signal
+
+Engine coolant blower motor
+relay 2 - AC - except AT, with
+PATS
+
+31
+
+Connected pin - no test
+data available or random
+digital signal
+
+Engine coolant temperature
+(ECT) sensor
+
+7
+
+Ignition ON - coolant
+temp. 0°C
+
+3,8-3,9 V
+
+Engine coolant temperature
+(ECT) sensor
+
+7
+
+Ignition ON - coolant
+temp. 20°C
+
+3-3,2 V
+
+Engine coolant temperature
+(ECT) sensor
+
+7
+
+Ignition ON - coolant
+temp. 80°C
+
+0,6-0,9 V
+
+Engine coolant temperature
+(ECT) sensor
+
+46
+
+Ignition ON
+
+0V
+
+Evaporative emission (EVAP)
+canister purge valve
+
+11
+(37)
+
+Engine idling - engine hot
+- valve not operating
+
+0V
+
+Evaporative emission (EVAP)
+canister purge valve
+
+11
+(37)
+
+Engine under load engine hot - valve
+operating
+
+3-14 V
+
+Evaporative emission (EVAP)
+canister purge valve
+
+11
+
+Ignition ON
+
+11-14 V
+
+Evaporative emission (EVAP)
+canister purge valve
+
+11
+
+Engine under load engine hot - valve
+operating
+
+10 V/50 ms
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Exhaust gas recirculation (EGR)
+backpressure transducer
+
+26
+
+Ignition ON
+
+5V
+
+Exhaust gas recirculation (EGR)
+backpressure transducer
+
+27
+
+Engine idling
+
+0,7 V
+
+Exhaust gas recirculation (EGR)
+backpressure transducer
+
+27
+
+Engine running
+
+0,4-4 V - varies with
+pressure
+
+Exhaust gas recirculation (EGR)
+backpressure transducer
+
+46
+
+Ignition ON
+
+0V
+
+Exhaust gas recirculation (EGR)
+solenoid
+
+33
+(37)
+
+Engine idling - engine hot
+
+0V
+
+Exhaust gas recirculation (EGR)
+solenoid
+
+33
+(37)
+
+Accelerate briefly engine hot
+
+9-14 V
+
+Exhaust gas recirculation (EGR)
+solenoid
+
+33
+
+Ignition ON
+
+11-14 V
+
+Fuel pump relay
+
+8
+
+Ignition ON
+
+11-14 V briefly then 0 V
+
+Fuel pump relay
+
+8
+
+Engine cranking
+
+9V
+
+Fuel pump relay - AT, with
+PATS
+
+58
+
+Ignition ON
+
+0-1 V briefly then 11-14
+V
+
+Fuel pump relay
+
+58
+
+Engine cranking
+
+0-1 V
+
+Fuel pump relay - MT, with
+PATS
+
+53
+
+Ignition ON
+
+0-1 V briefly then 11-14
+V
+
+Fuel pump relay
+
+53
+
+Engine cranking
+
+0-1 V
+
+Fuel pump relay - without PATS
+
+22
+
+Ignition ON
+
+0-1 V briefly then 11-14
+V
+
+Fuel pump relay
+
+22
+
+Engine cranking
+
+0-1 V
+
+Heated oxygen sensor (HO2S)
+
+44
+
+Engine idling - engine hot
+
+0,1-0,9 V fluctuating
+
+Heated oxygen sensor (HO2S)
+
+46
+
+Engine idling - engine hot
+
+0V
+
+Idle air control (IAC) valve
+
+21
+
+Engine idling
+
+9-11 V
+
+Ignition coil - cylinders 1 & 4 MT
+
+58
+
+Engine idling
+
+5 V/1 ms
+
+Ignition coil - cylinders 2 & 3 MT
+
+59
+
+Engine idling
+
+5 V/1 ms
+
+Ignition control module (ICM) AT
+
+36
+
+Engine idling
+
+2 V/10 ms
+
+Ignition control module (ICM)
+
+56
+
+Engine idling
+
+5 V/20 ms
+
+0,2 V/1 sec.
+
+2 V/5 ms
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Ignition control module (ICM)
+
+4
+
+Engine idling
+
+2 V/10 ms
+
+Ignition switch - with PATS
+
+45
+
+Ignition OFF
+
+0V
+
+Ignition switch
+
+45
+
+Ignition ON
+
+11-14 V
+
+Injector 1 - AT, with PATS
+
+51
+
+Ignition ON
+
+11-14 V
+
+Injector 1
+
+51
+
+Engine idling
+
+3,2 ms
+
+Injector 1 - AT, without PATS
+
+58
+
+Ignition ON
+
+11-14 V
+
+Injector 1
+
+58
+
+Engine idling
+
+3,2 ms
+
+Injector 1 - MT, with PATS
+
+15
+
+Ignition ON
+
+11-14 V
+
+Injector 1
+
+15
+
+Engine idling
+
+3,2 ms
+
+Injector 1 - MT, without PATS
+
+51
+
+Ignition ON
+
+11-14 V
+
+Injector 1
+
+51
+
+Engine idling
+
+3,2 ms
+
+Injector 2 - AT, with PATS
+
+52
+
+Ignition ON
+
+11-14 V
+
+Injector 2
+
+52
+
+Engine idling
+
+3,2 ms
+
+Injector 2 - AT, without PATS
+
+59
+
+Ignition ON
+
+11-14 V
+
+Injector 2
+
+59
+
+Engine idling
+
+3,2 ms
+
+Injector 2 - MT, with PATS
+
+12
+
+Ignition ON
+
+11-14 V
+
+Injector 2
+
+12
+
+Engine idling
+
+3,2 ms
+
+Injector 2 - MT, without PATS
+
+52
+
+Ignition ON
+
+11-14 V
+
+Injector 2
+
+52
+
+Engine idling
+
+3,2 ms
+
+Injector 3 - AT, with PATS
+
+42
+
+Ignition ON
+
+11-14 V
+
+Injector 3
+
+42
+
+Engine idling
+
+3,2 ms
+
+Injector 3 - MT, with PATS
+
+54
+
+Ignition ON
+
+11-14 V
+
+Injector 3
+
+54
+
+Engine idling
+
+3,2 ms
+
+Injector 3 - without PATS
+
+39
+
+Ignition ON
+
+11-14 V
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Injector 3
+
+39
+
+Engine idling
+
+3,2 ms
+
+Injector 4 - AT, with PATS
+
+54
+
+Ignition ON
+
+11-14 V
+
+Injector 4
+
+54
+
+Engine idling
+
+3,2 ms
+
+Injector 4 - MT, with PATS
+
+42
+
+Ignition ON
+
+11-14 V
+
+Injector 4
+
+42
+
+Engine idling
+
+3,2 ms
+
+Injector 4 - without PATS
+
+35
+
+Ignition ON
+
+11-14 V
+
+Injector 4
+
+35
+
+Engine idling
+
+3,2 ms
+
+Instrument panel - some MT
+models, with PATS
+
+39
+
+Connected pin - no test
+data available or random
+digital signal
+
+Instrumentation control module AT
+
+41
+
+Connected pin - no test
+data available or random
+digital signal
+
+Intake air temperature (IAT)
+sensor
+
+46
+
+Ignition ON
+
+0V
+
+Intake air temperature (IAT)
+sensor - signal
+
+25
+
+Ignition ON - air temp.
+0°C
+
+3,8-3,9 V
+
+Intake air temperature (IAT)
+sensor
+
+25
+
+Ignition ON - air temp.
+20°C
+
+3-3,2 V
+
+Intake air temperature (IAT)
+sensor
+
+25
+
+Ignition ON - air temp.
+60°C
+
+1,2-1,4 V
+
+Mass air flow (MAF) sensor
+
+9
+
+Ignition ON
+
+0V
+
+Mass air flow (MAF) sensor
+
+50
+
+Engine idling - engine hot
+
+0,8 V
+
+Mass air flow (MAF) sensor
+
+50
+
+3000 rpm
+
+1,7 V
+
+Octane coding plug - 1995-96
+
+46
+
+Ignition ON
+
+0V
+
+Octane coding plug - AT
+
+29
+
+Engine idling
+
+0V
+
+Octane coding plug - MT, with
+PATS
+
+29
+
+Engine idling
+
+0V
+
+Octane coding plug - MT,
+without PATS
+
+42
+
+Engine idling
+
+0V
+
+Passive anti-theft system
+(PATS) - MT
+
+5
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+10 V/2 ms
+
+Connected pin - no test
+data available or random
+digital signal
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Passive anti-theft system
+(PATS)
+
+38
+
+Connected pin - no test
+data available or random
+digital signal
+
+Passive anti-theft system
+(PATS)
+
+41
+
+Connected pin - no test
+data available or random
+digital signal
+
+Power steering pressure (PSP)
+switch
+
+28
+
+Engine idling - steering
+wheel not turned
+
+0V
+
+Power steering pressure (PSP)
+switch
+
+28
+
+Engine idling - steering
+wheel turned
+
+9V
+
+Power steering pressure (PSP)
+switch - 1995-96
+
+46
+
+Ignition ON
+
+0V
+
+Pulsed secondary air injection
+(PAIR) solenoid
+
+14
+(37)
+
+Engine idling - engine
+cold
+
+9-14 V
+
+Pulsed secondary air injection
+(PAIR) solenoid
+
+14
+(37)
+
+Engine idling - engine hot
+
+0V
+
+Pulsed secondary air injection
+(PAIR) solenoid
+
+14
+
+Ignition ON
+
+11-14 V
+
+Spare cable - 1995-96
+
+17
+
+Starter motor relay - MT, with
+PATS
+
+32
+
+Tachometer - MT
+
+4
+
+Throttle position (TP) sensor
+
+26
+
+Ignition ON
+
+5V
+
+Throttle position (TP) sensor
+
+46
+
+Ignition ON
+
+0V
+
+Throttle position (TP) sensor
+
+47
+
+Ignition ON - throttle
+closed
+
+0,8-1,2 V
+
+Throttle position (TP) sensor
+
+47
+
+Ignition ON - throttle fully
+open
+
+4,3-4,8 V
+
+Transmission fluid temperature
+sensor
+
+46
+
+Ignition ON
+
+0V
+
+Transmission fluid temperature
+sensor - with PATS
+
+23
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission fluid temperature
+sensor - without PATS
+
+49
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission mode selection
+switch - AT, with PATS
+
+22
+
+Connected pin - no test
+data available or random
+digital signal
+Engine cranking
+
+0-1 V
+Connected pin - no test
+data available or random
+digital signal
+
+Engine idling - economy
+mode selected
+
+11-14 V
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+Transmission mode selection
+switch
+
+22
+
+Engine idling - sport
+mode selected
+
+0V
+
+Transmission mode selection
+switch - AT, without PATS
+
+42
+
+Engine idling - economy
+mode selected
+
+11-14 V
+
+Transmission mode selection
+switch
+
+42
+
+Engine idling - sport
+mode selected
+
+0V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in P
+
+4,5 V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in R
+
+3,7 V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in N
+
+2,9 V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in D
+
+2,2 V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in 2
+
+1,4 V
+
+Transmission range (TR) switch
+
+30
+
+Ignition ON - AT in 1
+
+0,7 V
+
+Transmission range (TR) switch
+
+46
+
+Ignition ON
+
+0V
+
+Transmission valve block - AT
+
+38
+
+Transmission valve block
+
+53
+
+Ignition ON
+
+11-14 V
+
+Transmission valve block
+
+55
+
+Engine idling
+
+8,5 V
+
+Transmission valve block - AT,
+with PATS
+
+39
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission valve block
+
+59
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission valve block - AT,
+without PATS
+
+51
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission valve block
+
+52
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission vehicle speed
+sensor - AT
+
+5
+
+Connected pin - no test
+data available or random
+digital signal
+
+Transmission vehicle speed
+sensor
+
+46
+
+Vehicle moving
+
+0V
+
+Vehicle speed sensor (VSS)
+
+3
+
+Ignition ON - vehicle
+pushed
+
+0 V or 11-14 V
+
+Vehicle speed sensor (VSS)
+
+3
+
+Vehicle moving
+
+Connected pin - no test
+data available or random
+digital signal
+
+5 V/50 ms
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+20. Digital, DC, pulse width modulated or digital,
+DC, frequency modulated
+
+11. Analogue, AC, frequency modulated
+
+2. Analogue, AC, frequency modulated
+
+21. Analogue, DC
+
+29. Digital, DC, pulse width modulated or digital, 33. Digital, DC, frequency modulated
+DC, frequency modulated
+
+32. Digital, DC, frequency modulated
+
+4. Digital, DC, frequency modulated
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+35. Digital, DC, pulse width modulated
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+43. Digital, DC, frequency modulated
+
+Manufacturer: Ford
+Engine code: RKA
+
+Model: Mondeo ('93) 1,8
+Output: 85 (115) 5750
+
+© Autodata Limited 2004
+
+Tuned for: R-Cat
+
+Year: 1993-96
+
+V5.373-
+
+PDF created with FinePrint pdfFactory Pro trial version www.pdffactory.com
+
+10/9/2006
+
+

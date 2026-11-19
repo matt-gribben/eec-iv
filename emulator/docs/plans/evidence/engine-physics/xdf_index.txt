@@ -1,0 +1,810 @@
+CONSTANT	Accessories	A/C Clutch Engage Max Temp	CTAC	0x9402	deg F	X*2
+CONSTANT	Accessories	A/C Clutch Engage Max Temp Hysteresis	CTACH	0x9403	deg F	X*2
+CONSTANT	Accessories	A/C Clutch Engage Min RPM	ACOFFN	0x9404	rpm	X/4
+CONSTANT	Accessories	A/C Clutch Engage Min RPM Hysteresis	ACOFFH	0x9406	rpm	X/4
+CONSTANT	Accessories	A/C Clutch Idle Engage Delay Time	IDLCOT	0x9400	secs	X/1024
+CONSTANT	Accessories	A/C Clutch Min Disable Time	ACMNDT	0x93FE	secs	X/8
+CONSTANT	Accessories	A/C Clutch Min Enable Time	ACMNET	0x940C	secs	X/8
+CONSTANT	Accessories	A/C Disable Time After Start	ACSTRD - The maximum time that the aircon clutch is disabled for after start up.	0x93FB	secs	X
+CONSTANT	Accessories	A/C Disable Time Due to Brake	BRKCOT - The maximum time that the aircon clutch is disabled for when the brake is applied. Set to zero to eliminate the brake having any effect on aircon control.	0x93FC	secs	X/8
+CONSTANT	Hardware	A/C Low Speed Fan MPH	LSFVS - The minimum mph to turn off the low speed fan when it is being used for the a/c alone.	0x9417	mph	X/2
+CONSTANT	Hardware	A/C Low Speed Fan MPH Hysteresis	LSFVSH - Typically set to 5 mph.	0x9418	mph	X/2
+CONSTANT	Accessories	A/C Min Time Off Before Turning Fan Off	ACMNFT - The minimum time that the A/C clutch must be disengaged for before the low speed fan is turned off. Used to avoid excessive on/off fan cycling.\r\n\r\nConversion to be determined, value looks too high.	0x941A	secs	X/8
+CONSTANT	Accessories	A/C Recognition Time Threshold	ACRT	0x93B2	mSecs	X
+CONSTANT	Accessories	A/C WOT Cutout Threshold	THBP4 - Added to closed throttle value.	0x9408	volts	X/12800
+CONSTANT	Accessories	A/C WOT Cutout Threshold Hysteresis	THBP4H	0x940A	volts	X/12800
+CONSTANT	Accessories	A/C WOT Cutout Time	ACWDLY - Duration the A/C clutch is disengaged for when at WOT.	0x93FD	secs	X/8
+CONSTANT	Tests	A/F Ratio for Goose Test	V_KNK_FUEL	0x8F5A	A/F Ratio	X/32768*14.64
+CONSTANT	Tests	A/F Ratio for Self Test	VRLAM	0x9E86	A/F ratio	X/32768*14.64
+CONSTANT	Tests	A/F Ratio Rich Limit	REQV - Desired A/F ratio is clipped to this limit during self test.	0x9E82	A/F ratio	X/32768*14.64
+CONSTANT	Tests	A/F Ratio Lean Limit	LEQV - Desired A/F ratio is clipped to this limit during self test.	0x9E84	A/F ratio	X/32768*14.64
+CONSTANT	Fuel	Accel Enrichment Global Multiplier	AEM - A multiplier of the result of the 'Accel Enrichment Fuel'  (aka FN1303) table lookup.\r\nMultiplier values less than 1 reduce fuel, values greater than 1 increase fuel.	0x9002	multiplier	X/128
+CONSTANT	Miscellaneous	Accel Enrichment Load Time Constant	TCAELD - The time constant for the rolling average calculation of the 'Accel Enrichment Load' (aka AELOAD) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97FC	secs	X/1024
+CONSTANT	Fuel	Accel Enrichment Minimum	MINAE\r\n\r\nDoes not appear to be used in this ecu.	0x9AA6	lb/min	X/262144
+CONSTANT	Fuel	Accel Enrichment Min Delta Load	AEACLD - The change in load required to indicate the intake manifold is filling.	0x9008	load	X/327.68
+CONSTANT	Fuel	Accel Enrichment Min Throttle Rate	AETAR - The rate of throttle change must be greater than this value to enable acceleration enrichment.	0x900A	deg/sec	X/2
+CONSTANT	Cruise Control	Acceleration Button Maximum	HACCEL - Highest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E78	volts	X/12800
+CONSTANT	Cruise Control	Acceleration Button Minimum	LACCEL - Lowest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E76	volts	X/12800
+CONSTANT	Cruise Control	Acceleration Ramp Rate	ACLINC - The rate of acceleration from the current speed to the desired speed.	0x8E98	mph/sec	X/512
+CONSTANT	Fuel	ACT Fraction for Accel Enrichment	FRCTAE - The ACT to ECT proportioning factor used to determine the fraction of ACT to ECT for the input value to the 'Accel Enrichment Fuel Scaler for ACT to ECT' (aka FN020B) parameter. Higher values increase the contribution from ACT. Set to zero to run the tables associated with this parameter off ECT alone. Set to 1.000 to run the tables associated with this parameter off ACT alone. 	0x900B	multiplier	X/128
+CONSTANT	Spark	ACT Fraction for Base Dwell	DWLWF - The ACT to ECT proportioning factor used to determine the fraction of ACT to ECT for the calculation of the estimated coil temperature value. This estimated value is checked against the 'Dwell Time Table Select Temperature' (aka DWLTMP) parameter. Higher values increase the contribution from ACT. Set to zero to run the tables associated with this parameter off ECT alone. Set to 1.000 to run the tables associated with this parameter off ACT alone. 	0x945A	multiplier	X/128
+CONSTANT	Transient Fuel	ACT Fraction for Transient Fuel	ALPHA - The ACT to ECT proportioning factor used to determine the fraction of ACT to ECT for the input value to the 'Fuel Scaler for ACT to ECT' (aka FN022) parameter. Higher values increase the contribution from ACT. Set to zero to run the tables associated with this parameter off ECT alone. Set to 1.000 to run the tables associated with this parameter off ACT alone. 	0x9000	multiplier	X/128
+CONSTANT	Fuel	ACT Fraction for Fuel Base Table	FRCBFT - The ACT to ECT proportioning factor used to determine the fraction of ACT to ECT for the input value to the 'Fuel Scaler for ACT to ECT' (aka FN022) parameter. Higher values increase the contribution from ACT. Set to zero to run the tables associated with this parameter off ECT alone. Set to 1.000 to run the tables associated with this parameter off ACT alone. 	0x9AB3	multiplier	X/128
+CONSTANT	Fuel	ACT Fraction for Fuel Startup Table	FRCSFT - The ACT to ECT proportioning factor used to determine the fraction of ACT to ECT for the input value to the 'Fuel Scaler for ACT to ECT' (aka FN022) parameter. Higher values increase the contribution from ACT. Set to zero to run the tables associated with this parameter off ECT alone. Set to 1.000 to run the tables associated with this parameter off ACT alone. 	0x9AB4	multiplier	X/128
+CONSTANT	Fuel	ACT Fraction for Spark	FRCSPK - \r\n\r\nDoes not appear to be used in this ecu.	0x9441	multiplier	X/128
+TABLE	Accessories	A/C WOT Cutout Time vs TP	FN087 - The maximum time the A/C clutch is disengaged at WOT. The input value is relative throttle position.	0x0,0x8D56,0x8D58	volts|secs|	
+CONSTANT	Tests	ACT KOEO Max	VIACT2	0x8F4A	volts	X/12800
+CONSTANT	Tests	ACT KOEO Min	VIACT1	0x8F48	volts	X/12800
+CONSTANT	Tests	ACT KOER Max	VIACT4	0x8F4E	volts	X/12800
+CONSTANT	Tests	ACT KOER Min	VIACT3	0x8F4C	volts	X/12800
+CONSTANT	Limits	ACT Max	ACTMAX - Value at which the eec considers that the sensor has failed open circuit.	0x8EC4	volts	X/12800
+CONSTANT	Limits	ACT Min	ACTMIN - Value at which the eec considers that the sensor has failed short circuit.	0x8EC2	volts	X/12800
+CONSTANT	Transient Fuel	Actual Intake Surface Fuel Multiplier	AISFM - Multiplier of 'Actual_Intake_Surface_Fuel' (aka AISF) during deceleration fuel shut off.	0x9AC2	multiplier	X/128
+CONSTANT	Adaptive Learning	Adaptive Control Accel Enrichment Max	AELIM - The maximum acceleration enrichment fuel flow permitted in order for adaptive learning to occur.	0x9AF0	lb/min	X/512
+CONSTANT	Adaptive Learning	Adaptive Control ACT Max	AFACT2	0x9AE5	deg F	X*2
+CONSTANT	Adaptive Learning	Adaptive Control ACT Min	AFACT1	0x9AE4	deg F	X*2
+CONSTANT	Adaptive Learning	Adaptive Control Deadband	DELAMB - This value is used to form the deadband around stoichiometric within which the adaptive learning loop counter values are not altered.\r\n\r\nWhen the HEGO is reporting a rich condition this parameter's value is added to the resultant value created by adding the HEGO Bias value to the stoichiometric A/F ratio to establish a lean A/F ratio which if greater than the lean 'Desired A/F Ratio' (aka LAMBSE) value being commanded then the loop counter incrementing does not occur.\r\n\r\nWhen the HEGO is reporting a lean condition this parameter's value is subtracted from the resultant value created by adding the HEGO Bias value to the stoichiometric A/F ratio to establish a rich A/F ratio which if less than the rich 'Desired A/F Ratio' (aka LAMBSE) value being commanded then loop counter incrementing does not occur.	0x9AE8	A/F ratio	X/32768*14.64
+CONSTANT	Adaptive Learning	Adaptive Control Delay Time	ADAPTM - The time delay before adaptive learning is permitted once the ECT is between the values set by the 'Adaptive Control ECT Min' (aka AFECT1) and  'Adaptive Control ECT Max' (aka AFECT2) parameters.	0x9AE6	secs	X
+CONSTANT	Adaptive Learning	Adaptive Control ECT Max	AFECT2 - Temperature at which the 'Adaptive Fuel Timer' (aka ADPTMR) is reset to zero.\r\n\r\nSee 'Adaptive Control Delay Time' (aka ADAPTM) for more information on how this parameter is used.	0x9AE3	deg F	X*2
+CONSTANT	Adaptive Learning	Adaptive Control ECT Min	AFECT1 - Temperature at which the  'Adaptive Fuel Timer' (aka ADPTMR) is started.\r\n\r\nSee 'Adaptive Control Delay Time' (aka ADAPTM) for more information on how this parameter is used.	0x9AE2	deg F	X*2
+CONSTANT	Adaptive Learning	Adaptive Control Fast HEGO Count	FAEGCT - The minimum number of HEGO counts required for adaptive learning to take place when the number of KAM warm ups is less than the 'Adaptive Control Max Warm Up Cycles' value. Lower values increase the adaptive learning rate.	0x9AF7	counts	X
+CONSTANT	Adaptive Learning	Adaptive Control Max	MAXADP - The maximum value that KAMREF is allowed to be.	0x9AEF	multiplier	(X/256)+0.5
+CONSTANT	Adaptive Learning	Adaptive Control Max Warm Up Cycles	KWUCNT - The maximum number of warm up cycles to use the faster adaptive learning update rate. Beyond this value the normal update rate is used.	0x9AF8	no.	X
+CONSTANT	Adaptive Learning	Adaptive Control Min	MINADP - The minimum value that KAMREF is allowed to be.	0x9AEE	multiplier	(X/256)+0.5
+CONSTANT	Adaptive Learning	Adaptive Control Table Column Lockout	DELCOL - If the difference between the current adaptive control learning table column (aka NRMCES) and the last adaptive control learning table column (aka LSTCOL) is greater than this value then adaptive learning is disabled. Used to reduce the effect of excessive transient changes in rpm.	0x9AEC	column	X/256
+CONSTANT	Adaptive Learning	Adaptive Control Table Row Lockout	DELROW - If the difference between the current adaptive control learning table row (aka NRMRLD) and the last adaptive control learning table row (aka LSTROW) is greater than this value then adaptive learning is disabled. Used to reduce the effect of excessive transient changes in load.	0x9AEA	row	X/256
+CONSTANT	Adaptive Learning	Adaptive Control Normal HEGO Count	ADEGCT - The minimum number of HEGO counts required for adaptive learning to take place when the number of KAM warm ups is greater than the 'Adaptive Control Max Warm Up Cycles' value.	0x9AF6	counts	X
+CONSTANT	Adaptive Learning	Adaptive Control Transient Fuel Max	ADEFTR - The maximum transient fuel compensation fuel flow permitted in order for adaptive learning to occur.	0x9AF4	lb/min	X/65536
+CONSTANT	Accessories	Adjustable Damper Min Air Charge	SHKCHG - The minimum air charge to indicate hard acceleration.	0x9410	lb/intake	X/16777216
+CONSTANT	Accessories	Adjustable Damper Min TP	SHKTP - The minimum voltage above closed throttle to indicate hard acceleration.	0x9412	volts	X/12800
+CONSTANT	Failure Management	Airmass Flow Min For TP Calculation	IDLMAF - If the airmass is less than this then the eec sets the throttle value equal to the closed throttle value if either the TPS has failed, is less than 'TPS Max' value or greater than 'TPS Max' value.	0x942C	lb/min	X/1024
+CONSTANT	Adaptive Learning	Allow Adaptive Learning	Z_ADPSW - Set to \	0x21B4		X
+CONSTANT	Tests	Allow MIL Bulb Check	MILLIM - Setting to any value other than zero will permit the MIL bulb check to be performed during cranking.	0x8F74	n/a	X/8
+CONSTANT	Accessories	Alternator Control Cold Start Delay #1	EDTM1	0x93EB	secs	X
+CONSTANT	Accessories	Alternator Control Cold Start Delay #2	EDTM4	0x93EC	secs	X
+CONSTANT	Accessories	Alternator Control Hot Start Delay	EDTM3	0x93E8	secs	X
+CONSTANT	Accessories	Alternator Control Max Temp	ECADECT - Below this temperature the alternator may be permitted to run at half speed.	0x93E2	deg F	X*2
+CONSTANT	Accessories	Alternator Control Max Temp Hysteresis	EDETHYS - Hysteresis value subtracted from 'Alternator Control Max Temp'.	0x93E5	deg F	X*2
+CONSTANT	Accessories	Alternator Control Min MPH	ECADVS - The minimum mph required for the alternator to be permitted to run at half speed.	0x93E4	mph	X/2
+CONSTANT	Accessories	Alternator Control Min MPH Hysteresis	EDVSHYS - Hysteresis value subtracted from 'Alternator Control Min MPH' (aka ECADVS) parameter.	0x93E7	mph	X/2
+CONSTANT	Accessories	Alternator Control Min RPM	ECADN - The minimum rpm required for the alternator to be permitted to run at half speed.	0x93E3	rpm	X*16
+CONSTANT	Accessories	Alternator Control Min RPM Hysteresis	EDNHYS - Hysteresis value subtracted from 'Alternator Control Min RPM' (aka ECADN) parameter.	0x93E6	rpm	X*16
+CONSTANT	Accessories	Alternator Control Warm Start Delay #1	EDTM2	0x93E9	secs	X
+CONSTANT	Accessories	Alternator Control Warm Start Delay #2	EDTM5	0x93EA	secs	X
+CONSTANT	Tests	AM2 Open Circuit Check	OCCDT1 - 	0x8F7C	volts	X/12800
+CONSTANT	Tests	AM1 Open Circuit Check	OCCDT2 - 	0x8F7E	volts	X/12800
+CONSTANT	Hardware	Auxiliary Hardware Present	THRMHP - The four possible settings are;\r\n\r\n0 = None of the following hardware is present\r\n1 = Thermactor hardware present\r\n2 = Supercharger bypass valve present\r\n3 = Inlet manifold air control valve present	0x9E65		X
+CONSTANT	Tests	Battery Voltage Lower Limit	VKYPWR - 	0x8EAC	volts	X/1024
+CONSTANT	Miscellaneous	Battery Voltage Time Constant	TCVBAT - The time constant for the rolling average calculation of the 'Battery Voltage' (aka VBAT) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97F8	secs	X/1024
+CONSTANT	Tests	BP Max During Test	VBPDL2	0x8F5E	clock ticks	X
+CONSTANT	Tests	BP Max Time Between Update	VBPMAX	0x8F70	secs	X/1024
+CONSTANT	Tests	BP Min During Test	VBPDL1	0x8F5C	clock ticks	X
+CONSTANT	Sensors	BP Time Constant	TCBBAR - The time constant for the rolling average calculation of the 'BP' (aka BP) and 'BP Average' (aka BAPBAR) values.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97FE	secs	X/1024
+CONSTANT	Cruise Control	Buttons Not Pressed Maximum	HIHOLD - Highest value of Vehicle Speed Control Command Switch to indicate no button depressed.	0x8E80	volts	X/12800
+CONSTANT	Cruise Control	Buttons Not Pressed Minimum	LOHOLD - Lowest value of Vehicle Speed Control Command Switch to indicate no button depressed.	0x8E7E	volts	X/12800
+CONSTANT	Idle	Buzz RPM	BZZRPM - Additional rpm added to base target idle rpm at start up to clear engine.	0x904E	rpm	X*8
+CONSTANT	Idle	Buzz RPM Time	BZZTM - Duration that 'Buzz RPM' (aka BZZRPM) is added to base target idle rpm at startup. \r\n\r\nConversion to be determined.	0x9067	secs	X/8
+CONSTANT	Fuel	C/L Neutral Idle Fuel Max Time	NIOLD - If the 'Close Throttle Neutral Timer' (aka CTNTMR) exceeds this value then open loop mode is used when in neutral at idle. This value is only checked by the eec when at closed throttle. Set to '255' to disable this function.	0x9048	secs	X
+CONSTANT	Tests	Canister Purge Open Circuit Check	OCCDT5 - 	0x8F84	volts	X/12800
+CONSTANT	Purge	Canister Purge Min RPM	EVRPM - \r\n\r\nDoes not appear to be used by the eec in this strategy.	0x93F2	rpm	X/4
+CONSTANT	Purge	Canister Purge Min RPM Hysteresis	EVRPMH - \r\n\r\nDoes not appear to be used by the eec in this strategy.	0x93F4	rpm	X/4
+CONSTANT	Miscellaneous	Checksum	CHKSUM - Do not edit. This is recalculated automatically when the bin is saved. When emulating, upload this new checksum to the emulator after saving the bin.	0x200A		X
+CONSTANT	Adaptive Learning	Clear KAM	Z_KAMCLR - Forces the re-initialisation of the Keep Alive Memory so that all adaptive learning information is cleared.\r\n\r\nNormally set to \	0x218C		X
+CONSTANT	Cruise Control	Coast Button Maximum	HCOAST - Highest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E74	volts	X/12800
+CONSTANT	Cruise Control	Coast Button Minimum	LCOAST - Lowest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E72	volts	X/12800
+CONSTANT	Fuel	Cold Engine Fuel Multiplier Update Time Limit	MULTM - When the 'Cold Engine Fuel Multiplier Update Timer' (aka MULTMR) exceeds this value then the 'Cold Engine Fuel Multiplier' (aka LAMMUL) value is updated.\r\n\r\nDoes not appear to be used in this ecu, possibly superseded by FN393F.	0x9AF9	secs	X/1024
+CONSTANT	Miscellaneous	Cold Start Max ECT	CTLOW - The maximum ECT for a cold start condition to be recognised.	0x9E5F	deg F	X*2
+CONSTANT	Miscellaneous	Cranking Mode Exit Min PIPs	NCNT - Once the ECT sensor has been read 8 times this is the minimum number of PIPs that must occur once the rpm is greater than the 'Cranking Mode Exit Min RPM' (aka NRUN) parameter in order to exit cranking mode.	0x97BC	no.	X
+CONSTANT	Miscellaneous	Cranking Mode Exit RPM	NRUN - Once the ECT sensor has been read 8 times this is the minimum rpm required for the 'Cranking Mode Exit Min PIPs' (aka NCNT) parameter to be checked to see if cranking mode can be exited.	0x97C2	rpm	X/4
+CONSTANT	Miscellaneous	Cranking Mode Re-enter RPM	NSTALL - If the rpm is less than this value then cranking mode is re-entered.	0x97C4	rpm	X/4
+CONSTANT	Spark	Cranking Mode Spark	Z_CRKSPK - The spark advance used during cranking. Adjust for highly modified engines that will not start with the stock advance value of 10 degrees.\r\n\r\nRequires the use of a \	0x55CA	deg adv	X/4
+CONSTANT	Fuel	CT Neutral Timer Hysteresis	NIHYS - Added to 'C/L Neutral Idle Fuel Max Time' to make the upper clip limit of the 'Closed Throttle Neutral Timer' (aka CTNTMR).	0x9049	secs	X
+CONSTANT	Miscellaneous	CT Neutral Timer Max RPM	INLRPM - The base rpm added to the result of the 'CT Neutral Timer RPM Adder' (aka FN880) lookup. This resultant value is the maximum rpm allowed in order for the 'CT Neutral Timer' to count up and the 'CT Neutral Flag (aka CTNFLG) to be set.	0x93DA	rpm	X/4
+CONSTANT	Miscellaneous	CT Neutral Timer Max RPM Hysteresis	INLRPH - Hysteresis for the 'CT Neutral Timer Max RPM' (aka INLRPM) value.	0x93DC	rpm	X/4
+CONSTANT	Spark	CT Tip In Flag Min Load	TIPLOD - The minimum load in order for the closed throttle tip in flag to be cleared.	0x9464	load	X/327.68
+CONSTANT	Spark	CT Tip In Flag Min Load Hysteresis	TIPHYS - Hysteresis for the 'CT Tip In Flag Min Load' value.	0x9466	load	X/327.68
+CONSTANT	Tests	CT to PT Transitions to Enable HEGO Switch Test	VPTCNT	0x8F01	no.	X
+CONSTANT	Spark	CT Spark Adder	KCS1 - Added to 'CT Spark vs RPM' lookup value.	0x9432	deg adv	X/4
+CONSTANT	Tests	Cylinder Balance Test Desired AF Ratio	VLAMCB	0x8EF4	AF ratio	X/32768*14.64
+CONSTANT	Tests	Cylinder Balance Test Desired RPM	VISCN1 - 	0x8EF6	rpm	X*8
+CONSTANT	Tests	Cylinder Balance Test Injector Off Time	VCBTM2	0x8EFD	secs	X/8
+CONSTANT	Tests	Cylinder Balance Test Injector On Time	VCBTM1	0x8EFC	secs	X/8
+CONSTANT	Tests	Cylinder Balance Test RPM Drop	VCBPCT	0x8EF2	%	X/327.68
+CONSTANT	Tests	Cylinder Balance Test RPM Drop Clip	VCBCLP	0x8EEE	%	X/327.68
+CONSTANT	Tests	Cylinder Balance Test RPM Drop Increment	VCBPAD	0x8EF0	%	X/327.68
+CONSTANT	Tests	Cylinder Balance Test RPM Drop Time	VISDL5	0x8EFB	secs	X/8
+CONSTANT	Tests	Cylinder Balance Test Start Delay	VCBDLY	0x8EF8	secs	X/8
+CONSTANT	Tests	Cylinder Balance Test Time Wait	VISDL4	0x8EFA	secs	X/8
+CONSTANT	Tests	Cylinder Balance Test Type	VCBFLG -\r\n\r\n-1 = allow test\r\n 0 = inhibit test\r\n 1 = allow multiple entries to test	0x8EF9	state	X
+CONSTANT	Idle	Dashpot Min for Declutch	DASMIN - When at closed throttle this is the minimum dashpot (pre position airflow) allowed when the vehicle speed is greater than the resultant value created by adding the 'Dashpot Min MPH for Declutch' (aka DASMPH) and 'Dashpot Min MPH for Declutch Hysteresis' (aka DASMHYST) parameters together.	0x8EA4	lb/min	X/4096
+CONSTANT	Idle	Dashpot Min MPH for Declutch	DASMPH - When the 'Dashpot Min for Declutch' (aka DASMIN) parameter is being used by the eec this is the minimum vehicle speed required for this minimum dashpot (pre position airflow) to be continue to be applied.	0x8EA2	mph	X/2
+CONSTANT	Idle	Dashpot Min MPH for Declutch Hysteresis	DASMHYST - Hysteresis for the 'Dashpot Min MPH for Declutch' (aka DASMPH) parameter.	0x8EA3	mph	X/2
+CONSTANT	Idle	Dashpot Offset	DASPTO - An offset added to the final dashpot (pre position airflow) value in order to ensure some airflow during tip in or tip out. Typically set around 0.10 lb/min.	0x9034	lb/min	X/4096
+CONSTANT	Idle	Dashpot TP	DELHYS - Used in the calculation of the dashpot (pre position airflow) value. Set equal to the sum of the following parameters;\r\n\r\n'TPS PT Threshold' (aka DELTA)\r\n'TPS PT Threshold Hysteresis' (aka HYSTS)	0x9036	volts	X/12800
+CONSTANT	Cruise Control	DC Correction Factor	DCBIAS	0x8E82	%	X/128
+CONSTANT	Cruise Control	Debounce Time Delay	DEBTIM	0x8E8A	secs	X/1024
+CONSTANT	Fuel	Decel Fuel Shut Off CT Min Time Delay	CTDFSO - The minimum time delay required for deceleration fuel shut off to be permitted when the throttle is closed.\r\nSet to less than the 'Decel Fuel Shut Off Time Delay Extension' (aka CTEDSO) value.\r\nNot used if the 'Decel Fuel Shut Off PT Enable' switch is set.	0x9ACE	secs	X/8
+CONSTANT	Fuel	Decel Fuel Shut Off Fuel Ramp Back Clip	DMIN - A clip applied to FN379.\r\n\r\nDoes not appear to be used in this ecu.	0x9AD8	???	X/128
+CONSTANT	Fuel	Decel Fuel Shut Off Low Load Timer Run	DFLDL - The maximum load allowed for the 'Decel Fuel Shut Off Low Load Timer' to count up.	0x9ADC	load	X/327.68
+CONSTANT	Fuel	Decel Fuel Shut Off Low Load Timer Stop	DFLDH -  The minimum load required for the 'Decel Fuel Shut Off Low Load Timer' to be reset.	0x9ADE	load	X/327.68
+CONSTANT	Fuel	Decel Fuel Shut Off Low Load Time	DLDFSO - 	0x9AE0	secs	X
+CONSTANT	Fuel	Decel Fuel Shut Off Max Load	DFLOD - The maximum load allowed for deceleration fuel shut off to be permitted.	0x9AC4	load	X/327.68
+CONSTANT	Fuel	Decel Fuel Shut Off Max Load Hysteresis	DFLODH - Hysteresis for the 'Decel Fuel Shut Off Max Load' value.	0x9AC6	load	X/327.68
+CONSTANT	Fuel	Decel Fuel Shut Off Min ECT	DFSECT - The minimum ECT required for deceleration fuel shut off to be permitted prior to the 'Decel Fuel Shut Off Time Delay' (aka AGB) value being exceeded.	0x9AC3	deg F	X*2
+CONSTANT	Fuel	Decel Fuel Shut Off Min MPH	DFSVS - The minimum vehicle speed required for deceleration fuel shut off to be permitted.	0x9ADA	mph	X/2
+CONSTANT	Fuel	Decel Fuel Shut Off Min MPH Hysteresis	DFSVSH - Hysteresis for the 'Decel Fuel Shut Off Min MPH' (aka DFSVS) value.	0x9ADB	mph	X/2
+CONSTANT	Fuel	Decel Fuel Shut Off Min PIP To Remain O/L	PIPNUM - After deceleration fuel shut off has finished this is the number of PIPs that must occur in order to stay in open loop mode. This prevents the desired AF ratio from ramping rich until the HEGO transport delay has passed. Set to 1 to calibrate out.	0x9AD1	pips	X
+CONSTANT	Fuel	Decel Fuel Shut Off Min RPM	DFSRPM - The minimum rpm above the desired idle rpm at which deceleration fuel shut off is permitted.	0x9AC8	rpm	X/4
+CONSTANT	Fuel	Decel Fuel Shut Off Min RPM Hysteresis	DFSRPH - Hysteresis for the 'Decel Fuel Shut Off Min RPM' (aka DFSRPM) value.	0x9ACA	rpm	X/4
+CONSTANT	Fuel	Decel Fuel Shut Off Min Time at PT	DSFTM - The minimum time at part or wide open throttle required for deceleration fuel shut off to be permitted after the 'Decel Fuel Shut Off CT Min Time Delay' has occurred.\r\n\r\nNeeds confirming.	0x9AD0	secs	X
+CONSTANT	Fuel	Decel Fuel Shut Off Neutral Max Time	DSTM1 - The maximum time that deceleration fuel shut off is permitted during deceleration whilst in neutral.\r\nOnly used if 'Transmission Type' is 2 or 3.	0x9ACC	secs	X/8
+CONSTANT	Fuel	Decel Fuel Shut Off Shift Max Time	DSTM2 - The maximum time that deceleration fuel shut off is permitted during gear shifts on manual gearbox vehicles.	0x9ACD	secs	X/8
+CONSTANT	Fuel	Decel Fuel Shut Off Shift Min RPM	SHFRPM - The minimum rpm above the 'Desired Idle RPM' (aka DSDRPM) required for the deceleration fuel shut off to be permitted during gear shifts on manual gearbox vehicles.	0x9AD4	rpm	X/4
+CONSTANT	Fuel	Decel Fuel Shut Off Shift Min RPM Hysteresis	SHFHYS - Hysteresis for the 'Decel Fuel Shut Off Shift Min RPM' (aka SHFRPM) value.	0x9AD6	rpm	X/4
+CONSTANT	Fuel	Decel Fuel Shut Off Shift Min TP Hysteresis	TPHYS - \r\n\r\nDoes not appear to be used in this ecu.	0x9AD2	volts	X/12800
+CONSTANT	Fuel	Decel Fuel Shut Off Time Delay	AGB - The minimum time that must elapse after exiting crank in order for deceleration fuel shut off to be permitted when the ECT is less than the 'Decel Fuel Shut Off Min ECT' (aka DFSECT) value.	0x8FE3	secs	X
+CONSTANT	Fuel	Decel Fuel Shut Off Time Extension	CTEDSO - Used to keep deceleration fuel shut off continuing during long decelerations (such as lengthy descents) even if short tip in/tip out events occur.\r\nSet to greater than the 'Decel Fuel Shut Off CT Min Time Delay' (aka CTDFSO) value.\r\nNot used if the 'Decel Fuel Shut Off PT Enable' (aka PTDFSW) switch is set.	0x9ACF	secs	X/8
+CONSTANT	Failure Management	Default ACT	ACTFMM - Default value used for ACT when the ACT sensor has failed and (other conditions to be determined).	0x9427	deg F	X*2
+CONSTANT	Miscellaneous	Default BAP	KONBP - Default barometric pressure value used when no BAP sensor is fitted..	0x947C	in Hg	X/8
+CONSTANT	Failure Management	Default BAP for Sensor Fail	BAPFMM - Default barometric pressure value used when the BAP sensor has failed.	0x942E	in Hg	X/8
+CONSTANT	Failure Management	Default ECT	ECTFMM - Default value used for ECT when the ECT sensor has failed and (other conditions to be determined).	0x9428	deg F	X*2
+CONSTANT	Failure Management	Default Desired Idle RPM	FMMDSD - Default desired idle rpm when both TPS and MAF failed flags are set.	0x9426	rpm	X*16
+CONSTANT	Failure Management	Default ISC Dutycycle	FMMISC - Default ISC dutycyle when both TPS and MAF failed flags are set	0x9424	%	X/327.68
+CONSTANT	Failure Management	Default TP	FMCTTP - Added to closed throttle value to give a default throttle value  if either the TPS has failed, is less than 'TPS Min' value or greater than 'TPS Max' value.	0x942A	volts	X/12800
+CONSTANT	Fuel	Desired A/F Ratio Max	LAMMAX - The desired A/F ratio is clipped to this limit during closed loop fuel control.	0x9AA2	A/F ratio	X/32768*14.64
+CONSTANT	Fuel	Desired A/F Ratio Min	LAMMIN - The desired A/F ratio is clipped to this limit during closed loop fuel control.	0x9AA4	A/F ratio	X/32768*14.64
+CONSTANT	EGR	Desired EGR Valve Position Time Constant	TCDLOP - The time constant for the rolling average calculation of the 'Desired EGR Valve Position' (aka DELOPT) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97E8	secs	X/1024
+CONSTANT	Tests	Desired Idle RPM Self Test Time Constant	VTCDSN - The time constant for the rolling average calculation of the 'Desired Idle RPM' (aka DSDRPM) value during self test.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.\r\n\r\nSetting to zero will result in the 'Desired Idle RPM Time Constant' (aka TCDESN) parameter being used in lieu of this parameter during self test.	0x8EEA	secs	X/1024
+CONSTANT	Idle	Desired Idle RPM Time Constant	TCDESN - The time constant for the rolling average calculation of the 'Desired Idle RPM' (aka DSDRPM) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97E6	secs	X/1024
+CONSTANT	Fuel	Desired Rich Correction	LMBJMP - When exiting the Filtered Idle Airmass Region this value is subtracted from the desired AF ratio to richen the mixture.	0x9AF2	A/F ratio	X/32768*14.64
+CONSTANT	Hardware	Disable ISC	Z_ISCSW - Normally this is set to \	0x5E4D		X
+CONSTANT	Spark	Dwell Switch Point	DWLTSW - Switch point for the change of maximum permitted dwell.	0x945C	secs	X/65536
+CONSTANT	Hardware	Dwell Time Table Select Temperature	DWLTBP - The estimated coil temperature value used to determine which coil dwell time table is to be used. The tables are:\r\n\r\n'Dwell Time High Temperature' (aka FN160B)\r\n'Dwell Time Low Temperature' (aka FN160A)	0x945B	deg F	X*2
+CONSTANT	Spark	Dwell Turn On Time Low RPM Clip	MINDLA	0x9456	% of PIP period	X/655.36
+CONSTANT	Spark	Dwell Turn On Time High RPM Clip	MINDLB	0x9458	% of PIP period	X/655.36
+CONSTANT	Tests	ECT KOEO Max	VIECT2	0x8F52	volts	X/12800
+CONSTANT	Tests	ECT KOEO Min	VIECT1	0x8F50	volts	X/12800
+CONSTANT	Tests	ECT KOER Max	VIECT4	0x8F56	volts	X/12800
+CONSTANT	Tests	ECT KOER Min	VIECT3	0x8F54	volts	X/12800
+CONSTANT	Limits	ECT Max	ECTMAX -  Value at which the eec considers that the sensor has failed open circuit.	0x8EDA	volts	X/12800
+CONSTANT	Adaptive Learning	ECT Max at Start for Warm Up Flag	VECT5 - The maximum coolant temperature at start up permitted for the KAM Warm Up counter to be updated. The temperature then needs to increase beyond the 'ECT Min for Warm Up Flag' (aka VECT3) value.	0x8EC6	deg F	X*2
+CONSTANT	Limits	ECT Min	ECTMIN - Value at which the eec considers that the sensor has failed short circuit.	0x8ED8	volts	X/12800
+CONSTANT	Adaptive Learning	ECT Min for Warm Up Flag	VECT3 - The minimum coolant temperature required for the KAM Warm Up counter to be updated. The temperature at start also needs to be less than the 'ECT Max at Start for Warm Up Flag' (aka VECT5) value.	0x8F58	deg F	X*2
+CONSTANT	Sensors	ECT Time Constant	TCECT - The time constant for the rolling average calculation of the 'ECT' (aka ECT) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97EC	secs	X/1024
+CONSTANT	EGR	EGR Actual Percent Time Constant	TCEACT - The time constant for the rolling average calculation of the 'EGR Actual Percent' (aka EGRACT) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97EE	secs	X/1024
+CONSTANT	EGR	EGR Cold Start Delay #1	EGRTD1 - 	0x97CA	secs	X
+CONSTANT	Tests	EGR Continuous Flow Test Max Load 	VEGRLOAD	0x8F08	load	X/327.68
+CONSTANT	EGR	EGR Cold Start Delay #2	EGRTD4 - 	0x97CB	secs	X
+CONSTANT	Tests	EGR Cruise Test Dutycycle	VCRTDC	0x8F03	%	X/1.28
+CONSTANT	Tests	EGR Cruise Test Time	VECTMR	0x8F02	secs	X/8
+CONSTANT	EGR	EGR Deadband Value for EVP	EGRDED	0x97D0	volts	X/12800
+CONSTANT	EGR	EGR Desired Downstream Pressure Time Constant	TCDP - The time constant for the rolling average calculation of the 'EGR Desired Downstream Pressure' (aka DESDP) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97EA	secs	X/1024
+CONSTANT	EGR	EGR Dutycycle for Valve to Open	DCOFF	0x97CE	%	X/327.68
+CONSTANT	EGR	EGR Hot Start Delay	EGRTD3 - 	0x97C7	secs	X
+CONSTANT	EGR	EGR Mass Flow Minimum	MINDES - The minimum desired EGR mass flow allowed in order to avoid EGR operation in the low flow non linear region of the EGR transfer function.	0x97DE	lb/min	X/1024
+CONSTANT	EGR	EGR Mass Flow Minimum Hysteresis	DESHYS - Hysteresis for the 'EGR Mass Flow Minimum' (aka MINDES) parameter.	0x97E0	lb/min	X/1024
+CONSTANT	EGR	EGR Multiplier	X - 	0x97CD	multiplier	X/128
+CONSTANT	EGR	EGR PT Adder	KPEI	0x97CC	%	X/4
+CONSTANT	EGR	EGR Ramp In Delay	EGRMPT	0x97D2	secs	X
+CONSTANT	Tests	EGR Test Dutycycle Maximum	VDCMAX	0x8F06	%	X/1.28
+CONSTANT	Tests	EGR Test Dutycycle Rate	VEGRAT	0x8F04	% per sec	X/1.28
+CONSTANT	Tests	EGR Test Dutycycle Minimum	VDCMIN	0x8F05	%	X/1.28
+CONSTANT	EGR	EGR Time Constant	TCEGR - The time constant for the rolling average calculation of the 'EGR' (aka EGRBAR) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x9808	secs	X/1024
+CONSTANT	Tests	EGR Test Time Wait	VEITMR	0x8F16	secs	X/8
+CONSTANT	EGR	EGR Type	PFEHP - 0 = sonic, 1 = PFE, 2 = no egr	0x97D9		X
+CONSTANT	EGR	EGR Warm Start Delay #1	EGRTD2 - 	0x97C8	secs	X
+CONSTANT	EGR	EGR Warm Start Delay #2	EGRTD5 - 	0x97C9	secs	X
+CONSTANT	Hardware	Engine Displacement	SARCHG - If altered the following parameters will need adjustment too;\r\n\r\n'Manifold Fast Fill Constant' (aka FKARC1)\r\n'Manifold Slow Fill Constant' (aka FKARCH)	0x901A	Cubic In.	X*0.0430981
+CONSTANT	Miscellaneous	Engine Warm ECT	TEMPFB - The minimum temperature at which the engine is considered to be warm.	0x9E60	deg F	X*2
+CONSTANT	EGR	EPT at Idle Back Pressure	IDLDEL - Checked during the key on 'EPT at Idle' (aka EPTZER) update routine.\r\n\r\nTo be confirmed.	0x947E	volts	X/12800
+CONSTANT	EGR	EPT at Idle Min ECT	CTEHI - The minimum ECT for the 'EPT at Idle' (aka EPTZER) value to be calculated.	0x97DC	deg F	X*2
+CONSTANT	EGR	EPT at Idle RPM Hysteresis	IERPMH - Hysteresis value added to 'Desired Idle RPM' value. If the rpm exceeds this resultant value then the 'EPT at Idle' calculation is skipped.	0x97DA	rpm	X/4
+CONSTANT	Tests	EPT Continuous Test Max	VEPTIH	0x8F9C	volts	X/12800
+CONSTANT	Tests	EPT Continuous Test Min	VEPTIL	0x8F9A	volts	X/12800
+CONSTANT	Tests	EPT Cruise Test Min	VEPTCL	0x8FA0	volts	X/12800
+CONSTANT	Tests	EPT KOEO Max	VEPTHL	0x8F94	volts	X/12800
+CONSTANT	Tests	EPT KOEO Min	VEPTLL	0x8F92	volts	X/12800
+CONSTANT	Tests	EPT KOER Max	VEPTRH	0x8F98	volts	X/12800
+CONSTANT	Tests	EPT KOER Min	VEPTRL	0x8F96	volts	X/12800
+CONSTANT	Tests	EPT KOER Min Change	VEPTDL	0x8F9E	volts	X/12800
+CONSTANT	Limits	EPT Max	EPTMAX -  Value at which the eec considers that the exhaust pressure transducer has failed open circuit.	0x8F90	volts	X/12800
+CONSTANT	Limits	EPT Min	EPTMIN - Value at which the eec considers that the exhaust pressure transducer has failed short circuit.	0x8F8E	volts	X/12800
+CONSTANT	Tests	EPT Test Time Constant	VTCEPT - The time constant for the rolling average calculation of the 'EPT' (aka EPTBAR) value during self test.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x8FA4	secs	X/1024
+CONSTANT	EGR	EPT Time Constant	TCEPT - The time constant for the rolling average calculation of the 'EPT' (aka EPTBAR) and 'EPT at Idle' (aka EPTZER) values.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97F0	secs	X/1024
+CONSTANT	EGR	EPT Transfer	XFREPT	0x97D4	in H2O/counts	X/131072
+CONSTANT	EGR	EPT Transfer Reciprocol	IXFRPR	0x97D6	counts/in H2O	X/131072
+CONSTANT	Transient Fuel	Equilibrium Fuel Transfer Constant Multiplier	MTEFTC - A multiplier of the result of the 'Equilibrium Fuel Transfer Constant' (aka FN1322) table lookup.	0x9012	multiplier	X/32
+CONSTANT	Transient Fuel	Equilibrium Intake Surface Fuel Multiplier	MTEISF - A multiplier of the result of the 'Equilibrium Intake Surface Fuel' (aka FN1321) table lookup.	0x9011	multiplier	X/32
+CONSTANT	Tests	Error 14 Threshold (PIP fault)	C14LVL - PIP signal erratic	0x8F1B		X
+CONSTANT	Tests	Error 14 Up Count (PIP fault)	C14UP - PIP signal erratic	0x8F31		X
+CONSTANT	Tests	Error 22 Threshold (BP fault)	C22LVL - BP sensor out of range	0x8F1C		X
+CONSTANT	Tests	Error 22 Up Count (BP fault)	C22UP - BAP sensor out of range.	0x8F32		X
+CONSTANT	Tests	Error 29 Threshold (VSS fault)	C29LVL - VSS fault	0x8F1D		X
+CONSTANT	Tests	Error 29 Up Count (VSS fault)	\	0x8F33		X
+CONSTANT	Tests	Error 31 Threshold (EVP fault)	C31LVL - Evaporative canister purge solenoid range error	0x8F1E		X
+CONSTANT	Tests	Error 31 Up Count (EVP fault)	C31UP - Evaporative canister purge solenoid range error	0x8F34		X
+CONSTANT	Tests	Error 32 Threshold (EVP limit)	C32LVL - Evaporative canister purge solenoid not responding during test	0x8F1F		X
+CONSTANT	Tests	Error 32 Up Count (EVP limit)	C32UP - Evaporative canister purge solenoid not responding during test	0x8F35		X
+CONSTANT	Tests	Error 33 Threshold (EGR flow)	C33LVL - EGR did not flow	0x8F20		X
+CONSTANT	Tests	Error 33 Up Count (EGR flow)	C33UP - EGR did not flow.	0x8F36		X
+CONSTANT	Tests	Error 34 Threshold (EGR limit)	C34LVL - EGR range error	0x8F21		X
+CONSTANT	Tests	Error 34 Up Count (EGR limit)	C34UP - EGR range error.	0x8F37		X
+CONSTANT	Tests	Error 35 Threshold (EVP high)	C35LVL - EVP input high	0x8F22		X
+CONSTANT	Tests	Error 35 Up Count (EVP high)	C35UP - EVP input high	0x8F38		X
+CONSTANT	Tests	Error 41 Threshold (right HEGO switching)	C41LVL - Lack of right HEGO switching.	0x8F23		X
+CONSTANT	Tests	Error 41 Up Count (right HEGO switching)	C41UP - Lack of right HEGO switching.	0x8F39		X
+CONSTANT	Tests	Error 51 Threshold (ECT open circuit)	C51LVL - ECT open circuit	0x8F24		X
+CONSTANT	Tests	Error 51 Up Count (ECT open circuit)	C51UP - ECT open circuit	0x8F3A		X
+CONSTANT	Tests	Error 53 Threshold (TPS open circuit)	C53LVL - TPS open circuit	0x8F25		X
+CONSTANT	Tests	Error 53 Up Count (TPS open circuit)	C53UP - TPS open circuit	0x8F3B		X
+CONSTANT	Tests	Error 54 Threshold (ACT open circuit)	C54LVL - ACT open circuit	0x8F26		X
+CONSTANT	Tests	Error 54 Up Count (ACT open circuit)	C54UP - ACT open circuit	0x8F3C		X
+CONSTANT	Tests	Error 56 Threshold (MAF open circuit)	C56LVL - MAF open circuit	0x8F27		X
+CONSTANT	Tests	Error 56 Up Count (MAF open circuit)	C56UP - MAF open circuit	0x8F3D		X
+CONSTANT	Tests	Error 61 Threshold (ECT short circuit)	C61LVL - ECT short circuit	0x8F28		X
+CONSTANT	Tests	Error 61 Up Count (ECT short circuit)	C61UP - ECT short circuit	0x8F3E		X
+CONSTANT	Tests	Error 63 Threshold (TPS short circuit)	C63LVL - TPS short circuit	0x8F29		X
+CONSTANT	Tests	Error 63 Up Count (TPS short circuit)	C63UP - TPS short circuit	0x8F3F		X
+CONSTANT	Tests	Error 64 Threshold (ACT short circuit)	C64LVL - ACT short circuit	0x8F2A		X
+CONSTANT	Tests	Error 64 Up Count (ACT short circuit)	C64UP - ACT short circuit	0x8F40		X
+CONSTANT	Tests	Error 66 Threshold (MAF short circuit)	C66LVL - MAF short circuit	0x8F2B		X
+CONSTANT	Tests	Error 66 Up Count (MAF short circuit)	C66UP - MAF short circuit	0x8F41		X
+CONSTANT	Tests	Error 87 Threshold (fuel pump fault)	C87LVL - Fuel pump circuit fault	0x8F2C		X
+CONSTANT	Tests	Error 87 Up Count (fuel pump fault)	C87UP - Fuel pump circuit fault	0x8F42		X
+CONSTANT	Tests	Error 91 Threshold (left HEGO switching)	C91LVL - Lack of left HEGO switching.	0x8F2D		X
+CONSTANT	Tests	Error 91 Up Count (left HEGO switching)	C91UP - Lack of left HEGO switching.	0x8F43		X
+CONSTANT	Tests	Error 95 Threshold (fuel pump open circuit)	C95LVL - Fuel pump open circuit, bad ground or always on.	0x8F2E		X
+CONSTANT	Tests	Error 95 Up Count (fuel pump open circuit)	C95UP - Fuel pump open circuit, bad ground or always on.	0x8F44		X
+CONSTANT	Tests	Error 96 Threshold (fuel pump monitor)	C96LVL - Fuel pump monitor circuit shows no power.	0x8F2F		X
+CONSTANT	Tests	Error 96 Up Count (fuel pump monitor)	C96UP - Fuel pump monitor circuit shows no power.	0x8F45		X
+CONSTANT	Tests	EVP Cruise Test Limit	VEVPCL	0x8F14	volts	X/12800
+CONSTANT	Tests	EVP Test Lower Limit	VEVPLL	0x8F0E	volts	X/12800
+CONSTANT	Tests	EVP Test Minimum Change	VEVPDL	0x8F12	volts	X/12800
+CONSTANT	Tests	EVP Test Upper Limit	VEVPHL	0x8F10	volts	X/12800
+CONSTANT	Tests	EVR Open Circuit Check	OCCDT4 - 	0x8F82	volts	X/12800
+CONSTANT	Limits	EVP Max	EVPMAX -  Value at which the eec considers that the evaporative canister purge has failed open circuit.	0x8F0C	volts	X/12800
+CONSTANT	Tests	EPT Test Max Idle RPM	VN	0x8FA2	rpm	X/4
+CONSTANT	Limits	EVP Min	EVPMIN - Value at which the eec considers that the evaporative canister purge solenoid has failed short circuit.	0x8F0A	volts	X/12800
+CONSTANT	Tests	Failure Mode Hysteresis	FILHYS - Hysteresis value for the 'Error ** Threshold' (aka C**LVL) parameters.	0x8F59		X
+CONSTANT	Idle	FAM Deadband	FAMLIM	0x9054	%	X/655.36
+CONSTANT	Idle	FAM Entry Airmass Maximum	TCFAM - The maximum airmass in order for the FAM_FLG to be set.\r\n\r\nPID to be  confirmed (probably wrong)	0x97F2	lb/min	X/1024
+CONSTANT	Idle	FAM Entry Max Multiplier	EFAMPH - On entry to the filtered air mass region the filtered air mass value is multiplied by this parameter to establish an upper clip limit on the air mass value.	0x9E7B	multiplier	X/128
+CONSTANT	Idle	FAM Entry Min Multiplier	EFAMPL - On entry to the filtered air mass region the filtered air mass value is multiplied by this parameter to establish an lower clip limit on the air mass value.	0x9E7C	multiplier	X/128
+CONSTANT	Idle	FAM Filter Sample Rate	SAMRAT - Used to pace the filter rate for the filtered airmass in terms of program background loop counts.	0x9042	background counts	X
+CONSTANT	Idle	FAM Incremental Adder	AMRPM - Added to desird idle rpm to give a maximum rpm below which air mass filtering can occur.	0x9E79	rpm	X*16
+CONSTANT	Idle	FAM Incremental Adder Hysteresis	AMRPMH -  Hysteresis for the 'FAM Incremental Adder' parameter.	0x9E7A	rpm	X*16
+CONSTANT	Idle	FAM Increment/Decrement	FAMINC	0x9020	lb/min	X/2048
+CONSTANT	Idle	FAM Maximum Clip Multiplier	MAXFAM - The instantaneous air mass value is multiplied by this parameter to establish an upper clip limit on the filtered airmass value.	0x9056	multiplier	X/32768
+CONSTANT	Idle	FAM Max RPM	AMDESN - The maximum desired idle rpm at which air mass filtering can be enabled.	0x9E78	rpm	X*16
+CONSTANT	Idle	FAM Multiplier	DELTAM - A multiplier of the filtered airmass value that establishes a value that when exceeded by the instantaneous airmass causes the eec to use the instantaneous airmass in lieu of the filtered airmass value.	0x9E76	multiplier	X/128
+CONSTANT	Idle	FAM TP	DELRAT - When the relative throttle position is less than or equal to this parameter then FAM entry is allowed providing the other conditions for FAM entry are satisfied. Set equal to the sum of the following parameters;\r\n\r\n'TPS PT Threshold' (aka DELTA)\r\n'TPS PT Threshold Hysteresis' (aka HYSTS)	0x9040	volts	X/12800
+CONSTANT	Idle	FAM TP Hysteresis	DLHYST	0x9E7E	volts	X/12800
+CONSTANT	Miscellaneous	Force Continuous O/L	Z_OLSW - Normally this is set to \	0x4274	n/a	X
+CONSTANT	Hardware	Fixed Injector Timing Cold Start Delay #1	NITMR1 - When the ECT at start is less than the 'Cold Start Max ECT' value this is the minimum time that must pass since exiting crank in order for it to be possible to use fixed injector timing when in neutral.\r\n\r\nNote: the 'Fixed Injector Timing Cold Start Delay #2' value also needs exceeding.	0x9AC0	secs	X
+CONSTANT	Hardware	Fixed Injector Timing Cold Start Delay #2	NITMR4 - When the ECTat start is less than the 'Cold Start Max ECT' value this is the minimum time that must pass since the ECT exceeded the 'Engine Warm ECT' value in order for it to be possible to use fixed injector timing when in neutral.\r\n\r\nNote: the 'Fixed Injector Timing Cold Start Delay #1' value also needs exceeding.	0x9AC1	secs	X
+CONSTANT	Hardware	Fixed Injector Timing Hot Start Delay	NITMR3 - When the ECT at start is greater than the 'Hot Start Min ECT' value this is the minimum time that must pass since exiting crank in order for it to be possible to use fixed injector timing when in neutral.	0x9ABD	secs	X
+CONSTANT	Hardware	Fixed Injector Timing Warm Start Delay #1	NITMR2 - When the ECT at start is between the 'Cold Start Max ECT' and 'Hot Start Min ECT' values this is the minimum time that must pass since exiting crank in order for it to be possible to use fixed injector timing when in neutral.\r\n\r\nNote: the 'Fixed Injector Timing Warm Start Delay #2' value also needs exceeding.	0x9ABE	secs	X
+CONSTANT	Hardware	Fixed Injector Timing Warm Start Delay #2	NITMR5 - When the ECT at start is between the 'Cold Start Max ECT' and 'Hot Start Min ECT' values this is the minimum time that must pass since the ECT exceeded the 'Engine Warm ECT' value in order for it to be possible to use fixed injector timing when in neutral.\r\n\r\nNote: the 'Fixed Injector Timing Warm Start Delay #1' value also needs exceeding.	0x9ABF	secs	X
+CONSTANT	Fuel	Fuel Lugging Mode O/L Max ECT	LDEH	0x97B3	deg F	X*2
+CONSTANT	Fuel	Fuel Lugging Mode O/L Min ECT	LDEL	0x97B2	deg F	X*2
+CONSTANT	Fuel	Fuel Lugging Mode O/L Min Load%	LDMH - When LOAD% is greater or equal to the sum of this value plus the 'Fuel Lugging Mode O/L Min Load% Hysteresis' (aka LDMHH) parameter value then one of the conditions required for the setting of the 'Lugging O/L Flag' (aka LDFLG) will have been met.	0x97B6	load%	X/327.68
+CONSTANT	Fuel	Fuel Lugging Mode O/L Min Load% Hysteresis	LDMHH - Hysteresis value for the 'Fuel Lugging Mode O/L Min Load%' (aka LDMH) parameter.	0x97B8	load%	X/327.68
+CONSTANT	Fuel	Fuel Global Multiplier	OLMCL - A global multiplier that adjusts the desired A/F ratio when in open loop mode. \r\n\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x97BA	multiplier	X/256
+CONSTANT	Tests	Fuel Pump Monitor KOEO Test Delay	V_FPMDLY	0x8ECE	secs	X/8
+CONSTANT	Tests	Fuel Pump Monitor Test Delay	V_FPMTM	0x8ECF	secs	X/8
+CONSTANT	Tests	Fuel Pump Open Circuit Check	OCCDT7 - 	0x8F86	volts	X/12800
+CONSTANT	Tests	Fuel Test Exit Delay	VDLY8 - 	0x8EB4	secs	X/8
+CONSTANT	Tests	Goose Idle Delay Time	VISDL3	0x9E90	secs	X/8
+CONSTANT	Tests	Goose Idle RPM	ISLBND	0x9E92	rpm	X/4
+CONSTANT	Tests	Goose Minimum MAP Change	V_GOOSMP -The minimum MAP change to determine goose test has been undetaken.	0x8EDF	in Hg	X/8
+CONSTANT	Tests	Goose Minimum RPM Change	V_GOOSN -The minimum rpm change to determine goose test has been undetaken.	0x8EE0	rpm	X/4
+CONSTANT	Tests	Goose Minimum TP Change	V_GOOSTP - The minimum throttle change to determine goose test has been undetaken.	0x8EE4	volts	X/12800
+CONSTANT	Tests	Goose Spark	V_GOOSPK	0x8EE2	degrees	X/4
+CONSTANT	Tests	Goose Test Desired RPM	NGOOSE -	0x9E94	rpm	X*8
+CONSTANT	Tests	Goose Test Time	V_GOOSEC - The maximum  time allowed for the the operator to respond to the request for the throttle to be 'goosed'.	0x8EDE	secs	X/8
+CONSTANT	Accessories	Heated Windscreen Recognition Time Threshold	HWRT	0x8C08	mSecs	X
+CONSTANT	Accessories	Heated Windscreen Transition Time Threshold	A3CTT - Do not edit.	0x8C06	mSecs	X
+CONSTANT	Tests	HEGO Average Test Time Constant	VTCEGO - The time constant for the rolling average calculation of the 'HEGO Average' (aka EGOBAR) value during self test.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x8EDC	secs	X/1024
+CONSTANT	Miscellaneous	HEGO Min Switches Before Warm	EGOCL1 - The number of HEGO switches required for the WARM_EGO_FLAG to be set providing the appropriate 'Warm HEGO Flag ....' delay times have been met.	0x9A98	no.	X
+CONSTANT	Failure Management	HEGO Switch Time Delay	BYPLES - When the time since the last HEGO switch occurred exceeds this value then the 'Lack of HEGO Switching Flag' (aka LEGOFG) is set.	0x93DE	secs	X
+CONSTANT	Tests	HEGO Test Lean Time Wait	VIPTM3	0x9E88	secs	X/8
+CONSTANT	Tests	HEGO Test Min RPM	VNMIN	0x8EB2	rpm	X/4
+CONSTANT	Tests	HEGO Test Min Time at C/L ECT	VEGOTM - The minimum time after the minimum coolant temperature for closed loop operation has been reached before the HEGO test can be performed.	0x8F00	secs	X
+CONSTANT	Tests	HEGO Test Rich Time Wait	VIPTM4	0x942F	secs	X/8
+CONSTANT	Tests	HEGO Test Switch Time Delay	VIPTM2	0x8FB2	secs	X/8
+CONSTANT	Hardware	High Speed Fan High Load Max MPH	HSFVS - The maximum mph for the 'High Speed Fan High Load On Temp' parameter to be used.	0x9421	mph	X/2
+CONSTANT	Hardware	High Speed Fan High Load Min Load	HSFLOD - The minimum load for the 'High Speed Fan High Load On Temp' parameter to be used.	0x9422	load	X/327.68
+CONSTANT	Hardware	High Speed Fan High Load Min RPM	HSFRPM - The minimum rpm for the 'High Speed Fan High Load On Temp' parameter to be used.	0x9420	rpm	X*16
+CONSTANT	Hardware	High Speed Fan High Load On Temp	HSFEC1 - A lower coolant temperature than which the high speed fan normally turns on, used when minimum rpm, load and maximum mph criteria are met. Typically set 12 deg F higher than the 'Low Speed Fan On Temp' parameter. The associated conditional parameters are:\r\n\r\nHigh Speed Fan High Load Max MPH\r\nHigh Speed Fan High Load Min Load\r\nHigh Speed Fan High Load Min RPM	0x941E	deg F	X*2
+CONSTANT	Tests	High Speed Fan Open Circuit Check	OCCDT3 - 	0x8F80	volts	X/12800
+CONSTANT	Tests	High Speed Fan Open Circuit Check Time	VDLHED	0x8F18	secs	X/8
+CONSTANT	Hardware	High Speed Fan Normal On Temp	HSFEC2 - The coolant temperature at which the high speed fan normally turns on. Typically set 8 deg F higher than 'High Speed Fan High Load On Temp' temperature.	0x941F	deg F	X*2
+CONSTANT	Hardware	High Speed Fan Temperature Hysteresis	HSFHYS - Typically set to 4 degrees F.	0x9415	deg F	X*2
+CONSTANT	Tests	High Speed Fan Test Throttle Depress Time	VHFNTM - The minimum time to hold the throttle open for to enable the KOEO high speed fan test.	0x8F1A	secs	X/8
+CONSTANT	Miscellaneous	Hot Start Min ECT	CTHIGH - The minimum ECT for a hot start condition to be recognised.\r\n\r\nThis is also the minimum ECT in order for the 'CT Neutral Timer' (aka CTNTMR) to count up (other conditions permitting). 	0x9E5E	deg F	X*2
+CONSTANT	Idle	Idle Airflow Decrement for A/C	DACPPM - The reduction in predicted idle airflow through the ISC valve required when the aircon is turned off.	0x905E	lb/min	X/2048
+CONSTANT	Idle	Idle Airflow Increment for A/C	ACPPM - The increase in predicted idle airflow through the ISC valve required when the aircon is turned on.	0x905C	lb/min	X/2048
+CONSTANT	Idle	Idle Airflow Increment for Heated Windcreen	HWPPM - The increase in predicted idle airflow through the ISC valve required when the heated windscreen is turned on.	0x93B4	lb/min	X/2048
+CONSTANT	Idle	Idle Airflow Increment for Power Steering	PSPPM - The increase in predicted idle airflow through the ISC valve required when the power steering places addition load on the engine.	0x9060	lb/min	X/2048
+CONSTANT	Idle	Idle GPAS Clip Limit	ISCLPD - If the base target idle speed values have been altered then adjust this to suit.	0x9052	rpm	X*8
+CONSTANT	Idle	Idle GPAS Minimum Time	CRKTIM - The minimum time in run mode that must be exceeded in order for the 'Idle GPAS Clip Limit' (aka ISCLPD) to be invoked.	0x97C6	secs	X
+CONSTANT	Idle	Idle RPM Adder for A/C	DNAC - Adds rpm to 'Desired Idle RPM' when aircon clutch is  engaged, used to compensate for the additional load the compressor imposes.	0x9050	rpm	X*8
+CONSTANT	Idle	Idle RPM Adder for A/C Time	DACTM - Time to maintain idle aircon rpm adder after  aircon clutch has disengaged.	0x9062	secs	X/8
+CONSTANT	Idle	Idle RPM Adder for Power Steering	DNPOWS - Adds rpm to 'Desired Idle RPM' when power steering is  engaged, used to compensate for the additional load this imposes.	0x9064	rpm	X*8
+CONSTANT	Idle	Idle RPM for Heated Windscreen	HWRPM - Minimum idle rpm in neutral when the heated windscreen is on for the first time.	0x8C04	rpm	X*8
+CONSTANT	Idle	Idle Speed Drive	DRBASE - Base target idle speed in drive before adders. If altered, adjust the 'Max RPM for Idle Flag' (aka IDLRPM) parameter too. The 'ISC Gain vs RPM Error' (aka FN824) parameter might also need adjusting too (to be confirmed).	0x904C	rpm	X*8
+CONSTANT	Idle	Idle Speed Neutral	NUBASE - Base target idle speed in neutral before adders. If altered, adjust the 'Max RPM for Idle Flag' (aka IDLRPM) parameter too. The 'ISC Gain vs RPM Error' (aka FN824) parameter might also need adjusting too (to be confirmed).	0x904A	rpm	X*8
+CONSTANT	Idle	Idle Startup Adder Time	TKDTM - Time since exiting crank when 'ISC Startup Adder' (aka FN826A) is used as a 'Desired Idle RPM' adder.	0x9066	secs	X
+CONSTANT	Tests	IDM Error Threshold	IDMLVL - 	0x8F30		X
+CONSTANT	Tests	IDM Error Upcount	IDMUP - 	0x8F46		X
+CONSTANT	Hardware	Ignition Degrees Per PIP	DEGPIP - The number of crank degrees per PIP interval. 90 = 8 cylinder, 120 = 6 cylinder, 180 = 4 cylinder	0x9AAA	degrees	X/4
+CONSTANT	Fuel	Initial FAM	IFAM	0x9E80	lb/min	X/2048
+CONSTANT	Failure Management	Initial TP	RATIV - Closed throttle value used by the eec if either the TPS has failed, is less than 'TPS Max' value or greater than 'TPS Max' value.	0x8C02	volts	X/12800
+CONSTANT	Hardware	Injector Fire Method	OUTINJ - 1 = sequential, 2 = simultaneous	0x9AB1	n/a	X
+CONSTANT	Hardware	Injector High Slope	AHISL - The injector primary fuel slope, used in conjunction with the 'Injector Low Slope' (aka ALOSL) to calculate injection pulsewidths greater than those using the low slope alone. Set to the mass flow rate of an individual fuel injector. When altered, the following parameters will need adjusting too;\r\n\r\n'Injector Low Slope' (aka ALOSL)\r\n'Injector Breakpoint' (aka FN389)\r\n'Injector Offset vs Voltage' (aka FN367)\r\n'Cranking Fuel PW vs ECT' (aka FN348)	0x901E	lb/hr	X/582.535278
+CONSTANT	Hardware	Injector Low Slope	ALOSL - Used to calculate the injection pulsewidth during cranking and short pulsewidths. Set to a value larger than actual injector size to compensate for non linear opening at short durations. Typically 1.33 * 'Injector High Slope' (aka AHISL) for 19 lb/hr injectors reducing to 1.08 * 'Injector High Slope' (aka AHISL) for 83 lb/hr injectors. When altered, the following parameters will need adjusting too;\r\n\r\n'Injector Breakpoint' (aka FN389)\r\n'Injector Offset vs Voltage' (aka FN367)\r\n'Cranking Fuel PW vs ECT' (aka FN3\r\n\r\nAn alternative is to set this parameter to the same value as the 'Injector High Slope' (aka AHISL) in which case the 'Injector Breakpoint' (aka FN389) parameter is not used. The 'Injector Offset vs Voltage' (aka FN367) is critical in getting accurate fuel pulsewidths with this method of tuning.	0x901C	lb/hr	X/582.535278
+CONSTANT	Fuel	Injector Timing Delay	IDKADD - Injector timing delay added to the result of the 'Injector Timing' (aka FN1315) lookup following multiplication by the 'Injector Timing Multiplier (aka IDKMUL) parameter. 	0x8FFE	crank deg	X/16
+CONSTANT	Fuel	Injector Timing Multiplier	IDKMUL - A multiplier of the result of the 'Injector Timing' (aka FN1315) table lookup.	0x8FFC	multiplier	X/32768
+CONSTANT	Hardware	Injector Timing Time Constant	TCINJD - The time constant for the rolling average calculation of the 'Injector Delay' (aka INJDLY) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x9800	secs	X/1024
+CONSTANT	Hardware	Injector Timing Value at Idle	MIDTV - Injector timing value used when in drive and the 'Enable Special Injector Timing at Idle' (aka CIDRSW) flag is set.	0x9ABB	crank deg	X*4
+CONSTANT	Hardware	Injector Timing Value for MFA	MINTV - The injector timing value used when in fuel economy mode, it overrides all other injector timing parameters. Can indicate the start or end timing point of the injector pulse depending on the setting of the 'Injector Timing Edge' (aka INJREF) parameter.	0x9ABA	crank deg	X*4
+CONSTANT	Hardware	Injector Timing Value in Neutral	CINTV - Injector timing value used when the 'Enable Special Injector Timing in Neutral' (aka CINTSW) flag is set providing the startup delay for fixed injector timing conditions have expired.	0x8FDF	crank deg	X*4
+CONSTANT	Hardware	Injectors Per Output Port	INJOUT - The number of injectors fired by each output port.	0x9AAF	no.	X
+CONSTANT	Hardware	Intake Air Control Valve Open RPM	NIAC - RPM at which the intake manifold air control valve is opened. Requires 'Auxillary Hardware Present' to be set to 3.	0x8E68	rpm	X/4
+CONSTANT	Hardware	Intake Air Control Valve Open RPM Hysteresis	NIACH - Subtracted from 'Intake Air Control Valve Open RPM' to establish rpm at which valve closes. Typically set at 500rpm.	0x8E6A	rpm	X/4
+CONSTANT	Idle	ISC Air Drive To Neutral	DNPPM	0x905A	lb/min	X/2048
+CONSTANT	Idle	ISC Air Neutral To Drive	NDPPM	0x9058	lb/min	X/2048
+CONSTANT	Idle	ISC C/L RPM Correction Airmass Max	PSIBRM - The maximum value of the 'ISC C/L RPM Correction Airmass' (aka IPSIBR) permitted.	0x902A	lb/min	X/4096
+CONSTANT	Idle	ISC C/L RPM Correction Airmass Min	PSIBRN - The minimum value of the 'ISC C/L RPM Correction Airmass' (aka IPSIBR) permitted.	0x902C	lb/min	X/4096
+CONSTANT	Tests	ISC C/L RPM Correction Airmass Test Max	VSIBRM - The maximum value of the 'ISC C/L RPM Correction Airmass' (aka IPSIBR) permitted during self test.	0x9E96	lb/min	X/4096
+CONSTANT	Tests	ISC C/L RPM Correction Test Rate	V860 - Substitution value used instead of 'ISC C/L RPM Correction Rate' value when in self test mode.	0x9E9E	rate	X
+CONSTANT	Tests	ISC C/L RPM Correction Airmass Test Min	VSIBRN - The minimum value of the 'ISC C/L RPM Correction Airmass' (aka IPSIBR) permitted during self test.	0x9E98	lb/min	X/4096
+CONSTANT	Tests	ISC High RPM Test Delay Time	VISDL1	0x9E8A	secs	X/8
+CONSTANT	Tests	ISC High RPM Test RPM	ISUBND	0x9E8E	rpm	X/4
+CONSTANT	Idle	ISC Gain Associated With The Desired DASPOT Airflow	DASPTK	0x9032	lb/min per TP count	X/1048576
+CONSTANT	Idle	ISC Gain For Overspeed in Drive	KPSIDD - Multiplied by engine speed error and the 'ISC Gain vs RPM Error' lookup result, used as input in IPSIBR calculation.	0x9028	lb/min per rpm	X/4194304
+CONSTANT	Idle	ISC Gain For Overspeed in Neutral	KPSIND - Multiplied by engine speed error and the 'ISC Gain vs RPM Error' lookup result, used as input in IPSIBR calculation.	0x9024	lb/min per rpm	X/4194304
+CONSTANT	Tests	ISC Gain For Overspeed in Self Test	VPSIND - Multiplied by engine speed error, used as input in IPSIBR calculation. 	0x9E9A	lb/min per rpm	X/4194304
+CONSTANT	Idle	ISC Gain For Underspeed in Drive	KPSIDU - Multiplied by engine speed error and the 'ISC Gain vs RPM Error' lookup result, used as input in IPSIBR calculation.	0x9026	lb/min per rpm	X/4194304
+CONSTANT	Idle	ISC Gain For Underspeed in Neutral	KPSINU - Multiplied by engine speed error and the 'ISC Gain vs RPM Error' lookup result, used as input in IPSIBR calculation.	0x9022	lb/min per rpm	X/4194304
+CONSTANT	Tests	ISC Gain For Underspeed in Self Test	VPSINU - Multiplied by engine speed error, used as input in IPSIBR calculation. 	0x9E9C	lb/min per rpm	X/4194304
+CONSTANT	Adaptive Learning	ISC KAM Update Rate	UPDATM	0x9047	clock ticks	X
+CONSTANT	Idle	ISC Min Airflow	DEBYCP	0x9030	lb/min	X/4096
+CONSTANT	Idle	ISC RPM Control Deadband	RPMCTL - This parameter is used by two different sections of the idle control software.\r\n\r\na) If the rpm is less than the desired idle rpm plus this parameter then ISC closed loop rpm control is allowed providing the other conditions for rpm control are satisfied.\r\n\r\nb) If the rpm is less than the desired idle rpm minus this parameter when the ISC dutycycle is greater than 98% then part of the idle routine is skipped (actual routine to be determined)	0x9038	rpm	X/4
+CONSTANT	Idle	ISC RPM Control Min Speed	MINMPH - If the vehicle speed is less than this parameter then ISC closed loop rpm control is allowed providing the other conditions for rpm control are satisfied.	0x903C	mph	X/2
+CONSTANT	Idle	ISC RPM Deadband	RPMDED	0x903E	rpm	X/4
+CONSTANT	Idle	ISC RPM Deadband Time	UPDISC - The minimum time the rpm must be at the desired idle rpm ( + or - the 'ISC RPM Deadband' value) in order for ISC KAM update to occur.	0x9046	secs	X
+CONSTANT	Idle	ISC RPM Deviation Allowed	NDIF - The maximum change in rpm over the time period specified by the 'ISC RPM Deviation Time' (aka ISCTM).\r\n\r\nToo small a value will prevent closed loop idle control. Too large a value will negate any effect.	0x903A	rpm	X/4
+CONSTANT	Idle	ISC RPM Deviation RPM	ISCTM	0x9043	secs	X
+CONSTANT	Tests	ISC Self Test Dutycycle Multiplier	V820A - Replacement value for 'ISC Dutycycle Multiplier vs Load' (aka FN820B) lookup result used during self test.	0x9EA0	multiplier	X/128
+CONSTANT	Miscellaneous	Key On Update Flag Reset Delay	TKYON4 - If the 'Time Since Start' is greater than this value then the 'Key On Update Flag' (aka BPKFLG) is reset.	0x9486	secs	X
+CONSTANT	Miscellaneous	Key On Update Max Time	TKYON3	0x9484	secs	X/1024
+CONSTANT	Miscellaneous	Key On Update Min Time	TKYON2	0x9482	secs	X/1024
+CONSTANT	Miscellaneous	Keypower Scaling Factor	KSF - Used in the instantaneous battery voltage calculation.	0x9E72	muliplier	X/8192
+CONSTANT	Spark	Knock Advance Limit	ADVLIM - The amount of spark advance above 'Spark Advance Final' (aka SAF) permitted.	0x9461	deg adv	X/4
+CONSTANT	Spark	Knock Cylinder Strategy	KNKCYL - Determines whether an individual or multi cylinder knock strategy is to be used.\r\n\r\nSet to '1' to for a multi cylinder knock strategy. This will result in all cylinders being retarded by the same amount when spark retard for knock is applied.\r\n\r\nSet equal to the number of cylinders for an individual cylinder knock strategy. This will result in each cylinder being retarded by the a different amount when spark retard for knock is applied.	0x9478		X
+CONSTANT	Spark	Knock Maximum Retard	RETLIM - The maximum spark retard pulled when knock occurs.	0x9460	deg adv	X/4
+CONSTANT	Spark	Knock Min ECT	ECTNOK - The minimum ECT for the knock strategy to be enabled.	0x946C	deg F	X*2
+CONSTANT	Spark	Knock Min Load	LODNOK - The minimum Load for the knock strategy to be enabled.	0x946A	load	X/327.68
+CONSTANT	Spark	Knock Min RPM	RPMMIN - The minimum rpm for the knock strategy to be enabled.	0x9468	rpm	X/4
+CONSTANT	Tests	Knock Threshold Pulse Time	V_KTS	0x8EE7	clock ticks	X
+CONSTANT	Spark	Knock Threshold Window Position Delay	WOPEN - The minimum delay after the rising edge of the PIP before the KTS pulse will be output. Added to the result of the 'Knock Threshold Window Position' (aka FN145A) lookup.	0x9470	PIP period fraction	X/32768
+CONSTANT	Spark	Knock Threshold Window Time Min	WINLEN - The minimum width of the KTS pulse.	0x9472	clock ticks	X
+CONSTANT	Spark	Knock Window Closed Time	WINCLD - The number of PIPs the knock window is closed for.	0x9479	no.	X
+CONSTANT	Spark	Knock Window Maximum RPM	RPMCNL - The rpm above which the knock window is closed.	0x9474	rpm	X/4
+CONSTANT	Fuel	Load Min for C/L	LOLOD	0x9A9A	load	X/327.68
+CONSTANT	Fuel	Load Min for C/L Hysteresis	LOLODH	0x9A9C	load	X/327.68
+CONSTANT	Fuel	Load% Min for O/L Hysteresis	HLODH - Defines the amount LOAD% needs to be below the  'Load% Min for O/L vs ECT' (aka FN320A) table lookup result in order for the 'Inhibit High Load Timer Flag' to be cleared once it's been set.	0x9A9E	load%	X/327.68
+CONSTANT	Miscellaneous	Low Battery Voltage	LOWBAT - Voltage the eec considers too low for accurate operation of some sensors/actuators. 	0x8E9F	volts	X/16
+CONSTANT	Idle	Low Load	LOWLOD - Used in \	0x9044	load	X*64/327.68
+CONSTANT	Idle	Low Load A/C Adder	ACLOD - Added to \	0x9045	load	X*64/327.68
+CONSTANT	Hardware	Low Speed Fan Min Time Before High Speed	EDFTM - The minimum delay before turning on the high speed fan after the turning on the low speed fan.	0x9419	secs	X
+CONSTANT	Hardware	Low Speed Fan On Temp	LSFECT - The coolant temperature at which the low speed fan turns on.	0x9414	deg F	X*2
+CONSTANT	Hardware	Low Speed Fan On Temp Hysteresis	LSFHYS - Typically set to 4 degrees F.	0x9416	deg F	X*2
+CONSTANT	Tests	Low Speed Fan Open Circuit Check	OCCDT8 - 	0x8F88	volts	X/12800
+CONSTANT	Tests	Low Speed Fan Open Circuit Check Time	VDLEDF	0x8F17	secs	X/8
+CONSTANT	Tests	Low Speed Fan Test Throttle Depress Time	VLFNTM - The minimum time to hold the throttle open for to enable the KOEO low speed fan test.	0x8F19	secs	X/8
+CONSTANT	Failure Management	MAF Failure Flag Counter Hysteresis	MFMHYS	0x8EA6	counts	X
+CONSTANT	Tests	MAF KOEO Min	VMAFO1	0x8F62	volts	X/12800
+CONSTANT	Tests	MAF KOER Max	VMAFR2	0x8F66	volts	X/12800
+CONSTANT	Tests	MAF KOER Min	VMAFR1	0x8F64	volts	X/12800
+CONSTANT	Limits	MAF Max RPM for Max Volts Test	VMARPM - If the rpm is greater than this value then the MAF voltage is not checked against the  'MAF Max Volts' parameter.	0x8F6C	rpm	X/4
+CONSTANT	Limits	MAF Max Volts	VMAMAX - Limit indicating short circuit that is checked during normal running and KOEO test.	0x8F68	volts	X/12800
+CONSTANT	Sensors	MAF Min Airmass Clip	MINAM	0x9E74	lb/min	X/1024
+CONSTANT	Limits	MAF Min Volts	VMAMIN - Limit indicating open circuit that is checked during normal running.	0x8F6A	volts	X/12800
+CONSTANT	Tests	MAF PIP Limit	VMAFPIPLMT	0x8F60	mSecs	X
+CONSTANT	Hardware	Manifold Air Charge Fraction	FILFRC - Ratio of instantaneous air charge / filtered air charge used to determine whether the slow or fast manifold filter constant is to be used.	0x93AE		X/256
+CONSTANT	Transient Fuel	Manifold Fast Fill Constant	FKARC1- Filter constant for fast manifold filling. Calculate this using the equation: Constant = (load at WOT / 100) * (engine displacement / manifold volume) / number of cylinders. A typical value for load would be 80% for a stock engine.	0x93AC	n/a	X/65536
+CONSTANT	Transient Fuel	Manifold Slow Fill Constant	FKARCH - Filter constant for slow manifold filling. Calculate this using the equation: Constant = (load at part throttle / 100) * (engine displacement / manifold volume) / number of cylinders. A typical value for load would be 60% for a stock engine.	0x93AA	n/a	X/65536
+CONSTANT	Tests	Manual Gearbox Max Decelleration Load for VSS Test	VSLOAD	0x8F6E	load	X/327.68
+CONSTANT	Idle	Max RPM for Idle Flag	IDLRPM - The maximum rpm permissible in order for the Idle Flag to be set when the CT flag is set. If the base target idle speed 'Idle Speed Neutral' (aka NUBASE) and 'Idle Speed Drive' (aka DRBASE) parameters have been altered then adjust this to suit.	0x9AB6	rpm	X/4
+CONSTANT	Idle	Max RPM for Idle Flag Hysteresis	IDRPMH - Hysteresis for the 'Max RPM for Idle Flag' (aka IDLRPM) parameter.	0x9AB8	rpm	X/4
+CONSTANT	Tests	Max Time in Hold Test	VIPT3	0x8FC2	secs	X/8
+CONSTANT	Tests	Max TP Gain for VSC Test	VTPLU - 	0x8FC8	counts	X/64
+CONSTANT	Economy Mode	MFA Cold Start Delay #1	MFATM1	0x8FDB	secs	X
+CONSTANT	Economy Mode	MFA Cold Start Delay #2	MFATM4	0x8FDC	secs	X
+CONSTANT	Economy Mode	MFA Hot Start Delay	MFATM3	0x8FD8	secs	X
+CONSTANT	Economy Mode	MFA Min BP for Economy Mode	MPMNBP	0x8FF6	in Hg	X/8
+CONSTANT	Economy Mode	MFA Min BP for Economy Mode Hysteresis	MPNBPH	0x8FF7	in Hg	X/8
+CONSTANT	Economy Mode	MFA MPH Min	VSMPG - Minimum speed to remain in MFA mode.	0x8E9C	mph	X/2
+CONSTANT	Economy Mode	MFA MPH Hysteresis	VSMPGH	0x8E9D	mph	X/2
+CONSTANT	Economy Mode	MFA Ramp Increment	MFARMP	0x8FF8	n/a	X/128
+CONSTANT	Economy Mode	MFA State Constant RPM Entry Condition	MFASN	0x8FE8	rpm	X/4
+CONSTANT	Economy Mode	MFA State EGO Switch Requirement	SWTCNT - The minimum number of HEGO switches required for the MFA timer to count up.	0x8FEC	no.	X
+CONSTANT	Economy Mode	MFA State Max Load Condition	MFALH	0x8FEA	load	X/327.68
+CONSTANT	Economy Mode	MFA State Max Load Condition Hysteresis	MFALHH	0x8FF4	load	X/327.68
+CONSTANT	Economy Mode	MFA State Max RPM	MFANHI	0x8FE6	rpm	X/4
+CONSTANT	Economy Mode	MFA State Max RPM Hysteresis	MFANHH	0x8FEE	rpm	X
+CONSTANT	Economy Mode	MFA State Min Load	MFALL	0x8FF2	load	X/327.68
+CONSTANT	Economy Mode	MFA State Min RPM	MFANLO	0x8FE4	rpm	X/4
+CONSTANT	Economy Mode	MFA State Min RPM Hysteresis	MFANLH	0x8FF0	rpm	X/4
+CONSTANT	Economy Mode	MFA Warm Start Delay #1	MFATM2	0x8FD9	secs	X
+CONSTANT	Economy Mode	MFA Warm Start Delay #2	MFATM5	0x8FDA	secs	X
+CONSTANT	Failure Management	MIL Delay Time	FMDTM - Malfunction indicator light delay time before turning on after a fault is detected.	0x8F72	secs	X/8
+CONSTANT	Failure Management	MIL Frequency	MILTM1 - The malfunction indicator light will flash at the frequency defined by 1 / (2 * MILTM1).	0x8F76	secs	X/8
+CONSTANT	Limits	Min PIP Period RPM (4 cyl)	MNPIP4 - RPM at which the ecu determines the PIP signal to be unreliable. PIP inputs are ignored above this value. Set slightly higher than 'Rev Limit Set RPM' (aka NLM_SH) limit.	0x8C12	rpm	12500000/X
+CONSTANT	Limits	Min PIP Period RPM (6 cyl)	MNPIP6 - RPM at which the ecu determines the PIP signal to be unreliable. PIP inputs are ignored above this value. Set slightly higher than 'Rev Limit Set RPM' (aka NLM_SH) limit.	0x8C14	rpm	9375000/X
+CONSTANT	Limits	Min PIP Period RPM (8 cyl)	MNPIP8 - RPM at which the ecu determines the PIP signal to be unreliable. PIP inputs are ignored above this value. Set slightly higher than 'Rev Limit Set RPM' (aka NLM_SH) limit.	0x8C16	rpm	6250000/X
+CONSTANT	Fuel	Min Time for Lugging O/L	LDLTM - The minimum time in lugging mode required for the 'Lugging O/L Flag' (aka LDFLG) to be set.	0x97B5	secs	X/8
+CONSTANT	Fuel	Min Time for Lugging O/L After Startup	LDTM - The minimum time after startup in lugging mode required for the Lugging O/L Flag to be set.\r\n\r\nDoes not appear to be used in this ecu.	0x97B4	secs	X
+CONSTANT	Tests	Min TP Gain for VSC Test	VTPLD - 	0x8FC6	counts	X/64
+CONSTANT	Sensors	MPH Average Time Constant	TCVS - The time constant for the rolling average calculation of the 'MPH Average' (aka VSBAR) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97FA	secs	X/1024
+CONSTANT	Sensors	MPH Time Constant	TCMPH - The time constant for the rolling average calculation of the 'MPH' (aka MPH) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x9802	secs	X/1024
+CONSTANT	Failure Management	Neutral Drive Switch Min	VND1	0x8F78	volts	X/12800
+CONSTANT	Failure Management	Neutral Drive Switch Max	VND2	0x8F7A	volts	X/12800
+TABLE	Fuel	Accel Enrichment Fuel	FN1303	0x91CB	deg/sec rate|deg F|lb/min	
+TABLE	Scalers	Accel Enrichment Fuel Scaler for ACT to ECT	FN020B - Do not edit first or last entries. Provides row scaling for the following table;\r\n\r\n'Accel Enrichment Fuel' (aka FN1303)	0x0,0x8CA8,0x8CA9	deg F|row|	
+FLAG	Adaptive Learning	Adaptive Control Idle Low RPM	HCAMSW - Clear for the adaptive idle fuel cells to used as soon as the filtered airmass region is entered. Set for the adaptive idle fuel cells to used only when in the filtered airmass region and there are no base idle rpm adders being applied.	0x9AFA		
+FLAG	Accessories	Adjustable Dampers Present	HPACL - Set if adjustable dampers are present.\r\n	0x940E		
+FLAG	Hardware	Air Charge Switch	ARCHSW - Selects the method of calculating the filtered air charge value. Set to use manifold filling compensation otherwise no filtering is used.	0x93B0		
+TABLE	Scalers	Accel Enrichment Fuel Scaler for Throttle Rate	FN019B - Do not edit first or last entries. Provides column scaling for the following table;\r\n\r\n'Accel Enrichment Fuel' (aka FN1303)	0x0,0x8C9E,0x8C9F	deg/sec|column|	
+TABLE	Fuel	Accel Enrichment Multiplier for BP	FN378 - A multiplier of the result of the 'Accel Enrichment Fuel' table lookup after the 'Accel Enrichment Multiplier for TP' (aka FN331B) multiplier has been applied.\r\n\r\nMultiplier values less than 1 reduce fuel, values greater than 1 increase fuel.	0x0,0x8DA6,0x8DA7	in Hg|multiplier|	
+TABLE	Fuel	Accel Enrichment Multiplier for TP	FN331B -  A multiplier of the result of the 'Accel Enrichment Fuel' table lookup for the relative throttle position.\r\nMultiplier values less than 1 reduce fuel, values greater than 1 increase fuel.	0x0,0x91C1,0x91C2	volts|multiplier|	
+TABLE	Adaptive Learning	Adaptive Control Learning Table	FN1325 - Specifies the number of background loop counts that must occur before an adaptive update can happen. Any positive values shown are actually half that of the number of loop counts required. Positive values or zero permit adaptive update to occur in the cell, higher values reduce the update rate. Negative values force the ecu to use a different cell, e.g. -24 indicates that the cell located at row 2, column 4 should be used. Note: rows and columns commence their numbering at zero.\r\n\r\nThe top row is for used for the special idle adaptive cells (the first four entries only as the others are ignored) and are assigned as follows;\r\n\r\nColumn 0 - in drive, A/C off (automatic transmissions only)\r\nColumn 1 - in drive, A/C on (automatic transmissions only)\r\nColumn 2 - in neutral, A/C off\r\nColumn 3 - in neutral, A/C on	0x9E00	rpm|load|	
+TABLE	Scalers	Adaptive & MAF Backflow Scaler for Load	FN021 - Do not edit first or last entries. Provides row scaling for the following tables;\r\n\r\n'Adaptive Control Learning Table' (aka FN1325)\r\n'MAF Backflow Correction'	0x0,0x8CB2,0x8CB4	load|row|	
+TABLE	Limits	Air Charge Maximum	FN037 - The maximum instantaneous air charge value the engine can hold for a given rpm. The calculated instantaneous air charge value is clipped to this. Typically the output column values are set to the maximum on boosted engines and those that have very high volumetric efficiencies.\r\n\r\nTo calculate how this clip relates to airmass flow for differing rpms use the following calculation;\r\n\r\nkg/hr = FN037 * number of cylinders / 2 * rpm * 60 / 2.20462 	0x0,0x9204,0x9206	rpm|lb/intake|	
+TABLE	Spark	Altitude Multiplier vs BP	FN129A - Used in altitude spark and lugging open loop fuel calculations. Should be set to 1.000 at high altitudes and 0.000 at sea level. Values must overlap with the 'Sea Level Multiplier vs BP' (aka FN212A) table. 	0x0,0x94F8,0x94F9	in Hg|multiplier|	
+TABLE	Sensors	BAP Transfer	FN000	0x0,0x8C78,0x8C7A	volts|in Hg|	
+TABLE	Purge	Canister Purge Dutycycle Multiplier #1	FN600	0x0,0x9A5A,0x9A5B	secs|multiplier|	
+TABLE	Purge	Canister Purge Dutycycle Multiplier #2	FN602	0x0,0x9A66,0x9A67	secs|multiplier|	
+TABLE	Purge	Canister Purge Dutycycle vs Airmass	FN605A - 	0x0,0x9A72,0x9A73	lb|dutycycle|	
+TABLE	Fuel	Cold Engine Fuel Multiplier Update Time	FN393F - When the 'Cold Engine Fuel Multiplier Update Timer' (aka MULTMR) exceeds this parameter's lookup value then the 'Cold Engine Fuel Multiplier' (aka LAMMUL) value is updated.\r\n\r\nThe 'Cold Engine Fuel Multiplier' (aka LAMMUL) value is used to prevent stalling during drive engagement when the engine is cold (automatic gearbox equipped vehicles only).	0x0,0x8C18,0x8C19	deg F|secs|	
+TABLE	Fuel	Cranking Fuel PW Multiply vs Time	FN306 - Multiplies cranking fuel pulsewidth according to length of cranking time.	0x0,0x9862,0x9864	sec|multiplier|	
+TABLE	Fuel	Cranking Fuel PW vs ECT	FN348 - The injector pulsewidth during cranking at sea level. Alter for injector and cam swaps. For larger injectors reduce the pulsewidth by the ratio of the low injector slope change.	0x0,0x987A,0x987C	deg F|mSecs|	
+TABLE	Fuel	CT Drive Fuel Multiplier vs RPM	FN301 - Open loop mode multiplier that adjusts the desired A/F ratio when the throttle is closed, the gearbox is in drive and no HEGO switches have occurred.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9B54,0x9B56	rpm|multiplier|	
+TABLE	Fuel	CT Neutral Fuel Multiplier vs RPM	FN301N - Open loop mode multiplier that adjusts the desired A/F ratio when the throttle is closed and the gearbox is in neutral.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9B6C,0x9B6E	rpm|multiplier|	
+TABLE	Idle	CT Neutral Timer RPM Adder	FN880 - The results of this table are used in two ways:\r\n\r\ni) The result of this lookup is used to increase desired idle rpm when the 'CT Neutral Flag (aka CTNFLG) is set.\r\n\r\nii) The result of this lookup is added to the 'CT Neutral Timer Max RPM' (aka INLRPM) value.	0x0,0x955A,0x955B	secs|rpm|	
+TABLE	Spark	CT Spark Adder for ECT	FN112 - Added to 'CT Spark vs RPM' lookup value.	0x0,0x94C0,0x94C1	deg F|deg adv|	
+TABLE	Spark	CT Spark Subtractor for BP	FN115 - Subtracted from 'CT Spark vs RPM' lookup value at startup to heat up the catalytic convertor quicker.	0x0,0x94CE,0x94CF	in Hg|deg adv|	
+TABLE	Spark	CT Spark Subtractor for Neutral	FN180 - When the 'CT Neutral Flag' (aka CTNFLG) is set the result of this table lookup is subtracted from the 'CT Spark vs RPM' lookup value. The input value to this table is the 'Closed Throttle Neutral Timer' (aka CTNTMR).	0x0,0x954E,0x954F	secs|deg adv|	
+TABLE	Spark	CT Spark vs RPM	FN111 - The base spark value used when the throttle is closed.	0x0,0x94AC,0x94AE	rpm|deg adv|	
+TABLE	Idle	Dashpot Decrement Rate	FN879 - Determines the dashpot (pre position airflow) bleed off rate according to the current dashpot value. During closed throttle mode the dashpot airflow is bled off by decrementing it in order to smooth the transition into rpm control by slowly eliminating the dashpot contribution to the idle airflow.	0x0,0x932A,0x932C	lb/min|lb/min|	
+TABLE	Idle	Dashpot Max Clip	FN882 - The maximum dashpot (pre position airflow) allowed for a given rpm.	0x0,0x9346,0x9348	rpm|lb/min|	
+TABLE	Fuel	Decel Fuel Shut Off Multiplier	FN374 - Adjusts the desired fuel flow if the conditions required for deceleration fuel shut off have been met.\r\nSet multiplier to 0 to invoke deceleration fuel shut off at desired rpm otherwise set to 1.\r\nWhen in underspeed mode this multiplier value is multiplied by the result of the 'Underspeed Fuel Multiplier' lookup.	0x0,0x9DE8,0x9DEA	rpm|multiplier|	
+TABLE	Fuel	Drive Engagement Fuel Multiplier vs ECT	FN371 - Provides an initial value for the 'Cold Engine Fuel Multiplier' (aka LAMMUL) value which is used to prevent stalling during drive engagement when the engine is cold (automatic gearbox equipped vehicles only). \r\n\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9CC8,0x9CCA	deg F|multiplier|	
+TABLE	Spark	Dwell Time Low Temperature	FN160A - Used when the estimated coil temperature is less than or equal to the 'Dwell Time Table Select Temperature' (aka DWLTBP) value.\r\n\r\nY conversion might be X/524288	0x0,0x9748,0x974A	volts|mSecs|	
+TABLE	Spark	Dwell Time High Temperature	FN160B - Used when the estimated coil temperature is greater than the 'Dwell Time Table Select Temperature' (aka DWLTBP) value.\r\n\r\nY conversion might be X/524288	0x0,0x9760,0x9762	volts|mSecs|	
+TABLE	Sensors	ECT ACT Transfer	FN703A - Input is a rough hi byte only conversion.	0x0,0x8DB0,0x8DB1	volts|deg F|	
+TABLE	EGR	EGR Altitude Multiplier for BP	FN217A - A multiplier of the result of the 'EGR Altitude Table' (aka FN908B) table lookup.	0x0,0x98F8,0x98F9	in Hg|multiplier|	
+TABLE	EGR	EGR Altitude Table	FN908B	0x99FE	rpm|load|EGR%	
+TABLE	EGR	EGR Desired Drop vs Desired Flow	FN247	0x0,0x9986,0x9988	lb/min|in H2O|	
+TABLE	EGR	EGR Dutycycle Adder vs EGR Error	FN239 - 	0x0,0x9942,0x9944	volts|adder|	
+TABLE	EGR	EGR Mass Flow as a Function of DELPR	FN246 - Also called 'EGR Transfer'.	0x0,0x995E,0x9960	in H2O|lb/min|	
+TABLE	EGR	EGR Mass Flow vs EGR Valve Position	FN219A - Used when 'EGR Type' (aka PFEHP) parameter is set to '0'.	0x0,0x9904,0x9906	volts|lb/min|	
+TABLE	EGR	EGR Multiplier for ACT	FN220	0x0,0x991C,0x991D	deg F|multiplier|	
+TABLE	EGR	EGR Multiplier for ECT	FN211	0x0,0x98E2,0x98E3	deg F|multiplier|	
+TABLE	EGR	EGR Sea Level Table	FN908A	0x99AE	rpm|load|EGR%	
+TABLE	EGR	EGR Valve Position vs Desired Flow	FN221	0x0,0x9926,0x9928	lb/min|volts|	
+TABLE	EGR	EGR Valve Upstream Pressure	FN074 - Upstream pressure as a function of input (AM * KAMREF).	0x0,0x98BA,0x98BC	lb/min|in H2O|	
+TABLE	Scalers	Emission Scaler for RPM	FN039 - Do not edit first or last entries. Provides column scaling for the following tables;\r\n\r\n'HEGO Amplitude' (aka FN1352)\r\n'HEGO Bias' (aka FN1353)\r\n'HEGO Delay' (aka FN1351)	0x0,0x9B10,0x9B12	rpm|column|	
+TABLE	Scalers	Emissions & Spark Scaler for Load	FN071 - Do not edit first or last entries. Provides row scaling for the following tables;\r\n\r\n'EGR Altitude Table'\r\n'EGR Sea Level Table'\r\n'Equilibrium Fuel Time Constant'\r\n'Equilibrium Intake Surface Fuel'\r\n'HEGO Amplitude' (aka FN1352)\r\n'HEGO Bias' (aka FN1353)\r\n'HEGO Delay' (aka FN1351)\r\n'PT Spark Adder for ECT and Load'\r\n'PT Spark Adder for EGR'\r\n'Spark Altitude Table'\r\n'Spark Base Table'\r\n'Spark Sea Level Table'\r\n'Torque Reduction Table'	0x0,0x8CFA,0x8CFC	load|row|	
+TABLE	Transient Fuel	Equilibrium Fuel Time Constant	FN1322 - Effects the amount of contribution the transient fuel makes to the injection pulsewidth where;\r\n\r\nSmaller values increases the amount resulting in richer A/F ratios during accelerations.\r\nLarger values decreases the amount resulting in leaner A/F ratios during accelerations.\r\n\r\nThe column input value is the ratio of ACT to ECT where the ACT contribution is defined by the 'ACT Fraction for Transient Fuel' (aka ALPHA) parameter. \r\n\r\nConversion might be X/32, to be determined.	0x9D38	deg F|Load|secs	
+TABLE	Transient Fuel	Equilibrium Intake Surface Fuel	FN1321 - \r\n\r\nThe column input value is the ratio of ACT to ECT where the ACT contribution is defined by the 'ACT Fraction for Transient Fuel' (aka ALPHA) parameter. \r\n	0x9CE8	deg F|load|lb/min	
+TABLE	EGR	Exhaust Back Pressure Correction	FN004 - Used in the exhaust pressure calculation to compensate for exhaust pressure only increasing at half the rate that barometric pressure increases. You should not need change this as it is a correction derived from pressure chamber experiments.	0x0,0x98B0,0x98B1	in Hg|in Hg|	
+TABLE	Failure Management	Failed MAF Sensor	FN1358 - Substitution instantaneous air charge value at sea level used if the MAF sensor has failed and the TP sensor is ok.	0x9102	rpm|volts - TP relative|lb	
+TABLE	Failure Management	Failed MAF Sensor Alternative	FN040 - Substitution instantaneous air charge value used if both the MAF and TP sensors have failed.\r\n\r\nOutput conversion to be confirmed.	0x0,0x90E2,0x90E4	rpm|lb/intake|	
+TABLE	Scalers	Fuel and Spark Scaler for RPM	FN083 - Do not edit first or last entries. Provides column scaling for the following tables;\r\n\r\n'MFA EGR Multiplier'\r\n'MFA PT Spark Adder' (aka FN1124)	0x0,0x8D46,0x8D48	rpm|column|	
+TABLE	Fuel	Fuel Base Table	FN1307 - Used when in open loop mode.\r\n\r\nThe column input value is the ratio of ACT to ECT where the ACT contribution is defined by the 'ACT Fraction for Fuel Base Table' (aka FRCBFT) parameter. 	0x9BF0	deg F|load%|A/F Ratio	
+TABLE	Fuel	Fuel Lugging Altitude Multiplier	FN309 - Open loop mode multiplier that adjusts the desired A/F ratio when lugging.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9846,0x9848	rpm|multiplier|	
+TABLE	Fuel	Fuel Lugging Sea Level Multiplier	FN308 - Open loop mode multiplier that adjusts the desired A/F ratio when lugging.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x982A,0x982C	rpm|multiplier|	
+TABLE	Fuel	Fuel Multiplier vs ACT	FN300 - Open loop multiplier applied to the result of the 'Fuel Base Table' (aka FN1307) lookup to adjust the desired A/F ratio.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9B48,0x9B49	deg F|multiplier|	
+TABLE	Scalers	Fuel Scaler for ACT to ECT	FN022 - Do not edit first or last entries.  Provides column scaling for the following tables;\r\n\r\n'Equilibrium Fuel Time Constant' (aka FN1322) \r\n'Equilibrium Intake Surface Fuel' (aka FN1321)\r\n'Fuel Base Table' (aka FN1307)\r\n'Fuel Startup Table' (aka FN1306)	0x0,0x8CD2,0x8CD3	deg F|column|	
+TABLE	Scalers	Fuel Scaler for Load%	FN072A - Do not edit first or last entries. Provides row scaling for the following tables;\r\n\r\n'Fuel Base Table' (aka FN1307)\r\n'MFA Fuel Multiplier Table' (aka FN1328)	0x0,0x8D16,0x8D18	load%|row|	
+TABLE	Scalers	Fuel Startup Scaler for Time	FN018 - Do not edit first or last entries. Provides row scaling for the following table;\r\n\r\n'Fuel Startup Table'	0x0,0x8C90,0x8C91	sec|row|	
+TABLE	Fuel	Fuel Startup Table	FN1306 - Subtracted from 'Fuel Base Table' for start up enrichment.\r\n\r\nWarning: The top row must always contain zeros to prevent post warmup enrichment still occuring.\r\n\r\nThe column input value is the ratio of ACT to ECT where the ACT contribution is defined by the 'ACT Fraction for Fuel Startup Table' (aka FRCSFT) parameter. \r\n	0x9C40	deg F|secs|A/F Ratio	
+TABLE	Sensors	HEGO Amplitude	FN1352 - The maximum A/F ratio deviation (plus or minus) from stoichiometric that the A/F ratio oscillates between to form the rich and lean limits of closed loop fueling. The output value is referred to as the 'Peak to Peak Amplitude'.	0x9DA8	rpm|load|A/F ratio	
+TABLE	Sensors	HEGO Bias	FN1353 - These correction values are used to shift the averaged closed loop A/F ratio slightly away from stoichiometric to adjust emissions. \r\n\r\nPositive bias values will lean the A/F ratio (raise NOx but lower CO)\r\nNegative bias values will richen the A/F ratio (lower NOx but raise CO)	0x9DC8	rpm|load|A/F ratio	
+TABLE	Sensors	HEGO Delay	FN1351 - The time delay in revs per second from when a fuel change is made until the HEGO sensor detects this change. Prevents electrical noise in the system being incorrectly interpreted as a HEGO switch. Increase when the HEGO sensor is installed farther downstream from stock position. The result from this table lookup is used to calculate the exhaust pulse transport delay in both PIPs and seconds.	0x9D88	rpm|load|rev per sec	
+TABLE	Fuel	HEGO Delay PIP Multiplier	FN346 - A multiplier of the exhaust pulse transport delay in PIPs value used to calculate the expected number of PIPs that will occur before the HEGO detects a change in fueling.\r\n\r\nnb The input value of 'Bias/Peak to Peak Amplitude' is clamped to a maximum of 0.45 by the eec.	0x0,0x8D90,0x8D91	bias/ptpamp|multiplier|	
+TABLE	Fuel	HEGO Jumpback Multiplier with Bias	FN344 - When a HEGO switch occurs during closed loop fuelling this is used as a multiplier of the sum of the 'Bias' and 'Peak to Peak Amplitude' (aka PTPAMP) values to determine the amount the desired A/F ratio should jumpback towards the averaged A/F ratio by.\r\n\r\nUsed when either of the two following conditions are met;\r\ni) the HEGO is reporting lean and the 'Bias' is rich (a negative value)\r\nii) the HEGO is reporting rich and the 'Bias' is lean (a positive value) or zero\r\notherwise the 'HEGO Jumpback Multiplier without Bias' (aka FN342) parameter is used.\r\n\r\nNotes:\r\n1) Larger Bias values result in smaller jumpback values.\r\n2) Do not enter multiplier values greater than '1.000'.\r\n3) The input value of 'Bias/Peak to Peak Amplitude' is clamped to a maximum of 0.45 by the eec.	0x0,0x8D86,0x8D87	bias/ptpamp|multiplier|	
+TABLE	Fuel	HEGO Jumpback Multiplier without Bias	FN342 - When a HEGO switch occurs during closed loop fuelling this is used as a multiplier of the 'Peak to Peak Amplitude' (aka PTPAMP) value to determine the amount the desired A/F ratio should jumpback towards the averaged A/F ratio by.\r\n\r\nUsed when either of the two following conditions are met;\r\ni) the HEGO is reporting lean and the 'Bias' is lean (a positive value) or zero\r\nii) the HEGO is reporting rich and the 'Bias' is rich (a negative value)\r\notherwise the 'HEGO Jumpback Multiplier with Bias' (aka FN344) parameter is used.\r\n\r\nNotes:\r\n1) Larger Bias values result in smaller jumpback values.\r\n2) Do not enter multiplier values greater than '1.000'.\r\n3) Do not alter the top two rows.\r\n4) The input value of 'Bias/Peak to Peak Amplitude' is clamped to a maximum of 0.45 by the eec.	0x0,0x8D78,0x8D79	bias/ptpamp|multiplier|	
+TABLE	Fuel	HEGO Ramp Rate Multiplier	FN339 - During closed loop fuelling this table determines the rate at which the desired A/F ratio ramps richer or leaner towards the HEGO switch point. As the values in this table are very important for getting the fast and slow ramp rates correct when a Bias is used it should not normally be altered.\r\n\r\nnb The input value of 'Bias/Peak to Peak Amplitude' is clamped to a maximum of 0.45 by the eec.	0x0,0x8D6E,0x8D6F	bias/ptpamp|multiplier|	
+TABLE	Fuel	High Speed Fuel Multiplier	FN396A - Open loop multiplier that adjusts the desired A/F ratio when the 'Speed Limiter Stage One On' threshold is exceeded.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.\r\nSet to 0.996 when 'High Speed Spark Retard' is set to zero.	0x0,0x981B,0x981C	mph|multiplier|	
+TABLE	Spark	High Speed Spark Retard	FN179A - Deducted from PT and WOT spark calculations when the 'Speed Limiter Stage One On' threshold is exceeded. If set to zero adjust 'High Speed Fuel Multiplier'.	0x0,0x980D,0x980E	mph|deg adv|	
+TABLE	Idle	Idle Adder for ACT	FN825B	0x0,0x8DD4,0x8DD5	deg F|rpm|	
+TABLE	Idle	Idle Adder for ECT	FN825A	0x0,0x8DC4,0x8DC5	deg F|rpm|	
+TABLE	Idle	Idle Airflow Drive	FN875D - The predicted idle airflow required to achieve the desired idle rpm when in drive at closed throttle.\r\n\r\nAlter if the air flow characteristics through the ISC valve have changed.	0x0,0x9390,0x9391	desired rpm|lb/min|	
+TABLE	Idle	Idle Airflow Multiplier	FN1861 - A multiplier of predicted idle airflow to adjust for ECT and time in run mode.	0x9366	deg F|secs|multiplier	
+TABLE	Idle	Idle Airflow Neutral	FN875N - The predicted idle airflow required to achieve the desired idle rpm when in neutral at closed throttle.\r\n\r\nAlter if the air flow characteristics through the ISC valve have changed.	0x0,0x939C,0x939D	desired rpm|lb/min|	
+TABLE	Idle	Idle RPM Error Spark Multiplier Drive	FN841D - Aggressive closed throttle spark modifier used when in idle 'rpm control' or 'rpm lockout' mode. Outputs a spark multiplier to assist in the correction of any deviation from the desired idle rpm.	0x0,0x92D6,0x92D8	rpm delta|multiplier|	
+TABLE	Idle	Idle RPM Error Spark Multiplier Neutral	FN841N - Aggressive closed throttle spark modifier used when in idle 'rpm control' or 'rpm lockout' mode. Outputs a spark multiplier to assist in the correction of any deviation from the desired idle rpm.	0x0,0x92F2,0x92F4	rpm delta|multiplier|	
+TABLE	Idle	Idle Spark Multiplier vs Dashpot	FN839 - Closed throttle spark modifier used when in idle 'dashpot control' mode following the transition from part throttle. Outputs a spark multiplier to assist in the stabilisation of the desired idle rpm.	0x0,0x92CE,0x92CF	lb/min|multiplier|	
+TABLE	Idle	Idle Startup Adder	FN826A - Adds rpm to 'Desired Idle RPM' at startup for the duration specified by the 'Idle Startup Adder Time' (aka TKDTM) parameter.	0x0,0x92C0,0x92C1	deg F at start|rpm|	
+TABLE	Fuel	Injector Breakpoint	FN389 - The returned lookup value is multiplied by the rpm / 2 to determine the intersection point of the two injector slopes. If the desired fuel flow for a bank is less than or equal to this calculated value then only the 'Injector Low Slope' is used for the calculation of the injection pulsewidth otherwise both injector slopes are used. Use to correct AF ratio at idle when the Long Term Fuel Trims indicate adjustment is required by increasing the value to reduce fuel from the final calculated fuel pulsewidth. Has a diminishing effect from idle up to approximately 1500 rpm. Y conversion to be confirmed.	0x0,0x922C,0x922E	volts|lb/rev|	
+TABLE	Hardware	Injector Firing Order	FN1329	0x91B9	Injector to Fire|cylinder|injector no.	
+TABLE	Hardware	Injector Offset vs Voltage	FN367 - Extra duration added to injector pulsewidth to compensate for battery voltage. Reduce for larger injectors by the ratio of the injector change. Curve should be exponential.	0x0,0x9B30,0x9B31	volts|mSecs|	
+CONSTANT	Hardware	Number of Cylinders	NUMCYL - If altered then the 'Engine Displacement' (aka SARCHG) conversion equation will need altering. The following parameters will need altering too:\r\n\r\n'Ignition Degrees Per PIP' (aka DEGPIP)\r\n'Injector Firing Order' (aka FN1329)\r\n'Injector Output Port' (aka FN1327)\r\n'Manifold Fast Fill Constant' (aka FKARC1)\r\n'Manifold Slow Fill Constant' (aka FKARCH)\r\n'Number of Injector Output Ports' (aka NUMOUT)\r\n'Number of PIPs Between Injector Outputs' (aka PIPOUT)\r\n'PIPs per Rev' (aka ENGCYL)\r\n'Signature PIP Difference Value' (aka MHPFD)\r\n'Signature PIP Multiplier Highest Value' (aka SIGKLU)\r\n'Signature PIP Multiplier Lowest Value' (aka SIGKLL)	0x9AA8	no.	X/32
+CONSTANT	Hardware	Number of HEGOs	NUMEGO - Set to the number of hego sensors fitted. If converting from a stereo to a mono hego set up the 'Injector Output Port' (aka FN1327) table will need adjusting.	0x9E70	no.	X
+CONSTANT	Tests	Number of HEGO Switches to Pass Test	VEGOSW	0x8EFF	no.	X
+CONSTANT	Hardware	Number of Injector Output Ports	NUMOUT	0x9AB0	no.	X
+CONSTANT	Spark	Number of Pips Between Injector Outputs	PIPOUT -	0x9AAC		X/32
+CONSTANT	Cruise Control	Off Button Maximum	HI_OFF - Highest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E6E	volts	X/12800
+CONSTANT	Cruise Control	On Button Minimum	LOW_ON - Lowest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E70	volts	X/12800
+CONSTANT	Spark	PIP Acceleration Limit	PACLIM - The maximum limit of PIP acceleration in percentage of PIP period.	0x9452	%	X/327.68
+CONSTANT	Spark	PIP Acceleration Offset	PACOFF\r\n	0x944E	(beta-cyl)/rev	X/65536
+CONSTANT	Spark	PIP Acceleration Period	PACPER	0x944C	(rev-secs)/cyl	X/131072
+CONSTANT	Tests	PIP IDM Test Min RPM	VLORPM	0x8ED4	rpm	X/4
+CONSTANT	Tests	PIP Fault Time Out	VPIPTM	0x8ED6	mSecs	X
+CONSTANT	Spark	PIP Period Slope	PACSLO - Used in the calculation to determine the percentage of PIP that PIP will decrease during maximum acceleration.	0x9450	beta/sec	X/8
+CONSTANT	Miscellaneous	PIP Recognition Time Delay	TKYON1 - Used to ignore any noise in the system at power up.	0x9480	secs	X/1024
+CONSTANT	Fuel	PIPs per Crank Injector Firing	CRKPIP - 	0x9AAE	no.	X
+CONSTANT	Hardware	PIPs per Rev	ENGCYL - Number of PIPs per engine revolution.	0x9E61	pips	X/2
+CONSTANT	Spark	PT Spark Adder	KPS1	0x9434	deg adv	X/4
+CONSTANT	Spark	PT Spark Multiplier	Y	0x943E	multiplier	X/128
+CONSTANT	Purge	Purge Cold Start Delay #1	PRGTD1	0x93F9	secs	X
+CONSTANT	Purge	Purge Cold Start Delay #2	PRGTD4	0x93FA	secs	X
+CONSTANT	Purge	Purge Hot Start Delay	PRGTD3	0x93F6	secs	X
+CONSTANT	Purge	Purge Warm Start Delay #1	PRGTD2	0x93F7	secs	X
+CONSTANT	Purge	Purge Warm Start Delay #2	PRGTD5	0x93F8	secs	X
+CONSTANT	Purge	Purge Max ECT	CTPRG - The temperature above which canister purge is not permitted.	0x93ED	deg F	X*2
+CONSTANT	Purge	Purge Max ECT Hysteresis	CTPRGH	0x93EE	deg F	X*2
+CONSTANT	Purge	Purge PT and WOT Delay Time	EVTDOT	0x93F0	secs	X
+CONSTANT	Purge	Purge Test Disable	Z_VPRG - Normally this is set to\	0x7A13		X
+CONSTANT	Cruise Control	Resume Button Minimum	LRESUM - Lowest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E7A	volts	X/12800
+CONSTANT	Cruise Control	Resume Button Maximum	HRESUM - Higest value of Vehicle Speed Control Command Switch to indicate button depressed.	0x8E7C	volts	X/12800
+CONSTANT	Limits	Rev Limit Clear RPM	NLM_CL - Always set lower then the 'Rev Limit Set RPM' (aka NLM_SH) parameter. Fuel delivery remains cut until the engine speed drops below this limit.	0x9A84	rpm	X/4
+CONSTANT	Limits	Rev Limit No Fuel	NLMT - Very harsh limiter, cuts all fuel delivery, always set higher than 'Rev Limit Set RPM' (aka NLM_SH) parameter.\r\n\r\nDoes not appear to be used in this ecu.	0x9A94	rpm	X/4
+CONSTANT	Limits	Rev Limit No Fuel Hysteresis	NLMTH - Hysteresis rpm for 'Rev Limit No Fuel' (aka NLMT) parameter.\r\n\r\nDoes not appear to be used in this ecu.	0x9A96	rpm	X/4
+CONSTANT	Limits	Rev Limit Set RPM	NLM_SH - Always set higher then the 'Rev Limit Clear RPM' (aka NLM_CL) parameter. Fuel delivery remains cut until the engine speed drops below the 'Rev Limit Clear RPM' (aka NLM_CL) parameter.	0x9A82	rpm	X/4
+CONSTANT	Miscellaneous	RPM Average Time Constant	TCNDBR - The time constant for the rolling average calculation of the 'RPM Average' (aka NDBAR) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x9804	secs	X/1024
+CONSTANT	Miscellaneous	RPM Time Constant	TCN - The time constant for the rolling average calculation of the 'RPM' (aka N) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97F4	secs	X/1024
+CONSTANT	Spark	RPM to MPH Ratio for First Gear	TTNOV - If the rpm is greater than the result of multiplying the average speed by this parameter then the result of the 'Torque Reduction Table' lookup is subtracted from the final spark advance value.\r\n\r\nMulitplier needs to be confirmed	0x9448	rpm/mph	X*4
+CONSTANT	Tests	SCVAC Open Circuit Check	OCCDTB - 	0x8F8C	volts	X/12800
+CONSTANT	Tests	SCVNT Open Circuit Check	OCCDTA - 	0x8F8A	volts	X/12800
+CONSTANT	Tests	Self Test Desired RPM	VISCN	0x9E8C	rpm	X*8
+CONSTANT	Tests	Self Test Ramp Lean Rate	VIPLR1	0x8EB0	A/F ratio/sec	X/32768*14.64
+CONSTANT	Tests	Self Test Ramp Rich Rate	VIPRR1	0x8EAE	A/F ratio/sec	X/32768*14.64
+CONSTANT	Tests	Self Test Ramp Rich Time Delay	VDLY1	0x8FB0	sec	X/8
+CONSTANT	Tests	Self Test Set Speed Proportional Gain	VSTGN - Multiplier of 'Set Speed' value.	0x8FB4	dutycycle/mph	X/16384
+CONSTANT	Tests	Self Test Vehicle Speed Proportional Gain	VVHGN	0x8FB6	dutycycle/mph	X/16384
+CONSTANT	Cruise Control	Set Speed Max Increment	ACLDED - The maximum increment above vehicle speed to which 'Set Speed' can increase.	0x8E96	mph	X/512
+CONSTANT	Cruise Control	Set Speed Proportional Gain	SETGN	0x8E84	multiplier	X/16384
+CONSTANT	Hardware	Shift Indicator Light On Time	SLTIM2 - The maximum time the shift indicator light is illuminated for following the minimum elapsed time of the 'Shift Indicator Light Time Delay'.	0x8C11	secs	X/8
+CONSTANT	Hardware	Shift Indicator Light RPM	SHIRPM - The shift indicator light is turned on at this rpm regardless of any other condition evaluations.	0x8C0E	rpm	X/4
+CONSTANT	Hardware	Shift Indicator Light Time Delay	SLTIM1 - The minimum elapsed time of the SIL_Timer required in order for the shift indicator light to be illuminated.	0x8C10	secs	X/8
+CONSTANT	Hardware	Shift Indicator Light Timer Enable RPM	SPTRPM - The rpm at which the SIL_Timer is checked to see if the shift indicator light should be illuminated.	0x8C0C	rpm	X/4
+CONSTANT	Spark	Signature PIP Difference Value	MHPFD - Permitted values are;\r\n\r\n8 cylinder, signature dutycycle <= 35% = 0.20\r\n6 cylinder, signature dutycycle <= 30% = 0.24\r\n4 cylinder, signature dutycycle <= 30% = 0.29\r\nSignature PIP distributor not present = 0.99	0x9E68		X/65536
+CONSTANT	Spark	Signature PIP Half Period Multiplier Filter Constant	FKSKAY - 	0x8E5E		X/65536
+CONSTANT	Spark	Signature PIP Multiplier Highest Value	SIGKLU - 1.99996 for 30% dutycycle signature PIP, 1.66666 for 35% dutycycle signature PIP.	0x8E62	multiplier	X/32768
+CONSTANT	Spark	Signature PIP Multiplier Lowest Value	SIGKLL - 1.42857 for 30% dutycycle signature PIP, 1.25000 for 35% dutycycle signature PIP.	0x8E60	multiplier	X/32768
+CONSTANT	Spark	Spark/Fuel Lug Time Limit	LUGTIM - The maximum value that the 'Lugging Timer' (aka LUGTMR) can be.	0x943F	secs	X/8
+CONSTANT	Spark	Spark Adder for Neutral	NSADD - If in neutral, this is added to the 'CT Spark vs RPM' lookup value when startup kicker adjustment is not used.	0x9442	deg adv	X/4
+CONSTANT	Spark	Spark Advance Limit	SPKLIM	0x9476	%	X/327.68
+CONSTANT	Spark	Spark Advance Limit PIP%	SPTADV - The percentage of PIP that the spark may be advanced by.	0x9454	%	X/327.68
+CONSTANT	Spark	Spark Interpolation Inhibit	Z_SPKINT - Normally set to \	0x5713	n/a	X
+CONSTANT	Spark	Spark Limit Max	SPUCLP	0x943D	deg adv	X/4
+CONSTANT	Spark	Spark Limit Min	SPLCLP	0x943C	deg adv	X/4
+CONSTANT	Spark	Spark Max PIP RPM	SPKSWL	0x9444	clock ticks	X
+CONSTANT	Spark	Spark Min PIP RPM	SPKSWH	0x9446	clock ticks	X
+CONSTANT	Tests	Spark Test Advance	VIPSPK	0x8EAA	deg adv	X/4
+CONSTANT	Spark	Spark Tip In Advance Per PIP	TIPINC	0x9463	deg adv	X/4
+CONSTANT	Spark	Spark Tip In Max RPM	NTIP - The maximum rpm allowed in order to a spark tip in condition to be recognised. Must be set to less than 2000 rpm to ensure correct tip in ramp back.	0x946E	rpm	X/4
+CONSTANT	Spark	Spark Tip In Min ECT	ECTIP - The minimum ECT allowed in order to a spark tip in condition to be recognised	0x946D	deg F	X*2
+CONSTANT	Spark	Spark Tip In Retard	TIPMAX - The amount of spark retard pulled during a tip in.	0x9462	deg adv	X/4
+CONSTANT	Spark	Spark Tip In TP	KACRAT - The change in throttle position required when closing for a spark tip in to be recognised.	0x945E	volts	X/6400
+CONSTANT	Limits	Speed Limiter Stage One Off	HVS_CL - Always set lower then the 'Speed Limiter Stage One On'. AF ratio is enrichened and spark retarded until the engine speed drops below this limit. Set to 127.5 mph to disable.	0x9A89	mph	X/2
+CONSTANT	Limits	Speed Limiter Stage One On	HVS_SH -  Speed at which AF ratio is enrichened and spark retarded until the engine speed drops below the 'First Speed Limiter Off'. Always set higher then the 'First Speed Limiter Off'. Set to 127.5 mph to disable.	0x9A88	mph	X/2
+CONSTANT	Limits	Speed Limiter Stage Two Off	VVS_CL - Always set lower then the 'Speed Limiter Stage Two On'. Fuel delivery remains cut in half until the engine speed drops below this limit. Set to 127.5 mph to disable.	0x9A87	mph	X/2
+CONSTANT	Limits	Speed Limiter Stage Two On	VVS_SH -  Speed at which the injectors are fired alternately to limit speed. Fuel delivery remains cut in half until the engine speed drops below the 'Speed Limiter Stage Two Off'. Always set higher then the 'Second Speed Limiter Off'. Set to 127.5 mph to disable.	0x9A86	mph	X/2
+CONSTANT	Hardware	Speed Sensor Present	VSTYPE - \r\n0 = no vehicle speed sensor present\r\n1 = vehicle speed sensor present\r\n2 = vehicle speed sensor and cruise control present	0x8EA1	none	X
+CONSTANT	Tests	SPOUT Test Min RPM	VSPRPM - The minimum rpm required to pass the SPOUT test.	0x8FA8	rpm	X/4
+CONSTANT	Tests	SPOUT Test Min Time	VSPTDL - The minimum time required since the spark advance has been set to the 'SPOUT Test Spark Advance' (aka VSPADV) value before the SPOUT test can continue.	0x8FAF	secs	X/8
+CONSTANT	Tests	SPOUT Test Spark Advance	VSPADV	0x8FAA	deg adv	X/4
+CONSTANT	Tests	SPOUT Test Spark Retard	VSPRET	0x8FAC	deg adv	X/4
+CONSTANT	Miscellaneous	Stall RPM	STALLN\r\n\r\nDoes not appear to be used in this strategy.	0x9E62	rpm	X/4
+CONSTANT	Fuel	Startup Fuel Multiplier	NUMPR - A multiplier of the 'CT Neutral Fuel Multiplier vs RPM' (aka FN301N) lookup result used when the following conditions are met;\r\n\r\nThe ECT at startup is between the 'Cold Start Max ECT' (aka CTLOW) and 'Startup Fuel Multiplier Max ECT' (aka CTHIN) parameter values.\r\nThe time since start is less than the 'Startup Fuel Multiplier Time Delay' (aka OLMTD1) parameter value.\r\n\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x8FE1	multiplier	X/128
+CONSTANT	Fuel	Startup Fuel Multiplier Max ECT	CTHIN - The maximum ECT at startup to use the 'Startup Fuel Multiplier'.	0x8FE0	deg F	X*2
+CONSTANT	Fuel	Startup Fuel Multiplier Time Delay	OLMTD1 - The maximum time since start to use the 'Startup Fuel Multiplier'.	0x8FE2	secs	X
+CONSTANT	Spark	Startup Kicker Min RPM	HCSD - The minimum rpm for the 'CT Spark Subtractor for BP' table to be used. See also 'Startup Kicker Time Delay'.	0x9436	rpm	X/4
+CONSTANT	Spark	Startup Kicker Min RPM Hysteresis	HCSDH - Hysteresis for the 'Startup Kicker Min RPM' value.	0x9438	rpm	X/4
+CONSTANT	Miscellaneous	Steady State Factor	SSFCTR - Used in MKAY and signature KAY calculations.	0x8C0A	multiplier	X/65536
+CONSTANT	Hardware	Supercharger Bypass Throttle Breakpoint	THBPSC - Value added to closed throttle value to establish the minimum throttle position at which the supercharger bypass valve is opened. Requires 'Auxillary Hardware Present' (aka THRMHP) parameter to be set to 2.	0x8E64	volts	X/12800
+CONSTANT	Hardware	Supercharger Bypass Throttle Breakpoint Hysteresis	THBPSH - Value subtracted from combined 'Supercharger Bypass Throttle Breakpoint' and closed throttle value to establish throttle position below which the supercharger bypass valve is closed. Typically set at 0.120 volts.	0x8E66	volts	X/12800
+CONSTANT	Hardware	Thermactor Bypass Cold Start Delay #1	BYSTM1	0x93B9	secs	X
+CONSTANT	Hardware	Thermactor Bypass Cold Start Delay #2	BYSTM4	0x93BA	secs	X
+CONSTANT	Hardware	Thermactor Bypass Hot Start Delay	BYSTM3	0x93B6	secs	X
+CONSTANT	Hardware	Thermactor Bypass Hysteresis	CTBYSH - Hysteresis for the 'Thermactor Bypass Min ACT' (aka ATBYS) and 'Thermactor Bypass Min ECT' (aka CTBYS) parameters.	0x93C0	deg F	X*2
+CONSTANT	Hardware	Thermactor Bypass Min ACT	ATBYS - The minimum ACT at which no thermactor air is added to the exhaust gases.	0x93BE	deg F	X*2
+CONSTANT	Hardware	Thermactor Bypass Min ECT	CTBYS - The minimum ECT at which no thermactor air is added to the exhaust gases.	0x93BF	deg F	X*2
+CONSTANT	Hardware	Thermactor Bypass Warm Start Delay #1	BYSTM2	0x93B7	secs	X
+CONSTANT	Hardware	Thermactor Bypass Warm Start Delay #2	BYSTM5	0x93B8	secs	X
+CONSTANT	Hardware	Thermactor Bypass WOT Time Delay	BYPWOT	0x93BD	secs	X
+CONSTANT	Hardware	Thermactor Decel Upstream Air Max RPM	UPRPM2	0x93C4	rpm	X/4
+CONSTANT	Hardware	Thermactor Decel Upstream Air Max RPM Hysteresis	UPRPMH	0x93C2	rpm	X/4
+CONSTANT	Hardware	Thermactor Delay Time for MFA	DMPDLY	0x93DF	secs	X
+CONSTANT	Hardware	Thermactor Delay Time for Open Throttle	DNSTMI	0x93D8	secs	X
+CONSTANT	Hardware	Thermactor Downstream Air Max Load	DNLOD	0x93D4	load	X/327.68
+CONSTANT	Hardware	Thermactor Downstream Air Max Load Hysteresis	DNLODH - Hysteresis for the 'Thermactor Downstream Air Max Load' value.	0x93D6	load	X/327.68
+CONSTANT	Tests	Thermactor Downstream Air Test Wait	VATMR2	0x8FB3	secs	X/8
+CONSTANT	Hardware	Thermactor Upstream Air Cold Start Delay #1	UPSTM1	0x93D1	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Cold Start Delay #2	UPSTM4	0x93D2	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Decel Time Delay	CTARTM	0x93C6	secs	X
+CONSTANT	Tests	Thermactor Upstream Air Dump Time Delay	VDLY2	0x8FB1	secs	X/8
+CONSTANT	Hardware	Thermactor Upstream Air Hot Start Delay	UPSTM3	0x93CE	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Max Time	HMSTM - If the time since start is less than this value then thermactor upstream air is permitted providing the 'Thermactor Upstream WOT Time Delay' (aka UPSWOT) delay has not been exceeded. Setting to 255 will inhibit the use of this time limiting parameter.	0x93C7	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Time Delay	HMCTM - 	0x93C7	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Timer Min Load%	UPLOD - If the load% drops below this value when the 'Upstream Air Timer' is running then the timer is reset.	0x93CA	load%	X/327.68
+CONSTANT	Hardware	Thermactor Upstream Air Timer Min Load% Hysteresis	UPLODH - If load% is greater than the sum of this value plus the 'Upstream Air Timer Min Load' value then the 'Upstream Air Timer' is activated.	0x93CC	load%	X/327.68
+CONSTANT	Hardware	Thermactor Upstream Air Warm Start Delay #1	UPSTM2	0x93CF	secs	X
+CONSTANT	Hardware	Thermactor Upstream Air Warm Start Delay #2	UPSTM5	0x93D0	secs	X
+CONSTANT	Hardware	Thermactor Upstream WOT Time Delay	UPSWOT - If the time at WOT is less than this value then thermactor upstream air is permitted providing the 'Thermactor Upstream Air Max Time' (aka HMSTM) delay has not been exceeded. Set to zero to inhibit upstream air being added at WOT.	0x93D3	secs	X
+CONSTANT	Hardware	Throttle Body Air Flow	ITHBMA - This parameter is the air mass flow through the throttle body when the butterfly is closed against the idle stop screw and the ISC dutycycle is 0%. This value is used by the eec to determine the ISC dutycycle required to meet the calculated desired idle air flow. Alter when the throttle body has been changed using this method;\r\n\r\nWith the engine fully warmed up and the idle steady, set the 'Disable ISC' (aka Z_ISCSW) parameter value to \	0x902E	lb/min	X/4096
+CONSTANT	Cruise Control	Throttle Position Proportional Gain	TAPGN - A multiplier of the relative throttle position.	0x8E88	multiplier	X/131072
+CONSTANT	Fuel	Time at High Load to Force O/L	HLCTM - The time delay at high load before going to open loop. High load is determined by the 'Load% Min for O/L vs ECT' (aka FN320A) parameter.	0x9AA0	secs	X/8
+CONSTANT	Transmission	Time Delay Before N/D or D/N Switch Registers	NDDELT - 	0x9068	secs	X/8
+CONSTANT	Tests	Time for IDM Bypass After PIP Recovery	VIDMST	0x8ED0	secs	X/4
+CONSTANT	Tests	Time Out for IDM Fault	VIDMTM	0x8ED2	mSecs	X
+CONSTANT	Sensors	TPS Average Closing Time Constant	TCDASD - The time constant for the rolling average calculation of the 'TPS Average' (aka DSTPBR) value when the throttle is closing. The 'TPS Average' (aka DSTPBR) value is used in the calculation of the dashpot (pre position airflow) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it. Smaller values reduce the dashpot prior to entry into dashpot control.	0x97E2	secs	X/1024
+CONSTANT	Sensors	TPS Average Opening Time Constant	TCDASU - The time constant for the rolling average calculation of the 'TPS Average' (aka DSTPBR) value when the throttle is opening. The 'TPS Average' (aka DSTPBR) value is used in the calculation of the dashpot (pre position airflow) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it. Smaller values result in quicker dashpot response to tip in/out actions.	0x97E4	secs	X/1024
+CONSTANT	Fuel	TPS Min Delta for Tip Out	TPDLTA - The minimum throttle position change required to indicate closing throttle movement. Value must be at least 0.1 volts to avoid A-D conversion jitter.	0x9006	volts	X/12800
+CONSTANT	Tests	TPS KOEO Max	VTAP2 - The KOEO test value at which the eec considers that the sensor has failed open circuit.	0x8EB8	volts	X/12800
+CONSTANT	Tests	TPS KOEO Min	VTAP1 - The KOEO test value at which the eec considers that the sensor has failed short circuit.	0x8EB6	volts	X/12800
+CONSTANT	Tests	TPS KOER Max	VTAP4 - The KOER test value at which the eec considers that the sensor has failed open circuit.	0x8EBC	volts	X/12800
+CONSTANT	Tests	TPS KOER Min	VTAP3 - The KOER test value at which the eec considers that the sensor has failed short circuit.	0x8EBA	volts	X/12800
+CONSTANT	Sensors	TPS Knock Strategy Time Constant	TCTPT - The time constant for the rolling average calculation of the 'TPS Knock Strategy' (aka TBART) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x9806	secs	X/1024
+CONSTANT	Limits	TPS Max	TAPMAX - The continuous test value at which the eec considers that the sensor has failed open circuit.	0x8EC8	volts	X/12800
+CONSTANT	Tests	TPS Max for Output Test	VTAP5	0x8EBE	volts	X/12800
+CONSTANT	Limits	TPS Min	TAPMIN - The continuous test value at which the eec considers that the sensor has failed short circuit.	0x8ECA	volts	X/12800
+CONSTANT	Tests	TPS Min for Output Test	VTAP6	0x8EC0	volts	X/12800
+CONSTANT	Sensors	TPS O/L Threshold	THBP5 - The relative throttle position to force open loop.\r\n\r\nNB the relative throttle position is the actual throttle position value minus the closed throttle position value.	0x9A92	volts	X/12800
+CONSTANT	Cruise Control	TPS Proportional Gain	VTPGN	0x8FB8	dutycycle/count	X/131072
+CONSTANT	Sensors	TPS PT Threshold	DELTA -The relative throttle position at which PT mode occurs. If altered, adjust 'Dashpot TP' (aka DELHYS) and 'ISC RPM Control TP' (aka DELRAT) to suit.\r\n\r\nNB the relative throttle position is the actual throttle position value minus the closed throttle position value.	0x97AA	volts	X/12800
+CONSTANT	Sensors	TPS PT Threshold Hysteresis	HYSTS - Hysteresis for 'TPS PT Threshold' (aka DELTA) parameter. If altered, adjust 'Dashpot TP' (aka DELHYS) and 'ISC RPM Control TP' (aka DELRAT) to suit.	0x97AE	volts	X/12800
+CONSTANT	Sensors	TPS Time Constant	TCTP - The time constant for the rolling average calculation of the 'TPS' (aka TPBAR) value.\r\n\r\nLarger time constant values increase the time lag of the value being updated but reduce unwanted transients from it.	0x97F6	secs	X/1024
+CONSTANT	Sensors	TPS WOT Threshold	THBP2 - The relative throttle position at which WOT mode occurs.\r\n\r\nNB the relative throttle position is the actual throttle position value minus the closed throttle position value.	0x97B0	volts	X/12800
+CONSTANT	Sensors	TPS WOT Threshold Hysteresis	HYST2	0x97AC	volts	X/12800
+CONSTANT	Transient Fuel	Transient Fuel Acceleration Multiplier	MEFTRA - Multiplier of the transient fuel contribution to the injection pulsewidth.\r\nMultiplier values less than 1 reduce fuel, values greater than 1 increase fuel.	0x9014	multiplier	X/128
+CONSTANT	Transient Fuel	Transient Fuel Compensation Start Delay	TFCTM - Time delay from exiting cranking before transient fuel compensation is permitted.	0x9010	secs	X
+CONSTANT	Transient Fuel	Transient Fuel Deadband	TFCDED - 	0x9016	%	X/2.56
+CONSTANT	Transient Fuel	Transient Fuel Deceleration Multiplier	MEFTRD - Multiplier of the transient fuel contribution to the injection pulsewidth.\r\nMultiplier values less than 1 reduce fuel, values greater than 1 increase fuel.	0x9015	multiplier	X/128
+CONSTANT	Transient Fuel	Transient Fuel Max RPM Deadband	TFSMN - The maximum rpm deadband above idle rpm to disable transient fuel during dashpot mode.	0x900E	rpm	X/4
+CONSTANT	Transient Fuel	Transient Fuel Multiplier	KFT - A global multiplier used in the calculation of the 'Equilbrium Fuel Transfer Rate'. Set to zero to disable transient fuel compensation.	0x900C	multiplier	X/128
+CONSTANT	Spark	Transient Spark Flag Hi Lo Changes	DFMIN0	0x9E6E	no.	X
+CONSTANT	Spark	Transient Spark Flag Lo Hi Changes	DFMIN1	0x9E6F	no.	X
+CONSTANT	Spark	Transient Spark Min RPM	TRSRPM - The minimum rpm required to enable the transient spark calculation.	0x9E6A	rpm	X/4
+CONSTANT	Spark	Transient Spark Min RPM Hysteresis	TRSRPH - Hysyteresis for the 'Transient Spark Min RPM' parameter.	0x9E6C	rpm	X/4
+CONSTANT	Transmission	Transmission Strategy	TSTRAT - Selects which transmission strategy to use;\r\n0 = no transmission control\r\n1 = SIL (shift indicator light)\r\n2 = A4LD with 3/4 shift control and convertor clutch control\r\n3 = AXOD\r\n4 = C6E4 (E4OD)\r\n5 = A4LD-E\r\n6 = FAX-4\r\n7 = AOD-4 (AOD-I)\r\n8 = 4EAT\r\n9 = CD4E	0x9E5D		X
+CONSTANT	Transmission	Transmission Type	TRLOAD -\r\n0 = manual, no clutch or gear switches, forced neutral state\r\n1 = manual, no clutch or gear switches\r\n2 = manual, one clutch or gear switch\r\n3 = manual, both clutch and gear switches\r\n4 =  auto, non electronic, neutral drive switch\r\n5 = auto, non electronic, neutral pressure switch\r\n6 = auto, electronic, PRNDL sensor	0x9E5C		X
+CONSTANT	Miscellaneous	Underspeed RPM	UNRPM - The rpm below which the UNDERSPEED_FLAG is set.	0x97BE	rpm	X/4
+CONSTANT	Miscellaneous	Underspeed RPM Hysteresis	UNRPMH - The hysteresis value for 'Underspeed RPM' value.	0x97C0	rpm	X/4
+CONSTANT	Miscellaneous	Unmeasured Air	ARCHLK - Air entering the engine that hasn't been measured by the MAF sensor, e.g. EGR, CANP, PCV.	0x9018	lb/min	X/2048
+CONSTANT	Cruise Control	Vehicle Speed Control Deadband	MPHDED - If actual mph is less than desired speed minus this value then vehicle speed control should be disabled.	0x8E92	mph	X/512
+CONSTANT	Cruise Control	Vehicle Speed Control Disable MPH	MAXVSP - The speed above which vehicle speed control is disabled.	0x8E8E	mph	X/512
+CONSTANT	Cruise Control	Vehicle Speed Control Disable RPM	VSNMAX - The rpm above which vehicle speed control is disabled.	0x8E90	rpm	X/4
+CONSTANT	Cruise Control	Vehicle Speed Control Dutycycle Offset	HLDREF	0x8E9A	%	X/128
+CONSTANT	Cruise Control	Vehicle Speed Control Enable MPH	MINVSP - The minimum mph to enable vehicle speed control.	0x8E8C	mph	X/512
+CONSTANT	Cruise Control	Vehicle Speed Control Enable MPH Hysteresis	MPHH	0x8E94	mph	X/512
+CONSTANT	Tests	Vehicle Speed Dutycycle Bias	VDCBIA	0x8FCA	%	X/128
+CONSTANT	Cruise Control	Vehicle Speed Proportional Gain	VEHGN - Multiplier of vehicle speed used in the vehicle speed control routine.	0x8E86	multiplier	X/16384
+CONSTANT	Tests	Vehicle Speed Ramp Rate	VACRR	0x8FBE	mph/sec	X/512
+CONSTANT	Tests	VISDL2	VISDL2\r\n\r\nDoes not appear to be used in this ecu.	0x9E89	secs	X/8
+CONSTANT	Miscellaneous	Voltage Calibration Constant	VCAL - Used to calculate battery voltage.	0x9A8A	volts	X/4096
+CONSTANT	Tests	VSC Speed Decrease Test Time	VIPT4	0x980C	secs	X/8
+CONSTANT	Tests	VSC Speed Post Ramp Test Time Delay	VDLY11	0x8FC4	secs	X/8
+CONSTANT	Tests	VSC Speed Ramp Test Time Delay	VDLY10	0x8FC3	secs	X/8
+CONSTANT	Tests	VSC Static Test Max Time	VIPT1	0x8FC0	secs	X/8
+CONSTANT	Tests	VSC Test Max Ramp Time	VIPT2	0x8FC1	secs	X/8
+CONSTANT	Tests	VSC Test Max Time	VVSCET - The maximum time allowed since power up for the test to be permitted.	0x8FCC	secs	X/4
+CONSTANT	Tests	VSC Test MPH	VMLO - The maximum vehicle speed in order for the test to be permitted.	0x980A	mph	X/512
+CONSTANT	Tests	VSC Test Set Speed	VRSS	0x8FBC	mph	X/512
+CONSTANT	Tests	VSC Test Set Speed Hysteresis	VRSH	0x8FBA	mph	X/512
+CONSTANT	Tests	VSC Test TP Min Change	VTPLD	0x8FC6	volts	X/12800
+CONSTANT	Tests	VSC Test TP Max Change	VTPLU	0x8FC8	volts	X/12800
+CONSTANT	Cruise Control	VSCCS Min Change	DEBAMP - The minimum change in voltage of the Vehicle Speed Control Command Switch for the 'Debounce Timer' (aka DEBTMR) to be reset to the 'Debounce Time Delay' (aka DEBTIM) value. 	0x8E6C	volts	X/12800
+CONSTANT	Cruise Control	VSS Error Deadband	HLDRNG - VSC dutycycle error deadband for which no pulses are required.	0x8E9E	%	X/128
+CONSTANT	Hardware	VSS Frequency	VSCFRQ	0x8EA0	Hz	X
+CONSTANT	Tests	VSS Test Decel MAP Max	VSMAPL - Manual gearbox only.	0x8FCD	in Hg	X/8
+CONSTANT	Tests	VSS Test Min MPH	VSSMN1	0x8FD2	mph	X/2
+CONSTANT	Tests	VSS Test Min Time	VSSTIM - The minimum time required before the VSS test can continue.	0x8FD4	secs	X/8
+CONSTANT	Tests	VSS Test Min RPM Auto Gearbox	VSAMIN - 	0x8FCE	rpm	X/4
+CONSTANT	Tests	VSS Test Min RPM Manual Gearbox	VSMMIN - 	0x8FD0	rpm	X/4
+CONSTANT	Fuel	Warm HEGO Flag Cold Start Delay #1	OPCLT1 - When the ECT at start is less than the 'Cold Start Max ECT' value this is the minimum time that must pass since exiting crank in order for the WARM_EGO_FLAG to be set.\r\n\r\nNote: the 'HEGO Min Switches Before Warm' (aka EGOCL1) and 'Warm HEGO Flag Cold Start Delay #2' values also need exceeding.	0x9A8F	secs	X
+CONSTANT	Fuel	Warm HEGO Flag Cold Start Delay #2	OPCLT4 - When the ECTat start is less than the 'Cold Start Max ECT' value this is the minimum time that must pass since the ECT exceeded the 'Engine Warm ECT' value in order for the WARM_EGO_FLAG to be set.\r\n\r\nNote: the 'HEGO Min Switches Before Warm' (aka EGOCL1) and 'Warm HEGO Flag Cold Start Delay #1' values also need exceeding.	0x9A90	secs	X
+CONSTANT	Fuel	Warm HEGO Flag Hot Start Delay	OPCLT3 - When the ECT at start is greater than the 'Hot Start Min ECT' value this is the minimum time that must pass since exiting crank in order for the WARM_EGO_FLAG to be set.\r\n\r\nNote: the 'HEGO Min Switches Before Warm' (aka EGOCL1) value also needs exceeding.\r\n\r\nThis parameter is also used during failure management when the ECT sensor has failed.	0x9A8C	secs	X
+CONSTANT	Fuel	Warm HEGO Flag Warm Start Delay #1	OPCLT2 - When the ECT at start is between the 'Cold Start Max ECT' and 'Hot Start Min ECT' values this is the minimum time that must pass since exiting crank in order for the WARM_EGO_FLAG to be set.\r\n\r\nNote: the 'HEGO Min Switches Before Warm' (aka EGOCL1) and 'Warm HEGO Flag Warm Start Delay #2' values also need exceeding.\r\n\r\nThis parameter is also used during failure management when the ECT sensor has failed.	0x9A8D	secs	X
+CONSTANT	Fuel	Warm HEGO Flag Warm Start Delay #2	OPCLT5 - When the ECT at start is between the 'Cold Start Max ECT' and 'Hot Start Min ECT' values this is the minimum time that must pass since the ECT exceeded the 'Engine Warm ECT' value in order for the WARM_EGO_FLAG to be set.\r\n\r\nNote: the 'HEGO Min Switches Before Warm' (aka EGOCL1) and 'Warm HEGO Flag Warm Start Delay #1' values also need exceeding.	0x9A8E	secs	X
+CONSTANT	Tests	Wiggle Test Upcount Threshold	WIGLVL	0x8ECC		X
+CONSTANT	Spark	WOT Spark Adder	KWS1	0x943A	deg adv	X/4
+CONSTANT	Spark	WOT Spark Elimination	Z_WSPKSW - This is normally set to \	0x56A1		X
+TABLE	Hardware	Injector Output Port	FN1327 - Links the injector to a calculated fuel pulsewidth.\r\n\r\n1 = use Fuel Pulsewidth #1\r\n2 = use Fuel Pulsewidth #2.\r\n\r\nNote: If the 'Number of HEGOs' (aka NUMEGO) parameter = 1 then set all entries to 1 or cylinder bank 2 will receive no fuel. Only use values of 1 or 2.	0x91B1	Injector Port|n/a|no.	
+TABLE	Hardware	Injector Timing	FN1315 - Defines the injector firing timing point from TDC. Can indicate the start or end timing point of the injector pulse depending on the setting of the 'Injector Timing Edge' (aka INJREF) parameter. The result from is table lookup is modified by the 'Injector Timing Multiplier' (aka IDKMUL) and 'Injector Timing Delay' (aka IDKADD) parameters.\r\n\r\nIf the appropriate conditions are met then a fixed injector timing value may alternatively be provided by one of the following parameters;\r\n\r\n'Injector Timing Value at Idle' (aka MIDTV)\r\n'Injector Timing Value for MFA' (aka MINTV)\r\n'Injector Timing Value in Neutral' (aka CINTV)	0x9160	rpm|load|crank deg	
+TABLE	Scalers	Injector Timing Scaler for Load	FN085 - Do not edit first or last entries. Provides row scaling for the following table;\r\n\r\n'Injector Timing' (aka FN1315)	0x0,0x9148,0x914A	load|row|	
+TABLE	Idle	ISC Adder vs RPM	FN810 - An adder used in the calculation of the desired ISC valve airflow to correct for dips in the idle rpm. If the base target idle speed values have been altered then adjust the input rpm in rows 2, 3 and 4 to suit. Do not edit first or last rows.	0x0,0x9286,0x9288	rpm|lb/min|	
+TABLE	Idle	ISC C/L RPM Correction Rate	FN860	0x0,0x930E,0x9310	rpm|rate|	
+TABLE	Idle	ISC Dutycycle During Crank	FN884	0x0,0x935A,0x935B	deg F at start|dutycycle|	
+TABLE	Idle	ISC Dutycycle Multiplier vs Load	FN820B - Used to compensate for the increase in airflow through the ISC valve during high manifold vacuum compared to normal idle vacuum levels, e.g. during closed throttle deceleration.	0x0,0x929A,0x929C	load|multiplier|	
+TABLE	Idle	ISC Gain vs RPM Error	FN824 - A multplier of the following parameters, used as input in IPSIBR calculation for proportion correction of idle rpm when in closed loop rpm control. The input rpm at rows 4 and 5 should typically be set to 16 rpm lower and higher respectively than the base target idle speed value. The input rpm at rows 3 and 6 should typically be set to approximately 200 rpm lower and higher respectively than the base target idle speed value. Do not edit the first or last rows.\r\n\r\nISC Gain For Overspeed in Drive (to be confirmed)\r\nISC Gain For Overspeed in Neutral\r\nISC Gain For Underspeed in Drive (to be confirmed)\r\nISC Gain For Underspeed in Neutral	0x0,0x92B2,0x92B3	rpm|gain|	
+TABLE	Scalers	ISC Startup Scaler for ECT	FN020C - Do not edit first or last entries. Provides column scaling for the following table;\r\n\r\n'Desired Airflow Multiplier'	0x0,0x924C,0x924D	deg F|column|	
+TABLE	Scalers	ISC Time Scaler for Time	FN018B - Do not edit first or last entries.  Provides row scaling for the following table;\r\n\r\n'Desired Airflow Multiplier'	0x0,0x9AFC,0x9AFE	secs|column|	
+TABLE	Idle	ISC Transfer	FN800 -  Alter if air flow characteristics through the ISC valve have changed.	0x0,0x9256,0x9258	lb/min|dutycycle|	
+TABLE	Spark	Knock Advance Rate vs RPM	FN146B - This limits the rate at which the spark returns to the calculated spark advance following retardation due to knock control in order to avoid pinging. This value is the number of milliseconds that must pass since the last spark increment before the next increment is allowed to occur. Decrease to improve throttle response. When allowed, the spark is advanced a 1/4 of a degree each time at a maximum rate of a 1/4 quarter of a degree between each firing event.	0x0,0x979C,0x979D	rpm|mSecs|	
+TABLE	Spark	Knock Retard Increment vs RPM	FN143A	0x0,0x9778,0x9779	rpm|sec/degrees|	
+TABLE	Spark	Knock Threshold Window Time	FN144A - 	0x0,0x9784,0x9785	rpm|PIP period fraction|	
+TABLE	Spark	Knock Threshold Window Position	FN145A - The result of this lookup is added to the 'Knock Threshold Window Position Delay' (aka WOPEN) parameter.	0x0,0x9792,0x9793	rpm|PIP period fraction|	
+TABLE	Fuel	Load% Min for O/L vs ECT	FN320A - Use to set the minimum load% required to permit entry into open loop operation according to ECT.\r\n\r\nWhen the result of this table's lookup is less than LOAD% then the 'Inhibit High Load Timer Flag' is set. If the 'Inhibit High Load Timer Flag' is clear then open loop mode is entered after the 'Time at High Load to Force O/L' (aka HLCTM) time period has been exceeded.	0x0,0x9CAC,0x9CAE	deg F|load%|	
+TABLE	Spark	LOM Table	FN125 - Used to determine if the more aggressive 'Spark Base Table' (aka FN901) table is to be used.	0x0,0x94DA,0x94DC	rpm|load|	
+TABLE	Sensors	MAF Backflow Correction	FN1035 - Multiplier of raw air mass to compensate for backflow in the MAF sensor.	0x9BA0	rpm|load|A/F Ratio	
+TABLE	Sensors	MAF Transfer	FN036 - Output is shown in kg/hr (converted from lb/tick)	0x0,0x8DE2,0x8DE4	volts|kg/hr|	
+TABLE	Economy Mode	MFA Altitude Multiplier vs BP	FN311 - Also used in part throttle spark and EGR calculations.	0x0,0x90B9,0x90BA	in Hg|multiplier|	
+TABLE	Scalers	MFA EGR and PT Spark Scaler for Load 	FN082 - Do not edit first or last entries. Provides row scaling for the following tables;\r\n\r\n'MFA EGR Multiplier' (aka FN1223)\r\n'MFA PT Spark Adder' (aka FN1124)	0x0,0x8D32,0x8D34	load|row|	
+TABLE	Economy Mode	MFA EGR Multiplier	FN1223 - Multiplier used for ramping in managed fuel air EGR tables.	0x9A4E	rpm|load|multiplier	
+TABLE	Economy Mode	MFA Fuel Multiplier Table	FN1328 - Open loop mode multiplier that adjusts the desired A/F ratio when the conditions for economy mode are met and the 'Allow MFA Strategy' (aka MFASW) flag is set.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x9069	rpm|load%|multiplier	
+TABLE	Spark	MFA PT Spark Adder	FN1124 - 	0x96B4	rpm|load|	
+TABLE	Miscellaneous	Peak Load at Sea Level vs RPM	FN035 - Used in the calculation of load% when the 'Percent Load Switch' (aka PRLDSW) parameter is not set. Adjust when the volumetric efficiency of the engine has changed. The values in the output column are the maximum peak load for a given RPM when at sea level and the inlet air charge temperature is 100 deg F.	0x0,0x9C90,0x9C92	rpm|load|	
+TABLE	Spark	PT Spark Adder for ECT vs Load	FN1133 - 	0x9710	deg F|load|	
+TABLE	Spark	PT Spark Adder for EGR	FN1121 - The result of this table lookup is multiplied by the 'Actual EGR Percent' (aka EGRACT) value to give a spark adder value whilst at part throttle.	0x9664	rpm|load|multiplier	
+TABLE	Spark	PT Spark Adder for ACT	FN126	0x0,0x94EE,0x94EF	deg F|deg adv|	
+TABLE	Scalers	PT Spark Scaler for ECT	FN033 - Do not edit first or last entries. Provides column scaling for the following table;\r\n\r\n'PT Spark Adder for ECT and Load' (aka FN1133)	0x0,0x9488,0x948A	deg F|row|	
+TABLE	Miscellaneous	Sea Level Multiplier vs BP	FN212A - Used in sea level spark, open loop fuel and EGR calculations. Should be set to 0.000 at high altitudes and 1.000 at sea level.  Values must overlap with the 'Altitude Multiplier vs BP' (aka FN129A) table. \r\n\r\nFor EGR, this is a multiplier of the result of the 'EGR Sea Level Table' (aka FN908A) table lookup.	0x0,0x98EE,0x98EF	in Hg|multiplier|	
+TABLE	Hardware	Shift Indicator Light RPM vs ECT	FN651 - Output value is added to 'Shift Indicator Light RPM vs Load' value to determine shift indicator light on rpm threshold.	0x0,0x8C34,0x8C36	deg F|rpm|	
+TABLE	Hardware	Shift Indicator Light RPM vs Load	FN652A - Output value is added to 'Shift Indicator Light RPM vs ECT' value to determine shift indicator light on rpm threshold.	0x0,0x8C50,0x8C52	load|rpm|	
+TABLE	Spark	Spark Altitude Table	FN905A - The result of this table lookup is multiplied by the result of the 'Altitude Multiplier vs BP' (aka FN129A) lookup. This is part of the ecu's interpolation between the 'Spark Altitude Table' and the 'Spark Sea Level Table' (aka FN904A) during normal part throttle operation. \r\n\r\nTo eliminate this interpolation use the 'Spark Interpolation Inhibit' (aka Z_SPKINT) parameter.	0x9614	rpm|load|deg adv	
+TABLE	Spark	Spark Base Table	FN901 - A more aggressive spark advance used during acceleration.	0x9574	rpm|load|deg adv	
+TABLE	Spark	Spark Sea Level Table	FN904A - The result of this table lookup is multiplied by the result of the 'Sea Level Multiplier vs BP' (aka FN212A) lookup. This is part of the ecu's interpolation between the 'Spark Sea Level Table' and the 'Spark Altitude Table' (aka FN905A) during normal part throttle operation. \r\n\r\nTo eliminate this interpolation use the 'Spark Interpolation Inhibit' (aka Z_SPKINT) parameter.	0x95C4	rpm|load|deg adv	
+TABLE	Scalers	Spark, Injector Timing, MAF Backflow Scaler for RPM	FN070 - Do not edit first or last entries. Provides column scaling for the following tables;\r\n\r\n'Adaptive Control Learning Table'\r\n'EGR Altitude Table'\r\n'EGR Sea Level Table'\r\n'Failed Mass Air Flow Sensor'\r\n'Injector Timing'\r\n'MAF Backflow Correction'\r\n'MFA Fuel Table'\r\n'PT Spark Adder for EGR'\r\n'Spark Altitude Table'\r\n'Spark Base Table'\r\n'Spark Sea Level Table'\r\n'Torque Reduction Table'	0x0,0x8CDE,0x8CE0	rpm|column|	
+TABLE	Spark	Startup Kicker Time Delay	FN400 - If the time since exiting crank is greater that the result of this lookup, and the rpm is greater than the 'Startup Kicker Min RPM' value, then 'CT Spark Subtractor for BP' table is not used.	0x0,0x9568,0x9569	deg F at start|secs|	
+TABLE	Spark	Torque Reduction Table	FN1119	0x96C0	rpm|load|deg adv	
+TABLE	Scalers	TP Scaler for MAF Failure	FN098 - Do not edit first or last entries. Provides row scaling for the following table using the relative throttle position as the input value;\r\n\r\n'Failed MAF Sensor' (aka FN1358)	0x0,0x90C6,0x90C8	volts|row|	
+TABLE	Transmission	Transmission Time Delay	FN394F - Used to delay the change in state of the DNDSUP flag until the transmission actually engages or disengages. 	0x0,0x8C26,0x8C27	deg F|secs|	
+TABLE	Fuel	Underspeed Fuel Multiplier	FN387 -  A multiplier of the 'Decel Fuel Shut Off Multiplier' lookup value when in underspeed mode.\r\nMultiplier values less than 1 decrease fuel, values greater than 1 increase fuel.	0x0,0x989E,0x989F	deg F|muliplier|	
+TABLE	Fuel	WOT Fuel Multiplier vs RPM	FN303 - Adjusts the desired A/F ratio when at WOT.\r\nMultiplier values less than 1 increase fuel, values greater than 1 reduce fuel.	0x0,0x9B80,0x9B82	rpm|multiplier|	
+TABLE	Spark	WOT Spark Advance vs ACT	FN135 - Spark advance added to 'WOT Spark Advance vs RPM' (aka FN131) lookup result.	0x0,0x9540,0x9541	deg F|deg adv|	
+TABLE	Spark	WOT Spark Advance vs BP	FN133 - Spark advance added to 'WOT Spark Advance vs RPM'  (aka FN131) lookup result.	0x0,0x9528,0x9529	in Hg|deg adv|	
+TABLE	Spark	WOT Spark Advance vs ECT	FN134 - Spark advance added to 'WOT Spark Advance vs RPM'  (aka FN131) lookup result.	0x0,0x9532,0x9533	deg F|deg adv|	
+TABLE	Spark	WOT Spark Advance vs RPM	FN131 - Spark advance used at WOT.	0x0,0x9504,0x9506	rpm|deg adv|	
+FLAG	Fuel	Allow Accel Enrichment	AEFLAG - Set to allow acceleration enrichment.\r\n\r\nDoes not appear to be used in this ecu.	0x9004		
+FLAG	Tests	Allow Brake On/Off Test	VBISW - Set to permit test	0x8EEC		
+FLAG	Failure Management	Allow C/L Re-entry on HEGO Failure	LOESSW - Set to permit re-entry into closed loop fuelling when EGOs are not switching.	0x93E0		
+FLAG	EGR	Allow EPT at Idle	EPTSW - Set to permit the 'EPT at Idle' (EPTZER) value to be calculated.	0x97D8		
+FLAG	Tests	Allow Fuel Pump Monitor Test	V_FPMFLG - Set to permit the Fuel Pump Monitor Test to be performed.	0x8ECD		
+FLAG	Tests	Allow Goose Test	V_GOOSW - Set to permit test	0x8EE6		
+FLAG	Tests	Allow HEGO Switch Test	VEGOBP - Set to permit test	0x8EFE		
+FLAG	Economy Mode	Allow MFA Strategy	MFASW - Set for fuel economy mode strategy to be used.	0x8FDD		
+FLAG	Purge	Allow O/L Canister Purge	PURGSW - Set to permit canister purge during open loop.	0x93EF		
+FLAG	Tests	Allow Power Steering Test	VPSSW - Set to permit testing of the power steering pressure switch.	0x8FA6		
+FLAG	Tests	Allow Secondary Air Test	VAIRFL	0x8EA7		
+FLAG	Tests	Allow SPOUT Test	VSPTEN - Set to permit test	0x8FAE		
+FLAG	Tests	Allow Thermactor  Test	VTABFL	0x8EA8		
+FLAG	Tests	Allow VSS Test	VSSSW - Set to permit test	0x8FD3		
+FLAG	Accessories	Alternator Control Present	ECADHP - Set if an Electronically Controlled Accessory Drive (ECAD) module is present. This module monitors alternator demand and signals the eec when demand is low. If the appropriate conditions are met then the eec signals the ECAD module that the alternator is to be run at half speed.	0x93E1		
+FLAG	Sensors	BAP Sensor Present	BPSSW - Set if a Barometric Pressure Sensor is fitted.	0x947B		
+FLAG	Hardware	Brake Switch Present	BIHP - Set if brake pedal switch present.	0x93BB		
+FLAG	Tests	Bypass Fault Reporting	VDISFM - Set to inhibit fault reporting. Not sure which fault reporting this prevents.	0x8EE8		
+FLAG	Hardware	CID Sensor Present	HP_CID - Set if cylinder identification hardware present, e.g. for an EDIS conversion.	0x9E66		
+FLAG	Hardware	CID Sensor Type	HP_CIDSEL - set for Variable Reluctance sensor, clear for a Hall Effect sensor. Used for an EDIS conversion.	0x9E67		
+FLAG	Spark	Computer Controlled Dwell Present	CCDSW - Set if dwell is computer controlled and a \	0x944A		
+FLAG	Fuel	Crank Injector Timing	EDSEL - Set to use the rising edge of the PIP for injector firing during cranking otherwise the falling edge is used.	0x9AB2		
+FLAG	Fuel	Decel Fuel Shut Off PT Enable	PTDFSW - Set for PT deceleration fuel shut off, clear for CT deceleration fuel shut off. It is not advisable to set this as it can cause engine  'clunk'. 	0x9AE1		
+FLAG	Hardware	Electro Drive Fan Present	EDFHP - Set if an electro drive fan is present.	0x941C		
+FLAG	Hardware	Enable Special Injector Timing at Idle	CIDRSW - Set to fix the injector timing to the 'Injector Timing Value at Idle' (aka MIDTV) value when the vehicle is in drive.	0x9ABC		
+FLAG	Hardware	Enable Special Injector Timing in Neutral	CINTSW - Set to fix the injector timing to the 'Injector Timing Value in Neutral' (aka CINTV) value.	0x8FDE		
+FLAG	Fuel	Force Background Fuel	BFULSW - Set to prevent foreground fuel pulsewidth calculation.	0x8E5C		
+FLAG	Spark	High Data Rate Electronic Spark Present	HP_HIDRES - Used for an EDIS conversion.	0x9449		
+FLAG	Hardware	High Speed Fan Present	HEDFHP - Set if the electro drive fan is a two speed unit.	0x941D		
+FLAG	Hardware	Injector Timing Edge	INJREF - Indicates which edge of the fuel pulse is used for the injector timing, clear = rising edge, set = falling edge	0x8FFA		
+FLAG	Spark	Knock Sensor Present	KIHP - Set if a knock sensor is present.	0x947A		
+FLAG	Fuel	Lambda Reset Switch	LAMSW - Set if desired A/F ratio is to be clipped to be no leaner than 14.64 when transiting from O/L to C/L.	0x9E64		
+FLAG	Spark	Lugging Timer Reset Switch	LUGSW - If set then the 'Lugging Timer' (aka LUGTMR) is cleared before the Lugging Timer Up Flag is cleared and Lugging Timer Down Flag is set.	0x9440		
+FLAG	Miscellaneous	Percent Load Switch	PRLDSW - Used for determining the value of load%.\r\n\r\nSet for load% = load\r\nClear for load% = load/peak load\r\n\r\nIf this parameter is altered then the following parameters will/may need adjusting to suit;\r\n\r\n'Fuel Lugging Mode O/L Min Load%' (aka LDMH)\r\n'Fuel Lugging Mode O/L Min Load% Hysteresis' (aka LDMHH)\r\n'Fuel Scaler for Load%' (aka FN072A)\r\n'Load% Min for O/L Hysteresis' (aka HLODH)\r\n'Load% Min for O/L vs ECT' (aka FN320A)\r\n'Thermactor Upstream Air Timer Min Load%' (aka UPLOD)\r\n'Thermactor Upstream Air Timer Min Load% Hysteresis' (aka UPLODH)	0x9A80		
+FLAG	Hardware	Power Steering Pressure Switch Present	PSPSHP - Set if power steering pressure switch is present.	0x93BC		
+FLAG	Transient Fuel	Transient Fuel Compensation Switch	TFCISW - Set if it is assumed the manifold wall is wet at start up, otherwise wall is assumed to be dry.	0x9013		

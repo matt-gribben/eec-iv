@@ -1,0 +1,56 @@
+settings: BURN_E 0.6667 HT 0.6 (TAU found below)
+
+[1] idle 672 rpm, 126 mg/cyl, xr 0.15, 20 deg: IMEPg 1.785 bar; MBT 35.5 (IMEPg 1.908); burn 99 deg; qwall 0.14
+  20 deg -> 1.785 bar;  25 deg -> 1.850 bar;  30 deg -> 1.892 bar;
+  idle VE 0.8: MAP 22 kPa, PMEP 0.80 bar -> friction+accessory intercept A = 0.81 bar
+  idle VE 0.6: MAP 30 kPa, PMEP 0.72 bar -> friction+accessory intercept A = 0.88 bar
+  idle VE 0.5: MAP 36 kPa, PMEP 0.66 bar -> friction+accessory intercept A = 0.94 bar
+  using A = 0.810 bar (idle VE 0.8 assumption)
+
+[2] TAU = 1.85 (smallest that leaves >= 2 deg margin on ON 87 at stock WOT spark)
+  2600 rpm VE 0.828: stock 22.5, MBT 23.5, borderline ON87 Some(25.0), ON91 Some(29.0), ON95 Some(34.0)
+  3500 rpm VE 0.912: stock 22, MBT 25.5, borderline ON87 Some(29.0), ON91 Some(34.0), ON95 Some(60.0)
+  5000 rpm VE 0.842: stock 26, MBT 31.0, borderline ON87 Some(60.0), ON91 Some(60.0), ON95 Some(60.0)
+
+[3] VE needed at min(MBT, borderline) spark, lambda 0.85, 100 kPa / 303 K manifold, 108 kPa exhaust
+  5.0 1993 rating 275 lb-ft @ 3000: VE 0.874 (Load 0.820); MBT 24.5, borderline 26.0; 372.9 Nm; IMEPg 11.44, FMEP 1.88 bar; pmax 55 bar; wall 0.07; burn 59; blowdown T 876 C
+  5.0 1993 rating 205 hp @ 4200: VE 0.853 (Load 0.800); MBT 28.5, borderline 40.5; 347.6 Nm; IMEPg 11.16, FMEP 2.24 bar; pmax 52 bar; wall 0.06; burn 67; blowdown T 896 C
+  5.0 1987-92 rating 300 lb-ft @ 3200: VE 0.942 (Load 0.884); MBT 23.5, borderline 24.5; 407.0 Nm; IMEPg 12.39, FMEP 1.97 bar; pmax 59 bar; wall 0.07; burn 57; blowdown T 858 C
+  5.0 1987-92 rating 225 hp @ 4200: VE 0.917 (Load 0.861); MBT 27.5, borderline 35.0; 381.5 Nm; IMEPg 12.05, FMEP 2.27 bar; pmax 57 bar; wall 0.06; burn 64; blowdown T 874 C
+  BOA 275 Nm @ 4500 (ON 91): VE 1.035 (Load 0.971); MBT 18.5, borderline 22.5; 275.0 Nm; IMEPg 14.26, FMEP 2.40 bar; pmax 76 bar; wall 0.06; burn 45; blowdown T 817 C
+  BOA 195 PS @ 5750 (ON 91): VE 0.949 (Load 0.891); MBT 22.0, borderline 60.0; 238.2 Nm; IMEPg 13.05, FMEP 2.77 bar; pmax 68 bar; wall 0.06; burn 52; blowdown T 848 C
+  Duratec 220 Nm @ 4250 (ON 91): VE 0.973 (Load 0.913); MBT 18.5, borderline 24.0; 220.0 Nm; IMEPg 13.38, FMEP 2.43 bar; pmax 70 bar; wall 0.07; burn 46; blowdown T 832 C
+  Duratec 170 PS @ 6250 (ON 91): VE 0.924 (Load 0.867); MBT 23.0, borderline 60.0; 191.0 Nm; IMEPg 12.70, FMEP 3.18 bar; pmax 66 bar; wall 0.06; burn 54; blowdown T 857 C
+
+[4] borderline spark (onset before 95 % burned) vs octane, WOT lambda 0.85, VE 0.85
+  5.0 HO (A9L) @ 3000: ON85 Some(26.0); ON87 Some(28.0); ON89 Some(30.5); ON91 Some(32.5); ON93 Some(35.5); ON95 Some(60.0); MBT 25.0
+  2.9 24v BOA @ 4500: ON85 Some(27.0); ON87 Some(30.0); ON89 Some(60.0); ON91 Some(60.0); ON93 Some(60.0); ON95 Some(60.0); MBT 20.5
+  2.5 Duratec @ 4250: ON85 Some(25.0); ON87 Some(28.0); ON89 Some(33.0); ON91 Some(60.0); ON93 Some(60.0); ON95 Some(60.0); MBT 20.0
+
+[5] lambda sweep, 5.0 3000 rpm VE 0.855 at MBT
+  lambda 0.45: MBT 0.0, IMEPg 0.00, burn 0
+  lambda 0.60: MBT 0.0, IMEPg 0.00, burn 0
+  lambda 0.75: MBT 27.0, IMEPg 10.86, burn 64
+  lambda 0.85: MBT 24.5, IMEPg 11.18, burn 60
+  lambda 0.90: MBT 24.5, IMEPg 11.18, burn 59
+  lambda 1.00: MBT 25.5, IMEPg 10.87, burn 61
+  lambda 1.10: MBT 27.5, IMEPg 9.96, burn 65
+  lambda 1.20: MBT 30.5, IMEPg 9.17, burn 72
+  lambda 1.35: MBT 37.5, IMEPg 8.12, burn 86
+  lambda 1.50: MBT 49.5, IMEPg 7.13, burn 111
+  lambda 1.60: MBT 60.0, IMEPg 6.37, burn 140
+  lambda 1.70: MBT 0.0, IMEPg 0.00, burn 0
+  part load 2000 rpm, 60 kPa-equivalent charge, residual/EGR sweep at MBT:
+    xr 0.05: MBT 30.5, IMEPg 5.87, burn 75
+    xr 0.10: MBT 32.0, IMEPg 5.86, burn 78
+    xr 0.15: MBT 34.0, IMEPg 5.83, burn 82
+    xr 0.20: MBT 37.0, IMEPg 5.78, burn 88
+    xr 0.25: MBT 43.0, IMEPg 5.68, burn 100
+    xr 0.30: MBT 54.5, IMEPg 5.46, burn 124
+
+== cost (optimised per-event cycle) ==
+fast h 1: 25567 ns/event, 246 steps; IMEPg 11.080 vs 11.175 at 0.25 deg (-0.84 %), pmax 48.73 vs 48.79, knock Some(0.9790708011509764) vs Some(0.9768083293572888) (chk 4280274.9)
+fast h 2: 17654 ns/event, 124 steps; IMEPg 10.956 vs 11.175 at 0.25 deg (-1.96 %), pmax 48.71 vs 48.79, knock Some(0.9863751712443826) vs Some(0.9768083293572888) (chk 4221640.5)
+fast h 3: 10093 ns/event, 83 steps; IMEPg 10.833 vs 11.175 at 0.25 deg (-3.06 %), pmax 48.72 vs 48.79, knock Some(0.9863751712443826) vs Some(0.9768083293572888) (chk 4163900.4)
+fast h 4: 7360 ns/event, 63 steps; IMEPg 10.710 vs 11.175 at 0.25 deg (-4.16 %), pmax 48.76 vs 48.79, knock Some(0.9863751712443826) vs Some(0.9768083293572888) (chk 4106916.2)
+Intel(R) Xeon(R) W-3223 CPU @ 3.50GHz
