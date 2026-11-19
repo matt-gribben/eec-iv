@@ -410,7 +410,8 @@ fn a9l_definition_bytes_do_not_move_the_strategy_id() {
     let rom = image("openeec-A9L/A9L.bin");
     let bus = bus_of(&rom);
     let base = identity::identify(&bus);
-    let def = tables::builtin().into_iter().find(|d| d.applies_to(base.key())).expect("the A9L definition applies to A9L");
+    // The definition itself, not looked up by the key, so this test does not depend on the pin.
+    let def = tables::a9l();
     let ranges = defined_ranges(&def, &bus);
     assert_eq!(ranges.len(), 24);
     let mut edits: Vec<(u16, u8)> = vec![(0x91D7, 0xE7)];
@@ -445,10 +446,10 @@ fn a9l_definition_bytes_do_not_move_the_strategy_id() {
     assert!(bad.is_empty(), "{} of {} edits: {:?}", bad.len(), edits.len(), &bad[..bad.len().min(10)]);
 }
 
-/// Seeds for the whole-region randomisation: 30, or `IDENTITY_SEEDS` (for longer runs by hand:
+/// Seeds for the whole-region randomisation: 120, or `IDENTITY_SEEDS` (for longer runs by hand:
 /// `IDENTITY_SEEDS=200 cargo test --release --test identity whole_region`).
 fn seeds() -> u64 {
-    std::env::var("IDENTITY_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(30)
+    std::env::var("IDENTITY_SEEDS").ok().and_then(|s| s.parse().ok()).unwrap_or(120)
 }
 
 /// Randomises every data byte (not program) from `lo` to the checksum end, `seeds()` times, and
