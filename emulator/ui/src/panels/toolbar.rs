@@ -98,6 +98,17 @@ impl EecApp {
                         refocus(this, window, cx);
                     })),
             )
+            .child(
+                Button::new("instruments")
+                    .small()
+                    .label("Instruments")
+                    .tooltip("Dashboard, live tables and curves in a separate window (Cmd-I)")
+                    .tab_stop(false)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.open_instruments(cx);
+                        refocus(this, window, cx);
+                    })),
+            )
             .child(div().w(px(1.)).h(px(18.)).bg(border))
             .child(
                 ButtonGroup::new("speed")

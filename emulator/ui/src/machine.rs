@@ -17,7 +17,7 @@ use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{self, A9lBench, InputModel, a9l_pins};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::sto::{self, StoBlock};
-use eec_emu::tables::TableCursor;
+use eec_emu::tables::{self, Definition, TableCursor};
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
@@ -315,6 +315,8 @@ pub struct Machine {
     sto_cache: Option<StoCache>,
     /// The latest lookup of each calibration table (A9L's lookup routine), for the tuning view.
     pub cursor: TableCursor,
+    /// Named tables for the loaded image, if a built-in definition matches its code.
+    pub definition: Option<Definition>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -346,6 +348,7 @@ impl Default for Machine {
             sto_gap: None,
             sto_cache: None,
             cursor: TableCursor::default(),
+            definition: None,
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -360,6 +363,10 @@ impl Machine {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
         self.labels = labels::for_rom(&rom.name);
+        // The lookup routines and the definition come from the image's code, so any EEC-IV ROM
+        // gets a live table view.
+        self.cursor = TableCursor::for_image(&cpu.bus);
+        self.definition = tables::definition_for(&cpu.bus);
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         if !bench_was && self.plant() == Plant::Bench {

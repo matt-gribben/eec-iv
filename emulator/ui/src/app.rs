@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, Quit]);
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
@@ -132,6 +132,8 @@ pub struct EecApp {
     pub(crate) routine_sel: Option<usize>,
     pub(crate) routine_editor: Entity<TextareaState>,
     pub(crate) routine_log_scroll: UniformListScrollHandle,
+    /// The Instruments window, while open.
+    instruments: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -278,6 +280,7 @@ impl EecApp {
             routine_sel: Some(0),
             routine_editor,
             routine_log_scroll: UniformListScrollHandle::new(),
+            instruments: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             tried_default: None,
@@ -430,6 +433,34 @@ impl EecApp {
         self.clear_stop_banner();
         self.rebase_clock();
         self.show_pc(true);
+    }
+
+    /// Opens the Instruments window (dashboard, tables, curves), or brings it to the front.
+    pub(crate) fn open_instruments(&mut self, cx: &mut Context<Self>) {
+        if let Some(h) = self.instruments
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        // Opened once this update is over: the new window's first render reads this entity.
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1240.), px(760.)), cx))),
+                window_min_size: Some(size(px(900.), px(560.))),
+                titlebar: Some(TitlebarOptions { title: Some("EEC-IV Instruments".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::instruments::Instruments::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.instruments = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("can't open the Instruments window: {e:#}")),
+                }
+                cx.notify();
+            });
+        });
     }
 
     // ------------------------------------------------------------------ routines
@@ -795,6 +826,7 @@ impl Render for EecApp {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &OpenRom, _, cx| this.open_rom_dialog(cx)))
+            .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .size_full()
             .flex()
             .flex_col()

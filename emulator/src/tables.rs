@@ -1,21 +1,229 @@
-//! Calibration tables and functions as tuning software shows them: 2-D maps with labelled axes and
-//! engineering units, 1-D curves, and a live cursor showing where the strategy is reading.
+//! Calibration tables and functions as tuning software shows them (2-D maps with labelled axes and
+//! engineering units, 1-D curves), with a live cursor showing where the strategy is reading.
 //!
-//! The definitions are for A9L ([`A9L_TABLES`], [`A9L_FUNCTIONS`]); every address, axis and scale
-//! comes from `research/05-hardware-io/a9l-tables-and-idle.md` (FACT from the listing and ROM
-//! bytes unless the research marks it otherwise).
+//! Two layers, so every EEC-IV ROM gets something:
 //!
-//! Live cursor: every 2-D lookup in A9L goes through UTabLookUp at [`A9L_LOOKUP_PC`] (0x36EA) with
-//! the table address in R38, the column count in R34, and 8.8 column and row positions in
-//! R31.R30 and R33.R32 (research §1.2). [`TableCursor::observe`] records the latest lookup of each
-//! table; call it before every instruction (it is one compare when PC is elsewhere).
-//! 1-D curves take their cursor from the input's RAM or A/D value ([`Input`]).
+//! 1. **Lookup hooks, any ROM.** The table and function lookup routines are shared EEC-IV library
+//!    code. [`find_hooks`] locates them by their instruction pattern (the 2-D routine is found in
+//!    all 113 public EEC-IV images in the corpus, the 1-D ones in 96) and takes the registers
+//!    from the matched operands. [`TableCursor`] then records every lookup the strategy makes:
+//!    table address, column count, the highest row read, and the fractional position. That is a
+//!    "discovered tables" view with no definition at all.
+//! 2. **Definitions, where known.** A [`Definition`] names tables and curves and gives axes and
+//!    units. [`a9l`] is built from `research/05-hardware-io/a9l-tables-and-idle.md` (FACT from
+//!    the listing and ROM bytes unless the research says otherwise) and applies to images whose
+//!    code matches A9L's at the spark lookups ([`Definition::matches`]): A9L and the GUFB family.
+//!    A defined table is *confirmed* once the cursor sees the strategy look it up with the same
+//!    column count, which catches a definition applied to the wrong image.
+//!
+//! [`TableCursor::observe`] must run before every instruction; it costs a few compares.
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 
-/// UTabLookUp entry with 8.8 indices in R30-R33 (A9L).
-pub const A9L_LOOKUP_PC: u16 = 0x36EA;
+// ------------------------------------------------------------------------- lookup hooks
+
+/// UTabLookUp: `ml3b Rt,Rn,Rr; ad2b Rt,Rc; jnc +2; incb Rt+1; ad2w Rb,Rt` with the table base in
+/// Rb, the column count in Rn, and 8.8 positions in Rc:Rc-1 (column) and Rr:Rr-1 (row).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TableHook {
+    pub pc: u16,
+    pub col: u8,
+    pub row: u8,
+    pub ncols: u8,
+    pub base: u8,
+}
+
+/// A 1-D function search (UUbyteLu / UUWordLu): `cmp Rin,[Rp+step]; ...; ad2w Rp,step; sjmp`.
+/// Rp points at the function on entry and at the bracketing pair when the search ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FuncHook {
+    /// The compare that starts each search step (the routine's entry).
+    pub entry: u16,
+    /// The `sjmp` back to `entry` (a pass through `entry` from here is not a new lookup).
+    pub loop_back: u16,
+    /// First instruction after the search.
+    pub end: u16,
+    pub ptr: u8,
+    pub input: u8,
+    pub word: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hooks {
+    pub table: Option<TableHook>,
+    pub byte_fn: Option<FuncHook>,
+    pub word_fn: Option<FuncHook>,
+}
+
+/// The ROM as mapped (rom_start to 0xFFFF).
+fn rom_bytes(bus: &Bus) -> (u16, Vec<u8>) {
+    let start = bus.rom_start;
+    (start, (start as u32..=0xFFFF).map(|a| bus.peek8(a as u16)).collect())
+}
+
+/// Finds the lookup routines in the loaded image. Each is reported only if its pattern occurs
+/// exactly once.
+pub fn find_hooks(bus: &Bus) -> Hooks {
+    let (start, rom) = rom_bytes(bus);
+    let at = |i: usize| start.wrapping_add(i as u16);
+    let mut table = Vec::new();
+    for i in 0..rom.len().saturating_sub(14) {
+        let b = &rom[i..i + 14];
+        // ml3b Rt,Rn,Rr is 5c r n t (A9L: 5c 33 34 36) | 74 c t | d3 02 | 17 t+1 | 64 t base
+        if b[0] == 0x5C && b[4] == 0x74 && b[6] == b[3] && b[7] == 0xD3 && b[8] == 0x02 && b[9] == 0x17 && b[10] == b[3].wrapping_add(1) && b[11] == 0x64 && b[12] == b[3] {
+            table.push(TableHook { pc: at(i), row: b[1], ncols: b[2], col: b[5], base: b[13] });
+        }
+    }
+    let funcs = |op: u8, step: u8| {
+        let mut v = Vec::new();
+        for i in 0..rom.len().saturating_sub(19) {
+            let b = &rom[i..i + 19];
+            // cmp Rin,[Rp+step] | jb Bx,flags,+4 | jc +10 | sjmp +2 | jge +6 | ad2w Rp,step | sjmp entry
+            if b[0] == op && b[2] == step && b[4] == 0x3D && b[6] == 0x04 && b[7..13] == [0xDB, 0x0A, 0x20, 0x02, 0xD6, 0x06] && b[13] == 0x65 && b[14] == step && b[15] == 0x00 && b[16] == b[1] && b[17..19] == [0x27, 0xED] {
+                v.push(FuncHook { entry: at(i), loop_back: at(i + 17), end: at(i + 19), ptr: b[1], input: b[3], word: op == 0x8B });
+            }
+        }
+        v
+    };
+    let byte_fn = funcs(0x9B, 2);
+    let word_fn = funcs(0x8B, 4);
+    fn one<T>(v: Vec<T>) -> Option<T> {
+        if v.len() == 1 { v.into_iter().next() } else { None }
+    }
+    Hooks { table: one(table), byte_fn: one(byte_fn), word_fn: one(word_fn) }
+}
+
+/// The latest lookup of one 2-D table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// Fractional row and column positions (row 0 = the first breakpoint).
+    pub row: f64,
+    pub col: f64,
+    /// Column count the strategy passed.
+    pub ncols: u8,
+    /// Highest row index read (the lookup reads `row` and `row + 1`).
+    pub max_row: u8,
+    /// Machine state of the latest lookup.
+    pub state: u64,
+    pub count: u64,
+}
+
+/// The latest search of one 1-D function.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FuncHit {
+    /// Raw input (byte or word, as the function stores X).
+    pub input: u16,
+    pub word: bool,
+    pub state: u64,
+    pub count: u64,
+}
+
+/// Every lookup the strategy makes, by table or function address.
+#[derive(Clone, Debug, Default)]
+pub struct TableCursor {
+    hooks: Hooks,
+    rom_start: u16,
+    hits: Vec<(u16, Hit)>,
+    fn_hits: Vec<(u16, FuncHit)>,
+    /// Start address of the 1-D function being searched.
+    fn_start: u16,
+    last_pc: u16,
+}
+
+impl TableCursor {
+    /// A cursor for the image on `bus` (finds its lookup routines).
+    pub fn for_image(bus: &Bus) -> TableCursor {
+        TableCursor { hooks: find_hooks(bus), rom_start: bus.rom_start, ..TableCursor::default() }
+    }
+
+    pub fn hooks(&self) -> Hooks {
+        self.hooks
+    }
+
+    /// Records the lookup about to run, if PC is at one of the hooks.
+    #[inline]
+    pub fn observe(&mut self, cpu: &Cpu) {
+        let pc = cpu.pc;
+        if let Some(h) = self.hooks.table {
+            if pc == h.pc {
+                self.record_table(cpu, h);
+            }
+        }
+        for h in [self.hooks.byte_fn, self.hooks.word_fn].into_iter().flatten() {
+            if pc == h.entry && self.last_pc != h.loop_back {
+                self.fn_start = cpu.bus.peek16(h.ptr as u16);
+            } else if pc == h.end {
+                self.record_fn(cpu, h);
+            }
+        }
+        self.last_pc = pc;
+    }
+
+    #[cold]
+    fn record_table(&mut self, cpu: &Cpu, h: TableHook) {
+        let b = &cpu.bus;
+        let table = b.peek16(h.base as u16);
+        if table < self.rom_start {
+            return; // e.g. A9L's adaptive fuel points the routine at register pairs
+        }
+        let pos = |int: u8| b.peek8(int as u16) as f64 + b.peek8(int.wrapping_sub(1) as u16) as f64 / 256.0;
+        let (row, col) = (pos(h.row), pos(h.col));
+        let ncols = b.peek8(h.ncols as u16);
+        let state = b.periph.states;
+        let max_row = (row as u8).saturating_add(1);
+        match self.hits.iter_mut().find(|(a, _)| *a == table) {
+            Some((_, hit)) => *hit = Hit { row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
+            None => self.hits.push((table, Hit { row, col, ncols, max_row, state, count: 1 })),
+        }
+    }
+
+    #[cold]
+    fn record_fn(&mut self, cpu: &Cpu, h: FuncHook) {
+        let start = self.fn_start;
+        if start < self.rom_start {
+            return;
+        }
+        let b = &cpu.bus;
+        let input = if h.word { b.peek16(h.input as u16) } else { b.peek8(h.input as u16) as u16 };
+        let state = b.periph.states;
+        match self.fn_hits.iter_mut().find(|(a, _)| *a == start) {
+            Some((_, hit)) => *hit = FuncHit { input, word: h.word, state, count: hit.count + 1 },
+            None => self.fn_hits.push((start, FuncHit { input, word: h.word, state, count: 1 })),
+        }
+    }
+
+    pub fn get(&self, table: u16) -> Option<Hit> {
+        self.hits.iter().find(|(a, _)| *a == table).map(|&(_, h)| h)
+    }
+
+    pub fn get_fn(&self, func: u16) -> Option<FuncHit> {
+        self.fn_hits.iter().find(|(a, _)| *a == func).map(|&(_, h)| h)
+    }
+
+    /// Every table looked up so far, by address.
+    pub fn tables(&self) -> Vec<(u16, Hit)> {
+        let mut v = self.hits.clone();
+        v.sort_by_key(|&(a, _)| a);
+        v
+    }
+
+    /// Every function searched so far, by address.
+    pub fn functions(&self) -> Vec<(u16, FuncHit)> {
+        let mut v = self.fn_hits.clone();
+        v.sort_by_key(|&(a, _)| a);
+        v
+    }
+
+    /// Forgets the lookups (after a reset); the hooks stay.
+    pub fn clear(&mut self) {
+        self.hits.clear();
+        self.fn_hits.clear();
+        self.last_pc = 0;
+    }
+}
+
+// ------------------------------------------------------------------------- definitions
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -36,38 +244,60 @@ impl Group {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Axis {
-    pub name: &'static str,
-    pub unit: &'static str,
+    pub name: String,
+    pub unit: String,
     /// Breakpoint values in `unit`, one per row or column, index 0 first.
-    pub labels: &'static [f64],
+    pub labels: Vec<f64>,
 }
 
-const RPM: Axis = Axis { name: "RPM", unit: "rpm", labels: &[500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0] };
-const LOAD: Axis = Axis { name: "Load", unit: "", labels: &[0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75] };
-const PERLOAD: Axis = Axis { name: "Perload", unit: "", labels: &[0.075, 0.15, 0.275, 0.40, 0.55, 0.70, 0.80, 0.90] };
-const ECT_FUEL: Axis = Axis { name: "ECT", unit: "°F", labels: &[-30.0, 0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0] };
-const ATMR1: Axis = Axis { name: "Time since start", unit: "s", labels: &[0.0, 3.0, 6.0, 10.0, 15.0, 25.0, 35.0, 45.0] };
-const ECT_SPARK: Axis = Axis { name: "ECT", unit: "°F", labels: &[60.0, 75.0, 91.0, 106.0, 196.0, 210.0, 230.0] };
-const ECT_ACCEL: Axis = Axis { name: "ECT", unit: "°F", labels: &[-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0] };
-const TAR: Axis = Axis { name: "Throttle rate (Tar)", unit: "", labels: &[34.0, 64.0, 94.0, 124.0, 154.0, 184.0, 214.0, 244.0] };
+impl Axis {
+    fn new(name: &str, unit: &str, labels: &[f64]) -> Axis {
+        Axis { name: name.into(), unit: unit.into(), labels: labels.to_vec() }
+    }
 
-/// A 2-D table: `rows` × `cols` byte cells, row-major, row 0 at the lowest row breakpoint.
-#[derive(Clone, Copy, Debug)]
+    /// Position (fractional index) of `v` on the axis, as a normaliser would give it.
+    pub fn position(&self, v: f64) -> f64 {
+        let l = &self.labels;
+        if l.len() < 2 || v <= l[0] {
+            return 0.0;
+        }
+        for i in 0..l.len() - 1 {
+            if v <= l[i + 1] {
+                return i as f64 + (v - l[i]) / (l[i + 1] - l[i]);
+            }
+        }
+        (l.len() - 1) as f64
+    }
+
+    /// Value at a fractional index.
+    pub fn value_at(&self, pos: f64) -> f64 {
+        let l = &self.labels;
+        let i = (pos.floor().max(0.0) as usize).min(l.len().saturating_sub(2));
+        match (l.get(i), l.get(i + 1)) {
+            (Some(&a), Some(&b)) => a + (b - a) * (pos - i as f64).clamp(0.0, 1.0),
+            (Some(&a), None) => a,
+            _ => pos,
+        }
+    }
+}
+
+/// A 2-D table: rows × cols byte cells, row-major, row 0 at the lowest row breakpoint.
+#[derive(Clone, Debug, PartialEq)]
 pub struct TableDef {
-    pub name: &'static str,
+    pub name: String,
     pub addr: u16,
     pub group: Group,
     pub signed: bool,
     /// Engineering value = cell × `scale`.
     pub scale: f64,
-    pub unit: &'static str,
+    pub unit: String,
     pub decimals: usize,
     pub rows: Axis,
     pub cols: Axis,
     /// When the strategy uses it.
-    pub used_when: &'static str,
+    pub used_when: String,
 }
 
 impl TableDef {
@@ -79,50 +309,39 @@ impl TableDef {
     }
     /// Cell values in engineering units, row-major.
     pub fn read(&self, bus: &Bus) -> Vec<f64> {
-        (0..self.nrows() * self.ncols())
-            .map(|i| {
-                let b = bus.peek8(self.addr.wrapping_add(i as u16));
-                let v = if self.signed { b as i8 as f64 } else { b as f64 };
-                v * self.scale
-            })
-            .collect()
+        read_cells(bus, self.addr, self.nrows() * self.ncols(), self.signed).into_iter().map(|v| v * self.scale).collect()
     }
-    /// Bilinear interpolation at a (fractional) row and column position, as UTabLookUp does.
+    /// Bilinear interpolation at a fractional row and column, as UTabLookUp does.
     pub fn interpolate(&self, cells: &[f64], row: f64, col: f64) -> f64 {
-        let (nr, nc) = (self.nrows(), self.ncols());
-        let r0 = (row.floor() as usize).min(nr - 1);
-        let c0 = (col.floor() as usize).min(nc - 1);
-        let (r1, c1) = ((r0 + 1).min(nr - 1), (c0 + 1).min(nc - 1));
-        let (fr, fc) = ((row - r0 as f64).clamp(0.0, 1.0), (col - c0 as f64).clamp(0.0, 1.0));
-        let at = |r: usize, c: usize| cells[r * nc + c];
-        let top = at(r0, c0) + (at(r0, c1) - at(r0, c0)) * fc;
-        let bottom = at(r1, c0) + (at(r1, c1) - at(r1, c0)) * fc;
-        top + (bottom - top) * fr
+        interpolate(cells, self.ncols(), row, col)
     }
 }
 
-pub const A9L_TABLES: &[TableDef] = &[
-    TableDef { name: "Base part-throttle spark", addr: 0x9574, group: Group::Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: LOAD, cols: RPM,
-        used_when: "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over." },
-    TableDef { name: "Load-management spark, sea level", addr: 0x95C4, group: Group::Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: LOAD, cols: RPM,
-        used_when: "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment." },
-    TableDef { name: "Load-management spark, altitude", addr: 0x9614, group: Group::Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: LOAD, cols: RPM,
-        used_when: "As the sea-level table, weighted by barometric pressure (no weight at sea level)." },
-    TableDef { name: "EGR spark adder", addr: 0x9664, group: Group::Spark, signed: false, scale: 0.25, unit: "°", decimals: 1, rows: LOAD, cols: RPM,
-        used_when: "Part throttle, times the EGR activity Egract (0x16E) / 64." },
-    TableDef { name: "Part-throttle spark vs ECT", addr: 0x9710, group: Group::Spark, signed: true, scale: 0.25, unit: "°", decimals: 1, rows: LOAD, cols: ECT_SPARK,
-        used_when: "Part throttle, added to the base spark." },
-    TableDef { name: "Open-loop fuel (λ)", addr: 0x9BF0, group: Group::Fuel, signed: false, scale: 1.0 / 128.0, unit: "λ", decimals: 3, rows: PERLOAD, cols: ECT_FUEL,
-        used_when: "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment." },
-    TableDef { name: "Startup enrichment (Δλ)", addr: 0x9C40, group: Group::Fuel, signed: false, scale: 1.0 / 128.0, unit: "Δλ", decimals: 3, rows: ATMR1, cols: ECT_FUEL,
-        used_when: "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)." },
-    TableDef { name: "Injector timing (end of injection)", addr: 0x9160, group: Group::Fuel, signed: false, scale: 4.0, unit: "crank °", decimals: 0, rows: LOAD, cols: RPM,
-        used_when: "Running with sequential injection." },
-    TableDef { name: "Accel enrichment", addr: 0x91CB, group: Group::Fuel, signed: false, scale: 1.0, unit: "", decimals: 0, rows: ECT_ACCEL, cols: TAR,
-        used_when: "Throttle opening faster than Aetar (Tar 20). Relative units (the absolute scale is not traced)." },
-    TableDef { name: "MAF backflow correction", addr: 0x9BA0, group: Group::Air, signed: false, scale: 1.0 / 128.0, unit: "×", decimals: 3, rows: LOAD, cols: RPM,
-        used_when: "Always: multiplies the air charge measured each PIP." },
-];
+/// `n` byte cells from `addr`.
+pub fn read_cells(bus: &Bus, addr: u16, n: usize, signed: bool) -> Vec<f64> {
+    (0..n)
+        .map(|i| {
+            let b = bus.peek8(addr.wrapping_add(i as u16));
+            if signed { b as i8 as f64 } else { b as f64 }
+        })
+        .collect()
+}
+
+/// Bilinear interpolation in a row-major grid of `ncols` columns.
+pub fn interpolate(cells: &[f64], ncols: usize, row: f64, col: f64) -> f64 {
+    if cells.is_empty() || ncols == 0 {
+        return 0.0;
+    }
+    let nr = cells.len() / ncols;
+    let r0 = (row.max(0.0).floor() as usize).min(nr - 1);
+    let c0 = (col.max(0.0).floor() as usize).min(ncols - 1);
+    let (r1, c1) = ((r0 + 1).min(nr - 1), (c0 + 1).min(ncols - 1));
+    let (fr, fc) = ((row - r0 as f64).clamp(0.0, 1.0), (col - c0 as f64).clamp(0.0, 1.0));
+    let at = |r: usize, c: usize| cells[r * ncols + c];
+    let top = at(r0, c0) + (at(r0, c1) - at(r0, c0)) * fc;
+    let bottom = at(r1, c0) + (at(r1, c1) - at(r1, c0)) * fc;
+    top + (bottom - top) * fr
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Width {
@@ -130,38 +349,10 @@ pub enum Width {
     Word,
 }
 
-/// What drives a 1-D curve, for its cursor: raw X in the function's own units.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Input {
-    /// Unsigned word in RAM.
-    RamU16(u16),
-    /// Signed byte in RAM.
-    RamI8(u16),
-    /// Unsigned byte in RAM.
-    RamU8(u16),
-    /// A/D channel counts / 4.
-    AdQuarter(usize),
-    /// Not known.
-    None,
-}
-
-impl Input {
-    pub fn read(self, cpu: &Cpu) -> Option<f64> {
-        let b = &cpu.bus;
-        Some(match self {
-            Input::RamU16(a) => b.peek16(a) as f64,
-            Input::RamI8(a) => b.peek8(a) as i8 as f64,
-            Input::RamU8(a) => b.peek8(a) as f64,
-            Input::AdQuarter(ch) => (*b.periph.ad_inputs.get(ch)? / 4) as f64,
-            Input::None => return None,
-        })
-    }
-}
-
 /// A 1-D function: (X, Y) pairs with X descending from its maximum, ending at its minimum.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FuncDef {
-    pub name: &'static str,
+    pub name: String,
     pub addr: u16,
     pub group: Group,
     pub width: Width,
@@ -169,63 +360,27 @@ pub struct FuncDef {
     pub y_signed: bool,
     /// Engineering value = raw × scale.
     pub x_scale: f64,
-    pub x_name: &'static str,
-    pub x_unit: &'static str,
+    pub x_name: String,
+    pub x_unit: String,
     pub y_scale: f64,
-    pub y_unit: &'static str,
+    pub y_unit: String,
     pub y_decimals: usize,
-    pub input: Input,
 }
-
-const RPMX4: u16 = 0xAE;
-const ECT_RAM: u16 = 0xB0;
-const ACT_RAM: u16 = 0xB1;
-const VBAT_RAM: u16 = 0x211;
-const VMAF_RAM: u16 = 0x24E;
-
-pub const A9L_FUNCTIONS: &[FuncDef] = &[
-    FuncDef { name: "WOT spark vs RPM", addr: 0x9504, group: Group::Spark, width: Width::Word, x_signed: false, y_signed: false, x_scale: 0.25, x_name: "RPM", x_unit: "rpm", y_scale: 0.25, y_unit: "° BTDC", y_decimals: 1, input: Input::RamU16(RPMX4) },
-    FuncDef { name: "Closed-throttle spark vs RPM", addr: 0x94AC, group: Group::Spark, width: Width::Word, x_signed: true, y_signed: true, x_scale: 0.25, x_name: "RPM", x_unit: "rpm", y_scale: 0.25, y_unit: "° BTDC", y_decimals: 1, input: Input::RamU16(RPMX4) },
-    FuncDef { name: "WOT fuel multiplier vs RPM", addr: 0x9B80, group: Group::Fuel, width: Width::Word, x_signed: false, y_signed: false, x_scale: 0.25, x_name: "RPM", x_unit: "rpm", y_scale: 1.0 / 128.0, y_unit: "× λ", y_decimals: 3, input: Input::RamU16(RPMX4) },
-    FuncDef { name: "Open-loop fuel multiplier vs ACT", addr: 0x9B48, group: Group::Fuel, width: Width::Byte, x_signed: true, y_signed: false, x_scale: 2.0, x_name: "ACT", x_unit: "°F", y_scale: 1.0 / 64.0, y_unit: "× λ", y_decimals: 3, input: Input::RamI8(ACT_RAM) },
-    FuncDef { name: "Cranking pulse width vs ECT", addr: 0x987A, group: Group::Fuel, width: Width::Word, x_signed: true, y_signed: false, x_scale: 2.0, x_name: "ECT", x_unit: "°F", y_scale: 1000.0 / 262_144.0, y_unit: "ms", y_decimals: 2, input: Input::RamI8(ECT_RAM) },
-    FuncDef { name: "Decel fuel cut vs RPM", addr: 0x9DE8, group: Group::Fuel, width: Width::Word, x_signed: false, y_signed: false, x_scale: 0.25, x_name: "RPM", x_unit: "rpm", y_scale: 1.0 / 128.0, y_unit: "× fuel", y_decimals: 2, input: Input::RamU16(RPMX4) },
-    FuncDef { name: "Injector offset vs battery", addr: 0x9B30, group: Group::Fuel, width: Width::Byte, x_signed: false, y_signed: false, x_scale: 1.0 / 16.0, x_name: "Battery", x_unit: "V", y_scale: 0.03125, y_unit: "ms", y_decimals: 3, input: Input::RamU8(VBAT_RAM) },
-    FuncDef { name: "Peak load vs RPM", addr: 0x9C90, group: Group::Air, width: Width::Word, x_signed: false, y_signed: false, x_scale: 0.25, x_name: "RPM", x_unit: "rpm", y_scale: 1.0 / 32768.0, y_unit: "Load", y_decimals: 3, input: Input::RamU16(RPMX4) },
-    FuncDef { name: "Idle-air valve flow (ISC transfer)", addr: 0x9256, group: Group::Air, width: Width::Word, x_signed: false, y_signed: false, x_scale: 1.0 / 4096.0, x_name: "Bypass air", x_unit: "lb/min", y_scale: 100.0 / 32768.0, y_unit: "% duty", y_decimals: 1, input: Input::None },
-    FuncDef { name: "MAF transfer", addr: 0x8DE2, group: Group::Sensor, width: Width::Word, x_signed: false, y_signed: false, x_scale: 1.0 / 4096.0, x_name: "MAF signal", x_unit: "V", y_scale: 0.3168, y_unit: "kg/h", y_decimals: 1, input: Input::RamU16(VMAF_RAM) },
-    FuncDef { name: "ECT / ACT thermistor", addr: 0x8DB0, group: Group::Sensor, width: Width::Byte, x_signed: false, y_signed: true, x_scale: 4.0, x_name: "ECT input", x_unit: "A/D counts", y_scale: 2.0, y_unit: "°F", y_decimals: 0, input: Input::AdQuarter(0x8) },
-];
 
 impl FuncDef {
     /// The curve's points in engineering units, X ascending.
     pub fn read(&self, bus: &Bus) -> Vec<(f64, f64)> {
-        let (step, min) = match (self.width, self.x_signed) {
-            (Width::Byte, false) => (2u16, 0i64),
-            (Width::Byte, true) => (2, -128),
-            (Width::Word, false) => (4, 0),
-            (Width::Word, true) => (4, -32768),
+        read_function(bus, self.addr, self.width, self.x_signed, self.y_signed).into_iter().map(|(x, y)| (x * self.x_scale, y * self.y_scale)).collect()
+    }
+
+    /// The raw input of a search ([`FuncHit::input`]) in engineering units.
+    pub fn input_value(&self, raw: u16) -> f64 {
+        let v = match (self.width, self.x_signed) {
+            (Width::Byte, true) => raw as u8 as i8 as f64,
+            (Width::Word, true) => raw as i16 as f64,
+            _ => raw as f64,
         };
-        let mut pts = Vec::new();
-        for i in 0..64u16 {
-            let a = self.addr.wrapping_add(i * step);
-            let (x, y) = match self.width {
-                Width::Byte => {
-                    let (x, y) = (bus.peek8(a), bus.peek8(a.wrapping_add(1)));
-                    (if self.x_signed { x as i8 as i64 } else { x as i64 }, if self.y_signed { y as i8 as f64 } else { y as f64 })
-                }
-                Width::Word => {
-                    let (x, y) = (bus.peek16(a), bus.peek16(a.wrapping_add(2)));
-                    (if self.x_signed { x as i16 as i64 } else { x as i64 }, if self.y_signed { y as i16 as f64 } else { y as f64 })
-                }
-            };
-            pts.push((x as f64 * self.x_scale, y * self.y_scale));
-            if x <= min {
-                break;
-            }
-        }
-        pts.reverse();
-        pts
+        v * self.x_scale
     }
 
     /// Y at `x` (engineering units), linear between points and flat beyond the ends.
@@ -242,58 +397,170 @@ impl FuncDef {
         }
         points.last().map_or(0.0, |p| p.1)
     }
+}
 
-    /// The live input in engineering units.
-    pub fn input_value(&self, cpu: &Cpu) -> Option<f64> {
-        self.input.read(cpu).map(|raw| raw * self.x_scale)
+/// Raw (X, Y) pairs of a function at `addr`, X ascending.
+pub fn read_function(bus: &Bus, addr: u16, width: Width, x_signed: bool, y_signed: bool) -> Vec<(f64, f64)> {
+    let (step, min) = match (width, x_signed) {
+        (Width::Byte, false) => (2u16, 0i64),
+        (Width::Byte, true) => (2, -128),
+        (Width::Word, false) => (4, 0),
+        (Width::Word, true) => (4, -32768),
+    };
+    let mut pts = Vec::new();
+    for i in 0..64u16 {
+        let a = addr.wrapping_add(i * step);
+        let (x, y) = match width {
+            Width::Byte => {
+                let (x, y) = (bus.peek8(a), bus.peek8(a.wrapping_add(1)));
+                (if x_signed { x as i8 as i64 } else { x as i64 }, if y_signed { y as i8 as f64 } else { y as f64 })
+            }
+            Width::Word => {
+                let (x, y) = (bus.peek16(a), bus.peek16(a.wrapping_add(2)));
+                (if x_signed { x as i16 as i64 } else { x as i64 }, if y_signed { y as i16 as f64 } else { y as f64 })
+            }
+        };
+        pts.push((x as f64, y));
+        if x <= min {
+            break;
+        }
+    }
+    pts.reverse();
+    pts
+}
+
+/// Named tables and functions for a strategy.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Definition {
+    pub name: String,
+    /// Where the definitions come from (shown with them).
+    pub source: String,
+    pub tables: Vec<TableDef>,
+    pub functions: Vec<FuncDef>,
+    /// Code that must be present for the definition to apply: (address, bytes).
+    pub fingerprint: Vec<(u16, Vec<u8>)>,
+}
+
+impl Definition {
+    /// Whether the image on `bus` has this definition's code.
+    pub fn matches(&self, bus: &Bus) -> bool {
+        !self.fingerprint.is_empty() && self.fingerprint.iter().all(|(a, bytes)| bytes.iter().enumerate().all(|(i, &b)| bus.peek8(a.wrapping_add(i as u16)) == b))
+    }
+
+    pub fn table_at(&self, addr: u16) -> Option<&TableDef> {
+        self.tables.iter().find(|t| t.addr == addr)
+    }
+
+    pub fn function_at(&self, addr: u16) -> Option<&FuncDef> {
+        self.functions.iter().find(|f| f.addr == addr)
     }
 }
 
-/// The latest lookup of one table.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Hit {
-    /// Fractional row and column positions (row 0 = the first breakpoint).
-    pub row: f64,
-    pub col: f64,
-    /// Machine state of the lookup.
-    pub state: u64,
+/// Whether the strategy has been seen looking `t` up with the definition's column count.
+pub fn confirmed(t: &TableDef, cursor: &TableCursor) -> Option<bool> {
+    cursor.get(t.addr).map(|h| h.ncols as usize == t.ncols())
 }
 
-/// The latest lookup of each table, recorded at the lookup routine.
-#[derive(Clone, Debug, Default)]
-pub struct TableCursor {
-    hits: Vec<(u16, Hit)>,
+/// The built-in definitions; the first whose fingerprint matches applies.
+pub fn builtin() -> Vec<Definition> {
+    vec![a9l()]
 }
 
-impl TableCursor {
-    /// Records the lookup about to run, if PC is at the lookup routine.
-    #[inline]
-    pub fn observe(&mut self, cpu: &Cpu) {
-        if cpu.pc == A9L_LOOKUP_PC {
-            self.record(cpu);
-        }
-    }
+/// The definition for the image on `bus`, if a built-in one applies.
+pub fn definition_for(bus: &Bus) -> Option<Definition> {
+    builtin().into_iter().find(|d| d.matches(bus))
+}
 
-    #[cold]
-    fn record(&mut self, cpu: &Cpu) {
-        let b = &cpu.bus;
-        let table = b.peek16(0x38);
-        if table < 0x100 {
-            return; // adaptive fuel points R38 at register pairs, not a calibration table
-        }
-        let pos = |frac: u16, int: u16| b.peek8(int) as f64 + b.peek8(frac) as f64 / 256.0;
-        let hit = Hit { col: pos(0x30, 0x31), row: pos(0x32, 0x33), state: b.periph.states };
-        match self.hits.iter_mut().find(|(a, _)| *a == table) {
-            Some(slot) => slot.1 = hit,
-            None => self.hits.push((table, hit)),
-        }
-    }
-
-    pub fn get(&self, table: u16) -> Option<Hit> {
-        self.hits.iter().find(|(a, _)| *a == table).map(|&(_, h)| h)
-    }
-
-    pub fn clear(&mut self) {
-        self.hits.clear();
+/// A9L (1989-93 Mustang 5.0 SFI-MA, GUFB family). Research `a9l-tables-and-idle.md`.
+pub fn a9l() -> Definition {
+    let rpm = Axis::new("RPM", "rpm", &[500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0]);
+    let load = Axis::new("Load", "", &[0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75]);
+    let perload = Axis::new("Perload", "", &[0.075, 0.15, 0.275, 0.40, 0.55, 0.70, 0.80, 0.90]);
+    let ect_fuel = Axis::new("ECT", "°F", &[-30.0, 0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0]);
+    let atmr1 = Axis::new("Time since start", "s", &[0.0, 3.0, 6.0, 10.0, 15.0, 25.0, 35.0, 45.0]);
+    let ect_spark = Axis::new("ECT", "°F", &[60.0, 75.0, 91.0, 106.0, 196.0, 210.0, 230.0]);
+    let ect_accel = Axis::new("ECT", "°F", &[-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0]);
+    let tar = Axis::new("Throttle rate (Tar)", "", &[34.0, 64.0, 94.0, 124.0, 154.0, 184.0, 214.0, 244.0]);
+    let ect_isc = Axis::new("ECT", "°F", &[-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0]);
+    let atmr3 = Axis::new("Time since start", "s", &[0.0, 2.5, 5.0, 10.0, 20.0, 30.0]);
+    let mfa_rpm = Axis::new("RPM", "rpm", &[900.0, 1267.0, 1633.0, 2000.0]);
+    let mfa_load = Axis::new("Load", "", &[0.185, 0.285, 0.52]);
+    #[allow(clippy::too_many_arguments)]
+    let t = |name: &str, addr: u16, group: Group, signed: bool, scale: f64, unit: &str, decimals: usize, rows: &Axis, cols: &Axis, used_when: &str| TableDef {
+        name: name.into(),
+        addr,
+        group,
+        signed,
+        scale,
+        unit: unit.into(),
+        decimals,
+        rows: rows.clone(),
+        cols: cols.clone(),
+        used_when: used_when.into(),
+    };
+    let tables = vec![
+        t("Base part-throttle spark", 0x9574, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
+            "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."),
+        t("Load-management spark, sea level", 0x95C4, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
+            "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."),
+        t("Load-management spark, altitude", 0x9614, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
+            "As the sea-level table, weighted by barometric pressure (no weight at sea level)."),
+        t("EGR spark adder", 0x9664, Group::Spark, false, 0.25, "°", 1, &load, &rpm, "Part throttle, times the EGR activity Egract (0x16E) / 64."),
+        t("Part-throttle spark vs ECT", 0x9710, Group::Spark, true, 0.25, "°", 1, &load, &ect_spark, "Part throttle, added to the base spark."),
+        t("Open-loop fuel (λ)", 0x9BF0, Group::Fuel, false, 1.0 / 128.0, "λ", 3, &perload, &ect_fuel,
+            "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment."),
+        t("Startup enrichment (Δλ)", 0x9C40, Group::Fuel, false, 1.0 / 128.0, "Δλ", 3, &atmr1, &ect_fuel,
+            "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."),
+        t("Injector timing (end of injection)", 0x9160, Group::Fuel, false, 4.0, "crank °", 0, &load, &rpm, "Running with sequential injection."),
+        t("Accel enrichment", 0x91CB, Group::Fuel, false, 1.0, "", 0, &ect_accel, &tar,
+            "Throttle opening faster than Aetar (Tar 20). Relative units (the absolute scale is not traced)."),
+        t("MFA (economy) spark adder", 0x96B4, Group::Spark, true, 0.25, "°", 1, &mfa_load, &mfa_rpm,
+            "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."),
+        t("Torque-reduction spark", 0x96C0, Group::Spark, false, 0.25, "°", 1, &load, &rpm,
+            "Subtracted when stationary or above 510 RPM per MPH; all zero in A9L."),
+        t("Idle-air multiplier vs ECT and time", 0x9366, Group::Air, false, 1.0, "", 0, &atmr3, &ect_isc,
+            "Idle logic, running: multiplies the desired idle air (raw; research §6.2)."),
+        t("MAF backflow correction", 0x9BA0, Group::Air, false, 1.0 / 128.0, "×", 3, &load, &rpm, "Always: multiplies the air charge measured each PIP."),
+    ];
+    #[allow(clippy::too_many_arguments)]
+    let f = |name: &str, addr: u16, group: Group, width: Width, x_signed: bool, y_signed: bool, x_scale: f64, x_name: &str, x_unit: &str, y_scale: f64, y_unit: &str, y_decimals: usize| FuncDef {
+        name: name.into(),
+        addr,
+        group,
+        width,
+        x_signed,
+        y_signed,
+        x_scale,
+        x_name: x_name.into(),
+        x_unit: x_unit.into(),
+        y_scale,
+        y_unit: y_unit.into(),
+        y_decimals,
+    };
+    use Width::{Byte, Word};
+    let functions = vec![
+        f("WOT spark vs RPM", 0x9504, Group::Spark, Word, false, false, 0.25, "RPM", "rpm", 0.25, "° BTDC", 1),
+        f("Closed-throttle spark vs RPM", 0x94AC, Group::Spark, Word, true, true, 0.25, "RPM", "rpm", 0.25, "° BTDC", 1),
+        f("WOT fuel multiplier vs RPM", 0x9B80, Group::Fuel, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 128.0, "× λ", 3),
+        f("Open-loop fuel multiplier vs ACT", 0x9B48, Group::Fuel, Byte, true, false, 2.0, "ACT", "°F", 1.0 / 64.0, "× λ", 3),
+        f("Cranking pulse width vs ECT", 0x987A, Group::Fuel, Word, true, false, 2.0, "ECT", "°F", 1000.0 / 262_144.0, "ms", 2),
+        f("Decel fuel cut vs RPM", 0x9DE8, Group::Fuel, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 128.0, "× fuel", 2),
+        f("Injector offset vs battery", 0x9B30, Group::Fuel, Byte, false, false, 1.0 / 16.0, "Battery", "V", 0.03125, "ms", 3),
+        f("Peak load vs RPM", 0x9C90, Group::Air, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 32768.0, "Load", 3),
+        f("Idle-air valve flow (ISC transfer)", 0x9256, Group::Air, Word, false, false, 1.0 / 4096.0, "Bypass air", "lb/min", 100.0 / 32768.0, "% duty", 1),
+        f("MAF transfer", 0x8DE2, Group::Sensor, Word, false, false, 1.0 / 4096.0, "MAF signal", "V", 0.3168, "kg/h", 1),
+        f("ECT / ACT thermistor", 0x8DB0, Group::Sensor, Byte, false, true, 4.0, "Sensor input", "A/D counts", 2.0, "°F", 0),
+    ];
+    // Update_advance's part-throttle lookups (56EC-571F): the code that reads 95C4 and 9614.
+    const SPARK_CODE: [u8; 52] = [
+        0xa0, 0xa6, 0x30, 0xa0, 0xa8, 0x32, 0xad, 0x0a, 0x34, 0x45, 0x94, 0x01, 0xf8, 0x38, 0xef, 0xed, 0xdf, 0xac, 0x3b, 0x3c, 0xaf, 0x74, 0x83, 0x38, 0x29, 0x44,
+        0xa0, 0x3c, 0x42, 0xa0, 0xa6, 0x30, 0xa0, 0xa8, 0x32, 0xad, 0x0a, 0x34, 0x45, 0xe4, 0x01, 0xf8, 0x38, 0xef, 0xd0, 0xdf, 0xac, 0x3b, 0x3c, 0x45, 0xc8, 0x00,
+    ];
+    Definition {
+        name: "A9L (GUFB family)".into(),
+        source: "built in: research/05-hardware-io/a9l-tables-and-idle.md".into(),
+        tables,
+        functions,
+        fingerprint: vec![(0x56EC, SPARK_CODE.to_vec())],
     }
 }
