@@ -12,7 +12,7 @@
 //! `help` prints it, so the two cannot drift. The future MCP server can reuse [`parse_command`],
 //! [`to_json`] and [`COMMANDS`].
 
-use eec_emu::engine::EngineMode;
+use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::session::{image_hash, Command, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
@@ -141,6 +141,9 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("ambient", "number -40 to 60", Optional, "ambient air, °C"),
             f("temperature", "number -40 to 130", Optional, "coolant and intake air, °C"),
             f("warmup_rate", "number 0-1000", Optional, "multiplies the thermal model's time"),
+            f("ignition", "\"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\"", Optional, "the ignition module; auto (A9L): EDIS-N when Hphidres 0x9449 is set, N = PIPsC 0x9E61, else TFI"),
+            f("spark_out_open", "true or false", Optional, "the module's spark output (SPOUT or SAW) disconnected"),
+            f("coil_open", "integer 0-15", Optional, "open coils, bit n = coil n (A = bit 0)"),
         ],
     },
     CommandSpec {
@@ -455,6 +458,10 @@ fn mode(v: &Json) -> Result<EngineMode, String> {
     }
 }
 
+fn ignition(v: &Json) -> Result<IgnitionChoice, String> {
+    v.as_str().and_then(IgnitionChoice::parse).ok_or_else(|| format!("must be \"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\", not {v}"))
+}
+
 fn plant(v: &Json) -> Result<PlantKind, String> {
     match v.as_str() {
         Some("none") => Ok(PlantKind::None),
@@ -513,6 +520,9 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             ambient: a.opt("ambient", num)?,
             temperature: a.opt("temperature", num)?,
             warmup_rate: a.opt("warmup_rate", num)?,
+            ignition: a.opt("ignition", ignition)?,
+            spark_out_open: a.opt("spark_out_open", boolean)?,
+            coil_open: a.opt("coil_open", |v| ranged(v, 0, 0xFF))?,
         }),
         "read" => Command::Read { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1) },
         "read_word" => Command::ReadWord { addr: a.req("addr", addr)? },
@@ -750,6 +760,7 @@ mod tests {
             (json!([1]), "JSON object"),
             (json!({"cmd":"plant","plant":"car"}), "\"none\", \"bench\""),
             (json!({"cmd":"set_pip_rpm","rpm":800,"pips_per_rev":0}), "1 to 16"),
+            (json!({"cmd":"engine","ignition":"dis"}), "\"edis-4\""),
         ] {
             let e = parse(req.clone()).unwrap_err();
             assert!(e.contains(part), "{req}: {e}");

@@ -267,7 +267,10 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   **`delay_ticks = T · (100 − A_deg) / 90`**, with T = the latest PIP rise-to-rise period.
 
 - **FACT**: Upd_Htime_Prev (2c6e) times **SPOUT high (0x15)** at Prev_PIP_time + delay. Add_SpoutLo (2c88) times **SPOUT low (0x05)** at that time + Spout_low_time.
-  - Spout_low_time is at **0x348**, not 0x248 as the header says. It equals PIPH_PW, the PIP high time, so SPOUT's high width copies the PIP's.
+  - Spout_low_time is at **0x248**, as the listing header says. It is stored at `[R74+ca]` with R74 = 0x27E, and the short offset 0xCA is signed (−0x36). An earlier version of this note said 0x348; that was wrong.
+    - FACT (emulator run, 2026-11-19, A9L on the dyno at 1500 RPM): 0x348 stays 0 and 0x248 holds 2083-2084 ticks (5.0 ms), the PIP high time (PIPH_PW, stored at 2d1c).
+  - It equals PIPH_PW, so SPOUT's high width copies the PIP's.
+  - With Hphidres = 1 the EDIS path stores the SAW width in ticks there instead (2b30): 482 ticks = 1156.8 µs for Saftot 15° (FACT, same run). Add_SpoutLo then ends the SAW.
 - **INFERENCE**: the **SPOUT rising edge** is the spark command. It is the only edge computed from advance, and the +10° constant assumes the PIP rising edge is 10° BTDC.
   - Electrical polarity is UNKNOWN. `signal-characteristics.md` (Outputs table) says the TFI fires on the phase-delayed SPOUT *falling* edge. That contradicts the code unless an inverting output driver sits between HSO ch5 and the pin. This contradiction is listed in §10.
   - For the simulator, use the HSO "set" event (0x15) as the spark time.
@@ -284,6 +287,27 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   - PIP fall sends SPOUT low Immediate (29ab-29bc).
   - **INFERENCE**: SPOUT ≈ PIP delayed by ISR latency, i.e. 10° BTDC base timing.
 - **FACT** (2c3a-2c61): if an earlier SPOUT event is still queued, the new high is rescheduled after the pending low (Spout_pending).
+- **How the simulator fires the coil (TFI)**, `emulator/src/ignition.rs` `TfiModel`:
+  - The decode is the formula above, generalised to N cylinders: `A = (720/N + 10) − (720/N)·Δt/T`. At N = 8 it is the same arithmetic.
+  - **LOS**: with no SPOUT edge for 1.5 PIP periods, the TFI fires at each PIP rise (10° BTDC). The behaviour is FACT for a TFI with SPOUT open; the 1.5-period threshold is a chosen default (UNKNOWN). The quiet time counts from the start of cranking, so A9L's own SPOUT (which follows PIP while under speed) is in place before LOS could fire.
+
+### 5.6 The EDIS path (Hphidres = 1) and how the simulator reads the SAW
+
+- **FACT** (listing, and emulator runs 2026-11-19): with Hphidres [0x9449] = 1, A9L sends a SAW on HSO 5 instead of SPOUT.
+  - The width is `Sapw (0x29C) = 1540 − 25.6 × Saftot` µs, clipped to 68-1796 µs (2aea-2b1e), converted to ticks with `ml2w ×0x6AAB` (2b26).
+  - It starts 30° of crank after the PIP rise (2b34-2b3d: the PIP period × 1/3, 1/4 or 1/6 from the table at 0x2A38 by PIPsC), i.e. 20° ATDC of the cylinder whose PIP it follows.
+  - No SAW while Undsp = 1 (28cf-28d6), so an EDIS car cranks on the module's LOS timing.
+  - PIPsC [0x9E61] = 6 or 4 gives the same SAW at 3 or 2 PIPs per revolution, and A9L then reads the right RPM from that PIP rate (emulator, 800-6000 RPM, within 0.5 %). Its fuel calibration stays V8.
+  - A9L sends the same SAW with or without a signature PIP (emulator, 800-6000 RPM).
+- **How the simulator fits an EDIS** (`emulator/src/engine.rs` `select_ignition`, `ignition.rs` `EdisModel`):
+  - On every 1 ms step it reads Hphidres and PIPsC. Hphidres ≠ 0 gives an EDIS-N with N = PIPsC (4, 6 or 8; other values use 8). The engine's geometry follows N; the injectors stay the eight A9L channels, so a synthetic EDIS-4 or EDIS-6 checks spark only. The engine command can force a kind instead.
+  - The EDIS model reads the SAW from the HSO 5 edge ring: the high time between two read points (10° ATDC of consecutive cylinder events), counted in 4 µs, decoded as in `edis.md` §3.2. The decision fires the cylinder event after the read.
+  - A9L's SAW (20° ATDC to at most 85° ATDC at 6000 RPM on EDIS-8) never spans the read point, so each SAW is read whole (FACT, from the timing above).
+- **Results** (FACT, `emulator/tests/edis_a9l.rs`):
+  - EDIS-8, dyno, 800-6000 RPM, closed and part throttle: the advance the coils fire at equals Saftot within 0.19°. The steady difference is one 4 µs count (0.156°) from the 1540 µs zero, or none when the 2.4 µs HSO tick rounds the width down. The SAW width equals 1540 − 25.6 × Saftot within 1.6 µs.
+  - EDIS-6 and EDIS-4 (PIPsC 6 and 4): the same, within 0.16°, with each coil firing in turn.
+  - The engine cranks on LOS (every firing before the start is at 10°) and starts by itself.
+  - With the SAW wire pulled at idle, the EDIS goes to LOS at 10° after five missing reads, the engine idles on (about 630-725 RPM) and IDM keeps pulsing; with the wire back the module's advance returns.
 
 ## 6. Sensor transfer functions
 
@@ -602,11 +626,12 @@ Each code is a KAM bit, mapped through the table at 0x7143 (scanned MSB first).
 - The ROM file is **32,768 bytes** (CPU 0x2000-0x9FFF), not 56 KB.
 - **EGO polarity**: the code treats raw < 855 counts (4.18 V at the A/D) as rich and ≥ 855 as lean. KOER's Egoste ("lean") = filtered > 855. This contradicts the SAD comment at 3bae. The ECU's input stage must invert or offset the sensor; its transfer function is UNKNOWN.
 - **Listing mislabels**:
-  - Spout_low_time is 0x348 and Dwell 0x33C (header: 0x248/0x23C).
+  - (Corrected 2026-11-19.) Spout_low_time is 0x248 and Dwell 0x23C, as the header says: `[R74+ca]` and `[R74+be]` with R74 = 0x27E and signed short offsets. An emulator run confirms 0x248; Dwell follows from the same arithmetic and was not checked at run time.
   - 0x110 is VCAL, not VSS.
   - Vsssw is read from 0x8ed3 (= 0), not the labelled 0x8fd3, so VSS code 29 is disabled.
   - The comments on the Cranking-clear test say "ECTCNT <= 8"; the code requires ≥ 8.
   - Fuelpw is in 4.8 µs units, not ms.
+- **A9L has a dormant EDIS path** (§5.6): one calibration byte, Hphidres 0x9449, turns SPOUT into an EDIS SAW.
 - **SPOUT edge sense**: the code times the HSO *set* edge from advance, while `signal-characteristics.md` says the TFI fires on SPOUT's falling edge. The polarity of the output stage is unresolved.
 - **CID is completely unused**. Cylinder 1 comes only from the 35 %-duty signature PIP, and full sync needs two signature PIPs exactly 8 PIPs apart.
 - **No goose test, and no BOO or PSPS test, in A9L KOER**. Cylinder balance runs only after a throttle tip at the end.

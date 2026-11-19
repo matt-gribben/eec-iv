@@ -57,6 +57,29 @@ fn hot_restart() {
 fn stall() {
     run_builtin("stall.routine");
 }
+/// On stock A9L (TFI) the routine checks the TFI's limp-home.
+#[test]
+fn edis_los_on_tfi() {
+    run_builtin("edis-los.routine");
+}
+
+/// The routine it was written for: A9L with Hphidres (0x9449) = 1 drives an EDIS-8. Every
+/// check passes, and the EDIS went through LOS and back.
+#[test]
+fn edis_los_on_edis() {
+    let Some(mut rom) = common::a9l_image() else { return };
+    rom[0x9449 - 0x2000] = 1; // Hphidres, in the image (the 32 KB image maps at 0x2000)
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "edis-los.routine").unwrap().1;
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let run = host.run(routine::parse(text).unwrap(), 900.0);
+    for l in &run.log {
+        eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+    }
+    assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
+    let st = host.engine.ignition_status();
+    assert_eq!(st.kind.name(), "edis-8");
+    assert!(st.synced && !st.los && st.missing >= 5 && st.los_fires > 0, "{st:?}");
+}
 
 /// Every built-in routine has a test above.
 #[test]

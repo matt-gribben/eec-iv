@@ -1,6 +1,10 @@
 # Plan: ignition models for TFI and EDIS-4/6/8, with any cylinder count
 
-**Status:** planned, 2026-11-19. Nothing below is implemented.
+**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`); E4-E6 planned. What was proved:
+- **E1:** the dyno PIP, IDM and SPOUT edge trace of A9L is identical to main's; every existing test passes unchanged; the TFI decode is exact for N = 4, 6 and 8 on a synthetic SPOUT; with SPOUT pulled the TFI fires at 10° and A9L idles on (`tests/engine_a9l.rs`).
+- **E2:** the EDIS-4/6/8 model passes every unit test listed in the phase table, without a ROM (`src/ignition.rs`).
+- **E3:** A9L with Hphidres = 1 on EDIS-8 fires at Saftot within 0.19° from 800 to 6000 RPM (0.4° allowed), cranks on LOS and starts by itself; with the SAW pulled it idles on LOS at 10° with IDM pulsing; PIPsC 6 and 4 give 3 and 2 PIPs per rev with the fired advance at Saftot within 0.16°; stock A9L stays TFI; `edis-los.routine` passes on both; snapshots and a replayed command log reproduce an EDIS run (`tests/edis_a9l.rs`, `tests/routines_a9l.rs`, `bench/tests/bench_a9l.rs`).
+- Departures from the design below: the coils fire at an analytic crank angle (marker plus fraction of 10° at the current speed), not from simulated teeth, so the acceleration error of the real decode is not modelled; torque uses the latest N/4 firings at their own advances times the share of cylinders that fired in 1.5 cycles (a whole-cycle average lagged too much and changed when a lugging engine stalls); the I/O map is a Rust `IoMap` for A9L, not yet a profile.
 **Research behind it:** [`research/05-hardware-io/edis.md`](../../../research/05-hardware-io/edis.md) (module
 behaviour, sources, the scope list), [`research/09-calibrations/ignition-by-strategy.md`](../../../research/09-calibrations/ignition-by-strategy.md)
 (which public strategies drive EDIS), and the integration survey

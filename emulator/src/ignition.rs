@@ -1025,6 +1025,8 @@ pub struct IgnitionStatus {
     pub los_fires: u64,
     /// Firings lost to open coils.
     pub misses: u64,
+    /// IDM pulses sent for firings (EDIS also pulses with the engine stopped; not counted).
+    pub idm_pulses: u64,
     /// EDIS-4 clean tach out pulses.
     pub cto_pulses: Option<u64>,
     /// Model parameters and how well each is known.
@@ -1118,6 +1120,7 @@ impl Ignition {
                 coil_pins: Vec::new(),
                 los_fires: t.los_fires,
                 misses: t.misses,
+                idm_pulses: t.fires,
                 cto_pulses: None,
                 params: vec![
                     Param { name: "pip_rise_btdc", value: t.p.rise_btdc, label: "FACT", source: "A9L SPOUT arithmetic (engine-sim-a9l.md §5.5)" },
@@ -1144,6 +1147,7 @@ impl Ignition {
                     coil_pins: e.p.variant.coil_pins().to_vec(),
                     los_fires: e.los_fires,
                     misses: e.misses,
+                    idm_pulses: e.idm_pulses,
                     cto_pulses: (e.p.variant == EdisVariant::Edis4).then_some(e.cto_pulses),
                     params: e.params(),
                 }

@@ -567,3 +567,44 @@ fn removing_the_plant_removes_its_input_port() {
         assert!(s.cpu().unwrap().bus.input_ports.is_empty(), "{kind:?}: nothing sets it again");
     }
 }
+
+/// The engine command's ignition fields: the status reports the ignition (stock A9L: TFI from the
+/// calibration), a calibration poke of Hphidres makes it EDIS-8, an override forces a kind, a
+/// coil mask over 15 is refused, and the built-in edis-los routine passes on the EDIS plant.
+#[test]
+fn engine_ignition_settings_and_status() {
+    use eec_emu::engine::IgnitionChoice;
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(secs(0.1)).unwrap();
+    let st = s.execute(engine(|_| {})).unwrap();
+    let ign = st.get("ignition").unwrap();
+    assert_eq!(ign.get("kind").and_then(Value::as_str), Some("tfi"));
+    assert_eq!(ign.get("from_calibration").and_then(Value::as_bool), Some(true));
+    assert_eq!(num(ign, "pips_per_rev"), 4.0);
+    let e = s.execute(engine(|e| e.coil_open = Some(16))).unwrap_err();
+    assert!(e.contains("coil_open must be 0-15"), "{e}");
+    s.execute(Command::PokeCal { addr: 0x9449, bytes: vec![1] }).unwrap();
+    s.execute(secs(0.1)).unwrap();
+    let st = s.execute(engine(|e| e.temperature = Some(88.0))).unwrap();
+    let ign = st.get("ignition").unwrap();
+    assert_eq!(ign.get("kind").and_then(Value::as_str), Some("edis-8"), "{ign:?}");
+    assert_eq!(num(ign, "hphidres"), 1.0);
+    let defaults: Vec<&str> = ign.get("defaults").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(defaults.contains(&"los_after") && defaults.contains(&"pip_rise_btdc") && !defaults.contains(&"clock_us"), "{defaults:?}");
+    let st = s.execute(engine(|e| e.ignition = Some(IgnitionChoice::Edis6))).unwrap();
+    let ign = st.get("ignition").unwrap();
+    assert_eq!(ign.get("choice").and_then(Value::as_str), Some("edis-6"));
+    s.execute(secs(0.05)).unwrap();
+    let st = s.execute(engine(|e| e.ignition = Some(IgnitionChoice::Auto))).unwrap();
+    assert_eq!(st.get("ignition").unwrap().get("kind").and_then(Value::as_str), Some("edis-6"), "forced until the next step");
+    s.execute(secs(0.05)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Builtin("edis-los".into()), max_seconds: None }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    assert_eq!(num(&r, "failed"), 0.0, "{r:?}");
+    let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
+    assert_eq!(ign.get("kind").and_then(Value::as_str), Some("edis-8"));
+    assert!(num(&ign, "los_fires") > 0.0 && num(&ign, "missing") >= 5.0, "{ign:?}");
+    assert!(num(&ign, "commanded_adv") > 0.0 && (num(&ign, "fired_adv") - num(&ign, "commanded_adv")).abs() < 1.0, "{ign:?}");
+}

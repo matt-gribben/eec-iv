@@ -102,6 +102,8 @@ Under acceleration the fraction is timed with the previous tooth period, so a sm
 
 - **FACT [P874], [P676]:** the module reads the accumulator in a window of about 10 µs at about **10° ATDC**. The value read is used for the next firing. A SAW that spans the read point is split (INFERENCE: it then gives the wrong advance).
 - **FACT [A9L] 0x2B34-0x2B3D, [GUFB]:** the EEC starts the SAW **30° after the PIP rising edge** (20° ATDC). It is timed as a fraction of the PIP period: 1/6, 1/4 or 1/3 for 4, 6 or 8 cylinders, table at 0x2A38. The same table exists in every SAW strategy in the public set (§8).
+- **FACT [A9L], arithmetic and emulator run (2026-11-19):** A9L's SAW never spans the 10° ATDC read point. It starts at 20° ATDC and is at most 1796 µs long, so at 6000 RPM it ends by about 85° ATDC; the next read point is 100° ATDC on EDIS-8 (130° on EDIS-6, 190° on EDIS-4). Each SAW is therefore read whole.
+- **FACT [A9L], emulator run:** A9L stores the SAW width in ticks in Spout_low_time (0x248) at 2b30, and Add_SpoutLo ends the pulse from it. (`engine-sim-a9l.md` §5.5 had this address as 0x348; corrected there.)
 - **INFERENCE:** latency from the PIP that started the calculation to the spark it controls is about two cylinder events.
 - **UNKNOWN:** a low-RPM branch in ANY1 and VET1 starts the SAW just after the PIP falling edge instead. It is not traced. [BG]/[MM] say SAW should start "a short period after the falling edge of the PIP".
 
@@ -204,6 +206,14 @@ The full table, method and data are in
 **Dormant EDIS path, TFI by calibration.** The SAW routine is present but switched off by a calibration byte: about 30 images in 10 groups. Flipping the byte gives a SAW in the emulator, tested on A9L, M0M2 and C1A1.
 
 On A9L the byte is **Hphidres 0x9449**. With it set to 1, the SAW equals 1540 − 25.6 × Saftot to within 1 µs on HSO 5, from 800 to 6000 RPM. With PIPsC 0x9E61 set to 4, 6 or 8, the same SAW comes out at 2, 3 or 4 PIPs per rev. That gives a synthetic EDIS-4, EDIS-6 and EDIS-8 on the best-understood strategy (spark only; fuel calibration stays V8).
+
+Further FACTs from running A9L against the emulator's EDIS model (2026-11-19, `emulator/tests/edis_a9l.rs`):
+
+- A9L sends the same SAW with and without a signature PIP, so an EDIS PIP (no signature) does not change its spark output.
+- With PIPsC = 6 or 4 and the PIP at 3 or 2 per rev, A9L's own RPM reading is right within 0.5 % from 800 to 6000 RPM.
+- A9L sends no SAW while cranking, so the EDIS fires every cranking spark on LOS (10°), and the engine still starts.
+
+The decode itself is the model of §3.2 with the UNKNOWN parameters at their defaults; these runs check A9L's side, not a real module.
 
 ## 10. Open questions that need a scope on a real car
 

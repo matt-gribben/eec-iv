@@ -5,7 +5,8 @@
 use crate::app::EecApp;
 use crate::machine::Plant;
 use crate::theme::{self, MONO};
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
+use eec_emu::ignition::IgnitionKind;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::{Slider, SliderState};
@@ -31,7 +32,7 @@ impl EecApp {
                 .p_2()
                 .gap_2()
                 .child(note(if allowed {
-                    "The engine simulator is not the vehicle. Switch to it to start and drive a simulated 5.0 Mustang:"
+                    "The engine simulator is not the vehicle. Switch to it to start and drive a simulated A9L Mustang (5.0 V8, with the TFI or EDIS ignition its calibration selects):"
                 } else {
                     "The engine simulator models the A9L (Mustang 5.0) strategy; load an A9L image to use it."
                 }))
@@ -100,6 +101,35 @@ impl EecApp {
         };
         let hold_switch = switch("hold-rpm", "Hold RPM (dyno)", hold, |e, on| e.ctl.hold_rpm = on);
         let sig_switch = switch("sig-pip", "Signature PIP", e.ctl.signature_pip, |e, on| e.ctl.signature_pip = on);
+        let tfi = e.ignition.kind() == IgnitionKind::Tfi;
+        let out_name = if tfi { "SPOUT disconnected" } else { "SAW disconnected" };
+        let spark_out_switch = Switch::new("spark-out-open").xsmall().label(out_name).checked(e.ctl.faults.spark_out_open).on_click(cx.listener(
+            |this: &mut EecApp, on: &bool, window, cx| {
+                if let Some(e) = this.machine.engine_mut() {
+                    e.ctl.faults.spark_out_open = *on;
+                }
+                this.refocus(window, cx);
+                cx.notify();
+            },
+        ));
+        let coils = e.ignition_status().coil_fires.len();
+        let coil_switches = (0..coils as u8).map(|c| {
+            let name = format!("Coil {} open", (b'A' + c) as char);
+            Switch::new(("coil-open", c as usize)).xsmall().label(name).checked(e.ctl.faults.coil_open >> c & 1 == 1).on_click(cx.listener(
+                move |this: &mut EecApp, on: &bool, window, cx| {
+                    if let Some(e) = this.machine.engine_mut() {
+                        if *on {
+                            e.ctl.faults.coil_open |= 1 << c;
+                        } else {
+                            e.ctl.faults.coil_open &= !(1 << c);
+                        }
+                    }
+                    this.refocus(window, cx);
+                    cx.notify();
+                },
+            ))
+        });
+        let ign_ix = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);
 
         v_flex()
             .gap_1()
@@ -166,7 +196,33 @@ impl EecApp {
                     .child(div().font_family(MONO).text_color(muted).child(format!("clutch {:.0} %", e.state.clutch * 100.0))),
             )
             .child(row("Brake", &s.brake, format!("{:.0} %", e.ctl.brake * 100.0), !hold))
-            .child(h_flex().gap_3().child(hold_switch).child(sig_switch))
+            .child(h_flex().gap_3().child(hold_switch).when(tfi, |d| d.child(sig_switch)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .h(px(24.))
+                    .child(div().w(px(64.)).child("Ignition"))
+                    .child(
+                        ButtonGroup::new("ignition")
+                            .xsmall()
+                            .disabled(scripted)
+                            .children(IgnitionChoice::ALL.iter().enumerate().map(|(i, c)| {
+                                let label = match c {
+                                    IgnitionChoice::Auto => "Auto".to_string(),
+                                    c => c.name().to_uppercase(),
+                                };
+                                Button::new(("ignition", i)).label(label).tab_stop(false).when(Some(i) == ign_ix, |b| b.primary())
+                            }))
+                            .on_click(cx.listener(|this, clicked: &Vec<usize>, window, cx| {
+                                if let (Some(e), Some(&c)) = (this.machine.engine_mut(), clicked.first().and_then(|&i| IgnitionChoice::ALL.get(i))) {
+                                    e.ctl.ignition = c;
+                                }
+                                this.refocus(window, cx);
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(h_flex().flex_wrap().gap_3().child(spark_out_switch).children(coil_switches))
             .child(row("RPM", &s.rpm, format!("{:.0}", e.ctl.rpm), hold))
             .child(row("Rollers", &s.mph, format!("{:.0} mph", e.ctl.mph), hold))
             .child(row("Ambient", &s.ambient, format!("{:.0} °C", e.ctl.ambient_c), true))
@@ -218,9 +274,54 @@ impl EecApp {
     }
 }
 
+/// The ignition and why: "EDIS-8 (Hphidres 1, PIPsC 8)" or "TFI (forced)". A synthetic EDIS-4 or
+/// EDIS-6 on A9L keeps the V8 fuel side, so it checks spark only.
+fn ignition_kind(e: &EngineSim) -> String {
+    let src = e.ignition_source();
+    let kind = e.ignition.kind().name().to_uppercase();
+    let why = match (src.from_calibration, src.hphidres, src.pipsc) {
+        (true, Some(h), Some(p)) => format!("Hphidres {h}, PIPsC {p}{}", if src.pipsc_ignored { " ignored" } else { "" }),
+        (true, _, _) => "configured".into(),
+        (false, _, _) => "forced".into(),
+    };
+    let spark_only = e.cfg.geometry.cylinders() as usize != e.cfg.io.inj_hso.len();
+    format!("{kind} ({why}){}", if spark_only { ", spark only" } else { "" })
+}
+
+fn spark_output(st: &eec_emu::ignition::IgnitionStatus) -> String {
+    let decoded = st.decoded_adv.map_or("-".into(), |a| format!("{a:.2}°"));
+    match st.saw_us {
+        Some(w) => format!("SAW {w:.1} µs = {decoded}"),
+        None => format!("SPOUT = {decoded}"),
+    }
+}
+
+fn ignition_state(st: &eec_emu::ignition::IgnitionStatus) -> String {
+    let mut v = Vec::new();
+    if !st.synced {
+        v.push("no sync".to_string());
+    }
+    if st.los {
+        v.push(format!("LOS 10° ({} fired)", st.los_fires));
+    }
+    if st.bad_reads > 0 {
+        v.push(format!("{} bad reads", st.bad_reads));
+    }
+    if st.msd {
+        v.push("multi-spark".into());
+    }
+    if st.misses > 0 {
+        v.push(format!("{} misfired (open coil)", st.misses));
+    }
+    let defaults = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).count();
+    v.push(format!("{defaults} parameters are defaults"));
+    v.join(", ")
+}
+
 /// Simulated engine against the module's own readings.
 fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div {
     let s = &e.state;
+    let ign = e.ignition_status();
     let o = &e.out;
     let opt = |v: Option<String>| v.unwrap_or_else(|| "-".into());
     let r = rom;
@@ -259,8 +360,12 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
         ("Fuel", format!("{:.2} g/s", s.fuel_gps), "-".into()),
         ("λ (banks)", s.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / "), opt(r.map(|r| format!("{:.3} wanted", r.lambse1)))),
         ("EGO sensors", format!("{} V", s.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), "-".into()),
-        ("Spark advance", opt(o.spark_adv.map(|a| format!("{a:.1}° (fired)"))), opt(r.map(|r| format!("{:.1}°", r.spark_adv)))),
-        ("Injector PW", format!("{:.2} ms (cyl 1)", o.inj_pw_ms[0]), opt(r.map(|r| format!("{:.2} ms", r.pw_ms)))),
+        ("Ignition", ignition_kind(e), "-".into()),
+        ("Spark advance", opt(o.spark_adv.map(|a| format!("{a:.1}° fired"))), opt(r.map(|r| format!("{:.1}° commanded", r.spark_adv)))),
+        ("Spark output", spark_output(&ign), "-".into()),
+        ("Ignition state", ignition_state(&ign), "-".into()),
+        ("Coil firings", ign.coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" "), "-".into()),
+        ("Injector PW", format!("{:.2} ms (inj 1)", o.inj_pw_ms.first().copied().unwrap_or(0.0)), opt(r.map(|r| format!("{:.2} ms", r.pw_ms)))),
         ("Idle air duty", format!("{:.0} %", o.isc_duty * 100.0), "-".into()),
         ("EGR duty", format!("{:.0} %", o.evr_duty * 100.0), "-".into()),
         ("Battery", format!("{:.2} V", s.vbat), opt(r.map(|r| format!("{:.2} V", r.vbat)))),

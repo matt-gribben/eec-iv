@@ -1,0 +1,229 @@
+//! A9L through EDIS, end to end. A9L carries a dormant EDIS path: with Hphidres (0x9449) set it
+//! sends SAW = 1540 − 25.6 × Saftot on HSO 5 instead of SPOUT, and PIPsC (0x9E61) sets the PIP
+//! rate (research `05-hardware-io/edis.md` §9). The engine simulator reads both bytes and fits
+//! an EDIS-8, EDIS-6 or EDIS-4 module; the fuel side stays A9L's V8, so the synthetic EDIS-6 and
+//! EDIS-4 runs check spark only. Skips if the A9L image is not in the research corpus.
+mod common;
+
+use eec_emu::cpu::Cpu;
+use eec_emu::engine::{a9l_cal, A9lReadings, EngineMode, EngineSim, IgnitionChoice};
+use eec_emu::harness;
+use eec_emu::ignition::{EdisVariant, IgnitionKind};
+use eec_emu::machine_with_rom;
+
+/// A9L with the calibration bytes changed before the machine is built (the bus ignores the
+/// strategy's ROM writes; the image is edited, as `poke_cal` does).
+fn a9l_with(hphidres: u8, pipsc: u8) -> Option<Cpu> {
+    let mut rom = common::a9l_image()?;
+    let at = |addr: u16| addr as usize - 0x2000; // the 32 KB image maps at 0x2000
+    assert_eq!((rom[at(a9l_cal::HPHIDRES)], rom[at(a9l_cal::PIPSC)]), (0, 8), "stock A9L: TFI, 8 PIPs per cycle");
+    rom[at(a9l_cal::HPHIDRES)] = hphidres;
+    rom[at(a9l_cal::PIPSC)] = pipsc;
+    Some(machine_with_rom(&rom).unwrap())
+}
+
+fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> A9lReadings {
+    let s = harness::run_seconds(cpu, e, secs);
+    assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
+    A9lReadings::read(cpu)
+}
+
+/// Hot engine on the dyno: key on, crank until it starts by itself. Returns whether the EDIS
+/// was on LOS timing for every firing while cranking.
+fn start_on_dyno(cpu: &mut Cpu, e: &mut EngineSim, rpm: f64) -> bool {
+    e.ctl.hold_rpm = true;
+    e.set_temperature(85.0);
+    run(cpu, e, 1.0);
+    e.ctl.mode = EngineMode::Crank;
+    e.ctl.rpm = rpm;
+    let mut cranking_on_los = true;
+    let mut fired_while_cranking = 0;
+    for _ in 0..60 {
+        run(cpu, e, 0.05);
+        if e.ctl.mode != EngineMode::Crank {
+            break;
+        }
+        let st = e.ignition_status();
+        fired_while_cranking = st.coil_fires.iter().sum::<u64>();
+        cranking_on_los &= st.los_fires == fired_while_cranking;
+    }
+    assert_eq!(e.ctl.mode, EngineMode::Run, "started by itself");
+    assert!(fired_while_cranking > 0, "the EDIS fired while cranking");
+    cranking_on_los
+}
+
+/// Fired advance against Saftot over two seconds of running, sampled every 25 ms where Saftot
+/// has not moved for the last 200 ms (a new Saftot reaches the coils two cylinder events
+/// later, 150 ms on an EDIS-4 at 800 RPM): the worst difference, the last pair, how many
+/// samples were compared, and the worst SAW width against A9L's 1540 − 25.6 × Saftot (µs).
+fn worst_fired_vs_saftot(cpu: &mut Cpu, e: &mut EngineSim) -> (f64, f64, f64, usize, f64) {
+    let mut worst: f64 = 0.0;
+    let mut worst_saw: f64 = 0.0;
+    let (mut fired, mut saftot, mut compared) = (0.0, 0.0, 0);
+    let mut history: Vec<f64> = Vec::new();
+    for _ in 0..80 {
+        let r = run(cpu, e, 0.025);
+        let st = e.ignition_status();
+        assert!(st.synced && !st.los, "{st:?}");
+        history.push(r.spark_adv);
+        let n = history.len();
+        if n >= 9 && history[n - 9..].iter().all(|&a| a == r.spark_adv) {
+            fired = st.fired_adv.unwrap();
+            saftot = r.spark_adv;
+            worst = worst.max((fired - saftot).abs());
+            worst_saw = worst_saw.max((st.saw_us.unwrap() - (1540.0 - 25.6 * saftot)).abs());
+            compared += 1;
+        }
+    }
+    (worst, fired, saftot, compared, worst_saw)
+}
+
+/// Hphidres = 1, PIPsC = 8: an EDIS-8. The engine cranks on LOS timing (A9L sends no SAW while
+/// under speed) and starts by itself; from 800 to 6000 RPM the advance the coils fire at is
+/// Saftot within 0.4° (0.156° for 1540 against 1536 µs, up to 0.156° for the 4 µs count and
+/// 0.094° for the 2.4 µs HSO tick), and the module reads the right RPM from 4 PIPs per rev.
+#[test]
+fn a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm() {
+    let Some(mut cpu) = a9l_with(1, 8) else { return };
+    let mut e = EngineSim::a9l();
+    assert!(start_on_dyno(&mut cpu, &mut e, 800.0), "cranked on LOS timing");
+    assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis8));
+    assert!(e.ignition_source().from_calibration);
+    assert_eq!(e.cfg.geometry.pips_per_rev(), 4.0);
+    // Part throttle as well as closed, so Saftot takes more than the closed-throttle values.
+    for (rpm, throttle) in [(800.0, 0.0), (1500.0, 0.0), (1500.0, 0.2), (2500.0, 0.0), (2500.0, 0.3), (4000.0, 0.0), (4000.0, 0.5), (6000.0, 0.0), (6000.0, 1.0)] {
+        e.ctl.rpm = rpm;
+        e.ctl.throttle = throttle;
+        let r = run(&mut cpu, &mut e, 3.0);
+        assert!((r.rpm - rpm).abs() <= rpm * 0.005 + 4.0, "ROM RPM {} at {rpm}", r.rpm);
+        let (worst, fired, saftot, compared, saw_err) = worst_fired_vs_saftot(&mut cpu, &mut e);
+        eprintln!("{rpm} RPM, throttle {throttle}: fired {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples, SAW within {saw_err:.1} µs");
+        assert!(compared >= 10, "{rpm} RPM: Saftot never steady");
+        assert!(worst <= 0.4, "{rpm} RPM: fired {fired} vs Saftot {saftot} (worst {worst})");
+        assert!(saw_err <= 2.5, "{rpm} RPM: SAW off 1540 − 25.6 × Saftot by {saw_err} µs");
+    }
+}
+
+/// Hphidres = 1 with PIPsC = 6 and 4: the same strategy drives a synthetic EDIS-6 (3 PIPs per
+/// rev) and EDIS-4 (2 per rev), and the fired advance is still Saftot. Spark only: A9L's fuel
+/// calibration stays V8.
+#[test]
+fn a9l_drives_synthetic_edis6_and_edis4() {
+    for (pipsc, v, ppr) in [(6u8, EdisVariant::Edis6, 3.0), (4, EdisVariant::Edis4, 2.0)] {
+        let Some(mut cpu) = a9l_with(1, pipsc) else { return };
+        let mut e = EngineSim::a9l();
+        start_on_dyno(&mut cpu, &mut e, 800.0);
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(v));
+        assert_eq!((e.cfg.geometry.cylinders(), e.cfg.geometry.pips_per_rev()), (pipsc, ppr));
+        for rpm in [800.0, 2500.0, 4000.0, 6000.0] {
+            e.ctl.rpm = rpm;
+            let r = run(&mut cpu, &mut e, 3.0);
+            assert!((r.rpm - rpm).abs() <= rpm * 0.005 + 4.0, "PIPsC {pipsc}: ROM RPM {} at {rpm} from {ppr} PIPs per rev", r.rpm);
+            let (worst, fired, saftot, compared, _) = worst_fired_vs_saftot(&mut cpu, &mut e);
+            eprintln!("{v:?} {rpm} RPM: fired {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples");
+            assert!(compared >= 10, "{v:?} {rpm} RPM: Saftot never steady");
+            assert!(worst <= 0.4, "{v:?} {rpm} RPM: fired {fired} vs Saftot {saftot}");
+        }
+        let fires = e.ignition_status().coil_fires;
+        assert_eq!(fires.len(), pipsc as usize / 2);
+        let (lo, hi) = (fires.iter().min().unwrap(), fires.iter().max().unwrap());
+        assert!(hi - lo <= 1, "every coil fires in turn: {fires:?}");
+    }
+}
+
+/// Free-running EDIS-8 at idle with the SAW wire pulled: after five bad reads the EDIS fires on
+/// LOS (10° BTDC), the engine keeps running on that timing, and IDM keeps pulsing (no code 18
+/// cause). With the wire back the SAW advance returns.
+#[test]
+fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
+    let Some(mut cpu) = a9l_with(1, 8) else { return };
+    let mut e = EngineSim::a9l();
+    e.set_temperature(88.0);
+    run(&mut cpu, &mut e, 1.0);
+    e.ctl.mode = EngineMode::Crank;
+    run(&mut cpu, &mut e, 4.0);
+    assert_eq!(e.ctl.mode, EngineMode::Run, "started free-running");
+    run(&mut cpu, &mut e, 6.0);
+    let st = e.ignition_status();
+    assert!(st.synced && !st.los, "{st:?}");
+    let idle = e.state.rpm;
+    let idm_before = st.idm_pulses;
+    e.ctl.faults.spark_out_open = true;
+    for _ in 0..8 {
+        run(&mut cpu, &mut e, 1.0);
+        eprintln!("SAW open: {:.0} RPM, fired at {:?}, torque {:.0}", e.state.rpm, e.out.spark_adv, e.state.torque_nm);
+    }
+    let st = e.ignition_status();
+    assert!(st.los && st.missing >= 5, "{st:?}");
+    assert_eq!(st.fired_adv, Some(10.0));
+    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert!(!e.state.stalled && e.state.rpm > 500.0, "still running at {:.0} RPM (was {idle:.0})", e.state.rpm);
+    // About 4 firings per rev at idle for 8 s: each one an IDM pulse.
+    let pulses = st.idm_pulses - idm_before;
+    assert!(pulses as f64 > 8.0 * 4.0 * 500.0 / 60.0, "IDM still pulsing: {pulses}");
+    e.ctl.faults.spark_out_open = false;
+    let r = run(&mut cpu, &mut e, 2.0);
+    let st = e.ignition_status();
+    assert!(!st.los && (st.fired_adv.unwrap() - r.spark_adv).abs() <= 1.0, "SAW back: {st:?} vs Saftot {}", r.spark_adv);
+}
+
+/// An open coil on EDIS-8 kills its pair of cylinders: fewer firings, no IDM for them, less
+/// torque on the dyno.
+#[test]
+fn an_open_coil_loses_its_cylinders() {
+    let Some(mut cpu) = a9l_with(1, 8) else { return };
+    let mut e = EngineSim::a9l();
+    start_on_dyno(&mut cpu, &mut e, 1500.0);
+    e.ctl.throttle = 0.3;
+    run(&mut cpu, &mut e, 3.0);
+    let torque = e.state.torque_nm;
+    let before = e.ignition_status();
+    e.ctl.faults.coil_open = 0b0001; // coil A: cylinders 1 and 6
+    run(&mut cpu, &mut e, 2.0);
+    let after = e.ignition_status();
+    assert_eq!(after.coil_fires[0], before.coil_fires[0], "coil A no longer fires");
+    assert!(after.coil_fires[1] > before.coil_fires[1] + 40);
+    assert!(after.misses > before.misses + 40);
+    // Friction and pumping are the same at the same RPM and throttle: the drop is combustion.
+    eprintln!("torque {torque:.1} -> {:.1} N·m", e.state.torque_nm);
+    assert!(e.state.torque_nm < torque - 10.0, "lost torque: {torque:.1} -> {:.1}", e.state.torque_nm);
+}
+
+/// Stock A9L stays TFI on a V8; an explicit choice overrides the calibration, and back to Auto
+/// returns to it.
+#[test]
+fn stock_a9l_is_tfi_and_the_choice_overrides_it() {
+    let Some(mut cpu) = a9l_with(0, 8) else { return };
+    let mut e = EngineSim::a9l();
+    run(&mut cpu, &mut e, 0.2);
+    assert_eq!(e.ignition.kind(), IgnitionKind::Tfi);
+    assert_eq!(e.cfg.geometry.cylinders(), 8);
+    let src = e.ignition_source();
+    assert!(src.from_calibration && src.hphidres == Some(0) && src.pipsc == Some(8));
+    e.ctl.ignition = IgnitionChoice::Edis6;
+    run(&mut cpu, &mut e, 0.2);
+    assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
+    assert_eq!(e.cfg.geometry.cylinders(), 6);
+    assert!(!e.ignition_source().from_calibration);
+    e.ctl.ignition = IgnitionChoice::Auto;
+    run(&mut cpu, &mut e, 0.2);
+    assert_eq!((e.ignition.kind(), e.cfg.geometry.cylinders()), (IgnitionKind::Tfi, 8));
+}
+
+/// A snapshot of a running EDIS engine runs on identically (determinism with the EDIS plant).
+#[test]
+fn an_edis_snapshot_runs_on_identically() {
+    let Some(mut cpu) = a9l_with(1, 8) else { return };
+    let mut e = EngineSim::a9l();
+    start_on_dyno(&mut cpu, &mut e, 2000.0);
+    run(&mut cpu, &mut e, 1.0);
+    let (mut cpu2, mut e2) = (cpu.clone(), e.clone());
+    e.ctl.faults.spark_out_open = true;
+    e2.ctl.faults.spark_out_open = true;
+    run(&mut cpu, &mut e, 1.5);
+    run(&mut cpu2, &mut e2, 1.5);
+    assert_eq!((cpu.pc, cpu.states, cpu.stats.instructions), (cpu2.pc, cpu2.states, cpu2.stats.instructions));
+    assert_eq!(cpu.bus.periph.hso_log, cpu2.bus.periph.hso_log);
+    assert_eq!(e.ignition_status(), e2.ignition_status());
+    assert_eq!(e.state.torque_nm.to_bits(), e2.state.torque_nm.to_bits());
+}

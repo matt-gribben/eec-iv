@@ -67,6 +67,9 @@ struct EngineSnap {
     stalled: bool,
     hold: bool,
     clutch: f64,
+    /// Advance the coils fired at, and whether the ignition is on limp-home timing.
+    fired_adv: Option<f64>,
+    ign_los: bool,
 }
 
 impl Instruments {
@@ -133,6 +136,8 @@ impl Instruments {
             stalled: e.state.stalled,
             hold: e.ctl.hold_rpm,
             clutch: e.state.clutch,
+            fired_adv: e.out.spark_adv,
+            ign_los: e.ignition_status().los,
         });
         Some(Snap {
             has_rom: cpu.is_some(),
@@ -237,7 +242,22 @@ impl Instruments {
             Gauge { label: "Coolant °F", min: 100.0, max: 260.0, major: 40.0, minor: 10.0, label_div: 1.0, red_from: Some(230.0), red_low: false, value: ect, readout: fmt(ect, &|v| format!("{v:.0}")), size: small },
             Gauge { label: "Volts", min: 8.0, max: 18.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(11.0), red_low: true, value: vbat, readout: fmt(vbat, &|v| format!("{v:.1}")), size: small },
             Gauge { label: "AFR (wideband)", min: 10.0, max: 20.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(17.0), red_low: false, value: afr, readout: fmt(afr, &|v| format!("{v:.1}")), size: small },
-            Gauge { label: "Spark ° BTDC", min: 0.0, max: 50.0, major: 10.0, minor: 2.0, label_div: 1.0, red_from: None, red_low: false, value: r.map(|r| r.spark_adv), readout: fmt(r.map(|r| r.spark_adv), &|v| format!("{v:.1}")), size: small },
+            Gauge {
+                label: "Spark ° BTDC cmd / fired",
+                min: 0.0,
+                max: 50.0,
+                major: 10.0,
+                minor: 2.0,
+                label_div: 1.0,
+                red_from: None,
+                red_low: false,
+                value: r.map(|r| r.spark_adv),
+                readout: match (r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)) {
+                    (Some(c), Some(f)) => format!("{c:.1} / {f:.1}"),
+                    (c, _) => fmt(c, &|v| format!("{v:.1}")),
+                },
+                size: small,
+            },
             Gauge { label: "Load %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: r.map(|r| r.load * 100.0), readout: fmt(r.map(|r| r.load * 100.0), &|v| format!("{v:.0}")), size: small },
             Gauge { label: "Idle air %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: e.map(|e| e.isc * 100.0), readout: fmt(e.map(|e| e.isc * 100.0), &|v| format!("{v:.0}")), size: small },
         ];
@@ -251,6 +271,7 @@ impl Instruments {
             .child(lamp("FUEL SYNC", r.is_some_and(|r| r.fuel_in_sync), 0x30D158))
             .child(lamp("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), 0xFFD60A))
             .child(lamp("STALLED", e.is_some_and(|e| e.stalled), 0xFF453A))
+            .child(lamp("IGN LOS", e.is_some_and(|e| e.ign_los), 0xFF9F0A))
             .child(lamp("SELF-TEST", s.sti, 0x64D2FF))
             .child(lamp("DYNO", e.is_some_and(|e| e.hold), 0x64D2FF));
         let centre = v_flex()

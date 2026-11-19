@@ -23,7 +23,7 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel, A9L_BP_HALF_PERIOD};
-use crate::ignition::{Crank, EngineGeometry, Faults, IgnOut, Ignition, IgnitionStatus, Line, Moment, SparkOut, TfiModel, TfiParams};
+use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
 use crate::periph::STATES_PER_SECOND;
 use std::ops::{Index, IndexMut};
 
@@ -280,6 +280,75 @@ fn f_from_c(c: f64) -> f64 {
     c * 9.0 / 5.0 + 32.0
 }
 
+/// The A9L calibration bytes that choose its ignition. FACT (A9L listing; research
+/// `09-calibrations/ignition-by-strategy.md`): Hphidres 0x9449 non-zero selects the EDIS
+/// ("high data rate electronic spark") path, which sends SAW = 1540 − 25.6 × Saftot on HSO 5;
+/// PIPsC 0x9E61 is PIPs per engine cycle (8 on the stock V8; 4 or 6 make the same SAW come out
+/// at 2 or 3 PIPs per revolution).
+pub mod a9l_cal {
+    pub const HPHIDRES: u16 = 0x9449;
+    pub const PIPSC: u16 = 0x9E61;
+}
+
+/// Which ignition module the engine has: as the calibration says (`Auto`), or forced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IgnitionChoice {
+    /// A9L: EDIS-N when Hphidres (0x9449) is set, with N = PIPsC (0x9E61), else TFI.
+    #[default]
+    Auto,
+    Tfi,
+    Edis4,
+    Edis6,
+    Edis8,
+}
+
+impl IgnitionChoice {
+    pub const ALL: [IgnitionChoice; 5] = [IgnitionChoice::Auto, IgnitionChoice::Tfi, IgnitionChoice::Edis4, IgnitionChoice::Edis6, IgnitionChoice::Edis8];
+
+    pub fn name(self) -> &'static str {
+        match self.kind() {
+            None => "auto",
+            Some(k) => k.name(),
+        }
+    }
+
+    /// `auto`, `tfi`, `edis-4`, `edis-6` or `edis-8`.
+    pub fn parse(s: &str) -> Option<IgnitionChoice> {
+        if s == "auto" {
+            return Some(IgnitionChoice::Auto);
+        }
+        IgnitionKind::parse(s).map(|k| match k {
+            IgnitionKind::Tfi => IgnitionChoice::Tfi,
+            IgnitionKind::Edis(EdisVariant::Edis4) => IgnitionChoice::Edis4,
+            IgnitionKind::Edis(EdisVariant::Edis6) => IgnitionChoice::Edis6,
+            IgnitionKind::Edis(EdisVariant::Edis8) => IgnitionChoice::Edis8,
+        })
+    }
+
+    /// The forced kind, `None` for `Auto`.
+    pub fn kind(self) -> Option<IgnitionKind> {
+        match self {
+            IgnitionChoice::Auto => None,
+            IgnitionChoice::Tfi => Some(IgnitionKind::Tfi),
+            IgnitionChoice::Edis4 => Some(IgnitionKind::Edis(EdisVariant::Edis4)),
+            IgnitionChoice::Edis6 => Some(IgnitionKind::Edis(EdisVariant::Edis6)),
+            IgnitionChoice::Edis8 => Some(IgnitionKind::Edis(EdisVariant::Edis8)),
+        }
+    }
+}
+
+/// How the engine's ignition was chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IgnitionSource {
+    /// The kind came from the calibration (`IgnitionChoice::Auto`), not an override.
+    pub from_calibration: bool,
+    /// Hphidres and PIPsC as read, when the calibration is read.
+    pub hphidres: Option<u8>,
+    pub pipsc: Option<u8>,
+    /// PIPsC was not 4, 6 or 8, so 8 was used.
+    pub pipsc_ignored: bool,
+}
+
 /// Vehicle and engine constants. Defaults: A9L in a 1989-93 Mustang 5.0.
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
@@ -290,6 +359,9 @@ pub struct EngineConfig {
     pub io: IoMap,
     /// The TFI module (PIP shape, LOS threshold, IDM pulse).
     pub tfi: TfiParams,
+    /// Choose the ignition from the A9L calibration bytes ([`a9l_cal`]) under
+    /// [`IgnitionChoice::Auto`]. Off: TFI on the configured geometry.
+    pub ignition_from_a9l_calibration: bool,
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
     pub max_rpm: f64,
@@ -382,6 +454,7 @@ impl Default for EngineConfig {
             geometry: EngineGeometry::v8_a9l(),
             io: IoMap::a9l(),
             tfi: TfiParams::default(),
+            ignition_from_a9l_calibration: true,
             max_rpm: 6400.0,
             crank_rpm: 200.0,
             ve: 0.8,
@@ -518,6 +591,8 @@ pub struct EngineControls {
     pub auto_start: bool,
     /// Ignition fault switches (spark output disconnected, open coils).
     pub faults: Faults,
+    /// The ignition module: from the calibration, or forced.
+    pub ignition: IgnitionChoice,
 }
 
 impl Default for EngineControls {
@@ -535,6 +610,7 @@ impl Default for EngineControls {
             signature_pip: true,
             auto_start: true,
             faults: Faults::default(),
+            ignition: IgnitionChoice::Auto,
         }
     }
 }
@@ -607,8 +683,11 @@ pub struct EngineSim {
     pub state: EngineState,
     pub out: EngineOutputs,
     bench: A9lBench,
-    /// The ignition module.
+    /// The ignition module. Chosen at every step from [`EngineControls::ignition`] and the
+    /// calibration; a different kind or cylinder count starts the crank over.
     pub ignition: Ignition,
+    /// How it was chosen.
+    pub ign_source: IgnitionSource,
     /// The crank: its angle, and the PIP clock.
     crank: Crank,
     /// The ignition's latest output (reused buffer).
@@ -672,7 +751,8 @@ impl EngineSim {
                 clutch: 0.0,
                 stalled: false,
             },
-            ignition: Ignition::Tfi(TfiModel::new(cfg.tfi)),
+            ignition: Ignition::new(IgnitionKind::Tfi, cfg.tfi),
+            ign_source: IgnitionSource::default(),
             crank: Crank::new(),
             ign_out: IgnOut::default(),
             cyl_spark: vec![None; cylinders],
@@ -755,7 +835,60 @@ impl EngineSim {
         self.attached = true;
     }
 
+    /// The ignition the controls and the calibration ask for; a change replaces the module and,
+    /// with a different cylinder count, the geometry (the fuel side stays the A9L's eight
+    /// injectors: a synthetic EDIS-4 or EDIS-6 on A9L checks spark only).
+    fn select_ignition(&mut self, cpu: &mut Cpu) {
+        let current = self.cfg.geometry.cylinders();
+        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
+            (Some(cpu.bus.peek8(a9l_cal::HPHIDRES)), Some(cpu.bus.peek8(a9l_cal::PIPSC)))
+        } else {
+            (None, None)
+        };
+        let cal_cyl = match pipsc {
+            Some(n @ (4 | 6 | 8)) => n,
+            Some(_) => 8,
+            None => current,
+        };
+        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
+            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
+            _ => IgnitionKind::Tfi,
+        };
+        let kind = self.ctl.ignition.kind().unwrap_or(cal_kind);
+        let cylinders = match kind {
+            IgnitionKind::Edis(v) => v.cylinders(),
+            IgnitionKind::Tfi => cal_cyl,
+        };
+        self.ign_source = IgnitionSource {
+            from_calibration: self.ctl.ignition == IgnitionChoice::Auto,
+            hphidres: hph,
+            pipsc,
+            pipsc_ignored: pipsc.is_some_and(|n| !matches!(n, 4 | 6 | 8)),
+        };
+        if kind == self.ignition.kind() && cylinders == current {
+            return;
+        }
+        let p = &mut cpu.bus.periph;
+        if cylinders != current {
+            if let Some(g) = EngineGeometry::standard(cylinders, self.cfg.geometry.displacement_l) {
+                self.cfg.geometry = g;
+            }
+            self.crank.restart();
+            p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
+        }
+        self.ignition = Ignition::new(kind, self.cfg.tfi);
+        self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
+        self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
+        self.recent_sparks.clear();
+    }
+
+    /// How the ignition was chosen.
+    pub fn ignition_source(&self) -> IgnitionSource {
+        self.ign_source
+    }
+
     fn step(&mut self, cpu: &mut Cpu, now: u64) {
+        self.select_ignition(cpu);
         let dt = STEP_STATES as f64 / SPS;
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);

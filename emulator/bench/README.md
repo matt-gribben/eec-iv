@@ -119,7 +119,10 @@ log: rerun the log to reproduce it (see "Command log and replay").
     (KOEO).
   - `engine`: a simulated 5.0 litre V8 in a car. It produces the crank signal (PIP), ignition
     feedback and every sensor, and it answers the module's spark, fuel and idle air. It is
-    controlled with the `engine` command.
+    controlled with the `engine` command. Its ignition is a TFI, or an EDIS when the
+    calibration asks for one (A9L: Hphidres 0x9449 set; PIPsC 0x9E61 = 4, 6 or 8 picks EDIS-4,
+    -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
+    side stays the V8's.
 
   A plant drives some A/D channels and HSI pins itself. The `plant` response lists them (bit n =
   channel or pin n). Your values for those are kept and used again once the plant changes. The
@@ -412,9 +415,14 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `ambient` | ambient air, °C, -40 to 60 |
 | `temperature` | sets coolant and intake air, °C, -40 to 130 (a cold start, or a hot restart) |
 | `warmup_rate` | multiplies the thermal model's time, 0-1000 (for example 10 warms up ten times faster) |
+| `ignition` | `"auto"` (from the calibration, the default), or force `"tfi"`, `"edis-4"`, `"edis-6"` or `"edis-8"`; a different cylinder count restarts the crank |
+| `spark_out_open` | `true`: the module's spark output (SPOUT or SAW) is disconnected, so the ignition goes to its limp-home timing (10° BTDC) |
+| `coil_open` | open coils as a bit mask, 0-15 (bit 0 = coil A); an open coil neither sparks nor pulses IDM |
 
 Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine-temp`,
 `warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.
+Routines set the ignition with `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected`
+and `coil A-D open|ok`.
 
 | Response field | Meaning |
 |---|---|
@@ -425,8 +433,27 @@ Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine
 | `lambda` | air-fuel ratio relative to stoichiometric, per bank (above 1 is lean; 0 when not measured) |
 | `torque_nm`, `vbat` | net torque, battery voltage |
 | `stalled` | the engine stalled |
-| `spark_adv` | the spark advance the simulator measured on the module's output, ° BTDC (`null` until timed) |
+| `spark_adv` | the advance the latest coil firing happened at, ° BTDC (`null` until the first) |
 | `isc_duty` | idle-air valve duty, percent |
+| `ignition` | the ignition: see below |
+
+The `ignition` object:
+
+| Field | Meaning |
+|---|---|
+| `kind`, `choice`, `from_calibration` | the module (`tfi`, `edis-4`, `edis-6`, `edis-8`), the `ignition` setting, and whether the kind came from the calibration |
+| `hphidres`, `pipsc`, `pipsc_ignored` | the A9L calibration bytes as read; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
+| `cylinders`, `pips_per_rev`, `firing_order` | the engine geometry the ignition runs |
+| `spark_only` | the geometry has fewer cylinders than the fuel side has injectors (a synthetic EDIS-4 or EDIS-6 on A9L) |
+| `synced`, `los` | EDIS crank sync; limp-home timing |
+| `saw_us` | EDIS: SAW high time in the latest read window, µs |
+| `commanded_adv`, `decoded_adv`, `fired_adv` | the module's advance (A9L Saftot), the advance decoded from its output, and the advance the coils fired at |
+| `msd`, `msd_enabled` | EDIS multi-spark on, and enabled by the 2048 µs code |
+| `bad_reads`, `rejects`, `missing` | EDIS: bad or missing SAW reads in a row, and totals |
+| `coil_fires`, `coil_pins` | firings per coil (A first) and each coil's module pin (EDIS) |
+| `los_fires`, `misses`, `idm_pulses`, `cto_pulses` | firings on LOS, firings lost to open coils, IDM pulses, EDIS-4 tach pulses |
+| `spark_out_open`, `coil_open` | the fault switches |
+| `params`, `defaults` | every model parameter with its value, label (`FACT`, `INFERENCE`, `UNKNOWN (default)`) and source; `defaults` names those that are defaults, not measurements |
 
 A hot start on the dyno at 1500 RPM:
 
@@ -434,7 +461,7 @@ A hot start on the dyno at 1500 RPM:
 {"cmd":"engine","hold":true,"temperature":85,"rpm":1500}
 {"cmd":"run","seconds":1}
 {"cmd":"engine","mode":"crank"}
-{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002}
+{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002,"ignition":{"kind":"tfi","choice":"auto","from_calibration":true,"hphidres":0,"pipsc":8,...}}
 {"cmd":"run","seconds":4}
 ```
 

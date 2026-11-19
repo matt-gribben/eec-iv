@@ -34,7 +34,7 @@
 //! RAM addresses these features use are FACT for every image they apply to.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim};
+use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim, IgnitionChoice};
 use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
 use crate::identity;
 use crate::machine_with_rom;
@@ -214,6 +214,12 @@ pub struct EngineSettings {
     pub temperature: Option<f64>,
     /// Multiplies the thermal model's time (warm-up, cool-down).
     pub warmup_rate: Option<f64>,
+    /// The ignition module: `Auto` (A9L: from Hphidres and PIPsC) or a forced kind.
+    pub ignition: Option<IgnitionChoice>,
+    /// The module's spark output (SPOUT or SAW) disconnected.
+    pub spark_out_open: Option<bool>,
+    /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
+    pub coil_open: Option<u8>,
 }
 
 /// Where a routine comes from.
@@ -375,6 +381,15 @@ impl Command {
                     if let Some(x) = v {
                         put(k, Value::Num(x));
                     }
+                }
+                if let Some(i) = s.ignition {
+                    put("ignition", i.name().into());
+                }
+                if let Some(o) = s.spark_out_open {
+                    put("spark_out_open", o.into());
+                }
+                if let Some(c) = s.coil_open {
+                    put("coil_open", c.into());
                 }
             }
             Command::Read { addr, len } => {
@@ -1236,6 +1251,9 @@ impl Session {
         if let Some(g) = s.gear {
             check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
         }
+        if let Some(c) = s.coil_open {
+            check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
+        }
         if let Some(m) = s.mode {
             e.ctl.mode = m;
         }
@@ -1266,7 +1284,19 @@ impl Session {
         if let Some(r) = s.warmup_rate {
             e.ctl.warmup_rate = r;
         }
-        Ok(engine_status(e))
+        if let Some(i) = s.ignition {
+            e.ctl.ignition = i;
+        }
+        if let Some(o) = s.spark_out_open {
+            e.ctl.faults.spark_out_open = o;
+        }
+        if let Some(c) = s.coil_open {
+            e.ctl.faults.coil_open = c;
+        }
+        let st = self.st();
+        let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
+        // The engine plant is A9L-only, so Saftot is the module's commanded advance.
+        Ok(engine_status(e, Some(A9lReadings::read(&st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -1798,7 +1828,56 @@ fn harvest(st: &mut State, a9l: bool) {
     p.clear_lso_log();
 }
 
-fn engine_status(e: &EngineSim) -> Value {
+/// The ignition as the session reports it: what it is and why, what the module asked for
+/// (`commanded_adv`, A9L's Saftot) against what it decoded and fired, and every model parameter
+/// with its label. Parameters labelled UNKNOWN are defaults, not measurements; `defaults` lists
+/// them.
+fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
+    let st = e.ignition_status();
+    let src = e.ignition_source();
+    let g = &e.cfg.geometry;
+    let params: Vec<Value> = st
+        .params
+        .iter()
+        .map(|p| map([("name", p.name.into()), ("value", p.value.into()), ("label", p.label.into()), ("source", p.source.into())]))
+        .collect();
+    let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
+    map([
+        ("kind", st.kind.name().into()),
+        ("choice", e.ctl.ignition.name().into()),
+        ("from_calibration", src.from_calibration.into()),
+        ("hphidres", src.hphidres.into()),
+        ("pipsc", src.pipsc.into()),
+        ("pipsc_ignored", src.pipsc_ignored.into()),
+        ("cylinders", g.cylinders().into()),
+        ("pips_per_rev", g.pips_per_rev().into()),
+        ("firing_order", g.firing_order.clone().into()),
+        ("spark_only", (g.cylinders() as usize != e.cfg.io.inj_hso.len()).into()),
+        ("synced", st.synced.into()),
+        ("los", st.los.into()),
+        ("saw_us", st.saw_us.into()),
+        ("commanded_adv", commanded.into()),
+        ("decoded_adv", st.decoded_adv.into()),
+        ("fired_adv", st.fired_adv.into()),
+        ("msd", st.msd.into()),
+        ("msd_enabled", st.msd_enabled.into()),
+        ("bad_reads", st.bad_reads.into()),
+        ("rejects", st.rejects.into()),
+        ("missing", st.missing.into()),
+        ("coil_fires", st.coil_fires.into()),
+        ("coil_pins", st.coil_pins.into()),
+        ("los_fires", st.los_fires.into()),
+        ("misses", st.misses.into()),
+        ("idm_pulses", st.idm_pulses.into()),
+        ("cto_pulses", st.cto_pulses.into()),
+        ("spark_out_open", e.ctl.faults.spark_out_open.into()),
+        ("coil_open", e.ctl.faults.coil_open.into()),
+        ("defaults", Value::List(defaults)),
+        ("params", Value::List(params)),
+    ])
+}
+
+fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let s = &e.state;
     map([
         ("mode", mode_name(e.ctl.mode).into()),
@@ -1820,6 +1899,7 @@ fn engine_status(e: &EngineSim) -> Value {
         ("stalled", s.stalled.into()),
         ("spark_adv", e.out.spark_adv.into()),
         ("isc_duty", (e.out.isc_duty * 100.0).into()),
+        ("ignition", ignition_status(e, commanded)),
     ])
 }
 

@@ -22,7 +22,9 @@
 //!
 //! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0-5`,
 //! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `ambient C`,
-//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `wait S`,
+//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`,
+//! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
+//! SAW wire), `coil A-D open|ok`, `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
@@ -33,14 +35,18 @@
 //!
 //! Signals: `rpm` (engine), `ecu-rpm`, `mph`, `ect` and `act` (°C), `ect-f` (°F),
 //! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `lambda` (mean of the banks), `lambse`,
-//! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`;
-//! flags `running`, `stalled`, `cranking`, `synced`, `closed-loop`.
+//! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`,
+//! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
+//! A9L Saftot), `saw` (EDIS: SAW high time in the latest read window, µs);
+//! flags `running`, `stalled`, `cranking`, `synced`, `closed-loop`, `ign-los` (the ignition is
+//! on its limp-home timing), `msd` (EDIS multi-spark), `edis-synced` (an EDIS has crank sync).
 //!
 //! The runner is driven by a [`RoutineHost`]: the UI's machine, or [`BenchHost`] here for tests
 //! and the command line.
 
 use crate::cpu::Cpu;
-use crate::engine::{A9lReadings, Control, EngineMode, EngineSim};
+use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
+use crate::ignition::IgnitionKind;
 use crate::harness::{self, a9l_pins, A9L_KAM};
 use crate::periph::STATES_PER_SECOND;
 use crate::sto::{PulseClass, StoBlock};
@@ -57,6 +63,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("dyno-sweep.routine", include_str!("../routines/dyno-sweep.routine")),
     ("hot-restart.routine", include_str!("../routines/hot-restart.routine")),
     ("stall.routine", include_str!("../routines/stall.routine")),
+    ("edis-los.routine", include_str!("../routines/edis-los.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -92,10 +99,16 @@ pub enum Signal {
     Cranking,
     Synced,
     ClosedLoop,
+    Saw,
+    SparkFired,
+    SparkCmd,
+    IgnLos,
+    Msd,
+    EdisSynced,
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 20] = [
+    const NAMES: [(&'static str, Signal); 26] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -116,6 +129,12 @@ impl Signal {
         ("cranking", Signal::Cranking),
         ("synced", Signal::Synced),
         ("closed-loop", Signal::ClosedLoop),
+        ("saw", Signal::Saw),
+        ("spark-fired", Signal::SparkFired),
+        ("spark-cmd", Signal::SparkCmd),
+        ("ign-los", Signal::IgnLos),
+        ("msd", Signal::Msd),
+        ("edis-synced", Signal::EdisSynced),
     ];
 
     fn parse(s: &str) -> Option<Signal> {
@@ -128,11 +147,11 @@ impl Signal {
 
     /// Read from the module's RAM, so available without the engine simulator.
     fn module_only(self) -> bool {
-        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop)
+        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd)
     }
 
     fn is_flag(self) -> bool {
-        matches!(self, Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop)
+        matches!(self, Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced)
     }
 }
 
@@ -198,6 +217,12 @@ pub enum Action {
     Warmup(f64),
     Sti(bool),
     KeyCycle,
+    /// The ignition module (`auto`: from the calibration).
+    Ignition(IgnitionChoice),
+    /// The module's spark output wire: true = disconnected.
+    SparkOut(bool),
+    /// Coil `coil` (A = 0) open (true) or good.
+    Coil { coil: u8, open: bool },
     Wait(f64),
     WaitUntil { signal: Signal, cmp: Cmp, timeout: f64 },
     Expect { signal: Signal, cmp: Cmp },
@@ -380,6 +405,26 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 _ => return Err(err("sti: use 'sti ground' or 'sti open'".into())),
             },
             "key" if words.get(1) == Some(&"cycle") => Action::KeyCycle,
+            "ignition" => match words.get(1).copied().and_then(IgnitionChoice::parse) {
+                Some(i) => Action::Ignition(i),
+                None => return Err(err("ignition: use auto, tfi, edis-4, edis-6 or edis-8".into())),
+            },
+            "spark-out" => match words.get(1).copied() {
+                Some("open" | "disconnected" | "off") => Action::SparkOut(true),
+                Some("connected" | "on") => Action::SparkOut(false),
+                _ => return Err(err("spark-out: use 'spark-out open' or 'spark-out connected'".into())),
+            },
+            "coil" => {
+                let coil = match words.get(1).copied() {
+                    Some(c @ ("A" | "B" | "C" | "D" | "a" | "b" | "c" | "d")) => c.to_ascii_uppercase().as_bytes()[0] - b'A',
+                    _ => return Err(err("coil: name it A, B, C or D, e.g. 'coil B open'".into())),
+                };
+                match words.get(2).copied() {
+                    Some("open") => Action::Coil { coil, open: true },
+                    Some("ok" | "closed") => Action::Coil { coil, open: false },
+                    _ => return Err(err("coil: use 'coil B open' or 'coil B ok'".into())),
+                }
+            }
             "wait" if words.get(1) == Some(&"until") => {
                 let signal = parse_signal(line, words.get(2).copied())?;
                 let negate = false;
@@ -720,6 +765,29 @@ impl RoutineRun {
                 self.sti_held = g;
                 note(self, if g { "STI grounded".into() } else { "STI open".into() });
             }
+            &Action::Ignition(i) => {
+                if let Some(e) = host.engine() {
+                    e.ctl.ignition = i;
+                }
+                note(self, format!("ignition {}", i.name()));
+            }
+            &Action::SparkOut(open) => {
+                if let Some(e) = host.engine() {
+                    e.ctl.faults.spark_out_open = open;
+                }
+                note(self, if open { "spark output disconnected".into() } else { "spark output connected".into() });
+            }
+            &Action::Coil { coil, open } => {
+                if let Some(e) = host.engine() {
+                    if open {
+                        e.ctl.faults.coil_open |= 1 << coil;
+                    } else {
+                        e.ctl.faults.coil_open &= !(1 << coil);
+                    }
+                }
+                let name = (b'A' + coil) as char;
+                note(self, if open { format!("coil {name} open") } else { format!("coil {name} ok") });
+            }
             Action::KeyCycle => match host.key_cycle() {
                 Ok(()) => note(self, "key cycle".into()),
                 Err(e) => {
@@ -810,6 +878,7 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Lambse => return r.map(|r| r.lambse1),
         Signal::Synced => return r.map(|r| flag(r.synced)),
         Signal::ClosedLoop => return r.map(|r| flag(r.closed_loop)),
+        Signal::SparkCmd => return r.map(|r| r.spark_adv),
         _ => {}
     }
     let e = host.engine()?;
@@ -830,6 +899,14 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Running => flag(e.ctl.mode == EngineMode::Run),
         Signal::Stalled => flag(s.stalled),
         Signal::Cranking => flag(e.ctl.mode == EngineMode::Crank),
+        Signal::SparkFired => e.out.spark_adv?,
+        Signal::Saw => e.ignition_status().saw_us?,
+        Signal::IgnLos => flag(e.ignition_status().los),
+        Signal::Msd => flag(e.ignition_status().msd),
+        Signal::EdisSynced => {
+            let st = e.ignition_status();
+            flag(matches!(st.kind, IgnitionKind::Edis(_)) && st.synced)
+        }
         _ => unreachable!("module signals handled above"),
     })
 }
@@ -971,6 +1048,26 @@ mod tests {
         assert!(parse("repeat 1e18\nend\n").unwrap().steps.is_empty());
         assert!(t.elapsed().as_secs_f64() < 1.0, "an empty block is not iterated");
         assert_eq!(parse("repeat 100000\nlog x\nend\n").unwrap().steps.len(), MAX_STEPS);
+    }
+
+    #[test]
+    fn ignition_steps_parse() {
+        let r = parse("ignition edis-6\nignition auto\nspark-out open\nspark-out connected\ncoil b open\ncoil B ok\nexpect ign-los\nexpect saw 64..1792\nexpect spark-cmd 0..45\nexpect not edis-synced\n").unwrap();
+        let actions: Vec<_> = r.steps.iter().map(|s| s.action.clone()).collect();
+        assert_eq!(actions[..6], [
+            Action::Ignition(IgnitionChoice::Edis6),
+            Action::Ignition(IgnitionChoice::Auto),
+            Action::SparkOut(true),
+            Action::SparkOut(false),
+            Action::Coil { coil: 1, open: true },
+            Action::Coil { coil: 1, open: false },
+        ]);
+        assert_eq!(actions[6], Action::Expect { signal: Signal::IgnLos, cmp: Cmp::Is(true) });
+        assert_eq!(actions[9], Action::Expect { signal: Signal::EdisSynced, cmp: Cmp::Is(false) });
+        assert!(Signal::SparkCmd.module_only() && !Signal::Saw.module_only());
+        for (text, part) in [("ignition dis\n", "edis-4"), ("coil E open\n", "A, B, C or D"), ("coil A\n", "coil B open"), ("spark-out\n", "spark-out open")] {
+            assert!(parse(text).unwrap_err().message.contains(part), "{text:?}");
+        }
     }
 
     #[test]
