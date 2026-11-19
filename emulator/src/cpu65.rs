@@ -149,10 +149,11 @@ impl Cpu {
     ///
     /// An odd word address here is the P3M case: the reference reaches the odd SFR byte alone,
     /// and reads back as that byte with 0xFF above it (a double word: two such words, at `addr`
-    /// and `addr + 2`). INFERENCE from the P3M log of `0x100_v002` ("... 15-32-30 P3M.xls"),
-    /// where six results fit this rule exactly: R102 0xFFFC (BIDI 111111XX), R10C 0xFF00, R110
-    /// 0x1FE00 (bank select 0 x 2), R11A 0xC448 (0xFF1E - 0x3AD6: used slot count 0x1E), R11E
-    /// 0xFF64, and, with the logged input levels, R118, R11C/R108, R10A and R114.
+    /// and `addr + 2`). INFERENCE from the P3M log of `0x100_v002` ("... 15-32-30 P3M.xls"):
+    /// 9 of its 10 results fit this rule. Five fit with no input levels: R102 0xFFFC (BIDI
+    /// 111111XX), R10C 0xFF00, R110 0x1FE00 (bank select 0, times 2), R11A 0xC448 (0xFF1E -
+    /// 0x3AD6: used slot count 0x1E) and R11E 0xFF64. Four more fit with the input levels the log
+    /// implies: R118, R11C/R108, R10A and R114.
     fn rd_reg(&mut self, addr: u16, size: Size) -> u32 {
         if size == Size::Byte || addr & 1 == 0 {
             return self.rd65(addr, size);

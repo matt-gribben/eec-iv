@@ -49,6 +49,9 @@ pub enum WordDirectA0 {
     /// A0 is ignored and the even bank of the pair is used, so `ldw R30,R3b` reads word 0x3A.
     /// FACT: the real P3M module logged 15162 (0x3B3A) for `0x100_v001`, which is this
     /// behaviour (the community calls it the "step D" silicon erratum; plan conflict K12).
+    /// An odd register below 0x24 in RAM bank pair 0/1 is instead a byte reference to that SFR,
+    /// read back with 0xFF above it (INFERENCE from the `0x100_v002` P3M log; `cpu65.rs`
+    /// `rd_reg`).
     IgnoredEvenBank,
 }
 

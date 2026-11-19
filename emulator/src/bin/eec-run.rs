@@ -18,8 +18,9 @@
 //!   --lsi-echo         I/O expander input A reads back the last LSO A byte with bit 7 set (a
 //!                      test responder that gets banked images past their expander checks; the
 //!                      real expander chip is unknown). Default: all LSI inputs read 0xFF.
-//!   --odd-word-even    word-direct references with an odd register stay in the even RAM bank
-//!                      (the behaviour the real P3M module showed), instead of HWREF Table 6-6
+//!   --odd-word-even    word-direct references with an odd register stay in the even RAM bank,
+//!                      and below 0x24 reach the odd SFR byte alone (the behaviour the real P3M
+//!                      module showed), instead of HWREF Table 6-6
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
