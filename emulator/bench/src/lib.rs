@@ -681,10 +681,19 @@ pub fn replay(session: &mut Session, mut input: impl BufRead, mut output: impl W
             continue;
         }
         let requests: Vec<Json> = match serde_json::from_str::<Json>(t) {
-            Ok(Json::Object(o)) if o.get("cmd") == Some(&Json::String("log".into())) && o.contains_key("ok") => match o.get("commands") {
-                Some(Json::Array(a)) => a.clone(),
-                _ => vec![Json::Object(o)],
-            },
+            Ok(Json::Object(o)) if o.get("cmd") == Some(&Json::String("log".into())) && o.contains_key("ok") => {
+                // A truncated log is missing commands, so replaying it would build a different
+                // machine without saying so.
+                if o.get("truncated") == Some(&Json::Bool(true)) {
+                    let e = "this log is truncated (the session ran more commands than the log keeps); it cannot reproduce the session".to_string();
+                    emit(&mut output, &mut s, &response_json(None, None, &Err(e)))?;
+                    return Ok(s);
+                }
+                match o.get("commands") {
+                    Some(Json::Array(a)) => a.clone(),
+                    _ => vec![Json::Object(o)],
+                }
+            }
             Ok(v) => vec![v],
             Err(e) => {
                 emit(&mut output, &mut s, &response_json(None, None, &Err(format!("not valid JSON: {e}"))))?;
@@ -713,6 +722,20 @@ mod tests {
 
     fn parse(v: Json) -> Result<Command, String> {
         parse_command(&v, Path::new("."))
+    }
+
+    #[test]
+    fn a_truncated_log_is_refused() {
+        let mut s = Session::new();
+        let mut out = Vec::new();
+        let log = r#"{"ok":true,"cmd":"log","count":0,"truncated":true,"commands":[]}"#;
+        let r = replay(&mut s, log.as_bytes(), &mut out, Path::new(".")).unwrap();
+        assert_eq!((r.responses, r.errors), (1, 1));
+        assert!(String::from_utf8(out).unwrap().contains("truncated"));
+        // The same log, complete, replays (nothing to do).
+        let ok = log.replace(r#""truncated":true"#, r#""truncated":false"#);
+        let r = replay(&mut s, ok.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
+        assert_eq!((r.responses, r.errors), (0, 0));
     }
 
     #[test]

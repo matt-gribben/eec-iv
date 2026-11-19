@@ -600,7 +600,8 @@ the same width and signs). These three are `null` for addresses the definition d
 {"ok":true,"cmd":"lookups","tables":[{"addr":"0x9160","name":"Injector timing (end of injection)","definition":"A9L (GUFB family)","confirmed":true,"cols":10,"rows_seen":4,"row":0.3125,"col":4.9375,"count":234,"last_s":5.9932062},...],"functions":[{"addr":"0x8C18","name":null,"definition":null,"confirmed":null,"word":false,"input":93,"x_signed":true,"y_signed":false,"count":234,"last_s":5.992361},...]}
 ```
 
-Every function address is the start of a function. A search that an interrupt stops keeps its
+Every function address is the start of a function, with one exception: a search cut short by a
+watchdog reset can leave a stale start until the next load, reset or key cycle. A search that an interrupt stops keeps its
 start when the interrupt returns: the cursor tells a resumed search from a new one by the stack
 pointer (`src/tables.rs`, `TableCursor`). Before 2026-11-19 it did not, and a 21-second A9L
 engine run listed 123 functions of which 67 were addresses inside another function's points

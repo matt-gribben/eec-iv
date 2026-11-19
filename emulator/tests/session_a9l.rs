@@ -451,6 +451,10 @@ fn sto_codes_decode_after_one_long_run() {
     let o = s.execute(Command::Outputs { last: Some(10) }).unwrap();
     assert!(num(&o, "lso_total") > 1000.0, "{o:?}");
     assert_eq!(list(&o, "lso_changes").len(), 10);
+    // The HSO log is harvested inside the run: more commands than the core keeps between
+    // harvests went through, and none were lost.
+    assert!(num(&o, "hso_total") > 10_000.0, "{o:?}");
+    assert_eq!(num(&o, "hso_lost"), 0.0, "{o:?}");
 }
 
 /// diff counts ROM bytes that differ once a calibration edit is made.
