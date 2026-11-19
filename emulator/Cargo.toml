@@ -22,6 +22,6 @@ name = "eec-run"
 path = "src/bin/eec-run.rs"
 
 [workspace]
-members = [".", "ui"]
+members = [".", "ui", "bench"]
 # Keep `cargo build` / `cargo test` at the root GPUI-free; build the UI with `cargo run -p eec-ui`.
-default-members = ["."]
+default-members = [".", "bench"]

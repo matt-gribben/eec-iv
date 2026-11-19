@@ -34,6 +34,8 @@ cargo build --release
 ./target/release/eec-run <rom> --trace 200 --odd-report --no-watchdog
 # A9L KOEO self-test with a valid KAM; prints the decoded trouble codes
 ./target/release/eec-run ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin --a9l-koeo --prerun 3 --seconds 57
+# Drive it with JSON lines (for scripts and AI agents); protocol and commands: bench/README.md
+echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
 ```
 
 `eec-run` ends with `verdict: OK` or `verdict: FAIL <reasons>`. It exits with status 3 on FAIL and status 1 if the image cannot be loaded. 56 KB images with a short trailer (eecanalyzer's `X2P.bin` has +16 bytes) are mapped using the first 0xE000 bytes.
@@ -53,6 +55,8 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 | `src/tables.rs` | Lookup-routine discovery, live table cursor, table and curve definitions (A9L) |
 | `src/routine.rs`, `routines/` | Routine parser and runner, built-in routines |
 | `src/engine.rs` | Engine simulator (A9L 5.0): crank signal, ignition feedback, sensors, warm-up, output measurement, and the module's own readings (`A9lReadings`) |
+| `src/session.rs` | The command layer: a `Session` (machine, plant, table cursor, inputs, calibration edits, snapshots) driven by `Command`s that return plain data. Every front end goes through it |
+| `bench/` | `eec-bench`: JSON-lines CLI over the command layer, for scripts and agents (`bench/README.md`) |
 | `ui/` | GPUI front-end (`cargo run -p eec-ui`) |
 | `src/bin/eec-dis.rs`, `src/bin/eec-run.rs` | CLI tools |
 | `tests/` | Oracle and semantic tests. `testdata/A9L_lst.txt` = OpenEEC SAD listing. |

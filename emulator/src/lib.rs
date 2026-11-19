@@ -18,6 +18,7 @@ pub mod engine;
 pub mod harness;
 pub mod periph;
 pub mod routine;
+pub mod session;
 pub mod sto;
 pub mod tables;
 

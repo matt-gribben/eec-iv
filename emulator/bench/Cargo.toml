@@ -1,0 +1,15 @@
+[package]
+name = "eec-bench"
+version = "0.1.0"
+edition = "2021"
+description = "JSON-lines front end to the eec-emu command layer, for scripts and AI agents"
+publish = false
+
+[dependencies]
+eec-emu = { path = ".." }
+# preserve_order: responses keep the core's field order ("ok" first).
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[[bin]]
+name = "eec-bench"
+path = "src/main.rs"

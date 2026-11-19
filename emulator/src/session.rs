@@ -1,0 +1,1440 @@
+//! The command layer: one [`Session`] owns a machine and answers [`Command`]s with plain data.
+//!
+//! Every front end (the `eec-bench` JSON CLI now; an MCP server and the UI later) drives the
+//! emulator through [`Session::execute`], so they cannot drift apart
+//! (`docs/plans/definition-workbench.md`, design principle 1). The core stays dependency-free:
+//! a [`Value`] is numbers, strings, lists and ordered maps, and the front end serialises it.
+//!
+//! What a session holds:
+//! - the loaded image (kept untouched) and the machine built from it ([`Cpu`]);
+//! - the plant: nothing, the A9L bench, or the engine simulator ([`Plant`]);
+//! - a [`TableCursor`] that sees every instruction before it runs, so lookups are recorded;
+//! - the harness inputs (A/D counts, HSI pin levels, a PIP square wave), which survive a reset;
+//! - the calibration edits made with `poke_cal`, each with its old and new bytes;
+//! - named snapshots of all of the above.
+//!
+//! Invariants:
+//! - **The ROM in the machine is always the loaded image plus the edit record.** A reset rebuilds
+//!   the machine from the image and re-applies the edits; a snapshot carries the edit record with
+//!   it, so a restore puts the ROM and the record back together.
+//! - **Deterministic.** The same commands from the same image give identical responses. Maps keep
+//!   their insertion order, no response carries wall-clock time, and non-finite numbers become
+//!   [`Value::Null`].
+//! - **Errors are values.** A bad argument or a command that does not apply returns `Err(text)`;
+//!   nothing panics on input.
+//!
+//! Strategy guard: the A9L-only features (Keep-Alive Memory range for `key_cycle`, the module's
+//! readings, the bench and engine plants) apply when the built-in A9L definition matches the
+//! image's code ([`tables::definition_for`]). FACT for A9L itself; INFERENCE for the rest of the
+//! GUFB family it also matches (GUF1, GUFA), whose RAM layout has not been checked.
+
+use crate::cpu::{Cpu, Event};
+use crate::engine::{self, A9lReadings, EngineMode, EngineSim};
+use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
+use crate::machine_with_rom;
+use crate::periph::{PortChange, STATES_PER_SECOND};
+use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
+use crate::sto::{self, StoBlock};
+use crate::tables::{self, Definition, TableCursor, Width};
+use std::ops::RangeInclusive;
+
+// ------------------------------------------------------------------------------ values
+
+/// A response value: plain data a front end can serialise (JSON, MCP, or a UI table).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Int(i64),
+    /// Always finite (`From<f64>` maps NaN and infinities to `Null`).
+    Num(f64),
+    Str(String),
+    List(Vec<Value>),
+    /// Keys in a fixed order, so responses compare and print the same way every time.
+    Map(Vec<(String, Value)>),
+}
+
+impl Value {
+    /// The field `key` of a map.
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        match self {
+            Value::Map(m) => m.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    pub fn as_f64(&self) -> Option<f64> {
+        match *self {
+            Value::Int(i) => Some(i as f64),
+            Value::Num(x) => Some(x),
+            _ => None,
+        }
+    }
+
+    pub fn as_i64(&self) -> Option<i64> {
+        match *self {
+            Value::Int(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match *self {
+            Value::Bool(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_list(&self) -> Option<&[Value]> {
+        match self {
+            Value::List(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+impl From<bool> for Value {
+    fn from(b: bool) -> Value {
+        Value::Bool(b)
+    }
+}
+impl From<f64> for Value {
+    fn from(x: f64) -> Value {
+        if x.is_finite() { Value::Num(x) } else { Value::Null }
+    }
+}
+macro_rules! value_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Value {
+            fn from(i: $t) -> Value {
+                Value::Int(i as i64)
+            }
+        }
+    )*};
+}
+value_from_int!(u8, u16, u32, u64, usize, i8, i16, i32, i64);
+impl From<String> for Value {
+    fn from(s: String) -> Value {
+        Value::Str(s)
+    }
+}
+impl From<&str> for Value {
+    fn from(s: &str) -> Value {
+        Value::Str(s.into())
+    }
+}
+impl<T: Into<Value>> From<Option<T>> for Value {
+    fn from(o: Option<T>) -> Value {
+        o.map_or(Value::Null, Into::into)
+    }
+}
+impl<T: Into<Value>> From<Vec<T>> for Value {
+    fn from(v: Vec<T>) -> Value {
+        Value::List(v.into_iter().map(Into::into).collect())
+    }
+}
+
+/// An ordered map from `(key, value)` pairs.
+fn map<const N: usize>(pairs: [(&str, Value); N]) -> Value {
+    Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// An address as the corpus writes it: `"0x9574"`.
+pub fn hex(addr: u16) -> Value {
+    Value::Str(format!("0x{addr:04X}"))
+}
+
+/// The result of a command: data, or an error message.
+pub type Response = Result<Value, String>;
+
+// ------------------------------------------------------------------------------ commands
+
+/// How long `run` runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RunLength {
+    /// Emulated seconds.
+    Seconds(f64),
+    Instructions(u64),
+}
+
+/// What the module is plugged into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlantKind {
+    /// Nothing reacts: every input is what `set_ad`, `set_hsi` and `set_pip_rpm` say.
+    None,
+    /// The A9L bench: in-range sensors, BP pulses, the OCC and fuel-pump-monitor models.
+    Bench,
+    /// The engine simulator (A9L 5.0): crank signal, ignition feedback, every sensor.
+    Engine,
+}
+
+impl PlantKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            PlantKind::None => "none",
+            PlantKind::Bench => "bench",
+            PlantKind::Engine => "engine",
+        }
+    }
+}
+
+/// Engine controls to change; `None` leaves a control as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EngineSettings {
+    pub mode: Option<EngineMode>,
+    /// Target RPM while `hold` is on (a dyno), or the cranking target.
+    pub rpm: Option<f64>,
+    /// Hold RPM at `rpm` whatever the module does.
+    pub hold: Option<bool>,
+    /// Throttle opening, percent (0-100), as in routines.
+    pub throttle: Option<f64>,
+    /// Brake pedal, percent (0-100).
+    pub brake: Option<f64>,
+    /// 0 = neutral, 1-5.
+    pub gear: Option<u8>,
+    /// Roller speed with `hold` on, MPH.
+    pub mph: Option<f64>,
+    /// Ambient air, °C.
+    pub ambient: Option<f64>,
+    /// Coolant and intake air, °C (a cold start at this temperature, or a hot restart).
+    pub temperature: Option<f64>,
+    /// Multiplies the thermal model's time (warm-up, cool-down).
+    pub warmup_rate: Option<f64>,
+}
+
+/// Where a routine comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoutineSource {
+    /// Routine text (see `routine.rs` for the language).
+    Text(String),
+    /// A built-in routine by file name, with or without `.routine` (`koeo`, `city-drive`, ...).
+    Builtin(String),
+}
+
+/// A command. See `emulator/bench/README.md` for each one with an example.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits and snapshots.
+    Load { name: String, image: Vec<u8> },
+    Info,
+    /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
+    /// and the plant stay; a running engine stops.
+    Reset,
+    /// Power off and on keeping Keep-Alive Memory (A9L: 0x0700-0x07FF).
+    KeyCycle,
+    Run(RunLength),
+    SetAd { channel: u8, counts: u16 },
+    SetHsi { pins: u8 },
+    SetPipRpm { rpm: f64 },
+    Plant(PlantKind),
+    /// Change engine controls (and report the engine's state). Needs the engine plant.
+    Engine(EngineSettings),
+    Read { addr: u16, len: u16 },
+    ReadWord { addr: u16 },
+    /// Write RAM (0x0010 up to the ROM). Not recorded as an edit.
+    WriteRam { addr: u16, bytes: Vec<u8> },
+    /// Change ROM bytes (a calibration edit), recorded with the old bytes.
+    PokeCal { addr: u16, bytes: Vec<u8> },
+    Edits,
+    /// Undo the last `last` edits, or all of them.
+    UndoEdits { last: Option<usize> },
+    Snapshot { name: String },
+    Restore { name: String },
+    Snapshots,
+    /// RAM bytes (0x0000-0x1FFF) that differ between snapshot `a` and snapshot `b` (or the
+    /// current machine when `b` is `None`).
+    Diff { a: String, b: Option<String> },
+    Lookups,
+    TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
+    FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
+    Disassemble { addr: u16, count: u16 },
+    A9lReadings,
+    /// Trouble codes decoded from the STO line since the last load, reset or key cycle (A9L).
+    Codes,
+    /// Run a routine to the end (or `max_seconds` of emulated time).
+    Routine { source: RoutineSource, max_seconds: Option<f64> },
+}
+
+impl Command {
+    /// The command's name in the protocol.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Command::Load { .. } => "load",
+            Command::Info => "info",
+            Command::Reset => "reset",
+            Command::KeyCycle => "key_cycle",
+            Command::Run(_) => "run",
+            Command::SetAd { .. } => "set_ad",
+            Command::SetHsi { .. } => "set_hsi",
+            Command::SetPipRpm { .. } => "set_pip_rpm",
+            Command::Plant(_) => "plant",
+            Command::Engine(_) => "engine",
+            Command::Read { .. } => "read",
+            Command::ReadWord { .. } => "read_word",
+            Command::WriteRam { .. } => "write_ram",
+            Command::PokeCal { .. } => "poke_cal",
+            Command::Edits => "edits",
+            Command::UndoEdits { .. } => "undo_edits",
+            Command::Snapshot { .. } => "snapshot",
+            Command::Restore { .. } => "restore",
+            Command::Snapshots => "snapshots",
+            Command::Diff { .. } => "diff",
+            Command::Lookups => "lookups",
+            Command::TableCells { .. } => "table_cells",
+            Command::FunctionPoints { .. } => "function_points",
+            Command::Disassemble { .. } => "disassemble",
+            Command::A9lReadings => "a9l_readings",
+            Command::Codes => "codes",
+            Command::Routine { .. } => "routine",
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------ limits
+
+/// Longest single `run`, emulated seconds (about 3 minutes of wall time in a release build).
+pub const MAX_RUN_SECONDS: f64 = 3600.0;
+pub const MAX_RUN_INSTRUCTIONS: u64 = 2_000_000_000;
+/// Longest `read`, `write_ram` or `poke_cal`, bytes.
+pub const MAX_BYTES: usize = 4096;
+pub const MAX_DISASSEMBLE: u16 = 1000;
+pub const MAX_TABLE_DIM: u16 = 64;
+pub const MAX_SNAPSHOTS: usize = 64;
+/// A routine stops after this much emulated time unless the command gives `max_seconds`.
+pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
+/// PIP pulses per crankshaft revolution for `set_pip_rpm` (a V8: 4 cylinders fire per rev).
+pub const PIPS_PER_REV: f64 = 4.0;
+/// The STO line on A9L: LSO bit 5 (FACT, `sto.rs`).
+const A9L_STO_BIT: u8 = 5;
+/// The LSO log is moved into the STO record at least this often (instructions), so it never
+/// fills (it records ~1,300 software-PWM changes per emulated second on A9L).
+const HARVEST_EVERY: u64 = 1_000_000;
+/// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
+const ROUTINE_POLL_S: f64 = 0.02;
+
+/// Half period, in machine states, of a PIP square wave for `rpm` (0 = off).
+pub fn pip_half_period(rpm: f64) -> u64 {
+    if rpm < 1.0 {
+        return 0;
+    }
+    let pips_per_sec = rpm / 60.0 * PIPS_PER_REV;
+    (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
+}
+
+// ------------------------------------------------------------------------------ state
+
+/// The model run before every instruction. Concrete, so commands can reach the engine controls.
+#[derive(Clone)]
+pub enum Plant {
+    None,
+    Bench(A9lBench),
+    Engine(Box<EngineSim>),
+}
+
+impl Plant {
+    pub fn kind(&self) -> PlantKind {
+        match self {
+            Plant::None => PlantKind::None,
+            Plant::Bench(_) => PlantKind::Bench,
+            Plant::Engine(_) => PlantKind::Engine,
+        }
+    }
+
+    #[inline]
+    fn update(&mut self, cpu: &mut Cpu) {
+        match self {
+            Plant::None => {}
+            Plant::Bench(b) => b.update(cpu),
+            Plant::Engine(e) => e.update(cpu),
+        }
+    }
+
+    fn owned_ad(&self) -> u16 {
+        match self {
+            Plant::None => 0,
+            Plant::Bench(b) => b.owned_ad(),
+            Plant::Engine(e) => e.owned_ad(),
+        }
+    }
+
+    fn owned_hsi(&self) -> u8 {
+        match self {
+            Plant::None => 0,
+            Plant::Bench(b) => b.owned_hsi(),
+            Plant::Engine(e) => e.owned_hsi(),
+        }
+    }
+}
+
+/// Harness inputs. They outlive the machine: a reset or key cycle re-applies them.
+#[derive(Clone, Debug, PartialEq)]
+struct Inputs {
+    /// A/D counts per channel (0-1023). Channels the plant drives ignore their entry.
+    ad: [u16; 16],
+    /// HSI pin levels (bit n = HSIn, 1 = high). Pins a generator or the plant drives ignore it.
+    hsi: u8,
+    /// PIP (HSI0) square wave as engine RPM; 0 = off.
+    pip_rpm: f64,
+}
+
+impl Default for Inputs {
+    fn default() -> Inputs {
+        // The power-on values of `Periph` (A/D mid-scale, every pin high).
+        Inputs { ad: [0x200; 16], hsi: 0xFF, pip_rpm: 0.0 }
+    }
+}
+
+/// One calibration edit: the bytes at `addr` were `old` and became `new`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CalEdit {
+    pub addr: u16,
+    pub old: Vec<u8>,
+    pub new: Vec<u8>,
+}
+
+/// The STO line's edges, moved out of the core's LSO log after every run.
+#[derive(Clone, Debug, Default)]
+struct StoTrack {
+    edges: Vec<PortChange>,
+    level: bool,
+    /// Where the core log overflowed inside one harvest interval (should not happen).
+    gap: Option<u64>,
+}
+
+/// Everything a snapshot holds.
+#[derive(Clone)]
+struct State {
+    cpu: Cpu,
+    plant: Plant,
+    cursor: TableCursor,
+    inputs: Inputs,
+    sto: StoTrack,
+    edits: Vec<CalEdit>,
+}
+
+/// The loaded image, as given.
+struct Image {
+    name: String,
+    bytes: Vec<u8>,
+    /// Addresses the image's bytes are mapped to (inclusive).
+    first: u16,
+    last: u16,
+    /// File offset of `first`.
+    offset: usize,
+    definition: Option<Definition>,
+}
+
+impl Image {
+    /// The A9L-only features apply (see the module docs). The strategy-identity work
+    /// (`src/identity.rs`, built separately) will replace this fingerprint test.
+    fn a9l(&self) -> bool {
+        self.definition.as_ref().is_some_and(|d| d.name.starts_with("A9L"))
+    }
+
+    fn contains(&self, addr: u16, len: usize) -> bool {
+        len > 0 && addr >= self.first && addr as usize + len - 1 <= self.last as usize
+    }
+}
+
+/// What a stretch of running did.
+#[derive(Clone, Copy, Debug, Default)]
+struct RunTotals {
+    instructions: u64,
+    states: u64,
+    illegal: u64,
+    watchdog_resets: u64,
+    first_illegal: Option<(u16, u8)>,
+}
+
+/// A machine, its plant and its history, driven by [`Command`]s.
+#[derive(Default)]
+pub struct Session {
+    image: Option<Image>,
+    state: Option<State>,
+    snapshots: Vec<(String, State)>,
+}
+
+const NO_IMAGE: &str = "no image loaded (send a load command first)";
+
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
+impl Session {
+    pub fn new() -> Session {
+        Session::default()
+    }
+
+    /// Runs one command.
+    pub fn execute(&mut self, cmd: Command) -> Response {
+        if let Command::Load { name, image } = cmd {
+            return self.load(name, image);
+        }
+        if self.state.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        match cmd {
+            Command::Load { .. } => unreachable!("handled above"),
+            Command::Info => Ok(self.info()),
+            Command::Reset => self.reset(),
+            Command::KeyCycle => self.key_cycle().map(|()| map([("time_s", self.now_s().into())])),
+            Command::Run(len) => self.run(len),
+            Command::SetAd { channel, counts } => self.set_ad(channel, counts),
+            Command::SetHsi { pins } => self.set_hsi(pins),
+            Command::SetPipRpm { rpm } => self.set_pip_rpm(rpm),
+            Command::Plant(kind) => self.set_plant(kind),
+            Command::Engine(s) => self.engine_cmd(s),
+            Command::Read { addr, len } => self.read(addr, len),
+            Command::ReadWord { addr } => {
+                let w = self.st().cpu.bus.peek16(addr);
+                Ok(map([("addr", hex(addr)), ("value", w.into()), ("signed", (w as i16).into())]))
+            }
+            Command::WriteRam { addr, bytes } => self.write_ram(addr, bytes),
+            Command::PokeCal { addr, bytes } => self.poke_cal(addr, bytes),
+            Command::Edits => Ok(self.edits()),
+            Command::UndoEdits { last } => self.undo_edits(last),
+            Command::Snapshot { name } => self.snapshot(name),
+            Command::Restore { name } => self.restore(&name),
+            Command::Snapshots => Ok(self.snapshot_list()),
+            Command::Diff { a, b } => self.diff(&a, b.as_deref()),
+            Command::Lookups => Ok(self.lookups()),
+            Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
+            Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
+            Command::Disassemble { addr, count } => self.disassemble(addr, count),
+            Command::A9lReadings => self.a9l_readings(),
+            Command::Codes => self.codes_cmd(),
+            Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
+        }
+    }
+
+    fn st(&self) -> &State {
+        self.state.as_ref().expect("checked by execute")
+    }
+
+    fn st_mut(&mut self) -> &mut State {
+        self.state.as_mut().expect("checked by execute")
+    }
+
+    fn img(&self) -> &Image {
+        self.image.as_ref().expect("an image is loaded whenever there is a state")
+    }
+
+    /// The machine, for front ends and tests that need more than the commands give.
+    pub fn cpu(&self) -> Option<&Cpu> {
+        self.state.as_ref().map(|s| &s.cpu)
+    }
+
+    /// The engine simulator, while it is the plant.
+    pub fn engine(&self) -> Option<&EngineSim> {
+        match &self.state.as_ref()?.plant {
+            Plant::Engine(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// The image as loaded with the current edits applied, in the loaded file's layout. With no
+    /// edits it is byte-identical to the file.
+    pub fn current_image(&self) -> Option<Vec<u8>> {
+        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
+        let mut out = img.bytes.clone();
+        for a in img.first..=img.last {
+            out[img.offset + (a - img.first) as usize] = st.cpu.bus.mem[a as usize];
+        }
+        Some(out)
+    }
+
+    /// Emulated seconds since the machine was built (load or reset).
+    pub fn now_s(&self) -> f64 {
+        self.state.as_ref().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+    }
+
+    // -------------------------------------------------------------------------- load, reset
+
+    fn load(&mut self, name: String, bytes: Vec<u8>) -> Response {
+        check(!bytes.is_empty(), || "the image is empty".into())?;
+        let cpu = machine_with_rom(&bytes).map_err(|e| format!("cannot load {name}: {e}"))?;
+        // Bus::load_rom's mapping: a 64K file maps whole (its first 8K is under RAM and is not
+        // used); anything up to 56K maps at 0x2000; a 56K file with a short trailer maps its
+        // first 56K.
+        let (offset, len) = match bytes.len() {
+            0x10000 => (0x2000, 0xE000),
+            n if n <= 0xE000 => (0, n),
+            _ => (0, 0xE000),
+        };
+        let definition = tables::definition_for(&cpu.bus);
+        let cursor = TableCursor::for_image(&cpu.bus);
+        self.image = Some(Image { name, bytes, first: 0x2000, last: (0x2000 + len - 1) as u16, offset, definition });
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs: Inputs::default(), sto: StoTrack::default(), edits: Vec::new() };
+        after_power(&mut st);
+        self.state = Some(st);
+        self.snapshots.clear();
+        Ok(self.info())
+    }
+
+    fn reset(&mut self) -> Response {
+        let mut cpu = machine_with_rom(&self.img().bytes)?;
+        let st = self.state.as_mut().ok_or(NO_IMAGE)?;
+        for e in &st.edits {
+            write_rom(&mut cpu, e.addr, &e.new);
+        }
+        if let Plant::Engine(e) = &mut st.plant {
+            e.key_off(&mut cpu);
+        }
+        st.cpu = cpu;
+        after_power(st);
+        Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
+    }
+
+    /// The Keep-Alive Memory range, where it is known.
+    fn kam(&self) -> Result<RangeInclusive<u16>, String> {
+        if self.img().a9l() {
+            Ok(A9L_KAM)
+        } else {
+            Err("the Keep-Alive Memory range is not known for this strategy (only A9L / GUFB so far), so it cannot be kept over a key cycle; use reset".into())
+        }
+    }
+
+    fn key_cycle(&mut self) -> Result<(), String> {
+        let kam = self.kam()?;
+        let st = self.st_mut();
+        if let Plant::Engine(e) = &mut st.plant {
+            e.key_off(&mut st.cpu);
+        }
+        harness::key_cycle(&mut st.cpu, kam);
+        after_power(st);
+        Ok(())
+    }
+
+    fn info(&self) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let hooks = st.cursor.hooks();
+        let func_hook = |h: Option<tables::FuncHook>| h.map_or(Value::Null, |h| hex(h.entry));
+        map([
+            ("name", img.name.clone().into()),
+            ("size", img.bytes.len().into()),
+            ("rom_start", hex(st.cpu.bus.rom_start)),
+            ("rom_end", hex(st.cpu.bus.rom_end)),
+            ("image_first", hex(img.first)),
+            ("image_last", hex(img.last)),
+            (
+                "hooks",
+                map([
+                    ("table", hooks.table.map_or(Value::Null, |h| hex(h.pc))),
+                    ("byte_function", func_hook(hooks.byte_fn)),
+                    ("word_function", func_hook(hooks.word_fn)),
+                ]),
+            ),
+            ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
+            ("a9l_features", img.a9l().into()),
+            // Placeholder: strategy identity (a hash of the code reachable from the vectors, and a
+            // calibration hash) is being built in `src/identity.rs` on a separate branch. Wire it
+            // in here when that lands; until then this field is always null.
+            ("identity", Value::Null),
+            ("plant", st.plant.kind().name().into()),
+            ("time_s", self.now_s().into()),
+            ("states", st.cpu.states.into()),
+            ("instructions", st.cpu.stats.instructions.into()),
+            ("pc", hex(st.cpu.pc)),
+            ("edits", st.edits.len().into()),
+            ("snapshots", self.snapshots.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().into()),
+        ])
+    }
+
+    // -------------------------------------------------------------------------- running
+
+    /// Runs until the state count reaches `end` or `max` instructions have run.
+    fn advance(&mut self, end: Option<u64>, max: Option<u64>) -> RunTotals {
+        let a9l = self.image.as_ref().is_some_and(Image::a9l);
+        let st = self.st_mut();
+        let start = st.cpu.states;
+        let mut t = RunTotals::default();
+        let mut since_harvest = 0u64;
+        loop {
+            if end.is_some_and(|e| st.cpu.states >= e) || max.is_some_and(|m| t.instructions >= m) {
+                break;
+            }
+            // The same order as harness::run_seconds (and the UI): the plant, then the cursor
+            // (read-only), then the instruction.
+            st.plant.update(&mut st.cpu);
+            st.cursor.observe(&st.cpu);
+            match st.cpu.step() {
+                Event::Illegal { addr, op } => {
+                    t.illegal += 1;
+                    t.first_illegal.get_or_insert((addr, op));
+                }
+                Event::WatchdogReset => t.watchdog_resets += 1,
+                _ => {}
+            }
+            t.instructions += 1;
+            since_harvest += 1;
+            if since_harvest >= HARVEST_EVERY {
+                since_harvest = 0;
+                harvest_sto(st, a9l);
+            }
+        }
+        harvest_sto(st, a9l);
+        t.states = st.cpu.states - start;
+        t
+    }
+
+    fn advance_seconds(&mut self, seconds: f64) -> RunTotals {
+        // As harness::run_seconds, so the two agree state for state.
+        let end = self.st().cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
+        self.advance(Some(end), None)
+    }
+
+    fn run(&mut self, len: RunLength) -> Response {
+        let t = match len {
+            RunLength::Seconds(s) => {
+                check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+                self.advance_seconds(s)
+            }
+            RunLength::Instructions(n) => {
+                check(n > 0 && n <= MAX_RUN_INSTRUCTIONS, || format!("instructions must be 1 to {MAX_RUN_INSTRUCTIONS}"))?;
+                self.advance(None, Some(n))
+            }
+        };
+        let st = self.st();
+        Ok(map([
+            ("instructions", t.instructions.into()),
+            ("seconds", (t.states as f64 / STATES_PER_SECOND as f64).into()),
+            ("watchdog_resets", t.watchdog_resets.into()),
+            ("illegal", t.illegal.into()),
+            ("first_illegal", t.first_illegal.map_or(Value::Null, |(a, op)| map([("addr", hex(a)), ("opcode", op.into())]))),
+            ("time_s", self.now_s().into()),
+            ("pc", hex(st.cpu.pc)),
+        ]))
+    }
+
+    // -------------------------------------------------------------------------- inputs
+
+    fn set_ad(&mut self, channel: u8, counts: u16) -> Response {
+        check(channel < 16, || "channel must be 0-15".into())?;
+        check(counts <= 1023, || "counts must be 0-1023 (10-bit A/D)".into())?;
+        let st = self.st_mut();
+        st.inputs.ad[channel as usize] = counts;
+        let owned = st.plant.owned_ad() >> channel & 1 == 1;
+        apply_inputs(st);
+        let note = if owned {
+            Value::from("the plant drives this channel; the value is kept and used once the plant stops")
+        } else if channel >= 13 {
+            // FACT (Periph::ad_inputs): channels 13-15 read analog ground.
+            Value::from("channels 13-15 are not converted (they read analog ground)")
+        } else {
+            Value::Null
+        };
+        Ok(map([("channel", channel.into()), ("counts", counts.into()), ("applied", (!owned).into()), ("note", note)]))
+    }
+
+    fn set_hsi(&mut self, pins: u8) -> Response {
+        let st = self.st_mut();
+        st.inputs.hsi = pins;
+        apply_inputs(st);
+        let driven = generator_pins(st);
+        Ok(map([
+            ("requested", pins.into()),
+            ("pins", st.cpu.bus.periph.hsi_pins().into()),
+            ("driven_elsewhere", driven.into()),
+        ]))
+    }
+
+    fn set_pip_rpm(&mut self, rpm: f64) -> Response {
+        check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
+        let st = self.st_mut();
+        check(st.plant.owned_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
+        st.inputs.pip_rpm = rpm;
+        apply_inputs(st);
+        Ok(map([("rpm", rpm.into()), ("half_period_states", pip_half_period(rpm).into())]))
+    }
+
+    fn set_plant(&mut self, kind: PlantKind) -> Response {
+        let a9l = self.img().a9l();
+        check(kind == PlantKind::None || a9l, || {
+            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image is not A9L / GUFB; use set_ad, set_hsi and set_pip_rpm instead", kind.name())
+        })?;
+        let st = self.st_mut();
+        if st.plant.kind() != kind {
+            if let Plant::Engine(e) = &mut st.plant {
+                // The engine leaves: stop its crank signal and road-speed pulses.
+                e.key_off(&mut st.cpu);
+                st.cpu.bus.periph.set_hsi_square_wave(engine::pins::VSS, 0);
+            }
+            st.plant = match kind {
+                PlantKind::None => Plant::None,
+                PlantKind::Bench => {
+                    // The bench's in-range sensors (as the UI does); they can be moved afterwards.
+                    for (ch, v) in harness::A9L_KOEO_AD {
+                        st.inputs.ad[ch] = v;
+                    }
+                    Plant::Bench(A9lBench::new())
+                }
+                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::a9l())),
+            };
+            apply_inputs(st);
+        }
+        Ok(map([
+            ("plant", kind.name().into()),
+            ("owned_ad", st.plant.owned_ad().into()),
+            ("owned_hsi", st.plant.owned_hsi().into()),
+        ]))
+    }
+
+    fn engine_cmd(&mut self, s: EngineSettings) -> Response {
+        let Plant::Engine(e) = &mut self.st_mut().plant else {
+            return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
+        };
+        let pct = |v: Option<f64>, what: &str| match v {
+            Some(p) if !(p.is_finite() && (0.0..=100.0).contains(&p)) => Err(format!("{what} must be 0-100 %")),
+            _ => Ok(()),
+        };
+        pct(s.throttle, "throttle")?;
+        pct(s.brake, "brake")?;
+        let finite = |v: Option<f64>, lo: f64, hi: f64, what: &str| match v {
+            Some(x) if !(x.is_finite() && (lo..=hi).contains(&x)) => Err(format!("{what} must be {lo} to {hi}")),
+            _ => Ok(()),
+        };
+        finite(s.rpm, 0.0, 10_000.0, "rpm")?;
+        finite(s.mph, 0.0, 200.0, "mph")?;
+        finite(s.ambient, -40.0, 60.0, "ambient (°C)")?;
+        finite(s.temperature, -40.0, 130.0, "temperature (°C)")?;
+        finite(s.warmup_rate, 0.0, 1000.0, "warmup_rate")?;
+        if let Some(g) = s.gear {
+            check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
+        }
+        if let Some(m) = s.mode {
+            e.ctl.mode = m;
+        }
+        if let Some(r) = s.rpm {
+            e.ctl.rpm = r;
+        }
+        if let Some(h) = s.hold {
+            e.ctl.hold_rpm = h;
+        }
+        if let Some(p) = s.throttle {
+            e.ctl.throttle = p / 100.0;
+        }
+        if let Some(p) = s.brake {
+            e.ctl.brake = p / 100.0;
+        }
+        if let Some(g) = s.gear {
+            e.ctl.gear = g;
+        }
+        if let Some(m) = s.mph {
+            e.ctl.mph = m;
+        }
+        if let Some(c) = s.ambient {
+            e.ctl.ambient_c = c;
+        }
+        if let Some(c) = s.temperature {
+            e.set_temperature(c);
+        }
+        if let Some(r) = s.warmup_rate {
+            e.ctl.warmup_rate = r;
+        }
+        Ok(engine_status(e))
+    }
+
+    // -------------------------------------------------------------------------- memory
+
+    fn read(&self, addr: u16, len: u16) -> Response {
+        let n = len as usize;
+        check(n > 0 && n <= MAX_BYTES, || format!("len must be 1-{MAX_BYTES}"))?;
+        check(addr as usize + n - 1 <= 0xFFFF, || "the read runs past 0xFFFF".into())?;
+        let bus = &self.st().cpu.bus;
+        let bytes: Vec<u8> = (0..n).map(|i| bus.peek8(addr + i as u16)).collect();
+        Ok(map([("addr", hex(addr)), ("bytes", bytes.into())]))
+    }
+
+    fn write_ram(&mut self, addr: u16, bytes: Vec<u8>) -> Response {
+        let n = bytes.len();
+        check(n > 0 && n <= MAX_BYTES, || format!("bytes must hold 1-{MAX_BYTES} values"))?;
+        let rom_start = self.st().cpu.bus.rom_start;
+        check(addr >= 0x0010 && (addr as usize + n) <= rom_start as usize, || {
+            format!("write_ram writes RAM only: 0x0010 to 0x{:04X} (0x0000-0x000F are the zero register and SFRs; ROM edits use poke_cal)", rom_start - 1)
+        })?;
+        let mem = &mut self.st_mut().cpu.bus.mem;
+        mem[addr as usize..addr as usize + n].copy_from_slice(&bytes);
+        Ok(map([("addr", hex(addr)), ("written", n.into())]))
+    }
+
+    fn poke_cal(&mut self, addr: u16, bytes: Vec<u8>) -> Response {
+        let n = bytes.len();
+        check(n > 0 && n <= MAX_BYTES, || format!("bytes must hold 1-{MAX_BYTES} values"))?;
+        let img = self.img();
+        check(img.contains(addr, n), || {
+            format!("poke_cal edits the loaded image only: 0x{:04X} to 0x{:04X} (RAM is changed with write_ram)", img.first, img.last)
+        })?;
+        let st = self.st_mut();
+        let old = st.cpu.bus.mem[addr as usize..addr as usize + n].to_vec();
+        write_rom(&mut st.cpu, addr, &bytes);
+        let v = map([("addr", hex(addr)), ("old", old.clone().into()), ("new", bytes.clone().into()), ("edits", (st.edits.len() + 1).into())]);
+        st.edits.push(CalEdit { addr, old, new: bytes });
+        Ok(v)
+    }
+
+    fn edits(&self) -> Value {
+        let list: Vec<Value> = self
+            .st()
+            .edits
+            .iter()
+            .map(|e| map([("addr", hex(e.addr)), ("old", e.old.clone().into()), ("new", e.new.clone().into())]))
+            .collect();
+        map([("count", list.len().into()), ("edits", Value::List(list))])
+    }
+
+    fn undo_edits(&mut self, last: Option<usize>) -> Response {
+        let st = self.st_mut();
+        let n = last.unwrap_or(st.edits.len());
+        check(n <= st.edits.len(), || format!("there are only {} edits", st.edits.len()))?;
+        for _ in 0..n {
+            let e = st.edits.pop().expect("counted");
+            write_rom(&mut st.cpu, e.addr, &e.old);
+        }
+        Ok(map([("undone", n.into()), ("remaining", st.edits.len().into())]))
+    }
+
+    // -------------------------------------------------------------------------- snapshots
+
+    fn snapshot(&mut self, name: String) -> Response {
+        check(!name.is_empty() && name.len() <= 64, || "a snapshot name is 1-64 characters".into())?;
+        let state = self.st().clone();
+        match self.snapshots.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, s)) => *s = state,
+            None => {
+                check(self.snapshots.len() < MAX_SNAPSHOTS, || format!("at most {MAX_SNAPSHOTS} snapshots; restore or reload to start again"))?;
+                self.snapshots.push((name.clone(), state));
+            }
+        }
+        Ok(map([("name", name.into()), ("time_s", self.now_s().into())]))
+    }
+
+    fn find_snapshot(&self, name: &str) -> Result<&State, String> {
+        self.snapshots.iter().find(|(n, _)| n == name).map(|(_, s)| s).ok_or_else(|| {
+            let known: Vec<&str> = self.snapshots.iter().map(|(n, _)| n.as_str()).collect();
+            format!("no snapshot named '{name}' (have: {})", if known.is_empty() { "none".into() } else { known.join(", ") })
+        })
+    }
+
+    fn restore(&mut self, name: &str) -> Response {
+        let s = self.find_snapshot(name)?.clone();
+        self.state = Some(s);
+        Ok(map([("name", name.into()), ("time_s", self.now_s().into()), ("edits", self.st().edits.len().into())]))
+    }
+
+    fn snapshot_list(&self) -> Value {
+        let list = self
+            .snapshots
+            .iter()
+            .map(|(n, s)| {
+                map([
+                    ("name", n.clone().into()),
+                    ("time_s", (s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64).into()),
+                    ("plant", s.plant.kind().name().into()),
+                    ("edits", s.edits.len().into()),
+                ])
+            })
+            .collect();
+        map([("snapshots", Value::List(list))])
+    }
+
+    fn diff(&self, a: &str, b: Option<&str>) -> Response {
+        let sa = self.find_snapshot(a)?;
+        let sb = match b {
+            Some(b) => self.find_snapshot(b)?,
+            None => self.st(),
+        };
+        let (ba, bb) = (&sa.cpu.bus, &sb.cpu.bus);
+        let changes: Vec<Value> = (0..0x2000u16)
+            .filter_map(|addr| {
+                let (x, y) = (ba.peek8(addr), bb.peek8(addr));
+                (x != y).then(|| map([("addr", hex(addr)), ("a", x.into()), ("b", y.into())]))
+            })
+            .collect();
+        let rom_differ = (0x2000usize..=0xFFFF).filter(|&i| ba.mem[i] != bb.mem[i]).count();
+        let t = |s: &State| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64;
+        Ok(map([
+            ("a", a.into()),
+            ("b", b.unwrap_or("current").into()),
+            ("time_a", t(sa).into()),
+            ("time_b", t(sb).into()),
+            ("count", changes.len().into()),
+            ("changes", Value::List(changes)),
+            ("rom_bytes_differ", rom_differ.into()),
+        ]))
+    }
+
+    // -------------------------------------------------------------------------- tables
+
+    fn lookups(&self) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let def = img.definition.as_ref();
+        let secs = |state: u64| Value::from(state as f64 / STATES_PER_SECOND as f64);
+        let tables: Vec<Value> = st
+            .cursor
+            .tables()
+            .into_iter()
+            .map(|(addr, h)| {
+                map([
+                    ("addr", hex(addr)),
+                    ("name", def.and_then(|d| d.table_at(addr)).map(|t| t.name.clone()).into()),
+                    ("cols", h.ncols.into()),
+                    ("rows_seen", (h.max_row as u16 + 1).into()),
+                    ("row", h.row.into()),
+                    ("col", h.col.into()),
+                    ("count", h.count.into()),
+                    ("last_s", secs(h.state)),
+                ])
+            })
+            .collect();
+        let functions: Vec<Value> = st
+            .cursor
+            .functions()
+            .into_iter()
+            .map(|(addr, h)| {
+                map([
+                    ("addr", hex(addr)),
+                    ("name", def.and_then(|d| d.function_at(addr)).map(|f| f.name.clone()).into()),
+                    ("word", h.word.into()),
+                    ("input", h.input.into()),
+                    ("x_signed", h.x_signed.into()),
+                    ("y_signed", h.y_signed.into()),
+                    ("count", h.count.into()),
+                    ("last_s", secs(h.state)),
+                ])
+            })
+            .collect();
+        map([("tables", Value::List(tables)), ("functions", Value::List(functions))])
+    }
+
+    fn table_cells(&self, addr: u16, rows: u16, cols: u16, signed: bool) -> Response {
+        check((1..=MAX_TABLE_DIM).contains(&rows) && (1..=MAX_TABLE_DIM).contains(&cols), || format!("rows and cols must be 1-{MAX_TABLE_DIM}"))?;
+        let n = rows as usize * cols as usize;
+        check(addr as usize + n - 1 <= 0xFFFF, || "the table runs past 0xFFFF".into())?;
+        let cells = tables::read_cells(&self.st().cpu.bus, addr, n, signed);
+        let grid: Vec<Value> = cells.chunks(cols as usize).map(|r| Value::List(r.iter().map(|&c| Value::Int(c as i64)).collect())).collect();
+        Ok(map([("addr", hex(addr)), ("rows", rows.into()), ("cols", cols.into()), ("signed", signed.into()), ("cells", Value::List(grid))]))
+    }
+
+    fn function_points(&self, addr: u16, word: bool, x_signed: bool, y_signed: bool) -> Value {
+        let width = if word { Width::Word } else { Width::Byte };
+        let pts = tables::read_function(&self.st().cpu.bus, addr, width, x_signed, y_signed);
+        let list: Vec<Value> = pts.iter().map(|&(x, y)| Value::List(vec![Value::Int(x as i64), Value::Int(y as i64)])).collect();
+        map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
+    }
+
+    fn disassemble(&self, addr: u16, count: u16) -> Response {
+        check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
+        let cpu = &self.st().cpu;
+        let mut out = Vec::new();
+        let mut a = addr as u32;
+        for _ in 0..count {
+            if a > 0xFFFF {
+                break;
+            }
+            let ins = cpu.decode_at(a as u16);
+            let len = (ins.len as u32).max(1);
+            let bytes: Vec<String> = (0..len).filter(|i| a + i <= 0xFFFF).map(|i| format!("{:02x}", cpu.bus.peek8((a + i) as u16))).collect();
+            out.push(map([("addr", hex(a as u16)), ("bytes", bytes.join(" ").into()), ("text", ins.to_string().into())]));
+            a += len;
+        }
+        Ok(map([("instructions", Value::List(out))]))
+    }
+
+    // -------------------------------------------------------------------------- A9L
+
+    fn a9l_guard(&self, what: &str) -> Result<(), String> {
+        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image is not A9L / GUFB (the built-in A9L definition does not match its code)"))
+    }
+
+    fn a9l_readings(&self) -> Response {
+        self.a9l_guard("a9l_readings")?;
+        let r = A9lReadings::read(&self.st().cpu);
+        Ok(map([
+            ("rpm", r.rpm.into()),
+            ("cranking", r.cranking.into()),
+            ("underspeed", r.underspeed.into()),
+            ("synced", r.synced.into()),
+            ("fuel_in_sync", r.fuel_in_sync.into()),
+            ("ect_f", r.ect_f.into()),
+            ("act_f", r.act_f.into()),
+            ("vbat", r.vbat.into()),
+            ("bp_inhg", r.bp_inhg.into()),
+            ("maf", r.maf.into()),
+            ("spark_adv", r.spark_adv.into()),
+            ("pw_ms", r.pw_ms.into()),
+            ("lambse1", r.lambse1.into()),
+            ("closed_loop", r.closed_loop.into()),
+            ("load", r.load.into()),
+            ("lugtmr", r.lugtmr.into()),
+        ]))
+    }
+
+    fn sto_blocks(&mut self) -> Vec<StoBlock> {
+        if !self.img().a9l() {
+            return Vec::new();
+        }
+        let st = self.st_mut();
+        harvest_sto(st, true);
+        let now = st.cpu.bus.periph.states;
+        let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, A9L_STO_BIT, 0, st.sto.gap.unwrap_or(now)));
+        if st.sto.gap.is_some() {
+            blocks.pop();
+        }
+        blocks
+    }
+
+    fn codes_cmd(&mut self) -> Response {
+        self.a9l_guard("codes")?;
+        let blocks: Vec<Value> = self
+            .sto_blocks()
+            .into_iter()
+            .map(|b| {
+                map([
+                    ("class", format!("{:?}", b.class).to_lowercase().into()),
+                    ("start_s", b.start.into()),
+                    ("end_s", b.end.into()),
+                    ("pulses", b.pulses.into()),
+                    ("codes", b.codes.into()),
+                ])
+            })
+            .collect();
+        Ok(map([("blocks", Value::List(blocks))]))
+    }
+
+    // -------------------------------------------------------------------------- routines
+
+    fn routine(&mut self, source: RoutineSource, max_seconds: Option<f64>) -> Response {
+        let text = match source {
+            RoutineSource::Text(t) => t,
+            RoutineSource::Builtin(name) => {
+                let file = if name.ends_with(".routine") { name.clone() } else { format!("{name}.routine") };
+                let found = routine::BUILTIN.iter().find(|(f, _)| *f == file).map(|(_, t)| t.to_string());
+                found.ok_or_else(|| {
+                    let names: Vec<&str> = routine::BUILTIN.iter().map(|(f, _)| f.trim_end_matches(".routine")).collect();
+                    format!("no built-in routine '{name}' (have: {})", names.join(", "))
+                })?
+            }
+        };
+        let r = routine::parse(&text).map_err(|e| format!("routine {e}"))?;
+        let max_s = max_seconds.unwrap_or(DEFAULT_ROUTINE_SECONDS);
+        check(max_s.is_finite() && max_s > 0.0 && max_s <= MAX_RUN_SECONDS, || format!("max_seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+        let t0 = self.now_s();
+        let end = t0 + max_s;
+        let mut run = RoutineRun::new(r);
+        // As BenchHost::run: poll, then run 20 ms at a time.
+        run.poll(self);
+        while run.is_running() && self.now_s() < end {
+            self.advance_seconds(ROUTINE_POLL_S);
+            run.poll(self);
+        }
+        if run.is_running() {
+            run.end(self, RunStatus::Aborted(format!("did not finish within {max_s} s")));
+        }
+        let (status, reason) = match &run.status {
+            RunStatus::Finished => ("finished", Value::Null),
+            RunStatus::Aborted(why) => ("aborted", why.clone().into()),
+            RunStatus::Running => ("running", Value::Null),
+        };
+        let log: Vec<Value> = run
+            .log
+            .iter()
+            .map(|l| {
+                let kind = match l.kind {
+                    LogKind::Step => "step",
+                    LogKind::Info => "info",
+                    LogKind::Pass => "pass",
+                    LogKind::Fail => "fail",
+                };
+                map([("t", l.t.into()), ("line", l.line.into()), ("kind", kind.into()), ("text", l.text.clone().into())])
+            })
+            .collect();
+        Ok(map([
+            ("name", run.routine.name.clone().into()),
+            ("status", status.into()),
+            ("reason", reason),
+            ("passed", run.passed.into()),
+            ("failed", run.failed.into()),
+            ("seconds", (self.now_s() - t0).into()),
+            ("log", Value::List(log)),
+        ]))
+    }
+}
+
+/// Routines drive the session through the same paths as the commands.
+impl RoutineHost for Session {
+    fn now_s(&self) -> f64 {
+        Session::now_s(self)
+    }
+    fn engine(&mut self) -> Option<&mut EngineSim> {
+        match &mut self.state.as_mut()?.plant {
+            Plant::Engine(e) => Some(e),
+            _ => None,
+        }
+    }
+    fn readings(&self) -> Option<A9lReadings> {
+        // The addresses are A9L's; for any other strategy they would be nonsense.
+        if self.image.as_ref()?.a9l() { self.state.as_ref().map(|s| A9lReadings::read(&s.cpu)) } else { None }
+    }
+    fn set_sti(&mut self, grounded: bool) {
+        if let Some(st) = self.state.as_mut() {
+            st.inputs.hsi = if grounded { st.inputs.hsi & a9l_pins::STI_GROUNDED } else { st.inputs.hsi | !a9l_pins::STI_GROUNDED };
+            apply_inputs(st);
+        }
+    }
+    fn key_cycle(&mut self) -> Result<(), String> {
+        if self.state.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        Session::key_cycle(self)
+    }
+    fn codes(&mut self) -> Vec<StoBlock> {
+        if self.state.is_none() {
+            return Vec::new();
+        }
+        self.sto_blocks()
+    }
+}
+
+// ------------------------------------------------------------------------------ helpers
+
+/// Writes ROM bytes directly (the bus ignores the strategy's ROM writes; the tool may edit).
+fn write_rom(cpu: &mut Cpu, addr: u16, bytes: &[u8]) {
+    cpu.bus.mem[addr as usize..addr as usize + bytes.len()].copy_from_slice(bytes);
+}
+
+/// After a load, reset or key cycle: the STO record and the lookups restart, inputs re-apply.
+fn after_power(st: &mut State) {
+    st.cpu.bus.periph.clear_lso_log();
+    st.sto = StoTrack::default();
+    st.cursor.clear();
+    apply_inputs(st);
+}
+
+/// Pins driven by a square-wave generator or by the plant (their level entries do nothing).
+fn generator_pins(st: &State) -> u8 {
+    let p = &st.cpu.bus.periph;
+    (0..8u8).filter(|&pin| p.hsi_square_wave(pin) != 0).fold(st.plant.owned_hsi(), |m, pin| m | 1 << pin)
+}
+
+/// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
+/// drive, the PIP and BP generators (retuned only when their rate changes), and the pin levels on
+/// pins no generator drives. With unchanged inputs it changes nothing.
+fn apply_inputs(st: &mut State) {
+    let owned_ad = st.plant.owned_ad();
+    let owned_hsi = st.plant.owned_hsi();
+    let mut want_half = [0u64; 8];
+    want_half[0] = pip_half_period(st.inputs.pip_rpm);
+    if let Plant::Bench(_) = st.plant {
+        want_half[a9l_pins::BP as usize] = harness::A9L_BP_HALF_PERIOD;
+    }
+    let p = &mut st.cpu.bus.periph;
+    for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&st.inputs.ad).enumerate() {
+        if owned_ad >> ch & 1 == 0 {
+            *input = v;
+        }
+    }
+    for pin in 0..8u8 {
+        if owned_hsi >> pin & 1 == 1 {
+            continue; // the plant runs this pin
+        }
+        let half = want_half[pin as usize];
+        if p.hsi_square_wave(pin) != half {
+            p.retune_hsi_square_wave(pin, half);
+        }
+    }
+    let gen = generator_pins(st);
+    let p = &mut st.cpu.bus.periph;
+    let cur = p.hsi_pins();
+    p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
+}
+
+/// Moves the STO line's edges out of the core's LSO log (A9L), then empties the log.
+fn harvest_sto(st: &mut State, a9l: bool) {
+    let p = &mut st.cpu.bus.periph;
+    if a9l {
+        let m = 1u8 << A9L_STO_BIT;
+        for ch in &p.lso_log {
+            let on = ch.value & m != 0;
+            if on != st.sto.level {
+                st.sto.edges.push(PortChange { state: ch.state, value: ch.value & m });
+                st.sto.level = on;
+            }
+        }
+        if st.sto.gap.is_none() {
+            st.sto.gap = p.lso_log_truncated_at;
+        }
+    }
+    p.clear_lso_log();
+}
+
+fn engine_status(e: &EngineSim) -> Value {
+    let mode = match e.ctl.mode {
+        EngineMode::Off => "off",
+        EngineMode::Crank => "crank",
+        EngineMode::Run => "run",
+    };
+    let s = &e.state;
+    map([
+        ("mode", mode.into()),
+        ("hold", e.ctl.hold_rpm.into()),
+        ("target_rpm", e.ctl.rpm.into()),
+        ("throttle", (e.ctl.throttle * 100.0).into()),
+        ("brake", (e.ctl.brake * 100.0).into()),
+        ("gear", e.ctl.gear.into()),
+        ("ambient", e.ctl.ambient_c.into()),
+        ("warmup_rate", e.ctl.warmup_rate.into()),
+        ("rpm", s.rpm.into()),
+        ("mph", s.mph.into()),
+        ("ect_c", s.ect_c.into()),
+        ("act_c", s.act_c.into()),
+        ("airflow_kgh", s.airflow_kgh.into()),
+        ("lambda", vec![s.lambda[0], s.lambda[1]].into()),
+        ("torque_nm", s.torque_nm.into()),
+        ("vbat", s.vbat.into()),
+        ("stalled", s.stalled.into()),
+        ("spark_adv", e.out.spark_adv.into()),
+        ("isc_duty", (e.out.isc_duty * 100.0).into()),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A synthetic 32K image with no Ford code (FF bytes throughout), enough to exercise the
+    /// command layer without a ROM from the corpus.
+    fn synthetic() -> Vec<u8> {
+        vec![0xFF; 0x8000]
+    }
+
+    fn loaded() -> Session {
+        let mut s = Session::new();
+        s.execute(Command::Load { name: "synthetic".into(), image: synthetic() }).unwrap();
+        s
+    }
+
+    #[test]
+    fn every_command_but_load_needs_an_image() {
+        let mut s = Session::new();
+        for c in [Command::Info, Command::Run(RunLength::Instructions(10)), Command::Lookups, Command::Edits] {
+            assert_eq!(s.execute(c), Err(NO_IMAGE.into()));
+        }
+        assert!(s.execute(Command::Load { name: "empty".into(), image: vec![] }).is_err());
+        assert!(s.execute(Command::Load { name: "huge".into(), image: vec![0; 0x20000] }).is_err());
+    }
+
+    #[test]
+    fn info_reports_the_mapping_and_no_a9l_features() {
+        let mut s = loaded();
+        let i = s.execute(Command::Info).unwrap();
+        assert_eq!(i.get("size").and_then(Value::as_i64), Some(0x8000));
+        assert_eq!(i.get("image_first").and_then(Value::as_str), Some("0x2000"));
+        assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0x9FFF"));
+        assert_eq!(i.get("a9l_features").and_then(Value::as_bool), Some(false));
+        assert_eq!(i.get("identity"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn a9l_only_commands_refuse_other_images() {
+        let mut s = loaded();
+        for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
+            let e = s.execute(c.clone()).unwrap_err();
+            assert!(e.contains("A9L"), "{c:?}: {e}");
+        }
+        assert!(s.execute(Command::Engine(EngineSettings::default())).unwrap_err().contains("not the engine"));
+        assert!(s.execute(Command::Plant(PlantKind::None)).is_ok());
+    }
+
+    #[test]
+    fn pokes_outside_the_image_are_refused_and_undo_restores_it() {
+        let mut s = loaded();
+        let original = s.current_image().unwrap();
+        assert_eq!(original, synthetic(), "unedited export is byte-identical");
+        for (addr, len) in [(0x1FFF, 1), (0x0100, 2), (0xA000, 1), (0x9FFF, 2), (0xFFFF, 1)] {
+            let e = s.execute(Command::PokeCal { addr, bytes: vec![0; len] }).unwrap_err();
+            assert!(e.contains("loaded image"), "{addr:04x}: {e}");
+        }
+        assert!(s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![] }).is_err());
+        // Overlapping edits, then a reset (edits survive it), then undo.
+        s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![1, 2, 3, 4] }).unwrap();
+        s.execute(Command::PokeCal { addr: 0x3002, bytes: vec![9, 9, 9] }).unwrap();
+        s.execute(Command::PokeCal { addr: 0x9FFF, bytes: vec![7] }).unwrap();
+        s.execute(Command::Reset).unwrap();
+        let read = s.execute(Command::Read { addr: 0x3000, len: 5 }).unwrap();
+        assert_eq!(read.get("bytes"), Some(&Value::from(vec![1u8, 2, 9, 9, 9])));
+        assert_eq!(s.execute(Command::Edits).unwrap().get("count"), Some(&Value::Int(3)));
+        assert_eq!(s.execute(Command::UndoEdits { last: Some(1) }).unwrap().get("remaining"), Some(&Value::Int(2)));
+        assert!(s.execute(Command::UndoEdits { last: Some(5) }).is_err());
+        s.execute(Command::UndoEdits { last: None }).unwrap();
+        assert_eq!(s.current_image().unwrap(), original);
+    }
+
+    #[test]
+    fn restore_brings_the_edit_record_back_with_the_rom() {
+        let mut s = loaded();
+        s.execute(Command::PokeCal { addr: 0x4000, bytes: vec![0xAA] }).unwrap();
+        s.execute(Command::Snapshot { name: "one".into() }).unwrap();
+        s.execute(Command::PokeCal { addr: 0x4001, bytes: vec![0xBB] }).unwrap();
+        s.execute(Command::UndoEdits { last: None }).unwrap();
+        s.execute(Command::Restore { name: "one".into() }).unwrap();
+        let img = s.current_image().unwrap();
+        assert_eq!((img[0x2000], img[0x2001]), (0xAA, 0xFF));
+        assert_eq!(s.execute(Command::Edits).unwrap().get("count"), Some(&Value::Int(1)));
+        s.execute(Command::UndoEdits { last: None }).unwrap();
+        assert_eq!(s.current_image().unwrap(), synthetic());
+        assert!(s.execute(Command::Restore { name: "two".into() }).unwrap_err().contains("have: one"));
+    }
+
+    #[test]
+    fn write_ram_is_ram_only_and_diff_sees_it() {
+        let mut s = loaded();
+        for addr in [0x0000, 0x000F, 0x1FFF, 0x2000] {
+            assert!(s.execute(Command::WriteRam { addr, bytes: vec![1, 2] }).is_err(), "{addr:04x}");
+        }
+        s.execute(Command::Snapshot { name: "a".into() }).unwrap();
+        s.execute(Command::WriteRam { addr: 0x0100, bytes: vec![0x55, 0x66] }).unwrap();
+        let d = s.execute(Command::Diff { a: "a".into(), b: None }).unwrap();
+        assert_eq!(d.get("count"), Some(&Value::Int(2)));
+        let first = &d.get("changes").unwrap().as_list().unwrap()[0];
+        assert_eq!(first.get("addr").and_then(Value::as_str), Some("0x0100"));
+        assert_eq!(first.get("b"), Some(&Value::Int(0x55)));
+        let w = s.execute(Command::ReadWord { addr: 0x0100 }).unwrap();
+        assert_eq!(w.get("value"), Some(&Value::Int(0x6655)));
+    }
+
+    #[test]
+    fn inputs_are_validated() {
+        let mut s = loaded();
+        assert!(s.execute(Command::SetAd { channel: 16, counts: 0 }).is_err());
+        assert!(s.execute(Command::SetAd { channel: 2, counts: 1024 }).is_err());
+        s.execute(Command::SetAd { channel: 2, counts: 700 }).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.periph.ad_inputs[2], 700);
+        assert!(s.execute(Command::SetPipRpm { rpm: f64::NAN }).is_err());
+        s.execute(Command::SetPipRpm { rpm: 1500.0 }).unwrap();
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), pip_half_period(1500.0));
+        s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
+        // HSI0 runs the PIP generator, so only the other pins follow the request.
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins() & 0xFE, 0xF6);
+        assert!(s.execute(Command::Run(RunLength::Seconds(0.0))).is_err());
+        assert!(s.execute(Command::Run(RunLength::Seconds(f64::INFINITY))).is_err());
+        assert!(s.execute(Command::Disassemble { addr: 0x2000, count: 0 }).is_err());
+        assert!(s.execute(Command::TableCells { addr: 0xFFF0, rows: 4, cols: 8, signed: false }).is_err());
+        assert!(s.execute(Command::Read { addr: 0xFFFF, len: 2 }).is_err());
+        assert!(s.execute(Command::Routine { source: RoutineSource::Builtin("nope".into()), max_seconds: None }).unwrap_err().contains("koeo"));
+        assert!(s.execute(Command::Routine { source: RoutineSource::Text("fly\n".into()), max_seconds: None }).unwrap_err().contains("line 1"));
+    }
+
+    #[test]
+    fn values_map_non_finite_numbers_to_null() {
+        assert_eq!(Value::from(f64::NAN), Value::Null);
+        assert_eq!(Value::from(Some(1.5)), Value::Num(1.5));
+        assert_eq!(Value::from(None::<u8>), Value::Null);
+    }
+}
