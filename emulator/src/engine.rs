@@ -986,6 +986,11 @@ pub struct A9lReadings {
     pub lambse1: f64,
     /// Clflg (0x210): closed loop.
     pub closed_loop: bool,
+    /// Load (0x25C) / 32768: cylinder air charge as a fraction of a full cylinder of standard air
+    /// (research `a9l-tables-and-idle.md` §4.1).
+    pub load: f64,
+    /// Lugtmr (0x145): the load-management spark blend, 0-32 (32 = the LOM table in full).
+    pub lugtmr: u8,
 }
 
 impl A9lReadings {
@@ -1008,6 +1013,8 @@ impl A9lReadings {
             pw_ms: (2.0 * b.peek16(0x206) as f64 + b.peek16(0x18E) as f64) * 2.4e-3,
             lambse1: b.peek16(0x20A) as f64 / 32768.0,
             closed_loop: b.peek8(0x210) != 0,
+            load: b.peek16(0x25C) as f64 / 32768.0,
+            lugtmr: b.peek8(0x145),
         }
     }
 }

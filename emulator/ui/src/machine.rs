@@ -17,6 +17,7 @@ use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{self, A9lBench, InputModel, a9l_pins};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::sto::{self, StoBlock};
+use eec_emu::tables::TableCursor;
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
@@ -312,6 +313,8 @@ pub struct Machine {
     /// Where the core's log overflowed inside a single run, if it did; decoding stops there.
     sto_gap: Option<u64>,
     sto_cache: Option<StoCache>,
+    /// The latest lookup of each calibration table (A9L's lookup routine), for the tuning view.
+    pub cursor: TableCursor,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -342,6 +345,7 @@ impl Default for Machine {
             sto_level: false,
             sto_gap: None,
             sto_cache: None,
+            cursor: TableCursor::default(),
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -400,6 +404,7 @@ impl Machine {
         self.sto_level = false;
         self.sto_gap = None;
         self.sto_cache = None;
+        self.cursor.clear();
         self.generation += 1;
         self.apply_inputs();
         self.mark_baseline();
@@ -640,6 +645,7 @@ impl Machine {
             if let Some(model) = self.model.as_mut() {
                 model.update(cpu);
             }
+            self.cursor.observe(cpu);
             let ev = cpu.step();
             n += 1;
             match ev {

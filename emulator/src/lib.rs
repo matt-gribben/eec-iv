@@ -19,6 +19,7 @@ pub mod harness;
 pub mod periph;
 pub mod routine;
 pub mod sto;
+pub mod tables;
 
 pub use bus::Bus;
 pub use cpu::{Cpu, Event};

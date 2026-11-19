@@ -334,7 +334,7 @@ Lambse1 = Lambse2 (0x20A/0x20C), 32768 = λ 1.0
 
 | Function | Values |
 |---|---|
-| OL mult vs ACT 0x9B48 (64 = 1.0) | ACT ≥ 76 °F 1.0; 32 °F 0.81; ≤ −40 °F 0.64 (richer) |
+| OL mult vs ACT 0x9B48 (64 = 1.0) | ACT ≥ 76 °F 1.0; 0 °F 0.81; ≤ −40 °F 0.64 (richer). (Corrected 2026-11-19: the middle breakpoint is raw X = 0, i.e. 0 °F at 2 °F per count, not 32 °F; checked by `emulator/tests/tables_a9l.rs`.) |
 | WOT mult 0x9B80 (128 = 1.0, multiplies λ) | ≤ 0 RPM 1.0; 1600 RPM 0.906; 2400 0.969; 3200 0.945; 3800 0.977; 4400 0.953; ≥ 6000 0.945 |
 | Neutral CT mult 0x9B6C, CT O/L 0x9B54, lugging 0x982A/0x9846, MFA 0x9069 | all 1.0 (128) in A9L |
 | Decel fuel-cut 0x9DE8 | 0 (cut) above 1100 RPM, 128 below 1075 RPM. Used only when Declflg's conditions hold (4E6C-4EE7) |
