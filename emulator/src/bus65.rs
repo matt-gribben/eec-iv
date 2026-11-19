@@ -42,7 +42,8 @@ pub enum Space {
 pub enum WordDirectA0 {
     /// HWREF Table 6-6: A0 selects the odd bank of the pair chosen by PSW bit 9, so `ldw R30,R3b`
     /// in RAM bank 0 reads word 0x13A. FACT: production code needs it (CBR2 `9:4259`
-    /// `stw R2c,R23` writes 0x0122), and the VILE module logged 100 for `0x100_v001`.
+    /// `stw R2c,R23` writes 0x0122), and the VILE module logged 100 for `0x100_v001` (its last
+    /// sample; the two before it read 15162). `tests/eec_v_sfr100.rs` checks both modules' logs.
     #[default]
     SelectsOddBank,
     /// A0 is ignored and the even bank of the pair is used, so `ldw R30,R3b` reads word 0x3A.
