@@ -11,7 +11,7 @@ use crate::gauge::Gauge;
 use crate::theme::{self, MONO};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
-use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor, Width};
+use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
@@ -114,7 +114,7 @@ impl Instruments {
                 }
                 Some(Sel::Found(a)) => {
                     if let Some(h) = m.cursor.get_fn(a) {
-                        points = tables::read_function(&cpu.bus, a, if h.word { Width::Word } else { Width::Byte }, false, false);
+                        points = FuncDef::read_found(&cpu.bus, a, &h);
                         func_hit = Some(h);
                     }
                 }
@@ -584,7 +584,11 @@ impl Instruments {
         let pts = &s.points;
         let input = s.func_hit.map(|h| match def {
             Some(f) => f.input_value(h.input),
-            None => h.input as f64,
+            None => match (h.word, h.x_signed) {
+                (false, true) => h.input as u8 as i8 as f64,
+                (true, true) => h.input as i16 as f64,
+                _ => h.input as f64,
+            },
         });
         let y_at = input.map(|x| FuncDef::eval(pts, x));
         let (x0, x1) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.0), b.max(p.0)));
@@ -678,6 +682,6 @@ impl Instruments {
             .child(live)
             .child(chart_box)
             .child(div().id("curve-points").max_w_full().overflow_x_scroll().child(v_flex().gap(px(1.)).child(row(x_label, xs)).child(row(y_label, ys))))
-            .when(def.is_none(), |d| d.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No definition: raw unsigned X and Y (the sign and scale are not known).")))
+            .when(def.is_none(), |d| d.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No definition: raw X and Y, signed as the strategy's call asked for them; the scale is not known.")))
     }
 }

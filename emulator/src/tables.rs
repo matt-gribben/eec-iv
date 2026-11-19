@@ -47,6 +47,11 @@ pub struct FuncHook {
     pub ptr: u8,
     pub input: u8,
     pub word: bool,
+    /// Flags register and bits the caller sets for a signed input (tested by the search, still
+    /// set at `end`) and a signed output (A9L: Ree bits 5 and 4, Signdslp and Signdy).
+    pub flags: u8,
+    pub x_signed_bit: u8,
+    pub y_signed_bit: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,7 +86,11 @@ pub fn find_hooks(bus: &Bus) -> Hooks {
             let b = &rom[i..i + 19];
             // cmp Rin,[Rp+step] | jb Bx,flags,+4 | jc +10 | sjmp +2 | jge +6 | ad2w Rp,step | sjmp entry
             if b[0] == op && b[2] == step && b[4] == 0x3D && b[6] == 0x04 && b[7..13] == [0xDB, 0x0A, 0x20, 0x02, 0xD6, 0x06] && b[13] == 0x65 && b[14] == step && b[15] == 0x00 && b[16] == b[1] && b[17..19] == [0x27, 0xED] {
-                v.push(FuncHook { entry: at(i), loop_back: at(i + 17), end: at(i + 19), ptr: b[1], input: b[3], word: op == 0x8B });
+                let (flags, x_bit) = (b[5], b[4] & 7);
+                // The output sign is tested after the search: the next `jb Bk,flags` with k != x_bit.
+                let tail = &rom[i + 19..(i + 64).min(rom.len())];
+                let y_bit = tail.windows(2).find(|w| w[0] & 0xF8 == 0x38 && w[1] == flags && w[0] & 7 != x_bit).map(|w| w[0] & 7);
+                v.push(FuncHook { entry: at(i), loop_back: at(i + 17), end: at(i + 19), ptr: b[1], input: b[3], word: op == 0x8B, flags, x_signed_bit: x_bit, y_signed_bit: y_bit });
             }
         }
         v
@@ -102,7 +111,7 @@ pub struct Hit {
     pub col: f64,
     /// Column count the strategy passed.
     pub ncols: u8,
-    /// Highest row index read (the lookup reads `row` and `row + 1`).
+    /// Highest row index read with any weight.
     pub max_row: u8,
     /// Machine state of the latest lookup.
     pub state: u64,
@@ -115,6 +124,9 @@ pub struct FuncHit {
     /// Raw input (byte or word, as the function stores X).
     pub input: u16,
     pub word: bool,
+    /// Signed X and Y, as the caller asked for them (`None`: the output sign bit was not found).
+    pub x_signed: bool,
+    pub y_signed: Option<bool>,
     pub state: u64,
     pub count: u64,
 }
@@ -171,7 +183,8 @@ impl TableCursor {
         let (row, col) = (pos(h.row), pos(h.col));
         let ncols = b.peek8(h.ncols as u16);
         let state = b.periph.states;
-        let max_row = (row as u8).saturating_add(1);
+        // The lookup reads row + 1 too, but with no weight when the position is exact.
+        let max_row = (row as u8).saturating_add((row.fract() > 0.0) as u8);
         match self.hits.iter_mut().find(|(a, _)| *a == table) {
             Some((_, hit)) => *hit = Hit { row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
             None => self.hits.push((table, Hit { row, col, ncols, max_row, state, count: 1 })),
@@ -187,9 +200,13 @@ impl TableCursor {
         let b = &cpu.bus;
         let input = if h.word { b.peek16(h.input as u16) } else { b.peek8(h.input as u16) as u16 };
         let state = b.periph.states;
+        let f = b.peek8(h.flags as u16);
+        let x_signed = f >> h.x_signed_bit & 1 == 1;
+        let y_signed = h.y_signed_bit.map(|k| f >> k & 1 == 1);
+        let hit = |count| FuncHit { input, word: h.word, x_signed, y_signed, state, count };
         match self.fn_hits.iter_mut().find(|(a, _)| *a == start) {
-            Some((_, hit)) => *hit = FuncHit { input, word: h.word, state, count: hit.count + 1 },
-            None => self.fn_hits.push((start, FuncHit { input, word: h.word, state, count: 1 })),
+            Some((_, old)) => *old = hit(old.count + 1),
+            None => self.fn_hits.push((start, hit(1))),
         }
     }
 
@@ -371,6 +388,11 @@ impl FuncDef {
     /// The curve's points in engineering units, X ascending.
     pub fn read(&self, bus: &Bus) -> Vec<(f64, f64)> {
         read_function(bus, self.addr, self.width, self.x_signed, self.y_signed).into_iter().map(|(x, y)| (x * self.x_scale, y * self.y_scale)).collect()
+    }
+
+    /// Reads a function the strategy searched, with the signs its caller used.
+    pub fn read_found(bus: &Bus, addr: u16, hit: &FuncHit) -> Vec<(f64, f64)> {
+        read_function(bus, addr, if hit.word { Width::Word } else { Width::Byte }, hit.x_signed, hit.y_signed.unwrap_or(false))
     }
 
     /// The raw input of a search ([`FuncHit::input`]) in engineering units.

@@ -148,6 +148,12 @@ fn live_cursor_follows_the_module() {
     let f = def.function_at(0x9B30).unwrap();
     let hit = cursor.get_fn(0x9B30).expect("injector offset searched");
     assert!((f.input_value(hit.input) - r.vbat).abs() < 0.1, "{} V vs {}", f.input_value(hit.input), r.vbat);
+    // Signs come from the call: found reads of defined curves agree with the definition.
+    for addr in [0x9B48u16, 0x987A, 0x94AC, 0x8DB0, 0x9B30] {
+        let (Some(f), Some(h)) = (def.function_at(addr), cursor.get_fn(addr)) else { continue };
+        let raw: Vec<_> = f.read(&cpu.bus).iter().map(|&(x, y)| ((x / f.x_scale).round(), (y / f.y_scale).round())).collect();
+        assert_eq!(FuncDef::read_found(&cpu.bus, addr, &h), raw, "{} (x signed {}, y signed {:?})", f.name, h.x_signed, h.y_signed);
+    }
     let named = cursor.functions().iter().filter(|(a, _)| def.function_at(*a).is_some()).count();
     eprintln!("{} tables and {} functions looked up; {named} functions defined", cursor.tables().len(), cursor.functions().len());
     assert!(cursor.tables().iter().all(|(a, h)| *a >= cpu.bus.rom_start && h.col < h.ncols as f64 + 1.0));
@@ -169,6 +175,10 @@ fn other_strategies_record_their_lookups() {
         for (a, h) in t {
             assert!(a >= cpu.bus.rom_start, "{rel}: {a:04X}");
             assert!(h.ncols >= 1 && h.col <= h.ncols as f64, "{rel} {a:04X}: col {} of {}", h.col, h.ncols);
+        }
+        for (a, h) in cursor.functions() {
+            let p = FuncDef::read_found(&cpu.bus, a, &h);
+            assert!(p.len() >= 2 && p.len() < 64 && p.windows(2).all(|w| w[0].0 <= w[1].0), "{rel} {a:04X} {h:?}: {p:?}");
         }
     }
 }
