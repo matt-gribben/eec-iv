@@ -12,3 +12,6 @@ research/10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf
 research/10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf
 research/10-sources/EEC-IV_Software_Manual.pdf
 research/10-sources/8065/EEC-IV-Software-Manual.pdf
+
+# Claude Code worktrees
+.claude/worktrees/
