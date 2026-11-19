@@ -1253,6 +1253,11 @@ impl Session {
         }
         if let Some(c) = s.coil_open {
             check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
+            // Against the ignition this command leaves the engine with.
+            let kind = e.ignition_kind_for(s.ignition.unwrap_or(e.ctl.ignition));
+            let n = kind.coils();
+            let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
+            check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
         }
         if let Some(m) = s.mode {
             e.ctl.mode = m;

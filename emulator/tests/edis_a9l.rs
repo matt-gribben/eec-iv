@@ -52,10 +52,12 @@ fn start_on_dyno(cpu: &mut Cpu, e: &mut EngineSim, rpm: f64) -> bool {
     cranking_on_los
 }
 
-/// Fired advance against Saftot over two seconds of running, sampled every 25 ms where Saftot
-/// has not moved for the last 200 ms (a new Saftot reaches the coils two cylinder events
+/// Where the sparks land against Saftot over two seconds of running, sampled every 25 ms where
+/// Saftot has not moved for the last 200 ms (a new Saftot reaches the coils two cylinder events
 /// later, 150 ms on an EDIS-4 at 800 RPM): the worst difference, the last pair, how many
 /// samples were compared, and the worst SAW width against A9L's 1540 − 25.6 × Saftot (µs).
+/// The landed advance is measured on the crank at the spark's machine state (a timing light),
+/// not taken from the module's decision; the decision must agree with it too.
 fn worst_fired_vs_saftot(cpu: &mut Cpu, e: &mut EngineSim) -> (f64, f64, f64, usize, f64) {
     let mut worst: f64 = 0.0;
     let mut worst_saw: f64 = 0.0;
@@ -68,7 +70,9 @@ fn worst_fired_vs_saftot(cpu: &mut Cpu, e: &mut EngineSim) -> (f64, f64, f64, us
         history.push(r.spark_adv);
         let n = history.len();
         if n >= 9 && history[n - 9..].iter().all(|&a| a == r.spark_adv) {
-            fired = st.fired_adv.unwrap();
+            fired = e.out.spark_landed.unwrap();
+            let decided = st.fired_adv.unwrap();
+            assert!((fired - decided).abs() < 0.01, "the spark landed at {fired}°, the module decided {decided}°");
             saftot = r.spark_adv;
             worst = worst.max((fired - saftot).abs());
             worst_saw = worst_saw.max((st.saw_us.unwrap() - (1540.0 - 25.6 * saftot)).abs());
@@ -79,7 +83,7 @@ fn worst_fired_vs_saftot(cpu: &mut Cpu, e: &mut EngineSim) -> (f64, f64, f64, us
 }
 
 /// Hphidres = 1, PIPsC = 8: an EDIS-8. The engine cranks on LOS timing (A9L sends no SAW while
-/// under speed) and starts by itself; from 800 to 6000 RPM the advance the coils fire at is
+/// under speed) and starts by itself; from 800 to 6000 RPM the sparks land (measured on the crank) at
 /// Saftot within 0.4° (0.156° for 1540 against 1536 µs, up to 0.156° for the 4 µs count and
 /// 0.094° for the 2.4 µs HSO tick), and the module reads the right RPM from 4 PIPs per rev.
 #[test]
@@ -97,7 +101,7 @@ fn a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm() {
         let r = run(&mut cpu, &mut e, 3.0);
         assert!((r.rpm - rpm).abs() <= rpm * 0.005 + 4.0, "ROM RPM {} at {rpm}", r.rpm);
         let (worst, fired, saftot, compared, saw_err) = worst_fired_vs_saftot(&mut cpu, &mut e);
-        eprintln!("{rpm} RPM, throttle {throttle}: fired {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples, SAW within {saw_err:.1} µs");
+        eprintln!("{rpm} RPM, throttle {throttle}: landed {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples, SAW within {saw_err:.1} µs");
         assert!(compared >= 10, "{rpm} RPM: Saftot never steady");
         assert!(worst <= 0.4, "{rpm} RPM: fired {fired} vs Saftot {saftot} (worst {worst})");
         assert!(saw_err <= 2.5, "{rpm} RPM: SAW off 1540 − 25.6 × Saftot by {saw_err} µs");
@@ -105,7 +109,7 @@ fn a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm() {
 }
 
 /// Hphidres = 1 with PIPsC = 6 and 4: the same strategy drives a synthetic EDIS-6 (3 PIPs per
-/// rev) and EDIS-4 (2 per rev), and the fired advance is still Saftot. Spark only: A9L's fuel
+/// rev) and EDIS-4 (2 per rev), and the sparks still land at Saftot. Spark only: A9L's fuel
 /// calibration stays V8.
 #[test]
 fn a9l_drives_synthetic_edis6_and_edis4() {
@@ -120,7 +124,7 @@ fn a9l_drives_synthetic_edis6_and_edis4() {
             let r = run(&mut cpu, &mut e, 3.0);
             assert!((r.rpm - rpm).abs() <= rpm * 0.005 + 4.0, "PIPsC {pipsc}: ROM RPM {} at {rpm} from {ppr} PIPs per rev", r.rpm);
             let (worst, fired, saftot, compared, _) = worst_fired_vs_saftot(&mut cpu, &mut e);
-            eprintln!("{v:?} {rpm} RPM: fired {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples");
+            eprintln!("{v:?} {rpm} RPM: landed {fired:.3}°, Saftot {saftot}°, worst {worst:.3}° over {compared} samples");
             assert!(compared >= 10, "{v:?} {rpm} RPM: Saftot never steady");
             assert!(worst <= 0.4, "{v:?} {rpm} RPM: fired {fired} vs Saftot {saftot}");
         }
@@ -163,6 +167,8 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     let st = e.ignition_status();
     assert!(st.los && st.missing >= 5, "{st:?}");
     assert_eq!(st.fired_adv, Some(10.0));
+    let landed = e.out.spark_landed.unwrap();
+    assert!((landed - 10.0).abs() < 0.05, "LOS sparks land at 10° BTDC, not {landed}°");
     assert_eq!(e.ctl.mode, EngineMode::Run);
     assert!(!e.state.stalled && e.state.rpm > 500.0, "still running at {:.0} RPM (was {idle:.0})", e.state.rpm);
     // About 4 firings per rev at idle for 8 s: each one an IDM pulse.

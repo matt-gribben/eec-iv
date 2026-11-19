@@ -821,7 +821,10 @@ impl EdisModel {
         }
     }
 
-    fn fire(&mut self, (t, now): (u64, u64), k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
+    /// Fire cylinder event `k` at state `t`. A spark decided after its angle had passed (the read
+    /// came late in a 1 ms step) keeps its angle, so `t` can be before the window; its IDM edge
+    /// still follows it by `idm_delay`, stamped in the past like the spark.
+    fn fire(&mut self, t: u64, k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
         let half = (g.cylinders() / 2).max(1) as u64;
         let order = self.p.variant.drive_order();
         let coil = order[(k % half) as usize % order.len()];
@@ -838,7 +841,7 @@ impl EdisModel {
         }
         self.fired = Some(d.adv);
         out.sparks.push(SparkEvent { state: t, cyl: g.cyl_of_event(k), partner: Some(g.cyl_of_event(k + half)), coil, adv_deg: d.adv, sparks: d.sparks, los: d.los });
-        let at = t.max(now) + self.p.idm_delay;
+        let at = t + self.p.idm_delay;
         out.edges.push((at, Line::Idm, true));
         out.edges.push((at + (self.p.idm_us * SPS / 1e6).round() as u64, Line::Idm, false));
         self.idm_pulses += 1;
@@ -901,7 +904,7 @@ impl EdisModel {
             if angle >= w.theta_end {
                 break;
             }
-            self.fire((w.time_of(angle), w.now), k, d, g, faults, out);
+            self.fire(w.time_of(angle), k, d, g, faults, out);
             self.next_fire_k += 1;
         }
     }
@@ -965,6 +968,14 @@ impl IgnitionKind {
         match self {
             IgnitionKind::Tfi => "tfi",
             IgnitionKind::Edis(v) => v.name(),
+        }
+    }
+
+    /// Coils the module drives: one for TFI, N/2 for EDIS-N.
+    pub fn coils(self) -> u8 {
+        match self {
+            IgnitionKind::Tfi => 1,
+            IgnitionKind::Edis(v) => v.cylinders() / 2,
         }
     }
 
@@ -1497,6 +1508,23 @@ mod tests {
         };
         assert_eq!(fired(30.0), [29.06], "read whole");
         assert_eq!(fired(108.0), [47.03, 42.03], "split across the read point");
+    }
+
+    /// The IDM pulse follows its own spark by `idm_delay`, also when the spark was decided after
+    /// its firing angle had passed (EDIS-8 at 6000 RPM and 57° advance: the read point is only
+    /// 23° before the next firing, less than one 1 ms step). Such a spark keeps its angle and its
+    /// IDM edge is stamped in the past.
+    #[test]
+    fn idm_follows_each_spark_even_when_decided_late() {
+        let r = run_edis(EdisVariant::Edis8, 6000.0, 1.0, 30.0, &|_| Some(68.0), Faults::default());
+        let rises: Vec<u64> = r.out.edges.iter().filter(|e| e.1 == Line::Idm && e.2).map(|e| e.0).collect();
+        assert_eq!(rises.len(), r.out.sparks.len());
+        let delay = EdisParams::new(EdisVariant::Edis8).idm_delay;
+        let fast: Vec<&SparkEvent> = r.out.sparks.iter().filter(|s| !s.los).collect();
+        assert!(fast.len() > 350 && fast.iter().all(|s| (s.adv_deg - 57.34375).abs() < 1e-9));
+        for (s, &idm) in r.out.sparks.iter().zip(&rises) {
+            assert_eq!(idm, s.state + delay, "{s:?}");
+        }
     }
 
     /// Key on, engine stopped: a 64 µs IDM pulse every 262.144 ms.

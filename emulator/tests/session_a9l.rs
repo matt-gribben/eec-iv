@@ -571,6 +571,33 @@ fn removing_the_plant_removes_its_input_port() {
 /// The engine command's ignition fields: the status reports the ignition (stock A9L: TFI from the
 /// calibration), a calibration poke of Hphidres makes it EDIS-8, an override forces a kind, a
 /// coil mask over 15 is refused, and the built-in edis-los routine passes on the EDIS plant.
+/// `coil_open` may only name coils the ignition has once the command is applied: one on the TFI,
+/// two on an EDIS-4, four on an EDIS-8, judged against an `ignition` in the same command.
+#[test]
+fn coil_open_bits_must_be_coils_the_ignition_has() {
+    use eec_emu::engine::IgnitionChoice;
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(secs(0.1)).unwrap();
+    let e = s.execute(engine(|e| e.coil_open = Some(2))).unwrap_err();
+    assert_eq!(e, "coil_open 2: the tfi has one coil (bit 0)");
+    s.execute(engine(|e| e.coil_open = Some(1))).unwrap();
+    s.execute(engine(|e| {
+        e.ignition = Some(IgnitionChoice::Edis4);
+        e.coil_open = Some(2);
+    }))
+    .unwrap();
+    let e = s.execute(engine(|e| e.coil_open = Some(4))).unwrap_err();
+    assert_eq!(e, "coil_open 4: the edis-4 has 2 coils (bits 0-1)");
+    let st = s.execute(engine(|e| {
+        e.ignition = Some(IgnitionChoice::Edis8);
+        e.coil_open = Some(8);
+    }))
+    .unwrap();
+    assert_eq!(num(st.get("ignition").unwrap(), "coil_open"), 8.0);
+}
+
 #[test]
 fn engine_ignition_settings_and_status() {
     use eec_emu::engine::IgnitionChoice;

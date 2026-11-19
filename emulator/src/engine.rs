@@ -280,6 +280,17 @@ fn f_from_c(c: f64) -> f64 {
     c * 9.0 / 5.0 + 32.0
 }
 
+/// Where a spark at machine state `state` on cylinder `cyl` landed, degrees BTDC: the crank
+/// angle at `state` against the nearest TDC of that cylinder. `None` if the cylinder is not in
+/// the firing order.
+fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Option<f64> {
+    let p = g.firing_order.iter().position(|&c| c == cyl)? as f64;
+    let theta = crank.angle_at(state);
+    let first = p * g.event_deg();
+    let tdc = first + 720.0 * ((theta - first) / 720.0).round();
+    Some(tdc - theta)
+}
+
 /// The A9L calibration bytes that choose its ignition. FACT (A9L listing; research
 /// `09-calibrations/ignition-by-strategy.md`): Hphidres 0x9449 non-zero selects the EDIS
 /// ("high data rate electronic spark") path, which sends SAW = 1540 − 25.6 × Saftot on HSO 5;
@@ -347,6 +358,8 @@ pub struct IgnitionSource {
     pub pipsc: Option<u8>,
     /// PIPsC was not 4, 6 or 8, so 8 was used.
     pub pipsc_ignored: bool,
+    /// The kind the calibration asks for, as read at the latest step (`None` before the first).
+    pub calibration: Option<IgnitionKind>,
 }
 
 /// Vehicle and engine constants. Defaults: A9L in a 1989-93 Mustang 5.0.
@@ -663,6 +676,11 @@ pub struct EngineOutputs {
     /// against the PIP that precedes it (research §5.5), or the PIP rise on LOS. `None` until
     /// the first firing.
     pub spark_adv: Option<f64>,
+    /// Where the latest firing landed, measured like a timing light: the TDC of its cylinder
+    /// minus the crank angle at the spark's machine state, degrees BTDC. It does not use the
+    /// advance the module decided on, so a firing scheduled at the wrong angle or time shows
+    /// here as a difference from [`EngineOutputs::spark_adv`].
+    pub spark_landed: Option<f64>,
     /// Coil firings.
     pub sparks: u64,
     /// Latest pulse width per injector (in [`IoMap::inj_hso`] order: cylinders 1-8 on A9L), ms.
@@ -864,6 +882,7 @@ impl EngineSim {
             hphidres: hph,
             pipsc,
             pipsc_ignored: pipsc.is_some_and(|n| !matches!(n, 4 | 6 | 8)),
+            calibration: Some(cal_kind),
         };
         if kind == self.ignition.kind() && cylinders == current {
             return;
@@ -885,6 +904,13 @@ impl EngineSim {
     /// How the ignition was chosen.
     pub fn ignition_source(&self) -> IgnitionSource {
         self.ign_source
+    }
+
+    /// The ignition `choice` gives: the forced kind, or under `Auto` the calibration's as read at
+    /// the latest step (the module fitted now, before the first step). The module itself is
+    /// swapped at the next step, so this is what a fault switch set now will act on.
+    pub fn ignition_kind_for(&self, choice: IgnitionChoice) -> IgnitionKind {
+        choice.kind().or(self.ign_source.calibration).unwrap_or(self.ignition.kind())
     }
 
     fn step(&mut self, cpu: &mut Cpu, now: u64) {
@@ -958,6 +984,7 @@ impl EngineSim {
             self.out.sparks += 1;
             self.sparks_since_crank += 1;
             self.out.spark_adv = Some(s.adv_deg);
+            self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);
             if let Some(slot) = self.cyl_spark.get_mut(s.cyl as usize - 1) {
                 *slot = Some((s.state, s.adv_deg));
             }

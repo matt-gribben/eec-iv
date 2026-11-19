@@ -792,7 +792,19 @@ impl RoutineRun {
                 note(self, if open { "spark output disconnected".into() } else { "spark output connected".into() });
             }
             &Action::Coil { coil, open } => {
+                let name = (b'A' + coil) as char;
                 if let Some(e) = host.engine() {
+                    // A coil the ignition does not have: the switch would do nothing, and a later
+                    // check on misfires or torque would mislead. Fail the step instead.
+                    let kind = e.ignition_kind_for(e.ctl.ignition);
+                    if coil >= kind.coils() {
+                        let has = match kind.coils() {
+                            1 => "coil A only".to_string(),
+                            n => format!("coils A-{} only", (b'A' + n - 1) as char),
+                        };
+                        self.push(t, line, LogKind::Fail, format!("coil {name}: the {} has {has}", kind.name()));
+                        return false;
+                    }
                     self.faults_was.get_or_insert(e.ctl.faults);
                     if open {
                         e.ctl.faults.coil_open |= 1 << coil;
@@ -800,7 +812,6 @@ impl RoutineRun {
                         e.ctl.faults.coil_open &= !(1 << coil);
                     }
                 }
-                let name = (b'A' + coil) as char;
                 note(self, if open { format!("coil {name} open") } else { format!("coil {name} ok") });
             }
             Action::KeyCycle => match host.key_cycle() {
