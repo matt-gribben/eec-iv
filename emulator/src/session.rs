@@ -34,7 +34,7 @@
 //! RAM addresses these features use are FACT for every image they apply to.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{self, A9lReadings, Control, EngineMode, EngineSim};
+use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim};
 use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
 use crate::identity;
 use crate::machine_with_rom;
@@ -242,7 +242,7 @@ pub enum Command {
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
-    /// revolution (default [`PIPS_PER_REV`], a V8).
+    /// revolution (default [`default_pips_per_rev`]: the A9L engine's geometry, a V8's 4).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
     /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
     SetHsiWave { pin: u8, hz: f64 },
@@ -529,9 +529,12 @@ pub const MAX_TABLE_DIM: u16 = 64;
 pub const MAX_SNAPSHOTS: usize = 64;
 /// A routine stops after this much emulated time unless the command gives `max_seconds`.
 pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
-/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: a V8, where
-/// 4 cylinders fire per revolution (a 4-cylinder engine has 2, a V6 3).
-pub const PIPS_PER_REV: f64 = 4.0;
+/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: one per
+/// cylinder event of the engine simulator's default geometry (the A9L V8: 4; a 4-cylinder engine
+/// has 2, a V6 3).
+pub fn default_pips_per_rev() -> u8 {
+    EngineConfig::default().geometry.pips_per_rev() as u8
+}
 /// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
 /// revolution is 5,333 Hz).
 pub const MAX_WAVE_HZ: f64 = 10_000.0;
@@ -551,13 +554,13 @@ const HARVEST_EVERY: u64 = 1_000_000;
 /// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
 const ROUTINE_POLL_S: f64 = 0.02;
 
-/// Half period, in machine states, of a PIP square wave for `rpm` with [`PIPS_PER_REV`] pulses
-/// per revolution (0 = off).
+/// Half period, in machine states, of a PIP square wave for `rpm` with
+/// [`default_pips_per_rev`] pulses per revolution (0 = off).
 pub fn pip_half_period(rpm: f64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    wave_half_period(rpm / 60.0 * PIPS_PER_REV)
+    wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64)
 }
 
 /// Half period, in machine states, of a square wave of `hz` (0 = off).
@@ -648,7 +651,7 @@ struct Inputs {
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: PIPS_PER_REV as u8 }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev() }
     }
 }
 
@@ -1092,7 +1095,7 @@ impl Session {
 
     fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
         check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
-        let ppr = pips_per_rev.unwrap_or(PIPS_PER_REV as u8);
+        let ppr = pips_per_rev.unwrap_or_else(default_pips_per_rev);
         check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
         check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
@@ -1811,7 +1814,7 @@ fn engine_status(e: &EngineSim) -> Value {
         ("ect_c", s.ect_c.into()),
         ("act_c", s.act_c.into()),
         ("airflow_kgh", s.airflow_kgh.into()),
-        ("lambda", vec![s.lambda[0], s.lambda[1]].into()),
+        ("lambda", s.lambda.as_slice().to_vec().into()),
         ("torque_nm", s.torque_nm.into()),
         ("vbat", s.vbat.into()),
         ("stalled", s.stalled.into()),

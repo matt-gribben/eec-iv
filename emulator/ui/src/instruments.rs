@@ -126,7 +126,7 @@ impl Instruments {
             mph: e.state.mph,
             ect_f: e.state.ect_c * 1.8 + 32.0,
             vbat: e.state.vbat,
-            lambda: (e.state.lambda[0] + e.state.lambda[1]) / 2.0,
+            lambda: e.state.lambda.mean(),
             isc: e.out.isc_duty,
             gear: e.ctl.gear,
             mode: e.ctl.mode,

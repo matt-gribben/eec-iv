@@ -93,6 +93,87 @@ pub struct HsoPinRecord {
     pub high_states: u64,
 }
 
+/// Edges kept per HSO channel in [`HsoEdgeRing`].
+pub const HSO_EDGE_RING: usize = 32;
+
+/// One change of an HSO output pin: the machine state of the timer match and the new level.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HsoEdge {
+    pub state: u64,
+    pub high: bool,
+}
+
+/// The latest [`HSO_EDGE_RING`] edges of one HSO output pin, oldest overwritten first. `total`
+/// counts every edge ever pushed, so a reader can keep a cursor and tell when edges it has not
+/// read were overwritten. A plant measures pulse widths and overlaps from it (the EDIS SAW read
+/// window); [`HsoPinRecord`] only holds the latest pulse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HsoEdgeRing {
+    edges: [HsoEdge; HSO_EDGE_RING],
+    total: u64,
+}
+
+impl Default for HsoEdgeRing {
+    fn default() -> Self {
+        HsoEdgeRing { edges: [HsoEdge::default(); HSO_EDGE_RING], total: 0 }
+    }
+}
+
+impl HsoEdgeRing {
+    pub fn push(&mut self, e: HsoEdge) {
+        self.edges[(self.total % HSO_EDGE_RING as u64) as usize] = e;
+        self.total += 1;
+    }
+
+    /// Edges pushed since the ring was made (including those overwritten).
+    pub fn total(&self) -> u64 {
+        self.total
+    }
+
+    /// Edges still held, oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = HsoEdge> + '_ {
+        let held = self.total.min(HSO_EDGE_RING as u64);
+        (self.total - held..self.total).map(move |i| self.edges[(i % HSO_EDGE_RING as u64) as usize])
+    }
+
+    /// Whether every edge since the ring was made is still held.
+    pub fn complete(&self) -> bool {
+        self.total <= HSO_EDGE_RING as u64
+    }
+
+    /// Machine states the pin was high in `(from, to]`, and whether the ring still held every
+    /// edge needed to know it (false if older edges were overwritten and the level at `from` is
+    /// therefore a guess). The pin is taken as low before its first edge.
+    pub fn high_between(&self, from: u64, to: u64) -> (u64, bool) {
+        if to <= from {
+            return (0, true);
+        }
+        let mut level = false;
+        let mut known = self.complete();
+        let mut t = from;
+        let mut high = 0;
+        for e in self.iter() {
+            if e.state <= from {
+                level = e.high;
+                known = true;
+                continue;
+            }
+            if e.state > to {
+                break;
+            }
+            if level {
+                high += e.state - t;
+            }
+            t = e.state;
+            level = e.high;
+        }
+        if level {
+            high += to - t;
+        }
+        (high, known)
+    }
+}
+
 /// A change of the LSO latch (SFR 0x02), stamped with the machine-state count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PortChange {
@@ -181,6 +262,8 @@ pub struct Periph {
     pub hso_pins: u16,
     /// Per-channel record of the HSO output pins 0-9.
     pub hso_records: [HsoPinRecord; 10],
+    /// Per-channel history of the latest HSO pin edges (bounded).
+    pub hso_edges: [HsoEdgeRing; 10],
 
     pub states: u64,
 }
@@ -229,6 +312,7 @@ impl Periph {
             hso_overflows: 0,
             hso_pins: 0,
             hso_records: [HsoPinRecord::default(); 10],
+            hso_edges: [HsoEdgeRing::default(); 10],
             states: 0,
         };
         p.reset();
@@ -622,11 +706,13 @@ impl Periph {
             self.hso_pins |= m;
             r.last_set = at;
             r.sets += 1;
+            self.hso_edges[ch as usize].push(HsoEdge { state: at, high: true });
         } else if !high && was {
             self.hso_pins &= !m;
             r.last_clear = at;
             r.clears += 1;
             r.high_states += at.saturating_sub(r.last_set);
+            self.hso_edges[ch as usize].push(HsoEdge { state: at, high: false });
         }
     }
 
@@ -785,6 +871,31 @@ mod tests {
         assert_eq!(r.last_clear - r.last_set, 3_000);
         assert_eq!(r.high_states, 3_000);
         assert_eq!(p.hso_log[0].state, 1_200, "log stamped at the match too");
+        let edges: Vec<HsoEdge> = p.hso_edges[6].iter().collect();
+        assert_eq!(edges, [HsoEdge { state: 1_200, high: true }, HsoEdge { state: 4_200, high: false }], "the edge ring holds both");
+        assert!(p.hso_edges[5].iter().next().is_none());
+    }
+
+    #[test]
+    fn hso_edge_ring_measures_high_time_in_a_window_and_knows_when_it_lost_edges() {
+        let mut r = HsoEdgeRing::default();
+        // Pulses 100-300 and 500-600.
+        for (s, h) in [(100, true), (300, false), (500, true), (600, false)] {
+            r.push(HsoEdge { state: s, high: h });
+        }
+        assert_eq!(r.high_between(0, 1_000), (300, true));
+        assert_eq!(r.high_between(200, 550), (150, true), "a pulse spanning either end is split");
+        assert_eq!(r.high_between(300, 500), (0, true));
+        assert_eq!(r.high_between(550, 550), (0, true));
+        // Overwrite: after many more edges the oldest are gone, and a window before them is a guess.
+        for i in 0..HSO_EDGE_RING as u64 {
+            r.push(HsoEdge { state: 1_000 + 10 * i, high: i % 2 == 0 });
+        }
+        assert_eq!(r.total(), 4 + HSO_EDGE_RING as u64);
+        assert!(!r.high_between(0, 50).1, "edges before the window were overwritten");
+        let (h, known) = r.high_between(1_005, 1_030);
+        assert!(known);
+        assert_eq!(h, 5 + 10, "high 1000-1010 (5 of it in the window) and 1020-1030");
     }
 
     #[test]

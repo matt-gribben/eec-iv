@@ -822,7 +822,7 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Act => s.act_c,
         Signal::Throttle => e.ctl.throttle * 100.0,
         Signal::Airflow => s.airflow_kgh,
-        Signal::Lambda => (s.lambda[0] + s.lambda[1]) / 2.0,
+        Signal::Lambda => s.lambda.mean(),
         Signal::Spark => e.out.spark_adv?,
         Signal::Isc => e.out.isc_duty * 100.0,
         Signal::Torque => s.torque_nm,
