@@ -187,24 +187,24 @@ fn ids(group: &[&str]) -> Vec<(String, StrategyId)> {
 // ------------------------------------------------------------------------- grouping
 
 /// Every catalog image against `tests/data/identity-golden.tsv` (scheme, strategy id,
-/// calibration id, verdict), exactly. Regenerate it with `cargo run --release --example
+/// calibration id, verdict, fingerprint), exactly. Regenerate it with `cargo run --release --example
 /// identity_groups -- --golden` only after a deliberate change, and bump `IDENTITY_SCHEME`.
 #[test]
 fn every_catalog_image_matches_the_golden_file() {
     let golden = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/identity-golden.tsv")).unwrap();
-    let mut want: BTreeMap<String, (u32, StrategyId, CalibrationId, String)> = BTreeMap::new();
+    let mut want: BTreeMap<String, (u32, StrategyId, CalibrationId, String, String)> = BTreeMap::new();
     for line in golden.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('\t').collect();
-        assert_eq!(f.len(), 5, "{line}");
+        assert_eq!(f.len(), 6, "{line}");
         let path = f[0].trim_start_matches("eec-iv/").to_string();
-        want.insert(path, (f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4].to_string()));
+        want.insert(path, (f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4].to_string(), f[5].to_string()));
     }
     let got = all_ids();
     assert_eq!(want.keys().collect::<Vec<_>>(), got.keys().collect::<Vec<_>>(), "golden file and catalog list the same images");
     let mut wrong = Vec::new();
     for (path, i) in got {
         let w = &want[path];
-        let have = (i.scheme, i.strategy, i.calibration, i.verdict.to_string());
+        let have = (i.scheme, i.strategy, i.calibration, i.verdict.to_string(), i.fingerprint.to_string());
         if &have != w {
             wrong.push(format!("{path}: have {have:?}, golden {w:?}"));
         }
@@ -285,9 +285,36 @@ fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
             assert!(i.fingerprint.compatible(&members[0].1.fingerprint), "{p} vs {}: {} / {}", members[0].0, i.fingerprint, members[0].1.fingerprint);
         }
     }
+    // The reset path separates most strategies on its own: 37 different paths for 53 ids.
+    let paths: BTreeSet<u64> = got.values().map(|i| i.fingerprint.reset_path).collect();
+    assert_eq!(paths.len(), 37, "distinct reset paths");
     let unknown: Vec<&str> = got.iter().filter(|(_, i)| !i.verdict.is_ok()).map(|(p, _)| p.as_str()).collect();
     assert_eq!(unknown, ["mercury64/KID2/P3M.bin"]);
     assert!(got.values().all(|i| i.scheme == IDENTITY_SCHEME));
+}
+
+/// The fingerprint's checksum table against the catalog, which found its checksums with a
+/// different tool: where the catalog says `cksum-OK lo-hi@addr` the fingerprint names the table
+/// at `addr` and the range ends at `hi + 1`; where it says `cksum-not-found` there is none.
+#[test]
+fn fingerprint_checksum_tables_agree_with_the_catalog() {
+    let got = all_ids();
+    let (mut ok, mut not_found) = (0, 0);
+    for (path, validation) in catalog() {
+        let i = &got[&path];
+        if let Some(rest) = validation.split("cksum-OK ").nth(1) {
+            let (range, at) = rest.split_once('@').unwrap();
+            let at = u16::from_str_radix(at.trim(), 16).unwrap();
+            let hi = u16::from_str_radix(range.split('-').nth(1).unwrap(), 16).unwrap();
+            assert_eq!(i.fingerprint.checksum_table, Some(at), "{path}");
+            assert_eq!(i.checksum_end, Some(hi + 1), "{path}");
+            ok += 1;
+        } else if validation.contains("cksum-not-found") {
+            assert_eq!(i.fingerprint.checksum_table, None, "{path}");
+            not_found += 1;
+        }
+    }
+    assert!(ok > 50 && not_found > 20, "{ok} checksummed, {not_found} not found");
 }
 
 // ------------------------------------------------------------------------- layouts and calibration
@@ -370,22 +397,35 @@ fn calibration_bytes_do_not_move_the_strategy_id() {
         let want = ident.strategy;
         let top = ident.checksum_end.unwrap() as u32;
         let varies: Vec<u16> = (first.rom_start as u32..=top).map(|a| a as u16).filter(|&a| buses.iter().any(|b| b.peek8(a) != first.peek8(a))).collect();
-        // 60 seeds: the CBAZA and GSALI failures that led to the `skip`, `reti` and
-        // three-instruction rules only showed up after the first 15 or so seeds.
-        let seeds: Vec<u64> = (0..60).collect();
-        let moved: Vec<u64> = par_map(&seeds, |&s| {
-            let mut b = first.clone();
+        let lcg = |seed: &mut u64| {
+            *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (*seed >> 33) as u8
+        };
+        // Fills 0-59: one LCG stream from 0x5eed, filled in turn (the original test; the CBAZA
+        // and GSALI failures that led to the `skip`, `reti` and three-instruction rules only
+        // showed up after the first 15 or so fills). Fills 60-119: a separate stream per fill
+        // (this found the CBAZA FCL0 table entry at 0xfd71 that the `near` rule now rejects).
+        let mut fills: Vec<Vec<u8>> = Vec::new();
+        let mut seed: u64 = 0x5eed;
+        for _ in 0..60 {
+            fills.push(varies.iter().map(|_| lcg(&mut seed)).collect());
+        }
+        for s in 0..60u64 {
             let mut seed = 0x5eed_u64 ^ s.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            for &a in &varies {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                b.mem[a as usize] = (seed >> 33) as u8;
+            fills.push(varies.iter().map(|_| lcg(&mut seed)).collect());
+        }
+        let numbered: Vec<(usize, &Vec<u8>)> = fills.iter().enumerate().collect();
+        let moved: Vec<usize> = par_map(&numbered, |&(n, fill)| {
+            let mut b = first.clone();
+            for (&a, &v) in varies.iter().zip(fill.iter()) {
+                b.mem[a as usize] = v;
             }
-            (identity::identify(&b).strategy != want).then_some(s)
+            (identity::identify(&b).strategy != want).then_some(n)
         })
         .into_iter()
         .flatten()
         .collect();
-        assert!(moved.is_empty(), "{}: {} varying bytes randomised; seeds {moved:?} moved the id", group[0], varies.len());
+        assert!(moved.is_empty(), "{}: {} varying bytes randomised; fills {moved:?} moved the id", group[0], varies.len());
     }
 }
 
@@ -720,6 +760,8 @@ fn walk_covers_what_runs() {
         ("eecanalyzer/AHACB/HOG0.bin", 1),
         ("eecanalyzer/GHAJ0/ANTI.bin", 24),
         ("mercury64/KID2/LHBL0.bin", 34),
+        ("eecanalyzer/LHBL2/ALT0.bin", 34),
+        ("eecanalyzer/LA3/LA3_MAF.BIN", 28),
         ("mercury64/KID2/300M.bin", 58),
         ("mercury64/KID2/E290.bin", 58),
         ("openeec-AA/aa.bin", 49),

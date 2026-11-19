@@ -75,7 +75,8 @@
 //! that turned 0x91d7 into `jump 2a52` (a cell of the accel enrichment table at 0x91cb) was
 //! accepted only because it joined reached code; and of 76,000 start addresses in 12 random
 //! fills of A9L's calibration region, 0.3 % pass the other checks, none abuts the program and
-//! none reaches 12 instructions. Vectors are exempt (there are eight, at fixed addresses, and
+//! none reaches 12 instructions (measured with a probe no longer in the repository, on an
+//! earlier rule set that counted every instruction reached rather than those near the entry). Vectors are exempt (there are eight, at fixed addresses, and
 //! they are hashed), and so are pushed addresses (FACT: of the 1,388 immediates pushed by code
 //! in the public corpus that point into the ROM, the 33 the walk does not accept are all the
 //! console 0xD009, in fill or junk; none points at calibration).
@@ -804,9 +805,13 @@ const SANDBOX_SP: u16 = 0x1F00;
 /// Most FF padding bytes between a candidate and the program it abuts.
 const MAX_PAD: u32 = 32;
 /// A table entry that does not abut the program is still accepted when at least this many of its
-/// instructions lie in the `NEAR` bytes from it (see [`near`]). FACT (2026-11-19): randomising A9L's calibration region (12 fills, 76,000 start
-/// addresses) never gave a passing candidate of more than 11 instructions; one ANY1 fill (13,500
-/// addresses) gave one of 16. Real routines found only through a table are often longer.
+/// instructions lie in the `NEAR` bytes from it (see [`near`]). FACT (2026-11-19, measured with
+/// a probe no longer in the repository, on an earlier rule set that counted every instruction a
+/// candidate reaches, which is never fewer than `near` counts): randomising A9L's calibration
+/// region (12 fills, 76,000 start addresses) never gave a passing candidate of more than 11
+/// instructions; one ANY1 fill (13,500 addresses) gave one of 16. The current rule is checked
+/// by the randomisation tests in `tests/identity.rs`, not by these figures. Real routines found
+/// only through a table are often longer.
 const MIN_ALONE: usize = 12;
 
 /// Where a candidate came from.
@@ -879,8 +884,8 @@ fn straight_run(v: u16, list: &[(u16, u8)]) -> (usize, u32) {
 
 /// How many of a candidate's instructions start within `NEAR` bytes from `v` onwards. A real
 /// routine keeps most of its instructions right after its entry; a candidate made of data that
-/// jumps away into code not reached yet does not (GUFB's fd71 in a randomised CBAZA calibration
-/// was `jump 2fdd` and then 897 real instructions).
+/// jumps away into code not reached yet does not (in CBAZA FCL0 with a randomised calibration,
+/// a table entry at 0xfd71 was `jump 2fdd` and then 897 real instructions).
 fn near(v: u16, list: &[(u16, u8)]) -> usize {
     list.iter().filter(|&&(a, _)| a >= v && (a as u32) < v as u32 + NEAR).count()
 }
@@ -1369,8 +1374,10 @@ impl<'a> Walker<'a> {
     /// (`Bus::rom_data_windows`), so the answer depends on the program only. With every register
     /// zero, an indexed read such as CBAZA T4M0 0x3a23 `cmpb R18,[R82+94]` reads 0xFF94, a
     /// calibration byte, and that byte decided whether 0x3a1f returned or dropped its return
-    /// address. Only if that run does not settle (A9L `Test_IO` waits on a calibration time)
-    /// is the callee run on the real bytes; an answer that drops the code after the call
+    /// address. Only if that run does not settle is the callee run on the real bytes (A9L
+    /// `Test_IO` at 0x7a76 calls `Read_AD` at 0x222e, which reads its A/D channel list at
+    /// 0x225f, a structure in the code area, until a negative byte; hidden, the list reads as
+    /// zeros and never ends, while on the real bytes the call returns after 34,364 steps); an answer that drops the code after the call
     /// (`Abandons(0)`) is not trusted from that second run (T4M0's reset routine 0x2032, called
     /// from 0x2210, otherwise lost almost the whole program on some random calibrations).
     fn sandbox(&self, callee: u16, ret: u16) -> CallEnd {

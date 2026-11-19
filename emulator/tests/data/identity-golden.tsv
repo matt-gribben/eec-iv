@@ -1,116 +1,116 @@
 # Strategy identity of every EEC-IV image in research/09-calibrations/roms/public/catalog.tsv.
 # Written by `cargo run --release --example identity_groups -- --golden`; checked by tests/identity.rs.
-# path	scheme	strategy	calibration	verdict
-eec-iv/dantob/0000/0DDB.56k.bin	1	5119e9e3f2caf808	917e5de6d737482a	ok
-eec-iv/dantob/0A9L/A9L.BIN	1	97277191674135b7	9d47f264dc4a6756	ok
-eec-iv/dantob/87DA/7DAC.56k.bin	1	27f9a08d87253f65	7f7d0ae1284dc18b	ok
-eec-iv/dantob/87DA/7DBC.56k.bin	1	27f9a08d87253f65	e9b6d2f47f35c2ff	ok
-eec-iv/dantob/90DA/0DBF.56k.bin	1	f500f66c248e7c61	1083bd181c416b5c	ok
-eec-iv/dantob/91DA/1DCD.56k.bin	1	a57f6c9e878f30f0	56dc7b0328b6657c	ok
-eec-iv/dantob/91DA/1DKD.56k.bin	1	a57f6c9e878f30f0	9f0a43eaf7431709	ok
-eec-iv/dantob/93DA/3DAC.56k.bin	1	ed7d6ba9f46007b4	8e9956a961f756e9	ok
-eec-iv/dantob/93DA/3DBC.56k.bin	1	a57f6c9e878f30f0	f8b2de8726d4fd77	ok
-eec-iv/eecanalyzer/AHACA/AKC0.BIN	1	a4e149f71e2c2fb7	3525711ac965dbfe	ok
-eec-iv/eecanalyzer/AHACA/BIO0.bin	1	605f3aa1812539be	f66299ee3e6df8dd	ok
-eec-iv/eecanalyzer/AHACA/MOB1.BIN	1	605f3aa1812539be	485fa52ea0076ac3	ok
-eec-iv/eecanalyzer/AHACB/HOG0.bin	1	b6ed1dec2fbb03b7	3ab0d019ab5fc6f1	ok
-eec-iv/eecanalyzer/AHACB/VEX1.bin	1	b6ed1dec2fbb03b7	9413ce9081b58dff	ok
-eec-iv/eecanalyzer/ANY1/ANY1.bin	1	bbf537e3b764f29f	08f9b7b7ddfc8164	ok
-eec-iv/eecanalyzer/ANY1/GUM0.bin	1	bbf537e3b764f29f	99f1ea12d65a3795	ok
-eec-iv/eecanalyzer/ANY1/HAG0.bin	1	bbf537e3b764f29f	9945608e9b76c41b	ok
-eec-iv/eecanalyzer/ANY1/KIP0.bin	1	bbf537e3b764f29f	dd9c4856c73f3ea1	ok
-eec-iv/eecanalyzer/ANY1/LAG0.bin	1	bbf537e3b764f29f	b0aeca9309639ce1	ok
-eec-iv/eecanalyzer/ANY1/M3Y.bin	1	bbf537e3b764f29f	2e4599c2f33500fb	ok
-eec-iv/eecanalyzer/ANY1/NAP2.bin	1	bbf537e3b764f29f	3261efc053885da2	ok
-eec-iv/eecanalyzer/ANY1/RAT1.bin	1	bbf537e3b764f29f	d5c43b178c52ce3b	ok
-eec-iv/eecanalyzer/C1A1/C1A1.bin	1	a6030e2f9fcc7881	bbd29caeb6dc5b62	ok
-eec-iv/eecanalyzer/C1A1/D1L1.bin	1	a6030e2f9fcc7881	ac451d1d13d152ee	ok
-eec-iv/eecanalyzer/CBAZ0/HUG2.BIN	1	19c10a810b9d7139	d6e79d744a7d5d6d	ok
-eec-iv/eecanalyzer/CBAZ0/P5X0.bin	1	ce02d4483fb651ba	889af7fe6d56f535	ok
-eec-iv/eecanalyzer/CBAZA/FCL0.BIN	1	66d9a0715c571e2c	b8276a8c369b16d0	ok
-eec-iv/eecanalyzer/CBAZA/J4J1.BIN	1	66d9a0715c571e2c	99ebf3e6b2205840	ok
-eec-iv/eecanalyzer/CBAZA/L4C1.BIN	1	66d9a0715c571e2c	2961483152b6ddb1	ok
-eec-iv/eecanalyzer/CBAZA/S4M1.BIN	1	66d9a0715c571e2c	e5c3e862384ef0e9	ok
-eec-iv/eecanalyzer/CBAZA/T4M0.BIN	1	66d9a0715c571e2c	00b7d7fe9daeb8a2	ok
-eec-iv/eecanalyzer/CBAZA/U4P0.BIN	1	66d9a0715c571e2c	e7f1f0db61884f1b	ok
-eec-iv/eecanalyzer/CBAZA/W4H0.BIN	1	66d9a0715c571e2c	d807a7d0cc472ea4	ok
-eec-iv/eecanalyzer/CBAZA/ZA0.BIN	1	66d9a0715c571e2c	80896dcff2ea7e56	ok
-eec-iv/eecanalyzer/CZAJL/DZA1.bin	1	66c43ed182318b42	973f2be8492fd340	ok
-eec-iv/eecanalyzer/CZAW0/T4J1.BIN	1	dabacf186b4c5909	f908240c57cc7dd9	ok
-eec-iv/eecanalyzer/CZAW0/W4D2.bin	1	5bf8eaf6e2e9efad	a8eb3a85dbe9be47	ok
-eec-iv/eecanalyzer/DC/DC.BIN	1	09e74c02afbf8f29	d4994350f943f1cb	ok
-eec-iv/eecanalyzer/DC/DE.bin	1	09e74c02afbf8f29	c486a20cc0645843	ok
-eec-iv/eecanalyzer/ELK1/U2L1.BIN	1	7e57a76b74777a54	afa09aa791f4c3fd	ok
-eec-iv/eecanalyzer/GHAJ0/ANTI.bin	1	0fd4a9a54aaad9d2	4fd8f06a58047aec	ok
-eec-iv/eecanalyzer/GSALC/E1X.bin	1	be28f81db066bce7	492011516e11740b	ok
-eec-iv/eecanalyzer/GSALC/W1M.BIN	1	be28f81db066bce7	4a10903eb619ecda	ok
-eec-iv/eecanalyzer/GSALI/M2Y.BIN	1	b8f293057d33fb54	ba1051f9a0a25fa2	ok
-eec-iv/eecanalyzer/GSALI/X1A2.BIN	1	b8f293057d33fb54	0cac2c14a340c203	ok
-eec-iv/eecanalyzer/GSALI/X2P.bin	1	b8f293057d33fb54	70918f08f181ab56	ok
-eec-iv/eecanalyzer/GSALI/Z1Z2.bin	1	b8f293057d33fb54	d885cd878f87000e	ok
-eec-iv/eecanalyzer/GUF1/A9P.BIN	1	7e9c7cba8d6472a0	aa2522a902dabeef	ok
-eec-iv/eecanalyzer/GUF1/A9T.BIN	1	7e9c7cba8d6472a0	dadaecb9e6a5b7fa	ok
-eec-iv/eecanalyzer/GUF1/C3W.BIN	1	7e9c7cba8d6472a0	0554c845cfec0f7c	ok
-eec-iv/eecanalyzer/GUF1/C3W1.BIN	1	7e9c7cba8d6472a0	038d4a1d7296a7f9	ok
-eec-iv/eecanalyzer/GUFA/8LD.BIN	1	94505a935b24e33a	63160f2646f15677	ok
-eec-iv/eecanalyzer/GUFA/A9S.BIN	1	94505a935b24e33a	7edfadb067b0f0a3	ok
-eec-iv/eecanalyzer/GUFB/A3M.BIN	1	97277191674135b7	dd0dd387eba8cbbf	ok
-eec-iv/eecanalyzer/GUFB/A3M1.BIN	1	97277191674135b7	dd0dd387eba8cbbf	ok
-eec-iv/eecanalyzer/GUFB/A3M2.BIN	1	97277191674135b7	794c14faa91c4783	ok
-eec-iv/eecanalyzer/GUFB/A9M.BIN	1	97277191674135b7	d70623e011beda74	ok
-eec-iv/eecanalyzer/GUFB/D3D.BIN	1	97277191674135b7	4d37e2804e57d3db	ok
-eec-iv/eecanalyzer/GUFB/S0Z.BIN	1	97277191674135b7	e88f0e1e553f3b95	ok
-eec-iv/eecanalyzer/GUFB/X3Z.BIN	1	97277191674135b7	32d34bbf1f266e41	ok
-eec-iv/eecanalyzer/GURE/C0S.BIN	1	98954b17199a8f24	e580fb61cb0e1800	ok
-eec-iv/eecanalyzer/GURE/L0E1.BIN	1	98954b17199a8f24	cf34307f1c43708b	ok
-eec-iv/eecanalyzer/LA/LA.BIN	1	c04f5039222a6f6b	243d3872b12bb4db	ok
-eec-iv/eecanalyzer/LA3/8UA.BIN	1	30c62c2876b7a0eb	eba56caf6a8a0f03	ok
-eec-iv/eecanalyzer/LA3/LA3.BIN	1	30c62c2876b7a0eb	137ae59a50118884	ok
-eec-iv/eecanalyzer/LA3/LA3_MAF.BIN	1	10dec5a7a18b810e	6de34a43e808bea4	ok
-eec-iv/eecanalyzer/LA3/LB3.BIN	1	30c62c2876b7a0eb	1e0939bdea25e5de	ok
-eec-iv/eecanalyzer/LB2/LB2.BIN	1	6abb2479b878560c	984289477577d117	ok
-eec-iv/eecanalyzer/LHBL0/C3P1.BIN	1	12b99393f563b367	8130d97622c7a09a	ok
-eec-iv/eecanalyzer/LHBL0/C3P2.bin	1	f39b4d458694a9ee	acb2c543c8f6fd5c	ok
-eec-iv/eecanalyzer/LHBL0/C3P3.bin	1	f39b4d458694a9ee	64eadcc8b35ca4b6	ok
-eec-iv/eecanalyzer/LHBL0/ICY1.bin	1	f39b4d458694a9ee	f0fdeb8b05a59f79	ok
-eec-iv/eecanalyzer/LHBL1/P2Y0.bin	1	456cdad5a549a10d	97596645e387f39d	ok
-eec-iv/eecanalyzer/LHBL2/ALT0.bin	1	80282dbbedfd70a8	d9290ccb7ccbeee1	ok
-eec-iv/eecanalyzer/LUX0/DA1.BIN	1	a9d8761d4f9dddab	ae039290084ea36d	ok
-eec-iv/eecanalyzer/LUX0/DB1.BIN	1	a9d8761d4f9dddab	5cfccd8c9a727d97	ok
-eec-iv/eecanalyzer/LUX0/DE.BIN	1	09e74c02afbf8f29	c486a20cc0645843	ok
-eec-iv/eecanalyzer/PE/PC1.BIN	1	b22ff574612c7d40	172948f83c74694f	ok
-eec-iv/eecanalyzer/PE/PE MAF.BIN	1	4b91eb09dd0bccdc	159b093fa0bf766b	ok
-eec-iv/eecanalyzer/PE/PE.BIN	1	b22ff574612c7d40	caf9039f96fa3688	ok
-eec-iv/eecanalyzer/PE/PE_MAF.BIN	1	04eeffa672d7b7c5	8ba30e38eee35d2f	ok
-eec-iv/eecanalyzer/PE/PF2.BIN	1	b22ff574612c7d40	d1b77d4f630f7624	ok
-eec-iv/eecanalyzer/PE/PF3.BIN	1	b22ff574612c7d40	08284f791c2d0095	ok
-eec-iv/eecanalyzer/PE/PK.BIN	1	b22ff574612c7d40	0e51aef9c456837c	ok
-eec-iv/eecanalyzer/PE/PK1.BIN	1	b22ff574612c7d40	4ffdce9a7742a55a	ok
-eec-iv/eecanalyzer/VET1/VET1.BIN	1	3ad0016393b65212	5023caf614b1b688	ok
-eec-iv/eecanalyzer/VEX1/WAY1.BIN	1	b6ed1dec2fbb03b7	09289e53f8043c24	ok
-eec-iv/eecanalyzer/VP1/VP1.bin	1	94b428f64ac82f28	38ab237bb4b295cb	ok
-eec-iv/kvitek/A9L.BIN	1	97277191674135b7	1e305a9df715313d	ok
-eec-iv/mercury64/A9L2/A9L2_220405.bin	1	35c73896f568b117	665e858a5eb176d4	ok
-eec-iv/mercury64/BIGBERTHA/BERTHA.bin	1	e4cdec70443917ff	6f2291a61c180064	ok
-eec-iv/mercury64/KID2/300M.bin	1	e843be40bc8b9b2b	cc3c98364b1d844d	ok
-eec-iv/mercury64/KID2/A1C.bin	1	0084ecc46a15b686	125dd59ea72cbf94	ok
-eec-iv/mercury64/KID2/BAN1.bin	1	29fdec046dcf8644	96dceabd98c1e486	ok
-eec-iv/mercury64/KID2/DA1.bin	1	a9d8761d4f9dddab	488c72de0bfadfd2	ok
-eec-iv/mercury64/KID2/E290.bin	1	e843be40bc8b9b2b	66a4bd4882db62d8	ok
-eec-iv/mercury64/KID2/GSALI_M2Y.BIN	1	b8f293057d33fb54	ba1051f9a0a25fa2	ok
-eec-iv/mercury64/KID2/GSALI_X2P.bin	1	b8f293057d33fb54	70918f08f181ab56	ok
-eec-iv/mercury64/KID2/GSALI_Z1Z2.bin	1	b8f293057d33fb54	d885cd878f87000e	ok
-eec-iv/mercury64/KID2/JOY0.bin	1	8266a2cf404fa166	d6249dc9ae4dd3b5	ok
-eec-iv/mercury64/KID2/L2L.bin	1	fd7624090c6ffc8c	12b168d8f146fd12	ok
-eec-iv/mercury64/KID2/LHBL0.bin	1	80282dbbedfd70a8	d7b9e5db15624ef8	ok
-eec-iv/mercury64/KID2/P3M.bin	1	8a8ffd9e850d2d65	d27b3d0b2c251b37	unknown: 1 paths from the reset address end at an opcode the 8061 does not have (8065 code, or not code)
-eec-iv/mercury64/KID2/SUB2.bin	1	c13db0ea893696c4	2cba37e87fdb6d30	ok
-eec-iv/mercury64/KID2/T4M02.bin	1	66d9a0715c571e2c	44ac2018016444e0	ok
-eec-iv/mercury64/KID2/diff/KID2.bin	1	29fdec046dcf8644	23ab4f479407b92e	ok
-eec-iv/mercury64/LA3_SD/LA3_SD.bin	1	c3fb825abf671c7e	2b3085dd3a779a2b	ok
-eec-iv/openeec-A9L/A9L.bin	1	97277191674135b7	9d47f264dc4a6756	ok
-eec-iv/openeec-AA/aa.bin	1	884c4a7bc29668b6	c376d1aa89a2f1c9	ok
-eec-iv/openeec-LA3/la3.bin	1	30c62c2876b7a0eb	e2f067f566efdc49	ok
-eec-iv/openeec-M0M2/M0M2.bin	1	c3f345610117cf77	eab4a1ef9102eb90	ok
-eec-iv/openeec-SD8A/8SD.bin	1	f9af87775641b5b0	31b971aeff086cda	ok
-eec-iv/openeec-X1L/X1L.bin	1	3519a97f3aecf431	d6a0020eaeb10f68	ok
+# path	scheme	strategy	calibration	verdict	fingerprint
+eec-iv/dantob/0000/0DDB.56k.bin	1	5119e9e3f2caf808	917e5de6d737482a	ok	ck@61d8-reset545c552b1ec552b3
+eec-iv/dantob/0A9L/A9L.BIN	1	97277191674135b7	9d47f264dc4a6756	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/dantob/87DA/7DAC.56k.bin	1	27f9a08d87253f65	7f7d0ae1284dc18b	ok	ck@60e8-reset17c5a0a98f60839e
+eec-iv/dantob/87DA/7DBC.56k.bin	1	27f9a08d87253f65	e9b6d2f47f35c2ff	ok	ck@60e8-reset17c5a0a98f60839e
+eec-iv/dantob/90DA/0DBF.56k.bin	1	f500f66c248e7c61	1083bd181c416b5c	ok	ck@6386-resetecc1fa2de2c4d6b6
+eec-iv/dantob/91DA/1DCD.56k.bin	1	a57f6c9e878f30f0	56dc7b0328b6657c	ok	ck@none-reset1e3bc620b5db86a0
+eec-iv/dantob/91DA/1DKD.56k.bin	1	a57f6c9e878f30f0	9f0a43eaf7431709	ok	ck@7e38-reset1e3bc620b5db86a0
+eec-iv/dantob/93DA/3DAC.56k.bin	1	ed7d6ba9f46007b4	8e9956a961f756e9	ok	ck@6296-reset9678a3338e463f24
+eec-iv/dantob/93DA/3DBC.56k.bin	1	a57f6c9e878f30f0	f8b2de8726d4fd77	ok	ck@none-reset1e3bc620b5db86a0
+eec-iv/eecanalyzer/AHACA/AKC0.BIN	1	a4e149f71e2c2fb7	3525711ac965dbfe	ok	ck@none-reset96c1b6fd1850d0e7
+eec-iv/eecanalyzer/AHACA/BIO0.bin	1	605f3aa1812539be	f66299ee3e6df8dd	ok	ck@none-reset96c1b6fd1850d0e7
+eec-iv/eecanalyzer/AHACA/MOB1.BIN	1	605f3aa1812539be	485fa52ea0076ac3	ok	ck@36f0-reset96c1b6fd1850d0e7
+eec-iv/eecanalyzer/AHACB/HOG0.bin	1	b6ed1dec2fbb03b7	3ab0d019ab5fc6f1	ok	ck@36f8-reset3825fa3a4bdaa953
+eec-iv/eecanalyzer/AHACB/VEX1.bin	1	b6ed1dec2fbb03b7	9413ce9081b58dff	ok	ck@36f8-reset3825fa3a4bdaa953
+eec-iv/eecanalyzer/ANY1/ANY1.bin	1	bbf537e3b764f29f	08f9b7b7ddfc8164	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/GUM0.bin	1	bbf537e3b764f29f	99f1ea12d65a3795	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/HAG0.bin	1	bbf537e3b764f29f	9945608e9b76c41b	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/KIP0.bin	1	bbf537e3b764f29f	dd9c4856c73f3ea1	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/LAG0.bin	1	bbf537e3b764f29f	b0aeca9309639ce1	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/M3Y.bin	1	bbf537e3b764f29f	2e4599c2f33500fb	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/NAP2.bin	1	bbf537e3b764f29f	3261efc053885da2	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/ANY1/RAT1.bin	1	bbf537e3b764f29f	d5c43b178c52ce3b	ok	ck@3848-resetaf6f3feeead530bf
+eec-iv/eecanalyzer/C1A1/C1A1.bin	1	a6030e2f9fcc7881	bbd29caeb6dc5b62	ok	ck@37e0-reset352571e08b2d8c27
+eec-iv/eecanalyzer/C1A1/D1L1.bin	1	a6030e2f9fcc7881	ac451d1d13d152ee	ok	ck@37e0-reset352571e08b2d8c27
+eec-iv/eecanalyzer/CBAZ0/HUG2.BIN	1	19c10a810b9d7139	d6e79d744a7d5d6d	ok	ck@418a-reset7c6679fb5da3c3e5
+eec-iv/eecanalyzer/CBAZ0/P5X0.bin	1	ce02d4483fb651ba	889af7fe6d56f535	ok	ck@418a-reset7c6679fb5da3c3e5
+eec-iv/eecanalyzer/CBAZA/FCL0.BIN	1	66d9a0715c571e2c	b8276a8c369b16d0	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/J4J1.BIN	1	66d9a0715c571e2c	99ebf3e6b2205840	ok	ck@none-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/L4C1.BIN	1	66d9a0715c571e2c	2961483152b6ddb1	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/S4M1.BIN	1	66d9a0715c571e2c	e5c3e862384ef0e9	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/T4M0.BIN	1	66d9a0715c571e2c	00b7d7fe9daeb8a2	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/U4P0.BIN	1	66d9a0715c571e2c	e7f1f0db61884f1b	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/W4H0.BIN	1	66d9a0715c571e2c	d807a7d0cc472ea4	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CBAZA/ZA0.BIN	1	66d9a0715c571e2c	80896dcff2ea7e56	ok	ck@4194-resetf22fa74a4823d2c4
+eec-iv/eecanalyzer/CZAJL/DZA1.bin	1	66c43ed182318b42	973f2be8492fd340	ok	ck@3a2a-reset0f97c398b366fd47
+eec-iv/eecanalyzer/CZAW0/T4J1.BIN	1	dabacf186b4c5909	f908240c57cc7dd9	ok	ck@4202-reset070d1b87c4f020f8
+eec-iv/eecanalyzer/CZAW0/W4D2.bin	1	5bf8eaf6e2e9efad	a8eb3a85dbe9be47	ok	ck@4202-reset070d1b87c4f020f8
+eec-iv/eecanalyzer/DC/DC.BIN	1	09e74c02afbf8f29	d4994350f943f1cb	ok	ck@7c9a-reset6197277bbaafabf9
+eec-iv/eecanalyzer/DC/DE.bin	1	09e74c02afbf8f29	c486a20cc0645843	ok	ck@7c9a-reset6197277bbaafabf9
+eec-iv/eecanalyzer/ELK1/U2L1.BIN	1	7e57a76b74777a54	afa09aa791f4c3fd	ok	ck@none-reset7c9f8bdb9de1d4c4
+eec-iv/eecanalyzer/GHAJ0/ANTI.bin	1	0fd4a9a54aaad9d2	4fd8f06a58047aec	ok	ck@4322-reset9f53f940909d5213
+eec-iv/eecanalyzer/GSALC/E1X.bin	1	be28f81db066bce7	492011516e11740b	ok	ck@3bf8-reseta7f58f2ce94970b0
+eec-iv/eecanalyzer/GSALC/W1M.BIN	1	be28f81db066bce7	4a10903eb619ecda	ok	ck@none-reseta7f58f2ce94970b0
+eec-iv/eecanalyzer/GSALI/M2Y.BIN	1	b8f293057d33fb54	ba1051f9a0a25fa2	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/eecanalyzer/GSALI/X1A2.BIN	1	b8f293057d33fb54	0cac2c14a340c203	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/eecanalyzer/GSALI/X2P.bin	1	b8f293057d33fb54	70918f08f181ab56	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/eecanalyzer/GSALI/Z1Z2.bin	1	b8f293057d33fb54	d885cd878f87000e	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/eecanalyzer/GUF1/A9P.BIN	1	7e9c7cba8d6472a0	aa2522a902dabeef	ok	ck@7826-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUF1/A9T.BIN	1	7e9c7cba8d6472a0	dadaecb9e6a5b7fa	ok	ck@none-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUF1/C3W.BIN	1	7e9c7cba8d6472a0	0554c845cfec0f7c	ok	ck@7826-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUF1/C3W1.BIN	1	7e9c7cba8d6472a0	038d4a1d7296a7f9	ok	ck@none-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFA/8LD.BIN	1	94505a935b24e33a	63160f2646f15677	ok	ck@none-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFA/A9S.BIN	1	94505a935b24e33a	7edfadb067b0f0a3	ok	ck@7858-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/A3M.BIN	1	97277191674135b7	dd0dd387eba8cbbf	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/A3M1.BIN	1	97277191674135b7	dd0dd387eba8cbbf	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/A3M2.BIN	1	97277191674135b7	794c14faa91c4783	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/A9M.BIN	1	97277191674135b7	d70623e011beda74	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/D3D.BIN	1	97277191674135b7	4d37e2804e57d3db	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/S0Z.BIN	1	97277191674135b7	e88f0e1e553f3b95	ok	ck@none-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GUFB/X3Z.BIN	1	97277191674135b7	32d34bbf1f266e41	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/eecanalyzer/GURE/C0S.BIN	1	98954b17199a8f24	e580fb61cb0e1800	ok	ck@2f3e-reset66a0425c76ee8775
+eec-iv/eecanalyzer/GURE/L0E1.BIN	1	98954b17199a8f24	cf34307f1c43708b	ok	ck@2f3e-reset66a0425c76ee8775
+eec-iv/eecanalyzer/LA/LA.BIN	1	c04f5039222a6f6b	243d3872b12bb4db	ok	ck@none-reset4a69e1eba21c54ad
+eec-iv/eecanalyzer/LA3/8UA.BIN	1	30c62c2876b7a0eb	eba56caf6a8a0f03	ok	ck@none-reset614912fa2d2f7593
+eec-iv/eecanalyzer/LA3/LA3.BIN	1	30c62c2876b7a0eb	137ae59a50118884	ok	ck@none-reset614912fa2d2f7593
+eec-iv/eecanalyzer/LA3/LA3_MAF.BIN	1	10dec5a7a18b810e	6de34a43e808bea4	ok	ck@none-reset614912fa2d2f7593
+eec-iv/eecanalyzer/LA3/LB3.BIN	1	30c62c2876b7a0eb	1e0939bdea25e5de	ok	ck@none-reset614912fa2d2f7593
+eec-iv/eecanalyzer/LB2/LB2.BIN	1	6abb2479b878560c	984289477577d117	ok	ck@none-resetdea8d254390facb5
+eec-iv/eecanalyzer/LHBL0/C3P1.BIN	1	12b99393f563b367	8130d97622c7a09a	ok	ck@79fa-reset7c9f8bdb9de1d4c4
+eec-iv/eecanalyzer/LHBL0/C3P2.bin	1	f39b4d458694a9ee	acb2c543c8f6fd5c	ok	ck@7ee4-reset75a0ea5f6f17f07f
+eec-iv/eecanalyzer/LHBL0/C3P3.bin	1	f39b4d458694a9ee	64eadcc8b35ca4b6	ok	ck@7ee4-reset75a0ea5f6f17f07f
+eec-iv/eecanalyzer/LHBL0/ICY1.bin	1	f39b4d458694a9ee	f0fdeb8b05a59f79	ok	ck@none-reset75a0ea5f6f17f07f
+eec-iv/eecanalyzer/LHBL1/P2Y0.bin	1	456cdad5a549a10d	97596645e387f39d	ok	ck@7f8a-reset75a0ea5f6f17f07f
+eec-iv/eecanalyzer/LHBL2/ALT0.bin	1	80282dbbedfd70a8	d9290ccb7ccbeee1	ok	ck@7fd0-reset75a0ea5f6f17f07f
+eec-iv/eecanalyzer/LUX0/DA1.BIN	1	a9d8761d4f9dddab	ae039290084ea36d	ok	ck@none-reset6197277bbaafabf9
+eec-iv/eecanalyzer/LUX0/DB1.BIN	1	a9d8761d4f9dddab	5cfccd8c9a727d97	ok	ck@7cd8-reset6197277bbaafabf9
+eec-iv/eecanalyzer/LUX0/DE.BIN	1	09e74c02afbf8f29	c486a20cc0645843	ok	ck@7c9a-reset6197277bbaafabf9
+eec-iv/eecanalyzer/PE/PC1.BIN	1	b22ff574612c7d40	172948f83c74694f	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PE MAF.BIN	1	4b91eb09dd0bccdc	159b093fa0bf766b	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PE.BIN	1	b22ff574612c7d40	caf9039f96fa3688	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PE_MAF.BIN	1	04eeffa672d7b7c5	8ba30e38eee35d2f	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PF2.BIN	1	b22ff574612c7d40	d1b77d4f630f7624	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PF3.BIN	1	b22ff574612c7d40	08284f791c2d0095	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PK.BIN	1	b22ff574612c7d40	0e51aef9c456837c	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/PE/PK1.BIN	1	b22ff574612c7d40	4ffdce9a7742a55a	ok	ck@none-resetc350ea0efbae303c
+eec-iv/eecanalyzer/VET1/VET1.BIN	1	3ad0016393b65212	5023caf614b1b688	ok	ck@42d4-reset3a1e8602bb579341
+eec-iv/eecanalyzer/VEX1/WAY1.BIN	1	b6ed1dec2fbb03b7	09289e53f8043c24	ok	ck@36f8-reset3825fa3a4bdaa953
+eec-iv/eecanalyzer/VP1/VP1.bin	1	94b428f64ac82f28	38ab237bb4b295cb	ok	ck@682a-reset4132ac6df8529a64
+eec-iv/kvitek/A9L.BIN	1	97277191674135b7	1e305a9df715313d	ok	ck@none-resete15f86ff41b9fc5a
+eec-iv/mercury64/A9L2/A9L2_220405.bin	1	35c73896f568b117	665e858a5eb176d4	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/mercury64/BIGBERTHA/BERTHA.bin	1	e4cdec70443917ff	6f2291a61c180064	ok	ck@36f8-reset3825fa3a4bdaa953
+eec-iv/mercury64/KID2/300M.bin	1	e843be40bc8b9b2b	cc3c98364b1d844d	ok	ck@7966-resetce4cad6c1e8bc9fb
+eec-iv/mercury64/KID2/A1C.bin	1	0084ecc46a15b686	125dd59ea72cbf94	ok	ck@937e-resetdb187914c3bfaa25
+eec-iv/mercury64/KID2/BAN1.bin	1	29fdec046dcf8644	96dceabd98c1e486	ok	ck@7d34-resetdae1f59704a2c3dc
+eec-iv/mercury64/KID2/DA1.bin	1	a9d8761d4f9dddab	488c72de0bfadfd2	ok	ck@7cd8-reset6197277bbaafabf9
+eec-iv/mercury64/KID2/E290.bin	1	e843be40bc8b9b2b	66a4bd4882db62d8	ok	ck@7966-resetce4cad6c1e8bc9fb
+eec-iv/mercury64/KID2/GSALI_M2Y.BIN	1	b8f293057d33fb54	ba1051f9a0a25fa2	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/mercury64/KID2/GSALI_X2P.bin	1	b8f293057d33fb54	70918f08f181ab56	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/mercury64/KID2/GSALI_Z1Z2.bin	1	b8f293057d33fb54	d885cd878f87000e	ok	ck@3cec-resetd6022817f67fa4c5
+eec-iv/mercury64/KID2/JOY0.bin	1	8266a2cf404fa166	d6249dc9ae4dd3b5	ok	ck@83a4-resetb134e01cde843fac
+eec-iv/mercury64/KID2/L2L.bin	1	fd7624090c6ffc8c	12b168d8f146fd12	ok	ck@7564-resetd062e58e60593190
+eec-iv/mercury64/KID2/LHBL0.bin	1	80282dbbedfd70a8	d7b9e5db15624ef8	ok	ck@7fd0-reset75a0ea5f6f17f07f
+eec-iv/mercury64/KID2/P3M.bin	1	8a8ffd9e850d2d65	d27b3d0b2c251b37	unknown: 1 paths from the reset address end at an opcode the 8061 does not have (8065 code, or not code)	ck@331c-reset1144e953d611e1f2
+eec-iv/mercury64/KID2/SUB2.bin	1	c13db0ea893696c4	2cba37e87fdb6d30	ok	ck@97e2-reset7c9f8bdb9de1d4c4
+eec-iv/mercury64/KID2/T4M02.bin	1	66d9a0715c571e2c	44ac2018016444e0	ok	ck@none-resetf22fa74a4823d2c4
+eec-iv/mercury64/KID2/diff/KID2.bin	1	29fdec046dcf8644	23ab4f479407b92e	ok	ck@7d34-resetdae1f59704a2c3dc
+eec-iv/mercury64/LA3_SD/LA3_SD.bin	1	c3fb825abf671c7e	2b3085dd3a779a2b	ok	ck@none-reset614912fa2d2f7593
+eec-iv/openeec-A9L/A9L.bin	1	97277191674135b7	9d47f264dc4a6756	ok	ck@786a-resete15f86ff41b9fc5a
+eec-iv/openeec-AA/aa.bin	1	884c4a7bc29668b6	c376d1aa89a2f1c9	ok	ck@none-reset450cda50bee9d126
+eec-iv/openeec-LA3/la3.bin	1	30c62c2876b7a0eb	e2f067f566efdc49	ok	ck@none-reset614912fa2d2f7593
+eec-iv/openeec-M0M2/M0M2.bin	1	c3f345610117cf77	eab4a1ef9102eb90	ok	ck@none-resetecc250ecfb08ccc7
+eec-iv/openeec-SD8A/8SD.bin	1	f9af87775641b5b0	31b971aeff086cda	ok	ck@5868-reset86d4aee38ba59071
+eec-iv/openeec-X1L/X1L.bin	1	3519a97f3aecf431	d6a0020eaeb10f68	ok	ck@2de6-resetdc8a8a5a2d836fcd

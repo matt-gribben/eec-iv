@@ -218,9 +218,9 @@ fn main() {
     }
     println!("\nGUFB key (tables::GUFB): {}", a9l.id.key());
     if golden {
-        let mut text = String::from("# Strategy identity of every EEC-IV image in research/09-calibrations/roms/public/catalog.tsv.\n# Written by `cargo run --release --example identity_groups -- --golden`; checked by tests/identity.rs.\n# path\tscheme\tstrategy\tcalibration\tverdict\n");
+        let mut text = String::from("# Strategy identity of every EEC-IV image in research/09-calibrations/roms/public/catalog.tsv.\n# Written by `cargo run --release --example identity_groups -- --golden`; checked by tests/identity.rs.\n# path\tscheme\tstrategy\tcalibration\tverdict\tfingerprint\n");
         for im in &images {
-            text.push_str(&format!("{}\t{}\t{}\t{}\t{}\n", im.path, im.id.scheme, im.id.strategy, im.id.calibration, im.id.verdict));
+            text.push_str(&format!("{}\t{}\t{}\t{}\t{}\t{}\n", im.path, im.id.scheme, im.id.strategy, im.id.calibration, im.id.verdict, im.id.fingerprint));
         }
         let out = here.join("tests/data/identity-golden.tsv");
         std::fs::create_dir_all(out.parent().unwrap()).unwrap();
