@@ -149,10 +149,17 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     let idle = e.state.rpm;
     let idm_before = st.idm_pulses;
     e.ctl.faults.spark_out_open = true;
+    // A9L's own view of IDM: Tslidm (0x1C4, 1/1024 s) is the time since the last IDM rising edge
+    // on HSI7; past Vidmtm (130) it logs code 18 (engine-sim-a9l.md §3).
+    let mut tslidm_max = 0;
     for _ in 0..8 {
-        run(&mut cpu, &mut e, 1.0);
-        eprintln!("SAW open: {:.0} RPM, fired at {:?}, torque {:.0}", e.state.rpm, e.out.spark_adv, e.state.torque_nm);
+        for _ in 0..20 {
+            run(&mut cpu, &mut e, 0.05);
+            tslidm_max = tslidm_max.max(cpu.bus.peek16(0x1C4));
+        }
+        eprintln!("SAW open: {:.0} RPM, fired at {:?}, torque {:.0}, Tslidm max {tslidm_max}", e.state.rpm, e.out.spark_adv, e.state.torque_nm);
     }
+    assert!(tslidm_max < 0x82 / 2, "the module keeps seeing IDM edges: Tslidm reached {tslidm_max}");
     let st = e.ignition_status();
     assert!(st.los && st.missing >= 5, "{st:?}");
     assert_eq!(st.fired_adv, Some(10.0));

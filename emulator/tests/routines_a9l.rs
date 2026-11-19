@@ -57,6 +57,25 @@ fn hot_restart() {
 fn stall() {
     run_builtin("stall.routine");
 }
+/// A routine stopped with a wire pulled, a coil open and the ignition forced leaves none of them
+/// behind, as with STI and the warm-up rate.
+#[test]
+fn ignition_faults_are_put_back_when_a_routine_ends() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let r = routine::parse("spark-out open\ncoil B open\nignition edis-6\nwait 0.1\nexpect rpm > 99999\nwait 30").unwrap();
+    let mut run = routine::RoutineRun::new(r);
+    run.poll(&mut host);
+    while run.is_running() && run.failed < 1 {
+        eec_emu::harness::run_seconds(&mut host.cpu, &mut host.engine, 0.02);
+        run.poll(&mut host);
+    }
+    assert!(host.engine.ctl.faults.spark_out_open && host.engine.ctl.faults.coil_open == 0b10);
+    run.cancel(&mut host);
+    assert_eq!(host.engine.ctl.faults, eec_emu::ignition::Faults::default(), "faults put back");
+    assert_eq!(host.engine.ctl.ignition, eec_emu::engine::IgnitionChoice::Auto, "ignition put back");
+}
+
 /// On stock A9L (TFI) the routine checks the TFI's limp-home.
 #[test]
 fn edis_los_on_tfi() {

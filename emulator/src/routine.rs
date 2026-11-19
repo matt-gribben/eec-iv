@@ -24,7 +24,7 @@
 //! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `ambient C`,
 //! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`,
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok`, `wait S`,
+//! SAW wire), `coil A-D open|ok` (all three put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
@@ -46,7 +46,7 @@
 
 use crate::cpu::Cpu;
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
-use crate::ignition::IgnitionKind;
+use crate::ignition::{Faults, IgnitionKind};
 use crate::harness::{self, a9l_pins, A9L_KAM};
 use crate::periph::STATES_PER_SECOND;
 use crate::sto::{PulseClass, StoBlock};
@@ -546,6 +546,10 @@ pub struct RoutineRun {
     sti_held: bool,
     /// The warm-up rate the routine found, if it changed it (put back when it ends).
     warmup_was: Option<f64>,
+    /// The ignition fault switches and ignition choice the routine found, if it changed them
+    /// (put back when it ends, so a stopped routine does not leave a wire pulled).
+    faults_was: Option<Faults>,
+    ignition_was: Option<IgnitionChoice>,
 }
 
 impl RoutineRun {
@@ -562,6 +566,8 @@ impl RoutineRun {
             current_line: 0,
             sti_held: false,
             warmup_was: None,
+            faults_was: None,
+            ignition_was: None,
         }
     }
 
@@ -593,8 +599,8 @@ impl RoutineRun {
     }
 
     /// Ends the run, putting back what it should not leave behind: a grounded STI (the module
-    /// would stay in self-test) and a sped-up warm-up. Throttle, gear and the rest stay as they
-    /// are, like a driver taking their hands off.
+    /// would stay in self-test), a sped-up warm-up, ignition faults and a forced ignition.
+    /// Throttle, gear and the rest stay as they are, like a driver taking their hands off.
     pub fn end(&mut self, host: &mut dyn RoutineHost, status: RunStatus) {
         if self.sti_held {
             host.set_sti(false);
@@ -602,6 +608,12 @@ impl RoutineRun {
         }
         if let (Some(rate), Some(e)) = (self.warmup_was.take(), host.engine()) {
             e.ctl.warmup_rate = rate;
+        }
+        if let (Some(f), Some(e)) = (self.faults_was.take(), host.engine()) {
+            e.ctl.faults = f;
+        }
+        if let (Some(i), Some(e)) = (self.ignition_was.take(), host.engine()) {
+            e.ctl.ignition = i;
         }
         self.status = status;
     }
@@ -767,18 +779,21 @@ impl RoutineRun {
             }
             &Action::Ignition(i) => {
                 if let Some(e) = host.engine() {
+                    self.ignition_was.get_or_insert(e.ctl.ignition);
                     e.ctl.ignition = i;
                 }
                 note(self, format!("ignition {}", i.name()));
             }
             &Action::SparkOut(open) => {
                 if let Some(e) = host.engine() {
+                    self.faults_was.get_or_insert(e.ctl.faults);
                     e.ctl.faults.spark_out_open = open;
                 }
                 note(self, if open { "spark output disconnected".into() } else { "spark output connected".into() });
             }
             &Action::Coil { coil, open } => {
                 if let Some(e) = host.engine() {
+                    self.faults_was.get_or_insert(e.ctl.faults);
                     if open {
                         e.ctl.faults.coil_open |= 1 << coil;
                     } else {
