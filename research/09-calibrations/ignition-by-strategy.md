@@ -14,7 +14,10 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 
 ## Summary
 
-- **EDIS-4:** GHAJ0/ANTI (Escort RS Cosworth, INFERENCE from the folder). SAW on HSO 8.
+- **EDIS-4:** GHAJ0/ANTI. SAW on HSO 8.
+  - **Vehicle:** INFERENCE, a late (about 1994-96, small-turbo) Escort RS Cosworth. Moates' strategy list names "GHAJ0 – 2.0L Escort Cosworth", and the ANTI file was shared in passionford's Escort RS Cosworth forum thread "Tuning the EEC-IV ECU" (both in [roms/MANIFEST.md](./roms/MANIFEST.md)).
+  - Early Escort Cosworths used Weber-Marelli management, not EEC-IV (general knowledge, not sourced here).
+  - That the production car used an EDIS-4 module is UNKNOWN. What is FACT is that ANTI's calibration selects the SAW output.
 - **EDIS-6:**
   - the ANY1 group (8 catch codes), SAW on HSO 5;
   - VET1, SAW on HSO 8;
@@ -33,7 +36,7 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 
 | Strategy id | Members | Vehicle / engine | Cyl | Ignition | Evidence | Confidence |
 |---|---|---|---|---|---|---|
-| fe6321b6 | GHAJ0/ANTI | Escort RS Cosworth 2.0 turbo I4 (INFERENCE, weak: catalog README / MANIFEST) | 4 (FACT: idx 4 at 0x8cb6/0x90a0; PIPsC byte [0xcf4a] = 4) | **EDIS** | Type byte [0xcf36] = 4 sets R93.2 (0x5ffb-0x6007). SAW on ch8. One pulse per PIP: 847 µs at 900 RPM, 1054 µs at 2500 and 4500 RPM. | High that it is EDIS-4 code. Caveats in "ANTI caveats" below. |
+| fe6321b6 | GHAJ0/ANTI | Late Escort RS Cosworth 2.0 turbo I4 (INFERENCE: Moates list and passionford thread, see summary; early cars were Weber-Marelli) | 4 (FACT: idx 4 at 0x8cb6/0x90a0; PIPsC byte [0xcf4a] = 4) | **EDIS** | Type byte [0xcf36] = 4 sets R93.2 (0x5ffb-0x6007). SAW on ch8. One pulse per PIP: 847 µs at 900 RPM, 1054 µs at 2500 and 4500 RPM. | High that it is EDIS-4 code. Caveats in "ANTI caveats" below. |
 | d3a10b19 | ANY1/ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1 | UNKNOWN. INFERENCE (general knowledge only, not in the repo): a US 6-cylinder EDIS-6 application, e.g. the 4.0 OHV. | 6 (FACT, all 8: idx 6 at 0x6c9e) | **EDIS** | Type byte [0xd712] = 4 in all 8. Decode at 0x25e3-0x2613 sets R4f.4 for type 4. SAW on ch5. Two bank-fire injector channels (ch6/ch7). | High |
 | 44d718f2 | VET1/VET1 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | Type byte [0xc9fe] = 4 sets R93.2 (0x6006-0x6012). SAW on ch8. Six sequential injector channels (ch0-5). | High |
 | 12b0c4ea / 6a8fd34c | CZAW0/T4J1; CZAW0/W4D2 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | No ignition-type guard found before the SAW path; SAW observed on ch8. W4D2 is a 2.0 µs-tick build (×1.2 clock). Six injector channels. | High |
