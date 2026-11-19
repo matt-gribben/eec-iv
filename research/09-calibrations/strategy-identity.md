@@ -1,7 +1,8 @@
 # Strategy identity: grouping the public EEC-IV images by their code
 
 **Status:** measured 2026-11-19 on all 113 EEC-IV images in `roms/public/catalog.tsv`, identity
-scheme 1 (`IDENTITY_SCHEME` in `emulator/src/identity.rs`).
+scheme 2 (`IDENTITY_SCHEME` in `emulator/src/identity.rs`). Scheme 2 has the same walk as
+scheme 1 and hashes fewer table cells (section 1); every id changed, no grouping did.
 **Code:** `emulator/src/identity.rs`; tests `emulator/tests/identity.rs`; every id below is in
 `emulator/tests/data/identity-golden.tsv`, and the grouping is printed by
 `cargo run --release --example identity_groups` (add `-- --dynamic` for the run check).
@@ -21,7 +22,21 @@ other addresses (section 5).
   follows every jump, call, return and branch, decoding with the emulator's decoder. The id is a
   64-bit FNV-1a hash of every instruction reached (address and bytes), the interrupt vectors
   (0x2010-0x201F), the inline argument bytes after calls (with the call's address), and the
-  jump-table cells whose entries are reached code (cell address and value).
+  jump-table cells through which the walk reached code (cell address and value).
+- **Which table cells count.** A scan reads a table on until 8 cells in a row fail, so it reads
+  words past the end of a table, and some tables mix code pointers with data. A cell is program
+  only when the walk reached code through it: the first cell that read the entry while it was
+  neither reached nor tried, when the entry was then accepted from the table. A cell whose value
+  merely equals the address of code reached otherwise is a **pointer**: it keeps the scan going
+  but is hashed with the calibration. FACT: scheme 1 hashed every cell whose value was a reached
+  address, and DC's table at 0x89b0 (records such as `8a9a 2569 5900 5e0b`, `7531 257d c900
+  5e0b`, code pointers mixed with data words) let one data word move the id: 0x89f0 set from
+  0x0600 to 0x2000 changed it from `v1-09e74c02afbf8f29` to `v1-e767ee9fc0dfa182` with the same
+  instructions (152 cells hashed, then 153). Under scheme 2 it does not
+  (`a_data_word_equal_to_a_code_address_is_not_a_table_cell`, which also sets every data word
+  in DC's and VP1's record tables to 0x2000). The cost: a real pointer to code that is also
+  reached another way is not in the strategy id, so redirecting it to other reached code moves
+  only the calibration id.
 - **What an equal id means.** Two images with the same id reach the same instructions at the same
   addresses, with the same vectors, call arguments and table cells. It does not mean all their
   code is identical: code the walk does not reach is not hashed (about 0.27 % of the instruction
@@ -31,7 +46,7 @@ other addresses (section 5).
   is the image's own checksum range when an A9L-style checksum table is found (word pair
   `2000, end` summing to zero, as `roms/validate_bin.py` searches), plus every 32-byte block above
   that range that is not fill. Without a checksum table it runs to the last byte that is not FF.
-- **Versioned.** Ids are written with their scheme, `v1-97277191674135b7`. They depend on the walk's
+- **Versioned.** Ids are written with their scheme, `v2-4d7a6124a078f92a`. They depend on the walk's
   rules and constants and on the emulator that runs the sandbox (below); a change to either can
   move every id, so the scheme number goes up and the pinned ids (the golden file, `tables::GUFB`
   and its code signature) are regenerated. A second record, the **fingerprint**, needs no walk
@@ -79,13 +94,14 @@ other addresses (section 5).
 | A9L inline arguments | FACT: 184 of SAD's 197 `#args` sites get the same length, none a different one; the other 13 are in code the walk does not reach. 0x79f9-0x7a73 is reached through a return address kept in a register (`ldw R34,79f9` at 0x79de, pushed later). 0x80f4-0x814a follows `scall 81ca`, whose callee tests a RAM flag first; from the sandbox's reset state it takes the path that does not return. |
 | Executed vs walked (2 s with no inputs, every image) | FACT: 622 of 231,459 executed instruction addresses are not walked (99.73 % walked). The A9L family, GUF1, GUFA, CBAZA, ANY1 and PE miss 0 or 1, and so does LA3 except LA3_MAF (28). The worst are 300M/E290 (58 each), aa.bin (49), KID2 LHBL0 and ALT0 (34 each); 8SD 30. These fixes cost some code: short table targets in islands of unreached code (A9L 0x80fe, 0x8121, 0x812d; 300M 0x29cd), and VP1's second jump table at 0x22d4 (entries 2eb3, 26d3, 2911), which no site reaches and the old walk read only by scanning on past the end of the first: 56 more misses than the walk before these fixes, which had 566. `tests/identity.rs walk_covers_what_runs` pins the counts. |
 | One calibration byte (the finding that started this) | FACT: before scheme 1, setting A9L's byte at 0x91D7 (a cell of the accel enrichment table at 0x91CB) from 0x68 to 0xE7 moved the GUFB id: a table scan had read the instruction bytes at 0x71f6, past the end of its table, as the address 0x91d7, and `jump 2a52` there joined reached code. Now every byte of the 13 tables and 11 curves of the A9L definition (1,252 bytes), set to 00, FF, 80, 7F and its value XOR 5A (5,903 edits with the original one), leaves the strategy id unchanged and changes the calibration id (`a9l_definition_bytes_do_not_move_the_strategy_id`). |
-| Randomised calibration (catch codes) | FACT: randomising every ROM byte in which the members of a strategy differ, 200 times each for GUFB, CBAZA, ANY1, GSALI and AHACA (60 in the test), never changed the strategy id. |
-| Randomised calibration (whole regions) | FACT: randomising every data byte from A9L's first defined table (0x8DB0), and from the last reached instruction in A9L, GUF1 A9P, CBAZA T4M0 and the 56 KB ANY1, to the checksum end: 0 of 200 seeds moved any of them (120 seeds in the test; `IDENTITY_SEEDS=200` for more). With the walk before these fixes: A9L 5, A9P 2, T4M0 87 and ANY1 7 of 200. T4M0's failures came from the sandbox: with every register zero, 0x3a23 `cmpb R18,[R82+94]` reads 0xFF94, a calibration byte, and that byte decided whether 0x3a1f returned. |
+| Randomised calibration (catch codes) | FACT (scheme 2): randomising every ROM byte in which the members of a strategy differ, 200 fills each for GUFB, CBAZA, ANY1, GSALI and AHACA, never changed the strategy id (120 fills in the test; `IDENTITY_FILLS=200` reruns this). |
+| Randomised calibration (whole regions) | FACT (scheme 2): randomising every data byte (not program, not a pointer cell) from A9L's first defined table (0x8DB0), and from 8 bytes after the last reached instruction in A9L (0x8628), GUF1 A9P, CBAZA T4M0 and the 56 KB ANY1, to the checksum end: 0 of 200 seeds moved any of them (120 seeds in the test; `IDENTITY_SEEDS=200` for more). With the walk before these fixes: A9L 5, A9P 2, T4M0 87 and ANY1 7 of 200. T4M0's failures came from the sandbox: with every register zero, 0x3a23 `cmpb R18,[R82+94]` reads 0xFF94, a calibration byte, and that byte decided whether 0x3a1f returned. |
+| Randomised calibration (whole regions, every checksummed image) | FACT (scheme 2, 30 seeds each, from 8 bytes after the last reached instruction to the checksum end; `IDENTITY_SEEDS=30 cargo test --release --test identity -- --ignored catalog_region`): 74 of the 80 images with a checksum range never moved. Six did: DC/DC, DC/DE and LUX0/DE (one strategy) on 4 seeds, LUX0/DB1 and KID2/DA1 (one strategy) on 8, VP1 on 7. Under scheme 1 these six moved on every seed (one data word reading as a reached address was enough). What is left is the walk, not the hash: their code ends with a table of records (DC 0x89b0, DA1 0x89f0, VP1 0x74a6) that the scans read on into the region, and a random word there can point at real code or a few bytes before a routine. Over seeds 0-119, DC moved on 28 (22 times the walk reached different code: code nothing else reaches, or an instruction started inside a routine and lost it; 5 times it reached a routine through a new cell; once through another cell), the DA1 strategy on 36 (24, 7, 5) and VP1 on 28 (25, 3, 0); over seeds 0-199, DC on 47 and VP1 on 52. `whole_region_randomisation_of_record_tables_is_pinned` pins DC and VP1 at 28 of seeds 0-119. INFERENCE: the scan cannot tell where such a table ends, so a calibration word next to it that equals a routine address the walk would otherwise reach later, or not at all, can change the id. UNKNOWN: whether any real catch code of these strategies differs from another in such a word. |
 | The program's structure | FACT: swapping two interrupt vectors, changing the inline argument of `call 7e3b` at 0x723c (9166 to 9168) and swapping two cells of A9L's task table (0x218a/0x218c) each change the strategy id (`vectors_arguments_and_table_cells_are_part_of_the_strategy`). |
 | Unusual instructions left in reached code | FACT: 6 images reach 1-2 instructions naming a word register at an odd address (AKC0 0xB464, a real patch; HUG2/P5X0 0x380e and 0x3815; ANTI 0x2e0c and 0x3085; VET1 0x380a; M0M2 0x2820 and 0x2824). INFERENCE: apart from AKC0 these are data walked as code. They sit inside the code area, so they are the same in every catch code and do not split groups. |
 | Speed | About 0.2 s per image in a release build. |
 
-## 3. The grouping (113 images, 53 strategy ids, scheme 1)
+## 3. The grouping (113 images, 53 strategy ids, scheme 2)
 
 Each row is one strategy id (the first 8 hex digits; the full ids are in the golden file).
 "@addr" is the catalog's checksum table address, which is evidence independent of the walk. FACT
@@ -96,56 +112,56 @@ naming ids, so a regenerated golden file cannot hide a change in it.
 
 | Id | Images | Checksum | Notes |
 |---|---|---|---|
-| 97277191 | GUFB/A3M, A3M1, A3M2, A9M, D3D, S0Z, X3Z; openeec-A9L/A9L.bin (32 KB); dantob/0A9L/A9L.BIN (56 KB); kvitek/A9L.BIN | @786a (S0Z, kvitek: not found) | The GUFB strategy. FACT: GUFB.xdf's header says "Covers A9L, A9M, A3M, A3M1, A3M2, D3D1, S0Z and X3Z". |
-| 35c73896 | mercury64/A9L2/A9L2_220405.bin | @786a | GUFB with patched code: against openeec's A9L, 49 instructions changed (12 only in a constant), 134 added and 12 not reached. The added code is at 0xA000-0xD55B, above the checksum range; the curves it searches at 0xD660-0xD756 are data and count in the calibration id. INFERENCE: a tuner's modified A9L. |
-| 7e9c7cba | GUF1/A9P, A9T, C3W, C3W1 | @7826 | |
-| 94505a93 | GUFA/A9S, 8LD | @7858 | |
-| 66d9a071 | CBAZA/FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; mercury64/KID2/T4M02 | @4194 | |
-| 19c10a81, ce02d448 | CBAZ0/HUG2; CBAZ0/P5X0 | @418a both | Same reached code; the 46 instructions that differ all differ only in a constant, by a factor of 1.2 (e.g. `ml2w R54,f424` vs `cb73`, `cmpw R3e,61a8` vs `5161`). INFERENCE: one program built for two clock frequencies. |
-| dabacf18, 5bf8eaf6 | CZAW0/T4J1; CZAW0/W4D2 | @4202 both | Same as CBAZ0: 44 instructions differ, all in a constant. |
-| 66c43ed1 | CZAJL/DZA1 | @3a2a | |
-| bbf537e3 | ANY1/ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1 | @3848 | |
-| a6030e2f | C1A1/C1A1, D1L1 | @37e0 | |
-| b8f29305 | GSALI/M2Y, X1A2, X2P (56 KB + 16 bytes), Z1Z2; KID2/GSALI_M2Y, GSALI_X2P, GSALI_Z1Z2 | @3cec | The KID2 copies have the same calibration ids as the eecanalyzer ones (same bytes). |
-| be28f81d | GSALC/E1X, W1M | @3bf8 | |
-| 605f3aa1 | AHACA/BIO0, MOB1 | @36f0 | |
-| a4e149f7 | AHACA/AKC0 | | One instruction differs from BIO0/MOB1: 0xB464 `stb R38,[R74+27]` became `ad3w R38,R27,R44`. INFERENCE: a patch that disables a store. |
-| b6ed1dec | AHACB/HOG0, VEX1; VEX1/WAY1 | @36f8 | |
-| e4cdec70 | mercury64/BIGBERTHA/BERTHA | @36f8 | HOG0 with patched code (0x7ba0, 0x9b74, 0xD295-0xD32E). |
-| 0fd4a9a5 | GHAJ0/ANTI | @4322 | |
-| 3ad00163 | VET1/VET1 | @42d4 | |
-| 09e74c02 | DC/DC, DC/DE; LUX0/DE | @7c9a | LUX0/DE.BIN is the DC strategy (and the same bytes as DC/DE.bin). |
-| a9d8761d | LUX0/DA1 (32 KB), LUX0/DB1; KID2/DA1 | @7cd8 | |
-| 98954b17 | GURE/C0S, L0E1 | @2f3e | |
-| 7e57a76b | ELK1/U2L1 | | |
-| 12b99393 | LHBL0/C3P1 | @79fa | |
-| f39b4d45 | LHBL0/C3P2, C3P3, ICY1 | @7ee4 | The LHBL0 folder holds two strategies, as the checksum addresses already said. |
-| 456cdad5 | LHBL1/P2Y0 | @7f8a | |
-| 80282dbb | LHBL2/ALT0; KID2/LHBL0 | @7fd0 | |
-| 30c62c28 | openeec-LA3/la3.bin; LA3/LA3.BIN, 8UA, LB3 (all 32 KB) | | |
-| 10dec5a7 | LA3/LA3_MAF (56 KB) | | Not a 56 KB copy of LA3: 15 instructions changed, 130 and 23 reached by only one. INFERENCE: a MAF conversion. |
-| c3fb825a | mercury64/LA3_SD | | Also different code from LA3. |
-| c04f5039 | LA/LA | | |
-| 6abb2479 | LB2/LB2 | | |
-| b22ff574 | PE/PC1, PE, PF2, PF3, PK, PK1 | | |
-| 4b91eb09, 04eeffa6 | PE/"PE MAF"; PE/PE_MAF | | Two different modified versions of PE (33 and 23 instructions changed). |
-| 5119e9e3 | dantob/0000/0DDB | @61d8 | |
-| 27f9a08d | dantob/87DA/7DAC, 7DBC | @60e8 | |
-| f500f66c | dantob/90DA/0DBF | @6386 | |
-| a57f6c9e | dantob/91DA/1DCD, 1DKD; dantob/93DA/3DBC | @7e38 (1DKD) | 3DBC is filed under 93DA but runs the 91DA strategy. |
-| ed7d6ba9 | dantob/93DA/3DAC | @6296 | |
-| 94b428f6 | VP1/VP1 | @682a | |
-| e843be40 | KID2/300M, E290 | @7966 | |
-| 0084ecc4 | KID2/A1C | @937e | |
-| 29fdec04 | KID2/BAN1; KID2/diff/KID2 | @7d34 | |
-| 8266a2cf | KID2/JOY0 | @83a4 | |
-| fd762409 | KID2/L2L | @7564 | |
-| c13db0ea | KID2/SUB2 | @97e2 | |
-| 8a8ffd9e | KID2/P3M | @331c | 8065 code: the walk stops at an opcode the 8061 does not have; verdict `Unknown`, so this id means little. |
-| c3f34561 | openeec-M0M2 | | |
-| f9af8777 | openeec-SD8A/8SD | @5868 | |
-| 3519a97f | openeec-X1L | @2de6 | |
-| 884c4a7b | openeec-AA/aa.bin (8 KB) | | |
+| 4d7a6124 | GUFB/A3M, A3M1, A3M2, A9M, D3D, S0Z, X3Z; openeec-A9L/A9L.bin (32 KB); dantob/0A9L/A9L.BIN (56 KB); kvitek/A9L.BIN | @786a (S0Z, kvitek: not found) | The GUFB strategy. FACT: GUFB.xdf's header says "Covers A9L, A9M, A3M, A3M1, A3M2, D3D1, S0Z and X3Z". |
+| 0856795d | mercury64/A9L2/A9L2_220405.bin | @786a | GUFB with patched code: against openeec's A9L, 49 instructions changed (12 only in a constant), 134 added and 12 not reached. The added code is at 0xA000-0xD55B, above the checksum range; the curves it searches at 0xD660-0xD756 are data and count in the calibration id. INFERENCE: a tuner's modified A9L. |
+| 11a6f8c8 | GUF1/A9P, A9T, C3W, C3W1 | @7826 | |
+| 7bdc28bf | GUFA/A9S, 8LD | @7858 | |
+| 63d9d8d1 | CBAZA/FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; mercury64/KID2/T4M02 | @4194 | |
+| 2474e065, 5312e398 | CBAZ0/HUG2; CBAZ0/P5X0 | @418a both | Same reached code; the 46 instructions that differ all differ only in a constant, by a factor of 1.2 (e.g. `ml2w R54,f424` vs `cb73`, `cmpw R3e,61a8` vs `5161`). INFERENCE: one program built for two clock frequencies. |
+| 6da32391, 42f0ae4e | CZAW0/T4J1; CZAW0/W4D2 | @4202 both | Same as CBAZ0: 44 instructions differ, all in a constant. |
+| 77b2a090 | CZAJL/DZA1 | @3a2a | |
+| b165e332 | ANY1/ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1 | @3848 | |
+| ab290459 | C1A1/C1A1, D1L1 | @37e0 | |
+| 11d2d12e | GSALI/M2Y, X1A2, X2P (56 KB + 16 bytes), Z1Z2; KID2/GSALI_M2Y, GSALI_X2P, GSALI_Z1Z2 | @3cec | The KID2 copies have the same calibration ids as the eecanalyzer ones (same bytes). |
+| 78ba3746 | GSALC/E1X, W1M | @3bf8 | |
+| a79dcec7 | AHACA/BIO0, MOB1 | @36f0 | |
+| fbc1e1b2 | AHACA/AKC0 | | One instruction differs from BIO0/MOB1: 0xB464 `stb R38,[R74+27]` became `ad3w R38,R27,R44`. INFERENCE: a patch that disables a store. |
+| 30c78f2b | AHACB/HOG0, VEX1; VEX1/WAY1 | @36f8 | |
+| 3876d801 | mercury64/BIGBERTHA/BERTHA | @36f8 | HOG0 with patched code (0x7ba0, 0x9b74, 0xD295-0xD32E). |
+| 5ed2cfe1 | GHAJ0/ANTI | @4322 | |
+| 9a819999 | VET1/VET1 | @42d4 | |
+| d8392cb3 | DC/DC, DC/DE; LUX0/DE | @7c9a | LUX0/DE.BIN is the DC strategy (and the same bytes as DC/DE.bin). |
+| 51c4d178 | LUX0/DA1 (32 KB), LUX0/DB1; KID2/DA1 | @7cd8 | |
+| 3377f93b | GURE/C0S, L0E1 | @2f3e | |
+| 1ae15041 | ELK1/U2L1 | | |
+| 29cbd3be | LHBL0/C3P1 | @79fa | |
+| 75fac2a8 | LHBL0/C3P2, C3P3, ICY1 | @7ee4 | The LHBL0 folder holds two strategies, as the checksum addresses already said. |
+| daa3de24 | LHBL1/P2Y0 | @7f8a | |
+| 9d5cf64e | LHBL2/ALT0; KID2/LHBL0 | @7fd0 | |
+| aa3b339d | openeec-LA3/la3.bin; LA3/LA3.BIN, 8UA, LB3 (all 32 KB) | | |
+| 19a1cc5d | LA3/LA3_MAF (56 KB) | | Not a 56 KB copy of LA3: 15 instructions changed, 130 and 23 reached by only one. INFERENCE: a MAF conversion. |
+| e2ee3f16 | mercury64/LA3_SD | | Also different code from LA3. |
+| eee39f34 | LA/LA | | |
+| a04954a8 | LB2/LB2 | | |
+| 16795c8c | PE/PC1, PE, PF2, PF3, PK, PK1 | | |
+| 3be379c0, ce081340 | PE/"PE MAF"; PE/PE_MAF | | Two different modified versions of PE (33 and 23 instructions changed). |
+| 2b29124d | dantob/0000/0DDB | @61d8 | |
+| c9e4baec | dantob/87DA/7DAC, 7DBC | @60e8 | |
+| 100dd0ab | dantob/90DA/0DBF | @6386 | |
+| 13c9ab5a | dantob/91DA/1DCD, 1DKD; dantob/93DA/3DBC | @7e38 (1DKD) | 3DBC is filed under 93DA but runs the 91DA strategy. |
+| 70709e52 | dantob/93DA/3DAC | @6296 | |
+| 096a26dd | VP1/VP1 | @682a | |
+| 1b71be4b | KID2/300M, E290 | @7966 | |
+| 82ea726e | KID2/A1C | @937e | |
+| bdb04948 | KID2/BAN1; KID2/diff/KID2 | @7d34 | |
+| fd14f5fd | KID2/JOY0 | @83a4 | |
+| fed2f8e8 | KID2/L2L | @7564 | |
+| 269f402c | KID2/SUB2 | @97e2 | |
+| 63635694 | KID2/P3M | @331c | 8065 code: the walk stops at an opcode the 8061 does not have; verdict `Unknown`, so this id means little. |
+| fd935157 | openeec-M0M2 | | |
+| 1ee10e43 | openeec-SD8A/8SD | @5868 | |
+| 354a8879 | openeec-X1L | @2de6 | |
+| 75d31942 | openeec-AA/aa.bin (8 KB) | | |
 
 ## 4. Calibration ids and layouts
 
@@ -196,13 +212,17 @@ Each image was run 12 s on the A9L engine simulation (held at 2000 RPM after cra
   definition for them can be derived from A9L's by the shifts above, but each entry needs
   checking (only the tables looked up in this one run were compared; curves were not).
 - Decision: `tables::definition_for` applies the A9L definition only to the GUFB strategy
-  (`tables::GUFB`, a scheme-1 key). `tables::match_definition` reports A9L2 as related, without
-  applying the definition: "nearest verified: GUFB (v1-97277191674135b7), 49 instructions changed
+  (`tables::GUFB`, a scheme-2 key). `tables::match_definition` reports A9L2 as related, without
+  applying the definition: "nearest verified: GUFB (v2-4d7a6124a078f92a), 49 instructions changed
   (12 only in a constant), 134 added, 12 missing; similarity 0.978". It compares A9L2's reached
   code with a signature of openeec A9L's (`emulator/src/signatures/gufb.sig`: address and hashes
   of each instruction, no code bytes). Related means a similarity of at least 0.9; GUF1 and GUFA
   are far below. The emulator UI picks its A9L labels by the same check, no longer by file name.
-  `tests/identity.rs` checks that the definition applies to exactly the 10 GUFB images.
+  The workbench session (`emulator/src/session.rs`) computes the identity once per load and
+  shows it with this match in `info` and `definition`; its A9L-only commands (the bench and
+  engine plants, `key_cycle`, `a9l_readings`, `codes`) run only on a verified GUFB image and
+  refuse a related one such as A9L2. `tests/identity.rs` checks that the definition applies to
+  exactly the 10 GUFB images.
 
 ## 6. Limits and open points
 
@@ -219,6 +239,10 @@ Each image was run 12 s on the A9L engine simulation (held at 2000 RPM after cra
   (section 2) found no remaining case.
 - UNKNOWN: whether real hardware treats a word operand at an odd register address the way the
   AKC0 patch assumes.
+- FACT (limitation, section 2): where a strategy's last table of records runs on into its
+  calibration (DC, the DA1 strategy, VP1), a calibration word there that equals the address of
+  real code can change what the walk reaches, and so the strategy id. Table scans have no end
+  marker; the walk cannot tell such a word from a pointer.
 - Coverage gaps: return addresses kept in a register and pushed later (A9L 0x79de `ldw R34,79f9`),
   tables whose base is passed in by the caller (A9L `TPtr` at 0x2687 for HSO command tables,
   partly found), and short table targets surrounded by code the walk does not reach (above).

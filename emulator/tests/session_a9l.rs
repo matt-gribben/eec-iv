@@ -261,8 +261,8 @@ fn fast_codes(s: &mut Session) -> Option<Value> {
     list(&codes, "blocks").into_iter().rfind(|b| b.get("class").and_then(Value::as_str) == Some("fast")).and_then(|b| b.get("codes").cloned())
 }
 
-/// Identity is computed on load and shown by info; the A9L features follow the definition that
-/// `tables::definition_for` picks for the strategy.
+/// Identity is computed on load and shown by info exactly as `identity::identify` gives it; the
+/// A9L features follow the definition verified for the strategy.
 #[test]
 fn identity_and_the_a9l_gate() {
     let Some(rom) = common::a9l_image() else { return };
@@ -270,11 +270,17 @@ fn identity_and_the_a9l_gate() {
     let info = s.execute(Command::Info).unwrap();
     let bus = &machine_with_rom(&rom).unwrap().bus;
     let id = identity::identify(bus);
+    assert_eq!(id.key(), tables::GUFB);
     let shown = info.get("identity").unwrap();
-    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(id.strategy.to_string().as_str()));
+    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(id.key().to_string().as_str()));
     assert_eq!(shown.get("calibration").and_then(Value::as_str), Some(id.calibration.to_string().as_str()));
+    assert_eq!(shown.get("fingerprint").and_then(Value::as_str), Some(id.fingerprint.to_string().as_str()));
+    assert_eq!(shown.get("verdict").and_then(Value::as_str), Some("ok"));
     let def = tables::definition_for(bus).expect("A9L has a definition");
     assert_eq!(info.get("definition").and_then(Value::as_str), Some(def.name.as_str()));
+    let m = info.get("definition_match").unwrap();
+    assert_eq!(m.get("kind").and_then(Value::as_str), Some("verified"));
+    assert_eq!(s.execute(Command::Definition).unwrap().get("match"), Some(m));
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
     // Another strategy (LA3) gets no A9L features, whatever its file is called.
     if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
@@ -284,6 +290,60 @@ fn identity_and_the_a9l_gate() {
         assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains("not GUFB"));
         assert_eq!(s.execute(Command::Definition).unwrap().get("name"), Some(&Value::Null));
     }
+}
+
+/// The A9L-only commands an image that is not GUFB must refuse.
+fn refuses_a9l_features(s: &mut Session, what: &str) {
+    for kind in [PlantKind::Engine, PlantKind::Bench] {
+        let e = s.execute(Command::Plant(kind)).unwrap_err();
+        assert!(e.contains("not GUFB"), "{what}: {e}");
+    }
+    assert!(s.execute(Command::KeyCycle).is_err(), "{what}: key_cycle");
+    assert!(s.execute(Command::A9lReadings).unwrap_err().contains("not GUFB"), "{what}: a9l_readings");
+    assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
+    assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
+}
+
+/// GUF1 (A9P) shares much of GUFB's code but keeps its tables elsewhere: no definition, no match,
+/// and the engine plant (built for A9L's RAM) is refused.
+#[test]
+fn a_guf1_image_gets_no_a9l_features() {
+    let Some(a9p) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
+    let mut s = Session::new();
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9p.clone() }).unwrap();
+    let id = identity::identify(&machine_with_rom(&a9p).unwrap().bus);
+    assert_ne!(id.key(), tables::GUFB);
+    assert_eq!(info.get("identity").and_then(|i| i.get("strategy")).and_then(Value::as_str), Some(id.key().to_string().as_str()));
+    assert_eq!(info.get("definition"), Some(&Value::Null));
+    assert_eq!(info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str), Some("none"));
+    assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
+    refuses_a9l_features(&mut s, "A9P");
+}
+
+/// A9L2, a patched GUFB, is reported as related to GUFB (the numbers of `tables::match_definition`)
+/// by info and definition, and still gets none of the A9L features: its code differs, so the A9L
+/// RAM addresses are not verified for it.
+#[test]
+fn a_patched_gufb_is_related_and_gets_no_a9l_features() {
+    let Some(a9l2) = common::rom("public/eec-iv/mercury64/A9L2/A9L2_220405.bin") else { return };
+    let mut s = Session::new();
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9l2 }).unwrap();
+    assert_eq!(info.get("definition"), Some(&Value::Null));
+    assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
+    let m = info.get("definition_match").unwrap();
+    assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"), "{m:?}");
+    assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
+    assert_eq!(m.get("nearest_strategy").and_then(Value::as_str), Some(tables::GUFB.to_string().as_str()));
+    let n = |k: &str| m.get(k).and_then(Value::as_i64).unwrap();
+    assert_eq!((n("changed"), n("changed_constant"), n("added"), n("missing")), (49, 12, 134, 12));
+    let text = m.get("text").and_then(Value::as_str).unwrap();
+    assert!(text.starts_with("nearest verified: GUFB") && text.contains("49 instructions changed"), "{text}");
+    let d = s.execute(Command::Definition).unwrap();
+    assert_eq!(d.get("name"), Some(&Value::Null));
+    assert_eq!(d.get("match"), Some(m));
+    assert!(d.get("tables").and_then(Value::as_list).unwrap().is_empty());
+    refuses_a9l_features(&mut s, "A9L2");
+    assert!(s.execute(Command::Plant(PlantKind::Engine)).unwrap_err().contains(text), "the refusal says how close it is");
 }
 
 /// The definition command lists the built-in tables and functions with their scaling, axes and

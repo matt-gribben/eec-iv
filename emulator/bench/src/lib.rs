@@ -175,7 +175,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("a", "string", Required, "snapshot name"), f("b", "string", Optional, "snapshot name, or \"current\" (the default)")],
     },
     CommandSpec { name: "lookups", about: "Every table and function lookup since the last load, reset or key cycle.", fields: &[] },
-    CommandSpec { name: "definition", about: "The built-in definition that applies: its tables and functions, with what the run confirmed.", fields: &[] },
+    CommandSpec { name: "definition", about: "The built-in definition verified for the image's strategy (its tables and functions, with what the run confirmed) and how the image matched.", fields: &[] },
     CommandSpec {
         name: "table_cells",
         about: "A 2-D table as raw byte cells, row-major.",

@@ -134,17 +134,21 @@ log: rerun the log to reproduce it (see "Command log and replay").
   instruction pattern and records every lookup. This needs no definition. `lookups` lists them
   with the live position in each table.
 - **Identity.** On `load` the emulator computes the strategy id (a hash of the code reachable
-  from the reset and interrupt vectors) and the calibration id (a hash of the rest), and `info`
-  shows both (`research/09-calibrations/strategy-identity.md`). A built-in definition applies by
-  strategy id.
+  from the reset and interrupt vectors), the calibration id (a hash of the rest), a fingerprint
+  and a verdict, once, and `info` shows them (`research/09-calibrations/strategy-identity.md`).
+  The strategy id is written with its identity scheme (`v2-...`). A built-in definition applies
+  only to the strategies it is verified on. An image whose code is close to a verified strategy
+  (a patched copy) is reported as related, with how many instructions differ, and the definition
+  is not applied to it.
 - **A9L-only features.** `key_cycle`, `a9l_readings`, `codes` and the `bench` and `engine` plants
-  apply only when the built-in A9L definition applies, which means the image runs the GUFB
-  strategy (A9L, the 1989-93 Mustang 5.0, and the other GUFB images such as A9M). `info` shows
-  this as `"a9l_features": true`. The definition is verified on GUFB only, so the RAM addresses
-  these commands use are FACT wherever they apply. GUF1 and GUFA, which share most of the code,
-  are not GUFB and get these errors. On any other image the commands return an error that says
-  so. Use `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `run`, `inputs` and `outputs` there
-  instead.
+  apply only when the built-in A9L definition is verified for the image's strategy, which means
+  the image runs the GUFB strategy (A9L, the 1989-93 Mustang 5.0, and the other GUFB images such
+  as A9M). `info` shows this as `"a9l_features": true`. The definition is verified on GUFB only,
+  so the RAM addresses these commands use are FACT wherever they apply. GUF1 and GUFA (about half
+  of their reached instructions are identical to A9L's) are not GUFB, and neither is A9L2, a
+  patched A9L that `info` reports as related to GUFB. On any image that is not GUFB the commands
+  return an error that says so. Use `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `run`,
+  `inputs` and `outputs` there instead.
 
 ## Commands
 
@@ -180,7 +184,7 @@ resolve against the script's directory with `--script` (or the log's directory w
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","a9l_features":true,"identity":{"strategy":"d6064734a9d2ec1f","calibration":"921a89e8c83e1155"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"identity":{"strategy":"v2-4d7a6124a078f92a","calibration":"2101717cc40aed16","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -194,9 +198,19 @@ Reports the image and the machine. It takes no fields.
 | `rom_start`, `rom_end` | the ROM window (writes there by the strategy are ignored) |
 | `image_first`, `image_last` | the addresses the file's bytes occupy; `poke_cal` works only here |
 | `hooks` | where the 2-D table lookup routine and the byte and word function searches were found (`null`: not found in this image) |
-| `definition` | the built-in definition that applies, or `null` |
-| `a9l_features` | the A9L-only commands apply (the definition is the A9L one) |
-| `identity` | `{"strategy","calibration"}`: the strategy id (hash of the code) and the calibration id (hash of the rest), 16 hex digits each, computed once at load |
+| `definition` | the built-in definition verified for the image's strategy, or `null` |
+| `definition_match` | how the built-in definitions match: `{"kind":"verified","definition","text"}`; `{"kind":"related","definition","nearest","nearest_strategy","changed","changed_constant","added","missing","similarity","text"}` when the code is close to a verified strategy but the definition is not applied (`changed`: instructions at the same address with other bytes, `changed_constant` of them only in a constant; `added`, `missing`: instructions only this image or only the verified one reaches); or `{"kind":"none","text"}` |
+| `a9l_features` | the A9L-only commands apply (the definition is the A9L one, verified for this strategy) |
+| `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
+
+A patched A9L (A9L2) is reported as related and gets no A9L features:
+
+```json
+{"cmd":"load","path":"A9L2_220405.bin"}
+{"ok":true,"cmd":"load","name":"A9L2_220405.bin",...,"definition":null,"definition_match":{"kind":"related","definition":"A9L (GUFB family)","nearest":"GUFB","nearest_strategy":"v2-4d7a6124a078f92a","changed":49,"changed_constant":12,"added":134,"missing":12,"similarity":0.9775294695481336,"text":"nearest verified: GUFB (v2-4d7a6124a078f92a), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978"},"a9l_features":false,"identity":{"strategy":"v2-0856795d15b4f78a","calibration":"3e156fa35f2783d2","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},...}
+{"cmd":"plant","plant":"engine"}
+{"ok":false,"cmd":"plant","error":"the engine plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (nearest verified: GUFB (v2-4d7a6124a078f92a), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
+```
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |
 | `edits` | number of calibration edits |
@@ -610,13 +624,15 @@ engine run listed 123 functions of which 67 were addresses inside another functi
 
 ### definition
 
-The built-in definition that applies to the image (see `info`): every table and function with
-its address, size, scaling, units, axes and what the run so far confirmed. `name` is `null` and
-the lists are empty when no definition applies. It takes no fields.
+The built-in definition verified for the image's strategy (see `info`): every table and function
+with its address, size, scaling, units, axes and what the run so far confirmed. `name` is `null`
+and the lists are empty when no definition is verified for it; `match` then says whether the
+image is related to a verified strategy. It takes no fields.
 
 | Response field | Meaning |
 |---|---|
 | `name`, `source` | the definition and where its contents come from |
+| `match` | how the built-in definitions match, as `definition_match` in `info` |
 | `tables` | `[{"name","addr","group","rows","cols","signed","scale","unit","decimals","row_axis","col_axis","used_when","confirmed"}]`. Engineering value = cell × `scale`. Each axis is `{"name","unit","labels"}`, with one breakpoint per row or column. |
 | `functions` | `[{"name","addr","group","width","x_signed","y_signed","x_name","x_unit","x_scale","y_unit","y_scale","y_decimals","confirmed"}]`. `width` is `"byte"` or `"word"`. |
 
@@ -627,7 +643,7 @@ looked it up since the last load, reset or key cycle.
 
 ```json
 {"cmd":"definition"}
-{"ok":true,"cmd":"definition","name":"A9L (GUFB family)","source":"built in: research/05-hardware-io/a9l-tables-and-idle.md","tables":[{"name":"Base part-throttle spark","addr":"0x9574","group":"Spark","rows":8,"cols":10,"signed":false,"scale":0.25,"unit":"° BTDC","decimals":1,"row_axis":{"name":"Load","unit":"","labels":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},"col_axis":{"name":"RPM","unit":"rpm","labels":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]},"used_when":"Part throttle. ...","confirmed":null},...],"functions":[...,{"name":"Closed-throttle spark vs RPM","addr":"0x94AC","group":"Spark","width":"word","x_signed":true,"y_signed":true,"x_name":"RPM","x_unit":"rpm","x_scale":0.25,"y_unit":"° BTDC","y_scale":0.25,"y_decimals":1,"confirmed":true},...]}
+{"ok":true,"cmd":"definition","name":"A9L (GUFB family)","source":"built in: research/05-hardware-io/a9l-tables-and-idle.md","match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"tables":[{"name":"Base part-throttle spark","addr":"0x9574","group":"Spark","rows":8,"cols":10,"signed":false,"scale":0.25,"unit":"° BTDC","decimals":1,"row_axis":{"name":"Load","unit":"","labels":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},"col_axis":{"name":"RPM","unit":"rpm","labels":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]},"used_when":"Part throttle. ...","confirmed":null},...],"functions":[...,{"name":"Closed-throttle spark vs RPM","addr":"0x94AC","group":"Spark","width":"word","x_signed":true,"y_signed":true,"x_name":"RPM","x_unit":"rpm","x_scale":0.25,"y_unit":"° BTDC","y_scale":0.25,"y_decimals":1,"confirmed":true},...]}
 ```
 
 ### table_cells
