@@ -16,10 +16,13 @@
 //! **Curves** are sub-tables with `label`, `src` and `origin`: `"part"` (published or measured
 //! for the part), `"model"` (a placeholder shape, INFERENCE only), or `"cal:<catch>@0x<addr>"` /
 //! `"cal:<catch>"` (read from a strategy's calibration through its ledger: no arrays in the file).
-//! An UNKNOWN curve has neither origin nor arrays.
+//! An UNKNOWN curve has neither origin nor arrays. Each hardware curve has a role with fixed axes
+//! ([`curve_role`]): a resolved [`Curve`] is always in that direction and in SI, whatever its
+//! origin, and a curve written in other units is refused.
 //!
 //! **Builds** name a strategy, engine, hardware and vehicle. [`DefSet::build`] applies
-//! `[overrides]`, resolves `cal:` curves against the [`Ledger`]s given (today only the A9L stub,
+//! `[overrides]` (to any of the three layers, and only to a path the layer has or the plant
+//! reads), resolves `cal:` curves against the [`Ledger`]s given (today only the A9L stub,
 //! [`A9L_LEDGER`]) and refuses with every missing or invalid field named.
 
 use std::fmt;
@@ -623,15 +626,69 @@ pub struct CurveDef {
     pub line: usize,
 }
 
-/// A resolved curve: points X ascending, in the units named.
+/// A resolved curve: points X ascending, in SI, on its role's axes ([`curve_role`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Curve {
     pub origin: Origin,
     pub label: Label,
+    /// SI dimension names ([`unit_si`]), e.g. `V` and `kg/s`.
     pub x_unit: String,
     pub y_unit: String,
     pub x: Vec<f64>,
     pub y: Vec<f64>,
+}
+
+/// The hardware curves a plant reads, with the axes it evaluates each on as SI dimension names
+/// `(path, x, y)`. A resolved [`Curve`] is in this direction whatever its origin.
+pub const CURVE_ROLES: [(&str, &str, &str); 6] = [
+    // Plate angle to discharge coefficient.
+    ("throttle.cd", "deg", "1"),
+    // Meter output voltage to the mass flow it stands for (the transfer as meters are tabulated).
+    ("maf.curve", "V", "kg/s"),
+    // Battery voltage to injector dead time.
+    ("injectors.dead_time", "V", "s"),
+    // Temperature to sensor resistance.
+    ("thermistor.curve", "K", "ohm"),
+    // Valve duty (0..1) to the air flow it passes.
+    ("idle_air.curve", "1", "kg/s"),
+    // Barometric pressure to sensor output frequency.
+    ("bp.curve", "Pa", "Hz"),
+];
+
+/// The `(x, y)` SI dimensions of hardware curve `path`, if it is one the plant reads.
+pub fn curve_role(path: &str) -> Option<(&'static str, &'static str)> {
+    CURVE_ROLES.iter().find(|r| r.0 == path).map(|r| (r.1, r.2))
+}
+
+/// Points in `unit` converted to SI, with the SI dimension name; `None` for an unknown unit.
+fn points_si(v: &[f64], unit: &str) -> Option<(Vec<f64>, &'static str)> {
+    let (dim, k, off) = unit_si(unit)?;
+    Some((v.iter().map(|x| x * k + off).collect(), dim))
+}
+
+/// Swap the axes of a curve whose X ascends: flat runs at either end (the clamp entries a ROM
+/// function carries) are dropped first, and the remaining Y must be strictly monotonic. The
+/// result ascends in its new X. `None` when the curve has no strictly monotonic middle.
+fn invert(x: &[f64], y: &[f64]) -> Option<(Vec<f64>, Vec<f64>)> {
+    let (mut lo, mut hi) = (0, y.len());
+    while hi - lo >= 2 && y[lo] == y[lo + 1] {
+        lo += 1;
+    }
+    while hi - lo >= 2 && y[hi - 1] == y[hi - 2] {
+        hi -= 1;
+    }
+    let (x, y) = (&x[lo..hi], &y[lo..hi]);
+    let rising = y.windows(2).all(|w| w[1] > w[0]);
+    let falling = y.windows(2).all(|w| w[1] < w[0]);
+    if y.len() < 2 || !(rising || falling) {
+        return None;
+    }
+    let (mut nx, mut ny) = (y.to_vec(), x.to_vec());
+    if falling {
+        nx.reverse();
+        ny.reverse();
+    }
+    Some((nx, ny))
 }
 
 impl Curve {
@@ -862,6 +919,9 @@ impl Doc {
                             if f.label == Label::Unknown {
                                 pr.add(&e.key, "an override must carry a value, not UNKNOWN");
                             }
+                            if let Some(why) = model_label_problem(&f) {
+                                pr.add(&e.key, why);
+                            }
                             self.overrides.push(f);
                         }
                     }
@@ -893,8 +953,8 @@ impl Doc {
 
     fn field_from(&mut self, path: &str, e: &Entry, t: &Table, pr: &mut Problems) {
         if let Some(f) = field(path, e, t, pr) {
-            if f.path.starts_with("model.") && f.label != Label::Inference {
-                pr.add(path, format!("[model] parameters are fitted, so INFERENCE, not {}", f.label.as_str()));
+            if let Some(why) = model_label_problem(&f) {
+                pr.add(path, why);
             }
             self.fields.push(f);
         }
@@ -1019,6 +1079,15 @@ impl Doc {
     /// How problems name this file: `<schema> <id>`, e.g. `engine ford-302-ho-1989`.
     pub fn layer(&self) -> String {
         format!("{} {}", self.schema.name(), self.id)
+    }
+}
+
+/// A `[model]` parameter is fitted, so it must be INFERENCE, in the engine file or an override.
+fn model_label_problem(f: &Field) -> Option<String> {
+    if f.path.starts_with("model.") && f.label != Label::Inference {
+        Some(format!("[model] parameters are fitted, so INFERENCE, not {}", f.label.as_str()))
+    } else {
+        None
     }
 }
 
@@ -1171,15 +1240,16 @@ impl<'a> Need<'a> {
         list
     }
 
-    /// A curve, resolving a `cal:` origin through `ledgers`.
+    /// A curve on its role's axes in SI, resolving a `cal:` origin through `ledgers`.
     fn curve(&mut self, path: &str, ledgers: &[&Ledger]) -> Option<Curve> {
+        let (rx, ry) = curve_role(path).expect("Need::curve is only called for a curve role");
         let Some(c) = self.doc.curve_def(path) else {
-            self.pr.add(path, "curve not in the file; supply it in the build's [overrides]");
+            self.pr.add(path, "curve not in the file; give its points in the file, or a cal: reference in the build's [overrides]");
             return None;
         };
         match &c.origin {
             None => {
-                self.pr.add(path, "curve is UNKNOWN; supply it in the build's [overrides]");
+                self.pr.add(path, "curve is UNKNOWN; give its points in the file, or a cal: reference in the build's [overrides]");
                 None
             }
             Some(Origin::Cal { catch, addr }) => {
@@ -1196,20 +1266,55 @@ impl<'a> Need<'a> {
                     self.pr.add(path, format!("the {catch} ledger has no curve {at}"));
                     return None;
                 };
+                let at = format!("cal:{catch}@0x{:04X}", lc.addr);
                 if lc.role != path {
-                    self.pr.add(path, format!("cal:{catch}@0x{:04X} is the {} ({}), not {path}", lc.addr, lc.name, lc.role));
+                    self.pr.add(path, format!("{at} is the {} ({}), not {path}", lc.name, lc.role));
+                    return None;
+                }
+                if lc.axes == Axes::ThroughInputNetwork {
+                    self.pr.add(
+                        path,
+                        format!("{at} maps {} to {} as the module reads the part, through an input network the ledger does not hold, so it cannot stand in for the part's {rx}-to-{ry} curve", lc.x_unit, lc.y_unit),
+                    );
                     return None;
                 }
                 let (x, y) = lc.points();
-                Some(Curve { origin: Origin::Cal { catch: catch.clone(), addr: Some(lc.addr) }, label: c.label, x_unit: lc.x_unit.into(), y_unit: lc.y_unit.into(), x, y })
+                let (Some((x, dx)), Some((y, dy))) = (points_si(&x, lc.x_unit), points_si(&y, lc.y_unit)) else {
+                    self.pr.add(path, format!("{at}: the ledger names a unit the loader does not know ({} or {})", lc.x_unit, lc.y_unit));
+                    return None;
+                };
+                let (x, y, dx, dy) = match lc.axes {
+                    Axes::Inverse => match invert(&x, &y) {
+                        Some((nx, ny)) => (nx, ny, dy, dx),
+                        None => {
+                            self.pr.add(path, format!("{at} is read backwards, but its {} are not strictly monotonic", lc.y_unit));
+                            return None;
+                        }
+                    },
+                    _ => (x, y, dx, dy),
+                };
+                if (dx, dy) != (rx, ry) {
+                    self.pr.add(path, format!("{at} gives {dx} to {dy}, expected {rx} to {ry}"));
+                    return None;
+                }
+                Some(Curve { origin: Origin::Cal { catch: catch.clone(), addr: Some(lc.addr) }, label: c.label, x_unit: rx.into(), y_unit: ry.into(), x, y })
             }
             Some(o) => {
-                let (mut x, mut y) = (c.x.clone(), c.y.clone());
+                let xu = c.x_unit.as_deref().unwrap_or("");
+                let yu = c.y_unit.as_deref().unwrap_or("");
+                let (Some((mut x, dx)), Some((mut y, dy))) = (points_si(&c.x, xu), points_si(&c.y, yu)) else {
+                    self.pr.add(path, format!("unknown unit ('{xu}' or '{yu}')"));
+                    return None;
+                };
+                if (dx, dy) != (rx, ry) {
+                    self.pr.add(path, format!("units {xu} to {yu} are {dx} to {dy}, expected {rx} to {ry}"));
+                    return None;
+                }
                 if x.len() >= 2 && x[0] > x[1] {
                     x.reverse();
                     y.reverse();
                 }
-                Some(Curve { origin: o.clone(), label: c.label, x_unit: c.x_unit.clone().unwrap_or_default(), y_unit: c.y_unit.clone().unwrap_or_default(), x, y })
+                Some(Curve { origin: o.clone(), label: c.label, x_unit: rx.into(), y_unit: ry.into(), x, y })
             }
         }
     }
@@ -1273,6 +1378,9 @@ impl EngineDef {
         "model.heat_mult",
         "model.knock_tau_mult",
     ];
+
+    /// Fields read when present.
+    pub const OPTIONAL: [&'static str; 1] = ["geometry.bank_of_cylinder"];
 
     pub fn from_doc(doc: &Doc) -> Result<EngineDef, Refusal> {
         if doc.schema != Schema::Engine {
@@ -1346,7 +1454,7 @@ impl EngineDef {
     }
 }
 
-/// The parts fitted to the engine (§3, §6.3). SI except where a curve names its units.
+/// The parts fitted to the engine (§3, §6.3). SI; each curve on its role's axes ([`CURVE_ROLES`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct HardwareDef {
     pub id: String,
@@ -1397,6 +1505,9 @@ impl HardwareDef {
         "exhaust.backpressure_wot",
         "ignition.kind",
     ];
+
+    /// Fields read when present.
+    pub const OPTIONAL: [&'static str; 1] = ["injectors.rated_pressure"];
 
     pub fn from_doc(doc: &Doc, ledgers: &[&Ledger]) -> Result<HardwareDef, Refusal> {
         if doc.schema != Schema::Hardware {
@@ -1617,12 +1728,27 @@ pub enum Width {
     Word,
 }
 
+/// How a ledger curve's axes relate to its role's ([`curve_role`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axes {
+    /// X and Y are the role's X and Y.
+    AsRole,
+    /// The strategy reads the part backwards: X is the role's Y and Y the role's X. The loader
+    /// swaps them.
+    Inverse,
+    /// X is the module's A/D reading of the part through an input network (pull-up, reference)
+    /// that the ledger does not hold, so the curve cannot stand in for the part's own.
+    ThroughInputNetwork,
+}
+
 /// One ROM function a hardware curve can reference with `cal:`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LedgerCurve {
     pub addr: u16,
     /// The hardware path it stands in for, e.g. `maf.curve`.
     pub role: &'static str,
+    /// How its axes relate to the role's.
+    pub axes: Axes,
     pub name: &'static str,
     pub width: Width,
     pub y_signed: bool,
@@ -1682,6 +1808,7 @@ static A9L_CURVES: [LedgerCurve; 5] = [
     LedgerCurve {
         addr: 0x8DE2,
         role: "maf.curve",
+        axes: Axes::AsRole,
         name: "MAF transfer",
         width: Width::Word,
         y_signed: false,
@@ -1699,6 +1826,7 @@ static A9L_CURVES: [LedgerCurve; 5] = [
     LedgerCurve {
         addr: 0x9B30,
         role: "injectors.dead_time",
+        axes: Axes::AsRole,
         name: "Injector offset vs battery (Pwofs)",
         width: Width::Byte,
         y_signed: false,
@@ -1711,6 +1839,7 @@ static A9L_CURVES: [LedgerCurve; 5] = [
     LedgerCurve {
         addr: 0x9256,
         role: "idle_air.curve",
+        axes: Axes::Inverse,
         name: "Idle-air valve flow vs duty (fn9256, read as flow to duty)",
         width: Width::Word,
         y_signed: false,
@@ -1726,6 +1855,7 @@ static A9L_CURVES: [LedgerCurve; 5] = [
     LedgerCurve {
         addr: 0x8C78,
         role: "bp.curve",
+        axes: Axes::Inverse,
         name: "BP transfer (Bapxfr): frequency to Bp",
         width: Width::Word,
         y_signed: false,
@@ -1738,6 +1868,7 @@ static A9L_CURVES: [LedgerCurve; 5] = [
     LedgerCurve {
         addr: 0x8DB0,
         role: "thermistor.curve",
+        axes: Axes::ThroughInputNetwork,
         name: "ECT / ACT thermistor (A/D counts / 4 to 2 °F units)",
         width: Width::Byte,
         y_signed: true,
@@ -1753,10 +1884,11 @@ static A9L_CURVES: [LedgerCurve; 5] = [
 // Builds
 // ---------------------------------------------------------------------------------------------
 
-/// Sections that belong to the engine layer (an override's first path segment picks the layer).
+/// Sections of each layer (an override's first path segment picks the layer).
 const ENGINE_SECTIONS: [&str; 7] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
+const VEHICLE_SECTIONS: [&str; 3] = ["driveline", "wheels", "body"];
 
 /// A resolved build: everything a plant needs, checked.
 #[derive(Clone, Debug, PartialEq)]
@@ -1864,7 +1996,7 @@ impl DefSet {
         };
         let mut engine = find("engine", Schema::Engine);
         let mut hardware = find("hardware", Schema::Hardware);
-        let vehicle = find("vehicle", Schema::Vehicle);
+        let mut vehicle = find("vehicle", Schema::Vehicle);
         if let (Some(e), Some(h)) = (&engine, &hardware) {
             if h.string("fits") != Some(e.id.as_str()) {
                 pr.add("hardware", format!("hardware {} fits {:?}, not engine {}", h.id, h.string("fits").unwrap_or(""), e.id));
@@ -1873,16 +2005,23 @@ impl DefSet {
         let mut overridden = Vec::new();
         for o in &b.overrides {
             let first = o.path.split('.').next().unwrap_or("");
-            let target = if ENGINE_SECTIONS.contains(&first) {
-                engine.as_mut()
+            let (target, reads): (Option<&mut Doc>, [&[&str]; 2]) = if ENGINE_SECTIONS.contains(&first) {
+                (engine.as_mut(), [&EngineDef::REQUIRED, &EngineDef::OPTIONAL])
             } else if HARDWARE_SECTIONS.contains(&first) {
-                hardware.as_mut()
+                (hardware.as_mut(), [&HardwareDef::REQUIRED, &HardwareDef::OPTIONAL])
+            } else if VEHICLE_SECTIONS.contains(&first) {
+                (vehicle.as_mut(), [&VehicleDef::REQUIRED, &[]])
             } else {
-                pr.add(&o.path, "not an engine or hardware path");
+                pr.add(&o.path, "not an engine, hardware or vehicle path");
                 continue;
             };
             let Some(doc) = target else { continue };
-            let is_curve = doc.curve_def(&o.path).is_some() || o.path.ends_with(".curve") || o.path == "injectors.dead_time" || o.path == "throttle.cd";
+            let is_curve = doc.curve_def(&o.path).is_some() || curve_role(&o.path).is_some();
+            let read = reads.iter().any(|r| r.contains(&o.path.as_str()));
+            if !is_curve && !read && doc.field(&o.path).is_none() {
+                pr.add(&o.path, format!("not a field of {} and not one the plant reads", doc.layer()));
+                continue;
+            }
             match (&o.v, is_curve) {
                 (Some(Value::Str(s)), true) => match Origin::parse(s).filter(|x| matches!(x, Origin::Cal { .. })) {
                     Some(origin) => doc.set_curve(CurveDef {
@@ -2015,11 +2154,29 @@ S-A = "x"
             ("cylinders = { v = 4, label = \"FACT\", src = \"S-A\" }", "cylinders = { v = 4, label = \"FACT\", lbl = 1 }", "geometry.cylinders", "not a field key"),
             ("[sources]", "[model]\nheat_mult = { v = 0.6, label = \"FACT\" }\n[sources]", "model.heat_mult", "INFERENCE"),
             ("[sources]", "[overrides]\n\"a.b\" = { v = 1, label = \"FACT\" }\n[sources]", "overrides", "build file"),
+            ("[sources]", "[wiring]\nx = { v = 1, label = \"FACT\" }\n[sources]", "wiring", "belongs in a build file"),
+            ("[geometry]", "[geometry]\n\"a.b\" = { v = 1, label = \"FACT\" }", "geometry.a.b", "quoted dotted keys"),
+            ("[geometry]", "\"a.b\" = { v = 1, label = \"FACT\" }\n[geometry]", "a.b", "quoted dotted keys"),
         ];
         for (from, to, field, want) in bad {
             let src = MINI_ENGINE.replace(from, to);
             let r = Doc::parse(&src, "mini").expect_err(to);
             assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(want)), "{to}: {r}");
+        }
+    }
+
+    #[test]
+    fn override_label_rules() {
+        let build = "schema = \"build/1\"\nid = \"b\"\n[overrides]\n";
+        Doc::parse(&format!("{build}\"model.heat_mult\" = {{ v = 0.7, label = \"INFERENCE\" }}\n"), "b").unwrap();
+        let bad = [
+            ("\"model.heat_mult\" = { v = 0.7, label = \"FACT\", src = \"x\" }", "model.heat_mult", "[model] parameters are fitted, so INFERENCE, not FACT"),
+            ("\"induction.manifold_volume\" = { unit = \"L\", label = \"UNKNOWN\" }", "induction.manifold_volume", "an override must carry a value, not UNKNOWN"),
+            ("\"geometry.bore\" = 101.6", "geometry.bore", "an override is an inline table"),
+        ];
+        for (line, field, want) in bad {
+            let r = Doc::parse(&format!("{build}{line}\n"), "b").expect_err(line);
+            assert!(r.problems.iter().any(|p| p.field == field && p.reason == want || p.field == field && p.reason.starts_with(want)), "{line}: {r}");
         }
     }
 
@@ -2077,5 +2234,33 @@ S-A = "x"
         let (ix, iy) = isc.points();
         let c = Curve { origin: Origin::Part, label: Label::Fact, x_unit: "lb/min".into(), y_unit: "%".into(), x: ix, y: iy };
         assert!((c.eval(0.25) - 39.0).abs() < 0.05, "{}", c.eval(0.25));
+        // Thermistor X is A/D counts / 4 in the ROM: (232, 0xEC) is 928 counts, −40 °F.
+        let (tx, ty) = A9L_LEDGER.curve_at(0x8DB0).unwrap().points();
+        assert_eq!((tx[8], ty[8], *tx.last().unwrap()), (928.0, -40.0, 1020.0));
+    }
+
+    #[test]
+    fn ledger_axes_match_their_roles() {
+        for c in A9L_LEDGER.curves {
+            let (rx, ry) = curve_role(c.role).unwrap_or_else(|| panic!("{} is not a curve role", c.role));
+            let dx = unit_si(c.x_unit).unwrap().0;
+            let dy = unit_si(c.y_unit).unwrap().0;
+            match c.axes {
+                Axes::AsRole => assert_eq!((dx, dy), (rx, ry), "{}", c.name),
+                Axes::Inverse => assert_eq!((dy, dx), (rx, ry), "{}", c.name),
+                // Counts to temperature: not the part's temperature-to-resistance.
+                Axes::ThroughInputNetwork => assert_eq!((dx, dy, rx, ry), ("counts", "K", "K", "ohm"), "{}", c.name),
+            }
+        }
+    }
+
+    #[test]
+    fn inverting_drops_clamps_and_needs_a_monotonic_middle() {
+        let (x, y) = invert(&[0.0, 1.0, 2.0, 3.0, 4.0], &[5.0, 5.0, 7.0, 9.0, 9.0]).unwrap();
+        assert_eq!((x, y), (vec![5.0, 7.0, 9.0], vec![1.0, 2.0, 3.0]));
+        let (x, y) = invert(&[0.0, 1.0, 2.0], &[9.0, 7.0, 5.0]).unwrap();
+        assert_eq!((x, y), (vec![5.0, 7.0, 9.0], vec![2.0, 1.0, 0.0]));
+        assert_eq!(invert(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0]), None);
+        assert_eq!(invert(&[0.0, 1.0, 2.0], &[4.0, 4.0, 4.0]), None);
     }
 }

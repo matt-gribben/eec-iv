@@ -1,6 +1,6 @@
 # Plan: engine physics from real engine data, fitted hardware, fuel and air, and strategies on foreign engines
 
-**Status:** planned, 2026-11-19. EP0 is built (branch `engine-physics-ep0`): `src/defs.rs`, `src/cycle.rs` and the §6 files under `emulator/definitions/`. Nothing after EP0 is implemented. What EP0 proved, FACT (tests in `tests/defs_files.rs`, `tests/cycle_calibrated.rs` and the two modules' unit tests): every file under `definitions/` parses; a build whose engine lacks `induction.manifold_volume` is refused with that field named, and `t4j1-on-boa` is refused for exactly the list in §6; `cycle.rs` reproduces every figure in `run_calibrated.txt` sections [1] to [5] to the digits printed, at the prototype's 1° step (5.0 WOT 3000 RPM MBT 24.5°, idle IMEPg 1.785 / 1.850 / 1.892 bar, TAU search stopping at 1.85, the eight rating rows, the octane and lambda sweeps), and the cost section's step-size rows including knock onset, which that run made with TAU 1.4 (the prototype default, `proto.rs fast`), not 1.85; the same input twice is bit-identical; borderline rises with octane at 1° and 2°; one event at 2° (123 steps) costs 10.3 µs in release, best of 20 repeats of 50 000 events on the Xeon W-3223 that measured the prototype's 17.7 µs. Changes from §6 found while loading: `throttle.cd` needs origin `model` to load, and a vehicle file (`mustang-50-t5-1989`) and an `a9l-stock` build were added.
+**Status:** planned, 2026-11-19. EP0 is built (branch `engine-physics-ep0`): `src/defs.rs`, `src/cycle.rs` and the §6 files under `emulator/definitions/`. Nothing after EP0 is implemented. What EP0 proved, FACT (tests in `tests/defs_files.rs`, `tests/cycle_calibrated.rs` and the two modules' unit tests): every file under `definitions/` parses; a build whose engine lacks `induction.manifold_volume` is refused with that field named, and `t4j1-on-boa` is refused for exactly the list in §6; `cycle.rs` reproduces every figure in `run_calibrated.txt` sections [1] to [5] to the digits printed, at the prototype's 1° step (5.0 WOT 3000 RPM MBT 24.5°, idle IMEPg 1.785 / 1.850 / 1.892 bar, TAU search stopping at 1.85, the eight rating rows, the octane and lambda sweeps), and the cost section's step-size rows (point count, IMEPg and its error against 0.25°, pmax, knock onset), which that run made with TAU 1.4 (the prototype default, `proto.rs fast`), not 1.85; the same section's checksum column (IMEPg summed over its 400 000-event workload) at 1°, 4280274.9 (at 2° to 4° the prototype's `cycle_fast` took a full last step past EVO where `cycle.rs`, like the reference `cycle()`, clips it, so `cycle.rs` gives 4221642.0 at 2° against the printed 4221640.5; the timing column is machine-specific); the same input twice is bit-identical; borderline rises with octane at 1° and 2°; one event at 2° (123 steps) costs 10.3 µs in release, best of 20 repeats of 50 000 events on the Xeon W-3223 that measured the prototype's 17.7 µs. Changes from the first §6 text, made while loading: `throttle.cd` gained origin `model`, §6.1 now states the `model` and bare `cal:<catch>` origins, curve axes, SI conversion and override rules, and a vehicle file (`mustang-50-t5-1989`) and an `a9l-stock` build were added. The §6 TOML blocks load as printed (test `the_plans_section_6_examples_parse`).
 **Research behind it:** three reports from 2026-11-19, merged here: physics (today's model, a per-event combustion prototype, knock), engines (sourced data for the 5.0 HO, BOA, Cologne 12V, Duratec 25, Zetec and CVH, plus a TOML format), and mismatch (what A9L assumes about its engine and how a foreign engine shows up). Repo sources: [`engine-sim-a9l.md`](../../../research/05-hardware-io/engine-sim-a9l.md), [`a9l-tables-and-idle.md`](../../../research/05-hardware-io/a9l-tables-and-idle.md), [`ignition-by-strategy.md`](../../../research/09-calibrations/ignition-by-strategy.md), `research/10-sources/GUFB.xdf`, `research/10-sources/pdfs/GUFB-strategy-book.txt`.
 **Evidence:** `proto.rs` (standalone Rust prototype of the combustion model), `run_calibrated.txt` (every number quoted from it), `xdf_index.txt` (all 810 GUFB.xdf entries) and the example TOML files. They are in [`evidence/engine-physics/`](./evidence/engine-physics/). The numbers the plan depends on are repeated inline.
 **Related plans:** [ignition-edis](./ignition-edis.md) (N cylinders, crank-angle scheduler, EDIS, per-strategy plant profile), [definition-workbench](./definition-workbench.md) (ledger, probes, remap), [faults](./faults.md), [ignition-switch](./ignition-switch.md), [ui-polish](./ui-polish.md) (UI copy rules).
@@ -409,7 +409,7 @@ Proof (EP4): closed loop still holds λ 1 ±2 % with the mean Lambse oscillation
 
 ### 5.2 Consequences and sensing
 
-**Intensity per event:** `KI = (1 − x_b,onset)·p_onset[bar]` (INFERENCE proxy for end-gas energy).
+**Intensity per event:** `KI = (1 − x_b,onset)·p_onset[bar]` (INFERENCE proxy for end-gas energy), and 0 unless onset comes before 95 % burned. That is the borderline definition of §5.1, so an event at borderline spark has no knock consequence. KI therefore steps from 0 to a few bar at borderline: on the 5.0 at 3000 RPM, VE 0.85, λ 0.85, ON 85 and a 2° step, spark 26° has onset at 96.3 % burned and KI 0, and spark 27° has onset at 93.7 % and KI 3.08 bar (FACT, `src/cycle.rs` test `knock_intensity_counts_only_knock_before_95_percent`). The onset itself is still recorded for the later events.
 
 **Effects:**
 - A small IMEP loss proportional to KI.
@@ -477,11 +477,18 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 - Every field is an inline table `{ v, unit, label, src }`. `label` is exactly FACT, INFERENCE or UNKNOWN.
 - **An UNKNOWN field carries no `v`.**
 - The loader refuses to build a plant that needs a missing field unless a build `[overrides]` entry supplies it, and it lists what was overridden.
-- Model parameters fitted rather than sourced live under `[model]` and are always INFERENCE.
+- An override may target the engine, hardware or vehicle file. Its path must be a field or curve that file has, or one the plant reads; any other path (a misspelling, say) is refused.
+- Model parameters fitted rather than sourced live under `[model]` and are always INFERENCE, in the engine file and in an override.
 
 **Curves:**
-- Sub-tables with `origin` (`"part"` or `"cal:<strategy>@<addr>"`), `label`, `src`, `x_unit`, `y_unit`, `x`, `y`.
-- A `cal:` curve has no arrays; the loader takes them from the ledger.
+- Sub-tables with `origin`, `label`, `src`, `x_unit`, `y_unit`, `x`, `y`. `origin` is one of:
+  - `"part"`: published or measured for the physical part;
+  - `"model"`: a placeholder shape with no part data behind it, always INFERENCE;
+  - `"cal:<catch>@0x<addr>"`, or `"cal:<catch>"` for the strategy's own curve for that role: read from the strategy's calibration through its ledger.
+- A `cal:` curve has no arrays or units; the loader takes them from the ledger. An UNKNOWN curve has no origin and no arrays.
+- A curve override in a build is a `cal:` reference. A placeholder `part` or `model` curve goes in the hardware file.
+- Each hardware curve has fixed axes, X to Y: `throttle.cd` angle to Cd, `maf.curve` volts to kg/s, `injectors.dead_time` volts to seconds, `thermistor.curve` temperature to ohms, `idle_air.curve` duty to kg/s, `bp.curve` pressure to Hz. The loader converts the points to SI and refuses a curve in any other quantities.
+- A ledger curve that the strategy reads backwards (A9L's idle-valve fn9256 is flow to duty, its BP transfer is Hz to inHg) is swapped onto the role's axes, with the clamp entries at either end dropped. A ledger curve whose X is the module's A/D reading through an input network the ledger does not hold (A9L's thermistor function, counts to °F) cannot stand in for the part curve and is refused.
 
 **`src`:**
 - a `[sources]` key;
@@ -493,7 +500,7 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 - `[a.b]` headers, bare keys (quoted dotted keys only in a build's `[overrides]`), single-line inline tables, arrays (nested numeric arrays included), basic strings, integers, floats, booleans, comments.
 - No dates, no multi-line strings, no dotted keys inside inline tables, no arrays of tables.
 
-**Units:** SI, except where a source unit is kept and named (lb/h, PS, hp). The loader converts.
+**Units:** SI, except where a source unit is kept and named (lb/h, PS, hp). The loader converts, and refuses a field or curve whose unit is the wrong kind of quantity (a bore in kg).
 
 **In the UI:** labels and sources are never shown (§8). Session output carries them.
 
@@ -656,6 +663,7 @@ label  = "INFERENCE"
 src    = "BP frequency vs pressure as the strategy reads it (engine-sim-a9l.md s6.5)"
 
 [throttle.cd]
+origin = "model"
 label  = "INFERENCE"
 src    = "generic placeholder in the 0.6-0.85 range; no part data"
 x_unit = "deg"
@@ -834,7 +842,7 @@ vehicle  = "scorpio-mk1-auto"   # file still to be written
 injector_channel_to_cylinder = { v = [1, 2, 3, 4, 5, 6], label = "INFERENCE", src = "by cylinder number" }
 ```
 
-**Status of this build:** it shows the override and wiring mechanism; it is not complete. The loader would still refuse it for: regulator base pressure, EGO count, idle-valve kind and curve, throttle Cd and leak, TPS swing, BP curve, exhaust back-pressure, the vehicle file, and the T4J1 ledger itself (none exists yet). Each needs a `cal:T4J1` reference or a labelled placeholder. Override keys are field paths in quoted keys, which the loader subset allows in `[overrides]` only.
+**Status of this build:** it shows the override and wiring mechanism; it is not complete. The loader would still refuse it for: regulator base pressure, EGO count, idle-valve kind and curve, throttle Cd and leak, TPS swing, BP curve, exhaust back-pressure, the vehicle file, and the T4J1 ledger itself (none exists yet). Each needs a `cal:T4J1` reference or a labelled placeholder. The `thermistor.curve = cal:T4J1` override will be refused even once a T4J1 ledger exists if, like A9L's, the strategy's curve maps A/D counts to temperature: that needs the module's input network to stand in for the part's temperature-to-resistance curve (UNKNOWN for the EMA-100). Override keys are field paths in quoted keys, which the loader subset allows in `[overrides]` only.
 
 The vehicle file holds today's `EngineConfig` tail: gears, `final_drive` (2.73 for the A9L car, FACT `engine.rs:302`), mass, CdA and tyres. The environment (baro, ambient temperature, RH, fuel) is a session setting.
 

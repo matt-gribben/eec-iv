@@ -340,11 +340,14 @@ impl CycleOut {
         self.t_evo_k * (p_exh_pa / self.p_evo_pa).powf(0.25)
     }
 
-    /// Knock intensity proxy `(1 − x_b,onset)·p_onset[bar]` (plan §5.2; INFERENCE), 0 without knock.
+    /// Knock intensity proxy `(1 − x_b,onset)·p_onset[bar]` (plan §5.2; INFERENCE). 0 unless the
+    /// event [`knocks`](Self::knocks): an onset at or after 95 % burned (the borderline
+    /// definition) has no consequence, so the spark the borderline search returns costs nothing.
+    /// [`CycleOut::knock_xb`] and [`CycleOut::knock_p_pa`] still record such a late onset.
     pub fn knock_intensity(&self) -> f64 {
         match self.knock_xb {
-            Some(x) => (1.0 - x) * self.knock_p_pa / 1e5,
-            None => 0.0,
+            Some(x) if self.knocks() => (1.0 - x) * self.knock_p_pa / 1e5,
+            _ => 0.0,
         }
     }
 
@@ -657,5 +660,141 @@ mod tests {
         assert!(o.knock_integral >= 1.0);
         let clean = cycle(&pre, &CycleIn { spark_btdc: 10.0, ..inp });
         assert!(!clean.knocks());
+    }
+
+    /// Knock intensity follows the borderline definition: an onset at or after 95 % burned is
+    /// recorded but costs nothing; before 95 % it is `(1 − x_b)·p` at onset.
+    #[test]
+    fn knock_intensity_counts_only_knock_before_95_percent() {
+        let pre = EnginePre::new(&f50(), 2.0);
+        let at = |spark: f64| cycle(&pre, &wot(&pre, 3000.0, 0.85, 0.85, spark, 85.0));
+        // Late onsets (regression values at 2°: 98.4 % and 96.3 % burned).
+        for (spark, xb) in [(24.0, 0.9838), (26.0, 0.9632)] {
+            let o = at(spark);
+            let got = o.knock_xb.expect("a late onset");
+            assert!((got - xb).abs() < 1e-4, "spark {spark}: onset at {got}");
+            assert!(!o.knocks() && o.knock_p_pa > 0.0);
+            assert_eq!(o.knock_intensity(), 0.0, "spark {spark}");
+        }
+        let o = at(27.0);
+        let xb = o.knock_xb.expect("knock");
+        assert!(o.knocks() && xb < 0.95);
+        assert_eq!(o.knock_intensity().to_bits(), ((1.0 - xb) * o.knock_p_pa / 1e5).to_bits());
+        assert!((o.knock_intensity() - 3.079).abs() < 1e-3, "KI {}", o.knock_intensity());
+    }
+
+    /// `eng` with EVO moved to `th_end` (degrees from TDC, on the step grid): the same steps as
+    /// `eng` up to that angle, so the event's `p_evo_pa` is the pressure there.
+    fn ending_at(eng: &CycleEngine, step: f64, th_end: f64) -> Arc<EnginePre> {
+        let pre = EnginePre::new(&CycleEngine { evo_bbdc: 180.0 - th_end, ..eng.clone() }, step);
+        assert_eq!(pre.th_evo, th_end);
+        pre
+    }
+
+    /// First grid angle whose Wiebe burned fraction reaches `frac`, worked out from the Wiebe
+    /// function directly (not through `cycle`).
+    fn wiebe_grid_angle(pre: &EnginePre, spark: f64, burn: f64, frac: f64) -> f64 {
+        let xb = |th: f64| {
+            let z = ((th + spark) / burn).clamp(0.0, 1.6);
+            1.0 - (-pre.eng.wiebe_a * z.powf(pre.eng.wiebe_m + 1.0)).exp()
+        };
+        let th = *pre.th.iter().find(|&&t| xb(t) >= frac).expect("reached");
+        assert!((xb(th) - frac).abs() > 1e-9, "too close to call");
+        th
+    }
+
+    #[test]
+    fn peak_pressure_and_50_percent_angles_are_the_steps_they_name() {
+        let eng = f50();
+        let step = 2.0;
+        let pre = EnginePre::new(&eng, step);
+        let inp = wot(&pre, 3200.0, 0.85, 0.85, 22.0, 87.0);
+        let o = cycle(&pre, &inp);
+        let p_at = |th: f64| cycle(&ending_at(&eng, step, th), &inp).p_evo_pa;
+        // The pressure at th_pmax is pmax itself; the steps either side are lower.
+        assert_eq!(p_at(o.th_pmax).to_bits(), o.pmax_pa.to_bits(), "pmax at {}", o.th_pmax);
+        assert!(p_at(o.th_pmax - step) < o.pmax_pa && p_at(o.th_pmax + step) < o.pmax_pa);
+        // 50 % burned: the first step at or after the Wiebe 50 % angle, on the cube branch (m = 2)
+        // and the general power branch (m = 1.5).
+        assert_eq!(o.th50, wiebe_grid_angle(&pre, 22.0, o.burn_deg, 0.5));
+        let eng15 = CycleEngine { wiebe_m: 1.5, ..f50() };
+        let pre15 = EnginePre::new(&eng15, step);
+        let o15 = cycle(&pre15, &inp);
+        assert_eq!(o15.th50, wiebe_grid_angle(&pre15, 22.0, o15.burn_deg, 0.5));
+        assert!(o15.th50 < o.th50, "m 1.5 reaches 50 % sooner ({} vs {})", o15.th50, o.th50);
+        // The power branch agrees with the cube branch as m approaches 2.
+        let near = cycle(&EnginePre::new(&CycleEngine { wiebe_m: 2.0 + 1e-9, ..f50() }, step), &inp);
+        assert!((near.imep_g_pa / o.imep_g_pa - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn knock_pressure_is_the_pressure_at_onset() {
+        // TAU 1.4 (the prototype's default) so this point auto-ignites.
+        let eng = f50();
+        let step = 2.0;
+        let model = Model { knock_tau: 1.4, ..Model::default() };
+        let pre = EnginePre::with_model(&eng, step, model);
+        let inp = wot(&pre, 3200.0, 0.85, 0.85, 22.0, 87.0);
+        let o = cycle(&pre, &inp);
+        let at = |th: f64| cycle(&EnginePre::with_model(&CycleEngine { evo_bbdc: 180.0 - th, ..eng.clone() }, step, model), &inp);
+        // The onset step: the first end angle at which the shortened event already knocks.
+        let th_k = *pre.th[1..].iter().find(|&&th| at(th).knock_xb.is_some()).expect("onset");
+        let k = at(th_k);
+        assert_eq!(k.knock_xb.map(f64::to_bits), o.knock_xb.map(f64::to_bits));
+        assert_eq!(k.p_evo_pa.to_bits(), o.knock_p_pa.to_bits(), "onset at {th_k}");
+        // The integral freezes at onset.
+        assert_eq!(k.knock_integral.to_bits(), o.knock_integral.to_bits());
+    }
+
+    #[test]
+    fn knock_integral_stops_at_99_percent_burned() {
+        // No knock here (ON 95), so the integral runs until 99 % is burned. At 2° and 19° spark
+        // the first step at or past 99 % has x_b 0.9920 and the step before 0.9871, so a cutoff
+        // above 0.9920 or at or below 0.9871 fails one of the two checks below.
+        let eng = f50();
+        let step = 2.0;
+        let pre = EnginePre::new(&eng, step);
+        let inp = wot(&pre, 3000.0, 0.85, 0.85, 19.0, 95.0);
+        let o = cycle(&pre, &inp);
+        assert_eq!(o.knock_xb, None);
+        let th_c = wiebe_grid_angle(&pre, 19.0, o.burn_deg, 0.99);
+        assert_eq!(th_c, 40.0);
+        let li = |th: f64| cycle(&ending_at(&eng, step, th), &inp).knock_integral;
+        // The step ending at 99 % is not counted; the one before it is.
+        assert_eq!(o.knock_integral.to_bits(), li(th_c - step).to_bits());
+        assert!(li(th_c - step) > li(th_c - 2.0 * step));
+    }
+
+    #[test]
+    fn every_input_term_counts() {
+        let step = 2.0;
+        let pre = EnginePre::new(&f50(), step);
+        let inp = wot(&pre, 3000.0, 0.85, 0.85, 20.0, 87.0);
+        let o = cycle(&pre, &inp);
+
+        // The engine's knock multiplier compounds with the global one.
+        let tau = Model::default().knock_tau;
+        let mult2 = EnginePre::new(&CycleEngine { knock_tau_mult: 2.0, ..f50() }, step);
+        let global2 = EnginePre::with_model(&f50(), step, Model { knock_tau: tau * 2.0, ..Model::default() });
+        let (a, b) = (cycle(&mult2, &inp), cycle(&global2, &inp));
+        assert_eq!(a.knock_integral.to_bits(), b.knock_integral.to_bits());
+        assert!(a.knock_integral < 0.6 * o.knock_integral, "{} vs {}", a.knock_integral, o.knock_integral);
+        assert!(knock_margin(&mult2, &inp).unwrap() > knock_margin(&pre, &inp).unwrap());
+
+        // Hotter walls take less heat.
+        let qw = |t_wall: f64| cycle(&pre, &CycleIn { t_wall, ..inp }).q_wall_j;
+        assert!(qw(500.0) < qw(450.0) && qw(450.0) < qw(400.0));
+
+        // The trapped mass carries the fuel at the fuel's own stoichiometric ratio: a motored
+        // event (λ 1.7, nothing burns) with stoich 9 traps 2.4 % more mass and peaks that much
+        // higher.
+        let motored = CycleIn { lambda: 1.7, ..inp };
+        let p14 = cycle(&pre, &motored).pmax_pa;
+        let p9 = cycle(&pre, &CycleIn { fuel: FuelProps { stoich: 9.0, ..FuelProps::GASOLINE }, ..motored }).pmax_pa;
+        let mass_ratio = (1.0 + 1.0 / (9.0 * 1.7)) / (1.0 + 1.0 / (14.64 * 1.7));
+        assert!((p9 / p14 - mass_ratio).abs() < 1e-3, "{} vs {mass_ratio}", p9 / p14);
+
+        // The event's torque share is its work over 4π.
+        assert!((o.torque_nm() - o.imep_g_pa * pre.vd() / (4.0 * PI)).abs() < 1e-9 * o.torque_nm().abs());
     }
 }

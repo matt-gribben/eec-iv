@@ -197,6 +197,11 @@ fn ve_needed_for_published_ratings() {
         assert_eq!(s_mbt, w[2], "{what}: MBT");
         assert_eq!(s_bl, w[3], "{what}: borderline");
         printed(t, target, 1, &format!("{what}: torque"));
+        // The same torque from the per-event share: every cylinder's torque_nm() less pumping
+        // and friction.
+        let cyl = pre.eng.cylinders as f64;
+        let losses = ((P_EXH - 100e3) + pre.fmep_pa(rpm, o.pmax_pa)) * pre.vd() * cyl / (4.0 * PI);
+        printed(o.torque_nm() * cyl - losses, target, 1, &format!("{what}: torque from torque_nm"));
         printed(o.imep_g_bar(), w[4], 2, &format!("{what}: IMEPg"));
         printed(pre.fmep_pa(rpm, o.pmax_pa) / 1e5, w[5], 2, &format!("{what}: FMEP"));
         printed(o.pmax_bar(), w[6], 0, &format!("{what}: pmax"));
@@ -340,6 +345,34 @@ fn cost_section_rows_at_the_prototypes_fast_settings() {
     // At the calibrated TAU the same point does not knock: the 1.85 search moved it clear.
     let pre = EnginePre::new(&eng, 2.0);
     assert_eq!(cycle(&pre, &CycleIn { spark_btdc: 22.0, ..wot(&pre, 3200.0, 0.85, 0.85, 87.0) }).knock_xb, None);
+}
+
+/// The cost section's `chk` column: the sum of IMEPg (bar) over the prototype's benchmark
+/// workload (`proto.rs` bench_fast: 400 000 events, RPM 800-5799, spark 10-39°, the 3200 RPM
+/// charge), at TAU 1.4.
+fn cost_checksum(step: f64) -> f64 {
+    let pre = EnginePre::with_model(&engine_50(), step, Model { knock_tau: 1.4, ..Model::default() });
+    let base = CycleIn { spark_btdc: 22.0, ..wot(&pre, 3200.0, 0.85, 0.85, 87.0) };
+    let mut acc = 0.0;
+    for i in 0..400_000u32 {
+        acc += cycle(&pre, &CycleIn { rpm: 800.0 + (i % 5000) as f64, spark_btdc: 10.0 + (i % 30) as f64, ..base }).imep_g_bar();
+    }
+    acc
+}
+
+#[test]
+fn cost_section_checksum_at_1_deg() {
+    // "fast h 1: ... (chk 4280274.9)": at 1° every step from IVC to EVO is whole, so cycle.rs and
+    // the prototype's cycle_fast take the same steps over the whole RPM × spark range.
+    printed(cost_checksum(1.0), 4280274.9, 1, "chk at 1°");
+}
+
+#[test]
+fn cost_section_checksum_at_2_deg() {
+    // The prototype printed 4221640.5 here. Its cycle_fast took a full 2° last step, past EVO;
+    // cycle.rs, like the reference cycle(), clips the last step to the 1° left before EVO
+    // (step_tables_end_at_evo), which gives 4221642.0. Regression value for cycle.rs.
+    printed(cost_checksum(2.0), 4221642.0, 1, "chk at 2°");
 }
 
 #[test]

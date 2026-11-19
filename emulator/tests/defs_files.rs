@@ -88,14 +88,42 @@ fn the_a9l_build_resolves_through_the_ledger() {
     assert!(b.overridden.is_empty());
     assert_eq!(b.injector_channel_to_cylinder, (1..=8).collect::<Vec<u32>>());
     let h = &b.hardware;
+    // Every curve is in SI on its role's axes.
+    for (c, x, y) in [(&h.throttle_cd, "deg", "1"), (&h.maf, "V", "kg/s"), (&h.injector_dead_time, "V", "s"), (&h.thermistor, "K", "ohm"), (&h.idle_air, "1", "kg/s"), (&h.bp, "Pa", "Hz")] {
+        assert_eq!((c.x_unit.as_str(), c.y_unit.as_str()), (x, y));
+        assert!(c.x.windows(2).all(|w| w[1] > w[0]), "{x} to {y} not ascending");
+    }
     assert_eq!(h.maf.origin, Origin::Cal { catch: "A9L".into(), addr: Some(0x8DE2) });
-    assert_eq!((h.maf.x.len(), h.maf.x_unit.as_str(), h.maf.y_unit.as_str()), (27, "V", "kg/h"));
+    assert_eq!(h.maf.x.len(), 27);
     // Top of the meter: ROM (19530, 2637) = 4.77 V, 835.4 kg/h (plan §6.3 / engine-sim-a9l.md).
-    assert!((h.maf.eval(19530.0 / 4096.0) - 2637.0 * 0.3168).abs() < 1e-9);
+    assert!((h.maf.eval(19530.0 / 4096.0) - 2637.0 * 0.3168 / 3600.0).abs() < 1e-15);
     // Dead time at 14 V: 29 × 31.25 µs = 0.906 ms (plan §7.1 "0.906 ms at 14 V").
-    assert!((h.injector_dead_time.eval(14.0) - 906.25).abs() < 1e-9);
+    assert!((h.injector_dead_time.eval(14.0) - 906.25e-6).abs() < 1e-15);
+    // Idle valve, fn9256 read backwards (plan §4.2): 10 % duty passes nothing, 39 % 0.25 lb/min,
+    // 57.5 % 0.75 lb/min, 100 % 2.35 lb/min. The 0xFFFF clamp entry is dropped.
+    let lb_min = 0.453_592_37 / 60.0;
+    assert_eq!(h.idle_air.x.len(), 10);
+    assert!((h.idle_air.x[0] - 0.1).abs() < 1e-4 && h.idle_air.y[0] == 0.0);
+    for (duty, flow) in [(0.39, 0.25), (0.575, 0.75), (1.0, 2.35)] {
+        assert!((h.idle_air.eval(duty) / lb_min - flow).abs() < 0.005, "{duty}: {} lb/min", h.idle_air.eval(duty) / lb_min);
+    }
+    assert_eq!(*h.idle_air.y.last().unwrap(), 0x259A as f64 / 4096.0 * lb_min);
+    // BP, Bapxfr read backwards: pressure to frequency, without the two clamp entries.
+    let in_hg = 3386.389;
+    assert_eq!(h.bp.origin, Origin::Cal { catch: "A9L".into(), addr: Some(0x8C78) });
+    let want_x: Vec<f64> = [0x78A3, 0xB875, 0xF7D1].iter().map(|&r| r as f64 / 2048.0 * in_hg).collect();
+    let want_y: Vec<f64> = [0x74D8, 0x8A56, 0xA241].iter().map(|&r| r as f64 / 256.0).collect();
+    assert_eq!((&h.bp.x, &h.bp.y), (&want_x, &want_y));
+    // 30.98 inHg (sea level and above) reads 162.25 Hz.
+    assert_eq!(h.bp.eval(0xF7D1 as f64 / 2048.0 * in_hg), 0xA241 as f64 / 256.0);
+    // The part thermistor, degC and kohm in the file: 20 °C is 293.15 K and 37 300 ohm; the ends
+    // clamp.
     assert_eq!(h.thermistor.origin, Origin::Part);
+    assert_eq!((h.thermistor.x[0], h.thermistor.y[0]), (293.15, 37_300.0));
+    assert_eq!(h.thermistor.eval(250.0), 37_300.0);
+    assert_eq!(h.thermistor.eval(500.0), 1_180.0);
     assert_eq!(h.throttle_cd.origin, Origin::Model);
+    assert!((h.throttle_leak_kgs - 0.5 * lb_min).abs() < 1e-15);
     assert!((h.injector_flow_kgs - 19.0 * 0.453_592_37 / 3600.0).abs() < 1e-15);
     assert!((h.exhaust_backpressure_pa - 8000.0).abs() < 1e-9);
     assert_eq!(b.vehicle.gears, vec![2.95, 1.94, 1.34, 1.00, 0.63]);
@@ -229,4 +257,162 @@ fn a9l_ledger_stub_matches_the_rom() {
         }
         assert_eq!(got, c.raw, "{} at 0x{:04X}", c.name, c.addr);
     }
+}
+
+/// The A9L build with `edit` applied to one file's text (`rel`), resolved.
+fn build_with(rel: &str, edit: impl Fn(String) -> String) -> Result<Build, Refusal> {
+    let mut s = set();
+    s.add_str(&edit(read(rel)), rel).unwrap_or_else(|r| panic!("{r}"));
+    s.build("a9l-stock", &[&A9L_LEDGER])
+}
+
+#[track_caller]
+fn refused_for(r: &Result<Build, Refusal>, field: &str, why: &str) {
+    match r {
+        Ok(_) => panic!("{field}: built"),
+        Err(r) => assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(why)), "{field} / {why}: {r}"),
+    }
+}
+
+const HW: &str = "hardware/mustang-50-sefi-maf-1989.toml";
+const THERMISTOR_PART: &str = "x_unit = \"degC\"\ny_unit = \"kohm\"\nx = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]\ny = [37.30, 24.27, 16.15, 10.97, 7.60, 5.37, 3.84, 2.80, 2.07, 1.55, 1.18]";
+
+#[test]
+fn curves_resolve_to_their_roles_axes_in_si() {
+    let stock = set().build("a9l-stock", &[&A9L_LEDGER]).unwrap().hardware.thermistor;
+    assert!(read(HW).contains(THERMISTOR_PART));
+    // The same part written in °F and ohm, X descending: the same curve once resolved.
+    let deg_f = "x_unit = \"degF\"\ny_unit = \"ohm\"\nx = [248, 230, 212, 194, 176, 158, 140, 122, 104, 86, 68]\ny = [1180, 1550, 2070, 2800, 3840, 5370, 7600, 10970, 16150, 24270, 37300]";
+    let b = build_with(HW, |s| s.replace(THERMISTOR_PART, deg_f)).unwrap_or_else(|r| panic!("{r}"));
+    let t = &b.hardware.thermistor;
+    assert_eq!((t.x_unit.as_str(), t.y_unit.as_str(), t.y.len()), ("K", "ohm", 11));
+    for i in 0..11 {
+        assert!((t.x[i] - stock.x[i]).abs() < 1e-9 && (t.y[i] - stock.y[i]).abs() < 1e-9, "point {i}: {:?} vs {:?}", (t.x[i], t.y[i]), (stock.x[i], stock.y[i]));
+    }
+    // A curve in the wrong quantities is refused, naming the role's axes.
+    let wrong = "[maf.curve]\norigin = \"part\"\nlabel = \"INFERENCE\"\nx_unit = \"degC\"\ny_unit = \"ohm\"\nx = [0, 100]\ny = [5, 6]";
+    let maf = "[maf.curve]\norigin = \"cal:A9L@0x8DE2\"\nlabel  = \"INFERENCE\"";
+    assert!(read(HW).contains(maf));
+    refused_for(&build_with(HW, |s| s.replace(maf, wrong)), "maf.curve", "are K to ohm, expected V to kg/s");
+    // Right quantities, wrong way round: also refused.
+    refused_for(&build_with(HW, |s| s.replace(THERMISTOR_PART, "x_unit = \"kohm\"\ny_unit = \"degC\"\nx = [1, 2]\ny = [90, 70]")), "thermistor.curve", "expected K to ohm");
+    // The A9L thermistor function maps A/D counts to temperature through the module's input
+    // network, so it cannot stand in for the part's temperature-to-resistance curve.
+    let cal = build_with(HW, |s| s.replace(&format!("origin = \"part\"\nlabel  = \"INFERENCE\"\nsrc    = \"S-FFI-ECT rows 20-120 C (one secondary article, +-15 %); matches tables.md:178-193 there\"\n{THERMISTOR_PART}"), "origin = \"cal:A9L@0x8DB0\"\nlabel = \"INFERENCE\""));
+    refused_for(&cal, "thermistor.curve", "input network");
+}
+
+#[test]
+fn fields_in_the_wrong_kind_of_unit_are_refused() {
+    let eng = "engines/ford-302-ho-1989.toml";
+    refused_for(&build_with(eng, |s| s.replace("bore             = { v = 101.6, unit = \"mm\"", "bore             = { v = 101.6, unit = \"kg\"")), "geometry.bore", "unit kg is kg, expected m");
+    refused_for(&build_with(HW, |s| s.replace("bore      = { v = 60, unit = \"mm\"", "bore      = { v = 60, unit = \"s\"")), "throttle.bore", "expected m");
+}
+
+#[test]
+fn value_checks_name_the_field() {
+    let eng = "engines/ford-302-ho-1989.toml";
+    let rows: [(&str, &str, &str, &str, &str); 10] = [
+        (eng, "cylinders        = { v = 8,", "cylinders        = { v = 8.5,", "geometry.cylinders", "whole number"),
+        (eng, "v = [1, 3, 7, 2, 6, 5, 4, 8]", "v = [1, 3, 7, 2, 6, 5, 4, 4]", "geometry.firing_order", "permutation of 1..8"),
+        (eng, "compression      = { v = 9.0,", "compression      = { v = 0.9,", "geometry.compression", "must be above 1"),
+        (eng, "rod_length       = { v = 129.3,", "rod_length       = { v = 30,", "geometry.rod_length", "half the stroke"),
+        (eng, "ivc_abdc        = { v = 60,", "ivc_abdc        = { v = 200,", "cam.ivc_abdc", "within 0..180"),
+        (eng, "bore             = { v = 101.6,", "bore             = { v = -1,", "geometry.bore", "must be positive"),
+        (HW, "wot_counts    = { v = 731,", "wot_counts    = { v = 100,", "tps.wot_counts", "above tps.closed_counts"),
+        (HW, "count          = { v = 8,", "count          = { v = 0,", "injectors.count", "whole number"),
+        ("vehicles/mustang-50-t5-1989.toml", "efficiency  = { v = 0.92,", "efficiency  = { v = 1.2,", "driveline.efficiency", "at most 1"),
+        ("vehicles/mustang-50-t5-1989.toml", "radius = { v = 0.316,", "radius = { v = 0,", "wheels.radius", "must be positive"),
+    ];
+    for (rel, from, to, field, why) in rows {
+        assert!(read(rel).contains(from), "{rel}: {from}");
+        refused_for(&build_with(rel, |s| s.replace(from, to)), field, why);
+    }
+    // Environment ranges.
+    let env = |extra: &str| Environment::from_doc(&Doc::parse(&format!("schema = \"environment/1\"\nid = \"e\"\n{extra}"), "e").unwrap());
+    let has = |r: Result<Environment, Refusal>, field: &str, why: &str| {
+        let r = r.unwrap_err();
+        assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(why)), "{r}");
+    };
+    has(env("[air]\nrh = { v = 150, unit = \"%\", label = \"INFERENCE\" }\n"), "air.rh", "0..100 %");
+    has(env("[fuel]\nron = { v = 91, unit = \"RON\", label = \"FACT\" }\nmon = { v = 93, unit = \"MON\", label = \"FACT\" }\n"), "fuel.mon", "MON above RON");
+    // Each schema reader refuses the others' files.
+    let hw = set().get(Schema::Hardware, "mustang-50-sefi-maf-1989").unwrap().clone();
+    let r = EngineDef::from_doc(&hw).unwrap_err();
+    assert_eq!((r.fields(), r.problems[0].reason.as_str()), (vec!["schema"], "is hardware/1, expected engine/1"));
+    let r = VehicleDef::from_doc(&hw).unwrap_err();
+    assert_eq!(r.problems[0].reason, "is hardware/1, expected vehicle/1");
+}
+
+#[test]
+fn overrides_reach_every_layer_and_only_known_paths() {
+    let build = "builds/a9l-stock.toml";
+    let with = |overrides: &str, vehicle_mass_unknown: bool| {
+        let mut s = set();
+        if vehicle_mass_unknown {
+            let v = read("vehicles/mustang-50-t5-1989.toml").replace("mass = { v = 1550, unit = \"kg\", label = \"INFERENCE\",", "mass = { unit = \"kg\", label = \"UNKNOWN\",");
+            s.add_str(&v, "vehicles/mustang-50-t5-1989.toml").unwrap();
+        }
+        s.add_str(&format!("{}\n[overrides]\n{overrides}\n", read(build)), build).unwrap();
+        s.build("a9l-stock", &[&A9L_LEDGER])
+    };
+    // A vehicle field: refused while UNKNOWN, supplied by an override.
+    refused_for(&with("", true), "body.mass", "UNKNOWN in the file; supply it in the build's [overrides]");
+    let b = with("\"body.mass\" = { v = 1500, unit = \"kg\", label = \"INFERENCE\", src = \"test\" }", true).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((b.vehicle.mass_kg, b.overridden.clone()), (1500.0, vec!["body.mass".to_string()]));
+    // A misspelt path is refused, not recorded as overridden.
+    refused_for(&with("\"induction.manifold_volum\" = { v = 3.0, unit = \"L\", label = \"INFERENCE\", src = \"test\" }", false), "induction.manifold_volum", "not one the plant reads");
+    refused_for(&with("\"bodywork.mass\" = { v = 3.0, unit = \"kg\", label = \"INFERENCE\", src = \"test\" }", false), "bodywork.mass", "not an engine, hardware or vehicle path");
+    // A path the plant reads only when present may be added.
+    let b = with("\"injectors.rated_pressure\" = { v = 3.0, unit = \"bar\", label = \"INFERENCE\", src = \"test\" }", false).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(b.hardware.injector_rated_pa, 3.0e5);
+    // A curve override is a cal: reference.
+    refused_for(&with("\"bp.curve\" = { v = 1.0, label = \"INFERENCE\", src = \"test\" }", false), "bp.curve", "a curve override is a cal: reference");
+}
+
+#[test]
+fn load_dir_checks_directory_and_file_name() {
+    let dir = std::env::temp_dir().join(format!("eec-emu-defs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("engines")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(dir.join("engines").join(name), text).unwrap();
+    write("x.toml", "schema = \"engine/1\"\nid = \"y\"\n");
+    write("h.toml", "schema = \"hardware/1\"\nid = \"h\"\nfits = \"x\"\n");
+    write("ok.toml", "schema = \"engine/1\"\nid = \"ok\"\n");
+    let r = DefSet::load_dir(&dir).unwrap_err();
+    let got: Vec<(&str, &str, &str)> = r.problems.iter().map(|p| (p.layer.as_str(), p.field.as_str(), p.reason.as_str())).collect();
+    assert_eq!(
+        got,
+        vec![("engines/h.toml", "schema", "hardware/1 file in engines/"), ("engines/x.toml", "id", "id 'y' differs from the file name 'x'")],
+        "{r}"
+    );
+    std::fs::remove_file(dir.join("engines/x.toml")).unwrap();
+    std::fs::remove_file(dir.join("engines/h.toml")).unwrap();
+    assert_eq!(DefSet::load_dir(&dir).unwrap().docs.len(), 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Plan §6 prints the example files. Each must load as printed.
+#[test]
+fn the_plans_section_6_examples_parse() {
+    let plan = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/plans/engine-physics.md")).unwrap();
+    let start = plan.find("\n## 6. Definition format").expect("§6");
+    let end = start + plan[start..].find("\n## 7.").expect("§7");
+    let mut blocks = Vec::new();
+    let mut rest = &plan[start..end];
+    while let Some(i) = rest.find("```toml\n") {
+        let body = &rest[i + 8..];
+        let j = body.find("```").expect("closing fence");
+        blocks.push(&body[..j]);
+        rest = &body[j + 3..];
+    }
+    assert_eq!(blocks.len(), 5, "§6.2 to §6.6");
+    for b in &blocks {
+        Doc::parse(b, "plan §6").unwrap_or_else(|r| panic!("{r}"));
+    }
+    // §6.3 is the A9L car's hardware, and the build from it resolves.
+    let hw = blocks.iter().find(|b| b.contains("id     = \"mustang-50-sefi-maf-1989\"")).expect("§6.3");
+    let mut s = set();
+    s.add_str(hw, HW).unwrap();
+    s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_or_else(|r| panic!("{r}"));
 }
