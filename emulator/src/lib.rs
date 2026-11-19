@@ -13,7 +13,9 @@
 
 pub mod bus;
 pub mod cpu;
+pub mod cycle;
 pub mod decode;
+pub mod defs;
 pub mod engine;
 pub mod harness;
 pub mod identity;
