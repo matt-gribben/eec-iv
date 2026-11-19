@@ -100,6 +100,7 @@ pub struct PortChange {
     pub value: u8,
 }
 
+#[derive(Clone)]
 pub struct Periph {
     /// LSO latch (SFR 0x02).  FACT (SM 5-22, PDF 254): "When a bit is set to "1", the
     /// corresponding output is set high"; reset clears it.

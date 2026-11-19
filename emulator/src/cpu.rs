@@ -79,6 +79,9 @@ pub struct CpuStats {
     pub signed_prefix_misuse: u64,
 }
 
+/// `Clone` gives a full snapshot of the machine (CPU, memory, peripherals): run two copies from
+/// the same point and they stay identical until their inputs differ.
+#[derive(Clone)]
 pub struct Cpu {
     pub pc: u16,
     pub f: Flags,

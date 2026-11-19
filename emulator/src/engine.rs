@@ -423,6 +423,7 @@ pub struct EngineOutputs {
 }
 
 /// The engine simulator. Includes the A9L bench's OCC and fuel-pump-monitor models.
+#[derive(Clone)]
 pub struct EngineSim {
     pub cfg: EngineConfig,
     pub ctl: EngineControls,

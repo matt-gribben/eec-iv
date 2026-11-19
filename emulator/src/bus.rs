@@ -14,6 +14,7 @@ use crate::periph::Periph;
 /// Port".  Only addresses registered in [`Bus::input_ports`] are modelled; the rest is RAM.
 pub const EXT_IO: std::ops::RangeInclusive<u16> = 0x0900..=0x09FF;
 
+#[derive(Clone)]
 pub struct Bus {
     pub mem: Box<[u8; 0x10000]>,
     /// First address that is ROM (normally 0x2000).
