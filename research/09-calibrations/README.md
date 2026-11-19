@@ -32,6 +32,7 @@ Per-strategy / per-calibration notes for Ford EEC-IV (and related) binaries used
 | [roms/](./roms/) | Binary dumps + [MANIFEST.md](./roms/MANIFEST.md) |
 | [rom-format.md](./rom-format.md) | Binary layout, bank/strategy/cal split, checksums |
 | [strategy-structure.md](./strategy-structure.md) | How strategies and calibrations attach (banks, IDs, tools, emulator loaders) |
+| [strategy-identity.md](./strategy-identity.md) | The 113 public EEC-IV images grouped by a hash of their code (53 strategy ids), calibration ids, and why the A9L definition applies to GUFB only |
 | [comparison.md](./comparison.md) | Side-by-side 1GAA vs 1GAB vs BABY |
 
 Each calibration folder should contain:

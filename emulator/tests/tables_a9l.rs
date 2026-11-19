@@ -28,9 +28,13 @@ fn the_a9l_definition_applies_by_code_not_by_name() {
     let cpu = machine_with_rom(&rom).unwrap();
     assert!(tables::a9l().matches(&cpu.bus));
     assert_eq!(tables::definition_for(&cpu.bus).map(|d| d.name), Some("A9L (GUFB family)".to_string()));
-    // Another GUFB image (A9M) shares the code; a different strategy (LA3) does not.
+    // Another GUFB image (A9M) shares the strategy; GUF1 (A9P), which the old code fingerprint
+    // also matched, and a different strategy (LA3) do not. The full check is tests/identity.rs.
     if let Some(a9m) = common::rom("public/eec-iv/eecanalyzer/GUFB/A9M.BIN") {
         assert!(tables::a9l().matches(&machine_with_rom(&a9m).unwrap().bus));
+    }
+    if let Some(a9p) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") {
+        assert!(!tables::a9l().matches(&machine_with_rom(&a9p).unwrap().bus));
     }
     if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
         let cpu = machine_with_rom(&la3).unwrap();
