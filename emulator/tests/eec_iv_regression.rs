@@ -14,7 +14,7 @@
 //!   the 64 KiB address space (`peek8`) after the 2M instructions.
 mod common;
 
-use eec_emu::{machine_with_rom, Cpu, Event};
+use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 use std::fmt::Write as _;
 
 const STEPS: u64 = 2_000_000;
@@ -114,8 +114,9 @@ fn pinned() -> Vec<(String, String, u64, u64)> {
         .collect()
 }
 
-/// Run `paths` on all cores; results in input order. `None` when the image is missing.
-fn run_all(paths: &[String]) -> Vec<Option<(String, u64, u64)>> {
+/// Run `paths` on all cores; results in input order, with the processor the loader chose.
+/// `None` when the image is missing.
+fn run_all(paths: &[String]) -> Vec<Option<(CpuKind, String, u64, u64)>> {
     let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(16);
     let chunk = paths.len().div_ceil(n).max(1);
     std::thread::scope(|s| {
@@ -126,8 +127,10 @@ fn run_all(paths: &[String]) -> Vec<Option<(String, u64, u64)>> {
                     c.iter()
                         .map(|p| {
                             let rom = common::rom(&format!("public/{p}"))?;
-                            let mut cpu = machine_with_rom(&rom).ok()?;
-                            Some(run(&mut cpu))
+                            let mut cpu = machine_with_rom(&rom).unwrap_or_else(|e| panic!("{p}: {e}"));
+                            let kind = cpu.kind();
+                            let (v, t, f) = run(&mut cpu);
+                            Some((kind, v, t, f))
                         })
                         .collect::<Vec<_>>()
                 })
@@ -148,7 +151,7 @@ fn eec_iv_images_match_the_pre_8065_baseline() {
         let results = run_all(&paths);
         let mut out = String::new();
         for (p, r) in paths.iter().zip(results) {
-            if let Some((v, t, f)) = r {
+            if let Some((_, v, t, f)) = r {
                 writeln!(out, "{p}\t{v}\t{t:016x}\t{f:016x}").unwrap();
             }
         }
@@ -163,12 +166,16 @@ fn eec_iv_images_match_the_pre_8065_baseline() {
     let mut checked = 0;
     let mut bad = Vec::new();
     for (pin, r) in healthy.iter().zip(results) {
-        let Some((v, t, f)) = r else { continue };
+        let Some((kind, v, t, f)) = r else { continue };
         checked += 1;
+        if kind != CpuKind::I8061 {
+            bad.push(format!("{}: loaded as {kind:?}, not as an 8061 image", pin.0));
+        }
         if (v.as_str(), t, f) != (pin.1.as_str(), pin.2, pin.3) {
             bad.push(format!("{}: now {v} {t:016x} {f:016x}, pinned {} {:016x} {:016x}", pin.0, pin.1, pin.2, pin.3));
         }
     }
     eprintln!("{checked} of {} pinned EEC-IV images checked", healthy.len());
+    assert_eq!(checked, healthy.len(), "every pinned image in the catalog must be present and load");
     assert!(bad.is_empty(), "EEC-IV behaviour changed:\n{}", bad.join("\n"));
 }
