@@ -153,6 +153,19 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     let idle = e.state.rpm;
     let idm_before = st.idm_pulses;
     e.ctl.faults.spark_out_open = true;
+    // LOS comes at the fifth missing read (the default, [DAI]'s five cylinder events), not
+    // before: step 1 ms at a time and look at the read count when it does.
+    let missing_before = st.missing;
+    let mut steps = 0;
+    while !e.ignition_status().los {
+        let before = e.ignition_status();
+        assert!(before.bad_reads < 5, "five bad reads and no LOS: {before:?}");
+        run(&mut cpu, &mut e, 0.001);
+        steps += 1;
+        assert!(steps < 500, "no LOS after 0.5 s");
+    }
+    let st = e.ignition_status();
+    assert_eq!((st.bad_reads, st.missing - missing_before), (5, 5), "{st:?}");
     // A9L's own view of IDM: Tslidm (0x1C4, 1/1024 s) is the time since the last IDM rising edge
     // on HSI7; past Vidmtm (130) it logs code 18 (engine-sim-a9l.md §3).
     let mut tslidm_max = 0;

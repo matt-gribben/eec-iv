@@ -1347,6 +1347,23 @@ mod tests {
         assert_eq!(p.decode(0, false, 800.0), SawRead::Missing);
     }
 
+    /// The edges of the valid window and of the enable code: 64 and 1792 µs are in, a count
+    /// either side is out; 2048 ± 64 µs is the code and 68 µs either side of 2048 is not.
+    #[test]
+    fn valid_window_and_enable_code_edges() {
+        let p = EdisParams::new(EdisVariant::Edis8);
+        let valid = |w: f64| matches!(p.decode(us(w), false, 800.0), SawRead::Valid { .. });
+        assert!(valid(64.0) && valid(1792.0));
+        assert_eq!(p.decode(us(60.0), false, 800.0), SawRead::Invalid, "one count short of 64 µs");
+        assert_eq!(p.decode(us(1796.0), false, 800.0), SawRead::Invalid, "one count past 1792 µs (A9L's own upper clip)");
+        for code in [1984.0, 2112.0] {
+            assert_eq!(p.decode(us(code), false, 800.0), SawRead::EnableCode, "{code}");
+        }
+        for not_code in [1980.0, 2116.0] {
+            assert_ne!(p.decode(us(not_code), false, 800.0), SawRead::EnableCode, "{not_code}");
+        }
+    }
+
     /// The module counts a 4 µs clock: widths within one count decode alike, each count is
     /// 0.15625°, and A9L's 1540 µs zero reads one count retarded.
     #[test]
@@ -1402,6 +1419,13 @@ mod tests {
             assert!(rises.windows(2).all(|w| ((w[1] - w[0]) as f64 - period).abs() <= 1.0), "{v:?}");
             assert!((rises.len() as i64 - (1000 / 60 * ppr) as i64).abs() <= ppr as i64, "{v:?}: {} rises in 1 s", rises.len());
             assert!(r.out.edges.iter().filter(|e| e.1 == Line::Pip).all(|e| e.0 >= r.m.sync_at.unwrap().1));
+            // 50 % duty: each rise is followed by a fall half a period later.
+            let pip: Vec<(u64, bool)> = r.out.edges.iter().filter(|e| e.1 == Line::Pip).map(|e| (e.0, e.2)).collect();
+            assert!(pip[0].1, "{v:?}: starts with a rise");
+            for p in pip.chunks_exact(2) {
+                assert!(p[0].1 && !p[1].1);
+                assert!(((p[1].0 - p[0].0) as f64 - 0.5 * period).abs() <= 1.0, "{v:?}: high {} of {period}", p[1].0 - p[0].0);
+            }
         }
     }
 
@@ -1421,6 +1445,20 @@ mod tests {
         assert!(r.out.sparks[0].los, "it starts on LOS timing");
     }
 
+    /// The gap is at 90°, 60° and 50° BTDC of cylinder 1 on EDIS-4, -6 and -8: from a crank start
+    /// at −10°, sync comes one tooth after it, at 360 − gap + 10°.
+    #[test]
+    fn sync_follows_each_variants_gap() {
+        for (v, sync) in [(EdisVariant::Edis4, 280.0), (EdisVariant::Edis6, 310.0), (EdisVariant::Edis8, 320.0)] {
+            let r = run_edis(v, 600.0, 0.3, 30.0, &|_| None, Faults::default());
+            let (angle, state) = r.m.sync_at.unwrap();
+            assert_eq!(angle, sync, "{v:?}");
+            // At 600 RPM (3.6° per ms) the crank reaches that angle (from −10°) at this state.
+            assert_eq!(state, us((sync + 10.0) / 3.6 * 1000.0), "{v:?}");
+            assert!(pip_rises(&r.out)[0] > state && r.out.sparks[0].state > state, "{v:?}");
+        }
+    }
+
     /// Bad or missing SAWs: the module keeps the last valid advance for `los_after − 1` events,
     /// then fires on LOS (10° BTDC). It starts on LOS, and a valid SAW brings the advance back.
     #[test]
@@ -1430,8 +1468,10 @@ mod tests {
         let runs: Vec<(bool, usize)> = los.chunk_by(|a, b| a == b).map(|c| (c[0], c.len())).collect();
         assert_eq!(runs.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false], "LOS, SAW, LOS, SAW: {runs:?}");
         let sent_before_gap = r.saws.iter().filter(|s| s.0 < 20).count();
-        // Each SAW decides the event two after its PIP; after the last, four more reuse it.
-        assert_eq!(runs[1].1, sent_before_gap + EdisParams::new(EdisVariant::Edis8).los_after as usize - 1);
+        // Each SAW decides the event two after its PIP; after the last, four more reuse it: the
+        // fifth bad read ([DAI]'s five cylinder events, the default) gives LOS.
+        assert_eq!(EdisParams::new(EdisVariant::Edis8).los_after, 5);
+        assert_eq!(runs[1].1, sent_before_gap + 4);
         for s in &r.out.sparks {
             let want = if s.los { 10.0 } else { 29.0625 };
             assert_eq!(s.adv_deg, want);
@@ -1475,6 +1515,44 @@ mod tests {
             let deg = (next_rise - s.state) as f64 / spp * g.event_deg();
             assert!((deg - (29.0625 - 10.0)).abs() < 0.01, "{deg}");
         }
+    }
+
+    /// Wasted spark on all three variants, by the pairs of research edis.md §8: EDIS-4 A = 1/4,
+    /// B = 3/2; EDIS-6 A = 1/5, C = 4/3, B = 2/6; EDIS-8 (round robin) A = 1/6, B = 3/5,
+    /// C = 7/4, D = 2/8. Each coil fires its pair in turn.
+    #[test]
+    fn coil_pairs_for_every_variant() {
+        let cases: [(EdisVariant, &[(u8, u8, u8)], &[u8]); 3] = [
+            (EdisVariant::Edis4, &[(1, 4, 0), (3, 2, 1)], &[0, 1]),
+            (EdisVariant::Edis6, &[(1, 5, 0), (4, 3, 2), (2, 6, 1)], &[0, 2, 1]),
+            (EdisVariant::Edis8, &[(1, 6, 0), (3, 5, 1), (7, 4, 2), (2, 8, 3)], &[0, 1, 2, 3]),
+        ];
+        for (v, pairs, drive) in cases {
+            let r = run_edis(v, 1200.0, 0.5, 30.0, &|_| Some(793.6), Faults::default());
+            for s in &r.out.sparks {
+                let &(a, b, coil) = pairs.iter().find(|p| p.0 == s.cyl || p.1 == s.cyl).unwrap();
+                assert_eq!((s.coil, s.partner), (coil, Some(if s.cyl == a { b } else { a })), "{v:?}: {s:?}");
+            }
+            let coils: Vec<u8> = r.out.sparks.iter().map(|s| s.coil).collect();
+            let a = coils.iter().position(|&c| c == 0).unwrap();
+            assert_eq!(coils[a..a + drive.len()], *drive, "{v:?} drive order");
+        }
+    }
+
+    /// The read at 10° ATDC of event j decides event j + 1 (research edis.md §3.3: the value
+    /// read is used for the next firing). A9L answers the PIP of event k with a SAW 30° after it,
+    /// which the read of event k + 1 takes, so the SAW for PIP 20 fires event 22, 130.94° of
+    /// crank after the SAW started on EDIS-8, and no other event.
+    #[test]
+    fn the_read_after_a_saw_decides_the_next_event() {
+        let r = run_edis(EdisVariant::Edis8, 1500.0, 1.0, 30.0, &|k| Some(if k == 20 { 793.6 } else { 1536.0 }), Faults::default());
+        let saw = r.saws.iter().find(|s| s.0 == 20).unwrap();
+        let odd: Vec<&SparkEvent> = r.out.sparks.iter().filter(|s| !s.los && s.adv_deg != 0.0).collect();
+        assert_eq!(odd.len(), 1, "{odd:?}");
+        assert!((odd[0].adv_deg - 29.0625).abs() < 1e-9);
+        assert_eq!(odd[0].cyl, r.g.cyl_of_event(22));
+        let deg = (odd[0].state - saw.1) as f64 * 6.0 * 1500.0 / SPS;
+        assert!((deg - (2.0 * 90.0 - 20.0 - 29.0625)).abs() < 0.05, "{deg}° after the SAW started");
     }
 
     /// One 512 µs IDM pulse per firing; an open coil neither fires nor pulses IDM.
