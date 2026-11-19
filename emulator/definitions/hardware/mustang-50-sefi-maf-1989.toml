@@ -1,0 +1,97 @@
+# Hardware definition (schema hardware/1): the parts fitted to the engine. Format: docs/plans/engine-physics.md §6.
+
+schema = "hardware/1"
+id     = "mustang-50-sefi-maf-1989"
+fits   = "ford-302-ho-1989"
+
+[throttle]
+bore      = { v = 60, unit = "mm", label = "INFERENCE", src = "widely quoted, not fetched" }
+leak_flow = { v = 0.5, unit = "lb/min", label = "INFERENCE", src = "between ITHBMA 0.55 and T9102 0.40-0.45 at idle (a9l-tables-and-idle.md s6.4)" }
+
+[maf]
+kind     = { v = "hot-wire", label = "INFERENCE", src = "1989 change to mass air (S-STEEDA)" }
+diameter = { v = 55, unit = "mm", label = "INFERENCE", src = "widely quoted, not fetched" }
+output   = { v = "voltage", label = "FACT", src = "engine-sim-a9l.md:303 (A/D ch6)" }
+tau      = { v = 0.015, unit = "s", label = "INFERENCE", src = "emulator/src/engine.rs physics()" }
+
+[maf.curve]
+origin = "cal:A9L@0x8DE2"
+label  = "INFERENCE"
+src    = "Cloud table 54 = ROM 0x8DE2 x 0.3168 kg/h (engine-sim-a9l.md:341,347)"
+
+[injectors]
+count          = { v = 8, label = "FACT", src = "engine-sim-a9l.md:209" }
+mode           = { v = "sequential", label = "FACT", src = "engine-sim-a9l.md:241 (Outinj = 1)" }
+rated_flow     = { v = 19.0, unit = "lb/h", label = "INFERENCE", src = "S-STANGNET; ROM high slope 19.64 lb/h agrees (a9l-tables-and-idle.md:450)" }
+rated_pressure = { v = 2.69, unit = "bar", label = "INFERENCE", src = "39 psi (S-STANGNET); calc 39 * 0.06895" }
+
+[injectors.dead_time]
+origin = "cal:A9L@0x9B30"
+label  = "INFERENCE"
+src    = "Pwofs vs Vbat (emulator/src/engine.rs:136-137)"
+
+[fuel_regulator]
+manifold_referenced = { v = true, label = "INFERENCE", src = "S-STANGNET" }
+base_pressure       = { v = 2.69, unit = "bar", label = "INFERENCE", src = "S-STANGNET '39 psig ... vacuum disconnected'" }
+
+[thermistor.curve]
+origin = "part"
+label  = "INFERENCE"
+src    = "S-FFI-ECT rows 20-120 C (one secondary article, +-15 %); matches tables.md:178-193 there"
+x_unit = "degC"
+y_unit = "kohm"
+x = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
+y = [37.30, 24.27, 16.15, 10.97, 7.60, 5.37, 3.84, 2.80, 2.07, 1.55, 1.18]
+
+[ego]
+count  = { v = 2, label = "FACT", src = "eectch98 'Number HEGO Sensors 2'" }
+heated = { v = true, label = "FACT", src = "eectch98 pin 29" }
+
+[ignition]
+kind          = { v = "TFI", label = "FACT", src = "engine-sim-a9l.md:260" }
+pip_per_rev   = { v = 4, label = "FACT", src = "engine-sim-a9l.md:60" }
+pip_edge_btdc = { v = 10, unit = "deg", label = "INFERENCE", src = "engine-sim-a9l.md summary" }
+cid           = { v = false, label = "FACT", src = "engine-sim-a9l.md:121 (Hpcid = 0)" }
+
+[knock]
+fitted = { label = "UNKNOWN" }
+
+[idle_air]
+kind = { v = "bypass solenoid, PWM", label = "FACT", src = "a9l-tables-and-idle.md:555" }
+
+[idle_air.curve]
+origin = "cal:A9L@0x9256"
+label  = "INFERENCE"
+src    = "a9l-tables-and-idle.md s6.4"
+
+[tps]
+kind          = { v = "potentiometer", label = "INFERENCE" }
+closed_counts = { v = 176, label = "INFERENCE", src = "emulator/src/engine.rs default, inside the KOEO window" }
+wot_counts    = { v = 731, label = "INFERENCE", src = "closed + 555, the strategy's WOT threshold (engine-sim-a9l.md s6.3); real swing UNKNOWN" }
+
+[bp.curve]
+origin = "cal:A9L@0x8C78"
+label  = "INFERENCE"
+src    = "BP frequency vs pressure as the strategy reads it (engine-sim-a9l.md s6.5)"
+
+[throttle.cd]
+origin = "model"
+label  = "INFERENCE"
+src    = "generic placeholder in the 0.6-0.85 range; no part data"
+x_unit = "deg"
+y_unit = "1"
+x = [0, 10, 30, 60, 90]
+y = [0.60, 0.65, 0.72, 0.80, 0.85]
+
+[exhaust]
+backpressure_wot = { v = 8, unit = "kPa", label = "INFERENCE", src = "prototype value (108 kPa absolute at WOT); stock range 5-15 kPa" }
+
+[air_pump]
+fitted   = { v = true, label = "INFERENCE", src = "A9L thermactor logic AM1/AM2 and KOER 44/45/46" }
+fraction = { v = 0.35, label = "INFERENCE", src = "emulator/src/engine.rs:292, invented; in use until a flow is sourced" }
+flow     = { unit = "kg/h", label = "UNKNOWN", src = "optional; replaces fraction when sourced" }
+
+[sources]
+S-STEEDA   = "https://steeda.com/fox-body-horsepower-torque"
+S-STANGNET = "https://stangnet.com/mustang-forums/threads/injectors-and-fuel-press.783933/ (search summary)"
+S-FFI-ECT  = "https://www.fordmods.com/download/file.php?id=34318"
