@@ -1,0 +1,273 @@
+== dantob/NGIC9/12AF_NGIC9A5.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12BE_NGIC9B3.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12BF_NGIC9BE.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12CD_NGIC9CF.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12FD_NGIC9F9.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12VC_NGIC9V7.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12WD_NGIC9WG.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/12ZE_NGIC9Z4.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/22AB_NGIC9AJ.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== dantob/NGIC9/22VA_NGICA2Z.256k.bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7285=cd", "8:74bc=14", "8:9350=04", "8:9372=04", "8:9396=e2", "8:93b6=04", "8:94e9=0b", "8:9688=14"]
+== eecanalyzer/CCAQA/A4X2.BIN [1,8]
+8061-reset-path insns=1963 illegal_stops=20 first=Some("8:4eeb=e4")
+8065-aware insns=4467 per_bank={1: 2356, 8: 2111}
+  ROMBANK n->count {1: 12, 8: 14}
+  BANKn {0: 4, 3: 3} RETEI=8 ALT=0
+  xbank (from,to)->n {(1, 8): 3, (8, 1): 12} missing_banks={}
+  illegal stops=13 sample=["8:4eeb=e4", "8:500b=e2", "8:cdaf=e8", "8:cf65=04", "8:d0d8=e4", "8:d0f8=e2", "8:d992=0b", "8:db0b=e4", "8:dba0=e4", "8:dc42=04", "8:ddeb=e4", "8:de17=1c"]
+== eecanalyzer/CCAQA/VML0.BIN [1,8]
+8061-reset-path insns=1963 illegal_stops=20 first=Some("8:4eeb=e4")
+8065-aware insns=4467 per_bank={1: 2356, 8: 2111}
+  ROMBANK n->count {1: 12, 8: 14}
+  BANKn {0: 4, 3: 3} RETEI=8 ALT=0
+  xbank (from,to)->n {(1, 8): 3, (8, 1): 12} missing_banks={}
+  illegal stops=13 sample=["8:4eeb=e4", "8:500b=e2", "8:cdaf=e8", "8:cf65=04", "8:d0d8=e4", "8:d0f8=e2", "8:d992=0b", "8:db0b=e4", "8:dba0=e4", "8:dc42=04", "8:ddeb=e4", "8:de17=1c"]
+== eecanalyzer/CDAN4/BBS4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/CCA1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/DDX3.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/DDX4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/FTE1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/GGL4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/GLS0.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/HDD0.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/HPP4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/HYY1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/JJT0.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/JPA1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/JZP4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/KFF4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/KZA1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/LJC1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/LLX4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/NNC1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/NYC0.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/PCL4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/RCX5.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/SPP5.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN4/ZXA4.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6828 per_bank={1: 3052, 8: 3776}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=20 sample=["1:ccb1=e8", "1:ccdd=1f", "8:385c=04", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71af=ea", "8:7272=04", "8:741f=ea", "8:7504=04", "8:7525=c1", "8:755e=04"]
+== eecanalyzer/CDAN6/JJE1.BIN [1,8]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6847 per_bank={1: 3052, 8: 3795}
+  ROMBANK n->count {1: 31, 8: 12, 15: 3}
+  BANKn {0: 4, 2: 1} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 7, (8, 1): 31} missing_banks={}
+  illegal stops=23 sample=["1:ccae=e8", "1:ccda=1f", "8:3807=ec", "8:385c=04", "8:3860=ee", "8:3899=ec", "8:4ab5=e6", "8:4bde=e6", "8:4c18=ec", "8:71ab=ea", "8:726e=04", "8:741b=ea"]
+== eecanalyzer/CQAB1/XDT2.BIN [8,1]
+8061-reset-path insns=514 illegal_stops=6 first=Some("8:2155=10")
+8065-aware insns=6782 per_bank={1: 4140, 8: 2642}
+  ROMBANK n->count {0: 7, 1: 29, 8: 24, 14: 1, 15: 1}
+  BANKn {0: 4} RETEI=9 ALT=0
+  xbank (from,to)->n {(1, 8): 19, (8, 1): 29} missing_banks={}
+  illegal stops=38 sample=["1:2493=04", "1:24b3=0b", "1:24bd=0b", "1:24c1=0b", "1:2628=1e", "1:262e=1e", "1:2638=cd", "1:269f=0b", "1:26b3=04", "1:2773=1e", "1:2777=e2", "1:2879=04"]
+== mercury64/RZASA/CBR2.bin [0,1,8,9]
+8061-reset-path insns=81 illegal_stops=3 first=Some("8:21e3=10")
+8065-aware insns=9171 per_bank={0: 5422, 1: 447, 8: 1340, 9: 1962}
+  ROMBANK n->count {0: 71, 1: 78, 8: 17, 9: 21, 15: 1}
+  BANKn {0: 58, 3: 37} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 28, (0, 8): 7, (0, 9): 6, (1, 0): 23, (1, 9): 3, (8, 0): 30, (8, 1): 26, (8, 9): 12, (9, 0): 17, (9, 1): 24, (9, 8): 4} missing_banks={}
+  illegal stops=3 sample=["0:f13f=e4", "0:f610=04", "9:21a9=e2"]
+== mercury64/RZASA/MPON_200601b3b2.bin [0,1,8,9]
+8061-reset-path insns=81 illegal_stops=3 first=Some("8:21e3=10")
+8065-aware insns=9313 per_bank={0: 5421, 1: 447, 8: 1380, 9: 2065}
+  ROMBANK n->count {0: 74, 1: 78, 8: 17, 9: 21, 15: 1}
+  BANKn {0: 58, 3: 37} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 28, (0, 8): 7, (0, 9): 6, (1, 0): 23, (1, 9): 3, (8, 0): 30, (8, 1): 26, (8, 9): 12, (9, 0): 17, (9, 1): 24, (9, 8): 4} missing_banks={}
+  illegal stops=3 sample=["0:f140=e4", "0:f611=04", "9:21a9=e2"]

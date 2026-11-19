@@ -1,0 +1,527 @@
+<html xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns="http://www.w3.org/TR/REC-html40" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+
+<head>
+<meta name="GENERATOR" content="Microsoft FrontPage 5.0">
+<meta name="ProgId" content="FrontPage.Editor.Document">
+<meta name="description" content="Information about the EEC-V PCM and the sensors it uses">
+<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">
+
+<title>EEC V Computer - how it works</title>
+<style>
+<!--
+div.Section1
+	{page:Section1;}
+span.MsoHyperlink
+	{color:#CC9900;
+	text-decoration:underline;
+	text-underline:single;}
+-->
+</style>
+<!--[if gte mso 9]><xml>
+<o:CustomDocumentProperties>
+<o:Categories msdt:dt="string">Technology</o:Categories>
+<o:Approval_x0020_Level msdt:dt="string"></o:Approval_x0020_Level><o:Assigned_x0020_To msdt:dt="string"></o:Assigned_x0020_To></o:CustomDocumentProperties>
+</xml><![endif]-->
+<meta name="Microsoft Theme" content="ice64 011, default">
+</head>
+
+<body topmargin="0" leftmargin="0" marginwidth="0" marginheight="0" bottommargin="0" rightmargin="0" background="_themes/ice64/64bg.gif" bgcolor="#FFFFFF" text="#000000" link="#0000FF" vlink="#0000FF" alink="#0000FF"><!--mstheme--><font face="arial, Arial, Helvetica"><!--mstheme--></font><table border="0" width="100%" height="84" cellspacing="0" cellpadding="0">
+<tr>
+<td width="139" valign="top" align="left" rowspan="2" height="84"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/top1.jpg" width="500" height="84"><!--mstheme--></font></td>
+<td width="100%" valign="top" rowspan="2"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td width="34%" valign="top" align="left" height="23" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64top1.gif" width="15" height="23"><a href="index.html"><img border="0" src="images/ice64home.gif" width="68" height="23"></a><a href="contact.htm"><img border="0" src="images/ice64contact.gif" width="84" height="23"></a><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="167" valign="top" align="left" height="61"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center">
+<img border="0" src="images/fordlogo.gif" width="73" height="35"><br>
+<a href="http://www.aardvaak.net">
+<img src="images/blank.gif" border="0" width="1" height="1"></a> <br>
+<a href="http://www.aardvaak.net/faq.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/dcast.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/help.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/broadband.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/build.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/games.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/outlook.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/win98.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a>
+<a href="http://www.aardvaak.net/osx.html" style="text-decoration: none">
+<img src="images/blank.gif" border="0" width="1" height="1"> </a><!--mstheme--></font></td>
+</tr>
+</table><!--mstheme--><font face="arial, Arial, Helvetica">
+<!--mstheme--></font><table border="0" width="1176" cellspacing="0" cellpadding="0" height="489">
+<tr>
+<td valign="top" align="left" rowspan="2" background="images/ice64bg.gif" width="140" height="58"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font size="2" color="#FFFFFF">Last update: </font></p>
+<p align="center"><font size="2" color="#FFFFFF">
+<!--webbot bot="Timestamp" s-type="EDITED" s-format="%m/%d/%Y" startspan -->10/01/2006<!--webbot bot="Timestamp" i-checksum="12505" endspan --> </font>
+<!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="27" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td valign="top" align="center" height="29" width="1114" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<!--webbot bot="Navigation" s-type="banner" s-rendering="graphics" s-orientation b-include-home b-include-up u-page s-target startspan --><img src="_derived/eecv.htm_cmp_ice64010_bnr.gif" width="472" height="28" border="0" alt="EECV PCM"><!--webbot bot="Navigation" i-checksum="4170" endspan --> <!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="37" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64right.gif" width="35" height="31"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td valign="top" align="left" height="29" width="27"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64topleft.gif" width="27" height="29"><!--mstheme--></font></td>
+<td valign="top" align="center" height="29" width="1114" background="images/ice64topbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font size="1">
+<!--webbot bot="Navigation" s-type="global" s-orientation="horizontal" s-rendering="graphics" b-include-home="FALSE" b-include-up="FALSE" startspan --><a href="aboutus.htm"><img src="_derived/aboutus.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="About Us" align="middle"></a> <a href="links.htm"><img src="_derived/links.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Useful Links" align="middle"></a> <a href="cgi-bin/yabb/YaBB.pl"><img src="_derived/ext1338_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Forums" align="middle"></a> <a href="mlist.htm"><img src="_derived/mlist.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Mailing List" align="middle"></a><!--webbot bot="Navigation" i-checksum="887" endspan -->
+</font><!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="37"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64topright.gif" width="35" height="29"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="140" valign="top" align="left" height="354" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;
+<p>
+<!--webbot bot="Navigation" S-Orientation="vertical" S-Rendering="graphics" S-Type="children" B-Include-Home="FALSE" B-Include-Up="TRUE" startspan --><script language="JavaScript"><!--
+MSFPhover = 
+  (((navigator.appName == "Netscape") && 
+  (parseInt(navigator.appVersion) >= 3 )) || 
+  ((navigator.appName == "Microsoft Internet Explorer") && 
+  (parseInt(navigator.appVersion) >= 4 ))); 
+function MSFPpreload(img) 
+{
+  var a=new Image(); a.src=img; return a; 
+}
+// --></script><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav1n=MSFPpreload("_derived/up_cmp_ice64010_vbtn.gif"); MSFPnav1h=MSFPpreload("_derived/up_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="hardcore.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav1'].src=MSFPnav1h.src" onmouseout="if(MSFPhover) document['MSFPnav1'].src=MSFPnav1n.src"><img src="_derived/up_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Up" name="MSFPnav1"></a><!--webbot bot="Navigation" i-checksum="11671" endspan -->
+</p>
+<p>&nbsp;</p>
+<p align="center"><font color="#FFFFFF"><br>
+&nbsp;</font><!--mstheme--></font></td>
+<td width="27" height="354" valign="top" align="left" background="images/ice64leftbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td valign="top" align="left" width="1114"><!--mstheme--><font face="arial, Arial, Helvetica"><!--[if gte mso 9]><xml>
+<v:background id="_x0000_s1043" o:bwmode="white" o:targetscreensize="800,600">
+<v:fill src="EECV_image002.jpg" o:title="wertilea" type="frame" />
+</v:background></xml><![endif]-->
+<div class="Section1" style="width: 912; height: 10064">
+With the EEC V, their fifth-generation engine management module, Ford has 
+transcended mere engine management and opted for a more powerful Powertrain 
+Control Module – the PCM. The new module controls not only the fuel injection 
+and ignition timing, but also monitors the exhaust gases as well as taking 
+complete control of the A4LDE gearbox line pressure, gear shift scheduling and 
+the torque converter clutch. It is also built in line with the 1996 standards 
+for OBD II - the US requirement for standardised engine emissions and management 
+systems.<p align="center">&nbsp;<img border="0" src="images/obd.gif" width="544" height="380"></o:p></p>
+<p>With the 1996 EEC emission regulations more demanding and tighter than ever, 
+the module must leave nothing to chance. A host of sensors monitor ambient air 
+temperature, the temperature of the engine, airflow, engine load and revs and 
+vehicle speed and selects which time to inject the petrol and fire the spark 
+(via the EI module), which gear to select in the automatic gearbox, depending of 
+course whether Sport or Economy mode has been selected.</p>
+<p>Having fired the mixture inside the cylinder, the module then checks 
+the exhaust mixture as it leaves the engine, and then again after it has passed 
+through the catalyst, and if too many hydrocarbons are present it will adjust 
+the mixture to lean. At maximum continuous revs the EEC V on the 24V must be 
+able to monitor the inputs and control all of the functions in order to fire the 
+cylinders at the correct time, at the rate of 25 times <i>per second</i>. The 
+module also arranges the purging of the evaporative emission canister at a 
+suitable time, controls the
+<a href="vis.htm" style="text-decoration: underline; text-underline: single">
+variable resonance inlet</a> valves, makes allowance for the drag of the power 
+steering pump and aircon compressor, and arranges the introduction of exhaust 
+gases into the inlet manifold to prevent NO<sub>x</sub> emissions, (<a href="egr.htm">EGR</a>)</p>
+<p>How does it all work? What and where are the sensors? If you have an hour or 
+so to spare, here are the answers. </p>
+<p><i>Note: the gearbox references below are for the automatic gearbox, not the 
+manual.</i></p>
+<p><b><i>Gearbox</i></b><br>
+<b><a name="PCM"></a>Powertrain Control Module</b><br>
+The EEC V module is located beneath the dashboard behind the glove compartment. 
+It is pop-riveted to its bracket for security, and a port for connection to the
+<a href="fds2000.htm">OBD</a> diagnostics is provided on the underside of the 
+dashboard in the change cubby to the right of the steering column.</p>
+<p>The module constantly monitors the signals it receives from its many sensors. 
+Some of the sensors provide an analogue signal, and the PCM must first convert 
+these signals to digital before they can be used.</p>
+<p>The module usually sends a reference voltage to a sensor and then measures 
+the return signal for change, then searches a map in its memory for that value.&nbsp; 
+It then uses mapped responses in order to control the various valves and 
+solenoids accordingly. </p>
+<p>These maps are In Read-Only Memory (ROM), and are referred to constantly many 
+times a second, so that the many variables produced by the sensors can be 
+matched with the correct timings for ignition, for fuel quantity, for gearbox 
+pressures, gear selected and the torque clutch. Also stored here is the Limited 
+Operation Strategy (LOS), which enables the engine to run even if some sensors 
+fail.</p>
+<p>Stored in the Random Access Memory (RAM) is the adaptive strategy. This is 
+where the allowance is made for deterioration of some components, and values 
+which are missing or suspect can be substituted for another from the LOS. This 
+error and the substitute value is then stored for retrieval over eighty drive 
+cycles. A self test facility also stores any intermittent fault codes for the 
+same period. It is these codes which provide invaluable information for the WDS 
+diagnostic system.</p>
+<p style="tab-stops: 18.0pt">The PCM monitors both input and output devices for 
+any faults. If any are detected it will turn on a warning light in the 
+instrument panel(not installed on the Scorpio), store a fault code and display it when the WDS computer 
+diagnostic or <a href="obd2a.htm">Vehicle Explorer</a> is connected to the diagnostic port.</p>
+<p><b><i><font size="5">Engine</font><br>
+</i>Cranks<a name="CKP"></a>haft Position sensor</b><br>
+In order that the PCM can control the engine at all, the position of the 
+crankshaft must be known so that the cylinder in compression and the timing 
+of the next spark can be calculated. The CKP is an <a href="sensors.htm#ipg">
+inductive pulse</a> generator which scans protrusions on the flywheel or on a 
+toothed disk attached to the crankshaft, depending on engine. One of the teeth 
+or protrusions are missing, and this gap is situated at 90° before TDC. The 
+pulse generated by the sensor is analogue (a sine wave varying regularly between 
+positive and negative values) and this is converted to a digital PIP (Profile 
+Ignition Pickup) signal by the electronic ignition system (built into the EECV 
+on some models) and it is this PIP signal which is used by the PC<img border="0" src="images/ckpsensor.jpg" align="left" hspace="4" vspace="4" width="288" height="216">M to determine 
+engine speed and ignition timing. <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>Gearbox: It is also an input for the control of gearbox main line pressure, 
+gear shifts and the engagement of the torque converter clutch.&nbsp;</p>
+<p><b>C<a name="CMP"></a>amshaft Position sensor</b><br>
+When the engine first starts the exact position of the crankshaft will not be 
+known until the reference gap passes the CKP. To provide the initial starting 
+sequence the CMP scans a reference point on the camshaft. This analogue signal 
+is then used by the PCM to calculate the position of No 1 cylinder and together 
+with the PIP signal the PCM can then calculate the correct sequence of the 
+injectors.</p>
+<p>Once the engine is running, the PCM uses the PIP signal to control the fuel 
+injectors and the CMP signal is then used to optimise the closing time for the 
+EI module primary coil.&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>Still with me? Don’t look for any jokes – it doesn’t get any lighter than 
+this.</p>
+<p></p>
+<p><b>Thr<a name="TPS"></a>ottle Position Sensor</b><br>
+Mounted on the throttle housing or sometimes on the accelerator pedal, the TP 
+sensor is a potentiometer which is supplied with a reference voltage of 5V by 
+the PCM. As the throttle is opened by depressing the accelerator pedal, a 
+sliding contact moves across the resistance track inside the potentiometer, 
+which varies the voltage returned to the PCM – throttle closed, voltage low, 
+throttle wide open, voltage high. This voltage is then used by the PCM to 
+determine the throttle position and is also used for control of the gearbox, see 
+Gearbox below.</p>
+<p><img border="0" src="images/eecv_2.jpg" width="450" height="338"></p>
+<p>The PCM is able to determine the following TP conditions:</p>
+<!--mstheme--></font><!--msthemelist--><table border="0" cellpadding="0" cellspacing="0" width="100%">
+  <!--msthemelist--><tr><td valign="baseline" width="42"><img src="_themes/ice64/64bullet.gif" width="14" height="14" hspace="14" alt="bullet"></td><td valign="top" width="100%"><!--mstheme--><font face="arial, Arial, Helvetica">Closed throttle – idle <i>or</i> deceleration<!--mstheme--></font><!--msthemelist--></td></tr>
+  <!--msthemelist--><tr><td valign="baseline" width="42"><img src="_themes/ice64/64bullet.gif" width="14" height="14" hspace="14" alt="bullet"></td><td valign="top" width="100%"><!--mstheme--><font face="arial, Arial, Helvetica">Part open throttle – normal operation<!--mstheme--></font><!--msthemelist--></td></tr>
+  <!--msthemelist--><tr><td valign="baseline" width="42"><img src="_themes/ice64/64bullet.gif" width="14" height="14" hspace="14" alt="bullet"></td><td valign="top" width="100%"><!--mstheme--><font face="arial, Arial, Helvetica">Wide Open Throttle – (WOT) fuel enrichment <i>or</i><!--mstheme--></font><!--msthemelist--></td></tr>
+  <!--msthemelist--><tr><td valign="baseline" width="42"><img src="_themes/ice64/64bullet.gif" width="14" height="14" hspace="14" alt="bullet"></td><td valign="top" width="100%"><!--mstheme--><font face="arial, Arial, Helvetica">Wide open throttle – starting with engine flooded.<!--mstheme--></font><!--msthemelist--></td></tr>
+  <!--msthemelist--><tr><td valign="baseline" width="42"><img src="_themes/ice64/64bullet.gif" width="14" height="14" hspace="14" alt="bullet"></td><td valign="top" width="100%"><!--mstheme--><font face="arial, Arial, Helvetica">Throttle angle change rate – fuel enrichment.<!--mstheme--></font><!--msthemelist--></td></tr>
+<!--msthemelist--></table><!--mstheme--><font face="arial, Arial, Helvetica">
+<p>Together with other sensors, the PCM uses the throttle position to decide 
+idle speed, fuel quantity and ignition timing. </p>
+<p>Gearbox: Used by the PCM for control of main line pressure, gear shifts and 
+the torque converter clutch.&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p style="margin-left:18.0pt;tab-stops:18.0pt"><i>Fault Symptoms: Incorrect 
+shift scheduling - torque converter clutch engages/disengages early/late</i></p>
+<p><b>Electro<a name="EI"></a>nic Ignition System Module</b><br>
+Although some Ford models have the EI module built into the PCM, on the 24 valve 
+the EI is mounted on the offside wing behind the headlamp. </p>
+<p>The module controls the closing time of the
+<a href="htcircuit.htm" style="text-decoration: underline; text-underline: single">
+ignition primary circuit</a>, the opening times and hence the triggering of the 
+ignition by using the signal from the CKP, which has be converted to a digital 
+signal within the EI module. The EI module calculates the correct closing time 
+of the primary circuit, closes the circuit and then opens it at the time 
+calculated by the PCM to produce an ignition spark.</p>
+<p>The actual ignition angle is calculated by the PCM, which sends it to the EI 
+module in what is known as a Spark Advanced Word (SAW) signal. This SAW signal 
+is stored by the EI module which compares it with the digitised CKP signal to 
+determine the exact ignition timing. At exactly the appropriate moment the EI 
+module interrupts the current to the primary coil and this triggers an ignition 
+spark.</p>
+<p>If for some reason a SAW signal is not received, the EI module uses the data 
+last stored, but if five SAW signals are missed in succession the Limited 
+Operation Strategy is implemented. The leading and trailing edge of the PIP 
+signal is then used to trigger the ignition, giving a fixed timing of 10° BTDC. 
+The reduction in performance is, of course, drastic.</p>
+<p>After three successive SAW signals are identified by the EI module, normal 
+operation is resumed.</p>
+<p>Gearbox: It is also an input for the control of gearbox main line pressure, 
+gear shifts and the engagement of the torque converter clutch.&nbsp; <i>
+Monitored by: </i><i><a href="misfiremonitor.htm">Misfire</a></i></p>
+<p><b>M<a name="MAF"></a>ass Air Flow sensor</b><br>
+In order that the correct amount of fuel can be metered by the fuel injectors, 
+the MAF sensor must measure the mass of air entering the intake system.<img border="0" src="images/maf.jpg" align="left" hspace="4" vspace="4" width="288" height="216"></p>
+<p>It uses a well established hot-wire principle. A hot wire and an air 
+temperature probe are mounted together in the inlet duct. The hotwire is 
+maintained at 200°C hotter than the air temperature probe, and the current 
+needed to maintain this temperature is connected to a precision resistor. </p>
+<p>The principle is simple. The heated probe is cooled proportionally by the 
+mass of air which passes it in the duct, so the current required to heat the 
+probe varies according to the mass of the air passing through. From the voltage 
+reading in the resistor the PCM can then assign an accurate measurement of the 
+air flow and map the quantity of fuel to be emitted by the injectors.&nbsp; <i>
+Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>Gearbox: MAF is also an input for the control of gearbox gear shifts and the 
+engagement of the torque converter clutch.</p>
+<blockquote>
+<p><i>Fault Symptoms: Incorrect gearshift scheduling – torque converter clutch 
+engages/disengages early/late</i></p>
+</blockquote>
+<p><i>See also <a href="maftest.htm">Testing the MAF'</a> and
+<a href="cleanmaf.htm">'Cleaning the MAF'</a></i></p>
+<p><b>In<a name="IAT"></a>take Air Temperature sensor</b><br>
+The temperature of the air entering the engine has implications for fuelling, 
+since colder air is more dense. The IAT is mounted inside the air inlet manifold 
+and varies its resistance to a reference voltage of 5V from the PCM, and the 
+resultant voltage signal received by the PCM is assigned a corresponding 
+temperature value by the PCM. (<a href="sensors.htm#iat" style="text-decoration: underline; text-underline: single">Test 
+values</a>)&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>The signal is is one of those used by the PCM to to determine fuel metering 
+and ignition timing.</p>
+<p><b>Engi<a name="ECT"></a>ne Coolant Temperature sensor</b><br>
+Like the IAT, the ECT sensor varies a reference voltage of 5V by a resistance in 
+inverse proportion to temperature. It is mounted toward the front of the 
+cylinder head. </p>
+<p>The signal from the sensor is assigned a temperature value by the PCM, and is 
+one of the inputs to decide idle speed, fuel quantity and ignition timing and 
+torque converter clutch. See
+<a href="sensors.htm#ect" style="text-decoration: underline; text-underline: single">
+Test Values</a>&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>Gearbox: It is also an input for the control of gearbox main line pressure, 
+gear shifts and the engagement of the torque converter clutch.</p>
+<blockquote>
+<p><i>Fault Symptoms: Torque converter inoperative, high fuel consumption</i></p>
+</blockquote>
+<p><b>Idl<a name="IAC"></a>e Air Control Valve</b><br>
+This is a valve, not a sensor, and is an electronically controlled solenoid 
+which allows a flow of air to by-pass the throttle plate. Since the additional 
+air allows the engine to tick over, the valve can maintain the engine speed 
+regardless of load by varying the amount of air admitted.</p>
+<p>The PCM determines engine speed from the PIP signal. This is compared with 
+ECT, TP and MAF sensor information from which the PCM can calculate the amount 
+of IAC valve movement required. The valve receives pulses from the PCM, the 
+length of which determines the valve position.&nbsp; <i>Monitored by:
+<a href="ccmonitor.htm">CCM</a></i></p>
+<p><b>Fuel Inje<a name="INJ"></a>ctors</b><br>
+Also valves, operated electromagnetically, INJ meter and atomise the fuel into 
+the inlet manifold and are controlled directly from the PCM. A magnetic coil 
+acts upon the needle jet, and the time of opening and the length of opening are 
+determined by the PCM, triggered individually in a sequence, hence sequential 
+fuel injection (SFI). Since the injectors are not variable, it is the duration 
+that they remain open which provides the different quantity of fuel required.</p>
+<p>Injectors can be of side or vertical feed. In vertical feed, fuel is supplied 
+from above by means of a distributor line. Side feed injectors (used in the 24V) 
+are positioned in the fuel rail, so that the body of the injector is surrounded 
+in fuel. This has the advantage of cooling the injectors.&nbsp; <i>Monitored by:
+<a href="ccmonitor.htm">CCM</a></i></p>
+<p><b>Vehi<a name="VSS"></a>cle Speed Sensor</b><br>
+The VSS is driven by a tachometer drive in the transmission and uses the
+<a href="sensors.htm#hall" style="text-decoration: underline; text-underline: single">
+Hall effect</a> to provide a digital voltage signal to the PCM, which assigns a 
+corresponding vehicle speed to the signal. With other inputs, the PCM uses this 
+to calculate idle speed control, fuel enrichment during deceleration, and cuts 
+off fuel supply on closed throttle deceleration at speeds greater than 1800 rpm 
+and 5mph.</p>
+<p>An example of the way in which integration between different vehicle systems 
+is increasing is by considering this VSS signal. As well as providing vehicle 
+speed information to the PCM, the same signal is used by the electronic 
+Instrument cluster to display the vehicle speed, by the Trip computer to 
+calculate distance and speed, by the speed-sensitive power steering to reduce 
+steering assistance and by the cruise control system. The VSS signal is also 
+used by the radio for the Automatic Volume Control if the option is present and 
+turned on. </p>
+<p>In an automatic Scorpio the PCM uses the VSS as an input for the control of 
+line pressure, gear shifts and the engagement of the torque converter clutch and 
+compares the VSS sensor data with that of the TSS to control slip.&nbsp; <i>
+Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>This is undoubtedly why the Hall efect was chosen rather than the Inductive 
+pulse generator used on the CKP and the CMP.</p>
+<blockquote>
+<p><i>Fault Symptoms: harsh engagement, difficult engagement - sudden downshift 
+when throttle is closed - torque converter clutch fails to engage</i></p>
+</blockquote>
+<p><b>Heat<a name="HO2S"></a>ed Oxygen Sensor (Pre Catalyst &amp; Post Catalyst)</b><br>
+The HO2S, (also called a Lambda sensor) is a voltage generator positioned in the 
+exhaust flow ahead of the catalytic converter. It sends a voltage signal of 
+450mV to the PCM when it detects a Lambda level of 1, or an air/fuel ratio of 
+14.7:1, which is the ideal ratio for the combustion process.</p>
+<p>If the mixture detected is lean, the HO2S sends a signal of 200mV and the PCM 
+immediately sets the mixture to rich (<i>ie longer duration opening on INJ</i>). 
+Conversely, if the mixture is too rich then the HO2S send a signal of 800mV and 
+the PCM will lean out the mixture. In this way the PCM can keep a very close 
+control of exhaust emission.</p>
+<p>The operating temperature of the HO2S is about 200<sup>o</sup>C, so a heating 
+element is built into the sensor which is switched on by the ignition.</p>
+<p>In those vehicles which meet the 1996 EEC emission standards, a Post-Catalyst 
+HO2S is placed after the catalyst and is used to check the efficiency of the 
+pre-catalyst HO2S.</p>
+<p>The pre catalyst HO2S sensor is referred to as Sensor 1 and the post catalyst 
+one is Sensor 2 when reading OBD2 data.&nbsp; <i>Monitored by:
+<a href="ho2smonitor.htm">HO2S</a></i></p>
+<p><b>Ev<a name="EVAP"></a>aporative Emission Canister Purge Valve</b><br>
+Evaporated fuel from the petrol tank and the fuel lines is collected into a 
+canister where it is stored in order to meet the 1996 emission standards. The 
+EVAP purge valve is controlled by the PCM, which selects suitable moments to 
+open the EVAP purge valve which connects the canister to manifold vacuum. The 
+fumes are then drawn from the canister and used in the combustion process.&nbsp;
+<i>Monitored by: </i><i><a href="evapmonitor.htm">EVAP</a></i></p>
+<p>A quick test that the EVAP system is working can be done by releasing the 
+fuel cap when refilling at a Petrol Station - if it hisses then EVAP is working.</p>
+<p><b><a name="EGVReg"></a>Exhaust Gas Vacuum Regulator<br>
+</b>During part-load conditions, the pressure inside the combustion chamber may 
+be high enough to produce unwanted NO<sub>X</sub> emissions. (See
+<a href="designs.htm#egr" style="text-decoration: underline; text-underline: single">
+EGR</a>) When the PCM detects that emissions may be likely, it sends a signal to 
+the EGR vacuum regulator, which is in the vacuum line between the inlet manifold 
+and the EGR valve in the exhaust. The resulting vacuum acts on the EGR valve 
+which opens, admitting exhaust gas into the combustion chamber and ‘quenches’ 
+the combustion. At the same time, the PCM will make adjustments to timing and 
+mixture based on the signals from the EGR Pressure Transducer. <i>Monitored by:
+<a href="egrmonitor.htm">EGR</a></i></p>
+<p>The valve is operated by a magnetic coil acting against a spring. The greater 
+the strength of the signal from the PCM, the further the valve opens.</p>
+<p><b>E<a name="EGP"></a>GR Pressure Transducer</b><br>
+This is a ceramic resistance transducer which measures the pressure of the gas 
+flowing from the exhaust manifold to the inlet manifold via the EGR valve by 
+means of varying a reference voltage of 5V from the PCM. This information is 
+then used by the PCM to decide the optimum EGR rate and ignition timing 
+correction. Thus the amount of exhaust gas admitted to the combustion chambers 
+can be closely controlled, since quenching the combustion entirely would release 
+hydrocarbons and endanger the catalyst(s).&nbsp; <i>Monitored by:
+<a href="egrmonitor.htm">EGR</a></i></p>
+<p><b>Varia<a name="VISR"></a>ble Inlet System Vacuum Regulator</b><br>
+The VIS vacuum regulator is an electromagnetic switch located in the vacuum line 
+between the inlet manifold and the VIS actuator, and is controlled by the PCM. 
+(See
+<a href="vis.htm" style="text-decoration: underline; text-underline: single">
+variable resonance inlet</a>) With the ignition switched on and the revs are 
+less than 3200rpm, the VIS vacuum regulator receives a signal from the PCM and 
+opens, exposing the regulator to vacuum and closing the butterfly valves in the 
+secondary inlet duct. At this time, the air is drawn through the primary ducts 
+only, which causes high turbulence and improves engine torque.</p>
+<p>At engine speeds above 3,200rpm, the PCM sends a signal to the VIS vacuum 
+regulator and it closes, which opens the butterfly valves in the secondary ducts 
+of the variable inlet system. Now the engine is breathing through both primary 
+and secondary ducts and this produces a higher engine output.&nbsp; <i>Monitored 
+by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p><b>Powe<a name="PSP"></a>r Steering Pressure Switch</b><img border="0" src="images/psp.jpg" align="right" hspace="4" vspace="4" width="288" height="216"><br>
+Installed in the pressure pipe between the power steering pump and the steering 
+rack, the PSP is an on/off switch activated by pressure, which allows the PCM to 
+increase engine revs to allow for the drag of the power steering pump. The pump 
+demand will be highest when the greatest steering 
+maneuvers are made, and this will be at parking speeds when the engine will be 
+on tick-over. The demand will sometimes be greater than the IAC valve can 
+accommodate, so this signal is used by the PCM to make necessary adjustments.&nbsp;
+<i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p>Depending on model, the switch may be open-circuit or close-circuit on 
+pressure.</p>
+<p><b><i><font size="5">Gearbox Only</font></i></b></p>
+<p><b>Trans<a name="TRS"></a>mission Range Sensor</b><br>
+The signal from the TR sensor is used by the PCM as one input for the control of 
+main line pressure, gear shifts and the engagement of the coast and torque 
+converter clutches. The sensor is mounted on the top of the transmission housing 
+beneath the gear selector. It changes a control voltage from the PCM and returns 
+a low reading if the gear selector is in Park, and a high voltage if the 
+selector is in 1 position, and in fixed steps between.&nbsp;&nbsp; <i>Monitored 
+by: <a href="ccmonitor.htm">CCM</a></i></p>
+<blockquote>
+<p><i>Fault Symptoms: harsh engagement – 3-4 downshift not operating – no speed 
+drop in P or N</i></p>
+</blockquote>
+<p><b>Over<a name="OCS"></a>drive Cancel Switch</b><br>
+The OCS is mounted on the selector lever and connects to the PCM with a signal 
+wire and a ground. It generates a short signal which operates in the PCM to 
+change the overdrive condition, either 3-4 or 4-3 shifts and to control the 
+overdrive clutch. The OCS also makes or breaks the circuit to the relay 
+operating the O/D OFF indicator in the instrument panel.</p>
+<blockquote>
+<p><i>Fault Symptoms: O/D does not switch off – no engine braking in 2<sup>nd</sup> 
+and 3<sup>rd</sup> gear</i></p>
+</blockquote>
+<p><b>E<a name="ESW"></a>conomy/Sport/Winter switch</b><br>
+The PCM uses the signal from the ESW switch as an input for main line pressure, 
+shift scheduling and the torque converter clutch.</p>
+<p>The driver can select modes which have the following effect:</p>
+<p><b><font size="4">E</font></b> is normal Drive mode, and the PCM defaults to 
+this mode on ignition on. The Torque Converter clutch operates in 2<sup>nd</sup>, 
+3<sup>rd</sup> and 4<sup>th</sup> gears.</p>
+<p><b><font size="4">S</font></b> in Sport mode the PCM selects higher shift 
+speeds (up and down) at part load, and the torque converter clutch operates in 3<sup>rd</sup> 
+and 4<sup>th</sup> gear only.</p>
+<p><b><font size="4">W</font></b> in Winter drive mode the PCM selects 2<sup>nd</sup> 
+as the move-off gear. Remaining gears shift in the same way as ‘E’ but with 
+different, softer, timings.</p>
+<p><b>Trans<a name="TSS"></a>mission Speed Sensor</b><br>
+In the A4LDE gearbox, as well as the torque converter being engaged and 
+disengaged, there is a controlled slip to aid smoothness. The PCM uses the input 
+from the TSS in order to compare the torque converter input speed with the 
+transmission speed in order to control the degree of slip.</p>
+<p>The TSS is mounted on the centre planetary gear carrier and produces a 
+frequency signal in direct proportion to the transmission speed.</p>
+<p>In the A4LDe (fitted to the Scorpio V6 12V) there is no controlled slip and 
+this feature is not present.&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<blockquote>
+<p><i>Fault Symptoms: rising engine speed with all gear changes – harsh 
+engagement – shift delayed, then harsh</i></p>
+</blockquote>
+<p>&nbsp;<b><a name="BOO"></a>Brake On/Off 
+switch.</b><br>
+The PCM uses the signal from the BOO switch in order to release the torque 
+converter clutch when the brakes are applied. The PCM reads the voltage as 0 – 
+brakes off and 12V – brakes applied.&nbsp; <i>Monitored by:
+<a href="ccmonitor.htm">CCM</a></i></p>
+<blockquote>
+<p><i>Fault Symptoms: BOO switch stuck on: torque converter fails to engage when 
+throttle is less than &#8531; open</i></p>
+<p><i>BOO switch stuck off: torque converter fails to disengage when brakes are 
+used.</i></p>
+</blockquote>
+<p><b>Transmis<a name="TOT"></a>sion Fluid Temperature Sensor</b><br>
+The TOT sensor is mounted in the automatic gearbox sump and its input is used by 
+the PCM for control of the torque converter clutch. When the temperature is low 
+(below 15<sup>O </sup>C) and when too high (above 150<sup>O</sup> C) the PCM 
+prevents the Torque converter clutch from engaging.</p>
+<p>The sensor changes a control voltage from the PCM inverse to temperature. 
+When the temperature is low, the sensor resistance is high, and vice-versa.</p>
+<p>This protects the transmission from malfunctioning due to excessive fluid 
+temperatures.&nbsp; <i>Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<blockquote>
+<p><i>Fault Symptoms: torque converter clutch engages early during cold starting 
+- harsh or slipping engagement</i></p>
+</blockquote>
+<p><b>Air C<a name="ACS"></a>onditioning Switch</b><br>
+The ACS is also an input for the PCM. When the air conditioning is switched on 
+the engine load changes because of the a/c compressor. The main line gearbox 
+pressure is adjusted by the PCM to allow for this change in engine load and 
+detects the system voltage on the switch, 0 for off, 12V for on.&nbsp; <i>
+Monitored by: <a href="ccmonitor.htm">CCM</a></i></p>
+<p><i><span lang="en-gb">F</span>ault Symptoms: faulty engagement of the torque 
+converter clutch<span lang="en-gb">.</span></i></p>
+<p><span lang="en-gb"><b>NOTE:</b> The EECV has fully implemented the OBDII 
+diagnosis system (although there is no MIL or Check Engine light) and constantly 
+checks the engine sensors as well as the emission-related systems. The sensors, 
+how they work and their fault diagnosis is shown in detail on
+<a href="obdindetail.htm">OBD Detail.</a> If one of the symptoms shown above 
+occurs in your vehicle, reading the diagnostic system for a fault code could 
+save a great deal of expensive investigation.</span></p>
+<p align="center"><i><span lang="en-gb"><font size="2">EricR</font></span></i></p>
+</div>
+<!--mstheme--></font></td>
+<td width="37" height="354" valign="top" align="left" background="images/ice64rightbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="140" valign="top" align="left" background="images/ice64bg.gif" rowspan="2" height="77"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64left.gif" width="140" height="12"><p>&nbsp;<!--mstheme--></font></td>
+<td width="27" height="77" valign="top" align="left" rowspan="2" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64btmleft.gif" width="27" height="50"><!--mstheme--></font></td>
+<td width="1114" height="20" valign="top" align="left" background="images/ice64btmbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font size="2">Copyright © 2001 www.fordscorpio.co.uk</font><!--mstheme--></font></td>
+<td width="37" height="77" valign="top" align="left" rowspan="2" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64btmright.gif" width="35" height="50"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="1114" height="57" valign="top" align="center" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp; <!--mstheme--></font></td>
+</tr>
+</table><!--mstheme--><font face="arial, Arial, Helvetica"><!--mstheme--></font></body>
+
+</html>
