@@ -596,6 +596,22 @@ fn coil_open_bits_must_be_coils_the_ignition_has() {
     }))
     .unwrap();
     assert_eq!(num(st.get("ignition").unwrap(), "coil_open"), 8.0);
+    // Back to Auto in the same command, with the EDIS-8 fitted: stock A9L's calibration asks for
+    // the TFI, so coil B is refused.
+    s.execute(secs(0.05)).unwrap();
+    let e = s.execute(engine(|e| {
+        e.ignition = Some(IgnitionChoice::Auto);
+        e.coil_open = Some(2);
+    }))
+    .unwrap_err();
+    assert_eq!(e, "coil_open 2: the tfi has one coil (bit 0)");
+    // The calibration as it is now, before any step has swapped the module: Hphidres = 1 asks
+    // for an EDIS-8 while the TFI is still fitted.
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(Command::PokeCal { addr: 0x9449, bytes: vec![1] }).unwrap();
+    let st = s.execute(engine(|e| e.coil_open = Some(8))).unwrap();
+    assert_eq!(st.get("ignition").unwrap().get("kind").and_then(Value::as_str), Some("tfi"), "not swapped yet");
 }
 
 #[test]

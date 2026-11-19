@@ -873,20 +873,7 @@ impl EngineSim {
     /// injectors: a synthetic EDIS-4 or EDIS-6 on A9L checks spark only).
     fn select_ignition(&mut self, cpu: &mut Cpu) {
         let current = self.cfg.geometry.cylinders();
-        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
-            (Some(cpu.bus.peek8(a9l_cal::HPHIDRES)), Some(cpu.bus.peek8(a9l_cal::PIPSC)))
-        } else {
-            (None, None)
-        };
-        let cal_cyl = match pipsc {
-            Some(n @ (4 | 6 | 8)) => n,
-            Some(_) => 8,
-            None => current,
-        };
-        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
-            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
-            _ => IgnitionKind::Tfi,
-        };
+        let (hph, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
         let kind = self.ctl.ignition.kind().unwrap_or(cal_kind);
         let cylinders = match kind {
             IgnitionKind::Edis(v) => v.cylinders(),
@@ -914,6 +901,32 @@ impl EngineSim {
         self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
         self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
         self.recent_sparks.clear();
+    }
+
+    /// Hphidres and PIPsC (when the calibration is read), the cylinder count PIPsC gives, and
+    /// the ignition kind they ask for.
+    fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
+        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
+            (Some(cpu.bus.peek8(a9l_cal::HPHIDRES)), Some(cpu.bus.peek8(a9l_cal::PIPSC)))
+        } else {
+            (None, None)
+        };
+        let cal_cyl = match pipsc {
+            Some(n @ (4 | 6 | 8)) => n,
+            Some(_) => 8,
+            None => self.cfg.geometry.cylinders(),
+        };
+        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
+            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
+            _ => IgnitionKind::Tfi,
+        };
+        (hph, pipsc, cal_cyl, cal_kind)
+    }
+
+    /// The ignition `choice` gives on `cpu`'s calibration now: the forced kind, or under `Auto`
+    /// the kind the calibration asks for. The module itself is swapped at the next step.
+    pub fn ignition_kind_on(&self, choice: IgnitionChoice, cpu: &Cpu) -> IgnitionKind {
+        choice.kind().unwrap_or_else(|| self.read_calibration(cpu).3)
     }
 
     /// How the ignition was chosen.

@@ -78,15 +78,17 @@ fn ignition_faults_are_put_back_when_a_routine_ends() {
 
 /// `coil X open` for a coil the ignition does not have fails the step and changes nothing: the
 /// EDIS-4 has coils A and B, the TFI one coil. The count follows an `ignition` step at once,
-/// before the module is swapped at the next engine step.
+/// before the module is swapped at the next engine step, and under `auto` it is the
+/// calibration's.
 #[test]
 fn a_coil_the_ignition_lacks_fails_the_step() {
     let Some(rom) = common::a9l_image() else { return };
     let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
-    let text = "wait 0.1\ncoil B open\nignition edis-4\ncoil C open\ncoil B open\nignition edis-8\ncoil D open\nwait 0.1\n";
+    // Lines 9-10: back to Auto with the EDIS-8 fitted; stock A9L's calibration asks for the TFI.
+    let text = "wait 0.1\ncoil B open\nignition edis-4\ncoil C open\ncoil B open\nignition edis-8\ncoil D open\nwait 0.1\nignition auto\ncoil B open\n";
     let run = host.run(routine::parse(text).unwrap(), 10.0);
     let fails: Vec<(usize, &str)> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| (l.line, l.text.as_str())).collect();
-    assert_eq!(fails, [(2, "coil B: the tfi has coil A only"), (4, "coil C: the edis-4 has coils A-B only")], "{:#?}", run.log);
+    assert_eq!(fails, [(2, "coil B: the tfi has coil A only"), (4, "coil C: the edis-4 has coils A-B only"), (10, "coil B: the tfi has coil A only")], "{:#?}", run.log);
     assert_eq!(run.status, RunStatus::Finished);
     assert_eq!(host.engine.ctl.faults.coil_open, 0, "put back at the end");
     let opened: Vec<&str> = run.log.iter().filter(|l| l.text.ends_with(" open")).map(|l| l.text.as_str()).collect();

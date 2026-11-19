@@ -307,7 +307,7 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   - EDIS-8, dyno, 800-6000 RPM, closed and part throttle: the sparks land at Saftot within 0.19°, measured on the crank at each spark's machine state (not taken from the module's decided advance). The steady difference is one 4 µs count (0.156°) from the 1540 µs zero, or none when the 2.4 µs HSO tick rounds the width down. The SAW width equals 1540 − 25.6 × Saftot within 1.6 µs.
   - EDIS-6 and EDIS-4 (PIPsC 6 and 4): the same, within 0.16°, with each coil firing in turn.
   - A9L starts by itself on an EDIS, sending no SAW until it is out of underspeed.
-  - With the SAW wire pulled at idle, A9L keeps running on the module's limp-home timing (about 630-725 RPM), and its Tslidm (0x1C4) peaks at 42, far below the 130 (Vidmtm) that logs code 18, so the IDM it sees is normal.
+  - With the SAW wire pulled at idle, A9L keeps running on the module's limp-home timing (about 650-725 RPM), and its Tslidm (0x1C4) peaks at 42, far below the 130 (Vidmtm) that logs code 18, so the IDM it sees is normal.
 - **Results of the module model at its default parameters** (not FACTs about a real EDIS; see `edis.md` §3.4 and §10):
   - Every cranking firing is at 10° because the low-RPM LOS taper is off by default. [MM] says timing moves from near TDC up to 10° below about 400 rpm (single source, scope item 9); the model can follow it with `los_taper_rpm`.
   - With the SAW pulled, LOS comes at exactly the fifth missing read because `los_after` defaults to 5 ([DAI]; the sources conflict, scope item 5), and it ends at the first valid read (`los_exit_after` 1, no source).
