@@ -1,10 +1,14 @@
 //! Linear disassembler: `eec-dis <rom.bin> [start_hex] [count]`
-use eec_emu::Bus;
+//!
+//! 8065 (EEC-V) images are decoded with the 8065 opcodes (ROMBANK and ALT prefixes, BANKn,
+//! RETEI). The start may name a bank, `bank:addr` (e.g. `8:2155`); without one it is the boot
+//! bank 8. Each line then shows the bank: `8:2155: 10,01,ef,..  rombank 1; call b393`.
+use eec_emu::{decode_8065, Bus, CpuKind};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
-        eprintln!("usage: eec-dis <rom.bin> [start_hex=2000] [count=64]");
+        eprintln!("usage: eec-dis <rom.bin> [[bank:]start_hex=2000] [count=64]");
         std::process::exit(2);
     }
     let image = std::fs::read(&args[1]).unwrap_or_else(|e| {
@@ -16,8 +20,31 @@ fn main() {
         eprintln!("{}", e);
         std::process::exit(1);
     }
-    let mut pc = args.get(2).map(|s| u16::from_str_radix(s.trim_start_matches("0x"), 16).expect("start")).unwrap_or(0x2000);
+    let hex = |s: &str| u16::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| {
+        eprintln!("bad address {s}");
+        std::process::exit(2)
+    });
+    let (bank, mut pc) = match args.get(2) {
+        Some(s) => match s.split_once(':') {
+            Some((b, a)) => (Some(u8::from_str_radix(b, 16).expect("bank")), hex(a)),
+            None => (None, hex(s)),
+        },
+        None => (None, 0x2000),
+    };
     let count: usize = args.get(3).map(|s| s.parse().expect("count")).unwrap_or(64);
+    if bus.kind() == CpuKind::I8065 {
+        let bank = bank.unwrap_or(8);
+        if let Some(info) = &bus.image {
+            println!("# {}", info.summary());
+        }
+        for _ in 0..count {
+            let ins = decode_8065(pc, |a| bus.peek65(bank, a));
+            let bytes: Vec<String> = (0..ins.len as u16).map(|i| format!("{:02x}", bus.peek65(bank, pc.wrapping_add(i)))).collect();
+            println!("{:x}:{:04x}: {:<20}{}", bank, pc, bytes.join(","), ins);
+            pc = pc.wrapping_add(ins.len as u16);
+        }
+        return;
+    }
     for _ in 0..count {
         let ins = eec_emu::decode(pc, |a| bus.peek8(a));
         let bytes: Vec<String> = (0..ins.len as u16).map(|i| format!("{:02x}", bus.peek8(pc.wrapping_add(i)))).collect();
