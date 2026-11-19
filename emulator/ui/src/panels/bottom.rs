@@ -1,5 +1,5 @@
 //! Bottom tabs: Memory (hex dump of 0000-FFFF, peek reads), HSO event log, instruction trace,
-//! and the engine simulator (`panels/engine.rs`).
+//! the engine simulator (`panels/engine.rs`) and routines (`panels/routines.rs`).
 
 use crate::app::{BottomTab, EecApp};
 use crate::run_loop::SECS_PER_STATE;
@@ -16,7 +16,7 @@ use std::ops::Range;
 const HEIGHT: f32 = 210.0;
 
 impl EecApp {
-    pub(crate) fn render_bottom(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
         let border = theme::border(cx);
         let has_rom = self.has_rom();
@@ -32,6 +32,7 @@ impl EecApp {
                     1 => BottomTab::HsoLog,
                     2 => BottomTab::Trace,
                     3 => BottomTab::Engine,
+                    4 => BottomTab::Routines,
                     _ => BottomTab::Memory,
                 };
                 // Logs open at their newest entries.
@@ -39,6 +40,7 @@ impl EecApp {
                     BottomTab::HsoLog => this.hso_scroll.scroll_to_bottom(),
                     BottomTab::Trace => this.trace_scroll.scroll_to_bottom(),
                     BottomTab::Memory | BottomTab::Engine => {}
+                    BottomTab::Routines => this.routine_log_scroll.scroll_to_bottom(),
                 }
                 this.refocus(window, cx);
                 cx.notify();
@@ -46,19 +48,25 @@ impl EecApp {
             .child(Tab::new().label("Memory"))
             .child(Tab::new().label(format!("HSO log ({hso_len})")))
             .child(Tab::new().label(format!("Trace ({trace_len})")))
-            .child(Tab::new().label("Engine"));
+            .child(Tab::new().label("Engine"))
+            .child(Tab::new().label(if self.routine_running() { "Routines (running)" } else { "Routines" }));
 
-        if self.tab == BottomTab::Engine {
+        if matches!(self.tab, BottomTab::Engine | BottomTab::Routines) {
+            let (height, body) = if self.tab == BottomTab::Engine {
+                (HEIGHT, self.render_engine(cx))
+            } else {
+                (super::routines::HEIGHT, self.render_routines(window, cx))
+            };
             return v_flex()
-                .h(px(HEIGHT))
+                .h(px(height))
                 .flex_none()
                 .w_full()
                 .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)))
-                .child(self.render_engine(cx));
+                .child(body);
         }
 
         let extra = match self.tab {
-            BottomTab::Engine => unreachable!("rendered above"),
+            BottomTab::Engine | BottomTab::Routines => unreachable!("rendered above"),
             BottomTab::Memory => h_flex()
                 .gap_2()
                 .child(div().text_color(muted).child("peek reads"))
@@ -72,17 +80,17 @@ impl EecApp {
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
-            BottomTab::Memory | BottomTab::Engine => ("mem", if has_rom { 0x1000 } else { 0 }, self.mem_scroll.clone()),
+            BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => ("mem", if has_rom { 0x1000 } else { 0 }, self.mem_scroll.clone()),
             BottomTab::HsoLog => ("hso", hso_len, self.hso_scroll.clone()),
             BottomTab::Trace => ("trace", trace_len, self.trace_scroll.clone()),
         };
         let list = match self.tab {
-            BottomTab::Memory | BottomTab::Engine => uniform_list(id, count, cx.processor(Self::mem_rows)),
+            BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => uniform_list(id, count, cx.processor(Self::mem_rows)),
             BottomTab::HsoLog => uniform_list(id, count, cx.processor(Self::hso_rows)),
             BottomTab::Trace => uniform_list(id, count, cx.processor(Self::trace_rows)),
         };
         let header = match self.tab {
-            BottomTab::Memory | BottomTab::Engine => {
+            BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => {
                 let mut h = String::from("addr  ");
                 for i in 0..16 {
                     let _ = write!(h, " {i:X} ");

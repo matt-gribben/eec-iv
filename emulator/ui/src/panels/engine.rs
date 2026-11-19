@@ -67,7 +67,10 @@ impl EecApp {
     fn render_engine_controls(&self, e: &EngineSim, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
         let s = &self.engine_sliders;
+        // While a routine drives the engine its sliders follow the routine and can't be moved.
+        let scripted = self.routine_running();
         let row = |label: &'static str, slider: &Entity<SliderState>, value: String, enabled: bool| {
+            let enabled = enabled && !scripted;
             h_flex()
                 .gap_2()
                 .h(px(22.))

@@ -12,7 +12,8 @@
 //! before every instruction inside [`Machine::run`], as `harness::run_seconds` does.
 
 use crate::labels::{self, Labels};
-use eec_emu::engine::{self, EngineSim};
+use eec_emu::engine::{self, A9lReadings, EngineSim};
+use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{self, A9lBench, InputModel, a9l_pins};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::sto::{self, StoBlock};
@@ -711,6 +712,30 @@ impl Machine {
     }
 }
 
+/// Routines drive the machine through the same paths as the controls: STI through
+/// [`Machine::set_inputs`] (so the switch shows it), key cycles through [`Machine::key_cycle`].
+impl RoutineHost for Machine {
+    fn now_s(&self) -> f64 {
+        self.cpu.as_ref().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+    }
+    fn engine(&mut self) -> Option<&mut EngineSim> {
+        self.engine_mut()
+    }
+    fn readings(&self) -> Option<A9lReadings> {
+        // The addresses are A9L's; for any other strategy they would be nonsense.
+        if self.labels.a9l_bench { self.cpu.as_ref().map(A9lReadings::read) } else { None }
+    }
+    fn set_sti(&mut self, grounded: bool) {
+        self.set_inputs(|i| i.sti_grounded = grounded);
+    }
+    fn key_cycle(&mut self) -> Result<(), String> {
+        Machine::key_cycle(self)
+    }
+    fn codes(&mut self) -> Vec<StoBlock> {
+        self.sto_blocks().to_vec()
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1042,6 +1067,45 @@ pub(crate) mod tests {
         assert_eq!(p.hsi_scheduled(), 0);
         assert_eq!(p.hsi_square_wave(engine::pins::VSS), 0);
         assert!(m.engine().is_none());
+    }
+
+    /// Runs a built-in routine with the machine as its host, polled between 20 ms runs as the
+    /// Routines tab does.
+    fn run_routine(m: &mut Machine, file: &str) -> eec_emu::routine::RoutineRun {
+        use eec_emu::routine::{self, BUILTIN, RoutineRun};
+        let text = BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+        let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        run.poll(m);
+        for _ in 0..(600 * 50) {
+            if !run.is_running() {
+                break;
+            }
+            let out = m.run(100_000, u64::MAX, || false);
+            assert_eq!(out.stop, None);
+            run.poll(m);
+        }
+        for l in &run.log {
+            eprintln!("{file} {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+        }
+        run
+    }
+
+    /// Routines through the UI's machine: KOEO on the bench (STI through the switch's input, a
+    /// key cycle, codes from the harvested STO edges), then the stall routine on the engine,
+    /// which the Routines tab switches to.
+    #[test]
+    fn a9l_routines_run_with_the_machine_as_host() {
+        use eec_emu::routine::RunStatus;
+        let Some(mut m) = a9l() else { return };
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.failed), (RunStatus::Finished, 0));
+        assert!(!m.inputs().sti_grounded, "the routine opened STI again");
+        // Without the engine a driving routine stops at once and says why.
+        let run = run_routine(&mut m, "stall.routine");
+        assert!(matches!(run.status, RunStatus::Aborted(_)), "{:?}", run.status);
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        let run = run_routine(&mut m, "stall.routine");
+        assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
     }
 
     /// KOEO with the engine plant at its defaults (stopped, 20 °C): it must pass as on the bench.

@@ -2,26 +2,32 @@
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
 use crate::hsi_inputs;
-use crate::machine::Inputs;
+use crate::machine::{Inputs, Plant, RunOutcome};
+use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
 use crate::machine::{Machine, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
+use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
+use eec_emu::periph::STATES_PER_SECOND;
 
 actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, Quit]);
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
 const MIN_IDLE: Duration = Duration::from_millis(4);
+/// While a routine runs, the emulator runs in slices of at most this many machine states (20 ms
+/// emulated), with the routine polled between them, so waits and ramps stay fine-grained at Max.
+const ROUTINE_SLICE: u64 = STATES_PER_SECOND / 50;
 /// Least time between two "watchdog reset" toasts while resets keep coming.
 const WD_TOAST_EVERY: Duration = Duration::from_secs(5);
 
@@ -78,6 +84,7 @@ pub enum BottomTab {
     HsoLog = 1,
     Trace = 2,
     Engine = 3,
+    Routines = 4,
 }
 
 /// Sliders of the Engine tab.
@@ -116,6 +123,15 @@ pub struct EecApp {
     pub(crate) hso_scroll: UniformListScrollHandle,
     pub(crate) trace_scroll: UniformListScrollHandle,
     pub(crate) tab: BottomTab,
+    /// The routine running or last run (its log stays until the next one starts).
+    pub(crate) routine: Option<RoutineRun>,
+    /// Machine generation the routine last saw: a change it did not make (Reset, Open) ends it.
+    routine_gen: u64,
+    pub(crate) library: Library,
+    /// Library entry in the editor; `None` for a new routine not saved yet.
+    pub(crate) routine_sel: Option<usize>,
+    pub(crate) routine_editor: Entity<TextareaState>,
+    pub(crate) routine_log_scroll: UniformListScrollHandle,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -183,6 +199,14 @@ impl EecApp {
             ambient: engine_slider(-20.0, 45.0, 1.0, 20.0, |c, v| c.ambient_c = v),
         };
 
+        let library = Library::load(routines::user_dir());
+        let first_text = library.entries.first().map_or(String::new(), |e| e.text.clone());
+        let routine_editor = cx.new(|cx| {
+            let mut t = TextareaState::new(window, cx);
+            t.set_value(first_text, window, cx);
+            t
+        });
+
         let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
         subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
@@ -248,6 +272,12 @@ impl EecApp {
             hso_scroll: UniformListScrollHandle::new(),
             trace_scroll: UniformListScrollHandle::new(),
             tab: BottomTab::Memory,
+            routine: None,
+            routine_gen: 0,
+            library,
+            routine_sel: Some(0),
+            routine_editor,
+            routine_log_scroll: UniformListScrollHandle::new(),
             seen_wd_resets: 0,
             last_wd_toast: None,
             tried_default: None,
@@ -302,6 +332,7 @@ impl EecApp {
             self.set_banner(BannerKind::Error, format!("can't load {name}: the file is empty (0 bytes)"));
             return;
         }
+        self.cancel_routine("a ROM was opened");
         match self.machine.load(rom) {
             Ok(()) => {
                 self.labels = self.machine.labels;
@@ -370,6 +401,7 @@ impl EecApp {
     }
 
     pub(crate) fn reset(&mut self) {
+        self.cancel_routine("the machine was reset");
         match self.machine.reset() {
             Ok(()) => {
                 // No begin_run here, even while running: the fresh CPU never stopped at its
@@ -386,14 +418,111 @@ impl EecApp {
 
     /// Power off and on keeping Keep-Alive Memory (the self-test needs a valid KAM to pass).
     pub(crate) fn key_cycle(&mut self) {
+        self.cancel_routine("the key was cycled");
         match self.machine.key_cycle() {
-            Ok(()) => {
-                self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
-                self.clear_stop_banner();
-                self.rebase_clock();
-                self.show_pc(true);
-            }
+            Ok(()) => self.after_key_cycle(),
             Err(e) => self.set_banner(BannerKind::Warning, format!("Can't key cycle: {e}")),
+        }
+    }
+
+    fn after_key_cycle(&mut self) {
+        self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
+        self.clear_stop_banner();
+        self.rebase_clock();
+        self.show_pc(true);
+    }
+
+    // ------------------------------------------------------------------ routines
+
+    pub(crate) fn routine_running(&self) -> bool {
+        self.routine.as_ref().is_some_and(RoutineRun::is_running)
+    }
+
+    /// Parses the editor's text and runs it. A routine that needs the engine switches the vehicle
+    /// to the engine simulator; the emulator starts if it was paused.
+    pub(crate) fn run_routine(&mut self, cx: &mut Context<Self>) {
+        if !self.has_rom() {
+            self.set_banner(BannerKind::Warning, "Load a ROM to run a routine.");
+            return;
+        }
+        let text = self.routine_editor.read(cx).value().to_string();
+        let r = match routine_core::parse(&text) {
+            Ok(r) => r,
+            Err(e) => {
+                self.set_banner(BannerKind::Warning, format!("Routine: {e}"));
+                return;
+            }
+        };
+        if r.needs_engine() && self.machine.engine().is_none() {
+            if !self.labels.a9l_bench {
+                self.set_banner(BannerKind::Warning, "This routine drives the engine simulator, which models the A9L strategy only.");
+                return;
+            }
+            self.set_inputs(|i| i.plant = Plant::Engine);
+        }
+        self.cancel_routine("another routine started");
+        self.routine = Some(RoutineRun::new(r));
+        self.routine_gen = self.machine.generation;
+        if !self.running {
+            self.start_run();
+        }
+    }
+
+    /// Stops the running routine, if any (the vehicle is left as it is).
+    pub(crate) fn cancel_routine(&mut self, why: &str) {
+        if let Some(run) = self.routine.as_mut().filter(|r| r.is_running()) {
+            run.cancel(&mut self.machine);
+            if let Some(l) = run.log.last_mut() {
+                l.text = why.to_string();
+            }
+            run.status = RunStatus::Aborted(why.to_string());
+        }
+    }
+
+    /// Polls the routine; reports a key cycle it made and its end.
+    fn poll_routine(&mut self) {
+        let Some(mut run) = self.routine.take() else { return };
+        if run.is_running() {
+            if self.machine.generation != self.routine_gen {
+                // Reset or Open outside the routine: its deadlines are on the old clock.
+                run.cancel(&mut self.machine);
+            } else {
+                run.poll(&mut self.machine);
+                if self.machine.generation != self.routine_gen {
+                    self.routine_gen = self.machine.generation;
+                    self.after_key_cycle();
+                }
+                if !run.is_running() {
+                    self.report_routine_end(&run);
+                }
+            }
+        }
+        self.routine = Some(run);
+    }
+
+    fn report_routine_end(&mut self, run: &RoutineRun) {
+        let name = &run.routine.name;
+        let (kind, text) = match &run.status {
+            RunStatus::Finished if run.failed == 0 => (BannerKind::Info, format!("Routine \"{name}\" finished: {} check(s) passed.", run.passed)),
+            RunStatus::Finished => (BannerKind::Warning, format!("Routine \"{name}\" finished: {} passed, {} failed.", run.passed, run.failed)),
+            RunStatus::Aborted(why) => (BannerKind::Warning, format!("Routine \"{name}\" ended early: {why}")),
+            RunStatus::Running => return,
+        };
+        self.set_banner(kind, text);
+    }
+
+    /// While a routine drives the engine, the Engine tab's sliders follow its controls.
+    fn sync_engine_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(e) = self.machine.engine() else { return };
+        let c = &e.ctl;
+        let s = &self.engine_sliders;
+        for (slider, v) in [(&s.rpm, c.rpm), (&s.throttle, c.throttle * 100.0), (&s.mph, c.mph), (&s.brake, c.brake * 100.0), (&s.ambient, c.ambient_c)] {
+            let v = v as f32;
+            slider.update(cx, |st, cx| {
+                if (st.value().start() - v).abs() > 0.01 {
+                    st.set_value(v, window, cx);
+                }
+            });
         }
     }
 
@@ -501,7 +630,29 @@ impl EecApp {
         }
         let budget = self.pacer.budget(self.speed, dt);
         let deadline = now + FRAME_BUDGET;
-        let out = self.machine.run(budget, u64::MAX, || Instant::now() >= deadline);
+        let out = if self.routine_running() {
+            // Polled after the slider copy above, so a plant switch made by Run keeps the
+            // routine's settings.
+            self.poll_routine();
+            let mut total = RunOutcome::default();
+            while total.states < budget && total.stop.is_none() && Instant::now() < deadline {
+                let out = self.machine.run((budget - total.states).min(ROUTINE_SLICE), u64::MAX, || Instant::now() >= deadline);
+                total.states += out.states;
+                total.instructions += out.instructions;
+                total.stop = out.stop;
+                self.poll_routine();
+                if !self.routine_running() || out.states == 0 {
+                    break;
+                }
+            }
+            self.sync_engine_sliders(window, cx);
+            if self.tab == BottomTab::Routines && self.routine_log_scroll.is_scrolled_to_end() != Some(false) {
+                self.routine_log_scroll.scroll_to_bottom();
+            }
+            total
+        } else {
+            self.machine.run(budget, u64::MAX, || Instant::now() >= deadline)
+        };
         self.pacer.consume(self.speed, out.states);
         let end = Instant::now();
         self.frame_ms = end.duration_since(now).as_secs_f32() * 1000.0;
@@ -598,7 +749,7 @@ pub fn parse_addr(text: &str) -> Result<u16, String> {
 }
 
 impl Render for EecApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme();
         let (bg, fg, border) = (t.background, t.foreground, t.border);
 
@@ -654,7 +805,7 @@ impl Render for EecApp {
             .child(self.render_status(cx))
             .children(banner)
             .child(main)
-            .child(div().border_t_1().border_color(border).child(self.render_bottom(cx)))
+            .child(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)))
     }
 }
 

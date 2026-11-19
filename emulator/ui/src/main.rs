@@ -5,8 +5,8 @@
 //!
 //! Layout: toolbar and status line; CPU and register file (left, `panels/cpu.rs`); disassembly
 //! (centre, `panels/disasm.rs`); peripherals and harness inputs (right, `panels/periph.rs`,
-//! `hsi_inputs.rs`); Memory / HSO log / Trace / Engine tabs (bottom, `panels/bottom.rs`,
-//! `panels/engine.rs`).
+//! `hsi_inputs.rs`); Memory / HSO log / Trace / Engine / Routines tabs (bottom, `panels/bottom.rs`,
+//! `panels/engine.rs`, `panels/routines.rs`). Saved routines: `routines.rs`.
 //!
 //! Keys: Space run/pause, S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM
 //! kept), Cmd-O open, Cmd-Q quit.
@@ -19,6 +19,7 @@ mod labels;
 mod listing;
 mod machine;
 mod panels;
+mod routines;
 mod run_loop;
 mod theme;
 
