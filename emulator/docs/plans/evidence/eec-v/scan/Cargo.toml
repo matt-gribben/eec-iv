@@ -1,0 +1,9 @@
+[package]
+name = "eecv-scan"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eec-emu = { path = "/Users/matthew/Development/Personal/EEC-IV-Stuff/emulator" }
+
+[workspace]

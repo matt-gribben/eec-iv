@@ -2,14 +2,18 @@
 //!
 //! It produces the crank signal (PIP with a signature pulse), ignition feedback (IDM), road
 //! speed (VSS), the barometric sensor (BP) and every A/D sensor from a small engine model, and it
-//! measures the module's outputs: spark advance and injector pulse widths from the HSO pins, and
+//! measures the module's outputs: the spark output (through the ignition model in
+//! [`crate::ignition`], which fires the coils) and injector pulse widths from the HSO pins, and
 //! idle-air and EGR duty from the LSO port.
 //!
 //! Everything runs on emulated time (machine states), never wall time. The physics steps every
 //! [`STEP_STATES`] (1 ms); between steps the per-instruction work is a couple of compares.
-//! PIP edges are scheduled once each, from a continuous crank position, through
-//! [`Periph::schedule_hsi_edge`](crate::periph::Periph::schedule_hsi_edge), so they are captured
-//! with exact timer tags. An RPM change applies from the next step.
+//! The crank is a continuous angle ([`Crank`]); PIP edges are scheduled once each from it,
+//! through [`Periph::schedule_hsi_edge`](crate::periph::Periph::schedule_hsi_edge), so they are
+//! captured with exact timer tags. An RPM change applies from the next step.
+//!
+//! The engine's geometry (cylinders, firing order, banks, displacement) is in
+//! [`EngineConfig::geometry`]; the PIP rate follows from it. The A9L defaults are a V8.
 //!
 //! Strategy facts come from `research/05-hardware-io/engine-sim-a9l.md` (A9L, 1989-93 Mustang
 //! 5.0 SFI-MA). Sensor curves are the stock A9L tables, used as plant constants: the sensors
@@ -19,7 +23,9 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel, A9L_BP_HALF_PERIOD};
+use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
 use crate::periph::STATES_PER_SECOND;
+use std::ops::{Index, IndexMut};
 
 const SPS: f64 = STATES_PER_SECOND as f64;
 
@@ -28,6 +34,133 @@ pub const STEP_STATES: u64 = 5_000;
 
 /// Exhaust delay line length, in steps (1 ms each).
 const EXH_RING: usize = 1024;
+
+/// Firings the torque model keeps (it uses a quarter of the cylinder count of them).
+const RECENT_SPARKS: usize = 4;
+
+/// Most banks an engine has.
+pub const MAX_BANKS: usize = 2;
+
+/// One value per bank of the engine (1 or 2). `Copy`, indexable and iterable by value like the
+/// array it replaces; indexing past the bank count panics.
+#[derive(Clone, Copy, PartialEq)]
+pub struct PerBank {
+    v: [f64; MAX_BANKS],
+    n: u8,
+}
+
+impl PerBank {
+    /// Zero for each of `banks` banks (1 or 2).
+    pub fn new(banks: usize) -> PerBank {
+        PerBank { v: [0.0; MAX_BANKS], n: banks.clamp(1, MAX_BANKS) as u8 }
+    }
+
+    pub fn len(&self) -> usize {
+        self.n as usize
+    }
+
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, f64> {
+        self.v[..self.n as usize].iter()
+    }
+
+    pub fn as_slice(&self) -> &[f64] {
+        &self.v[..self.n as usize]
+    }
+
+    /// Mean over the banks.
+    pub fn mean(&self) -> f64 {
+        self.iter().sum::<f64>() / self.n as f64
+    }
+
+    /// The value of bank `b`, or of the last bank if there are fewer (a one-bank engine's
+    /// second EGO input reads the first bank).
+    pub fn bank_or_last(&self, b: usize) -> f64 {
+        self.v[b.min(self.n as usize - 1)]
+    }
+}
+
+impl Default for PerBank {
+    fn default() -> Self {
+        PerBank::new(1)
+    }
+}
+
+impl std::fmt::Debug for PerBank {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl Index<usize> for PerBank {
+    type Output = f64;
+    fn index(&self, i: usize) -> &f64 {
+        &self.v[..self.n as usize][i]
+    }
+}
+
+impl IndexMut<usize> for PerBank {
+    fn index_mut(&mut self, i: usize) -> &mut f64 {
+        &mut self.v[..self.n as usize][i]
+    }
+}
+
+impl IntoIterator for PerBank {
+    type Item = f64;
+    type IntoIter = std::iter::Take<std::array::IntoIter<f64, MAX_BANKS>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.v.into_iter().take(self.n as usize)
+    }
+}
+
+impl<'a> IntoIterator for &'a PerBank {
+    type Item = &'a f64;
+    type IntoIter = std::slice::Iter<'a, f64>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+/// Where the ignition and the injectors are wired (HSI lines and HSO channels). The A9L map is
+/// [`IoMap::a9l`]; the sensors' A/D channels are still the [`pins`] constants.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IoMap {
+    /// HSI line of PIP.
+    pub pip_hsi: u8,
+    /// HSI line of IDM.
+    pub idm_hsi: u8,
+    /// HSO channel of the module's spark output (SPOUT, or SAW for EDIS).
+    pub spark_hso: u8,
+    /// HSO channel of each injector, by injector number from 1. The fuel side: on A9L it stays
+    /// eight injectors whatever ignition geometry is chosen.
+    pub inj_hso: Vec<u8>,
+    /// Bank (from 0) each injector feeds, in `inj_hso` order. The fuel side's banks, which feed
+    /// the EGO sensors, are the strategy's and do not follow the ignition geometry: a synthetic
+    /// EDIS-4 or EDIS-6 on A9L keeps the V8's two banks of four.
+    pub inj_bank: Vec<u8>,
+}
+
+impl IoMap {
+    /// A9L (research engine-sim-a9l.md §5.2): PIP HSI0, IDM HSI7, SPOUT (and the EDIS SAW) HSO5,
+    /// injectors for cylinders 1-8 on HSO 6, 7, 0, 1, 4, 2, 3, 8.
+    pub fn a9l() -> IoMap {
+        let inj_bank = EngineGeometry::v8_a9l().bank_of;
+        IoMap { pip_hsi: pins::PIP, idm_hsi: pins::IDM, spark_hso: pins::SPOUT, inj_hso: pins::INJ.to_vec(), inj_bank }
+    }
+
+    /// Banks on the fuel side (1 or 2).
+    pub fn fuel_banks(&self) -> usize {
+        self.inj_bank.iter().copied().max().map_or(1, |b| b as usize + 1)
+    }
+
+    /// The bank injector `i` (from 0) feeds.
+    pub fn injector_bank(&self, i: usize) -> usize {
+        self.inj_bank.get(i).map_or(0, |&b| b as usize)
+    }
+}
 
 /// A9L pin and channel assignments (listing header; research §0, §5.2, §6.0).
 pub mod pins {
@@ -162,24 +295,106 @@ fn f_from_c(c: f64) -> f64 {
     c * 9.0 / 5.0 + 32.0
 }
 
+/// Where a spark at machine state `state` on cylinder `cyl` landed, degrees BTDC: the crank
+/// angle at `state` against the nearest TDC of that cylinder. `None` if the cylinder is not in
+/// the firing order.
+fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Option<f64> {
+    let p = g.firing_order.iter().position(|&c| c == cyl)? as f64;
+    let theta = crank.angle_at(state);
+    let first = p * g.event_deg();
+    let tdc = first + 720.0 * ((theta - first) / 720.0).round();
+    Some(tdc - theta)
+}
+
+/// The A9L calibration bytes that choose its ignition. FACT (A9L listing; research
+/// `09-calibrations/ignition-by-strategy.md`): Hphidres 0x9449 non-zero selects the EDIS
+/// ("high data rate electronic spark") path, which sends SAW = 1540 − 25.6 × Saftot on HSO 5;
+/// PIPsC 0x9E61 is PIPs per engine cycle (8 on the stock V8; 4 or 6 make the same SAW come out
+/// at 2 or 3 PIPs per revolution).
+pub mod a9l_cal {
+    pub const HPHIDRES: u16 = 0x9449;
+    pub const PIPSC: u16 = 0x9E61;
+}
+
+/// Which ignition module the engine has: as the calibration says (`Auto`), or forced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IgnitionChoice {
+    /// A9L: EDIS-N when Hphidres (0x9449) is set, with N = PIPsC (0x9E61), else TFI.
+    #[default]
+    Auto,
+    Tfi,
+    Edis4,
+    Edis6,
+    Edis8,
+}
+
+impl IgnitionChoice {
+    pub const ALL: [IgnitionChoice; 5] = [IgnitionChoice::Auto, IgnitionChoice::Tfi, IgnitionChoice::Edis4, IgnitionChoice::Edis6, IgnitionChoice::Edis8];
+
+    pub fn name(self) -> &'static str {
+        match self.kind() {
+            None => "auto",
+            Some(k) => k.name(),
+        }
+    }
+
+    /// `auto`, `tfi`, `edis-4`, `edis-6` or `edis-8`.
+    pub fn parse(s: &str) -> Option<IgnitionChoice> {
+        if s == "auto" {
+            return Some(IgnitionChoice::Auto);
+        }
+        IgnitionKind::parse(s).map(|k| match k {
+            IgnitionKind::Tfi => IgnitionChoice::Tfi,
+            IgnitionKind::Edis(EdisVariant::Edis4) => IgnitionChoice::Edis4,
+            IgnitionKind::Edis(EdisVariant::Edis6) => IgnitionChoice::Edis6,
+            IgnitionKind::Edis(EdisVariant::Edis8) => IgnitionChoice::Edis8,
+        })
+    }
+
+    /// The forced kind, `None` for `Auto`.
+    pub fn kind(self) -> Option<IgnitionKind> {
+        match self {
+            IgnitionChoice::Auto => None,
+            IgnitionChoice::Tfi => Some(IgnitionKind::Tfi),
+            IgnitionChoice::Edis4 => Some(IgnitionKind::Edis(EdisVariant::Edis4)),
+            IgnitionChoice::Edis6 => Some(IgnitionKind::Edis(EdisVariant::Edis6)),
+            IgnitionChoice::Edis8 => Some(IgnitionKind::Edis(EdisVariant::Edis8)),
+        }
+    }
+}
+
+/// How the engine's ignition was chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct IgnitionSource {
+    /// The kind came from the calibration (`IgnitionChoice::Auto`), not an override.
+    pub from_calibration: bool,
+    /// Hphidres and PIPsC as read, when the calibration is read.
+    pub hphidres: Option<u8>,
+    pub pipsc: Option<u8>,
+    /// PIPsC was not 4, 6 or 8, so 8 was used.
+    pub pipsc_ignored: bool,
+    /// The kind the calibration asks for, as read at the latest step (`None` before the first).
+    pub calibration: Option<IgnitionKind>,
+}
+
 /// Vehicle and engine constants. Defaults: A9L in a 1989-93 Mustang 5.0.
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
-    /// PIP rising edges per crank revolution. FACT (PIPsC = 8 per 720°).
-    pub pips_per_rev: f64,
-    /// PIPs per engine cycle (720°); the first one of each cycle is the signature PIP.
-    pub pips_per_cycle: u32,
-    /// High time of a normal PIP as a fraction of its period. FACT: 45-55 % accepted.
-    pub normal_duty: f64,
-    /// High time of the signature (cylinder 1) PIP. INFERENCE from Sigkal: 35 % (30-40 %).
-    pub signature_duty: f64,
+    /// Cylinders, firing order, banks and displacement. The PIP rate is one pulse per cylinder
+    /// event: [`EngineGeometry::pips_per_rev`] (4 on the A9L V8; FACT, PIPsC = 8 per 720°).
+    pub geometry: EngineGeometry,
+    /// Where the ignition and injectors are wired.
+    pub io: IoMap,
+    /// The TFI module (PIP shape, LOS threshold, IDM pulse).
+    pub tfi: TfiParams,
+    /// Choose the ignition from the A9L calibration bytes ([`a9l_cal`]) under
+    /// [`IgnitionChoice::Auto`]. Off: TFI on the configured geometry.
+    pub ignition_from_a9l_calibration: bool,
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
     pub max_rpm: f64,
     /// Starter speed.
     pub crank_rpm: f64,
-    /// Swept volume, litres (5.0 = 302 ci).
-    pub displacement_l: f64,
     /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
     pub ve: f64,
     /// Intake manifold volume (plenum and runners), litres. INFERENCE.
@@ -264,13 +479,12 @@ impl EngineConfig {
 impl Default for EngineConfig {
     fn default() -> Self {
         EngineConfig {
-            pips_per_rev: 4.0,
-            pips_per_cycle: 8,
-            normal_duty: 0.5,
-            signature_duty: 0.35,
+            geometry: EngineGeometry::v8_a9l(),
+            io: IoMap::a9l(),
+            tfi: TfiParams::default(),
+            ignition_from_a9l_calibration: true,
             max_rpm: 6400.0,
             crank_rpm: 200.0,
-            displacement_l: 4.94,
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: 0.3168,
@@ -400,8 +614,13 @@ pub struct EngineControls {
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
     pub signature_pip: bool,
-    /// Crank becomes Run by itself once fuel and spark arrive.
+    /// Crank becomes Run by itself once fuel and spark arrive (injector pulses and coil
+    /// firings).
     pub auto_start: bool,
+    /// Ignition fault switches (spark output disconnected, open coils).
+    pub faults: Faults,
+    /// The ignition module: from the calibration, or forced.
+    pub ignition: IgnitionChoice,
 }
 
 impl Default for EngineControls {
@@ -418,6 +637,8 @@ impl Default for EngineControls {
             warmup_rate: 1.0,
             signature_pip: true,
             auto_start: true,
+            faults: Faults::default(),
+            ignition: IgnitionChoice::Auto,
         }
     }
 }
@@ -440,14 +661,15 @@ pub struct EngineState {
     pub mode_s: f64,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
-    /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (cylinders 1-4 and
-    /// 5-8), from the fuel the injectors delivered less what a cold engine fails to burn
-    /// (`EngineConfig::cold_fuel_loss`). Above 1 is lean. 0 when not measured.
-    pub lambda: [f64; 2],
-    /// λ seen by each EGO sensor: after the exhaust delay and any injected air.
-    pub lambda_exh: [f64; 2],
-    /// EGO sensor output, volts (EGO1 = cylinders 1-4, EGO2 = 5-8).
-    pub ego_v: [f64; 2],
+    /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
+    /// cylinders 1-4 and 5-8), from the fuel the injectors delivered less what a cold engine
+    /// fails to burn (`EngineConfig::cold_fuel_loss`). Above 1 is lean. 0 when not measured.
+    pub lambda: PerBank,
+    /// λ seen by each bank's EGO sensor: after the exhaust delay and any injected air.
+    pub lambda_exh: PerBank,
+    /// EGO sensor output per bank, volts (EGO1 = bank 1, EGO2 = bank 2; a one-bank engine
+    /// feeds EGO2 from bank 1).
+    pub ego_v: PerBank,
     /// Fuel delivered, g/s, all cylinders.
     pub fuel_gps: f64,
     /// Seconds the EGO sensors have been hot.
@@ -465,12 +687,19 @@ pub struct EngineState {
 /// What the simulator measured on the module's outputs.
 #[derive(Clone, Debug, Default)]
 pub struct EngineOutputs {
-    /// Spark advance of the latest spark, degrees BTDC (SPOUT rising edge against the PIP that
-    /// precedes it; research §5.5). `None` until a spark is timed against two PIPs.
+    /// Advance the latest coil firing happened at, degrees BTDC. For TFI, the SPOUT rising edge
+    /// against the PIP that precedes it (research §5.5), or the PIP rise on LOS. `None` until
+    /// the first firing.
     pub spark_adv: Option<f64>,
+    /// Where the latest firing landed, measured like a timing light: the TDC of its cylinder
+    /// minus the crank angle at the spark's machine state, degrees BTDC. It does not use the
+    /// advance the module decided on, so a firing scheduled at the wrong angle or time shows
+    /// here as a difference from [`EngineOutputs::spark_adv`].
+    pub spark_landed: Option<f64>,
+    /// Coil firings.
     pub sparks: u64,
-    /// Latest injector pulse width per cylinder 1-8, ms.
-    pub inj_pw_ms: [f64; 8],
+    /// Latest pulse width per injector (in [`IoMap::inj_hso`] order: cylinders 1-8 on A9L), ms.
+    pub inj_pw_ms: Vec<f64>,
     pub inj_pulses: u64,
     /// Injector open time, all cylinders, in the latest step's window (states).
     pub inj_open_states: u64,
@@ -487,22 +716,25 @@ pub struct EngineSim {
     pub state: EngineState,
     pub out: EngineOutputs,
     bench: A9lBench,
+    /// The ignition module. Chosen at every step from [`EngineControls::ignition`] and the
+    /// calibration; a different kind or cylinder count starts the crank over.
+    pub ignition: Ignition,
+    /// How it was chosen.
+    pub ign_source: IgnitionSource,
+    /// The crank: its angle, and the PIP clock.
+    crank: Crank,
+    /// The ignition's latest output (reused buffer).
+    ign_out: IgnOut,
+    /// Latest firing of each cylinder (machine state, advance), for the torque.
+    cyl_spark: Vec<Option<(u64, f64)>>,
+    /// The latest firings (machine state, advance), oldest first.
+    recent_sparks: std::collections::VecDeque<(u64, f64)>,
     /// The state of the last `update`, to notice a rebuilt CPU (states going backwards).
     last_state: u64,
     next_step: u64,
-    /// The next PIP edge (machine state, level), not yet scheduled; `None` when the crank is
-    /// stopped. When RPM changes, the time left to it is rescaled.
-    crank_next: Option<(u64, bool)>,
-    /// PIP number within the engine cycle (0 = cylinder 1, the signature PIP).
-    pip_k: u32,
-    /// States per PIP that `crank_next` was computed with.
-    crank_spp: f64,
     /// The state of the current physics step.
     step_state: u64,
-    /// Latest scheduled PIP rising edges (machine states), newest last.
-    pip_rises: [u64; 3],
     /// Bookkeeping for output measurement.
-    seen_spout: u64,
     seen_clears: [u64; 10],
     seen_high: [u64; 10],
     fuel_since_crank: u64,
@@ -512,24 +744,25 @@ pub struct EngineSim {
     lso_high: [u64; 8],
     vss_half: u64,
     attached: bool,
-    /// Fuel per engine cycle per bank (g), from each cylinder's latest pulse.
-    fuel_step: [f64; 2],
+    /// Fuel per engine cycle per bank (g), from each injector's latest pulse.
+    fuel_step: PerBank,
     /// BIDI output latch at the last step (AM1 = bit 3, AM2 = bit 4).
     bidi: u8,
-    /// Machine state of the latest spark.
-    last_spark: u64,
     /// Vehicle speed, m/s.
     speed_ms: f64,
     /// Smoothed fuel mass flow per bank, g/s.
-    fuel_bank_gps: [f64; 2],
+    fuel_bank_gps: PerBank,
     /// λ per bank per step, for the exhaust transport delay (newest at `exh_head`).
-    exh_ring: Vec<[f64; 2]>,
+    exh_ring: Vec<PerBank>,
     exh_head: usize,
 }
 
 impl EngineSim {
     pub fn new(cfg: EngineConfig) -> EngineSim {
         let ambient = EngineControls::default().ambient_c;
+        let banks = cfg.io.fuel_banks();
+        let cylinders = cfg.geometry.cylinders() as usize;
+        let injectors = cfg.io.inj_hso.len();
         EngineSim {
             state: EngineState {
                 rpm: 0.0,
@@ -541,9 +774,9 @@ impl EngineSim {
                 vbat: cfg.vbat_rest,
                 mode_s: 0.0,
                 thermostat: 0.0,
-                lambda: [0.0; 2],
-                lambda_exh: [0.0; 2],
-                ego_v: [0.0; 2],
+                lambda: PerBank::new(banks),
+                lambda_exh: PerBank::new(banks),
+                ego_v: PerBank::new(banks),
                 fuel_gps: 0.0,
                 ego_hot_s: 0.0,
                 mph: 0.0,
@@ -551,18 +784,19 @@ impl EngineSim {
                 clutch: 0.0,
                 stalled: false,
             },
+            ignition: Ignition::new(IgnitionKind::Tfi, cfg.tfi),
+            ign_source: IgnitionSource::default(),
+            crank: Crank::new(),
+            ign_out: IgnOut::default(),
+            cyl_spark: vec![None; cylinders],
+            recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             cfg,
             ctl: EngineControls::default(),
-            out: EngineOutputs::default(),
+            out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
             bench: A9lBench::new(),
             last_state: 0,
             next_step: 0,
-            crank_next: None,
-            pip_k: 0,
-            crank_spp: 0.0,
             step_state: 0,
-            pip_rises: [0; 3],
-            seen_spout: 0,
             seen_clears: [0; 10],
             seen_high: [0; 10],
             fuel_since_crank: 0,
@@ -572,12 +806,11 @@ impl EngineSim {
             lso_high: [0; 8],
             vss_half: 0,
             attached: false,
-            fuel_step: [0.0; 2],
+            fuel_step: PerBank::new(banks),
             bidi: 0,
-            last_spark: 0,
             speed_ms: 0.0,
-            fuel_bank_gps: [0.0; 2],
-            exh_ring: vec![[0.0; 2]; EXH_RING],
+            fuel_bank_gps: PerBank::new(banks),
+            exh_ring: vec![PerBank::new(banks); EXH_RING],
             exh_head: 0,
         }
     }
@@ -612,7 +845,7 @@ impl EngineSim {
     fn attach(&mut self, cpu: &mut Cpu) {
         let p = &mut cpu.bus.periph;
         let now = p.states;
-        for pin in [pins::PIP, pins::IDM, pins::VSS] {
+        for pin in [self.cfg.io.pip_hsi, self.cfg.io.idm_hsi, pins::VSS] {
             p.set_hsi_square_wave(pin, 0);
         }
         p.clear_hsi_schedule(pins::OWNED);
@@ -622,10 +855,9 @@ impl EngineSim {
         self.vss_half = 0;
         self.last_state = now;
         self.next_step = now;
-        self.crank_next = None;
+        self.crank.drop_pending();
         self.step_state = now;
-        self.pip_rises = [0; 3];
-        self.seen_spout = p.hso_records[pins::SPOUT as usize].sets;
+        self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
         for ch in 0..10 {
             self.seen_clears[ch] = p.hso_records[ch].clears;
             self.seen_high[ch] = p.hso_records[ch].high_states;
@@ -636,7 +868,81 @@ impl EngineSim {
         self.attached = true;
     }
 
+    /// The ignition the controls and the calibration ask for; a change replaces the module and,
+    /// with a different cylinder count, the geometry (the fuel side stays the A9L's eight
+    /// injectors: a synthetic EDIS-4 or EDIS-6 on A9L checks spark only).
+    fn select_ignition(&mut self, cpu: &mut Cpu) {
+        let current = self.cfg.geometry.cylinders();
+        let (hph, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
+        let kind = self.ctl.ignition.kind().unwrap_or(cal_kind);
+        let cylinders = match kind {
+            IgnitionKind::Edis(v) => v.cylinders(),
+            IgnitionKind::Tfi => cal_cyl,
+        };
+        self.ign_source = IgnitionSource {
+            from_calibration: self.ctl.ignition == IgnitionChoice::Auto,
+            hphidres: hph,
+            pipsc,
+            pipsc_ignored: pipsc.is_some_and(|n| !matches!(n, 4 | 6 | 8)),
+            calibration: Some(cal_kind),
+        };
+        if kind == self.ignition.kind() && cylinders == current {
+            return;
+        }
+        let p = &mut cpu.bus.periph;
+        if cylinders != current {
+            if let Some(g) = EngineGeometry::standard(cylinders, self.cfg.geometry.displacement_l) {
+                self.cfg.geometry = g;
+            }
+            self.crank.restart();
+            p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
+        }
+        self.ignition = Ignition::new(kind, self.cfg.tfi);
+        self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
+        self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
+        self.recent_sparks.clear();
+    }
+
+    /// Hphidres and PIPsC (when the calibration is read), the cylinder count PIPsC gives, and
+    /// the ignition kind they ask for.
+    fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
+        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
+            (Some(cpu.bus.peek8(a9l_cal::HPHIDRES)), Some(cpu.bus.peek8(a9l_cal::PIPSC)))
+        } else {
+            (None, None)
+        };
+        let cal_cyl = match pipsc {
+            Some(n @ (4 | 6 | 8)) => n,
+            Some(_) => 8,
+            None => self.cfg.geometry.cylinders(),
+        };
+        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
+            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
+            _ => IgnitionKind::Tfi,
+        };
+        (hph, pipsc, cal_cyl, cal_kind)
+    }
+
+    /// The ignition `choice` gives on `cpu`'s calibration now: the forced kind, or under `Auto`
+    /// the kind the calibration asks for. The module itself is swapped at the next step.
+    pub fn ignition_kind_on(&self, choice: IgnitionChoice, cpu: &Cpu) -> IgnitionKind {
+        choice.kind().unwrap_or_else(|| self.read_calibration(cpu).3)
+    }
+
+    /// How the ignition was chosen.
+    pub fn ignition_source(&self) -> IgnitionSource {
+        self.ign_source
+    }
+
+    /// The ignition `choice` gives: the forced kind, or under `Auto` the calibration's as read at
+    /// the latest step (the module fitted now, before the first step). The module itself is
+    /// swapped at the next step, so this is what a fault switch set now will act on.
+    pub fn ignition_kind_for(&self, choice: IgnitionChoice) -> IgnitionKind {
+        choice.kind().or(self.ign_source.calibration).unwrap_or(self.ignition.kind())
+    }
+
     fn step(&mut self, cpu: &mut Cpu, now: u64) {
+        self.select_ignition(cpu);
         let dt = STEP_STATES as f64 / SPS;
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
@@ -677,73 +983,74 @@ impl EngineSim {
         // Otherwise `physics` integrates the torque balance.
     }
 
-    /// Schedule every PIP edge before `end`. Each edge is scheduled exactly once; the one after
-    /// it is computed from the RPM of the moment, and if RPM changes before it is due, the time
-    /// left to it is rescaled, so the crank position stays continuous.
+    /// The ignition's PIP edges and firings for the window to `end`. Each edge is scheduled
+    /// exactly once; if RPM changes before one is due, the time left to it is rescaled, so the
+    /// crank angle stays continuous.
     fn schedule_crank(&mut self, cpu: &mut Cpu, now: u64, end: u64) {
-        let rpm = self.state.rpm;
-        if rpm <= 0.0 {
-            self.crank_next = None;
-            return;
+        let shape = self.ignition.shape(self.ctl.signature_pip);
+        let g = &self.cfg.geometry;
+        self.ign_out.edges.clear();
+        self.ign_out.sparks.clear();
+        match self.crank.begin(now, end, self.state.rpm, g, &shape) {
+            Some(w) => self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out),
+            None => self.ignition.idle(now, end, &mut self.ign_out),
         }
-        let spp = SPS * 60.0 / (rpm * self.cfg.pips_per_rev); // states per PIP
-        let mut next = match self.crank_next {
-            Some((at, level)) if at > now && self.crank_spp > 0.0 => {
-                (now + ((at - now) as f64 * spp / self.crank_spp).round() as u64, level)
-            }
-            Some(e) => e,
-            None => (now, true), // starting to turn: a PIP rises now
-        };
-        self.crank_spp = spp;
-        while next.0 < end {
-            let (at, rising) = next;
-            cpu.bus.periph.schedule_hsi_edge(at, pins::PIP, rising);
-            let signature = self.ctl.signature_pip && self.pip_k == 0;
-            let duty = if signature { self.cfg.signature_duty } else { self.cfg.normal_duty };
-            next = if rising {
-                self.pip_rises = [self.pip_rises[1], self.pip_rises[2], at];
-                (at + (duty * spp).round().max(1.0) as u64, false)
-            } else {
-                self.pip_k = (self.pip_k + 1) % self.cfg.pips_per_cycle;
-                (at + ((1.0 - duty) * spp).round().max(1.0) as u64, true)
+        self.apply_ignition(cpu);
+    }
+
+    /// Puts the ignition's output into the machine (PIP and IDM edges) and the engine (firings).
+    fn apply_ignition(&mut self, cpu: &mut Cpu) {
+        let p = &mut cpu.bus.periph;
+        for &(at, line, level) in &self.ign_out.edges {
+            let pin = match line {
+                Line::Pip => self.cfg.io.pip_hsi,
+                Line::Idm => self.cfg.io.idm_hsi,
             };
+            p.schedule_hsi_edge(at, pin, level);
         }
-        self.crank_next = Some(next);
+        for s in &self.ign_out.sparks {
+            self.out.sparks += 1;
+            self.sparks_since_crank += 1;
+            self.out.spark_adv = Some(s.adv_deg);
+            self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);
+            if let Some(slot) = self.cyl_spark.get_mut(s.cyl as usize - 1) {
+                *slot = Some((s.state, s.adv_deg));
+            }
+            if self.recent_sparks.len() == RECENT_SPARKS {
+                self.recent_sparks.pop_front();
+            }
+            self.recent_sparks.push_back((s.state, s.adv_deg));
+        }
+    }
+
+    /// What the ignition is doing.
+    pub fn ignition_status(&self) -> IgnitionStatus {
+        self.ignition.status()
     }
 
     /// Spark advance, injector pulses, IDM and output duty cycles since the last step.
     fn measure(&mut self, cpu: &mut Cpu, now: u64, dt: f64) {
+        // Spark: the module's spark output, through the ignition module.
+        self.ign_out.edges.clear();
+        self.ign_out.sparks.clear();
+        let ch = self.cfg.io.spark_hso as usize;
+        let p = &cpu.bus.periph;
+        let so = SparkOut { record: &p.hso_records[ch], edges: &p.hso_edges[ch] };
+        let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults };
+        self.ignition.measure(so, &self.crank, &self.cfg.geometry, m, &mut self.ign_out);
+        self.apply_ignition(cpu);
         let p = &mut cpu.bus.periph;
-        // Spark: SPOUT rising edge, timed against the PIP rise before it (research §5.5).
-        let spout = p.hso_records[pins::SPOUT as usize];
-        if spout.sets != self.seen_spout {
-            self.seen_spout = spout.sets;
-            self.out.sparks += 1;
-            self.sparks_since_crank += 1;
-            let t = spout.last_set;
-            self.last_spark = t;
-            let [a, b, c] = self.pip_rises;
-            let (prev, last) = if c != 0 && c <= t { (b, c) } else { (a, b) };
-            if prev != 0 && last > prev && last <= t {
-                // The spark lands 0.61-1.11 PIP periods after its reference PIP (45° to 0°),
-                // so a SPOUT edge within half a period of a PIP rise belongs to the PIP before.
-                let period = (last - prev) as f64;
-                let reference = if ((t - last) as f64) < period / 2.0 { prev } else { last };
-                self.out.spark_adv = Some(100.0 - 90.0 * (t - reference) as f64 / period);
-            }
-            // IDM: one rising edge per spark (coil primary), research §3.
-            let at = t.max(now) + 50;
-            p.schedule_hsi_edge(at, pins::IDM, true);
-            p.schedule_hsi_edge(at + 2_500, pins::IDM, false);
-        }
-        // Injectors: the latest pulse of each cylinder. Fuel per engine cycle is taken from
-        // each cylinder's latest pulse (open time less the dead time, at the injector's static
+        // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
+        // each injector's latest pulse (open time less the dead time, at the injector's static
         // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
+        // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
+        // geometry is fitted.
         let dead = injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
-        self.fuel_step = [0.0; 2];
-        for (cyl, &ch) in pins::INJ.iter().enumerate() {
+        self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
+        for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
+            let bank = self.cfg.io.injector_bank(cyl);
             let r = p.hso_records[ch as usize];
             let ch = ch as usize;
             let pulses = r.clears - self.seen_clears[ch];
@@ -757,7 +1064,7 @@ impl EngineSim {
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
-                self.fuel_step[cyl / 4] += grams; // per engine cycle
+                self.fuel_step[bank] += grams; // per engine cycle
             }
         }
         self.out.inj_open_states = open;
@@ -810,13 +1117,13 @@ impl EngineSim {
         let map_was = s.map_ratio;
         if running {
             let target = area / (area + 1.6e-4 * s.rpm);
-            let pumped_l_s = cfg.displacement_l * cfg.ve * s.rpm / 120.0;
+            let pumped_l_s = cfg.geometry.displacement_l * cfg.ve * s.rpm / 120.0;
             let tau = (cfg.manifold_l / pumped_l_s.max(1.0)).clamp(0.01, 0.5);
             s.map_ratio += (target - s.map_ratio) * (dt / tau).min(1.0);
         } else {
             s.map_ratio = 1.0;
         }
-        s.cyl_air_kgh = rho * cfg.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
+        s.cyl_air_kgh = rho * cfg.geometry.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
         let filling_kgh = if running { rho * cfg.manifold_l * 1e-3 * (s.map_ratio - map_was) / dt * 3600.0 } else { 0.0 };
         // The meter cannot read reverse flow; its own response is about 15 ms.
         let meter = (s.cyl_air_kgh + filling_kgh).max(0.0);
@@ -824,14 +1131,21 @@ impl EngineSim {
 
         // Fuel and mixture per bank: grams per engine cycle (720°) times cycles per second.
         let cycle_s = if running { 120.0 / s.rpm } else { 0.2 };
-        for b in 0..2 {
-            self.fuel_bank_gps[b] = if running { self.fuel_step[b] / cycle_s } else { 0.0 };
+        let banks = cfg.io.fuel_banks();
+        if self.fuel_bank_gps.len() != banks {
+            self.fuel_bank_gps = PerBank::new(banks);
+            s.lambda = PerBank::new(banks);
+            s.lambda_exh = PerBank::new(banks);
+            s.ego_v = PerBank::new(banks);
         }
-        s.fuel_gps = self.fuel_bank_gps[0] + self.fuel_bank_gps[1];
-        let air_bank_gps = s.cyl_air_kgh / 3.6 / 2.0;
+        for b in 0..banks {
+            self.fuel_bank_gps[b] = if running { self.fuel_step.bank_or_last(b) / cycle_s } else { 0.0 };
+        }
+        s.fuel_gps = self.fuel_bank_gps.iter().sum();
+        let air_bank_gps = s.cyl_air_kgh / 3.6 / banks as f64;
         let cold = ((cfg.warm_fuel_c - s.ect_c) / (cfg.warm_fuel_c - cfg.cold_fuel_ref_c)).clamp(0.0, 1.0);
         let burned = 1.0 - cfg.cold_fuel_loss * cold;
-        for b in 0..2 {
+        for b in 0..banks {
             s.lambda[b] = if running && self.fuel_bank_gps[b] > 1e-4 {
                 (air_bank_gps / (self.fuel_bank_gps[b] * burned * cfg.stoich)).min(4.0)
             } else {
@@ -846,14 +1160,15 @@ impl EngineSim {
         let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
         let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
         let upstream_air = self.bidi >> 3 & 1 == 1 && self.bidi >> 4 & 1 == 1;
-        for (exh, &l) in s.lambda_exh.iter_mut().zip(&seen) {
-            *exh = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
+        for b in 0..banks {
+            let l = seen.bank_or_last(b);
+            s.lambda_exh[b] = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
         }
         // Heated EGO sensors: switch once hot; about 0.85 V rich, 0.05 V lean, 0.45 V at λ = 1.
         // Cold, or with no exhaust flow, they sit near 0.3 V.
         s.ego_hot_s = if running { s.ego_hot_s + dt } else { (s.ego_hot_s - dt).max(0.0) };
         let hot = s.ego_hot_s >= cfg.ego_warmup_s;
-        for b in 0..2 {
+        for b in 0..banks {
             let l = s.lambda_exh[b];
             let target = if hot && running && l > 0.0 { 0.45 + 0.4 * ((1.0 - l) * 40.0).tanh() } else { 0.3 };
             s.ego_v[b] += (target - s.ego_v[b]) * (dt / 0.06).min(1.0);
@@ -861,13 +1176,28 @@ impl EngineSim {
 
         // Torque and motion (not while cranking or on the dyno).
         let now = self.step_state;
-        let spark_recent = self.last_spark != 0 && now.saturating_sub(self.last_spark) < (0.1 * SPS) as u64;
-        let lam = (s.lambda[0] + s.lambda[1]) / 2.0;
+        let lam = s.lambda.mean();
         let air_g_cycle = s.cyl_air_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
         // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
+        // Each firing counts at its own advance: the efficiency is the mean over the latest
+        // firings (a quarter of the cylinders, at least one), times the share of cylinders that
+        // fired in the last one and a half engine cycles (an open coil or a missed spark loses its
+        // cylinders). Nothing burns once no cylinder has fired for 0.1 s or one and a half
+        // cylinder events, whichever is longer. With every cylinder firing at one advance this is
+        // the mean-value figure for that advance.
         let mbt = 25.0 + 15.0 * (1.0 - s.map_ratio);
-        let f_spark = match self.out.spark_adv {
-            Some(a) if spark_recent => (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0),
+        let n_cyl = self.cyl_spark.len().max(1);
+        let cycle_states = if running { 120.0 / s.rpm * SPS } else { 0.0 };
+        let fresh = (1.5 * cycle_states).max(0.1 * SPS) as u64;
+        let any_recent = (0.1 * SPS).max(1.5 * cycle_states / n_cyl as f64) as u64;
+        let fired = self.cyl_spark.iter().flatten().filter(|&&(t, _)| now.saturating_sub(t) < fresh).count();
+        let m = (n_cyl / 4).clamp(1, RECENT_SPARKS);
+        let recent: Vec<(u64, f64)> = self.recent_sparks.iter().rev().take(m).copied().collect();
+        let f_spark = match recent.first() {
+            Some(&(t, _)) if now.saturating_sub(t) < any_recent => {
+                let f: f64 = recent.iter().map(|&(_, a)| (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0)).sum::<f64>() / recent.len() as f64;
+                f * fired as f64 / n_cyl as f64
+            }
             _ => 0.0,
         };
         // Mixture: best near λ 0.9, misfire beyond 1.6 or below 0.5 (and nothing with no fuel).
@@ -875,7 +1205,7 @@ impl EngineSim {
         let firing = ctl.mode == EngineMode::Run;
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
-        let loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+        let loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
         s.torque_nm = combustion - loss;
         let free = ctl.mode != EngineMode::Crank && !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
@@ -966,8 +1296,8 @@ impl EngineSim {
         // NDS: neutral or clutch pressed reads 704 counts, in gear 980 (research §6.7).
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
         ad[pins::NDS] = if in_gear { 980 } else { 704 };
-        ad[pins::EGO1] = ego_counts(s.ego_v[0], c.ego_inverted);
-        ad[pins::EGO2] = ego_counts(s.ego_v[1], c.ego_inverted);
+        ad[pins::EGO1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+        ad[pins::EGO2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research §8.3; KOER wants a rise of more than 80 counts as the duty ramps).
         ad[pins::EVP] = (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16;
@@ -1009,7 +1339,7 @@ impl InputModel for EngineSim {
     }
 
     fn owned_hsi(&self) -> u8 {
-        pins::OWNED
+        pins::OWNED | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
     }
 }
 
@@ -1080,6 +1410,45 @@ impl A9lReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs the engine alone (no strategy: a blank ROM that never runs) with only injector
+    /// `inj` (from 0) pulsing 3 ms every step, on the dyno at 1500 RPM, under `ignition`.
+    /// Returns the fuel per bank per cycle and the plant's bank count.
+    fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::default() });
+        e.ctl.ignition = ignition;
+        e.ctl.hold_rpm = true;
+        e.ctl.rpm = 1500.0;
+        e.ctl.mode = EngineMode::Run;
+        e.state.rpm = 1500.0;
+        let ch = e.cfg.io.inj_hso[inj] as usize;
+        for _ in 0..200 {
+            let p = &mut cpu.bus.periph;
+            p.states += STEP_STATES;
+            let r = &mut p.hso_records[ch];
+            (r.last_set, r.last_clear) = (p.states - 16_000, p.states - 1_000);
+            r.sets += 1;
+            r.clears += 1;
+            r.high_states += 15_000;
+            e.update(&mut cpu);
+        }
+        (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
+    }
+
+    /// The fuel side keeps A9L's V8 banks (injectors 1-4 on bank 1, 5-8 on bank 2) under any
+    /// ignition: a synthetic EDIS-6 or EDIS-4 changes the spark geometry, not which EGO sensor
+    /// an injector's fuel reaches.
+    #[test]
+    fn injectors_feed_the_v8_banks_under_any_ignition() {
+        for ignition in [IgnitionChoice::Tfi, IgnitionChoice::Edis8, IgnitionChoice::Edis6, IgnitionChoice::Edis4] {
+            for (inj, bank) in [(3, 0), (4, 1), (6, 1), (7, 1), (0, 0)] {
+                let (fuel, banks) = one_injector(ignition, inj);
+                assert_eq!(banks, 2, "{ignition:?}");
+                assert!(fuel[bank] > 0.0 && fuel[1 - bank] == 0.0, "{ignition:?}: injector {} fuels {fuel:?}", inj + 1);
+            }
+        }
+    }
 
     #[test]
     fn thermistor_inverse_reads_back_through_the_rom_table() {

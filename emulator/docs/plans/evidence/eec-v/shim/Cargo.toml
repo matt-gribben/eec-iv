@@ -1,0 +1,8 @@
+[package]
+name = "shim65"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+eec-emu = { path = "/Users/matthew/Development/Personal/EEC-IV-Stuff/emulator" }
+[profile.release]
+debug = false

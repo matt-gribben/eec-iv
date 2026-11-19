@@ -228,6 +228,8 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"engine","mode":"crank","hold":true,"rpm":1500.25,"throttle":12.5,"brake":3,"gear":2,"mph":30.1,"ambient":-7,"temperature":88,"warmup_rate":10}),
         json!({"cmd":"engine","mode":"run"}),
         json!({"cmd":"engine","mode":"off","hold":false}),
+        json!({"cmd":"engine","ignition":"edis-6","spark_out_open":true,"coil_open":5}),
+        json!({"cmd":"engine","ignition":"auto","spark_out_open":false}),
         json!({"cmd":"read","addr":"0x00A0","len":32}),
         json!({"cmd":"read","addr":38260}),
         json!({"cmd":"read_word","addr":"0xAE"}),
@@ -365,6 +367,54 @@ fn a_replayed_log_gives_the_same_machine() {
     let differ = got.0.iter().zip(&want.0).filter(|(a, b)| a != b).count();
     assert!(differ > 0, "a different edit must give different RAM");
     assert!(got.2 != want.2);
+}
+
+/// The same with the EDIS plant: A9L's EDIS path switched on by a calibration poke (Hphidres
+/// 0x9449 = 1), the SAW wire pulled and put back, a coil opened, snapshot and restore. The
+/// replayed log gives the same machine, engine and ignition state.
+#[test]
+fn an_edis_log_replays_to_the_same_machine() {
+    let Some(rom) = a9l() else { return };
+    let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
+    let script = format!(
+        r#"{{"cmd":"load","path":{path}}}
+{{"cmd":"poke_cal","addr":"0x9449","bytes":[1]}}
+{{"cmd":"plant","plant":"engine"}}
+{{"cmd":"engine","hold":true,"temperature":88,"rpm":1500,"throttle":10}}
+{{"cmd":"run","seconds":1}}
+{{"cmd":"engine","mode":"crank"}}
+{{"cmd":"run","seconds":3}}
+{{"cmd":"snapshot","name":"edis"}}
+{{"cmd":"engine","spark_out_open":true}}
+{{"cmd":"run","seconds":0.5}}
+{{"cmd":"restore","name":"edis"}}
+{{"cmd":"engine","coil_open":2}}
+{{"cmd":"run","seconds":0.5}}
+{{"cmd":"engine","coil_open":0,"spark_out_open":false}}
+{{"cmd":"run","seconds":0.3}}
+"#
+    );
+    let mut original = Session::new();
+    let mut out = Vec::new();
+    let served = serve(&mut original, script.as_bytes(), &mut out, Path::new(".")).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
+    let status = handle_line(&mut original, "{\"cmd\":\"engine\"}", Path::new(".")).unwrap();
+    let ign = &status["ignition"];
+    assert_eq!(ign["kind"], "edis-8", "{ign}");
+    assert_eq!((ign["from_calibration"].as_bool(), ign["hphidres"].as_i64()), (Some(true), Some(1)));
+    assert!(ign["misses"].as_u64().unwrap() > 0, "coil B was open for half a second: {ign}");
+    assert!(ign["defaults"].as_array().unwrap().iter().any(|d| d == "los_after"), "LOS entry is a default: {ign}");
+    let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();
+    let want = machine_state(&mut original);
+    let mut fresh = Session::new();
+    let r = replay(&mut fresh, log_line.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
+    assert_eq!((r.responses, r.errors), (15, 0));
+    let got = machine_state(&mut fresh);
+    assert!(got.0 == want.0, "RAM differs after replay");
+    assert_eq!(got.1, want.1, "registers (pc, states, instructions, sp)");
+    for (g, w) in got.3.iter().zip(&want.3) {
+        assert_eq!(g, w, "session view differs after replay");
+    }
 }
 
 /// Replay refuses a log whose image is not the file it finds, and stops at the first failure.

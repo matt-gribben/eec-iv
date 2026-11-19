@@ -4,7 +4,7 @@
 
 use crate::app::EecApp;
 use crate::labels::Labels;
-use crate::machine::{PIPS_PER_REV, Plant};
+use crate::machine::{pips_per_rev, Plant};
 use crate::theme;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::slider::{Slider, SliderState};
@@ -74,7 +74,8 @@ impl EecApp {
                 "PIP comes from the engine simulator (Engine tab below).".to_string()
             } else {
                 format!(
-                    "PIP square wave on HSI0, {PIPS_PER_REV} edges per rev assumed. Keep it at 0 for KOEO: the self-test aborts once the engine counts as running."
+                    "PIP square wave on HSI0, {} pulses per rev (one per cylinder event of the default engine, a V8). Keep it at 0 for KOEO: the self-test aborts once the engine counts as running.",
+                    pips_per_rev()
                 )
             }))
             .when(labels.a9l_bench, |d| {
@@ -107,7 +108,7 @@ impl EecApp {
                     match plant {
                         Plant::None => "Nothing reacts to the outputs; every input is what the controls here say.",
                         Plant::Bench => "Bench: BP pulses on HSI2, OCC (A/D 3) and the fuel-pump monitor follow the outputs, and turning it on sets TP, NDS and EVP in range. Enough for KOEO; without it KOEO reports output-circuit codes.",
-                        Plant::Engine => "Engine: a simulated 5.0 drives PIP, IDM, VSS, BP and every sensor. Start and drive it from the Engine tab below. With it stopped, KOEO runs as on the bench.",
+                        Plant::Engine => "Engine: the simulated engine (the A9L's 5.0 V8, with the ignition its calibration selects) drives PIP, IDM, VSS, BP and every sensor. Start and drive it from the Engine tab below. With it stopped, KOEO runs as on the bench.",
                     }
                     .into(),
                 ))

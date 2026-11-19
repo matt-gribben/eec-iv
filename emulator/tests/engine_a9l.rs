@@ -424,3 +424,28 @@ fn open_loop_lambda_matches_lambse() {
         }
     }
 }
+
+/// TFI with SPOUT pulled: the module fires the coil at the PIP rise (10° BTDC, LOS) and the
+/// engine keeps running on that timing; with SPOUT back the module's advance returns.
+#[test]
+fn pulling_spout_gives_ten_degrees_and_the_engine_keeps_running() {
+    let Some(rom) = common::a9l_image() else { return };
+    let (mut cpu, mut e) = started_free(&rom);
+    run(&mut cpu, &mut e, 5.0);
+    assert!(!e.ignition_status().los);
+    let before = e.ignition_status().los_fires;
+    e.ctl.faults.spark_out_open = true;
+    for _ in 0..8 {
+        run(&mut cpu, &mut e, 1.0);
+        eprintln!("SPOUT open: {:.0} RPM, fired at {:?}, torque {:.0}", e.state.rpm, e.out.spark_adv, e.state.torque_nm);
+    }
+    let st = e.ignition_status();
+    assert!(st.los && st.los_fires > before + 200, "on LOS timing: {st:?}");
+    assert_eq!(e.out.spark_adv, Some(10.0));
+    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert!(!e.state.stalled && e.state.rpm > 500.0, "still running at {:.0} RPM", e.state.rpm);
+    e.ctl.faults.spark_out_open = false;
+    let r = run(&mut cpu, &mut e, 3.0);
+    let adv = e.out.spark_adv.unwrap();
+    assert!(!e.ignition_status().los && (adv - r.spark_adv).abs() <= 1.0, "SPOUT back: fired {adv:.1} vs Saftot {}", r.spark_adv);
+}

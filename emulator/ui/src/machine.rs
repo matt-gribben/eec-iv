@@ -88,9 +88,12 @@ impl Default for BreakOn {
     }
 }
 
-/// PIP edges per crankshaft revolution for the PIP RPM control. FACT for A9L (PIPsC = 8 per
-/// 720°, research engine-sim-a9l.md §1.2); the engine simulator uses the same figure.
-pub const PIPS_PER_REV: f64 = 4.0;
+/// PIP edges per crankshaft revolution for the PIP RPM control: one per cylinder event of the
+/// engine simulator's default geometry (A9L, a V8: 4; FACT, PIPsC = 8 per 720°, research
+/// engine-sim-a9l.md §1.2).
+pub fn pips_per_rev() -> f64 {
+    eec_emu::engine::EngineConfig::default().geometry.pips_per_rev()
+}
 
 /// How often the decoded STO codes are refreshed while the LSO log is not changing (machine
 /// states, 0.1 s). A code is only complete once enough quiet has followed it, so the decode
@@ -108,7 +111,7 @@ pub struct Inputs {
     pub pins: [bool; 8],
     /// Holds HSI3 low: STI grounded, which requests the self-test.
     pub sti_grounded: bool,
-    /// PIP (HSI0) square wave, as engine RPM ([`PIPS_PER_REV`]); 0 = off.
+    /// PIP (HSI0) square wave, as engine RPM ([`pips_per_rev`]); 0 = off.
     pub pip_rpm: f32,
     /// What the module is plugged into, where the strategy's labels allow it (A9L).
     pub plant: Plant,
@@ -189,7 +192,7 @@ pub fn pip_half_period(rpm: f32) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    let pips_per_sec = rpm as f64 / 60.0 * PIPS_PER_REV;
+    let pips_per_sec = rpm as f64 / 60.0 * pips_per_rev();
     (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
 }
 

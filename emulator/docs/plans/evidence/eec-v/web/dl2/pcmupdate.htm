@@ -1,0 +1,254 @@
+<html xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+
+<head>
+<meta name="GENERATOR" content="Microsoft FrontPage 5.0">
+<meta name="ProgId" content="FrontPage.Editor.Document">
+<meta name="description" content="Updating the EEC-V PCM with the latest firmware from Ford and using the WDS">
+<meta http-equiv="Content-Type" content="text/html; charset=windows-1252">
+
+<title>Engine Management Software Update</title>
+<!--[if gte mso 9]><xml>
+<mso:CustomDocumentProperties>
+<mso:Categories msdt:dt="string">Servicing</mso:Categories>
+</mso:CustomDocumentProperties>
+</xml><![endif]-->
+<meta name="Microsoft Theme" content="ice64 011, default">
+</head>
+
+<body topmargin="0" leftmargin="0" marginwidth="0" marginheight="0" bottommargin="0" rightmargin="0" background="_themes/ice64/64bg.gif" bgcolor="#FFFFFF" text="#000000" link="#0000FF" vlink="#0000FF" alink="#0000FF"><!--mstheme--><font face="arial, Arial, Helvetica">
+
+<!--mstheme--></font><table border="0" width="100%" height="84" cellspacing="0" cellpadding="0">
+<tr>
+<td width="139" valign="top" align="left" rowspan="2" height="84"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/top1.jpg" width="500" height="84"><!--mstheme--></font></td>
+<td width="100%" valign="top" rowspan="2"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td width="34%" valign="top" align="left" height="23" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64top1.gif" width="15" height="23"><a href="index.html"><img border="0" src="images/ice64home.gif" width="68" height="23"></a><a href="contact.htm"><img border="0" src="images/ice64contact.gif" width="84" height="23"></a><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="167" valign="top" align="left" height="61"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+</tr>
+</table><!--mstheme--><font face="arial, Arial, Helvetica">
+<!--mstheme--></font><table border="0" width="100%" cellspacing="0" cellpadding="0" height="491">
+<tr>
+<td valign="top" align="left" rowspan="2" background="images/ice64bg.gif" width="140" height="58"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font color="#FFFFFF" size="2">Last update:</font><font size="2">
+</font></p>
+<p align="center"><font color="#FFFFFF" size="2">
+<!--webbot bot="Timestamp" s-type="EDITED" s-format="%m/%d/%Y" startspan -->08/03/2005<!--webbot bot="Timestamp" endspan i-checksum="12550" --> </font>
+<!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="27" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td valign="top" align="center" height="29" width="100%" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<font color="#FFFFFF">
+<!--webbot bot="Navigation" s-type="banner" s-rendering s-orientation b-include-home b-include-up u-page s-target startspan --><img src="_derived/pcmupdate.htm_cmp_ice64010_bnr.gif" width="472" height="28" border="0" alt="PCM Software Update"><!--webbot bot="Navigation" endspan i-checksum="62321" -->
+</font><!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="35" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64right.gif" width="35" height="31"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td valign="top" align="left" height="29" width="27"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64topleft.gif" width="27" height="29"><!--mstheme--></font></td>
+<td valign="top" align="center" height="29" width="100%" background="images/ice64topbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font size="1">
+<!--webbot bot="Navigation" s-type="global" s-orientation="horizontal" s-rendering="graphics" b-include-home="TRUE" b-include-up="FALSE" startspan --><a href="./"><img src="_derived/home_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Home" align="middle"></a> <a href="aboutus.htm"><img src="_derived/aboutus.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="About Us" align="middle"></a> <a href="links.htm"><img src="_derived/links.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Useful Links" align="middle"></a> <a href="cgi-bin/yabb/YaBB.pl"><img src="_derived/ext1338_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Forums" align="middle"></a> <a href="mlist.htm"><img src="_derived/mlist.htm_cmp_ice64010_gbtn.gif" width="105" height="25" border="0" alt="Mailing List" align="middle"></a><!--webbot bot="Navigation" endspan i-checksum="53284" -->
+</font><!--mstheme--></font></td>
+<td valign="top" align="left" height="29" width="35"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64topright.gif" width="35" height="29"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="140" valign="top" align="left" height="354" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;
+<p><font color="#FFFFFF">
+<!--webbot bot="Navigation" s-type="siblings" s-orientation="vertical" s-rendering="graphics" b-include-home="FALSE" b-include-up="TRUE" startspan --><script language="JavaScript"><!--
+MSFPhover = 
+  (((navigator.appName == "Netscape") && 
+  (parseInt(navigator.appVersion) >= 3 )) || 
+  ((navigator.appName == "Microsoft Internet Explorer") && 
+  (parseInt(navigator.appVersion) >= 4 ))); 
+function MSFPpreload(img) 
+{
+  var a=new Image(); a.src=img; return a; 
+}
+// --></script><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav1n=MSFPpreload("_derived/up_cmp_ice64010_vbtn.gif"); MSFPnav1h=MSFPpreload("_derived/up_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="Engine%20Repairs.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav1'].src=MSFPnav1h.src" onmouseout="if(MSFPhover) document['MSFPnav1'].src=MSFPnav1n.src"><img src="_derived/up_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Up" name="MSFPnav1"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav2n=MSFPpreload("_derived/obd2a.htm_cmp_ice64010_vbtn.gif"); MSFPnav2h=MSFPpreload("_derived/obd2a.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="obd2a.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav2'].src=MSFPnav2h.src" onmouseout="if(MSFPhover) document['MSFPnav2'].src=MSFPnav2n.src"><img src="_derived/obd2a.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="On Board Diagnostics" name="MSFPnav2"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav3n=MSFPpreload("_derived/24vrebuild.htm_cmp_ice64010_vbtn.gif"); MSFPnav3h=MSFPpreload("_derived/24vrebuild.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="24vrebuild.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav3'].src=MSFPnav3h.src" onmouseout="if(MSFPhover) document['MSFPnav3'].src=MSFPnav3n.src"><img src="_derived/24vrebuild.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="24V Cosworth rebuild" name="MSFPnav3"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav4n=MSFPpreload("_derived/faults_wiring.htm_cmp_ice64010_vbtn.gif"); MSFPnav4h=MSFPpreload("_derived/faults_wiring.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="faults_wiring.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav4'].src=MSFPnav4h.src" onmouseout="if(MSFPhover) document['MSFPnav4'].src=MSFPnav4n.src"><img src="_derived/faults_wiring.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Loom damage 24V" name="MSFPnav4"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav5n=MSFPpreload("_derived/replacemap.htm_cmp_ice64010_vbtn.gif"); MSFPnav5h=MSFPpreload("_derived/replacemap.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="replacemap.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav5'].src=MSFPnav5h.src" onmouseout="if(MSFPhover) document['MSFPnav5'].src=MSFPnav5n.src"><img src="_derived/replacemap.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Diesel loses power" name="MSFPnav5"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav6n=MSFPpreload("_derived/pooridle.htm_cmp_ice64010_vbtn.gif"); MSFPnav6h=MSFPpreload("_derived/pooridle.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="pooridle.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav6'].src=MSFPnav6h.src" onmouseout="if(MSFPhover) document['MSFPnav6'].src=MSFPnav6n.src"><img src="_derived/pooridle.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Poor Engine Idling" name="MSFPnav6"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav7n=MSFPpreload("_derived/idleprob.htm_cmp_ice64010_vbtn.gif"); MSFPnav7h=MSFPpreload("_derived/idleprob.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="idleprob.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav7'].src=MSFPnav7h.src" onmouseout="if(MSFPhover) document['MSFPnav7'].src=MSFPnav7n.src"><img src="_derived/idleprob.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Idle Problems" name="MSFPnav7"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav8n=MSFPpreload("_derived/maftest.htm_cmp_ice64010_vbtn.gif"); MSFPnav8h=MSFPpreload("_derived/maftest.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="maftest.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav8'].src=MSFPnav8h.src" onmouseout="if(MSFPhover) document['MSFPnav8'].src=MSFPnav8n.src"><img src="_derived/maftest.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Testing the MAF" name="MSFPnav8"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav9n=MSFPpreload("_derived/cleanmaf.htm_cmp_ice64010_vbtn.gif"); MSFPnav9h=MSFPpreload("_derived/cleanmaf.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="cleanmaf.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav9'].src=MSFPnav9h.src" onmouseout="if(MSFPhover) document['MSFPnav9'].src=MSFPnav9n.src"><img src="_derived/cleanmaf.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Cleaning the MAF" name="MSFPnav9"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav10n=MSFPpreload("_derived/pcmrepair.htm_cmp_ice64010_vbtn.gif"); MSFPnav10h=MSFPpreload("_derived/pcmrepair.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="pcmrepair.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav10'].src=MSFPnav10h.src" onmouseout="if(MSFPhover) document['MSFPnav10'].src=MSFPnav10n.src"><img src="_derived/pcmrepair.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="PCM Repair" name="MSFPnav10"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav11n=MSFPpreload("_derived/drivebelt.htm_cmp_ice64010_vbtn.gif"); MSFPnav11h=MSFPpreload("_derived/drivebelt.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="drivebelt.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav11'].src=MSFPnav11h.src" onmouseout="if(MSFPhover) document['MSFPnav11'].src=MSFPnav11n.src"><img src="_derived/drivebelt.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="DriveBelts" name="MSFPnav11"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav12n=MSFPpreload("_derived/dohcloom.htm_cmp_ice64010_vbtn.gif"); MSFPnav12h=MSFPpreload("_derived/dohcloom.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="dohcloom.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav12'].src=MSFPnav12h.src" onmouseout="if(MSFPhover) document['MSFPnav12'].src=MSFPnav12n.src"><img src="_derived/dohcloom.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Loom damage DOHC" name="MSFPnav12"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav13n=MSFPpreload("_derived/egrrepair.htm_cmp_ice64010_vbtn.gif"); MSFPnav13h=MSFPpreload("_derived/egrrepair.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="egrrepair.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav13'].src=MSFPnav13h.src" onmouseout="if(MSFPhover) document['MSFPnav13'].src=MSFPnav13n.src"><img src="_derived/egrrepair.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="EGR Repairs" name="MSFPnav13"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav14n=MSFPpreload("_derived/flatspot.htm_cmp_ice64010_vbtn.gif"); MSFPnav14h=MSFPpreload("_derived/flatspot.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="flatspot.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav14'].src=MSFPnav14h.src" onmouseout="if(MSFPhover) document['MSFPnav14'].src=MSFPnav14n.src"><img src="_derived/flatspot.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Engine flatspot?" name="MSFPnav14"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav15n=MSFPpreload("_derived/karcher.htm_cmp_ice64010_vbtn.gif"); MSFPnav15h=MSFPpreload("_derived/karcher.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="karcher.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav15'].src=MSFPnav15h.src" onmouseout="if(MSFPhover) document['MSFPnav15'].src=MSFPnav15n.src"><img src="_derived/karcher.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Engine Cleaning" name="MSFPnav15"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav16n=MSFPpreload("_derived/faults_misfire.htm_cmp_ice64010_vbtn.gif"); MSFPnav16h=MSFPpreload("_derived/faults_misfire.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="faults_misfire.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav16'].src=MSFPnav16h.src" onmouseout="if(MSFPhover) document['MSFPnav16'].src=MSFPnav16n.src"><img src="_derived/faults_misfire.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Misfire" name="MSFPnav16"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav17n=MSFPpreload("_derived/faults_misfire2.htm_cmp_ice64010_vbtn.gif"); MSFPnav17h=MSFPpreload("_derived/faults_misfire2.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="faults_misfire2.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav17'].src=MSFPnav17h.src" onmouseout="if(MSFPhover) document['MSFPnav17'].src=MSFPnav17n.src"><img src="_derived/faults_misfire2.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Misfire #2" name="MSFPnav17"></a><br><img src="_derived/pcmupdate.htm_cmp_ice64010_vbtn_p.gif" width="137" height="30" border="0" alt="PCM Software Update"><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav18n=MSFPpreload("_derived/ssexhaust2.htm_cmp_ice64010_vbtn.gif"); MSFPnav18h=MSFPpreload("_derived/ssexhaust2.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="ssexhaust2.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav18'].src=MSFPnav18h.src" onmouseout="if(MSFPhover) document['MSFPnav18'].src=MSFPnav18n.src"><img src="_derived/ssexhaust2.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Stainless Exhaust" name="MSFPnav18"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav19n=MSFPpreload("_derived/sumpplug.htm_cmp_ice64010_vbtn.gif"); MSFPnav19h=MSFPpreload("_derived/sumpplug.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="sumpplug.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav19'].src=MSFPnav19h.src" onmouseout="if(MSFPhover) document['MSFPnav19'].src=MSFPnav19n.src"><img src="_derived/sumpplug.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Sump Plug" name="MSFPnav19"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav20n=MSFPpreload("_derived/timingchain29cos.htm_cmp_ice64010_vbtn.gif"); MSFPnav20h=MSFPpreload("_derived/timingchain29cos.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="timingchain29cos.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav20'].src=MSFPnav20h.src" onmouseout="if(MSFPhover) document['MSFPnav20'].src=MSFPnav20n.src"><img src="_derived/timingchain29cos.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Timing Chains (all)" name="MSFPnav20"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav21n=MSFPpreload("_derived/timingchain20.htm_cmp_ice64010_vbtn.gif"); MSFPnav21h=MSFPpreload("_derived/timingchain20.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="timingchain20.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav21'].src=MSFPnav21h.src" onmouseout="if(MSFPhover) document['MSFPnav21'].src=MSFPnav21n.src"><img src="_derived/timingchain20.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Timing Chain 2.0 16V" name="MSFPnav21"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav22n=MSFPpreload("_derived/timingchain29.htm_cmp_ice64010_vbtn.gif"); MSFPnav22h=MSFPpreload("_derived/timingchain29.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="timingchain29.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav22'].src=MSFPnav22h.src" onmouseout="if(MSFPhover) document['MSFPnav22'].src=MSFPnav22n.src"><img src="_derived/timingchain29.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Timing Chains 2.9 24V" name="MSFPnav22"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav23n=MSFPpreload("_derived/snakeoil.htm_cmp_ice64010_vbtn.gif"); MSFPnav23h=MSFPpreload("_derived/snakeoil.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="snakeoil.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav23'].src=MSFPnav23h.src" onmouseout="if(MSFPhover) document['MSFPnav23'].src=MSFPnav23n.src"><img src="_derived/snakeoil.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Oil Additives" name="MSFPnav23"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav24n=MSFPpreload("_derived/faults_rattle.htm_cmp_ice64010_vbtn.gif"); MSFPnav24h=MSFPpreload("_derived/faults_rattle.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="faults_rattle.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav24'].src=MSFPnav24h.src" onmouseout="if(MSFPhover) document['MSFPnav24'].src=MSFPnav24n.src"><img src="_derived/faults_rattle.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Engine Rattle" name="MSFPnav24"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav25n=MSFPpreload("_derived/engmanuals.htm_cmp_ice64010_vbtn.gif"); MSFPnav25h=MSFPpreload("_derived/engmanuals.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="engmanuals.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav25'].src=MSFPnav25h.src" onmouseout="if(MSFPhover) document['MSFPnav25'].src=MSFPnav25n.src"><img src="_derived/engmanuals.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Engine Manuals" name="MSFPnav25"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav26n=MSFPpreload("_derived/exhmanl.htm_cmp_ice64010_vbtn.gif"); MSFPnav26h=MSFPpreload("_derived/exhmanl.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="exhmanl.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav26'].src=MSFPnav26h.src" onmouseout="if(MSFPhover) document['MSFPnav26'].src=MSFPnav26n.src"><img src="_derived/exhmanl.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Exhaust Manual" name="MSFPnav26"></a><br><script language="JavaScript"><!--
+if(MSFPhover) { MSFPnav27n=MSFPpreload("_derived/vacuumpipesg.htm_cmp_ice64010_vbtn.gif"); MSFPnav27h=MSFPpreload("_derived/vacuumpipesg.htm_cmp_ice64010_vbtn_a.gif"); }
+// --></script><a href="vacuumpipesg.htm" language="JavaScript" onmouseover="if(MSFPhover) document['MSFPnav27'].src=MSFPnav27h.src" onmouseout="if(MSFPhover) document['MSFPnav27'].src=MSFPnav27n.src"><img src="_derived/vacuumpipesg.htm_cmp_ice64010_vbtn.gif" width="137" height="30" border="0" alt="Vacuum Pipes on 24V" name="MSFPnav27"></a><!--webbot bot="Navigation" endspan i-checksum="56538" -->
+</font><!--mstheme--></font></td>
+<td width="27" height="354" valign="top" align="left" background="images/ice64leftbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td width="100%" height="354" valign="top" align="left"><!--mstheme--><font face="arial, Arial, Helvetica">Eric had emailed me to 
+say that he had just had his car serviced and that his mechanic had updated the 
+PCM software on the EEC V computer. In Eric's case this had improved things 
+considerably and so a visit to SKY FORD in Hemel Hempstead resulted in a 
+discussion with Steve the Service Manager who knew all about <span lang="en-gb">
+WDS </span>and EEC<span lang="en-gb">-</span>Vs. I was booked in for 3pm that 
+afternoon for the update.<p>When I arrived I explained that I wanted to take a 
+few pics for the website so he agreed to do the work outside as no customers 
+were allowed inside the workshop. You can see below the work - it was a 20 
+minute job and total cost was just £20. A real bargain.</p>
+<p>Results?</p>
+<p>Well it wasn't like having a SuperChip installed - no major improvements that 
+left me gasping for air - but it has improved the low end and as Eric reported 
+the gear changes are improved. It also seemed to hunt less when getting to the 
+change point at 4th.</p>
+<p>I am just about to head up to Scotland for an 800 mile round trip and so I'll 
+update the page on my return with consumption and drivability reports. Until 
+then enjoy the view of the procedure.</p>
+<!--mstheme--></font><table border="0" cellpadding="7" cellspacing="0" width="100%" id="AutoNumber1">
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica"><img border="0" src="images/fds3.jpg" width="300" height="225"><!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">Connecting the <span lang="en-gb">WDS</span> was an absolute 
+doddle. The connector is mounted inside of the box to the right of the steering 
+wheel and the long umbilical cable simply plugs in.<!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">Steve from <a target="_blank" href="http://www.skyford.co.uk">
+Sky Ford</a> seemed very knowledgeable on the <span lang="en-gb">WDS </span>and 
+uses it both in it's static diagnostic mode as well as in Data Logger mode. The 
+latter is where the car is driven with the <span lang="en-gb">WDS</span> running 
+so that it captures the data which can then be checked and investigated back in 
+the workshop.<p>I'd love one of these toys but at £6000 each I think I'll have 
+to pass<!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica"><img border="0" src="images/fds1.jpg" width="300" height="225"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica"><img border="0" src="images/fds4.jpg" width="300" height="225"><!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">The umbilical cable is simply connected between the connector 
+under the dash and the <span lang="en-gb">WDS </span>- no other connections 
+required.<!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">Once the <span lang="en-gb">WDS</span> is powered up it runs 
+through it's diagnostics and identifies the vehicle. In our case it pops up a 
+window advising that a new calibration is available. The screen is touch 
+sensitive and talks the operator though the operation step by step.<p>The new 
+program was uploaded and a print out given identifying the software versions<!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica"><img border="0" src="images/fds5.jpg" width="300" height="225"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><!--mstheme--><font face="arial, Arial, Helvetica"><u><b><br>
+Details of Print Out received</b></u><p><i>System: A5<br>
+Software version: CD(B15)</i></p>
+<p><i>Vehicle: Granada/Scorpio<br>
+Engine Type: 2.9 V6 24V<br>
+Capacity 2.9L<br>
+(PATS): Equipped<br>
+Transmission: Automatic<br>
+Ignition: External (EDIS) module<br>
+Fuel Type: Gasoline<br>
+Emission Level: All other</i></p>
+<p><i>Strategy: ABAR0<br>
+Filename: ABAR0AC<br>
+Module ID Number: 0X018B<br>
+Module Part Number: 95GBHD</i></p>
+<p><i>A later calibration is available. Do you want to Program the (PCM) with 
+it? YES<br>
+<br>
+Part Number: 95GB-12A650-HG<br>
+Filename: ABAT0VX<br>
+Module Part Number: 95GBHG</i><!--mstheme--></font></td>
+<td width="50%" valign="top"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<p><i>This is the status of the </i>
+<span lang="en-gb"><i>WDS</i></span></p>
+<p><i><br>
+The <span lang="en-gb">W</span>DS determines the vehicle details</i></p>
+<p>&nbsp;</p>
+<p>&nbsp;</p>
+<p><i><br>
+<br>
+This is the status of the old program<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+<br>
+And the status of the new program<br>
+<br>
+<br>
+<br>
+<br>
+Result: we now have 95GBHG installed</i><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+<td width="50%"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+</tr>
+</table><!--mstheme--><font face="arial, Arial, Helvetica">
+<!--mstheme--></font></td>
+<td width="35" height="354" valign="top" align="left" background="images/ice64rightbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">&nbsp;<!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="140" valign="top" align="left" background="images/ice64bg.gif" rowspan="2" height="79"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64left.gif" width="140" height="12"><p>&nbsp;<!--mstheme--></font></td>
+<td width="27" height="79" valign="top" align="left" rowspan="2" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64btmleft.gif" width="27" height="50"><!--mstheme--></font></td>
+<td width="100%" height="22" valign="top" align="left" background="images/ice64btmbg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<p align="center"><font size="2">Copyright © 2001 www.fordscorpio.co.uk</font><!--mstheme--></font></td>
+<td width="35" height="79" valign="top" align="left" rowspan="2" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+<img border="0" src="images/ice64btmright.gif" width="35" height="50"><!--mstheme--></font></td>
+</tr>
+<tr>
+<td width="100%" height="57" valign="top" align="center" background="images/ice64bg.gif"><!--mstheme--><font face="arial, Arial, Helvetica">
+
+<!--mstheme--></font></td>
+</tr>
+</table><!--mstheme--><font face="arial, Arial, Helvetica">
+
+<!--mstheme--></font></body>
+
+</html>

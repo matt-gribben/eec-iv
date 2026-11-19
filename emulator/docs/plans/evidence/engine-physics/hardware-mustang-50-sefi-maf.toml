@@ -1,0 +1,86 @@
+# Hardware definition: the parts fitted between the engine and the module, in physical units.
+# origin = "part"      measured or published for the physical part
+# origin = "cal:<id>"  read from a calibration: what that strategy assumes the part does.
+#                      Standing in for the part is then INFERENCE (stock cal matches stock part).
+# Module-side input networks (pull-ups, EGO amplifier) belong to the module/plant profile, not here.
+
+schema = "hardware/1"
+id     = "mustang-50-sefi-maf-1989"
+fits   = "ford-302-ho-1989"
+
+[maf]
+kind     = { v = "hot-wire", label = "INFERENCE", src = "1989 change to mass air (S-STEEDA); element type not fetched" }
+diameter = { v = 55, unit = "mm", label = "INFERENCE", src = "widely quoted, not fetched" }
+output   = { v = "voltage", label = "FACT", src = "research/05-hardware-io/engine-sim-a9l.md:303 (A/D ch6)" }
+tau      = { v = 0.015, unit = "s", label = "INFERENCE", src = "emulator/src/engine.rs physics()" }
+
+[maf.curve]
+origin = "cal:A9L@0x8DE2"
+label  = "INFERENCE"
+src    = "Cloud table 54 (research/05-hardware-io/tables.md:197-212) = ROM 0x8DE2 x 0.3168 kg/h (engine-sim-a9l.md:341,347)"
+x_unit = "V"
+y_unit = "kg/h"
+x = [0.57, 0.75, 0.88, 1.09, 1.18, 1.32, 1.47, 1.57, 1.69, 1.80, 1.89, 1.99, 2.15, 2.32, 2.45, 2.58, 2.69, 2.91, 3.15, 3.35, 3.54, 3.89, 4.18, 4.44, 4.77]
+y = [13.307, 18.377, 23.446, 32.318, 36.437, 44.358, 53.863, 62.101, 72.557, 82.062, 89.983, 99.805, 119.766, 141.945, 160.955, 182.184, 201.511, 243.017, 295.296, 347.258, 399.220, 499.341, 595.661, 695.149, 835.193]
+
+[injectors]
+count          = { v = 8, label = "FACT", src = "engine-sim-a9l.md:209 (InjTTab)" }
+mode           = { v = "sequential", label = "FACT", src = "engine-sim-a9l.md:241 (Outinj = 1)" }
+rated_flow     = { v = 19.0, unit = "lb/h", label = "INFERENCE", src = "forum consensus (S-STANGNET); ROM high slope 19.64 lb/h (a9l-tables-and-idle.md:450) agrees" }
+rated_pressure = { v = 2.69, unit = "bar", label = "INFERENCE", src = "39 psi (S-STANGNET); calc: 39 * 0.06895" }
+flow_at_3bar   = { v = 20.0, unit = "lb/h", label = "INFERENCE", src = "calc: 19 * sqrt(3.0/2.69) = 20.03, square-root law" }
+resistance     = { unit = "ohm", label = "UNKNOWN" }
+
+[injectors.dead_time]
+origin = "cal:A9L@0x9B30"
+label  = "INFERENCE"
+src    = "Pwofs vs Vbat; x = byte/16 V, y = counts x 31.25 us (emulator/src/engine.rs:136-137)"
+x_unit = "V"
+y_unit = "us"
+x = [5.5, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.9]
+y = [7500, 5531, 3531, 2594, 2031, 1688, 1406, 1156, 1000, 906, 906]
+
+[fuel_regulator]
+manifold_referenced = { v = true, label = "INFERENCE", src = "S-STANGNET: base pressure set with the vacuum line off" }
+base_pressure       = { v = 2.69, unit = "bar", label = "INFERENCE", src = "S-STANGNET '39 psig ... vacuum disconnected'" }
+
+[thermistor]   # ECT and ACT share it
+[thermistor.curve]
+origin = "part"
+label  = "FACT"
+src    = "S-FFI-ECT rows 20-120 C only; their 5 V divider voltages match research/05-hardware-io/tables.md:178-193. Rows <= 10 C disagree with tables.md and are dropped. Source tolerance +-15 %."
+x_unit = "degC"
+y_unit = "kohm"
+x = [20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
+y = [37.30, 24.27, 16.15, 10.97, 7.60, 5.37, 3.84, 2.80, 2.07, 1.55, 1.18]
+
+[tps]
+kind          = { v = "potentiometer", label = "INFERENCE" }
+closed_counts = { v = 176, label = "INFERENCE", src = "emulator/src/engine.rs default, inside the KOEO window" }
+
+[ego]
+count  = { v = 2, label = "FACT", src = "eectch98 txt line 1733 'Number HEGO Sensors 2'; A9L EGO1/EGO2" }
+heated = { v = true, label = "FACT", src = "eectch98 pin 29 'Heated exhaust gas oxygen sensor'" }
+
+[ignition]
+kind          = { v = "TFI", label = "FACT", src = "engine-sim-a9l.md:260 (Hphidres = 0, Tfi_dwell = 0)" }
+pip_per_rev   = { v = 4, label = "FACT", src = "engine-sim-a9l.md:60" }
+pip_edge_btdc = { v = 10, unit = "deg", label = "INFERENCE", src = "engine-sim-a9l.md summary" }
+cid           = { v = false, label = "FACT", src = "engine-sim-a9l.md:121 (Hpcid = 0)" }
+
+[knock]
+fitted   = { label = "UNKNOWN" }
+strategy = { v = "unused", label = "FACT", src = "engine-sim-a9l.md s9.1 (Kihp = 0, knock never enabled)" }
+
+[idle_air]
+kind = { v = "bypass solenoid, PWM", label = "FACT", src = "a9l-tables-and-idle.md:555" }
+
+[idle_air.curve]
+origin = "cal:A9L@0x9256"
+label  = "INFERENCE"
+src    = "a9l-tables-and-idle.md s6.4"
+
+[sources]
+S-STEEDA   = "https://steeda.com/fox-body-horsepower-torque"
+S-STANGNET = "https://stangnet.com/mustang-forums/threads/injectors-and-fuel-press.783933/ (search summary of several StangNet threads)"
+S-FFI-ECT  = "https://www.fordmods.com/download/file.php?id=34318 (fordfuelinjection.com ECT article, Word file)"

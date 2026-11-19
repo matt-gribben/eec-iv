@@ -37,7 +37,7 @@
 //! and gets none of them.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{self, A9lReadings, Control, EngineMode, EngineSim};
+use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim, IgnitionChoice};
 use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
 use crate::identity;
 use crate::machine_with_rom;
@@ -217,6 +217,12 @@ pub struct EngineSettings {
     pub temperature: Option<f64>,
     /// Multiplies the thermal model's time (warm-up, cool-down).
     pub warmup_rate: Option<f64>,
+    /// The ignition module: `Auto` (A9L: from Hphidres and PIPsC) or a forced kind.
+    pub ignition: Option<IgnitionChoice>,
+    /// The module's spark output (SPOUT or SAW) disconnected.
+    pub spark_out_open: Option<bool>,
+    /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
+    pub coil_open: Option<u8>,
 }
 
 /// Where a routine comes from.
@@ -245,7 +251,7 @@ pub enum Command {
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
-    /// revolution (default [`PIPS_PER_REV`], a V8).
+    /// revolution (default [`default_pips_per_rev`]: the A9L engine's geometry, a V8's 4).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
     /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
     SetHsiWave { pin: u8, hz: f64 },
@@ -413,6 +419,15 @@ impl Command {
                         put(k, Value::Num(x));
                     }
                 }
+                if let Some(i) = s.ignition {
+                    put("ignition", i.name().into());
+                }
+                if let Some(o) = s.spark_out_open {
+                    put("spark_out_open", o.into());
+                }
+                if let Some(c) = s.coil_open {
+                    put("coil_open", c.into());
+                }
             }
             Command::Read { addr, len } => {
                 put("addr", hex(*addr));
@@ -566,9 +581,12 @@ pub const MAX_TABLE_DIM: u16 = 64;
 pub const MAX_SNAPSHOTS: usize = 64;
 /// A routine stops after this much emulated time unless the command gives `max_seconds`.
 pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
-/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: a V8, where
-/// 4 cylinders fire per revolution (a 4-cylinder engine has 2, a V6 3).
-pub const PIPS_PER_REV: f64 = 4.0;
+/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: one per
+/// cylinder event of the engine simulator's default geometry (the A9L V8: 4; a 4-cylinder engine
+/// has 2, a V6 3).
+pub fn default_pips_per_rev() -> u8 {
+    EngineConfig::default().geometry.pips_per_rev() as u8
+}
 /// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
 /// revolution is 5,333 Hz).
 pub const MAX_WAVE_HZ: f64 = 10_000.0;
@@ -588,13 +606,13 @@ const HARVEST_EVERY: u64 = 1_000_000;
 /// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
 const ROUTINE_POLL_S: f64 = 0.02;
 
-/// Half period, in machine states, of a PIP square wave for `rpm` with [`PIPS_PER_REV`] pulses
-/// per revolution (0 = off).
+/// Half period, in machine states, of a PIP square wave for `rpm` with
+/// [`default_pips_per_rev`] pulses per revolution (0 = off).
 pub fn pip_half_period(rpm: f64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    wave_half_period(rpm / 60.0 * PIPS_PER_REV)
+    wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64)
 }
 
 /// Half period, in machine states, of a square wave of `hz` (0 = off).
@@ -685,7 +703,7 @@ struct Inputs {
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: PIPS_PER_REV as u8 }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev() }
     }
 }
 
@@ -1135,7 +1153,7 @@ impl Session {
 
     fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
         check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
-        let ppr = pips_per_rev.unwrap_or(PIPS_PER_REV as u8);
+        let ppr = pips_per_rev.unwrap_or_else(default_pips_per_rev);
         check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
         check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
@@ -1256,7 +1274,8 @@ impl Session {
     }
 
     fn engine_cmd(&mut self, s: EngineSettings) -> Response {
-        let Plant::Engine(e) = &mut self.st_mut().plant else {
+        let st = self.st_mut();
+        let Plant::Engine(e) = &mut st.plant else {
             return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
         };
         // The ranges routine steps are held to as well (`engine::Control`).
@@ -1275,6 +1294,14 @@ impl Session {
         }
         if let Some(g) = s.gear {
             check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
+        }
+        if let Some(c) = s.coil_open {
+            check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
+            // Against the ignition this command leaves the engine with, on the calibration now.
+            let kind = e.ignition_kind_on(s.ignition.unwrap_or(e.ctl.ignition), &st.cpu);
+            let n = kind.coils();
+            let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
+            check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
         }
         if let Some(m) = s.mode {
             e.ctl.mode = m;
@@ -1306,7 +1333,19 @@ impl Session {
         if let Some(r) = s.warmup_rate {
             e.ctl.warmup_rate = r;
         }
-        Ok(engine_status(e))
+        if let Some(i) = s.ignition {
+            e.ctl.ignition = i;
+        }
+        if let Some(o) = s.spark_out_open {
+            e.ctl.faults.spark_out_open = o;
+        }
+        if let Some(c) = s.coil_open {
+            e.ctl.faults.coil_open = c;
+        }
+        let st = self.st();
+        let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
+        // The engine plant is A9L-only, so Saftot is the module's commanded advance.
+        Ok(engine_status(e, Some(A9lReadings::read(&st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -1838,7 +1877,59 @@ fn harvest(st: &mut State, a9l: bool) {
     p.clear_lso_log();
 }
 
-fn engine_status(e: &EngineSim) -> Value {
+/// The ignition as the session reports it: what it is and why, what the module asked for
+/// (`commanded_adv`, A9L's Saftot) against what it decoded and fired, and every model parameter
+/// with its label. Parameters labelled UNKNOWN are defaults, not measurements; `defaults` lists
+/// them. `unscoped` lists those a source states but no scope has checked yet.
+fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
+    let st = e.ignition_status();
+    let src = e.ignition_source();
+    let g = &e.cfg.geometry;
+    let params: Vec<Value> = st
+        .params
+        .iter()
+        .map(|p| map([("name", p.name.into()), ("value", p.value.into()), ("label", p.label.into()), ("source", p.source.into())]))
+        .collect();
+    let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
+    let unscoped: Vec<Value> = st.params.iter().filter(|p| p.label == crate::ignition::UNSCOPED).map(|p| p.name.into()).collect();
+    map([
+        ("kind", st.kind.name().into()),
+        ("choice", e.ctl.ignition.name().into()),
+        ("from_calibration", src.from_calibration.into()),
+        ("hphidres", src.hphidres.into()),
+        ("pipsc", src.pipsc.into()),
+        ("pipsc_ignored", src.pipsc_ignored.into()),
+        ("cylinders", g.cylinders().into()),
+        ("pips_per_rev", g.pips_per_rev().into()),
+        ("firing_order", g.firing_order.clone().into()),
+        ("spark_only", (g.cylinders() as usize != e.cfg.io.inj_hso.len()).into()),
+        ("synced", st.synced.into()),
+        ("los", st.los.into()),
+        ("saw_us", st.saw_us.into()),
+        ("commanded_adv", commanded.into()),
+        ("decoded_adv", st.decoded_adv.into()),
+        ("fired_adv", st.fired_adv.into()),
+        ("landed_adv", e.out.spark_landed.into()),
+        ("msd", st.msd.into()),
+        ("msd_enabled", st.msd_enabled.into()),
+        ("bad_reads", st.bad_reads.into()),
+        ("rejects", st.rejects.into()),
+        ("missing", st.missing.into()),
+        ("coil_fires", st.coil_fires.into()),
+        ("coil_pins", st.coil_pins.into()),
+        ("los_fires", st.los_fires.into()),
+        ("misses", st.misses.into()),
+        ("idm_pulses", st.idm_pulses.into()),
+        ("cto_pulses", st.cto_pulses.into()),
+        ("spark_out_open", e.ctl.faults.spark_out_open.into()),
+        ("coil_open", e.ctl.faults.coil_open.into()),
+        ("defaults", Value::List(defaults)),
+        ("unscoped", Value::List(unscoped)),
+        ("params", Value::List(params)),
+    ])
+}
+
+fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let s = &e.state;
     map([
         ("mode", mode_name(e.ctl.mode).into()),
@@ -1854,12 +1945,13 @@ fn engine_status(e: &EngineSim) -> Value {
         ("ect_c", s.ect_c.into()),
         ("act_c", s.act_c.into()),
         ("airflow_kgh", s.airflow_kgh.into()),
-        ("lambda", vec![s.lambda[0], s.lambda[1]].into()),
+        ("lambda", s.lambda.as_slice().to_vec().into()),
         ("torque_nm", s.torque_nm.into()),
         ("vbat", s.vbat.into()),
         ("stalled", s.stalled.into()),
         ("spark_adv", e.out.spark_adv.into()),
         ("isc_duty", (e.out.isc_duty * 100.0).into()),
+        ("ignition", ignition_status(e, commanded)),
     ])
 }
 
