@@ -1431,6 +1431,33 @@ mod tests {
         assert!(s.execute(Command::Routine { source: RoutineSource::Text("fly\n".into()), max_seconds: None }).unwrap_err().contains("line 1"));
     }
 
+    /// The 64K and trailer layouts map and export like the file, and the top of the address
+    /// space is handled without overflow.
+    #[test]
+    fn other_layouts_and_the_top_of_memory() {
+        let mut big: Vec<u8> = (0..0x10000u32).map(|i| (i * 7) as u8).collect();
+        big[0xFFFF] = 0xA0; // a 3-byte opcode (ldw) in the last byte
+        let mut s = Session::new();
+        let i = s.execute(Command::Load { name: "64k".into(), image: big.clone() }).unwrap();
+        assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
+        assert_eq!(s.current_image().unwrap(), big, "the first 8K (under RAM) comes back as in the file");
+        s.execute(Command::PokeCal { addr: 0xFFFF, bytes: vec![0x12] }).unwrap();
+        assert!(s.execute(Command::PokeCal { addr: 0xFFFF, bytes: vec![1, 2] }).is_err());
+        assert!(s.execute(Command::PokeCal { addr: 0x1FFF, bytes: vec![1] }).is_err(), "below the ROM, even in a 64K file");
+        s.execute(Command::UndoEdits { last: None }).unwrap();
+        assert_eq!(s.current_image().unwrap(), big);
+        let d = s.execute(Command::Disassemble { addr: 0xFFFF, count: 2 }).unwrap();
+        assert_eq!(d.get("instructions").and_then(Value::as_list).map(<[Value]>::len), Some(1));
+        s.execute(Command::Read { addr: 0xFFFF, len: 1 }).unwrap();
+        s.execute(Command::TableCells { addr: 0xFFFF, rows: 1, cols: 1, signed: true }).unwrap();
+        s.execute(Command::FunctionPoints { addr: 0xFFFE, word: true, x_signed: false, y_signed: false }).unwrap();
+
+        let trailer: Vec<u8> = (0..0xE010u32).map(|i| (i * 3) as u8).collect();
+        let i = s.execute(Command::Load { name: "56k+16".into(), image: trailer.clone() }).unwrap();
+        assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
+        assert_eq!(s.current_image().unwrap(), trailer, "the trailer is kept");
+    }
+
     #[test]
     fn values_map_non_finite_numbers_to_null() {
         assert_eq!(Value::from(f64::NAN), Value::Null);
