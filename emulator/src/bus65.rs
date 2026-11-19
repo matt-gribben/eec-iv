@@ -19,8 +19,9 @@
 //!
 //! Interrupts and the 8065's own timers, HSO CAM, HSI FIFO and A/D pipelines are not modelled
 //! here (plan phase V2). The SFRs that share function with the 8061 (LSO, BIDI, immediate A/D,
-//! watchdog at 0x05, the 16-bit master timer, HSI sample/mask/holding, HSO command/time) are
-//! passed to the 8061 [`crate::periph::Periph`].
+//! the 16-bit master timer, HSI sample/mask/holding, HSO command/time) are passed to the 8061
+//! [`crate::periph::Periph`]. The 8065 watchdog is modelled here ([`Ext65::watchdog_tick`]),
+//! because its period and its servicing rule differ from the 8061's.
 
 use crate::bus::Bus;
 use std::sync::Arc;
@@ -69,6 +70,17 @@ impl Default for LsiModel {
         LsiModel::Fixed([0xFF; 4])
     }
 }
+
+/// Machine states between overflows of master I/O timer bit 7 into bit 8: the timer counts once
+/// every 32 states (FACT: HWREF Fig 6-34, "CAM circuits increment master I/O timer once every 32
+/// machine states"), so bit 7 overflows every 256 counts.
+pub const WATCHDOG_TICK_STATES: u64 = 32 * 256;
+
+/// The watchdog is a divide-by-16 counter of those overflows; it resets the 8065 when it wraps
+/// from F to 0 (FACT: HWREF §6-5.17). From a reference that clears it, that is 122,880 to 131,072
+/// states depending on the timer phase (FACT: HWREF Table 6-8 "122,880 (min)", and
+/// 368,640/Fxtal to 393,216/Fxtal seconds at 3 clocks per state).
+pub const WATCHDOG_COUNT: u64 = 16;
 
 /// Counters an 8065 run keeps (for `eec-run` and tests).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -120,8 +132,17 @@ pub struct Ext65 {
     pub lso_exp: [u8; 4],
     /// Timed A/D command (byte write 0x07). No timed conversion is modelled (V2).
     pub timed_ad_cmd: u8,
-    /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14).
+    /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14). A read of 0x1B
+    /// clears it (FACT: HWREF §6-5.17.3).
     pub watchdog_reset_flag: bool,
+    /// The watchdog runs only after the first write to 0x05 since reset (FACT: HWREF §6-5.17.1,
+    /// "Following an 8065 power-up, the timer's operation is disabled", and Fig 6-34 "1st write to
+    /// 0005 after any 8065 reset enables watchdog timer operation").
+    pub watchdog_running: bool,
+    /// Bit-7 overflows counted since the last reference to 0x05.
+    pub watchdog_count: u64,
+    /// Machine states since reset: the phase of the master I/O timer for the watchdog clock.
+    pub timer_states: u64,
     pub stats: Stats65,
 }
 
@@ -142,6 +163,9 @@ impl Ext65 {
             lso_exp: [0; 4],
             timed_ad_cmd: 0,
             watchdog_reset_flag: false,
+            watchdog_running: false,
+            watchdog_count: 0,
+            timer_states: 0,
             stats: Stats65::default(),
         }
     }
@@ -152,6 +176,31 @@ impl Ext65 {
         self.bank_select = 0;
         self.expand = false;
         self.rombank = None;
+        self.watchdog_running = false;
+        self.watchdog_count = 0;
+        self.timer_states = 0;
+    }
+
+    /// A byte reference to 0x05 (read or write) clears the watchdog; the first write since reset
+    /// also starts it (FACT: HWREF §6-5.17: "software must reference the timer at least once every
+    /// watchdog period ... Any address mode can be used in the reference; however, a byte
+    /// reference must be used").
+    pub fn watchdog_reference(&mut self, write: bool) {
+        self.watchdog_count = 0;
+        if write {
+            self.watchdog_running = true;
+        }
+    }
+
+    /// Advance the watchdog clock by `states`. Returns true when the watchdog times out.
+    pub fn watchdog_tick(&mut self, states: u64) -> bool {
+        let before = self.timer_states / WATCHDOG_TICK_STATES;
+        self.timer_states += states;
+        if !self.watchdog_running {
+            return false;
+        }
+        self.watchdog_count += self.timer_states / WATCHDOG_TICK_STATES - before;
+        self.watchdog_count >= WATCHDOG_COUNT
     }
 
     /// The bank an external access in `space` goes to.
@@ -225,7 +274,12 @@ impl Bus {
     pub fn sfr65_read8(&mut self, a: u8) -> u8 {
         match a {
             0x00 | 0x01 => 0,
-            0x02..=0x06 | 0x0B..=0x0E => self.periph.read_sfr(a),
+            0x05 => {
+                self.x65m().watchdog_reference(false);
+                self.periph.watchdog_kicks += 1;
+                self.periph.read_sfr(a)
+            }
+            0x02..=0x04 | 0x06 | 0x0B..=0x0E => self.periph.read_sfr(a),
             // Byte 0x07: timed A/D result low; byte 0x0F: timed A/D result high (Table 6-5).
             0x07 | 0x0F => 0,
             0x0A => self.ios65(),
@@ -234,7 +288,12 @@ impl Bus {
             0x13 => 0,
             // HSO used slot count: all 30 slots free (the reset value 0001_1110, FACT: HWREF
             // 6-39; the 8065 CAM is V2) and the watchdog-reset flag in bit 6.
-            0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
+            0x1B => {
+                let x = self.x65m();
+                let v = 0x1E | if x.watchdog_reset_flag { 0x40 } else { 0 };
+                x.watchdog_reset_flag = false;
+                v
+            }
             0x15 | 0x17 | 0x19 | 0x1D => {
                 let x = self.x65m();
                 x.stats.lsi_reads += 1;
@@ -262,7 +321,11 @@ impl Bus {
         match a {
             // Read-only, or (0x1B) only bit 7 is writable and the CAM it reserves is V2.
             0x00 | 0x01 | 0x06 | 0x0B | 0x13 | 0x1B => {}
-            0x02..=0x05 | 0x0C..=0x0F => self.periph.write_sfr(a, v),
+            0x05 => {
+                self.x65m().watchdog_reference(true);
+                self.periph.write_sfr(a, v);
+            }
+            0x02..=0x04 | 0x0C..=0x0F => self.periph.write_sfr(a, v),
             0x07 => self.x65m().timed_ad_cmd = v,
             // Only bit 4 (memory expansion enable) is writable (FACT: HWREF 6-5.13.1.1).
             0x0A => self.x65m().expand = v & 0x10 != 0,
@@ -281,7 +344,10 @@ impl Bus {
         let a = a & !1;
         match a {
             0x00 | 0x06 => {}
-            0x02 | 0x04 | 0x0C | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
+            // A word write to 0x04 is the A/D command alone: the watchdog at 0x05 takes byte
+            // references only (FACT: HWREF §6-5.17). INFERENCE: the high byte goes nowhere.
+            0x04 => self.periph.write_sfr(0x04, v as u8),
+            0x02 | 0x0C | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
                 self.sfr65_write8(a, v as u8);
                 self.sfr65_write8(a + 1, (v >> 8) as u8);
             }

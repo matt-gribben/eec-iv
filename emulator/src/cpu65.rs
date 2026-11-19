@@ -538,7 +538,11 @@ impl Cpu {
 
         self.states += cost as u64;
         self.bus.periph.tick(cost);
-        if self.bus.periph.watchdog_expired {
+        // The 8061 watchdog in `Periph` does not apply to the 8065 (`bus65.rs` models its own).
+        self.bus.periph.watchdog_expired = false;
+        let enabled = self.bus.periph.watchdog_enabled;
+        let expired = self.bus.x65.as_deref_mut().expect("8065").watchdog_tick(cost as u64);
+        if expired && enabled {
             self.stats.watchdog_resets += 1;
             self.reset();
             if let Some(x) = self.bus.x65.as_deref_mut() {

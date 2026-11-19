@@ -1,0 +1,334 @@
+//! 8065 (EEC-V) core semantics on small synthetic images: the decoder (C2), PSW and stacks (C1,
+//! C3), register banking (C4, HWREF Table 6-6), flag rules (C5), memory banking (M1-M2), the SFR
+//! width dispatch (P1), the I/O status register (P2) and the 8065 watchdog.
+//! Each test names its source; the images are built here, so nothing depends on the corpus.
+
+use eec_emu::bus65::{Space, WATCHDOG_COUNT, WATCHDOG_TICK_STATES};
+use eec_emu::decode::{decode, Kind};
+use eec_emu::{decode_8065, machine_with_rom, Cpu, CpuKind, Event};
+
+const CODE: u16 = 0x2100;
+
+/// A 112 KB two-bank image: file slot 0 is bank 1 (header `27 FE 0C 20`), slot 1 is the boot
+/// bank 8 (`FF FA` then `ljmp 2100`). `code` is placed at 8:2100; `bank1` and `bank8` hold
+/// (address, bytes) patches.
+fn image(code: &[u8], bank1: &[(u16, &[u8])], bank8: &[(u16, &[u8])]) -> Vec<u8> {
+    let mut img = vec![0xFFu8; 0x1C000];
+    let (b1, b8) = img.split_at_mut(0xE000);
+    b1[..4].copy_from_slice(&[0x27, 0xFE, 0x0C, 0x20]);
+    // 2002: E7 disp16 -> 2100 (next = 2005).
+    b8[..5].copy_from_slice(&[0xFF, 0xFA, 0xE7, 0xFB, 0x00]);
+    let at = |a: u16| a as usize - 0x2000;
+    b8[at(CODE)..at(CODE) + code.len()].copy_from_slice(code);
+    for (a, bytes) in bank1 {
+        b1[at(*a)..at(*a) + bytes.len()].copy_from_slice(bytes);
+    }
+    for (a, bytes) in bank8 {
+        b8[at(*a)..at(*a) + bytes.len()].copy_from_slice(bytes);
+    }
+    img
+}
+
+fn machine(code: &[u8], bank1: &[(u16, &[u8])], bank8: &[(u16, &[u8])]) -> Cpu {
+    let mut cpu = machine_with_rom(&image(code, bank1, bank8)).unwrap();
+    assert_eq!(cpu.kind(), CpuKind::I8065);
+    assert_eq!(cpu.bus.image.as_ref().unwrap().bank_map, [1, 8]);
+    cpu.step(); // nop
+    cpu.step(); // di
+    cpu.step(); // ljmp 2100
+    assert_eq!(cpu.pc, CODE);
+    cpu
+}
+
+/// Run until the PC reaches `CODE + len` (the end of the test code).
+fn run(cpu: &mut Cpu, len: usize) {
+    for _ in 0..1000 {
+        if cpu.pc == CODE + len as u16 {
+            return;
+        }
+        let ev = cpu.step();
+        assert!(!matches!(ev, Event::Illegal { .. }), "{ev:?}");
+    }
+    panic!("code did not finish (pc {:04x})", cpu.pc);
+}
+
+fn w(cpu: &Cpu, a: u16) -> u16 {
+    cpu.bus.mem[a as usize] as u16 | (cpu.bus.mem[a as usize + 1] as u16) << 8
+}
+
+fn dec(bytes: &[u8]) -> eec_emu::Instr {
+    decode_8065(0x2000, |a| bytes.get((a - 0x2000) as usize).copied().unwrap_or(0xFF))
+}
+
+// ------------------------------------------------------------------------- decoder (C2)
+
+#[test]
+fn rombank_is_a_two_byte_prefix_decoded_with_its_instruction() {
+    let i = dec(&[0x10, 0x01, 0xEF, 0x39, 0x92]);
+    assert_eq!(i.rombank, Some(1));
+    assert_eq!(i.len, 5);
+    assert!(matches!(i.kind, Kind::Call { target: 0xB23E }));
+    assert_eq!(i.to_string(), "rombank 1; call  b23e");
+    // A second ROMBANK is not a defined form.
+    assert!(matches!(dec(&[0x10, 0x01, 0x10, 0x08, 0xF0]).kind, Kind::Illegal(0x10)));
+}
+
+#[test]
+fn fe_is_alt_before_a_stack_instruction_and_signd_elsewhere() {
+    for (op, alt) in [(0xF0, true), (0xF1, true), (0xF2, true), (0xF3, true), (0xEF, true), (0x28, true), (0xC8, true), (0xCC, true), (0x6C, false), (0x8C, false)] {
+        let i = dec(&[0xFE, op, 0x30, 0x32, 0x34]);
+        assert_eq!((i.alt, i.signed), (alt, !alt), "FE {op:02x}");
+    }
+    assert_eq!(dec(&[0xFE, 0xF1]).to_string().trim(), "reteialt");
+}
+
+#[test]
+fn bank_and_retei_opcodes_and_the_8061_decoder_is_unchanged() {
+    for (op, n) in [(0xF4, 0), (0xF5, 1), (0xF6, 2), (0xFD, 3)] {
+        assert_eq!(dec(&[op]).kind, Kind::Bank(n));
+        assert!(matches!(decode(0x2000, |_| op).kind, Kind::Illegal(_)), "8061 {op:02x}");
+    }
+    assert_eq!(dec(&[0xF1]).kind, Kind::Retei);
+    assert_eq!(decode(0x2000, |_| 0xF1).kind, Kind::Reti);
+    let i = decode(0x2000, |a| [0x10, 0x01, 0xF0][(a - 0x2000) as usize]);
+    assert!(matches!(i.kind, Kind::Illegal(0x10)) && i.rombank.is_none());
+}
+
+// ------------------------------------------------------------------------- PSW, stacks (C1, C3)
+
+#[test]
+fn reset_psw_is_0x6000_and_the_stack_pointer_is_at_0x20() {
+    // ldw R20,0200; push 1234
+    let mut cpu = machine(&[0xA1, 0x00, 0x02, 0x20, 0xC9, 0x34, 0x12], &[], &[]);
+    assert_eq!(cpu.psw(), 0x6000, "FACT: HWREF §6-5.13.6, bank 8, RAM bank 0, I clear");
+    run(&mut cpu, 7);
+    assert_eq!(cpu.sp(), 0x01FE);
+    assert_eq!(w(&cpu, 0x01FE), 0x1234);
+    assert_eq!(w(&cpu, 0x10), 0, "nothing goes through the 8061 SP at 0x10");
+}
+
+#[test]
+fn pushp_and_popp_carry_the_program_and_ram_bank_bits() {
+    // ldw R20,0200; bank2; pushp; bank0; popp; pushp (copy) ; pop R30
+    let code = [0xA1, 0x00, 0x02, 0x20, 0xF6, 0xF2, 0xF4, 0xF3, 0xF2, 0xCC, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 6);
+    let pushed = w(&cpu, 0x01FE);
+    assert_eq!(pushed & 0x7F00, 0x6200, "bit 14 set, MB 8, RB 2");
+    run(&mut cpu, 8);
+    assert_eq!(cpu.r65.rb, 2, "POPP restored RB");
+    run(&mut cpu, code.len());
+    // pop R30 ran in RAM bank 2: byte/word direct register mapping follows RB (word: pair 2/3).
+    assert_eq!(w(&cpu, 0x0230) & 0x7F00, 0x6200);
+}
+
+#[test]
+fn alt_stack_instructions_use_the_asp_at_0x22() {
+    // ldw R20,0200; ldw R22,0180; push(alt) 5555 ; pop(alt) R30
+    let code = [0xA1, 0x00, 0x02, 0x20, 0xA1, 0x80, 0x01, 0x22, 0xFE, 0xC9, 0x55, 0x55, 0xFE, 0xCC, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 12);
+    assert_eq!((cpu.sp(), w(&cpu, 0x22)), (0x0200, 0x017E));
+    assert_eq!(w(&cpu, 0x017E), 0x5555);
+    run(&mut cpu, code.len());
+    assert_eq!((w(&cpu, 0x30), w(&cpu, 0x22)), (0x5555, 0x0180));
+}
+
+// ------------------------------------------------------------------------- register banks (C4)
+
+/// HWREF Table 6-6: byte direct uses bank RB; word direct uses the pair chosen by RB bit 1 with
+/// A0 choosing its odd bank; a 16-bit address below 0x400 is physical; x00/x01 of banks 1-3 read 0.
+#[test]
+fn table_6_6_register_mapping() {
+    let code = [
+        0xF5, // bank1
+        0xB1, 0x11, 0x40, // ldb R40,11 -> 0x140
+        0xA1, 0x22, 0x22, 0x40, // ldw R40,2222 -> pair 0/1, even -> 0x040
+        0xA1, 0x33, 0x33, 0x43, // ldw R43,3333 -> odd bank 1 -> 0x142
+        0xF6, // bank2
+        0xA1, 0x44, 0x44, 0x41, // ldw R41,4444 -> pair 2/3, odd -> 0x340
+        0xF4, // bank0
+        0xA1, 0x40, 0x03, 0x30, // ldw R30,0340
+        0xA2, 0x30, 0x32, // ldw R32,[R30] -> physical 0x340
+        0xA1, 0x55, 0x55, 0x00, // ldw R0,5555 (zero register: ignored)
+        0xA1, 0x00, 0x01, 0x34, // ldw R34,0100
+        0xC2, 0x34, 0x32, // stw R32,[R34] -> 0x100 is read-only zero
+        0xA2, 0x34, 0x36, // ldw R36,[R34]
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!(cpu.bus.mem[0x140], 0x11);
+    assert_eq!(w(&cpu, 0x040), 0x2222);
+    assert_eq!(w(&cpu, 0x142), 0x3333);
+    assert_eq!(w(&cpu, 0x340), 0x4444);
+    assert_eq!(w(&cpu, 0x32), 0x4444);
+    assert_eq!(w(&cpu, 0x36), 0, "zero register at 0x100");
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.bankn, [1, 1, 1, 0]);
+}
+
+// ------------------------------------------------------------------------- flags (C5)
+
+#[test]
+fn multiply_clears_v_and_copies_c_into_st() {
+    // FACT: SWMAN Table 3-4 ("V-flag ... cleared (8065)"), ML2W ("ST: set to state of C-flag").
+    // ldw R30,0002; ldw R32,0003; stc; ml2w R30,R32 (6C a=32 b=30)
+    let code = [0xA1, 0x02, 0x00, 0x30, 0xA1, 0x03, 0x00, 0x32, 0xF9, 0x6C, 0x32, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 9);
+    cpu.f.v = true;
+    cpu.f.st = false;
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x30), 6);
+    assert!(!cpu.f.v);
+    assert!(cpu.f.st, "ST takes the C flag (set by stc)");
+}
+
+#[test]
+fn divide_sets_v_by_the_8065_rules_and_n_from_the_quotient() {
+    // Unsigned divw: dividend dword R30 = 0x0003_0000, divisor R34 = 2 -> high half 3 >= 2: V.
+    let code = [0xA1, 0x00, 0x00, 0x30, 0xA1, 0x03, 0x00, 0x32, 0xA1, 0x02, 0x00, 0x34, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert!(cpu.f.v && cpu.f.vt);
+    // Signed divw -100 / 7: quotient -14, N set, |hi| = 1 < 7/2 so V clear.
+    let code = [0xA1, 0x9C, 0xFF, 0x30, 0xA1, 0xFF, 0xFF, 0x32, 0xA1, 0x07, 0x00, 0x34, 0xFE, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x30) as i16, -14);
+    assert_eq!(w(&cpu, 0x32) as i16, -2);
+    assert!(cpu.f.n);
+    assert!(!cpu.f.v);
+}
+
+#[test]
+fn norm_sets_n_from_the_result() {
+    // ldw R30,0000; ldw R32,0001 (dword 0x0001_0000); norm R34,R30 -> 0x8000_0000, 15 shifts
+    let code = [0xA1, 0x00, 0x00, 0x30, 0xA1, 0x01, 0x00, 0x32, 0x0F, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x32), 0x8000);
+    assert_eq!(cpu.bus.mem[0x34], 15);
+    assert!(cpu.f.n && !cpu.f.z && !cpu.f.v);
+}
+
+// ------------------------------------------------------------------------- memory banks (M1, M2)
+
+/// Data operands use the low nibble of SFR 0x11, the stack the high nibble, ROMBANK overrides the
+/// data bank for one instruction, and with expansion off (0x0A bit 4 clear) everything is bank 8.
+#[test]
+fn data_stack_and_rombank_bank_selection() {
+    let code = [
+        0xB1, 0x81, 0x11, // ldb R11,81: data bank 1, stack bank 8
+        0xA1, 0x00, 0x30, 0x30, // ldw R30,3000
+        0xB2, 0x30, 0x40, // ldb R40,[R30]  expansion off -> bank 8
+        0x91, 0x10, 0x0A, // orb Ra,10  expansion on
+        0xB2, 0x30, 0x41, // ldb R41,[R30]  data bank 1
+        0x10, 0x08, 0xB2, 0x30, 0x42, // rombank 8; ldb R42,[R30]
+        0xB2, 0x30, 0x43, // ldb R43,[R30]  data bank 1 again
+        0xA1, 0x02, 0x30, 0x20, // ldw R20,3002 (stack in external memory)
+        0xCC, 0x44, // pop R44 -> stack bank 8
+        0xB1, 0x18, 0x11, // ldb R11,18: data bank 8, stack bank 1
+        0xA1, 0x02, 0x30, 0x20, // ldw R20,3002
+        0xCC, 0x46, // pop R46 -> stack bank 1
+    ];
+    let mut cpu = machine(&code, &[(0x3000, &[0x11, 0xFF, 0x11, 0x11])], &[(0x3000, &[0x88, 0xFF, 0x88, 0x88])]);
+    run(&mut cpu, code.len());
+    let m = &cpu.bus.mem;
+    assert_eq!([m[0x40], m[0x41], m[0x42], m[0x43]], [0x88, 0x11, 0x88, 0x11]);
+    assert_eq!(w(&cpu, 0x44), 0x8888);
+    assert_eq!(w(&cpu, 0x46), 0x1111);
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!(x.bank_for(Space::Data), 8);
+    assert_eq!(x.bank_for(Space::Stack), 1);
+}
+
+/// A ROMBANK-prefixed taken conditional branch loads PSW.MB at once; a ROMBANK-prefixed jump
+/// switches the fetch bank at once and PSW.MB after the next instruction (HWREF §6-5.13.1.4).
+#[test]
+fn rombank_branches_switch_the_program_bank() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10
+        0x10, 0x01, 0xE7, 0xF8, 0x0E, // rombank 1; ljmp 3000 (next 2108)
+    ];
+    // Bank 1 at 3000: nop; clc; rombank 8; jnc 3010 (taken)
+    let b1: &[(u16, &[u8])] = &[(0x3000, &[0xFF, 0xF8, 0x10, 0x08, 0xD3, 0x0A])];
+    let mut cpu = machine(&code, b1, &[(0x3010, &[0xFF])]);
+    run(&mut cpu, 3);
+    cpu.step();
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (1, 0x3000, 8));
+    cpu.step(); // nop
+    assert_eq!(cpu.r65.mb, 1);
+    cpu.step(); // clc
+    cpu.step(); // rombank 8; jnc
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (8, 0x3010, 8), "conditional: MB at once");
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.bank_switches, 2);
+}
+
+// ------------------------------------------------------------------------- SFRs (P1, P2)
+
+#[test]
+fn sfr_access_is_chosen_by_width() {
+    let code = [
+        0xB1, 0x80, 0x12, // ldb R12,80 -> word SFR 0x12 sign-extended
+        0xA1, 0xFF, 0xFF, 0x10, // ldw R10,ffff (HSO pending #1; byte 0x11 is bank select)
+        0xA1, 0x13, 0x00, 0x30, // ldw R30,0013
+        0xA2, 0x30, 0x32, // ldw R32,[R30] -> A0 ignored: word at 0x12
+        0xB0, 0x0A, 0x34, // ldb R34,Ra
+        0xB1, 0xEF, 0x0A, // ldb Ra,ef (only bit 4 is writable)
+        0xB0, 0x0A, 0x35, // ldb R35,Ra
+        0xB1, 0x10, 0x0A, // ldb Ra,10
+        0xB0, 0x0A, 0x36, // ldb R36,Ra
+        0xA0, 0x08, 0x38, // ldw R38,R8 -> byte-only pair: FF above
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x32), 0xFF80);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().bank_select, 0, "a word write to 0x10 is not a bank-select write");
+    assert_eq!(cpu.bus.mem[0x34], 0x68, "IOS: A/D done, b5 and b6 idle-high; FACT: 0x100_v002 logs 0xFF68");
+    assert_eq!(cpu.bus.mem[0x35], 0x68);
+    assert_eq!(cpu.bus.mem[0x36], 0x78, "b4 = memory expansion enable");
+    assert!(cpu.bus.x65.as_deref().unwrap().expand);
+    assert_eq!(w(&cpu, 0x38) & 0xFF00, 0xFF00);
+}
+
+// ------------------------------------------------------------------------- watchdog (HWREF §6-5.17)
+
+/// The watchdog does not run until the first write to 0x05; a byte read of 0x05 services it; it
+/// expires after 16 overflows of master-timer bit 7 (122,880-131,072 states after a reference).
+#[test]
+fn watchdog_starts_on_a_write_to_0x05_and_is_serviced_by_a_read() {
+    // 2100: sjmp 2100 (spin) -- no reference: never expires because never started.
+    let mut cpu = machine(&[0x27, 0xFE], &[], &[]);
+    for _ in 0..100_000 {
+        assert_ne!(cpu.step(), Event::WatchdogReset);
+    }
+    // incb R5; loop: ldb R30,R5 (read); djnz R31 loop ... then spin with no reference.
+    let code = [
+        0x17, 0x05, // incb R5 (write: starts the watchdog)
+        0xB1, 0x00, 0x32, // ldb R32,0 (outer count 256)
+        0xB0, 0x05, 0x30, // loop: ldb R30,R5
+        0xB1, 0x00, 0x31, // ldb R31,0
+        0xE0, 0x31, 0xFD, // djnz R31,$ (256 x)
+        0xE0, 0x32, 0xF4, // djnz R32,loop
+        0x27, 0xFE, // sjmp $
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    let mut spin_start = None;
+    for _ in 0..2_000_000 {
+        if cpu.pc == 0x2111 && spin_start.is_none() {
+            spin_start = Some(cpu.states);
+        }
+        if cpu.step() == Event::WatchdogReset {
+            let start = spin_start.expect("the read loop (far longer than one period) completed without a reset");
+            let gap = cpu.states - start;
+            let (min, max) = ((WATCHDOG_COUNT - 1) * WATCHDOG_TICK_STATES, WATCHDOG_COUNT * WATCHDOG_TICK_STATES + 64);
+            assert!((min..=max).contains(&gap), "expired {gap} states into the spin");
+            assert!(cpu.bus.x65.as_deref().unwrap().watchdog_reset_flag);
+            assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x40, 0x40);
+            assert_eq!(cpu.bus.read65(0x1B, Space::Data) & 0x40, 0x40);
+            assert_eq!(cpu.bus.read65(0x1B, Space::Data) & 0x40, 0, "a read of 0x1B clears bit 6");
+            return;
+        }
+    }
+    panic!("no watchdog reset");
+}
