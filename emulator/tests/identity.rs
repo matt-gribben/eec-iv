@@ -932,6 +932,46 @@ fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
     assert!(!verified, "0x218c := 0x84b1");
 }
 
+/// How wide that limitation is in A9L: each of the 169 table cells the scans read, set in turn
+/// to the entries of the next three cells (by address, wrapping) that hold a different entry.
+/// 297 of the 507 edits, in 99 cells, keep the GUFB key; every one of those reaches the same
+/// instructions and still matches the A9L definition, and no edit moves the key without moving
+/// the reached instructions. About 25 s in a release build, so not run by default:
+/// `cargo test --release --test identity -- --ignored table_cell_edits`.
+#[test]
+#[ignore]
+fn table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program() {
+    let rom = image("openeec-A9L/A9L.bin");
+    let bus = bus_of(&rom);
+    let map = identity::code_map(&bus);
+    let base = identity::identify_with(&bus, &map);
+    let starts: Vec<u16> = map.starts().collect();
+    let cells = &map.table_cells;
+    assert_eq!(cells.len(), 169);
+    let mut edits = Vec::new();
+    for (i, &(cell, entry)) in cells.iter().enumerate() {
+        let others = (1..cells.len()).map(|k| cells[(i + k) % cells.len()].1).filter(|&e| e != entry);
+        edits.extend(others.take(3).map(|e| (cell, e)));
+    }
+    assert_eq!(edits.len(), 507);
+    // (cell, key kept, same instruction starts, A9L definition verified)
+    let results = par_map(&edits, |&(cell, entry)| {
+        let mut r = rom.clone();
+        let o = offset(r.len(), cell);
+        r[o..o + 2].copy_from_slice(&entry.to_le_bytes());
+        let b = bus_of(&r);
+        let m = identity::code_map(&b);
+        let i = identity::identify_with(&b, &m);
+        let verified = tables::match_definition(&b, &m, &i).verified().is_some();
+        (cell, i.key() == base.key(), m.starts().eq(starts.iter().copied()), verified)
+    });
+    let kept: Vec<_> = results.iter().filter(|r| r.1).collect();
+    let kept_cells: BTreeSet<u16> = kept.iter().map(|r| r.0).collect();
+    assert_eq!((kept.len(), kept_cells.len()), (297, 99));
+    assert!(kept.iter().all(|r| r.2 && r.3), "a kept key with other instructions, or not verified");
+    assert!(results.iter().all(|r| r.1 == r.2), "the key and the reached instructions disagree");
+}
+
 /// `StrategyKey` carries the scheme: `v3-<16 hex digits>`. A key of another scheme with the
 /// same digits parses with that scheme and is a different key.
 #[test]

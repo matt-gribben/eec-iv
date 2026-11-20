@@ -49,10 +49,12 @@ other addresses (section 5).
   dispatch list while it is still reached another way. FACT (2026-11-19): A9L 0x218a := 0x235d
   puts check_KAM in the background task list twice and takes Check_ConsoleD (0x84b1) out of it;
   0x84b1 is still reached, the image keeps the GUFB id and still matches the A9L definition
-  (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`). Of 507 edits of
-  A9L's 169 cells the scans read, each set to the values of the next three cells in scan order
-  that differ from it, 297 (in 99 cells) kept the GUFB id, and none of those changed the 8022
-  reached instructions. INFERENCE: the A9L RAM addresses the session reads are still right on such an
+  (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`). FACT
+  (2026-11-20): of 507 edits of A9L's 169 cells the scans read, each set to the entries of the
+  next three cells by address that hold a different entry, 297 (in 99 cells) kept the GUFB id;
+  every one of those reached the same 8022 instructions and still matched the A9L definition,
+  and no edit moved the id without moving the reached instructions
+  (`cargo test --release --test identity -- --ignored table_cell_edits`). INFERENCE: the A9L RAM addresses the session reads are still right on such an
   image, because every reached instruction is unchanged; what changes is which routines the
   dispatch lists run and how often.
 - **What an equal id means.** Two images with the same id reach the same instructions at the same

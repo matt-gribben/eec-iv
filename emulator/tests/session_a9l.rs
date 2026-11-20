@@ -324,7 +324,9 @@ fn refuses_a9l_features(s: &mut Session, what: &str) {
     assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
     assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
     // A routine runs without a plant, but its steps that read A9L's RAM or decode A9L's STO
-    // codes get nothing: A9L's addresses mean nothing in another strategy.
+    // codes get nothing: A9L's addresses mean nothing in another strategy. Both images do pulse
+    // A9L's STO bit in this routine (opening both STO gates, the harvest's and sto_blocks', decodes
+    // codes for them), so "none sent" here comes from the gates, not from a silent line.
     let mut fails = |text: &str, secs: f64| {
         let r = s_routine(s, text, secs);
         assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{what}: {r:?}");

@@ -56,11 +56,12 @@
 //!    program stays the same. That covers two cells swapped, and also one cell redirected so that
 //!    a routine drops out of a dispatch list while it is still reached another way: A9L
 //!    0x218a := 0x235d runs check_KAM twice and Check_ConsoleD no longer in the background list,
-//!    and the image is still GUFB and still matches the A9L definition. FACT (2026-11-19): of 507
-//!    edits of A9L's 169 cells the scans read (each set to the values of the next three cells
-//!    in scan order that differ from it), 297, in 99 cells, kept the GUFB id, and none of those
-//!    changed the 8022 reached instructions. The walk cannot tell such an edit from a
-//!    calibration edit.
+//!    and the image is still GUFB and still matches the A9L definition. FACT (2026-11-20): of 507
+//!    edits of A9L's 169 cells the scans read (each set to the entries of the next three cells by
+//!    address that hold a different entry), 297, in 99 cells, kept the GUFB id; every one of
+//!    those reached the same 8022 instructions and still matched the A9L definition
+//!    (`table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program`, ignored by
+//!    default). The walk cannot tell such an edit from a calibration edit.
 //! 3. **Inline arguments after a call.** Some routines read the bytes that follow their
 //!    caller's `call` and return past them (A9L `Get_par` at 0x3695 serves the filters at
 //!    0x3654 and 0x365e: `call 365e` is followed by two argument bytes). Some never return to
