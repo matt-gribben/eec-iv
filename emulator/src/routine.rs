@@ -861,6 +861,16 @@ impl Routine {
     pub fn needs_engine(&self) -> bool {
         self.steps.iter().any(|s| needs_engine(&s.action))
     }
+
+    /// Whether any step grounds or opens STI or expects trouble codes (a self-test profile).
+    pub fn uses_self_test(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_)))
+    }
+
+    /// Whether any step is a key cycle (a key-cycle profile).
+    pub fn uses_key_cycle(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s.action, Action::KeyCycle))
+    }
 }
 
 /// Steps that mean nothing without the engine simulator. (`stop` does nothing without one, so a

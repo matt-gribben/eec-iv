@@ -1,18 +1,14 @@
-//! Strategy-specific names for pins and channels, with generic fallbacks.
-//!
-//! The A9L names apply to images that run the strategy the built-in A9L definition is verified
-//! on (`tables::GUFB`, chosen by strategy identity, not by file name): the same
-//! `Definition::applies_to` check that applies the definition.
-//!
-//! The A9L names come from the openEEC A9L disassembly comments (research corpus). Lamp polarity
-//! is not known yet, so the UI shows raw bit values.
+//! Names for pins and channels: the strategy's ledger signals where its image matches a ledger
+//! (chosen by strategy identity, not by file name), generic names elsewhere.
 
-use eec_emu::harness;
-use eec_emu::identity::StrategyKey;
-use eec_emu::tables;
-use std::ops::RangeInclusive;
+use eec_emu::ledger::{Registry, StrategyLedger};
+use std::sync::OnceLock;
+
+#[cfg(test)]
+use eec_emu::{identity::StrategyKey, tables};
 
 pub struct Labels {
+    /// The strategy's short name, or "generic".
     pub name: &'static str,
     /// A/D channels 0-F.
     pub ad: [&'static str; 16],
@@ -22,25 +18,7 @@ pub struct Labels {
     pub lso: [&'static str; 8],
     /// Bidirectional port (SFR 03) bits 0-7.
     pub bidi: [&'static str; 8],
-    /// LSO bit drawn as the large self-test / check-engine lamp (also the STO line decoded
-    /// into trouble codes).
-    pub mil_bit: Option<u8>,
-    /// Keep-Alive Memory range, kept across a key cycle. `None`: unknown, so no key cycle.
-    pub kam: Option<RangeInclusive<u16>>,
-    /// The A9L bench models (in-range sensors, BP pulses, OCC/FPM) apply to this strategy.
-    pub a9l_bench: bool,
 }
-
-pub static A9L: Labels = Labels {
-    name: "A9L",
-    ad: ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "spare", "spare", "spare"],
-    hsi: ["PIP", "KI", "BP", "STI", "-", "CID", "VSS", "IDM"],
-    lso: ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"],
-    bidi: ["?", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "?"],
-    mil_bit: Some(5),
-    kam: Some(harness::A9L_KAM),
-    a9l_bench: true,
-};
 
 pub static GENERIC: Labels = Labels {
     name: "generic",
@@ -48,15 +26,42 @@ pub static GENERIC: Labels = Labels {
     hsi: ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"],
     lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
     bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
-    mil_bit: None,
-    kam: None,
-    a9l_bench: false,
 };
 
-/// Picks a preset from the image's strategy ([`eec_emu::identity::Identity::key`]): the A9L
-/// names where the built-in A9L definition applies, generic names elsewhere.
+/// The ledger's names: its short name, and each pin's signal `display` name (the generic name
+/// where it names none, or where the ledger does not declare `labels`).
+fn from_ledger(l: &'static StrategyLedger) -> Labels {
+    fn pick<const N: usize>(generic: &[&'static str; N], named: Option<&'static [Option<String>; N]>) -> [&'static str; N] {
+        std::array::from_fn(|i| named.and_then(|n| n[i].as_deref()).unwrap_or(generic[i]))
+    }
+    let n = l.profile.labels.as_ref();
+    Labels {
+        name: l.short_name.as_str(),
+        ad: pick(&GENERIC.ad, n.map(|n| &n.ad)),
+        hsi: pick(&GENERIC.hsi, n.map(|n| &n.hsi)),
+        lso: pick(&GENERIC.lso, n.map(|n| &n.lso)),
+        bidi: pick(&GENERIC.bidi, n.map(|n| &n.bidi)),
+    }
+}
+
+/// The labels of `ledger`, built once per built-in ledger; generic names for no ledger.
+// Gate: CONSUMERS[labels] "ui Labels".
+pub fn for_ledger(ledger: Option<&'static StrategyLedger>) -> &'static Labels {
+    static BUILT: OnceLock<Vec<Labels>> = OnceLock::new();
+    let built = BUILT.get_or_init(|| Registry::builtin().ledgers.iter().map(from_ledger).collect());
+    let Some(l) = ledger else { return &GENERIC };
+    match Registry::builtin().ledgers.iter().position(|b| std::ptr::eq(b, l)) {
+        Some(i) => &built[i],
+        // A ledger from outside the built-in registry: built once and kept.
+        None => Box::leak(Box::new(from_ledger(l))),
+    }
+}
+
+/// The labels for an image's strategy ([`eec_emu::identity::Identity::key`]): the built-in
+/// ledger's for its key, generic names elsewhere.
+#[cfg(test)]
 pub fn for_strategy(key: StrategyKey) -> &'static Labels {
-    if tables::a9l().applies_to(key) { &A9L } else { &GENERIC }
+    for_ledger(Registry::builtin().by_key(key))
 }
 
 /// Interrupt mask / pending bits 0-7 (vector 0x2010 + 2*bit).
@@ -133,5 +138,22 @@ mod tests {
         assert_eq!(l.profile.self_test.as_ref().unwrap().mil_bit, Some(5));
         assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
         assert!(l.profile.bench.is_some());
+    }
+
+    /// U1: the labels come from the ledger: GUFB's short name and its signals' display names on
+    /// their pins (generic names where it names none); a key with no ledger gets "generic".
+    #[test]
+    fn labels_from_the_ledger() {
+        use eec_emu::identity::StrategyId;
+        let l = for_strategy(tables::GUFB);
+        assert_eq!(l.name, "A9L");
+        assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "AD13", "AD14", "AD15"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "HSI4", "CID", "VSS", "IDM"]);
+        assert_eq!(l.lso, ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"]);
+        assert_eq!(l.bidi, ["BIDI0", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "BIDI7"]);
+        // Built once: the same labels each time.
+        assert!(std::ptr::eq(l, for_strategy(tables::GUFB)));
+        assert_eq!(for_strategy(StrategyKey { id: StrategyId(1), ..tables::GUFB }).name, "generic");
+        assert!(std::ptr::eq(for_ledger(None), &GENERIC));
     }
 }

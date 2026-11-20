@@ -5,19 +5,27 @@
 //! Every read of `eec_emu` peripheral state for display goes through [`Machine::periph_view`], so
 //! a rename in the core only needs fixing here.
 //!
-//! Harness inputs ([`Inputs`]: HSI levels, STI, the PIP generator, the A9L bench) live here too.
+//! Harness inputs ([`Inputs`]: HSI levels, STI, the PIP generator, the plant) live here too.
 //! They are pushed into the CPU when they change and after every load, reset and key cycle, never
 //! once per frame: re-applying them each tick would restart the square-wave generators and fight
-//! the pins those generators drive. Models that must follow the outputs (the A9L bench) run
-//! before every instruction inside [`Machine::run`], as `harness::run_seconds` does.
+//! the pins those generators drive. Models that must follow the outputs (the bench) run before
+//! every instruction inside [`Machine::run`], as `harness::run_seconds` does.
+//!
+//! What the strategy allows (the plants, key cycles, STI, codes, readings) comes from the profile
+//! of the ledger its image matched ([`Machine::gate`]).
 
+use crate::gates::{self, Control};
 use crate::labels::{self, Labels};
-use eec_emu::engine::{self, A9lReadings, EngineSim};
+use eec_emu::engine::{A9lReadings, EngineSim};
+use eec_emu::ledger::{Profile, Registry, StrategyLedger};
 use eec_emu::routine::RoutineHost;
-use eec_emu::harness::{self, A9lBench, InputModel, a9l_pins};
+use eec_emu::harness::{self, A9lBench, InputModel};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::sto::{self, StoBlock};
-use eec_emu::tables::{self, Definition, TableCursor};
+use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
+// The tests reach these through `use super::*`.
+#[cfg(test)]
+use eec_emu::{engine, harness::a9l_pins};
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
@@ -88,20 +96,19 @@ impl Default for BreakOn {
     }
 }
 
-/// PIP edges per crankshaft revolution for the PIP RPM control: one per cylinder event of the
-/// engine simulator's default geometry (A9L, a V8: 4; FACT, PIPsC = 8 per 720°, research
-/// engine-sim-a9l.md §1.2).
-pub fn pips_per_rev() -> f64 {
-    eec_emu::engine::EngineConfig::default().geometry.pips_per_rev()
-}
+/// PIP edges per crankshaft revolution for the PIP RPM control when the strategy has no engine
+/// profile: a V8's 4.
+pub const DEFAULT_PIPS_PER_REV: f64 = 4.0;
+
+/// The pin a grounded STI input pulls low when the strategy has no self-test profile: HSI3, the
+/// STI pin of every EEC-IV strategy seen so far. (The STI switch itself needs the profile.)
+const DEFAULT_STI_PIN: u8 = 3;
 
 /// How often the decoded STO codes are refreshed while the LSO log is not changing (machine
 /// states, 0.1 s). A code is only complete once enough quiet has followed it, so the decode
 /// depends on the current time as well as on the log.
 const STO_REFRESH_STATES: u64 = 500_000;
 
-/// HSI3: the STI pin on every EEC-IV strategy seen so far.
-const STI_PIN: u8 = 3;
 
 /// Harness inputs set from the UI. They outlive the CPU and are re-applied after Reset, Open and
 /// key cycles.
@@ -111,9 +118,9 @@ pub struct Inputs {
     pub pins: [bool; 8],
     /// Holds HSI3 low: STI grounded, which requests the self-test.
     pub sti_grounded: bool,
-    /// PIP (HSI0) square wave, as engine RPM ([`pips_per_rev`]); 0 = off.
+    /// PIP (HSI0) square wave, as engine RPM ([`Machine::pips_per_rev`]); 0 = off.
     pub pip_rpm: f32,
-    /// What the module is plugged into, where the strategy's labels allow it (A9L).
+    /// What the module is plugged into, where the strategy's profile allows it.
     pub plant: Plant,
 }
 
@@ -122,8 +129,8 @@ pub struct Inputs {
 pub enum Plant {
     /// Nothing reacts: every input is what the controls say.
     None,
-    /// The A9L bench: in-range sensors, BP pulses, OCC and the fuel-pump monitor following the
-    /// outputs. Enough for KOEO.
+    /// The strategy's bench: in-range sensors, BP pulses, OCC and the fuel-pump monitor following
+    /// the outputs. Enough for KOEO.
     Bench,
     /// The engine simulator: crank signal, ignition feedback and every sensor from a running
     /// (or stopped) engine, plus the bench's OCC/FPM models.
@@ -177,22 +184,29 @@ impl Default for Inputs {
 }
 
 impl Inputs {
-    /// Pin levels as a byte (bit n = HSIn), with STI forced low when grounded.
-    pub fn levels(&self) -> u8 {
+    /// Pin levels as a byte (bit n = HSIn), with the STI pin `sti` forced low when grounded.
+    pub fn levels(&self, sti: u8) -> u8 {
         let mut b = self.pins.iter().enumerate().fold(0u8, |acc, (i, &on)| acc | (on as u8) << i);
         if self.sti_grounded {
-            b &= !(1 << STI_PIN);
+            b &= !(1 << sti);
         }
         b
     }
 }
 
-/// Half period in machine states of the PIP square wave for `rpm` (0 = off).
+/// Half period in machine states of the PIP square wave for `rpm` (0 = off), at
+/// [`DEFAULT_PIPS_PER_REV`].
+#[cfg(test)]
 pub fn pip_half_period(rpm: f32) -> u64 {
+    pip_half_period_at(rpm, DEFAULT_PIPS_PER_REV)
+}
+
+/// Half period in machine states of the PIP square wave for `rpm` (0 = off) at `pips_per_rev`.
+pub fn pip_half_period_at(rpm: f32, pips_per_rev: f64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    let pips_per_sec = rpm as f64 / 60.0 * pips_per_rev();
+    let pips_per_sec = rpm as f64 / 60.0 * pips_per_rev;
     (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
 }
 
@@ -303,10 +317,15 @@ pub struct Machine {
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
     /// Channels an input model owns ([`Machine::owned_ad`]) are driven by the model instead.
     pub ad_values: [u16; 16],
-    /// Names and strategy facts for the loaded ROM.
+    /// Pin names for the loaded ROM.
     pub labels: &'static Labels,
+    /// The ledger verified for the loaded image's strategy: its profile gates the plants, key
+    /// cycles, STI, codes and readings.
+    pub ledger: Option<&'static StrategyLedger>,
+    /// The image's identity verdict is ok (otherwise every gated control is "Unknown strategy").
+    pub verdict_ok: bool,
     inputs: Inputs,
-    /// Runs before every instruction: the A9L bench or the engine simulator.
+    /// Runs before every instruction: the bench or the engine simulator.
     model: Option<Model>,
     /// STO-line transitions, moved out of the core's LSO log after every run. The core log is
     /// then emptied: it also records every software-PWM change of the other LSO bits (about 1,300
@@ -344,6 +363,8 @@ impl Default for Machine {
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
             labels: &labels::GENERIC,
+            ledger: None,
+            verdict_ok: false,
             inputs: Inputs::default(),
             model: None,
             sto_edges: Vec::new(),
@@ -365,13 +386,19 @@ impl Machine {
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
-        // The lookup routines, the definition and the labels come from the image's code (one walk
-        // of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a live table view
-        // and only the verified strategy gets the A9L names and bench.
-        let id = eec_emu::identity::identify(&cpu.bus);
-        self.labels = labels::for_strategy(id.key());
+        // The lookup routines, the definition, the labels and the profile come from the image's
+        // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
+        // live table view and only a verified strategy gets its ledger's names and profile.
+        let map = eec_emu::identity::code_map(&cpu.bus);
+        let id = eec_emu::identity::identify_with(&cpu.bus, &map);
+        let matched = Registry::builtin().match_image(&cpu.bus, &map, &id);
+        self.ledger = matched.verified();
+        self.verdict_ok = id.verdict.is_ok();
+        // Gate: CONSUMERS[labels] "ui Labels".
+        self.labels = labels::for_ledger(self.ledger);
         self.cursor = TableCursor::for_image(&cpu.bus);
-        self.definition = tables::definition_for_identity(&id);
+        // Gate: CONSUMERS[definition] "ui instruments tables and curves".
+        self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         if !bench_was && self.plant() == Plant::Bench {
@@ -393,7 +420,9 @@ impl Machine {
     /// the key. A running engine stops with the power. The STO log restarts, so the codes panel
     /// shows only this key cycle.
     pub fn key_cycle(&mut self) -> Result<(), String> {
-        let kam = self.labels.kam.clone().ok_or("the Keep-Alive Memory range is not known for this strategy")?;
+        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
+        self.gate(Control::KeyCycle)?;
+        let kam = self.profile().and_then(|p| p.key_cycle.as_ref()).expect("gated").kam.clone();
         let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
         harness::key_cycle(cpu, kam);
         self.after_swap();
@@ -426,12 +455,66 @@ impl Machine {
         &self.inputs
     }
 
-    /// The plant in use: the one asked for, where this strategy allows it.
-    pub fn plant(&self) -> Plant {
-        if self.labels.a9l_bench { self.inputs.plant } else { Plant::None }
+    /// The verified ledger's profile.
+    pub fn profile(&self) -> Option<&'static Profile> {
+        self.ledger.map(|l| &l.profile)
     }
 
-    /// Whether the A9L bench is running.
+    /// Whether the loaded strategy allows control `c`; otherwise the tooltip of the disabled
+    /// control. Every gated control in the UI asks here.
+    pub fn gate(&self, c: Control) -> Result<(), &'static str> {
+        gates::gate(c, self.verdict_ok, self.profile())
+    }
+
+    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's, else
+    /// [`DEFAULT_PIPS_PER_REV`].
+    pub fn pips_per_rev(&self) -> f64 {
+        self.profile().and_then(|p| p.engine.as_ref()).map_or(DEFAULT_PIPS_PER_REV, |e| e.pips_per_rev as f64)
+    }
+
+    /// Whether the strategy allows routine `r` to run: the engine for a routine that drives it,
+    /// a self-test profile for STI and codes steps (KOEO, or KOER with the engine), a key-cycle
+    /// profile for key cycles. Otherwise the tooltip of the disabled Run.
+    pub fn routine_gate(&self, r: &eec_emu::routine::Routine) -> Result<(), &'static str> {
+        // Gate: CONSUMERS[engine] "ui routine Run".
+        if r.needs_engine() {
+            self.gate(Control::RoutineRunEngine)?;
+        }
+        // Gate: CONSUMERS[self_test] "ui Run KOEO", CONSUMERS[self_test] "ui Run KOER".
+        if r.uses_self_test() {
+            self.gate(if r.needs_engine() { Control::RunKoer } else { Control::RunKoeo })?;
+        }
+        // Gate: CONSUMERS[key_cycle] "ui routine key cycle".
+        if r.uses_key_cycle() {
+            self.gate(Control::KeyCycle)?;
+        }
+        Ok(())
+    }
+
+    /// The STI pin, where the self-test profile gives one.
+    pub fn sti_pin(&self) -> Option<u8> {
+        // Gate: CONSUMERS[self_test] "ui STI switch".
+        self.gate(Control::StiSwitch).ok()?;
+        self.profile()?.self_test.as_ref().map(|t| t.sti_hsi)
+    }
+
+    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3.
+    pub fn sti_level_pin(&self) -> u8 {
+        self.sti_pin().unwrap_or(DEFAULT_STI_PIN)
+    }
+
+    /// The plant in use: the one asked for, where this strategy allows it.
+    pub fn plant(&self) -> Plant {
+        // Gate: CONSUMERS[bench] "ui Vehicle: Bench", CONSUMERS[engine] "ui Vehicle: Engine".
+        let allowed = match self.inputs.plant {
+            Plant::None => true,
+            Plant::Bench => self.gate(Control::VehicleBench).is_ok(),
+            Plant::Engine => self.gate(Control::VehicleEngine).is_ok(),
+        };
+        if allowed { self.inputs.plant } else { Plant::None }
+    }
+
+    /// Whether the bench is running.
     pub fn bench_active(&self) -> bool {
         self.plant() == Plant::Bench
     }
@@ -451,8 +534,8 @@ impl Machine {
         }
     }
 
-    /// Changes the harness inputs and pushes them into the CPU. Turning the A9L bench on also sets
-    /// its in-range sensor values (TP, NDS, EVP), which the user can then move.
+    /// Changes the harness inputs and pushes them into the CPU. Turning the bench on also sets its
+    /// in-range sensor values (on A9L TP, NDS, EVP), which the user can then move.
     pub fn set_inputs(&mut self, f: impl FnOnce(&mut Inputs)) {
         let bench_was = self.bench_active();
         f(&mut self.inputs);
@@ -463,7 +546,8 @@ impl Machine {
     }
 
     fn bench_presets(&mut self) {
-        for (ch, v) in harness::A9L_KOEO_AD {
+        let Some(b) = self.profile().and_then(|p| p.bench.as_ref()) else { return };
+        for &(ch, v) in &b.koeo_ad {
             self.ad_values[ch] = v;
         }
     }
@@ -472,11 +556,11 @@ impl Machine {
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
         let mut m = owned;
-        if pip_half_period(self.inputs.pip_rpm) != 0 && owned & 1 == 0 {
+        if self.pip_half_period(self.inputs.pip_rpm) != 0 && owned & 1 == 0 {
             m |= 1;
         }
-        if self.bench_active() {
-            m |= 1 << a9l_pins::BP;
+        if let (true, Some(b)) = (self.bench_active(), self.profile().and_then(|p| p.bench.as_ref())) {
+            m |= 1 << b.bp_hsi;
         }
         m
     }
@@ -484,6 +568,11 @@ impl Machine {
     /// A/D channels the plant drives (their sliders have no effect).
     pub fn owned_ad(&self) -> u16 {
         self.model.as_ref().map_or(0, |m| m.owned_ad())
+    }
+
+    /// Half period of the PIP square wave for `rpm` at [`Machine::pips_per_rev`].
+    pub fn pip_half_period(&self, rpm: f32) -> u64 {
+        pip_half_period_at(rpm, self.pips_per_rev())
     }
 
     /// HSI pins the plant drives itself (scheduled edges or its own generators).
@@ -500,22 +589,23 @@ impl Machine {
             if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
                 // The engine leaves: stop its crank signal and road-speed pulses.
                 e.key_off(cpu);
-                cpu.bus.periph.set_hsi_square_wave(engine::pins::VSS, 0);
+                cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
             }
+            let profile = self.profile();
             self.model = match plant {
                 Plant::None => None,
-                Plant::Bench => Some(Model::Bench(A9lBench::new())),
-                Plant::Engine => Some(Model::Engine(Box::new(EngineSim::a9l()))),
+                Plant::Bench => profile.and_then(|p| p.bench.as_ref()).map(|b| Model::Bench(A9lBench::from_profile(b))),
+                Plant::Engine => self.ledger.and_then(EngineSim::for_ledger).map(|e| Model::Engine(Box::new(e))),
             };
         }
         let owned = self.owned_ad();
         let owned_hsi = self.owned_hsi();
         let gen_pins = self.generator_pins();
-        let want_levels = self.inputs.levels();
+        let want_levels = self.inputs.levels(self.sti_level_pin());
         let mut want_half = [0u64; 8];
-        want_half[0] = pip_half_period(self.inputs.pip_rpm);
-        if plant == Plant::Bench {
-            want_half[a9l_pins::BP as usize] = harness::A9L_BP_HALF_PERIOD;
+        want_half[0] = self.pip_half_period(self.inputs.pip_rpm);
+        if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
+            want_half[b.bp_hsi as usize] = b.bp_half_period_states;
         }
         let Some(cpu) = self.cpu.as_mut() else { return };
         let p = &mut cpu.bus.periph;
@@ -537,9 +627,32 @@ impl Machine {
         p.set_hsi_pins((cur & gen_pins) | (want_levels & !gen_pins));
     }
 
+    /// The STO line's LSO bit, where the self-test profile gives it.
+    fn sto_bit(&self) -> Option<u8> {
+        // Gate: CONSUMERS[self_test] "ui Codes".
+        self.gate(Control::Codes).ok()?;
+        self.profile()?.self_test.as_ref().map(|t| t.sto_bit)
+    }
+
+    /// The LSO bit drawn as the CHECK ENGINE lamp, where the self-test profile names one.
+    pub fn mil_bit(&self) -> Option<u8> {
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        self.gate(Control::Codes).ok()?;
+        self.profile()?.self_test.as_ref()?.mil_bit
+    }
+
+    /// The module's own readings, where the dashboard profile gives them.
+    pub fn readings(&self) -> Option<A9lReadings> {
+        // Gate: CONSUMERS[dashboard] "ui Dashboard".
+        self.gate(Control::Dashboard).ok()?;
+        let d = self.profile()?.dashboard.as_ref()?;
+        self.cpu.as_ref().map(|c| A9lReadings::read_with(d, c))
+    }
+
     /// Moves STO-line transitions out of the core's LSO log and empties it (see `sto_edges`).
     fn harvest_sto(&mut self) {
-        let (Some(cpu), Some(bit)) = (self.cpu.as_mut(), self.labels.mil_bit) else { return };
+        let bit = self.sto_bit();
+        let (Some(cpu), Some(bit)) = (self.cpu.as_mut(), bit) else { return };
         let p = &mut cpu.bus.periph;
         let m = 1u8 << bit;
         for ch in &p.lso_log {
@@ -555,11 +668,11 @@ impl Machine {
         p.clear_lso_log();
     }
 
-    /// Trouble-code blocks decoded from the STO line (the labels' lamp bit) since the last load,
+    /// Trouble-code blocks decoded from the STO line (the self-test profile's) since the last load,
     /// reset or key cycle. Re-decoded when a new STO edge arrives, and every 0.1 s of emulated
     /// time so a code completes once enough quiet has followed it.
     pub fn sto_blocks(&mut self) -> &[StoBlock] {
-        let (Some(cpu), Some(bit)) = (self.cpu.as_ref(), self.labels.mil_bit) else { return &[] };
+        let (Some(cpu), Some(bit)) = (self.cpu.as_ref(), self.sto_bit()) else { return &[] };
         let now = cpu.bus.periph.states;
         let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
         if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
@@ -739,12 +852,15 @@ impl RoutineHost for Machine {
     fn engine(&mut self) -> Option<&mut EngineSim> {
         self.engine_mut()
     }
+    // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        // The addresses are A9L's; for any other strategy they would be nonsense.
-        if self.labels.a9l_bench { self.cpu.as_ref().map(A9lReadings::read) } else { None }
+        Machine::readings(self)
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": nothing without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
-        self.set_inputs(|i| i.sti_grounded = grounded);
+        if self.sti_pin().is_some() {
+            self.set_inputs(|i| i.sti_grounded = grounded);
+        }
     }
     fn key_cycle(&mut self) -> Result<(), String> {
         Machine::key_cycle(self)
@@ -1230,5 +1346,63 @@ pub(crate) mod tests {
         let v = m.periph_view().unwrap();
         assert_eq!(v.ad_channel, 5);
         assert_eq!(v.ad_result, 0x2AB);
+    }
+
+    /// P6 (UI half, on loaded images): an image with no verified ledger has every profile-gated
+    /// control disabled with its capability's tooltip (GUF1's A9P, related A9L2, and the spin
+    /// ROM), and an EEC-V image, whose identity verdict is not ok, with "Unknown strategy". The
+    /// plants, key cycle, STI, codes, readings and routine Run all follow the gate.
+    #[test]
+    fn no_ledger_disables_every_gated_control() {
+        use crate::gates::{tooltip, Control, UNKNOWN_STRATEGY};
+        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public"));
+        if !corpus.is_dir() {
+            return;
+        }
+        let read = |rel: &str| std::fs::read(corpus.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let images = [
+            ("A9P", Rom::from_bytes(None, read("eec-iv/eecanalyzer/GUF1/A9P.BIN")), true),
+            ("A9L2", Rom::from_bytes(None, read("eec-iv/mercury64/A9L2/A9L2_220405.bin")), true),
+            ("spin", spin_rom(), false),
+            ("XDT2", Rom::from_bytes(None, read("eec-v/eecanalyzer/CQAB1/XDT2.BIN")), false),
+        ];
+        let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
+        let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();
+        let cycle = eec_emu::routine::parse("key cycle\n").unwrap();
+        for (name, rom, verdict_ok) in images {
+            let mut m = Machine::default();
+            m.load(rom).unwrap_or_else(|e| panic!("{name}: {e}"));
+            m.break_on.watchdog = false;
+            m.break_on.illegal = false;
+            assert!(m.ledger.is_none(), "{name}");
+            assert_eq!(m.verdict_ok, verdict_ok, "{name}");
+            for c in Control::ALL {
+                let want = if verdict_ok { tooltip(c.capability()) } else { UNKNOWN_STRATEGY };
+                assert_eq!(m.gate(c), Err(want), "{name} {c:?}");
+            }
+            for p in [Plant::Bench, Plant::Engine] {
+                m.set_inputs(|i| i.plant = p);
+                assert_eq!(m.plant(), Plant::None, "{name} {p:?}");
+                assert!(m.engine().is_none() && !m.bench_active(), "{name} {p:?}");
+            }
+            assert!(m.key_cycle().is_err(), "{name}");
+            assert_eq!(m.sti_pin(), None, "{name}");
+            RoutineHost::set_sti(&mut m, true);
+            assert!(!m.inputs().sti_grounded, "{name}: a routine's sti step does nothing");
+            m.run(u64::MAX, 20_000, || false);
+            assert!(m.readings().is_none() && m.mil_bit().is_none() && m.sto_blocks().is_empty(), "{name}");
+            for r in [&koeo, &drive, &cycle] {
+                assert!(m.routine_gate(r).is_err(), "{name}: {r:?}");
+            }
+            assert_eq!(m.labels.name, "generic", "{name}");
+        }
+        // And on the verified A9L every gate is open.
+        let Some(m) = a9l() else { return };
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Ok(()), "A9L {c:?}");
+        }
+        assert_eq!(m.sti_pin(), Some(3));
+        assert_eq!(m.mil_bit(), Some(5));
+        assert!(m.routine_gate(&koeo).is_ok() && m.routine_gate(&drive).is_ok() && m.routine_gate(&cycle).is_ok());
     }
 }

@@ -17,9 +17,12 @@ impl EecApp {
         let border = theme::border(cx);
         let muted = theme::muted(cx);
         let rom = match &self.machine.rom {
-            Some(r) => format!("{}  ({} bytes, labels: {})", r.name, r.image.len(), self.labels.name),
+            Some(r) if self.machine.ledger.is_some() => format!("{}  ({} bytes, {})", r.name, r.image.len(), self.labels.name),
+            Some(r) => format!("{}  ({} bytes)", r.name, r.image.len()),
             None => "No ROM loaded".into(),
         };
+        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
+        let key_gate = self.machine.gate(crate::gates::Control::KeyCycle);
         let rom_path: Option<SharedString> =
             self.machine.rom.as_ref().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
         // gpui-component buttons and checkboxes prevent the root's focus-on-mouse-down, so each
@@ -90,9 +93,9 @@ impl EecApp {
                 Button::new("key-cycle")
                     .small()
                     .label("Key cycle")
-                    .tooltip("Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)")
+                    .tooltip(key_gate.err().filter(|_| has_rom).unwrap_or("Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)"))
                     .tab_stop(false)
-                    .disabled(!has_rom || self.labels.kam.is_none())
+                    .disabled(!has_rom || key_gate.is_err())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.key_cycle();
                         refocus(this, window, cx);

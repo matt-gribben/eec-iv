@@ -82,17 +82,16 @@ impl EecApp {
         let muted = theme::muted(cx);
         let note = |text: String| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
         let mut panel = v_flex().gap_1().w_full().child(theme::section("Trouble codes (STO)", cx));
-        let Some(bit) = self.labels.mil_bit else {
-            return panel.child(note("The STO output is not known for this strategy.".into()));
-        };
+        // Gate: CONSUMERS[self_test] "ui Codes".
+        if let (true, Err(tip)) = (self.has_rom(), self.machine.gate(crate::gates::Control::Codes)) {
+            return panel.child(note(tip.into()));
+        }
         let full_at = self.machine.sto_log_full_at();
         let blocks = self.machine.sto_blocks();
         let latest = |class: PulseClass| blocks.iter().rev().find(|b| b.class == class && !b.codes.is_empty());
         let (fast, slow) = (latest(PulseClass::Fast).cloned(), latest(PulseClass::Slow).cloned());
         if fast.is_none() && slow.is_none() {
-            panel = panel.child(note(format!(
-                "None sent yet (decoding LSO bit {bit}). For KOEO: run a few seconds, key cycle (Cmd-K) so KAM is valid, ground STI and run. Codes start about 14 s later; 11 = pass."
-            )));
+            panel = panel.child(note("None sent yet.".into()));
         }
         for (label, block) in [("slow", slow), ("fast", fast)] {
             if let Some(b) = block {
@@ -121,17 +120,14 @@ impl EecApp {
         };
 
         // Outputs
-        let mil = labels.mil_bit.map(|b| {
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        let mil = self.machine.mil_bit().map(|b| {
             let on = v.lso >> b & 1 == 1;
             h_flex()
                 .gap_2()
                 .py_1()
                 .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(if on { MIL_ON } else { theme::LAMP_OFF })))
-                .child(
-                    v_flex()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  LSO bit {b} = {}", on as u8)))
-                        .child(note("self-test output / check engine (raw bit, polarity unknown)")),
-                )
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  LSO bit {b} = {}", on as u8)))
         });
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.lso.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.lso >> b & 1 == 1, 10.0, LAMP_ON, cx)),

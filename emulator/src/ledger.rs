@@ -103,18 +103,23 @@ impl fmt::Display for Capability {
     }
 }
 
-/// Each capability's gate sites (§6.1), by name. Documentation that the capability tests
-/// iterate; each gate site's code names its row.
+/// Each capability's gate sites (§6.1), by name. Each site's code carries a comment
+/// `Gate: CONSUMERS[<capability>] "<site>"`; the test `consumers_match_the_gate_sites` holds the
+/// two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
+/// `phase` has no consumer on main (ignition-switch reads it).
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
     (Capability::Labels, &["ui Labels"]),
-    (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "eec-run --prerun"]),
-    (Capability::SelfTest, &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui codes, Run KOEO, Run KOER, STI switch, CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"]),
-    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard tab and readouts", "session engine commanded spark"]),
+    (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),
+    (
+        Capability::SelfTest,
+        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
+    ),
+    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "session engine commanded spark"]),
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "eec-run --a9l-koeo"]),
-    (Capability::Engine, &["session plant engine", "EngineSim::for_ledger", "ui Vehicle: Engine, Engine tab, Start, routine Run"]),
-    (Capability::Phase, &["ignition-switch PhaseProfile"]),
+    (Capability::Engine, &["session plant engine", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run"]),
+    (Capability::Phase, &[]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.

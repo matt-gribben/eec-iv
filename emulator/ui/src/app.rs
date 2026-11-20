@@ -339,7 +339,7 @@ impl EecApp {
         match self.machine.load(rom) {
             Ok(()) => {
                 self.labels = self.machine.labels;
-                self.ad_sliders_stale = true; // the A9L bench may have set sensor values
+                self.ad_sliders_stale = true; // the bench may have set sensor values
                 self.running = false;
                 self.banner = None;
                 self.seen_wd_resets = 0;
@@ -484,11 +484,11 @@ impl EecApp {
                 return;
             }
         };
+        if let Err(tip) = self.machine.routine_gate(&r) {
+            self.set_banner(BannerKind::Warning, tip);
+            return;
+        }
         if r.needs_engine() && self.machine.engine().is_none() {
-            if !self.labels.a9l_bench {
-                self.set_banner(BannerKind::Warning, "This routine drives the engine simulator, which models the A9L strategy only.");
-                return;
-            }
             self.set_inputs(|i| i.plant = Plant::Engine);
         }
         self.cancel_routine("another routine started");
