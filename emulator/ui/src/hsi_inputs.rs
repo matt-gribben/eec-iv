@@ -7,9 +7,8 @@ use crate::app::EecApp;
 use crate::gates::Control;
 use crate::labels::Labels;
 use crate::machine::Plant;
-use crate::theme::{self, Driver};
-use eec_emu::periph::STATES_PER_SECOND;
-use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use crate::controls::{self, Driver, Kind};
+use crate::theme;
 use gpui_kit::component::slider::{Slider, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
@@ -20,67 +19,54 @@ pub fn rpm_slider(cx: &mut App) -> Entity<SliderState> {
     cx.new(|_| SliderState::new().max(8000.0).min(0.0).step(50.0).default_value(0.0))
 }
 
-/// Edges within this many machine states make a pin "active"; its rate is measured over them.
-const RATE_WINDOW: u64 = STATES_PER_SECOND / 2;
-
 impl EecApp {
-    /// One HSI pin: a switch while the user owns it; while the engine, the bench or a generator
-    /// drives it, a lamp lit while edges arrive (or at its level, at rest) with the frequency and
-    /// duty from the pin's edge ring. A pin switching at crank rate is never drawn as a switch.
-    fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted();
-        let has_rom = self.has_rom();
-        let inputs = self.machine.inputs();
-        let owned = self.machine.owned_hsi() >> i & 1 == 1;
-        let generated = self.machine.generator_pins() >> i & 1 == 1;
-        let sti = self.machine.sti_level_pin() == i as u8 && inputs.sti_grounded;
-        let p = self.machine.cpu.as_ref().map(|c| &c.bus.periph);
-        let level = p.is_some_and(|p| p.hsi_pins() >> i & 1 == 1);
-        let rate = p.and_then(|p| p.hsi_edges[i].rate(p.states, RATE_WINDOW));
-        let driver = if owned {
-            Some(if self.machine.engine().is_some() { Driver::Engine } else { Driver::Bench })
-        } else if generated {
-            Some(if i == 0 && inputs.pip_rpm > 0.0 { Driver::Generator } else { Driver::Bench })
-        } else {
-            None
-        };
-        let control = match driver {
-            Some(by) => theme::driven_lamp(("hsi", i), "", rate.is_some() || level, by).into_any_element(),
-            None if sti => theme::lamp("", level, 10.0, theme::tok().c.ok).into_any_element(),
-            None => Switch::new(("hsi", i))
+    /// Whether a running routine grounds and opens STI itself.
+    pub(crate) fn routine_drives_sti(&self) -> bool {
+        self.routine.as_ref().is_some_and(|r| r.is_running() && r.routine.uses_self_test())
+    }
+
+    /// One HSI pin, as [`controls::hsi_pin`] says: a switch while the user owns it; while the
+    /// engine, the bench or the PIP generator drives it, its activity (lit while edges arrive,
+    /// frequency and duty from the pin's edge ring). A pin switching at crank rate is never drawn
+    /// as a switch or as a level.
+    fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let t = theme::tok();
+        const NAME_W: f32 = 42.0;
+        let c = controls::hsi_pin(&self.machine, i);
+        let control = match c.kind {
+            Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, NAME_W).w(px(168.)).h(px(t.row_ctrl)).into_any_element(),
+            Kind::Lamp { on } => theme::lamp_dot(on, 10.0, t.c.ok).into_any_element(),
+            Kind::Switch { on, enabled } => Switch::new(("hsi", i))
                 .xsmall()
-                .checked(inputs.pins[i])
-                .disabled(!has_rom)
+                .tab_stop(false)
+                .checked(on)
+                .disabled(!enabled)
                 .on_click(cx.listener(move |this, on: &bool, window, cx| {
                     let on = *on;
-                    this.set_inputs(|inp| inp.pins[i] = on);
+                    // A click lands only while the pin is still the user's.
+                    if controls::hsi_pin(&this.machine, i).kind.user_owned() {
+                        this.set_inputs(|inp| inp.pins[i] = on);
+                    }
                     this.refocus(window, cx);
                     cx.notify();
                 }))
                 .into_any_element(),
-        };
-        let text = match rate {
-            Some((f, d)) if driver.is_some() => format!("{:.1} Hz  {:.0} %", f * STATES_PER_SECOND as f64, d * 100.0),
-            _ => String::new(),
+            _ => div().into_any_element(),
         };
         h_flex()
             .w(px(168.))
-            .h(px(theme::tok().row_ctrl))
+            .h(px(t.row_ctrl))
             .gap_1()
-            .text_size(px(theme::tok().t_note))
-            .child(div().w(px(28.)).flex_none().flex().items_center().child(control))
-            .child(div().w(px(42.)).flex_none().child(name))
-            .child(div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text))
+            .text_size(px(t.t_note))
+            .child(div().w(px(theme::PIN_CONTROL_W)).flex_none().flex().items_center().child(control))
+            .child(div().w(px(NAME_W)).flex_none().whitespace_nowrap().child(name))
+            .into_any_element()
     }
 
     pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted();
+        let t = theme::tok();
         let has_rom = self.has_rom();
-        let inputs = self.machine.inputs().clone();
-        // While a routine that grounds STI runs, STI is the routine's.
-        let sti_by_routine = self.routine.as_ref().is_some_and(|r| r.is_running() && r.routine.uses_self_test());
         let plant = self.machine.plant();
-        let engine_pip = self.machine.owned_hsi() & 1 != 0;
         // Gate: CONSUMERS[self_test] "ui STI switch".
         let sti_gate = self.machine.gate(Control::StiSwitch);
         // Gate: CONSUMERS[bench] "ui Vehicle: Bench", CONSUMERS[engine] "ui Vehicle: Engine".
@@ -89,66 +75,62 @@ impl EecApp {
             (Plant::Bench, "Bench", self.machine.gate(Control::VehicleBench)),
             (Plant::Engine, "Engine", self.machine.gate(Control::VehicleEngine)),
         ];
+        let sti = match controls::sti(&self.machine, self.routine_drives_sti()).kind {
+            // A routine grounds and opens STI itself: an indicator while it runs.
+            Kind::Lamp { on } => theme::driven_lamp("sti", "STI grounded", on, Driver::Routine).into_any_element(),
+            Kind::Switch { on, enabled } => Switch::new("sti")
+                .xsmall()
+                .tab_stop(false)
+                .label("STI grounded")
+                .checked(on)
+                .disabled(!enabled)
+                .when_some(sti_gate.err().filter(|_| has_rom), |sw, tip| sw.tooltip(tip))
+                .on_click(cx.listener(|this, on: &bool, window, cx| {
+                    let on = *on;
+                    if this.machine.gate(Control::StiSwitch).is_ok() && !this.routine_drives_sti() {
+                        this.set_inputs(|inp| inp.sti_grounded = on);
+                    }
+                    this.refocus(window, cx);
+                    cx.notify();
+                }))
+                .into_any_element(),
+            _ => div().into_any_element(),
+        };
+        // The PIP generator's rate, or the engine's speed read from the PIP pin while it drives it.
+        let pip = controls::pip(&self.machine);
+        let pip_row = match pip.kind {
+            Kind::Meter { value, frac } => theme::slider_row("PIP", theme::meter("pip-driven", frac, pip.by.unwrap_or(Driver::Engine)).into_any_element(), format!("{value:.0} rpm"), false),
+            Kind::Slider { value, enabled } => theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled),
+            _ => div(),
+        };
+        let plant_ix = plants.iter().position(|(p, _, _)| *p == plant);
+        let segments = plants.iter().map(|(_, label, gate)| theme::Segment::new(*label).gated(if has_rom { *gate } else { Ok(()) })).collect();
 
         v_flex()
             .gap_1()
             .w_full()
             .child(theme::section("HSI inputs"))
             .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
-            .child(if sti_by_routine {
-                // A routine grounds and opens STI itself: an indicator while it runs.
-                div().h(px(theme::tok().row_ctrl)).flex().items_center().child(theme::driven_lamp("sti", "STI grounded", inputs.sti_grounded, theme::Driver::Routine)).into_any_element()
-            } else {
-                Switch::new("sti")
-                    .xsmall()
-                    .label("STI grounded")
-                    .checked(inputs.sti_grounded && sti_gate.is_ok())
-                    .disabled(!has_rom || sti_gate.is_err())
-                    .when_some(sti_gate.err().filter(|_| has_rom), |sw, tip| sw.tooltip(tip))
-                    .on_click(cx.listener(|this, on: &bool, window, cx| {
-                        let on = *on;
-                        if this.machine.gate(Control::StiSwitch).is_ok() {
-                            this.set_inputs(|inp| inp.sti_grounded = on);
+            .child(div().h(px(t.row_ctrl)).flex().items_center().child(sti))
+            .child(pip_row.text_size(px(t.t_note)))
+            .child(
+                h_flex().gap_2().pt_1().child(div().w(px(theme::SLIDER_LABEL_W)).text_color(t.c.muted).child("Vehicle")).child(theme::segmented(
+                    "plant",
+                    segments,
+                    plant_ix,
+                    has_rom,
+                    64.0,
+                    cx.listener(move |this, ix: &usize, window, cx| {
+                        if let Some(&(p, _, _)) = plants.get(*ix).filter(|(_, _, gate)| gate.is_ok()) {
+                            this.set_inputs(|inp| inp.plant = p);
+                            if p == Plant::Engine {
+                                this.tab = crate::app::BottomTab::Engine;
+                            }
                         }
                         this.refocus(window, cx);
                         cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .child(
-                h_flex()
-                    .gap_2()
-                    .w_full()
-                    .child(div().w(px(58.)).child("PIP"))
-                    .child(div().flex_1().min_w_0().child(Slider::new(&self.rpm_slider).disabled(!has_rom || engine_pip)))
-                    .child(div().w(px(56.)).flex_none().font_family(theme::mono()).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
-            )
-            .child(
-                h_flex().gap_2().pt_1().child(div().w(px(58.)).child("Vehicle")).child(
-                    ButtonGroup::new("plant")
-                        .xsmall()
-                        .disabled(!has_rom)
-                        .children(plants.iter().enumerate().map(|(i, (p, label, gate))| {
-                            Button::new(("plant", i))
-                                .label(*label)
-                                .tab_stop(false)
-                                .disabled(!has_rom || gate.is_err())
-                                .when_some(gate.err().filter(|_| has_rom), |b, tip| b.tooltip(tip))
-                                .when(*p == plant, |b| b.primary())
-                        }))
-                        .on_click(cx.listener(move |this, clicked: &Vec<usize>, window, cx| {
-                            if let Some(&(p, _, gate)) = clicked.first().and_then(|&i| plants.get(i))
-                                && gate.is_ok()
-                            {
-                                this.set_inputs(|inp| inp.plant = p);
-                                if p == Plant::Engine {
-                                    this.tab = crate::app::BottomTab::Engine;
-                                }
-                            }
-                            this.refocus(window, cx);
-                            cx.notify();
-                        })),
-                ),
+                    }),
+                )),
             )
     }
 }

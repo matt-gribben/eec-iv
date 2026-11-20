@@ -3,7 +3,7 @@
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
-use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
@@ -112,26 +112,27 @@ impl EecApp {
                         refocus(this, window, cx);
                     })),
             )
-            .child(div().w(px(1.)).h(px(18.)).bg(border))
-            .child(
-                ButtonGroup::new("speed")
-                    .xsmall()
-                    .children(Speed::ALL.iter().enumerate().map(|(i, s)| {
-                        Button::new(("speed", i)).label(s.label()).tab_stop(false).when(*s == self.speed, |b| b.primary())
-                    }))
-                    .on_click(cx.listener(move |this, clicked: &Vec<usize>, window, cx| {
-                        if let Some(&s) = clicked.first().and_then(|&i| Speed::ALL.get(i)) {
-                            this.speed = s;
-                            this.rebase_clock(); // re-anchor the pacer: no catch-up burst
-                        }
-                        refocus(this, window, cx);
-                    })),
-            )
-            .child(div().w(px(1.)).h(px(18.)).bg(border))
+            .child(theme::vsep())
+            .child(theme::segmented(
+                "speed",
+                Speed::ALL.iter().map(|s| theme::Segment::new(s.label())).collect(),
+                Speed::ALL.iter().position(|s| *s == self.speed),
+                true,
+                36.0,
+                cx.listener(move |this, ix: &usize, window, cx| {
+                    if let Some(&s) = Speed::ALL.get(*ix) {
+                        this.speed = s;
+                        this.rebase_clock(); // re-anchor the pacer: no catch-up burst
+                    }
+                    refocus(this, window, cx);
+                }),
+            ))
+            .child(theme::vsep())
             .child(div().text_color(muted).child("Break on"))
             .child(
                 Checkbox::new("break-bp")
                     .xsmall()
+                    .tab_stop(false)
                     .label("Breakpoints")
                     .checked(self.machine.break_on.breakpoints)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
@@ -142,6 +143,7 @@ impl EecApp {
             .child(
                 Checkbox::new("break-illegal")
                     .xsmall()
+                    .tab_stop(false)
                     .label("Illegal")
                     .checked(self.machine.break_on.illegal)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
@@ -152,6 +154,7 @@ impl EecApp {
             .child(
                 Checkbox::new("break-wd")
                     .xsmall()
+                    .tab_stop(false)
                     .label("Watchdog")
                     .checked(self.machine.break_on.watchdog)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {

@@ -10,6 +10,11 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub use crate::controls::{Activity, Driver};
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Sizable as _, v_flex};
+
 /// An opaque colour from `0xRRGGBB`.
 pub const fn hex(v: u32) -> Rgba {
     Rgba { r: ((v >> 16) & 0xFF) as f32 / 255.0, g: ((v >> 8) & 0xFF) as f32 / 255.0, b: (v & 0xFF) as f32 / 255.0, a: 1.0 }
@@ -288,9 +293,35 @@ pub fn lamp_dot(on: bool, size: f32, on_colour: Rgba) -> Div {
     div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(on_colour).border_color(on_colour) } else { d.border_color(c.faint) })
 }
 
-/// A round lamp with a caption.
-pub fn lamp(label: impl Into<SharedString>, on: bool, size: f32, on_colour: Rgba) -> Div {
-    h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, size, on_colour)).child(div().text_color(muted()).child(label.into()))
+/// The dot of an indicator in panels, px.
+pub const DOT: f32 = 8.0;
+
+/// A tooltip builder for a fixed text.
+pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+}
+
+/// An indicator, dot form (panels): the dot and a MUTED caption. Off is a FAINT ring, on a disc
+/// of `role`.
+pub fn indicator(label: impl Into<SharedString>, on: bool, role: Rgba) -> Div {
+    h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, DOT, role)).child(div().text_color(muted()).child(label.into()))
+}
+
+/// An indicator, pill form (dashboard): off a FAINT ring with MUTED text, on filled in `role`
+/// with ON_STATUS text.
+pub fn indicator_pill(label: &'static str, on: bool, role: Rgba) -> Div {
+    let t = tok();
+    let c = t.c;
+    div()
+        .px_2()
+        .py_1()
+        .rounded(px(t.r))
+        .border_1()
+        .text_size(px(t.t_note))
+        .font_weight(FontWeight::SEMIBOLD)
+        .map(|d| if on { d.bg(role).border_color(role).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
+        .child(label)
 }
 
 /// "label  value" in one line with a monospace value.
@@ -301,25 +332,194 @@ pub fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div
         .child(div().font_family(mono()).child(value.into()))
 }
 
-
-/// What drives a value the user would otherwise set (UI polish spec §5.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Driver {
-    Engine,
-    Bench,
-    Routine,
-    Generator,
+/// A column's header bar: 28 px, SURFACE, a BORDER rule under it, the title in 12 px semibold.
+/// Tools go after it (`.child(..)`); a `div().flex_1()` pushes them right.
+pub fn header_bar(title: impl Into<SharedString>) -> Div {
+    let t = tok();
+    h_flex()
+        .h(px(28.))
+        .flex_none()
+        .w_full()
+        .gap_2()
+        .px(px(t.pad_pane))
+        .bg(t.c.surface)
+        .border_b_1()
+        .border_color(t.c.border)
+        .child(div().flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()))
 }
 
-impl Driver {
-    /// The tooltip of the indicator that stands in for the control.
-    pub fn tooltip(self) -> &'static str {
-        match self {
-            Driver::Engine => "Driven by Engine",
-            Driver::Bench => "Driven by Bench",
-            Driver::Routine => "Driven by Routine",
-            Driver::Generator => "Driven by Generator",
+/// The empty state of a pane: a MUTED title and one optional action, centred.
+pub fn empty(title: impl Into<SharedString>, action: Option<AnyElement>) -> Div {
+    let t = tok();
+    v_flex()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .gap_3()
+        .child(div().text_size(px(t.t_title)).text_color(t.c.muted).child(title.into()))
+        .children(action)
+}
+
+/// A 1 px separator between toolbar groups.
+pub fn vsep() -> Div {
+    div().w(px(1.)).h(px(16.)).flex_none().bg(tok().c.border_strong)
+}
+
+/// Width of the label column of a [`slider_row`].
+pub const SLIDER_LABEL_W: f32 = 64.0;
+/// Width of the value column of a [`slider_row`].
+pub const SLIDER_VALUE_W: f32 = 56.0;
+
+/// A control row: label (64 px, MUTED), the control (flex), the value (56 px, mono, right
+/// aligned), ROW_CTRL high. `dim`: a disabled control, drawn at 35 % with a MUTED value.
+pub fn slider_row(label: impl Into<SharedString>, control: AnyElement, value: impl Into<SharedString>, dim: bool) -> Div {
+    let t = tok();
+    h_flex()
+        .h(px(t.row_ctrl))
+        .w_full()
+        .gap_2()
+        .child(div().w(px(SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).whitespace_nowrap().child(label.into()))
+        .child(div().flex_1().min_w_0().when(dim, |d| d.opacity(0.35)).child(control))
+        .child(div().w(px(SLIDER_VALUE_W)).flex_none().text_right().font_family(t.mono).whitespace_nowrap().text_color(if dim { t.c.muted } else { t.c.text }).child(value.into()))
+}
+
+/// One option of a [`segmented`] control.
+pub struct Segment {
+    pub label: SharedString,
+    pub disabled: bool,
+    /// Shown on hover (the reason a disabled option is unavailable).
+    pub tooltip: Option<SharedString>,
+}
+
+impl Segment {
+    pub fn new(label: impl Into<SharedString>) -> Segment {
+        Segment { label: label.into(), disabled: false, tooltip: None }
+    }
+
+    /// Disabled with `tooltip`, when `gate` is an error.
+    pub fn gated(self, gate: Result<(), &'static str>) -> Segment {
+        match gate {
+            Ok(()) => self,
+            Err(tip) => Segment { disabled: true, tooltip: Some(tip.into()), ..self },
         }
+    }
+}
+
+/// An exclusive choice drawn as joined segments of `seg_w` px each: the selected one filled in
+/// the accent. `on_select` gets the index of a clicked, enabled, unselected segment.
+pub fn segmented(
+    id: impl Into<SharedString>,
+    items: Vec<Segment>,
+    selected: Option<usize>,
+    enabled: bool,
+    seg_w: f32,
+    on_select: impl Fn(&usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let t = tok();
+    let c = t.c;
+    let id: SharedString = id.into();
+    let on_select = std::rc::Rc::new(on_select);
+    let n = items.len();
+    h_flex()
+        .id(ElementId::Name(id.clone()))
+        .flex_none()
+        .h(px(20.))
+        .rounded(px(t.r))
+        .border_1()
+        .border_color(c.border)
+        .overflow_hidden()
+        .text_size(px(t.t_ui))
+        .children(items.into_iter().enumerate().map(move |(i, s)| {
+            let sel = selected == Some(i);
+            let live = enabled && !s.disabled;
+            let f = on_select.clone();
+            div()
+                .id(ElementId::NamedInteger(id.clone(), i as u64))
+                .w(px(seg_w))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .whitespace_nowrap()
+                .when(i > 0, |d| d.border_l_1().border_color(c.border))
+                .when(i + 1 == n, |d| d.flex_1())
+                .map(|d| match (sel, live) {
+                    (true, true) => d.bg(c.accent).text_color(c.on_accent),
+                    (true, false) => d.bg(Hsla::from(c.accent).opacity(0.35)).text_color(c.on_accent),
+                    (false, true) => d.text_color(c.text).cursor_pointer().hover(|h| h.bg(c.hover)).active(|a| a.bg(c.selected)),
+                    (false, false) => d.text_color(c.faint),
+                })
+                .child(s.label)
+                .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
+                .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
+        }))
+}
+
+/// A read-only box in a segmented control's footprint (`width`), standing in for a choice a
+/// source drives: an INFO dot and the value, with the source in the tooltip.
+pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, width: f32, by: Driver) -> Stateful<Div> {
+    let t = tok();
+    h_flex()
+        .id(id)
+        .flex_none()
+        .w(px(width))
+        .h(px(20.))
+        .px_1()
+        .gap_1()
+        .rounded(px(t.r))
+        .border_1()
+        .border_color(t.c.border)
+        .child(div().size(px(6.)).flex_none().rounded_full().bg(t.c.info))
+        .child(div().font_family(t.mono).whitespace_nowrap().child(text.into()))
+        .tooltip(tip(by.tooltip()))
+}
+
+/// The go-to address field (disassembly and memory): mono, 130 px; an invalid address gives it
+/// an ERROR border and the tooltip `Invalid address` until the next edit.
+pub fn goto_input(id: &'static str, state: &Entity<InputState>, invalid: bool, enabled: bool) -> Stateful<Div> {
+    let t = tok();
+    div()
+        .id(id)
+        .w(px(130.))
+        .flex_none()
+        .child(Input::new(state).xsmall().font_family(t.mono).disabled(!enabled).when(invalid, |i| i.border_color(t.c.error)))
+        .when(invalid, |d| d.tooltip(tip("Invalid address")))
+}
+
+/// Table cells: headers on RAISED in MUTED 11 px, numbers mono and right aligned.
+pub mod table {
+    use super::tok;
+    use gpui_kit::prelude::FluentBuilder as _;
+    use gpui_kit::*;
+
+    /// A header cell `w` px wide (left aligned; `right` for a numeric column).
+    pub fn header_cell(text: impl Into<SharedString>, w: f32, right: bool) -> Div {
+        let t = tok();
+        div()
+            .w(px(w))
+            .flex_none()
+            .px_1()
+            .bg(t.c.raised)
+            .text_size(px(t.t_note))
+            .text_color(t.c.muted)
+            .whitespace_nowrap()
+            .when(right, |d| d.text_right())
+            .child(text.into())
+    }
+
+    /// A row label cell.
+    pub fn label_cell(text: impl Into<SharedString>, w: f32) -> Div {
+        div().w(px(w)).flex_none().px_1().text_color(tok().c.muted).whitespace_nowrap().overflow_hidden().child(text.into())
+    }
+
+    /// A value cell: mono, right aligned.
+    pub fn num_cell(text: impl Into<SharedString>, w: f32) -> Div {
+        div().w(px(w)).flex_none().px_1().font_family(tok().mono).text_right().whitespace_nowrap().overflow_hidden().child(text.into())
+    }
+
+    /// A data row, ROW high.
+    pub fn row() -> Div {
+        div().flex().flex_row().items_center().h(px(tok().row))
     }
 }
 
@@ -342,7 +542,7 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
                 .bg(c.border)
                 .child(div().h_full().rounded(px(2.)).bg(c.muted).w(relative(frac))),
         )
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(by.tooltip()).build(window, cx))
+        .tooltip(tip(by.tooltip()))
 }
 
 /// A lamp standing in for a switch whose state a source drives: an INFO ring, filled OK when on,
@@ -355,7 +555,33 @@ pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on:
         .text_size(px(tok().t_note))
         .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok)))
         .child(div().text_color(muted()).child(label.into()))
-        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(by.tooltip()).build(window, cx))
+        .tooltip(tip(by.tooltip()))
+}
+
+/// Width of the switch (or lamp) column of a pin row.
+pub const PIN_CONTROL_W: f32 = 32.0;
+
+/// A pin that switches faster than the display: lit while edges arrive, its frequency and duty
+/// beside it (from the pin's edge ring), never a level sampled per frame. A pin a source drives
+/// carries the INFO ring and the source in its tooltip.
+pub fn pulse(id: impl Into<ElementId>, label: impl Into<SharedString>, a: Activity, by: Option<Driver>, label_w: f32) -> Stateful<Div> {
+    let t = tok();
+    let c = t.c;
+    let dot = div()
+        .size(px(10.))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(if by.is_some() { c.info } else if a.lit { c.ok } else { c.faint })
+        .when(a.lit, |d| d.bg(c.ok));
+    h_flex()
+        .id(id)
+        .gap_1()
+        .text_size(px(t.t_note))
+        .child(div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(dot))
+        .child(div().w(px(label_w)).flex_none().whitespace_nowrap().child(label.into()))
+        .child(div().font_family(t.mono).text_color(c.muted).whitespace_nowrap().child(a.text()))
+        .when_some(by, |d, by| d.tooltip(tip(by.tooltip())))
 }
 
 #[cfg(test)]

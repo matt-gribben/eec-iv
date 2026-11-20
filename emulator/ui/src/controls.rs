@@ -1,0 +1,434 @@
+//! What each input control on screen is, frame by frame (UI polish spec §5.3, the driven-signal
+//! rule). GPUI-free, so the rule is unit-tested; the panels draw from it.
+//!
+//! A switch, checkbox, slider or segmented choice is drawn only for state the user owns. While
+//! the strategy, the engine, the bench, the PIP generator or a routine changes a value, its
+//! control becomes an indicator of the same footprint: a lamp for a bit, a read-only meter with
+//! its number for an analog value, the value itself for a choice. A signal faster than the frame
+//! rate (an HSI pin the engine drives, an HSO channel) is shown as activity with its frequency
+//! and duty from the pin's edge ring, never as a level sampled per frame. The user's control
+//! returns when the source lets go.
+
+use crate::gates::Control;
+use crate::machine::Machine;
+use eec_emu::engine::{EngineSim, IgnitionChoice};
+use eec_emu::periph::{HsoEdgeRing, STATES_PER_SECOND};
+
+/// Edges within this many machine states make a pin active; its rate is measured over them.
+pub const RATE_WINDOW: u64 = STATES_PER_SECOND / 2;
+
+/// What drives a value the user would otherwise set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Driver {
+    Engine,
+    Bench,
+    Routine,
+    /// The PIP generator (the PIP control).
+    Generator,
+}
+
+impl Driver {
+    /// The tooltip of the indicator that stands in for the control.
+    pub fn tooltip(self) -> &'static str {
+        match self {
+            Driver::Engine => "Driven by Engine",
+            Driver::Bench => "Driven by Bench",
+            Driver::Routine => "Driven by Routine",
+            Driver::Generator => "Driven by PIP",
+        }
+    }
+}
+
+/// Activity of a pin from its edge ring: lit while edges arrive (or at its level at rest), with
+/// frequency (Hz) and duty (0-1) while it switches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Activity {
+    pub lit: bool,
+    pub rate: Option<(f64, f64)>,
+}
+
+impl Activity {
+    pub fn of(ring: &HsoEdgeRing, now: u64, level: bool) -> Activity {
+        let rate = ring.rate(now, RATE_WINDOW).map(|(f, d)| (f * STATES_PER_SECOND as f64, d));
+        Activity { lit: rate.is_some() || level, rate }
+    }
+
+    /// "53.3 Hz  50 %", or nothing at rest.
+    pub fn text(&self) -> String {
+        match self.rate {
+            Some((hz, duty)) => format!("{hz:.1} Hz  {:.0} %", duty * 100.0),
+            None => String::new(),
+        }
+    }
+}
+
+/// One control as it is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    /// The user's bit.
+    Switch { on: bool, enabled: bool },
+    /// The user's analog setting.
+    Slider { value: f64, enabled: bool },
+    /// The user's exclusive choice (index into its options).
+    Choice { index: Option<usize>, enabled: bool },
+    /// A driven bit.
+    Lamp { on: bool },
+    /// A driven analog value; `frac` is its place on the control's range (0-1).
+    Meter { value: f64, frac: f32 },
+    /// A driven choice, shown as its value.
+    Value { text: String },
+    /// A pin switching faster than the display.
+    Pulse(Activity),
+}
+
+impl Kind {
+    /// Whether the user sets this control (a switch, slider or choice).
+    pub fn user_owned(&self) -> bool {
+        matches!(self, Kind::Switch { .. } | Kind::Slider { .. } | Kind::Choice { .. })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ctl {
+    pub id: String,
+    pub kind: Kind,
+    /// Who drives it, when the user does not.
+    pub by: Option<Driver>,
+}
+
+fn ctl(id: impl Into<String>, kind: Kind, by: Option<Driver>) -> Ctl {
+    Ctl { id: id.into(), kind, by }
+}
+
+fn frac(v: f64, min: f64, max: f64) -> f32 {
+    ((v - min) / (max - min)).clamp(0.0, 1.0) as f32
+}
+
+/// HSI pin `i`: the user's switch, or the activity of the source that drives it. A pin STI
+/// grounds is a lamp of its level (the STI switch owns it).
+pub fn hsi_pin(m: &Machine, i: usize) -> Ctl {
+    let id = format!("hsi{i}");
+    let Some(p) = m.cpu.as_ref().map(|c| &c.bus.periph) else {
+        return ctl(id, Kind::Switch { on: m.inputs().pins[i], enabled: false }, None);
+    };
+    let level = p.hsi_pins() >> i & 1 == 1;
+    if let Some(by) = m.hsi_driver(i) {
+        return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states, level)), Some(by));
+    }
+    if m.sti_level_pin() as usize == i && m.inputs().sti_grounded {
+        return ctl(id, Kind::Lamp { on: level }, None);
+    }
+    ctl(id, Kind::Switch { on: m.inputs().pins[i], enabled: true }, None)
+}
+
+/// STI grounded: the user's switch, or a lamp while a routine that grounds STI runs.
+pub fn sti(m: &Machine, routine_sti: bool) -> Ctl {
+    let grounded = m.inputs().sti_grounded;
+    if routine_sti {
+        return ctl("sti", Kind::Lamp { on: grounded }, Some(Driver::Routine));
+    }
+    // Gate: CONSUMERS[self_test] "ui STI switch".
+    let gate = m.gate(Control::StiSwitch);
+    ctl("sti", Kind::Switch { on: grounded && gate.is_ok(), enabled: m.cpu.is_some() && gate.is_ok() }, None)
+}
+
+/// Top of the PIP control's range, rpm.
+pub const PIP_MAX_RPM: f64 = 8000.0;
+
+/// The PIP control: the user's generator rate, or (while the engine sends PIP) the engine's
+/// speed measured from the PIP pin's edges.
+pub fn pip(m: &Machine) -> Ctl {
+    let engine_pip = m.owned_hsi() & 1 != 0;
+    match m.cpu.as_ref().map(|c| &c.bus.periph) {
+        Some(p) if engine_pip => {
+            let rpm = p.hsi_edges[0].rate(p.states, RATE_WINDOW).map_or(0.0, |(f, _)| f * STATES_PER_SECOND as f64 * 60.0 / m.pips_per_rev());
+            ctl("pip", Kind::Meter { value: rpm, frac: frac(rpm, 0.0, PIP_MAX_RPM) }, Some(Driver::Engine))
+        }
+        p => ctl("pip", Kind::Slider { value: m.inputs().pip_rpm as f64, enabled: p.is_some() }, None),
+    }
+}
+
+/// A/D channel `ch`: the user's slider (raw counts), or the live value the plant drives.
+pub fn ad(m: &Machine, ch: usize) -> Ctl {
+    let id = format!("ad{ch}");
+    let owned = m.owned_ad() >> ch & 1 == 1;
+    match m.cpu.as_ref() {
+        Some(c) if owned => {
+            let raw = c.bus.periph.ad_inputs[ch] as f64;
+            let by = if m.engine().is_some() { Driver::Engine } else { Driver::Bench };
+            ctl(id, Kind::Meter { value: raw, frac: frac(raw, 0.0, 1023.0) }, Some(by))
+        }
+        c => ctl(id, Kind::Slider { value: m.ad_values[ch] as f64, enabled: c.is_some() }, None),
+    }
+}
+
+/// HSO channel `ch`: an output the strategy drives, always activity.
+pub fn hso_channel(m: &Machine, ch: usize) -> Option<Ctl> {
+    let p = &m.cpu.as_ref()?.bus.periph;
+    let ring = &p.hso_edges[ch];
+    let level = ring.iter().last().is_some_and(|e| e.high);
+    Some(ctl(format!("hso{ch}"), Kind::Pulse(Activity::of(ring, p.states, level)), None))
+}
+
+pub const HSO_CHANNELS: usize = 10;
+
+/// Warm-up rates the Warm-up choice offers.
+pub const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
+/// Gears the Gear choice offers.
+pub const GEARS: [&str; 6] = ["N", "1", "2", "3", "4", "5"];
+
+/// One engine slider: its id, label, range and the control value it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EngineSlider {
+    Throttle,
+    Brake,
+    Rpm,
+    Rollers,
+    Ambient,
+}
+
+impl EngineSlider {
+    pub const ALL: [EngineSlider; 5] = [EngineSlider::Throttle, EngineSlider::Brake, EngineSlider::Rpm, EngineSlider::Rollers, EngineSlider::Ambient];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            EngineSlider::Throttle => "throttle",
+            EngineSlider::Brake => "brake",
+            EngineSlider::Rpm => "rpm",
+            EngineSlider::Rollers => "rollers",
+            EngineSlider::Ambient => "ambient",
+        }
+    }
+
+    /// The control's value and its range, in the units the slider uses.
+    pub fn value(self, e: &EngineSim) -> (f64, f64, f64) {
+        let c = &e.ctl;
+        match self {
+            EngineSlider::Throttle => (c.throttle * 100.0, 0.0, 100.0),
+            EngineSlider::Brake => (c.brake * 100.0, 0.0, 100.0),
+            EngineSlider::Rpm => (c.rpm, 300.0, 6400.0),
+            EngineSlider::Rollers => (c.mph, 0.0, 120.0),
+            EngineSlider::Ambient => (c.ambient_c, -20.0, 45.0),
+        }
+    }
+
+    /// Whether the user can move it now (RPM and Rollers set the dyno; Brake is idle on it).
+    pub fn enabled(self, e: &EngineSim) -> bool {
+        match self {
+            EngineSlider::Rpm | EngineSlider::Rollers => e.ctl.hold_rpm,
+            EngineSlider::Brake => !e.ctl.hold_rpm,
+            EngineSlider::Throttle | EngineSlider::Ambient => true,
+        }
+    }
+}
+
+/// An engine slider: the user's, or (while a routine drives the engine) a meter of the value.
+pub fn engine_slider(e: &EngineSim, s: EngineSlider, scripted: bool) -> Ctl {
+    let (v, lo, hi) = s.value(e);
+    if scripted {
+        return ctl(s.id(), Kind::Meter { value: v, frac: frac(v, lo, hi) }, Some(Driver::Routine));
+    }
+    ctl(s.id(), Kind::Slider { value: v, enabled: s.enabled(e) }, None)
+}
+
+/// An engine switch: the user's, or a lamp of its state while a routine drives the engine.
+pub fn engine_switch(id: impl Into<String>, on: bool, scripted: bool) -> Ctl {
+    if scripted {
+        return ctl(id, Kind::Lamp { on }, Some(Driver::Routine));
+    }
+    ctl(id, Kind::Switch { on, enabled: true }, None)
+}
+
+/// An engine choice: the user's, or its value while a routine drives the engine.
+pub fn engine_choice(id: impl Into<String>, index: Option<usize>, text: String, enabled: bool, scripted: bool) -> Ctl {
+    if scripted {
+        return ctl(id, Kind::Value { text }, Some(Driver::Routine));
+    }
+    ctl(id, Kind::Choice { index, enabled }, None)
+}
+
+/// The ignition choice's label for `c`.
+pub fn ignition_label(c: IgnitionChoice) -> String {
+    match c {
+        IgnitionChoice::Auto => "Auto".to_string(),
+        c => c.name().to_uppercase(),
+    }
+}
+
+/// The engine's switches: (id, label, on), as drawn in the Vehicle controls.
+pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
+    use eec_emu::ignition::IgnitionKind;
+    let tfi = e.ignition.kind() == IgnitionKind::Tfi;
+    let mut v = vec![("hold-rpm".to_string(), "Dyno".to_string(), e.ctl.hold_rpm)];
+    if tfi {
+        v.push(("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip));
+    }
+    v.push(("spark-out-open".into(), if tfi { "SPOUT disconnected" } else { "SAW disconnected" }.into(), e.ctl.faults.spark_out_open));
+    for c in 0..e.ignition_status().coil_fires.len() as u8 {
+        v.push((format!("coil-open-{c}"), format!("Coil {} open", (b'A' + c) as char), e.ctl.faults.coil_open >> c & 1 == 1));
+    }
+    v
+}
+
+/// Every engine control as drawn.
+pub fn engine(e: &EngineSim, scripted: bool) -> Vec<Ctl> {
+    let mut v: Vec<Ctl> = EngineSlider::ALL.iter().map(|&s| engine_slider(e, s, scripted)).collect();
+    v.extend(engine_switches(e).into_iter().map(|(id, _, on)| engine_switch(id, on, scripted)));
+    let gear = e.ctl.gear.min(5) as usize;
+    v.push(engine_choice("gear", Some(gear), GEARS[gear].to_string(), !e.ctl.hold_rpm, scripted));
+    let rate = WARMUP_RATES.iter().position(|&r| r == e.ctl.warmup_rate);
+    v.push(engine_choice("warmup", rate, format!("{}x", e.ctl.warmup_rate), true, scripted));
+    let ign = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);
+    v.push(engine_choice("ignition", ign, ignition_label(e.ctl.ignition), true, scripted));
+    v
+}
+
+/// Every input control of the main window, as drawn now. `scripted`: a routine drives the
+/// engine; `routine_sti`: a routine grounds and opens STI.
+#[cfg(test)]
+pub fn all(m: &Machine, scripted: bool, routine_sti: bool) -> Vec<Ctl> {
+    let mut v: Vec<Ctl> = (0..8).map(|i| hsi_pin(m, i)).collect();
+    v.push(sti(m, routine_sti));
+    v.push(pip(m));
+    v.extend((0..16).map(|ch| ad(m, ch)));
+    v.extend((0..HSO_CHANNELS).filter_map(|ch| hso_channel(m, ch)));
+    if let Some(e) = m.engine() {
+        v.extend(engine(e, scripted));
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
+    use super::{Driver, Kind, all};
+    use crate::machine::{Machine, Plant, Rom};
+    use eec_emu::routine::{self, RoutineRun};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    fn a9l() -> Option<Machine> {
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let rom = Rom::from_path(path).ok()?;
+        let mut m = Machine::default();
+        m.load(rom).expect("A9L loads");
+        Some(m)
+    }
+
+    /// Touches every control a routine can drive: the engine's sliders, switches and choices,
+    /// and STI.
+    const DRIVER: &str = "\
+name Driven
+ambient 25
+warmup 10
+engine-temp 80
+start
+wait 3
+throttle 20 over 1
+gear 1
+brake 10
+wait 1
+sti ground
+hold 1500
+rollers 30
+wait 1
+spark-out open
+wait 1
+spark-out connected
+gear N
+hold off
+ignition tfi
+sti open
+warmup 1
+ambient 15
+wait 1
+";
+
+    /// The driven-signal rule (spec §5.3): with the Engine vehicle running and a routine
+    /// driving it, no switch, slider or choice on screen changes state without the user; the
+    /// values the engine and the routine change show on indicators, and the PIP pin as activity.
+    #[test]
+    fn nothing_the_user_owns_moves_by_itself() {
+        let mut m = a9l().expect("the A9L ROM is in the repository");
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        let mut run = RoutineRun::new(routine::parse(DRIVER).expect("the test routine parses"));
+        let (scripted, sti) = (run.routine.needs_engine(), run.routine.uses_self_test());
+        assert!(scripted && sti);
+        let mut seen: HashMap<String, Kind> = HashMap::new();
+        let mut changed: HashMap<String, usize> = HashMap::new();
+        let mut pulses = 0;
+        run.poll(&mut m);
+        for _ in 0..(30 * 60) {
+            if !run.is_running() {
+                break;
+            }
+            m.run(100_000, u64::MAX, || false);
+            run.poll(&mut m);
+            let running = run.is_running();
+            for c in all(&m, scripted && running, sti && running) {
+                if c.id == "hsi0" && matches!(c.kind, Kind::Pulse(a) if a.rate.is_some()) {
+                    pulses += 1;
+                }
+                if let Some(prev) = seen.get(&c.id) {
+                    if prev.user_owned() && c.kind.user_owned() {
+                        assert_eq!(prev, &c.kind, "{} changed with no user input", c.id);
+                    }
+                    if *prev != c.kind {
+                        *changed.entry(c.id.clone()).or_default() += 1;
+                    }
+                }
+                if running {
+                    assert!(!c.kind.user_owned() || c.by.is_none(), "{c:?}");
+                    if ["throttle", "brake", "rpm", "rollers", "ambient", "hold-rpm", "gear", "warmup", "ignition", "sti"].contains(&c.id.as_str()) {
+                        assert_eq!(c.by, Some(Driver::Routine), "{c:?}");
+                    }
+                }
+                seen.insert(c.id.clone(), c.kind);
+            }
+        }
+        assert_eq!(run.status, routine::RunStatus::Finished, "{:?}", run.log.last());
+        assert!(pulses > 10, "the engine's PIP shows as activity with a rate");
+        // The routine's changes reached the screen, on indicators.
+        for id in ["throttle", "brake", "rollers", "ambient", "gear", "hold-rpm", "spark-out-open", "sti", "pip"] {
+            assert!(changed.get(id).copied().unwrap_or(0) > 0, "{id} never changed: {changed:?}");
+        }
+        // The routine has ended: the user's controls are back.
+        let after = all(&m, false, false);
+        let get = |id: &str| after.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id}")).clone();
+        assert!(matches!(get("throttle").kind, Kind::Slider { .. }));
+        assert!(matches!(get("hold-rpm").kind, Kind::Switch { .. }));
+        assert!(matches!(get("gear").kind, Kind::Choice { index: Some(0), .. }));
+        assert!(matches!(get("sti").kind, Kind::Switch { on: false, .. }));
+        assert_eq!(get("hsi0").by, Some(Driver::Engine));
+        assert_eq!(get("pip").by, Some(Driver::Engine));
+    }
+
+    /// With no plant every pin and channel is the user's; the PIP generator drives HSI0 (as
+    /// activity) while the PIP control runs; the bench drives its BP pin and its A/D channels.
+    #[test]
+    fn sources_take_controls_over_and_give_them_back() {
+        let mut m = a9l().expect("the A9L ROM is in the repository");
+        m.set_inputs(|i| i.plant = Plant::None);
+        let none = all(&m, false, false);
+        assert!(none.iter().filter(|c| c.id.starts_with("hsi") || c.id.starts_with("ad") || c.id == "pip").all(|c| c.kind.user_owned()));
+        m.set_inputs(|i| i.pip_rpm = 800.0);
+        m.run(400_000, u64::MAX, || false);
+        let generated = all(&m, false, false);
+        let hsi0 = generated.iter().find(|c| c.id == "hsi0").unwrap();
+        assert_eq!(hsi0.by, Some(Driver::Generator));
+        assert!(matches!(hsi0.kind, Kind::Pulse(a) if a.rate.is_some_and(|(hz, d)| (hz - 800.0 * m.pips_per_rev() / 60.0).abs() < 1.0 && (d - 0.5).abs() < 0.05)), "{hsi0:?}");
+        assert!(matches!(generated.iter().find(|c| c.id == "pip").unwrap().kind, Kind::Slider { value, .. } if value == 800.0));
+        m.set_inputs(|i| {
+            i.pip_rpm = 0.0;
+            i.plant = Plant::Bench;
+        });
+        m.run(400_000, u64::MAX, || false);
+        let bench = all(&m, false, false);
+        let bp = m.profile().unwrap().bench.as_ref().unwrap().bp_hsi as usize;
+        assert_eq!(bench.iter().find(|c| c.id == format!("hsi{bp}")).unwrap().by, Some(Driver::Bench));
+        assert!(bench.iter().any(|c| c.id.starts_with("ad") && c.by == Some(Driver::Bench) && matches!(c.kind, Kind::Meter { .. })));
+        assert!(bench.iter().find(|c| c.id == "hsi1").unwrap().kind.user_owned(), "KI stays the user's on the bench");
+        m.set_inputs(|i| i.plant = Plant::None);
+        assert!(all(&m, false, false).iter().filter(|c| c.id.starts_with("hsi") || c.id.starts_with("ad")).all(|c| c.kind.user_owned()));
+    }
+}

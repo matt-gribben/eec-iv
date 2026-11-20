@@ -1,9 +1,31 @@
-# eec-ui after the copy steps (S1a-S1e)
+# eec-ui after the copy steps (S1a-S1e) and the tokens and primitives (S2a-S2d)
 
 The 24 views of `../ui-before-5287289/`, retaken on the `ui-polish` branch after S1e, plus five
 checks. Taken with `../ui-shots/shoot.sh`, `EXTRAS=1` and `../ui-shots/targets-after.sh`; the
-recipe and how each of 01-24 is reached are in `../ui-shots/README.md`. Tokens, primitives and
-layout (S2 onwards) are not in this set.
+recipe and how each of 01-24 is reached are in `../ui-shots/README.md`.
+
+**Retaken after S2d** (01, 02, 12, 13, 16, 24, 25; the others are still the S1e views): the
+release build of S2d HEAD, with
+
+```sh
+SCRATCH=... BIN=$SCRATCH/bin-s2d/eec-ui ROM=.../openeec-A9L/A9L.BIN OUT=$PWD/../ui-after \
+TARGETS=targets-s2.sh SHOTS="01 02 12 16 24 25" EXTRAS=1 zsh shoot.sh
+```
+
+(`SHOTS` keeps only those files; the views are still driven in order.) 13 was taken by hand with
+the same helpers: launch, Run, Engine tab, Use Engine, Start, 8 s, two wheel ticks down on the
+Engine tab. 25 was taken while the full test suite ran on the same machine, so the status line
+shows a low emulation speed.
+
+| Shot | What it checks (spec §7) |
+|---|---|
+| 01 | S2a: Run, the selected speed segment and the checked boxes are the accent blue, not white. S2b: no SFR tint, a BORDER_STRONG rule under register row 00. S2c: toolbar 12 px (xsmall), status values in fixed mono slots. S2d: one header bar over each column |
+| 02 | S2c: the status line while running; values sit in fixed right-aligned slots |
+| 12 | S2d: Speed, Gear and Ignition as segmented controls (selected segment in the accent); Engine/ECU readouts right aligned with `--` muted |
+| 13 | S2d: disabled sliders (RPM and Rollers without the dyno) dim at 35 % with a muted value, not white |
+| 16 | S2b: off lamps are FAINT rings with readable MUTED text, needles and major ticks white, gauge text on the type scale |
+| 24 | S2d: the no-ROM empty state (one title, one button), panes empty under their header bars |
+| 25 | S2d driven-signal rule: while the routine drives the engine, sliders are meters, switches lamps with the INFO ring, Gear and Ignition show their value in the same footprint; Start and Stop disabled |
 
 | Shot | How | What it checks |
 |---|---|---|

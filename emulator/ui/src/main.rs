@@ -15,6 +15,7 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+mod controls;
 #[cfg(test)]
 mod copy_lint;
 mod gates;

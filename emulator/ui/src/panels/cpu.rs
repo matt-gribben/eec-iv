@@ -18,9 +18,11 @@ impl EecApp {
         let border = theme::border();
         let muted = theme::muted();
         let pal = theme::tok().c;
-        let panel = v_flex().id("cpu-panel").w(px(372.)).flex_none().h_full().px(px(theme::tok().pad_pane)).pb_2().border_r_1().border_color(border);
+        let column = v_flex().w(px(372.)).flex_none().h_full().border_r_1().border_color(border).child(theme::header_bar("CPU"));
+        let panel = v_flex().id("cpu-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2();
+        // With no ROM the pane is empty.
         let Some(cpu) = self.machine.cpu.as_ref() else {
-            return panel.into_any_element();
+            return column.into_any_element();
         };
 
         let f = cpu.f;
@@ -69,10 +71,10 @@ impl EecApp {
                 }))
         });
 
-        panel
-            .child(theme::section("CPU"))
+        let body = panel
             .child(
                 h_flex()
+                    .pt_2()
                     .gap_4()
                     .child(theme::kv("PC", format!("{:04X}", cpu.pc)))
                     .child(theme::kv("SP", format!("{:04X}", cpu.sp())))
@@ -92,7 +94,7 @@ impl EecApp {
                     .child(div().font_family(theme::mono()).text_color(pal.live).child("XX"))
                     .child("Changed"),
             )
-            .overflow_y_scrollbar()
-            .into_any_element()
+            .overflow_y_scrollbar();
+        column.child(body).into_any_element()
     }
 }

@@ -14,7 +14,6 @@ use crate::theme::{self, NO_VALUE, Tokens};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
-use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
@@ -237,19 +236,6 @@ impl Render for Instruments {
 
 // ----------------------------------------------------------------------------- dashboard
 
-fn lamp(label: &'static str, on: bool, colour: Rgba, t: &Tokens) -> Div {
-    let c = t.c;
-    div()
-        .px_2()
-        .py_1()
-        .rounded(px(t.r))
-        .border_1()
-        .text_size(px(t.t_note))
-        .font_weight(FontWeight::SEMIBOLD)
-        .map(|d| if on { d.bg(colour).border_color(colour).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
-        .child(label)
-}
-
 fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
     v_flex()
         .w(px(108.))
@@ -304,14 +290,14 @@ impl Instruments {
             .flex_wrap()
             .justify_center()
             .gap_1()
-            .child(lamp("CHECK ENGINE", s.mil == Some(true), c.warn, t))
-            .child(lamp("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), c.ok, t))
-            .child(lamp("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), c.ok, t))
-            .child(lamp("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), c.warn, t))
-            .child(lamp("STALLED", e.is_some_and(|e| e.stalled), c.error, t))
-            .child(lamp("IGN LOS", e.is_some_and(|e| e.ign_los), c.error, t))
-            .child(lamp("SELF-TEST", s.sti, c.info, t))
-            .child(lamp("DYNO", e.is_some_and(|e| e.hold), c.info, t));
+            .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), c.warn))
+            .child(theme::indicator_pill("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), c.ok))
+            .child(theme::indicator_pill("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), c.ok))
+            .child(theme::indicator_pill("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), c.warn))
+            .child(theme::indicator_pill("STALLED", e.is_some_and(|e| e.stalled), c.error))
+            .child(theme::indicator_pill("IGN LOS", e.is_some_and(|e| e.ign_los), c.error))
+            .child(theme::indicator_pill("SELF-TEST", s.sti, c.info))
+            .child(theme::indicator_pill("DYNO", e.is_some_and(|e| e.hold), c.info));
         let centre = v_flex()
             .w(px(250.))
             .items_center()
@@ -362,6 +348,7 @@ fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<
         .rounded(px(t.r))
         .cursor_pointer()
         .hover(|s| s.bg(hover_bg))
+        .active(|s| s.bg(sel_bg))
         .when(selected, |d| d.bg(sel_bg))
         .child(
             h_flex()
@@ -490,18 +477,17 @@ impl Instruments {
             .child(span(if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(span(unit.clone())));
         if stoich.is_some() {
-            head = head.child(
-                ButtonGroup::new("afr-toggle")
-                    .xsmall()
-                    .child(Button::new("show-lambda").label("λ").tab_stop(false).when(!self.afr, |b| b.primary()))
-                    .child(Button::new("show-afr").label("AFR").tab_stop(false).when(self.afr, |b| b.primary()))
-                    .on_click(cx.listener(|this, clicked: &Vec<usize>, _, cx| {
-                        if let Some(&i) = clicked.first() {
-                            this.afr = i == 1;
-                        }
-                        cx.notify();
-                    })),
-            );
+            head = head.child(theme::segmented(
+                "afr-toggle",
+                vec![theme::Segment::new("λ"), theme::Segment::new("AFR")],
+                Some(self.afr as usize),
+                true,
+                40.0,
+                cx.listener(|this, ix: &usize, _, cx| {
+                    this.afr = *ix == 1;
+                    cx.notify();
+                }),
+            ));
         }
         out = out.child(head);
         // Live line.
@@ -585,12 +571,11 @@ fn definition_header(name: &str) -> Div {
 /// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a
 /// second.
 fn live_state(live: bool) -> Div {
-    let ok = theme::tok().c.ok;
-    let colour: Hsla = if live { ok.into() } else { theme::muted() };
+    let c = theme::tok().c;
     h_flex()
         .gap_1()
-        .child(theme::lamp_dot(live, 8.0, ok))
-        .child(div().text_color(colour).child(if live { "Live" } else { "Idle" }))
+        .child(theme::lamp_dot(live, theme::DOT, c.ok))
+        .child(div().text_color(if live { c.ok } else { c.muted }).child(if live { "Live" } else { "Idle" }))
 }
 
 fn fmt_num(v: f64) -> String {
@@ -762,8 +747,8 @@ impl Instruments {
         let row = |label: String, vals: Vec<String>| {
             h_flex()
                 .gap(px(1.))
-                .child(div().w(px(90.)).h(px(tk.cell)).flex_none().text_color(muted).text_size(px(tk.t_note)).flex().items_center().child(label))
-                .children(vals.into_iter().map(move |v| div().w(px(cellw)).h(px(tk.cell)).flex_none().flex().items_center().justify_center().font_family(theme::mono()).bg(c.raised).child(v)))
+                .child(theme::table::label_cell(label, 90.).h(px(tk.cell)).flex().items_center().text_size(px(tk.t_note)))
+                .children(vals.into_iter().map(move |v| theme::table::num_cell(v, cellw).h(px(tk.cell)).flex().items_center().justify_end().bg(c.raised)))
         };
         let xs = pts.iter().map(|p| fmt_num(p.0)).collect();
         let ys = pts.iter().map(|p| format!("{:.prec$}", p.1, prec = y_dec)).collect();

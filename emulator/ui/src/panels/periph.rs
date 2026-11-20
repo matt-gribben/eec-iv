@@ -6,6 +6,7 @@ use crate::app::EecApp;
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
+use crate::controls::{self, Driver, Kind};
 use crate::theme::{self, NO_VALUE};
 use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -21,50 +22,39 @@ impl EecApp {
         let border = theme::border();
         let muted = theme::muted();
         let labels = self.labels;
-        let has_rom = self.has_rom();
 
-        let panel = v_flex().id("periph-panel").w(px(360.)).flex_none().h_full().px(px(theme::tok().pad_pane)).pb_2().gap_1().border_l_1().border_color(border);
-        // Live peripheral state; with no ROM the panel is empty.
-        let Some(view) = self.machine.periph_view() else { return panel.into_any_element() };
+        let column = v_flex().w(px(360.)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals"));
+        let panel = v_flex().id("periph-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2().gap_1();
+        // Live peripheral state; with no ROM the pane is empty.
+        let Some(view) = self.machine.periph_view() else { return column.into_any_element() };
         let state = self.render_periph_state(&view);
 
         let hsi = self.render_hsi(labels, cx);
         let codes = self.render_codes();
 
-        let owned = self.machine.owned_ad();
-        let driver = if self.machine.engine().is_some() { theme::Driver::Engine } else { theme::Driver::Bench };
-        let live_ad = self.machine.cpu.as_ref().map(|c| c.bus.periph.ad_inputs);
+        let t = theme::tok();
+        // A channel the bench or the engine drives is a read-only bar of the live value (the
+        // slider's thumb would move by itself); the slider returns when it lets go.
         let ad_rows = (0..16usize).map(|ch| {
-            let by_model = owned >> ch & 1 == 1;
-            let raw = match live_ad {
-                Some(live) if by_model => live[ch],
-                _ => self.machine.ad_values[ch],
+            let c = controls::ad(&self.machine, ch);
+            let (control, raw, dim) = match c.kind {
+                Kind::Meter { value, frac } => (theme::meter(("ad-driven", ch), frac, c.by.unwrap_or(Driver::Bench)).into_any_element(), value, false),
+                Kind::Slider { value, enabled } => (Slider::new(&self.ad_sliders[ch]).disabled(!enabled).into_any_element(), value, !enabled),
+                _ => (div().into_any_element(), 0.0, true),
             };
-            h_flex()
-                .gap_2()
-                .h(px(theme::tok().row_ctrl))
-                .text_size(px(theme::tok().t_note))
-                .child(div().w(px(18.)).font_family(theme::mono()).text_color(muted).child(format!("{ch:X}")))
-                .child(div().w(px(40.)).child(labels.ad[ch]))
-                // A channel the bench or the engine drives is a read-only bar of the live value
-                // (the slider's thumb would move by itself); the slider returns when it lets go.
-                .child(div().flex_1().child(if by_model {
-                    theme::meter(("ad-driven", ch), raw as f32 / 1023.0, driver).into_any_element()
-                } else {
-                    Slider::new(&self.ad_sliders[ch]).disabled(!has_rom).into_any_element()
-                }))
-                .child(div().w(px(30.)).font_family(theme::mono()).text_right().child(format!("{raw}")))
-                .child(div().w(px(48.)).font_family(theme::mono()).text_right().text_color(muted).child(format!("{:.3} V", raw as f32 * 5.0 / 1023.0)))
+            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim)
+                .text_size(px(t.t_note))
+                .child(div().w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)))
         });
 
-        panel
+        let body = panel
             .child(state)
             .child(theme::section("A/D inputs"))
             .children(ad_rows)
             .child(hsi)
             .child(codes)
-            .overflow_y_scrollbar()
-            .into_any_element()
+            .overflow_y_scrollbar();
+        column.child(body).into_any_element()
     }
 
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
@@ -80,7 +70,7 @@ impl EecApp {
             return panel.children(["Slow", "Fast"].map(|label| {
                 h_flex()
                     .gap_2()
-                    .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
+                    .child(div().w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label))
                     .child(div().font_family(theme::mono()).child(format!("On demand {NO_VALUE}   Memory {NO_VALUE}")))
             }));
         }
@@ -127,7 +117,7 @@ impl EecApp {
                     div()
                         .id("mil")
                         .py_1()
-                        .child(theme::lamp("MIL", on, 10.0, c.warn))
+                        .child(theme::indicator("MIL", on, c.warn))
                         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .into_any_element(),
                 )
@@ -138,7 +128,7 @@ impl EecApp {
                     .id("mil-off")
                     .gap_2()
                     .py_1()
-                    .child(theme::lamp("MIL", false, 10.0, c.warn))
+                    .child(theme::indicator("MIL", false, c.warn))
                     .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                     .into_any_element(),
@@ -147,10 +137,10 @@ impl EecApp {
             (None, Ok(())) => None,
         };
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.lso >> b & 1 == 1, 10.0, c.ok)),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, c.ok)),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.bidi.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, 10.0, c.ok)),
+            labels.bidi.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, c.ok)),
         );
 
         let taken: Vec<String> =
@@ -205,11 +195,21 @@ impl EecApp {
             .child(cam)
             .child(theme::kv("Fired", fired))
             .child(theme::kv("CAM overflows", group(v.hso_overflows)))
+            // Each channel's activity from its edge ring: lit while it switches, with frequency
+            // and duty (a level sampled per frame would alias).
+            .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
+                let c = controls::hso_channel(&self.machine, ch)?;
+                let Kind::Pulse(a) = c.kind else { return None };
+                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, 42.0).w(px(168.)).h(px(theme::tok().row)))
+            })))
             .child(theme::section("A/D and watchdog"))
             .child(theme::kv("Last A/D", ad_text(v, labels.ad)))
             .child(theme::kv("Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }))
     }
 }
+
+/// Width of the Slow / Fast label of a code row (its second line is indented past it and the gap).
+const CODE_LABEL_W: f32 = 36.0;
 
 /// One block of codes, split at the separator (10) into on-demand and continuous-memory codes.
 fn code_row(label: &'static str, b: &StoBlock) -> Div {
@@ -224,10 +224,10 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
         .child(
             h_flex()
                 .gap_2()
-                .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
+                .child(div().w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label))
                 .child(div().font_family(theme::mono()).child(format!("On demand {}   Memory {}", join(&demand), join(&memory)))),
         )
-        .child(div().pl(px(44.)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
+        .child(div().pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
             "Sent {:.1}-{:.1} s, {} pulses",
             b.start, b.end, b.pulses
         )))

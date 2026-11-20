@@ -40,8 +40,11 @@ keys_ok() { [ "$(frontmost)" = "eec-ui" ] || { echo "eec-ui is not frontmost; ke
 key() { keys_ok || return 1; osascript -e "tell application \"System Events\" to keystroke \"$1\"${2:+ using {$2}}" >/dev/null; sleep 0.4; }
 space() { keys_ok || return 1; osascript -e 'tell application "System Events" to key code 49' >/dev/null; sleep 0.4; }
 
+# keep NAME: whether shot NAME is wanted; SHOTS (e.g. "01 02 12") keeps only those numbers, so a
+# run can retake part of the set (the views are still driven in order, only the files differ).
+keep() { [ -z "${SHOTS:-}" ] || [[ " $SHOTS " == *" ${1%%-*} "* ]]; }
 # snap NAME [WINDOW]: capture the window as it is (mouse left where it is).
-snap() { screencapture -o -x -l"$(wid "$2")" "$OUT/$1.png" && echo "$OUT/$1.png"; }
+snap() { keep "$1" || return 0; screencapture -o -x -l"$(wid "$2")" "$OUT/$1.png" && echo "$OUT/$1.png"; }
 # shot NAME [WINDOW]: move the mouse off the window first (no hover state or tooltip), then capture.
 shot() { "$D" move 2 2; sleep 0.4; snap "$@"; }
 

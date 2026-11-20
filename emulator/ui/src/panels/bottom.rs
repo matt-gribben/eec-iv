@@ -6,7 +6,6 @@ use crate::run_loop::SECS_PER_STATE;
 use crate::theme;
 use crate::panels::toolbar::group;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
@@ -78,13 +77,14 @@ impl EecApp {
         let count_label = |text: String| div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text);
         let extra = match self.tab {
             BottomTab::Engine | BottomTab::Routines => unreachable!("rendered above"),
-            BottomTab::Memory => h_flex().child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).xsmall().font_family(theme::mono()))),
+            BottomTab::Memory => h_flex().child(theme::goto_input("mem-goto", &self.mem_input, self.mem_invalid, true)),
             BottomTab::HsoLog => h_flex().child(count_label(format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
                 .gap_3()
                 .child(
                     Checkbox::new("trace-record")
                         .xsmall()
+                        .tab_stop(false)
                         .label("Record")
                         .checked(self.machine.trace_on)
                         .tooltip("Last 1,000 instructions")

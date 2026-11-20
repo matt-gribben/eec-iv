@@ -5,22 +5,17 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::machine::Plant;
-use crate::theme::{self, Driver, NO_VALUE};
+use crate::controls::{self, Driver, EngineSlider, Kind};
+use crate::theme::{self, NO_VALUE, table};
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
-use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::slider::{Slider, SliderState};
+use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-
-/// What an engine switch does when the user flips it.
-type SetSwitch = Box<dyn Fn(&mut EngineSim, bool)>;
-
-const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
-const GEARS: [&str; 6] = ["N", "1", "2", "3", "4", "5"];
 
 fn f(c: f64) -> f64 {
     c * 1.8 + 32.0
@@ -72,79 +67,95 @@ impl EecApp {
             .into_any_element()
     }
 
+    /// Whether a running routine drives the engine (its controls are then the routine's).
+    pub(crate) fn routine_drives_engine(&self) -> bool {
+        self.routine.as_ref().is_some_and(|r| r.is_running() && r.routine.needs_engine())
+    }
+
+    /// The engine's controls as [`controls::engine`] draws them: sliders, switches and choices the
+    /// user owns; while a routine drives the engine, a read-only meter, lamp or value for each.
     fn render_engine_controls(&self, e: &EngineSim, cx: &mut Context<Self>) -> Div {
+        let t = theme::tok();
         let muted = theme::muted();
-        let s = &self.engine_sliders;
+        let sl = &self.engine_sliders;
+        let has_rom = self.has_rom();
         // Gate: CONSUMERS[engine] "ui Start".
         let start_gate = self.machine.gate(Control::Start);
-        // While a routine drives the engine its controls are the routine's: each slider is a
-        // read-only bar of the value and each switch a lamp, until the routine ends.
-        let scripted = self.routine_running();
-        let row = |label: &'static str, slider: &Entity<SliderState>, value: String, frac: f64, enabled: bool| {
-            h_flex()
-                .gap_2()
-                .h(px(theme::tok().row_ctrl))
-                .child(div().w(px(64.)).when(!enabled || scripted, |d| d.text_color(muted)).child(label))
-                .child(div().w(px(180.)).child(if scripted {
-                    theme::meter(SharedString::from(format!("driven-{label}")), frac as f32, Driver::Routine).into_any_element()
-                } else {
-                    Slider::new(slider).disabled(!enabled).into_any_element()
-                }))
-                .child(div().w(px(80.)).font_family(theme::mono()).text_color(muted).child(value))
+        let scripted = self.routine_drives_engine();
+        let slider_entity = |s: EngineSlider| match s {
+            EngineSlider::Throttle => &sl.throttle,
+            EngineSlider::Brake => &sl.brake,
+            EngineSlider::Rpm => &sl.rpm,
+            EngineSlider::Rollers => &sl.mph,
+            EngineSlider::Ambient => &sl.ambient,
+        };
+        let row = |s: EngineSlider, label: &'static str, fmt: &dyn Fn(f64) -> String| {
+            let c = controls::engine_slider(e, s, scripted);
+            match c.kind {
+                Kind::Meter { value, frac } => theme::slider_row(label, theme::meter(SharedString::from(format!("driven-{}", s.id())), frac, Driver::Routine).into_any_element(), fmt(value), false),
+                Kind::Slider { value, enabled } => theme::slider_row(label, Slider::new(slider_entity(s)).disabled(!enabled).into_any_element(), fmt(value), !enabled),
+                _ => div(),
+            }
         };
         let mode = e.ctl.mode;
-        let hold = e.ctl.hold_rpm;
         let mode_text = match mode {
             EngineMode::Off if e.state.stalled => "Stalled".to_string(),
             EngineMode::Off => "Off".to_string(),
             EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
             EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
         };
-        let rate_ix = WARMUP_RATES.iter().position(|&r| r == e.ctl.warmup_rate);
-        let gear = e.ctl.gear.min(5) as usize;
         // A switch the user owns, or (while a routine runs) a lamp of its state.
-        let switch = |id: ElementId, label: SharedString, on: bool, f: SetSwitch| {
-            if scripted {
-                return div().h(px(theme::tok().row_ctrl)).flex().items_center().child(theme::driven_lamp(id, label, on, Driver::Routine)).into_any_element();
-            }
-            Switch::new(id)
-                .xsmall()
-                .label(label)
-                .checked(on)
-                .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
-                    let on = *on;
-                    if let Some(e) = this.machine.engine_mut() {
-                        f(e, on);
-                    }
-                    this.refocus(window, cx);
-                    cx.notify();
-                }))
-                .into_any_element()
-        };
-        let hold_switch = switch("hold-rpm".into(), "Dyno".into(), hold, Box::new(|e, on| e.ctl.hold_rpm = on));
-        let sig_switch = switch("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip, Box::new(|e, on| e.ctl.signature_pip = on));
-        let tfi = e.ignition.kind() == IgnitionKind::Tfi;
-        let out_name = if tfi { "SPOUT disconnected" } else { "SAW disconnected" };
-        let spark_out_switch = switch("spark-out-open".into(), out_name.into(), e.ctl.faults.spark_out_open, Box::new(|e, on| e.ctl.faults.spark_out_open = on));
-        let coils = e.ignition_status().coil_fires.len();
-        let coil_switches: Vec<AnyElement> = (0..coils as u8)
-            .map(|c| {
-                let name = format!("Coil {} open", (b'A' + c) as char);
-                switch(
-                    ("coil-open", c as usize).into(),
-                    name.into(),
-                    e.ctl.faults.coil_open >> c & 1 == 1,
-                    Box::new(move |e, on| {
-                        if on {
-                            e.ctl.faults.coil_open |= 1 << c;
-                        } else {
-                            e.ctl.faults.coil_open &= !(1 << c);
+        let switches: Vec<AnyElement> = controls::engine_switches(e)
+            .into_iter()
+            .map(|(id, label, on)| match controls::engine_switch(id.clone(), on, scripted).kind {
+                Kind::Switch { on, .. } => Switch::new(SharedString::from(id.clone()))
+                    .xsmall()
+                    .tab_stop(false)
+                    .label(label)
+                    .checked(on)
+                    .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
+                        let on = *on;
+                        let free = !this.routine_drives_engine();
+                        if let Some(e) = this.machine.engine_mut().filter(|_| free) {
+                            set_switch(e, &id, on);
                         }
-                    }),
-                )
+                        this.refocus(window, cx);
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                _ => div().h(px(20.)).flex().items_center().child(theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine)).into_any_element(),
             })
             .collect();
-        let ign_ix = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);
+        // A choice the user owns: segments of `w` px; while a routine runs, its value.
+        let choice = |id: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
+            let n = labels.len();
+            match c.kind {
+                Kind::Choice { index, enabled } => theme::segmented(
+                    id,
+                    labels.into_iter().map(theme::Segment::new).collect(),
+                    index,
+                    enabled,
+                    w,
+                    cx.listener(move |this: &mut EecApp, ix: &usize, window, cx| {
+                        let free = !this.routine_drives_engine();
+                        if let Some(e) = this.machine.engine_mut().filter(|_| free) {
+                            set(e, *ix);
+                        }
+                        this.refocus(window, cx);
+                        cx.notify();
+                    }),
+                )
+                .into_any_element(),
+                Kind::Value { text } => theme::driven_value(SharedString::from(format!("driven-{id}")), text, w * n as f32, Driver::Routine).into_any_element(),
+                _ => div().into_any_element(),
+            }
+        };
+        let all = controls::engine(e, scripted);
+        let find = |id: &str| all.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| controls::engine_choice(id.to_string(), None, String::new(), false, scripted));
+        let gear = choice("gear", controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |e, g| e.ctl.gear = g as u8, cx);
+        let ignition = choice("ignition", IgnitionChoice::ALL.iter().map(|&c| controls::ignition_label(c)).collect(), find("ignition"), 52.0, |e, i| e.ctl.ignition = IgnitionChoice::ALL[i], cx);
+        let warmup = choice("warmup", controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |e, i| e.ctl.warmup_rate = controls::WARMUP_RATES[i], cx);
+        let labelled = |label: &'static str, control: AnyElement| h_flex().gap_2().h(px(t.row_ctrl)).child(div().w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(muted).child(label)).child(control);
 
         v_flex()
             .gap_1()
@@ -153,6 +164,7 @@ impl EecApp {
             .child(
                 h_flex()
                     .gap_2()
+                    .h(px(t.row_ctrl))
                     .child(
                         Button::new("engine-start")
                             .xsmall()
@@ -160,7 +172,7 @@ impl EecApp {
                             .label("Start")
                             .when_some(start_gate.err(), |b, tip| b.tooltip(tip))
                             .tab_stop(false)
-                            .disabled(mode != EngineMode::Off || !self.has_rom() || start_gate.is_err())
+                            .disabled(mode != EngineMode::Off || !has_rom || start_gate.is_err() || scripted)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 if let Some(e) = this.machine.engine_mut() {
                                     e.ctl.mode = EngineMode::Crank;
@@ -177,7 +189,7 @@ impl EecApp {
                             .xsmall()
                             .label("Stop")
                             .tab_stop(false)
-                            .disabled(mode == EngineMode::Off)
+                            .disabled(mode == EngineMode::Off || !has_rom || scripted)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 if let Some(e) = this.machine.engine_mut() {
                                     e.ctl.mode = EngineMode::Off;
@@ -186,90 +198,29 @@ impl EecApp {
                                 cx.notify();
                             })),
                     )
-                    .child(div().font_family(theme::mono()).child(mode_text)),
+                    .child(div().font_family(t.mono).child(mode_text)),
             )
-            .child(row("Throttle", &s.throttle, format!("{:.0} %", e.ctl.throttle * 100.0), e.ctl.throttle, true))
+            .child(row(EngineSlider::Throttle, "Throttle", &|v| format!("{v:.0} %")))
+            .child(labelled("Gear", gear).child(div().font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0))))
+            .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
+            .child(h_flex().flex_wrap().gap_x_3().children(switches))
+            .child(labelled("Ignition", ignition))
+            .child(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")))
+            .child(row(EngineSlider::Rollers, "Rollers", &|v| format!("{v:.0} mph")))
+            .child(row(EngineSlider::Ambient, "Ambient", &|v| format!("{:.0} °F", f(v))))
             .child(
-                h_flex()
-                    .gap_2()
-                    .h(px(theme::tok().row_ctrl))
-                    .child(div().w(px(64.)).child("Gear"))
-                    .child(
-                        ButtonGroup::new("gear")
-                            .xsmall()
-                            .disabled(hold)
-                            .children(GEARS.iter().enumerate().map(|(i, g)| Button::new(("gear", i)).label(*g).tab_stop(false).when(i == gear, |b| b.primary())))
-                            .on_click(cx.listener(|this, clicked: &Vec<usize>, window, cx| {
-                                if let (Some(e), Some(&g)) = (this.machine.engine_mut(), clicked.first()) {
-                                    e.ctl.gear = g as u8;
-                                }
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })),
-                    )
-                    .child(div().font_family(theme::mono()).text_color(muted).child(format!("Clutch {:.0} %", e.state.clutch * 100.0))),
-            )
-            .child(row("Brake", &s.brake, format!("{:.0} %", e.ctl.brake * 100.0), e.ctl.brake, !hold))
-            .child(h_flex().gap_3().child(hold_switch).when(tfi, |d| d.child(sig_switch)))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .h(px(theme::tok().row_ctrl))
-                    .child(div().w(px(64.)).child("Ignition"))
-                    .child(
-                        ButtonGroup::new("ignition")
-                            .xsmall()
-                            .disabled(scripted)
-                            .children(IgnitionChoice::ALL.iter().enumerate().map(|(i, c)| {
-                                let label = match c {
-                                    IgnitionChoice::Auto => "Auto".to_string(),
-                                    c => c.name().to_uppercase(),
-                                };
-                                Button::new(("ignition", i)).label(label).tab_stop(false).when(Some(i) == ign_ix, |b| b.primary())
-                            }))
-                            .on_click(cx.listener(|this, clicked: &Vec<usize>, window, cx| {
-                                if let (Some(e), Some(&c)) = (this.machine.engine_mut(), clicked.first().and_then(|&i| IgnitionChoice::ALL.get(i))) {
-                                    e.ctl.ignition = c;
-                                }
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .child(h_flex().flex_wrap().gap_3().child(spark_out_switch).children(coil_switches))
-            .child(row("RPM", &s.rpm, format!("{:.0} rpm", e.ctl.rpm), (e.ctl.rpm - 300.0) / 6100.0, hold))
-            .child(row("Rollers", &s.mph, format!("{:.0} mph", e.ctl.mph), e.ctl.mph / 120.0, hold))
-            .child(row("Ambient", &s.ambient, format!("{:.0} °F", f(e.ctl.ambient_c)), (e.ctl.ambient_c + 20.0) / 65.0, true))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .h(px(theme::tok().row_ctrl))
-                    .child(div().w(px(64.)).child("Warm-up"))
-                    .child(
-                        ButtonGroup::new("warmup")
-                            .xsmall()
-                            .children(WARMUP_RATES.iter().enumerate().map(|(i, r)| {
-                                Button::new(("warmup", i)).label(format!("{r}x")).tab_stop(false).when(Some(i) == rate_ix, |b| b.primary())
-                            }))
-                            .on_click(cx.listener(|this, clicked: &Vec<usize>, window, cx| {
-                                if let (Some(e), Some(&r)) = (this.machine.engine_mut(), clicked.first().and_then(|&i| WARMUP_RATES.get(i))) {
-                                    e.ctl.warmup_rate = r;
-                                }
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })),
-                    )
-                    .child(Button::new("engine-cold").xsmall().label("Cold").tooltip("Ambient").tab_stop(false).on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                labelled("Warm-up", warmup)
+                    .child(Button::new("engine-cold").xsmall().label("Cold").tooltip("Ambient").tab_stop(false).disabled(scripted).on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 let a = e.ctl.ambient_c;
                                 e.set_temperature(a);
                             }
                             this.refocus(window, cx);
                             cx.notify();
-                        }),
-                    ))
-                    .child(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).on_click(cx.listener(
+                        },
+                    )))
+                    .child(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 e.state.ect_c = 90.0;
@@ -280,6 +231,24 @@ impl EecApp {
                         },
                     ))),
             )
+    }
+}
+
+/// What flipping the engine switch `id` does.
+fn set_switch(e: &mut EngineSim, id: &str, on: bool) {
+    match id {
+        "hold-rpm" => e.ctl.hold_rpm = on,
+        "sig-pip" => e.ctl.signature_pip = on,
+        "spark-out-open" => e.ctl.faults.spark_out_open = on,
+        _ => {
+            if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
+                if on {
+                    e.ctl.faults.coil_open |= 1 << c;
+                } else {
+                    e.ctl.faults.coil_open &= !(1 << c);
+                }
+            }
+        }
     }
 }
 
@@ -381,19 +350,16 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
         ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), NO_VALUE.into()),
         ("Flags", NO_VALUE.into(), opt(flags)),
     ];
-    let cell = |w: f32, t: String| div().w(px(w)).font_family(theme::mono()).whitespace_nowrap().child(t);
     v_flex()
         .flex_1()
         .min_w_0()
-        .child(
-            h_flex()
-                .text_color(muted)
-                .child(div().w(px(100.)).child(""))
-                .child(cell(190., "Engine".into()))
-                .child(cell(170., "ECU".into())),
-        )
+        .child(table::row().child(table::header_cell("", 100., false)).child(table::header_cell("Engine", 190., true)).child(table::header_cell("ECU", 170., true)))
         .children(rows.into_iter().map(|(label, sim, ecu)| {
-            h_flex().h(px(theme::tok().row)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))
+            let none = |v: &str| v == NO_VALUE;
+            table::row()
+                .child(table::label_cell(label, 100.))
+                .child(table::num_cell(sim.clone(), 190.).when(none(&sim), |d| d.text_color(muted)))
+                .child(table::num_cell(ecu.clone(), 170.).when(none(&ecu), |d| d.text_color(muted)))
         }))
 }
 

@@ -35,7 +35,8 @@ OUT=$PWD/../ui-after TARGETS=targets-after.sh zsh shoot.sh
   shots). Clicks are refused when the window is not found or the point is outside it, and keys
   when eec-ui is not the frontmost process.
 - `shoot.sh` drives the 24 views in order, using the click targets of one layout
-  (`targets-*.sh`). Targets move when the layout changes (tab labels, toolbar), so each layout
+  (`targets-*.sh`; `targets-s2.sh` for the layout after S2d). `SHOTS="01 12"` keeps only those
+  files, to retake part of the set. Targets move when the layout changes (tab labels, toolbar), so each layout
   has its own targets file.
 
 ## The 24 views

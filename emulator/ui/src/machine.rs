@@ -14,6 +14,7 @@
 //! What the strategy allows (the plants, key cycles, STI, codes, readings) comes from the profile
 //! of the ledger its image matched ([`Machine::gate`]).
 
+use crate::controls::Driver;
 use crate::gates::{self, Control};
 use crate::labels::{self, Labels};
 use eec_emu::engine::{A9lReadings, EngineSim};
@@ -529,6 +530,18 @@ impl Machine {
             return Err(REQUIRES_ENGINE);
         }
         Ok(())
+    }
+
+    /// What drives HSI pin `i` when it is not the user's switch: the plant (the engine or the
+    /// bench), or the PIP generator of the PIP control. `None` for a pin the user owns.
+    pub fn hsi_driver(&self, i: usize) -> Option<Driver> {
+        if self.owned_hsi() >> i & 1 == 1 {
+            return Some(if self.engine().is_some() { Driver::Engine } else { Driver::Bench });
+        }
+        if self.generator_pins() >> i & 1 == 1 {
+            return Some(if i == 0 && self.pip_half_period(self.inputs.pip_rpm) != 0 { Driver::Generator } else { Driver::Bench });
+        }
+        None
     }
 
     /// The STI pin, where the self-test profile gives one.

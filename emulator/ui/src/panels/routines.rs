@@ -57,6 +57,7 @@ impl EecApp {
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .when(selected, |d| d.bg(sel_bg))
+                    .when(!busy, |d| d.active(|s| s.bg(sel_bg)))
                     .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(hover_bg)))
                     .child(e.name.clone())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {

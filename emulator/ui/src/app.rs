@@ -122,6 +122,10 @@ pub struct EecApp {
     pub(crate) follow_pc: bool,
     pub(crate) goto_input: Entity<InputState>,
     pub(crate) mem_input: Entity<InputState>,
+    /// The go-to fields hold an address that does not parse (shown on the field until the next
+    /// edit).
+    pub(crate) goto_invalid: bool,
+    pub(crate) mem_invalid: bool,
     pub(crate) mem_scroll: UniformListScrollHandle,
     pub(crate) hso_scroll: UniformListScrollHandle,
     pub(crate) trace_scroll: UniformListScrollHandle,
@@ -219,23 +223,34 @@ impl EecApp {
 
         let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
         subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                let text = input.read(cx).value();
-                match parse_addr(&text) {
-                    Ok(a) => this.goto_disasm(a),
-                    Err(e) => this.set_banner(BannerKind::Warning, e),
+            match ev {
+                InputEvent::PressEnter { .. } => {
+                    let text = input.read(cx).value();
+                    match parse_addr(&text) {
+                        Ok(a) => this.goto_disasm(a),
+                        Err(_) => this.goto_invalid = true,
+                    }
+                    window.focus(&this.focus, cx);
+                    cx.notify();
                 }
-                window.focus(&this.focus, cx);
-                cx.notify();
+                InputEvent::Change if this.goto_invalid => {
+                    this.goto_invalid = false;
+                    cx.notify();
+                }
+                _ => {}
             }
         }));
         let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
         subs.push(cx.subscribe_in(&mem_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
+            if matches!(ev, InputEvent::Change) && this.mem_invalid {
+                this.mem_invalid = false;
+                cx.notify();
+            }
             if let InputEvent::PressEnter { .. } = ev {
                 let text = input.read(cx).value();
                 match parse_addr(&text) {
                     Ok(a) => this.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top),
-                    Err(e) => this.set_banner(BannerKind::Warning, e),
+                    Err(_) => this.mem_invalid = true,
                 }
                 window.focus(&this.focus, cx);
                 cx.notify();
@@ -277,6 +292,8 @@ impl EecApp {
             follow_pc: true,
             goto_input,
             mem_input,
+            goto_invalid: false,
+            mem_invalid: false,
             mem_scroll: UniformListScrollHandle::new(),
             hso_scroll: UniformListScrollHandle::new(),
             trace_scroll: UniformListScrollHandle::new(),

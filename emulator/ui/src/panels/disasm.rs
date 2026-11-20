@@ -6,7 +6,6 @@ use crate::app::EecApp;
 use crate::theme;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -16,22 +15,14 @@ use std::ops::Range;
 
 impl EecApp {
     pub(crate) fn render_disasm(&mut self, cx: &mut Context<Self>) -> Div {
-        let border = theme::border();
-        let muted = theme::muted();
         let has_rom = self.has_rom();
 
-        let header = h_flex()
-            .flex_wrap()
-            .gap_2()
-            .px(px(theme::tok().pad_pane))
-            .py(px(theme::tok().header_py))
-            .border_b_1()
-            .border_color(border)
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Disassembly"))
-            .child(div().w(px(130.)).flex_none().child(Input::new(&self.goto_input).xsmall().font_family(theme::mono()).disabled(!has_rom)))
+        let header = theme::header_bar("Disassembly")
+            .child(theme::goto_input("goto", &self.goto_input, self.goto_invalid, has_rom))
             .child(
                 Checkbox::new("follow")
                     .xsmall()
+                    .tab_stop(false)
                     .label("Follow PC")
                     .checked(self.follow_pc)
                     .on_click(cx.listener(|this, on: &bool, window, cx| {
@@ -71,24 +62,11 @@ impl EecApp {
                 .vertical_scrollbar(&self.disasm_scroll)
                 .into_any_element()
         } else {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .child(div().text_size(px(theme::tok().t_title)).text_color(muted).child("No ROM"))
-                .child(
-                    Button::new("open-empty")
-                        .xsmall()
-                        .primary()
-                        .label("Open ROM")
-                        .tab_stop(false)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.refocus(window, cx);
-                            this.open_rom_dialog(cx);
-                        })),
-                )
-                .into_any_element()
+            let open = Button::new("open-empty").xsmall().primary().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.refocus(window, cx);
+                this.open_rom_dialog(cx);
+            }));
+            theme::empty("No ROM", Some(open.into_any_element())).into_any_element()
         };
 
         v_flex().flex_1().min_w_0().h_full().child(header).child(body)
@@ -129,6 +107,7 @@ impl EecApp {
                             .justify_center()
                             .cursor_pointer()
                             .hover(|s| s.bg(c.hover))
+                            .active(|s| s.bg(c.selected))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _: &MouseDownEvent, window, cx| {
