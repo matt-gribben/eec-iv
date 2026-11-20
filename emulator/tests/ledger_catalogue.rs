@@ -188,4 +188,7 @@ fn stubs_change_no_gate() {
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
     assert!(dir.execute(Command::KeyCycle).unwrap_err().contains("not GUFB (A9L) (nearest verified: GUFB"));
+    // `ledger` names the stub and, from the related search, GUFB.
+    let l = dir.ledger_value().unwrap();
+    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(GUFB.to_string()))));
 }

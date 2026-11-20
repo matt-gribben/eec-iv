@@ -27,7 +27,6 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 77; roms/public/catalog.tsv row 75 (size, sha256); catch code from the file name"
 
 [members.mercury64-lhbl0]
-catch              = "LHBL0"
 image              = "public/eec-iv/mercury64/KID2/LHBL0.bin"
 size               = 57344
 sha256             = "058c040223413a4b0fa7adcde457dfce18c1515d88425c393fe891a0f1d216f2"
@@ -35,8 +34,7 @@ calibration        = "47ee76d00d1a1687"
 fingerprint        = "ck@7fd0-reset75a0ea5f6f17f07f"
 definition_checked = false
 label              = "FACT"
-field_labels       = { catch = "INFERENCE" }
-src                = "identity-golden.tsv row 105; roms/public/catalog.tsv row 103 (size, sha256); catch code from the file name"
+src                = "identity-golden.tsv row 105; roms/public/catalog.tsv row 103 (size, sha256)"
 
 [sources]
 S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"

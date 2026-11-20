@@ -9,13 +9,12 @@ schema = "ledger/1"
 [identity]
 key        = "v3-a32e7c74e0f01d4c"
 strategy   = "a32e7c74"
-short_name = "aa"
+short_name = "a32e7c74"
 reference  = "openeec-aa-aa"
 label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 112"
 
 [members.openeec-aa-aa]
-catch              = "aa"
 image              = "public/eec-iv/openeec-AA/aa.bin"
 size               = 8192
 sha256             = "2560ca23703939d55677139b715f0caab3e4ed040fc410383b6adb9dd574ecad"
@@ -23,8 +22,7 @@ calibration        = "e08b28fa57cd0d48"
 fingerprint        = "ck@none-reset450cda50bee9d126"
 definition_checked = false
 label              = "FACT"
-field_labels       = { catch = "INFERENCE" }
-src                = "identity-golden.tsv row 112; roms/public/catalog.tsv row 110 (size, sha256); catch code from the file name"
+src                = "identity-golden.tsv row 112; roms/public/catalog.tsv row 110 (size, sha256)"
 
 [sources]
 S-OE-AA = "OpenEEC EEC-IV_AA README: https://raw.githubusercontent.com/OpenEEC-Project/EEC-IV_AA/master/README.md"

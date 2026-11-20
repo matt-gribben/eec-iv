@@ -247,9 +247,13 @@ def member_ids(paths):
     assert len(set(ids)) == len(ids), ids
     return ids
 
-def catch_of(path):
+def catch_of(path, r):
+    """The file name up to its first '.', when that is letters and digits and the row's catch_codes
+    cell names it as a code (not as a file name: 'T4M02.bin', 'LHBL0.bin'); else None."""
     c = path.split("/")[-1].split(".")[0]
-    return c if re.fullmatch(r"[A-Za-z0-9]+", c) and c not in NOT_CATCH else None
+    cell = r["catch_codes"][0]
+    named = re.search(r"(?<![A-Za-z0-9/_])" + re.escape(c) + r"(?![A-Za-z0-9._])", cell)
+    return c if re.fullmatch(r"[A-Za-z0-9]+", c) and c not in NOT_CATCH and named else None
 
 def ranges(ns):
     out, start, prev = [], None, None
@@ -296,7 +300,7 @@ def stub(r):
     members = by_key[r["key"]]
     ids = member_ids([p for _, p, _, _ in members])
     ref = members[0]
-    ref_catch = catch_of(ref[1])
+    ref_catch = catch_of(ref[1], r)
     out = []
     w = out.append
     w(HEADER.format(name=name, vs=r["vs"]).rstrip("\n"))
@@ -311,7 +315,7 @@ def stub(r):
     w("")
     for mid, (n, p, calib, fp) in zip(ids, members):
         cn, crow = catd[p]
-        catch = catch_of(p)
+        catch = catch_of(p, r)
         w(f"[members.{mid}]")
         if catch:
             w(f"catch              = {q(catch)}")
@@ -352,7 +356,7 @@ def group(r):
     ids = member_ids(r["images"])
     for mid, p in zip(ids, r["images"]):
         cn, crow = catd[p]
-        catch = catch_of(p)
+        catch = catch_of(p, r)
         w(f"[members.{mid}]")
         if catch:
             w(f"catch  = {q(catch)}")

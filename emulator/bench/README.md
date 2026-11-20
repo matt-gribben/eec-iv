@@ -862,7 +862,9 @@ replays from any directory.
 else `null`), `member` (the ledger's member image with this calibration id, or `null`),
 `capabilities`, `conflicts` (`[entry, text]` pairs) and `file`, the whole ledger file as a tree in
 file order with addresses and `"a/b"` scales as written. With no verified ledger every field is
-`null` except `match` and `related`, and `capabilities` is `[]`.
+`null` except `match` and `related`, and `capabilities` is `[]`. When the verified ledger is a
+stub (no definition), `match` and `related` come from the related search over the other ledgers,
+so a patched A9L2 shows its stub's `key` and GUFB as `related`.
 
 ```json
 {"cmd":"ledger"}

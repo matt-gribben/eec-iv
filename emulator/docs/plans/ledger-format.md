@@ -1272,6 +1272,9 @@ in-source tests). Each one is generated from the named ledger key.
 
   - With no Verified ledger, every field is `null` except `match`, and `capabilities` is `[]`.
   - With a Related ledger, `key` is still `null`, and `related` gives that ledger's key.
+  - ledger-ext (§14.7): when the Verified ledger has no `definition` (a stub), `match` and
+    `related` describe the related search over the other ledgers, so `key` and `related` can both
+    be set (A9L2 with the research ledgers loaded: its stub's key, and GUFB's).
   - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
     keys are the same in every response.
 - **Tree mapping** (lossless, file order):
@@ -1620,9 +1623,10 @@ pattern) and `tests/ledger_format.rs` (no corpus).
 
 ## 14. Strategy description: vehicles, features and the catalogue (ledger-ext)
 
-**Status:** step 1 (this section) written 2026-11-21 on branch `ledger-ext` from main `5287289`,
-with branch `strategy-catalog` merged. Steps 2-4 implement it; where they differ, a "Step N:" note
-says so.
+**Status:** implemented 2026-11-21 on branch `ledger-ext` from main `5287289`, with branch
+`strategy-catalog` merged, in four steps: this specification, the core and session support, the
+import of the catalogue into the ledgers with the generator reading them, and the test over the
+research tree (§14.11). The text below is what was built.
 
 **Decision (owner).** The strategy ledger is the single source of what is known about a strategy
 and the vehicles it runs: its identity, its member images, the vehicles, the engine and the ECU
@@ -1826,7 +1830,9 @@ identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an
   rewritten into a catch code. The `cal` capability still needs the reference member's `catch`
   (§6.1).
   - The import takes the catch code from the file name up to its first `.`, when that is ASCII
-    letters and digits and not one of the file names above. It labels it
+    letters and digits, is not one of the file names above, and the strategy's `catch_codes` cell
+    names it as a code (not only as a file name: CBAZA's `T4M02.bin` is "a further T4M0-named
+    file", ALT0's `LHBL0.bin` "a second image", and `aa.bin` is catch code AA). It labels it
     `field_labels = { catch = "INFERENCE" }` ("from the file name"). The catalogue's own
     `catch_codes` fact keeps its label.
 - **Member ids** are `<collection>-<file stem>`, lowercased, with every run of characters other
