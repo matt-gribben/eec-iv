@@ -28,3 +28,6 @@
 28-other-strategy-key-cycle-tooltip: same (7 panels)
 29-other-strategy-use-engine-tooltip: same (7 panels)
 30-engine-running-inputs: same (9 panels)
+31-breakpoint-stop: same (8 panels)
+32-goto-invalid: same (8 panels)
+33-routine-toast: same (8 panels)

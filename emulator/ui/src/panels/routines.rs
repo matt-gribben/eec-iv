@@ -255,16 +255,13 @@ impl EecApp {
         let text = self.routine_editor.read(cx).value().to_string();
         match self.library.save(self.routine_sel, &text) {
             Ok(i) => {
-                let was = self.routine_sel;
                 self.routine_sel = Some(i);
-                if was != Some(i) {
-                    let file = self.library.entries[i].path.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-                    let path = self.library.entries[i].path.as_ref().map(|p| crate::app::display_path(p)).unwrap_or_default();
-                    self.set_banner_detail(BannerKind::Info, format!("Saved {file}"), path);
-                }
+                let file = self.library.entries[i].path.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                self.toast(BannerKind::Info, format!("Saved {file}"));
             }
-            Err(e) => self.set_banner(BannerKind::Error, e),
+            Err(e) => self.toast(BannerKind::Error, e),
         }
+        self.show_toasts(window, cx);
         self.refocus(window, cx);
         cx.notify();
     }
@@ -282,8 +279,9 @@ impl EecApp {
                             this.routine_sel = Some(0);
                             this.routine_editor.update(cx, |t, cx| t.set_value(text, window, cx));
                         }
-                        Err(e) => this.set_banner(BannerKind::Error, e),
+                        Err(e) => this.toast(BannerKind::Error, e),
                     }
+                    this.show_toasts(window, cx);
                     cx.notify();
                 });
             }

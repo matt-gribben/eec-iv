@@ -19,11 +19,13 @@
 //!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
 
-use crate::app::{Args, BottomTab, EecApp};
+use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, run_chip};
+use crate::machine::StopReason;
 use crate::instruments::{Instruments, Pick};
 use crate::machine::Plant;
 use crate::run_loop::Speed;
 use crate::theme::{self, ThemeKind};
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -388,6 +390,76 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         s.hover((43., 655.)); // Use Engine
         s.snap(out, "29-other-strategy-use-engine-tooltip", main);
     }
+
+    messages(kind, rom, out);
+}
+
+/// §3.1 message channels, in a launch of their own (a stop, a bad address and a toast change
+/// what the other views would show).
+fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    // A banner is an overlay: no panel moves when one shows.
+    let before = s.draw(s.main);
+    s.app(|a, _, cx| {
+        a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
+        cx.notify();
+    });
+    let with = s.draw(s.main);
+    assert_eq!(before, with, "a banner moved the panels");
+    s.app(|a, _, cx| {
+        a.banner = None;
+        cx.notify();
+    });
+
+    // A breakpoint stop: the run chip says so, no banner.
+    s.app(|a, _, _| a.pause());
+    let pc = s.app(|a, _, _| {
+        let pc = a.machine.cpu.as_ref().expect("ROM").pc;
+        a.machine.breakpoints.toggle(pc);
+        pc
+    });
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    let (stop, chip, banner) = s.app(|a, _, _| (a.stop, run_chip(a.has_rom(), a.running, a.stop.as_ref()).0, a.banner.is_some()));
+    assert_eq!(stop, Some(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
+    assert!(!banner, "a stop raised a banner");
+    s.shot_main(out, "31-breakpoint-stop");
+
+    // A bad address in go-to: the field is marked, no banner, nothing moves.
+    let before = s.draw(s.main);
+    s.app(|a, window, cx| {
+        a.goto_input.update(cx, |st, cx| st.set_value("zz", window, cx));
+        a.submit_goto(Goto::Disasm, window, cx);
+    });
+    let after = s.draw(s.main);
+    assert!(s.app(|a, _, _| a.goto_invalid && a.banner.is_none()), "zz: the field is marked and no banner shows");
+    assert_eq!(before, after, "the go-to error moved the panels");
+    s.shot_main(out, "32-goto-invalid");
+    // The text stayed selected in the field, so typing replaces it, and that edit clears the mark.
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_keystroke(Keystroke::parse("2").expect("keystroke"), cx)).expect("main window");
+    s.cx.run_until_parked();
+    let (text, marked) = s.app(|a, _, cx| (a.goto_input.read(cx).value().to_string(), a.goto_invalid));
+    assert_eq!(text, "2", "the bad text was kept selected in the field");
+    assert!(!marked, "an edit clears the mark");
+
+    // A routine's result is a toast while its log is out of view.
+    let shown = s.app(|a, _, _| a.toasts_shown);
+    s.app(|a, window, cx| {
+        a.machine.breakpoints.toggle(pc);
+        a.routine_editor.update(cx, |t, cx| t.set_value("name Short check\nwait 1\n", window, cx));
+        a.run_routine(cx);
+    });
+    assert!(s.app(|a, _, _| a.routine_running()), "the routine runs");
+    s.run(3.0);
+    let (done, toasts, notes) = s.app(|a, window, cx| (!a.routine_running(), a.toasts_shown, window.notifications(cx).len()));
+    assert!(done, "the routine finished");
+    assert_eq!(toasts, shown + 1, "its result was toasted (Memory tab in view)");
+    assert!(notes >= 1, "the toast is in the window's notification list");
+    assert!(s.app(|a, _, _| a.banner.is_none()), "and no banner");
+    s.shot_main(out, "33-routine-toast");
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {
@@ -424,21 +496,40 @@ fn shots() {
 
     // Same window size, same panel bounds: the themes differ in paint only.
     if let [(_, modern), (_, retro)] = sets.as_slice() {
-        let mut report = String::new();
+        // A part of a set updates its shots' entries and keeps the others.
+        let file = retro.dir.join("bounds-compare.txt");
+        let mut entries = if keep.is_some() { read_entries(&std::fs::read_to_string(&file).unwrap_or_default()) } else { BTreeMap::new() };
         let mut differ = Vec::new();
         for (name, m) in &modern.bounds {
             let Some(r) = retro.bounds.get(name) else { continue };
-            if m == r {
-                report.push_str(&format!("{name}: same ({} panels)\n", m.len()));
+            let entry = if m == r {
+                format!("{name}: same ({} panels)\n", m.len())
             } else {
                 differ.push(name.clone());
-                report.push_str(&format!("{name}: DIFFERENT\n  modern:\n{}  retro:\n{}", indent(&bounds_text(m)), indent(&bounds_text(r))));
-            }
+                format!("{name}: DIFFERENT\n  modern:\n{}  retro:\n{}", indent(&bounds_text(m)), indent(&bounds_text(r)))
+            };
+            print!("{entry}");
+            entries.insert(name.clone(), entry);
         }
-        std::fs::write(retro.dir.join("bounds-compare.txt"), &report).expect("comparison file");
-        print!("{report}");
+        std::fs::write(&file, entries.into_values().collect::<String>()).expect("comparison file");
         assert!(differ.is_empty(), "panel bounds differ between the themes in {differ:?}");
     }
+}
+
+/// The entries of a `bounds-compare.txt`, by shot (an entry is its `NAME: ...` line and the
+/// indented lines under it).
+fn read_entries(text: &str) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let mut current = None;
+    for line in text.lines() {
+        if !line.starts_with(' ') {
+            current = line.split_once(':').map(|(n, _)| n.to_string());
+        }
+        if let Some(name) = &current {
+            out.entry(name.clone()).or_default().push_str(&format!("{line}\n"));
+        }
+    }
+    out
 }
 
 fn indent(text: &str) -> String {

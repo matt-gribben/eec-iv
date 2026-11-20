@@ -193,6 +193,38 @@ impl EecApp {
         theme::probe(toolbar, "toolbar")
     }
 
+    /// The run chip: `No ROM`, `Running`, `Paused`, or `Stopped` and the reason (ERROR for a
+    /// breakpoint or an illegal opcode, WARN for a watchdog reset), in a fixed-width slot.
+    fn render_run_chip(&self) -> Stateful<Div> {
+        let t = theme::tok();
+        let (text, role) = crate::app::run_chip(self.has_rom(), self.running, self.stop.as_ref());
+        let colour: Hsla = match role {
+            Some(theme::Role::Error) => t.c.error.into(),
+            Some(theme::Role::Warn) => t.c.warn.into(),
+            Some(theme::Role::Ok) => t.c.ok.into(),
+            Some(theme::Role::Info) => t.c.info.into(),
+            None => t.c.text.into(),
+        };
+        // "Stopped" in the UI face, the reason (with its hex) in mono.
+        let (state, reason) = match text.split_once("  ") {
+            Some((s, r)) => (s.to_string(), Some(r.to_string())),
+            None => (text, None),
+        };
+        theme::probe(
+            h_flex()
+                .id("run-chip")
+                .w(px(RUN_CHIP_W))
+                .flex_none()
+                .gap_2()
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_color(colour)
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(state))
+                .children(reason.map(|r| div().font_family(t.mono).child(r))),
+            "run-chip",
+        )
+    }
+
     pub(crate) fn render_status(&mut self, _cx: &mut Context<Self>) -> Div {
         let border = theme::border();
         let muted = theme::muted();
@@ -203,6 +235,7 @@ impl EecApp {
         let item = move |label: &'static str, value: String, chars: usize| {
             h_flex().gap_1().child(div().text_color(muted).child(label)).child(div().w(slot(chars)).flex_none().text_right().font_family(t.mono).whitespace_nowrap().child(value))
         };
+        let chip = self.render_run_chip();
         let Some(cpu) = self.machine.cpu.as_ref() else {
             return h_flex()
                 .px_2()
@@ -211,9 +244,8 @@ impl EecApp {
                 .border_b_1()
                 .border_color(border)
                 .text_size(px(theme::tok().t_note))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child("No ROM"));
+                .child(chip);
         };
-        let state = if self.running { "Running" } else { "Paused" };
         let eff = match self.effective_speed() {
             Some(r) => format!("{r:.2}x"),
             None => NO_VALUE.into(),
@@ -229,7 +261,7 @@ impl EecApp {
             .border_b_1()
             .border_color(border)
             .text_size(px(theme::tok().t_note))
-            .child(div().w(px(56.)).flex_none().font_weight(FontWeight::SEMIBOLD).child(state))
+            .child(chip)
             .child(item("Instructions", group(cpu.stats.instructions), 13))
             .child(item("Time", emulated_time(cpu.states), 11))
             .child(
@@ -246,6 +278,9 @@ impl EecApp {
         theme::probe(status, "status")
     }
 }
+
+/// Width of the run chip: `Stopped` and the longest reason (`Illegal opcode C1 at 2001`).
+pub const RUN_CHIP_W: f32 = 232.0;
 
 /// Advance of one fixed-pitch character, as a fraction of the font size (Menlo 0.602, Courier
 /// New 0.600).

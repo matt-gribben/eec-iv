@@ -54,6 +54,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   the same bounds with the user's controls (12) and with the routine's indicators (25); after
   "Stall and restart" the Engine sliders hold the values set before it (brake 5 %, rollers 3 mph)
   and the engine follows them; with no ROM, Cmd-I and Cmd-R do nothing.
+- Message checks (31-33): a banner moves no panel; a breakpoint stop shows as
+  `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
+  field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
+  clears the mark); a routine that ends with its log out of view raises one toast and no banner.
+- A run of part of a set (`SHOTS`) updates only those shots' entries in `bounds-compare.txt`.
 - Each draw records the bounds of every probed panel (`theme::probe`: toolbar, status, cpu,
   disasm, periph, bottom, bottom-tabs; Instruments: ins-tabs, ins-body). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
@@ -87,6 +92,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
 | 27 | Launch with the other ROM, Run 3 s, Engine tab (gated controls disabled) |
 | 28, 29 | 27 paused, with the mouse on Key cycle, then on Use Engine (the profile tooltips) |
+| 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
+| 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
+| 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

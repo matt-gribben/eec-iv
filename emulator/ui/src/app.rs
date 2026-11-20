@@ -83,20 +83,63 @@ impl Args {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BannerKind {
     Info,
     Warning,
     Error,
 }
 
+/// A load failure or a ROM size notice (§3.1 message channels): an overlay under the toolbar,
+/// so it never moves the panels.
 pub struct Banner {
     pub kind: BannerKind,
     pub text: SharedString,
     /// Shown on hover (the full path of a file the banner names).
     pub detail: Option<SharedString>,
-    /// A "Stopped: ..." banner. It describes the current stop, so Run, Step and Reset clear it.
-    pub stop: bool,
+}
+
+/// A transient message (§3.1): a routine's result, a saved or failed save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toast {
+    pub kind: BannerKind,
+    pub text: String,
+}
+
+/// The status bar's run chip: its text and the role that colours it (`None`: plain text).
+pub fn run_chip(has_rom: bool, running: bool, stop: Option<&StopReason>) -> (String, Option<theme::Role>) {
+    match (has_rom, running, stop) {
+        (false, _, _) => ("No ROM".into(), None),
+        (true, true, _) => ("Running".into(), None),
+        (true, false, Some(r)) => {
+            let role = match r {
+                StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
+                StopReason::WatchdogReset { .. } => theme::Role::Warn,
+            };
+            (format!("Stopped  {r}"), Some(role))
+        }
+        (true, false, None) => ("Paused".into(), None),
+    }
+}
+
+/// The toast for a routine that ended, or `None` while it runs or when its log is in view (the
+/// Routines tab shows the same result in its header).
+pub fn routine_toast(run: &RoutineRun, routines_visible: bool) -> Option<Toast> {
+    let name = &run.routine.name;
+    let (kind, text) = match &run.status {
+        RunStatus::Running => return None,
+        RunStatus::Finished if run.failed == 0 => (BannerKind::Info, format!("{name}: {} passed", run.passed)),
+        RunStatus::Finished => (BannerKind::Warning, format!("{name}: {} passed, {} failed", run.passed, run.failed)),
+        RunStatus::Aborted(why) => (BannerKind::Warning, format!("{name} aborted: {why}")),
+    };
+    (!routines_visible).then_some(Toast { kind, text })
+}
+
+/// The two go-to fields.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Goto {
+    Disasm,
+    Memory,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -126,6 +169,13 @@ pub struct EecApp {
     meter: SpeedMeter,
     last_tick: Instant,
     pub(crate) banner: Option<Banner>,
+    /// Why the emulator last stopped by itself (breakpoint, illegal opcode, watchdog reset), for
+    /// the run chip; Run, Step, Reset, Key cycle and Open clear it.
+    pub(crate) stop: Option<StopReason>,
+    /// Toasts raised where there is no window to show them, shown at the end of the frame.
+    toasts: Vec<Toast>,
+    /// Toasts shown so far (the screenshot harness checks the count).
+    pub(crate) toasts_shown: u64,
     pub(crate) labels: &'static Labels,
     pub(crate) rpm_slider: Entity<SliderState>,
     pub(crate) ad_sliders: Vec<Entity<SliderState>>,
@@ -241,40 +291,17 @@ impl EecApp {
         });
 
         let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
-        subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
-            match ev {
-                InputEvent::PressEnter { .. } => {
-                    let text = input.read(cx).value();
-                    match parse_addr(&text) {
-                        Ok(a) => this.goto_disasm(a),
-                        Err(_) => this.goto_invalid = true,
-                    }
-                    window.focus(&this.focus, cx);
-                    cx.notify();
-                }
-                InputEvent::Change if this.goto_invalid => {
-                    this.goto_invalid = false;
+        let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
+        for (input, which) in [(&goto_input, Goto::Disasm), (&mem_input, Goto::Memory)] {
+            subs.push(cx.subscribe_in(input, window, move |this: &mut EecApp, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => this.submit_goto(which, window, cx),
+                InputEvent::Change if *this.goto_flag(which) => {
+                    *this.goto_flag(which) = false;
                     cx.notify();
                 }
                 _ => {}
-            }
-        }));
-        let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
-        subs.push(cx.subscribe_in(&mem_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
-            if matches!(ev, InputEvent::Change) && this.mem_invalid {
-                this.mem_invalid = false;
-                cx.notify();
-            }
-            if let InputEvent::PressEnter { .. } = ev {
-                let text = input.read(cx).value();
-                match parse_addr(&text) {
-                    Ok(a) => this.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top),
-                    Err(_) => this.mem_invalid = true,
-                }
-                window.focus(&this.focus, cx);
-                cx.notify();
-            }
-        }));
+            }));
+        }
 
         // The run loop. Holding the Task (not detaching it) cancels it when the view is dropped.
         // Ticks start every TICK: the wait is what is left of the period after the tick's own work
@@ -300,6 +327,9 @@ impl EecApp {
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
             banner: None,
+            stop: None,
+            toasts: Vec::new(),
+            toasts_shown: 0,
             labels: &labels::GENERIC,
             rpm_slider,
             ad_sliders,
@@ -351,17 +381,28 @@ impl EecApp {
     }
 
     pub(crate) fn set_banner(&mut self, kind: BannerKind, text: impl Into<SharedString>) {
-        self.banner = Some(Banner { kind, text: text.into(), detail: None, stop: false });
+        self.banner = Some(Banner { kind, text: text.into(), detail: None });
     }
 
     pub(crate) fn set_banner_detail(&mut self, kind: BannerKind, text: impl Into<SharedString>, detail: impl Into<SharedString>) {
-        self.banner = Some(Banner { kind, text: text.into(), detail: Some(detail.into()), stop: false });
+        self.banner = Some(Banner { kind, text: text.into(), detail: Some(detail.into()) });
     }
 
-    /// Drops a "Stopped: ..." banner (load and parse errors stay until dismissed).
-    fn clear_stop_banner(&mut self) {
-        if self.banner.as_ref().is_some_and(|b| b.stop) {
-            self.banner = None;
+    /// Queues a toast; it shows at the end of this frame (or at once through [`Self::show_toasts`]).
+    pub(crate) fn toast(&mut self, kind: BannerKind, text: impl Into<String>) {
+        self.toasts.push(Toast { kind, text: text.into() });
+    }
+
+    /// Shows the queued toasts.
+    pub(crate) fn show_toasts(&mut self, window: &mut Window, cx: &mut App) {
+        for t in std::mem::take(&mut self.toasts) {
+            let note = match t.kind {
+                BannerKind::Info => Notification::info(t.text),
+                BannerKind::Warning => Notification::warning(t.text),
+                BannerKind::Error => Notification::error(t.text),
+            };
+            window.push_notification(note, cx);
+            self.toasts_shown += 1;
         }
     }
 
@@ -387,6 +428,7 @@ impl EecApp {
                 self.ad_sliders_stale = true; // the bench may have set sensor values
                 self.running = false;
                 self.banner = None;
+                self.stop = None;
                 self.seen_wd_resets = 0;
                 self.last_wd_toast = None;
                 if let Some((kind, text)) = rom_size_notice(&name, size) {
@@ -421,7 +463,8 @@ impl EecApp {
         }
         self.machine.begin_run();
         self.running = true;
-        if self.banner.as_ref().is_some_and(|b| b.stop || b.kind != BannerKind::Error) {
+        self.stop = None;
+        if self.banner.as_ref().is_some_and(|b| b.kind != BannerKind::Error) {
             self.banner = None;
         }
         self.rebase_clock();
@@ -441,7 +484,7 @@ impl EecApp {
             return;
         }
         self.running = false;
-        self.clear_stop_banner(); // a new stop from this step replaces it below
+        self.stop = None; // a new stop from this step replaces it below
         let out = self.machine.step();
         if let Some(r) = out.stop {
             self.stopped(r);
@@ -461,7 +504,7 @@ impl EecApp {
                 // reset vector, so a breakpoint there must still fire.
                 self.seen_wd_resets = 0;
                 self.last_wd_toast = None;
-                self.clear_stop_banner();
+                self.stop = None;
                 self.rebase_clock();
                 self.show_pc(true);
             }
@@ -483,7 +526,7 @@ impl EecApp {
 
     fn after_key_cycle(&mut self) {
         self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
-        self.clear_stop_banner();
+        self.stop = None;
         self.rebase_clock();
         self.show_pc(true);
     }
@@ -578,14 +621,9 @@ impl EecApp {
     }
 
     fn report_routine_end(&mut self, run: &RoutineRun) {
-        let name = &run.routine.name;
-        let (kind, text) = match &run.status {
-            RunStatus::Finished if run.failed == 0 => (BannerKind::Info, format!("{name}: {} passed", run.passed)),
-            RunStatus::Finished => (BannerKind::Warning, format!("{name}: {} passed, {} failed", run.passed, run.failed)),
-            RunStatus::Aborted(why) => (BannerKind::Warning, format!("{name} aborted: {why}")),
-            RunStatus::Running => return,
-        };
-        self.set_banner(kind, text);
+        if let Some(t) = routine_toast(run, self.tab == BottomTab::Routines) {
+            self.toasts.push(t);
+        }
     }
 
     /// While a routine drives the engine, the Engine tab's sliders follow its controls.
@@ -622,14 +660,10 @@ impl EecApp {
         self.ad_sliders_stale = false;
     }
 
+    /// The emulator stopped by itself: the run chip shows why (no banner).
     fn stopped(&mut self, reason: StopReason) {
         self.running = false;
-        let kind = match reason {
-            StopReason::Breakpoint(_) => BannerKind::Info,
-            StopReason::Illegal { .. } => BannerKind::Error,
-            StopReason::WatchdogReset { .. } => BannerKind::Warning,
-        };
-        self.banner = Some(Banner { kind, text: format!("Stopped: {reason}").into(), detail: None, stop: true });
+        self.stop = Some(reason);
         self.show_pc(true);
     }
 
@@ -648,6 +682,41 @@ impl EecApp {
         if let Some(row) = row {
             self.disasm_scroll.scroll_to_item(row, ScrollStrategy::Center);
         }
+    }
+
+    fn goto_flag(&mut self, which: Goto) -> &mut bool {
+        match which {
+            Goto::Disasm => &mut self.goto_invalid,
+            Goto::Memory => &mut self.mem_invalid,
+        }
+    }
+
+    /// Enter in a go-to field. A valid address scrolls there and gives focus back to the root;
+    /// an invalid one marks the field (ERROR border, tooltip) and keeps its text selected in it,
+    /// until the next edit. No banner either way.
+    pub(crate) fn submit_goto(&mut self, which: Goto, window: &mut Window, cx: &mut Context<Self>) {
+        let input = match which {
+            Goto::Disasm => self.goto_input.clone(),
+            Goto::Memory => self.mem_input.clone(),
+        };
+        match parse_addr(&input.read(cx).value()) {
+            Ok(a) => {
+                match which {
+                    Goto::Disasm => self.goto_disasm(a),
+                    Goto::Memory => self.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top),
+                }
+                *self.goto_flag(which) = false;
+                window.focus(&self.focus, cx);
+            }
+            Err(_) => {
+                *self.goto_flag(which) = true;
+                input.update(cx, |s, cx| {
+                    s.focus(window, cx);
+                    s.select_all(window, cx);
+                });
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn goto_disasm(&mut self, addr: u16) {
@@ -758,6 +827,7 @@ impl EecApp {
             None => self.show_pc(false),
         }
         self.toast_new_resets(window, cx);
+        self.show_toasts(window, cx);
         // Follow the tail only while the list is at its end (None: nothing to scroll yet), so the
         // user can scroll back through the log while the emulator runs.
         if self.tab == BottomTab::HsoLog && self.hso_scroll.is_scrolled_to_end() != Some(false) {
@@ -779,7 +849,7 @@ impl EecApp {
     fn toast_new_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
         if self.machine.break_on.watchdog {
-            self.seen_wd_resets = resets; // the stop banner already says so
+            self.seen_wd_resets = resets; // the run chip already says so
         } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| t.elapsed() >= WD_TOAST_EVERY) {
             let n = resets - self.seen_wd_resets;
             self.seen_wd_resets = resets;
@@ -889,7 +959,15 @@ impl Render for EecApp {
                 cx.notify();
             }));
             let detail = b.detail.clone();
-            div().id("banner-wrap").child(alert).when_some(detail, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx)))
+            // An overlay over the top of the panels: it never pushes them down.
+            div()
+                .id("banner-wrap")
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .child(alert)
+                .when_some(detail, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx)))
         });
 
         let main = div()
@@ -931,16 +1009,27 @@ impl Render for EecApp {
             .text_size(px(theme::tok().t_ui))
             .child(self.render_toolbar(cx))
             .child(self.render_status(cx))
-            .children(banner)
-            .child(main)
-            .child(theme::probe(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)), "bottom"))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(main)
+                    .child(theme::probe(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)), "bottom"))
+                    .children(banner),
+            )
     }
 }
 
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Args, BannerKind, display_path, parse_addr, rom_size_notice, watchdog_toast};
+    use super::{Args, BannerKind, Toast, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, watchdog_toast};
+    use crate::machine::StopReason;
+    use crate::theme::Role;
+    use eec_emu::routine::{RoutineRun, RunStatus};
     use crate::run_loop::Speed;
     use std::path::{Path, PathBuf};
 
@@ -970,6 +1059,36 @@ mod tests {
         assert!(kind == BannerKind::Info && text == "r.bin: 32 bytes, unmapped reads FF");
         let (kind, text) = rom_size_notice("r.bin", 0xE001).unwrap();
         assert!(kind == BannerKind::Info && text == "r.bin: 57345 bytes, first E000 mapped");
+    }
+
+    /// §3.1: the run state and the stop reason live in the run chip, coloured by severity.
+    #[test]
+    fn run_chip_states_and_stop_reasons() {
+        let bp = StopReason::Breakpoint(0x2A1C);
+        let ill = StopReason::Illegal { addr: 0x2001, op: 0xC1 };
+        let wd = StopReason::WatchdogReset { at: 0x2002 };
+        assert_eq!(run_chip(false, false, Some(&bp)), ("No ROM".into(), None));
+        assert_eq!(run_chip(true, true, Some(&bp)), ("Running".into(), None), "a run in progress shows no old stop");
+        assert_eq!(run_chip(true, false, None), ("Paused".into(), None));
+        assert_eq!(run_chip(true, false, Some(&bp)), ("Stopped  Breakpoint at 2A1C".into(), Some(Role::Error)));
+        assert_eq!(run_chip(true, false, Some(&ill)), ("Stopped  Illegal opcode C1 at 2001".into(), Some(Role::Error)));
+        assert_eq!(run_chip(true, false, Some(&wd)), ("Stopped  Watchdog reset at 2002".into(), Some(Role::Warn)));
+    }
+
+    /// A routine's result is a toast, unless its log is in view; a running routine raises none.
+    #[test]
+    fn routine_results_toast_when_the_log_is_hidden() {
+        let r = eec_emu::routine::parse("name Check\nwait 1\n").expect("routine");
+        let mut run = RoutineRun::new(r);
+        assert_eq!(routine_toast(&run, false), None, "still running");
+        run.status = RunStatus::Finished;
+        run.passed = 3;
+        assert_eq!(routine_toast(&run, false), Some(Toast { kind: BannerKind::Info, text: "Check: 3 passed".into() }));
+        assert_eq!(routine_toast(&run, true), None, "the Routines tab shows it");
+        run.failed = 1;
+        assert_eq!(routine_toast(&run, false), Some(Toast { kind: BannerKind::Warning, text: "Check: 3 passed, 1 failed".into() }));
+        run.status = RunStatus::Aborted("Reset".into());
+        assert_eq!(routine_toast(&run, false), Some(Toast { kind: BannerKind::Warning, text: "Check aborted: Reset".into() }));
     }
 
     #[test]

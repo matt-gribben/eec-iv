@@ -803,7 +803,8 @@ pub fn goto_input(id: &'static str, state: &Entity<InputState>, invalid: bool, e
         .w(px(130.))
         .flex_none()
         .relative()
-        .child(Input::new(state).xsmall().font_family(t.mono).disabled(!enabled).when(invalid, |i| i.border_color(t.c.error)))
+        // Invalid, the ERROR border stays on while the field keeps focus (no focus ring over it).
+        .child(Input::new(state).xsmall().font_family(t.mono).disabled(!enabled).when(invalid, |i| i.focus_bordered(false).border_color(t.c.error)))
         .when(!invalid, |d| d.children(bevel(Frame::Sunken)))
         .when(invalid, |d| d.tooltip(tip("Invalid address")))
 }
