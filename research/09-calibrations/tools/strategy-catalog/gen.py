@@ -7,14 +7,18 @@ section 14). The source table is sources.py and the closing sections are tail.md
 The ledgers were imported from data.py once, by import.py; data.py is not read here.
 
 Run from the repo root:  python3 research/09-calibrations/tools/strategy-catalog/gen.py .
+With --check it writes nothing: it exits 1, naming each file, when the committed catalogue differs
+from what the ledgers give (tests/ledger_catalogue.rs runs it so).
 """
 import os, re, sys, collections, tomllib
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sources import SRC, citation  # noqa: E402
+from codes import is_catch  # noqa: E402
 
 REPO = sys.argv[1]
+CHECK = "--check" in sys.argv[2:]
 CAL = os.path.join(REPO, "research/09-calibrations")
 PUB = os.path.join(CAL, "roms/public")
 X, I, U, C = "FACT", "INFERENCE", "UNKNOWN", "CONFLICT"
@@ -97,6 +101,10 @@ for name in sorted(os.listdir(CAL)):
         if catl.get("per_catch"):
             r["extra"] = "\n" + "\n".join(catl["per_catch"])
         images = sorted(m["image"] for m in led["members"].values())
+        # A member's catch code is one the catch_codes cell lists (ledger-format.md section 14.7).
+        for mid, m in led["members"].items():
+            if "catch" in m:
+                assert is_catch(m["catch"], catl["catch_codes"].get("v", "")), (rel, mid, m["catch"], "not a code the catch_codes cell lists")
         assert all(p.startswith("public/") for p in images), rel
         r["images"] = [p[len("public/"):] for p in images]
         # Every source the ledger names is cited as the source table gives it.
@@ -359,7 +367,7 @@ w("  - `fuel_metering`: the label grades the air-metering claim. The bench injec
 w("  - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.")
 w("- **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).")
 w(f"- **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups: `<NAME>/group.toml`), in the format of {link('emulator/docs/plans/ledger-format.md', 'ledger-format.md')} §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.")
-w("- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover all 39 images, that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, and that every relative link resolves. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 61 unique keys (53 v3, 8 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 39.")
+w("- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover all 39 images, that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 61 unique keys (53 v3, 8 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 39.")
 w("- **Privacy.** Two EEC-V images carry a VIN in their VID block, and one carries a tuner's contact string. They were decoded offline and are not reproduced here.")
 w("")
 w("### Columns that are the same for every EEC-IV row")
@@ -450,6 +458,22 @@ for m in re.finditer(r"\]\((\.{1,2}/[^)#]+)", out):
 BANNED = "load" + "-" + "bearing"  # a term the corpus does not use
 for txt in (out, tsv):
     assert BANNED not in txt.lower()
+
+if CHECK:
+    stale = []
+    for fname, text in (("strategy-catalog.tsv", tsv), ("strategy-catalog.md", out)):
+        try:
+            with open(os.path.join(CAL, fname)) as fh:
+                same = fh.read() == text
+        except FileNotFoundError:
+            same = False
+        if not same:
+            stale.append(fname)
+    if stale:
+        print("not as the ledgers give them: " + ", ".join(stale) + "; run gen.py to regenerate")
+        sys.exit(1)
+    print("strategy-catalog.tsv and strategy-catalog.md are as the ledgers give them")
+    sys.exit(0)
 
 with open(os.path.join(CAL, "strategy-catalog.tsv"), "w") as fh:
     fh.write(tsv)

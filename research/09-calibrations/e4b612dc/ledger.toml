@@ -27,7 +27,6 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 9; roms/public/catalog.tsv row 7 (size, sha256); catch code from the file name"
 
 [members.dantob-1dkd-56k]
-catch              = "1DKD"
 image              = "public/eec-iv/dantob/91DA/1DKD.56k.bin"
 size               = 57344
 sha256             = "51be6581d6d1f56b6ea316682cc50775cfc9b7fedc4ea4bce952439570dd07a6"
@@ -35,8 +34,7 @@ calibration        = "acb35cba0b1086be"
 fingerprint        = "ck@7e38-reset1e3bc620b5db86a0"
 definition_checked = false
 label              = "FACT"
-field_labels       = { catch = "INFERENCE" }
-src                = "identity-golden.tsv row 10; roms/public/catalog.tsv row 8 (size, sha256); catch code from the file name"
+src                = "identity-golden.tsv row 10; roms/public/catalog.tsv row 8 (size, sha256)"
 
 [members.dantob-3dbc-56k]
 catch              = "3DBC"

@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import EEC4, EEC5, F, U, I, X, C  # noqa: E402
 from sources import SRC, citation  # noqa: E402
+from codes import is_catch  # noqa: E402
 
 REPO = sys.argv[1]
 FORCE = "--force" in sys.argv[2:]
@@ -31,8 +32,6 @@ TAG_RE = re.compile(r"\[([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)\]")
 GUFB_KEY = "v3-2c550ab8f545f046"
 BEGIN = "# BEGIN strategy description (ledger-format.md section 14; imported from the strategy catalogue)"
 END = "# END strategy description"
-# File names the catalogue says are not catch codes (strategy-catalog.md, 'What a label grades').
-NOT_CATCH = {"BERTHA", "KID2"}
 
 # ------------------------------------------------------------------ inputs
 def lines_of(path):
@@ -219,19 +218,28 @@ def name_short(r):
     return re.split(r" \(| \[| \||;", r["strategy_name"][0])[0]
 
 shorts = collections.Counter(name_short(r) for r in EEC4)
+# A name cell that describes a changed copy of a strategy ("AHACB (HOG0) with patched code", "GUFB
+# with patched code (...)") does not name the copy, whatever its label (section 14.7, rule 2).
+CHANGED_COPY = re.compile(r"\b(patched|changed|different) code\b")
+
+def plain_name(r):
+    """The short name when the cell is FACT, the short name is letters and digits only and the cell
+    does not describe a changed copy; else None."""
+    s, (v, label, _) = name_short(r), r["strategy_name"]
+    if label == X and re.fullmatch(r"[A-Za-z0-9]+", s) and not CHANGED_COPY.search(v):
+        return s
+    return None
 
 def folder(r):
-    """Section 14.7: the name when it is FACT, plain and unique; name-<8 hex> when shared; else 8 hex."""
-    s, label = name_short(r), r["strategy_name"][1]
-    hex8 = r["key"][3:11]
-    if label == X and re.fullmatch(r"[A-Za-z0-9]+", s):
-        return s if shorts[s] == 1 else f"{s}-{hex8}"
-    return hex8
+    """Section 14.7: the plain name when it is unique; name-<8 hex> when shared; else 8 hex."""
+    s, hex8 = plain_name(r), r["key"][3:11]
+    if s is None:
+        return hex8
+    return s if shorts[s] == 1 else f"{s}-{hex8}"
 
 def short_name(r):
-    """The catalogue name when it is FACT and plain (CBAZ0 for both CBAZ0 keys); else None."""
-    s = name_short(r)
-    return s if r["strategy_name"][1] == X and re.fullmatch(r"[A-Za-z0-9]+", s) else None
+    """The plain name (CBAZ0 for both CBAZ0 keys); else None."""
+    return plain_name(r)
 
 def member_id(path, full=False):
     """<collection>-<file stem>, lowercased, other characters as '-'; with every folder when full."""
@@ -248,12 +256,10 @@ def member_ids(paths):
     return ids
 
 def catch_of(path, r):
-    """The file name up to its first '.', when that is letters and digits and the row's catch_codes
-    cell names it as a code (not as a file name: 'T4M02.bin', 'LHBL0.bin'); else None."""
+    """The file name up to its first '.', when codes.is_catch allows it under the row's catch_codes
+    cell; else None."""
     c = path.split("/")[-1].split(".")[0]
-    cell = r["catch_codes"][0]
-    named = re.search(r"(?<![A-Za-z0-9/_])" + re.escape(c) + r"(?![A-Za-z0-9._])", cell)
-    return c if re.fullmatch(r"[A-Za-z0-9]+", c) and c not in NOT_CATCH and named else None
+    return c if is_catch(c, r["catch_codes"][0]) else None
 
 def ranges(ns):
     out, start, prev = [], None, None
@@ -350,8 +356,12 @@ def group(r):
     w(f"group      = {q(r['key'])}")
     w(f"strategy   = {q(name)}")
     w(f"short_name = {q(name)}")
-    w('label      = "FACT"')
-    w(f"src        = {q('EEC-V census grouping (strategy-catalog.md, How it was built): S-EVC, S-ROM')}")
+    # The grouping is the census's (FACT); the name is the catalogue's strategy_name, so the identity
+    # takes that cell's label (NGICA: INFERENCE). Section 14.8.
+    name_label = r["strategy_name"][1]
+    assert name_label in (X, I), (r["key"], name_label)
+    w(f"label      = {q(name_label)}")
+    w(f"src        = {q('images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it')}")
     w("")
     ids = member_ids(r["images"])
     for mid, p in zip(ids, r["images"]):

@@ -11,7 +11,7 @@ group      = "eecv-NGIC9"
 strategy   = "NGIC9"
 short_name = "NGIC9"
 label      = "FACT"
-src        = "EEC-V census grouping (strategy-catalog.md, How it was built): S-EVC, S-ROM"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.dantob-12af-ngic9a5-256k]
 image  = "public/eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin"

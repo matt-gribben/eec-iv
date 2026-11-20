@@ -11,7 +11,7 @@ group      = "eecv-RZASA"
 strategy   = "RZASA"
 short_name = "RZASA"
 label      = "FACT"
-src        = "EEC-V census grouping (strategy-catalog.md, How it was built): S-EVC, S-ROM"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.mercury64-mpon-200601b3b2]
 image  = "public/eec-v/mercury64/RZASA/MPON_200601b3b2.bin"

@@ -7,6 +7,7 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::process::Command as Process;
 
 use eec_emu::ledger::{Capability, Registry, StrategyLedger};
 use eec_emu::session::{Command, PlantKind, Session, Value};
@@ -191,4 +192,21 @@ fn stubs_change_no_gate() {
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();
     assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(GUFB.to_string()))));
+}
+
+/// The committed catalogue (`research/09-calibrations/strategy-catalog.md` and `.tsv`) is what
+/// `gen.py` makes from the ledgers (§14.10, E8), so a ledger edit without regeneration fails here.
+/// `gen.py --check` also refuses a member `catch` its `catch_codes` cell does not list (§14.7).
+/// It needs python3 3.11 or later (for tomllib); without it the test fails, it is not skipped.
+#[test]
+fn catalogue_is_generated_from_the_ledgers() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let gen = repo.join("research/09-calibrations/tools/strategy-catalog/gen.py");
+    let out = Process::new("python3")
+        .arg(&gen)
+        .arg(&repo)
+        .arg("--check")
+        .output()
+        .unwrap_or_else(|e| panic!("python3 (3.11 or later) runs gen.py --check: {e}"));
+    assert!(out.status.success(), "gen.py --check:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
 }

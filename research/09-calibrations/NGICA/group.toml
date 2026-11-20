@@ -10,8 +10,8 @@ schema = "ledger/1"
 group      = "eecv-NGICA"
 strategy   = "NGICA"
 short_name = "NGICA"
-label      = "FACT"
-src        = "EEC-V census grouping (strategy-catalog.md, How it was built): S-EVC, S-ROM"
+label      = "INFERENCE"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.dantob-22va-ngica2z-256k]
 image  = "public/eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin"

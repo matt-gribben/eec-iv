@@ -1,6 +1,6 @@
 schema = "ledger/1"
 
-# Strategy ledger for AHACB-b6cca376: patched HOG0 (Ford truck).
+# Strategy ledger for b6cca376: patched HOG0 (Ford truck).
 # A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
 # ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
 # tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
@@ -8,8 +8,8 @@ schema = "ledger/1"
 
 [identity]
 key        = "v3-b6cca376fa4a1c2e"
-strategy   = "AHACB-b6cca376"
-short_name = "AHACB"
+strategy   = "b6cca376"
+short_name = "b6cca376"
 reference  = "mercury64-bertha"
 label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 94"

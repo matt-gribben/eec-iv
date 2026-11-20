@@ -51,7 +51,6 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 70; roms/public/catalog.tsv row 68 (size, sha256); catch code from the file name"
 
 [members.openeec-la3-la3]
-catch              = "la3"
 image              = "public/eec-iv/openeec-LA3/la3.bin"
 size               = 32768
 sha256             = "71243307466e92fd5f7268d0ace1d342cc1d2efbcc0e884516f8a74e1e0d3718"
@@ -59,8 +58,7 @@ calibration        = "79fe5a99683fc3e5"
 fingerprint        = "ck@none-reset614912fa2d2f7593"
 definition_checked = false
 label              = "FACT"
-field_labels       = { catch = "INFERENCE" }
-src                = "identity-golden.tsv row 113; roms/public/catalog.tsv row 111 (size, sha256); catch code from the file name"
+src                = "identity-golden.tsv row 113; roms/public/catalog.tsv row 111 (size, sha256)"
 
 [sources]
 S-OE-LA3 = "OpenEEC EEC-IV_LA3 README: https://raw.githubusercontent.com/OpenEEC-Project/EEC-IV_LA3/master/README.md"
