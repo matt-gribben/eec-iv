@@ -430,6 +430,9 @@ pub struct DynRun {
     pub sp_window: Option<(u16, u16)>,
     /// External interrupts (vector bit 4) forced by `trace` (see `ext_period`).
     pub ext_forced: u64,
+    /// Writes to nn01 (UART transmit buffer) and nn28/nn29 (CCR) on a CART page that change the
+    /// value last written there: (state, address, pc, value, size). At most 200.
+    pub events: Vec<(u64, u16, u16, u32, u8)>,
     pub instructions: u64,
     pub interrupts: [u64; 8],
     pub watchdog_resets: u64,
@@ -589,6 +592,12 @@ pub fn trace(cpu: &mut Cpu, states: u64, max_instr: u64, ext_period: Option<u64>
                     if let Some(i) = win_index(x) {
                         shadow[i] = cpu.bus.mem[x as usize];
                     }
+                }
+            }
+            if rw == 'W' && cart_page(ea) && matches!(ea & 0xFF, 0x01 | 0x28 | 0x29) && run.events.len() < 200 {
+                let last = run.events.iter().rev().find(|x| x.1 == ea).map(|x| x.3);
+                if last != Some(v) {
+                    run.events.push((state0, ea, pc, v, size.bytes() as u8));
                 }
             }
             let e = run.accs.entry((ea, pc, rw)).or_default();

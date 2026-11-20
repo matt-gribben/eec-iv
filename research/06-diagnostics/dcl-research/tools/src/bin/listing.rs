@@ -1,7 +1,8 @@
 //! Disassemble reached code of one image between two addresses (evidence for the README).
 //!
-//! Usage: `listing <path-substring> <start-hex> <end-hex>`
+//! Usage: `listing <path-substring> <start-hex> <end-hex> [raw]`
 //! Instructions the identity walk reached are printed; bytes it did not reach are skipped.
+//! With `raw`, everything is decoded linearly from `start` and unreached lines are marked `?`.
 //! Instructions that touch a scan window are marked with the register name.
 
 use dclscan::*;
@@ -20,10 +21,11 @@ fn main() {
     for v in 0..8u16 {
         println!("; vector {} ({}) -> {:04x}", v, VECTOR_NAMES[v as usize], bus.peek16(0x2010 + 2 * v));
     }
+    let raw = a.get(4).is_some_and(|x| x == "raw");
     let mut pc = lo as u32;
     while pc <= hi as u32 {
         let p = pc as u16;
-        if !map.is_start(p) {
+        if !raw && !map.is_start(p) {
             pc += 1;
             continue;
         }
@@ -34,7 +36,8 @@ fn main() {
             Some((AOp::Imm(v), _, _)) if in_window(v) => format!("  ; #{v:04x}"),
             _ => String::new(),
         };
-        println!("{p:04x}: {:<18} {}{mark}", bytes.join(" "), dis(&bus, p));
+        let tag = if map.is_start(p) { ' ' } else if map.is_code(p) { '~' } else { '?' };
+        println!("{p:04x}:{tag}{:<18} {}{mark}", bytes.join(" "), dis(&bus, p));
         pc += ins.len as u32;
     }
 }

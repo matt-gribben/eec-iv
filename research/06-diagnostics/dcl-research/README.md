@@ -2,7 +2,7 @@
 
 This scan asks which of the 113 public EEC-IV images contain code for the CART, the serial port on the 81C62/81C65 companion chip that carries DCL ([technical-notes.md §14](../technical-notes.md), [tables.md §13-16](../tables.md)). It answers [open-questions.md](../open-questions.md) §8 "which production catch codes implement DCL" for the images we have.
 
-Short answer: **63 of the 113 EEC-IV images (29 of 53 strategies) contain DCL/CART code; 48 (22 strategies) contain none; 2 are unclear.** A9L and the other early 8061 strategies have none. 57 images run a 2400-baud UART handshake that matches the Echo Module ID / Go CART sequence from babroval and doncreat0r byte for byte, and then switch the CART to 9600 or 19200 baud. The other 6 (DC/LUX0) have CART code that their calibrations switch off.
+Short answer: **63 of the 113 EEC-IV images (29 of 53 strategies) contain DCL/CART code; 49 (23 strategies) contain none; 1 (P3M, an 8065 image in the EEC-IV rows) is unclear.** A9L and the other early 8061 strategies have none. 57 images carry a 2400-baud UART handler that checks for the Echo Module ID and Go CART command bytes used by babroval and doncreat0r and then switches the CART to 9600 or 19200 baud. In 56 of them a synthetic host run gets the 0x01 reply and the baud switch; the 57th, DZA1, is set by its calibration to start in CART mode. The other 6 (DC/LUX0) have CART code that their calibrations switch off.
 
 ## Files
 
@@ -11,19 +11,20 @@ Short answer: **63 of the 113 EEC-IV images (29 of 53 strategies) contain DCL/CA
 | `scan.tsv` | One row per EEC-IV catalog image (113), sorted by strategy key |
 | `accesses.tsv` | One row per image x window address x PC x read/write (static and dynamic merged) |
 | `scan-8065.tsv`, `accesses-8065.tsv` | The same for the 39 `eec-v` catalog rows, run on the 8065 core (dynamic only) |
-| `tools/` | The `dclscan` crate: `src/lib.rs` plus one binary per tool (`scan`, `listing`, `probe`). It depends on `emulator/` by path; nothing under `emulator/` was changed |
+| `tools/` | The `dclscan` crate: `src/lib.rs` plus one binary per tool (`scan`, `listing`, `probe`, `rawscan`). It depends on `emulator/` by path; nothing under `emulator/` was changed |
 
 Strategy ids are identity scheme 3 keys (`v3-...`). `scan` computes each key with `identity::identify_with` and asserts it equals the key for that path in `emulator/tests/data/identity-golden.tsv`. EEC-V rows have no golden key and are grouped by their catalog folder (`8065:CDAN4`, ...).
 
-Reproduce (about one minute on 14 cores; the output is identical from run to run):
+Reproduce (about one minute on a 16-core machine; two runs gave byte-identical files):
 
 ```
 cd research/06-diagnostics/dcl-research/tools
 CARGO_TARGET_DIR=<scratch>/target cargo build --release
 <scratch>/target/release/scan eec-iv 8 30 8     # writes scan.tsv, accesses.tsv
 <scratch>/target/release/scan eec-v 8 0 0       # writes scan-8065.tsv, accesses-8065.tsv
-<scratch>/target/release/listing X1L 4059 4200  # disassembly with window operands marked
+<scratch>/target/release/listing X1L 4059 4200  # reached code, window operands marked; add `raw` for a linear decode
 <scratch>/target/release/probe DC/DC.BIN 21be 3 Rf4+2
+<scratch>/target/release/rawscan                # byte search that does not use the code walk
 ```
 
 ## Windows and the register map
@@ -61,19 +62,19 @@ Per image, `scan` does:
    - `idle`: 8 s, all HSI pins high.
    - `hsi3`: 30 s with HSI3 low. On A9L this is STI grounded (`harness.rs` `a9l_pins::STI_GROUNDED`); for other strategies it is only "HSI3 low".
    - `ext`: 8 s with the external interrupt (vector 0x2018) pended every 20 ms.
-   - `host`: 8 s with a synthetic DCL host (`Uart::dcl_handshake`). From 2 s it delivers the Echo Module ID bytes `00 00 00 00 00 01 82 00 00 00 83`, 100 ms of nothing, then Go CART `00 00 00 00 00 01 04 00 00 00 05`, one byte every 5 ms. For each byte it puts the byte in 0903, sets 0928 to 0x05 (receive full, UART mode) and pends the external interrupt. After the last byte it pends the interrupt every 20 ms.
+   - `host`: 8 s with a synthetic DCL host (`Uart::dcl_handshake`). It delivers the Echo Module ID bytes `00 00 00 00 00 01 82 00 00 00 83` at 2000-2050 ms, then 100 ms of nothing, then Go CART `00 00 00 00 00 01 04 00 00 00 05` at 2155-2205 ms, one byte every 5 ms. For each byte it puts the byte in 0903, sets 0928 to 0x05 (receive full, UART mode) and pends the external interrupt. After the last byte it pends the interrupt every 20 ms. Writes to 0901 and to the CCR that change the value are logged with their time.
    - Cross-check: every window byte that changed during a run must have a logged write. No image has an unlogged change.
-3. **Sweeps.** A (PC, read/write) pair that touches more than 8 window addresses in the runs is a sweep (RAM clear, RAM test or table copy). Sweeps are kept in `accesses.tsv` (column `sweep`) but do not count as hits.
+3. **Sweeps.** A (PC, read/write) pair that touches more than 8 window addresses in the runs is a sweep (RAM clear, RAM test or table copy). Sweeps are kept in `accesses.tsv` (column `sweep`; dropped for 8065 images) but do not count as hits.
 
-`scan.tsv` columns: `static_hits` (abs/idx/ptr rows), `static_imm`, `dyn_hits` and `dyn_accesses` (idle and HSI3 runs, sweeps excluded), `addresses` (all non-sweep, non-immediate addresses), `cart_regs`, `ccr_writes` (every CCR value seen in any run, or found as a constant), `mask_option` (pages whose peripheral registers are used), `ram_pages` (0x01xx-0x1Fxx pages any data access touched in the runs), `isr`, `first_pcs`, `imm_constants`, `instructions` per run, `ext_forced/taken`, `ccr_init_idle` (CCR written by the strategy's own start-up in the idle run), `handshake` (CCR and transmit-buffer writes in the `host` run, in time order, then [interrupts forced/taken]), `class`, `reason`. `accesses.tsv` columns are named in its header; `n_idle`, `n_hsi3`, `n_ext` and `n_host` are access counts per run.
+`scan.tsv` columns: `static_hits` (abs/idx/ptr rows), `static_imm`, `dyn_hits` and `dyn_accesses` (idle and HSI3 runs, sweeps excluded), `addresses` (all non-sweep, non-immediate addresses), `cart_regs`, `ccr_writes` (every CCR value seen in any run, or found as a constant), `mask_option` (pages whose peripheral registers are used), `ram_pages` (0x01xx-0x1Fxx pages any data access touched in the runs), `isr`, `first_pcs`, `imm_constants`, `instructions` per run, `ext_forced/taken`, `ccr_init_idle` (CCR written by the strategy's own start-up in the idle run), `handshake` (host-run writes that change the CCR or the transmit buffer, as `time-ms:register@pc=value`, then [interrupts forced/taken]), `class`, `reason`. `accesses.tsv` columns are named in its header; `n_idle`, `n_hsi3`, `n_ext` and `n_host` are access counts per run.
 
 ## Classification rule
 
-For each CART page (09, 0F, 12), a **CCR write** is a store to nn29 or a word store to nn28 (whose high byte lands on nn29). Counted accesses are static `abs`/`idx`/`ptr` hits and idle/HSI3 run accesses, never immediates or sweeps.
+For each CART page (09, 0F, 12), a **CCR write** is a store to nn29 or a word store to nn28. INFERENCE (from the emulator's bus model and the usual low-byte-even order, not from a Ford statement about these two registers): a word store at even address nn28 puts its high byte on nn29, the CCR. 57 of the 63 "yes" images rely on this; they store the same value in both bytes (see Surprises). Counted accesses are static `abs`/`idx`/`ptr` hits and idle/HSI3 run accesses, never immediates or sweeps.
 
 - **yes**: the image writes the CCR on a page, and on the same page it also touches another CART register (nn00-nn1D, nn20-nn27, nn2A-nn2B, nn3A-nn3D) or reads the CSR.
-- **unclear**: it touches the CART range but the rule above fails, or only has word constants in nn20-nn2B.
-- **no**: no counted access to the CART range on any page.
+- **unclear**: it writes the CCR or the Execute Enable Register (nn1F) on a page and touches the CART range there, but the rule above fails; or it only has word constants in nn20-nn2B.
+- **no**: otherwise. CART-range hits on a page where the image writes neither nn1F nor the CCR do not count; for that image the page is RAM or console space. This is what puts A9L2_220405 in "no".
 
 The forced-interrupt and synthetic-host runs do not take part in the rule; they only confirm and describe it.
 
@@ -84,8 +85,8 @@ The forced-interrupt and synthetic-host runs do not take part in the rule; they 
 | Class | Images | Strategies |
 |---|---|---|
 | yes | 63 | 29 |
-| no | 48 | 22 |
-| unclear | 2 | 2 (A9L2_220405, and P3M, which is an 8065 image) |
+| no | 49 | 23 |
+| unclear | 1 | 1 (P3M, an 8065 image) |
 
 ### By strategy
 
@@ -104,7 +105,7 @@ The forced-interrupt and synthetic-host runs do not take part in the rule; they 
 | `v3-8c36ca25459ce942` | 1 | CZAW0/W4D2 | yes | same, 9600 | yes | 0930 |
 | `v3-e708e5b1cf7b8d36` | 1 | CZAW0/T4J1 | yes | same, 9600 | yes | 0930 |
 | `v3-b6cca376fa4a1c2e` | 1 | BIGBERTHA | yes | same, 9600 | yes | 0930 |
-| `v3-ca4773389794ee78` | 1 | CZAJL/DZA1 | yes | CART 2400 from start-up (CCR 0x90), no UART phase | yes | 0930 |
+| `v3-ca4773389794ee78` | 1 | CZAJL/DZA1 | yes | CART 2400 from start-up (CCR 0x90; calibration byte 0x03); Go CART value 0x92 in code | yes | 0930 |
 | `v3-11d333f802d69ea9` | 7 | GSALI, KID2/GSALI_* | yes | UART 2400 handshake, then CART 19200 (CCR 0x93) | - | both |
 | `v3-9ea98c2db532ca13` | 2 | GSALC | yes | same, 19200 | - | both |
 | `v3-58665f2f230dd1ef` | 8 | ANY1 | yes | same, 19200 | - | both |
@@ -122,9 +123,9 @@ The forced-interrupt and synthetic-host runs do not take part in the rule; they 
 | `v3-ec0c42cf39c51f50` | 1 | openeec-M0M2 | yes | same, 19200 | - | both |
 | `v3-3f861e08d444d8b5` | 3 | DC/DC, DC/DE, LUX0/DE | yes | CART 2400 (CCR 0x10), start-up skipped by calibration | - | both |
 | `v3-ee58d488cb77e8e7` | 3 | LUX0/DA1, LUX0/DB1, KID2/DA1 | yes | same as DC | - | both |
-| `v3-e449c592a23508e6` | 1 | A9L2/A9L2_220405 | unclear | page 0F writes from added code, not CART (see Surprises) | - | both |
-| `v3-f2952ea2fa7fa1cd` | 1 | KID2/P3M (8065) | unclear | CCR 0x98 at 0F29 from start-up; rest not reached | yes (0F) | - |
+| `v3-f2952ea2fa7fa1cd` | 1 | KID2/P3M (8065) | unclear | CCR 0x98 at 0F29 from start-up; nothing else reached | yes (0F) | - |
 | `v3-2c550ab8f545f046` | 10 | 0A9L, GUFB, kvitek, openeec-A9L | no | - | - | both |
+| `v3-e449c592a23508e6` | 1 | A9L2/A9L2_220405 | no | page 0F writes from added code, not CART (see Surprises) | - | both |
 | `v3-d444a58c98536afc` | 4 | GUF1 | no | - | - | both |
 | `v3-deefb6378bb5f0a9` | 2 | GUFA | no | - | - | both |
 | `v3-33f9f62467cc28fe` | 2 | GURE | no | - | - | both |
@@ -149,7 +150,7 @@ The forced-interrupt and synthetic-host runs do not take part in the rule; they 
 
 ### A9L
 
-**FACT (scan.tsv, accesses.tsv; all 10 images of `v3-2c550ab8f545f046`): no.** In the windows, A9L writes the off-chip port at `2607 stb R51,[R0+92f]` and reads the ROM port at `26bd ldb R51,[R0+930]`, both inside the HSO1 interrupt (vector 0x201A), on every tick in both runs. It has one more static read, `84da ldw R14,[R0+c80]` (console status register), which never ran. It has nothing in 0900-091F or 0920-092B, its interrupt mask never enables the external interrupt (the forced run pends it once and it is never taken), and the synthetic host gets no reply. This matches the claim "A9L no" in technical-notes §14.
+**FACT (scan.tsv, accesses.tsv; all 10 images of `v3-2c550ab8f545f046`): no.** In the windows, A9L writes the off-chip port at `2607 stb R51,[R0+92f]` and reads the ROM port at `26bd ldb R51,[R0+930]`, both inside the HSO1 interrupt (vector 0x201A), on every tick in both runs. It has one more static read, `84da ldw R14,[R0+c80]` (console status register), which never ran. It has nothing in 0900-091F or 0920-092B, its interrupt mask never enables the external interrupt (the forced run pends it once and it is never taken), and the synthetic host gets no reply. The byte search (`rawscan`) finds no absolute operand on the CART control registers anywhere in it. This matches "A9L no" in technical-notes §14.
 
 ### Addresses seen (the 112 8061 images)
 
@@ -180,27 +181,27 @@ No 8061 image touches 1200-12FF (mask option C) or 0F20-0F2B. Every 8061 CART is
 
 ## The DCL code itself
 
-All of the following is FACT from disassembly (`listing`) and runs, with X1L (`v3-b35a69675b64be0f`) as the example; the other 56 handshake images have the same code at other addresses (`accesses.tsv`, `scan.tsv` `handshake`).
+FACT from disassembly (`listing`) and runs unless labelled, with X1L (`v3-b35a69675b64be0f`) as the example. The other 56 handshake images have the same handler at other addresses (`accesses.tsv`; `listing <image> <vector 4 target> ...`).
 
-1. **Start-up** (`2147-2152`): `ldw R30,9090; jb B0,R49,2152; ldw R30,9898; stw R30,[R0+928]`. The word store's high byte reaches the CCR: 0x98 = reset + interrupt + UART + 2400 baud, or 0x90 (CART, 2400) if the strategy's CART-mode flag is already set. The idle run of every handshake image shows the 0x98 write (`ccr_init_idle`), except CZAJL/DZA1, which writes 0x90.
+1. **Start-up** (`2147-2152`): `ldw R30,9090; jb B0,R49,2152; ldw R30,9898; stw R30,[R0+928]`. Through the word store (INFERENCE, see the rule) the CCR gets 0x98 = reset + interrupt + UART + 2400 baud, or 0x90 (CART, 2400) if the strategy's CART-mode flag is already set. The idle run of every handshake image shows the 0x98 write (`ccr_init_idle`), except CZAJL/DZA1, which writes 0x90.
 2. **The handler is the external interrupt.** Vector 4 (0x2018) points at `4059`. Apart from the start-up CCR write at `2152` and the Execute Enable writes at `6e6b`/`6e8a`, every CART access in X1L is reachable only from that handler (`static_isr` = extINT). INFERENCE: the CART's INT pin is wired to the 8061 external interrupt input.
-3. **UART phase** (`406b-4108`): `ldb R30,[R0+928]` (CSR), `jb B0` (receive full), `ldb R42,[R0+903]` (receive buffer), `jnb B5` (no overrun). It collects the bytes, XORs them into R31 (`40b1 xorb R31,R42`), and after 11 bytes compares R31 with a stored byte (`40b6`; INFERENCE: the frame's check byte, as 01 XOR 82 = 83) before looking at the command byte:
-   - `cmpb R33,82` → `stb R32,[R0+901]`: on Echo Module ID it sends 0x01 (R32 = the address byte, checked to be 1). This is the "response containing 0x01" the open tools wait for.
+3. **UART phase** (`406b-4108`): `ldb R30,[R0+928]` (CSR), `jb B0` (receive full), `ldb R42,[R0+903]` (receive buffer), `jnb B5` (no overrun). It collects the bytes, XORs them into R31 (`40b1 xorb R31,R42`), and after 11 bytes compares R31 with a stored byte (`40b6`; INFERENCE: the frame's check byte, since 01 XOR 82 = 83 and 01 XOR 04 = 05) before looking at the command byte:
+   - `cmpb R33,82` → `stb R32,[R0+901]`: on Echo Module ID it sends 0x01 (R32 is the address byte, checked to be 1 at `40c0`). This is the "response containing 0x01" the open tools wait for.
    - `cmpb R33,80` → CCR 0x40 (pause).
    - `cmpb R33,4` (Go CART) → set the CART-mode flag, `ldw R34,9393` → `stw R34,[R0+928]`: CCR 0x93 = reset + interrupt + CART + 19200 baud. The CBAZA family loads 0x9292 here (9600 baud).
    - otherwise CCR 0x18 (UART, 2400, interrupt) again.
-4. **Synthetic-host confirmation** (`handshake` column): for all 57 handshake images the host run shows `UTB=01` right after the Echo Module ID frame and the Go CART CCR value (0x93 or 0x92) right after Go CART. In CART mode the handler then rewrites the CCR every frame (0x33 or 0x12; see Surprises), writes the frame length (0927), the transmit-control word (0920), IW0 (0900), and reads IW1 (0902).
-5. **The configuration comes from the calibration.** CBAZA ZA0 (`21a2-21c0`) and DZA1 (`2180-219e`) read one calibration byte (`[Rf6+e3]`, `[Rf6+cf]`): bit 1 enables DCL (if it is clear the start-up skips the CCR write), bit 2 clear starts directly in CART mode (DZA1), and bit 0 sets another flag (UNKNOWN). DC/LUX0 (`21b6-21ca`) skip their CART start-up when the byte at `[Rf4+2]` is 0; **FACT (probe):** it is 0 (address 0x95C6) in all six DC/LUX0 images, so their CART is never started and they never enable the external interrupt.
+4. **Synthetic-host confirmation** (`handshake` column). In 56 of the 57 handshake images the host run logs, in this order: CCR 0x18 at 2000 ms (first byte), `UTB=01` at 2050 ms (the 11th Echo Module ID byte), the Go CART value 0x93 or 0x92 at 2205 ms (the 11th Go CART byte), then the CART-mode value (0x33 in the 19200 group, 0x12 in the 9600 group, 0x32 in VET1; see Surprises) at 2210 ms. X1L: `5ms:CCR@2152=98, 2000ms:CCR@4108=18, 2050ms:UTB@40ce=01, 2205ms:CCR@4108=93, 2210ms:CCR@41dd=33`. In CART mode the handler also writes the frame length (0927), the transmit-control word (0920) and IW0 (0900), and reads IW1 (0902). DZA1 is the exception: its start-up writes CCR 0x90 (CART mode), so it takes the CART path from the first interrupt and never answers the UART bytes.
+5. **The configuration comes from the calibration.** CBAZA ZA0 (`21a2-21c0`) and DZA1 (`2180-219e`) read one calibration byte (`[Rf6+e3]`, `[Rf6+cf]`). Bit 1 sets the DCL-enable flag (if it is clear the start-up skips the CCR write); bit 2 clear sets the start-in-CART-mode flag; bit 0 sets another flag whose use is UNKNOWN. FACT (`probe`): the byte is 0x06 in ZA0 (address 0xE757: enabled, UART handshake) and 0x03 in DZA1 (address 0xE61D: enabled, start in CART mode). DC/LUX0 (`21b6-21ca`) skip their CART start-up when the byte at `[Rf4+2]` is 0. FACT (`probe`): it is 0 (address 0x95C6) in all six DC/LUX0 images, so their CART is never started and they never enable the external interrupt.
 
-INFERENCE: the 2400-baud UART handshake followed by a 9600/19200 CART frame stream is the DCL session that babroval and doncreat0r reverse-engineered (tables.md §13.1). The Echo Module ID and Go CART bytes, the 0x01 reply and the baud switch all appear in the ROM. The doncreat0r claim that the CART rate is "often 9600 or 19200" is consistent with these images: 9600 in the 81C65 (DUCE) group, 19200 in the 81C62 (off-chip port) group.
+INFERENCE: the 2400-baud UART handshake followed by a 9600/19200 CART frame stream is the DCL session that babroval and doncreat0r reverse-engineered (tables.md §13.1). The Echo Module ID and Go CART bytes, the 0x01 reply and the baud switch all appear in the ROM. The doncreat0r note that the CART rate is "often 9600 or 19200" fits these images: 9600 in the 81C65 (DUCE) group, 19200 in the 81C62 (off-chip port) group.
 
 ## Surprises
 
 - **The CCR is written with word stores to the CSR address.** All 57 handshake images write the CCR as `stw Rn,[R0+928]` with both bytes equal (0x9898, 0x1818, 0x9393, 0x9292). Only the 6 DC/LUX0 images use a byte store to 0929. INFERENCE: the doubled byte makes the result the same whichever byte lane the CCR is on. A tool that looks only for writes to 0929 would miss 57 of 63 images.
-- **Hardware variant shows in the baud rate.** FACT (table above and the Go CART constants): every image that drives the DUCE (81C65 RAM/CART/DUCE) loads 0x9292 (9600 baud) on Go CART and never touches the off-chip port 092F, which only the 81C61/81C62 have. CZAJL/DZA1 is one of them; its calibration starts it in CART mode at 2400 (`5202 ldw R34,9292` is still its Go CART value). Every 19200-baud image uses 092F and no DUCE. INFERENCE: two module designs, 81C65 at 9600 and 81C62 at 19200.
-- **Test-mode bits in normal running.** The 19200-baud group and VET1 set CCR bit 5 (test-mode request) and write 0xA2 to the Test Mode Control register 092A in CART mode whenever a count it keeps (at `[R7a+a5]` in X1L) is below 8. HWREF says this register is for supplier testing only. FACT that the code does it; why is UNKNOWN. The emulator CART is plain RAM, so this path was only seen with the synthetic host.
+- **The hardware variant shows in the baud rate.** FACT (table above and the Go CART constants): every image that drives the DUCE (81C65 RAM/CART/DUCE) loads 0x9292 (9600 baud) on Go CART and never touches the off-chip port 092F, which only the 81C61/81C62 have. CZAJL/DZA1 is one of them; its calibration starts it in CART mode at 2400, but `5202 ldw R34,9292` is still its Go CART value. Every 19200-baud image uses 092F and no DUCE. INFERENCE: two module designs, 81C65 at 9600 and 81C62 at 19200.
+- **Test-mode bits in normal running.** The 19200-baud group and VET1 set CCR bit 5 (test-mode request) and write 0xA2 to the Test Mode Control register 092A in CART mode whenever a count they keep (at `[R7a+a5]` in X1L) is below 8. HWREF says this register is for supplier testing only. FACT that the code does it; why is UNKNOWN. The emulator CART is plain RAM, so this path was only seen with the synthetic host.
 - **Windows used as plain RAM or console space.**
-  - A9L2_220405 (`d4f3-d507`) and BERTHA (`d2c1`): code at 0xD000+ walks a zero-terminated address list at 0xEE00 and copies each listed RAM word to that address + 0x0D00 (`stw R38,[R36+d00]`). This lands in 0E00-15FF, including 0F06-0FBC. INFERENCE: code added to the stock strategy that mirrors RAM into the console address space (0C00-0FFF is "Calibration Console Registers/Ports" in HWREF Table 2-4). It is why A9L2 is "unclear".
+  - A9L2_220405 (`d4f3-d507`) and BERTHA (`d2c1`): code at 0xD000+ walks a zero-terminated address list (at 0xEE00 in A9L2) and copies each listed RAM word to that address + 0x0D00 (`stw R38,[R36+d00]`). This lands in 0E00-15FF, including 0F06-0FBC. INFERENCE: code added to the stock strategy that mirrors RAM into the console address space (0C00-0FFF is "Calibration Console Registers/Ports" in HWREF Table 2-4). Neither image writes 0F1F or 0F29, so the rule ignores these hits.
   - P3M (8065, in the eec-iv rows) uses 0900-09FF as plain RAM (a RAM clear and an AA/55 test sweep it) and has its peripherals at page 0F: EER 0F1F, CCR 0x98 via `stw R38,[R0+f28]`, and DUCE at 0F40+. That is mask option D. The 8065 core has no interrupts yet, so its CART handler never ran.
   - Early strategies (PE, LA, LA3, LB2, AA, SD8A) touch none of the windows, not even 092F/0930.
 - **SP = 0x0900.** 22 handshake images (ANY1, C1A1, ELK1, LHBL0/1/2 and five KID2 images) load `ldw R10,900`, so the stack grows down from just below the CART. These are the `imm` rows for 0900 with R10 as destination. No stack access lands in a window.
@@ -210,19 +211,20 @@ INFERENCE: the 2400-baud UART handshake followed by a 9600/19200 CART frame stre
 
 Listed separately in `scan-8065.tsv` / `accesses-8065.tsv` (dynamic only, idle run, up to 20M instructions, no 8065 interrupts). On an 81C66 the 0F00-0F3F window is the EBC, not a CART, so hits there mean "CART or EBC".
 
-| Group | Images | What the windows show |
-|---|---|---|
-| CDAN4, CDAN6, CQAB1, RZASA | 27 | DUCE/HLOS at 0F40-0F6E (option D); 0C00-0C5D and 0C80-0C96 written and read by start-up code; 0900-09FF swept as RAM where touched. Nothing in 0F00-0F3F |
-| NGIC9 | 10 | 0900-09FF and most of 0C00-0C7F swept as RAM; HLOS keys/registers 0F62-0F6E; single reads at 0923/0934 that sit inside the RAM sweep |
-| CCAQA | 2 | 0900-09FF and 1200-12FF used as RAM; DUCE 0F40-0F6E; `stw R3a,[R0+f00]` (0x80C2), `stb [R0+f00]` (0x54) and `ldb R3b,[R0+f01]` at bank 1 `813a-8147`: the only access to the 0F00-0F3F CART/EBC window among the 8065 images |
+| Group | Images | Class | What the windows show |
+|---|---|---|---|
+| CDAN4, CDAN6, CQAB1, RZASA | 27 | no | DUCE/HLOS at 0F40-0F6E (option D); 0C00-0C5D and 0C80-0C96 written and read by start-up code; 0900-09FF swept as RAM where touched. Nothing in 0F00-0F3F |
+| NGIC9 | 10 | no | 0900-09FF and most of 0C00-0C7F swept as RAM; HLOS keys/registers 0F62-0F6E; single accesses at 0923/0934 inside the RAM sweep |
+| CCAQA | 2 | unclear | 0900-09FF and 1200-12FF used as RAM (including 121F, which the rule takes for an EER); DUCE 0F40-0F6E; `stw R3a,[R0+f00]` (0x80C2), `stb [R0+f00]` (0x54) and `ldb R3b,[R0+f01]` at bank 1 `813a-8147`, the only access to the 0F00-0F3F CART/EBC window among the 8065 images |
 
-The rule's "no"/"unclear" for these rows mostly reflects RAM use and missing interrupts, not the absence of a serial device.
+The rule was built for 8061 images; for these rows "no"/"unclear" mostly reflects RAM use and missing interrupts, not the absence of a serial device.
 
 ## Limits and open points
 
+- **Coverage check that does not use the code walk** (`rawscan`): a byte search of the 112 8061 images for `op 01 lo hi` (an indexed-mode opcode, long index off R0) with lo = 20-2B and hi = 09/0F/12. In the 49 "no" images it finds 4 matches, none at an instruction start: they sit in the inline argument bytes after a call. These are 87DA 7DAC/7DBC `5eac` and 90DA `614a` (after `call 61a2` / `call 6440`, decoding as `orb R20,[R0+1220]`), and SD8A `56d7` (after `scall 5915`, `an2b R20,[R0+920]`). So the "no" verdicts do not depend on how far the walk reached. In every "yes" image the search finds exactly one CART instruction the walk did not reach: another CCR write (`stw R42,[R0+928]` with 0x4040 = pause; X1L `4232-4236`, next to the command-dispatch table at `452d`) or, in DC/LUX0, a Receive Error Status read (`2882 ldw R32,[R0+924]`). No class changes.
 - **Static is the classifier.** No CART is modelled: the window is RAM, the CART's interrupt never fires on its own, and status reads return whatever was last written. The idle/HSI3 runs therefore see only start-up and polling. The `ext` and `host` runs show the handlers but drive them with invented status values.
 - **UNKNOWN:** what the CART-mode frame handler sends (which IW slots, which PIDs). The synthetic host stops at the baud switch; a CART-mode host model would be needed.
-- **UNKNOWN:** whether "HSI3 low" means STI on strategies other than A9L.
+- **UNKNOWN:** whether "HSI3 low" means STI on strategies other than A9L. The HSI3 run is 30 s with default inputs and was not checked to be a complete self-test pass (the emulator's A9L KOEO test runs about 70 s of ECU time with its bench inputs). No class depends on it.
 - **UNKNOWN:** the meaning of calibration bit 0 in the DCL configuration byte, and why the 19200 group uses test mode.
-- **Pointer tracking is best effort.** It follows one straight path and does not see pointers built from RAM or tables; the `idx` rows at 0984/098A are probably ROM table reads with a large index, not window accesses.
+- **Pointer tracking is best effort.** It follows one straight path and does not see pointers built from RAM or tables. The `idx` rows at 0984/098A are probably ROM table reads with a large index, not window accesses.
 - The P3M row and the EEC-V rows have no static pass; the identity walk and the 8061 decoder do not apply to 8065 code.

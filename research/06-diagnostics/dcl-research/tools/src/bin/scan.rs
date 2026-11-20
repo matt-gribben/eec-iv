@@ -285,7 +285,16 @@ fn one(e: &Entry, golden: &HashMap<String, String>, secs: [f64; 3]) -> Out {
         }
     }
     if class == "no" {
-        let cart_touch: Vec<u16> = addrs.iter().copied().filter(|&a| is_cart_reg(a)).collect();
+        // Pages where the image writes the Execute Enable Register (nn1F) or the CCR: only there
+        // do CART-range hits count (a page with neither is RAM or console space for this image).
+        let dev_pages: BTreeSet<u16> = rows
+            .iter()
+            .filter(|(k, r)| r.real() && k.2 == 'W' && cart_page(k.0) && k.0 & 0xFF == 0x1F)
+            .map(|(k, _)| k.0 >> 8)
+            .chain(ccr_pages.iter().copied())
+            .collect();
+        let all_touch: Vec<u16> = addrs.iter().copied().filter(|&a| is_cart_reg(a)).collect();
+        let cart_touch: Vec<u16> = all_touch.iter().copied().filter(|a| dev_pages.contains(&(a >> 8))).collect();
         let imm_ctl: Vec<u16> = imm_addrs.iter().copied().filter(|&a| is_cart_ctl(a)).collect();
         if !ccr_pages.is_empty() {
             class = "unclear";
@@ -296,6 +305,8 @@ fn one(e: &Entry, golden: &HashMap<String, String>, secs: [f64; 3]) -> Out {
         } else if !imm_ctl.is_empty() {
             class = "unclear";
             let _ = write!(reason, "only word constants in the CART control range: {}; ", ranges(imm_ctl));
+        } else if !all_touch.is_empty() {
+            let _ = write!(reason, "CART-range addresses {} touched only on a page with no EER or CCR write; ", ranges(all_touch));
         } else {
             reason.push_str("no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; ");
         }
@@ -331,31 +342,24 @@ fn one(e: &Entry, golden: &HashMap<String, String>, secs: [f64; 3]) -> Out {
     };
     let ext_forced = runs.get(2).map_or(0, |r| r.ext_forced);
     let ext_taken = runs.get(2).map_or(0, |r| r.interrupts[4]);
-    // Synthetic-host run: UART transmit buffer (0901) and CCR writes, in time order.
+    // Synthetic-host run: UART transmit buffer (0901) and CCR writes that change the value, in
+    // time order, with the time in ms from reset.
     let handshake = match runs.get(3) {
         None => "-".to_string(),
         Some(r) => {
-            let mut ev: Vec<(u64, String)> = Vec::new();
-            for (&(a, pc, rw), acc) in &r.accs {
-                if rw != 'W' {
-                    continue;
-                }
-                let vals: Vec<u8> = match (a, acc.size) {
-                    (0x0901, _) => acc.vals.iter().map(|&v| v as u8).collect(),
-                    (0x0929, _) => acc.vals.iter().map(|&v| v as u8).collect(),
-                    (0x0928, s) if s >= 2 => acc.vals.iter().map(|&v| (v >> 8) as u8).collect(),
+            let mut v: Vec<String> = Vec::new();
+            for &(t, a, pc, val, size) in &r.events {
+                let (name, b) = match (a & 0xFF, size) {
+                    (0x01, _) => ("UTB", val as u8),
+                    (0x29, _) => ("CCR", val as u8),
+                    (0x28, s) if s >= 2 => ("CCR", (val >> 8) as u8),
                     _ => continue,
                 };
-                let name = if a == 0x0901 { "UTB" } else { "CCR" };
-                let vs: Vec<String> = vals.iter().map(|v| format!("{v:02x}")).collect();
-                ev.push((acc.first_state, format!("{name}@{pc:04x}={}", vs.join("/"))));
+                v.push(format!("{}ms:{name}@{pc:04x}={b:02x}", t * 1000 / STATES_PER_SECOND));
             }
-            ev.sort();
-            let v: Vec<String> = ev.into_iter().map(|(_, s)| s).collect();
             format!("{} [{}/{}]", dash(v.join(",")), r.ext_forced, r.interrupts[4])
         }
     };
-
     let scan = format!(
         "{key}\t{}\t{}\t{}\t{}\t{static_hits}\t{static_imm}\t{dyn_hits}\t{dyn_total}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{class}\t{}\n",
         e.path,
