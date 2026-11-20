@@ -1,6 +1,6 @@
 # DCL presence by strategy (public EEC-IV images)
 
-**Status:** 2026-11-20. Built from the DCL/CART scan in this folder ([README.md](./README.md), `scan.tsv`, `accesses.tsv`, `scan-8065.tsv`). It answers [open-questions.md](../open-questions.md) §2 item 4, "which catch codes implement DCL (A9L typically no; which CBAZ\*/European/94–95 yes)", for the 113 public EEC-IV images in [`catalog.tsv`](../../09-calibrations/roms/public/catalog.tsv).
+**Status:** 2026-11-20. Built from the DCL/CART scan in this folder ([window-scan.md](./window-scan.md), `scan.tsv`, `accesses.tsv`, `scan-8065.tsv`); file index in [README.md](./README.md). It answers [open-questions.md](../open-questions.md) §2 item 4, "which catch codes implement DCL (A9L typically no; which CBAZ\*/European/94–95 yes)", for the 113 public EEC-IV images in [`catalog.tsv`](../../09-calibrations/roms/public/catalog.tsv).
 
 **Labels:**
 - **FACT** = measured in the scan, read from disassembly, or stated by a cited source.
@@ -11,7 +11,9 @@
 
 ## 1. Short answer
 
-**Code present (FACT, `scan.tsv`).** 63 of the 113 images (29 of 53 strategies) contain CART code, 49 (23 strategies) contain none, and 1 (P3M, an 8065 image) is unclear.
+**Code present (FACT, `scan.tsv`).** By the scan's rule, 63 of the 113 images (29 of 53 strategies) contain CART code, 49 (23 strategies) contain none, and 1 (P3M, an 8065 image) is "unclear".
+
+**P3M has DCL code too (FACT, static only).** It carries the same 17-entry DCL command table as the handshake images (at 0x493E, `cmdtable`) and the X1L start-up pattern on page 0F (`21ab jb B3,Re2 / 21ae ldw R38,9898 / 21b2 stw R38,[R0+f28]`, `eec-dis`). The rule leaves it "unclear" only because the 8065 core has no interrupts, so its handler never ran. Counting it, **64 images (30 strategies) contain DCL code, one of them not run.**
 
 **Switched on in the catch code (FACT, idle and synthetic-host runs).** Code being present is not the same as DCL being on. Each image's own calibration decides that. Of the 63 images:
 
@@ -25,7 +27,7 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
 
 **What this does not show.**
 - The scan shows only what the ROM and calibration do. Whether a given module has the CART chip, the RS-485 transceiver and the pins 18/19 pair fitted is UNKNOWN.
-- 57 of the 63 "yes" images write the CCR with a word store to 0928, the CSR address. INFERENCE: the high byte of that word lands on the CCR at 0929. This comes from the emulator's bus model, not from a Ford statement. These images store the same byte twice (0x9898, 0x9393, 0x9292), so the result is the same whichever byte lane the CCR is on.
+- 57 of the 63 "yes" images write the CCR with a word store to 0928, the CSR address. INFERENCE: the high byte of that word lands on the CCR at 0929. Ford text supports it (HWREF Figure 16-7 note 2 on byte lanes, §16-5 on the 8-bit MBus, Table 16-2 on 0928 writes not being stored; [cart-register-map.md](./cart-register-map.md) §4), but no Ford text states it outright and no bench capture checks it. The runs do not test it either: the tools read the CCR as the emulator's RAM byte 0929. These images store the same byte twice (0x9898, 0x9393, 0x9292), so the result is the same whichever byte lane the CCR is on.
 
 ### Item 4, part by part
 
@@ -35,8 +37,8 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
   - `2607 stb R51,[R0+92f]`, the off-chip port, in the HSO1 interrupt;
   - `26bd ldb R51,[R0+930]`, the ROM port, in the HSO1 interrupt;
   - `84da ldw R14,[R0+c80]`, a console status read that never ran.
-- It never enables the external interrupt, and the synthetic host gets no reply.
-- The byte search that does not use the code walk (`rawscan`) finds no CART operand.
+- It never enables the external interrupt: vector 4 points to `2750`, a bare `reti` shared with three other vectors, and no reached write to the interrupt mask R8 sets bit 4. The synthetic host gets no reply.
+- No CART operand anywhere: `widescan no` (long-indexed operands off any base register and word immediates in nn00-nn3D, without the code walk) finds no hit at a reached instruction start in any of the 49 "no" images (`runs/widescan-no.txt`), and `winops` finds only the accesses above in A9L's reached code (`runs/winops-no-sample.txt`). `rawscan` alone would not settle this: it only covers the control registers nn20-2B addressed off R0.
 - The same holds for the rest of that family:
   - GUF1 (Fox MAF auto, 4 images);
   - GUFA (2 images);
@@ -97,7 +99,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 - **Vehicle / engine:** only what the repo says, with the file named.
   - The cylinder counts are FACT from [`ignition-by-strategy.md`](../../09-calibrations/ignition-by-strategy.md).
   - **Conflict:** `ignition-by-strategy.md` still says UNKNOWN for ANY1 and CZAW0. The later [`strategy-on-foreign-engine.md`](../../../emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md) quotes Moates for both and for CZAJL. Those quotes are used here.
-- **DCL/CART:** the scan's class for the strategy, by the rule in [README.md](./README.md).
+- **DCL/CART:** the scan's class for the strategy, by the rule in [window-scan.md](./window-scan.md).
 - **Per catch code:** what each image's own calibration does with the code (§1).
 - **Evidence:** the PCs and values come from `scan.tsv`, in these fields:
   - `ccr_init_idle`: the start-up CCR write;
@@ -137,7 +139,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 | `v3-e708e5b1cf7b8d36` | 1: CZAW0/T4J1.BIN | eecanalyzer; US model (INFERENCE from the vehicle name) | 'CZAW0 – '94/95 3.8L Thunderbird' (Moates, quoted in strategy-on-foreign-engine.md; ignition-by-strategy.md still says UNKNOWN); 6 cyl, EDIS-6 | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 2159 = 0x9898; Go CART CCR 0x92 at 5bb0; host run: 0x01 written to 0901 at 5b5f; ISRs extINT+HSO1+HSI0; DUCE 0940+; no 092F |
 | `v3-ec0c42cf39c51f50` | 1: openeec-M0M2/M0M2.bin | openeec-M0M2; US model (INFERENCE from the vehicle name) | 1990 Ranger (roms/public/README.md, from the OpenEEC repo); 4 cyl | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 213b = 0x9898; Go CART CCR 0x93 at 4194; host run: 0x01 written to 0901 at 415a; ISRs extINT+HSO1; no DUCE; 092F used |
 | `v3-ee58d488cb77e8e7` | 3: LUX0/DA1.BIN, LUX0/DB1.BIN, mercury64/KID2/DA1.bin | eecanalyzer, mercury64; US model (INFERENCE from the vehicle name) | '87–88 speed density Mustang' (DA1, DB1 under LUX0, Moates, 07-tools-and-community/tables.md); 8 cyl | **yes** | 3/3 code present, switched off by calibration (byte at 0x95C6 = 0) | byte store CCR 0x10 to 0929 at 21ca, skipped by `cmpb R0,[Rf4+2]`/`je` at 21be; ISRs extINT+HSO1; no DUCE; 092F used |
-| `v3-f2952ea2fa7fa1cd` | 1: mercury64/KID2/P3M.bin | mercury64; not stated by the source | UNKNOWN; 8065 code in a 56 KB image | **unclear** | 1/1 unclear (8065 image; CCR 0x98 at 0F28, handler never ran) | `ldw R38,9898` at 21ae, `stw R38,[R0+f28]` at 21b2; EER 0F1F; 0900-09FF swept as RAM; no 8065 interrupts in the emulator |
+| `v3-f2952ea2fa7fa1cd` | 1: mercury64/KID2/P3M.bin | mercury64; not stated by the source | UNKNOWN; 8065 code in a 56 KB image | **unclear** (rule); DCL code present | 1/1 DCL code present at page 0F, not run (8065 image, no 8065 interrupts in the emulator) | 17-entry command table at 0x493E (`cmdtable`); `ldw R38,9898` at 21ae, `stw R38,[R0+f28]` at 21b2; EER 0F1F; 0900-09FF swept as RAM |
 | `v3-0fc4cf1af89a0b99` | 1: PE/PE MAF.BIN | eecanalyzer; not stated by the source | Modified PE (strategy-identity.md); UNKNOWN | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
 | `v3-179893db39600a5f` | 1: mercury64/LA3_SD/LA3_SD.bin | mercury64; not stated by the source | LA3 family, different code (strategy-identity.md); 4 cyl | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
 | `v3-2604f6ff6d7d381a` | 1: LA/LA.BIN | eecanalyzer; not stated by the source | UNKNOWN | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
@@ -201,7 +203,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 - The dated US rows only show that CART code existed in Ford strategies by 1990 (M0M2), so the 1991-93 dates neither rule DCL out nor imply it.
 
 **How to settle it once a dump exists.**
-- Add the image to `catalog.tsv` and run `scan eec-iv 8 30 8` or `rawscan`. A path with no golden key is allowed; the assertion only checks paths that have one.
+- Add the image to `catalog.tsv` and run `scan eec-iv 8 30 8`, then `cmdtable` (the 17-entry command table) and `widescan` ([README.md](./README.md)). A path with no golden key is allowed; the assertion only checks paths that have one.
 - These are the signs of DCL in the 57 enabled images:
   - start-up `stw Rn,[R0+928]` with 0x9898 or 0x9090, gated by a calibration flag;
   - the external-interrupt vector (0x2018) leads to a handler that reads 0928 (CSR) and 0903 (receive buffer);
@@ -226,12 +228,12 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 
 ## 4. Window accesses that are plain RAM or console space, not a serial chip
 
-FACT from `accesses.tsv`, `scan-8065.tsv` and the scan README, unless labelled.
+FACT from `accesses.tsv`, `scan-8065.tsv` and [window-scan.md](./window-scan.md), unless labelled.
 
 | Image(s) | Window use | Why it is not a serial chip |
 |---|---|---|
 | mercury64/A9L2/A9L2_220405 (`v3-e449c592a23508e6`), mercury64/BIGBERTHA/BERTHA (`v3-b6cca376fa4a1c2e`) | 0E00-15FF, including 0F06-0FBC, written in the runs | Code added at 0xD000+ (A9L2 `d4f3-d507`, BERTHA `d2c1`) walks an address list and copies each RAM word to address + 0x0D00 (`stw R38,[R36+d00]`). INFERENCE: a RAM mirror into the calibration-console space (HWREF Table 2-4: 0C00-0FFF). Neither writes 0F1F or 0F29. Their `mask_option` "A(09)+D(0F)" in `scan.tsv` comes from this mirror, not from an option D CART. BERTHA's real CART is at page 09 |
-| mercury64/KID2/P3M (8065, `v3-f2952ea2fa7fa1cd`) | 0900-09FF cleared and tested with AA/55 | RAM sweep. Its peripherals are at page 0F (EER 0F1F, CCR 0x98 via `ldw R38,9898` at 21ae and `stw R38,[R0+f28]` at 21b2, DUCE 0F40+), so 0900-09FF is RAM on this module. Classed unclear because no 8065 interrupt runs its handler |
+| mercury64/KID2/P3M (8065, `v3-f2952ea2fa7fa1cd`) | 0900-09FF cleared and tested with AA/55 | RAM sweep. Its peripherals are at page 0F (EER 0F1F, CCR 0x98 via `ldw R38,9898` at 21ae and `stw R38,[R0+f28]` at 21b2, DUCE 0F40+), so 0900-09FF is RAM on this module. It has the DCL command table at 0x493E. Classed unclear by the rule because no 8065 interrupt runs its handler |
 | EEC-V CDAN4 (23), CDAN6, CQAB1, RZASA (2) | 0900-09FF swept as RAM where touched; 0C00-0C5D and 0C80-0C96 written and read by start-up code, part of it swept | RAM sweeps; what the 0C00-0C96 device is remains UNKNOWN. DUCE/HLOS at 0F40-0F6E. Class no |
 | EEC-V NGIC9 (10) | 0900-09FF and most of 0C00-0C7F swept as RAM; a single access at 0923 inside the sweep | RAM. HLOS registers at 0F62-0F6E. Class no |
 | EEC-V CCAQA (2) | 0900-09FF and 1200-12FF used as RAM, including 121F | RAM. The 121F write is what makes the rule call it unclear (it looks like an EER). Its 0F00/0F01 accesses (`stw 0x80C2`, `stb 0x54`, `ldb [0f01]`, bank 1 813a-8147) may be the CART or the EBC (UNKNOWN) |
@@ -244,10 +246,11 @@ FACT from `accesses.tsv`, `scan-8065.tsv` and the scan README, unless labelled.
 
 ## 5. Open points
 
-- **Pending note updates.** `open-questions.md` §2 item 4, §8 "Still UNKNOWN", and `technical-notes.md` §14.1 / §14.9 still carry the old wording ("A9L typically no; which CBAZ\*/European/94–95 yes"). They were not edited in this branch.
-- **The CCR word store.** That a word store to 0928 reaches the CCR is INFERENCE, and 57 of the 63 "yes" images depend on it.
+- **Note updates.** `open-questions.md` §2 item 4 and §8, `technical-notes.md` §14.1 / §14.9, `tables.md` §17 and `01-eec-iv-system/open-questions.md` Q17 were updated from this file on 2026-11-20.
+- **The CCR word store.** That a word store to 0928 reaches the CCR is INFERENCE (supported by Ford text, not stated by it, not tested by the runs), and 57 of the 63 "yes" images depend on it.
 - **Module hardware.** Whether these modules have the transceiver and the DCL pins fitted is UNKNOWN. The scan sees only code and calibration.
-- **CART-mode traffic.** What the CART-mode frame handler sends (IW slots, PIDs) is UNKNOWN. The synthetic host stops at the baud switch.
-- **Calibration bits.** The meaning of bit 0 of the DCL configuration byte is UNKNOWN. So is why the 19200 group sets CCR test-mode bit 5 and writes 0xA2 to 092A.
+- **CART-mode traffic.** Worked out for X1L, ZA0 and DC in [cart-register-map.md](./cart-register-map.md) (frame layout, 17 commands, PID table), under a minimal frame model. Not examined: DZA1, VET1, the other 19200-group strategies, and P3M (not runnable).
+- **Calibration bits.** The meaning of bit 0 of the DCL configuration byte is UNKNOWN. Why the 19200 group sets CCR test-mode bit 5 and writes 0xA2 to 092A is answered as INFERENCE in cart-register-map.md §9 (it lifts the fixed 8-slot minimum frame of first-level 81C62 parts).
 - **Vehicles.** The repo names no vehicle for 28 of the 53 strategies. That includes every KID2 strategy except the CBAZA (T4M02) and LUX0 (DA1) copies, and also CBAZ0, AHACA, GSALI/GSALC, LHBL0/1/2, VET1, ELK1, C1A1, GURE, VP1, LA, LB2 and PE. The Australian dantob strategies are Falcons, but the model is not stated.
 - **Unscanned images.** The `unknown-layout/` images were not scanned. The 8065 images had no static pass and no interrupts.
+- **Table generator.** The script that built §2 from `scan.tsv` was kept outside the repo. If the scan is rerun, §2 has to be rebuilt by hand.

@@ -1,4 +1,4 @@
-//! Disassemble reached code of one image between two addresses (evidence for the README).
+//! Disassemble reached code of one image between two addresses (evidence for the reports).
 //!
 //! Usage: `listing <path-substring> <start-hex> <end-hex> [raw]`
 //! Instructions the identity walk reached are printed; bytes it did not reach are skipped.

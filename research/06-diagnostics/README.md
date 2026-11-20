@@ -2,7 +2,7 @@
 
 **Topic ID:** `diagnostics`  
 **Depth:** deep  
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-20  
 **Status:** research notes populated from service literature, technician long-form articles, and community RE notes
 
 ## Purpose
@@ -25,9 +25,10 @@ Document Ford EEC-IV (OBD-I) self-diagnostics for reverse engineering, service p
 | File | Contents |
 |------|----------|
 | [technical-notes.md](./technical-notes.md) | **Main deliverable** — deep multi-section diagnostics notes (FACT / INFERENCE / UNKNOWN); §14 DCL/CART |
-| [tables.md](./tables.md) | DLC/pinout, pulse timing, 2-/3-digit codes, DTMs, DCL link/PID/command tables |
+| [tables.md](./tables.md) | DLC/pinout, pulse timing, 2-/3-digit codes, DTMs, DCL link/PID/command tables, CART register map and DCL by strategy (§17) |
 | [sources.md](./sources.md) | Bibliography with URLs, access dates, reliability notes |
 | [open-questions.md](./open-questions.md) | Unknowns, conflicting claims, next verification steps |
+| [dcl-research/](./dcl-research/README.md) | DCL/CART ROM scan of 2026-11-20: which public strategies carry DCL ([dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md)), the CART register map read from the code ([cart-register-map.md](./dcl-research/cart-register-map.md)), the scan report, TSV data, run logs and the `dclscan` tools |
 | [README.md](./README.md) | This navigation page |
 
 ## Related corpus folders

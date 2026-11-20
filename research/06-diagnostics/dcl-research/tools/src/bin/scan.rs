@@ -273,7 +273,7 @@ fn one(e: &Entry, golden: &HashMap<String, String>, secs: [f64; 3]) -> Out {
     }
     let first_s: Vec<String> = first.iter().take(8).map(|p| format!("{p:04x}")).collect();
 
-    // ---- classification (README "Classification rule")
+    // ---- classification (window-scan.md "Classification rule")
     let mut class = "no";
     let mut reason = String::new();
     for &page in &ccr_pages {

@@ -1,7 +1,7 @@
 # EEC-IV Diagnostics — Tables
 
 Companion to [technical-notes.md](./technical-notes.md).  
-**Last updated:** 2026-08-03 (DCL tables §13–16 added)
+**Last updated:** 2026-11-20 (§17: CART register map and DCL by strategy, from the ROM scan in [dcl-research/](./dcl-research/README.md)); 2026-08-03 (DCL tables §13–16 added)
 
 **Caveat:** DTC definitions vary by year, engine, and market. Lists below are **composite service/enthusiast charts** for research orientation — always prefer the vehicle’s PCED / catch-code-specific chart for repair.
 
@@ -274,7 +274,7 @@ Companion to [technical-notes.md §14](./technical-notes.md). Reliability **B** 
 
 | Step | Direction | Bytes / action |
 |------|-----------|----------------|
-| Echo Module ID | Host → PCM @ 2400 8E2 | `00 00 00 00 00 01 82 00 00 00 83` |
+| Echo Module ID | Host → PCM @ 2400 8N2 | `00 00 00 00 00 01 82 00 00 00 83` |
 | ID response | PCM → Host | contains `0x01` (tool-dependent full length) |
 | Go CART | Host → PCM @ 2400 | `00 00 00 00 00 01 04 00 00 00 05` |
 | Baud switch | Both | enter CART rate (app default) |
@@ -384,3 +384,62 @@ Formulas: experimental — see babroval `ParameterServiceImpl.java`. Post-1995 c
 | OBD-II | J1850 / ISO 9141 / CAN | 1996+ federal | Legal diagnostic path |
 
 Emulator: implement STI/STO first; add DCL only when targeting CART-equipped dumps.
+
+---
+
+## 17. CART register map and DCL by strategy (ROM scan, 2026-11-20)
+
+Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud design) and DC (2400-baud broadcast design), and from Ford's HWREF chapter 16. Full evidence, addresses and run logs: [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) (register map) and [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md) (per strategy). Labels as in [technical-notes.md](./technical-notes.md).
+
+### 17.1 CART registers as the strategies use them (page 09 on every 8061 image in the corpus)
+
+| Addr | HWREF name | What the strategy does | Label |
+|---|---|---|---|
+| 0900-01 | IW0 (UART: 0901 = transmit buffer) | UART: writes 0x01 to 0901 in reply to Echo Module ID. CART: frame-ID word every frame (low byte a coarse engine speed, high byte parity nibble + frame number) | FACT |
+| 0902-03 | IW1 (UART: 0903 = receive buffer) | UART: every received byte. CART: host command words in frames 0-3, ECU status bytes in frames 4-B | FACT |
+| 0904-091D | IW2-IWE | Data slots: PID and DMR values, map read-back, fault codes; host maps, memory-write data, execute address | FACT |
+| 091F | EER (RAM-chip register) | 0xAA before calling a RAM address set by command 45, 0 after | FACT |
+| 0920-21 | TCR | Word written every frame: bit s = 1 makes slot s a transmit slot | FACT |
+| 0922-26 | TVESR, RESR, SCR | Not read on any reached path | FACT |
+| 0927 | FLR | Slots per frame = command length nibble + 1 (DC: 8) | FACT |
+| 0928 | CSR (read only) | Read only in UART mode: bit 0 receive full, bit 5 overrun | FACT |
+| 0929 | CCR (write only) | Written by a word store to 0928 with equal bytes (X1L, ZA0 and 55 other images) or a byte store to 0929 (DC/LUX0) | FACT (code); INFERENCE (high byte lands on 0929) |
+| 092A | TMCR (supplier test) | 0xA2 when the frame is shorter than 8 slots (19200 group and VET1) | FACT (code); INFERENCE (lifts the 8-slot minimum of first-level 81C62 parts) |
+
+### 17.2 CCR values written
+
+| Value | When | Meaning (HWREF Table 16-3) |
+|---|---|---|
+| 0x98 | Start-up, DCL enabled | Reset + interrupt + UART + 2400 |
+| 0x90 | Start-up, calibration says start in CART mode (DZA1) | Reset + interrupt + CART + 2400 |
+| 0x18 | Every UART byte | Interrupt + UART + 2400 |
+| 0x93 / 0x92 | Go CART (19200 group / 9600 group) | Reset + interrupt + CART + 19200 / 9600 |
+| 0x10 \| baud (+0x20) | Every CART frame (+ test-mode request in the 19200 group for short frames) | Interrupt + CART + current baud |
+| 0x40 | Command 0x80 | Pause, interrupt off |
+| 0x10 | DC/LUX0 start-up (switched off by calibration in all six images) | Interrupt + CART + 2400 |
+
+### 17.3 DCL commands in the ROM table (17 entries; X1L / ZA0 handlers)
+
+| Code | doncreat0r | Function | Code | doncreat0r | Function |
+|---|---|---|---|---|---|
+| 01 | H | Clear DCL error word | 27 | L | PID + DMR values |
+| 02 | C | Clear stored codes | 41 | E (Q = nibble E) | Receive PID map |
+| 03 | A | Status (no action; status goes out in frames 4-B) | 42 | I | Receive DMR map |
+| 21 | G | PID values | 43 | - | Memory write |
+| 22 | K | DMR values | 45 | - | Set RAM address to call (EER 0xAA) |
+| 23 | - | PID map read-back | 46 | - | UNKNOWN |
+| 24 | J | DMR map read-back | 80 | - | Pause (CCR 0x40) |
+| 25 | D | KOEO/KOER | 81 | M | Set baud (parameter = CCR bits 0-1) |
+| 26 | B | Read codes | | | |
+
+### 17.4 DCL by strategy (113 public EEC-IV images, 53 strategies)
+
+| Group | Strategies (catch-code folders) | Images | DCL |
+|---|---|---|---|
+| 9600-baud design (DUCE, no 092F; probably 81C65) | CBAZA, CBAZ0 ×2, AHACA ×2, AHACB/VEX1, BIGBERTHA, GHAJ0/ANTI, VET1, CZAW0 ×2, CZAJL | 23 | Switched on: handshake, then 9600. CZAJL/DZA1 starts in CART mode at 2400 |
+| 19200-baud design (092F, no DUCE; probably 81C61/81C62) | GSALI, GSALC, ANY1, C1A1, LHBL0 ×2, LHBL1, LHBL2, ELK1, KID2 BAN1/A1C/JOY0/SUB2, X1L, M0M2 | 34 | Switched on: handshake, then 19200 |
+| 2400-baud broadcast | DC, LUX0 | 6 | Code present, switched off by calibration (byte 0x95C6 = 0) |
+| 8065 image in the EEC-IV rows | KID2/P3M | 1 | Code present on page 0F (command table, CCR start-up); not run (no 8065 interrupts); "unclear" by the scan rule |
+| No CART code | GUFB/A9L, A9L2, GUF1, GUFA, GURE, VP1, KID2 300M/E290 and L2L, dantob Falcons, PE (3 keys), LA3 (3 keys), LA, LB2, AA, SD8A | 49 | None |
+
+Totals: 63 images (29 strategies) by the scan rule, 64 (30) counting P3M; 57 images (27 strategies) switched on. Strategy keys, vehicles, years and evidence per strategy: [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md) §2.

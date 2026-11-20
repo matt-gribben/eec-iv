@@ -1,7 +1,7 @@
 # EEC-IV Diagnostics and Self-Test — Technical Notes
 
 **Topic ID:** `diagnostics`  
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-20 (§14: DCL/CART results from the ROM scan in [dcl-research/](./dcl-research/))  
 **Labeling:** **FACT** = multi-source or OEM-attributed; **INFERENCE** = reasoned from facts; **UNKNOWN** = not verified in sources reviewed.
 
 Cross-links: [../01-eec-iv-system/](../01-eec-iv-system/), [../05-hardware-io/](../05-hardware-io/), [../04-memory-map/](../04-memory-map/), [../08-emulator-notes/](../08-emulator-notes/), [tables.md](./tables.md), [sources.md](./sources.md).
@@ -639,6 +639,8 @@ Cross-link: [../08-emulator-notes/](../08-emulator-notes/).
 
 Mined 2026-08-03 from local `../10-sources/pdfs/DCL_communication_map.pdf`, open-source adapters, and dealer-tool notes. Complements STO flash codes; does **not** replace STI/STO Self-Test.
 
+**2026-11-20:** checked against the strategy code of the 113 public EEC-IV images and against Ford's *EEC-IV Custom ICs Architecture and Hardware Reference* (HWREF, chapter 16, the CART). Reports, data and tools: [dcl-research/](./dcl-research/README.md). The register map and the DCL-by-strategy summary are in [tables.md §17](./tables.md).
+
 ### 14.1 What DCL is
 
 | Term | Meaning |
@@ -651,7 +653,17 @@ Mined 2026-08-03 from local `../10-sources/pdfs/DCL_communication_map.pdf`, open
 
 **FACT (babroval README).** Many EEC-IV ECUs **do not** implement DCL at all — mono-point injection, distributor-only mechanical ignition, and diesels are called out as typically lacking the bus. US Fox-body A9L-class early modules generally have **no** useful live stream; later multi-point / European Mondeo-class / some 94–95 transitional PCMs do.
 
-**INFERENCE.** Presence correlates with CART companion silicon on the module and harness DATA pair. eectuning community notes “last of the EEC-IVs” (e.g. CBAZ\* class) gained a serial chip for DCL — treat as application-dependent until catch-code catalogued.
+**INFERENCE (2026-08-03).** Presence correlates with CART companion silicon on the module and harness DATA pair. eectuning community notes “last of the EEC-IVs” (e.g. CBAZ\* class) gained a serial chip for DCL.
+
+**FACT (2026-11-20, ROM scan of the public corpus, [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md)).**
+- 63 of the 113 public EEC-IV images (29 of 53 strategies) contain DCL/CART code by the scan's rule, and 49 (23 strategies) contain none. P3M, an 8065 image, also carries the DCL command table and CCR start-up on page 0F but could not be run (no 8065 interrupts in the emulator), so 64 images (30 strategies) contain DCL code.
+- 57 images (27 strategies) have DCL switched on by their own calibration: 56 answer the Echo Module ID and Go CART handshake in a synthetic-host run, and CZAJL/DZA1 starts in CART mode. The 6 DC/LUX0 images (the 87-88 Mustang SD strategy) carry CART code that their calibration switches off.
+- **A9L: no.** All 10 A9L images, and GUF1, GUFA, GURE, VP1, the PE/LA/LA3/LB2/SD8A/AA strategies and the dantob Falcons, have no CART code.
+- **CBAZ\*: yes, switched on** (9600-baud design). **European:** the one late European image, GHAJ0/ANTI (Escort RS Cosworth), is switched on (9600-baud design); aa.bin (1985 Granada) has none. There is no Sierra, Scorpio, Mondeo or BOA image to check.
+- **Years:** the 1990 and 1991 Ranger strategies (M0M2, X1L) already have DCL switched on, so DCL is not a 1994-95 feature. INFERENCE: it follows the strategy family and the module hardware, not the model year.
+- The scan sees only ROM and calibration. Whether a module has the CART chip, the transceiver and the pins fitted is UNKNOWN.
+
+**INFERENCE (2026-11-20).** Two module designs: a 9600-baud group that drives the DUCE at 0940-096E (probably the 81C65 RAM/CART/DUCE) and a 19200-baud group that uses the off-chip port 092F (probably the 81C61/81C62). The Go CART constant, the DUCE use and the 092F use all agree.
 
 ### 14.2 Physical layer
 
@@ -661,8 +673,8 @@ Mined 2026-08-03 from local `../10-sources/pdfs/DCL_communication_map.pdf`, open
 | Electrical | RS-485-class differential (MAX485 / 75ALS176 family); DE/RE direction control required | **B** — babroval, doncreat0r |
 | “Minor changes” vs pure RS-485 | Timing-critical half-duplex; plain USB–RS485 dongles often fail to synchronize (host latency) | **B** — babroval README |
 | DLC / OBD-style connector | On some late/European apps, bus also appears at under-hood or early OBD-style pins (tool docs: e.g. FCOM “DCL/CART”) | **B/C** — tool documentation |
-| Frame format (UART mode) | **8 data bits**, **2 stop bits**, no parity at **2400 baud** (babroval map header; AVR firmware matches) | **B** |
-| CART mode bauds | **2400 / 4800 / 9600 / 19200** (1 stop bit common in CART); some adapters also use **38400** path after switch | **B** — doncreat0r auto-probe + babroval map columns |
+| Frame format (UART mode) | **8 data bits**, **2 stop bits**, no parity at **2400 baud** (babroval map header; AVR firmware matches) | **A** — FACT, HWREF §16-4.1 (start bit, 8 data bits, 2 stop bits); every DCL strategy starts the CART at 2400 in UART mode (CCR 0x98) |
+| CART mode bauds | **2400 / 4800 / 9600 / 19200** (1 stop bit common in CART); some adapters also use **38400** path after switch | **A** for the four rates — FACT, HWREF Table 16-4: CCR bits 0-1 select 2400 × 2^n from the CART's 4.9152 MHz crystal. Go CART selects 19200 (CCR 0x93) or 9600 (0x92) in the ROMs. INFERENCE: 38400 is not a CART rate (the CCR has no code for it) |
 | Host↔adapter link (DIY tools) | Often **38400 8N2** (or 8N1) USB-UART to AVR; **not** the ECU baud | **B** — babroval `ConnectionPool` / doncreat0r USART0 |
 
 **CONFLICT / naming.** Cloud and some US pin charts mention **DATA+/DATA−** or **SCP+/−** on late modules; babroval hard-codes **pins 18/19**. Do not assume 18/19 on every 60-pin without verifying that calibration’s harness drawing. [tables.md](./tables.md) §1 currently lists classic STI/STO only.
@@ -685,6 +697,11 @@ Both open implementations reverse-engineer the same high-level sequence:
    - Host injects command words in early slots of the next block; PCM returns data words in subsequent slots
 5. **Command / response pairing** — capital command letter → wait-for-response = command + `0x20` (ASCII) in doncreat0r’s host protocol abstraction; on the wire this maps to fixed 2-byte command tokens with VP.
 
+**FACT (2026-11-20, strategy code of X1L and CBAZA ZA0; [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §5-§7).**
+- The UART message is at least five 0x00 bytes, then six bytes: address (must be 0x01), command, three parameters, and the XOR of the first five. Eleven bytes is the shortest message. 0x82 (Echo Module ID) makes the strategy write 0x01 to the transmit buffer; 0x04 (Go CART) switches the CART to CART mode at 19200 or 9600; 0x80 pauses.
+- In CART mode the strategy groups frames into blocks of 16 (frame IDs 0-F). IW0 is the ECU's frame-ID word in every frame. IW1 is a receive slot in frames 0-3, where the host sends four words (`01 B0`, the enable word `FF 5F`, the command token, a parameter), and a transmit slot in frames 4-B, where the ECU sends status bytes (current command, received command, error word, DMR base, ROM bytes 200A/200B). The data slots IW2 onwards carry PID values, DMR values, maps or codes.
+- Every strategy examined services the CART from the 8061 external interrupt (vector 0x2018) and does not poll it. HWREF says the CART raises its interrupt once per frame in CART mode and per received or sent byte in UART mode. INFERENCE: the CART INT pin is wired to that input.
+
 **FACT (babroval map).** Three parallel transaction families share the same outer handshake and differ mainly in mid-stream command tokens and returned payloads:
 
 | Family | Purpose | Example returned payload notes |
@@ -697,7 +714,7 @@ Sources: local `DCL_communication_map.pdf`; https://github.com/babroval/ford-eec
 
 ### 14.4 Vertical parity (word encoding)
 
-**FACT (doncreat0r `VPARITY` macro — matches community CART RE).**  
+**FACT (doncreat0r `VPARITY` macro — matches community CART RE).** **FACT (2026-11-20): this is Ford's rule.** HWREF §16-7 gives the parity nibble of a 16-bit CART word as N3 = A ⊕ N0 ⊕ N1 ⊕ N2 with A = 1010; a word is valid when its four nibbles XOR to 0xA. The strategies insert it on transmit (X1L `4311`) and check it on receive (X1L `42f6`, ZA0 `5ad6`, DC `2988`).  
 Each 16-bit on-wire word is `{lo_byte, hi_byte}` where the **high nibble of `hi_byte`** is a parity nibble:
 
 ```text
@@ -732,6 +749,13 @@ Frame-start detection uses the same XOR-with-`0xA` rule on the ID word. Tools re
 | R | `FF 5F` | Idle block (babroval map shows `B1 FF 5F` handshake echoes) |
 
 Babroval map handshake echoes also show recurring `A0 01 B0`, `B1 FF 5F`, `82 81 74` / `82 01 F4` / `82 21 F6`, `93 00 A0` patterns consistent with status/idle/PID-read tokens above.
+
+**FACT (2026-11-20, the strategies' own command table; [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §7).** 58 of the 113 images carry the same 17-entry table of command codes and handler addresses: 01, 02, 03, 21, 22, 23, 24, 25, 26, 27, 41, 42, 43, 45, 46, 80, 81. The token's low byte is the command code; the low nibble of its high byte is the frame length minus 1.
+- doncreat0r's A-E and G-M are codes 03, 26, 02, 25, 41, 21, 01, 42, 24, 22, 27 and 81, as listed above.
+- F `00 5E`: command 00 is not in the table. The PID map read-back is command 23.
+- Q `41 1E` is command 41 (transmit PID map) with length nibble E, not a separate stop command (INFERENCE).
+- R `FF 5F` is the frame-1 enable word: unless the host sends 0x0FFF with valid parity in IW1 of frame 1, the strategy sends no data slots (INFERENCE for its purpose; FACT for the code).
+- Codes not in doncreat0r's list: 23 (PID map read-back), 43 (memory write), 45 (set an address in RAM to call, with the Execute Enable Register set to 0xAA around the call), 46 (purpose UNKNOWN), 80 (pause).
 
 ### 14.6 Default PID list (FDS/WDS-style)
 
@@ -811,17 +835,20 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | KOEO/KOER via DCL command D | Medium | Hands-free self-test automation |
 | DMR read K | Low for first emulator | Memory peek useful for RE, not service fidelity |
 | Baud switch M | Medium | Multi-baud modules |
+| CART register model | Needed for any of the above | What a model must provide (registers, timing, interrupt path, host interface, UNKNOWNs): [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §14 |
 
 **INFERENCE for plant model.** Streaming PIDs let an emulator host assert “ROM thinks RPM=800, ECT=90°C, TP=0.9 V” without parsing STO — valuable for automated regression once a DCL-capable dump is in the harness.
 
 ### 14.9 Explicit unknowns (remain open)
 
 1. **OEM ICD** for DCL/CART — still not in corpus (Ford dealer service tools document use, not full wire ICD).  
-2. **Per–catch-code** which bins implement DCL (A9L no; which European/94–95 US yes).  
+2. ~~**Per–catch-code** which bins implement DCL (A9L no; which European/94–95 US yes).~~ **Answered 2026-11-20 for the public corpus** (§14.1, [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md)). Still UNKNOWN: the BOA (1GAA/1GAB/BABY, strategy GTAS4) and the Mondeo, for which no image exists; whether a given module has the CART chip and transceiver fitted.  
 3. **Exact PCM pin mux** vs Cloud DATA+/SCP naming on each 60-pin drawing.  
 4. **Full PID set** beyond FDS/WDS default ~0x01–0x6A experimental list; many codes reserved/app-specific.  
 5. **RS-485 electrical deviations** (bias, termination, common-mode) — GitHub issue #1 on babroval asks this; no authoritative answer archived.  
 6. **Relationship of DCL to SBDS “cart mode”** J3 instructions (eectuning speculation only).
+7. **Hardware checks still missing (2026-11-20):** that the CART INT pin drives the 8061 external interrupt, and that a word store to 0928 puts its high byte on the CCR at 0929 (both INFERENCE, supported by Ford text, not measured).
+8. **Not settled in the code (2026-11-20):** most bits of the DCL error word, command 46, the purpose of the frame-1 enable value 0x0FFF, how the link recovers after command 0x80, bit 0 of the DCL calibration byte.
 
 ### 14.10 Sources for this section
 
@@ -833,6 +860,8 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | S20 | http://www.obdtester.com/videos/fcom_dcl_cart_eec_iv_diagnostics — FCOM DCL/CART on 1993 Mondeo |
 | S2 | GEARS 2000 PID-stream mention |
 | Community | eectuning “serial chip / DCL connector” notes on late EEC-IV (CBAZ\* class) |
+| HWREF | *EEC-IV Custom ICs Architecture and Hardware Reference*, chapter 16 (CART), local `../10-sources/EEC-IV_Custom_IC_Architecture.pdf` (gitignored) |
+| ROM scan | [dcl-research/](./dcl-research/README.md) (2026-11-20): window scan, DCL by strategy, CART register map, tools and run logs |
 
 ---
 
@@ -851,6 +880,9 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | Fast codes 100× slow | FACT | Ford service |
 | Exact STO bit timing in µs | UNKNOWN | Need scope + strategy RE |
 | Self-test subroutine addresses in A9L | UNKNOWN | Not extracted this pass |
-| DCL uses CART half-duplex + VP words | FACT (RE) | doncreat0r + babroval agree on structure |
+| DCL uses CART half-duplex + VP words | FACT | doncreat0r + babroval agree on structure; HWREF §16-3 (frames, slots), §16-7 (parity rule); the strategies' own code |
+| Which public images carry DCL code | FACT (corpus) | ROM scan 2026-11-20: 63 by rule + P3M; 57 switched on; A9L none |
+| CCR written by a word store to 0928 (high byte to 0929) | INFERENCE | 57 strategies' code; HWREF byte-lane and MBus text; not measured |
+| CART serviced from the 8061 external interrupt | FACT (code) / INFERENCE (wiring) | Every DCL strategy examined; pin wiring not seen |
 | DCL on PCM pins 18/19 always | B / VERIFY | babroval; confirm per harness |
 | Default PID map matches all DCL cars | INFERENCE / weak | FDS/WDS-oriented RE map |

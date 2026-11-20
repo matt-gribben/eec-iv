@@ -1,6 +1,6 @@
 # CART register map, read from the strategy code (2026-11-20)
 
-This note works out what the EEC-IV strategies do with each CART register, from their disassembly and from runs, and ties it to the DCL protocol in [technical-notes.md §14](../technical-notes.md) and [tables.md §13-16](../tables.md). It follows the window scan in [README.md](README.md), which found which images have CART code.
+This note works out what the EEC-IV strategies do with each CART register, from their disassembly and from runs, and ties it to the DCL protocol in [technical-notes.md §14](../technical-notes.md) and [tables.md §13-16](../tables.md). It follows the window scan in [window-scan.md](window-scan.md), which found which images have CART code. The file index and how to rerun the tools are in [README.md](README.md).
 
 Labels: **FACT** = read directly from the disassembly, a ROM byte, a run log or a Ford document (cited). **INFERENCE** = a conclusion drawn from facts, with the reasoning given. **UNKNOWN** = not settled.
 
@@ -20,7 +20,10 @@ Disassembly: `listing <image> <start> <end> [raw]` from the `dclscan` crate (bui
 
 ## 2. How the 8061 is told
 
-- **FACT (all three images): the CART is serviced from the 8061 external interrupt**, vector 4 at 0x2018. Every CART register access except start-up and the EER writes sits in code reachable only from that vector (`static_isr` = extINT in `accesses.tsv`).
+- **FACT (all three images): the CART is serviced from the 8061 external interrupt**, vector 4 at 0x2018. Every CART register access except start-up and the EER writes is in that handler or in the DCL command handlers it dispatches to.
+  - The handler itself has `static_isr` = extINT in `accesses.tsv`.
+  - The command handlers (X1L `4232-452c`) show `static_isr` = `-`, because the code walk does not follow the dispatch (`4209-4227` pushes the handler address from the table at `452d` and executes `ret`). About 87% of that block was not reached by the walk ([window-scan.md](window-scan.md), Limits).
+  - FACT (X1L, `listing X1L 2000 ffff` searched for branch and call targets): the only references into `4232-452c` from reached code are `417c scall 42f6`, `4199 scall 4311` and `4210 ldw R30,452d`, all in the external-interrupt handler. INFERENCE: nothing reaches the command handlers through a computed address.
 - **FACT (HWREF §16-3.2.12, §16-4.2.6):** in CART mode the CART pulses its INT output (about 1 µs) at the start of each frame, during the idle/sync slot, if CCR bit 4 is set. In UART mode it pulses INT when the receive buffer fills or the transmit buffer empties.
 - **INFERENCE:** the CART INT pin is wired to the 8061 external interrupt input.
 - **FACT: there is no polling.**
@@ -70,7 +73,7 @@ Other page-09 addresses these strategies use are not CART: 092F (81C61/62 off-ch
 | Value | Where (X1L / ZA0 / DC) | Meaning | Label |
 |---|---|---|---|
 | 0x98 | start-up `2152` / `216a` | reset + interrupt + UART + 2400 | FACT |
-| 0x90 | start-up, if the start-in-CART flag is set (DZA1) | reset + interrupt + CART + 2400 | FACT (README) |
+| 0x90 | start-up, if the start-in-CART flag is set (DZA1) | reset + interrupt + CART + 2400 | FACT ([window-scan.md](window-scan.md)) |
 | 0x18 | UART handler, every received byte (`4108` / `58a1`) | interrupt + UART + 2400, no reset | FACT |
 | 0x93 / 0x92 | Go CART (`40fa` / `5893`) | reset + interrupt + CART + 19200 / 9600 | FACT (run: `2205ms CCR <- 93 at 4108`, `<- 92 at 58a1`) |
 | 0x10 \| baud | CART handler, every frame (`41dd` / `59bc`) | interrupt + CART + current baud | FACT (run: 0x12 ZA0, 0x30 X1L at 2400) |
@@ -97,7 +100,7 @@ Other page-09 addresses these strategies use are not CART: 092F (81C61/62 off-ch
 - Once the counter is at 5, further zeros leave it at 5 and clear the XOR. So any run of five or more zeros works as the lead-in.
 - The next six bytes are stored at 0x50E-0x513 (ZA0: 0x648-0x64D). The first five are XORed into `[R7a+95]`.
 - After the sixth byte the XOR is compared with it (`40b6`).
-- This corrects the README's "after 11 bytes". Echo Module ID `00 00 00 00 00 | 01 82 00 00 00 | 83` and Go CART `… | 01 04 00 00 00 | 05` fit, because 01^82 = 83 and 01^04 = 05.
+- Eleven bytes is therefore the shortest message, not a fixed length. Echo Module ID `00 00 00 00 00 | 01 82 00 00 00 | 83` and Go CART `… | 01 04 00 00 00 | 05` fit, because 01^82 = 83 and 01^04 = 05.
 
 **Accepted messages (FACT, code):**
 
@@ -133,7 +136,7 @@ Any other byte, or a parity or overrun failure, resets the counter and rewrites 
 - FACT (`4184-419b`): low byte = min(Ra8 >> 7, 0xFA). High byte = parity nibble, then the frame number in bits 8-11.
 - FACT: Ra8 is the RAM word that PID 01 reads (PID table entry 1, `459a: a8 00 84`). ZA0 uses Rac, its PID 01 source.
 - INFERENCE: PID 01 is engine speed (doncreat0r's name N), so IW0 carries a coarse engine speed.
-- FACT (runs): with the engine stopped the host sees `00 A0, 00 B1, 00 82, 00 93, 00 E4, 00 F5, 00 C6, 00 D7, 00 28, 00 39, 00 0A, 00 1B, 00 6C, 00 7D, 00 4E, 00 5F`. That is the byte sequence in every column of babroval's `DCL_communication_map.pdf`.
+- FACT (runs): with the engine stopped the host sees `00 A0, 00 B1, 00 82, 00 93, 00 E4, 00 F5, 00 C6, 00 D7, 00 28, 00 39, 00 0A, 00 1B, 00 6C, 00 7D, 00 4E, 00 5F`. That is the byte sequence in every column of babroval's `DCL_communication_map.pdf`. It is also what the parity rule (§8) gives for frame numbers 0-F with a zero data byte (high byte = (0xA ⊕ f) << 4 | f), so the match confirms the frame-ID layout and the parity rule, not more.
 
 **IW1 in frames 0-3: the host's command block.**
 - FACT (`4167-4181`): the word received in frame f (f ≤ 3) is checked for parity. Its high nibble is cleared and it is stored at 0x518 + 2f (ZA0 0x3BE + 2f).
@@ -197,9 +200,9 @@ The token is the command byte plus a high byte (parity, then the length nibble),
 | 41 | 42a8 | 5a81 | E `41 96` transmit PID map | stores the low byte (ZA0: the whole word) of each received data slot in the map row of that frame, 13 bytes per row (ZA0 12 bytes = 6 words) | FACT (code; run: map received, then used by 21) |
 | 42 | 429f | 5a7c | I `42 A6` transmit DMR map | the same for the DMR map. X1L keeps two maps (PID 0x618, DMR 0x548). ZA0 has one map at 0x650 for both: 21 uses entries whose high byte has bit 3 set (`5a27`), 22 uses the others as 11-bit offsets (`5b8c-5b8f`) | FACT (code); INFERENCE: this is what the `8` nibble in babroval's map words (`01 38`, `11 28`) marks |
 | 43 | 43b7 | 5bab | (not listed) | memory write: address from IW2/IW3, then up to 10 bytes (FFFF = skip), XOR check | FACT (code); the bytes are stored before the check |
-| 45 | 440d | 5c01 | (not listed) | frame 0: address from IW2/IW3 with an XOR check → `[0x52a]`. Background code then writes EER = 0xAA, calls that address, writes EER = 0 (`6e54-6e8a`) | FACT (code); INFERENCE: 43 + 45 load and run code in RAM |
+| 45 | 440d | 5c01 | (not listed) | frame 0: address from the low bytes of IW2 (low) and IW3 (high), checked against the XOR in IW4, stored at `[0x52a]` (0 if a parity or XOR check fails; X1L `440d-4449`). Background code then reads `[R7a+aa]` = 0x52A, writes EER = 0xAA, calls that address, writes EER = 0 (`6e54-6e8a`) | FACT (code, both ends listed in X1L); INFERENCE: 43 + 45 load and run code in RAM |
 | 46 | 42c7 | 5aa0 | (not listed) | frames 0-C: IW2 → a 13-word table (0x52E; ZA0 0x710) as (value & 0x3FF) with high byte 0xA4 | FACT (code); purpose UNKNOWN |
-| 80 | 4232 | 5a0c | (not listed) | CCR 0x40 (pause, interrupt off), leave the handler | FACT (code); not reached by the walk |
+| 80 | 4232 | 5a0c | (not listed) | CCR 0x40 (pause, interrupt off), leave the handler | FACT (code) |
 | 81 | 451b | 5d5c | M `81 74` switch baud | baud byte = parameter | FACT (run) |
 
 - doncreat0r's Q `41 1E` is command 41 with nibble E (14 slots), not a separate "stop PID flow" command. INFERENCE from the table.
@@ -239,8 +242,8 @@ The token is the command byte plus a high byte (parity, then the length nibble),
 - **INFERENCE:** 0xA2 is the entry code plus TMCR bit 1. The 81C62 strategies set it so that frames shorter than eight slots work on first-level 81C62 parts.
   - The 81C65 (ZA0 group) is a later part and does not need it.
   - DC only ever loads FLR 8 or 10, so it never needs it.
-  - This answers the README's "why the 19200 group uses test mode".
-- VET1 is in the 9600 group but also writes 092A (README). It was not looked at here.
+  - This answers the open point in [window-scan.md](window-scan.md) "why the 19200 group uses test mode".
+- VET1 is in the 9600 group but also writes 092A ([window-scan.md](window-scan.md)). It was not looked at here.
 
 ## 10. DC (and LUX0): an older broadcast design
 
@@ -251,8 +254,8 @@ FACT (DC listing `2834-2987`, start-up `21c4-21db`):
   - For each transmit slot it walks a ROM list of (selector, RAM address) entries. The selector's low nibble is a frame phase and its high nibble a period. It copies the chosen RAM word into the slot unchanged (`2944 stw R38,[R42+900]`).
   - The frame counter is Ra3, 0-F.
 - **Parity.** The handler adds no parity. In the run every word carried valid parity except the first frame's (all zeros), so other code builds the words. INFERENCE: it is the code at `4f0a-4f3d`, which writes 0x35E using the frame counter. Not traced in full.
-- **The host can never change the mode.** The code that takes a mode from the host (`2882-2897`: RESR bit 7 check, parity check of IW7, then modes 0x10 / 0x11 with tables 0x4FAE/0x4FB4) sits behind `2877 sjmp 288a` and was not reached. The only other writers of `[0364]` are start-up (0xFF) and `28ca` (the mode in use). So the 0x10/0x11 tables cannot be reached and the frame schedule never changes.
-- **Run.** With the calibration byte patched (`carthost DC/DC.BIN 6 95c6=01`) the module broadcast 8-slot frames at 2400 from 8 ms after reset. IW0 carried words with frame-ID high bytes; IW1 alternated `00 A0` / `2C 40`. Unpatched, all six DC/LUX0 images leave the CART off (README).
+- **The host cannot change the mode on any path found.** The code that takes a mode from the host (`2882-2897`: RESR bit 7 check, parity check of IW7, then modes 0x10 / 0x11 with tables 0x4FAE/0x4FB4) sits behind `2877 sjmp 288a` and was not reached. The only writers of `[0364]` by absolute address are start-up (`21d8`/`21db`, 0xFF) and `28ca`, which stores R42 = 0xFF on every reachable path. Writes through a pointer were not excluded (`8275` writes `[Rf2+364]`, but with a non-zero base). So, as far as traced, the 0x10/0x11 tables are never used and the frame schedule never changes.
+- **Run.** With the calibration byte patched (`carthost DC/DC.BIN 6 95c6=01`) the module broadcast 8-slot frames at 2400 from 8 ms after reset. IW0 carried words with frame-ID high bytes; IW1 alternated `00 A0` / `2C 40`. Unpatched, all six DC/LUX0 images leave the CART off ([window-scan.md](window-scan.md)).
 - **INFERENCE:** this is an earlier DCL design than the handshake strategies. It is a fixed broadcast with host requests in slot 7, with the request path cut out by the jump at `2877` in the code itself (not by a calibration byte).
 
 ## 11. The synthetic CART host (`carthost`)
@@ -275,9 +278,13 @@ Lines read: time, block, baud, FLR, TCR, frame, then one word per slot as "low h
 ```
 
 **FACT (runs, under the model):**
-- The frame-ID bytes, the command echoes (`41 F0`, `21 90`, `26 E0` in frames 4/5) and the baud switch reproduce babroval's capture byte for byte.
+- What matches babroval's capture: the frame-ID words, the command echoes (`41 F0`, `21 90`, `26 E0` in frames 4/5; 4 hits each in the ZA0 and X1L logs) and the baud switch to 2400.
+- How much that proves:
+  - The frame-ID words follow from the parity rule with a zero data byte (§6), so they test the layout and the rule, not the strategy's data.
+  - The host's words in frames 0-3 (`01 B0`, `FF 5F`, `81 74`, ...) are copied into the model from babroval's map (`Host::word` in `carthost.rs`). The echoes show that the strategy accepts and reflects them.
+  - Frames A/B do not match: ZA0 sends `17 C0` / `FA F0` (its ROM bytes 200A/200B = 17 FA) and X1L sends `70 D0` / `E2 60`, where babroval shows `FA F0` / `1D 60`. INFERENCE: those are his car's 200A/200B; that ROM is not in the corpus.
 - All 240 PID words of each run matched the RAM their table entry names, read at the end of the frame. Some PIDs (02, 12 in X1L) have address 0 in the table and always send 0.
-- ZA0 returned `12 C5`, which is the "REAL FAULT CODE 512" word in babroval's capture.
+- ZA0 returned `12 C5`, which is the "REAL FAULT CODE 512" word in babroval's capture. This is weak corroboration: 512 (Keep Alive Memory) is a code that any freshly reset ECU may store, and the emulator starts from a cold reset.
 
 **Limits:**
 - These are facts about what the code does with this model, not about a vehicle.
@@ -293,7 +300,8 @@ Lines read: time, block, baud, FLR, TCR, frame, then one word per slot as "low h
 - UNKNOWN: what IW1 in frames C-F is for (receive slots that no code reads).
 - UNKNOWN: how the link recovers from command 0x80 (CCR 0x40 stops the frame interrupts). The code that sets the CCR again was not traced.
 - INFERENCE, not checked on hardware: that the CART INT pin drives the 8061 external interrupt, and that the CCR is on the high byte lane of the word store.
-- Not done: DZA1 (starts in CART mode), VET1 (9600 with test mode), the 19200-group images other than X1L, and P3M (8065; same command table at 0x493E, not run because the 8065 core has no interrupts).
+- Not done: DZA1 (starts in CART mode), VET1 (9600 with test mode), the 19200-group images other than X1L, and P3M (8065; same command table at 0x493E and the same CCR start-up pattern at `21ab-21b2` on page 0F, not run because the 8065 core has no interrupts).
+- The code walk does not reach the command handlers, so `accesses.tsv` undercounts IW2+ accesses; the handler addresses in §7 come from the command table and `listing ... raw`, not from the walk.
 - The DC broadcast schedule (which RAM words go in which slot and frame) was not decoded in full.
 
 ## 13. Reproduce
@@ -310,3 +318,72 @@ CARGO_TARGET_DIR=<scratch>/target cargo build --release
 <scratch>/target/release/carthost CBAZA/ZA0 20 5ddc:03ca:0650:c:2 > ../runs/carthost-ZA0.txt
 <scratch>/target/release/carthost DC/DC.BIN 6 95c6=01 > ../runs/carthost-DC.txt
 ```
+
+## 14. What a CART model in the emulator would need
+
+This section lists what the emulator would have to model so that a strategy's own DCL code runs against a host, and what is still UNKNOWN. It describes the emulator as of main `ecfc395`; `emulator/src` is being changed on another branch, so file references may move. Nothing here has been built.
+
+### 14.1 What the emulator does today (FACT, `ecfc395`)
+
+- `emulator/src/bus.rs`: the 8061 window 0x0900-0x09FF (`EXT_IO`) is plain RAM. The only exception is `input_ports`, a list of read-only levels (A9L's 0x0930). A word store to an even address writes the low byte there and the high byte to address + 1, so `stw 0x9898,[0928]` leaves 0x98 in RAM bytes 0928 and 0929.
+- `emulator/src/periph.rs`: the external interrupt has its pending and mask bit (`irq::EXT_INT` = 4, vector 0x2018), and the CPU takes it like any other interrupt. Nothing in `emulator/src` ever sets that pending bit. The `dclscan` tools set `periph.int_pending |= 1 << 4` themselves.
+- The 8065 path (`bus65.rs`) has no interrupts, so P3M's page-0F CART code cannot run at all.
+- Emulated time is counted in CPU states, `periph::STATES_PER_SECOND` = 5,000,000.
+- `eec-bench` and the planned UI and MCP server share one command layer, `emulator/src/session.rs` (`enum Command`). The only diagnostic output there today is `codes`, which reads STO.
+
+### 14.2 Registers
+
+Per CART page (nn = 09 for every 8061 image in the corpus, 0F for P3M):
+
+| Address | Model | Basis |
+|---|---|---|
+| nn00-nn1D (IW0-IWE) | 15 words the CPU reads and writes freely. In CART mode the CART reads transmit slots from them and writes received words into them | FACT (HWREF Table 16-2; §3 above) |
+| nn01, nn03 in UART mode | nn01 is the transmit buffer: a CPU write starts sending a byte. nn03 is the receive buffer: a received byte appears there | FACT (HWREF Table 16-7, 16-8) |
+| nn1F (EER) | Not CART, but used by the DCL code: 0xAA before running code in RAM, 0 after. A plain byte is enough unless the model enforces "no execution from RAM without 0xAA" | FACT (HWREF §14-4.4; §3) |
+| nn20-21 (TCR) | Word written by the CPU every frame; the CART resets it to 0x8000 at the end of each frame | FACT (HWREF §16-3.2.6) |
+| nn22-26 (TVESR, RESR, SCR) | Read-only status. No strategy examined reads them on a reached path. They can start as zero, but a silent receive slot should set its RESR bit | FACT (HWREF §16-3.3.2; scan) |
+| nn27 (FLR) | Slot count, low nibble | FACT |
+| nn28 | **Two registers.** A CPU read returns the CSR (bit 0 receive full, bit 1 transmit empty, bit 2 = UART mode, bit 5 overrun). A CPU write is dropped | FACT (HWREF Table 16-2 note, Table 16-8) |
+| nn29 | **CCR**, write only: baud (bits 0-1), UART/CART (bit 3), interrupt enable (bit 4), test-mode request (bit 5), pause (bit 6), reset (bit 7). Its value must be kept apart from the CSR, so that the word store to nn28 sets the CCR from its high byte without changing what the CPU reads back at nn28 | FACT (bits, HWREF Table 16-3); INFERENCE (high byte lane, §4) |
+| nn2A (TMCR) | Accept writes. If the model enforces the first-level 81C62 rule (FLR minimum of 8), then 0xA2 written with CCR bit 5 set lifts it | FACT (code); INFERENCE (reason, §9) |
+
+The page has to come from the image, not be fixed at 09. The scan's `mask_option` column gives it for the corpus; the EEC-V plan (`emulator/docs/plans/eec-v.md` X1) already asks for a per-image map of peripheral windows.
+
+### 14.3 Timing
+
+- The CART runs from its own 4.9152 MHz crystal. Baud = 2400 × 2^(CCR bits 0-1), so 2400, 4800, 9600 or 19200 (FACT, HWREF Table 16-4).
+- UART mode: one byte is a start bit, 8 data bits and 2 stop bits, 11 bit times; 4.58 ms at 2400 (FACT, HWREF §16-4.1). The scan host used 5 ms per byte.
+- CART mode: a frame is an idle slot, a sync slot and FLR information-word slots, each slot 24 bit times, so (2 + FLR) × 24 bit times per frame. At 19200 and FLR 7 that is 11.25 ms. This is the model `carthost` uses (FACT, HWREF §16-3.1 and Figure 16-3).
+- UNKNOWN: at which point in a slot the CART takes a transmit word from its IW register, and when a received word becomes visible to the CPU. `carthost` reads and writes all slots at the end of the frame. A strategy that writes an IW late in a frame could behave differently on real parts.
+
+### 14.4 Interrupt path
+
+- UART mode, CCR bit 4 set: set the external-interrupt pending bit when a received byte lands in nn03 (CSR bit 0 set) and when the transmit buffer empties after a write to nn01 (CSR bit 1 set). FACT (HWREF §16-4.2.6). `carthost` does not model the transmit-empty interrupt.
+- CART mode, CCR bit 4 set: set the pending bit once per frame, at the start of the frame, during the idle/sync slot. FACT (HWREF §16-3.2.12). The strategy then builds the next frame (§6).
+- CCR 0x40 (pause, interrupt off, command 0x80) stops the frame interrupts. How a link recovers from that is UNKNOWN (§12).
+- INFERENCE: the CART INT pin is wired to the 8061 external interrupt input; every strategy examined services the CART from vector 4 and from nothing else (§2).
+- UNKNOWN: whether the 8061 input is edge or level sensitive for a pulse of about 1 µs. Setting the pending bit on each event is the simplest model and is what the tools do.
+- For P3M and other 8065 images: 8065 interrupts must exist first.
+
+### 14.5 How a host tool or eec-bench command would talk to it
+
+- **In-process host.** A host object stepped with emulated time, as `carthost` does: it feeds UART bytes at the CCR baud rate and, in CART mode, supplies the host's word for each receive slot (or nothing, which the CART turns into 0xFFFF) and records the ECU's word for each transmit slot. `tools/src/bin/carthost.rs` and its logs in `runs/` are a working reference and a regression oracle: a model in the emulator should reproduce `runs/carthost-X1L.txt` and `runs/carthost-ZA0.txt` when driven with the same host script.
+- **eec-bench.** New commands would go in `emulator/src/session.rs`, so that eec-bench, the UI and the MCP server get them together. A possible set (names are proposals):
+  - `dcl_handshake`: send Echo Module ID and Go CART at 2400, return the reply byte and the new CCR value.
+  - `dcl_command`: send one block (frame-0 word, `FF 5F` enable, command token with its length nibble, parameter) and optionally a PID or DMR map in the following block; return the frames received as words with parity checked.
+  - `dcl_read`: run N blocks and return the decoded data slots, e.g. PID values, with the PID table entry each one came from.
+  - `dcl_log`: the wire log in the `carthost` format (time, block, baud, FLR, TCR, frame, slots).
+  
+  The host should compute the parity nibble (HWREF §16-7) so that a script gives only the 12-bit values. Everything runs on emulated time, so the existing command log and replay keep working.
+- **External tools.** A bridge to a real scan tool or to babroval's or doncreat0r's host software would need a byte stream paced in real time and a half-duplex direction signal, which the emulator does not have today. That is a separate piece of work.
+
+### 14.6 What is UNKNOWN for a model
+
+- The CSR bits in CART mode, and the meaning of TVESR, RESR and SCR beyond HWREF's tables (no strategy examined reads them).
+- What CCR bit 7 (software reset) clears, apart from allowing the UART/CART bit to change (HWREF §16-4.2.2).
+- What a CPU read of nn29 (CCR) returns.
+- Slot timing inside a frame (§14.3).
+- Whether the INT pulse is seen as an edge or a level by the 8061.
+- Which byte lane the CCR is on. The strategies store equal bytes, so a model that copies the high byte of a word store at nn28 to the CCR works with every image in the corpus either way.
+- Which 81C62 design level a given module carries, so whether the FLR minimum of 8 applies.
+- The electrical side (RS-485-class transceiver, bias, termination) and which modules have the transceiver and pins fitted.

@@ -158,6 +158,8 @@ Streaming data link on early 90s EEC-IV: framing, rate, parameter IDs.
 
 **Status 2026-08-03:** Local PDF + open tools mined into [`../06-diagnostics/technical-notes.md`](../06-diagnostics/technical-notes.md) §14 and tables §13–16. Remaining: OEM ICD, per–catch-code DCL presence, US pin confirmation vs babroval 18/19.
 
+**Status 2026-11-20:** per-catch-code DCL presence is answered for the public corpus (FACT: 63 of 113 EEC-IV images by the scan rule, 64 counting P3M; 57 switched on; A9L none), and the framing, parity rule, baud rates and command set are now confirmed from Ford's HWREF chapter 16 and the strategies' own code. See [`../06-diagnostics/dcl-research/`](../06-diagnostics/dcl-research/README.md) and [`../06-diagnostics/tables.md`](../06-diagnostics/tables.md) §17. Remaining: OEM ICD, US pin confirmation vs babroval 18/19, PID names, BOA and Mondeo (no images), and a hardware check of the INT wiring and CCR byte lane (INFERENCE).
+
 ---
 
 ## Priority 5 — Sources to obtain
@@ -235,4 +237,4 @@ Maintain canonical strategy → catch codes → processor map under [`../09-cali
 2. **Obtain SAE 820900** → update technical-notes design-goals section.  
 3. **KAM probe matrix** across 3 modules → fix Q7.  
 4. **8065 bank note** in `02-processors/8065` → fix Q6.  
-5. **Mine DCL PDF** into diagnostics folder → Q17. **Done 2026-08-03** (remaining: catch-code presence, OEM ICD).
+5. **Mine DCL PDF** into diagnostics folder → Q17. **Done 2026-08-03** (remaining: catch-code presence, OEM ICD). **Catch-code presence done 2026-11-20** for the public corpus ([`../06-diagnostics/dcl-research/`](../06-diagnostics/dcl-research/README.md)); OEM ICD still missing.
