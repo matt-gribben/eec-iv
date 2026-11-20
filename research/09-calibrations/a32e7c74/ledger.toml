@@ -1,0 +1,81 @@
+schema = "ledger/1"
+
+# Strategy ledger for a32e7c74: 1985 Granada 2.8 V6 (UK).
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-a32e7c74e0f01d4c"
+strategy   = "a32e7c74"
+short_name = "aa"
+reference  = "openeec-aa-aa"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 112"
+
+[members.openeec-aa-aa]
+catch              = "aa"
+image              = "public/eec-iv/openeec-AA/aa.bin"
+size               = 8192
+sha256             = "2560ca23703939d55677139b715f0caab3e4ed040fc410383b6adb9dd574ecad"
+calibration        = "e08b28fa57cd0d48"
+fingerprint        = "ck@none-reset450cda50bee9d126"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 112; roms/public/catalog.tsv row 110 (size, sha256); catch code from the file name"
+
+[sources]
+S-OE-AA = "OpenEEC EEC-IV_AA README: https://raw.githubusercontent.com/OpenEEC-Project/EEC-IV_AA/master/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "1985 Granada 2.8 V6 (UK)"
+vehicle = { v = "Ford Granada 2.8 V6 [OE-AA]; xanthe row AA: 'Sierra/Scorpio, 2.8' [XA]", label = "FACT", src = "S-OE-AA, S-XA" }
+years = { v = "1985 [OE-AA] | '86?' [XA]", label = "CONFLICT", src = "S-OE-AA, S-XA" }
+market = { v = "UK ('The FIRST UK Ford to have EEC-IV (as far as I know)')", label = "FACT", src = "S-OE-AA" }
+engine_code = { v = "Cologne V6 (engine family)", label = "FACT", src = "S-OE-AA" }
+displacement = { v = "2.8", label = "FACT", src = "S-OE-AA" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "5-speed manual", label = "FACT", src = "S-OE-AA" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (8 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found; no FF FA stub / vector rule fails in openeec-AA/aa.bin", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { v = "85GB-12A650-AA, EFI-VM110 (if aa.bin is catch AA)", label = "INFERENCE", src = "S-XA" }
+cylinders = { v = "6", label = "FACT", src = "S-OE-AA, S-RD" }
+ignition = { v = "TFI: SPOUT on HSO ch5; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "air meter of UNKNOWN type (vane by the EFI-VM110 module name, INFERENCE); airflow-type curve at 0x28CC, patch test inconclusive; 'no feedback EGO, no KAM'", label = "INFERENCE", src = "S-OE-AA, S-XA, S-SCAN" }
+dcl = { v = "none: no CART code and no window access", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 34
+section = "eu"
+strategy_name = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN ([XA] software column '#####')" }
+catch_codes = { v = "AA (file aa.bin)", label = "INFERENCE", src = "S-OE-AA, S-XA" }
+emulator_support = { v = "load and run: health check passes; 2-D table discovery only (no 1-D cursor); no plant, self-test decode or definition; starts with an E7 ljmp, no FF FA stub", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "8 KB image, an early strategy [RD]. The fill-word control also changed its run, so the air-curve test says nothing here [SCAN].",
+]
+
+[profile]
+capabilities = []

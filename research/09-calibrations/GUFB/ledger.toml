@@ -127,6 +127,68 @@ definition_checked = false
 label              = "FACT"
 src                = "identity-golden.tsv row 63"
 
+# BEGIN strategy description (ledger-format.md section 14; imported from the strategy catalogue)
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-BLD = "Emulator build files: emulator/definitions/builds/a9l-stock.toml"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-ENG = "A9L engine simulator notes: research/05-hardware-io/engine-sim-a9l.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "Mustang 5.0 Fox, MAF, manual"
+vehicle = { v = "Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra", label = "FACT", src = "S-MS, S-MX, S-MC" }
+years = { v = "88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]", label = "CONFLICT", src = "S-MX, S-MC, S-CT, S-XA, S-RD, S-T" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-CT, S-BLD", note = "UNKNOWN (the emulator's build file models it as ford-302-ho-1989)" }
+displacement = { v = "5.0", label = "FACT", src = "S-CT, S-MC" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "manual (5-speed)", label = "FACT", src = "S-MS, S-MX, S-MC" }
+engine = { v = "ford-302-ho-1989", label = "INFERENCE", src = "S-BLD" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (32 KB x1, 56 KB x9 image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-9ffe @786a sums to zero in 8 of 10; table not found in GUFB/S0Z.BIN, kvitek/A9L.BIN; kvitek/A9L.BIN word sum 8D90, 2 bytes differ from the other A9L copies at 0x72C3", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { v = "A9L = E9ZF-12A650-AA, SFI-MA12A; X3Z = F3ZF-12A650-CA-MR, SFI-MA12A", label = "FACT", src = "S-XA, S-RD" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch5; SAW code present, off by calibration (Hphidres 0x9449 = 0 in all 10)", label = "FACT", src = "S-IGN" }
+fuel_metering = { v = "MAF: Maf (0x250) is interpolated from curve 0x8DE2 on every PIP rise, meter on A/D ch6; sequential (Outinj = 1); bench: 8 ch once per cycle", label = "FACT", src = "S-MS, S-ENG, S-SCAN, S-SW" }
+dcl = { v = "none: no CART code; only the 092F/0930 ports and a 0C80 console read", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 2
+section = "fox"
+strategy_name = { v = "GUFB", label = "FACT", src = "S-MS, S-MX, S-CT, S-MC, S-XA, S-ID" }
+catch_codes = { v = "A9L, A3M, A3M1, A3M2, A9M, D3D, S0Z, X3Z", label = "FACT", src = "S-ID, S-CT, S-MC" }
+emulator_support = { v = "full: A9L definition, engine and vehicle plant, KOEO/KOER self-test with STO decode, routines, TFI and EDIS-4/6/8 (EDIS chosen by Hphidres/PIPsC)", label = "FACT", src = "S-EMU" }
+notes = [
+  "Byte-identical copies: dantob 0A9L = openeec A9L over 0x2000-0x9FFF; A3M = A3M1 there too [ID] §4.",
+  "kvitek/A9L.BIN is the only copy whose source says stock, and it fails its checksum (word sum 8D90; 2 bytes differ from the other A9L copies at file offset 0x72C3) [RD].",
+  "The GUFB.xdf header lists A9L, A9M, A3M, A3M1, A3M2, D3D1, S0Z, X3Z [ID] §3.",
+  "Emulator build files: emulator/definitions/builds/a9l-stock.toml (engine ford-302-ho-1989, hardware mustang-50-sefi-maf-1989, vehicle mustang-50-t5-1989) [BLD].",
+]
+
+# END strategy description
+
 # ---------------------------------------------------------------------------------------- axes
 # Breakpoints come from the calibration's normalisers through the research, not from bytes a
 # test reads, so they are INFERENCE (ledger-format.md section 3 rule 3).

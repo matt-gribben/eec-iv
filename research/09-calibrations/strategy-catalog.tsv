@@ -1,7 +1,8 @@
 # Strategy catalogue: one row per public strategy. EEC-IV rows are keyed by identity scheme 3 (v3-...);
 # EEC-V rows by census group (eecv-<strategy>), because 8065 code has no scheme-3 identity yet.
-# Generated together with strategy-catalog.md by tools/strategy-catalog/gen.py (edit data.py and tail.md there,
-# then run: python3 research/09-calibrations/tools/strategy-catalog/gen.py .). The md holds the method, the
+# Generated together with strategy-catalog.md by tools/strategy-catalog/gen.py from the strategy ledgers
+# (research/09-calibrations/<NAME>/ledger.toml, and group.toml for the EEC-V groups; edit those, then run:
+# python3 research/09-calibrations/tools/strategy-catalog/gen.py .). The md holds the method, the
 # per-strategy notes, the conflicts, the targets with no image, and the source table for every source id below.
 # Each descriptive column <field> has a <field>_label: FACT (a source or a run states it), INFERENCE
 # (reasoned, a search summary, or general knowledge), UNKNOWN (searched, not found) or CONFLICT (sources

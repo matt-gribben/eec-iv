@@ -734,7 +734,10 @@ fn file_value_is_the_tree() {
     let keys: Vec<&str> = top.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(
         keys,
-        ["schema", "identity", "members", "axis", "table", "function", "scalar", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase"]
+        [
+            "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "ram", "relation", "signals", "profile", "readings", "self_test",
+            "bench", "plant", "phase"
+        ]
     );
     let table = v.get("table").unwrap();
     let Value::Map(tables) = table else { panic!() };
@@ -1228,9 +1231,16 @@ fn strategy_commands_answer_without_an_image() {
     assert_eq!((g.get("form"), g.get("strategy"), g.get("short_name")), (Some(&Value::Str("ledger".into())), Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
     assert_eq!(g.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(9));
     assert_eq!(g.get("members"), Some(&Value::Int(10)));
+    assert_eq!(g.get("family"), Some(&Value::Str("EEC-IV".into())));
+    assert_eq!(g.get("summary"), Some(&Value::Str("Mustang 5.0 Fox, MAF, manual".into())));
+    assert_eq!(g.get("years").and_then(|f| f.get("label")), Some(&Value::Str("CONFLICT".into())));
+    assert_eq!(g.get("cylinders").and_then(|f| f.get("v")), Some(&Value::Str("8".into())));
     let d = s.strategy_value("v3-2c550ab8f545f046").unwrap();
     assert_eq!(d.get("name"), Some(&Value::Str("A9L (GUFB family)".into())));
     assert_eq!(d.get("reference"), Some(&Value::Str("openeec-a9l".into())));
+    let app = &d.get("applications").and_then(Value::as_list).unwrap()[0];
+    assert_eq!(app.get("members").and_then(Value::as_list).map(|m| m.len()), Some(10), "no members key: every member");
+    assert_eq!(app.get("facts").and_then(|f| f.get("engine")).and_then(|e| e.get("v")), Some(&Value::Str("ford-302-ho-1989".into())));
     assert_eq!(d.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(6), "entry conflicts only; CONFLICT facts are labels");
     assert_eq!(s.strategy_value("v3-0000000000000000").unwrap_err(), "no strategy v3-0000000000000000 in the session's ledgers");
     assert!(s.strategy_value("eecv-CCAQA").is_err());

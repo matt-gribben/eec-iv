@@ -532,9 +532,11 @@ fn strategy_requests_through_json() {
     let l = handle_line(&mut s, r#"{"cmd":"strategies","id":3}"#, base).unwrap();
     assert_eq!((l["ok"].clone(), l["id"].clone()), (json!(true), json!(3)));
     assert_eq!(l["strategies"][0]["key"], "v3-2c550ab8f545f046");
+    assert_eq!(l["strategies"][0]["vehicle"]["label"], "FACT");
     let d = handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
     assert_eq!(d["ok"], true, "{d}");
-    assert_eq!(d["name"], "A9L (GUFB family)");
+    assert_eq!(d["features"]["ignition"]["label"], "FACT");
+    assert_eq!(d["catalogue"]["row"], 2);
     let bad = handle_line(&mut s, r#"{"cmd":"strategy","key":"eecv-NOPE"}"#, base).unwrap();
     assert_eq!(bad["error"], "no strategy eecv-NOPE in the session's ledgers");
     assert!(handle_line(&mut s, r#"{"cmd":"strategy"}"#, base).unwrap()["error"].as_str().unwrap().contains("key"));

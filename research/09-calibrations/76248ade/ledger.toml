@@ -1,0 +1,74 @@
+schema = "ledger/1"
+
+# Strategy ledger for 76248ade: LA3 MAF conversion (2.3 turbo).
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-76248ade5032fa86"
+strategy   = "76248ade"
+short_name = "76248ade"
+reference  = "eecanalyzer-la3-maf"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 69"
+
+[members.eecanalyzer-la3-maf]
+image              = "public/eec-iv/eecanalyzer/LA3/LA3_MAF.BIN"
+size               = 57344
+sha256             = "1888b3cf63f8a7939bd5774129ff1c02bb8e1f1551dc740ebcf79cd2850eaf4b"
+calibration        = "ea9ac824b9656f4d"
+fingerprint        = "ck@none-reset614912fa2d2f7593"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 69; roms/public/catalog.tsv row 67 (size, sha256)"
+
+[sources]
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+
+[application.all]
+summary = "LA3 MAF conversion (2.3 turbo)"
+vehicle = { v = "as LA3: Thunderbird / Merkur 2.3 turbo", label = "INFERENCE", src = "S-ID" }
+years = { v = "as LA3", label = "INFERENCE", src = "S-ID" }
+market = { v = "US", label = "INFERENCE", src = "S-ID" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "2.3", label = "INFERENCE", src = "S-ID" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "turbocharged", label = "INFERENCE", src = "S-ID" }
+transmission = { label = "UNKNOWN", src = "S-ID" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found in LA3/LA3_MAF.BIN", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-ID" }
+cylinders = { v = "4", label = "INFERENCE", src = "S-ID, S-RD" }
+ignition = { v = "TFI: SPOUT on HSO ch5; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "MAF conversion by the file name; a curve at 0x7800 (27 pts, X up to 0xBA80) did not change a 3 s run when scaled; bench injectors: ch6 twice per cycle", label = "INFERENCE", src = "S-GOLD, S-SCAN, S-SW" }
+dcl = { v = "none: no CART code and no window access", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 27
+section = "i4"
+strategy_name = { v = "LA3 family (T23B) with changed code (15 instructions changed)", label = "INFERENCE", src = "S-ID, S-MC" }
+catch_codes = { v = "LA3_MAF (file name)", label = "INFERENCE", src = "S-GOLD" }
+emulator_support = { v = "load and run: health check passes; 2-D table discovery only (no 1-D cursor); no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+
+[profile]
+capabilities = []

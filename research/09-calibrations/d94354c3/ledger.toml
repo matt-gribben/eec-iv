@@ -1,0 +1,78 @@
+schema = "ledger/1"
+
+# Strategy ledger for d94354c3: UNKNOWN.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-d94354c3d014a7d4"
+strategy   = "d94354c3"
+short_name = "U2L1"
+reference  = "eecanalyzer-u2l1"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 43"
+
+[members.eecanalyzer-u2l1]
+catch              = "U2L1"
+image              = "public/eec-iv/eecanalyzer/ELK1/U2L1.BIN"
+size               = 57344
+sha256             = "daadac9a431ee835da45f8cd3d41a04dd47ab4eb947102a84e32dcc8c6d62b90"
+calibration        = "5bf968a9d8662b84"
+fingerprint        = "ck@none-reset7c9f8bdb9de1d4c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 43; roms/public/catalog.tsv row 41 (size, sha256); catch code from the file name"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "UNKNOWN"
+vehicle = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT, S-XA" }
+years = { label = "UNKNOWN", src = "S-MC, S-CT" }
+market = { label = "UNKNOWN", src = "S-MC" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { label = "UNKNOWN", src = "S-MC, S-CT" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { label = "UNKNOWN", src = "S-MC" }
+transmission = { label = "UNKNOWN", src = "S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found in ELK1/U2L1.BIN", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch5; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6, ch7 twice per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "19200 group: DCL on; Go CART CCR 0x93 at 2417", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 39
+section = "unk"
+strategy_name = { v = "ELK1 (eecanalyzer folder); [MS] 'ELK1 (? – check)'; [MC] 'Unknown'", label = "INFERENCE", src = "S-EA, S-MS, S-MC" }
+catch_codes = { v = "U2L1 (file name; [MS] 'U2L1 (? – check)')", label = "INFERENCE", src = "S-GOLD, S-MS" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+
+[profile]
+capabilities = []

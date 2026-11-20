@@ -1,0 +1,81 @@
+schema = "ledger/1"
+
+# Strategy ledger for CBAZ0-0435285a: '94-95 Ford truck 5.0.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-0435285a9faae0be"
+strategy   = "CBAZ0-0435285a"
+short_name = "CBAZ0"
+reference  = "eecanalyzer-hug2"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 28"
+
+[members.eecanalyzer-hug2]
+catch              = "HUG2"
+image              = "public/eec-iv/eecanalyzer/CBAZ0/HUG2.BIN"
+size               = 57344
+sha256             = "d0b985124796c066643389d43b078f5b3ef6a0fc86055698fe75e73e70e8028f"
+calibration        = "58e6ae464fe54446"
+fingerprint        = "ck@418a-reset7c6679fb5da3c3e5"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 28; roms/public/catalog.tsv row 26 (size, sha256); catch code from the file name"
+
+[sources]
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+
+[application.all]
+summary = "'94-95 Ford truck 5.0"
+vehicle = { v = "Ford truck 5.0", label = "FACT", src = "S-CT, S-MS" }
+years = { v = "1994-95", label = "FACT", src = "S-CT, S-MS" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "5.0", label = "FACT", src = "S-CT" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { label = "UNKNOWN", src = "S-CT, S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-fffc @418a sums to zero in 1 of 1", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch8; no SAW code; built for a 2.0 µs tick (clock constants x1.2)", label = "INFERENCE", src = "S-IGN, S-ID" }
+fuel_metering = { v = "MAF: MAF-shaped curve 0xD8FE changes a run when scaled; bench injectors: 8 ch once per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "9600 group: DCL on; Go CART CCR 0x92 at 5897", label = "FACT", src = "S-DCL" }
+duce = { v = "used (0940-096E)", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 9
+section = "sn95"
+strategy_name = { v = "CBAZ0", label = "FACT", src = "S-CT, S-MC, S-MS" }
+catch_codes = { v = "HUG2", label = "FACT", src = "S-CT, S-MC" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; built for a 2.0 µs tick, the emulator runs a fixed 2.4 µs tick, so its timing reads x1.2", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "The same reached code as P5X0 with the clock constants scaled [ID].",
+]
+
+[profile]
+capabilities = []

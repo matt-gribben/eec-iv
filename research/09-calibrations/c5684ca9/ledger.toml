@@ -1,0 +1,105 @@
+schema = "ledger/1"
+
+# Strategy ledger for c5684ca9: '94-95 Ford truck 5.0/5.8, MAF.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-c5684ca947e5b3b6"
+strategy   = "c5684ca9"
+short_name = "HOG0"
+reference  = "eecanalyzer-hog0"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 16-17, 90"
+
+[members.eecanalyzer-hog0]
+catch              = "HOG0"
+image              = "public/eec-iv/eecanalyzer/AHACB/HOG0.bin"
+size               = 57344
+sha256             = "cfac9bbcd36ea2f75a5f102c84e0a66203acb479f6e9b766fda79783c80d47d7"
+calibration        = "7e6b2bd13620550c"
+fingerprint        = "ck@36f8-reset3825fa3a4bdaa953"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 16; roms/public/catalog.tsv row 14 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-vex1]
+catch              = "VEX1"
+image              = "public/eec-iv/eecanalyzer/AHACB/VEX1.bin"
+size               = 57344
+sha256             = "28ec34d2ed9948b49c1ceb8786b085214737f07caec07d9a476f1876116c8400"
+calibration        = "9f7f7cf2ebaa72a2"
+fingerprint        = "ck@36f8-reset3825fa3a4bdaa953"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 17; roms/public/catalog.tsv row 15 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-way1]
+catch              = "WAY1"
+image              = "public/eec-iv/eecanalyzer/VEX1/WAY1.BIN"
+size               = 57344
+sha256             = "a460fd12ee32b9fa3612b69304eaf35d94d007aaf3dd76ad1d01d0e41d6a09b7"
+calibration        = "06ad13dbd4434d55"
+fingerprint        = "ck@36f8-reset3825fa3a4bdaa953"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 90; roms/public/catalog.tsv row 88 (size, sha256); catch code from the file name"
+
+[sources]
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "'94-95 Ford truck 5.0/5.8, MAF"
+vehicle = { v = "Ford truck 5.0/5.8 [CT]; per image: VEX1 and WAY1 'F-150 Lightning' [MC], WAY1 'Truck, 5.0L, 1995' [CT]", label = "FACT", src = "S-CT, S-MS, S-MC" }
+years = { v = "1994-95", label = "FACT", src = "S-CT, S-MS" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "5.0/5.8", label = "FACT", src = "S-CT" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { label = "UNKNOWN", src = "S-CT, S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-fffe @36f8 sums to zero in 3 of 3", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch8; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "MAF ('94-95-ish MAF trucks' for VEX1); MAF-shaped curve 0xD53A changes a run when scaled; bench: 8 ch once per cycle", label = "FACT", src = "S-MS, S-SCAN, S-SW" }
+dcl = { v = "9600 group: DCL on; Go CART CCR 0x92 at 4ceb", label = "FACT", src = "S-DCL" }
+duce = { v = "used (0940-096E)", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 14
+section = "truck"
+strategy_name = { v = "AHACB [MS][CT] | HOG0 and VEX1 as separate strategies [MC]", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
+catch_codes = { v = "HOG0, VEX1, WAY1", label = "FACT", src = "S-MS, S-CT" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "WAY1's model is in conflict between [MC] and [CT] (see Conflicts).",
+]
+
+[profile]
+capabilities = []

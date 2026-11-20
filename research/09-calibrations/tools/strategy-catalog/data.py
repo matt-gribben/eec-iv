@@ -1,5 +1,9 @@
 # Hand-entered rows for the strategy catalogue. Each field is (value, label, [source ids]).
 # Built from the three survey reports of 2026-11-20 (repo + ROM, web EEC-IV, EEC-V).
+#
+# IMPORT SOURCE ONLY. Since 2026-11-21 the strategy ledgers (research/09-calibrations/<NAME>/ledger.toml
+# and group.toml) are the source of the catalogue: import.py wrote them from these rows once, and gen.py
+# reads the ledgers, not this file. Edit the ledgers, not this file.
 
 def F(v, l, *t):
     return (v, l, list(t))
