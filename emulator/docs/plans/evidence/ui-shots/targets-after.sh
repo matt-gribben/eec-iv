@@ -1,0 +1,33 @@
+# Click targets (window-relative x,y at 1280x820 plus the 32 px title bar) for the UI after S1e:
+# fixed tab labels, Trace recording in the Trace tab, window titled by the ROM file name.
+MAIN_TITLE=A9L.BIN
+NOROM_TITLE=EEC-IV
+INS_TITLE=Instruments
+RUN=136,50
+TRACE_ON=
+TRACE_RECORD=1095,657    # Record checkbox in the Trace tab header
+SPEED_10X=545,50
+INSTRUMENTS=431,50
+TAB_HSO=95,656
+TAB_TRACE=152,656
+TAB_ENGINE=205,656
+TAB_ROUTINES=267,656
+RIGHT_PANEL=1100,400
+LEFT_PANEL=180,400
+USE_ENGINE=48,693        # "Use Engine"
+START=31,689
+ENGINE_BODY=640,780
+ENGINE_FIRST=1           # Run needs Engine as the vehicle
+ROUTINE_RUN=569,539
+ROUTINE_STALL=57,726     # "Stall and restart" in the routine list
+INS_TABLES=112,46
+INS_CURVES=167,46
+CURVE_LIVE=110,160       # "Closed-throttle spark vs RPM"
+TABLE_LAMBDA=93,279      # "Open-loop fuel (λ)"
+AFR_TOGGLE=553,87        # "AFR" in the λ | AFR group
+FOUND_TABLE=60,548       # first undefined table (9CE8)
+OPEN_ROM=50,50           # Open ROM in the toolbar (no-ROM launch)
+KEY_CYCLE=336,50
+OTHER_TITLE=A9P.BIN
+OTHER_ROM=/Users/matthew/Development/Personal/EEC-IV-Stuff/research/09-calibrations/roms/public/eec-iv/eecanalyzer/GUF1/A9P.BIN
+TAB_ENGINE_TALL=205,506  # Engine tab while the taller Routines panel is open

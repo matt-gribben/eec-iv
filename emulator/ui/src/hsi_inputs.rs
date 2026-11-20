@@ -64,7 +64,7 @@ impl EecApp {
             _ => String::new(),
         };
         h_flex()
-            .w(px(172.))
+            .w(px(168.))
             .h(px(22.))
             .gap_1()
             .text_size(px(theme::T_NOTE))
@@ -120,8 +120,8 @@ impl EecApp {
                     .gap_2()
                     .w_full()
                     .child(div().w(px(58.)).child("PIP"))
-                    .child(div().flex_1().child(Slider::new(&self.rpm_slider).disabled(!has_rom || engine_pip)))
-                    .child(div().w(px(64.)).font_family(theme::MONO).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
+                    .child(div().flex_1().min_w_0().child(Slider::new(&self.rpm_slider).disabled(!has_rom || engine_pip)))
+                    .child(div().w(px(56.)).flex_none().font_family(theme::MONO).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
             )
             .child(
                 h_flex().gap_2().pt_1().child(div().w(px(58.)).child("Vehicle")).child(

@@ -576,7 +576,8 @@ fn name_and_unit(name: &str, unit: &str) -> String {
 
 /// The definition's name over its list: a plain header (it is data, not a section label).
 fn definition_header(name: &str) -> Div {
-    div().pt_1().pb_1().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().overflow_hidden().child(name.to_string())
+    // flex_none: in a list taller than its pane, a clipped child would otherwise shrink to nothing.
+    div().flex_none().pt_1().pb_1().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().overflow_hidden().child(name.to_string())
 }
 
 /// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a

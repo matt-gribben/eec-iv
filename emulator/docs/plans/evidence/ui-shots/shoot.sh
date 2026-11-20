@@ -31,6 +31,10 @@ sc $(pt $ENGINE_BODY) -10; shot 13-engine-running-scrolled
 sc $(pt $ENGINE_BODY) 20
 tab $TAB_ROUTINES; shot 14-tab-routines
 c $(pt $ROUTINE_RUN); sleep 6; shot 15-routine-running
+if [ -n "${EXTRAS:-}" ]; then
+    # The engine's controls while the routine drives them (indicators, not moving sliders).
+    tab ${TAB_ENGINE_TALL:-$TAB_ENGINE}; shot 25-engine-during-routine; tab $TAB_ROUTINES
+fi
 
 # Instruments, while the routine runs.
 c $(pt $INSTRUMENTS); sleep 2
@@ -54,6 +58,17 @@ c $(pt $SPEED_10X); sleep 25
 shot 23-main-after-routine
 
 # No ROM: a path that does not exist.
+MAIN_TITLE=${NOROM_TITLE:-$MAIN_TITLE}
 launch /nonexistent/rom.bin
 shot 24-no-rom-error
+if [ -n "${EXTRAS:-}" ]; then
+    # Tooltips that show the real key binding.
+    hover $(pt $OPEN_ROM); sleep 2.5; snap 26-open-rom-tooltip
+    # Another strategy (GUF1, no ledger): gated controls disabled, with the profile tooltips.
+    MAIN_TITLE=${OTHER_TITLE:?}
+    launch "${OTHER_ROM:?}"
+    c $(pt $RUN); sleep 3; tab $TAB_ENGINE; shot 27-other-strategy
+    hover $(pt $KEY_CYCLE); sleep 2.5; snap 28-other-strategy-key-cycle-tooltip
+    hover $(pt $USE_ENGINE); sleep 2.5; snap 29-other-strategy-use-engine-tooltip
+fi
 pkill -x eec-ui
