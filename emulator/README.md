@@ -52,11 +52,12 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 | `src/bus.rs` | 64 KiB map: zero register, SFR dispatch, RAM, write-protected ROM, A0-toggle odd word access, external input ports (0x0900-0x09FF) |
 | `src/periph.rs` | Interrupt controller, master timer, watchdog, A/D, HSI, HSO, LSO (with change log), BIDI |
 | `src/sto.rs` | STO decoder: pulse classes (hyper/fast/slow/level) and trouble codes |
-| `src/harness.rs` | Bench side: input models (A9L OCC/FPM), A9L KOEO inputs, key cycle keeping KAM, `run_seconds` |
-| `src/tables.rs` | Lookup-routine discovery, live table cursor, table and curve definitions (A9L) |
+| `src/harness.rs` | Bench side: input models (OCC/FPM from the bench profile), KOEO inputs, key cycle keeping KAM, `run_seconds` |
+| `src/tables.rs` | Lookup-routine discovery, live table cursor, table and curve definitions (from the strategy ledgers) |
+| `src/ledger.rs` | Strategy ledgers (`research/09-calibrations/<STRATEGY>/ledger.toml`, format in `docs/plans/ledger-format.md`): identity, definition, profile and capabilities; the GUFB (A9L) ledger is built in |
 | `src/identity.rs` | Strategy identity: a static walk of the code from the reset and interrupt vectors (jump tables, pushed return addresses, inline call arguments); strategy id = hash of the program reached (instructions, vectors, call arguments), calibration id = hash of the rest (jump-table cells included); scheme, verdict, fingerprint, code signatures. Groups the 113 public images into 53 strategy ids (`research/09-calibrations/strategy-identity.md`, `cargo run --release --example identity_groups`) |
 | `src/routine.rs`, `routines/` | Routine parser and runner, built-in routines |
-| `src/engine.rs` | Engine simulator (A9L 5.0): crank signal, sensors, warm-up, output measurement, the ignition choice from A9L's calibration, and the module's own readings (`A9lReadings`) |
+| `src/engine.rs` | Engine simulator (a 5.0 V8 in a Mustang, on a strategy's engine profile): crank signal, sensors, warm-up, output measurement, the ignition choice from the calibration, and the module's own readings (`A9lReadings`, through the dashboard profile) |
 | `src/ignition.rs` | Crank angle and engine geometry; the TFI and EDIS-4/6/8 ignition modules (PIP, SPOUT or SAW decode, coil firings, IDM), tested without a ROM |
 | `src/session.rs` | The command layer: a `Session` (machine, plant, table cursor, inputs, output history, calibration edits, snapshots, command log) driven by `Command`s that return plain data. Every front end goes through it; a saved command log replays to the same machine |
 | `bench/` | `eec-bench`: JSON-lines CLI over the command layer, for scripts and agents (`bench/README.md`) |
@@ -80,7 +81,7 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 
 - **Timing:** state counts are coarse (T1). Transcribe Ford pocket guide C4–C10 per-mode tables.
 - **Engine model:** torque, airflow, manifold volume, heat and cold-fuel-loss constants are generic estimates tuned to plausible behaviour (idle ~750 RPM at ~30 % idle-air duty, warm-up ~7 min, a -7 °C start idles). Full-load torque is low: a WOT pull in second from 20 mph to 5500 RPM takes about 15 s (a real 5.0 takes about 5). The SPOUT edge sense at the connector is still open (`research/05-hardware-io/engine-sim-a9l.md` §10). Transient fuel (accel enrichment) units are not traced.
-- **Bench models are A9L-specific** (`src/harness.rs`). The OCC model is a bench invention that makes the output tests pass, not a model of the real circuit. Other strategies need their own pin/port maps before KOEO means anything for them.
+- **Only GUFB (A9L) has a ledger with a profile.** The bench, engine, key cycle, codes and readings need a strategy ledger that declares them; other strategies get none of them until their ledger is written. The OCC model is a bench invention that makes the output tests pass, not a model of the real circuit.
 - **Ignition: TFI and EDIS-4/6/8 run on A9L only.** Phases E1-E3 of `docs/plans/ignition-edis.md` are done: the crank, geometry, TFI and EDIS models, and A9L through EDIS (Hphidres 0x9449 = 1; PIPsC 6 or 4 for a synthetic EDIS-6 or EDIS-4). Gaps:
   - A synthetic EDIS-6 or EDIS-4 on A9L checks spark only: the fuel side stays A9L's eight injectors on two banks of four (`IoMap::inj_bank`) and its V8 calibration, and the engine constants stay the 5.0's.
   - The native EDIS strategies (ANY1, VET1 and CZAW0 are EDIS-6, ANTI is EDIS-4, DZA1 is EDIS-8) need plant profiles (pin map, sensors, the 2.0 µs HSO tick of W4D2 and DZA1); that is phase E4.

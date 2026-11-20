@@ -1,7 +1,8 @@
 //! Self-Test Output (STO) decoder: turns the logged edges of the STO line into trouble codes.
 //!
-//! On A9L, STO is LSO (SFR 0x02) bit 5, 1 = STO active / MIL on (FACT: @3521 `orb R46,20`
-//! "MIL ON", written to the port only at @25fe).  Other strategies may use another bit.
+//! The self-test profile of the strategy's ledger names the STO line (an LSO bit). On A9L it is
+//! LSO (SFR 0x02) bit 5, 1 = STO active / MIL on (FACT: @3521 `orb R46,20` "MIL ON", written to
+//! the port only at @25fe).
 //!
 //! Timing (FACT from the A9L encoder constants @34e8-34ff and Sub45/Sub46; see
 //! `research/05-hardware-io/hsi-sti-sto.md` §4.6).  One pulse is one ON cell:

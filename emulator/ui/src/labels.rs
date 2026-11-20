@@ -156,4 +156,22 @@ mod tests {
         assert_eq!(for_strategy(StrategyKey { id: StrategyId(1), ..tables::GUFB }).name, "generic");
         assert!(std::ptr::eq(for_ledger(None), &GENERIC));
     }
+
+    /// M1 (UI half): a ledger loaded from a directory (a GUFB copy with short name A9X)
+    /// replaces the built-in one, and its labels carry its name.
+    #[test]
+    fn labels_follow_a_directory_ledger() {
+        use eec_emu::ledger::BUILTIN;
+        let root = std::env::temp_dir().join(format!("eec-ui-ledgers-{}", std::process::id()));
+        let dir = root.join("GUFB");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+        std::fs::write(dir.join("ledger.toml"), BUILTIN[0].text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1)).unwrap();
+        let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{e:?}"));
+        let l = reg.by_key(tables::GUFB).unwrap();
+        assert_eq!(for_ledger(Some(l)).name, "A9X");
+        assert_eq!(for_ledger(Some(l)).hsi[3], "STI");
+        assert_eq!(for_strategy(tables::GUFB).name, "A9L", "the built-in registry is unchanged");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }

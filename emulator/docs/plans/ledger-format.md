@@ -1,10 +1,12 @@
 # Strategy ledger format (definition workbench phase 4a)
 
-**Status:** specification, 2026-11-20. Branch `ledger-4a` from main `ecfc395`. Step 1 of 2 is
-implemented: `src/toml.rs`, `src/ledger.rs`, `build.rs`, the GUFB ledger and its tests
+**Status:** implemented, 2026-11-20, on branch `ledger-4a` from main `ecfc395`, in two steps.
+Step 1: `src/toml.rs`, `src/ledger.rs`, `build.rs`, the GUFB ledger and its tests
 (`tests/ledger_gufb.rs`, `tests/ledger_format.rs`), with `defs::A9L_LEDGER` generated from the
-file. Step 2 rewires the consumers (§10.4-§10.7), the session commands (§8) and the UI gates
-(§6.6), and adds P5, P6, N1, U1 and the session half of J1.
+file. Step 2: the consumers read the matched ledger's profile (§10.4-§10.7), the hand-written A9L
+Rust is deleted, the session `ledger` and `ledgers` requests (§8, §1.3), the UI gates (§6.6), and
+the tests P5, P6, N1, U1, the session half of J1 and `consumers_match_the_gate_sites`. Where step
+2 differs from the text below, the text says so in a "Step 2:" note.
 **Parent plan:** [definition-workbench.md](./definition-workbench.md), the 4a row of the Phases table,
 component 4 and open decisions 1 and 3.
 **Readers:** the people (and agents) building 4a. Follow this document exactly. Where it leaves
@@ -119,6 +121,14 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
     only). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
     only before `load`; afterwards it is refused with "load ledgers before the image".
   - `eec-bench`: `--ledgers DIR` sends that command first.
+  - Step 2: `ledgers` and `ledger` are not `session::Command` variants. The unchanged test
+    `bench/tests/bench_a9l.rs` `every_command_round_trips_through_json` matches `Command` with no
+    catch-all arm, counts 35 variants, and wants a sample for every `COMMANDS` row, so a new
+    variant or row breaks it. They are `Session::load_ledgers(dir, base)` and
+    `Session::ledger_value()`, and `eec-bench` answers them beside `help` from a second table,
+    `LEDGER_COMMANDS` (`help` lists it under `ledger_commands`). `load` clears the log, so the
+    session logs the `ledgers` request ahead of every `load` instead; `--replay` then loads the
+    same set. `Session::with_registry` gives a session a registry directly (the tests use it).
   - `eec-run`: `--ledgers DIR`.
   - UI: built-in only in 4a (no control).
 
@@ -985,6 +995,12 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
   gate sites in §6.1.
   - It is documentation that the test P5 (§12) iterates.
   - Each gate site's code carries a comment naming its row.
+  - Step 2: one name per gate site (the UI rows are split: `ui Codes`, `ui Run KOEO`, `ui Run
+    KOER`, `ui STI switch`, `ui CHECK ENGINE lamp`, `ui Dashboard`, `ui Vehicle: Engine`, `ui
+    Engine tab`, `ui Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
+    (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
+    "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
+    those comments in production code to equal the table.
 
 ### 6.3 Session gates
 
@@ -1043,6 +1059,14 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   from §6.1.
 - **Every control in the list renders disabled with that tooltip.** Each one stays visible: the
   Vehicle selector is shown always, with Bench and Engine disabled.
+- Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
+  verdict); `Machine::routine_gate` gates Run by the routine's steps (`RoutineRunEngine` for one
+  that drives the engine, `RunKoeo`/`RunKoer` for STI and `expect codes` steps without/with the
+  engine, `KeyCycle` for `key cycle`). The Dashboard tab is disabled without a dashboard profile
+  but carries no tooltip: gpui-component 0.8.1's `Tab` has no tooltip. Without a self-test
+  profile the STI switch is disabled and a routine's `sti` step does nothing, but a grounded STI
+  set in `Inputs` still pulls HSI3 low: the unchanged UI test
+  `inputs_survive_reset_and_pip_follows_rpm` grounds it on a generic image.
 - **No UI string names a strategy.** These come from the ledger:
   - the toolbar's identity text uses `short_name` only where it is the strategy's name;
   - the ignition reason shows the scalar `name`s (`Hphidres`, `PIPsC`) and values;
@@ -1106,6 +1130,9 @@ pub struct StrategyLedger {
 
 - It is `Clone` and `Debug`. Holders keep `&'static StrategyLedger`.
 - `EngineConfig` gains a field `ledger: LedgerRef`.
+  - Step 2: `LedgerRef::new(&'static StrategyLedger) -> Option<LedgerRef>` is `None` unless
+    the ledger declares `engine`, so `LedgerRef::engine()`, `bench()` and `dashboard()` always
+    have their profile; `EngineSim::for_ledger` returns `Option<EngineSim>`.
   - `LedgerRef(&'static StrategyLedger)` is `Copy`. Its `Debug` prints
     `LedgerRef(v3-2c550ab8f545f046)`, so `EngineConfig`'s `Debug` stays short and comparable
     (§12, G4).
@@ -1181,6 +1208,8 @@ in-source tests). Each one is generated from the named ledger key.
 
   - With no Verified ledger, every field is `null` except `match`, and `capabilities` is `[]`.
   - With a Related ledger, `key` is still `null`, and `related` gives that ledger's key.
+  - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
+    keys are the same in every response.
 - **Tree mapping** (lossless, file order):
 
   | TOML | JSON |
@@ -1480,11 +1509,11 @@ pattern) and `tests/ledger_format.rs` (no corpus).
 | S1 | `signature_matches_ledger_identity` | `code.sig` decodes; its key and name equal `identity.key` and `strategy` | edit `identity.key` |
 | M1 | `match_uses_the_registry` (corpus) | openeec A9L is Verified to the GUFB ledger; A9L2 is Related with `nearest == "GUFB"`; LA3 is None; a registry loaded from a temp copy of the GUFB folder with `short_name = "A9X"` replaces the built-in one, and `Labels.name` follows | make `load_dir` keep the built-in on a duplicate key |
 | P5 | `each_capability_gates_exactly_its_consumers` (corpus) | for each capability in {`key_cycle`, `self_test`, `dashboard`, `bench`, `engine`}, a registry made from the GUFB text with that capability (and those requiring it) removed from the list is used with openeec A9L. The consumers of that capability (`CONSUMERS`) are refused with the §6.4 template ("no strategy has one"); every consumer of the remaining capabilities still works. Session commands are checked, plus `BenchHost` hooks (`key_cycle`, `readings`, `codes`). | gate `codes` on `dashboard` instead of `self_test` |
-| P6 | `no_ledger_disables_every_gated_control` | session: LA3 (corpus) and the synthetic 0xFF image refuse every gated command (`key_cycle`, `a9l_readings`, `codes`, `plant engine`, `plant bench`) with the §6.4 text, `info.capabilities == []`, `a9l_features == false`. UI (in-source test in `gates.rs`): `gate(c, true, None)` gives exactly the §6.1 tooltip for every `Control`, and `gate(c, false, _)` gives `Unknown strategy`. | change one tooltip string, or let `StiSwitch` through with no profile |
+| P6 | `no_ledger_disables_every_gated_control` (step 2: also A9P (GUF1), A9L2 and the EEC-V XDT2, in the session and through `Machine::gate` on loaded images in `ui/src/machine.rs`) | session: LA3 (corpus) and the synthetic 0xFF image refuse every gated command (`key_cycle`, `a9l_readings`, `codes`, `plant engine`, `plant bench`) with the §6.4 text, `info.capabilities == []`, `a9l_features == false`. UI (in-source test in `gates.rs`): `gate(c, true, None)` gives exactly the §6.1 tooltip for every `Control`, and `gate(c, false, _)` gives `Unknown strategy`. | change one tooltip string, or let `StiSwitch` through with no profile |
 | J1 | `ledger_command_returns_the_file` | the `ledger` response's `file` has every top-level section and entry of the parsed file, in file order, with addresses as written; `null`s for LA3 | drop `[relation.*]` from the JSON mapping |
 | D1 | `cal_resolves_through_the_registry` | `set().build("a9l-stock", &refs(cal_ledgers()))` equals the build with `&A9L_LEDGER`; `strategy = "GUFX/A9L"` is refused on `strategy` | remove the strategy-name check |
 | C1 | `gufb_conflicts_are_the_known_three` | `conflicts` paths are exactly `signal.am1`, `signal.am2`, `signal.am1_port`, `signal.am2_port`, `ram.fmem` and `ram.ectcnt` | delete one `conflict` line |
-| N1 | `no_hard_coded_a9l_in_production` | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src`, except the developer default ROM path in `app.rs` (§10.7) | put `harness::A9L_KAM` back into `session.rs` |
+| N1 | `no_hard_coded_a9l_in_production` (step 2: the scan stops at each file's `mod tests`, because some files now have `#[cfg(test)] use` lines that keep unchanged in-source tests compiling; it also forbids `builtin_gufb(`, `LedgerRef::gufb(`, `BUILTIN[0]`, `gufb::GUFB` and `PORT_0930` outside the wrappers, which it names by file and function) | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src`, except the developer default ROM path in `app.rs` (§10.7) | put `harness::A9L_KAM` back into `session.rs` |
 | U1 | `labels_from_the_ledger` (UI, in-source) | `for_strategy(GUFB)` gives `name == "A9L"` and the §4.11 display names on their pins; a no-ledger key gives `"generic"` | swap two signals' pins |
 
 ### 12.3 Unchanged

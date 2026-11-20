@@ -114,20 +114,21 @@ log: rerun the log to reproduce it (see "Command log and replay").
   model can be probed by what it drives.
 - **The plant** is what the module is plugged into:
   - `none`: nothing reacts. The inputs are exactly what you set.
-  - `bench`: the A9L test bench. Sensors are in range, BP pulses, and the OCC and fuel-pump
-    monitor follow the module's outputs. This is enough for the key-on, engine-off self-test
-    (KOEO).
+  - `bench`: the strategy's test bench, from its ledger's bench profile. Sensors are in range,
+    BP pulses, and the OCC and fuel-pump monitor follow the module's outputs. This is enough for
+    the key-on, engine-off self-test (KOEO).
   - `engine`: a simulated 5.0 litre V8 in a car. It produces the crank signal (PIP), ignition
     feedback and every sensor, and it answers the module's spark, fuel and idle air. It is
-    controlled with the `engine` command. Its ignition is a TFI, or an EDIS when the
-    calibration asks for one (A9L: Hphidres 0x9449 set; PIPsC 0x9E61 = 4, 6 or 8 picks EDIS-4,
-    -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
+    controlled with the `engine` command. Where the module is wired and how it reads its sensors
+    come from the ledger's engine profile. Its ignition is a TFI, or an EDIS when the calibration
+    asks for one through the profile's ignition selector (A9L: Hphidres 0x9449 set; PIPsC 0x9E61
+    = 4, 6 or 8 picks EDIS-4, -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
     side stays the V8's (eight injectors on two banks of four).
 
   A plant drives some A/D channels and HSI pins itself. The `plant` response lists them (bit n =
   channel or pin n). Your values for those are kept and used again once the plant changes. The
-  bench and engine plants also drive the fuel-pump-monitor input port (0x0930); it is removed
-  when the plant changes, so the strategy reads RAM there again.
+  bench and engine plants also drive the fuel-pump-monitor input port (A9L: 0x0930); it is
+  removed when the plant changes, so the strategy reads RAM there again.
 - **Snapshots** hold everything: the CPU, RAM, ROM, peripherals, plant, inputs, output history,
   lookup record, trouble-code (STO) record and edit record. `restore` puts all of it back,
   including the edit list as it was at the snapshot. Running from a restored snapshot repeats
@@ -139,19 +140,24 @@ log: rerun the log to reproduce it (see "Command log and replay").
 - **Identity.** On `load` the emulator computes the strategy id (a hash of the code reachable
   from the reset and interrupt vectors), the calibration id (a hash of the rest), a fingerprint
   and a verdict, once, and `info` shows them (`research/09-calibrations/strategy-identity.md`).
-  The strategy id is written with its identity scheme (`v3-...`). A built-in definition applies
-  only to the strategies it is verified on. An image whose code is close to a verified strategy
-  (a patched copy) is reported as related, with how many instructions differ, and the definition
-  is not applied to it.
-- **A9L-only features.** `key_cycle`, `a9l_readings`, `codes` and the `bench` and `engine` plants
-  apply only when the built-in A9L definition is verified for the image's strategy, which means
-  the image runs the GUFB strategy (A9L, the 1989-93 Mustang 5.0, and the other GUFB images such
-  as A9M). `info` shows this as `"a9l_features": true`. The definition is verified on GUFB only,
-  so the RAM addresses these commands use are FACT wherever they apply. GUF1 and GUFA (about half
-  of their reached instructions are identical to A9L's) are not GUFB, and neither is A9L2, a
-  patched A9L that `info` reports as related to GUFB. On any image that is not GUFB the commands
-  return an error that says so. Use `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `run`,
-  `inputs` and `outputs` there instead.
+  The strategy id is written with its identity scheme (`v3-...`).
+- **Strategy ledgers.** Everything strategy-specific comes from the strategy's ledger, one TOML
+  file per strategy (`research/09-calibrations/<STRATEGY>/ledger.toml`; the format is
+  `emulator/docs/plans/ledger-format.md`). The GUFB (A9L) ledger is built in; `ledgers` (or
+  `--ledgers DIR`) adds a directory of them. A ledger applies only to an image whose strategy id
+  is the ledger's key. An image whose code is close to a ledger's strategy (a patched copy) is
+  reported as related, with how many instructions differ, and nothing of the ledger applies to it.
+- **Capabilities.** A ledger's profile lists what it lets the emulator do: `key_cycle` (the
+  Keep-Alive Memory range), `self_test` (the STO and STI lines: `codes`), `dashboard` (the
+  module's RAM readings: `a9l_readings`), `bench` and `engine` (the plants), and `definition`,
+  `cal`, `labels` and `phase`. `info` lists the image's under `capabilities`; `a9l_features` is
+  `true` when it has all of `key_cycle`, `self_test`, `dashboard`, `bench` and `engine` (GUFB:
+  A9L, the 1989-93 Mustang 5.0, and the other GUFB images such as A9M). A command whose
+  capability the image's ledger lacks is refused with one text: `<command> needs <a ...> profile,
+  and this image's strategy is not GUFB (A9L) (<how the image matched>)`, naming the ledgers that
+  have it. GUF1 and GUFA (about half of their reached instructions are identical to A9L's) are not
+  GUFB, and neither is A9L2, a patched A9L that `info` reports as related to GUFB. Use `set_ad`,
+  `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `run`, `inputs` and `outputs` there instead.
 
 ## Commands
 
@@ -201,18 +207,20 @@ Reports the image and the machine. It takes no fields.
 | `rom_start`, `rom_end` | the ROM window (writes there by the strategy are ignored) |
 | `image_first`, `image_last` | the addresses the file's bytes occupy; `poke_cal` works only here |
 | `hooks` | where the 2-D table lookup routine and the byte and word function searches were found (`null`: not found in this image) |
-| `definition` | the built-in definition verified for the image's strategy, or `null` |
+| `definition` | the definition of the ledger verified for the image's strategy, or `null` |
 | `definition_match` | how the built-in definitions match: `{"kind":"verified","definition","text"}`; `{"kind":"related","definition","nearest","nearest_strategy","changed","changed_constant","added","missing","similarity","text"}` when the code is close to a verified strategy but the definition is not applied (`changed`: instructions at the same address with other bytes, `changed_constant` of them only in a constant; `added`, `missing`: instructions only this image or only the verified one reaches); or `{"kind":"none","text"}` |
-| `a9l_features` | the A9L-only commands apply (the definition is the A9L one, verified for this strategy) |
+| `a9l_features` | the verified ledger has the key-cycle, self-test, dashboard, bench and engine profiles |
+| `ledger` | the key of the ledger verified for the image's strategy, or `null` |
+| `capabilities` | that ledger's capabilities (`[]` with none) |
 | `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
 
-A patched A9L (A9L2) is reported as related and gets no A9L features:
+A patched A9L (A9L2) is reported as related and gets none of the GUFB ledger's profile:
 
 ```json
 {"cmd":"load","path":"A9L2_220405.bin"}
 {"ok":true,"cmd":"load","name":"A9L2_220405.bin",...,"definition":null,"definition_match":{"kind":"related","definition":"A9L (GUFB family)","nearest":"GUFB","nearest_strategy":"v3-2c550ab8f545f046","changed":49,"changed_constant":12,"added":134,"missing":12,"similarity":0.9775294695481336,"text":"nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978"},"a9l_features":false,"identity":{"strategy":"v3-e449c592a23508e6","calibration":"6581d8814221d27f","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},...}
 {"cmd":"plant","plant":"engine"}
-{"ok":false,"cmd":"plant","error":"the engine plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
+{"ok":false,"cmd":"plant","error":"plant engine needs an engine profile, and this image's strategy is not GUFB (A9L) (nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
 ```
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |
@@ -237,9 +245,9 @@ record, the output history and the trouble-code record start again (as they do a
 
 ### key_cycle
 
-Turns the key off and on again. RAM is lost, but Keep-Alive Memory survives (A9L: 0x0700-0x07FF,
-from its listing header). Emulated time carries on and a running engine stops. A9L only: other
-strategies' Keep-Alive Memory ranges are not known yet. The self-test usually needs a key cycle
+Turns the key off and on again. RAM is lost, but Keep-Alive Memory (the key-cycle profile's range;
+A9L: 0x0700-0x07FF, from its listing header) survives. Emulated time carries on and a running
+engine stops. Needs a key-cycle profile. The self-test usually needs a key cycle
 first, so that the strategy finds a valid Keep-Alive Memory signature.
 
 ```json
@@ -397,10 +405,11 @@ the last load, reset or key cycle. This works on any strategy, with or without a
 
 ### plant
 
-Chooses what the module is plugged into: `"none"`, `"bench"` or `"engine"`. `bench` and `engine`
-are A9L only. Choosing `bench` also sets the in-range sensor values the self-test needs (TP 0x0B0,
-NDS 0x2C0, EVP 0x060). Leaving the engine stops it. Leaving `bench` or `engine` also removes the
-fuel-pump-monitor input port (0x0930) they drive.
+Chooses what the module is plugged into: `"none"`, `"bench"` or `"engine"`. `bench` needs a bench
+profile and `engine` an engine profile. Choosing `bench` also sets the in-range sensor values the
+self-test needs (the profile's; A9L: TP 0x0B0, NDS 0x2C0, EVP 0x060). Leaving the engine stops it.
+Leaving `bench` or `engine` also removes the fuel-pump-monitor input port (A9L: 0x0930) they
+drive.
 
 | Response field | Meaning |
 |---|---|
@@ -652,7 +661,7 @@ engine run listed 123 functions of which 67 were addresses inside another functi
 
 ### definition
 
-The built-in definition verified for the image's strategy (see `info`): every table and function
+The definition of the ledger verified for the image's strategy (see `info`): every table and function
 with its address, size, scaling, units, axes and what the run so far confirmed. `name` is `null`
 and the lists are empty when no definition is verified for it; `match` then says whether the
 image is related to a verified strategy. It takes no fields.
@@ -721,8 +730,9 @@ Disassembles instructions, in the same syntax as the SAD listings in the researc
 
 ### a9l_readings
 
-The A9L strategy's own view of the engine, read from its RAM (A9L only). The addresses and
-scalings are from the research corpus, `research/05-hardware-io/engine-sim-a9l.md`.
+The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).
+The GUFB (A9L) entries and their scalings are in its ledger, from the research corpus
+(`research/05-hardware-io/engine-sim-a9l.md`).
 
 | Response field | Meaning |
 |---|---|
@@ -746,8 +756,8 @@ scalings are from the research corpus, `research/05-hardware-io/engine-sim-a9l.m
 
 ### codes
 
-Trouble-code blocks decoded from the self-test output line (STO, LSO bit 5) since the last load,
-reset or key cycle (A9L only). Each block is
+Trouble-code blocks decoded from the self-test output line (STO; the self-test profile's, A9L: LSO
+bit 5) since the last load, reset or key cycle. Needs a self-test profile. Each block is
 `{"class","start_s","end_s","pulses","codes"}`:
 
 - `class` is one of:
@@ -809,8 +819,9 @@ cancel it part way (planned, see `docs/plans/definition-workbench.md`, phase 6).
 
 The command log: every command that changed the session since the `load`, in order, written as
 requests. Queries (`info`, `read`, `lookups`, `outputs`, `engine` with no fields, ...) and
-failed requests are not in it. A `load` starts a new log. Each `load` entry carries the path as
-it was given and the image's `image_hash`. It takes no fields.
+failed requests are not in it. A `load` starts a new log; after `ledgers` the log starts with
+that request, so a replay loads the same ledgers. Each `load` entry carries the path as it was
+given and the image's `image_hash`. It takes no fields.
 
 | Response field | Meaning |
 |---|---|
@@ -821,6 +832,34 @@ it was given and the image's `image_hash`. It takes no fields.
 ```json
 {"cmd":"log"}
 {"ok":true,"cmd":"log","count":7,"truncated":false,"commands":[{"cmd":"load","path":"A9L.bin","image_hash":"fnv1a64:462e617b0005711e"},{"cmd":"set_pip_rpm","rpm":800.0,"pips_per_rev":4},{"cmd":"set_hsi_wave","pin":5,"hz":20.0},{"cmd":"set_ad","channel":1,"counts":600},{"cmd":"run","seconds":1.0},{"cmd":"snapshot","name":"a"},{"cmd":"drop_snapshot","name":"a"}]}
+```
+
+### ledgers, ledger
+
+These two are answered beside `help` (`help` lists them under `ledger_commands`).
+
+`ledgers` loads strategy ledgers: the built-in ones plus every `<dir>/*/ledger.toml` (each folder
+named after its strategy, with its `code.sig`). A directory ledger with a built-in one's key
+replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
+It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
+later `load` logs it first. A bad file refuses the whole request, listing every problem.
+`eec-bench --ledgers DIR` sends it before anything else.
+
+```json
+{"cmd":"ledgers","dir":"my-ledgers"}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"my-ledgers/GUFB/ledger.toml","builtin":false}]}
+```
+
+`ledger` returns the ledger verified for the image's strategy: `key`, `strategy`, `short_name`,
+`source`, `builtin`, `match` (as `info.definition_match`), `related` (the key of a related ledger,
+else `null`), `member` (the ledger's member image with this calibration id, or `null`),
+`capabilities`, `conflicts` (`[entry, text]` pairs) and `file`, the whole ledger file as a tree in
+file order with addresses and `"a/b"` scales as written. With no verified ledger every field is
+`null` except `match` and `related`, and `capabilities` is `[]`.
+
+```json
+{"cmd":"ledger"}
+{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"research/09-calibrations/GUFB/ledger.toml","builtin":true,"match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["signal.am1","..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
 ```
 
 ## Command log and replay
