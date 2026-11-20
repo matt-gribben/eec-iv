@@ -375,7 +375,8 @@ impl Cart {
     /// slots, then idle + sync + 15 IW slots (17 slots) per frame, at 2400 baud with every IW slot
     /// a receive slot and the interrupt off (CCR bit 4 = 0).
     /// UNKNOWN: what the IW registers hold. Choice: they keep their contents (zero at attach),
-    /// as the emulator's RAM there would.
+    /// as the emulator's RAM there would. (A reset into UART mode clears nn01 and nn03; see
+    /// [`Cart::soft_reset`].)
     /// UNKNOWN: how the module drives ENA, and so whether a CPU or watchdog reset resets the
     /// CART. Choice: [`crate::periph::Periph::reset`] (every CPU reset) resets it. Every handshake
     /// strategy writes the CCR with the reset bit at start-up, so for them it makes no difference;
@@ -402,9 +403,12 @@ impl Cart {
     /// straight after the reset. INFERENCE (the reset's entry point in Figure 16-10): it resumes
     /// with IW slot 0.
     /// UNKNOWN: the CSR after a software reset ("indeterminate"). Choice: error bits cleared.
-    /// UNKNOWN: whether entering UART mode pulses INT because the transmit buffer is empty.
-    /// Choice: no pulse; INT comes only when CSR bit 0 or 1 changes to 1 later (HWREF Table
-    /// 16-8 ties the interrupt to the setting of those bits).
+    /// FACT (HWREF Figure 16-17, the box after "CCR <- 1XXX1XXX (UART MODE)": "UTB <- ^00, URB
+    /// <- ^00, CSR b0 <- 0, CSR b1 <- 1, CSR b2 <- 1, CSR b4 <- 0, CSR b5 <- 0", with no GEN INT
+    /// box after it; §16-4.2.4/§16-4.2.5: both buffers are "empty following a UART reset"): a
+    /// reset into UART mode clears the transmit buffer (nn01) and the receive buffer (nn03) to
+    /// 0x00 and sets transmit-empty without an INT pulse. INT comes only when CSR bit 0 or 1 is
+    /// set later.
     fn soft_reset(&mut self, v: u8) {
         self.stats.soft_resets += 1;
         self.reset_to(v);
@@ -429,6 +433,9 @@ impl Cart {
         self.host.slot_words = [None; IW_COUNT];
         self.frame.collided = false;
         if self.uart_mode {
+            // FACT (HWREF Figure 16-17): UTB <- 00, URB <- 00.
+            self.iw[1] = 0;
+            self.iw[3] = 0;
             self.frame.phase = Phase::Stopped;
             self.uart.paused = v & 0x40 != 0;
         } else if v & 0x40 != 0 {
@@ -603,11 +610,12 @@ impl Cart {
         if was & 0x40 != 0 && v & 0x40 == 0 {
             self.resume();
         }
-        // FACT (HWREF §16-4.3.3): the UART pauses at the end of the character in progress, so at
-        // once when none is.
-        if self.uart_mode && v & 0x40 != 0 && self.uart.rx.is_none() && self.uart.tx.is_none() {
-            self.uart.paused = true;
-        }
+        // FACT (HWREF §16-4.3.3: "The port does not enter the pause mode until it detects the end
+        // of the data byte being transmitted or received"; Figure 16-17: the only PAUSE CHECK
+        // follows END OF MODE, and the idle loop checks only for a start bit and a loaded
+        // transmit buffer): in UART mode the pause bit takes effect at the end of the next
+        // character, received or sent ([`Cart::uart_pause_check`]), not at once when the line is
+        // idle. Only a reset with the pause bit pauses at once ([`Cart::soft_reset`]).
         self.next_due = 0;
     }
 
@@ -1324,6 +1332,82 @@ mod tests {
         assert_eq!(c.csr() & 0x80, 0x80);
         c.cpu_write(0x0929, 0x13);
         assert_eq!(c.peek(0x0927), Some(0x0A), "clearing CCR bit 5 leaves the test mode");
+    }
+
+    /// HWREF Figure 16-17: the pause check comes only after a character (END OF MODE), so a pause
+    /// requested while the UART is idle lets the next character in and pauses after it.
+    #[test]
+    fn uart_pause_requested_while_idle_takes_effect_after_the_next_character() {
+        let mut c = Cart::new(PAGE, 0);
+        c.cpu_write(0x0929, 0x98); // reset into UART mode, INT on, 2400
+        // X1L command 80 in its UART branch: CCR 0x40 (pause, INT off), no reset, line idle.
+        c.cpu_write(0x0929, 0x40);
+        let ints = c.stats.interrupts;
+        c.host_send_uart(&[0x55, 0x66]);
+        run(&mut c, ms(12.0));
+        assert_eq!(c.peek(0x0903), Some(0x55), "the first character is received");
+        assert_eq!(c.csr() & 0x01, 0x01, "receive-full set");
+        assert_eq!(c.stats.interrupts, ints, "INT off: no pulse");
+        let lost: Vec<_> = c
+            .host_take_events()
+            .into_iter()
+            .filter_map(|e| match e {
+                WireEvent::HostByteLost { byte, reason, .. } => Some((byte, reason)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lost, vec![(0x66, LostReason::Paused)], "paused after the first character");
+    }
+
+    /// HWREF Figure 16-17: the reset into UART mode sets UTB and URB to 0x00 and transmit-empty,
+    /// with no INT pulse.
+    #[test]
+    fn reset_into_uart_mode_clears_both_buffers_without_an_interrupt() {
+        let mut c = Cart::new(PAGE, 0);
+        c.cpu_write(0x0901, 0x12);
+        c.cpu_write(0x0903, 0x34);
+        c.cpu_write(0x0929, 0x98); // reset into UART mode, INT on, 2400
+        assert_eq!((c.peek(0x0901), c.peek(0x0903)), (Some(0x00), Some(0x00)));
+        assert_eq!(c.csr(), 0x06, "UART, transmit empty");
+        assert_eq!(run(&mut c, ms(10.0)), 0, "no INT");
+        assert_eq!(c.stats.interrupts, 0);
+        // A reset into CART mode leaves the IW registers alone (UNKNOWN; the model's choice).
+        let mut c = Cart::new(PAGE, 0);
+        c.cpu_write(0x0903, 0x34);
+        c.cpu_write(0x0929, 0x93);
+        assert_eq!(c.peek(0x0903), Some(0x34));
+    }
+
+    /// A host word sent at another rate than the CART's slots counts as no start bit: the slot
+    /// is silent (0xFFFF, the RESR bit and CSR bit 5). At the same rate the word lands.
+    #[test]
+    fn a_host_word_at_another_baud_is_a_silent_slot() {
+        for (host, want) in [(2400, None), (9600, None), (19200, Some(0xB001u16))] {
+            let mut c = Cart::new(PAGE, 0);
+            c.host_set_baud(host);
+            c.cpu_write(0x0929, 0x93); // reset, CART, INT on, 19200
+            run(&mut c, ms(18.8));
+            // Frame 2: idle 18.75-20, sync 20-21.25, IW0 (transmit) 21.25-22.5, IW1 (receive)
+            // 22.5-23.75, the last; the next sync slot ends at 26.25 and clears the errors.
+            c.cpu_write(0x0927, 2);
+            c.cpu_write(0x0920, 0x01);
+            c.cpu_write(0x0921, 0x00);
+            c.host_arm(1, 0xB001);
+            run(&mut c, ms(24.0));
+            assert_eq!(c.stats.frames, 2);
+            match want {
+                Some(w) => {
+                    assert_eq!(c.iw(1), w, "host at {host}");
+                    assert_eq!(c.peek(0x0924), Some(0x00), "host at {host}");
+                    assert_eq!(c.csr() & 0x20, 0, "host at {host}");
+                }
+                None => {
+                    assert_eq!(c.iw(1), 0xFFFF, "host at {host}");
+                    assert_eq!(c.peek(0x0924), Some(0x02), "host at {host}: RESR bit 1");
+                    assert_eq!(c.csr() & 0x20, 0x20, "host at {host}: CSR bit 5");
+                }
+            }
+        }
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod dcl_common;
 
 use dcl_common::*;
 use eec_emu::cpu::Cpu;
+use eec_emu::cart::WireEvent;
 use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, DclError, Dtc, MapEntry, Plan, Token};
 
 const X1L: &str = "eec-iv/openeec-X1L/X1L.bin";
@@ -317,10 +318,8 @@ fn fault_code_over_dcl_equals_the_ram_path() {
 
 /// KOEO over DCL (command 25), sent in every block. ZA0 runs it and returns its code list at
 /// 0x72A over the link. X1L fills its list at 0x382; at 2400 baud (after command 81) it then
-/// sends that list in every block. Straight after Go CART at 19200 it instead re-initialises
-/// itself (`22e3-22f7` to `390c`): the CART goes back to UART mode, the frames stop, and the
-/// handshake works again. Which of the two X1L does depends on timing (see
-/// `Dcl::trigger_self_test`); the restart case is an observation of this session, not a rule.
+/// sends that list in every block. (At 19200 straight after Go CART the result depends on the
+/// host: `koeo_at_19200_depends_on_how_the_host_arms_its_words`.)
 #[test]
 fn self_test_over_dcl() {
     let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
@@ -347,17 +346,6 @@ fn self_test_over_dcl() {
     assert!(more.iter().all(|b| dcl::codes_in(b) == list));
     let c = cpu.bus.cart().unwrap();
     assert!(!c.uart_mode() && c.stats.soft_resets == resets);
-
-    // X1L at 19200 straight after Go CART (this session's timing): it re-initialises.
-    let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
-    let resets = cpu.bus.cart().unwrap().stats.soft_resets;
-    assert!(d.trigger_self_test(&mut cpu, 10).is_err(), "X1L: the frames stop");
-    let c = cpu.bus.cart().unwrap();
-    assert!(c.uart_mode() && c.stats.soft_resets > resets, "X1L: CART back in UART mode");
-    let mut d = Dcl::new();
-    d.run_for(&mut cpu, eec_emu::periph::STATES_PER_SECOND);
-    assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01));
-    assert_eq!(d.go_cart(&mut cpu), Ok(19200));
 }
 
 /// The same session twice gives the same words, the same RAM and the same CART state; and a
@@ -387,4 +375,150 @@ fn the_same_session_twice_gives_the_same_words() {
     assert_eq!(x, y);
     assert_eq!(cpu.states, cpu2.states);
     assert_eq!((0..0x2000u16).map(|a| cpu.bus.peek8(a)).collect::<Vec<_>>(), (0..0x2000u16).map(|a| cpu2.bus.peek8(a)).collect::<Vec<_>>());
+}
+
+/// What a host that arms its words from the sync word saw: whether the CART went back to UART
+/// mode, and the low 12 bits of the non-zero ECU data words (IW2 on) with valid parity.
+struct SyncHostRun {
+    restarted: bool,
+    words: Vec<u16>,
+}
+
+/// A host other than [`dcl::DclHost`]: it sends `01 B0`, `FF 5F`, `token`, parameter 0 in IW1 of
+/// frames 0-3 of every block, and arms each word when the sync word ends, for the frame number
+/// one after the last it saw (a frame with no IW0 counts as that number). `DclHost` arms only
+/// after IW0 arrives in the same frame. Neither is claimed to be what a real tester does.
+fn sync_armed_host(cpu: &mut Cpu, token: Token, secs: u64) -> SyncHostRun {
+    let words = [vp(0x01, 0), vp(0xFF, 0xF), token.word(), dcl::with_parity(0)];
+    let mut last_id = 0xFu8;
+    let mut predicted = 0u8;
+    let mut out = Vec::new();
+    let end = cpu.states + secs * eec_emu::periph::STATES_PER_SECOND;
+    while cpu.states < end {
+        cpu.step();
+        let c = cpu.bus.cart_mut().unwrap();
+        if c.uart_mode() {
+            return SyncHostRun { restarted: true, words: out };
+        }
+        if !c.host_has_events() {
+            continue;
+        }
+        for e in c.host_take_events() {
+            match e {
+                WireEvent::Sync { .. } => {
+                    predicted = (last_id + 1) & 0xF;
+                    if predicted < 4 {
+                        c.host_arm(1, words[predicted as usize]);
+                    }
+                }
+                WireEvent::EcuWord { slot: 0, word, .. } if parity_ok(word) => {
+                    last_id = (word >> 8 & 0xF) as u8;
+                    if last_id < 4 {
+                        c.host_arm(1, words[last_id as usize]);
+                    }
+                }
+                WireEvent::Silent { slot: 0, .. } => last_id = predicted,
+                WireEvent::EcuWord { slot, word, .. } if slot >= 2 && parity_ok(word) && value12(word) != 0 => out.push(value12(word)),
+                _ => {}
+            }
+        }
+    }
+    SyncHostRun { restarted: false, words: out }
+}
+
+const C3P1: &str = "eec-iv/eecanalyzer/LHBL0/C3P1.BIN";
+const C3P1_S: Strategy = Strategy { path: C3P1, baud: 19200, pid_table: 0x291A, log: "" };
+
+/// KOEO (command 25) at 19200 straight after Go CART, on X1L and LHBL0 C3P1 (both 19200 group).
+/// The outcome depends on a host-model choice, not only on the strategy (see
+/// `Dcl::trigger_self_test`). The self-test's RAM test runs with interrupts off (X1L `375f-38aa`,
+/// C3P1 `82f7-844a`), the CART interrupt is serviced late, and frames go out with IW0 a receive
+/// slot. `DclHost` arms its frame-0-3 words only after IW0 arrives, so in those frames it sends
+/// nothing, the block's command words fail, command 25 is no longer latched when the self-test
+/// ends, and the strategy re-initialises its link. A host that arms from the sync word keeps 25
+/// latched and gets the codes. Which a real tester does is UNKNOWN; this test pins both model
+/// outcomes so that a change to either shows.
+#[test]
+fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
+    for s in [&X1L_S, &C3P1_S] {
+        // The client's host (IW0-gated), length nibble 4: the module restarts its link.
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let resets = cpu.bus.cart().unwrap().stats.soft_resets;
+        assert_eq!(d.trigger_self_test(&mut cpu, 10), Err(DclError::ModuleRestarted), "{}", s.path);
+        let c = cpu.bus.cart().unwrap();
+        assert!(c.uart_mode() && c.stats.soft_resets > resets, "{}: CART back in UART mode", s.path);
+        // The handshake works again.
+        let mut d = Dcl::new();
+        d.run_for(&mut cpu, eec_emu::periph::STATES_PER_SECOND);
+        assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}", s.path);
+        assert_eq!(d.go_cart(&mut cpu), Ok(19200), "{}", s.path);
+
+        // The same session with a host that arms from the sync word: no restart, codes sent.
+        let (mut cpu, _) = connected(s).unwrap();
+        let run = sync_armed_host(&mut cpu, Token::new(0x25, 4), 10);
+        assert!(!run.restarted, "{}: sync-armed host", s.path);
+        let mut distinct = run.words.clone();
+        distinct.sort();
+        distinct.dedup();
+        let want: Vec<u16> = if s.path == X1L {
+            // The list at 0x382, as bytes.
+            (0x382..0x396).map(|a| cpu.bus.peek8(a) as u16).take_while(|&b| b != 0).collect()
+        } else {
+            // The codes C3P1 sends at 2400 baud after command 81 with the client's host.
+            let (mut cpu, mut d) = connected(s).unwrap();
+            d.set_baud(&mut cpu, 0).unwrap();
+            d.trigger_self_test(&mut cpu, 40).unwrap().codes.iter().map(|c| c.0).collect()
+        };
+        let mut want_sorted = want.clone();
+        want_sorted.sort();
+        assert!(want.len() >= 6, "{}: {want:x?}", s.path);
+        assert_eq!(distinct, want_sorted, "{}: codes seen by the sync-armed host", s.path);
+
+        // Doncreat0r's token 25 3E (length nibble E) with the client's host: X1L sends its list,
+        // C3P1 still restarts.
+        let (mut cpu, mut d) = connected(s).unwrap();
+        let r = d.trigger_self_test_with(&mut cpu, cmd::SELF_TEST, 30);
+        if s.path == X1L {
+            let codes: Vec<u16> = r.unwrap().codes.iter().map(|c| c.0).collect();
+            assert_eq!(codes, want, "{}", s.path);
+        } else {
+            assert_eq!(r, Err(DclError::ModuleRestarted), "{}", s.path);
+        }
+    }
+}
+
+/// Command 25 sends list entry f in IW(nibble) of frame f and entry f+16 in IW(nibble-1)
+/// (AHACA `5083-50d5`; AHACB the same list at 0x380). With 17 codes the wire order puts entry 16
+/// second; the self-test result comes back in list order.
+#[test]
+fn koeo_codes_come_back_in_list_order() {
+    let s = Strategy { path: "eec-iv/eecanalyzer/AHACB/HOG0.bin", baud: 9600, pid_table: 0x5220, log: "" };
+    let Some((mut cpu, mut d)) = connected(&s) else { return };
+    let r = d.trigger_self_test(&mut cpu, 60).unwrap();
+    assert!(r.accepted);
+    let list: Vec<Dtc> = (0..20u16).map(|i| cpu.bus.peek16(0x380 + 2 * i)).take_while(|&w| w != 0).map(Dtc).collect();
+    assert!(list.len() > 16, "{list:?}");
+    assert_eq!(r.codes, list, "after {} blocks", r.blocks);
+    let wire = dcl::codes_in(d.host.blocks.back().unwrap());
+    assert_eq!((wire[0], wire[1]), (list[0], list[16]), "wire order: frame 0 carries entries 0 and 16");
+}
+
+/// Go CART is accepted only in UART mode. A 9600-group module moved to 19200 by command 81 still
+/// stores 6 PIDs per row; a second Go CART is refused, so the client keeps its row limit and
+/// refuses a 7-wide row instead of reading values under the wrong PID.
+#[test]
+fn go_cart_is_refused_once_the_cart_is_in_cart_mode() {
+    let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
+    assert_eq!(d.row_limit, 6);
+    assert_eq!(d.set_baud(&mut cpu, 3).map(|r| r.baud), Ok(19200));
+    assert_eq!(d.go_cart(&mut cpu), Err(DclError::NotUartMode));
+    assert_eq!(d.row_limit, 6);
+    let rows = vec![vec![0x11, 0x0F, 0x09, 0x0D, 0x0E, 0x10, 0x15], vec![0x03, 0x1A, 0x1B, 0x05, 0x06, 0x0B, 0x0C]];
+    assert_eq!(d.read_pid_values(&mut cpu, &rows), Err(DclError::RowTooWide { width: 7, limit: 6 }));
+    // Six-wide rows at 19200 still come back under the right PID.
+    let v = d.read_pid_values(&mut cpu, &[rows[0][..6].to_vec(), rows[1][..6].to_vec()]).unwrap();
+    assert_eq!(v.len(), 16 * 6);
+    for x in &v {
+        assert_eq!(x.value, pid_ram(&cpu, ZA0_S.pid_table, x.pid), "F{:X} slot {} PID {:02X}", x.frame, x.slot, x.pid);
+    }
 }

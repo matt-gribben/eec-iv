@@ -398,6 +398,15 @@ pub enum DclError {
     RowTooWide { width: usize, limit: usize },
     /// After command 81 the frames did not come at the requested rate.
     BaudNotChanged { want: u32 },
+    /// The frames stopped because the module restarted its link: the CART went back to UART mode
+    /// (the strategy re-initialised and wrote the CCR with the reset and UART bits) or was reset
+    /// with the CPU. A new handshake is needed.
+    ModuleRestarted,
+    /// [`Dcl::go_cart`] with the CART already in CART mode: the model drops UART characters then
+    /// ([`crate::cart::LostReason::CartMode`]), so Go CART would select nothing.
+    NotUartMode,
+    /// [`Dcl::read_pid_values`] with no PID in any row.
+    EmptyMap,
 }
 
 impl fmt::Display for DclError {
@@ -408,6 +417,9 @@ impl fmt::Display for DclError {
             DclError::NoFrames => write!(f, "no CART frames at 19200, 9600, 4800 or 2400 baud"),
             DclError::RowTooWide { width, limit } => write!(f, "a row of {width} PIDs; this strategy stores {limit} per frame"),
             DclError::BaudNotChanged { want } => write!(f, "the frames did not change to {want} baud"),
+            DclError::ModuleRestarted => write!(f, "the module restarted its link (the CART left CART mode)"),
+            DclError::NotUartMode => write!(f, "the CART is already in CART mode; Go CART needs UART mode"),
+            DclError::EmptyMap => write!(f, "no PID in the map"),
         }
     }
 }
@@ -647,6 +659,24 @@ impl DclHost {
 /// Emulated time limit for one block (17 slots × 16 frames at 2400 baud is 2.72 s).
 const BLOCK_LIMIT: u64 = 4 * STATES_PER_SECOND;
 
+/// What the client watches to tell that the module restarted its link while blocks were
+/// expected: the CART was in CART mode and is now in UART mode (the strategy re-initialised; every
+/// handshake strategy's start-up writes CCR 0x98), or it had a hardware reset (a CPU reset).
+#[derive(Clone, Copy, Debug)]
+struct Restart {
+    cart_mode: bool,
+    hard_resets: u64,
+}
+
+impl Restart {
+    fn mark(c: &Cart) -> Restart {
+        Restart { cart_mode: !c.uart_mode(), hard_resets: c.stats.hard_resets }
+    }
+    fn seen(&self, c: &Cart) -> bool {
+        (self.cart_mode && c.uart_mode()) || c.stats.hard_resets != self.hard_resets
+    }
+}
+
 /// A blocking DCL client over a machine with a CART attached. It steps the CPU itself; a
 /// caller that also drives a plant should instead step the machine and call
 /// [`DclHost::service`].
@@ -657,8 +687,11 @@ pub struct Dcl {
     /// [`Dcl::read_pid_values`] and [`Dcl::read_pid_map`] accept. FACT (research §7; X1L
     /// `42a8-42c6`, ZA0 `5a81`): the 19200 group (81C62) stores 13 per row, the 9600 group
     /// (81C65) 6. Wider rows wrap into the next row and the values come back under the wrong
-    /// PID. [`Dcl::go_cart`] sets it from the rate Go CART selects; it starts at 6 (DZA1, which
-    /// starts at 2400 without Go CART, stores 6).
+    /// PID. [`Dcl::go_cart`] sets it from the rate Go CART selects, which is the design's rate
+    /// only because Go CART is accepted in UART mode alone (a 9600-group module that command 81
+    /// moved to 19200 still stores 6, so `go_cart` refuses a CART already in CART mode). It
+    /// starts at 6 (DZA1, which starts at 2400 without Go CART, stores 6). A caller that joins a
+    /// link already in CART mode ([`Dcl::detect_baud`]) sets it for the design it knows.
     pub row_limit: usize,
 }
 
@@ -767,7 +800,14 @@ impl Dcl {
     /// Go CART: send the message, then find the rate at which CART frames come back.
     /// Returns the baud.
     /// Sets [`Dcl::row_limit`]: 13 for the 19200 group, 6 for the 9600 group (FACT, research §7).
+    /// Refused with [`DclError::NotUartMode`] when the CART is already in CART mode (read from
+    /// the model, not the wire): the message would be dropped, and the rate the frames come at
+    /// would then be whatever command 81 last set, not the design's (`row_limit` is left as it
+    /// is).
     pub fn go_cart(&mut self, cpu: &mut Cpu) -> Result<u32, DclError> {
+        if !Self::cart(cpu)?.uart_mode() {
+            return Err(DclError::NotUartMode);
+        }
         self.send_uart(cpu, &GO_CART)?;
         let b = self.detect_baud(cpu)?;
         self.row_limit = if b == 19200 { 13 } else { 6 };
@@ -808,16 +848,31 @@ impl Dcl {
 
     /// Send `plans` in consecutive blocks and return the blocks that carried them (one per plan,
     /// in order). Each block is complete when the next block's frame 0 arrives.
+    /// Returns [`DclError::ModuleRestarted`] as soon as the module restarts its link (the CART
+    /// leaves CART mode or is reset with the CPU), and a timeout if the blocks stop for another
+    /// reason.
     pub fn run_blocks(&mut self, cpu: &mut Cpu, plans: Vec<Plan>) -> Result<Vec<BlockRec>, DclError> {
-        Self::cart(cpu)?;
+        let mark = Restart::mark(Self::cart(cpu)?);
         let ids: Vec<u64> = plans.into_iter().map(|p| self.host.queue(p)).collect();
         let last = *ids.last().expect("at least one plan");
         let limit = BLOCK_LIMIT * (ids.len() as u64 + 2);
-        if !self.run_until(cpu, limit, |h, _| h.block_of_plan(last).is_some()) {
-            self.host.plans.clear();
-            return Err(DclError::Timeout("CART blocks"));
-        }
+        self.wait_block(cpu, last, limit, mark)?;
         Ok(ids.iter().map(|&n| self.host.block_of_plan(n).cloned().expect("completed")).collect())
+    }
+
+    /// Run until the block that carries plan `n` is complete, the module restarts its link or
+    /// `limit` states pass. On failure the queued plans are dropped.
+    fn wait_block(&mut self, cpu: &mut Cpu, n: u64, limit: u64, mark: Restart) -> Result<(), DclError> {
+        let mut restarted = false;
+        self.run_until(cpu, limit, |h, c| {
+            restarted = mark.seen(c);
+            h.block_of_plan(n).is_some() || restarted
+        });
+        if self.host.block_of_plan(n).is_some() {
+            return Ok(());
+        }
+        self.host.plans.clear();
+        Err(if restarted { DclError::ModuleRestarted } else { DclError::Timeout("CART blocks") })
     }
 
     /// Send command `t` with parameter `param` (12 bits) in two consecutive blocks. FACT
@@ -858,7 +913,11 @@ impl Dcl {
     /// FACT (X1L `42a8-42c6`, `4241-4282`; research §6-§7). The map words carry nibble 8, which
     /// ZA0's shared map needs to tell PID entries from DMR entries (research §7).
     /// A row wider than [`Dcl::row_limit`] is refused ([`DclError::RowTooWide`]).
+    /// A map with no PID at all is refused ([`DclError::EmptyMap`]) before anything is sent.
     pub fn read_pid_values(&mut self, cpu: &mut Cpu, rows: &[Vec<u8>]) -> Result<Vec<PidValue>, DclError> {
+        if rows.iter().all(|r| r.is_empty()) {
+            return Err(DclError::EmptyMap);
+        }
         let width = self.check_width(rows.iter().map(|r| r.len()).max().unwrap_or(0))?;
         let t = Token::new(cmd::PID_VALUES.code, width as u8 + 1);
         let map = Token::new(cmd::PID_MAP.code, width as u8 + 1);
@@ -915,9 +974,12 @@ impl Dcl {
     /// Read trouble codes with command 26: the codes in the data slots of the fourth of four
     /// blocks that send it (the strategy lists its codes from frame 0 of every block once its
     /// background code has flagged them; X1L needs one block more than ZA0 for that).
-    /// FACT (X1L `446b-451a`: one code byte per frame in IW(nibble) from the list at 0x396 and
-    /// the byte 16 further on in IW(nibble−1); ZA0 `5ce7-5d5b`: two codes per frame, each from
-    /// `call 2e06`). The order is the strategy's slot order, not the list order.
+    /// The codes come in wire order ([`codes_in`]: frame by frame, IW(nibble) then IW(nibble−1)),
+    /// and what that order means differs by strategy. FACT (ZA0 `5ce7-5d5b`): two consecutive
+    /// codes per frame, IW(nibble) then IW(nibble−1), each from `call 2e06`, so wire order is the
+    /// order 2e06 produces them. FACT (X1L `446b-451a`): list byte f (list at 0x396) in
+    /// IW(nibble) of frame f and byte f+16 in IW(nibble−1), so a list of more than 16 codes comes
+    /// back interleaved (byte 16 second); [`codes_in_list_order`] undoes that layout.
     pub fn read_faults(&mut self, cpu: &mut Cpu) -> Result<Vec<Dtc>, DclError> {
         let t = Token::new(cmd::READ_CODES.code, 4);
         let blocks = self.run_blocks(cpu, vec![Plan::command(t, 0); 4])?;
@@ -936,7 +998,7 @@ impl Dcl {
         max_blocks: usize,
         mut stop: impl FnMut(&BlockRec) -> bool,
     ) -> Result<Vec<BlockRec>, DclError> {
-        Self::cart(cpu)?;
+        let mark = Restart::mark(Self::cart(cpu)?);
         let mut ids: VecDeque<u64> = VecDeque::new();
         let mut queued = 0usize;
         let mut out = Vec::new();
@@ -946,10 +1008,7 @@ impl Dcl {
                 queued += 1;
             }
             let Some(&next) = ids.front() else { break };
-            if !self.run_until(cpu, BLOCK_LIMIT * 2, |h, _| h.block_of_plan(next).is_some()) {
-                self.host.plans.clear();
-                return Err(DclError::Timeout("CART blocks"));
-            }
+            self.wait_block(cpu, next, BLOCK_LIMIT * 2, mark)?;
             ids.pop_front();
             let b = self.host.block_of_plan(next).cloned().expect("completed");
             let done = stop(&b);
@@ -964,39 +1023,62 @@ impl Dcl {
 
     /// Run the self-test with command 25 (doncreat0r's D, "run KOEO/KOER"), sent in every block,
     /// and return the codes once two consecutive blocks carry the same non-empty list (at most
-    /// `max_blocks` blocks).
+    /// `max_blocks` blocks). The token is `25` with length nibble 4: the strategies examined put
+    /// the codes only in IW(nibble) and IW(nibble−1) (below), so nibble 4 carries the same codes
+    /// as doncreat0r's `25 3E` (nibble E) in frames of 5 IW slots instead of 15.
+    /// [`Dcl::trigger_self_test_with`] takes another token. The codes are decoded in list order
+    /// ([`codes_in_list_order`]).
     ///
-    /// FACT (code; research §7): X1L `4470` sets R49 bit 3 and sends codes from its list at 0x382
-    /// by the code path of command 26; ZA0 `5c5f` sets R4e bit 1 and sends 16-bit words from
-    /// 0x72A, two per frame. INFERENCE: the flag starts the self-test.
-    /// FACT (emulated runs, engine stopped, default inputs): ZA0 sends its list (159 121 334 539
-    /// 552 553 556 564 563) after about 5 s of blocks. X1L fills its list at 0x382 (22 26 23 79
-    /// 85 87) and, in some sessions, sends it in every block (seen at 2400 and 4800 after
-    /// [`Dcl::set_baud`]; at 19200 when command 25 starts 4.6 s after power-up, or at 3.65 s
-    /// with length nibble E); in others it re-initialises itself instead (`390c-3915`: `di`,
-    /// SP = 0x08C6, `call 2032`), which clears RAM and puts the CART back in UART mode, so the
-    /// frames stop and this returns a timeout (seen at 19200 when command 25 starts between 2.1
-    /// and 3.65 s with length nibble 4, including straight after Go CART, and at 9600). The
-    /// tests (`tests/dcl_link.rs`) cover 2400 after `set_baud` and 19200 straight after Go
-    /// CART; the other cases are from exploratory runs not kept as tests.
-    /// FACT (X1L code and a traced run): the re-initialisation is the background branch
-    /// `22e3-22f7`, taken when R2a bit 6 is set (`2db3`, the end of the self-test routine
-    /// `2d88`) and Re7 bit 1 is clear (or Re2 bit 7 is clear). Re7 bit 1 is copied at
-    /// `5a18-5a21` from R49 bit 3 (or Rc8 bit 3); command 25 sets R49 bit 3 (`4470`) and the
-    /// CART frame code clears it (`41a0`). In the traced restart, R49 bit 3 had just been cleared
-    /// at `41a0` when the copy ran. INFERENCE: which branch X1L takes depends on where those two
-    /// writes fall relative to the background copy, so on the baud and on when command 25
-    /// starts. UNKNOWN: whether a module behaves the same with real inputs.
+    /// FACT (code; research §7): X1L `4470` sets R49 bit 3 and sends its list at 0x382 by the
+    /// code path of command 26 (byte f in IW(nibble), byte f+16 in IW(nibble−1)); ZA0 `5c5f` sets
+    /// R4e bit 1 and `5c84-5cd6` sends 16-bit words from 0x72A, word f in IW(nibble) and word
+    /// f+16 in IW(nibble−1) (AHACA `5083-50d5`: the same from 0x380). INFERENCE: the flag starts
+    /// the self-test.
+    ///
+    /// The model's runs (FACT, emulated runs, engine stopped, default inputs; `tests/dcl_link.rs`):
+    /// ZA0 sends its list (159 121 334 539 552 553 556 564 563) after about 5 s of blocks, and
+    /// AHACB HOG0 its 17 codes. X1L at 2400 baud after [`Dcl::set_baud`] fills its list at 0x382
+    /// (22 26 23 79 85 87) and sends it in every block. Straight after Go CART at 19200, X1L and
+    /// LHBL0 C3P1 instead restart their link with this client, and this returns
+    /// [`DclError::ModuleRestarted`].
+    ///
+    /// Why X1L restarts, FACT (X1L code and a traced run):
+    /// - The self-test routine `2d88` calls `375f`, an ALU and RAM test that runs with interrupts
+    ///   off (`di` at `375f`, `ei` at `38aa`): 16.3 ms in the run. The CART interrupt waits
+    ///   14.3 ms, so the frame-end handler misses a frame and the next frames go out with the TCR
+    ///   the CART resets to (0x8000: every IW slot receives, IW0 too).
+    /// - This client's host arms its frame-0-3 words only after a frame number (IW0 with valid
+    ///   parity) arrives in the same frame (a model choice: [`DclHost`]). With no IW0 it sends
+    ///   nothing in IW1, the block's command words fail, and the block that follows runs the
+    ///   default command 00.
+    /// - The CART handler clears R49 bit 3 (`41a0`) and, in the same handler, the dispatch
+    ///   (`41af: scall 4209`) sets it again for command 25 (`4470`), so between handler runs the
+    ///   bit says whether command 25 is the latched command. The background copies it to Re7
+    ///   bit 1 (`5a18-5a21`). At the end of the self-test (`2db3`: R2a bit 6) the branch
+    ///   `22e3-22f7` re-initialises (`390c-3915`: `di`, SP = 0x08C6, `call 2032`; RAM cleared,
+    ///   CCR 0x98) when Re7 bit 1 is clear (or Re2 bit 7 is clear): the self-test ended without
+    ///   command 25 latched.
+    /// - With a host that arms its words from the sync word instead (`tests/dcl_link.rs`), the
+    ///   same model latches 25 through that block and X1L sends 22 26 23 79 85 87 with no restart.
+    ///
+    /// UNKNOWN: what a real tester sends in a frame with no IW0, and so whether a module
+    /// restarts. UNKNOWN: whether C3P1 takes the same branch (only the return to UART mode was
+    /// observed). With `25 3E`, X1L straight after Go CART sends its list and C3P1 still restarts.
     pub fn trigger_self_test(&mut self, cpu: &mut Cpu, max_blocks: usize) -> Result<SelfTest, DclError> {
-        let t = Token::new(cmd::SELF_TEST.code, 4);
+        self.trigger_self_test_with(cpu, Token::new(cmd::SELF_TEST.code, 4), max_blocks)
+    }
+
+    /// [`Dcl::trigger_self_test`] with token `t` (command 25 with another length nibble, such as
+    /// [`cmd::SELF_TEST`]).
+    pub fn trigger_self_test_with(&mut self, cpu: &mut Cpu, t: Token, max_blocks: usize) -> Result<SelfTest, DclError> {
         let mut last: Vec<Dtc> = Vec::new();
         let blocks = self.run_continuous(cpu, Plan::command(t, 0), max_blocks, |b| {
-            let c = codes_in(b);
+            let c = codes_in_list_order(b);
             let stable = !c.is_empty() && c == last;
             last = c;
             stable
         })?;
-        let codes = blocks.last().map(codes_in).unwrap_or_default();
+        let codes = blocks.last().map(codes_in_list_order).unwrap_or_default();
         let accepted = blocks.iter().any(|b| b.status_byte(4) == Some(t.code));
         Ok(SelfTest { codes, blocks: blocks.len(), accepted })
     }
@@ -1013,7 +1095,8 @@ pub struct SelfTest {
     pub accepted: bool,
 }
 
-/// Trouble codes in a block's data slots (ECU words with valid parity and a non-zero value).
+/// Trouble codes in a block's data slots (ECU words with valid parity and a non-zero value), in
+/// wire order: frame by frame, and within a frame from the highest IW slot down.
 pub fn codes_in(b: &BlockRec) -> Vec<Dtc> {
     let mut v = Vec::new();
     for f in &b.frames {
@@ -1021,6 +1104,26 @@ pub fn codes_in(b: &BlockRec) -> Vec<Dtc> {
             continue;
         }
         for s in (2..f.slots.len()).rev() {
+            if let Some(w) = f.ecu(s) {
+                if parity_ok(w) && value12(w) != 0 {
+                    v.push(Dtc(value12(w)));
+                }
+            }
+        }
+    }
+    v
+}
+
+/// Trouble codes in a block's data slots in the order of a list sent column by column: the
+/// highest IW slot of every frame in frame order, then the slot below it, and so on. FACT (X1L
+/// `446b-451a`, ZA0 `5c84-5cd6`, AHACA `5083-50d5`): list entry f goes in IW(nibble) of frame f
+/// and entry f+16 in IW(nibble−1), so this gives the list in its RAM order.
+pub fn codes_in_list_order(b: &BlockRec) -> Vec<Dtc> {
+    let frames: Vec<&FrameRec> = b.frames.iter().filter(|f| f.id.is_some()).collect();
+    let top = frames.iter().map(|f| f.slots.len()).max().unwrap_or(0);
+    let mut v = Vec::new();
+    for s in (2..top).rev() {
+        for f in &frames {
             if let Some(w) = f.ecu(s) {
                 if parity_ok(w) && value12(w) != 0 {
                     v.push(Dtc(value12(w)));
@@ -1069,6 +1172,19 @@ mod tests {
     fn uart_messages() {
         assert_eq!(uart_message(1, 0x82, [0; 3]), ECHO_MODULE_ID);
         assert_eq!(uart_message(1, 0x04, [0; 3]), GO_CART);
+    }
+
+    #[test]
+    fn an_empty_pid_map_is_refused_before_anything_is_sent() {
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        cpu.bus.attach_cart(0x0900);
+        let mut d = Dcl::new();
+        for rows in [vec![], vec![Vec::new()], vec![Vec::new(), Vec::new()]] {
+            let states = cpu.states;
+            assert_eq!(d.read_pid_values(&mut cpu, &rows), Err(DclError::EmptyMap), "{rows:?}");
+            assert_eq!(cpu.states, states, "no CPU step");
+            assert_eq!(d.host.queued(), 0, "no block queued");
+        }
     }
 
     #[test]
