@@ -683,13 +683,13 @@ pub fn a9l() -> Definition {
             "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."),
         t("Injector timing (end of injection)", 0x9160, Group::Fuel, false, 4.0, "crank °", 0, &load, &rpm, "Running with sequential injection."),
         t("Accel enrichment", 0x91CB, Group::Fuel, false, 1.0, "", 0, &ect_accel, &tar,
-            "Throttle opening faster than Aetar (Tar 20). Relative units (the absolute scale is not traced)."),
+            "Throttle opening faster than Aetar (Tar 20)."),
         t("MFA (economy) spark adder", 0x96B4, Group::Spark, true, 0.25, "°", 1, &mfa_load, &mfa_rpm,
             "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."),
         t("Torque-reduction spark", 0x96C0, Group::Spark, false, 0.25, "°", 1, &load, &rpm,
-            "Subtracted when stationary or above 510 RPM per MPH; all zero in A9L."),
+            "Subtracted when stationary or above 510 RPM per MPH."),
         t("Idle-air multiplier vs ECT and time", 0x9366, Group::Air, false, 1.0, "", 0, &atmr3, &ect_isc,
-            "Idle logic, running: multiplies the desired idle air (raw; research §6.2)."),
+            "Idle logic, running: multiplies the desired idle air."),
         t("MAF backflow correction", 0x9BA0, Group::Air, false, 1.0 / 128.0, "×", 3, &load, &rpm, "Always: multiplies the air charge measured each PIP."),
     ];
     #[allow(clippy::too_many_arguments)]
