@@ -1,0 +1,14 @@
+[package]
+name = "dclscan"
+version = "0.1.0"
+edition = "2021"
+description = "Scan of the public EEC-IV/EEC-V images for code that uses the CART (DCL) companion-chip windows"
+
+[dependencies]
+eec-emu = { path = "../../../../emulator" }
+
+# Stand-alone crate: not a member of the emulator workspace.
+[workspace]
+
+[profile.release]
+debug = false
