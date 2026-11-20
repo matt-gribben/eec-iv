@@ -1,0 +1,39 @@
+# Copy lint allowlist (see copy_lint.rs): one `file:needle | reason` per line. `file` is a path
+# under ui/src, or `value` for the rendered core values; `needle` is a substring of the string
+# allowed. An entry that allows nothing fails the lint.
+
+# ---- Permanent
+
+app.rs:/../../research/09-calibrations/roms/public | the default ROM path, opened when no ROM is given; never displayed
+
+# ---- Pending: copy fixed by a later polish step (spec §7). Each step deletes its entries.
+
+app.rs:check(s) passed | S1e: routine result message
+app.rs:watchdog reset(s) | S1e: watchdog toast
+instruments.rs:— | S1d: NO_VALUE placeholder
+instruments.rs:Inj. pulse (module) | S1e: Injector PW
+instruments.rs:MAF (module) | S1e: MAF
+instruments.rs:A/F | S1d: AFR
+instruments.rs:the scale is not known | S1d: cut
+panels/disasm.rs:Open ROM... (Cmd-O) | S1a: no-ROM empty state
+panels/engine.rs:Use the engine simulator | S1b: Use Engine
+panels/engine.rs:once the module fires | S1b: cut tooltip
+panels/engine.rs:with the module still powered | S1b: cut tooltip
+panels/engine.rs:Free running: the module | S1c: cut
+panels/engine.rs:Module flags | S1e: Flags
+panels/routines.rs:none yet | S1c: None
+panels/routines.rs:drives the engine simulator | S1e: {n} steps, Engine
+panels/toolbar.rs:Open ROM... | S1e: Open ROM
+panels/toolbar.rs:(Cmd-O) | S1e: tooltip_with_action
+panels/toolbar.rs:(Cmd-R) | S1e: tooltip_with_action
+panels/toolbar.rs:(Cmd-K) | S1e: tooltip_with_action
+panels/toolbar.rs:(Cmd-I) | S1e: tooltip_with_action
+value:(A/F = 14.64 | S1d: used_when to notes
+value:needs the engine simulator | S1d: Requires Engine vehicle
+value:wait for the module | S1e: built-in routine text
+value:module raises | S1e: built-in routine text
+value:A healthy module | S1e: built-in routine text
+value:module follows | S1e: built-in routine text
+value:module's | S1e: built-in routine text
+value:the engine simulator then fits | S1e: built-in routine text
+value:slot(s) look like the boot bank | S1d: load error plural

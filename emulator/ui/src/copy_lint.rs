@@ -1,0 +1,521 @@
+//! Copy lint (UI polish spec §7 S0 and the §8 "never again" list): the mechanical text rules,
+//! checked on every string that can reach the screen.
+//!
+//! - **Source part:** every string literal in `ui/src/**/*.rs` (this file excepted). Comments,
+//!   items under `#[cfg(test)]`, and the arguments of `expect`, `panic!`, `unreachable!`,
+//!   `assert*!`, `eprintln!` and `println!` (never on screen) are skipped.
+//! - **Value part:** core strings the UI renders, checked as values, not as source (the core keeps
+//!   provenance in fields the UI never shows): the built-in definition's names, units and
+//!   `used_when`; every log line and end status of each built-in routine run against a stub host;
+//!   the built-in routine texts the editor shows; and the ROM load errors.
+//!
+//! A hit is allowed only by an entry in `copy_lint_allow.txt` (`file:needle | reason`, the needle
+//! a substring of the offending string); an entry that allows nothing fails the test, so the
+//! list only shrinks as the copy is fixed.
+
+use eec_emu::engine::EngineSim;
+use eec_emu::routine::{self, RoutineHost, RoutineRun};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+/// Banned anywhere in a string, case-sensitive.
+const BANNED: &[&str] = &["\u{2014}", "\u{2013}", "\u{2026}", "...", "(s)", "docs/", ".md", "Cmd-", "(Cmd", "A/F"];
+/// Banned as whole words (or phrases), any case.
+const BANNED_WORDS: &[&str] = &["yet", "todo", "planned", "not supported", "not known", "assumed", "research", "engine simulator", "module"];
+
+const ALLOW: &str = include_str!("copy_lint_allow.txt");
+
+/// The rule `text` breaks first, if any.
+fn rule_broken(text: &str) -> Option<&'static str> {
+    if let Some(b) = BANNED.iter().find(|b| text.contains(**b)) {
+        return Some(b);
+    }
+    let lower = text.to_lowercase();
+    BANNED_WORDS.iter().copied().find(|w| has_word(&lower, w))
+}
+
+/// Whether `phrase` occurs in `text` with no letter or digit right before or after it.
+fn has_word(text: &str, phrase: &str) -> bool {
+    let word_char = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let mut from = 0;
+    while let Some(i) = text[from..].find(phrase) {
+        let start = from + i;
+        let end = start + phrase.len();
+        if !word_char(text[..start].chars().next_back()) && !word_char(text[end..].chars().next()) {
+            return true;
+        }
+        from = start + phrase.chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
+// --------------------------------------------------------------------------------------- lexer
+
+#[derive(Clone, Debug, PartialEq)]
+enum Tok {
+    Str(String),
+    Ident(String),
+    Punct(char),
+}
+
+/// Tokens of a Rust source file with their lines; comments dropped, literals unescaped.
+fn lex(src: &str) -> Vec<(Tok, usize)> {
+    let c: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    let (mut i, mut line) = (0usize, 1usize);
+    let at = |k: usize| c.get(k).copied().unwrap_or('\0');
+    while i < c.len() {
+        let ch = c[i];
+        if ch == '\n' {
+            line += 1;
+            i += 1;
+        } else if ch.is_whitespace() {
+            i += 1;
+        } else if ch == '/' && at(i + 1) == '/' {
+            while i < c.len() && c[i] != '\n' {
+                i += 1;
+            }
+        } else if ch == '/' && at(i + 1) == '*' {
+            let mut depth = 0;
+            loop {
+                if i >= c.len() {
+                    break;
+                }
+                if c[i] == '/' && at(i + 1) == '*' {
+                    depth += 1;
+                    i += 2;
+                } else if c[i] == '*' && at(i + 1) == '/' {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    if c[i] == '\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+            }
+        } else if ch == '"' {
+            let start = line;
+            let (s, next, lines) = string(&c, i + 1);
+            out.push((Tok::Str(s), start));
+            line += lines;
+            i = next;
+        } else if ch == '\'' {
+            // A char literal ('x', '\n', '\u{..}') or a lifetime / label ('a).
+            if at(i + 1) == '\\' {
+                let mut k = i + 3;
+                while k < c.len() && c[k] != '\'' {
+                    k += 1;
+                }
+                i = k + 1;
+            } else if at(i + 2) == '\'' {
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else if ch.is_alphanumeric() || ch == '_' {
+            let s = i;
+            while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') {
+                i += 1;
+            }
+            let word: String = c[s..i].iter().collect();
+            // Raw and byte strings: r"..", r#".."#, b"..", br"..".
+            if matches!(word.as_str(), "r" | "br") && (at(i) == '"' || at(i) == '#') {
+                let mut hashes = 0;
+                while at(i) == '#' {
+                    hashes += 1;
+                    i += 1;
+                }
+                if at(i) == '"' {
+                    let start = line;
+                    i += 1;
+                    let body_start = i;
+                    loop {
+                        if i >= c.len() {
+                            break;
+                        }
+                        if c[i] == '"' && (0..hashes).all(|h| at(i + 1 + h) == '#') {
+                            break;
+                        }
+                        if c[i] == '\n' {
+                            line += 1;
+                        }
+                        i += 1;
+                    }
+                    out.push((Tok::Str(c[body_start..i.min(c.len())].iter().collect()), start));
+                    i += 1 + hashes;
+                    continue;
+                }
+            }
+            if word == "b" && at(i) == '"' {
+                let start = line;
+                let (s, next, lines) = string(&c, i + 1);
+                out.push((Tok::Str(s), start));
+                line += lines;
+                i = next;
+                continue;
+            }
+            out.push((Tok::Ident(word), line));
+        } else {
+            out.push((Tok::Punct(ch), line));
+            i += 1;
+        }
+    }
+    out
+}
+
+/// A string body from `i` (after the opening quote): its unescaped text, the index after the
+/// closing quote, and the newlines it spans.
+fn string(c: &[char], mut i: usize) -> (String, usize, usize) {
+    let mut s = String::new();
+    let mut lines = 0;
+    while i < c.len() && c[i] != '"' {
+        if c[i] == '\\' && i + 1 < c.len() {
+            i += 1;
+            match c[i] {
+                'n' => s.push('\n'),
+                't' => s.push('\t'),
+                'r' => s.push('\r'),
+                '0' => s.push('\0'),
+                'u' => {
+                    let mut k = i + 2;
+                    let mut hex = String::new();
+                    while k < c.len() && c[k] != '}' {
+                        hex.push(c[k]);
+                        k += 1;
+                    }
+                    if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                        s.push(ch);
+                    }
+                    i = k;
+                }
+                '\n' => {
+                    // Line continuation: the newline and the next line's indent are dropped.
+                    lines += 1;
+                    while i + 1 < c.len() && c[i + 1].is_whitespace() {
+                        if c[i + 1] == '\n' {
+                            lines += 1;
+                        }
+                        i += 1;
+                    }
+                }
+                other => s.push(other),
+            }
+        } else {
+            if c[i] == '\n' {
+                lines += 1;
+            }
+            s.push(c[i]);
+        }
+        i += 1;
+    }
+    (s, i + 1, lines)
+}
+
+/// Calls whose string arguments never reach the screen.
+const OFF_SCREEN: &[&str] = &["expect", "panic", "unreachable", "assert", "assert_eq", "assert_ne", "debug_assert", "eprintln", "println", "todo", "unimplemented"];
+
+/// The string literals of a source file that can reach the screen, with their lines.
+fn screen_strings(src: &str) -> Vec<(String, usize)> {
+    let toks = lex(src);
+    let mut out = Vec::new();
+    // For each open parenthesis: whether it belongs to an off-screen call (or is inside one).
+    let mut parens: Vec<bool> = Vec::new();
+    let mut i = 0;
+    while i < toks.len() {
+        // `#[cfg(test)]` takes the next item out: up to its `;` or through its `{ .. }`.
+        if is_cfg_test(&toks, i) {
+            let mut k = i + 7;
+            // Further attributes on the same item.
+            while matches!(toks.get(k), Some((Tok::Punct('#'), _))) && matches!(toks.get(k + 1), Some((Tok::Punct('['), _))) {
+                let mut depth = 0;
+                k += 1;
+                while let Some((t, _)) = toks.get(k) {
+                    match t {
+                        Tok::Punct('[') => depth += 1,
+                        Tok::Punct(']') => {
+                            depth -= 1;
+                            if depth == 0 {
+                                k += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    k += 1;
+                }
+            }
+            while let Some((t, _)) = toks.get(k) {
+                match t {
+                    Tok::Punct(';') => {
+                        k += 1;
+                        break;
+                    }
+                    Tok::Punct('{') => {
+                        let mut depth = 0;
+                        while let Some((t, _)) = toks.get(k) {
+                            match t {
+                                Tok::Punct('{') => depth += 1,
+                                Tok::Punct('}') => {
+                                    depth -= 1;
+                                    if depth == 0 {
+                                        break;
+                                    }
+                                }
+                                _ => {}
+                            }
+                            k += 1;
+                        }
+                        k += 1;
+                        break;
+                    }
+                    _ => k += 1,
+                }
+            }
+            i = k;
+            continue;
+        }
+        match &toks[i].0 {
+            Tok::Punct('(') => {
+                let inside = parens.last().copied().unwrap_or(false);
+                let callee = match (i.checked_sub(1).map(|k| &toks[k].0), i.checked_sub(2).map(|k| &toks[k].0)) {
+                    (Some(Tok::Ident(f)), _) => Some(f),
+                    (Some(Tok::Punct('!')), Some(Tok::Ident(f))) => Some(f),
+                    _ => None,
+                };
+                parens.push(inside || callee.is_some_and(|f| OFF_SCREEN.contains(&f.as_str())));
+            }
+            Tok::Punct(')') => {
+                parens.pop();
+            }
+            Tok::Str(s) if !parens.last().copied().unwrap_or(false) => out.push((s.clone(), toks[i].1)),
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+fn is_cfg_test(toks: &[(Tok, usize)], i: usize) -> bool {
+    let want = [Tok::Punct('#'), Tok::Punct('['), Tok::Ident("cfg".into()), Tok::Punct('('), Tok::Ident("test".into()), Tok::Punct(')'), Tok::Punct(']')];
+    toks.len() >= i + want.len() && toks[i..i + want.len()].iter().zip(&want).all(|((t, _), w)| t == w)
+}
+
+// --------------------------------------------------------------------------------- the values
+
+/// A routine host with a fake clock: no CPU, an engine that is never stepped (it "starts" as soon
+/// as it is cranked), no module readings, no codes.
+struct StubHost {
+    t: f64,
+    engine: Option<EngineSim>,
+}
+
+impl RoutineHost for StubHost {
+    fn now_s(&self) -> f64 {
+        self.t
+    }
+    fn engine(&mut self) -> Option<&mut EngineSim> {
+        self.engine.as_mut()
+    }
+    fn readings(&self) -> Option<eec_emu::engine::A9lReadings> {
+        None
+    }
+    fn set_sti(&mut self, _: bool) {}
+    fn key_cycle(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn codes(&mut self) -> Vec<eec_emu::sto::StoBlock> {
+        Vec::new()
+    }
+}
+
+/// An engine of the first built-in ledger that declares one.
+fn any_engine() -> EngineSim {
+    eec_emu::ledger::Registry::builtin().ledgers.iter().find_map(EngineSim::for_ledger).expect("a built-in ledger with an engine")
+}
+
+/// Every log line and end status of the built-in routines, run against the stub host with and
+/// without an engine, and stopped by the user.
+fn routine_strings() -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (file, text) in routine::BUILTIN {
+        let r = routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
+        for with_engine in [true, false] {
+            let mut host = StubHost { t: 0.0, engine: with_engine.then(any_engine) };
+            let mut run = RoutineRun::new(r.clone());
+            while run.is_running() && host.t < 5000.0 {
+                run.poll(&mut host);
+                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == eec_emu::engine::EngineMode::Crank) {
+                    e.ctl.mode = eec_emu::engine::EngineMode::Run;
+                }
+                host.t += 0.25;
+            }
+            out.extend(run.log.iter().map(|l| l.text.clone()));
+            if let routine::RunStatus::Aborted(why) = &run.status {
+                out.insert(why.clone());
+            }
+        }
+        let mut host = StubHost { t: 0.0, engine: Some(any_engine()) };
+        let mut run = RoutineRun::new(r.clone());
+        run.poll(&mut host);
+        run.cancel(&mut host);
+        out.extend(run.log.iter().map(|l| l.text.clone()));
+        if let routine::RunStatus::Aborted(why) = &run.status {
+            out.insert(why.clone());
+        }
+    }
+    out
+}
+
+/// The rendered core values, as (where, text).
+fn value_strings() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let reg = eec_emu::ledger::Registry::builtin();
+    for l in &reg.ledgers {
+        let Some(d) = &l.definition else { continue };
+        out.push(("definition".into(), d.name.clone()));
+        for t in &d.tables {
+            for s in [&t.name, &t.unit, &t.used_when, &t.rows.name, &t.rows.unit, &t.cols.name, &t.cols.unit] {
+                out.push((format!("table {}", t.name), s.clone()));
+            }
+            out.push(("group".into(), t.group.name().to_string()));
+        }
+        for f in &d.functions {
+            for s in [&f.name, &f.x_name, &f.x_unit, &f.y_unit] {
+                out.push((format!("curve {}", f.name), s.clone()));
+            }
+        }
+    }
+    for s in routine_strings() {
+        out.push(("routine log".into(), s));
+    }
+    for (file, text) in routine::BUILTIN {
+        for line in text.lines() {
+            out.push((format!("routines/{file}"), line.to_string()));
+        }
+    }
+    for size in [0usize, 0x10001, 0x1C000, 0x20000, 0x40000, 0x50000] {
+        if let Err(e) = eec_emu::machine_with_rom(&vec![0xFF; size]) {
+            out.push(("load error".into(), e));
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------------------------ the test
+
+struct Allow {
+    file: String,
+    needle: String,
+    used: bool,
+}
+
+fn allow_list() -> Vec<Allow> {
+    ALLOW
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let (entry, reason) = l.rsplit_once(" | ").unwrap_or_else(|| panic!("allow entry without a reason: {l}"));
+            assert!(!reason.trim().is_empty(), "allow entry without a reason: {l}");
+            let (file, needle) = entry.split_once(':').unwrap_or_else(|| panic!("allow entry is not file:needle: {l}"));
+            Allow { file: file.trim().to_string(), needle: needle.trim().to_string(), used: false }
+        })
+        .collect()
+}
+
+fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            source_files(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") && p.file_name().is_some_and(|n| n != "copy_lint.rs") {
+            out.push(p);
+        }
+    }
+}
+
+/// Every breach in the UI source and the rendered core values: (file, line or 0, text, rule).
+fn breaches() -> Vec<(String, usize, String, &'static str)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    source_files(&root, &mut files);
+    assert!(files.len() >= 15, "found only {} source files", files.len());
+    let mut out = Vec::new();
+    for f in files {
+        let rel = f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+        let src = std::fs::read_to_string(&f).unwrap();
+        for (s, line) in screen_strings(&src) {
+            if let Some(rule) = rule_broken(&s) {
+                out.push((rel.clone(), line, s, rule));
+            }
+        }
+    }
+    for (_, s) in value_strings() {
+        if let Some(rule) = rule_broken(&s) {
+            out.push(("value".into(), 0, s, rule));
+        }
+    }
+    out
+}
+
+#[test]
+fn copy_lint() {
+    let mut allow = allow_list();
+    let mut bad = Vec::new();
+    for (file, line, text, rule) in breaches() {
+        let mut allowed = false;
+        for a in allow.iter_mut().filter(|a| a.file == file && text.contains(&a.needle)) {
+            a.used = true;
+            allowed = true;
+        }
+        if !allowed {
+            bad.push(format!("{file}:{line}: {rule:?} in {text:?}"));
+        }
+    }
+    let stale: Vec<String> = allow.iter().filter(|a| !a.used).map(|a| format!("{}:{}", a.file, a.needle)).collect();
+    assert!(bad.is_empty(), "UI text breaks the copy rules (fix it, or allow it with a reason in copy_lint_allow.txt):\n{}", bad.join("\n"));
+    assert!(stale.is_empty(), "copy_lint_allow.txt entries that allow nothing (delete them):\n{}", stale.join("\n"));
+}
+
+/// The value part sees enough of the routines to mean something: a run that aborted on its
+/// first poll would give a handful of lines, not this many.
+#[test]
+fn routine_strings_cover_the_built_ins() {
+    let s = routine_strings();
+    assert!(s.len() >= 60, "only {} distinct routine log lines", s.len());
+    assert!(s.iter().any(|l| l.starts_with("gear ")), "gear steps ran");
+}
+
+#[test]
+fn lexer_and_rules() {
+    let src = r####"
+        // "yet" in a comment
+        /* nested /* "module" */ still comment */
+        fn a<'a>(x: &'a str) -> char { let _ = 'y'; let _ = '\''; let _ = "on screen"; '"' }
+        const R: &str = r#"raw "quoted" research"#;
+        fn b() { x.expect("not supported yet"); unreachable!("planned"); let _ = format!("{}", "shown"); }
+        #[cfg(test)]
+        mod tests { fn t() { let _ = "research in a test"; } }
+        #[cfg(test)]
+        #[allow(dead_code)]
+        fn helper() { let _ = "module in a helper"; }
+        fn c() { let _ = "after \"the\" tests\
+                 joined"; }
+    "####;
+    let got: Vec<String> = screen_strings(src).into_iter().map(|(s, _)| s).collect();
+    assert_eq!(got, ["on screen", "raw \"quoted\" research", "{}", "shown", "after \"the\" testsjoined"]);
+    assert_eq!(rule_broken("Not known"), Some("not known"));
+    assert_eq!(rule_broken("the Module flags"), Some("module"));
+    assert_eq!(rule_broken("modules"), None);
+    assert_eq!(rule_broken("a \u{2014} b"), Some("\u{2014}"));
+    assert_eq!(rule_broken("3 check(s)"), Some("(s)"));
+    assert_eq!(rule_broken("Open ROM..."), Some("..."));
+    assert_eq!(rule_broken("Show A/F"), Some("A/F"));
+    assert_eq!(rule_broken("yesterday"), None);
+    assert_eq!(rule_broken("cmd-o"), None);
+}

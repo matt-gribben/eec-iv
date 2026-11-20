@@ -15,6 +15,8 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+#[cfg(test)]
+mod copy_lint;
 mod gates;
 mod gauge;
 mod instruments;
