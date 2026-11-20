@@ -25,7 +25,7 @@ This corpus is **research and specification only** under `research/` — it does
 | [03-instruction-set/](./03-instruction-set/) | ISA: opcodes, addressing modes, PSW, vectors, timing tables |
 | [04-memory-map/](./04-memory-map/) | Address spaces, SFRs, KAM/adaptive, A9L/GUFB address notes |
 | [05-hardware-io/](./05-hardware-io/) | HSI/HSO/ADC/LSO, sensors, ignition (TFI/EDIS), signal characteristics |
-| [06-diagnostics/](./06-diagnostics/) | Self-test procedures, DTCs, STI/STO, DCL maps |
+| [06-diagnostics/](./06-diagnostics/) | Self-test procedures, DTCs, STI/STO, DCL maps; DCL/CART ROM scan and register map in [dcl-research/](./06-diagnostics/dcl-research/README.md) |
 | [07-tools-and-community/](./07-tools-and-community/) | SAD, Binary Editor, Moates/TwEECer, definition formats |
 | [08-emulator-notes/](./08-emulator-notes/) | Emulator architecture, IRQ/timer model, ROM load rules, [readiness report](./08-emulator-notes/readiness-report.md) |
 | [09-calibrations/](./09-calibrations/) | Priority BOA Cosworth catch codes (1GAA/1GAB/BABY), strategy structure, [roms/](./09-calibrations/roms/) |

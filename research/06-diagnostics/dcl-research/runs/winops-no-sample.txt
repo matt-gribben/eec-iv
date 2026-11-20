@@ -1,0 +1,114 @@
+=== eec-iv/dantob/87DA/7DAC.56k.bin v3-ab46879191442a0f code_bytes=17766
+  2102 ldw R14,[R0+c80]
+  2110 ldzbw R16,[R0+930]
+  26a7 stb R56,[R0+92f]
+  2770 ldb R56,[R0+92f]
+  281a ldb Rd,f   <- byte 09/0F/12 into a high byte
+  473e cmpw R32,c80
+  4744 ldw R32,c80
+  59b7 ldb R79,9   <- byte 09/0F/12 into a high byte
+  60b4 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  62a3 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  62fb ldb Rd,9   <- byte 09/0F/12 into a high byte
+  686d ldb Rd,f   <- byte 09/0F/12 into a high byte
+  6873 ldw R14,[R0+c80]
+  6882 ldzbw R16,[R0+930]
+  reached-code window operands: 14
+  raw LE words nn00-nn3D: in code bytes 79 ; outside code 42: 2287=120c 229b=0901 22fb=0f22 230b=0f02 2a22=0f2c 458c=0916 5eae=1220 5ecf=0f02 6af6=0900 6ff0=0900 6ff4=0900 6ffa=0f00 7154=0900 7158=0900 71dc=0900 71e0=0900 72d1=0908 72e2=1213 72e5=0f11 7452=0900 7466=0900 7468=0900 74bb=0f05 756d=1230 7725=0f0c 7a5d=0f16 7a5e=0f0f 7a6a=1213 7a6c=0f11 7a6d=0f0f 7a6e=0f0f 7a6f=0f0f 7a70=0f0f 7a77=090a 7a7d=0f08 7a81=090a 7d2d=1211 7d39=1211 7d79=0f03 7d7a=090f
+=== eec-iv/dantob/91DA/1DCD.56k.bin v3-e4b612dc7e7c56d2 code_bytes=24712
+  2105 ldw R14,[R0+c80]
+  213f stb R30,[R0+92f]
+  2366 ldb R30,[R0+930]
+  2743 ldb Rd,12   <- byte 09/0F/12 into a high byte
+  2f65 stb R56,[R0+92f]
+  2f95 stb R56,[R0+92f]
+  2faa stb R56,[R0+92f]
+  2fbb stb Ra5,[R0+92f]
+  2fce stb Ra5,[R0+92f]
+  507a ldb R30,[R0+930]
+  64d7 stb Ra5,[R0+92f]
+  77c4 ldb R79,9   <- byte 09/0F/12 into a high byte
+  7e04 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  7ff3 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  8046 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  8499 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  84a7 ldw R14,[R0+c80]
+  reached-code window operands: 17
+  raw LE words nn00-nn3D: in code bytes 102 ; outside code 90: 2305=0901 230c=120b 2391=0902 28e7=1204 2a92=0f2c 7464=1223 7659=0920 7be0=1201 7c6a=0f04 8474=1200 8476=1200 8956=0900 895a=0900 8a06=0900 8a0a=0900 8a78=0900 8a8a=0900 8a8c=0900 8aca=0f05 8b6d=0f00 8ca7=0f16 8ca8=0f0f 8cb4=1213 8cb6=0f11 8cb7=0f0f 8cb8=0f0f 8cb9=0f0f 8cba=0f0f 8cc1=090a 8cc7=0f08 8ccb=090a 8d07=1203 8d13=0912 8d19=090e 8d1a=0909 8d90=0f0a 9114=0908 9125=1213 9128=0f11 9590=0f3c
+=== eec-iv/dantob/93DA/3DAC.56k.bin v3-775a72c473e8b2c1 code_bytes=17652
+  2105 ldw R14,[R0+c80]
+  213f stb R30,[R0+92f]
+  2336 ldb R30,[R0+930]
+  26f3 ldb Rd,12   <- byte 09/0F/12 into a high byte
+  5c22 ldb R79,9   <- byte 09/0F/12 into a high byte
+  6262 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  6451 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  64a4 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  68f7 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  6905 ldw R14,[R0+c80]
+  reached-code window operands: 10
+  raw LE words nn00-nn3D: in code bytes 62 ; outside code 64: 2237=0f33 22d5=0901 22dc=120b 2897=1204 2a42=0f2c 5ab7=0920 603e=1201 60c8=0f04 68d2=1200 68d4=1200 6afb=1202 8fc6=0900 8fca=0900 9076=0900 907a=0900 90e8=0900 90fa=0900 90fc=0900 913a=0f05 91dd=0f00 9317=0f16 9318=0f0f 9324=1213 9326=0f11 9327=0f0f 9328=0f0f 9329=0f0f 932a=0f0f 9331=090a 9337=0f08 933b=090a 9377=1203 9383=0912 9389=090e 938a=0909 9400=0f0a 96b3=0f00 97a6=0908 97b7=1213 97ba=0f11
+=== eec-iv/eecanalyzer/GUF1/A9P.BIN v3-d444a58c98536afc code_bytes=24181
+  2607 stb R51,[R0+92f]
+  26bd ldb R51,[R0+930]
+  2779 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  27bc ldb Rd,f   <- byte 09/0F/12 into a high byte
+  529e cmpw R32,c80
+  52a4 ldw R32,c80
+  8490 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  8496 ldw R14,[R0+c80]
+  reached-code window operands: 8
+  raw LE words nn00-nn3D: in code bytes 105 ; outside code 45: 2274=1208 2276=0901 22aa=0f0a 22b6=0f0c 2316=1200 6fa0=0f28 738a=0f10 749c=1204 8ce0=0900 8ce4=0900 8e46=0923 8f0a=0f00 9102=090a 910f=0f11 9742=0937 9746=0937 98b8=0900 99d6=1210 99d7=0f12 9a1d=0f0e 9c2a=0f1b 9c2b=0f0f 9c2c=0f0f 9c2d=0f0f 9c2f=0f0b 9c34=0f17 9c35=0f0f 9c36=0f0f 9c37=0f0f 9c39=0f0d 9c3e=0f14 9c3f=0f0f 9c40=0f0f 9c41=0f0f 9c43=0f0c 9c45=1217 9c48=0f13 9c49=0f0f 9c4a=0f0f 9c4b=0f0f
+=== eec-iv/eecanalyzer/PE/PE.BIN v3-410aa15cbc36b89a code_bytes=12332
+  3589 ldb R43,9   <- byte 09/0F/12 into a high byte
+  391e ldb Rc5,9   <- byte 09/0F/12 into a high byte
+  5fa4 ad2w Rfe,ccc
+  reached-code window operands: 3
+  raw LE words nn00-nn3D: in code bytes 32 ; outside code 16: 249b=0f01 27b1=1234 27b2=0f12 27b5=090a 27bc=0f13 27c5=1214 27c7=090d 27ce=0f16 27d6=121a 2b3e=0900 2baf=0f02 2d10=1206 2d79=0f04 2f72=0915 3010=123c 3048=0900
+=== eec-iv/eecanalyzer/VP1/VP1.bin v3-528b2196c5c96d8c code_bytes=20130
+  2114 ldw R14,[R0+c80]
+  2122 ldzbw R16,[R0+930]
+  2526 stb R55,[R0+92f]
+  25ef ldb Re3,[R0+92f]
+  2600 ldb R54,[R0+930]
+  26a6 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  3b4e ldw R36,ccd
+  67f6 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  69e3 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  6a3e ldb Rd,9   <- byte 09/0F/12 into a high byte
+  71ce ldb Rd,f   <- byte 09/0F/12 into a high byte
+  71d4 ldw R14,[R0+c80]
+  71e3 ldzbw R16,[R0+930]
+  reached-code window operands: 13
+  raw LE words nn00-nn3D: in code bytes 83 ; outside code 47: 229c=1208 229e=0901 7538=1200 75f7=1202 7e55=0f07 7f02=0900 7f06=0900 7f98=0f01 7fbe=0914 7fbf=0909 8058=0f00 80a4=0900 80a8=0900 8140=1213 8141=1212 814a=1213 814b=1212 815c=0f13 815d=0f0f 815e=0f0f 815f=0f0f 8162=0f0b 8164=0f11 816b=090a 85d5=1200 871a=0908 8727=1210 872f=1210 8b8d=1200 8cd3=0908 8cdf=1210 8ce7=1210 9050=1211 9051=0f12 9058=121f 9059=1212 905a=1212 906c=0f13 906d=0f0f 906e=0f0f
+=== eec-iv/kvitek/A9L.BIN v3-2c550ab8f545f046 code_bytes=24250
+  2607 stb R51,[R0+92f]
+  26bd ldb R51,[R0+930]
+  2779 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  27bc ldb Rd,f   <- byte 09/0F/12 into a high byte
+  529e cmpw R32,c80
+  52a4 ldw R32,c80
+  84d4 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  84da ldw R14,[R0+c80]
+  reached-code window operands: 8
+  raw LE words nn00-nn3D: in code bytes 105 ; outside code 50: 2274=1208 2276=0901 22aa=0f0a 22b6=0f0c 2316=1200 6fe4=0f28 73ce=0f10 74e0=1204 8ce0=0900 8ce4=0900 8dce=0937 8e46=0923 8f0e=0f00 9106=090a 9113=0f11 91ed=120c 91f6=120c 91fe=120c 94c1=1200 975a=0937 975e=0937 98d0=0900 99ef=0f0e 9a35=0f10 9c42=0f18 9c43=0f0f 9c44=0f0f 9c45=0f0f 9c47=0f0b 9c4c=0f15 9c4d=0f0f 9c4e=0f0f 9c4f=0f0f 9c51=0f0d 9c56=0f13 9c57=0f0f 9c58=0f0f 9c59=0f0f 9c5b=0f0c 9c5d=1216
+=== eec-iv/mercury64/KID2/L2L.bin v3-961446d3e547ee7a code_bytes=23380
+  2108 ldw R14,[R0+c80]
+  2116 ldzbw R16,[R0+930]
+  2764 stb R55,[R0+92f]
+  282d ldb R55,[R0+92f]
+  283e ldb R56,[R0+930]
+  28ff ldb Rd,f   <- byte 09/0F/12 into a high byte
+  3253 ldb R79,12   <- byte 09/0F/12 into a high byte
+  3c47 cmpw R30,fa0
+  3c4d ldw R30,fa0
+  4fa4 cmpw R32,c80
+  4faa ldw R32,c80
+  7530 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  77e6 ldb Rd,9   <- byte 09/0F/12 into a high byte
+  7f47 ldb R79,9   <- byte 09/0F/12 into a high byte
+  8007 ldb Rd,f   <- byte 09/0F/12 into a high byte
+  800d ldw R14,[R0+c80]
+  801c ldzbw R16,[R0+930]
+  reached-code window operands: 17
+  raw LE words nn00-nn3D: in code bytes 93 ; outside code 34: 234d=0901 234e=1209 6f0a=1201 6ff0=0f02 7064=0902 8d3a=0900 8d3e=0900 8e98=0900 8e9c=0900 8ec0=0900 8ec4=0900 8f78=0937 8f7c=0937 904e=1221 905a=090c 905b=0909 905c=0909 9246=0900 9248=0900 924a=0900 924c=0900 924e=0900 9250=0900 9252=0900 975f=1214 9760=0f12 9761=0f0f 9768=1214 976c=120a 9771=0f1c 979a=1216 9aea=0f24 9aef=1200 9e0d=1200
