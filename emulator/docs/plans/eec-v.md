@@ -209,7 +209,7 @@ The calibration mask is 0xE0 and the value 0x40, both in bank 1.
 
 ### 3.6 Diagnostics
 
-**EEC-IV today.** The emulator reads EEC-IV self-test output on STO (`src/sto.rs`), with 2- and 3-digit codes over DCL/CART.
+**EEC-IV today.** The emulator reads EEC-IV self-test output on the STO pin (`src/sto.rs`), 2- and 3-digit pulse codes. DCL/CART (the RS-485-class streaming link on some late EEC-IV modules) is not modelled: the CART window reads as plain RAM.
 
 **EEC-V.**
 - **OBD-II.**
@@ -228,7 +228,7 @@ The calibration mask is 0xE0 and the value 0x40, both in bank 1.
   - It needs each strategy's code-table address, which the workbench finds and the ledger records.
   - It works without the EBC.
 - **D2, a real network session.** Add an EBC model and a J1850 PWM framing layer, so a real tool or an `eec-bench` command can send mode 01/03/04/09 requests. This is blocked on the EBC register map (X4).
-- **Mk1 Mondeo.** It needs nothing here: it is EEC-IV DCL/CART, and today's STO path covers it.
+- **Mk1 Mondeo.** It is EEC-IV with DCL/CART. Today's STO path covers its self-test codes; its DCL live data needs a CART model, which is not planned yet.
 
 ### 3.7 Immobiliser (PATS)
 
