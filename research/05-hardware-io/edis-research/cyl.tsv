@@ -33,7 +33,7 @@ v3-410aa15cbc36b89a	eecanalyzer/PE/PK.BIN	no table
 v3-410aa15cbc36b89a	eecanalyzer/PE/PK1.BIN	no table
 v3-b6cca376fa4a1c2e	mercury64/BIGBERTHA/BERTHA.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
 v3-528b2196c5c96d8c	eecanalyzer/VP1/VP1.bin	no table
-v3-e4338850b4235e4a	mercury64/KID2/P3M.bin	no table
+v3-f2952ea2fa7fa1cd	mercury64/KID2/P3M.bin	no table
 v3-50a1cbf89b0f2180	eecanalyzer/VET1/VET1.BIN	table@83e2	sites ["8436", "843b", "8836", "883b"]	run 8436[+83de]idx=6 843b[+83e4]idx=6 8836[+83de]idx=6 883b[+83e4]idx=6
 v3-9b7813e54acc8c1d	eecanalyzer/LHBL0/C3P1.BIN	table@4308	sites ["4212", "4217"]	run 4212[+4304]idx=8 4217[+430a]idx=8
 v3-9ea98c2db532ca13	eecanalyzer/GSALC/E1X.bin	table@7a00	sites ["7a54", "7a59", "7e6b", "7e70"]	run 7a54[+79fc]idx=8 7a59[+7a02]idx=8 7e6b[+79fc]idx=8 7e70[+7a02]idx=8

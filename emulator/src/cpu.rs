@@ -25,6 +25,17 @@ use crate::decode::{decode, AOp, AluOp, Cond, Instr, Kind, LdKind, ShiftCount, S
 pub const RESET_PC: u16 = 0x2000;
 pub const SP_ADDR: u16 = 0x0010;
 
+/// Which processor the loaded image is for. The loader decides it from the image
+/// ([`crate::image::classify`]); the 8061 path is unchanged by the 8065 support.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CpuKind {
+    /// Intel/Ford 8061, EEC-IV.
+    #[default]
+    I8061,
+    /// Intel/Ford 8065, EEC-V (`cpu65.rs`, `bus65.rs`).
+    I8065,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Flags {
     pub z: bool,
@@ -90,6 +101,8 @@ pub struct Cpu {
     pub stats: CpuStats,
     /// Instructions to run before interrupts are sampled again (EI latency, DI-POPP).
     irq_holdoff: u8,
+    /// 8065 PSW bank bits and bank-switch state (unused on the 8061).
+    pub r65: crate::cpu65::Regs65,
 }
 
 /// Where an operand lives once its addressing mode has been resolved.
@@ -101,7 +114,7 @@ enum Loc {
 
 impl Cpu {
     pub fn new(bus: Bus) -> Cpu {
-        let mut c = Cpu { pc: RESET_PC, f: Flags::default(), states: 0, bus, stats: CpuStats::default(), irq_holdoff: 0 };
+        let mut c = Cpu { pc: RESET_PC, f: Flags::default(), states: 0, bus, stats: CpuStats::default(), irq_holdoff: 0, r65: Default::default() };
         c.reset();
         c
     }
@@ -111,13 +124,36 @@ impl Cpu {
         self.f = Flags::default(); // PSW 7F00: I = 0, flags clear
         self.irq_holdoff = 0;
         self.bus.periph.reset();
+        if self.bus.x65.is_some() {
+            self.reset_8065();
+        }
+    }
+
+    /// The processor this machine emulates (set by the image loaded into its bus).
+    pub fn kind(&self) -> CpuKind {
+        self.bus.kind()
     }
 
     pub fn sp(&self) -> u16 {
+        if self.bus.x65.is_some() {
+            return self.bus.mem[0x20] as u16 | (self.bus.mem[0x21] as u16) << 8;
+        }
         self.bus.peek16(SP_ADDR)
     }
 
+    /// The PSW in the processor's own layout (8065: with program and RAM bank bits).
+    pub fn psw(&self) -> u16 {
+        if self.bus.x65.is_some() {
+            return self.psw65();
+        }
+        self.f.psw()
+    }
+
+    /// Decode the instruction at `addr` (8065: in the current fetch bank, with prefixes).
     pub fn decode_at(&self, addr: u16) -> Instr {
+        if self.bus.x65.is_some() {
+            return self.decode_in_bank(self.fetch_bank(), addr);
+        }
         decode(addr, |a| self.bus.peek8(a))
     }
 
@@ -195,14 +231,14 @@ impl Cpu {
 
     // ---------------------------------------------------------------- ALU
 
-    fn set_zn_logic(&mut self, r: u32, size: Size) {
+    pub(crate) fn set_zn_logic(&mut self, r: u32, size: Size) {
         self.f.z = r & size.mask() == 0;
         self.f.n = r & size.sign_bit() != 0;
         self.f.v = false;
         self.f.c = false;
     }
 
-    fn set_v(&mut self, v: bool) {
+    pub(crate) fn set_v(&mut self, v: bool) {
         self.f.v = v;
         if v {
             self.f.vt = true;
@@ -210,7 +246,7 @@ impl Cpu {
     }
 
     /// b + a + cin, full flags.
-    fn add(&mut self, b: u32, a: u32, cin: u32, size: Size) -> u32 {
+    pub(crate) fn add(&mut self, b: u32, a: u32, cin: u32, size: Size) -> u32 {
         let m = size.mask() as u64;
         let sum = (b as u64 & m) + (a as u64 & m) + cin as u64;
         let r = (sum & m) as u32;
@@ -224,7 +260,7 @@ impl Cpu {
     }
 
     /// b - a computed as b + ~a + cin (cin = 1 for SUB/CMP, C for SBB).
-    fn sub(&mut self, b: u32, a: u32, cin: u32, size: Size) -> u32 {
+    pub(crate) fn sub(&mut self, b: u32, a: u32, cin: u32, size: Size) -> u32 {
         let m = size.mask() as u64;
         let sum = (b as u64 & m) + (!a as u64 & m) + cin as u64;
         let r = (sum & m) as u32;
@@ -237,7 +273,7 @@ impl Cpu {
         r
     }
 
-    fn sext(v: u32, size: Size) -> i64 {
+    pub(crate) fn sext(v: u32, size: Size) -> i64 {
         match size {
             Size::Byte => v as u8 as i8 as i64,
             Size::Word => v as u16 as i16 as i64,
@@ -245,7 +281,7 @@ impl Cpu {
         }
     }
 
-    fn mul(&mut self, b: u32, a: u32, size: Size, signed: bool) -> u32 {
+    pub(crate) fn mul(&mut self, b: u32, a: u32, size: Size, signed: bool) -> u32 {
         // 8061: multiply affects no flags (Ford Table 3-3/3-4).
         if signed {
             (Self::sext(b, size) * Self::sext(a, size)) as u32
@@ -285,7 +321,7 @@ impl Cpu {
         }
     }
 
-    fn shift(&mut self, op: ShiftOp, size: Size, count: u32, v: u32) -> u32 {
+    pub(crate) fn shift(&mut self, op: ShiftOp, size: Size, count: u32, v: u32) -> u32 {
         let bits = match size {
             Size::Byte => 8,
             Size::Word => 16,
@@ -346,7 +382,7 @@ impl Cpu {
         x
     }
 
-    fn cond(&mut self, c: Cond) -> bool {
+    pub(crate) fn cond(&mut self, c: Cond) -> bool {
         let f = self.f;
         match c {
             Cond::Nst => !f.st,
@@ -378,6 +414,9 @@ impl Cpu {
 
     /// Execute one instruction (plus any interrupt entry it allows).  Returns the event, if any.
     pub fn step(&mut self) -> Event {
+        if self.bus.x65.is_some() {
+            return self.step_8065();
+        }
         let ins = self.decode_at(self.pc);
         let next = self.pc.wrapping_add(ins.len as u16);
         self.pc = next;
@@ -594,6 +633,8 @@ impl Cpu {
                 self.f.i = true;
             }
             Kind::Clrvt => self.f.vt = false,
+            // 8065 only; `decode` never produces them.
+            Kind::Bank(_) | Kind::Retei => unreachable!("8065 instruction on the 8061 path"),
         }
         if ins.signed && !matches!(ins.kind, Kind::Alu2 { op: AluOp::Mul | AluOp::Div, .. } | Kind::Alu3 { op: AluOp::Mul, .. }) {
             self.stats.signed_prefix_misuse += 1;
@@ -629,7 +670,7 @@ impl Cpu {
         event
     }
 
-    fn alu(&mut self, op: AluOp, b: u32, a: u32, size: Size) -> u32 {
+    pub(crate) fn alu(&mut self, op: AluOp, b: u32, a: u32, size: Size) -> u32 {
         match op {
             AluOp::And => {
                 let r = b & a & size.mask();
@@ -663,7 +704,7 @@ impl Cpu {
 
 /// Coarse state cost (T1).  Ford pocket guide C4-C10 has the full matrix; these are
 /// representative values (`03-instruction-set/tables.md` §7) plus addressing-mode adders.
-fn base_states(ins: &Instr) -> u32 {
+pub(crate) fn base_states(ins: &Instr) -> u32 {
     fn mode(a: &AOp) -> u32 {
         match a {
             AOp::Direct(_) => 0,
@@ -700,5 +741,8 @@ fn base_states(ins: &Instr) -> u32 {
             Kind::Alu2 { a, .. } | Kind::Ld { a, .. } | Kind::St { a, .. } => 4 + mode(a),
             Kind::Push { a } => 8 + mode(a),
             Kind::Pop { a } => 12 + mode(a),
+            // 8065 only. INFERENCE: BANKn as the other one-byte PSW instructions; RETEI as RETI.
+            Kind::Bank(_) => 4,
+            Kind::Retei => 12,
         }
 }

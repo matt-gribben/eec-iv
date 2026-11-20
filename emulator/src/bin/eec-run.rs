@@ -11,10 +11,22 @@
 //!   --prerun S     (with --a9l-koeo) first run S seconds with STI open, then key-cycle keeping
 //!                  KAM 0x0700-0x07FF, so the strategy sees a valid KAM signature
 //!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default 5, as on A9L)
+//!
+//! 8065 (EEC-V) images are recognised from the image and run on the 8065 core; the report then
+//! prints addresses as `bank:addr` and adds the 8065 counters. Interrupts are not modelled for the
+//! 8065 yet, so its verdict always includes `no-interrupts`. 8065-only options:
+//!   --lsi-echo         I/O expander input A reads back the last LSO A byte with bit 7 set (a
+//!                      test responder that gets banked images past their expander checks; the
+//!                      real expander chip is unknown). Default: all LSI inputs read 0xFF.
+//!   --odd-word-even    word-direct references with an odd register stay in the even RAM bank,
+//!                      and below 0x24 reach the odd SFR byte alone (the behaviour the real P3M
+//!                      module showed), instead of HWREF Table 6-6
+//!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
+use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
-use eec_emu::{machine_with_rom, Event};
+use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 use std::collections::HashMap;
 
 fn main() {
@@ -22,6 +34,7 @@ fn main() {
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
         eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N]");
+        eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
     let mut steps: u64 = 5_000_000;
@@ -33,6 +46,9 @@ fn main() {
     let mut a9l_koeo = false;
     let mut sto_bit: u8 = 5;
     let mut prerun: Option<f64> = None;
+    let mut lsi_echo = false;
+    let mut odd_word_even = false;
+    let mut bank_map: Option<Vec<u8>> = None;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
@@ -64,6 +80,12 @@ fn main() {
                 prerun = Some(args[i + 1].parse().expect("prerun seconds"));
                 i += 1;
             }
+            "--bank-map" => {
+                bank_map = Some(args[i + 1].split(',').map(|b| u8::from_str_radix(b.trim(), 16).expect("bank map: hex banks, e.g. 1,8")).collect());
+                i += 1;
+            }
+            "--lsi-echo" => lsi_echo = true,
+            "--odd-word-even" => odd_word_even = true,
             "--a9l-koeo" => a9l_koeo = true,
             "--no-watchdog" => wd = false,
             "--odd-report" => odd_report = true,
@@ -81,15 +103,35 @@ fn main() {
             std::process::exit(1)
         }
     };
-    let mut cpu = match machine_with_rom(&image) {
+    let loaded = match &bank_map {
+        Some(map) => {
+            let mut bus = eec_emu::Bus::new();
+            bus.load_rom_with_bank_map(&image, map).map(|_| Cpu::new(bus))
+        }
+        None => machine_with_rom(&image),
+    };
+    let mut cpu = match loaded {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: cannot load {}: {}", args[1], e);
             std::process::exit(1)
         }
     };
-    if image.len() != 0x10000 && image.len() > 0xE000 {
+    let is65 = cpu.kind() == CpuKind::I8065;
+    if let Some(info) = &cpu.bus.image {
+        println!("image: {}", info.summary());
+    }
+    if !is65 && image.len() != 0x10000 && image.len() > 0xE000 {
         println!("note: image is {} bytes; only the first 0xE000 were mapped at 0x2000", image.len());
+    }
+    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+        if lsi_echo {
+            x.lsi = LsiModel::EchoA;
+        }
+        if odd_word_even {
+            x.word_direct_a0 = WordDirectA0::IgnoredEvenBank;
+        }
+        println!("8065 options: expander inputs {:?}; odd word-direct {:?}", x.lsi, x.word_direct_a0);
     }
     cpu.bus.periph.watchdog_enabled = wd;
     let mut model: Box<dyn InputModel> = Box::new(Static);
@@ -116,11 +158,15 @@ fn main() {
         steps = u64::MAX;
     }
 
-    let mut pc_hist: HashMap<u16, u64> = HashMap::new();
+    // Key: bank << 16 | PC (bank 0 for the 8061).
+    let mut pc_hist: HashMap<u32, u64> = HashMap::new();
+    let at = |cpu: &Cpu| if is65 { (cpu.fetch_bank() as u32) << 16 | cpu.pc as u32 } else { cpu.pc as u32 };
+    let show = |k: u32| if is65 { format!("{:x}:{:04x}", k >> 16, k & 0xFFFF) } else { format!("{:04x}", k) };
+    let dis = |cpu: &Cpu, k: u32| if is65 { cpu.decode_in_bank((k >> 16) as u8, k as u16) } else { cpu.decode_at(k as u16) };
     let mut illegal: Vec<(u16, u8)> = Vec::new();
     let mut wd_resets = Vec::new();
-    let mut odd_sites: HashMap<u16, u64> = HashMap::new();
-    let mut rom_write_sites: HashMap<u16, u64> = HashMap::new();
+    let mut odd_sites: HashMap<u32, u64> = HashMap::new();
+    let mut rom_write_sites: HashMap<u32, u64> = HashMap::new();
     for n in 0..steps {
         if end_states.is_some_and(|e| cpu.states >= e) {
             break;
@@ -128,15 +174,25 @@ fn main() {
         model.update(&mut cpu);
         if n < trace {
             let ins = cpu.decode_at(cpu.pc);
-            println!("{:>8} {:04x}: {:<24} SP={:04x} PSW={:04x}", n, cpu.pc, ins.to_string(), cpu.sp(), cpu.f.psw());
+            if is65 {
+                let asp = cpu.bus.mem[0x22] as u16 | (cpu.bus.mem[0x23] as u16) << 8;
+                let x = cpu.bus.x65.as_deref().unwrap();
+                println!("{:>8} {:x}:{:04x}: {:<32} SP={:04x} ASP={:04x} PSW={:04x} BS={:02x} X={}", n, cpu.fetch_bank(), cpu.pc, ins.to_string(), cpu.sp(), asp, cpu.psw(), x.bank_select, x.expand as u8);
+            } else {
+                println!("{:>8} {:04x}: {:<24} SP={:04x} PSW={:04x}", n, cpu.pc, ins.to_string(), cpu.sp(), cpu.f.psw());
+            }
         }
-        *pc_hist.entry(cpu.pc).or_default() += 1;
-        let (pc0, odd0, rw0) = (cpu.pc, cpu.bus.stats.odd_word_accesses, cpu.bus.stats.rom_writes);
+        let key = at(&cpu);
+        *pc_hist.entry(key).or_default() += 1;
+        let rom_writes = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.rom_writes, |x| x.stats.rom_writes);
+        // 8065: odd word-direct register references (Table 6-6); 8061: odd external word accesses.
+        let odd_count = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.odd_word_accesses, |x| x.stats.odd_word_direct);
+        let (pc0, odd0, rw0) = (key, odd_count(&cpu), rom_writes(&cpu));
         let ev = cpu.step();
-        if odd_report && cpu.bus.stats.odd_word_accesses != odd0 {
+        if odd_report && odd_count(&cpu) != odd0 {
             *odd_sites.entry(pc0).or_default() += 1;
         }
-        if odd_report && cpu.bus.stats.rom_writes != rw0 {
+        if odd_report && rom_writes(&cpu) != rw0 {
             *rom_write_sites.entry(pc0).or_default() += 1;
         }
         match ev {
@@ -152,8 +208,12 @@ fn main() {
     let ms = cpu.states as f64 * 3.0 / 15.0e6 * 1000.0;
     println!("--- summary ---");
     println!("instructions: {}   machine states: {}  (~{:.1} ms of 8061 time @ 15 MHz)", cpu.stats.instructions, cpu.states, ms);
-    println!("final PC {:04x}  SP {:04x}  PSW {:04x}", cpu.pc, cpu.sp(), cpu.f.psw());
-    println!("interrupts taken by bit [HSO2,TMR,AD,HSIdat,EXT,HSO1,HSI1,HSI0]: {:?}", cpu.stats.interrupts);
+    println!("final PC {}  SP {:04x}  PSW {:04x}", show(at(&cpu)), cpu.sp(), cpu.psw());
+    if is65 {
+        println!("interrupts: none taken (the 8065 interrupt controller is not modelled)");
+    } else {
+        println!("interrupts taken by bit [HSO2,TMR,AD,HSIdat,EXT,HSO1,HSI1,HSI0]: {:?}", cpu.stats.interrupts);
+    }
     println!(
         "watchdog kicks: {}  watchdog resets: {} (main-run steps {:?})",
         cpu.bus.periph.watchdog_kicks,
@@ -164,6 +224,21 @@ fn main() {
     println!("ROM writes attempted: {} last {:?}   odd word accesses: ext {} (A0-toggle) internal {}", cpu.bus.stats.rom_writes, cpu.bus.stats.last_rom_write, cpu.bus.stats.odd_word_accesses, cpu.bus.stats.odd_word_internal);
     println!("HSO commands queued now: {}  HSO events fired: {}  overflows: {}", cpu.bus.periph.hso_cam.len(), cpu.bus.periph.hso_fired, cpu.bus.periph.hso_overflows);
     println!("HSI pins {:02x} mask {:02x}  captures {} lost {}  queued {}", cpu.bus.periph.hsi_pins(), cpu.bus.periph.hsi_mask, cpu.bus.periph.hsi_captures, cpu.bus.periph.hsi_lost, cpu.bus.periph.hsi_queued());
+    if let Some(x) = cpu.bus.x65.as_deref() {
+        let st = &x.stats;
+        let per = |v: &[u64]| v.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{b:x}:{n}")).collect::<Vec<_>>().join(" ");
+        println!("8065: fetch bank {:x}  PSW.MB {:x}  RB {}  expansion {}  bank select {:02x} (data {:x}, stack {:x})", cpu.fetch_bank(), cpu.r65.mb, cpu.r65.rb, x.expand, x.bank_select, x.bank_select & 0xF, x.bank_select >> 4);
+        println!("8065: ROMBANK by bank [{}]  program bank switches {}  BANKn [{}]  ALT {}  RETEI {}  odd word-direct {}", per(&st.rombank), st.bank_switches, per(&st.bankn), st.alt, st.retei, st.odd_word_direct);
+        println!(
+            "8065: fetches outside ROM {}  first bad fetch {:?}  absent-bank reads {}  ROM-window writes {} last {:?}  expander input reads {}",
+            st.fetch_outside_rom,
+            st.first_bad_fetch.map(|(b, a)| format!("{b:x}:{a:04x}")),
+            st.absent_bank_reads,
+            st.rom_writes,
+            st.last_rom_write.map(|(b, a, v)| format!("{b:x}:{a:04x}={v:02x}")),
+            st.lsi_reads
+        );
+    }
     let blocks = harness::sto_blocks(&cpu, sto_bit);
     let t0 = start_states as f64 / STATES_PER_SECOND as f64;
     println!("STO (LSO bit {}): {} block(s), times since key-on", sto_bit, blocks.len());
@@ -197,13 +272,13 @@ fn main() {
         v.sort_by_key(|e| std::cmp::Reverse(e.1));
         println!("odd word access sites:");
         for (pc, n) in v.iter().take(10) {
-            println!("  {:04x} {:>8}  {}", pc, n, cpu.decode_at(*pc));
+            println!("  {} {:>8}  {}", show(*pc), n, dis(&cpu, *pc));
         }
         let mut v: Vec<_> = rom_write_sites.into_iter().collect();
         v.sort_by_key(|e| std::cmp::Reverse(e.1));
         println!("ROM-window write sites:");
         for (pc, n) in v.iter().take(10) {
-            println!("  {:04x} {:>8}  {}", pc, n, cpu.decode_at(*pc));
+            println!("  {} {:>8}  {}", show(*pc), n, dis(&cpu, *pc));
         }
     }
     // Health verdict (exit status 3 if unhealthy): no illegal opcodes, no watchdog resets,
@@ -229,8 +304,7 @@ fn main() {
     top.sort_by_key(|e| std::cmp::Reverse(e.1));
     println!("hottest PCs:");
     for (pc, n) in top.iter().take(12) {
-        let ins = cpu.decode_at(*pc);
-        println!("  {:04x} {:>10}  {}", pc, n, ins);
+        println!("  {} {:>10}  {}", show(*pc), n, dis(&cpu, *pc));
     }
     if problems.is_empty() {
         println!("verdict: OK");

@@ -7,6 +7,9 @@
 //! The M-Bus (slave PC / DAR) is deliberately NOT modelled: research note
 //! `08-emulator-notes/technical-notes.md` §4.2 recommends a flat memory abstraction for v1.
 
+use crate::bus65::Ext65;
+use crate::cpu::CpuKind;
+use crate::image::ImageInfo;
 use crate::periph::Periph;
 
 /// External (off-chip) I/O window.  HWREF Table 2-4: "0900-09FF Reserved for I/O and CART
@@ -33,6 +36,11 @@ pub struct Bus {
     /// (`identity::call_arguments`) sets it so that how a callee returns depends on the program
     /// (its code and the argument bytes after the calls it runs), not on calibration data.
     pub rom_data_windows: Option<Vec<(u16, u16)>>,
+    /// How the loaded image was classified and mapped (`None` before a load).
+    pub image: Option<ImageInfo>,
+    /// The 8065 memory system, present when the image is 8065 code (`bus65.rs`). The 8061 path
+    /// never touches it.
+    pub x65: Option<Box<Ext65>>,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -55,12 +63,58 @@ impl Bus {
             stats: BusStats::default(),
             input_ports: Vec::new(),
             rom_data_windows: None,
+            image: None,
+            x65: None,
         }
+    }
+
+    /// The processor the loaded image is for.
+    pub fn kind(&self) -> CpuKind {
+        if self.x65.is_some() {
+            CpuKind::I8065
+        } else {
+            CpuKind::I8061
+        }
+    }
+
+    /// Load an 8065 multi-bank image with an explicit bank map (one CPU bank per file slot, in
+    /// file order), overriding detection. See [`crate::image::classify_with_map`].
+    pub fn load_rom_with_bank_map(&mut self, image: &[u8], bank_map: &[u8]) -> Result<(), String> {
+        let (info, banks) = crate::image::classify_with_map(image, Some(bank_map))?;
+        self.load_8065(info, banks);
+        Ok(())
+    }
+
+    fn load_8065(&mut self, info: ImageInfo, banks: crate::image::Banks) {
+        for b in self.mem[..0x2000].iter_mut() {
+            *b = 0;
+        }
+        // `mem` above 0x2000 is the boot bank's only copy: the 8065 core fetches and reads bank 8
+        // from here (`Bus::rom65`), so an edit written to `mem` (a session calibration or code
+        // edit) is what runs, as on an 8061 image. `Ext65` holds the other banks.
+        match banks.iter().find(|(n, _)| *n == crate::image::BOOT_BANK) {
+            Some((_, m)) => self.mem[0x2000..].copy_from_slice(&m[0x2000..]),
+            None => self.mem[0x2000..].fill(0xFF),
+        }
+        self.rom_start = 0x2000;
+        self.rom_end = 0xFFFF;
+        self.x65 = Some(Box::new(Ext65::new(&banks)));
+        self.image = Some(info);
     }
 
     /// Load a ROM image.  Images of 64 KiB map file offset 0 to address 0x0000;
     /// anything up to 56 KiB maps file offset 0 to 0x2000 (`09-calibrations/rom-format.md`).
+    ///
+    /// 8065 images (112 KB, 256 KB, or a 56/64 KB single-bank 8065 image) are classified and
+    /// mapped by [`crate::image::classify`]; the machine then runs the 8065 core.
     pub fn load_rom(&mut self, image: &[u8]) -> Result<(), String> {
+        let (info, banks) = crate::image::classify(image)?;
+        if info.kind == CpuKind::I8065 {
+            self.load_8065(info, banks);
+            return Ok(());
+        }
+        self.x65 = None;
+        self.image = Some(info);
         let (base, data): (usize, &[u8]) = match image.len() {
             0x10000 => (0x2000, &image[0x2000..]),
             n if n <= 0xE000 => (0x2000, image),
@@ -69,7 +123,7 @@ impl Bus {
             // in only 2 bytes, and both pass the checksum).
             // Only the 0x2000-0xFFFF window can be ROM, so keep the first 56K.
             n if n < 0xE000 + 0x100 => (0x2000, &image[..0xE000]),
-            n => return Err(format!("unsupported image size {} (multi-bank 8065 images not supported yet)", n)),
+            n => return Err(format!("Unsupported ROM size: {n} bytes")),
         };
         // RAM below the ROM starts cleared (the strategy initialises it); ROM area unprogrammed = FF.
         for b in self.mem[..base].iter_mut() {

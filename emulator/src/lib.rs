@@ -9,10 +9,15 @@
 //! pins 0-9), LSO (with change log) and BIDI ports, an STO trouble-code decoder, and an
 //! A9L-specific bench harness (KOEO self-test runs end to end).
 //! An engine simulator (`engine`) drives the crank signal and sensors from a simple engine model.
-//! Not yet modelled: 8065 banking, exact per-mode state timing.
+//! 8065 (EEC-V): the loader classifies each image (`image`), and 8065 images run on the 8065
+//! core (`cpu65`, `bus65`): ROMBANK/BANKn/ALT/RETEI, register and memory banks, the 8065 SFR map.
+//! Not yet modelled: 8065 interrupts, timers, HSO CAM, HSI FIFO and the I/O expander chip; exact
+//! per-mode state timing.
 
 pub mod bus;
+pub mod bus65;
 pub mod cpu;
+pub mod cpu65;
 pub mod cycle;
 pub mod decode;
 pub mod defs;
@@ -20,6 +25,7 @@ pub mod engine;
 pub mod harness;
 pub mod identity;
 pub mod ignition;
+pub mod image;
 pub mod periph;
 pub mod routine;
 pub mod session;
@@ -27,10 +33,12 @@ pub mod sto;
 pub mod tables;
 
 pub use bus::Bus;
-pub use cpu::{Cpu, Event};
-pub use decode::{decode, Instr};
+pub use cpu::{Cpu, CpuKind, Event};
+pub use decode::{decode, decode_8065, Instr};
+pub use image::ImageInfo;
 
-/// Convenience: build a CPU with `image` loaded and reset.
+/// Convenience: build a CPU with `image` loaded and reset. The image decides the processor
+/// (8061 or 8065, [`image::classify`]); `cpu.kind()` and `cpu.bus.image` report it.
 pub fn machine_with_rom(image: &[u8]) -> Result<Cpu, String> {
     let mut bus = Bus::new();
     bus.load_rom(image)?;

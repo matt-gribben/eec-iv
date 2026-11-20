@@ -95,7 +95,7 @@ Nothing in the repo was edited. All tools and data are in the scratch area. S = 
   - HSI0 is enabled (hsi_mask 0xA5), but the image never processes PIP: there is no spark or injector output at 2, 3 or 4 PIPs/rev.
   - The static PIPsC read gave 0x6c / 0x00, which is invalid, so the base registers were probably not final yet.
   - No SAW byte patterns are present.
-- **v3-e4338850** KID2/P3M: 8065 code; it does not run.
+- **v3-f2952ea2** KID2/P3M: 8065 code; it does not run.
 
 ## Best test images and how each emits SAW
 

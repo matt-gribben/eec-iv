@@ -178,7 +178,7 @@ naming ids, so a regenerated golden file cannot hide a change in it.
 | 6c2c1f41 | KID2/JOY0 | @83a4 | |
 | 961446d3 | KID2/L2L | @7564 | |
 | 75ea4256 | KID2/SUB2 | @97e2 | |
-| e4338850 | KID2/P3M | @331c | 8065 code: the walk stops at an opcode the 8061 does not have; verdict `Unknown`, so this id means little. |
+| f2952ea2 | KID2/P3M | @331c | 8065 code: the walk stops at an opcode the 8061 does not have; verdict `Unknown`, so this id means little. Since EEC-V V1 (2026-11-20) the image loads as an 8065 machine, which moved the id from e4338850; identity on 8065 code is EEC-V V3 work. |
 | ec0c42cf | openeec-M0M2 | | |
 | ecd7f4b6 | openeec-SD8A/8SD | @5868 | |
 | b35a6967 | openeec-X1L | @2de6 | |

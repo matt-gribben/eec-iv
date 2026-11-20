@@ -196,6 +196,12 @@ pub enum Kind {
     IntNop,
     /// Opcode not defined for the 8061 (includes 8065-only opcodes).
     Illegal(u8),
+    /// 8065 only (F4/F5/F6/FD): BANK0-BANK3, select on-chip RAM bank n (PSW bits 9-8).
+    /// Produced by [`decode_8065`] only.
+    Bank(u8),
+    /// 8065 only (F1): RETEI, return and set PSW.I. Produced by [`decode_8065`] only; on the
+    /// 8061 the same opcode is [`Kind::Reti`].
+    Retei,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +211,12 @@ pub struct Instr {
     /// FE prefix present (signed multiply/divide).
     pub signed: bool,
     pub kind: Kind,
+    /// 8065: the instruction carries a ROMBANK prefix (`10 nn`); the value is bank nibble `nn & 0xF`.
+    /// Always `None` from [`decode`].
+    pub rombank: Option<u8>,
+    /// 8065: FE before a stack instruction is the ALT modifier (use the alternate stack pointer),
+    /// not SIGND. Always `false` from [`decode`].
+    pub alt: bool,
 }
 
 fn rel(next: u16, disp: i32) -> u16 {
@@ -269,7 +281,51 @@ pub fn decode<F: FnMut(u16) -> u8>(addr: u16, mut fetch: F) -> Instr {
         op = c.u8();
     }
     let kind = decode_body(op, &mut c);
-    Instr { addr, len: c.len(), signed, kind }
+    Instr { addr, len: c.len(), signed, kind, rombank: None, alt: false }
+}
+
+/// Whether `op` is a stack instruction that takes the 8065 ALT modifier: CALL, SCALL, RET,
+/// RETEI, PUSHW, POPW, PUSHP, POPP (FACT: SWMAN 3-4 "CALL, POPP, POPW, PUSHP, RET, RETEI, or
+/// SCALL", and Table 3-3 lists PUSHW/ALT).
+fn takes_alt(op: u8) -> bool {
+    matches!(op, 0x28..=0x2F | 0xC8..=0xCF | 0xEF | 0xF0..=0xF3)
+}
+
+/// Decode one 8065 instruction at `addr` (FACT: SWMAN 3-3/3-4, HWREF §6-5.13.3):
+/// - `10 nn` ROMBANK is a prefix: it is decoded with the instruction it modifies (`rombank`),
+///   adding 2 bytes. It must come before FE.
+/// - FE before a stack instruction is ALT (`alt`); before anything else it is SIGND (`signed`).
+/// - F1 is RETEI; F4/F5/F6/FD are BANK0-3.
+/// - Every other opcode decodes as on the 8061, including the opcodes Ford lists as unusable on
+///   the 8065 (SWMAN Table A-2), which stay [`Kind::Illegal`].
+pub fn decode_8065<F: FnMut(u16) -> u8>(addr: u16, mut fetch: F) -> Instr {
+    let mut c = Cursor { fetch: &mut fetch, start: addr, pc: addr };
+    let mut op = c.u8();
+    let mut rombank = None;
+    if op == 0x10 {
+        rombank = Some(c.u8() & 0x0F);
+        op = c.u8();
+    }
+    let (mut signed, mut alt) = (false, false);
+    if op == 0xFE {
+        op = c.u8();
+        if takes_alt(op) {
+            alt = true;
+        } else {
+            signed = true;
+        }
+    }
+    let kind = match op {
+        0xF1 => Kind::Retei,
+        0xF4 => Kind::Bank(0),
+        0xF5 => Kind::Bank(1),
+        0xF6 => Kind::Bank(2),
+        0xFD => Kind::Bank(3),
+        // A second ROMBANK (or a ROMBANK after FE) is not a defined form.
+        0x10 => Kind::Illegal(op),
+        _ => decode_body(op, &mut c),
+    };
+    Instr { addr, len: c.len(), signed, kind, rombank, alt }
 }
 
 fn decode_body<F: FnMut(u16) -> u8>(op: u8, c: &mut Cursor<F>) -> Kind {
@@ -520,6 +576,18 @@ impl Instr {
             Kind::Clrvt => "clrvt".into(),
             Kind::Nop | Kind::IntNop => "nop".into(),
             Kind::Illegal(_) => "!INV!".into(),
+            Kind::Bank(n) => format!("bank{n}"),
+            Kind::Retei => "retei".into(),
+        }
+    }
+
+    /// Mnemonic with the 8065 ALT postfix (Ford's spelling appends it: `callalt`).
+    fn full_mnemonic(&self) -> String {
+        let m = self.mnemonic();
+        if self.alt {
+            format!("{m}alt")
+        } else {
+            m
         }
     }
 
@@ -547,6 +615,9 @@ impl Instr {
 
 impl fmt::Display for Instr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:<6}{}", self.mnemonic(), self.operands())
+        if let Some(b) = self.rombank {
+            write!(f, "rombank {b:x}; ")?;
+        }
+        write!(f, "{:<6}{}", self.full_mnemonic(), self.operands())
     }
 }

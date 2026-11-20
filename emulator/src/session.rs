@@ -954,10 +954,18 @@ impl Session {
         // Bus::load_rom's mapping: a 64K file maps whole (its first 8K is under RAM and is not
         // used); anything up to 56K maps at 0x2000; a 56K file with a short trailer maps its
         // first 56K.
-        let (offset, len) = match bytes.len() {
-            0x10000 => (0x2000, 0xE000),
-            n if n <= 0xE000 => (0, n),
-            _ => (0, 0xE000),
+        // A multi-bank 8065 file (112K or 256K) holds the boot bank, which is what the session
+        // reads, edits and exports, in one of its slots; the other banks are left as in the file.
+        let boot_slot = cpu.bus.image.as_ref().filter(|i| i.bank_map.len() > 1).and_then(|i| {
+            let slot = i.bank_map.iter().position(|&b| b == crate::image::BOOT_BANK)?;
+            Some((slot * i.slot_size, i.slot_size))
+        });
+        let (offset, len) = match (boot_slot, bytes.len()) {
+            (Some((start, 0x10000)), _) => (start + 0x2000, 0xE000),
+            (Some((start, _)), _) => (start, 0xE000),
+            (None, 0x10000) => (0x2000, 0xE000),
+            (None, n) if n <= 0xE000 => (0, n),
+            (None, _) => (0, 0xE000),
         };
         // Identity once per load: one walk of the code (about 0.2 s), shared by the identity and
         // the definition match.
