@@ -7,7 +7,7 @@ fn main() {
     for (path, bus) in edisscan::images() {
         let map = identity::code_map(&bus);
         let id = identity::identify_with(&bus, &map);
-        let sid = id.strategy.short();
+        let sid = id.key().to_string();
         let first = !groups.contains_key(&sid);
         groups.entry(sid.clone()).or_default().push(path.clone());
         if first {

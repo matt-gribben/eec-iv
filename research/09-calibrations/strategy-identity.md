@@ -40,12 +40,24 @@ other addresses (section 5).
   26,307 such edits to A9L's scanned data words moved the scheme 2 id. INFERENCE: no rule that
   picks cells by their value can tell such a word from a real cell, so scheme 3 hashes no cell;
   the strategy id moves exactly when the reached program does (tested over sampled edits of DC's,
-  VP1's and A9L's scanned data words, and on every seed of the region randomisations). The cost:
-  two images whose reached program is identical but whose jump tables send an index to
-  different reached routines (two cells swapped) get the same strategy id and different
-  calibration ids. Such an image would still match the A9L definition.
+  VP1's and A9L's scanned data words, and on every seed of the region randomisations). FACT:
+  hashing every cell from a table's base to the last entry its scan accepted would put data in
+  the strategy id, because DC's accepted cells at 0x89ee and 0x89f8 have the data word 0x89f0
+  between them. The cost: any table cell pointed at another routine the walk reaches keeps the
+  strategy id (only the calibration id moves), as long as the reached program stays the same.
+  That covers two cells swapped, and also one cell redirected so that a routine drops out of a
+  dispatch list while it is still reached another way. FACT (2026-11-19): A9L 0x218a := 0x235d
+  puts check_KAM in the background task list twice and takes Check_ConsoleD (0x84b1) out of it;
+  0x84b1 is still reached, the image keeps the GUFB id and still matches the A9L definition
+  (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`). Of 507 edits of
+  A9L's 169 cells the scans read, each set to the values of the next three cells in scan order
+  that differ from it, 297 (in 99 cells) kept the GUFB id, and none of those changed the 8022
+  reached instructions. INFERENCE: the A9L RAM addresses the session reads are still right on such an
+  image, because every reached instruction is unchanged; what changes is which routines the
+  dispatch lists run and how often.
 - **What an equal id means.** Two images with the same id reach the same instructions at the same
-  addresses, with the same vectors and call arguments (not necessarily the same table cells). It does not mean all their
+  addresses, with the same vectors and call arguments (not necessarily the same table cells, so
+  not necessarily the same routines in each dispatch list). It does not mean all their
   code is identical: code the walk does not reach is not hashed (about 0.27 % of the instruction
   addresses a 2 s run executes, section 2, and an unknown share of code that a short run never
   executes).
@@ -104,7 +116,7 @@ other addresses (section 5).
 | Randomised calibration (catch codes) | FACT (schemes 2 and 3, rerun on scheme 3 2026-11-19): randomising every ROM byte in which the members of a strategy differ, 200 fills each for GUFB, CBAZA, ANY1, GSALI and AHACA, never changed the strategy id (120 fills in the test; `IDENTITY_FILLS=200` reruns this). |
 | Randomised calibration (whole regions) | FACT (schemes 2 and 3, rerun on scheme 3 2026-11-19): randomising every data byte (not program, not a pointer cell) from A9L's first defined table (0x8DB0), and from 8 bytes after the last reached instruction in A9L (0x8628), GUF1 A9P, CBAZA T4M0 and the 56 KB ANY1, to the checksum end: 0 of 200 seeds moved any of them (120 seeds in the test; `IDENTITY_SEEDS=200` reruns this). With the walk before these fixes: A9L 5, A9P 2, T4M0 87 and ANY1 7 of 200. T4M0's failures came from the sandbox: with every register zero, 0x3a23 `cmpb R18,[R82+94]` reads 0xFF94, a calibration byte, and that byte decided whether 0x3a1f returned. |
 | Randomised calibration (whole regions, every checksummed image) | FACT (scheme 3, seeds 0-119, from 8 bytes after the last reached instruction to the checksum end; `cargo test --release --test identity -- --ignored catalog_region`): 67 of the 80 images with a checksum range never moved, and every seed that moved an image changed its reached program (instruction starts, bytes or inline arguments). DC/DC, DC/DE and LUX0/DE (one strategy) moved on 22 seeds (3 of seeds 0-29), LUX0/DB1 and KID2/DA1 (one strategy) on 24 (4), VP1 on 25 (6). Their code ends with a table of records (DC 0x89b0, DA1 0x89f0, VP1 0x74a6) that the scans read on into the region, and a random word there can point at real code or a few bytes before a routine: the walk then reaches code nothing else reaches, or starts an instruction inside a routine and loses it. The seven GSALI images moved on seed 115 alone (in M2Y the walk reached 834 more instructions from 0x2ba3, in the code area). Under scheme 1 the six record-table images moved on every seed, and under scheme 2 DC moved on 28, DA1 on 36 and VP1 on 28 of seeds 0-119 (6, 12 and 3 of them with the reached program unchanged, hash-only moves that scheme 3 removes). The test pins each image's count over seeds 0-29 and 0-119; `whole_region_randomisation_of_record_tables_is_pinned` pins DC 22, DA1 24 and VP1 25 by default and fails on any hash-only seed. INFERENCE: the scan cannot tell where such a table ends, so a calibration word next to it that equals a routine address the walk would otherwise reach later, or not at all, can change the id. UNKNOWN: whether any real catch code of these strategies differs from another in such a word. Pointer cells are hashed with the calibration but left out of these runs, because the scans depend on them (randomising them as well, DC moved on 25 and LUX0/DB1 and KID2/DA1 on 26 of 30 seeds under scheme 2: a scan that loses them stops before later entries). |
-| The program's structure | FACT: swapping two interrupt vectors and changing the inline argument of `call 7e3b` at 0x723c (9166 to 9168) each change the strategy id; swapping two cells of A9L's task table (0x218a/0x218c) changes only the calibration id (scheme 3; `vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration`). |
+| The program's structure | FACT: swapping two interrupt vectors and changing the inline argument of `call 7e3b` at 0x723c (9166 to 9168) each change the strategy id; swapping two cells of A9L's task table (0x218a/0x218c) changes only the calibration id (scheme 3; `vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration`), and so does pointing 0x218a at check_KAM (0x235d), which takes Check_ConsoleD out of the task list while it stays reached elsewhere; pointing 0x218c at 0x84b1 instead leaves check_KAM unreached and moves the strategy id (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`). |
 | Unusual instructions left in reached code | FACT: 6 images reach 1-2 instructions naming a word register at an odd address (AKC0 0xB464, a real patch; HUG2/P5X0 0x380e and 0x3815; ANTI 0x2e0c and 0x3085; VET1 0x380a; M0M2 0x2820 and 0x2824). INFERENCE: apart from AKC0 these are data walked as code. They sit inside the code area, so they are the same in every catch code and do not split groups. |
 | Speed | About 0.2 s per image in a release build. |
 
@@ -250,9 +262,11 @@ Each image was run 12 s on the A9L engine simulation (held at 2000 RPM after cra
   calibration (DC, the DA1 strategy, VP1), a calibration word there that equals the address of
   real code can change what the walk reaches, and so the strategy id. Table scans have no end
   marker; the walk cannot tell such a word from a pointer.
-- INFERENCE (limitation, section 1): jump-table cells are not in the strategy id, so an image
-  whose tables send an index to a different reached routine, with the reached code unchanged,
-  keeps its strategy id (only the calibration id moves) and keeps any definition verified for it.
+- FACT (limitation, section 1): jump-table cells are not in the strategy id, so an image whose
+  tables send an index to a different reached routine, with the reached code unchanged, keeps
+  its strategy id (only the calibration id moves) and keeps any definition verified for it. This
+  includes a cell redirected so that a routine drops out of a dispatch list while it is still
+  reached another way (A9L 0x218a := 0x235d; 297 of 507 sampled cell edits in A9L kept GUFB).
 - Coverage gaps: return addresses kept in a register and pushed later (A9L 0x79de `ldw R34,79f9`),
   tables whose base is passed in by the caller (A9L `TPtr` at 0x2687 for HSO command tables,
   partly found), and short table targets surrounded by code the walk does not reach (above).

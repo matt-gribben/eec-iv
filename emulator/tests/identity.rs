@@ -212,6 +212,77 @@ fn every_catalog_image_matches_the_golden_file() {
     assert!(wrong.is_empty(), "{} images differ from the golden file:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// The ignition research labels strategy groups with ids of the current scheme: the first
+/// column of every TSV under `research/05-hardware-io/edis-research/` is the golden key
+/// (`v3-<16 hex digits>`) of the image in its second column, and every `v3-` id in the two
+/// notes with the ignition tables is the first 8 digits of a golden key of the current scheme,
+/// 53 different ones in each (one per group).
+#[test]
+fn the_ignition_research_carries_current_strategy_keys() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    let golden = std::fs::read_to_string(format!("{root}/emulator/tests/data/identity-golden.tsv")).unwrap();
+    let mut key: BTreeMap<String, String> = BTreeMap::new();
+    for line in golden.lines().filter(|l| !l.starts_with('#')) {
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f[1], IDENTITY_SCHEME.to_string(), "{line}");
+        key.insert(f[0].trim_start_matches("eec-iv/").to_string(), format!("v{}-{}", f[1], f[2]));
+    }
+    let dir = format!("{root}/research/05-hardware-io/edis-research");
+    let mut tsvs = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("tsv") {
+            continue;
+        }
+        tsvs += 1;
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut rows = 0;
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let want = key.get(f[1]).unwrap_or_else(|| panic!("{}: {} is not in the golden file", path.display(), f[1]));
+            assert_eq!(f[0], want, "{}: {}", path.display(), f[1]);
+            rows += 1;
+        }
+        assert_eq!(rows, 113, "{}", path.display());
+    }
+    assert_eq!(tsvs, 6);
+    let shorts: BTreeSet<String> = key.values().map(|k| k[..11].to_string()).collect();
+    for note in ["research/05-hardware-io/edis-research/2026-11-19-corpus-ignition-scan.md", "research/09-calibrations/ignition-by-strategy.md"] {
+        let text = std::fs::read_to_string(format!("{root}/{note}")).unwrap();
+        let mut seen = BTreeSet::new();
+        // Every word of the form v<digits>-<hex>, whatever its scheme.
+        let b = text.as_bytes();
+        for (i, _) in text.match_indices('v') {
+            let word_start = i == 0 || !b[i - 1].is_ascii_alphanumeric();
+            let digits = b[i + 1..].iter().take_while(|c| c.is_ascii_digit()).count();
+            if !word_start || digits == 0 || b.get(i + 1 + digits) != Some(&b'-') {
+                continue;
+            }
+            let hex = b[i + 2 + digits..].iter().take_while(|c| c.is_ascii_hexdigit()).count();
+            let id = &text[i..i + 2 + digits + hex];
+            if hex >= 8 {
+                assert!(shorts.contains(&id[..id.len().min(11)]) && id.len() == 11, "{note}: {id} is not a current key");
+                seen.insert(id.to_string());
+            }
+        }
+        // And every row of a table headed "Strategy id" starts with one.
+        let mut in_table = false;
+        let mut rows = 0;
+        for line in text.lines() {
+            if !line.starts_with('|') {
+                in_table = false;
+            } else if line.starts_with("| Strategy id") {
+                in_table = true;
+            } else if in_table && !line.starts_with("|---") {
+                assert!(line.starts_with(&format!("| v{IDENTITY_SCHEME}-")), "{note}: {line}");
+                rows += 1;
+            }
+        }
+        assert_eq!(rows, 36, "{note}");
+        assert_eq!(seen.len(), 53, "{note}");
+    }
+}
+
 /// The images group into exactly [`PARTITION`]: one id per group, a different id per group.
 #[test]
 fn the_catalog_groups_into_the_expected_strategies() {
@@ -779,7 +850,8 @@ const PIN_VP1: usize = 25;
 /// of it (scheme 3): which cell the walk reaches an entry through depends on scan order, and a
 /// data word can equal an entry, so they are hashed with the calibration. Swapping two cells
 /// (the same code reached either way) moves the calibration id and not the strategy id. That is
-/// a limitation: such an image would still match the A9L definition.
+/// a limitation: such an image would still match the A9L definition. It is wider than a swap
+/// (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`).
 #[test]
 fn vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration() {
     let rom = image("openeec-A9L/A9L.bin");
@@ -819,6 +891,45 @@ fn vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibra
     assert_eq!(m.instructions(), map.instructions());
     assert_eq!(t.strategy, base.strategy, "swapped table cells");
     assert_ne!(t.calibration, base.calibration, "swapped table cells");
+}
+
+/// A limitation of scheme 3, pinned so that it stays visible: one table cell pointed at another
+/// routine the walk reaches keeps the strategy id even when the edit drops a routine from a
+/// dispatch list. In A9L's background task list, 0x218a := 0x235d replaces Check_ConsoleD
+/// (0x84b1) with a second check_KAM; 0x84b1 is still reached another way, so the reached program
+/// is unchanged and the image is still GUFB and still verified as A9L. The contrast:
+/// 0x218c := 0x84b1 leaves 0x235d unreached, and the strategy id moves.
+#[test]
+fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
+    let rom = image("openeec-A9L/A9L.bin");
+    let bus = bus_of(&rom);
+    let map = identity::code_map(&bus);
+    let base = identity::identify_with(&bus, &map);
+    assert_eq!(base.key(), tables::GUFB);
+    assert!(map.table_cells.contains(&(0x218a, 0x84b1)) && map.table_cells.contains(&(0x218c, 0x235d)));
+    let set = |cell: u16, value: u16| {
+        let mut r = rom.clone();
+        let o = offset(r.len(), cell);
+        r[o..o + 2].copy_from_slice(&value.to_le_bytes());
+        let b = bus_of(&r);
+        let m = identity::code_map(&b);
+        let i = identity::identify_with(&b, &m);
+        let verified = tables::match_definition(&b, &m, &i).verified().is_some();
+        (i, m, verified)
+    };
+    let (i, m, verified) = set(0x218a, 0x235d);
+    assert_eq!(m.instructions(), map.instructions());
+    assert!(m.is_start(0x84b1), "Check_ConsoleD is still reached");
+    assert_eq!(i.strategy, base.strategy, "0x218a := 0x235d");
+    assert_eq!(i.key(), tables::GUFB, "0x218a := 0x235d");
+    assert_ne!(i.calibration, base.calibration, "0x218a := 0x235d");
+    assert!(verified, "0x218a := 0x235d still matches the A9L definition");
+    let (i, m, verified) = set(0x218c, 0x84b1);
+    assert!(!m.is_start(0x235d), "check_KAM is no longer reached");
+    assert!(m.instructions() < map.instructions());
+    assert_ne!(i.strategy, base.strategy, "0x218c := 0x84b1");
+    assert_ne!(i.key(), tables::GUFB, "0x218c := 0x84b1");
+    assert!(!verified, "0x218c := 0x84b1");
 }
 
 /// `StrategyKey` carries the scheme: `v3-<16 hex digits>`. A key of another scheme with the

@@ -323,6 +323,23 @@ fn refuses_a9l_features(s: &mut Session, what: &str) {
     assert!(s.execute(Command::A9lReadings).unwrap_err().contains("not GUFB"), "{what}: a9l_readings");
     assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
     assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
+    // A routine runs without a plant, but its steps that read A9L's RAM or decode A9L's STO
+    // codes get nothing: A9L's addresses mean nothing in another strategy.
+    let mut fails = |text: &str, secs: f64| {
+        let r = s_routine(s, text, secs);
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{what}: {r:?}");
+        assert_eq!(r.get("passed").and_then(Value::as_i64), Some(0), "{what}: {r:?}");
+        let log = r.get("log").and_then(Value::as_list).unwrap();
+        log.iter().filter(|l| l.get("kind").and_then(Value::as_str) == Some("fail") && l.get("line").and_then(Value::as_i64) > Some(0)).filter_map(|l| l.get("text").and_then(Value::as_str)).map(str::to_string).collect::<Vec<_>>()
+    };
+    let text = "expect ecu-rpm >= 0\nexpect lambse 0..10\nexpect not closed-loop\nexpect spark-cmd -90..90\nwait until synced timeout 0.2\n";
+    let want = ["ecu-rpm >= 0: not available", "lambse in 0..10: not available", "closed-loop clear: not available", "spark-cmd in -90..90: not available", "timed out waiting for synced set (it is n/a)"];
+    assert_eq!(fails(text, 5.0), want, "{what}: module-only signals");
+    assert_eq!(fails("sti ground\nwait 57\nexpect codes 11 10 11\nsti open\n", 70.0), ["codes: wanted 11 10 11, none sent"], "{what}: codes");
+}
+
+fn s_routine(s: &mut Session, text: &str, max_seconds: f64) -> Value {
+    s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(max_seconds) }).unwrap()
 }
 
 /// GUF1 (A9P) shares much of GUFB's code but keeps its tables elsewhere: no definition, no match,

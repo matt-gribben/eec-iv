@@ -37,7 +37,7 @@ fn main() {
     let imgs = edisscan::images();
     let res: Vec<_> = std::thread::scope(|s| {
         let hs: Vec<_> = imgs.into_iter().map(|(p, b)| s.spawn(move || {
-            let sid = identity::identify(&b).strategy.short();
+            let sid = identity::identify(&b).key().to_string();
             (sid, p.clone(), summarise(b, pips, rpm, secs))
         })).collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()

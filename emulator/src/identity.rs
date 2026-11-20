@@ -49,10 +49,18 @@
 //!    depends on scan order: a data word read before the real cell and set to the same entry took
 //!    its place (DC 0x89b7 5e -> 86, DC 0x89e8 := 0x813c, A9L 0x2284 := 0x2c61, each with the
 //!    reached program unchanged). No rule that picks cells by their value can tell such a word
-//!    from a real cell, so scheme 3 hashes none. The cost: two images whose reached program is
-//!    identical but whose jump tables send an index to different reached routines (two cells
-//!    swapped) get the same strategy id and different calibration ids. Such an image would still
-//!    match the A9L definition; the walk cannot tell that edit from a calibration edit.
+//!    from a real cell, so scheme 3 hashes none. Hashing every cell from a table's base to the
+//!    last entry its scan accepted would not help: DC's accepted cells at 0x89ee and 0x89f8 have
+//!    the data word 0x89f0 between them. The cost: any table cell pointed at another routine the
+//!    walk reaches keeps the strategy id (only the calibration id moves), as long as the reached
+//!    program stays the same. That covers two cells swapped, and also one cell redirected so that
+//!    a routine drops out of a dispatch list while it is still reached another way: A9L
+//!    0x218a := 0x235d runs check_KAM twice and Check_ConsoleD no longer in the background list,
+//!    and the image is still GUFB and still matches the A9L definition. FACT (2026-11-19): of 507
+//!    edits of A9L's 169 cells the scans read (each set to the values of the next three cells
+//!    in scan order that differ from it), 297, in 99 cells, kept the GUFB id, and none of those
+//!    changed the 8022 reached instructions. The walk cannot tell such an edit from a
+//!    calibration edit.
 //! 3. **Inline arguments after a call.** Some routines read the bytes that follow their
 //!    caller's `call` and return past them (A9L `Get_par` at 0x3695 serves the filters at
 //!    0x3654 and 0x365e: `call 365e` is followed by two argument bytes). Some never return to

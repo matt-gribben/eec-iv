@@ -4,7 +4,7 @@
 Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 [`../05-hardware-io/edis.md`](../05-hardware-io/edis.md).
 
-- **Strategy ids.** The 8-digit ids in the tables are the short strategy ids from the first identity commit (d416d81). The identity scheme is being revised (scheme v1), so treat them as labels and match groups by their member files.
+- **Strategy ids.** The ids in the tables are identity scheme 3 keys, shortened to `v3-` and the first 8 hex digits (the full keys are in [`../../emulator/tests/data/identity-golden.tsv`](../../emulator/tests/data/identity-golden.tsv)). The scan printed the unversioned ids of the first identity commit (d416d81); each was replaced by the scheme 3 key of the same images, looked up by path in the golden file. FACT: the 113 images fall into the same 53 groups under both, one old id to one new id. Ids of other schemes are not comparable with these.
 - **Method and raw data.** These are in [`../05-hardware-io/edis-research/`](../05-hardware-io/edis-research/):
   - the original report;
   - the HSO sweeps at 2, 3 and 4 PIPs per rev;
@@ -36,26 +36,26 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 
 | Strategy id | Members | Vehicle / engine | Cyl | Ignition | Evidence | Confidence |
 |---|---|---|---|---|---|---|
-| fe6321b6 | GHAJ0/ANTI | Late Escort RS Cosworth 2.0 turbo I4 (INFERENCE: Moates list and passionford thread, see summary; early cars were Weber-Marelli) | 4 (FACT: idx 4 at 0x8cb6/0x90a0; PIPsC byte [0xcf4a] = 4) | **EDIS** | Type byte [0xcf36] = 4 sets R93.2 (0x5ffb-0x6007). SAW on ch8. One pulse per PIP: 847 µs at 900 RPM, 1054 µs at 2500 and 4500 RPM. | High that it is EDIS-4 code. Caveats in "ANTI caveats" below. |
-| d3a10b19 | ANY1/ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1 | UNKNOWN. INFERENCE (general knowledge only, not in the repo): a US 6-cylinder EDIS-6 application, e.g. the 4.0 OHV. | 6 (FACT, all 8: idx 6 at 0x6c9e) | **EDIS** | Type byte [0xd712] = 4 in all 8. Decode at 0x25e3-0x2613 sets R4f.4 for type 4. SAW on ch5. Two bank-fire injector channels (ch6/ch7). | High |
-| 44d718f2 | VET1/VET1 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | Type byte [0xc9fe] = 4 sets R93.2 (0x6006-0x6012). SAW on ch8. Six sequential injector channels (ch0-5). | High |
-| 12b0c4ea / 6a8fd34c | CZAW0/T4J1; CZAW0/W4D2 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | No ignition-type guard found before the SAW path; SAW observed on ch8. W4D2 is a 2.0 µs-tick build (×1.2 clock). Six injector channels. | High |
-| c9af0d42 | CZAJL/DZA1 | UNKNOWN | 8 (FACT: idx 8) | **EDIS** (EDIS-8) | SAW on ch8. 2.0 µs-tick build. +2048 µs adder enabled. Eight injector channels. | High |
+| v3-39262206 | GHAJ0/ANTI | Late Escort RS Cosworth 2.0 turbo I4 (INFERENCE: Moates list and passionford thread, see summary; early cars were Weber-Marelli) | 4 (FACT: idx 4 at 0x8cb6/0x90a0; PIPsC byte [0xcf4a] = 4) | **EDIS** | Type byte [0xcf36] = 4 sets R93.2 (0x5ffb-0x6007). SAW on ch8. One pulse per PIP: 847 µs at 900 RPM, 1054 µs at 2500 and 4500 RPM. | High that it is EDIS-4 code. Caveats in "ANTI caveats" below. |
+| v3-58665f2f | ANY1/ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1 | UNKNOWN. INFERENCE (general knowledge only, not in the repo): a US 6-cylinder EDIS-6 application, e.g. the 4.0 OHV. | 6 (FACT, all 8: idx 6 at 0x6c9e) | **EDIS** | Type byte [0xd712] = 4 in all 8. Decode at 0x25e3-0x2613 sets R4f.4 for type 4. SAW on ch5. Two bank-fire injector channels (ch6/ch7). | High |
+| v3-50a1cbf8 | VET1/VET1 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | Type byte [0xc9fe] = 4 sets R93.2 (0x6006-0x6012). SAW on ch8. Six sequential injector channels (ch0-5). | High |
+| v3-e708e5b1 / v3-8c36ca25 | CZAW0/T4J1; CZAW0/W4D2 | UNKNOWN | 6 (FACT: idx 6) | **EDIS** | No ignition-type guard found before the SAW path; SAW observed on ch8. W4D2 is a 2.0 µs-tick build (×1.2 clock). Six injector channels. | High |
+| v3-ca477338 | CZAJL/DZA1 | UNKNOWN | 8 (FACT: idx 8) | **EDIS** (EDIS-8) | SAW on ch8. 2.0 µs-tick build. +2048 µs adder enabled. Eight injector channels. | High |
 
 ### B. SAW code present but disabled by calibration; SPOUT in the run
 
 | Strategy id | Members | Vehicle / engine | Cyl | Ignition | Evidence |
 |---|---|---|---|---|---|
-| d6064734 | GUFB A3M, A3M1, A3M2, A9M, D3D, S0Z, X3Z; openeec A9L; dantob 0A9L; kvitek A9L | Mustang 5.0 (FACT: GUFB.xdf header) | 8 | TFI | Hphidres [0x9449] = 0 in all 10 ("HP_HIDRES - Used for an EDIS conversion", GUFB.xdf). SAW path at 0x2aec-0x2b4b. ch5 SPOUT at 50 % duty. |
-| d7472b7f | GUF1 A9P, A9T, C3W, C3W1 | INFERENCE: Mustang family | 8 | TFI | Same guard `cmpb R0,[Rf8+19]` at 0x2ae6; [0x9431] = 0. |
-| b2d38aaf | GUFA A9S, 8LD | INFERENCE: Mustang family | 8 | TFI | [0x9435] = 0 |
-| fcbabd0f | mercury64 A9L2 | Patched A9L | 8 | TFI | [0x9449] = 0 |
-| 1105d3c2 | GURE C0S, L0E1 | UNKNOWN | 6 | TFI-type (SPOUT ch5, about 71 % high at 2/rev) | Guard `cmpb R0,[Rf8+15]` at 0x4558; [0x920f] = 0 |
-| 0e3457cd | GSALI M2Y, X1A2, Z1Z2, X2P (+ KID2 copies) | UNKNOWN | 6, except X2P = 8 | SPOUT ch8 | Type byte [0xc862] = 3 (X2P: 1). Path gated at 0x604c-0x6055. |
-| 590b1bc5 | GSALC E1X, W1M | UNKNOWN | E1X 8, W1M 6 | SPOUT ch8 | Type byte [0xc5c8] = 1 (E1X), 3 (W1M) |
-| 965d8243 | openeec X1L | 1991 Ranger 3.0 (README) | 6 | SPOUT ch5 | Type byte [0xafea] = 1 |
-| b8446c75 | openeec M0M2 | 1990 Ranger (README) | 4 | SPOUT ch5 | Type byte [0xaf30] = 2. **Flip to 4: SAW on ch5 (tested)** |
-| fadc84fd | C1A1, D1L1 | UNKNOWN | 4 | SPOUT ch5 | Type byte [0xd6d8] = 2. **Flip to 4: SAW on ch5 (tested)** |
+| v3-2c550ab8 | GUFB A3M, A3M1, A3M2, A9M, D3D, S0Z, X3Z; openeec A9L; dantob 0A9L; kvitek A9L | Mustang 5.0 (FACT: GUFB.xdf header) | 8 | TFI | Hphidres [0x9449] = 0 in all 10 ("HP_HIDRES - Used for an EDIS conversion", GUFB.xdf). SAW path at 0x2aec-0x2b4b. ch5 SPOUT at 50 % duty. |
+| v3-d444a58c | GUF1 A9P, A9T, C3W, C3W1 | INFERENCE: Mustang family | 8 | TFI | Same guard `cmpb R0,[Rf8+19]` at 0x2ae6; [0x9431] = 0. |
+| v3-deefb637 | GUFA A9S, 8LD | INFERENCE: Mustang family | 8 | TFI | [0x9435] = 0 |
+| v3-e449c592 | mercury64 A9L2 | Patched A9L | 8 | TFI | [0x9449] = 0 |
+| v3-33f9f624 | GURE C0S, L0E1 | UNKNOWN | 6 | TFI-type (SPOUT ch5, about 71 % high at 2/rev) | Guard `cmpb R0,[Rf8+15]` at 0x4558; [0x920f] = 0 |
+| v3-11d333f8 | GSALI M2Y, X1A2, Z1Z2, X2P (+ KID2 copies) | UNKNOWN | 6, except X2P = 8 | SPOUT ch8 | Type byte [0xc862] = 3 (X2P: 1). Path gated at 0x604c-0x6055. |
+| v3-9ea98c2d | GSALC E1X, W1M | UNKNOWN | E1X 8, W1M 6 | SPOUT ch8 | Type byte [0xc5c8] = 1 (E1X), 3 (W1M) |
+| v3-b35a6967 | openeec X1L | 1991 Ranger 3.0 (README) | 6 | SPOUT ch5 | Type byte [0xafea] = 1 |
+| v3-ec0c42cf | openeec M0M2 | 1990 Ranger (README) | 4 | SPOUT ch5 | Type byte [0xaf30] = 2. **Flip to 4: SAW on ch5 (tested)** |
+| v3-b5616035 | C1A1, D1L1 | UNKNOWN | 4 | SPOUT ch5 | Type byte [0xd6d8] = 2. **Flip to 4: SAW on ch5 (tested)** |
 
 ### C. No SAW code, SPOUT-like output in the run (TFI)
 - **FACT:** none of the six SAW byte patterns appear anywhere in these ROMs.
@@ -64,34 +64,34 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 
 | Strategy id | Members | Cyl | Output |
 |---|---|---|---|
-| 0f9a5631 | CBAZA FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; KID2 T4M02 | 8 | ch8 |
-| f6083747 | CBAZ0 HUG2 (2.0 µs tick) | 8 | ch8 |
-| 28b885c0 | CBAZ0 P5X0 | 6 | ch8 |
-| a1311aca, ea959f18 | AHACA BIO0, MOB1; AKC0 | 8 | ch8 |
-| 6d0ca710, 3366e164 | AHACB HOG0, VEX1, VEX1/WAY1; BERTHA | 8 | ch8 |
-| 56f2a204, 7412479c, af066355, e9467c48 | LHBL0 C3P1; C3P2, C3P3, ICY1; LHBL1 P2Y0; LHBL2 ALT0, KID2 LHBL0 | 8 | ch5 |
-| 5c5dc3c4 | ELK1 U2L1 | 8 | ch5 |
-| 6888dec3 | KID2 SUB2 | 6 | ch5 |
-| dd99c36b | KID2 BAN1, diff/KID2 | 8 | ch5 |
-| 72eb5c19 | JOY0 | 8 | ch5 |
-| dfb53724 | A1C | 8 | ch5, 50 % |
-| 0f00a279 | 300M, E290 | 8 | ch5 |
-| ffe600de, 5e08b4a4 | DC/DC, DC/DE, LUX0/DE; LUX0/DA1, DB1, KID2/DA1 | 8 (static: `ldzbw R30,[Rf0+5]` at 0x3d11, [0x8e05] = 8; not reached in the run) | ch5, 50 % |
-| bdeb56f0, 2a80655e, fc14b4f4 | LA3 family: la3, LA3, 8UA, LB3; LA3_MAF; LA3_SD | 4 (README: 1988 T-bird 2.3T; no RPM table) | ch5, 50 % |
-| 75d23e1d, c97c77bc | LA, LB2 | UNKNOWN | ch5, 50 % |
-| 306d5b9f, 9cef8af2, 8ecaa2f9 | PE family (6) and two PE MAF variants | UNKNOWN (INFERENCE 8: code immediates 0x017D7840 = 25 M) | ch5, 50 % |
-| 377c5c13 | VP1 | UNKNOWN | ch5, 50 % |
-| 5bcee187 | L2L | UNKNOWN | ch5, 50 % |
-| fddbaa63 | 8SD | 4 (README: 1988 Ranger 2.3) | ch5, 50 % |
-| b56ffb59 | aa.bin | 6 (README: 1985 Granada 2.8 V6) | ch5, 50 % |
-| a7851655, 5e03296c, 63c6cf77 | dantob 0DDB; 7DAC, 7DBC; 0DBF | UNKNOWN | ch5, 50 % |
+| v3-55916edc | CBAZA FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; KID2 T4M02 | 8 | ch8 |
+| v3-0435285a | CBAZ0 HUG2 (2.0 µs tick) | 8 | ch8 |
+| v3-a8fe93d3 | CBAZ0 P5X0 | 6 | ch8 |
+| v3-2ae6734f, v3-89c72f58 | AHACA BIO0, MOB1; AKC0 | 8 | ch8 |
+| v3-c5684ca9, v3-b6cca376 | AHACB HOG0, VEX1, VEX1/WAY1; BERTHA | 8 | ch8 |
+| v3-9b7813e5, v3-cac645bb, v3-720e2415, v3-d9f7c296 | LHBL0 C3P1; C3P2, C3P3, ICY1; LHBL1 P2Y0; LHBL2 ALT0, KID2 LHBL0 | 8 | ch5 |
+| v3-d94354c3 | ELK1 U2L1 | 8 | ch5 |
+| v3-75ea4256 | KID2 SUB2 | 6 | ch5 |
+| v3-3d849aa6 | KID2 BAN1, diff/KID2 | 8 | ch5 |
+| v3-6c2c1f41 | JOY0 | 8 | ch5 |
+| v3-46736244 | A1C | 8 | ch5, 50 % |
+| v3-7d3a056c | 300M, E290 | 8 | ch5 |
+| v3-3f861e08, v3-ee58d488 | DC/DC, DC/DE, LUX0/DE; LUX0/DA1, DB1, KID2/DA1 | 8 (static: `ldzbw R30,[Rf0+5]` at 0x3d11, [0x8e05] = 8; not reached in the run) | ch5, 50 % |
+| v3-a6b72125, v3-76248ade, v3-179893db | LA3 family: la3, LA3, 8UA, LB3; LA3_MAF; LA3_SD | 4 (README: 1988 T-bird 2.3T; no RPM table) | ch5, 50 % |
+| v3-2604f6ff, v3-9fd45e71 | LA, LB2 | UNKNOWN | ch5, 50 % |
+| v3-410aa15c, v3-0fc4cf1a, v3-48fad049 | PE family (6) and two PE MAF variants | UNKNOWN (INFERENCE 8: code immediates 0x017D7840 = 25 M) | ch5, 50 % |
+| v3-528b2196 | VP1 | UNKNOWN | ch5, 50 % |
+| v3-961446d3 | L2L | UNKNOWN | ch5, 50 % |
+| v3-ecd7f4b6 | 8SD | 4 (README: 1988 Ranger 2.3) | ch5, 50 % |
+| v3-a32e7c74 | aa.bin | 6 (README: 1985 Granada 2.8 V6) | ch5, 50 % |
+| v3-c50e18b9, v3-ab468791, v3-e03e313f | dantob 0DDB; 7DAC, 7DBC; 0DBF | UNKNOWN | ch5, 50 % |
 
 ### D. Ignition UNKNOWN
-- **01a19b37** (dantob 1DCD, 1DKD, 3DBC) and **0effe15c** (3DAC):
+- **v3-e4b612dc** (dantob 1DCD, 1DKD, 3DBC) and **v3-775a72c4** (3DAC):
   - HSI0 is enabled (hsi_mask 0xA5), but the image never processes PIP: there is no spark or injector output at 2, 3 or 4 PIPs/rev.
   - The static PIPsC read gave 0x6c / 0x00, which is invalid, so the base registers were probably not final yet.
   - No SAW byte patterns are present.
-- **3ae74327** KID2/P3M: 8065 code; it does not run.
+- **v3-e4338850** KID2/P3M: 8065 code; it does not run.
 
 ## Best test images and how each emits SAW
 
