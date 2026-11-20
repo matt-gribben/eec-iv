@@ -441,7 +441,7 @@ fn phase_flags_match_the_plan() {
     let l = gufb();
     let ph = l.profile.phase.as_ref().unwrap();
     // (role, address, bit or None, width or None)
-    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 35] = [
+    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 40] = [
         ("cranking", 0x00A1, Some(7), None),
         ("underspeed", 0x00A1, Some(2), None),
         ("rpmx4", 0x00AE, None, Some(Word)),
@@ -466,6 +466,11 @@ fn phase_flags_match_the_plan() {
         ("qtpclol", 0x0029, Some(2), None),
         ("hspflg", 0x00E7, Some(2), None),
         ("ldflg", 0x00E9, Some(1), None),
+        ("hltmr", 0x014C, None, Some(Byte)),
+        ("hltmr_off", 0x0029, Some(0), None),
+        ("ol_time", 0x9AA0, None, Some(Byte)),
+        ("ppctr", 0x00B3, None, Some(Byte)),
+        ("pipnum", 0x9AD1, None, Some(Byte)),
         ("cthigh", 0x9E5E, None, Some(Byte)),
         ("ctlow", 0x9E5F, None, Some(Byte)),
         ("cl_timers", 0x9A8C, None, Some(Byte)),
@@ -741,6 +746,12 @@ fn file_value_is_the_tree() {
     assert_eq!(v.get("relation").and_then(|r| r.get("lom_blend")).and_then(|r| r.get("full")), Some(&Value::Int(32)));
     let maf = v.get("function").and_then(|f| f.get("maf")).and_then(|f| f.get("reference")).unwrap();
     assert_eq!(maf.as_list().map(|l| l.len()), Some(27));
+    // Booleans stay booleans: a Form B field's v, an entry key, a member key.
+    let ego = v.get("plant").and_then(|p| p.get("inputs")).and_then(|i| i.get("ego_inverted")).unwrap();
+    assert_eq!(ego.get("v"), Some(&Value::Bool(true)));
+    assert_eq!(v.get("function").and_then(|f| f.get("ct_spark")).and_then(|f| f.get("y_signed")), Some(&Value::Bool(true)));
+    assert_eq!(v.get("function").and_then(|f| f.get("wot_spark")).and_then(|f| f.get("y_signed")), Some(&Value::Bool(false)));
+    assert_eq!(v.get("members").and_then(|m| m.get("openeec-a9l")).and_then(|m| m.get("definition_checked")), Some(&Value::Bool(true)));
     let s = l.summary_value();
     assert_eq!(s.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!(s.get("file"), Some(&v));
@@ -1087,6 +1098,21 @@ fn ledger_command_returns_the_file() {
                 _ => assert_eq!(x, &Value::Null, "{rel}: {k}"),
             }
         }
+    }
+}
+
+/// §5.2: `ledger.member` is the member the loaded file is, also where members share a calibration
+/// id (openeec-a9l and dantob-a9l; a3m and a3m1): every member's own image reports its own id.
+#[test]
+fn ledger_member_is_the_image_file() {
+    let l = gufb();
+    let shared = |id: &str| l.members.iter().filter(|m| m.calibration == l.member(id).unwrap().calibration).count();
+    assert_eq!((shared("a3m1"), shared("dantob-a9l")), (2, 2), "the ledger's shared calibration ids");
+    for m in &l.members {
+        let Some(rom) = common::required(&m.image) else { return };
+        let mut s = Session::new();
+        s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
+        assert_eq!(s.ledger_value().unwrap().get("member"), Some(&Value::Str(m.id.clone())), "{}", m.image);
     }
 }
 

@@ -122,10 +122,12 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
-const RESERVED_SECTIONS: [(&str, &str); 3] = [("machine", "EEC-V V4"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock")];
+const RESERVED_SECTIONS: [(&str, &str); 4] = [("machine", "EEC-V V4"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
 const RESERVED_CAPABILITIES: [(&str, &str); 6] =
     [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("pats", "EEC-V V4"), ("obd", "EEC-V V4"), ("hlos", "EEC-V V4")];
 const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect", "faults")];
+/// Keys of table, function and scalar entries reserved for conversions that are not raw × scale.
+const RESERVED_ENTRY_KEYS: [(&str, &str); 2] = [("offset", "workbench phase 4b"), ("equation", "workbench phase 4b")];
 
 // ------------------------------------------------------------------------------- value types
 
@@ -370,6 +372,8 @@ pub struct ScalarEntry {
     /// An engineering value with no single address.
     pub value: Option<f64>,
     pub raw: Option<i64>,
+    /// The XDF constant's title, for workbench phase 4b.
+    pub xdf_title: Option<String>,
     pub meta: Meta,
 }
 
@@ -380,6 +384,8 @@ pub struct FlagEntry {
     pub addr: u16,
     pub bit: u8,
     pub reference: Option<u8>,
+    /// The XDF flag's title, for workbench phase 4b.
+    pub xdf_title: Option<String>,
     pub meta: Meta,
 }
 
@@ -753,7 +759,7 @@ impl EngineProfile {
 }
 
 /// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes.
-pub const PHASE_ROLES: [(&str, &str); 35] = [
+pub const PHASE_ROLES: [(&str, &str); 40] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
@@ -778,6 +784,11 @@ pub const PHASE_ROLES: [(&str, &str); 35] = [
     ("qtpclol", "ram"),
     ("hspflg", "ram"),
     ("ldflg", "ram"),
+    ("hltmr", "ram"),
+    ("hltmr_off", "ram"),
+    ("ol_time", "scalar"),
+    ("ppctr", "ram"),
+    ("pipnum", "scalar"),
     ("cthigh", "scalar"),
     ("ctlow", "scalar"),
     ("cl_timers", "scalar"),
@@ -890,6 +901,24 @@ impl StrategyLedger {
 
     pub fn member(&self, id: &str) -> Option<&Member> {
         self.members.iter().find(|m| m.id == id)
+    }
+
+    /// The member an image file is (§5.2): the member whose `sha256` is the file's; else the one
+    /// member whose `calibration` is `calibration`, narrowed by `size` when several share it;
+    /// else none (no member, or a tie the ledger cannot break).
+    pub fn member_for(&self, file: &[u8], calibration: &str) -> Option<&Member> {
+        let digest = crate::sha256::hex(file);
+        if let Some(m) = self.members.iter().find(|m| m.sha256.as_deref() == Some(digest.as_str())) {
+            return Some(m);
+        }
+        let mut cands: Vec<&Member> = self.members.iter().filter(|m| m.calibration == calibration).collect();
+        if cands.len() > 1 {
+            cands.retain(|m| m.size == file.len() as u64);
+        }
+        match cands.as_slice() {
+            [m] => Some(m),
+            _ => None,
+        }
     }
 
     pub fn reference_member(&self) -> &Member {
@@ -1309,6 +1338,18 @@ impl<'t> Walker<'t> {
             }
             self.add(format!("{path}.{}", e.key), e.line, format!("unknown key '{}'", e.key));
         }
+    }
+
+    /// The keys of a table, function or scalar entry: [`RESERVED_ENTRY_KEYS`] are refused naming
+    /// their plan, other keys not in `allowed` (or Form A) as unknown.
+    fn entry_keys(&mut self, path: &str, t: &Table, allowed: &[&str]) {
+        for (k, plan) in RESERVED_ENTRY_KEYS {
+            if let Some(l) = line_of(t, k) {
+                self.add(format!("{path}.{k}"), l, format!("'{k}' is reserved ({plan})"));
+            }
+        }
+        let all: Vec<&str> = allowed.iter().copied().chain(RESERVED_ENTRY_KEYS.iter().map(|(k, _)| *k)).collect();
+        self.keys(path, t, &all, true);
     }
 
     fn str_(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<String> {
@@ -1747,7 +1788,7 @@ impl<'t> Walker<'t> {
         let mut tables: Vec<TableEntry> = Vec::new();
         for (id, t, line) in self.entries("table", false) {
             let path = format!("table.{id}");
-            self.keys(&path, t, &["addr", "name", "group", "signed", "scale", "unit", "decimals", "rows", "cols", "used_when", "xdf_title"], true);
+            self.entry_keys(&path, t, &["addr", "name", "group", "signed", "scale", "unit", "decimals", "rows", "cols", "used_when", "xdf_title"]);
             let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let group = self.group(&path, t, line);
@@ -1784,14 +1825,13 @@ impl<'t> Walker<'t> {
         let mut functions: Vec<FunctionEntry> = Vec::new();
         for (id, t, line) in self.entries("function", false) {
             let path = format!("function.{id}");
-            self.keys(
+            self.entry_keys(
                 &path,
                 t,
                 &[
                     "addr", "name", "group", "width", "x_signed", "y_signed", "x_name", "x_scale", "x_unit", "y_scale", "y_unit", "y_decimals", "definition", "role", "axes", "x_si", "y_si",
                     "reference", "xdf_title",
                 ],
-                true,
             );
             let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
@@ -1880,7 +1920,7 @@ impl<'t> Walker<'t> {
         let mut scalars = Vec::new();
         for (id, t, line) in self.entries("scalar", false) {
             let path = format!("scalar.{id}");
-            self.keys(&path, t, &["name", "addr", "region", "width", "signed", "count", "scale", "unit", "reference", "value", "raw"], true);
+            self.entry_keys(&path, t, &["name", "addr", "region", "width", "signed", "count", "scale", "unit", "reference", "value", "raw", "xdf_title"]);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let value = match t.get("value") {
                 None => None,
@@ -1924,15 +1964,16 @@ impl<'t> Walker<'t> {
                 }
             };
             let raw = self.int(&path, t, line, "raw", false);
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            scalars.push(ScalarEntry { id, name, addr, region, width, signed, count, scale, unit, reference, value, raw, meta });
+            scalars.push(ScalarEntry { id, name, addr, region, width, signed, count, scale, unit, reference, value, raw, xdf_title, meta });
         }
 
         // Flags.
         let mut flags = Vec::new();
         for (id, t, line) in self.entries("flag", false) {
             let path = format!("flag.{id}");
-            self.keys(&path, t, &["name", "addr", "bit", "reference"], true);
+            self.keys(&path, t, &["name", "addr", "bit", "reference", "xdf_title"], true);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
             let bit = self.bit(&path, t, line, true).unwrap_or(0);
@@ -1944,8 +1985,9 @@ impl<'t> Walker<'t> {
                     None
                 }
             };
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            flags.push(FlagEntry { id, name, addr, bit, reference, meta });
+            flags.push(FlagEntry { id, name, addr, bit, reference, xdf_title, meta });
         }
 
         // RAM (two passes: sums refer to other entries).
@@ -2079,7 +2121,7 @@ impl<'t> Walker<'t> {
                 let pin_s = self.str_(&path, t, e.line, "pin", true);
                 let pin = match pin_s.as_deref().map(Pin::parse) {
                     Some(Ok(Pin::PortIn { addr, .. } | Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
-                        self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF");
+                        self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF (per-image I/O windows need EEC-V V4)");
                         None
                     }
                     Some(Ok(p)) => Some(p),

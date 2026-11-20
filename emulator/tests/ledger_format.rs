@@ -48,6 +48,25 @@ fn remove_key(text: &str, section: &str, key: &str) -> String {
     out.join("\n") + "\n"
 }
 
+/// `text` without the section `[section]` (its header and keys, up to the next header).
+#[track_caller]
+fn remove_section(text: &str, section: &str) -> String {
+    let header = format!("[{section}]");
+    let mut out = Vec::new();
+    let (mut inside, mut done) = (false, false);
+    for l in text.lines() {
+        if l.starts_with('[') {
+            inside = l.trim() == header;
+            done |= inside;
+        }
+        if !inside {
+            out.push(l);
+        }
+    }
+    assert!(done, "no [{section}]");
+    out.join("\n") + "\n"
+}
+
 /// A signal line without its `display = "…"`.
 fn strip_display(l: &str) -> String {
     match l.find(", display = \"") {
@@ -108,6 +127,25 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
         (format!("{t}\n[machine]\nstates_per_second = 5000000\n"), "machine", "is reserved (EEC-V V4)", "[machine]"),
         (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
+        // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
+        (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
+        (edit(t, "bp_half_period_states = { v = 15700, label = \"FACT\"", "bp_half_period_states = { label = \"FACT\""), "bench.bp_half_period_states", "a FACT or INFERENCE field needs a v", "bp_half_period_states = { label"),
+        (edit(t, "label = \"INFERENCE\", src = \"harness.rs:74 at ecfc395 (0x100)\" }", "label = \"INFERENCE\" }"), "bench.occ_base_counts.src", "a FACT or INFERENCE field needs a src", "occ_base_counts       = { v = 256, label = \"INFERENCE\" }"),
+        // Signals: a label, and a src for FACT and INFERENCE.
+        (edit(t, "tar      = { pin = \"ad:0\", display = \"TAR\", label = \"FACT\", src", "tar      = { pin = \"ad:0\", display = \"TAR\", src"), "signal.tar.label", "missing", "tar      = { pin"),
+        (edit(t, "inj8     = { pin = \"hso:8\", label = \"FACT\", src = \"engine-sim-a9l.md section 5.2\" }", "inj8     = { pin = \"hso:8\", label = \"FACT\" }"), "signal.inj8.src", "FACT needs a src", "inj8     = { pin"),
+        // A source key that [sources] does not define.
+        (edit(t, egr_src, "src       = \"S-NOPE\"\n"), "table.spark_egr.src", "src names S-NOPE, which is not in [sources]", "src       = \"S-NOPE\""),
+        // self_test.mil names a signal on an lso pin.
+        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.sti\""), "self_test.mil", "mil names a signal on an lso pin", "mil          = \"signal.sti\""),
+        // A reserved section.
+        (format!("{t}\n[engine]\nnumcyl = 8\n"), "engine", "is reserved (engine-physics EP1)", "[engine]"),
+        // Conversions other than raw × scale are reserved.
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\noffset = 0.5\n"), "table.spark_base.offset", "is reserved (workbench phase 4b)", "offset = 0.5"),
+        (edit(t, "[scalar.ol_time]\n", "[scalar.ol_time]\nequation = \"12500000/X\"\n"), "scalar.ol_time.equation", "is reserved (workbench phase 4b)", "equation = "),
+        (edit(t, "[function.maf]\n", "[function.maf]\nequation = \"(X/256)+0.5\"\n"), "function.maf.equation", "is reserved (workbench phase 4b)", "equation = "),
+        // A port outside the external I/O range.
+        (edit(t, "port_out:0x092F.1", "port_out:0x0F2F.1"), "signal.am1_port.pin", "per-image I/O windows need EEC-V V4", "am1_port = "),
     ];
     for (text, field, reason, on_line) in cases {
         let r = refused(&text, field, reason);
@@ -127,6 +165,31 @@ fn refusals_name_the_line_and_field() {
     // The signature must be the ledger's.
     let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature, false).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
+    // A signature named for the strategy but of another key.
+    let (_, other_key) = renamed("GUFB", "v3-2c550ab8f545f047", "A9L");
+    let r = StrategyLedger::parse(text(), "x.toml", &other_key, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.signature" && p.reason.contains("is the signature of GUFB (v3-2c550ab8f545f047)")), "{r}");
+}
+
+/// `xdf_title` is accepted on scalars and flags, as on tables and functions.
+#[test]
+fn xdf_title_on_scalars_and_flags() {
+    let t = edit(text(), "[scalar.ol_time]\n", "[scalar.ol_time]\nxdf_title = \"Ol_time\"\n");
+    let t = edit(&t, "[ram.rpmx4]\n", "[flag.mfasw]\nname      = \"Mfasw\"\naddr      = \"0x8FDD\"\nbit       = 0\nxdf_title = \"Managed fuel-air switch\"\nlabel     = \"INFERENCE\"\nsrc       = \"engine-sim-a9l.md:500\"\n\n[ram.rpmx4]\n");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.scalar("ol_time").unwrap().xdf_title.as_deref(), Some("Ol_time"));
+    assert_eq!(l.flags.iter().find(|f| f.id == "mfasw").unwrap().xdf_title.as_deref(), Some("Managed fuel-air switch"));
+}
+
+/// The GUFB text and signature under another strategy name, key and short name.
+fn renamed(strategy: &str, key: &str, short_name: &str) -> (String, Vec<u8>) {
+    let mut sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).unwrap();
+    sig.name = strategy.into();
+    sig.key = key.parse().unwrap();
+    let t = edit(text(), "strategy   = \"GUFB\"", &format!("strategy   = \"{strategy}\""));
+    let t = edit(&t, "key        = \"v3-2c550ab8f545f046\"", &format!("key        = \"{key}\""));
+    let t = edit(&t, "short_name = \"A9L\"", &format!("short_name = \"{short_name}\""));
+    (t, sig.to_bytes())
 }
 
 /// L3: every capability refuses, by name, each required entry that is missing.
@@ -146,6 +209,17 @@ fn declared_capability_needs_its_fields() {
         no_roles = remove_key(&remove_key(&no_roles, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
     }
     cases.push((no_roles, Capability::Cal, "at least one function with role, axes and reference".into()));
+    // cal: the reference member has no catch code.
+    cases.push((remove_key(t, "members.openeec-a9l", "catch"), Capability::Cal, "a catch code on the reference member".into()));
+    // definition: no table, and every function out of the definition.
+    let mut no_defs = t.to_string();
+    for id in parse(t).unwrap().tables.iter().map(|x| x.id.clone()) {
+        no_defs = remove_section(&no_defs, &format!("table.{id}"));
+    }
+    for f in parse(t).unwrap().functions.iter().filter(|f| f.definition) {
+        no_defs = edit(&no_defs, &format!("[function.{}]\n", f.id), &format!("[function.{}]\ndefinition = false\n", f.id));
+    }
+    cases.push((no_defs, Capability::Definition, "at least one [table.*] or [function.*] in the definition".into()));
     for role in ["rpm", "cranking", "underspeed", "synced", "fuel_in_sync", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
         cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
     }
@@ -192,6 +266,29 @@ fn declared_capability_needs_its_fields() {
     assert!(l.profile.engine.is_some());
 }
 
+/// §5.2: the member an image file is. A file whose sha256 a member gives is that member; else the
+/// one member with its calibration id, narrowed by size; a tie the ledger cannot break is none.
+#[test]
+fn member_for_breaks_calibration_ties() {
+    let l = parse(text()).unwrap();
+    let id = |file: &[u8], cal: &str| l.member_for(file, cal).map(|m| m.id.as_str());
+    // a3m and a3m1 share a calibration id and a size: an unknown file of that size is neither.
+    assert_eq!(id(&[0u8; 57344], "53f9894cb8c250bc"), None);
+    // openeec-a9l and dantob-a9l share a calibration id; their sizes differ.
+    assert_eq!(id(&[0u8; 32768], "74a5214be4686901"), Some("openeec-a9l"));
+    assert_eq!(id(&[0u8; 57344], "74a5214be4686901"), Some("dantob-a9l"));
+    // One member with the calibration id, whatever the size.
+    assert_eq!(id(&[0u8; 100], "a76d7a790e34642e"), Some("kvitek-a9l"));
+    assert_eq!(id(&[0u8; 100], "0000000000000000"), None);
+    // The file's sha256 decides first: a ledger whose a3m1 gives the digest of these bytes.
+    let file = [7u8; 57344];
+    let digest = eec_emu::sha256::hex(&file);
+    let t = edit(text(), "b94acfaf4c0af7ab6bd53e84153197d58a1a48ab5aa05b6b70b6f9168599ed57", &digest);
+    let l2 = parse(&t).unwrap();
+    assert_eq!(l2.member_for(&file, "53f9894cb8c250bc").map(|m| m.id.as_str()), Some("a3m1"));
+    assert_eq!(l2.member_for(&file, "0000000000000000").map(|m| m.id.as_str()), Some("a3m1"));
+}
+
 /// Each profile `Option` is `Some` exactly when its capability is declared.
 #[test]
 fn profile_options_follow_the_capability_list() {
@@ -230,6 +327,41 @@ fn load_dir_replaces_and_refuses() {
     std::fs::write(dir.join("ledger.toml"), edit(text(), "full   = 32", "full   = \"32\"")).unwrap();
     let e = Registry::load_dir(&root).unwrap_err();
     assert!(e.iter().any(|r| r.what.contains("GUFB/ledger.toml") && r.names("relation.lom_blend.full")), "{e:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Two directory ledgers with one key are refused, naming both files; with distinct keys they
+/// load, and the §6.4 refusal lists every ledger with the capability (", " and " or ").
+#[test]
+fn load_dir_lists_several_ledgers_and_refuses_a_shared_key() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-many-{}", std::process::id()));
+    let write = |folder: &str, key: &str, short: &str| {
+        let dir = root.join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (t, sig) = renamed(folder, key, short);
+        std::fs::write(dir.join("code.sig"), sig).unwrap();
+        std::fs::write(dir.join("ledger.toml"), t).unwrap();
+    };
+    write("GUFC", "v3-00000000000000c1", "A9C");
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L) or GUFC (A9C)");
+    write("GUFD", "v3-00000000000000d1", "A9D");
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 2);
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L), GUFC (A9C) or GUFD (A9D)");
+    assert_eq!(
+        reg.refusal(Capability::Engine, "plant engine", "unverified: LA3", "; use set_ad"),
+        "plant engine needs an engine profile, and this image's strategy is not GUFB (A9L), GUFC (A9C) or GUFD (A9D) (unverified: LA3); use set_ad"
+    );
+    // GUFE has GUFC's key: the call is refused, naming both files.
+    write("GUFE", "v3-00000000000000c1", "A9E");
+    let e = Registry::load_dir(&root).unwrap_err();
+    let gufc = root.join("GUFC").join("ledger.toml").display().to_string();
+    assert!(
+        e.iter().any(|r| r.what.contains("GUFE/ledger.toml") && r.names("identity.key") && r.to_string().contains(&format!("v3-00000000000000c1 is also the key of {gufc}"))),
+        "{e:?}"
+    );
     std::fs::remove_dir_all(&root).unwrap();
 }
 

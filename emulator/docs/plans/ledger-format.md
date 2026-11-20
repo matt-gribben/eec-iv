@@ -551,6 +551,7 @@ src          = "engine-sim-a9l.md:332,367-374 (Cloud MAF 0x6DE2 = ROM 0x8DE2; 0.
 | `reference` | integer, or an array of `count` integers | optional: raw values in the reference member |
 | `value` | number | optional: an engineering value with no single address (stoich) |
 | `raw` | integer | with `value`, when the code holds it as a constant |
+| `xdf_title` | string | optional: phase 4b pairs entries with GUFB.xdf |
 | `label`, `src`, … | | yes |
 
 GUFB scalars in 4a: the ones code reads today, plus the phase scalars of §4.17.
@@ -565,7 +566,8 @@ GUFB scalars in 4a: the ones code reads today, plus the phase scalars of §4.17.
 
 ### 4.8 `[flag.<id>]` (Form A): calibration bytes tested bit by bit
 
-The keys are `name`, `addr`, `bit`, `reference` (0 or 1), `label` and `src`. GUFB has none in
+The keys are `name`, `addr`, `bit`, `reference` (0 or 1), `xdf_title` (optional, as on tables),
+`label` and `src`. GUFB has none in
 4a. Phase 2 writes them from `jb`/`jnb` sites.
 
 ### 4.9 `[ram.<id>]` (Form A): RAM variables
@@ -855,6 +857,10 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 | `egosss` | ram | 0x02A4 |
 | `egocl1` | scalar | 0x9A98 |
 | `chkair`, `qclol`, `qtpclol`, `hspflg`, `ldflg` | ram | 0x0025 b6, 0x00EE b3, 0x0029 b2, 0x00E7 b2, 0x00E9 b1 |
+| `hltmr`, `hltmr_off` | ram | 0x014C, byte, 1/8 s; 0x0029 b0 (FACT, `testdata/A9L_lst.txt`:138, 569) |
+| `ol_time` | scalar | 0x9AA0, byte, 1/8 s, reference 16 (2 s) |
+| `ppctr` | ram | 0x00B3, byte (FACT, `A9L_lst.txt`:324) |
+| `pipnum` | scalar | 0x9AD1, byte, reference 4 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
 | `fn018` | function (`definition = false`) | 0x8C90 |
@@ -867,6 +873,9 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 
 - `PhaseProfile.pump_timeout_imm` is named `pump_timeout` here, because the `region` key carries
   "immediate".
+- `hltmr`, `hltmr_off`, `ol_time`, `ppctr` and `pipnum` are the inputs of the open-loop reasons
+  HighLoad and Pips (`ignition-switch.md` §3.2 step 11) and of `ClosedLoopGate.not_limited`.
+  The first draft of `PhaseProfile` left them out; it now lists them.
 - The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
   Where that plan gives none, label the entry INFERENCE and say so in `src`.
 
@@ -876,11 +885,17 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
   - `[machine]`: `states_per_second`, `lsi_model`, `mmio`, `bank_map` (EEC-V V4);
   - `[checksum]` (workbench phase 5);
   - `[knock]`.
+  - `[engine]` (engine-physics EP1: `engine-physics.md:90,473` put the strategy's engine
+    assumptions in an `[engine]` section).
 - **Signal keys** (faults): `class`, `expect`.
+- **Entry keys** on tables, functions and scalars (workbench phase 4b): `offset` and `equation`,
+  for conversions other than raw × scale (XDF equations). 4a reads raw × `scale` only.
 - **Capabilities:** `faults`, `checksum`, `knock`, `pats`, `obd`, `hlos`.
 
 The loader refuses each with "`<name>` is reserved". The refusal names the plan that will define
-it: EEC-V V4, workbench phase 5, faults, or engine-physics knock.
+it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 or
+engine-physics knock. A port pin outside 0x0900-0x09FF is refused with "per-image I/O windows
+need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00-0x0F7F).
 
 ---
 
@@ -914,8 +929,15 @@ it: EEC-V V4, workbench phase 5, faults, or engine-physics knock.
 - A member row says "this image was seen to run this strategy". Matching uses the key only.
 - An image of the strategy that no member lists still matches. Its `calibration` simply appears
   in no member.
-- The session reports the member whose `calibration` equals the image's (or `null`) as
-  `ledger.member` (§8).
+- The session reports the member the loaded file is as `ledger.member` (§8), chosen in this
+  order (`StrategyLedger::member_for`):
+  1. the member whose `sha256` equals the file's SHA-256;
+  2. else the members whose `calibration` equals the image's: one is the answer; several are
+     narrowed to those whose `size` equals the file's, and one left is the answer;
+  3. else `null` (no member, or a tie the ledger cannot break).
+  FACT: GUFB needs this rule. openeec-a9l and dantob-a9l share calibration `74a5214be4686901`
+  (sizes 32768 and 57344), and a3m and a3m1 share `53f9894cb8c250bc` (both 57344; only the
+  `sha256` tells them apart).
 
 ### 5.3 `Definition` from a ledger
 

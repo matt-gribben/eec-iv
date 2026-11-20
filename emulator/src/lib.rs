@@ -32,6 +32,7 @@ pub mod ledger;
 pub mod periph;
 pub mod routine;
 pub mod session;
+pub mod sha256;
 pub mod sto;
 pub mod tables;
 pub mod toml;

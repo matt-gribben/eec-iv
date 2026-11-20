@@ -896,8 +896,7 @@ impl Session {
                 ("file", Value::Null),
             ]));
         };
-        let cal = img.identity.calibration.to_string();
-        let member = l.members.iter().find(|m| m.calibration == cal).map(|m| m.id.clone());
+        let member = l.member_for(&img.bytes, &img.identity.calibration.to_string()).map(|m| m.id.clone());
         let summary = l.summary_value();
         let get = |k: &str| summary.get(k).cloned().unwrap_or(Value::Null);
         Ok(map([
