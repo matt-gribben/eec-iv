@@ -1170,3 +1170,45 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
         assert_eq!(r.get("hz").and_then(Value::as_f64), Some(1500.0 / 60.0 * want as f64));
     }
 }
+
+/// J1, arrays: the JSON form keeps each array in file order. Compared with what the walker
+/// parsed (not with `file_value` again): the MAF reference pairs, the capability list, the KAM
+/// range and the relation's tables.
+#[test]
+fn file_value_keeps_array_order() {
+    let l = gufb();
+    let v = l.file_value();
+    let pair = |p: &Value| -> (i64, i64) {
+        match p.as_list() {
+            Some([Value::Int(x), Value::Int(y)]) => (*x, *y),
+            _ => panic!("{p:?}"),
+        }
+    };
+    let maf = v.get("function").and_then(|f| f.get("maf")).and_then(|f| f.get("reference")).and_then(Value::as_list).unwrap();
+    let want: Vec<(i64, i64)> = l.function("maf").unwrap().reference.as_ref().unwrap().iter().map(|&(x, y)| (x as i64, y as i64)).collect();
+    assert_eq!(maf.iter().map(pair).collect::<Vec<_>>(), want);
+    assert_eq!(want[0], (65535, 2637), "the file's first MAF pair");
+    let caps = v.get("profile").and_then(|p| p.get("capabilities")).and_then(Value::as_list).unwrap();
+    let names: Vec<&str> = caps.iter().map(|c| if let Value::Str(s) = c { s.as_str() } else { panic!("{c:?}") }).collect();
+    assert_eq!(names, l.profile.capabilities.iter().map(|c| c.name()).collect::<Vec<_>>());
+    assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
+    let tables = v.get("relation").and_then(|r| r.get("lom_blend")).and_then(|r| r.get("tables")).and_then(Value::as_list).unwrap();
+    assert_eq!(tables, [Value::Str("spark_base".into()), Value::Str("spark_lom_sea".into()), Value::Str("spark_lom_alt".into())]);
+    assert_eq!(l.relations[0].tables, ["spark_base", "spark_lom_sea", "spark_lom_alt"]);
+}
+
+/// D1, the filter: a registry whose GUFB does not declare `cal` has no cal view, and a build
+/// that needs the A9L catch code is refused.
+#[test]
+fn cal_views_need_the_cal_capability() {
+    let text = BUILTIN[0].text.replacen("\"definition\", \"cal\", \"labels\"", "\"definition\", \"labels\"", 1);
+    assert_ne!(text, BUILTIN[0].text);
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    assert!(!l.profile.has(Capability::Cal));
+    let reg = Registry::from_ledgers(vec![l]);
+    let views = reg.cal_ledgers();
+    assert!(views.is_empty(), "{} views", views.len());
+    let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
+    let r = defs_set().build("a9l-stock", &refs).unwrap_err();
+    assert!(r.to_string().contains("no ledger for A9L"), "{r}");
+}

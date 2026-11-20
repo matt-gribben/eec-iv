@@ -643,3 +643,126 @@ fn every_profile_read_is_a_listed_consumer() {
     let stale: Vec<_> = mechanism.iter().filter(|(f, n, c, _)| !used.contains(&(*f, *n, *c))).collect();
     assert!(bad.is_empty() && stale.is_empty(), "profile reads with no CONSUMERS row:\n{}\nmechanism entries that read nothing: {stale:?}", bad.join("\n"));
 }
+
+/// Values a consumer cannot use are refused at load: an OCC output or the pump's relay on an
+/// input pin (the bench reads them through `Pin::output_on`), an ignition scalar that is not a
+/// byte (the simulator reads it with `peek8`), VCAL at 0 counts (`maf_counts` divides by it), a
+/// blend whose `full` is 0 or whose `a` is not one of its tables, a member of size 0, and a plant
+/// curve whose X does not fall.
+#[test]
+fn values_the_consumers_cannot_use_are_refused() {
+    let t = text();
+    let thermistor = "reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]";
+    let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
+    let cases: Vec<(String, &str, &str)> = vec![
+        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi or port pins"),
+        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi or port pin"),
+        (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
+        (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
+        (edit(t, "vcal_counts          = { v = 512,", "vcal_counts          = { v = 0,"), "plant.inputs.vcal_counts", "0 is outside 1-1023"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = 0, unit = \"V\""), "plant.inputs.vpwr_volts_per_count", "v is a positive number"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = -0.02737, unit = \"V\""), "plant.inputs.vpwr_volts_per_count", "v is a positive number"),
+        (edit(t, "full   = 32", "full   = 0"), "relation.lom_blend.full", "full is at least 1"),
+        (edit(t, "a      = \"spark_base\"", "a      = \"spark_egr\""), "relation.lom_blend.a", "a = 'spark_egr' is not in tables"),
+        (edit(t, "b      = \"spark_lom_sea\"", "b      = \"spark_egr\""), "relation.lom_blend.b", "b = 'spark_egr' is not in tables"),
+        (
+            edit(t, "size               = 32768\nsha256             = \"b65e", "size               = 0\nsha256             = \"b65e"),
+            "members.openeec-a9l.size",
+            "size is at least 1",
+        ),
+        (edit(t, thermistor, rising), "capability.engine", "function.thermistor (role thermistor.curve) with at least two reference pairs and X falling strictly"),
+    ];
+    for (text, field, reason) in &cases {
+        refused(text, field, reason);
+    }
+}
+
+/// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the
+/// self-test lines are on their pin spaces (STO on an LSO pin, STI on an HSI pin).
+#[test]
+fn inference_needs_a_src_and_self_test_pins_their_space() {
+    let t = text();
+    refused(&remove_key(t, "axis.rpm", "src"), "axis.rpm.src", "INFERENCE needs a src");
+    let acc = "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", src = \"emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395\", note";
+    refused(&edit(t, acc, "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", note"), "signal.acc_wd.src", "INFERENCE needs a src");
+    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso pin");
+    refused(&edit(t, "sti          = \"signal.sti\"", "sti          = \"signal.sto\""), "capability.self_test", "self_test.sti naming a signal on an hsi pin");
+}
+
+/// More walker rules, one case each: those that protect a consumer.
+#[test]
+fn more_walker_rules_refuse() {
+    let t = text();
+    let cases: Vec<(String, &str, &str)> = vec![
+        (remove_key(t, "members.openeec-a9l", "sha256"), "members.openeec-a9l.sha256", "the reference member needs a sha256"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = 0.02737, unit = \"furlongs\""), "plant.inputs.vpwr_volts_per_count.unit", "unit \"furlongs\" is not one the loader knows"),
+        (remove_key(t, "function.isc_flow", "reference"), "function.isc_flow.reference", "a curve with a role needs its reference pairs"),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"cal\"]"), "capability.cal", "listed twice"),
+        (edit(t, "v = [\"0x0700..0x07FF\"]", "v = [\"0x0700..0x07FF\", \"0x0800..0x08FF\"]"), "profile.kam", "one KAM range only"),
+        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.nope\""), "self_test.mil", "names no signal entry"),
+        (edit(t, "occ                   = \"signal.occ\"", "occ                   = \"signal.nope\""), "bench.occ", "names no signal"),
+        (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.nope\""), "plant.ignition.selector", "names no scalar"),
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\nevidence = [{ kind = \"rumour\", src = \"x\" }]\n"), "table.spark_base.evidence[0].kind", "evidence kind is one of"),
+    ];
+    for (text, field, reason) in &cases {
+        refused(text, field, reason);
+    }
+}
+
+/// K2's other half: production code reads a capability's profile only in the forms K2 scans
+/// (`.dashboard.as_ref()` and the like). A `Profile { dashboard: … }` pattern, or a bare field
+/// read such as `p.dashboard.is_some()` or `profile.engine == …`, would hide a consumer from
+/// `every_profile_read_is_a_listed_consumer`, so none may appear outside the files that define
+/// the profile and the gates. A pattern split over several lines is not seen.
+#[test]
+fn profile_fields_are_read_only_in_scanned_forms() {
+    let fields = ["key_cycle", "self_test", "dashboard", "bench", "engine"];
+    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut bad = Vec::new();
+    for (file, n, line) in production_lines() {
+        if skip.contains(&file.as_str()) {
+            continue;
+        }
+        let code = code_of(&line);
+        for f in fields {
+            // A destructuring pattern.
+            if let Some(i) = code.find("Profile {") {
+                let rest = &code[i..];
+                if rest.match_indices(f).any(|(j, _)| {
+                    let before = rest[..j].chars().last().is_some_and(ident);
+                    let after = rest[j + f.len()..].trim_start();
+                    !before && (after.starts_with(':') || after.starts_with(',') || after.starts_with('}'))
+                }) {
+                    bad.push(format!("{file}:{n}: Profile pattern binds {f}: {}", line.trim()));
+                }
+            }
+            // A field read not followed by `.as_ref()`.
+            let dot = format!(".{f}");
+            for (j, _) in code.match_indices(&dot) {
+                let after = &code[j + dot.len()..];
+                if after.chars().next().is_some_and(ident) || after.starts_with('(') || after.starts_with(".as_ref()") {
+                    continue;
+                }
+                let recv: String = code[..j].chars().rev().take_while(|c| ident(*c) || matches!(c, '(' | ')' | '?')).collect::<Vec<_>>().into_iter().rev().collect();
+                let profile_like = recv.ends_with("profile") || recv.ends_with("profile()") || recv.ends_with("profile()?") || recv == "p";
+                if profile_like || matches!(f, "key_cycle" | "self_test" | "dashboard") {
+                    bad.push(format!("{file}:{n}: bare read of {f}: {}", line.trim()));
+                }
+            }
+        }
+    }
+    // A relation line reads the module's RAM (§6.1: a dashboard consumer): each read of
+    // `.relations` sits in a function whose body has a CONSUMERS[dashboard] gate comment before it.
+    let lines = production_lines();
+    for (idx, (file, n, line)) in lines.iter().enumerate() {
+        if skip.contains(&file.as_str()) || !code_of(line).contains(".relations") {
+            continue;
+        }
+        let mut body = lines[..idx].iter().rev().take_while(|(f, _, l)| f == file && !code_of(l).contains("fn "));
+        if !body.any(|(_, _, l)| l.contains("CONSUMERS[dashboard]")) {
+            bad.push(format!("{file}:{n}: a relation read with no dashboard gate comment: {}", line.trim()));
+        }
+    }
+    assert!(bad.is_empty(), "profile reads K2 cannot see:\n{}", bad.join("\n"));
+}

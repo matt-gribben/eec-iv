@@ -1213,7 +1213,7 @@ occ      = { pin = "ad:3", display = "OCC", label = "FACT", src = "engine-sim-a9
 sccs     = { pin = "ad:4", display = "SCCS", label = "FACT", src = "engine-sim-a9l.md section 6.7; engine.rs pins::SCCS" }
 ego2     = { pin = "ad:5", display = "EGO2", label = "FACT", src = "engine-sim-a9l.md section 6.6 (ch5); engine.rs pins::EGO2" }
 maf      = { pin = "ad:6", display = "MAF", label = "FACT", src = "engine-sim-a9l.md section 6.2 (ch6); engine.rs pins::MAF" }
-tp       = { pin = "ad:7", display = "TP", label = "FACT", src = "engine-sim-a9l.md section 6.3 (ch7); engine.rs pins::TP" }
+tp       = { pin = "ad:7", display = "TP", aliases = ["tps"], label = "FACT", src = "engine-sim-a9l.md section 6.3 (ch7); engine.rs pins::TP" }
 ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "engine-sim-a9l.md section 6.1 (ch8); engine.rs pins::ECT" }
 act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "engine-sim-a9l.md section 6.1 (ch9); engine.rs pins::ACT" }
 nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "engine-sim-a9l.md section 6.7 (chA); engine.rs pins::NDS" }
@@ -1242,7 +1242,7 @@ isc      = { pin = "lso:3", display = "ISC", label = "FACT", src = "engine.rs pi
 scvnt    = { pin = "lso:4", display = "SCVNT", label = "FACT", src = "emulator/testdata/A9L_lst.txt:25 (LSO header), 213 and 218 (R46 bit 4 Scvnt), 3128 and 3134 (Scvnt written)" }
 sto      = { pin = "lso:5", display = "MIL", aliases = ["mil"], label = "FACT", src = "listing @3521 orb R46,20 and port write @25fe; sto.rs", note = "Lamp polarity UNKNOWN." }
 acc_wd   = { pin = "lso:6", display = "ACC/WD", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395", note = "The register map at A9L_lst.txt:220 names R46 bit 6 WOT_AC; no write traced." }
-fp       = { pin = "lso:7", display = "FP", label = "FACT", src = "engine-sim-a9l.md:589 (pump LSO b7); ignition-switch.md:79" }
+fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "engine-sim-a9l.md:589 (pump LSO b7); ignition-switch.md:79" }
 canp     = { pin = "bidi:1", display = "CANP", label = "FACT", src = "engine-sim-a9l.md:589,624 (LIO b1)" }
 shift    = { pin = "bidi:2", display = "SHIFT", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:26 (BIDI header), 222 and 224 (R47 bit 2 ShLight_On); ui/src/labels.rs:38 at ecfc395" }
 am1      = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b3); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:166,306 put AM1 on port 0x092F bit 1 (signal am1_port)" }

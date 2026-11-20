@@ -16,6 +16,7 @@ use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -158,10 +159,7 @@ impl Instruments {
             (Some(d), Some(c), Some(_)) => Some((eec_emu::ledger::read_ram(&d.maf, c), d.maf.unit.clone().unwrap_or_default())),
             _ => None,
         };
-        let blend = match (ledger, cpu, self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None })) {
-            (Some(l), Some(c), Some(t)) => blend_line(l, c, t.addr),
-            _ => None,
-        };
+        let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
         Some(Snap {
             has_rom: cpu.is_some(),
             states: cpu.map_or(0, |c| c.bus.periph.states),
@@ -183,19 +181,6 @@ impl Instruments {
     }
 }
 
-/// The ledger's blend relation over the table at `addr`, if it has one: the weight's name and
-/// value, and each table's share, e.g. "Lugtmr 8/32: Base part-throttle spark 75 %, ... 25 %".
-fn blend_line(l: &eec_emu::ledger::StrategyLedger, cpu: &eec_emu::Cpu, addr: u16) -> Option<String> {
-    let in_rel = |id: &String| l.table(id).is_some_and(|t| t.def.addr == addr);
-    let r = l.relations.iter().find(|r| r.kind == "blend" && r.tables.iter().any(in_rel))?;
-    let (a, b) = (l.table(&r.a)?, l.table(&r.b)?);
-    let w = l.ram(r.weight.strip_prefix("ram.")?)?;
-    let full = r.full.max(1);
-    let v = (w.read_raw(cpu) as i64).clamp(0, full);
-    let pct = v as f64 / full as f64 * 100.0;
-    Some(format!("{} {v}/{full}: {} {:.0} %, {} {:.0} %", w.name, a.def.name, 100.0 - pct, b.def.name, pct))
-}
-
 /// Rows to show for a table found only by its lookups: the highest row read, plus one.
 fn found_rows(h: &Hit) -> usize {
     h.max_row as usize + 1
@@ -214,7 +199,8 @@ impl Render for Instruments {
         let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
-        let dash_off = snap.as_ref().is_some_and(|s| s.has_rom && s.dash_gate.is_err());
+        let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());
+        let dash_off = dash_tip.is_some();
         if dash_off && self.tab == 0 {
             self.tab = 1;
         }
@@ -226,7 +212,7 @@ impl Render for Instruments {
                 this.tab = *ix;
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard").disabled(dash_off))
+            .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))))
             .child(Tab::new().label("Tables"))
             .child(Tab::new().label("Curves"));
         let body = match snap {
@@ -366,7 +352,7 @@ fn heat(t: f64) -> Hsla {
     hsla((1.0 - t) * 0.62, 0.55, 0.30, 1.0)
 }
 
-fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32)>, selected: bool, cx: &App) -> Stateful<Div> {
+fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
     let sel_bg = cx.theme().accent;
     div()
         .id(id)
@@ -379,7 +365,17 @@ fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static st
         .child(
             h_flex()
                 .gap_1()
-                .when_some(badge, |d, (b, c)| d.child(div().w(px(12.)).flex_none().text_color(rgb(c)).child(b)))
+                .when_some(badge, |d, (b, c, tip)| {
+                    d.child(
+                        div()
+                            .id(ElementId::NamedInteger(format!("{}-badge", id.0).into(), id.1 as u64))
+                            .w(px(12.))
+                            .flex_none()
+                            .text_color(rgb(c))
+                            .child(b)
+                            .when_some(tip, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx))),
+                    )
+                })
                 .child(div().whitespace_nowrap().overflow_hidden().child(text)),
         )
 }
@@ -405,9 +401,9 @@ impl Instruments {
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(t.group.name()));
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
-                    Some(true) => ("✓", theme::LAMP_ON),
-                    Some(false) => ("✗", theme::BP_RED),
-                    None => ("·", 0x6A6B72),
+                    Some(true) => ("✓", theme::LAMP_ON, Some("Read with defined size".into())),
+                    Some(false) => ("✗", theme::BP_RED, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
+                    None => ("·", 0x6A6B72, None),
                 };
                 list = list.child(list_item(("def-table", i), t.name.clone(), Some(badge), self.table == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
@@ -550,13 +546,7 @@ impl Instruments {
             }
             grid = grid.child(row);
         }
-        out.child(grid).child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when)).child(
-            div().text_size(px(theme::T_NOTE)).text_color(muted).child(
-                s.definition
-                    .as_ref()
-                    .map_or("No built-in definition matches this image's code.".to_string(), |d| format!("Definition: {}. ✓ = the strategy has read this table with the defined column count.", d.name)),
-            ),
-        )
+        out.child(grid).child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when))
     }
 }
 
@@ -596,7 +586,7 @@ impl Instruments {
                     group = Some(f.group);
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(f.group.name()));
                 }
-                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON) } else { ("·", 0x6A6B72) };
+                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON, Some("Read".into())) } else { ("·", 0x6A6B72, None) };
                 list = list.child(list_item(("def-func", i), f.name.clone(), Some(badge), self.func == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Defined(i));

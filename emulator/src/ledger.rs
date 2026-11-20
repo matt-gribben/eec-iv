@@ -116,7 +116,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         Capability::SelfTest,
         &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
     ),
-    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "session engine commanded spark"]),
+    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
     (
         Capability::Engine,
@@ -1699,7 +1699,14 @@ impl<'t> Walker<'t> {
                 self.add(format!("{path}.catch"), line, "a catch code is ASCII letters and digits");
             }
             let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
-            let size = self.int(&path, t, line, "size", true).unwrap_or(0).max(0) as u64;
+            let size = match self.int(&path, t, line, "size", true) {
+                Some(n) if n >= 1 => n as u64,
+                Some(_) => {
+                    self.add(format!("{path}.size"), line_of(t, "size").unwrap_or(line), "size is at least 1 (bytes)");
+                    0
+                }
+                None => 0,
+            };
             let sha256 = self.str_(&path, t, line, "sha256", false);
             if let Some(h) = &sha256 {
                 if h.len() != 64 || !h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
@@ -2094,7 +2101,19 @@ impl<'t> Walker<'t> {
             if !(weight.starts_with("ram.") && exists(&weight)) {
                 self.add(format!("{path}.weight"), line_of(t, "weight").unwrap_or(line), format!("{weight:?} names no ram entry"));
             }
-            let full = self.int(&path, t, line, "full", true).unwrap_or(0);
+            for (k, x) in [("a", &a), ("b", &b)] {
+                if table_ids.contains(x) && !tl.contains(x) {
+                    self.add(format!("{path}.{k}"), line_of(t, k).unwrap_or(line), format!("{k} = '{x}' is not in tables"));
+                }
+            }
+            let full = match self.int(&path, t, line, "full", true) {
+                Some(n) if n >= 1 => n,
+                Some(_) => {
+                    self.add(format!("{path}.full"), line_of(t, "full").unwrap_or(line), "full is at least 1");
+                    1
+                }
+                None => 1,
+            };
             let meta = self.meta(&path, t, line);
             relations.push(Relation { id, kind, tables: tl, a, b, weight, full, meta });
         }
@@ -2332,7 +2351,8 @@ impl<'t> Walker<'t> {
         self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"], false);
         let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
         let i_tar = counts(self, "tar_counts");
-        let i_vcal = counts(self, "vcal_counts");
+        // maf_counts divides by VCAL's counts.
+        let i_vcal = if pit.get("vcal_counts").is_some() { self.field_int("plant.inputs", pit, piline, "vcal_counts", 1, 1023) } else { None };
         let i_sccs = counts(self, "sccs_counts");
         let i_ndsn = counts(self, "nds_neutral_counts");
         let i_ndsg = counts(self, "nds_in_gear_counts");
@@ -2567,8 +2587,10 @@ impl<'t> Walker<'t> {
             need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
             let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
             need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
-            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(|n| sig(n).map(|s| s.pin)).collect());
-            need(self, c, outs.is_some(), "bench.occ_outputs".into());
+            // The bench reads these through Pin::output_on, which sees only lso, bidi and port bits.
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(output).collect());
+            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi or port pins".into());
             need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
             need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
             let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
@@ -2576,8 +2598,8 @@ impl<'t> Walker<'t> {
                 _ => None,
             });
             need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
-            let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(|n| sig(n)).map(|s| s.pin);
-            need(self, c, follows.is_some(), "bench.fpm_follows".into());
+            let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
+            need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi or port pin".into());
             match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows) {
                 (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows)) => Some(BenchProfile {
                     bp_hsi,
@@ -2632,16 +2654,18 @@ impl<'t> Walker<'t> {
             need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
             need(self, c, i_ego.is_some(), "plant.inputs.ego_inverted".into());
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
-            let selector = g_selector.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some())).cloned();
-            let ppc = g_ppc.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some())).cloned();
-            need(self, c, selector.is_some(), "plant.ignition.selector naming a scalar with an address".into());
-            need(self, c, ppc.is_some(), "plant.ignition.pips_per_cycle naming a scalar with an address".into());
+            // The simulator reads both with peek8 (engine.rs read_calibration).
+            let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
+            let selector = byte_scalar(&g_selector);
+            let ppc = byte_scalar(&g_ppc);
+            need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+            need(self, c, ppc.is_some(), "plant.ignition.pips_per_cycle naming a byte scalar with an address".into());
             let curve = |w: &mut Walker, role: &str| -> Option<PlantCurve> {
                 let f = functions.iter().find(|f| f.role.as_deref() == Some(role) && f.reference.is_some());
                 need(w, c, f.is_some(), format!("a function with role {role} and its reference"));
                 let f = f?;
                 let unit = f.y_si.as_deref().unwrap_or(&f.def.y_unit);
-                Some(PlantCurve {
+                let curve = PlantCurve {
                     addr: f.def.addr,
                     raw: f.reference.clone().unwrap(),
                     width: f.def.width,
@@ -2650,7 +2674,11 @@ impl<'t> Walker<'t> {
                     x_scale: f.def.x_scale,
                     y_scale: f.def.y_scale,
                     y_si_factor: unit_si(unit).map_or(1.0, |u| u.1),
-                })
+                };
+                // The plant inverts each curve by scanning its pairs with X falling.
+                let falls = curve.raw.len() >= 2 && curve.raw.windows(2).all(|p| curve.x(p[0].0) > curve.x(p[1].0));
+                need(w, c, falls, format!("function.{} (role {role}) with at least two reference pairs and X falling strictly", f.id));
+                falls.then_some(curve)
             };
             let maf = curve(self, "maf.curve");
             let thermistor = curve(self, "thermistor.curve");

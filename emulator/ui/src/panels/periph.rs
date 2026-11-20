@@ -10,8 +10,13 @@ use crate::theme::{self, LAMP_ON, MIL_ON, MONO};
 use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// What a code or lamp field shows when the strategy has no self-test profile.
+const NO_VALUE: &str = "--";
 
 impl EecApp {
     pub(crate) fn render_periph(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -81,17 +86,25 @@ impl EecApp {
     fn render_codes(&mut self, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
         let note = |text: String| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
-        let mut panel = v_flex().gap_1().w_full().child(theme::section("Trouble codes (STO)", cx));
-        // Gate: CONSUMERS[self_test] "ui Codes".
-        if let (true, Err(tip)) = (self.has_rom(), self.machine.gate(crate::gates::Control::Codes)) {
-            return panel.child(note(tip.into()));
+        // Gate: CONSUMERS[self_test] "ui Codes": without a self-test profile the section stays,
+        // every field shows NO_VALUE and the header carries the tooltip.
+        let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| self.has_rom());
+        let header = theme::section("Trouble codes (STO)", cx).id("codes-header").when_some(off, |h, tip| h.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx)));
+        let mut panel = v_flex().gap_1().w_full().child(header);
+        if off.is_some() {
+            return panel.children(["slow", "fast"].map(|label| {
+                h_flex()
+                    .gap_2()
+                    .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
+                    .child(div().font_family(MONO).child(format!("on demand: {NO_VALUE}   memory: {NO_VALUE}")))
+            }));
         }
         let full_at = self.machine.sto_log_full_at();
         let blocks = self.machine.sto_blocks();
         let latest = |class: PulseClass| blocks.iter().rev().find(|b| b.class == class && !b.codes.is_empty());
         let (fast, slow) = (latest(PulseClass::Fast).cloned(), latest(PulseClass::Slow).cloned());
         if fast.is_none() && slow.is_none() {
-            panel = panel.child(note("None sent yet.".into()));
+            panel = panel.child(note("None".into()));
         }
         for (label, block) in [("slow", slow), ("fast", fast)] {
             if let Some(b) = block {
@@ -121,14 +134,32 @@ impl EecApp {
 
         // Outputs
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        let mil = self.machine.mil_bit().map(|b| {
-            let on = v.lso >> b & 1 == 1;
-            h_flex()
-                .gap_2()
-                .py_1()
-                .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(if on { MIL_ON } else { theme::LAMP_OFF })))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  LSO bit {b} = {}", on as u8)))
-        });
+        let mil = match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
+            (Some(b), _) => {
+                let on = v.lso >> b & 1 == 1;
+                Some(
+                    h_flex()
+                        .gap_2()
+                        .py_1()
+                        .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(if on { MIL_ON } else { theme::LAMP_OFF })))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  LSO bit {b} = {}", on as u8)))
+                        .into_any_element(),
+                )
+            }
+            // Without a self-test profile the lamp shows NO_VALUE, with the gate's tooltip.
+            (None, Err(tip)) => Some(
+                h_flex()
+                    .id("mil-off")
+                    .gap_2()
+                    .py_1()
+                    .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(theme::LAMP_OFF)))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  {NO_VALUE}")))
+                    .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                    .into_any_element(),
+            ),
+            // A self-test profile that names no lamp.
+            (None, Ok(())) => None,
+        };
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.lso.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.lso >> b & 1 == 1, 10.0, LAMP_ON, cx)),
         );

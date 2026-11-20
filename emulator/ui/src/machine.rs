@@ -350,6 +350,8 @@ pub struct Machine {
     /// Armed by [`Machine::begin_run`] / [`Machine::step`]: the first instruction of the next
     /// [`Machine::run`] skips the breakpoint check when PC equals this address.
     skip_bp_at: Option<u16>,
+    /// The ledgers images are matched against: the built-in registry (tests give others).
+    registry: &'static Registry,
 }
 
 impl Default for Machine {
@@ -377,11 +379,18 @@ impl Default for Machine {
             generation: 0,
             resume_pc: None,
             skip_bp_at: None,
+            registry: Registry::builtin(),
         }
     }
 }
 
 impl Machine {
+    /// A machine that matches images against `registry` instead of the built-in one.
+    #[cfg(test)]
+    pub fn with_registry(registry: &'static Registry) -> Machine {
+        Machine { registry, ..Machine::default() }
+    }
+
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
@@ -391,7 +400,7 @@ impl Machine {
         // live table view and only a verified strategy gets its ledger's names and profile.
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        let matched = Registry::builtin().match_image(&cpu.bus, &map, &id);
+        let matched = self.registry.match_image(&cpu.bus, &map, &id);
         self.ledger = matched.verified();
         self.verdict_ok = id.verdict.is_ok();
         // Gate: CONSUMERS[labels] "ui Labels".
@@ -657,6 +666,30 @@ impl Machine {
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
         self.cpu.as_ref().map(|c| A9lReadings::read_with(d, c))
+    }
+
+    /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
+    /// reading the module's RAM: the weight's name and value, and each table's share, e.g.
+    /// "Lugtmr 8/32: Base part-throttle spark 75 %, ... 25 %".
+    pub fn blend_line(&self, addr: u16) -> Option<String> {
+        // Gate: CONSUMERS[dashboard] "ui relation lines".
+        self.gate(Control::Dashboard).ok()?;
+        let (l, cpu) = (self.ledger?, self.cpu.as_ref()?);
+        let in_rel = |id: &String| l.table(id).is_some_and(|t| t.def.addr == addr);
+        let r = l.relations.iter().find(|r| r.kind == "blend" && r.tables.iter().any(in_rel))?;
+        let (a, b) = (l.table(&r.a)?, l.table(&r.b)?);
+        let w = l.ram(r.weight.strip_prefix("ram.")?)?;
+        let full = r.full.max(1);
+        let v = (w.read_raw(cpu) as i64).clamp(0, full);
+        let pct = v as f64 / full as f64 * 100.0;
+        Some(format!("{} {v}/{full}: {} {:.0} %, {} {:.0} %", w.name, a.def.name, 100.0 - pct, b.def.name, pct))
+    }
+
+    /// Whether Key cycle does anything now: a ROM is loaded and the strategy has a key-cycle
+    /// profile. Cmd-K is a no-op otherwise.
+    pub fn can_key_cycle(&self) -> bool {
+        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
+        self.cpu.is_some() && self.gate(Control::KeyCycle).is_ok()
     }
 
     /// Moves STO-line transitions out of the core's LSO log and empties it (see `sto_edges`).
@@ -1414,6 +1447,77 @@ pub(crate) mod tests {
         assert_eq!(m.sti_pin(), Some(3));
         assert_eq!(m.mil_bit(), Some(5));
         assert!(m.routine_gate(&koeo).is_ok() && m.routine_gate(&drive).is_ok() && m.routine_gate(&cycle).is_ok());
+    }
+
+    /// P5 (UI half): the A9L image under a registry whose GUFB lacks one capability (and
+    /// `engine` with `bench` or `dashboard`, which it needs). Exactly the controls of the removed
+    /// capabilities are refused with their tooltip, and the plants, key cycle, STI, codes lamp,
+    /// readings, blend line and routine Run follow.
+    #[test]
+    fn each_capability_gates_exactly_its_controls() {
+        use crate::gates::{tooltip, Control};
+        use eec_emu::ledger::{Capability, BUILTIN};
+        let Some(full) = a9l() else { return };
+        let image = full.rom.as_ref().unwrap().image.clone();
+        let spark_base = full.ledger.unwrap().table("spark_base").unwrap().def.addr;
+        let list = "\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"";
+        let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
+        let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();
+        let cycle = eec_emu::routine::parse("key cycle\n").unwrap();
+        for cap in [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine] {
+            let mut gone = vec![cap];
+            if matches!(cap, Capability::Bench | Capability::Dashboard) {
+                gone.push(Capability::Engine);
+            }
+            let mut caps = list.to_string();
+            for c in &gone {
+                caps = caps.replace(&format!(", \"{}\"", c.name()), "");
+            }
+            let text = BUILTIN[0].text.replacen(list, &caps, 1);
+            assert_ne!(text, BUILTIN[0].text, "{cap}");
+            let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{cap}: {r}"));
+            let mut m = Machine::with_registry(Registry::from_ledgers(vec![l]));
+            m.set_inputs(|i| i.plant = Plant::Engine);
+            m.load(Rom::from_bytes(None, image.clone())).unwrap();
+            assert!(m.ledger.is_some(), "{cap}");
+            let on = |c: Capability| !gone.contains(&c);
+            for c in Control::ALL {
+                let want = if on(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) };
+                assert_eq!(m.gate(c), want, "{cap} {c:?}");
+            }
+            let tag = |ok: bool| if ok { "on" } else { "off" };
+            let got = [
+                tag(m.plant() == Plant::Engine),
+                tag({
+                    let mut b = Machine::with_registry(m.registry);
+                    b.set_inputs(|i| i.plant = Plant::Bench);
+                    b.load(Rom::from_bytes(None, image.clone())).unwrap();
+                    b.bench_active()
+                }),
+                tag(m.can_key_cycle()),
+                tag(m.sti_pin().is_some()),
+                tag(m.mil_bit().is_some()),
+                tag(m.readings().is_some()),
+                tag(m.blend_line(spark_base).is_some()),
+                tag(m.routine_gate(&koeo).is_ok()),
+                tag(m.routine_gate(&drive).is_ok()),
+                tag(m.routine_gate(&cycle).is_ok()),
+            ];
+            let want = [
+                tag(on(Capability::Engine)),
+                tag(on(Capability::Bench)),
+                tag(on(Capability::KeyCycle)),
+                tag(on(Capability::SelfTest)),
+                tag(on(Capability::SelfTest)),
+                tag(on(Capability::Dashboard)),
+                tag(on(Capability::Dashboard)),
+                tag(on(Capability::SelfTest)),
+                tag(on(Capability::Engine)),
+                tag(on(Capability::KeyCycle)),
+            ];
+            assert_eq!(got, want, "{cap}: engine plant, bench plant, key cycle, STI, lamp, readings, blend line, Run KOEO, Run drive, Run key cycle");
+            assert_eq!(m.key_cycle().is_ok(), on(Capability::KeyCycle), "{cap}");
+        }
     }
 
     /// STI grounded on A9L does not stay grounded after loading an image with no self-test

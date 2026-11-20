@@ -394,7 +394,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
                 .text_color(muted)
                 .child(div().w(px(100.)).child(""))
                 .child(cell(190., "simulated engine".into()))
-                .child(cell(170., "module".into())),
+                .child(cell(170., "ECU".into())),
         )
         .children(rows.into_iter().map(|(label, sim, ecu)| {
             h_flex().h(px(17.)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))

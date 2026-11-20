@@ -229,7 +229,7 @@ four-level headers all parse.
 
 | Kind | Written as | Example | Notes |
 |---|---|---|---|
-| Address | string `"0x" + 4 uppercase hex digits`, or `"<bank>:0x…"` | `"0x9574"`, `"8:0x2155"` | Canonical form only, so one address has one spelling and diffs stay clean. The bank form is parsed into `Addr { bank: Some(8), addr }`. In 4a every consumer takes a 16-bit address, so the loader refuses a banked address with "banked addresses need EEC-V T1". |
+| Address | string `"0x" + 4 uppercase hex digits`, or `"<bank>:0x…"` | `"0x9574"`, `"8:0x2155"` | Canonical form only, so one address has one spelling and diffs stay clean. The CLI, session and UI listing write a banked address `8:2155` (eec-v T1); the ledger file, its JSON form and `cal:` origins in definition files (§9: `cal:<catch>@8:0x2155`) keep the `0x` form. The bank form is parsed into `Addr { bank: Some(8), addr }`. In 4a every consumer takes a 16-bit address, so the loader refuses a banked address with "banked addresses need EEC-V T1". |
 | Address range | string `"<addr>..<addr>"`, inclusive | `"0x0700..0x07FF"` | |
 | Bit | integer 0-7 in a `bit` key | `bit = 7` | |
 | Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7; a port address is in the external I/O range 0x0900-0x09FF (`bus::EXT_IO`). The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
@@ -662,6 +662,9 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
 **Names come from a fixed vocabulary** shared with `faults.md`.
 - The engine plant, bench and self-test read signals by these names (§6.1).
 - Names outside the vocabulary are allowed, for display only.
+- A signal name matches `[a-z][a-z0-9_]*`. Where `faults.md` uses another name for the same
+  pin (`saw`, `mil`, `tps`, `fp-relay`), the ledger carries it in `aliases`. Aliases are not
+  held to the name pattern, so a dashed `faults.md` name such as `fp-relay` is an alias.
 
 `display` is the UI pin label.
 - `Labels` takes, for each pin, the `display` of the first signal on that pin.
@@ -682,7 +685,7 @@ label FACT unless shown):
 | `sccs` | `ad:4` | SCCS | |
 | `ego2` | `ad:5` | EGO2 | |
 | `maf` | `ad:6` | MAF | |
-| `tp` | `ad:7` | TP | |
+| `tp` | `ad:7` | TP | `aliases = ["tps"]` (the `faults.md` name) |
 | `ect` | `ad:8` | ECT | |
 | `act` | `ad:9` | ACT | |
 | `nds` | `ad:10` | NDS | |
@@ -704,7 +707,7 @@ label FACT unless shown):
 | `scvnt` | `lso:4` | SCVNT | FACT (listing: R46 bit 4 written @354e, @355f) |
 | `sto` | `lso:5` | MIL | `aliases = ["mil"]`; FACT @3521 `orb R46,20`, port write @25fe. Lamp polarity UNKNOWN: `note` only, never UI text. |
 | `acc_wd` | `lso:6` | ACC/WD | INFERENCE (step 2): the listing header says ACC/WD, its register map says WOT_AC; no write traced |
-| `fp` | `lso:7` | FP | |
+| `fp` | `lso:7` | FP | `aliases = ["fp-relay"]` (the `faults.md` name) |
 | `canp` | `bidi:1` | CANP | |
 | `shift` | `bidi:2` | SHIFT | INFERENCE (step 2): listing header and register map only |
 | `am1` | `bidi:3` | AM1 | INFERENCE, `conflict` (§11.1) |
@@ -833,6 +836,17 @@ roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
 
 **Reserved for EDIS E4**, not accepted in 4a: `expected_cylinders`, `hso_tick_us`, `saw_formula`.
 
+The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires each
+to name a byte scalar with an address (§6.1).
+
+`selector` describes A9L's switch between TFI and EDIS. INFERENCE (ignition-edis.md, phase E4,
+which lists ANY1 EDIS-6 and ANTI EDIS-4 as native EDIS strategies; their calibrations were not
+searched for a selector): a strategy that only drives EDIS has no such switch, and in 4a it
+cannot declare `engine` without naming a selector scalar. Open point for E4: whether `selector`
+becomes optional when `output` is `"saw"`, with the ignition kind read from `output`. FACT
+(grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
+output.
+
 ### 4.17 `[phase]`: ignition-switch phase flags (mapping lines)
 
 The roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from
@@ -882,7 +896,9 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 ### 4.18 Reserved names (refused in 4a, listed so no one invents others)
 
 - **Sections:**
-  - `[machine]`: `states_per_second`, `lsi_model`, `mmio`, `bank_map` (EEC-V V4);
+  - `[machine]`: `states_per_second`, `lsi_model`, `mmio`, `bank_map`, `pats_state` (EEC-V V4;
+    eec-v.md §6 lists these, the code-table address in `[self_test] code_table` and the KAM
+    ranges in `[profile] kam`);
   - `[checksum]` (workbench phase 5);
   - `[knock]`.
   - `[engine]` (engine-physics EP1: `engine-physics.md:90,473` put the strategy's engine
@@ -965,10 +981,10 @@ need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00
 | `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
 | `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`; routine `key cycle` in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K; `eec-run --prerun` | refused | `No key-cycle profile for this strategy` |
-| `self_test` | `[self_test] sto` and `sti`, each naming a signal on the right pin space | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
-| `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel module column, relation lines (§4.10) | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
-| `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with `reference` | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
+| `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
+| `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
 
 Notes:
@@ -1096,14 +1112,20 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   verdict); `Machine::routine_gate` gates Run by the routine's steps (`RoutineRunEngine` for one
   that drives the engine, `RunKoeo`/`RunKoer` for STI and `expect codes` steps without/with the
   engine, `KeyCycle` for `key cycle`). The Dashboard tab is disabled without a dashboard profile
-  but carries no tooltip: gpui-component 0.8.1's `Tab` has no tooltip. Without a self-test
+  and carries the tooltip. FACT (source): gpui-component 0.8.1's `Tab` implements
+  `StatefulInteractiveElement` (`tab/tab.rs`), and gpui-base's `Tab` gates only `on_click` on
+  `disabled` (`tabs.rs:173-175`). INFERENCE: a disabled tab still shows the tooltip on hover;
+  not yet seen on screen. ⌘K does nothing while Key cycle is disabled or no ROM is
+  loaded (`Machine::can_key_cycle`): no banner, no cancelled routine. Without a self-test
+  profile the Trouble codes section stays, its MIL and code fields show `--`, and its header
+  carries the tooltip. Without a self-test
   profile the STI switch is disabled and a routine's `sti` step does nothing, but a grounded STI
   set in `Inputs` still pulls HSI3 low: the unchanged UI test
   `inputs_survive_reset_and_pip_follows_rpm` grounds it on a generic image.
 - **No UI string names a strategy.** These come from the ledger:
   - the toolbar's identity text uses `short_name` only where it is the strategy's name;
   - the ignition reason shows the scalar `name`s (`Hphidres`, `PIPsC`) and values;
-  - the engine panel's column header becomes `module`.
+  - the engine panel's column header becomes `ECU` (ui-polish §3.1).
 - These texts are deleted:
   - "simulate an A9L Mustang …";
   - "models the A9L …";
@@ -1112,7 +1134,9 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   - "(raw bit, polarity unknown)";
   - the KOEO how-to prose;
   - the PIP note's prose;
-  - the `Definition: {name} ({source})` source part.
+  - the `Definition: {name} ({source})` line, and its fallback "No built-in definition matches
+    …". The ✓ and ✗ badges carry its meaning as tooltips (`Read with defined size`,
+    `Read with {n} columns`).
 
   None of these is replaced by other prose. ui-polish §1 is the rule; 4a removes only the
   strings tied to the gates it moves, and §10.6 lists them.
@@ -1471,7 +1495,7 @@ The survey's references are `file:line` at `ecfc395`.
 | `panels/engine.rs:50` ungated `A9lReadings::read` | `read_with` when `dashboard`, else `--` |
 | `panels/engine.rs:278-289` "Hphidres {h}, PIPsC {p}" | scalar `name`s from the ledger |
 | `panels/engine.rs:376` "29.9 inHg" literal | `baro_kpa` in inHg (a mechanism fix; not ledger data) |
-| `panels/engine.rs:389` "module (A9L RAM)" | `module` |
+| `panels/engine.rs:389` "module (A9L RAM)" | `ECU` |
 | `panels/toolbar.rs:20` "labels: A9L/generic" | strategy `short_name`, or nothing |
 | `panels/toolbar.rs:89-96` Key cycle | `gate(KeyCycle)` tooltip |
 | `panels/periph.rs:85-87, 99-100, 124-133` codes prose, KOEO how-to, MIL "(raw bit, polarity unknown)" | `gate(Codes)`; prose deleted; lamp from `[self_test] mil` |
@@ -1551,6 +1575,13 @@ pattern) and `tests/ledger_format.rs` (no corpus).
 | K1 | `consumers_match_the_gate_sites` (step 2) | the gate comments in production code are exactly `CONSUMERS` | remove one gate comment |
 | K2 | `every_profile_read_is_a_listed_consumer` (step 2) | every profile read or gate request sits under a gate comment for its capability, or in a listed exception | remove the `ui bench plant` comment from `bench_presets`; drop one exception; add an uncommented `dashboard` read |
 | K3 | `set_pip_rpm_defaults_to_the_engine_profile` (step 2, corpus) | `set_pip_rpm` without `pips_per_rev` uses the engine profile's value (3 in an edited ledger), else 4 | make the default ignore the profile |
+| L2b | `values_the_consumers_cannot_use_are_refused` | refused at load: an `occ_outputs` or `fpm_follows` signal on an input pin; an ignition `selector` or `pips_per_cycle` that is not a byte scalar; `vcal_counts` 0 (`maf_counts` divides by it; the field is 1-1023); a relation `full` below 1; a relation `a` or `b` not in its `tables`; a member `size` below 1; a plant curve whose X does not fall strictly | drop one of these checks |
+| L2c | `inference_needs_a_src_and_self_test_pins_their_space`, `more_walker_rules_refuse` | INFERENCE without `src` on an entry and on a signal; `sto` on an HSI signal and `sti` on an LSO signal; the reference member without `sha256`; a Form B unit the loader does not know; a role curve without `reference`; a capability listed twice; two KAM ranges; `self_test`, `bench` and `plant.ignition` references naming nothing; an unknown evidence kind | narrow the src rule to FACT; drop a pin-space filter |
+| J1b | `file_value_keeps_array_order` | the JSON form's arrays (MAF reference pairs, capability list, relation tables) are in file order, compared with the walker's parsed values | reverse arrays in `value_of` |
+| D1b | `cal_views_need_the_cal_capability` | a registry whose GUFB does not declare `cal` has no cal view, and `a9l-stock` is refused with "no ledger for A9L" | drop the `cal` filter in `cal_ledgers` |
+| K2b | `profile_fields_are_read_only_in_scanned_forms` | no production line reads a capability's profile in a form K2 does not scan: a `Profile { dashboard: … }` pattern, or a bare field read such as `p.dashboard.is_some()` (a pattern split over lines is not seen) | add `matches!(img.profile(), Some(Profile { dashboard: Some(_), .. }))` to `Session::ledger_value` |
+| P6b | `eec_run_refuses_koeo_and_prerun_without_their_profiles` (corpus) | `eec-run` on A9P (no ledger) with `--a9l-koeo` exits 2 with "--a9l-koeo needs a bench and a self-test profile", with `--prerun` exits 2 with "--prerun needs a key-cycle profile"; the verified A9L runs both | disable either refusal in `eec-run` |
+| P5b | `each_capability_gates_exactly_its_controls` (UI, in-source, corpus) | `Machine::with_registry` over the GUFB text with one capability (and `engine` with `bench` or `dashboard`) removed, on openeec A9L: `Machine::gate` refuses exactly that capability's controls, and the plants, `can_key_cycle`, `sti_pin`, `mil_bit`, `readings`, `blend_line` and `routine_gate` follow | gate the routine `key cycle` step on `Codes`; drop the `blend_line` gate |
 
 ### 12.3 Unchanged
 
