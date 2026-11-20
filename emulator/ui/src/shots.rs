@@ -1,0 +1,416 @@
+//! Headless screenshot harness: drives the app through the screenshot views and writes a PNG and
+//! the probed panel bounds for each, in both themes, with no window on the desktop.
+//!
+//! GPUI's test platform holds the windows; Metal renders them offscreen
+//! (`current_headless_renderer`) and CoreText shapes the text, so the pictures are the real app.
+//! The run loop is driven in simulated wall time (`EecApp::run_for`), so both themes see the same
+//! machine state at every shot. Run it with `evidence/ui-shots/shoot.sh` (see the README there):
+//!
+//! ```sh
+//! EEC_ROUTINES_DIR=... EEC_UI_SETTINGS=... EEC_SHOTS_ROM=.../A9L.BIN \
+//!     cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
+//! ```
+//!
+//! - `EEC_ROUTINES_DIR`, `EEC_UI_SETTINGS`: required, so the user's saved routines and settings are
+//!   never read or written.
+//! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy with no ledger
+//!   profile (shot 27, skipped without it).
+//! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
+//!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
+//! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
+
+use crate::app::{Args, BottomTab, EecApp};
+use crate::instruments::{Instruments, Pick};
+use crate::machine::Plant;
+use crate::run_loop::Speed;
+use crate::theme::{self, ThemeKind};
+use gpui_kit::*;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+const MAIN_SIZE: (f32, f32) = (1280., 820.);
+
+/// One shot's panels: `name x y w h` per probed box, in window points.
+type Panels = BTreeMap<&'static str, [i32; 4]>;
+
+fn bounds_text(b: &Panels) -> String {
+    b.iter().map(|(n, [x, y, w, h])| format!("{n} {x} {y} {w} {h}\n")).collect()
+}
+
+/// Where the shots of one theme go and which are kept.
+struct Out {
+    dir: PathBuf,
+    keep: Option<Vec<String>>,
+    bounds: BTreeMap<String, Panels>,
+}
+
+impl Out {
+    fn wanted(&self, name: &str) -> bool {
+        let num = name.split('-').next().unwrap_or(name);
+        self.keep.as_ref().is_none_or(|k| k.iter().any(|n| n == num))
+    }
+}
+
+/// One launch of the app: a headless GPUI context with the main window.
+struct Session {
+    cx: HeadlessAppContext,
+    app: Entity<EecApp>,
+    main: AnyWindowHandle,
+}
+
+impl Session {
+    fn launch(kind: ThemeKind, rom: &Path) -> Session {
+        let mut cx = HeadlessAppContext::with_platform(
+            Arc::new(gpui_headless_apple::AppleTextSystem::new()),
+            Arc::new(gpui_kit::assets::Assets),
+            gpui_headless_platform::current_headless_renderer,
+        );
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            // Not `theme::install`: that reads the settings file.
+            theme::apply(kind, cx);
+        });
+        let args = Args { rom: Some(rom.to_path_buf()), run: false, speed: Speed::X1 };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(MAIN_SIZE.0), px(MAIN_SIZE.1)) })),
+            focus: false,
+            show: false,
+            ..Default::default()
+        };
+        let (main, app) = cx
+            .update(|cx| gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| EecApp::new(args, window, cx))))
+            .expect("the main window opens");
+        let s = Session { cx, app, main };
+        s.cx.run_until_parked();
+        s
+    }
+
+    /// Runs `f` on the app as an event handler would, then lets deferred work (window opens) run.
+    fn app<R>(&mut self, f: impl FnOnce(&mut EecApp, &mut Window, &mut Context<EecApp>) -> R) -> R {
+        let app = self.app.clone();
+        let r = self.cx.update_window(self.main, |_, window, cx| app.update(cx, |a, cx| f(a, window, cx))).expect("main window");
+        self.cx.run_until_parked();
+        r
+    }
+
+    /// Lets `secs` of wall time pass at the app's speed.
+    fn run(&mut self, secs: f64) {
+        self.app(|a, window, cx| a.run_for(Duration::from_secs_f64(secs), window, cx));
+    }
+
+    fn tab(&mut self, tab: BottomTab) {
+        self.app(|a, _, cx| {
+            a.select_tab(tab);
+            cx.notify();
+        });
+        self.run(1.0);
+    }
+
+    /// Draws `win` as a platform frame would (twice, so list scrolls requested while drawing
+    /// settle) and returns the panels of the last frame.
+    fn draw(&mut self, win: AnyWindowHandle) -> Panels {
+        for _ in 0..2 {
+            self.cx.update_window(win, |_, w, cx| {
+                w.refresh();
+                w.draw(cx).clear(cx);
+            })
+            .expect("window");
+        }
+        theme::take_bounds();
+        self.cx.update_window(win, |_, w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+        })
+        .expect("window");
+        theme::take_bounds()
+    }
+
+    /// Scroll-wheel `lines` (negative scrolls the content up, as the wheel moving down) over the
+    /// middle of the probed panel `panel`, `dy` points below its centre.
+    fn scroll(&mut self, panel: &'static str, dy: f32, lines: f32) {
+        let b = self.draw(self.main);
+        let [x, y, w, h] = *b.get(panel).unwrap_or_else(|| panic!("no panel {panel}"));
+        let at = point(px(x as f32 + w as f32 / 2.), px(y as f32 + h as f32 / 2. + dy));
+        self.cx
+            .update_window(self.main, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+                w.dispatch_event(ScrollEvent { position: at, delta: ScrollDelta::Lines(point(0., lines)), ..Default::default() }.to_platform_input(), cx);
+            })
+            .expect("main window");
+        self.cx.run_until_parked();
+    }
+
+    /// Moves the mouse off the window, so no hover state shows in a shot.
+    fn mouse_away(&mut self, win: AnyWindowHandle) {
+        self.cx
+            .update_window(win, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: point(px(-10.), px(-10.)), pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+            })
+            .expect("window");
+    }
+
+    /// Rests the mouse on `at` until its tooltip shows. The tooltip's delay runs on the test
+    /// clock, which also wakes the run-loop timer: take hover shots last in a session.
+    fn hover(&mut self, at: (f32, f32)) {
+        let at = point(px(at.0), px(at.1));
+        self.draw(self.main);
+        self.cx
+            .update_window(self.main, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+            })
+            .expect("main window");
+        self.cx.run_until_parked();
+        self.cx.advance_clock(Duration::from_secs(2));
+        self.cx.run_until_parked();
+    }
+
+    fn shot(&mut self, out: &mut Out, name: &str, win: AnyWindowHandle) {
+        self.mouse_away(win);
+        self.snap(out, name, win);
+    }
+
+    /// A shot with the mouse where it is (hover states and tooltips).
+    fn snap(&mut self, out: &mut Out, name: &str, win: AnyWindowHandle) {
+        if !out.wanted(name) {
+            return;
+        }
+        let bounds = self.draw(win);
+        let img = self.cx.capture_screenshot(win).unwrap_or_else(|e| panic!("{name}: offscreen capture failed: {e:#}"));
+        let img = half(&img);
+        std::fs::create_dir_all(out.dir.join("bounds")).expect("shot folder");
+        let path = out.dir.join(format!("{name}.png"));
+        save_png(&img, &path);
+        std::fs::write(out.dir.join("bounds").join(format!("{name}.txt")), bounds_text(&bounds)).expect("bounds file");
+        println!("{} ({}x{})", path.display(), img.width(), img.height());
+        out.bounds.insert(name.to_string(), bounds);
+    }
+
+    fn shot_main(&mut self, out: &mut Out, name: &str) {
+        let main = self.main;
+        self.shot(out, name, main);
+    }
+
+    /// The Instruments window, opened as the toolbar button opens it.
+    fn instruments(&mut self) -> (AnyWindowHandle, Entity<Instruments>) {
+        self.app(|a, _, cx| a.open_instruments(cx));
+        let win = self.app(|a, _, _| a.instruments_window()).expect("Instruments opened");
+        let view = self.cx.update_window(win, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<Instruments>()).expect("window").expect("Instruments view");
+        (win, view)
+    }
+
+    fn show(&mut self, win: AnyWindowHandle, view: &Entity<Instruments>, tab: usize, table: Pick, func: Pick, afr: bool) {
+        let view = view.clone();
+        self.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(tab, table, func, afr, cx))).expect("Instruments");
+        self.run(1.0);
+    }
+}
+
+/// The 2x render as a 1x image (2x2 box average), the size of the window in points.
+fn half(img: &image::RgbaImage) -> image::RgbaImage {
+    let (w, h) = (img.width() / 2, img.height() / 2);
+    image::RgbaImage::from_fn(w, h, |x, y| {
+        let mut sum = [0u32; 4];
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let p = img.get_pixel(2 * x + dx, 2 * y + dy).0;
+            for c in 0..4 {
+                sum[c] += p[c] as u32;
+            }
+        }
+        image::Rgba(sum.map(|v| ((v + 2) / 4) as u8))
+    })
+}
+
+/// Writes `img` as an RGB PNG at the best compression (the shots are opaque and live in git).
+fn save_png(img: &image::RgbaImage, path: &Path) {
+    use image::ImageEncoder as _;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let rgb: Vec<u8> = img.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect();
+    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())));
+    PngEncoder::new_with_quality(file, CompressionType::Best, FilterType::Adaptive)
+        .write_image(&rgb, img.width(), img.height(), image::ExtendedColorType::Rgb8)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+fn routine_index(a: &EecApp, name: &str) -> usize {
+    a.library.entries.iter().position(|e| e.name == name).unwrap_or_else(|| panic!("no routine {name:?}"))
+}
+
+fn run_routine(s: &mut Session, name: &'static str) {
+    s.app(|a, window, cx| {
+        let i = routine_index(a, name);
+        a.select_routine(Some(i), window, cx);
+    });
+    s.app(|a, _, cx| a.run_routine(cx));
+}
+
+/// Drives one theme through every view.
+fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
+    // Main window, the ROM at 1x.
+    let mut s = Session::launch(kind, rom);
+    s.shot_main(out, "01-main-paused-memory");
+    s.app(|a, _, _| a.start_run());
+    s.run(12.0); // the HSO log fills, so count-bearing tab labels stop moving
+    s.shot_main(out, "02-main-running-memory");
+    s.tab(BottomTab::HsoLog);
+    s.shot_main(out, "03-tab-hso-log");
+    s.tab(BottomTab::Trace);
+    s.shot_main(out, "04-tab-trace");
+    s.tab(BottomTab::Engine);
+    s.shot_main(out, "05-tab-engine-off");
+    s.scroll("periph", 0., -3.);
+    s.shot_main(out, "06-right-panel-scrolled-1");
+    s.scroll("periph", 0., -3.);
+    s.shot_main(out, "07-right-panel-scrolled-2");
+    s.scroll("periph", 0., -30.);
+    s.shot_main(out, "08-right-panel-scrolled-3");
+    s.scroll("periph", 0., 40.);
+    s.scroll("cpu", 0., -30.);
+    s.shot_main(out, "09-left-panel-scrolled");
+    s.scroll("cpu", 0., 40.);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(1.0);
+    s.shot_main(out, "10-tab-engine-stopped");
+    s.app(|a, _, _| a.start_engine());
+    s.shot_main(out, "11-engine-cranking");
+    s.run(8.0);
+    s.shot_main(out, "12-engine-running");
+    // The engine drives the HSI pins: indicators with their edge rates in place of the switches.
+    s.scroll("periph", 0., -40.);
+    s.shot_main(out, "30-engine-running-inputs");
+    s.scroll("periph", 0., 40.);
+    s.scroll("bottom", 60., -10.);
+    s.shot_main(out, "13-engine-running-scrolled");
+    s.scroll("bottom", 60., 20.);
+    s.tab(BottomTab::Routines);
+    s.shot_main(out, "14-tab-routines");
+    run_routine(&mut s, "Cold start and warm-up");
+    s.run(6.0);
+    s.shot_main(out, "15-routine-running");
+    // The engine's controls while the routine drives them (indicators in place of the switches
+    // and sliders, in the same footprint).
+    s.tab(BottomTab::Engine);
+    s.shot_main(out, "25-engine-during-routine");
+    s.tab(BottomTab::Routines);
+
+    // Instruments, while the routine runs.
+    let (win, ins) = s.instruments();
+    s.run(2.0);
+    s.shot(out, "16-instruments-dashboard", win);
+    s.show(win, &ins, 1, Pick::Default, Pick::Default, false);
+    s.shot(out, "17-instruments-tables", win);
+    s.show(win, &ins, 2, Pick::Default, Pick::Default, false);
+    s.shot(out, "18-instruments-curves", win);
+    s.show(win, &ins, 2, Pick::Default, Pick::Named("Closed-throttle spark vs RPM"), false);
+    s.shot(out, "19-curves-live", win);
+    s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), false);
+    s.shot(out, "20-tables-live-lambda", win);
+    s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), true);
+    s.shot(out, "21-tables-live-afr", win);
+    s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
+    s.shot(out, "22-tables-found", win);
+    drop(s);
+
+    // A short routine to its end ("Stall and restart", about 15 s emulated, at 10x).
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(12.0);
+    s.tab(BottomTab::Engine);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(1.0);
+    s.tab(BottomTab::Routines);
+    run_routine(&mut s, "Stall and restart");
+    s.run(1.0);
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    s.run(25.0);
+    s.shot_main(out, "23-main-after-routine");
+    drop(s);
+
+    // No ROM: a path that does not exist.
+    let mut s = Session::launch(kind, Path::new("/nonexistent/rom.bin"));
+    s.shot_main(out, "24-no-rom-error");
+    // Tooltips that show the real key binding.
+    s.hover((40., 16.)); // Open ROM
+    let main = s.main;
+    s.snap(out, "26-open-rom-tooltip", main);
+    drop(s);
+
+    // Another strategy with no ledger profile: the gated controls are disabled.
+    if let Some(other) = other {
+        let mut s = Session::launch(kind, other);
+        s.app(|a, _, _| a.start_run());
+        s.run(3.0);
+        s.tab(BottomTab::Engine);
+        s.shot_main(out, "27-other-strategy");
+        let main = s.main;
+        s.hover((286., 16.)); // Key cycle
+        s.snap(out, "28-other-strategy-key-cycle-tooltip", main);
+        s.hover((43., 655.)); // Use Engine
+        s.snap(out, "29-other-strategy-use-engine-tooltip", main);
+    }
+}
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+#[::core::prelude::v1::test]
+#[ignore = "writes the screenshot sets; run through evidence/ui-shots/shoot.sh"]
+fn shots() {
+    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS"] {
+        assert!(env_path(var).is_some(), "set {var} to a scratch path, so the user's own files are never read or written");
+    }
+    let rom = env_path("EEC_SHOTS_ROM").unwrap_or_else(|| PathBuf::from(crate::app::DEFAULT_ROM));
+    assert!(rom.is_file(), "no ROM at {}", rom.display());
+    let other = env_path("EEC_SHOTS_OTHER_ROM").filter(|p| p.is_file());
+    let base = env_path("EEC_SHOTS_OUT").unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence"));
+    let keep = std::env::var("EEC_SHOTS").ok().filter(|v| !v.trim().is_empty()).map(|v| v.split_whitespace().map(String::from).collect::<Vec<_>>());
+    let themes = std::env::var("EEC_SHOTS_THEMES").unwrap_or_else(|_| "modern retro".into());
+    theme::probe_on();
+
+    let mut sets = Vec::new();
+    for kind in ThemeKind::ALL {
+        if !themes.split_whitespace().any(|t| t == kind.key()) {
+            continue;
+        }
+        let dir = match kind {
+            ThemeKind::Modern => base.join("ui-after"),
+            ThemeKind::Retro => base.join("ui-retro/shots"),
+        };
+        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new() };
+        shoot_all(kind, &rom, other.as_deref(), &mut out);
+        sets.push((kind, out));
+    }
+
+    // Same window size, same panel bounds: the themes differ in paint only.
+    if let [(_, modern), (_, retro)] = sets.as_slice() {
+        let mut report = String::new();
+        let mut differ = Vec::new();
+        for (name, m) in &modern.bounds {
+            let Some(r) = retro.bounds.get(name) else { continue };
+            if m == r {
+                report.push_str(&format!("{name}: same ({} panels)\n", m.len()));
+            } else {
+                differ.push(name.clone());
+                report.push_str(&format!("{name}: DIFFERENT\n  modern:\n{}  retro:\n{}", indent(&bounds_text(m)), indent(&bounds_text(r))));
+            }
+        }
+        std::fs::write(retro.dir.join("bounds-compare.txt"), &report).expect("comparison file");
+        print!("{report}");
+        assert!(differ.is_empty(), "panel bounds differ between the themes in {differ:?}");
+    }
+}
+
+fn indent(text: &str) -> String {
+    text.lines().map(|l| format!("    {l}\n")).collect()
+}

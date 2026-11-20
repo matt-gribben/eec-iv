@@ -29,6 +29,8 @@ mod panels;
 mod routines;
 mod run_loop;
 mod settings;
+#[cfg(all(test, feature = "shots"))]
+mod shots;
 mod theme;
 
 use app::{Args, EecApp, KeyCycle, OpenInstruments, OpenRom, Quit, ResetMachine, RunPause, StepOnce};

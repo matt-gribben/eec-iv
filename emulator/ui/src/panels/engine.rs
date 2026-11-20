@@ -67,6 +67,16 @@ impl EecApp {
             .into_any_element()
     }
 
+    /// Cranks the engine, running the emulator if it was paused.
+    pub(crate) fn start_engine(&mut self) {
+        if let Some(e) = self.machine.engine_mut() {
+            e.ctl.mode = EngineMode::Crank;
+        }
+        if !self.running {
+            self.start_run();
+        }
+    }
+
     /// Whether a running routine drives the engine (its controls are then the routine's).
     pub(crate) fn routine_drives_engine(&self) -> bool {
         self.routine.as_ref().is_some_and(|r| r.is_running() && r.routine.needs_engine())
@@ -174,12 +184,7 @@ impl EecApp {
                             .tab_stop(false)
                             .disabled(mode != EngineMode::Off || !has_rom || start_gate.is_err() || scripted)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                if let Some(e) = this.machine.engine_mut() {
-                                    e.ctl.mode = EngineMode::Crank;
-                                }
-                                if !this.running {
-                                    this.start_run();
-                                }
+                                this.start_engine();
                                 this.refocus(window, cx);
                                 cx.notify();
                             })), true)

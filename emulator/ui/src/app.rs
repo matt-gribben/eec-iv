@@ -660,7 +660,13 @@ impl EecApp {
     // ------------------------------------------------------------------ run loop
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let now = Instant::now();
+        self.frame(Instant::now(), &Instant::now, window, cx);
+    }
+
+    /// One run-loop frame at `now`: the time since the last frame gives the state budget, and
+    /// `clock` ends the frame's work after [`FRAME_BUDGET`] (the screenshot harness passes a
+    /// simulated `now` and a clock that stands still, so its frames are reproducible).
+    fn frame(&mut self, now: Instant, clock: &dyn Fn() -> Instant, window: &mut Window, cx: &mut Context<Self>) {
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
         if self.ad_sliders_stale {
@@ -690,8 +696,8 @@ impl EecApp {
             // routine's settings.
             self.poll_routine();
             let mut total = RunOutcome::default();
-            while total.states < budget && total.stop.is_none() && Instant::now() < deadline {
-                let out = self.machine.run((budget - total.states).min(ROUTINE_SLICE), u64::MAX, || Instant::now() >= deadline);
+            while total.states < budget && total.stop.is_none() && clock() < deadline {
+                let out = self.machine.run((budget - total.states).min(ROUTINE_SLICE), u64::MAX, || clock() >= deadline);
                 total.states += out.states;
                 total.instructions += out.instructions;
                 total.stop = out.stop;
@@ -706,10 +712,10 @@ impl EecApp {
             }
             total
         } else {
-            self.machine.run(budget, u64::MAX, || Instant::now() >= deadline)
+            self.machine.run(budget, u64::MAX, || clock() >= deadline)
         };
         self.pacer.consume(self.speed, out.states);
-        let end = Instant::now();
+        let end = clock();
         if let Some(cpu) = self.machine.cpu.as_ref() {
             self.meter.record(end, cpu.states);
         }
@@ -750,6 +756,27 @@ impl EecApp {
                 cx,
             );
         }
+    }
+}
+
+/// Hooks for the headless screenshot harness (`shots.rs`).
+#[cfg(all(test, feature = "shots"))]
+impl EecApp {
+    /// Runs the loop for `wall` of simulated wall time, one [`TICK`] frame at a time, as the
+    /// timer task would with every frame on time: the same budgets, routine polling and slider
+    /// syncs, but reproducible.
+    pub(crate) fn run_for(&mut self, wall: Duration, window: &mut Window, cx: &mut Context<Self>) {
+        let mut t = self.last_tick;
+        for _ in 0..wall.as_millis() / TICK.as_millis() {
+            t = t.max(self.last_tick) + TICK;
+            let now = t;
+            self.frame(now, &move || now, window, cx);
+        }
+    }
+
+    /// The Instruments window, while open.
+    pub(crate) fn instruments_window(&self) -> Option<AnyWindowHandle> {
+        self.instruments
     }
 }
 

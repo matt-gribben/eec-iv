@@ -17,6 +17,17 @@ use std::ops::Range;
 const HEIGHT: f32 = 210.0;
 
 impl EecApp {
+    /// Shows a bottom tab; logs open at their newest entries.
+    pub(crate) fn select_tab(&mut self, tab: BottomTab) {
+        self.tab = tab;
+        match tab {
+            BottomTab::HsoLog => self.hso_scroll.scroll_to_bottom(),
+            BottomTab::Trace => self.trace_scroll.scroll_to_bottom(),
+            BottomTab::Memory | BottomTab::Engine => {}
+            BottomTab::Routines => self.routine_log_scroll.scroll_to_bottom(),
+        }
+    }
+
     pub(crate) fn render_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted();
         let border = theme::border();
@@ -29,20 +40,13 @@ impl EecApp {
             .xsmall()
             .selected_index(self.tab as usize)
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                this.tab = match ix {
+                this.select_tab(match ix {
                     1 => BottomTab::HsoLog,
                     2 => BottomTab::Trace,
                     3 => BottomTab::Engine,
                     4 => BottomTab::Routines,
                     _ => BottomTab::Memory,
-                };
-                // Logs open at their newest entries.
-                match this.tab {
-                    BottomTab::HsoLog => this.hso_scroll.scroll_to_bottom(),
-                    BottomTab::Trace => this.trace_scroll.scroll_to_bottom(),
-                    BottomTab::Memory | BottomTab::Engine => {}
-                    BottomTab::Routines => this.routine_log_scroll.scroll_to_bottom(),
-                }
+                });
                 this.refocus(window, cx);
                 cx.notify();
             }))

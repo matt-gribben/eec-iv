@@ -5,6 +5,20 @@ edition = "2024"
 description = "GPUI front-end for the eec-emu EEC-IV (8061) emulator"
 publish = false
 
+[features]
+# The headless screenshot harness (`shots.rs`): GPUI's test platform and its offscreen renderer.
+# gpui-kit's own test-support feature pulls in GPUI Fast, whose pinned versions conflict with
+# the lock, so the two GPUI crates that hold the headless context and renderer are named directly.
+shots = ["dep:gpui-headless", "dep:gpui-headless-platform", "dep:gpui-headless-apple", "dep:image"]
+
 [dependencies]
 eec-emu = { path = ".." }
 gpui-kit = "=0.8.1"
+gpui-headless = { package = "gpui-pre", version = "=0.3.10", features = ["test-support"], optional = true }
+gpui-headless-platform = { package = "gpui-pre-platform", version = "=0.3.10", features = ["test-support"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+
+# The harness's text system: the Mac platform (and with it the platform's text system) can only be
+# made on the main thread, and cargo test runs each test on a thread of its own.
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui-headless-apple = { package = "gpui-pre-apple", version = "=0.3.10", features = ["font-kit"], optional = true }

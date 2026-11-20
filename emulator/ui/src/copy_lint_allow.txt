@@ -5,6 +5,7 @@
 # ---- Permanent
 
 app.rs:/../../research/09-calibrations/roms/public | the default ROM path, opened when no ROM is given; never displayed
+shots.rs:../docs/plans/evidence | the screenshot harness's output folder (test-only, never displayed)
 
 # ---- Pending: copy fixed by a later polish step (spec §7). Each step deletes its entries.
 

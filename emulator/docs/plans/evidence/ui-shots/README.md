@@ -1,80 +1,86 @@
-# Screenshot recipe for eec-ui
+# Screenshot harness for eec-ui (headless)
 
-How the `ui-before-5287289/` and `ui-after/` sets are built and captured (UI polish spec §7 S0).
+The `ui-after/` (Modern) and `ui-retro/shots/` (Retro) sets are taken by an ignored test in the
+ui crate, `ui/src/shots.rs`, built only with the `shots` feature. It runs the real app on GPUI's
+test platform: windows are never shown, Metal renders each one offscreen
+(`gpui_platform::current_headless_renderer`, `MetalHeadlessRenderer` on macOS) and CoreText
+shapes the text (`AppleTextSystem`). Nothing is posted to the desktop, so it can run while the
+machine is in use.
 
-## Build
-
-Build into a scratch target directory, never the shared `emulator/target` (a build there replaces
-the repository binary), and always pass the ROM path on the command line:
-
-```sh
-SCRATCH=/private/tmp/.../scratchpad/uipolish      # any scratch folder
-cd emulator
-CARGO_TARGET_DIR=$SCRATCH/target cargo build -p eec-ui --release
-```
-
-## Capture
+## Run
 
 ```sh
 cd emulator/docs/plans/evidence/ui-shots
-SCRATCH=$SCRATCH \
-ROM=/Users/matthew/Development/Personal/EEC-IV-Stuff/research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN \
-OUT=$PWD/../ui-after TARGETS=targets-after.sh zsh shoot.sh
+SCRATCH=/private/tmp/.../scratchpad/uipolish zsh shoot.sh             # both themes, every view
+SCRATCH=... SHOTS="12 25 30" THEMES=modern zsh shoot.sh             # part of a set
 ```
 
-- `drive.swift` (compiled into `$SCRATCH/drive` on first use) lists the eec-ui windows with their
-  ids and bounds (CoreGraphics window list), and posts mouse clicks, moves and scroll-wheel events.
-  Keys go through `osascript` (System Events). The terminal running it needs the Accessibility
-  and Screen Recording permissions.
-- `lib.sh` wraps it: `launch` starts the binary (with `EEC_ROUTINES_DIR` pointing into the scratch
-  folder, so the user's saved routines are never touched), raises it and clicks its title bar so
-  the window is key; `c X Y [WINDOW]` clicks a window-relative point; `sc X Y LINES` scrolls; `shot
-  NAME [WINDOW]` moves the mouse away and captures the window with `screencapture -o -l<window id>`
-  (no shadow, 1x on the non-Retina capture display: 1280x852 for the main window with its title
-  bar, 1240x792 for Instruments); `snap` captures without moving the mouse (hover and tooltip
-  shots). Clicks are refused when the window is not found or the point is outside it, and keys
-  when eec-ui is not the frontmost process.
-- `shoot.sh` drives the 24 views in order, using the click targets of one layout
-  (`targets-*.sh`; `targets-s2.sh` for the layout after S2d). `SHOTS="01 12"` keeps only those
-  files, to retake part of the set. Targets move when the layout changes (tab labels, toolbar), so each layout
-  has its own targets file.
+`shoot.sh` runs
 
-**The harness drives the live desktop.** It raises eec-ui, posts mouse clicks and keystrokes at
-screen coordinates and captures windows. Run it only on a machine nobody is using: a click that
-misses the window lands in whatever is under it. `launch` stops only the copy it started (its PID
-in `$SCRATCH/ui.pid`), never another running eec-ui. The targets assume the window opens at
-1280x820 points; check the window list (`$SCRATCH/drive windows eec-ui`) first on another display.
+```sh
+CARGO_TARGET_DIR=$SCRATCH/target EEC_ROUTINES_DIR=$SCRATCH/shots-routines \
+EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
+    cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
+```
 
-### Theme and layout probe
+- The build goes to the scratch target directory, never the shared `emulator/target`.
+- `EEC_ROUTINES_DIR` and `EEC_UI_SETTINGS` must be set (the test refuses to run otherwise), so the
+  user's saved routines and settings are never read or written. The harness selects the theme
+  with `theme::apply`, never from the settings file.
+- `ROM` defaults to `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN`,
+  `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../eecanalyzer/GUF1/A9P.BIN`.
+- `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
+  `retro` or both (the default). Both themes take about 80 s.
 
-- `THEME=modern|retro` (default modern): `launch` writes `theme = $THEME` to
-  `$SCRATCH/ui-settings` and points `EEC_UI_SETTINGS` at it, so the user's own settings file is
-  never read or written. Retro shots go to `../ui-retro/`.
-- `launch` also sets `EEC_UI_BOUNDS=$SCRATCH/bounds.txt`. The app then writes the window bounds of
-  each probed panel (toolbar, status, cpu, disasm, periph, bottom, bottom-tabs; Instruments:
-  ins-tabs, ins-body) to that file, and `snap` copies it to `$OUT/bounds/NAME.txt` beside each
-  shot. Two themes have the same layout when `diff -r ui-after/bounds ui-retro/bounds` is empty.
+## How it works
 
-## The 24 views
+- Each launch is a fresh `HeadlessAppContext` with the main window at 1280x820 points (the
+  Instruments window opens at its own 1240x760, as in the app). The test display is 2x; each PNG
+  is the 2x render averaged down to 1x, so a shot is the window's size in points.
+- Views are reached through the app's own entry points, not clicks: `select_tab`, `start_run`,
+  `start_engine`, `set_inputs` (vehicle), `select_routine` and `run_routine`, `open_instruments`,
+  and `Instruments::show` (tab, table, curve, λ or AFR). Scrolled views send real scroll-wheel
+  events to the centre of the probed panel.
+- Time passes in simulated wall time: `EecApp::run_for` runs the run loop's frame (`frame`, the
+  body of the 16 ms timer tick) once per tick with a clock that stands still inside the frame, so
+  every frame gets its full budget at the selected speed. Both themes see the same machine state
+  at every shot, and the same run gives the same PNGs byte for byte.
+- Tooltip shots (26, 28, 29) rest the mouse on a control and advance the test clock past the
+  tooltip delay; that also wakes the app's timer task, so they are taken last in their launch.
+- Each draw records the bounds of every probed panel (`theme::probe`: toolbar, status, cpu,
+  disasm, periph, bottom, bottom-tabs; Instruments: ins-tabs, ins-body). `bounds/NAME.txt`
+  beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
+  the harness writes `ui-retro/shots/bounds-compare.txt` and fails if any shot's panels differ.
+
+## The views
 
 | Shot | How |
 |---|---|
 | 01 | Launch with the A9L ROM, paused, Memory tab |
-| 02 | Trace on, Run at 1x, 12 s later (the HSO log and the trace are full) |
-| 03, 04 | HSO log tab, Trace tab |
+| 02 | Run at 1x, 12 s later (the HSO log is full) |
+| 03, 04 | HSO log tab, Trace tab (1 s each) |
 | 05 | Engine tab, vehicle not Engine |
-| 06-08 | Right panel scrolled down 3 wheel ticks, 3 more, then to the end |
-| 09 | Left panel scrolled to the end |
-| 10 | Vehicle set to Engine from the Engine tab, engine stopped |
-| 11 | Start clicked, captured at once (the engine leaves cranking within a fraction of a second) |
+| 06-08 | Right panel scrolled down 3 wheel lines, 3 more, then 30 more (to the end) |
+| 09 | Right panel back to the top, left panel scrolled to the end |
+| 10 | Vehicle set to Engine, 1 s, engine stopped |
+| 11 | Start, captured at once |
 | 12 | 8 s later, running |
-| 13 | Engine tab scrolled to the end |
+| 30 | 12 with the right panel scrolled to the HSI inputs (driven by the engine) |
+| 13 | 12 with the Engine tab scrolled to the end |
 | 14 | Routines tab |
 | 15 | "Cold start and warm-up" run, 6 s later |
-| 16-18 | Instruments: Dashboard, Tables, Curves, while that routine runs |
-| 19 | Curves: "Closed-throttle spark vs RPM" (read, live cursor) |
+| 25 | The Engine tab during 15 (the routine drives the engine) |
+| 16-18 | Instruments while that routine runs: Dashboard, Tables, Curves |
+| 19 | Curves: "Closed-throttle spark vs RPM" (live cursor) |
 | 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
-| 21 | The same table shown as AFR |
-| 22 | The first undefined table (9CE8) |
-| 23 | A fresh launch: Run, then "Stall and restart" run at 10x, 25 s later (finished) |
+| 21 | The same table as AFR |
+| 22 | The first undefined table |
+| 23 | A fresh launch: Run 12 s, vehicle Engine, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
+| 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
+| 27 | Launch with the other ROM, Run 3 s, Engine tab (gated controls disabled) |
+| 28, 29 | 27 with the mouse on Key cycle, then on Use Engine (the profile tooltips) |
+
+The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
+desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
+taller than the harness's and its timings are wall-clock.

@@ -789,3 +789,39 @@ mod tests {
         }
     }
 }
+
+/// What the screenshot harness (`shots.rs`) selects in a list.
+#[cfg(all(test, feature = "shots"))]
+#[derive(Clone, Copy)]
+pub(crate) enum Pick {
+    /// The list's default (the first defined entry).
+    Default,
+    /// The defined entry of this name.
+    Named(&'static str),
+    /// The first entry the definition does not have.
+    FirstUndefined,
+}
+
+#[cfg(all(test, feature = "shots"))]
+impl Instruments {
+    /// Harness: shows tab `tab` (0 Dashboard, 1 Tables, 2 Curves) with these selections, as the
+    /// list clicks and the λ / AFR segments would. Panics on a name the definition lacks.
+    pub(crate) fn show(&mut self, tab: usize, table: Pick, func: Pick, afr: bool, cx: &mut Context<Self>) {
+        let app = self.app.upgrade().expect("app");
+        let m = &app.read(cx).machine;
+        let d = m.definition.as_ref();
+        self.tab = tab;
+        self.afr = afr;
+        self.table = match table {
+            Pick::Default => None,
+            Pick::Named(n) => Some(Sel::Defined(d.and_then(|d| d.tables.iter().position(|t| t.name == n)).unwrap_or_else(|| panic!("no table {n:?}")))),
+            Pick::FirstUndefined => m.cursor.tables().into_iter().find(|(a, _)| d.is_none_or(|d| d.table_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
+        };
+        self.func = match func {
+            Pick::Default => None,
+            Pick::Named(n) => Some(Sel::Defined(d.and_then(|d| d.functions.iter().position(|f| f.name == n)).unwrap_or_else(|| panic!("no curve {n:?}")))),
+            Pick::FirstUndefined => m.cursor.functions().into_iter().find(|(a, _)| d.is_none_or(|d| d.function_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
+        };
+        cx.notify();
+    }
+}

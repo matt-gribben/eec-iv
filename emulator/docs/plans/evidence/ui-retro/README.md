@@ -17,15 +17,10 @@ The token values are in `ui/src/theme.rs` (`RETRO`). Where they depart from the 
 - Column headers are the raised face with bold black text (the dealer-tool screens in the notes);
   section headings are the navy gradient bar with white text.
 
-## Layout
+## Screenshots and layout
 
-`bounds/01-main-paused-memory.txt` is the layout probe dump (`EEC_UI_BOUNDS`) of one Retro launch
-with the A9L ROM at the default 1280x820 window, paused: one `name x y w h` line per panel, in
-window points. The toolbar is one row (32) and the panels have their fixed sizes (CPU 371,
-disassembly 548, peripherals 359, bottom 210). There is no Modern dump from the same build yet,
-so the comparison of the two themes is still to be made.
-
-## Screenshots
-
-None yet. The click-driven harness (`../ui-shots/`) posts real input to the desktop and must only
-run on a machine nobody is using; this step did not run it.
+`shots/` is the Retro set of every view in `../ui-after/`, from the same headless run
+(`../ui-shots/shoot.sh`), so the machine state in each pair is identical. `shots/bounds/` holds the
+probed panel bounds of each shot, and `shots/bounds-compare.txt` compares them with
+`../ui-after/bounds/`: every shot has the same panel bounds in both themes at the same window
+size (the run fails otherwise).

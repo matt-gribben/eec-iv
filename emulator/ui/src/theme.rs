@@ -501,20 +501,17 @@ fn sunken_if<E: ParentElement>(mut el: E, on: bool) -> E {
     el
 }
 
-/// Layout probe for the screenshot harness: with `EEC_UI_BOUNDS` naming a file, every probed box
-/// writes its window bounds there (one `name x y w h` line each, rewritten when one changes), so
-/// the layouts of two themes can be compared. Without it nothing is added.
+/// Layout probe for the screenshot harness (`shots.rs`): while it is on, every probed box records
+/// its window bounds, which the harness reads and clears per shot to compare the two themes'
+/// layouts. Off (always, outside the harness) nothing is added.
 pub fn probe<E: ParentElement>(mut el: E, name: &'static str) -> E {
-    if bounds_file().is_some() {
+    if PROBE.load(Ordering::Relaxed) {
         el.extend([canvas(move |b, _, _| record_bounds(name, b), |_, _, _, _| {}).absolute().top_0().left_0().size_full().into_any_element()]);
     }
     el
 }
 
-fn bounds_file() -> Option<&'static std::path::PathBuf> {
-    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-    FILE.get_or_init(|| std::env::var_os("EEC_UI_BOUNDS").map(std::path::PathBuf::from)).as_ref()
-}
+static PROBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
     static BOUNDS: std::cell::RefCell<std::collections::BTreeMap<&'static str, [i32; 4]>> = Default::default();
@@ -522,18 +519,20 @@ thread_local! {
 
 fn record_bounds(name: &'static str, b: Bounds<Pixels>) {
     let r = |v: Pixels| f32::from(v).round() as i32;
-    let v = [r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height)];
-    BOUNDS.with(|m| {
-        let mut m = m.borrow_mut();
-        if m.get(name) == Some(&v) {
-            return;
-        }
-        m.insert(name, v);
-        if let Some(path) = bounds_file() {
-            let text: String = m.iter().map(|(n, [x, y, w, h])| format!("{n} {x} {y} {w} {h}\n")).collect();
-            let _ = std::fs::write(path, text);
-        }
-    });
+    BOUNDS.with(|m| m.borrow_mut().insert(name, [r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height)]));
+}
+
+/// Turns the layout probe on (the harness, before its first window).
+#[cfg(all(test, feature = "shots"))]
+pub(crate) fn probe_on() {
+    PROBE.store(true, Ordering::Relaxed);
+}
+
+/// The bounds recorded since the last call (`name x y w h` per probed box), and clears them, so
+/// one drawn frame gives the panels of exactly that frame.
+#[cfg(all(test, feature = "shots"))]
+pub(crate) fn take_bounds() -> std::collections::BTreeMap<&'static str, [i32; 4]> {
+    BOUNDS.with(|m| std::mem::take(&mut *m.borrow_mut()))
 }
 
 /// A small upper-case section header; in a theme with section bars, ON_ACCENT text on the bar's

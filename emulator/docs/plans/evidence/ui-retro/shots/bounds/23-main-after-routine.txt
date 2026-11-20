@@ -1,0 +1,7 @@
+bottom 0 460 1280 360
+bottom-tabs 0 460 1280 26
+cpu 0 105 371 355
+disasm 372 105 548 355
+periph 921 105 359 355
+status 0 33 1280 26
+toolbar 0 0 1280 32
