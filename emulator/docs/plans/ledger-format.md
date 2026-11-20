@@ -697,20 +697,20 @@ label FACT unless shown):
 | `idm` | `hsi:7` | IDM | |
 | `spout` | `hso:5` | (none) | `aliases = ["saw"]` |
 | `inj1` … `inj8` | `hso:6`, `hso:7`, `hso:0`, `hso:1`, `hso:4`, `hso:2`, `hso:3`, `hso:8` | (none) | |
-| `scvac` | `lso:0` | SCVAC | |
-| `dol` | `lso:1` | DOL | |
+| `scvac` | `lso:0` | SCVAC | FACT (step 2 cites the listing: R46 bit 0 written @354b, @355a) |
+| `dol` | `lso:1` | DOL | FACT (listing: `xorb R46,2` @3437) |
 | `evr` | `lso:2` | EVR | |
 | `isc` | `lso:3` | ISC | |
-| `scvnt` | `lso:4` | SCVNT | |
+| `scvnt` | `lso:4` | SCVNT | FACT (listing: R46 bit 4 written @354e, @355f) |
 | `sto` | `lso:5` | MIL | `aliases = ["mil"]`; FACT @3521 `orb R46,20`, port write @25fe. Lamp polarity UNKNOWN: `note` only, never UI text. |
-| `acc_wd` | `lso:6` | ACC/WD | |
+| `acc_wd` | `lso:6` | ACC/WD | INFERENCE (step 2): the listing header says ACC/WD, its register map says WOT_AC; no write traced |
 | `fp` | `lso:7` | FP | |
 | `canp` | `bidi:1` | CANP | |
-| `shift` | `bidi:2` | SHIFT | |
+| `shift` | `bidi:2` | SHIFT | INFERENCE (step 2): listing header and register map only |
 | `am1` | `bidi:3` | AM1 | INFERENCE, `conflict` (§11.1) |
 | `am2` | `bidi:4` | AM2 | INFERENCE, `conflict` |
-| `fan` | `bidi:5` | FAN | |
-| `fanhi` | `bidi:6` | FANHI | |
+| `fan` | `bidi:5` | FAN | INFERENCE (step 2): R47 bit 5 is written, but the listing's own comment says "Fan?" |
+| `fanhi` | `bidi:6` | FANHI | INFERENCE (step 2): listing header and register map only |
 | `fpm` | `port_in:0x0930.2` | (none) | FACT @26bd |
 | `am1_port` | `port_out:0x092F.1` | (none) | INFERENCE, `conflict` |
 | `am2_port` | `port_out:0x092F.2` | (none) | INFERENCE, `conflict` |
