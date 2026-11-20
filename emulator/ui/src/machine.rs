@@ -401,6 +401,11 @@ impl Machine {
         self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
         self.cpu = Some(cpu);
         self.rom = Some(rom);
+        // A grounded STI does not carry over to a strategy whose STI switch is disabled (it
+        // could not be opened again).
+        if self.gate(Control::StiSwitch).is_err() {
+            self.inputs.sti_grounded = false;
+        }
         if !bench_was && self.plant() == Plant::Bench {
             self.bench_presets();
         }
@@ -1404,5 +1409,17 @@ pub(crate) mod tests {
         assert_eq!(m.sti_pin(), Some(3));
         assert_eq!(m.mil_bit(), Some(5));
         assert!(m.routine_gate(&koeo).is_ok() && m.routine_gate(&drive).is_ok() && m.routine_gate(&cycle).is_ok());
+    }
+
+    /// STI grounded on A9L does not stay grounded after loading an image with no self-test
+    /// profile, whose STI switch is disabled and could not open it again.
+    #[test]
+    fn a_grounded_sti_does_not_carry_over_to_a_strategy_without_one() {
+        let Some(mut m) = a9l() else { return };
+        m.set_inputs(|i| i.sti_grounded = true);
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+        m.load(spin_rom()).unwrap();
+        assert!(!m.inputs().sti_grounded);
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0x08, "HSI3 is high again");
     }
 }

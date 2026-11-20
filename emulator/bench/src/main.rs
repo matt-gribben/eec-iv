@@ -68,7 +68,9 @@ fn main() {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     if let Some(dir) = &ledgers {
-        let r = session.load_ledgers(Some(dir), Path::new("."));
+        // Logged ahead of every load; an absolute path replays from any directory.
+        let logged = std::path::absolute(dir).map_or_else(|_| dir.clone(), |p| p.display().to_string());
+        let r = session.load_ledgers(Some(&logged), Path::new("."));
         let ok = r.is_ok();
         let _ = writeln!(out, "{}", response_json(Some("ledgers"), None, &r));
         let _ = out.flush();

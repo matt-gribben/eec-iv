@@ -193,7 +193,7 @@ resolve against the script's directory with `--script` (or the log's directory w
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -680,7 +680,7 @@ looked it up since the last load, reset or key cycle.
 
 ```json
 {"cmd":"definition"}
-{"ok":true,"cmd":"definition","name":"A9L (GUFB family)","source":"built in: research/05-hardware-io/a9l-tables-and-idle.md","match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"tables":[{"name":"Base part-throttle spark","addr":"0x9574","group":"Spark","rows":8,"cols":10,"signed":false,"scale":0.25,"unit":"° BTDC","decimals":1,"row_axis":{"name":"Load","unit":"","labels":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},"col_axis":{"name":"RPM","unit":"rpm","labels":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]},"used_when":"Part throttle. ...","confirmed":null},...],"functions":[...,{"name":"Closed-throttle spark vs RPM","addr":"0x94AC","group":"Spark","width":"word","x_signed":true,"y_signed":true,"x_name":"RPM","x_unit":"rpm","x_scale":0.25,"y_unit":"° BTDC","y_scale":0.25,"y_decimals":1,"confirmed":true},...]}
+{"ok":true,"cmd":"definition","name":"A9L (GUFB family)","source":"research/09-calibrations/GUFB/ledger.toml","match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"tables":[{"name":"Base part-throttle spark","addr":"0x9574","group":"Spark","rows":8,"cols":10,"signed":false,"scale":0.25,"unit":"° BTDC","decimals":1,"row_axis":{"name":"Load","unit":"","labels":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},"col_axis":{"name":"RPM","unit":"rpm","labels":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]},"used_when":"Part throttle. ...","confirmed":null},...],"functions":[...,{"name":"Closed-throttle spark vs RPM","addr":"0x94AC","group":"Spark","width":"word","x_signed":true,"y_signed":true,"x_name":"RPM","x_unit":"rpm","x_scale":0.25,"y_unit":"° BTDC","y_scale":0.25,"y_decimals":1,"confirmed":true},...]}
 ```
 
 ### table_cells
@@ -843,11 +843,12 @@ named after its strategy, with its `code.sig`). A directory ledger with a built-
 replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
 later `load` logs it first. A bad file refuses the whole request, listing every problem.
-`eec-bench --ledgers DIR` sends it before anything else.
+`eec-bench --ledgers DIR` sends it before anything else, with `DIR` made absolute so the log
+replays from any directory.
 
 ```json
-{"cmd":"ledgers","dir":"my-ledgers"}
-{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"my-ledgers/GUFB/ledger.toml","builtin":false}]}
+{"cmd":"ledgers","dir":"."}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"././GUFB/ledger.toml","builtin":false}]}
 ```
 
 `ledger` returns the ledger verified for the image's strategy: `key`, `strategy`, `short_name`,
@@ -859,7 +860,7 @@ file order with addresses and `"a/b"` scales as written. With no verified ledger
 
 ```json
 {"cmd":"ledger"}
-{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"research/09-calibrations/GUFB/ledger.toml","builtin":true,"match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["signal.am1","..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
+{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"research/09-calibrations/GUFB/ledger.toml","builtin":true,"match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
 ```
 
 ## Command log and replay

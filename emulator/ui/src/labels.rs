@@ -2,7 +2,7 @@
 //! (chosen by strategy identity, not by file name), generic names elsewhere.
 
 use eec_emu::ledger::{Registry, StrategyLedger};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 #[cfg(test)]
 use eec_emu::{identity::StrategyKey, tables};
@@ -48,12 +48,22 @@ fn from_ledger(l: &'static StrategyLedger) -> Labels {
 // Gate: CONSUMERS[labels] "ui Labels".
 pub fn for_ledger(ledger: Option<&'static StrategyLedger>) -> &'static Labels {
     static BUILT: OnceLock<Vec<Labels>> = OnceLock::new();
+    static OTHERS: Mutex<Vec<(usize, &'static Labels)>> = Mutex::new(Vec::new());
     let built = BUILT.get_or_init(|| Registry::builtin().ledgers.iter().map(from_ledger).collect());
     let Some(l) = ledger else { return &GENERIC };
-    match Registry::builtin().ledgers.iter().position(|b| std::ptr::eq(b, l)) {
-        Some(i) => &built[i],
-        // A ledger from outside the built-in registry: built once and kept.
-        None => Box::leak(Box::new(from_ledger(l))),
+    if let Some(i) = Registry::builtin().ledgers.iter().position(|b| std::ptr::eq(b, l)) {
+        return &built[i];
+    }
+    // A ledger from outside the built-in registry: built once per ledger and kept.
+    let mut others = OTHERS.lock().unwrap_or_else(|e| e.into_inner());
+    let key = l as *const StrategyLedger as usize;
+    match others.iter().find(|(k, _)| *k == key) {
+        Some((_, labels)) => labels,
+        None => {
+            let labels: &'static Labels = Box::leak(Box::new(from_ledger(l)));
+            others.push((key, labels));
+            labels
+        }
     }
 }
 
@@ -170,6 +180,7 @@ mod tests {
         let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{e:?}"));
         let l = reg.by_key(tables::GUFB).unwrap();
         assert_eq!(for_ledger(Some(l)).name, "A9X");
+        assert!(std::ptr::eq(for_ledger(Some(l)), for_ledger(Some(l))), "built once");
         assert_eq!(for_ledger(Some(l)).hsi[3], "STI");
         assert_eq!(for_strategy(tables::GUFB).name, "A9L", "the built-in registry is unchanged");
         std::fs::remove_dir_all(&root).unwrap();

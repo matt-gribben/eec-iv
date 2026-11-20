@@ -296,7 +296,9 @@ const WRAPPERS: [(&str, &[&str]); 4] = [
 /// names A9L except the developer default ROM path.
 #[test]
 fn no_hard_coded_a9l_in_production() {
-    const FORBIDDEN: [&str; 23] = [
+    const FORBIDDEN: [&str; 25] = [
+        "EngineConfig::default(",
+        "A9lBench::default(",
         "A9L_KAM",
         "a9l_pins::",
         "a9l_cal::",
