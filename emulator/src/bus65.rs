@@ -24,6 +24,7 @@
 //! because its period and its servicing rule differ from the 8061's.
 
 use crate::bus::Bus;
+use crate::image::BOOT_BANK;
 use std::sync::Arc;
 
 /// Which bank-select group an external access uses.
@@ -118,9 +119,12 @@ pub struct Stats65 {
 /// [`crate::periph::Periph`] does not have.
 #[derive(Clone, Debug)]
 pub struct Ext65 {
-    /// Contents of each external bank that the image holds (64 KB each; only 0x2000-0xFFFF is
-    /// used). Shared, because ROM is never written.
+    /// Contents of each external bank that the image holds, except the boot bank (64 KB each;
+    /// only 0x2000-0xFFFF is used). Shared, because the CPU never writes ROM.
     pub banks: [Option<Arc<Vec<u8>>>; 16],
+    /// The image holds the boot bank (8). Its only copy is `Bus::mem[0x2000..]`, so edits made
+    /// there (session calibration and code edits) are what the 8065 fetches and reads.
+    pub boot_in_mem: bool,
     /// The bank driving instruction fetch (the output latch; PSW.MB follows it as `cpu65.rs`
     /// describes).
     pub fetch_bank: u8,
@@ -151,13 +155,21 @@ pub struct Ext65 {
 }
 
 impl Ext65 {
+    /// The 8065 state for an image holding `banks`. The boot bank's contents are not kept here:
+    /// the caller places them in `Bus::mem` (`Bus::load_rom`).
     pub fn new(banks: &[(u8, Vec<u8>)]) -> Ext65 {
         let mut b: [Option<Arc<Vec<u8>>>; 16] = Default::default();
+        let mut boot_in_mem = false;
         for (n, m) in banks {
-            b[*n as usize] = Some(Arc::new(m.clone()));
+            if *n == BOOT_BANK {
+                boot_in_mem = true;
+            } else {
+                b[*n as usize & 0xF] = Some(Arc::new(m.clone()));
+            }
         }
         Ext65 {
             banks: b,
+            boot_in_mem,
             fetch_bank: 8,
             bank_select: 0,
             expand: false,
@@ -220,13 +232,10 @@ impl Ext65 {
         }
     }
 
-    /// Byte `addr` (>= 0x2000) of `bank`, without side effects; 0xFF where the image has no bank.
+    /// The image holds `bank`.
     #[inline]
-    pub fn rom(&self, bank: u8, addr: u16) -> u8 {
-        match &self.banks[bank as usize & 0xF] {
-            Some(m) => m[addr as usize],
-            None => 0xFF,
-        }
+    pub fn has_bank(&self, bank: u8) -> bool {
+        (bank == BOOT_BANK && self.boot_in_mem) || self.banks[bank as usize & 0xF].is_some()
     }
 
     fn lsi_value(&self, i: usize) -> u8 {
@@ -256,6 +265,20 @@ impl Bus {
     }
     fn x65m(&mut self) -> &mut Ext65 {
         self.x65.as_deref_mut().expect("8065 access on an 8061 machine")
+    }
+
+    /// Byte `addr` (>= 0x2000) of external `bank`, without side effects; 0xFF where the image has
+    /// no such bank. The boot bank is read from `mem`.
+    #[inline]
+    pub fn rom65(&self, bank: u8, addr: u16) -> u8 {
+        let x = self.x65();
+        if bank == BOOT_BANK && x.boot_in_mem {
+            return self.mem[addr as usize];
+        }
+        match &x.banks[bank as usize & 0xF] {
+            Some(m) => m[addr as usize],
+            None => 0xFF,
+        }
     }
 
     /// 8065 I/O status / memory expansion register (0x0A). FACT: HWREF Fig 6-33 / Table 6-21:
@@ -376,10 +399,10 @@ impl Bus {
             _ => {
                 let x = self.x65m();
                 let b = x.bank_for(space);
-                if x.banks[b as usize].is_none() {
+                if !x.has_bank(b) {
                     x.stats.absent_bank_reads += 1;
                 }
-                x.rom(b, addr)
+                self.rom65(b, addr)
             }
         }
     }
@@ -433,7 +456,7 @@ impl Bus {
             },
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
             0x0024..=0x1FFF => self.mem[addr as usize],
-            _ => self.x65().rom(bank, addr),
+            _ => self.rom65(bank, addr),
         }
     }
 }

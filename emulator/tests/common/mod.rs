@@ -21,3 +21,13 @@ pub fn a9l_image() -> Option<Vec<u8>> {
 pub fn rom(rel: &str) -> Option<Vec<u8>> {
     read(rel)
 }
+
+/// An image a proof test needs. `None` only when the corpus directory itself is absent (a
+/// checkout without the research tree); when the corpus is present, a missing image fails the
+/// test instead of skipping it, as `eec_iv_regression.rs` does.
+pub fn required(rel: &str) -> Option<Vec<u8>> {
+    if !corpus().is_dir() {
+        return None;
+    }
+    Some(read(rel).unwrap_or_else(|| panic!("{rel} is missing from the corpus at {}", corpus().display())))
+}

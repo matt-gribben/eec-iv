@@ -83,7 +83,9 @@ impl Bus {
         for b in self.mem[..0x2000].iter_mut() {
             *b = 0;
         }
-        // `mem` above 0x2000 holds the boot bank, so tools that read `mem` see the reset code.
+        // `mem` above 0x2000 is the boot bank's only copy: the 8065 core fetches and reads bank 8
+        // from here (`Bus::rom65`), so an edit written to `mem` (a session calibration or code
+        // edit) is what runs, as on an 8061 image. `Ext65` holds the other banks.
         match banks.iter().find(|(n, _)| *n == crate::image::BOOT_BANK) {
             Some((_, m)) => self.mem[0x2000..].copy_from_slice(&m[0x2000..]),
             None => self.mem[0x2000..].fill(0xFF),

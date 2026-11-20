@@ -23,7 +23,9 @@
 //! - **M1 banking.** A ROMBANK-prefixed taken conditional branch loads PSW.MB at its end; an
 //!   unconditional branch, call or return switches the fetch bank at once and PSW.MB one
 //!   instruction later; after POPP the restored MB drives fetch only after the next taken branch
-//!   (FACT: HWREF §6-5.13.1.4, §6-5.13.3; "taken" for the POPP case is INFERENCE).
+//!   (FACT: HWREF §6-5.13.1.4, §6-5.13.3; "taken" for the POPP case is INFERENCE). A POPP right
+//!   after a ROMBANK-prefixed unconditional branch keeps its own MB, overriding the pending one
+//!   (INFERENCE; silicon UNKNOWN).
 //! - **Interrupts are not taken** (plan phase V1). EI and RETEI still set PSW.I.
 
 use crate::bus65::{Space, WordDirectA0};
@@ -153,7 +155,9 @@ impl Cpu {
     /// 9 of its 10 results fit this rule. Five fit with no input levels: R102 0xFFFC (BIDI
     /// 111111XX), R10C 0xFF00, R110 0x1FE00 (bank select 0, times 2), R11A 0xC448 (0xFF1E -
     /// 0x3AD6: used slot count 0x1E) and R11E 0xFF64. Four more fit with the input levels the log
-    /// implies: R118, R11C/R108, R10A and R114.
+    /// implies: R118, R11C/R108, R10A and R114. No logged result uses a double word: the
+    /// double-word form extends the word rule without evidence (INFERENCE, unbacked), and
+    /// `tests/eec_v_core.rs` pins what it does.
     fn rd_reg(&mut self, addr: u16, size: Size) -> u32 {
         if size == Size::Byte || addr & 1 == 0 {
             return self.rd65(addr, size);
@@ -306,7 +310,7 @@ impl Cpu {
         let fb = self.fetch_bank();
         {
             let x = self.bus.x65.as_deref_mut().expect("8065");
-            let absent = x.banks[fb as usize].is_none();
+            let absent = !x.has_bank(fb);
             if self.pc < 0x2000 {
                 x.stats.fetch_outside_rom += 1;
             }
@@ -578,8 +582,15 @@ impl Cpu {
                 self.r65.popp_mb = (x.fetch_bank != self.r65.mb).then_some(self.r65.mb);
             }
         }
+        // POPP as the first instruction after a ROMBANK-prefixed unconditional branch: POPP's MB
+        // wins and drives fetch from the next taken branch, as it does when ALT has already
+        // applied the pending value (INFERENCE; HWREF 6-69 forbids only ROMBANK and ALT PUSHP
+        // there, and the silicon behaviour is UNKNOWN). Either way PSW.MB and the fetch latch
+        // then agree.
         if let Some(m) = apply_mb {
-            self.r65.mb = m;
+            if !matches!(ins.kind, Kind::Popp) {
+                self.r65.mb = m;
+            }
         }
 
         self.states += cost as u64;

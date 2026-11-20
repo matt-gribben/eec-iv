@@ -7,12 +7,14 @@
 //!   RAM bank 1), CBR2 `8:3018`-`3058` (ASP, stack bank 1, RETEI with ALT);
 //! - proof 5: P3M for 10M instructions.
 //!
-//! Images live in the research corpus; each test skips when its image is missing.
+//! Images live in the research corpus. A test skips only when the corpus directory is absent;
+//! with the corpus present, a missing image fails it (`common::required`).
 mod common;
 
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::image::{classify, classify_with_map, code_checksum, BOOT_BANK};
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
+use eec_emu::session::{Command, RunLength, Session};
 
 const BBS4: &str = "public/eec-v/eecanalyzer/CDAN4/BBS4.BIN";
 const XDT2: &str = "public/eec-v/eecanalyzer/CQAB1/XDT2.BIN";
@@ -28,7 +30,7 @@ fn eec_v_catalog() -> Vec<String> {
 }
 
 fn machine(rel: &str) -> Option<Cpu> {
-    let rom = common::rom(rel)?;
+    let rom = common::required(rel)?;
     let cpu = machine_with_rom(&rom).unwrap_or_else(|e| panic!("{rel}: {e}"));
     assert_eq!(cpu.kind(), CpuKind::I8065, "{rel} must load as an 8065 image");
     Some(cpu)
@@ -81,7 +83,7 @@ fn all_39_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
 
 #[test]
 fn xdt2_is_detected_in_reversed_file_order_and_a4x2_by_its_sjmp_stub() {
-    let (Some(xdt2), Some(a4x2), Some(bbs4)) = (common::rom(XDT2), common::rom(A4X2), common::rom(BBS4)) else { return };
+    let (Some(xdt2), Some(a4x2), Some(bbs4)) = (common::required(XDT2), common::required(A4X2), common::required(BBS4)) else { return };
     // FACT (plan §3.2 M4): CQAB1/XDT2 holds bank 8 first; CDAN4 and CCAQA hold bank 1 first.
     assert_eq!(classify(&xdt2).unwrap().0.bank_map, [8, 1]);
     assert_eq!(classify(&bbs4).unwrap().0.bank_map, [1, 8]);
@@ -138,7 +140,7 @@ fn bank_orders() -> Vec<[u8; 4]> {
 #[test]
 fn for_256k_images_the_content_rules_pick_one_of_the_orders_the_checksum_allows() {
     for (rel, allowed) in [(NGIC9A5, 10), (CBR2, 2)] {
-        let Some(rom) = common::rom(rel) else { continue };
+        let Some(rom) = common::required(rel) else { continue };
         let (info, banks) = classify(&rom).unwrap();
         assert_eq!(info.bank_map, [0, 1, 8, 9], "{rel}");
         let b9 = &banks.iter().find(|(b, _)| *b == 9).unwrap().1;
@@ -155,7 +157,7 @@ fn for_256k_images_the_content_rules_pick_one_of_the_orders_the_checksum_allows(
 
 #[test]
 fn p3m_is_a_single_bank_8065_image() {
-    let Some(rom) = common::rom(P3M) else { return };
+    let Some(rom) = common::required(P3M) else { return };
     let (info, banks) = classify(&rom).unwrap();
     assert_eq!(info.kind, CpuKind::I8065);
     assert_eq!(info.bank_map, [8]);
@@ -303,8 +305,7 @@ fn cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt() {
     let sp = cpu.sp();
     assert_eq!(word(&cpu, sp), 0x301C, "push 301c went to the SP stack");
     let task = {
-        let x = cpu.bus.x65.as_deref().unwrap();
-        x.rom(1, 0xAAF2) as u16 | (x.rom(1, 0xAAF3) as u16) << 8
+        cpu.bus.rom65(1, 0xAAF2) as u16 | (cpu.bus.rom65(1, 0xAAF3) as u16) << 8
     };
     let (alt, retei) = {
         let s = &cpu.bus.x65.as_deref().unwrap().stats;
@@ -324,8 +325,7 @@ fn cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt() {
     let sp = cpu.sp();
     assert_eq!(word(&cpu, sp), 0x3030);
     let task = {
-        let x = cpu.bus.x65.as_deref().unwrap();
-        x.rom(1, asp) as u16 | (x.rom(1, asp + 1) as u16) << 8
+        cpu.bus.rom65(1, asp) as u16 | (cpu.bus.rom65(1, asp + 1) as u16) << 8
     };
     cpu.step();
     assert_eq!(cpu.pc, task);
@@ -379,4 +379,35 @@ fn p3m_watchdog_expires_in_its_checksum_loop() {
         }
     }
     panic!("no watchdog reset in 1M steps");
+}
+
+// ------------------------------------------------------------------------------------ session edits
+
+/// A code edit made through the session runs on an 8065 image, as it does on an 8061 one: the
+/// boot bank's only copy is `Bus::mem`, which `PokeCal` writes. The edit puts `sjmp $` at the
+/// reset address, so after a reset the PC stays there.
+#[test]
+fn a_session_code_edit_in_the_boot_bank_runs() {
+    for rel in [P3M, BBS4] {
+        let Some(rom) = common::required(rel) else { return };
+        let mut s = Session::new();
+        s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
+        s.execute(Command::PokeCal { addr: 0x2000, bytes: vec![0x27, 0xFE] }).unwrap();
+        s.execute(Command::Reset).unwrap();
+        s.execute(Command::Run(RunLength::Seconds(0.01))).unwrap();
+        let cpu = s.cpu().unwrap();
+        assert_eq!((cpu.fetch_bank(), cpu.pc), (8, 0x2000), "{rel}: the edited reset code did not run");
+        assert_eq!(cpu.bus.rom65(8, 0x2000), 0x27);
+    }
+}
+
+/// With the corpus present, a missing image fails a proof test rather than skipping it.
+#[test]
+fn a_missing_image_fails_when_the_corpus_is_present() {
+    if !common::corpus().is_dir() {
+        return;
+    }
+    let r = std::panic::catch_unwind(|| common::required("public/eec-v/no-such-image.bin"));
+    assert!(r.is_err());
+    assert!(common::required(P3M).is_some());
 }

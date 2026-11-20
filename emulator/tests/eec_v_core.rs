@@ -3,7 +3,7 @@
 //! width dispatch (P1), the I/O status register (P2) and the 8065 watchdog.
 //! Each test names its source; the images are built here, so nothing depends on the corpus.
 
-use eec_emu::bus65::{Space, WATCHDOG_COUNT, WATCHDOG_TICK_STATES};
+use eec_emu::bus65::{Space, WordDirectA0, WATCHDOG_COUNT, WATCHDOG_TICK_STATES};
 use eec_emu::decode::{decode, Kind};
 use eec_emu::{decode_8065, machine_with_rom, Cpu, CpuKind, Event};
 
@@ -364,4 +364,348 @@ fn watchdog_starts_on_a_write_to_0x05_and_is_serviced_by_a_read() {
         }
     }
     panic!("no watchdog reset");
+}
+
+// ------------------------------------------------------------------------- boot bank in Bus::mem
+
+/// The boot bank has one copy: bank 8 above 0x2000 is `Bus::mem`, so a byte written there (as a
+/// calibration edit is) is what an 8065 fetch and data read of bank 8 see. Bank 1 at the same
+/// address is unchanged.
+#[test]
+fn bank_8_fetches_and_data_reads_see_bus_mem() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10 (expansion on)
+        0xB1, 0x01, 0x11, // ldb R11,01: data bank 1
+        0xA1, 0x00, 0x30, 0x30, // ldw R30,3000
+        0xB2, 0x30, 0x40, // ldb R40,[R30] -> 1:3000
+        0x10, 0x08, 0xB2, 0x30, 0x41, // rombank 8; ldb R41,[R30] -> 8:3000
+        0xB1, 0x11, 0x42, // ldb R42,11 (the edit makes it ldb R42,22)
+    ];
+    let mut cpu = machine(&code, &[(0x3000, &[0x11])], &[(0x3000, &[0x88])]);
+    cpu.bus.mem[0x3000] = 0x5A;
+    cpu.bus.mem[CODE as usize + 19] = 0x22;
+    run(&mut cpu, code.len());
+    let m = &cpu.bus.mem;
+    assert_eq!([m[0x40], m[0x41], m[0x42]], [0x11, 0x5A, 0x22]);
+    assert_eq!(cpu.bus.peek65(8, 0x3000), 0x5A);
+    assert_eq!(cpu.bus.peek65(1, 0x3000), 0x11);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.absent_bank_reads, 0);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.first_bad_fetch, None);
+}
+
+/// POPP as the first instruction after a ROMBANK-prefixed unconditional branch: POPP's MB wins
+/// over the pending ROMBANK value, as it does after an ALT-modified POPP (where the pending value
+/// lands before the POPP). INFERENCE: HWREF 6-69 forbids only ROMBANK and ALT PUSHP there; the
+/// silicon behaviour is UNKNOWN. What this pins is that PSW.MB and the fetch latch agree: a
+/// bank-local PUSHP/POPP and a plain jump afterwards stay in the bank that was fetched.
+#[test]
+fn popp_right_after_a_rombank_jump_keeps_mb_and_the_fetch_latch_in_step() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10
+        0xA1, 0x00, 0x02, 0x20, // ldw R20,0200
+        0x10, 0x01, 0xE7, 0xF4, 0x0E, // rombank 1; ljmp 3000
+    ];
+    // 1:3000 nop; pushp (MB 1); rombank 8; ljmp 3100
+    // 8:3100 popp; ljmp 3200
+    // 1:3200 pushp; popp; sjmp 3204; 3204 nop
+    let b1: &[(u16, &[u8])] = &[(0x3000, &[0xFF, 0xF2, 0x10, 0x08, 0xE7, 0xF9, 0x00]), (0x3200, &[0xF2, 0xF3, 0x20, 0x00, 0xFF])];
+    let b8: &[(u16, &[u8])] = &[(0x3100, &[0xF3, 0xE7, 0xFC, 0x00])];
+    let mut cpu = machine(&code, b1, b8);
+    run(&mut cpu, 7);
+    cpu.step(); // rombank 1; ljmp 3000
+    cpu.step(); // nop
+    cpu.step(); // pushp
+    assert_eq!(w(&cpu, 0x01FE) >> 10 & 0xF, 1, "PUSHP saved MB 1");
+    cpu.step(); // rombank 8; ljmp 3100
+    assert_eq!((cpu.fetch_bank(), cpu.pc), (8, 0x3100));
+    cpu.step(); // popp
+    assert_eq!(cpu.r65.mb, 1, "POPP's MB wins over the pending ROMBANK value");
+    assert_eq!(cpu.fetch_bank(), 8, "the fetch latch follows at the next taken branch");
+    cpu.step(); // ljmp 3200
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (1, 0x3200, 1));
+    cpu.step(); // pushp
+    cpu.step(); // popp
+    cpu.step(); // sjmp 3204
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (1, 0x3204, 1), "a bank-local jump stays in bank 1");
+}
+
+// ------------------------------------------------------------------------- watchdog rules
+
+/// Step until a watchdog reset; returns the machine states from `from` to the reset.
+fn states_to_watchdog_reset(cpu: &mut Cpu, from: u64, limit: u64) -> Option<u64> {
+    for _ in 0..limit {
+        if cpu.step() == Event::WatchdogReset {
+            return Some(cpu.states - from);
+        }
+    }
+    None
+}
+
+/// Only a byte reference to 0x05 services the watchdog (FACT: HWREF §6-5.17, "a byte reference
+/// must be used"): a loop of word reads and word writes of the 0x04/0x05 pair still times out.
+#[test]
+fn word_references_to_0x04_do_not_service_the_watchdog() {
+    let code = [
+        0x17, 0x05, // incb R5 (byte write: starts and clears the watchdog)
+        0xA0, 0x04, 0x30, // loop: ldw R30,R4 (word read of 0x04/0x05)
+        0xC0, 0x04, 0x30, // stw R30,R4 (word write of 0x04/0x05)
+        0x27, 0xF8, // sjmp loop
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    cpu.step(); // incb R5
+    let start = cpu.states;
+    let gap = states_to_watchdog_reset(&mut cpu, start, 1_000_000).expect("word references kept the watchdog from expiring");
+    let (min, max) = ((WATCHDOG_COUNT - 1) * WATCHDOG_TICK_STATES, WATCHDOG_COUNT * WATCHDOG_TICK_STATES + 64);
+    assert!((min..=max).contains(&gap), "expired {gap} states after the byte write");
+}
+
+/// A read of 0x05 does not start the watchdog; only a write does (FACT: HWREF Fig 6-34, "1st
+/// write to 0005 after any 8065 reset enables watchdog timer operation").
+#[test]
+fn a_read_of_0x05_does_not_start_the_watchdog() {
+    let code = [
+        0xB0, 0x05, 0x30, // ldb R30,R5 (byte read)
+        0x27, 0xFE, // sjmp $
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    cpu.step();
+    assert_eq!(cpu.bus.periph.watchdog_kicks, 1, "the read was a reference to 0x05");
+    let spin = 3 * WATCHDOG_COUNT * WATCHDOG_TICK_STATES;
+    while cpu.states < spin {
+        assert_ne!(cpu.step(), Event::WatchdogReset, "the watchdog ran after a read alone");
+    }
+}
+
+// ------------------------------------------------------------------------- Table 6-6 pointers, zero registers
+
+/// HWREF Table 6-6: an address pointer is read from RAM bank PSW.RB like a byte-direct register,
+/// and its post-increment is written there; the zero registers at 0x200 and 0x300 ignore writes.
+#[test]
+fn address_pointers_follow_the_ram_bank_and_zero_registers_ignore_writes() {
+    let code = [
+        0xA1, 0x34, 0x12, 0x60, // ldw R60,1234 -> 0x060
+        0xA1, 0x78, 0x56, 0x70, // ldw R70,5678 -> 0x070
+        0xF5, // bank1
+        0xA1, 0x70, 0x00, 0x40, // ldw R40,0070 -> word direct, pair 0/1 even: 0x040
+        0xB1, 0x60, 0x40, // ldb R40,60 -> byte direct, bank 1: 0x140
+        0xB1, 0x00, 0x41, // ldb R41,00 -> 0x141 (pointer at 0x140 = 0x0060)
+        0xA2, 0x40, 0x32, // ldw R32,[R40] -> pointer from 0x140
+        0xA2, 0x41, 0x34, // ldw R34,[R40]+ -> post-increment written to 0x140
+        0xF4, // bank0
+        0xA1, 0x55, 0x55, 0x36, // ldw R36,5555
+        0xA1, 0x00, 0x02, 0x30, // ldw R30,0200
+        0xC2, 0x30, 0x36, // stw R36,[R30]
+        0xA1, 0x00, 0x03, 0x30, // ldw R30,0300
+        0xC2, 0x30, 0x36, // stw R36,[R30]
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!((w(&cpu, 0x32), w(&cpu, 0x34)), (0x1234, 0x1234), "the pointer came from 0x140, not 0x040");
+    assert_eq!(w(&cpu, 0x140), 0x0062, "post-increment written to 0x140");
+    assert_eq!(w(&cpu, 0x040), 0x0070);
+    let m = &cpu.bus.mem;
+    assert_eq!([m[0x200], m[0x201], m[0x300], m[0x301]], [0; 4], "zero registers are read-only");
+}
+
+// ------------------------------------------------------------------------- program-bank timing (M1)
+
+/// ROMBANK-prefixed JB and DJNZ are conditional branches: PSW.MB loads at once when taken
+/// (FACT: HWREF §6-5.13.1.4).
+#[test]
+fn rombank_jb_and_djnz_load_mb_at_once() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10
+        0xB1, 0x01, 0x30, // ldb R30,01
+        0x10, 0x01, 0x38, 0x30, 0x10, // rombank 1; jb B0,R30,211b (next 210b)
+    ];
+    // 1:211b ldb R31,02; rombank 8; djnz R31,2130 (next 2123)
+    let b1: &[(u16, &[u8])] = &[(0x211B, &[0xB1, 0x02, 0x31, 0x10, 0x08, 0xE0, 0x31, 0x0D])];
+    let mut cpu = machine(&code, b1, &[(0x2130, &[0xFF])]);
+    run(&mut cpu, 6);
+    cpu.step();
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (1, 0x211B, 1), "rombank 1; jb taken");
+    cpu.step();
+    cpu.step();
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (8, 0x2130, 8), "rombank 8; djnz taken");
+}
+
+/// An ALT-modified instruction right after a ROMBANK-prefixed jump sees the new PSW.MB: ALT is
+/// its own instruction, so the pending update lands first (FACT: HWREF 6-69).
+#[test]
+fn alt_pushp_after_a_rombank_jump_pushes_the_new_mb() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10
+        0xA1, 0x00, 0x02, 0x20, // ldw R20,0200
+        0xA1, 0x80, 0x01, 0x22, // ldw R22,0180
+        0x10, 0x01, 0xE7, 0xF0, 0x0E, // rombank 1; ljmp 3000 (next 2110)
+    ];
+    let mut cpu = machine(&code, &[(0x3000, &[0xFE, 0xF2, 0xFF])], &[]);
+    run(&mut cpu, 11);
+    cpu.step();
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (1, 0x3000, 8));
+    cpu.step(); // alt pushp
+    assert_eq!(w(&cpu, 0x22), 0x017E);
+    assert_eq!(w(&cpu, 0x017E) >> 10 & 0xF, 1, "ALT PUSHP saved MB 1");
+}
+
+/// After POPP leaves the fetch latch behind PSW.MB, an instruction that is not a taken branch
+/// does not move the latch; a ROMBANK-prefixed taken branch sets it and cancels the POPP value,
+/// so a plain branch after it stays in the ROMBANK bank.
+#[test]
+fn popp_bank_waits_for_a_taken_branch_and_rombank_cancels_it() {
+    let code = [
+        0x91, 0x10, 0x0A, // orb Ra,10
+        0xA1, 0x00, 0x02, 0x20, // ldw R20,0200
+        0xC9, 0x00, 0x44, // push 4400 (a PSW with MB 1)
+        0xF3, // popp
+        0xFF, // nop
+        0x10, 0x08, 0x20, 0x00, // rombank 8; sjmp 2110 (next)
+        0x20, 0x00, // sjmp 2112 (next)
+        0xFF, // nop
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 10);
+    cpu.step(); // popp
+    assert_eq!((cpu.r65.mb, cpu.fetch_bank()), (1, 8));
+    cpu.step(); // nop
+    assert_eq!((cpu.fetch_bank(), cpu.pc), (8, 0x210C), "a nop does not move the fetch latch");
+    cpu.step(); // rombank 8; sjmp
+    assert_eq!((cpu.fetch_bank(), cpu.pc), (8, 0x2110));
+    cpu.step(); // sjmp
+    assert_eq!((cpu.fetch_bank(), cpu.pc, cpu.r65.mb), (8, 0x2112, 8), "the POPP bank was cancelled");
+}
+
+// ------------------------------------------------------------------------- state counts
+
+/// States one step of `cpu` costs.
+fn cost(cpu: &mut Cpu) -> u64 {
+    let s = cpu.states;
+    cpu.step();
+    cpu.states - s
+}
+
+/// ROMBANK costs 4 states (FACT: SWMAN 3-3). ALT costs what the one-byte SIGND prefix costs, 4
+/// (INFERENCE), and BANKn 4 states (INFERENCE).
+#[test]
+fn rombank_alt_and_bankn_state_costs() {
+    let code = [
+        0xA1, 0x00, 0x30, 0x30, // ldw R30,3000
+        0xA1, 0x00, 0x02, 0x20, // ldw R20,0200
+        0xA1, 0x80, 0x01, 0x22, // ldw R22,0180
+        0xB2, 0x30, 0x40, // ldb R40,[R30]
+        0x10, 0x08, 0xB2, 0x30, 0x41, // rombank 8; ldb R41,[R30]
+        0xC8, 0x30, // push R30
+        0xFE, 0xC8, 0x30, // alt push R30
+        0xF5, // bank1
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 12);
+    let plain = cost(&mut cpu);
+    assert_eq!(cost(&mut cpu), plain + 4, "ROMBANK +4");
+    let push = cost(&mut cpu);
+    assert_eq!(cost(&mut cpu), push + 4, "ALT +4");
+    assert_eq!(cost(&mut cpu), 4, "BANKn");
+}
+
+// ------------------------------------------------------------------------- divide flags
+
+/// Unsigned divide: V when the dividend's high half equals the divisor (">=", FACT: SWMAN Table
+/// 3-4), and N cleared whatever it was before.
+#[test]
+fn unsigned_divide_v_boundary_and_n_cleared() {
+    // dividend 0x0002_0000, divisor 2: high half 2 >= 2.
+    let code = [0xA1, 0x00, 0x00, 0x30, 0xA1, 0x02, 0x00, 0x32, 0xA1, 0x02, 0x00, 0x34, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert!(cpu.f.v, "high half == divisor overflows");
+    // dividend 0x0000_9000, divisor 1: quotient 0x9000 (bit 15 set), N must still be 0.
+    let code = [0xA1, 0x00, 0x90, 0x30, 0xA1, 0x00, 0x00, 0x32, 0xA1, 0x01, 0x00, 0x34, 0x8C, 0x34, 0x30];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, 12);
+    cpu.f.n = true;
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x30), 0x9000);
+    assert!(!cpu.f.n && !cpu.f.v);
+}
+
+// ------------------------------------------------------------------------- ALT call / ret
+
+/// CALL and RET with ALT use the ASP at 0x22; the SP at 0x20 is untouched.
+#[test]
+fn alt_call_and_ret_use_the_asp() {
+    let code = [
+        0xA1, 0x00, 0x02, 0x20, // ldw R20,0200
+        0xA1, 0x80, 0x01, 0x22, // ldw R22,0180
+        0xFE, 0xEF, 0xF4, 0x0E, // alt call 3000 (next 210c)
+        0xFF, // nop
+    ];
+    let mut cpu = machine(&code, &[], &[(0x3000, &[0xFE, 0xF0])]);
+    run(&mut cpu, 8);
+    cpu.step();
+    assert_eq!(cpu.pc, 0x3000);
+    assert_eq!((cpu.sp(), w(&cpu, 0x22)), (0x0200, 0x017E));
+    assert_eq!(w(&cpu, 0x017E), 0x210C, "return address on the ASP stack");
+    cpu.step(); // alt ret
+    assert_eq!(cpu.pc, 0x210C);
+    assert_eq!((cpu.sp(), w(&cpu, 0x22)), (0x0200, 0x0180));
+}
+
+// ------------------------------------------------------------------------- M2 bank rules, on-chip words
+
+/// With memory expansion off, a stack reference goes to bank 8 whatever the stack-bank nibble
+/// says (INFERENCE, plan M2).
+#[test]
+fn expansion_off_puts_the_stack_in_bank_8() {
+    let code = [
+        0xB1, 0x10, 0x11, // ldb R11,10: stack bank 1
+        0xA1, 0x02, 0x30, 0x20, // ldw R20,3002
+        0xCC, 0x44, // pop R44
+    ];
+    let mut cpu = machine(&code, &[(0x3002, &[0x11, 0x11])], &[(0x3002, &[0x88, 0x88])]);
+    run(&mut cpu, code.len());
+    assert!(!cpu.bus.x65.as_deref().unwrap().expand);
+    assert_eq!(w(&cpu, 0x44), 0x8888);
+}
+
+/// On chip, a word reference ignores A0 (FACT: HWREF 6-5.3.5): a pointer of 0x0041 reads and
+/// writes the word at 0x40/0x41 in byte order.
+#[test]
+fn an_odd_on_chip_word_address_ignores_a0() {
+    let code = [
+        0xA1, 0x34, 0x12, 0x40, // ldw R40,1234
+        0xA1, 0x41, 0x00, 0x30, // ldw R30,0041
+        0xA2, 0x30, 0x32, // ldw R32,[R30]
+        0xA1, 0xCD, 0xAB, 0x36, // ldw R36,abcd
+        0xA1, 0x45, 0x00, 0x30, // ldw R30,0045
+        0xC2, 0x30, 0x36, // stw R36,[R30]
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    run(&mut cpu, code.len());
+    assert_eq!(w(&cpu, 0x32), 0x1234);
+    assert_eq!(w(&cpu, 0x44), 0xABCD);
+}
+
+// ------------------------------------------------------------------------- P3M odd SFR rule, double words
+
+/// The P3M variant's odd-SFR rule for double-word direct operands (`cpu65.rs` `rd_reg`/`wr_reg`;
+/// INFERENCE extended from the word case: no logged result uses a double word). A read gives two
+/// words of "odd byte with 0xFF above it" (at the register and the register + 2); a write stores
+/// the first and third bytes there.
+#[test]
+fn p3m_odd_sfr_rule_for_double_words() {
+    let code = [
+        0xB1, 0x00, 0x21, // ldb R21,00
+        0xB1, 0x01, 0x23, // ldb R23,01
+        0x0F, 0x34, 0x21, // norm R34,R21: reads 0xFF01_FF00, already normalised
+        0xA1, 0x02, 0x01, 0x30, // ldw R30,0102
+        0x4D, 0x03, 0x01, 0x30, 0x21, // ml3w R21,R30,0103 -> 0x0001_0506
+    ];
+    let mut cpu = machine(&code, &[], &[]);
+    cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = WordDirectA0::IgnoredEvenBank;
+    run(&mut cpu, 9);
+    assert_eq!(cpu.bus.mem[0x34], 0, "no shifts: bit 31 came from the 0xFF fill");
+    assert_eq!([cpu.bus.mem[0x21], cpu.bus.mem[0x23]], [0x00, 0x01]);
+    cpu.bus.mem[0x23] = 0x77;
+    run(&mut cpu, code.len());
+    assert_eq!([cpu.bus.mem[0x21], cpu.bus.mem[0x23]], [0x06, 0x01], "first and third bytes of the product");
 }
