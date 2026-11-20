@@ -2,7 +2,7 @@
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
 use crate::hsi_inputs;
-use crate::machine::{Inputs, Plant, RunOutcome};
+use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
@@ -432,9 +432,8 @@ impl EecApp {
             return;
         }
         self.cancel_routine("the key was cycled");
-        match self.machine.key_cycle() {
-            Ok(()) => self.after_key_cycle(),
-            Err(e) => self.set_banner(BannerKind::Warning, format!("Can't key cycle: {e}")),
+        if self.machine.key_cycle().is_ok() {
+            self.after_key_cycle();
         }
     }
 
@@ -483,27 +482,14 @@ impl EecApp {
         self.routine.as_ref().is_some_and(RoutineRun::is_running)
     }
 
-    /// Parses the editor's text and runs it. A routine that needs the engine switches the vehicle
-    /// to the engine simulator; the emulator starts if it was paused.
+    /// Parses the editor's text and runs it; the emulator starts if it was paused. Does nothing
+    /// while Run is disabled ([`Machine::routine_run_gate`]): no ROM, a parse error (shown in the
+    /// editor), or a routine the strategy or the vehicle can't run.
     pub(crate) fn run_routine(&mut self, cx: &mut Context<Self>) {
-        if !self.has_rom() {
-            self.set_banner(BannerKind::Warning, "Load a ROM to run a routine.");
-            return;
-        }
         let text = self.routine_editor.read(cx).value().to_string();
-        let r = match routine_core::parse(&text) {
-            Ok(r) => r,
-            Err(e) => {
-                self.set_banner(BannerKind::Warning, format!("Routine: {e}"));
-                return;
-            }
-        };
-        if let Err(tip) = self.machine.routine_gate(&r) {
-            self.set_banner(BannerKind::Warning, tip);
+        let Ok(r) = routine_core::parse(&text) else { return };
+        if !self.has_rom() || self.machine.routine_run_gate(&r).is_err() {
             return;
-        }
-        if r.needs_engine() && self.machine.engine().is_none() {
-            self.set_inputs(|i| i.plant = Plant::Engine);
         }
         self.cancel_routine("another routine started");
         self.routine = Some(RoutineRun::new(r));

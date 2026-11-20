@@ -37,7 +37,7 @@ impl EecApp {
                         Button::new("use-engine")
                             .small()
                             .primary()
-                            .label("Use the engine simulator")
+                            .label("Use Engine")
                             .tab_stop(false)
                             .disabled(gate.is_err())
                             .when_some(gate.err().filter(|t| !t.is_empty()), |b, tip| b.tooltip(tip))
@@ -149,7 +149,7 @@ impl EecApp {
                             .small()
                             .primary()
                             .label("Start")
-                            .tooltip(start_gate.err().unwrap_or("Crank; it starts by itself once the module fires injectors and spark"))
+                            .when_some(start_gate.err(), |b, tip| b.tooltip(tip))
                             .tab_stop(false)
                             .disabled(mode != EngineMode::Off || !self.has_rom() || start_gate.is_err())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -167,7 +167,6 @@ impl EecApp {
                         Button::new("engine-stop")
                             .small()
                             .label("Stop")
-                            .tooltip("Switch the engine off; it spins down with the module still powered")
                             .tab_stop(false)
                             .disabled(mode == EngineMode::Off)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {

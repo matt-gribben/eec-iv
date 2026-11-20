@@ -107,14 +107,15 @@ impl EecApp {
                             cx.notify();
                         }))
                     } else {
-                        // The strategy's profile must allow the routine's steps.
+                        // The strategy's profile must allow the routine's steps, and the vehicle
+                        // must be Engine for one that drives it.
                         let gate = match parsed {
-                            Ok(r) if self.has_rom() => self.machine.routine_gate(r),
+                            Ok(r) if self.has_rom() => self.machine.routine_run_gate(r),
                             _ => Ok(()),
                         };
                         button("routine-run", "Run")
                             .primary()
-                            .tooltip(gate.err().unwrap_or("Run the routine in the editor (saved or not)"))
+                            .when_some(gate.err(), |b, tip| b.tooltip(tip))
                             .disabled(parsed.is_err() || !self.has_rom() || gate.is_err())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.run_routine(cx);

@@ -36,6 +36,9 @@ pub const TRACE_LEN: usize = 1000;
 /// How many instructions run between wall-clock checks.
 pub const CHECK_EVERY: u32 = 2048;
 
+/// The tooltip of Run for a routine that drives the engine while the vehicle is not Engine.
+pub const REQUIRES_ENGINE: &str = "Requires Engine vehicle";
+
 /// A ROM image held in memory (never written anywhere; Ford images are copyright).
 pub struct Rom {
     pub path: Option<PathBuf>,
@@ -516,6 +519,17 @@ impl Machine {
         // Gate: CONSUMERS[key_cycle] "ui routine key cycle".
         if r.uses_key_cycle() {
             self.gate(Control::KeyCycle)?;
+        }
+        Ok(())
+    }
+
+    /// Whether Run may start routine `r`: the strategy must allow its steps
+    /// ([`Machine::routine_gate`]), and a routine that drives the engine needs Engine as the
+    /// vehicle. Otherwise the tooltip of the disabled Run.
+    pub fn routine_run_gate(&self, r: &eec_emu::routine::Routine) -> Result<(), &'static str> {
+        self.routine_gate(r)?;
+        if r.needs_engine() && self.plant() != Plant::Engine {
+            return Err(REQUIRES_ENGINE);
         }
         Ok(())
     }
@@ -1192,6 +1206,26 @@ pub(crate) mod tests {
         assert!(m.definition.is_none());
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
         assert_eq!(m.labels.name, "generic");
+    }
+
+    /// Run is refused for a routine that drives the engine until Engine is the vehicle (no plant
+    /// switch behind the user's back); a self-test routine without engine steps runs on any
+    /// vehicle; and a strategy without the engine profile names that first.
+    #[test]
+    fn routine_run_needs_the_engine_vehicle() {
+        let Some(mut m) = a9l() else { return };
+        let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();
+        let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
+        for p in [Plant::None, Plant::Bench] {
+            m.set_inputs(|i| i.plant = p);
+            assert_eq!(m.routine_run_gate(&drive), Err(REQUIRES_ENGINE), "{p:?}");
+            assert_eq!(m.routine_run_gate(&koeo), Ok(()), "{p:?}");
+        }
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        assert_eq!(m.routine_run_gate(&drive), Ok(()));
+        assert_eq!(m.routine_run_gate(&koeo), Ok(()));
+        m.load(spin_rom()).unwrap();
+        assert_eq!(m.routine_run_gate(&drive), Err("Unknown strategy"));
     }
 
     /// Runs `secs` of emulated time in `slice`-state runs, as the UI's ticks do.
