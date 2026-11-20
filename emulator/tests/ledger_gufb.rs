@@ -135,122 +135,228 @@ fn engine_profile() -> &'static eec_emu::ledger::EngineProfile {
     gufb().profile.engine.as_ref().unwrap()
 }
 
-// ------------------------------------------------------------------- equivalence with the Rust
+// --------------------------------------------------- equivalence with the frozen hand-written Rust
 
-/// The definition from the ledger is `tables::a9l()` field for field, apart from `source` (the
-/// ledger's path).
-#[test]
-fn definition_equals_the_rust_one() {
-    let want = eec_emu::tables::a9l();
-    let got = gufb().definition.clone().unwrap();
-    assert_eq!(got.name, want.name);
-    assert_eq!(got.source, "research/09-calibrations/GUFB/ledger.toml");
-    assert_eq!(got.tables.len(), want.tables.len());
-    for (g, w) in got.tables.iter().zip(&want.tables) {
-        assert_eq!(g, w, "table 0x{:04X}", w.addr);
+/// The hand-written A9L Rust that the ledger replaced (`src/engine.rs` and `src/harness.rs` on
+/// `ecfc395`), frozen here as literals so the ledger is compared with the values and the code it
+/// replaced, not with wrappers that now read the ledger itself.
+mod frozen {
+    use eec_emu::engine::A9lReadings;
+    use eec_emu::Cpu;
+
+    pub const THERMISTOR: [(u8, i8); 10] = [(255, -20), (232, -20), (224, -5), (209, 10), (184, 23), (73, 67), (37, 90), (20, 111), (13, 127), (0, 127)];
+    pub const MAF_CURVE: [(u16, u16); 27] = [
+        (65535, 2637),
+        (19530, 2637),
+        (18199, 2195),
+        (17109, 1881),
+        (15917, 1577),
+        (14516, 1260),
+        (13742, 1097),
+        (12898, 933),
+        (11919, 768),
+        (11035, 637),
+        (10576, 576),
+        (10035, 509),
+        (9486, 449),
+        (8823, 379),
+        (8147, 316),
+        (7741, 285),
+        (7385, 260),
+        (6926, 230),
+        (6447, 197),
+        (6013, 171),
+        (5411, 141),
+        (4841, 116),
+        (4469, 103),
+        (3621, 75),
+        (3072, 59),
+        (2339, 43),
+        (0, 43),
+    ];
+    pub const INJ_OFFSET: [(u8, u8); 12] = [(255, 29), (224, 29), (208, 32), (192, 37), (176, 45), (160, 54), (144, 65), (128, 83), (112, 113), (96, 177), (88, 240), (0, 240)];
+
+    pub fn thermistor_counts(temp_f: f64) -> u16 {
+        let y = temp_f / 2.0;
+        for w in THERMISTOR.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
+            if y1 > y0 && y >= y0 && y <= y1 {
+                let x = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                return (x * 4.0 + 2.0).round().clamp(0.0, 1023.0) as u16;
+            }
+        }
+        if y < THERMISTOR[1].1 as f64 { THERMISTOR[1].0 as u16 * 4 } else { THERMISTOR[8].0 as u16 * 4 }
     }
-    assert_eq!(got.functions.len(), want.functions.len());
-    for (g, w) in got.functions.iter().zip(&want.functions) {
-        assert_eq!(g, w, "function 0x{:04X}", w.addr);
+
+    pub fn maf_counts(units: f64) -> u16 {
+        for w in MAF_CURVE.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
+            if y0 > y1 && units <= y0 && units >= y1 {
+                let x = x1 + (units - y1) * (x0 - x1) / (y0 - y1);
+                return (x / 20.0).round().clamp(0.0, 1023.0) as u16;
+            }
+        }
+        if units < 43.0 { 117 } else { 977 }
     }
-    assert_eq!(got.strategies, want.strategies);
-    assert_eq!(got.references, want.references);
-    // Bit for bit, scales included.
-    for (g, w) in got.tables.iter().zip(&want.tables) {
-        assert_eq!(g.scale.to_bits(), w.scale.to_bits(), "{}", w.name);
+
+    pub fn injector_dead_time(vbat: f64) -> f64 {
+        let x = (vbat * 16.0).clamp(0.0, 255.0);
+        for w in INJ_OFFSET.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
+            if x <= x0 && x >= x1 {
+                return (y1 + (x - x1) * (y0 - y1) / (x0 - x1)) * 31.25e-6;
+            }
+        }
+        240.0 * 31.25e-6
     }
-    for (g, w) in got.functions.iter().zip(&want.functions) {
-        assert_eq!((g.x_scale.to_bits(), g.y_scale.to_bits()), (w.x_scale.to_bits(), w.y_scale.to_bits()), "{}", w.name);
+
+    /// `A9lReadings::read` as it was written by hand.
+    pub fn readings(cpu: &Cpu) -> A9lReadings {
+        let b = &cpu.bus;
+        let ra1 = b.peek8(0xA1);
+        let r2e = b.peek8(0x2E);
+        A9lReadings {
+            rpm: b.peek16(0xAE) as f64 / 4.0,
+            cranking: ra1 & 0x80 != 0,
+            underspeed: ra1 & 0x04 != 0,
+            synced: r2e & 0x40 != 0,
+            fuel_in_sync: r2e & 0x80 != 0,
+            ect_f: b.peek8(0xB0) as i8 as f64 * 2.0,
+            act_f: b.peek8(0xB1) as i8 as f64 * 2.0,
+            vbat: b.peek8(0x211) as f64 / 16.0,
+            bp_inhg: b.peek8(0x1FE) as f64 / 8.0,
+            maf: b.peek16(0x250),
+            spark_adv: b.peek16(0x29A) as i16 as f64 / 4.0,
+            pw_ms: (2.0 * b.peek16(0x206) as f64 + b.peek16(0x18E) as f64) * 2.4e-3,
+            lambse1: b.peek16(0x20A) as f64 / 32768.0,
+            closed_loop: b.peek8(0x210) != 0,
+            load: b.peek16(0x25C) as f64 / 32768.0,
+            lugtmr: b.peek8(0x145),
+        }
+    }
+
+    /// The hand-written `A9lBench` OCC model: 0x100 + 0x30 per ON output among LSO b7, LSO b2,
+    /// BIDI b1 and external port 0x092F b1 and b2.
+    pub fn occ(cpu: &Cpu) -> u16 {
+        let lso = cpu.bus.periph.lso;
+        let bidi = cpu.bus.periph.bidir_out;
+        let ext = cpu.bus.peek8(0x092F);
+        let n = ((lso >> 7) & 1) + ((lso >> 2) & 1) + ((bidi >> 1) & 1) + ((ext >> 1) & 1) + ((ext >> 2) & 1);
+        0x100 + 0x30 * n as u16
+    }
+
+    /// The hand-written fuel-pump monitor: port 0x0930 bit 2 follows LSO b7.
+    pub fn fpm(cpu: &Cpu) -> u8 {
+        ((cpu.bus.periph.lso >> 7) & 1) << 2
     }
 }
 
-/// Pins, I/O map, ignition scalars, KAM range, bench values and the self-test lines from the
-/// ledger equal the Rust constants they replace.
+/// The definition from the ledger, one `{:?}` line per table and function plus its name,
+/// strategies and reference names, equals the golden written from the hand-written
+/// `tables::a9l()` (every field, scales bit for bit through `{:?}`), apart from `source`.
 #[test]
-fn pins_and_constants_equal_the_rust_ones() {
-    use eec_emu::engine::{a9l_cal, pins};
-    use eec_emu::harness::{a9l_pins, A9lBench};
+fn definition_equals_the_frozen_rust() {
+    let got = gufb().definition.clone().unwrap();
+    assert_eq!(got.source, "research/09-calibrations/GUFB/ledger.toml");
+    let mut out = format!("name {:?}\nstrategies {:?}\nreferences {:?}\n", got.name, got.strategies, got.references.iter().map(|r| (&r.name, r.key)).collect::<Vec<_>>());
+    got.tables.iter().for_each(|t| out += &format!("table {t:?}\n"));
+    got.functions.iter().for_each(|f| out += &format!("function {f:?}\n"));
+    golden("a9l-definition-rust.txt", &out);
+    assert_eq!(got.references, vec![eec_emu::tables::gufb_signature()]);
+}
+
+/// Pins, I/O map, ignition scalars, KAM range, bench values and the self-test lines from the
+/// ledger equal the hand-written Rust constants they replaced (frozen here as literals).
+#[test]
+fn pins_and_constants_equal_the_frozen_rust() {
     let l = gufb();
     let e = engine_profile();
-    assert_eq!((e.pip_hsi, e.bp_hsi, e.vss_hsi, e.idm_hsi), (pins::PIP, pins::BP, pins::VSS, pins::IDM));
-    assert_eq!(e.driven_hsi, pins::OWNED);
-    assert_eq!(e.spark_hso, pins::SPOUT);
-    assert_eq!(e.inj_hso, pins::INJ.to_vec());
+    // engine::pins on ecfc395.
+    assert_eq!((e.pip_hsi, e.bp_hsi, e.vss_hsi, e.idm_hsi), (0, 2, 6, 7));
+    assert_eq!(e.driven_hsi, 1 << 0 | 1 << 2 | 1 << 6 | 1 << 7);
+    assert_eq!(e.spark_hso, 5);
+    assert_eq!(e.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
     let a = e.ad;
-    assert_eq!(
-        [a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp],
-        [pins::TAR, pins::VCAL, pins::VPWR, pins::SCCS, pins::EGO2, pins::MAF, pins::TP, pins::ECT, pins::ACT, pins::NDS, pins::EGO1, pins::EVP]
-    );
-    assert_eq!(e.driven_ad, pins::OWNED_AD);
-    assert_eq!((e.lso_evr, e.lso_isc), (pins::LSO_EVR, pins::LSO_ISC));
-    // engine.rs:1162 reads AM1 and AM2 as BIDI bits 3 and 4.
+    assert_eq!([a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
+    assert_eq!(e.driven_ad, 0x1FFF);
+    assert_eq!((e.lso_evr, e.lso_isc), (2, 3));
+    // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4.
     assert_eq!((e.bidi_am1, e.bidi_am2), (3, 4));
-    assert_eq!(e.io_map(), IoMap::a9l());
-    assert_eq!(e.io_map(), EngineConfig::default().io);
-    assert_eq!(e.pips_per_rev, eec_emu::session::default_pips_per_rev());
+    // IoMap::a9l(): the V8's fuel banks (EngineGeometry::v8_a9l().bank_of).
+    let io = e.io_map();
+    assert_eq!((io.pip_hsi, io.idm_hsi, io.spark_hso), (0, 7, 5));
+    assert_eq!(io.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
+    assert_eq!(io.inj_bank, eec_emu::ignition::EngineGeometry::v8_a9l().bank_of);
+    assert_eq!(io.inj_bank, [0, 0, 0, 0, 1, 1, 1, 1]);
+    assert_eq!(e.pips_per_rev, 4);
     // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.
     let i = &e.inputs;
     assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (700, 512, 690, 704, 980));
     assert_eq!(i.vpwr_volts_per_count.to_bits(), 0.02737f64.to_bits());
     assert_eq!(i.maf_vcal_ratio / i.vcal_counts as f64, 20.0);
-    assert_eq!(i.ego_inverted, EngineConfig::default().ego_inverted);
-    assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), EngineConfig::default().maf_kgh_per_unit.to_bits());
-    // Ignition.
+    assert!(i.ego_inverted);
+    assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), 0.3168f64.to_bits());
+    // Ignition: engine::a9l_cal.
     assert_eq!(e.ignition.output, "spout");
-    assert_eq!((e.ignition.selector.addr, e.ignition.pips_per_cycle.addr), (Some(a9l_cal::HPHIDRES), Some(a9l_cal::PIPSC)));
+    assert_eq!((e.ignition.selector.addr, e.ignition.pips_per_cycle.addr), (Some(0x9449), Some(0x9E61)));
     assert_eq!((e.ignition.selector.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
     assert_eq!((e.ignition.selector.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
-    // KAM.
-    assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, harness::A9L_KAM);
-    // Bench.
+    // KAM: harness::A9L_KAM.
+    assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
+    // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, A9lBench ports.
     let b = l.profile.bench.as_ref().unwrap();
-    assert_eq!(b.bp_hsi, a9l_pins::BP);
-    assert_eq!(b.bp_half_period_states, harness::A9L_BP_HALF_PERIOD);
-    assert_eq!(b.koeo_ad, harness::A9L_KOEO_AD.to_vec());
+    assert_eq!(b.bp_hsi, 2);
+    assert_eq!(b.bp_half_period_states, 15_700);
+    assert_eq!(b.koeo_ad, [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)]);
     assert_eq!(b.occ_ad, 3);
-    assert_eq!((b.fpm_port, b.fpm_bit), (A9lBench::PORT_0930, 2));
-    assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [A9lBench::PORT_092F; 2]);
-    // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED).
+    assert_eq!((b.fpm_port, b.fpm_bit), (0x0930, 2));
+    assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
+    // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
+    // = 0xF7), the lamp is the STO line (ui labels mil_bit).
     let st = l.profile.self_test.as_ref().unwrap();
     assert_eq!(st.sto_bit, 5);
-    assert_eq!(!(1u8 << st.sti_hsi), a9l_pins::STI_GROUNDED);
+    assert_eq!(!(1u8 << st.sti_hsi), 0xF7);
     assert_eq!(st.mil_bit, Some(5));
 }
 
-/// The plant curves are the Rust constants' pairs.
+/// The plant curves are the frozen constants' pairs, read with the widths, signs and scales the
+/// hand-written definition gave those functions.
 #[test]
-fn plant_curves_equal_the_rust_constants() {
+fn plant_curves_equal_the_frozen_constants() {
+    use eec_emu::tables::Width::{Byte, Word};
     let e = engine_profile();
-    assert_eq!(e.maf.raw, engine::MAF_CURVE.to_vec());
-    assert_eq!(e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect::<Vec<_>>(), engine::THERMISTOR.to_vec());
-    assert_eq!(e.dead_time.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), engine::INJ_OFFSET.to_vec());
-    // Read as the Rust reads them: the definition's widths, signs and scales at those addresses.
-    let def = eec_emu::tables::a9l();
-    for c in [&e.maf, &e.thermistor, &e.dead_time] {
-        let f = def.function_at(c.addr).unwrap();
-        assert_eq!((c.width, c.x_signed, c.y_signed), (f.width, f.x_signed, f.y_signed), "0x{:04X}", c.addr);
-        assert_eq!((c.x_scale.to_bits(), c.y_scale.to_bits()), (f.x_scale.to_bits(), f.y_scale.to_bits()), "0x{:04X}", c.addr);
+    assert_eq!(e.maf.raw, frozen::MAF_CURVE.to_vec());
+    assert_eq!(e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect::<Vec<_>>(), frozen::THERMISTOR.to_vec());
+    assert_eq!(e.dead_time.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), frozen::INJ_OFFSET.to_vec());
+    // (address, width, x signed, y signed, x scale, y scale) of tables::a9l() on ecfc395.
+    let want = [(&e.maf, 0x8DE2, Word, false, false, 1.0 / 4096.0, 0.3168), (&e.thermistor, 0x8DB0, Byte, false, true, 4.0, 2.0), (&e.dead_time, 0x9B30, Byte, false, false, 1.0 / 16.0, 0.03125)];
+    for (c, addr, w, xs, ys, xk, yk) in want {
+        assert_eq!((c.addr, c.width, c.x_signed, c.y_signed), (addr, w, xs, ys), "0x{addr:04X}");
+        assert_eq!((c.x_scale.to_bits(), c.y_scale.to_bits()), (f64::to_bits(xk), f64::to_bits(yk)), "0x{addr:04X}");
     }
-    // THERMISTOR's Y is signed (0xEC is -20); the dead time is in ms (0.03125 ms = 31.25 µs).
-    assert!(e.thermistor.y_signed);
+    // The dead time is in ms (0.03125 ms = 31.25 µs).
     assert_eq!(e.dead_time.y_scale * e.dead_time.y_si_factor, 31.25e-6);
 }
 
-/// The curve helpers over the profile give exactly what engine.rs gives, over dense grids.
+/// The curve helpers over the profile, and the old paths that now wrap them, give exactly what
+/// the frozen engine.rs functions give, over dense grids.
 #[test]
-fn plant_curve_helpers_equal_the_rust_ones() {
+fn plant_curve_helpers_equal_the_frozen_rust() {
     let e = engine_profile();
     for i in -2000..=7000 {
         let t = i as f64 * 0.05;
-        assert_eq!(e.thermistor_counts(t), engine::thermistor_counts(t), "thermistor at {t} °F");
+        assert_eq!(e.thermistor_counts(t), frozen::thermistor_counts(t), "thermistor at {t} °F");
+        assert_eq!(engine::thermistor_counts(t), frozen::thermistor_counts(t), "thermistor at {t} °F");
     }
     for i in -100..=40_000 {
         let u = i as f64 * 0.0731;
-        assert_eq!(e.maf_counts(u), engine::maf_counts(u), "maf at {u}");
+        assert_eq!(e.maf_counts(u), frozen::maf_counts(u), "maf at {u}");
+        assert_eq!(engine::maf_counts(u), frozen::maf_counts(u), "maf at {u}");
     }
     for i in -200..=6000 {
         let v = i as f64 * 0.0049;
-        assert_eq!(e.injector_dead_time(v).to_bits(), engine::injector_dead_time(v).to_bits(), "dead time at {v} V");
+        assert_eq!(e.injector_dead_time(v).to_bits(), frozen::injector_dead_time(v).to_bits(), "dead time at {v} V");
+        assert_eq!(engine::injector_dead_time(v).to_bits(), frozen::injector_dead_time(v).to_bits(), "dead time at {v} V");
     }
 }
 
@@ -268,10 +374,10 @@ fn fill_ram(cpu: &mut eec_emu::Cpu, seed: u64) {
     }
 }
 
-/// The dashboard readings through the ledger equal `A9lReadings::read` on many RAM patterns
-/// (signs, flags and sums exercised).
+/// The dashboard readings through the ledger, and `A9lReadings::read`, equal the frozen
+/// hand-written `A9lReadings::read` on many RAM patterns (signs, flags and sums exercised).
 #[test]
-fn readings_equal_the_rust_ones() {
+fn readings_equal_the_frozen_rust() {
     let Some(mut cpu) = a9l_cpu() else { return };
     let d = gufb().profile.dashboard.as_ref().unwrap();
     for seed in 0..300u64 {
@@ -282,18 +388,19 @@ fn readings_equal_the_rust_ones() {
             3 => (0x10..0x800).for_each(|a| cpu.bus.mem[a] = 0x7F),
             s => fill_ram(&mut cpu, s),
         }
-        let want = A9lReadings::read(&cpu);
-        let got = A9lReadings::read_with(d, &cpu);
-        assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
-        assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
-        assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
+        let want = frozen::readings(&cpu);
+        for got in [A9lReadings::read_with(d, &cpu), A9lReadings::read(&cpu)] {
+            assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
+            assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
+            assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
+        }
     }
 }
 
-/// The bench models through the ledger equal `A9lBench` for every combination of the five
-/// outputs it counts, and the KOEO inputs equal `a9l_koeo_inputs`.
+/// The bench models through the ledger, and `A9lBench`, equal the frozen hand-written models for
+/// every combination of the five outputs they count, and the KOEO inputs equal the frozen ones.
 #[test]
-fn bench_models_equal_the_rust_ones() {
+fn bench_models_equal_the_frozen_rust() {
     use eec_emu::harness::{A9lBench, InputModel};
     let Some(mut cpu) = a9l_cpu() else { return };
     let b = gufb().profile.bench.as_ref().unwrap();
@@ -302,27 +409,25 @@ fn bench_models_equal_the_rust_ones() {
         let bidi = (n >> 2 & 1) << 1;
         let ext = (n >> 3 & 1) << 1 | (n >> 4 & 1) << 2;
         // Other bits set too, so a wrong bit shows.
-        cpu.bus.periph.lso = lso | 0x7B & !(1 << 2);
-        cpu.bus.periph.bidir_out = bidi | 0xE5;
-        cpu.bus.mem[A9lBench::PORT_092F as usize] = ext | 0xF9;
-        let want_ext = cpu.bus.mem[A9lBench::PORT_092F as usize];
-        cpu.bus.periph.lso = (cpu.bus.periph.lso & !(1 << 7 | 1 << 2)) | lso;
-        cpu.bus.periph.bidir_out = (cpu.bus.periph.bidir_out & !(1 << 1)) | bidi;
-        cpu.bus.mem[A9lBench::PORT_092F as usize] = (want_ext & !0x06) | ext;
-        let occ = b.occ_counts(&cpu);
-        let fpm = b.fpm_port_value(&cpu);
+        cpu.bus.periph.lso = (0x7B & !(1 << 2)) | lso;
+        cpu.bus.periph.bidir_out = 0xE5 | bidi;
+        cpu.bus.mem[0x092F] = 0xF9 | ext;
+        let (want_occ, want_fpm) = (frozen::occ(&cpu), frozen::fpm(&cpu));
+        assert_eq!(b.occ_counts(&cpu), want_occ, "outputs {n:05b}");
+        assert_eq!(b.fpm_port_value(&cpu), want_fpm, "outputs {n:05b}");
+        cpu.bus.periph.ad_inputs[3] = 0;
         A9lBench::new().update(&mut cpu);
-        assert_eq!(occ, cpu.bus.periph.ad_inputs[b.occ_ad], "outputs {n:05b}");
-        assert_eq!(fpm, cpu.bus.peek8(b.fpm_port), "outputs {n:05b}");
-        assert_eq!(A9lBench::new().owned_ad(), 1 << b.occ_ad);
+        assert_eq!(cpu.bus.periph.ad_inputs[3], want_occ, "outputs {n:05b}");
+        assert_eq!(cpu.bus.peek8(0x0930), want_fpm, "outputs {n:05b}");
+        assert_eq!(A9lBench::new().owned_ad(), 1 << 3);
     }
-    let Some(mut want) = a9l_cpu() else { return };
-    harness::a9l_koeo_inputs(&mut want);
-    let p = &want.bus.periph;
-    let st = gufb().profile.self_test.as_ref().unwrap();
-    assert_eq!(p.hsi_pins(), !(1u8 << st.sti_hsi));
-    assert_eq!(p.hsi_square_wave(b.bp_hsi), b.bp_half_period_states);
-    for &(ch, v) in &b.koeo_ad {
+    // a9l_koeo_inputs: STI grounded (HSI3 low), BP 159 Hz on HSI2, TP 176, NDS 704, EVP 96.
+    let Some(mut got) = a9l_cpu() else { return };
+    harness::a9l_koeo_inputs(&mut got);
+    let p = &got.bus.periph;
+    assert_eq!(p.hsi_pins(), 0xF7);
+    assert_eq!(p.hsi_square_wave(2), 15_700);
+    for (ch, v) in [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)] {
         assert_eq!(p.ad_inputs[ch], v, "A/D {ch}");
     }
 }
@@ -760,33 +865,31 @@ fn match_uses_the_registry() {
     }
 }
 
-/// The plant inputs from the ledger are what `EngineSim` drives today: the resting A/D counts
-/// (TAR, VCAL, SCCS, NDS in neutral and in gear), VPWR through its volts per count, the BP wave,
-/// and the pins it owns.
+/// The engine drives the plant inputs the hand-written `EngineSim` drove (frozen as literals):
+/// TAR 700, VCAL 512, SCCS 690, NDS 704 in neutral and 980 in gear, VPWR at vbat / 0.02737
+/// counts, BP at 15,700 states per half period on HSI2, A/D 0-C plus OCC owned, and HSI 0, 2, 6
+/// and 7 owned.
 #[test]
-fn plant_inputs_equal_what_the_engine_drives() {
+fn plant_inputs_equal_what_the_engine_drove() {
     use eec_emu::harness::InputModel;
     let Some(mut cpu) = a9l_cpu() else { return };
-    let p = engine_profile();
-    let b = gufb().profile.bench.as_ref().unwrap();
     let mut e = EngineSim::a9l();
     harness::run_seconds(&mut cpu, &mut e, 3.0);
     let ad = cpu.bus.periph.ad_inputs;
-    let i = &p.inputs;
-    assert_eq!((ad[p.ad.tar], ad[p.ad.vcal], ad[p.ad.sccs], ad[p.ad.nds]), (i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts));
-    assert_eq!(ad[p.ad.vpwr], (e.state.vbat / i.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
-    assert_eq!(cpu.bus.periph.hsi_square_wave(p.bp_hsi), b.bp_half_period_states);
-    assert_eq!(e.owned_ad(), p.driven_ad | 1 << b.occ_ad);
-    assert_eq!(e.owned_hsi(), p.driven_hsi | 1 << p.pip_hsi | 1 << p.idm_hsi);
+    assert_eq!((ad[0x0], ad[0x1], ad[0x4], ad[0xA]), (700, 512, 690, 704));
+    assert_eq!(ad[0x2], (e.state.vbat / 0.02737).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
+    assert_eq!(cpu.bus.periph.hsi_square_wave(2), 15_700);
+    assert_eq!(e.owned_ad(), 0x1FFF | 1 << 3);
+    assert_eq!(e.owned_hsi(), 0xC5);
     e.ctl.gear = 1;
     e.ctl.hold_rpm = true;
     harness::run_seconds(&mut cpu, &mut e, 0.05);
-    assert_eq!(cpu.bus.periph.ad_inputs[p.ad.nds], i.nds_in_gear_counts);
+    assert_eq!(cpu.bus.periph.ad_inputs[0xA], 980);
     // VPWR over a range of battery voltages, so the volts per count is pinned.
     for k in 0..24 {
         e.cfg.vbat_rest = 8.0 + k as f64 * 0.31;
         harness::run_seconds(&mut cpu, &mut e, 1.5);
-        let got = cpu.bus.periph.ad_inputs[p.ad.vpwr];
-        assert_eq!(got, (e.state.vbat / i.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
+        let got = cpu.bus.periph.ad_inputs[0x2];
+        assert_eq!(got, (e.state.vbat / 0.02737).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
     }
 }

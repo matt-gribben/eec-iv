@@ -107,10 +107,15 @@ mod tests {
         assert_eq!(sfr_name(0x00), None);
     }
 
-    /// The GUFB ledger's pin names, MIL line and KAM range are the A9L preset's (its
-    /// placeholders "spare", "-" and "?" are pins the ledger leaves unnamed).
+    /// The GUFB ledger's pin names, MIL line and KAM range are the hand-written A9L preset's on
+    /// `ecfc395`, frozen here (its placeholders "spare", "-" and "?" are pins the ledger leaves
+    /// unnamed).
     #[test]
-    fn ledger_names_match_the_a9l_preset() {
+    fn ledger_names_match_the_frozen_a9l_preset() {
+        const AD: [&str; 16] = ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "spare", "spare", "spare"];
+        const HSI: [&str; 8] = ["PIP", "KI", "BP", "STI", "-", "CID", "VSS", "IDM"];
+        const LSO: [&str; 8] = ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"];
+        const BIDI: [&str; 8] = ["?", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "?"];
         let l = eec_emu::ledger::Registry::builtin().by_key(tables::GUFB).unwrap();
         let n = l.profile.labels.as_ref().unwrap();
         let same = |what: &str, preset: &[&str], got: &[Option<String>]| {
@@ -120,13 +125,13 @@ mod tests {
                 assert_eq!(g.as_deref(), want, "{what}{i}");
             }
         };
-        same("AD", &A9L.ad, &n.ad);
-        same("HSI", &A9L.hsi, &n.hsi);
-        same("LSO", &A9L.lso, &n.lso);
-        same("BIDI", &A9L.bidi, &n.bidi);
-        assert_eq!(l.short_name, A9L.name);
-        assert_eq!(l.profile.self_test.as_ref().unwrap().mil_bit, A9L.mil_bit);
-        assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), A9L.kam);
-        assert!(A9L.a9l_bench && l.profile.bench.is_some());
+        same("AD", &AD, &n.ad);
+        same("HSI", &HSI, &n.hsi);
+        same("LSO", &LSO, &n.lso);
+        same("BIDI", &BIDI, &n.bidi);
+        assert_eq!(l.short_name, "A9L");
+        assert_eq!(l.profile.self_test.as_ref().unwrap().mil_bit, Some(5));
+        assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
+        assert!(l.profile.bench.is_some());
     }
 }
