@@ -39,6 +39,22 @@ OUT=$PWD/../ui-after TARGETS=targets-after.sh zsh shoot.sh
   files, to retake part of the set. Targets move when the layout changes (tab labels, toolbar), so each layout
   has its own targets file.
 
+**The harness drives the live desktop.** It raises eec-ui, posts mouse clicks and keystrokes at
+screen coordinates and captures windows. Run it only on a machine nobody is using: a click that
+misses the window lands in whatever is under it. `launch` stops only the copy it started (its PID
+in `$SCRATCH/ui.pid`), never another running eec-ui. The targets assume the window opens at
+1280x820 points; check the window list (`$SCRATCH/drive windows eec-ui`) first on another display.
+
+### Theme and layout probe
+
+- `THEME=modern|retro` (default modern): `launch` writes `theme = $THEME` to
+  `$SCRATCH/ui-settings` and points `EEC_UI_SETTINGS` at it, so the user's own settings file is
+  never read or written. Retro shots go to `../ui-retro/`.
+- `launch` also sets `EEC_UI_BOUNDS=$SCRATCH/bounds.txt`. The app then writes the window bounds of
+  each probed panel (toolbar, status, cpu, disasm, periph, bottom, bottom-tabs; Instruments:
+  ins-tabs, ins-body) to that file, and `snap` copies it to `$OUT/bounds/NAME.txt` beside each
+  shot. Two themes have the same layout when `diff -r ui-after/bounds ui-retro/bounds` is empty.
+
 ## The 24 views
 
 | Shot | How |

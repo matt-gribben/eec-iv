@@ -44,6 +44,7 @@ impl Gauge {
         // Text on the type scale: a large dial (the tachometer and speedometer) or a small one.
         let large = size >= 200.0;
         let (numeral_px, label_px, readout_px) = if large { (t.t_display_m, t.t_ui, t.t_display_l) } else { (t.t_ui, t.t_note, t.t_display_s) };
+        let bands = t.bands;
         let ticks = {
             let g = self.clone();
             canvas(
@@ -72,10 +73,19 @@ impl Gauge {
                     };
                     let fg: Hsla = pal.text.into();
                     let dim: Hsla = pal.faint.into();
-                    let red: Hsla = pal.error.into();
+                    let red: Hsla = pal.error_fill.into();
                     arc(window, 0.0, 1.0, r * 0.92, 1.5, dim);
                     if let Some(rf) = g.red_from {
                         let (a, b) = if g.red_low { (0.0, g.frac(rf)) } else { (g.frac(rf), 1.0) };
+                        // Flat bands (a theme with bands): ok over the rest of the scale, caution
+                        // over the tenth next to the red zone.
+                        if let Some(bands) = bands {
+                            let edge = g.frac(rf).clamp(0.0, 1.0);
+                            let (c0, c1) = if g.red_low { (edge, (edge + 0.1).min(1.0)) } else { ((edge - 0.1).max(0.0), edge) };
+                            let (ok0, ok1) = if g.red_low { (c1, 1.0) } else { (0.0, c0) };
+                            arc(window, ok0, ok1, r * 0.88, r * 0.07, bands.ok.into());
+                            arc(window, c0, c1, r * 0.88, r * 0.07, bands.caution.into());
+                        }
                         arc(window, a, b, r * 0.88, r * 0.07, red);
                     }
                     let span = g.max - g.min;
@@ -105,7 +115,7 @@ impl Gauge {
             .flex_none()
             .size(px(size))
             .rounded_full()
-            .bg(pal.raised)
+            .bg(pal.gauge_face)
             .border_1()
             .border_color(pal.border)
             .child(ticks);

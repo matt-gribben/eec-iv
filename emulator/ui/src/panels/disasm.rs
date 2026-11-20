@@ -54,22 +54,24 @@ impl EecApp {
                 .relative()
                 .flex_1()
                 .min_h_0()
+                .bg(theme::tok().c.list)
                 .child(
                     uniform_list("disasm", self.listing.rows.len(), cx.processor(Self::disasm_rows))
                         .track_scroll(&self.disasm_scroll)
                         .size_full(),
                 )
                 .vertical_scrollbar(&self.disasm_scroll)
+                .children(theme::bevel(theme::Frame::Sunken))
                 .into_any_element()
         } else {
             let open = Button::new("open-empty").xsmall().primary().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.refocus(window, cx);
                 this.open_rom_dialog(cx);
             }));
-            theme::empty("No ROM", Some(open.into_any_element())).into_any_element()
+            theme::empty("No ROM", Some(theme::button(open, true))).into_any_element()
         };
 
-        v_flex().flex_1().min_w_0().h_full().child(header).child(body)
+        theme::probe(v_flex().flex_1().min_w_0().h_full().child(header).child(body), "disasm")
     }
 
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {

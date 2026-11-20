@@ -28,8 +28,10 @@ pub const fn hexa(v: u32) -> Rgba {
 /// Colour roles (spec §2.1). Each role is used for its meaning only.
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
-    /// Window, dashboard, list panes.
+    /// Window, dashboard, panels.
     pub bg: Rgba,
+    /// List panes and fields (disassembly, memory, logs, the routine library, inputs).
+    pub list: Rgba,
     /// Header bars, tab bar, plot area, status bar.
     pub surface: Rgba,
     /// Table header cells, readout tiles, gauge face, popovers.
@@ -54,6 +56,8 @@ pub struct Palette {
     pub on_accent: Rgba,
     /// Selected list row.
     pub selected: Rgba,
+    /// Text on a selected row.
+    pub on_selected: Rgba,
     /// Hover on any row or cell.
     pub hover: Rgba,
     /// Text selection in inputs.
@@ -70,8 +74,59 @@ pub struct Palette {
     pub info: Rgba,
     /// Curve line and points (a data series, not a selection).
     pub series_1: Rgba,
+    /// Lit lamps and pills of each status role (text roles above, fills here: a dark status
+    /// colour reads as text on a light theme, a bright one as a lamp).
+    pub ok_fill: Rgba,
+    pub warn_fill: Rgba,
+    pub error_fill: Rgba,
+    pub info_fill: Rgba,
     /// Text on any lit lamp.
     pub on_status: Rgba,
+    /// Tooltips and popovers.
+    pub popover: Rgba,
+    /// Text of disabled kit controls and input placeholders.
+    pub disabled: Rgba,
+    /// Gauge dial face.
+    pub gauge_face: Rgba,
+    /// Fill of a read-only meter.
+    pub meter_fill: Rgba,
+}
+
+/// A status role: its text colour and its lamp fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Ok,
+    Warn,
+    Error,
+    Info,
+}
+
+impl Palette {
+    /// The lamp fill of `role`.
+    pub fn fill(&self, role: Role) -> Rgba {
+        match role {
+            Role::Ok => self.ok_fill,
+            Role::Warn => self.warn_fill,
+            Role::Error => self.error_fill,
+            Role::Info => self.info_fill,
+        }
+    }
+}
+
+/// The four edge colours of a two-pixel bevel, light from the top left.
+#[derive(Clone, Copy, Debug)]
+pub struct Bevels {
+    pub hi: Rgba,
+    pub light: Rgba,
+    pub shadow: Rgba,
+    pub dark: Rgba,
+}
+
+/// Gauge bands under the red zone: an ok band and a caution band next to the red one.
+#[derive(Clone, Copy, Debug)]
+pub struct Bands {
+    pub ok: Rgba,
+    pub caution: Rgba,
 }
 
 /// One theme: colour roles, type scale (§2.3), radii, spacing and rows (§2.4), in px.
@@ -118,12 +173,23 @@ pub struct Tokens {
     pub heat_l: f32,
     /// Fixed-pitch family for every number.
     pub mono: &'static str,
+    /// UI families, first installed one wins.
+    pub sans: &'static [&'static str],
+    /// Bevelled frames (raised panels and buttons, sunken fields, lists and readouts), or none.
+    pub bevel: Option<Bevels>,
+    /// Section bars: a horizontal gradient behind ON_ACCENT text, or none (a MUTED heading).
+    pub section_bar: Option<(Rgba, Rgba)>,
+    /// Gauge bands, or none (the red zone only).
+    pub bands: Option<Bands>,
+    /// Kit drop shadows.
+    pub shadow: bool,
 }
 
 /// The default dark theme (spec §2.1-2.4).
 pub const MODERN: Tokens = Tokens {
     c: Palette {
         bg: hex(0x0B0C0E),
+        list: hex(0x0B0C0E),
         surface: hex(0x121316),
         raised: hex(0x1A1B1F),
         border: hex(0x2A2B31),
@@ -137,6 +203,7 @@ pub const MODERN: Tokens = Tokens {
         accent_active: hex(0x2352CC),
         on_accent: hex(0xFFFFFF),
         selected: hexa(0x2A5EE847),
+        on_selected: hex(0xECECEF),
         hover: hexa(0xFFFFFF0F),
         text_selection: hexa(0x2A5EE873),
         ok: hex(0x30D158),
@@ -145,7 +212,15 @@ pub const MODERN: Tokens = Tokens {
         live: hex(0xFFD60A),
         info: hex(0x64D2FF),
         series_1: hex(0x64D2FF),
+        ok_fill: hex(0x30D158),
+        warn_fill: hex(0xFF9F0A),
+        error_fill: hex(0xFF453A),
+        info_fill: hex(0x64D2FF),
         on_status: hex(0x0B0C0E),
+        popover: hex(0x1A1B1F),
+        disabled: hex(0x8E8F96),
+        gauge_face: hex(0x1A1B1F),
+        meter_fill: hex(0x8E8F96),
     },
     t_micro: 10.0,
     t_note: 11.0,
@@ -169,10 +244,100 @@ pub const MODERN: Tokens = Tokens {
     heat_s: 0.50,
     heat_l: 0.28,
     mono: "Menlo",
+    sans: &[".SystemUIFont"],
+    bevel: None,
+    section_bar: None,
+    bands: None,
+    shadow: true,
 };
 
-/// Every theme. [`apply`] selects one by its index here.
-pub const THEMES: &[&Tokens] = &[&MODERN];
+/// The late-1990s dealer diagnostic look (spec §2.5): a light grey face, bevelled frames, white
+/// lists with a navy selection, square corners, flat VGA status colours. Sizes are Modern's, so
+/// the layout is the same in both themes. Values: `docs/plans/evidence/ui-retro/notes.md`;
+/// status text is darkened from the VGA set to keep the contrast floors on the grey face.
+pub const RETRO: Tokens = Tokens {
+    c: Palette {
+        bg: hex(0xC0C0C0),
+        list: hex(0xFFFFFF),
+        surface: hex(0xC0C0C0),
+        raised: hex(0xC0C0C0),
+        border: hex(0x808080),
+        border_strong: hex(0x404040),
+        text: hex(0x000000),
+        text_2: hex(0x202020),
+        muted: hex(0x444444),
+        faint: hex(0x666666),
+        accent: hex(0x000080),
+        accent_hover: hex(0x0000A0),
+        accent_active: hex(0x000060),
+        on_accent: hex(0xFFFFFF),
+        selected: hex(0x000080),
+        on_selected: hex(0xFFFFFF),
+        hover: hexa(0x0000801F),
+        text_selection: hexa(0x00008066),
+        ok: hex(0x005500),
+        warn: hex(0x6B3E00),
+        error: hex(0x990000),
+        live: hex(0x800080),
+        info: hex(0x004C78),
+        series_1: hex(0x0000FF),
+        ok_fill: hex(0x00C000),
+        warn_fill: hex(0xFFFF00),
+        error_fill: hex(0xFF0000),
+        info_fill: hex(0x00FFFF),
+        on_status: hex(0x000000),
+        popover: hex(0xFFFFE1),
+        disabled: hex(0x808080),
+        gauge_face: hex(0xFFFFFF),
+        meter_fill: hex(0x000080),
+    },
+    r: 0.0,
+    r_sm: 0.0,
+    heat_s: 0.70,
+    heat_l: 0.72,
+    mono: "Courier New",
+    sans: &["Tahoma", "Verdana", ".SystemUIFont"],
+    bevel: Some(Bevels { hi: hex(0xFFFFFF), light: hex(0xDFDFDF), shadow: hex(0x808080), dark: hex(0x000000) }),
+    section_bar: Some((hex(0x000080), hex(0x1084D0))),
+    bands: Some(Bands { ok: hex(0x008000), caution: hex(0xFFFF00) }),
+    shadow: false,
+    ..MODERN
+};
+
+/// The themes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeKind {
+    #[default]
+    Modern,
+    Retro,
+}
+
+impl ThemeKind {
+    pub const ALL: [ThemeKind; 2] = [ThemeKind::Modern, ThemeKind::Retro];
+
+    pub fn tokens(self) -> &'static Tokens {
+        match self {
+            ThemeKind::Modern => &MODERN,
+            ThemeKind::Retro => &RETRO,
+        }
+    }
+
+    /// The name in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            ThemeKind::Modern => "modern",
+            ThemeKind::Retro => "retro",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ThemeKind> {
+        ThemeKind::ALL.into_iter().find(|k| k.key() == key)
+    }
+}
+
+/// Every theme's tokens (the tests run over all of them).
+#[cfg(test)]
+pub const THEMES: &[&Tokens] = &[&MODERN, &RETRO];
 
 impl Tokens {
     /// The table heat colour at `t` (0 = lowest cell, 1 = highest).
@@ -182,13 +347,18 @@ impl Tokens {
     }
 }
 
-/// Index into [`THEMES`] of the active theme. The theme is process-wide (one per app), so it is
-/// read without a context: list-row processors and gauges draw with it too.
+/// The active theme (an index into [`ThemeKind::ALL`]). The theme is process-wide (one per app),
+/// so it is read without a context: list-row processors and gauges draw with it too.
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// The active theme.
+pub fn kind() -> ThemeKind {
+    ThemeKind::ALL.get(ACTIVE.load(Ordering::Relaxed)).copied().unwrap_or_default()
+}
 
 /// The active theme's tokens.
 pub fn tok() -> &'static Tokens {
-    THEMES.get(ACTIVE.load(Ordering::Relaxed)).copied().unwrap_or(&MODERN)
+    kind().tokens()
 }
 
 /// The fixed-pitch family for numbers.
@@ -199,29 +369,35 @@ pub fn mono() -> &'static str {
 /// What a readout shows when it has no value.
 pub const NO_VALUE: &str = "--";
 
-/// Dark only (a product decision): the system appearance is never followed.
+/// The theme saved in the settings. The system appearance is never followed.
 pub fn install(cx: &mut App) {
-    Theme::change(ThemeMode::Dark, None, cx);
-    apply(0, cx);
+    apply(crate::settings::load().theme, cx);
 }
 
-/// Makes `t` the active token set and pushes it into the kit theme, so kit widgets use the same
-/// roles: `.primary()` buttons, checked switches and checkboxes, the focus ring and the tab
-/// underline in the accent; hover and selected rows apart; banners in the status colours.
-pub fn apply(theme: usize, cx: &mut App) {
-    let theme = theme.min(THEMES.len() - 1);
-    ACTIVE.store(theme, Ordering::Relaxed);
-    let t = THEMES[theme];
+/// Makes `kind` the active theme and pushes its tokens into the kit theme, so kit widgets use the
+/// same roles: `.primary()` buttons, checked switches and checkboxes, the focus ring and the tab
+/// underline in the accent; hover and selected rows apart; banners in the status colours. The
+/// kit's own base (dark for Modern, light for Retro) is reloaded first, so nothing of the other
+/// theme is left behind.
+pub fn apply(kind: ThemeKind, cx: &mut App) {
+    let index = ThemeKind::ALL.iter().position(|k| *k == kind).unwrap_or(0);
+    ACTIVE.store(index, Ordering::Relaxed);
+    let t = kind.tokens();
     let c = t.c;
     let h = |v: Rgba| -> Hsla { v.into() };
+    let installed = cx.text_system().all_font_names();
+    let sans: SharedString = t.sans.iter().find(|f| f.starts_with('.') || installed.iter().any(|n| n == *f)).copied().unwrap_or(".SystemUIFont").into();
+    Theme::change(if t.bevel.is_some() { ThemeMode::Light } else { ThemeMode::Dark }, None, cx);
     Theme::update(cx, |th| {
-        th.background = h(c.bg);
+        th.font_family = sans;
+        th.shadow = t.shadow;
+        th.background = h(c.list);
         th.foreground = h(c.text);
-        th.muted_foreground = h(c.muted);
+        th.muted_foreground = h(c.disabled);
         th.border = h(c.border);
         th.input = h(c.border);
         th.tab_bar = h(c.surface);
-        th.popover = h(c.raised);
+        th.popover = h(c.popover);
         th.popover_foreground = h(c.text);
         th.primary = h(c.accent);
         th.primary_hover = h(c.accent_hover);
@@ -232,6 +408,23 @@ pub fn apply(theme: usize, cx: &mut App) {
         th.button_primary_hover = h(c.accent_hover);
         th.button_primary_active = h(c.accent_active);
         th.button_primary_foreground = h(c.on_accent);
+        if t.bevel.is_some() {
+            // Bevelled buttons are the face colour with black text; the default button is told
+            // apart by its ring (`button`).
+            let (face, fg) = (h(c.raised), h(c.text));
+            th.button = face;
+            th.button_hover = face;
+            th.button_active = face;
+            th.button_foreground = fg;
+            th.button_primary = face;
+            th.button_primary_hover = face;
+            th.button_primary_active = face;
+            th.button_primary_foreground = fg;
+            th.secondary_foreground = fg;
+            th.tab_foreground = h(c.muted);
+            th.tab_active_foreground = fg;
+            th.colors.list = h(c.list);
+        }
         th.ring = h(c.accent);
         th.selection = h(c.text_selection);
         th.list_active = h(c.selected);
@@ -259,16 +452,105 @@ pub fn border() -> Hsla {
     tok().c.border.into()
 }
 
-/// A small upper-case section header.
+/// How a [`bevel`] frame sits: raised (panels, buttons), sunken (fields, lists, readouts), or a
+/// raised default button with its extra black ring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frame {
+    Raised,
+    Sunken,
+    Default,
+}
+
+/// The theme's two-pixel bevel for a box, as an absolute overlay child (`.children(bevel(..))`):
+/// it covers the box's edge and takes no space, so a bevelled box keeps its Modern size. gpui
+/// gives an element one border colour, so each pixel ring is two nested elements, one for the
+/// top-left edges and one for the bottom-right. `None` in a theme without bevels.
+pub fn bevel(frame: Frame) -> Option<Div> {
+    let b = tok().bevel?;
+    // (outer top-left, outer bottom-right, inner top-left, inner bottom-right)
+    let (otl, obr, itl, ibr) = match frame {
+        Frame::Raised => (b.hi, b.dark, b.light, b.shadow),
+        Frame::Default => (b.dark, b.dark, b.hi, b.shadow),
+        Frame::Sunken => (b.shadow, b.hi, b.dark, b.light),
+    };
+    let edge = |d: Div, tl: bool, colour: Rgba| if tl { d.border_t_1().border_l_1() } else { d.border_b_1().border_r_1() }.border_color(colour);
+    let inner = edge(div().size_full(), true, itl);
+    let inner = edge(div().size_full(), false, ibr).child(inner);
+    let outer = edge(div().size_full(), true, otl).child(inner);
+    Some(edge(div().absolute().top_0().left_0().size_full(), false, obr).child(outer))
+}
+
+/// A kit button in the theme's frame: Retro draws its raised bevel over it (with the default
+/// button's ring for the region's main action, `default`); Modern leaves it as it is.
+pub fn button(b: gpui_kit::component::button::Button, default: bool) -> AnyElement {
+    match bevel(if default { Frame::Default } else { Frame::Raised }) {
+        Some(frame) => div().relative().flex_none().child(b).child(frame).into_any_element(),
+        None => b.into_any_element(),
+    }
+}
+
+/// `el` with a sunken bevel over it (a field, a list, a readout) in a theme with bevels.
+pub fn sunken<E: ParentElement>(el: E) -> E {
+    sunken_if(el, true)
+}
+
+fn sunken_if<E: ParentElement>(mut el: E, on: bool) -> E {
+    if on {
+        el.extend(bevel(Frame::Sunken).map(|f| f.into_any_element()));
+    }
+    el
+}
+
+/// Layout probe for the screenshot harness: with `EEC_UI_BOUNDS` naming a file, every probed box
+/// writes its window bounds there (one `name x y w h` line each, rewritten when one changes), so
+/// the layouts of two themes can be compared. Without it nothing is added.
+pub fn probe<E: ParentElement>(mut el: E, name: &'static str) -> E {
+    if bounds_file().is_some() {
+        el.extend([canvas(move |b, _, _| record_bounds(name, b), |_, _, _, _| {}).absolute().top_0().left_0().size_full().into_any_element()]);
+    }
+    el
+}
+
+fn bounds_file() -> Option<&'static std::path::PathBuf> {
+    static FILE: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    FILE.get_or_init(|| std::env::var_os("EEC_UI_BOUNDS").map(std::path::PathBuf::from)).as_ref()
+}
+
+thread_local! {
+    static BOUNDS: std::cell::RefCell<std::collections::BTreeMap<&'static str, [i32; 4]>> = Default::default();
+}
+
+fn record_bounds(name: &'static str, b: Bounds<Pixels>) {
+    let r = |v: Pixels| f32::from(v).round() as i32;
+    let v = [r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height)];
+    BOUNDS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.get(name) == Some(&v) {
+            return;
+        }
+        m.insert(name, v);
+        if let Some(path) = bounds_file() {
+            let text: String = m.iter().map(|(n, [x, y, w, h])| format!("{n} {x} {y} {w} {h}\n")).collect();
+            let _ = std::fs::write(path, text);
+        }
+    });
+}
+
+/// A small upper-case section header; in a theme with section bars, ON_ACCENT text on the bar's
+/// gradient. The bar keeps the heading's outer size (its padding becomes margin).
 pub fn section(title: &str) -> Div {
-    h_flex()
-        .w_full()
-        .pt_2()
-        .pb_1()
-        .text_size(px(tok().t_note))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(muted())
-        .child(title.to_uppercase())
+    let t = tok();
+    let d = h_flex().w_full().text_size(px(t.t_note)).font_weight(FontWeight::SEMIBOLD);
+    match t.section_bar {
+        Some((from, to)) => d
+            .mt_2()
+            .mb_1()
+            .px_1()
+            .bg(linear_gradient(90., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
+            .text_color(t.c.on_accent),
+        None => d.pt_2().pb_1().text_color(muted()),
+    }
+    .child(title.to_uppercase())
 }
 
 /// A named bit shown as a chip: filled in the accent when set.
@@ -286,11 +568,14 @@ pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
         .child(label.into())
 }
 
-/// The dot of a lamp: on, a disc of the role colour; off, a faint ring with no fill (on and off
-/// differ in shape as well as colour).
-pub fn lamp_dot(on: bool, size: f32, on_colour: Rgba) -> Div {
-    let c = tok().c;
-    div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(on_colour).border_color(on_colour) } else { d.border_color(c.faint) })
+/// The dot of a lamp: on, a disc of the role's fill; off, a faint ring with no fill (on and off
+/// differ in shape as well as colour). With bevels the lit disc keeps a dark rim (flat-shaded).
+pub fn lamp_dot(on: bool, size: f32, role: Role) -> Div {
+    let t = tok();
+    let c = t.c;
+    let fill = c.fill(role);
+    let rim = t.bevel.map_or(fill, |b| b.shadow);
+    div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(fill).border_color(rim) } else { d.border_color(c.faint) })
 }
 
 /// The dot of an indicator in panels, px.
@@ -304,24 +589,27 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
 
 /// An indicator, dot form (panels): the dot and a MUTED caption. Off is a FAINT ring, on a disc
 /// of `role`.
-pub fn indicator(label: impl Into<SharedString>, on: bool, role: Rgba) -> Div {
+pub fn indicator(label: impl Into<SharedString>, on: bool, role: Role) -> Div {
     h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, DOT, role)).child(div().text_color(muted()).child(label.into()))
 }
 
 /// An indicator, pill form (dashboard): off a FAINT ring with MUTED text, on filled in `role`
-/// with ON_STATUS text.
-pub fn indicator_pill(label: &'static str, on: bool, role: Rgba) -> Div {
+/// with ON_STATUS text. With bevels, off is sunken and on raised.
+pub fn indicator_pill(label: &'static str, on: bool, role: Role) -> Div {
     let t = tok();
     let c = t.c;
+    let fill = c.fill(role);
     div()
+        .relative()
         .px_2()
         .py_1()
         .rounded(px(t.r))
         .border_1()
         .text_size(px(t.t_note))
         .font_weight(FontWeight::SEMIBOLD)
-        .map(|d| if on { d.bg(role).border_color(role).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
+        .map(|d| if on { d.bg(fill).border_color(fill).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
         .child(label)
+        .children(bevel(if on { Frame::Raised } else { Frame::Sunken }))
 }
 
 /// "label  value" in one line with a monospace value.
@@ -342,9 +630,11 @@ pub fn header_bar(title: impl Into<SharedString>) -> Div {
         .w_full()
         .gap_2()
         .px(px(t.pad_pane))
+        .relative()
         .bg(t.c.surface)
         .border_b_1()
         .border_color(t.c.border)
+        .children(bevel(Frame::Raised))
         .child(div().flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()))
 }
 
@@ -441,6 +731,7 @@ pub fn segmented(
                 .items_center()
                 .justify_center()
                 .whitespace_nowrap()
+                .relative()
                 .when(i > 0, |d| d.border_l_1().border_color(c.border))
                 .when(i + 1 == n, |d| d.flex_1())
                 .map(|d| match (sel, live) {
@@ -450,6 +741,7 @@ pub fn segmented(
                     (false, false) => d.text_color(c.faint),
                 })
                 .child(s.label)
+                .children(bevel(if sel { Frame::Sunken } else { Frame::Raised }))
                 .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
                 .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
         }))
@@ -469,8 +761,11 @@ pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, wid
         .rounded(px(t.r))
         .border_1()
         .border_color(t.c.border)
+        .relative()
+        .bg(t.c.list)
         .child(div().size(px(6.)).flex_none().rounded_full().bg(t.c.info))
         .child(div().font_family(t.mono).whitespace_nowrap().child(text.into()))
+        .children(bevel(Frame::Sunken))
         .tooltip(tip(by.tooltip()))
 }
 
@@ -482,7 +777,9 @@ pub fn goto_input(id: &'static str, state: &Entity<InputState>, invalid: bool, e
         .id(id)
         .w(px(130.))
         .flex_none()
+        .relative()
         .child(Input::new(state).xsmall().font_family(t.mono).disabled(!enabled).when(invalid, |i| i.border_color(t.c.error)))
+        .when(!invalid, |d| d.children(bevel(Frame::Sunken)))
         .when(invalid, |d| d.tooltip(tip("Invalid address")))
 }
 
@@ -499,12 +796,14 @@ pub mod table {
             .w(px(w))
             .flex_none()
             .px_1()
+            .relative()
             .bg(t.c.raised)
             .text_size(px(t.t_note))
             .text_color(t.c.muted)
             .whitespace_nowrap()
             .when(right, |d| d.text_right())
             .child(text.into())
+            .children(super::bevel(super::Frame::Raised))
     }
 
     /// A row label cell.
@@ -534,14 +833,11 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
         .h(px(16.))
         .gap_1()
         .child(div().size(px(6.)).flex_none().rounded_full().bg(c.info))
-        .child(
-            div()
-                .flex_1()
-                .h(px(4.))
-                .rounded(px(2.))
-                .bg(c.border)
-                .child(div().h_full().rounded(px(2.)).bg(c.muted).w(relative(frac))),
-        )
+        .child(match tok().bevel {
+            // A sunken white track with the bar in the gauge colour.
+            Some(_) => sunken(div().relative().flex_1().h(px(10.)).p(px(2.)).bg(c.list).child(div().h_full().bg(c.meter_fill).w(relative(frac)))),
+            None => div().flex_1().h(px(4.)).rounded(px(2.)).bg(c.border).child(div().h_full().rounded(px(2.)).bg(c.meter_fill).w(relative(frac))),
+        })
         .tooltip(tip(by.tooltip()))
 }
 
@@ -553,7 +849,7 @@ pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on:
         .id(id)
         .gap_1()
         .text_size(px(tok().t_note))
-        .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok)))
+        .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok_fill)))
         .child(div().text_color(muted()).child(label.into()))
         .tooltip(tip(by.tooltip()))
 }
@@ -572,8 +868,8 @@ pub fn pulse(id: impl Into<ElementId>, label: impl Into<SharedString>, a: Activi
         .flex_none()
         .rounded_full()
         .border_1()
-        .border_color(if by.is_some() { c.info } else if a.lit { c.ok } else { c.faint })
-        .when(a.lit, |d| d.bg(c.ok));
+        .border_color(if by.is_some() { c.info } else if a.lit { t.bevel.map_or(c.ok_fill, |b| b.shadow) } else { c.faint })
+        .when(a.lit, |d| d.bg(c.ok_fill));
     h_flex()
         .id(id)
         .gap_1()
@@ -587,7 +883,7 @@ pub fn pulse(id: impl Into<ElementId>, label: impl Into<SharedString>, a: Activi
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{THEMES as ALL, Tokens, hex, hexa};
+    use super::{RETRO, THEMES as ALL, Tokens, hex, hexa};
     use gpui_kit::Rgba;
 
     /// The lowest contrast of `text` on any heat-map cell (WCAG ratio).
@@ -615,14 +911,20 @@ mod tests {
         assert!((contrast(hex(0xFFFFFF), hex(0x2A5EE8)) - 5.43).abs() < 0.01);
     }
 
+    /// `top` (with its alpha) over the opaque `under`.
+    fn over(top: Rgba, under: Rgba) -> Rgba {
+        let a = top.a;
+        Rgba { r: top.r * a + under.r * (1.0 - a), g: top.g * a + under.g * (1.0 - a), b: top.b * a + under.b * (1.0 - a), a: 1.0 }
+    }
+
     /// Every text role reads at 4.5:1 on every surface it sits on, non-text marks (faint ticks and
-    /// rings, the accent fill) at 3:1, and text on the accent or on a lit lamp at 4.5:1, in every
-    /// theme.
+    /// rings, the accent fill) at 3:1, and text on the accent, on a selected row or on a lit lamp
+    /// at 4.5:1, in every theme.
     #[test]
     fn every_theme_meets_the_contrast_floors() {
         for t in ALL {
             let c = t.c;
-            let surfaces = [("bg", c.bg), ("surface", c.surface), ("raised", c.raised)];
+            let surfaces = [("bg", c.bg), ("list", c.list), ("surface", c.surface), ("raised", c.raised), ("popover", c.popover), ("gauge_face", c.gauge_face)];
             let text = [
                 ("text", c.text),
                 ("text_2", c.text_2),
@@ -646,11 +948,43 @@ mod tests {
             }
             let r = contrast(c.on_accent, c.accent);
             assert!(r >= 4.5, "on_accent on accent: {r:.2}");
-            for (sn, s) in [("ok", c.ok), ("warn", c.warn), ("error", c.error), ("live", c.live), ("info", c.info)] {
+            let r = contrast(c.on_selected, over(c.selected, c.list));
+            assert!(r >= 4.5, "on_selected on selected: {r:.2}");
+            // Lamps are filled with the fill roles (the text roles where a theme has no separate
+            // fill).
+            for (sn, s) in [("ok_fill", c.ok_fill), ("warn_fill", c.warn_fill), ("error_fill", c.error_fill), ("info_fill", c.info_fill)] {
                 let r = contrast(c.on_status, s);
                 assert!(r >= 4.5, "on_status on {sn}: {r:.2}");
             }
+            // In a dark theme `live` is bright enough to carry lamp text too. A light theme's
+            // `live` is a dark text colour (changed bytes on the grey face) and is never a fill.
+            if t.bevel.is_none() {
+                let r = contrast(c.on_status, c.live);
+                assert!(r >= 4.5, "on_status on live: {r:.2}");
+            }
         }
+    }
+
+    /// Retro takes its frame and selection colours from the reference palette
+    /// (`docs/plans/evidence/ui-retro/notes.md`), keeps every size of Modern (the layout is the
+    /// same in both themes) and has square corners.
+    #[test]
+    fn retro_follows_the_reference_and_keeps_the_layout() {
+        let (m, r) = (&super::MODERN, &RETRO);
+        let b = r.bevel.expect("retro draws bevels");
+        let eq = |a: Rgba, v: u32| a == hex(v);
+        assert!(eq(r.c.bg, 0xC0C0C0) && eq(r.c.list, 0xFFFFFF) && eq(r.c.selected, 0x000080) && eq(r.c.on_selected, 0xFFFFFF));
+        assert!(eq(b.hi, 0xFFFFFF) && eq(b.light, 0xDFDFDF) && eq(b.shadow, 0x808080) && eq(b.dark, 0x000000));
+        assert!(eq(r.c.popover, 0xFFFFE1) && eq(r.c.series_1, 0x0000FF) && eq(r.c.meter_fill, 0x000080));
+        assert!(eq(r.c.warn_fill, 0xFFFF00) && eq(r.c.error_fill, 0xFF0000));
+        assert_eq!((r.r, r.r_sm), (0.0, 0.0));
+        assert!(m.bevel.is_none() && m.section_bar.is_none() && m.bands.is_none());
+        let sizes = |t: &Tokens| {
+            [t.t_micro, t.t_note, t.t_ui, t.t_title, t.t_display_s, t.t_display_m, t.t_display_l, t.t_display_xl, t.row_dense, t.row, t.row_ctrl, t.cell, t.header_py, t.chip_px, t.chip_py, t.pad_pane, t.pad_pane_ins]
+        };
+        assert_eq!(sizes(m), sizes(r));
+        assert_eq!(r.sans[0], "Tahoma");
+        assert!(m.sans.iter().chain(r.sans).all(|f| !f.is_empty()));
     }
 
     /// Cell text stays readable on every colour of the heat ramp (floor [`HEAT_FLOOR`]).
@@ -658,7 +992,7 @@ mod tests {
     fn heat_ramp_keeps_the_text_floor() {
         for t in ALL {
             let floor = (0..=200).map(|i| contrast(t.c.text, Tokens::heat(t, i as f64 / 200.0).into())).fold(f64::MAX, f64::min);
-            assert!(floor >= HEAT_FLOOR, "heat floor {floor:.2}");
+            assert!(floor >= HEAT_FLOOR, "heat floor {floor:.2} ({})", t.mono);
             // The ramp runs from blue to red: low and high differ in hue.
             let (lo, hi): (Rgba, Rgba) = (t.heat(0.0).into(), t.heat(1.0).into());
             assert!(lo.b > lo.r && hi.r > hi.b, "{lo:?} {hi:?}");

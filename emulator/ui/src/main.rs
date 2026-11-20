@@ -28,6 +28,7 @@ mod machine;
 mod panels;
 mod routines;
 mod run_loop;
+mod settings;
 mod theme;
 
 use app::{Args, EecApp, KeyCycle, OpenInstruments, OpenRom, Quit, ResetMachine, RunPause, StepOnce};

@@ -23,7 +23,7 @@ impl EecApp {
         let muted = theme::muted();
         let labels = self.labels;
 
-        let column = v_flex().w(px(360.)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals"));
+        let column = theme::probe(v_flex().w(px(360.)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals")), "periph");
         let panel = v_flex().id("periph-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2().gap_1();
         // Live peripheral state; with no ROM the pane is empty.
         let Some(view) = self.machine.periph_view() else { return column.into_any_element() };
@@ -100,7 +100,6 @@ impl EecApp {
     /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
     fn render_periph_state(&self, v: &PeriphView) -> Div {
         let muted = theme::muted();
-        let c = theme::tok().c;
         let labels = self.labels;
         let note = |text: &'static str| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
         let bits = |names: [&'static str; 8], value: u8| {
@@ -117,7 +116,7 @@ impl EecApp {
                     div()
                         .id("mil")
                         .py_1()
-                        .child(theme::indicator("MIL", on, c.warn))
+                        .child(theme::indicator("MIL", on, theme::Role::Warn))
                         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .into_any_element(),
                 )
@@ -128,7 +127,7 @@ impl EecApp {
                     .id("mil-off")
                     .gap_2()
                     .py_1()
-                    .child(theme::indicator("MIL", false, c.warn))
+                    .child(theme::indicator("MIL", false, theme::Role::Warn))
                     .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                     .into_any_element(),
@@ -137,10 +136,10 @@ impl EecApp {
             (None, Ok(())) => None,
         };
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, c.ok)),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, theme::Role::Ok)),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.bidi.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, c.ok)),
+            labels.bidi.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, theme::Role::Ok)),
         );
 
         let taken: Vec<String> =

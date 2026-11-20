@@ -71,4 +71,4 @@ if [ -n "${EXTRAS:-}" ]; then
     hover $(pt $KEY_CYCLE); sleep 2.5; snap 28-other-strategy-key-cycle-tooltip
     hover $(pt $USE_ENGINE); sleep 2.5; snap 29-other-strategy-use-engine-tooltip
 fi
-pkill -x eec-ui
+stop_app

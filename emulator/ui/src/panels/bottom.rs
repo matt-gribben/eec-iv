@@ -58,7 +58,7 @@ impl EecApp {
                 .h(px(HEIGHT))
                 .flex_none()
                 .w_full()
-                .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)));
+                .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)), "bottom-tabs"));
         }
         if matches!(self.tab, BottomTab::Engine | BottomTab::Routines) {
             let (height, body) = if self.tab == BottomTab::Engine {
@@ -70,7 +70,7 @@ impl EecApp {
                 .h(px(height))
                 .flex_none()
                 .w_full()
-                .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)))
+                .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)), "bottom-tabs"))
                 .child(body);
         }
 
@@ -123,7 +123,7 @@ impl EecApp {
             .h(px(HEIGHT))
             .flex_none()
             .w_full()
-            .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)).child(extra))
+            .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).child(extra), "bottom-tabs"))
             .child(div().px_2().h(px(theme::tok().row)).font_family(theme::mono()).text_size(px(theme::tok().t_ui)).text_color(muted).whitespace_nowrap().child(header))
             .child(
                 div()
@@ -131,6 +131,7 @@ impl EecApp {
                     .flex_1()
                     .min_h_0()
                     .px_2()
+                    .bg(theme::tok().c.list)
                     .when(count == 0, |d| {
                         let empty = match self.tab {
                             BottomTab::Trace if !self.machine.trace_on => "Trace off",
@@ -140,7 +141,8 @@ impl EecApp {
                         d.child(div().text_color(muted).child(empty))
                     })
                     .child(list.track_scroll(&scroll).size_full())
-                    .vertical_scrollbar(&scroll),
+                    .vertical_scrollbar(&scroll)
+                    .children(theme::bevel(theme::Frame::Sunken)),
             )
     }
 

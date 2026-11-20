@@ -18,7 +18,7 @@ impl EecApp {
         let border = theme::border();
         let muted = theme::muted();
         let pal = theme::tok().c;
-        let column = v_flex().w(px(372.)).flex_none().h_full().border_r_1().border_color(border).child(theme::header_bar("CPU"));
+        let column = theme::probe(v_flex().w(px(372.)).flex_none().h_full().border_r_1().border_color(border).child(theme::header_bar("CPU")), "cpu");
         let panel = v_flex().id("cpu-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2();
         // With no ROM the pane is empty.
         let Some(cpu) = self.machine.cpu.as_ref() else {

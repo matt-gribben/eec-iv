@@ -2,7 +2,7 @@
 
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::run_loop::{Speed, emulated_time};
-use crate::theme::{self, NO_VALUE};
+use crate::theme::{self, NO_VALUE, ThemeKind};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
@@ -28,16 +28,18 @@ impl EecApp {
             cx.notify();
         };
 
-        h_flex()
+        let retro = theme::kind() == ThemeKind::Retro;
+        let toolbar = h_flex()
             .w_full()
             .flex_wrap()
             .gap_2()
             .px(px(theme::tok().pad_pane))
             .py(px(theme::tok().header_py))
+            .bg(theme::tok().c.surface)
             .border_b_1()
             .border_color(border)
             .child(
-                Button::new("open")
+                theme::button(Button::new("open")
                     .xsmall()
                     .label("Open ROM")
                     .tooltip_with_action("Open ROM", &OpenRom, Some("EecUi"))
@@ -45,10 +47,10 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         refocus(this, window, cx);
                         this.open_rom_dialog(cx);
-                    })),
+                    })), false)
             )
             .child(
-                Button::new("run")
+                theme::button(Button::new("run")
                     .xsmall()
                     .primary()
                     .w(px(64.))
@@ -59,10 +61,10 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.toggle_run();
                         refocus(this, window, cx);
-                    })),
+                    })), true)
             )
             .child(
-                Button::new("step")
+                theme::button(Button::new("step")
                     .xsmall()
                     .label("Step")
                     .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
@@ -71,10 +73,10 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.step_once();
                         refocus(this, window, cx);
-                    })),
+                    })), false)
             )
             .child(
-                Button::new("reset")
+                theme::button(Button::new("reset")
                     .xsmall()
                     .label("Reset")
                     .tooltip_with_action("Reset, clears KAM", &ResetMachine, Some("EecUi"))
@@ -83,10 +85,10 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.reset();
                         refocus(this, window, cx);
-                    })),
+                    })), false)
             )
             .child(
-                Button::new("key-cycle")
+                theme::button(Button::new("key-cycle")
                     .xsmall()
                     .label("Key cycle")
                     .map(|b| match key_gate.err().filter(|_| has_rom) {
@@ -98,10 +100,10 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.key_cycle();
                         refocus(this, window, cx);
-                    })),
+                    })), false)
             )
             .child(
-                Button::new("instruments")
+                theme::button(Button::new("instruments")
                     .xsmall()
                     .label("Instruments")
                     .tooltip_with_action("Instruments", &OpenInstruments, Some("EecUi"))
@@ -110,7 +112,7 @@ impl EecApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.open_instruments(cx);
                         refocus(this, window, cx);
-                    })),
+                    })), false)
             )
             .child(theme::vsep())
             .child(theme::segmented(
@@ -163,6 +165,19 @@ impl EecApp {
                     })),
             )
             .child(div().flex_1())
+            .child(
+                Checkbox::new("theme-retro")
+                    .xsmall()
+                    .tab_stop(false)
+                    .label("Retro")
+                    .checked(retro)
+                    .on_click(cx.listener(move |this, on: &bool, window, cx| {
+                        let theme = if *on { ThemeKind::Retro } else { ThemeKind::Modern };
+                        theme::apply(theme, cx);
+                        crate::settings::save(&crate::settings::Settings { theme });
+                        refocus(this, window, cx);
+                    })),
+            )
             .when_some(rom, |d, (name, size, strategy)| {
                 d.child(
                     h_flex()
@@ -175,7 +190,8 @@ impl EecApp {
                         .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
                         .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
                 )
-            })
+            });
+        theme::probe(toolbar, "toolbar")
     }
 
     pub(crate) fn render_status(&mut self, _cx: &mut Context<Self>) -> Div {
@@ -192,6 +208,7 @@ impl EecApp {
             return h_flex()
                 .px_2()
                 .py_1()
+                .bg(t.c.surface)
                 .border_b_1()
                 .border_color(border)
                 .text_size(px(theme::tok().t_note))
@@ -203,12 +220,13 @@ impl EecApp {
             None => NO_VALUE.into(),
         };
         let interrupts: u64 = cpu.stats.interrupts.iter().sum();
-        h_flex()
+        let status = h_flex()
             .w_full()
             .flex_wrap()
             .gap_4()
             .px_2()
             .py_1()
+            .bg(t.c.surface)
             .border_b_1()
             .border_color(border)
             .text_size(px(theme::tok().t_note))
@@ -225,11 +243,13 @@ impl EecApp {
             .child(item("WD resets", group(cpu.stats.watchdog_resets), 5))
             .child(item("Illegal", group(cpu.stats.illegal), 5))
             .child(item("Interrupts", group(interrupts), 11))
-            .child(item("Breakpoints", group(self.machine.breakpoints.len() as u64), 3))
+            .child(item("Breakpoints", group(self.machine.breakpoints.len() as u64), 3));
+        theme::probe(status, "status")
     }
 }
 
-/// Advance of one fixed-pitch character, as a fraction of the font size (Menlo: 0.602).
+/// Advance of one fixed-pitch character, as a fraction of the font size (Menlo 0.602, Courier
+/// New 0.600).
 const MONO_ADVANCE: f32 = 0.61;
 
 /// A ROM size for the chip: "32 KB", or the bytes when it is not a whole KB ("1,000 bytes").

@@ -872,7 +872,7 @@ impl Render for EecApp {
             .child(self.render_status(cx))
             .children(banner)
             .child(main)
-            .child(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)))
+            .child(theme::probe(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)), "bottom"))
     }
 }
 

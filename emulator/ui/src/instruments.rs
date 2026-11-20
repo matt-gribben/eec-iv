@@ -229,8 +229,8 @@ impl Render for Instruments {
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
-            .child(h_flex().px_2().border_b_1().border_color(border).child(tabs))
-            .child(div().flex_1().min_h_0().child(body))
+            .child(theme::probe(h_flex().px_2().bg(c.surface).border_b_1().border_color(border).child(tabs), "ins-tabs"))
+            .child(theme::probe(div().flex_1().min_h_0().child(body), "ins-body"))
     }
 }
 
@@ -238,12 +238,14 @@ impl Render for Instruments {
 
 fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
     v_flex()
+        .relative()
         .w(px(108.))
         .p_1()
         .rounded(px(t.r))
         .bg(t.c.raised)
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(value))
+        .children(theme::bevel(theme::Frame::Sunken))
 }
 
 impl Instruments {
@@ -290,14 +292,14 @@ impl Instruments {
             .flex_wrap()
             .justify_center()
             .gap_1()
-            .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), c.warn))
-            .child(theme::indicator_pill("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), c.ok))
-            .child(theme::indicator_pill("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), c.ok))
-            .child(theme::indicator_pill("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), c.warn))
-            .child(theme::indicator_pill("STALLED", e.is_some_and(|e| e.stalled), c.error))
-            .child(theme::indicator_pill("IGN LOS", e.is_some_and(|e| e.ign_los), c.error))
-            .child(theme::indicator_pill("SELF-TEST", s.sti, c.info))
-            .child(theme::indicator_pill("DYNO", e.is_some_and(|e| e.hold), c.info));
+            .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), theme::Role::Warn))
+            .child(theme::indicator_pill("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), theme::Role::Ok))
+            .child(theme::indicator_pill("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), theme::Role::Ok))
+            .child(theme::indicator_pill("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), theme::Role::Warn))
+            .child(theme::indicator_pill("STALLED", e.is_some_and(|e| e.stalled), theme::Role::Error))
+            .child(theme::indicator_pill("IGN LOS", e.is_some_and(|e| e.ign_los), theme::Role::Error))
+            .child(theme::indicator_pill("SELF-TEST", s.sti, theme::Role::Info))
+            .child(theme::indicator_pill("DYNO", e.is_some_and(|e| e.hold), theme::Role::Info));
         let centre = v_flex()
             .w(px(250.))
             .items_center()
@@ -340,7 +342,7 @@ impl Instruments {
 /// A row of the Tables or Curves list; `mono` for a row that is an address and numbers.
 fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<(&'static str, Rgba, Option<SharedString>)>, selected: bool) -> Stateful<Div> {
     let t = theme::tok();
-    let (sel_bg, hover_bg) = (t.c.selected, t.c.hover);
+    let (sel_bg, sel_fg, hover_bg) = (t.c.selected, t.c.on_selected, t.c.hover);
     div()
         .id(id)
         .px_1()
@@ -349,7 +351,7 @@ fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<
         .cursor_pointer()
         .hover(|s| s.bg(hover_bg))
         .active(|s| s.bg(sel_bg))
-        .when(selected, |d| d.bg(sel_bg))
+        .when(selected, |d| d.bg(sel_bg).text_color(sel_fg))
         .child(
             h_flex()
                 .gap_1()
@@ -380,7 +382,7 @@ impl Instruments {
                 s.cursor.tables().first().map(|&(a, _)| Sel::Found(a))
             };
         }
-        let mut list = v_flex().id("table-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.));
+        let mut list = v_flex().id("table-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.)).bg(theme::tok().c.list);
         if let Some(d) = &s.definition {
             list = list.child(definition_header(&d.name));
             let mut group = None;
@@ -527,12 +529,12 @@ impl Instruments {
             h_flex()
                 .gap(px(1.))
                 .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(tk.t_note)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
-                .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised))),
+                .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised).relative().children(theme::bevel(theme::Frame::Raised)))),
         );
         let near = hit.map(|h| (h.row.round() as usize, h.col.round() as usize));
         let used = hit.map(|h| (h.row.floor() as usize, h.col.floor() as usize));
         for r in 0..nrows {
-            let mut row = h_flex().gap(px(1.)).child(cell_box(row_labels.get(r).cloned().unwrap_or_default()).w(px(cw + 20.0)).text_color(muted).bg(tk.c.raised));
+            let mut row = h_flex().gap(px(1.)).child(cell_box(row_labels.get(r).cloned().unwrap_or_default()).w(px(cw + 20.0)).text_color(muted).bg(tk.c.raised).relative().children(theme::bevel(theme::Frame::Raised)));
             for c in 0..ncols {
                 let v = cells[r * ncols + c];
                 let t = if hi > lo { (v - lo) / (hi - lo) } else { 0.5 };
@@ -574,7 +576,7 @@ fn live_state(live: bool) -> Div {
     let c = theme::tok().c;
     h_flex()
         .gap_1()
-        .child(theme::lamp_dot(live, theme::DOT, c.ok))
+        .child(theme::lamp_dot(live, theme::DOT, theme::Role::Ok))
         .child(div().text_color(if live { c.ok } else { c.muted }).child(if live { "Live" } else { "Idle" }))
 }
 
@@ -602,7 +604,7 @@ impl Instruments {
                 s.cursor.functions().first().map(|&(a, _)| Sel::Found(a))
             };
         }
-        let mut list = v_flex().id("func-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.));
+        let mut list = v_flex().id("func-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.)).bg(theme::tok().c.list);
         if let Some(d) = &s.definition {
             list = list.child(definition_header(&d.name));
             let mut group = None;
@@ -731,7 +733,8 @@ impl Instruments {
             .child(v_flex().h(px(h)).justify_between().items_end().w(px(48.)).child(axis(vy1)).child(div().text_size(px(tk.t_note)).text_color(muted).child(y_label.clone())).child(axis(vy0)))
             .child(
                 v_flex()
-                    .child(div().border_1().border_color(theme::border()).bg(c.surface).child(chart))
+                    // The plot area: SURFACE, or a white graph inside a sunken frame with bevels.
+                    .child(div().relative().border_1().border_color(theme::border()).bg(if tk.bevel.is_some() { c.list } else { c.surface }).child(chart).children(theme::bevel(theme::Frame::Sunken)))
                     .child(h_flex().w(px(w)).justify_between().child(axis(vx0)).child(div().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone())).child(axis(vx1))),
             );
         let live = match (input, y_at, s.func_hit) {

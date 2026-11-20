@@ -32,7 +32,7 @@ impl EecApp {
                 .gap_2()
                 .child(
                     h_flex().child(
-                        Button::new("use-engine")
+                        theme::button(Button::new("use-engine")
                             .xsmall()
                             .primary()
                             .label("Use Engine")
@@ -43,7 +43,7 @@ impl EecApp {
                                 this.set_inputs(|i| i.plant = Plant::Engine);
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })),
+                            })), true)
                     ),
                 )
                 .into_any_element();
@@ -166,7 +166,7 @@ impl EecApp {
                     .gap_2()
                     .h(px(t.row_ctrl))
                     .child(
-                        Button::new("engine-start")
+                        theme::button(Button::new("engine-start")
                             .xsmall()
                             .primary()
                             .label("Start")
@@ -182,10 +182,10 @@ impl EecApp {
                                 }
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })),
+                            })), true)
                     )
                     .child(
-                        Button::new("engine-stop")
+                        theme::button(Button::new("engine-stop")
                             .xsmall()
                             .label("Stop")
                             .tab_stop(false)
@@ -196,7 +196,7 @@ impl EecApp {
                                 }
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })),
+                            })), false)
                     )
                     .child(div().font_family(t.mono).child(mode_text)),
             )
@@ -210,7 +210,7 @@ impl EecApp {
             .child(row(EngineSlider::Ambient, "Ambient", &|v| format!("{:.0} °F", f(v))))
             .child(
                 labelled("Warm-up", warmup)
-                    .child(Button::new("engine-cold").xsmall().label("Cold").tooltip("Ambient").tab_stop(false).disabled(scripted).on_click(cx.listener(
+                    .child(theme::button(Button::new("engine-cold").xsmall().label("Cold").tooltip("Ambient").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 let a = e.ctl.ambient_c;
@@ -219,8 +219,8 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    )))
-                    .child(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).disabled(scripted).on_click(cx.listener(
+                    )), false))
+                    .child(theme::button(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 e.state.ect_c = 90.0;
@@ -229,7 +229,7 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    ))),
+                    )), false)),
             )
     }
 }

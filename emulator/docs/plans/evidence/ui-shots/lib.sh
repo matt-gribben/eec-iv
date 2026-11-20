@@ -2,7 +2,9 @@
 #
 # Needs: SCRATCH (a scratch folder; the build, the compiled driver and the saved-routines folder go
 # there), ROM (the image to open), and OUT (where shots go). BIN defaults to the release build in
-# $SCRATCH/target. Every click, scroll and keystroke is refused unless eec-ui is running, its window
+# $SCRATCH/target. THEME (modern or retro, default modern) is written to a settings file in the
+# scratch folder before each launch, so the user's own settings are never read or written. Every
+# click, scroll and keystroke is refused unless eec-ui is running, its window
 # is found, the point is inside that window, and (for keys) eec-ui is the frontmost process.
 
 : "${SCRATCH:?set SCRATCH to a scratch folder}"
@@ -44,14 +46,30 @@ space() { keys_ok || return 1; osascript -e 'tell application "System Events" to
 # run can retake part of the set (the views are still driven in order, only the files differ).
 keep() { [ -z "${SHOTS:-}" ] || [[ " $SHOTS " == *" ${1%%-*} "* ]]; }
 # snap NAME [WINDOW]: capture the window as it is (mouse left where it is).
-snap() { keep "$1" || return 0; screencapture -o -x -l"$(wid "$2")" "$OUT/$1.png" && echo "$OUT/$1.png"; }
+# With the layout probe on (launch sets EEC_UI_BOUNDS), the panel bounds at that moment go to
+# $OUT/bounds/NAME.txt, one "name x y w h" line per panel, for comparing two themes.
+snap() {
+    keep "$1" || return 0
+    screencapture -o -x -l"$(wid "$2")" "$OUT/$1.png" && echo "$OUT/$1.png"
+    [ -f "$SCRATCH/bounds.txt" ] && { mkdir -p "$OUT/bounds"; cp "$SCRATCH/bounds.txt" "$OUT/bounds/$1.txt"; }
+}
 # shot NAME [WINDOW]: move the mouse off the window first (no hover state or tooltip), then capture.
 shot() { "$D" move 2 2; sleep 0.4; snap "$@"; }
 
-# launch [ARGS...]: start eec-ui (closing any running one), bring it to the front and focus it.
+# stop_app: quit the copy this harness started (by its PID), never another eec-ui.
+stop_app() {
+    [ -f "$SCRATCH/ui.pid" ] || return 0
+    kill "$(cat "$SCRATCH/ui.pid")" 2>/dev/null; rm -f "$SCRATCH/ui.pid"; sleep 1
+}
+
+# launch [ARGS...]: start eec-ui (closing the copy started before), bring it to the front and
+# focus it. It posts real input to the desktop: run it only on a machine nobody is using.
 launch() {
-    pkill -x eec-ui; sleep 1
-    (EEC_ROUTINES_DIR="$SCRATCH/routines" nohup "$BIN" "$@" >"$SCRATCH/ui.log" 2>&1 &)
+    stop_app
+    echo "theme = ${THEME:-modern}" > "$SCRATCH/ui-settings"
+    rm -f "$SCRATCH/bounds.txt"
+    (EEC_ROUTINES_DIR="$SCRATCH/routines" EEC_UI_SETTINGS="$SCRATCH/ui-settings" EEC_UI_BOUNDS="$SCRATCH/bounds.txt" \
+        nohup "$BIN" "$@" >"$SCRATCH/ui.log" 2>&1 & echo $! > "$SCRATCH/ui.pid")
     local n=0
     until "$D" windows eec-ui | grep -q .; do sleep 0.3; n=$((n + 1)); [ $n -gt 100 ] && { echo "no window" >&2; return 1; }; done
     sleep 1.5; front; sleep 0.5

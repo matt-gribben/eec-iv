@@ -37,7 +37,7 @@ impl EecApp {
 
     fn render_routine_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = theme::tok();
-        let (fg, sel_bg, hover_bg) = (t.c.text, t.c.selected, t.c.hover);
+        let (fg, sel_fg, sel_bg, hover_bg) = (t.c.text, t.c.on_selected, t.c.selected, t.c.hover);
         let busy = self.routine_running();
         let mut list = v_flex().id("routine-list").w(px(190.)).flex_none().h_full().overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
@@ -56,7 +56,7 @@ impl EecApp {
                     .text_color(fg)
                     .whitespace_nowrap()
                     .overflow_hidden()
-                    .when(selected, |d| d.bg(sel_bg))
+                    .when(selected, |d| d.bg(sel_bg).text_color(sel_fg))
                     .when(!busy, |d| d.active(|s| s.bg(sel_bg)))
                     .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(hover_bg)))
                     .child(e.name.clone())
@@ -103,11 +103,11 @@ impl EecApp {
                     .gap_2()
                     .child(div().flex_1().whitespace_nowrap().overflow_hidden().font_weight(FontWeight::SEMIBOLD).child(title))
                     .child(if busy {
-                        button("routine-stop", "Stop").danger().on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        theme::button(button("routine-stop", "Stop").danger().on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.cancel_routine("Stopped");
                             this.refocus(window, cx);
                             cx.notify();
-                        }))
+                        })), false)
                     } else {
                         // The strategy's profile must allow the routine's steps, and the vehicle
                         // must be Engine for one that drives it.
@@ -115,7 +115,7 @@ impl EecApp {
                             Ok(r) if self.has_rom() => self.machine.routine_run_gate(r),
                             _ => Ok(()),
                         };
-                        button("routine-run", "Run")
+                        theme::button(button("routine-run", "Run")
                             .primary()
                             .when_some(gate.err(), |b, tip| b.tooltip(tip))
                             .disabled(parsed.is_err() || !self.has_rom() || gate.is_err())
@@ -123,31 +123,31 @@ impl EecApp {
                                 this.run_routine(cx);
                                 this.refocus(window, cx);
                                 cx.notify();
-                            }))
+                            })), true)
                     })
                     .child(
-                        button("routine-save", if builtin { "Save as" } else { "Save" })
+                        theme::button(button("routine-save", if builtin { "Save as" } else { "Save" })
                             .disabled(!dirty && !builtin)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save_routine(window, cx))),
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save_routine(window, cx))), false)
                     )
-                    .child(button("routine-new", "New").disabled(busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    .child(theme::button(button("routine-new", "New").disabled(busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.confirm_discard(window, cx, |this, window, cx| {
                             this.routine_sel = None;
                             this.routine_editor.update(cx, |t, cx| t.set_value(TEMPLATE, window, cx));
                             cx.notify();
                         });
-                    })))
-                    .child(button("routine-revert", "Revert").disabled(!dirty || busy || sel.is_none()).on_click(cx.listener(
+                    })), false))
+                    .child(theme::button(button("routine-revert", "Revert").disabled(!dirty || busy || sel.is_none()).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             let sel = this.routine_sel;
                             this.select_routine(sel, window, cx);
                         },
-                    )))
-                    .child(button("routine-delete", "Delete").disabled(builtin || busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    )), false))
+                    .child(theme::button(button("routine-delete", "Delete").disabled(builtin || busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.delete_routine(window, cx);
-                    }))),
+                    })), false)),
             )
-            .child(div().flex_1().min_h_0().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).child(Textarea::new(&self.routine_editor).h_full()))
+            .child(theme::sunken(div().flex_1().min_h_0().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).child(Textarea::new(&self.routine_editor).h_full())))
             .child(status.text_size(px(theme::tok().t_note)).whitespace_nowrap().overflow_hidden())
     }
 
@@ -182,8 +182,10 @@ impl EecApp {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .bg(c.list)
                     .child(uniform_list("routine-log", n, cx.processor(Self::routine_log_rows)).track_scroll(&self.routine_log_scroll).size_full())
-                    .vertical_scrollbar(&self.routine_log_scroll),
+                    .vertical_scrollbar(&self.routine_log_scroll)
+                    .children(theme::bevel(theme::Frame::Sunken)),
             )
     }
 

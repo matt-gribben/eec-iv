@@ -35,7 +35,7 @@ impl EecApp {
         let c = controls::hsi_pin(&self.machine, i);
         let control = match c.kind {
             Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, NAME_W).w(px(168.)).h(px(t.row_ctrl)).into_any_element(),
-            Kind::Lamp { on } => theme::lamp_dot(on, 10.0, t.c.ok).into_any_element(),
+            Kind::Lamp { on } => theme::lamp_dot(on, 10.0, theme::Role::Ok).into_any_element(),
             Kind::Switch { on, enabled } => Switch::new(("hsi", i))
                 .xsmall()
                 .tab_stop(false)
