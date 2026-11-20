@@ -1,0 +1,126 @@
+# Draft ledger entries for VET1 (strategy v3-50a1cbf8, reference image eecanalyzer/VET1/VET1.BIN).
+# Not a ledger: [identity], [members.*], [profile] and the readings, bench and self-test
+# sections are still to be written. Keys marked 'proposed' need the format change in
+# emulator/docs/plans/ignition-edis.md, 'Proposal for E4'. reference arrays are raw ROM values.
+
+[scalar.ign_type]
+name      = "Ignition type"
+addr      = "0xC9FE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW"
+
+[scalar.pipsc]
+name      = "PIPsC"
+addr      = "0xCA12"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/VET1.md: section 2: PIPs per engine cycle; launch-table and RPM-constant index"
+
+[function.maf]
+addr       = "0xBE22"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = "1/4096"
+x_unit     = "V"
+y_scale    = 0.3168
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [[65535, 2983], [20480, 2983], [18842, 2416], [18022, 2163], [17203, 1930], [16384, 1714], [15565, 1515], [14746, 1332], [13926, 1165], [13107, 1013], [12288, 876], [11469, 751], [10650, 637], [9830, 537], [9011, 447], [8602, 406], [8192, 369], [7782, 332], [7373, 298], [6963, 267], [6554, 238], [6144, 211], [5734, 186], [5325, 163], [4915, 142], [4506, 122], [4096, 104], [3072, 67], [2048, 40], [0, 0]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/VET1.md: section 5: Rf0 + 0x22 at 0x830C; Vmaf code 0x6BBB-0x6BCC; y_scale and unit are A9L's, INFERENCE"
+
+[function.thermistor]
+addr       = "0xC0E0"
+name       = "ECT / ACT thermistor"
+group      = "sensor"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Sensor input"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 2
+y_unit     = "°F"
+y_decimals = 0
+role       = "thermistor.curve"
+axes       = "through_input_network"
+y_si       = "degF"
+reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/VET1.md: section 5: byte lookup returning to 0x7C08; ad8 and ad9 move its input; the bytes are A9L's 0x8DB0, its scales INFERENCE here"
+
+[function.injector_offset]
+addr       = "0xC892"
+name       = "Injector offset vs battery"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Battery"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = 0.03125
+y_unit     = "ms"
+y_decimals = 3
+role       = "injectors.dead_time"
+axes       = "as_role"
+reference  = [[255, 16], [208, 16], [192, 22], [176, 27], [160, 36], [144, 48], [128, 66], [120, 82], [112, 104], [96, 133], [0, 133]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/VET1.md: section 5: call 0x80DF, inline 0x452A; input 0x0329 = Vbat x 16; x 0x0D06 at 0x80EF; 31.25 us per count by that constant"
+note         = "That this is the injector dead time is INFERENCE (A9L's injector offset has the same input, scale and shape)."
+
+[signals]
+pip    = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: dispatch bit 0 -> 0x6003" }
+vss    = { pin = "hsi:5", display = "VSS", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: 0x6543, A9L's VSS shape; enabled by 0xC0F6 = 1" }
+cid    = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: 0x64DF; enabled by 0xCA02 = 1" }
+idm    = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: 0x51F0, ANTI's IDM shape" }
+saw    = { pin = "hso:8", aliases = ["spout"], label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 3: SAW command table and runs" }
+inj1   = { pin = "hso:0", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+inj2   = { pin = "hso:1", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+inj3   = { pin = "hso:2", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+inj4   = { pin = "hso:3", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+inj5   = { pin = "hso:4", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+inj6   = { pin = "hso:5", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)" }
+vcal   = { pin = "ad:1", display = "VCAL", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: A9L layout" }
+vpwr   = { pin = "ad:2", display = "VPWR", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: Vbat x 16 byte 0x0329" }
+maf    = { pin = "ad:6", display = "MAF", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: Vmaf code 0x6BBB" }
+tp     = { pin = "ad:7", display = "TP", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: A9L layout" }
+ect    = { pin = "ad:8", display = "ECT", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: thermistor input" }
+act    = { pin = "ad:9", display = "ACT", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: pin map: thermistor input" }
+ego1   = { pin = "ad:11", display = "EGO1", label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: pin map: A9L layout" }
+# Not given: isc, evr, fp, am1, am2 (UNKNOWN, not traced). ad0 and ad5 are not converted (FACT); no BP input: the HSI2 handler 0x6562 is disabled (0xC100 = 0).
+
+[plant]
+injector_banks = { v = [0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: fuel-side banks: one EGO channel converted (ad11; ad5 is not)" }
+driven_hsi     = { v = ["pip", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: HSI mask (FACT); line roles from handler shapes" }
+driven_ad      = { v = ["vcal", "vpwr", "maf", "tp", "ect", "act", "ego1"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/VET1.md: A/D channels converted (FACT); roles beyond maf, ect, act and vpwr from A9L's layout" }
+pips_per_rev   = { v = 3, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 2: PIPsC 6" }
+
+[plant.inputs]
+maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: Vmaf = MAF x 0x2800 / VCAL, as A9L" }
+# The other keys (tar_counts, vcal_counts, vpwr_volts_per_count, sccs_counts, nds_*, ego_inverted)
+# are A9L's network values and were not traced here; see the proposal's point (a).
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
+selector       = "scalar.ign_type"
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+pips_per_cycle = "scalar.pipsc"

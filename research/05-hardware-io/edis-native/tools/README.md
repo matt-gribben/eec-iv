@@ -11,3 +11,4 @@ and `edisscan::load`): put them under that crate's `src/bin/` with
 | `probe.rs` | Runs one image with a PIP square wave and reports base registers, HSI masks, A/D channels converted, LSO/BIDI bits toggled, HSO activity and the injector sequence; `vary=`, `fn=`, `watch=`, `peek=`, `poke=`, `freq=` as in its header |
 | `fdump.rs` | Prints a Ford function's (X, Y) pairs from the ROM, X falling to 0 (`fdump <image> <addr> b|w|sb|sw`) |
 | `range.sh` | Prints the lines of a listing between two addresses (`range.sh X.lst 58b0 5990`) |
+| `gen_drafts.py` | Writes `../drafts/*.toml` from the values in the strategy notes (`python3 gen_drafts.py ../drafts`) |
