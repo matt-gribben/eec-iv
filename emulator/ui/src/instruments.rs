@@ -215,9 +215,10 @@ impl Render for Instruments {
             .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))))
             .child(Tab::new().label("Tables"))
             .child(Tab::new().label("Curves"));
+        // Instruments opens only with a ROM loaded, and closes with the emulator window.
         let body = match snap {
-            None => div().p_4().child("The emulator window has closed.").into_any_element(),
-            Some(s) if !s.has_rom => div().p_4().text_color(theme::muted(cx)).child("No ROM loaded.").into_any_element(),
+            None => div().into_any_element(),
+            Some(s) if !s.has_rom => div().into_any_element(),
             Some(s) => match self.tab {
                 0 => self.render_dash(&s, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),

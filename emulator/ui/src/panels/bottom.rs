@@ -51,6 +51,14 @@ impl EecApp {
             .child(Tab::new().label("Engine"))
             .child(Tab::new().label(if self.routine_running() { "Routines (running)" } else { "Routines" }));
 
+        // With no ROM every tab is empty.
+        if !has_rom {
+            return v_flex()
+                .h(px(HEIGHT))
+                .flex_none()
+                .w_full()
+                .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)));
+        }
         if matches!(self.tab, BottomTab::Engine | BottomTab::Routines) {
             let (height, body) = if self.tab == BottomTab::Engine {
                 (HEIGHT, self.render_engine(cx))
@@ -70,7 +78,7 @@ impl EecApp {
             BottomTab::Memory => h_flex()
                 .gap_2()
                 .child(div().text_color(muted).child("peek reads"))
-                .child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).small().font_family(MONO).disabled(!has_rom))),
+                .child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).small().font_family(MONO))),
             BottomTab::HsoLog => h_flex().text_color(muted).child("HSO commands as they fire (periph.hso_log)"),
             BottomTab::Trace => h_flex().text_color(muted).child(if self.machine.trace_on {
                 "recording the last 1000 instructions"
@@ -80,7 +88,7 @@ impl EecApp {
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
-            BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => ("mem", if has_rom { 0x1000 } else { 0 }, self.mem_scroll.clone()),
+            BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => ("mem", 0x1000, self.mem_scroll.clone()),
             BottomTab::HsoLog => ("hso", hso_len, self.hso_scroll.clone()),
             BottomTab::Trace => ("trace", trace_len, self.trace_scroll.clone()),
         };
@@ -113,7 +121,7 @@ impl EecApp {
                     .flex_1()
                     .min_h_0()
                     .px_2()
-                    .when(count == 0, |d| d.child(div().text_color(muted).child(if has_rom { "(empty)" } else { "No ROM" })))
+                    .when(count == 0, |d| d.child(div().text_color(muted).child("(empty)")))
                     .child(list.track_scroll(&scroll).size_full())
                     .vertical_scrollbar(&scroll),
             )

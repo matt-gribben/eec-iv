@@ -2,7 +2,7 @@
 //! Rows are decoded with `Cpu::decode_at` (peek-based) while rendering. Click the gutter to
 //! toggle a breakpoint; "Follow PC" keeps the current instruction in view.
 
-use crate::app::{EecApp, display_path};
+use crate::app::EecApp;
 use crate::theme::{self, BP_RED, MONO, PC_BG, ROW_H};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -57,7 +57,6 @@ impl EecApp {
                     })),
             );
 
-        let tried_default = self.tried_default.as_deref().map(display_path);
         let body = if has_rom {
             div()
                 .relative()
@@ -75,14 +74,19 @@ impl EecApp {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .gap_2()
-                .text_color(muted)
-                .child(div().text_size(px(15.)).child("No ROM loaded"))
-                .child("Open a ROM image with Open ROM... (Cmd-O) or pass it on the command line:")
-                .child(div().font_family(MONO).child("eec-ui path/to/rom.bin"))
-                .children(tried_default.map(|p| {
-                    div().w_full().px_4().text_center().text_size(px(theme::T_NOTE)).child(format!("Default looked for: {p}"))
-                }))
+                .gap_3()
+                .child(div().text_size(px(theme::T_TITLE)).text_color(muted).child("No ROM"))
+                .child(
+                    Button::new("open-empty")
+                        .xsmall()
+                        .primary()
+                        .label("Open ROM")
+                        .tab_stop(false)
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.refocus(window, cx);
+                            this.open_rom_dialog(cx);
+                        })),
+                )
                 .into_any_element()
         };
 

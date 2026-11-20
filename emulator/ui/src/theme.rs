@@ -7,6 +7,8 @@ use gpui_kit::*;
 pub const MONO: &str = "Menlo";
 pub const T_UI: f32 = 12.0;
 pub const T_NOTE: f32 = 11.0;
+/// Pane titles and the empty-state title.
+pub const T_TITLE: f32 = 14.0;
 pub const ROW_H: f32 = 18.0;
 
 pub const PC_BG: u32 = 0x1F4FC4;

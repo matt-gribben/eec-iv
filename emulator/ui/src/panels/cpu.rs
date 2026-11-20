@@ -20,7 +20,7 @@ impl EecApp {
         let muted = theme::muted(cx);
         let panel = v_flex().id("cpu-panel").w(px(372.)).flex_none().h_full().px_2().pb_2().border_r_1().border_color(border);
         let Some(cpu) = self.machine.cpu.as_ref() else {
-            return panel.child(theme::section("CPU", cx)).child(div().text_color(muted).child("No ROM")).into_any_element();
+            return panel.into_any_element();
         };
 
         let f = cpu.f;

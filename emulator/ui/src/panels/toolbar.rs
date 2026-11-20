@@ -17,9 +17,9 @@ impl EecApp {
         let border = theme::border(cx);
         let muted = theme::muted(cx);
         let rom = match &self.machine.rom {
-            Some(r) if self.machine.ledger.is_some() => format!("{}  ({} bytes, {})", r.name, r.image.len(), self.labels.name),
-            Some(r) => format!("{}  ({} bytes)", r.name, r.image.len()),
-            None => "No ROM loaded".into(),
+            Some(r) if self.machine.ledger.is_some() => Some(format!("{}  ({} bytes, {})", r.name, r.image.len(), self.labels.name)),
+            Some(r) => Some(format!("{}  ({} bytes)", r.name, r.image.len())),
+            None => None,
         };
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         let key_gate = self.machine.gate(crate::gates::Control::KeyCycle);
@@ -107,6 +107,7 @@ impl EecApp {
                     .label("Instruments")
                     .tooltip("Dashboard, live tables and curves in a separate window (Cmd-I)")
                     .tab_stop(false)
+                    .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.open_instruments(cx);
                         refocus(this, window, cx);
@@ -171,14 +172,16 @@ impl EecApp {
                     })),
             )
             .child(div().flex_1())
-            .child(
-                div()
-                    .id("rom-name")
-                    .text_color(muted)
-                    .whitespace_nowrap()
-                    .child(rom)
-                    .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
-            )
+            .when_some(rom, |d, rom| {
+                d.child(
+                    div()
+                        .id("rom-name")
+                        .text_color(muted)
+                        .whitespace_nowrap()
+                        .child(rom)
+                        .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
+                )
+            })
     }
 
     pub(crate) fn render_status(&mut self, cx: &mut Context<Self>) -> Div {
@@ -188,7 +191,13 @@ impl EecApp {
             h_flex().gap_1().child(div().text_color(muted).child(label)).child(div().font_family(MONO).child(value))
         };
         let Some(cpu) = self.machine.cpu.as_ref() else {
-            return h_flex().px_2().py_1().border_b_1().border_color(border).text_color(muted).child("Load a ROM to start");
+            return h_flex()
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(border)
+                .text_size(px(theme::T_NOTE))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("No ROM"));
         };
         let state = if self.running { "running" } else { "paused" };
         let eff = match self.effective_speed() {

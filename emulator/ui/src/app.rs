@@ -14,6 +14,8 @@ use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
 use gpui_kit::component::notification::Notification;
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -74,6 +76,8 @@ pub enum BannerKind {
 pub struct Banner {
     pub kind: BannerKind,
     pub text: SharedString,
+    /// Shown on hover (the full path of a file the banner names).
+    pub detail: Option<SharedString>,
     /// A "Stopped: ..." banner. It describes the current stop, so Run, Step and Reset clear it.
     pub stop: bool,
 }
@@ -138,8 +142,6 @@ pub struct EecApp {
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
     last_wd_toast: Option<Instant>,
-    /// The default ROM path, when it was looked for (no ROM given on the command line).
-    pub(crate) tried_default: Option<PathBuf>,
     _subs: Vec<Subscription>,
     _run: Task<()>,
 }
@@ -283,20 +285,16 @@ impl EecApp {
             instruments: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
-            tried_default: None,
             _subs: subs,
             _run: run,
         };
 
-        let path = args.rom.clone().or_else(|| {
-            let p = PathBuf::from(DEFAULT_ROM);
-            app.tried_default = Some(p.clone());
-            p.is_file().then_some(p)
-        });
+        let path = args.rom.clone().or_else(|| Some(PathBuf::from(DEFAULT_ROM)).filter(|p| p.is_file()));
         if let Some(path) = path {
+            let detail = display_path(&path);
             match Rom::from_path(path) {
                 Ok(rom) => app.load_rom(rom),
-                Err(e) => app.set_banner(BannerKind::Error, e),
+                Err(e) => app.set_banner_detail(BannerKind::Error, e, detail),
             }
         }
         if args.run && app.machine.cpu.is_some() {
@@ -310,7 +308,11 @@ impl EecApp {
     }
 
     pub(crate) fn set_banner(&mut self, kind: BannerKind, text: impl Into<SharedString>) {
-        self.banner = Some(Banner { kind, text: text.into(), stop: false });
+        self.banner = Some(Banner { kind, text: text.into(), detail: None, stop: false });
+    }
+
+    pub(crate) fn set_banner_detail(&mut self, kind: BannerKind, text: impl Into<SharedString>, detail: impl Into<SharedString>) {
+        self.banner = Some(Banner { kind, text: text.into(), detail: Some(detail.into()), stop: false });
     }
 
     /// Drops a "Stopped: ..." banner (load and parse errors stay until dismissed).
@@ -332,7 +334,7 @@ impl EecApp {
         let (name, size) = (rom.name.clone(), rom.image.len());
         if size == 0 {
             // Checked before loading, so the current machine (if any) is left alone.
-            self.set_banner(BannerKind::Error, format!("can't load {name}: the file is empty (0 bytes)"));
+            self.set_banner(BannerKind::Error, format!("Can't load {name}: empty file"));
             return;
         }
         self.cancel_routine("a ROM was opened");
@@ -404,6 +406,10 @@ impl EecApp {
     }
 
     pub(crate) fn reset(&mut self) {
+        // Cmd-R does nothing while Reset is disabled.
+        if !self.has_rom() {
+            return;
+        }
         self.cancel_routine("the machine was reset");
         match self.machine.reset() {
             Ok(()) => {
@@ -441,6 +447,10 @@ impl EecApp {
 
     /// Opens the Instruments window (dashboard, tables, curves), or brings it to the front.
     pub(crate) fn open_instruments(&mut self, cx: &mut Context<Self>) {
+        // Cmd-I does nothing while Instruments is disabled.
+        if !self.has_rom() {
+            return;
+        }
         if let Some(h) = self.instruments
             && h.update(cx, |_, window, _| window.activate_window()).is_ok()
         {
@@ -587,7 +597,7 @@ impl EecApp {
             StopReason::Illegal { .. } => BannerKind::Error,
             StopReason::WatchdogReset { .. } => BannerKind::Warning,
         };
-        self.banner = Some(Banner { kind, text: format!("Stopped: {reason}").into(), stop: true });
+        self.banner = Some(Banner { kind, text: format!("Stopped: {reason}").into(), detail: None, stop: true });
         self.show_pc(true);
     }
 
@@ -625,11 +635,12 @@ impl EecApp {
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
+            let detail = display_path(&path);
             let rom = cx.background_executor().spawn(async move { Rom::from_path(path) }).await;
             let _ = this.update(cx, |this, cx| {
                 match rom {
                     Ok(rom) => this.load_rom(rom),
-                    Err(e) => this.set_banner(BannerKind::Error, e),
+                    Err(e) => this.set_banner_detail(BannerKind::Error, e, detail),
                 }
                 cx.notify();
             });
@@ -794,10 +805,12 @@ impl Render for EecApp {
                 BannerKind::Warning => Alert::warning("banner", b.text.clone()),
                 BannerKind::Error => Alert::error("banner", b.text.clone()),
             };
-            alert.banner().on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
+            let alert = alert.banner().on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.banner = None;
                 cx.notify();
-            }))
+            }));
+            let detail = b.detail.clone();
+            div().id("banner-wrap").child(alert).when_some(detail, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx)))
         });
 
         let main = div()

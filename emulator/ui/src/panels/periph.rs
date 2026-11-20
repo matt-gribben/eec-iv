@@ -26,15 +26,10 @@ impl EecApp {
         let has_rom = self.has_rom();
         let note = |text: &'static str| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
 
-        // Live peripheral state. With no CPU there is nothing to show, so one note stands in for
-        // it rather than zeros that look like register values.
-        let state = match self.machine.periph_view() {
-            Some(v) => self.render_periph_state(&v, cx).into_any_element(),
-            None => v_flex()
-                .child(theme::section("Peripherals", cx))
-                .child(note("No ROM: outputs, timer, interrupts, HSO, A/D and watchdog show once a ROM is loaded."))
-                .into_any_element(),
-        };
+        let panel = v_flex().id("periph-panel").w(px(360.)).flex_none().h_full().px_2().pb_2().gap_1().border_l_1().border_color(border);
+        // Live peripheral state; with no ROM the panel is empty.
+        let Some(view) = self.machine.periph_view() else { return panel.into_any_element() };
+        let state = self.render_periph_state(&view, cx);
 
         let hsi = self.render_hsi(labels, cx);
         let codes = self.render_codes(cx);
@@ -62,16 +57,7 @@ impl EecApp {
                 .child(div().w(px(42.)).font_family(MONO).text_right().text_color(muted).child(format!("{:.3}V", raw as f32 * 5.0 / 1023.0)))
         });
 
-        v_flex()
-            .id("periph-panel")
-            .w(px(360.))
-            .flex_none()
-            .h_full()
-            .px_2()
-            .pb_2()
-            .gap_1()
-            .border_l_1()
-            .border_color(border)
+        panel
             .child(state)
             .child(theme::section("A/D inputs (0-1023)", cx))
             .child(note("Volts assume a 5 V reference: value * 5 / 1023"))

@@ -15,7 +15,6 @@ instruments.rs:Inj. pulse (module) | S1e: Injector PW
 instruments.rs:MAF (module) | S1e: MAF
 instruments.rs:A/F | S1d: AFR
 instruments.rs:the scale is not known | S1d: cut
-panels/disasm.rs:Open ROM... (Cmd-O) | S1a: no-ROM empty state
 panels/engine.rs:Use the engine simulator | S1b: Use Engine
 panels/engine.rs:once the module fires | S1b: cut tooltip
 panels/engine.rs:with the module still powered | S1b: cut tooltip

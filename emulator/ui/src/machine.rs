@@ -45,7 +45,8 @@ pub struct Rom {
 
 impl Rom {
     pub fn from_path(path: PathBuf) -> Result<Rom, String> {
-        let image = std::fs::read(&path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+        let name = path.file_name().map_or_else(|| path.display().to_string(), |f| f.to_string_lossy().into_owned());
+        let image = std::fs::read(&path).map_err(|e| format!("Can't open {name}: {}", io_cause(&e)))?;
         Ok(Rom::from_bytes(Some(path), image))
     }
 
@@ -56,6 +57,18 @@ impl Rom {
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_else(|| "(in memory)".into());
         Rom { path, name, image }
+    }
+}
+
+/// A file error in plain words ("file not found", not "No such file or directory (os error 2)").
+pub fn io_cause(e: &std::io::Error) -> String {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::NotFound => "file not found".into(),
+        K::PermissionDenied => "permission denied".into(),
+        K::IsADirectory => "it is a folder".into(),
+        K::InvalidData => "unreadable data".into(),
+        k => k.to_string(),
     }
 }
 
@@ -393,7 +406,7 @@ impl Machine {
 
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
-        let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
+        let cpu = machine_with_rom(&rom.image).map_err(|e| format!("Can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
@@ -933,6 +946,19 @@ pub(crate) mod tests {
         let mut m = Machine::default();
         m.load(r).expect("synthetic ROM loads");
         m
+    }
+
+    /// A ROM that can't be opened is named by its file name with the cause in plain words; the
+    /// path is left for the banner's tooltip. A load of no CPU leaves Reset with nothing to do.
+    #[test]
+    fn open_errors_name_the_file_not_the_path() {
+        let e = Rom::from_path(PathBuf::from("/nonexistent-eec-ui/dir/rom.bin")).err().unwrap();
+        assert_eq!(e, "Can't open rom.bin: file not found");
+        let dir = std::env::temp_dir();
+        let e = Rom::from_path(dir.clone()).err().unwrap();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(e, format!("Can't open {name}: it is a folder"));
+        assert!(Machine::default().reset().is_err());
     }
 
     #[test]
