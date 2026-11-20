@@ -139,6 +139,21 @@ pub struct Inputs {
     pub plant: Plant,
 }
 
+/// A toolbar command that also has a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    RunPause,
+    Step,
+    Reset,
+    KeyCycle,
+    Instruments,
+}
+
+#[cfg(test)]
+impl Command {
+    pub const ALL: [Command; 5] = [Command::RunPause, Command::Step, Command::Reset, Command::KeyCycle, Command::Instruments];
+}
+
 /// What the module is plugged into.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plant {
@@ -724,6 +739,15 @@ impl Machine {
 
     /// Whether Key cycle does anything now: a ROM is loaded and the strategy has a key-cycle
     /// profile. Cmd-K is a no-op otherwise.
+    /// Whether `cmd`'s toolbar button is enabled. Its shortcut and its menu item do nothing while
+    /// it is not: the button and the action handler both ask here.
+    pub fn enabled(&self, cmd: Command) -> bool {
+        match cmd {
+            Command::KeyCycle => self.can_key_cycle(),
+            Command::RunPause | Command::Step | Command::Reset | Command::Instruments => self.cpu.is_some(),
+        }
+    }
+
     pub fn can_key_cycle(&self) -> bool {
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         self.cpu.is_some() && self.gate(Control::KeyCycle).is_ok()
@@ -1196,6 +1220,24 @@ pub(crate) mod tests {
         let mut m = Machine::default();
         m.load(rom).expect("A9L loads");
         Some(m)
+    }
+
+    /// With no ROM every toolbar command (and so its shortcut) is off; with a ROM all are on but
+    /// Key cycle, which needs the strategy's KAM range.
+    #[test]
+    fn commands_need_a_rom_and_key_cycle_a_kam_range() {
+        let none = Machine::default();
+        for c in Command::ALL {
+            assert!(!none.enabled(c), "{c:?} with no ROM");
+        }
+        let m = machine(spin_rom());
+        for c in Command::ALL {
+            assert_eq!(m.enabled(c), c != Command::KeyCycle, "{c:?} on a synthetic ROM");
+        }
+        let Some(a9l) = a9l() else { return };
+        for c in Command::ALL {
+            assert!(a9l.enabled(c), "{c:?} on A9L");
+        }
     }
 
     /// The A9L labels (and bench) follow the code, not the file name: the A9L bytes under another

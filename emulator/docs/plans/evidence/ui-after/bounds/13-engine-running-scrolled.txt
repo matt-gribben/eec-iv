@@ -2,6 +2,8 @@ bottom 0 610 1280 210
 bottom-tabs 0 610 1280 26
 cpu 0 60 371 549
 disasm 372 60 548 549
+engine-controls 8 402 350 278
+engine-switches 8 506 350 44
 periph 921 60 359 549
 status 0 33 1280 26
 toolbar 0 0 1280 32

@@ -287,7 +287,9 @@ pub const RETRO: Tokens = Tokens {
         info_fill: hex(0x00FFFF),
         on_status: hex(0x000000),
         popover: hex(0xFFFFE1),
-        disabled: hex(0x808080),
+        // Darker than the reference #808080 (3.9:1 on white): it is also the kit's placeholder
+        // colour, and placeholders sit on the white fields.
+        disabled: hex(0x6D6D6D),
         gauge_face: hex(0xFFFFFF),
         meter_fill: hex(0x000080),
     },
@@ -489,6 +491,16 @@ pub fn button(b: gpui_kit::component::button::Button, default: bool) -> AnyEleme
     }
 }
 
+/// A region's main action (Run, Start, Use Engine, the routine's Run, Open ROM in the empty
+/// state): filled in the accent while enabled. Disabled, it is drawn as every disabled button is
+/// (border and a muted label), because the accent at the kit's disabled alpha all but vanishes
+/// on the window background; in Retro it then loses the default button's ring too.
+pub fn main_action(b: gpui_kit::component::button::Button, enabled: bool) -> AnyElement {
+    use gpui_kit::component::Disableable as _;
+    use gpui_kit::component::button::ButtonVariants as _;
+    button(if enabled { b.primary() } else { b.disabled(true) }, enabled)
+}
+
 /// `el` with a sunken bevel over it (a field, a list, a readout) in a theme with bevels.
 pub fn sunken<E: ParentElement>(el: E) -> E {
     sunken_if(el, true)
@@ -569,16 +581,25 @@ pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
 
 /// The dot of a lamp: on, a disc of the role's fill; off, a faint ring with no fill (on and off
 /// differ in shape as well as colour). With bevels the lit disc keeps a dark rim (flat-shaded).
-pub fn lamp_dot(on: bool, size: f32, role: Role) -> Div {
+/// `driven`: a source drives the bit, and the ring is INFO whether lit or not. Every round mark
+/// in the panels is this dot, at [`DOT`] (the MIL at [`MIL_DOT`]).
+pub fn lamp_dot(on: bool, size: f32, role: Role, driven: bool) -> Div {
     let t = tok();
     let c = t.c;
     let fill = c.fill(role);
-    let rim = t.bevel.map_or(fill, |b| b.shadow);
-    div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(fill).border_color(rim) } else { d.border_color(c.faint) })
+    let rim = if driven { c.info } else if on { t.bevel.map_or(fill, |b| b.shadow) } else { c.faint };
+    div().size(px(size)).flex_none().rounded_full().border_1().border_color(rim).when(on, |d| d.bg(fill))
 }
 
 /// The dot of an indicator in panels, px.
 pub const DOT: f32 = 8.0;
+/// The MIL's dot, px (one size up: it is the one lamp a driver looks for).
+pub const MIL_DOT: f32 = 10.0;
+
+/// The mark of a control a source drives (beside a meter or a driven value): a lit INFO dot.
+fn driven_mark() -> Div {
+    lamp_dot(true, DOT, Role::Info, false)
+}
 
 /// A tooltip builder for a fixed text.
 pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
@@ -589,7 +610,12 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
 /// An indicator, dot form (panels): the dot and a MUTED caption. Off is a FAINT ring, on a disc
 /// of `role`.
 pub fn indicator(label: impl Into<SharedString>, on: bool, role: Role) -> Div {
-    h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, DOT, role)).child(div().text_color(muted()).child(label.into()))
+    indicator_sized(label, on, role, DOT)
+}
+
+/// An [`indicator`] with a dot of `size` px ([`MIL_DOT`] for the MIL).
+pub fn indicator_sized(label: impl Into<SharedString>, on: bool, role: Role, size: f32) -> Div {
+    h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, size, role, false)).child(div().text_color(muted()).child(label.into()))
 }
 
 /// An indicator, pill form (dashboard): off a FAINT ring with MUTED text, on filled in `role`
@@ -762,7 +788,7 @@ pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, wid
         .border_color(t.c.border)
         .relative()
         .bg(t.c.list)
-        .child(div().size(px(6.)).flex_none().rounded_full().bg(t.c.info))
+        .child(driven_mark())
         .child(div().font_family(t.mono).whitespace_nowrap().child(text.into()))
         .children(bevel(Frame::Sunken))
         .tooltip(tip(by.tooltip()))
@@ -831,7 +857,7 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
         .w_full()
         .h(px(16.))
         .gap_1()
-        .child(div().size(px(6.)).flex_none().rounded_full().bg(c.info))
+        .child(driven_mark())
         .child(match tok().bevel {
             // A sunken white track with the bar in the gauge colour.
             Some(_) => sunken(div().relative().flex_1().h(px(10.)).p(px(2.)).bg(c.list).child(div().h_full().bg(c.meter_fill).w(relative(frac)))),
@@ -843,39 +869,71 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
 /// A lamp standing in for a switch whose state a source drives: an INFO ring, filled OK when on,
 /// the label, and the tooltip naming the source.
 pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver) -> Stateful<Div> {
-    let c = tok().c;
     h_flex()
         .id(id)
         .gap_1()
         .text_size(px(tok().t_note))
-        .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok_fill)))
+        .child(lamp_dot(on, DOT, Role::Ok, true))
         .child(div().text_color(muted()).child(label.into()))
         .tooltip(tip(by.tooltip()))
 }
 
 /// Width of the switch (or lamp) column of a pin row.
 pub const PIN_CONTROL_W: f32 = 32.0;
+/// Width of the name column of a pin row.
+pub const PIN_NAME_W: f32 = 42.0;
+/// The gap between the columns of a pin row (`gap_1`).
+const PIN_GAP: f32 = 4.0;
+/// Glyph advance of the mono fonts as a fraction of the size (Menlo 0.602, Courier New 0.600),
+/// rounded up, for sizing fixed slots.
+pub const MONO_ADVANCE: f32 = 0.61;
+/// The frequency slot of a pin row, in mono glyphs: "NNNN.N Hz".
+pub const HZ_CHARS: usize = 9;
+/// The duty slot of a pin row, in mono glyphs: "NNN %".
+pub const DUTY_CHARS: usize = 5;
+/// The width the kit's overlay scrollbar takes at the right edge of a scrolling pane (thumb
+/// inset and width while dragged); content keeps clear of it.
+pub const SCROLL_GUTTER: f32 = 12.0;
+
+/// Width of `chars` mono glyphs at `size` px.
+pub fn mono_w(chars: usize, size: f32) -> f32 {
+    (chars as f32 * size * MONO_ADVANCE).ceil()
+}
+
+/// Width of one pin row at the note size `t_note`: control, name, frequency and duty slots. The
+/// switch a user owns and the activity a source drives take the same row.
+pub fn pin_row_w(t_note: f32) -> f32 {
+    PIN_CONTROL_W + PIN_NAME_W + mono_w(HZ_CHARS, t_note) + mono_w(DUTY_CHARS, t_note) + 3.0 * PIN_GAP
+}
+
+/// A pin row: `control` in the control column, the name, then the frequency and duty slots
+/// (empty for a switch), [`pin_row_w`] wide and `h` high.
+fn pin_row(control: impl IntoElement, name: impl Into<SharedString>, hz: String, duty: String, h: f32) -> Div {
+    let t = tok();
+    let slot = |chars: usize, text: String| div().w(px(mono_w(chars, t.t_note))).flex_none().text_right().font_family(t.mono).text_color(t.c.muted).whitespace_nowrap().child(text);
+    h_flex()
+        .w(px(pin_row_w(t.t_note)))
+        .flex_none()
+        .h(px(h))
+        .gap(px(PIN_GAP))
+        .text_size(px(t.t_note))
+        .child(div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(control))
+        .child(div().w(px(PIN_NAME_W)).flex_none().whitespace_nowrap().overflow_hidden().child(name.into()))
+        .child(slot(HZ_CHARS, hz))
+        .child(slot(DUTY_CHARS, duty))
+}
+
+/// A pin the user owns (its switch, or a level lamp): the pin row with empty slots.
+pub fn pin(id: impl Into<ElementId>, control: AnyElement, name: impl Into<SharedString>, h: f32) -> Stateful<Div> {
+    pin_row(control, name, String::new(), String::new(), h).id(id)
+}
 
 /// A pin that switches faster than the display: lit while edges arrive, its frequency and duty
-/// beside it (from the pin's edge ring), never a level sampled per frame. A pin a source drives
-/// carries the INFO ring and the source in its tooltip.
-pub fn pulse(id: impl Into<ElementId>, label: impl Into<SharedString>, a: Activity, by: Option<Driver>, label_w: f32) -> Stateful<Div> {
-    let t = tok();
-    let c = t.c;
-    let dot = div()
-        .size(px(10.))
-        .flex_none()
-        .rounded_full()
-        .border_1()
-        .border_color(if by.is_some() { c.info } else if a.lit { t.bevel.map_or(c.ok_fill, |b| b.shadow) } else { c.faint })
-        .when(a.lit, |d| d.bg(c.ok_fill));
-    h_flex()
+/// in fixed slots (from the pin's edge ring), never a level sampled per frame. A pin a source
+/// drives carries the INFO ring and the source in its tooltip.
+pub fn pulse(id: impl Into<ElementId>, name: impl Into<SharedString>, a: Activity, by: Option<Driver>, h: f32) -> Stateful<Div> {
+    pin_row(lamp_dot(a.lit, DOT, Role::Ok, by.is_some()), name, a.hz_text(), a.duty_text(), h)
         .id(id)
-        .gap_1()
-        .text_size(px(t.t_note))
-        .child(div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(dot))
-        .child(div().w(px(label_w)).flex_none().whitespace_nowrap().child(label.into()))
-        .child(div().font_family(t.mono).text_color(c.muted).whitespace_nowrap().child(a.text()))
         .when_some(by, |d, by| d.tooltip(tip(by.tooltip())))
 }
 
@@ -945,6 +1003,10 @@ mod tests {
                     assert!(r >= 3.0, "{tn} on {sn}: {r:.2}");
                 }
             }
+            // `disabled` is also the kit's placeholder colour ("Go to"), which is text a user reads
+            // on a field (`list`). Disabled labels on the face are exempt from the floor.
+            let r = contrast(c.disabled, c.list);
+            assert!(r >= 4.5, "disabled (placeholder) on list: {r:.2}");
             let r = contrast(c.on_accent, c.accent);
             assert!(r >= 4.5, "on_accent on accent: {r:.2}");
             let r = contrast(c.on_selected, over(c.selected, c.list));
@@ -998,7 +1060,8 @@ mod tests {
         }
     }
 
-    /// Colours come from the tokens only: no colour literal outside this file.
+    /// Colours come from the tokens only: no colour literal outside this file (gpui's
+    /// constructors, this file's `hex`/`hexa`, or an `Rgba` struct literal).
     #[test]
     fn no_colour_literals_outside_the_theme() {
         fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -1018,11 +1081,74 @@ mod tests {
         for f in files.iter().filter(|f| !f.ends_with("theme.rs")) {
             let text = std::fs::read_to_string(f).expect("source is readable");
             for (i, line) in text.lines().enumerate() {
-                if ["rgb(0x", "rgba(0x", "hsla("].iter().any(|n| line.contains(n)) {
+                if ["rgb(0x", "rgba(0x", "hsla(", "hex(0x", "hexa(0x", "Rgba {"].iter().any(|n| line.contains(n)) {
                     hits.push(format!("{}:{}: {}", f.display(), i + 1, line.trim()));
                 }
             }
         }
         assert!(hits.is_empty(), "colour literals outside theme.rs:\n{}", hits.join("\n"));
+    }
+
+    /// The source files of ui/src as (file name, code before the test module).
+    fn sources() -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut out = Vec::new();
+        for sub in [dir.clone(), dir.join("panels")] {
+            for e in std::fs::read_dir(&sub).expect("ui/src is readable").flatten() {
+                let p = e.path();
+                if p.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&p).expect("source is readable");
+                    // The code only: the test modules quote what they look for.
+                    let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("").to_string();
+                    out.push((p.file_name().unwrap().to_string_lossy().into_owned(), code));
+                }
+            }
+        }
+        assert!(out.len() > 10);
+        out
+    }
+
+    /// One lamp style: every round mark in the panels is `lamp_dot` (the gauges draw their own
+    /// hub, the disassembly its breakpoint mark), and a panel's lamps are DOT or MIL_DOT, never a
+    /// literal size.
+    #[test]
+    fn every_round_mark_is_the_lamp_dot() {
+        let mut hits = Vec::new();
+        for (name, text) in sources() {
+            let allowed = match name.as_str() {
+                "gauge.rs" => usize::MAX,
+                "theme.rs" => 1,  // in lamp_dot
+                "disasm.rs" => 1, // the breakpoint mark (spec §2.4), not a lamp
+                _ => 0,
+            };
+            let n = text.matches("rounded_full()").count();
+            if n > allowed {
+                hits.push(format!("{name}: {n}"));
+            }
+            // The size argument of every call: a token (or `size`, passed through by
+            // `indicator_sized`).
+            for (at, _) in text.match_indices("lamp_dot(") {
+                let before = text[..at].chars().next_back();
+                if before.is_some_and(|c| c.is_alphanumeric() || c == '_') || text[..at].ends_with("fn ") {
+                    continue;
+                }
+                let args = &text[at + "lamp_dot(".len()..];
+                let size = args.split(',').nth(1).unwrap_or("").trim();
+                if !["DOT", "MIL_DOT", "theme::DOT", "theme::MIL_DOT", "size"].contains(&size) {
+                    hits.push(format!("{name}: lamp_dot size {size:?}"));
+                }
+            }
+        }
+        assert!(hits.is_empty(), "round marks outside lamp_dot, or a literal dot size: {hits:?}");
+    }
+
+    /// A region's main action goes through `main_action`, which drops the accent fill when it is
+    /// disabled: no `.primary()` anywhere else.
+    #[test]
+    fn primary_buttons_go_through_main_action() {
+        for (name, text) in sources() {
+            let n = text.lines().filter(|l| l.contains(".primary()") && !l.trim_start().starts_with("//")).count();
+            assert_eq!(n, usize::from(name == "theme.rs"), "{name}");
+        }
     }
 }

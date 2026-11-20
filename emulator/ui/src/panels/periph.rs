@@ -17,14 +17,25 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 
+/// Width of the peripherals column.
+pub const PERIPH_W: f32 = 360.0;
+
+/// The width inside the peripherals column for content: less its left border, the padding and
+/// the scrollbar gutter (pin rows must fit it).
+#[cfg(test)]
+pub fn periph_content_w(t: &theme::Tokens) -> f32 {
+    PERIPH_W - 1.0 - 2.0 * t.pad_pane - theme::SCROLL_GUTTER
+}
+
 impl EecApp {
     pub(crate) fn render_periph(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let border = theme::border();
         let muted = theme::muted();
         let labels = self.labels;
 
-        let column = theme::probe(v_flex().w(px(360.)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals")), "periph");
-        let panel = v_flex().id("periph-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2().gap_1();
+        let column = theme::probe(v_flex().w(px(PERIPH_W)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals")), "periph");
+        // Clear of the overlay scrollbar on the right, so no value sits under it.
+        let panel = v_flex().id("periph-panel").flex_1().min_h_0().pl(px(theme::tok().pad_pane)).pr(px(theme::tok().pad_pane + theme::SCROLL_GUTTER)).pb_2().gap_1();
         // Live peripheral state; with no ROM the pane is empty.
         let Some(view) = self.machine.periph_view() else { return column.into_any_element() };
         let state = self.render_periph_state(&view);
@@ -116,7 +127,7 @@ impl EecApp {
                     div()
                         .id("mil")
                         .py_1()
-                        .child(theme::indicator("MIL", on, theme::Role::Warn))
+                        .child(theme::indicator_sized("MIL", on, theme::Role::Warn, theme::MIL_DOT))
                         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .into_any_element(),
                 )
@@ -127,7 +138,7 @@ impl EecApp {
                     .id("mil-off")
                     .gap_2()
                     .py_1()
-                    .child(theme::indicator("MIL", false, theme::Role::Warn))
+                    .child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT))
                     .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                     .into_any_element(),
@@ -199,7 +210,7 @@ impl EecApp {
             .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
-                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, 42.0).w(px(168.)).h(px(theme::tok().row)))
+                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row))
             })))
             .child(theme::section("A/D and watchdog"))
             .child(theme::kv("Last A/D", ad_text(v, labels.ad)))
@@ -238,4 +249,20 @@ fn row_label(label: &'static str, value: u8) -> Div {
 
 fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
     format!("{:X} {} = {} ({:03X})", v.ad_channel, names[v.ad_channel as usize & 15], v.ad_result, v.ad_result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::periph_content_w;
+    use crate::theme::{self, THEMES};
+
+    /// A pin row (control, name, frequency and duty slots) fits the peripherals column clear of
+    /// the scrollbar, in every theme.
+    #[test]
+    fn pin_rows_fit_the_column() {
+        for t in THEMES {
+            let (row, room) = (theme::pin_row_w(t.t_note), periph_content_w(t));
+            assert!(row <= room, "pin row {row} px in {room} px ({})", t.mono);
+        }
+    }
 }

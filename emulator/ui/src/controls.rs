@@ -53,11 +53,36 @@ impl Activity {
         Activity { lit: rate.is_some() || level, rate }
     }
 
-    /// "53.3 Hz  50 %", or nothing at rest.
-    pub fn text(&self) -> String {
-        match self.rate {
-            Some((hz, duty)) => format!("{hz:.1} Hz  {:.0} %", duty * 100.0),
-            None => String::new(),
+    /// "53.3 Hz", or nothing at rest.
+    pub fn hz_text(&self) -> String {
+        self.rate.map_or(String::new(), |(hz, _)| format!("{hz:.1} Hz"))
+    }
+
+    /// "50 %", or nothing at rest.
+    pub fn duty_text(&self) -> String {
+        self.rate.map_or(String::new(), |(_, duty)| format!("{:.0} %", duty * 100.0))
+    }
+}
+
+/// The user's Engine slider values (RPM, throttle, rollers, brake, ambient) while a routine
+/// drives the engine: kept when the routine takes it, handed back when it lets go, so the user's
+/// controls return with the user's values (§5.3), not the routine's last ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeldSliders(Option<[f64; 5]>);
+
+impl HeldSliders {
+    /// Once per frame, before the sliders follow a routine: `driven` is whether a routine drives
+    /// the engine now, `user` reads the sliders. Returns the values to put back on the frame the
+    /// routine lets go (it ended, failed, was stopped or was cancelled by Reset or Open); a
+    /// routine that replaces another keeps the values held for the first.
+    pub fn track(&mut self, driven: bool, user: impl FnOnce() -> [f64; 5]) -> Option<[f64; 5]> {
+        match (driven, self.0.is_some()) {
+            (true, false) => {
+                self.0 = Some(user());
+                None
+            }
+            (false, true) => self.0.take(),
+            _ => None,
         }
     }
 }
@@ -301,7 +326,7 @@ pub fn all(m: &Machine, scripted: bool, routine_sti: bool) -> Vec<Ctl> {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Driver, Kind, all};
+    use super::{Activity, Driver, HeldSliders, Kind, all};
     use crate::machine::{Machine, Plant, Rom};
     use eec_emu::routine::{self, RoutineRun};
     use std::collections::HashMap;
@@ -430,5 +455,41 @@ wait 1
         assert!(bench.iter().find(|c| c.id == "hsi1").unwrap().kind.user_owned(), "KI stays the user's on the bench");
         m.set_inputs(|i| i.plant = Plant::None);
         assert!(all(&m, false, false).iter().filter(|c| c.id.starts_with("hsi") || c.id.starts_with("ad")).all(|c| c.kind.user_owned()));
+    }
+
+    /// A routine takes the engine: the user's values are kept (read once, before the sliders
+    /// follow the routine). It lets go: they come back once. A routine that replaces another
+    /// (no frame in between with the engine free) keeps the first values.
+    #[test]
+    fn the_users_slider_values_come_back_when_the_routine_lets_go() {
+        let user = [700.0, 5.0, 3.0, 10.0, 25.0];
+        let routine = [1500.0, 30.0, 0.0, 0.0, 25.0];
+        let mut held = HeldSliders::default();
+        assert_eq!(held.track(false, || user), None, "free: nothing held");
+        assert_eq!(held.track(true, || user), None, "taken: held");
+        // While the routine runs the sliders show its values; they are not read again.
+        for _ in 0..3 {
+            assert_eq!(held.track(true, || panic!("read while held")), None);
+        }
+        assert_eq!(held.track(false, || routine), Some(user), "let go: the user's values");
+        assert_eq!(held.track(false, || routine), None, "handed back once");
+        assert_eq!(held, HeldSliders::default());
+        held.track(true, || user);
+        held.track(true, || routine); // Replaced: no free frame between the two routines.
+        assert_eq!(held.track(false, || routine), Some(user));
+    }
+
+    /// The pin row's frequency and duty fit their fixed slots at the extremes.
+    #[test]
+    fn pulse_texts_fit_their_slots() {
+        use crate::theme::{DUTY_CHARS, HZ_CHARS};
+        for (hz, duty) in [(9999.94, 0.9996), (0.05, 0.0), (400.0, 0.5)] {
+            let a = Activity { lit: true, rate: Some((hz, duty)) };
+            assert!(a.hz_text().chars().count() <= HZ_CHARS, "{:?}", a.hz_text());
+            assert!(a.duty_text().chars().count() <= DUTY_CHARS, "{:?}", a.duty_text());
+        }
+        assert_eq!(Activity { lit: true, rate: Some((53.33, 0.5)) }.hz_text(), "53.3 Hz");
+        assert_eq!(Activity { lit: true, rate: Some((53.33, 0.5)) }.duty_text(), "50 %");
+        assert_eq!(Activity { lit: false, rate: None }.hz_text(), "");
     }
 }

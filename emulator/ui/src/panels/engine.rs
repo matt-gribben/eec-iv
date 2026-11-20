@@ -9,7 +9,7 @@ use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, table};
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
@@ -32,18 +32,16 @@ impl EecApp {
                 .gap_2()
                 .child(
                     h_flex().child(
-                        theme::button(Button::new("use-engine")
+                        theme::main_action(Button::new("use-engine")
                             .xsmall()
-                            .primary()
                             .label("Use Engine")
                             .tab_stop(false)
-                            .disabled(gate.is_err())
                             .when_some(gate.err().filter(|t| !t.is_empty()), |b, tip| b.tooltip(tip))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.set_inputs(|i| i.plant = Plant::Engine);
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })), true)
+                            })), gate.is_ok())
                     ),
                 )
                 .into_any_element();
@@ -133,8 +131,11 @@ impl EecApp {
                         cx.notify();
                     }))
                     .into_any_element(),
-                _ => div().h(px(20.)).flex().items_center().child(theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine)).into_any_element(),
+                _ => theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine).into_any_element(),
             })
+            // A fixed cell each, so the switches and the lamps that stand in for them take the
+            // same rows (rows below never move when a routine takes the engine).
+            .map(|el| div().w(px(SWITCH_CELL_W)).h(px(t.row_ctrl)).flex_none().flex().items_center().overflow_hidden().child(el).into_any_element())
             .collect();
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
         let choice = |id: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
@@ -167,27 +168,25 @@ impl EecApp {
         let warmup = choice("warmup", controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |e, i| e.ctl.warmup_rate = controls::WARMUP_RATES[i], cx);
         let labelled = |label: &'static str, control: AnyElement| h_flex().gap_2().h(px(t.row_ctrl)).child(div().w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(muted).child(label)).child(control);
 
-        v_flex()
+        let column = v_flex()
             .gap_1()
             .flex_none()
-            .w(px(350.))
+            .w(px(CONTROLS_W))
             .child(
                 h_flex()
                     .gap_2()
                     .h(px(t.row_ctrl))
                     .child(
-                        theme::button(Button::new("engine-start")
+                        theme::main_action(Button::new("engine-start")
                             .xsmall()
-                            .primary()
                             .label("Start")
                             .when_some(start_gate.err(), |b, tip| b.tooltip(tip))
                             .tab_stop(false)
-                            .disabled(mode != EngineMode::Off || !has_rom || start_gate.is_err() || scripted)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.start_engine();
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })), true)
+                            })), mode == EngineMode::Off && has_rom && start_gate.is_ok() && !scripted)
                     )
                     .child(
                         theme::button(Button::new("engine-stop")
@@ -208,7 +207,7 @@ impl EecApp {
             .child(row(EngineSlider::Throttle, "Throttle", &|v| format!("{v:.0} %")))
             .child(labelled("Gear", gear).child(div().font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0))))
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
-            .child(h_flex().flex_wrap().gap_x_3().children(switches))
+            .child(theme::probe(h_flex().w_full().flex_wrap().children(switches), "engine-switches"))
             .child(labelled("Ignition", ignition))
             .child(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")))
             .child(row(EngineSlider::Rollers, "Rollers", &|v| format!("{v:.0} mph")))
@@ -235,9 +234,15 @@ impl EecApp {
                             cx.notify();
                         },
                     )), false)),
-            )
+            );
+        theme::probe(column, "engine-controls")
     }
 }
+
+/// Width of the Engine tab's controls column.
+const CONTROLS_W: f32 = 350.0;
+/// Width of one engine switch cell: two to a row.
+const SWITCH_CELL_W: f32 = CONTROLS_W / 2.0;
 
 /// What flipping the engine switch `id` does.
 fn set_switch(e: &mut EngineSim, id: &str, on: bool) {

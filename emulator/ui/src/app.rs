@@ -1,12 +1,13 @@
 //! The window's view: owns the [`Machine`] on the main thread, drives it from a 16 ms timer task
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
+use crate::controls::HeldSliders;
 use crate::hsi_inputs;
 use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
-use crate::machine::{Machine, Rom, StopReason};
+use crate::machine::{Command, Machine, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use gpui_kit::component::alert::Alert;
@@ -23,6 +24,22 @@ use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 
 actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, Quit]);
+
+/// The app's key bindings (the screenshot harness binds the same, so tooltips show them).
+pub fn bind_keys(cx: &mut App) {
+    // Single-key shortcuts must not fire while an Input has focus (they would swallow typing).
+    cx.bind_keys([
+        KeyBinding::new("space", RunPause, Some("EecUi && !Input")),
+        // F10 after S: the last binding is the one tooltips and menus show.
+        KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
+        KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
+        KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
+        KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
+        KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
+        KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
+        KeyBinding::new("cmd-q", Quit, None),
+    ]);
+}
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
@@ -117,6 +134,8 @@ pub struct EecApp {
     ad_sliders_stale: bool,
     /// The plant may have changed: copy the Engine tab's slider positions into the engine.
     engine_from_sliders_pending: bool,
+    /// The user's Engine slider values while a routine drives the engine.
+    held_sliders: HeldSliders,
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
@@ -287,6 +306,7 @@ impl EecApp {
             engine_sliders,
             ad_sliders_stale: false,
             engine_from_sliders_pending: false,
+            held_sliders: HeldSliders::default(),
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
@@ -395,7 +415,8 @@ impl EecApp {
     }
 
     pub(crate) fn start_run(&mut self) {
-        if !self.has_rom() {
+        // Space does nothing while Run is disabled.
+        if !self.machine.enabled(Command::RunPause) {
             return;
         }
         self.machine.begin_run();
@@ -416,7 +437,7 @@ impl EecApp {
     }
 
     pub(crate) fn step_once(&mut self) {
-        if !self.has_rom() {
+        if !self.machine.enabled(Command::Step) {
             return;
         }
         self.running = false;
@@ -430,7 +451,7 @@ impl EecApp {
 
     pub(crate) fn reset(&mut self) {
         // Cmd-R does nothing while Reset is disabled.
-        if !self.has_rom() {
+        if !self.machine.enabled(Command::Reset) {
             return;
         }
         self.cancel_routine("Reset");
@@ -451,7 +472,7 @@ impl EecApp {
     /// Power off and on keeping Keep-Alive Memory (the self-test needs a valid KAM to pass).
     pub(crate) fn key_cycle(&mut self) {
         // Cmd-K does nothing while Key cycle is disabled.
-        if !self.machine.can_key_cycle() {
+        if !self.machine.enabled(Command::KeyCycle) {
             return;
         }
         self.cancel_routine("Key cycle");
@@ -470,7 +491,7 @@ impl EecApp {
     /// Opens the Instruments window (dashboard, tables, curves), or brings it to the front.
     pub(crate) fn open_instruments(&mut self, cx: &mut Context<Self>) {
         // Cmd-I does nothing while Instruments is disabled.
-        if !self.has_rom() {
+        if !self.machine.enabled(Command::Instruments) {
             return;
         }
         if let Some(h) = self.instruments
@@ -522,7 +543,9 @@ impl EecApp {
         }
     }
 
-    /// Stops the running routine, if any (the vehicle is left as it is).
+    /// Stops the running routine, if any. The vehicle stays where the routine left it; the
+    /// Engine tab's sliders, and with them the engine's controls, return to the user's values
+    /// on the next frame (`HeldSliders`).
     pub(crate) fn cancel_routine(&mut self, why: &str) {
         if let Some(run) = self.routine.as_mut().filter(|r| r.is_running()) {
             run.cancel(&mut self.machine);
@@ -669,6 +692,17 @@ impl EecApp {
     fn frame(&mut self, now: Instant, clock: &dyn Fn() -> Instant, window: &mut Window, cx: &mut Context<Self>) {
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
+        // A routine took the engine (keep the user's slider values) or let it go (put them back,
+        // and the engine follows them below).
+        let driven = self.routine_drives_engine();
+        let s = &self.engine_sliders;
+        let sliders = [&s.rpm, &s.throttle, &s.mph, &s.brake, &s.ambient];
+        if let Some(values) = self.held_sliders.track(driven, || sliders.map(|e| e.read(cx).value().start() as f64)) {
+            for (slider, v) in sliders.into_iter().zip(values) {
+                slider.update(cx, |st, cx| st.set_value(v as f32, window, cx));
+            }
+            self.engine_from_sliders_pending = true;
+        }
         if self.ad_sliders_stale {
             self.sync_ad_sliders(window, cx);
             cx.notify();

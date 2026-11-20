@@ -1,9 +1,10 @@
 //! Toolbar (ROM, run control, speed, break-on toggles) and the status line under it.
 
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
+use crate::machine::Command;
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE, ThemeKind};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
@@ -50,18 +51,16 @@ impl EecApp {
                     })), false)
             )
             .child(
-                theme::button(Button::new("run")
+                theme::main_action(Button::new("run")
                     .xsmall()
-                    .primary()
                     .w(px(64.))
                     .label(if self.running { "Pause" } else { "Run" })
                     .tooltip_with_action(if self.running { "Pause" } else { "Run" }, &RunPause, Some("EecUi"))
                     .tab_stop(false)
-                    .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.toggle_run();
                         refocus(this, window, cx);
-                    })), true)
+                    })), self.machine.enabled(Command::RunPause))
             )
             .child(
                 theme::button(Button::new("step")
@@ -69,7 +68,7 @@ impl EecApp {
                     .label("Step")
                     .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
                     .tab_stop(false)
-                    .disabled(!has_rom)
+                    .disabled(!self.machine.enabled(Command::Step))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.step_once();
                         refocus(this, window, cx);
@@ -81,7 +80,7 @@ impl EecApp {
                     .label("Reset")
                     .tooltip_with_action("Reset, clears KAM", &ResetMachine, Some("EecUi"))
                     .tab_stop(false)
-                    .disabled(!has_rom)
+                    .disabled(!self.machine.enabled(Command::Reset))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.reset();
                         refocus(this, window, cx);
@@ -96,7 +95,7 @@ impl EecApp {
                         None => b.tooltip_with_action("Key cycle, keeps KAM", &KeyCycle, Some("EecUi")),
                     })
                     .tab_stop(false)
-                    .disabled(!has_rom || key_gate.is_err())
+                    .disabled(!self.machine.enabled(Command::KeyCycle))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.key_cycle();
                         refocus(this, window, cx);
@@ -108,7 +107,7 @@ impl EecApp {
                     .label("Instruments")
                     .tooltip_with_action("Instruments", &OpenInstruments, Some("EecUi"))
                     .tab_stop(false)
-                    .disabled(!has_rom)
+                    .disabled(!self.machine.enabled(Command::Instruments))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.open_instruments(cx);
                         refocus(this, window, cx);

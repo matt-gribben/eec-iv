@@ -115,15 +115,13 @@ impl EecApp {
                             Ok(r) if self.has_rom() => self.machine.routine_run_gate(r),
                             _ => Ok(()),
                         };
-                        theme::button(button("routine-run", "Run")
-                            .primary()
+                        theme::main_action(button("routine-run", "Run")
                             .when_some(gate.err(), |b, tip| b.tooltip(tip))
-                            .disabled(parsed.is_err() || !self.has_rom() || gate.is_err())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.run_routine(cx);
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })), true)
+                            })), parsed.is_ok() && self.has_rom() && gate.is_ok())
                     })
                     .child(
                         theme::button(button("routine-save", if builtin { "Save as" } else { "Save" })
@@ -147,7 +145,9 @@ impl EecApp {
                         this.delete_routine(window, cx);
                     })), false)),
             )
-            .child(theme::sunken(div().flex_1().min_h_0().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).child(Textarea::new(&self.routine_editor).h_full())))
+            // The kit's input sets its own text size, so the size and font go on the Textarea
+            // itself (its style is applied last).
+            .child(theme::sunken(div().flex_1().min_h_0().child(Textarea::new(&self.routine_editor).xsmall().h_full().font_family(theme::mono()).text_size(px(theme::tok().t_ui)))))
             .child(status.text_size(px(theme::tok().t_note)).whitespace_nowrap().overflow_hidden())
     }
 

@@ -69,6 +69,7 @@ impl Session {
         );
         cx.update(|cx| {
             gpui_kit::init(cx);
+            crate::app::bind_keys(cx);
             // Not `theme::install`: that reads the settings file.
             theme::apply(kind, cx);
         });
@@ -164,6 +165,8 @@ impl Session {
         self.cx.run_until_parked();
         self.cx.advance_clock(Duration::from_secs(2));
         self.cx.run_until_parked();
+        // The tooltip fades in on the wall clock.
+        std::thread::sleep(Duration::from_millis(500));
     }
 
     fn shot(&mut self, out: &mut Out, name: &str, win: AnyWindowHandle) {
@@ -263,9 +266,9 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.shot_main(out, "06-right-panel-scrolled-1");
     s.scroll("periph", 0., -3.);
     s.shot_main(out, "07-right-panel-scrolled-2");
-    s.scroll("periph", 0., -30.);
+    s.scroll("periph", 0., -100.);
     s.shot_main(out, "08-right-panel-scrolled-3");
-    s.scroll("periph", 0., 40.);
+    s.scroll("periph", 0., 120.);
     s.scroll("cpu", 0., -30.);
     s.shot_main(out, "09-left-panel-scrolled");
     s.scroll("cpu", 0., 40.);
@@ -279,10 +282,11 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.shot_main(out, "11-engine-cranking");
     s.run(8.0);
     s.shot_main(out, "12-engine-running");
+    let owned = s.draw(s.main);
     // The engine drives the HSI pins: indicators with their edge rates in place of the switches.
-    s.scroll("periph", 0., -40.);
+    s.scroll("periph", 0., -100.);
     s.shot_main(out, "30-engine-running-inputs");
-    s.scroll("periph", 0., 40.);
+    s.scroll("periph", 0., 120.);
     s.scroll("bottom", 60., -10.);
     s.shot_main(out, "13-engine-running-scrolled");
     s.scroll("bottom", 60., 20.);
@@ -295,6 +299,12 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     // and sliders, in the same footprint).
     s.tab(BottomTab::Engine);
     s.shot_main(out, "25-engine-during-routine");
+    // §5.3: the indicators standing in for the switches take the switches' place.
+    let driven = s.draw(s.main);
+    for panel in ["engine-controls", "engine-switches"] {
+        let (a, b) = (owned.get(panel), driven.get(panel));
+        assert!(a.is_some() && a == b, "{panel}: owned {a:?}, driven by the routine {b:?}");
+    }
     s.tab(BottomTab::Routines);
 
     // Instruments, while the routine runs.
@@ -325,6 +335,13 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         cx.notify();
     });
     s.run(1.0);
+    // The user's slider values, which the routine overrides while it runs.
+    let user = |a: &EecApp, cx: &App| [a.engine_sliders.brake.read(cx).value().start(), a.engine_sliders.mph.read(cx).value().start()];
+    s.app(|a, window, cx| {
+        a.engine_sliders.brake.update(cx, |st, cx| st.set_value(5.0, window, cx));
+        a.engine_sliders.mph.update(cx, |st, cx| st.set_value(3.0, window, cx));
+        a.set_inputs(|_| {}); // the engine takes the sliders' values
+    });
     s.tab(BottomTab::Routines);
     run_routine(&mut s, "Stall and restart");
     s.run(1.0);
@@ -334,11 +351,22 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     });
     s.run(25.0);
     s.shot_main(out, "23-main-after-routine");
+    let done = s.app(|a, _, _| !a.routine_running());
+    let back = s.app(|a, _, cx| user(a, cx));
+    let engine = s.app(|a, _, _| a.machine.engine().map(|e| (e.ctl.brake, e.ctl.mph)));
+    assert!(done, "the routine finished");
+    assert_eq!(back, [5.0, 3.0], "the user's slider values are back after the routine");
+    assert_eq!(engine, Some((0.05, 3.0)), "and the engine follows them");
     drop(s);
 
     // No ROM: a path that does not exist.
     let mut s = Session::launch(kind, Path::new("/nonexistent/rom.bin"));
     s.shot_main(out, "24-no-rom-error");
+    // Shortcuts never bypass a disabled control: Cmd-I and Cmd-R do nothing with no ROM.
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::OpenInstruments), cx)).expect("main window");
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ResetMachine), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert!(s.app(|a, _, _| a.instruments_window().is_none() && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
     // Tooltips that show the real key binding.
     s.hover((40., 16.)); // Open ROM
     let main = s.main;
@@ -352,6 +380,8 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         s.run(3.0);
         s.tab(BottomTab::Engine);
         s.shot_main(out, "27-other-strategy");
+        // Paused, so the timer the tooltip delay wakes runs nothing and the shots repeat.
+        s.app(|a, _, _| a.pause());
         let main = s.main;
         s.hover((286., 16.)); // Key cycle
         s.snap(out, "28-other-strategy-key-cycle-tooltip", main);

@@ -64,11 +64,11 @@ impl EecApp {
                 .children(theme::bevel(theme::Frame::Sunken))
                 .into_any_element()
         } else {
-            let open = Button::new("open-empty").xsmall().primary().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+            let open = Button::new("open-empty").xsmall().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.refocus(window, cx);
                 this.open_rom_dialog(cx);
             }));
-            theme::empty("No ROM", Some(theme::button(open, true))).into_any_element()
+            theme::empty("No ROM", Some(theme::main_action(open, true))).into_any_element()
         };
 
         theme::probe(v_flex().flex_1().min_w_0().h_full().child(header).child(body), "disasm")

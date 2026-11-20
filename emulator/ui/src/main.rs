@@ -33,7 +33,7 @@ mod settings;
 mod shots;
 mod theme;
 
-use app::{Args, EecApp, KeyCycle, OpenInstruments, OpenRom, Quit, ResetMachine, RunPause, StepOnce};
+use app::{Args, EecApp, Quit};
 use gpui_kit::*;
 
 fn main() {
@@ -48,18 +48,7 @@ fn main() {
     gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(move |cx: &mut App| {
         gpui_kit::init(cx);
         theme::install(cx);
-        // Single-key shortcuts must not fire while an Input has focus (they would swallow typing).
-        cx.bind_keys([
-            KeyBinding::new("space", RunPause, Some("EecUi && !Input")),
-            // F10 after S: the last binding is the one tooltips and menus show.
-            KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
-            KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
-            KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
-            KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
-            KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
-            KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
-            KeyBinding::new("cmd-q", Quit, None),
-        ]);
+        app::bind_keys(cx);
         cx.on_action(|_: &Quit, cx: &mut App| cx.quit());
         // Quit when the emulator window closes (the Instruments window goes with it), or when the
         // last window does (macOS keeps the process alive otherwise).

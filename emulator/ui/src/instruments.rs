@@ -576,7 +576,7 @@ fn live_state(live: bool) -> Div {
     let c = theme::tok().c;
     h_flex()
         .gap_1()
-        .child(theme::lamp_dot(live, theme::DOT, theme::Role::Ok))
+        .child(theme::lamp_dot(live, theme::DOT, theme::Role::Ok, false))
         .child(div().text_color(if live { c.ok } else { c.muted }).child(if live { "Live" } else { "Idle" }))
 }
 

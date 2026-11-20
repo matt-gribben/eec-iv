@@ -44,9 +44,16 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - Time passes in simulated wall time: `EecApp::run_for` runs the run loop's frame (`frame`, the
   body of the 16 ms timer tick) once per tick with a clock that stands still inside the frame, so
   every frame gets its full budget at the selected speed. Both themes see the same machine state
-  at every shot, and the same run gives the same PNGs byte for byte.
-- Tooltip shots (26, 28, 29) rest the mouse on a control and advance the test clock past the
-  tooltip delay; that also wakes the app's timer task, so they are taken last in their launch.
+  at every shot, and two runs give the same PNGs but for the overlay scrollbars, which fade on the
+  wall clock.
+- Tooltip shots (26, 28, 29) rest the mouse on a control, advance the test clock past the
+  tooltip delay and wait 0.5 s for the fade. The clock also wakes the app's timer task, so they
+  are taken last in their launch, with the emulator paused. The harness binds the app's keys
+  (`app::bind_keys`), so tooltips show the bindings.
+- Checks the run makes (it fails otherwise): the Engine tab's controls column and switch grid have
+  the same bounds with the user's controls (12) and with the routine's indicators (25); after
+  "Stall and restart" the Engine sliders hold the values set before it (brake 5 %, rollers 3 mph)
+  and the engine follows them; with no ROM, Cmd-I and Cmd-R do nothing.
 - Each draw records the bounds of every probed panel (`theme::probe`: toolbar, status, cpu,
   disasm, periph, bottom, bottom-tabs; Instruments: ins-tabs, ins-body). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
@@ -60,12 +67,12 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 02 | Run at 1x, 12 s later (the HSO log is full) |
 | 03, 04 | HSO log tab, Trace tab (1 s each) |
 | 05 | Engine tab, vehicle not Engine |
-| 06-08 | Right panel scrolled down 3 wheel lines, 3 more, then 30 more (to the end) |
+| 06-08 | Right panel scrolled down 3 wheel lines, 3 more, then to the end |
 | 09 | Right panel back to the top, left panel scrolled to the end |
 | 10 | Vehicle set to Engine, 1 s, engine stopped |
 | 11 | Start, captured at once |
 | 12 | 8 s later, running |
-| 30 | 12 with the right panel scrolled to the HSI inputs (driven by the engine) |
+| 30 | 12 with the right panel scrolled to the end (the HSI inputs the engine drives) |
 | 13 | 12 with the Engine tab scrolled to the end |
 | 14 | Routines tab |
 | 15 | "Cold start and warm-up" run, 6 s later |
@@ -75,11 +82,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
 | 21 | The same table as AFR |
 | 22 | The first undefined table |
-| 23 | A fresh launch: Run 12 s, vehicle Engine, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
+| 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
 | 27 | Launch with the other ROM, Run 3 s, Engine tab (gated controls disabled) |
-| 28, 29 | 27 with the mouse on Key cycle, then on Use Engine (the profile tooltips) |
+| 28, 29 | 27 paused, with the mouse on Key cycle, then on Use Engine (the profile tooltips) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

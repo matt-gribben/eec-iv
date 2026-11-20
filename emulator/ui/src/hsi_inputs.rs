@@ -30,13 +30,12 @@ impl EecApp {
     /// frequency and duty from the pin's edge ring). A pin switching at crank rate is never drawn
     /// as a switch or as a level.
     fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
-        let t = theme::tok();
-        const NAME_W: f32 = 42.0;
+        let h = theme::tok().row_ctrl;
         let c = controls::hsi_pin(&self.machine, i);
         let control = match c.kind {
-            Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, NAME_W).w(px(168.)).h(px(t.row_ctrl)).into_any_element(),
-            Kind::Lamp { on } => theme::lamp_dot(on, 10.0, theme::Role::Ok).into_any_element(),
-            Kind::Switch { on, enabled } => Switch::new(("hsi", i))
+            Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, h).into_any_element(),
+            Kind::Lamp { on } => theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element(),
+            Kind::Switch { on, enabled } => Switch::new(("hsi-switch", i))
                 .xsmall()
                 .tab_stop(false)
                 .checked(on)
@@ -53,14 +52,7 @@ impl EecApp {
                 .into_any_element(),
             _ => div().into_any_element(),
         };
-        h_flex()
-            .w(px(168.))
-            .h(px(t.row_ctrl))
-            .gap_1()
-            .text_size(px(t.t_note))
-            .child(div().w(px(theme::PIN_CONTROL_W)).flex_none().flex().items_center().child(control))
-            .child(div().w(px(NAME_W)).flex_none().whitespace_nowrap().child(name))
-            .into_any_element()
+        theme::pin(("hsi", i), control, name, h).into_any_element()
     }
 
     pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
