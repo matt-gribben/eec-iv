@@ -296,7 +296,7 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
 - **FACT** (listing, and emulator runs 2026-11-19): with Hphidres [0x9449] = 1, A9L sends a SAW on HSO 5 instead of SPOUT.
   - The width is `Sapw (0x29C) = 1540 − 25.6 × Saftot` µs, clipped to 68-1796 µs (2aea-2b1e), converted to ticks with `ml2w ×0x6AAB` (2b26).
   - It starts 30° of crank after the PIP rise (2b34-2b3d: the PIP period × 1/3, 1/4 or 1/6 from the table at 0x2A38 by PIPsC), i.e. 20° ATDC of the cylinder whose PIP it follows.
-  - No SAW while Undsp = 1 (28cf-28d6), so an EDIS car cranks on the module's LOS timing.
+  - No SAW while Undsp = 1 (28cf-28d6), so an A9L-based EDIS car cranks on the module's LOS timing. The native EDIS strategies send a SAW while cranking (`edis-native/README.md` §1.5).
   - PIPsC [0x9E61] = 6 or 4 gives the same SAW at 3 or 2 PIPs per revolution, and A9L then reads the right RPM from that PIP rate (emulator, 800-6000 RPM, within 0.5 %). Its fuel calibration stays V8.
   - A9L sends the same SAW with or without a signature PIP (emulator, 800-6000 RPM: 1540 − 25.6 × Saftot either way, Saftot the same within one 0.25° step).
 - **How the simulator fits an EDIS** (`emulator/src/engine.rs` `select_ignition`, `ignition.rs` `EdisModel`):

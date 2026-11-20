@@ -119,7 +119,7 @@ Under acceleration the fraction is timed with the previous tooth period, so a sm
   | [DAI] | No SAW within 5 cylinder events |
   | [MM] | About half a second |
 
-- **FACT [GUFB], [A9L] 0x28CF:** the EEC sends no SAW during crank and underspeed. EDIS cars therefore crank on LOS timing.
+- **FACT [GUFB], [A9L] 0x28CF:** A9L, and the HESC system the GUFB book describes, send no SAW during crank and underspeed. A9L-based EDIS conversions therefore crank on LOS timing. The native EDIS strategies do not: they send a SAW while cranking (FACT, runs; §4 and [`edis-native/README.md`](./edis-native/README.md) §1.5).
 - **FACT [MM]:** with no SAW below about 400 rpm, timing moves from near TDC up to 10°. Single source.
 
 ## 4. Multi-spark (repetitive spark)
@@ -129,12 +129,13 @@ Under acceleration the fraction is timed with the previous tooth period, so a sm
   - A +2048 SAW without the prior code, or above 1200 rpm, is an error.
 - **FACT, code:** the +0x800 (+2048 µs) adder exists, under a calibration flag and RPM hysteresis, in:
   - ANTI (flag 0xD324);
-  - ANY1 (0xD476);
+  - ANY1 (0xCE96; CONFLICT: this note gave 0xD476 until 2026-11-21, but the code reads `[Rf8+0x2A]` with Rf8 = 0xCE6C; both bytes are 0, see [`edis-native/ANY1.md`](./edis-native/ANY1.md));
   - VET1 (0xCF7E);
-  - CZAW0 (0xEA50, thresholds 4000/4800);
-  - CZAJL/DZA1 (0xE886 = 1: enabled; thresholds 5000/5200 on Raa).
+  - CZAW0 (0xEA50, thresholds 4000/4800 on RPM × 4, i.e. 1000/1200 rpm);
+  - CZAJL/DZA1 (0xE886 = 1: enabled; thresholds 5000/5200 on Raa = RPM × 4, i.e. 1250/1300 rpm).
 
   DZA1 was observed sending 2048 + 1470 µs at 900 RPM.
+- **FACT, code and run (2026-11-21):** when the flag is set and the strategy's cranking bit is set, the SAW is exactly 0x800 (2048 µs): DZA1 sends it at 200 rpm. With the flag clear, every native EDIS strategy sends the fixed 10° SAW (1284 µs) while cranking ([`edis-native/README.md`](./edis-native/README.md)).
 - **Conflicts:**
   - RPM limit: 1000, 1200 or 1800 depending on the source.
   - Spark count: 3 or 4.
@@ -197,11 +198,15 @@ The full table, method and data are in
 
 | Group | Cylinders | SAW channel | Notes |
 |---|---|---|---|
-| GHAJ0/ANTI | 4 | HSO 8 | Needs its own input model (spark stuck at 19° above 2500 RPM on a bare bench) |
+| GHAJ0/ANTI | 4 | HSO 8 | Needs edges on HSI2 (INFERENCE: its BP sensor) to fuel; without them its spark sticks at 19° above 2500 RPM |
 | ANY1 (8 catch codes) | 6 | HSO 5 | Primary EDIS-6 test image |
 | VET1 | 6 | HSO 8 | |
 | CZAW0 T4J1 / W4D2 | 6 | HSO 8 | W4D2 is the 2.0 µs-tick build |
 | CZAJL/DZA1 | 8 | HSO 8 | Multi-spark enabled; 2.0 µs-tick build |
+
+What the engine plant needs from each of them (selector, PIPsC, pins, curves) is in
+[`edis-native/`](./edis-native/README.md). FACT (2026-11-21): ANY1, ANTI and VET1 select SAW with an
+ignition-type byte when it is ≥ 4; CZAW0 and CZAJL have no selector.
 
 **Dormant EDIS path, TFI by calibration.** The SAW routine is present but switched off by a calibration byte: about 30 images in 10 groups. Flipping the byte gives a SAW in the emulator, tested on A9L, M0M2 and C1A1.
 
