@@ -2,7 +2,7 @@
 
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::run_loop::{Speed, emulated_time};
-use crate::theme::{self, MONO, NO_VALUE};
+use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
@@ -13,8 +13,8 @@ use gpui_kit::*;
 impl EecApp {
     pub(crate) fn render_toolbar(&mut self, cx: &mut Context<Self>) -> Div {
         let has_rom = self.has_rom();
-        let border = theme::border(cx);
-        let muted = theme::muted(cx);
+        let border = theme::border();
+        let muted = theme::muted();
         // The ROM chip: name, size and strategy (when known), the full path in its tooltip.
         let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name)));
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
@@ -32,13 +32,13 @@ impl EecApp {
             .w_full()
             .flex_wrap()
             .gap_2()
-            .px_2()
-            .py(px(6.))
+            .px(px(theme::tok().pad_pane))
+            .py(px(theme::tok().header_py))
             .border_b_1()
             .border_color(border)
             .child(
                 Button::new("open")
-                    .small()
+                    .xsmall()
                     .label("Open ROM")
                     .tooltip_with_action("Open ROM", &OpenRom, Some("EecUi"))
                     .tab_stop(false)
@@ -49,7 +49,7 @@ impl EecApp {
             )
             .child(
                 Button::new("run")
-                    .small()
+                    .xsmall()
                     .primary()
                     .w(px(64.))
                     .label(if self.running { "Pause" } else { "Run" })
@@ -63,7 +63,7 @@ impl EecApp {
             )
             .child(
                 Button::new("step")
-                    .small()
+                    .xsmall()
                     .label("Step")
                     .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
                     .tab_stop(false)
@@ -75,7 +75,7 @@ impl EecApp {
             )
             .child(
                 Button::new("reset")
-                    .small()
+                    .xsmall()
                     .label("Reset")
                     .tooltip_with_action("Reset, clears KAM", &ResetMachine, Some("EecUi"))
                     .tab_stop(false)
@@ -87,7 +87,7 @@ impl EecApp {
             )
             .child(
                 Button::new("key-cycle")
-                    .small()
+                    .xsmall()
                     .label("Key cycle")
                     .map(|b| match key_gate.err().filter(|_| has_rom) {
                         Some(tip) => b.tooltip(tip),
@@ -102,7 +102,7 @@ impl EecApp {
             )
             .child(
                 Button::new("instruments")
-                    .small()
+                    .xsmall()
                     .label("Instruments")
                     .tooltip_with_action("Instruments", &OpenInstruments, Some("EecUi"))
                     .tab_stop(false)
@@ -115,7 +115,7 @@ impl EecApp {
             .child(div().w(px(1.)).h(px(18.)).bg(border))
             .child(
                 ButtonGroup::new("speed")
-                    .small()
+                    .xsmall()
                     .children(Speed::ALL.iter().enumerate().map(|(i, s)| {
                         Button::new(("speed", i)).label(s.label()).tab_stop(false).when(*s == self.speed, |b| b.primary())
                     }))
@@ -131,6 +131,7 @@ impl EecApp {
             .child(div().text_color(muted).child("Break on"))
             .child(
                 Checkbox::new("break-bp")
+                    .xsmall()
                     .label("Breakpoints")
                     .checked(self.machine.break_on.breakpoints)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
@@ -140,6 +141,7 @@ impl EecApp {
             )
             .child(
                 Checkbox::new("break-illegal")
+                    .xsmall()
                     .label("Illegal")
                     .checked(self.machine.break_on.illegal)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
@@ -149,6 +151,7 @@ impl EecApp {
             )
             .child(
                 Checkbox::new("break-wd")
+                    .xsmall()
                     .label("Watchdog")
                     .checked(self.machine.break_on.watchdog)
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
@@ -165,18 +168,22 @@ impl EecApp {
                         .text_color(muted)
                         .whitespace_nowrap()
                         .child(name)
-                        .child(div().font_family(MONO).child(size))
-                        .when_some(strategy, |d, s| d.child(div().font_family(MONO).child(s)))
+                        .child(div().font_family(theme::mono()).child(size))
+                        .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
                         .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
                 )
             })
     }
 
-    pub(crate) fn render_status(&mut self, cx: &mut Context<Self>) -> Div {
-        let border = theme::border(cx);
-        let muted = theme::muted(cx);
-        let item = |label: &'static str, value: String| {
-            h_flex().gap_1().child(div().text_color(muted).child(label)).child(div().font_family(MONO).child(value))
+    pub(crate) fn render_status(&mut self, _cx: &mut Context<Self>) -> Div {
+        let border = theme::border();
+        let muted = theme::muted();
+        let t = theme::tok();
+        // Each value sits in a fixed-width, right-aligned mono slot of `chars` characters, so the
+        // line never shifts as the numbers change.
+        let slot = move |chars: usize| px((chars as f32 * t.t_note * MONO_ADVANCE).ceil());
+        let item = move |label: &'static str, value: String, chars: usize| {
+            h_flex().gap_1().child(div().text_color(muted).child(label)).child(div().w(slot(chars)).flex_none().text_right().font_family(t.mono).whitespace_nowrap().child(value))
         };
         let Some(cpu) = self.machine.cpu.as_ref() else {
             return h_flex()
@@ -184,7 +191,7 @@ impl EecApp {
                 .py_1()
                 .border_b_1()
                 .border_color(border)
-                .text_size(px(theme::T_NOTE))
+                .text_size(px(theme::tok().t_note))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("No ROM"));
         };
         let state = if self.running { "Running" } else { "Paused" };
@@ -201,23 +208,26 @@ impl EecApp {
             .py_1()
             .border_b_1()
             .border_color(border)
-            .text_size(px(theme::T_NOTE))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(state))
-            .child(item("Instructions", group(cpu.stats.instructions)))
-            .child(item("Time", emulated_time(cpu.states)))
+            .text_size(px(theme::tok().t_note))
+            .child(div().w(px(56.)).flex_none().font_weight(FontWeight::SEMIBOLD).child(state))
+            .child(item("Instructions", group(cpu.stats.instructions), 13))
+            .child(item("Time", emulated_time(cpu.states), 11))
             .child(
                 div()
                     .id("eff")
-                    .child(item("Speed", format!("{eff} ({})", self.speed.label())))
+                    .child(item("Speed", format!("{eff} ({})", self.speed.label()), 13))
                     .tooltip(|window, cx| Tooltip::new("Emulated / wall, 1 s").build(window, cx)),
             )
-            .child(item("WD kicks", group(cpu.bus.periph.watchdog_kicks)))
-            .child(item("WD resets", group(cpu.stats.watchdog_resets)))
-            .child(item("Illegal", group(cpu.stats.illegal)))
-            .child(item("Interrupts", group(interrupts)))
-            .child(item("Breakpoints", group(self.machine.breakpoints.len() as u64)))
+            .child(item("WD kicks", group(cpu.bus.periph.watchdog_kicks), 11))
+            .child(item("WD resets", group(cpu.stats.watchdog_resets), 5))
+            .child(item("Illegal", group(cpu.stats.illegal), 5))
+            .child(item("Interrupts", group(interrupts), 11))
+            .child(item("Breakpoints", group(self.machine.breakpoints.len() as u64), 3))
     }
 }
+
+/// Advance of one fixed-pitch character, as a fraction of the font size (Menlo: 0.602).
+const MONO_ADVANCE: f32 = 0.61;
 
 /// A ROM size for the chip: "32 KB", or the bytes when it is not a whole KB ("1,000 bytes").
 pub fn rom_size(n: usize) -> String {

@@ -4,7 +4,7 @@
 
 use crate::app::EecApp;
 use crate::labels;
-use crate::theme::{self, MONO};
+use crate::theme;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
@@ -12,14 +12,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 const CELL_W: f32 = 20.0;
-const CELL_H: f32 = 16.0;
 
 impl EecApp {
-    pub(crate) fn render_cpu(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let border = theme::border(cx);
-        let muted = theme::muted(cx);
-        let pal = theme::tok(cx).c;
-        let panel = v_flex().id("cpu-panel").w(px(372.)).flex_none().h_full().px_2().pb_2().border_r_1().border_color(border);
+    pub(crate) fn render_cpu(&mut self, _cx: &mut Context<Self>) -> AnyElement {
+        let border = theme::border();
+        let muted = theme::muted();
+        let pal = theme::tok().c;
+        let panel = v_flex().id("cpu-panel").w(px(372.)).flex_none().h_full().px(px(theme::tok().pad_pane)).pb_2().border_r_1().border_color(border);
         let Some(cpu) = self.machine.cpu.as_ref() else {
             return panel.into_any_element();
         };
@@ -30,18 +29,18 @@ impl EecApp {
         let base = self.machine.baseline;
 
         let header = h_flex()
-            .h(px(CELL_H))
-            .font_family(MONO)
-            .text_size(px(theme::T_NOTE))
+            .h(px(theme::tok().row_dense))
+            .font_family(theme::mono())
+            .text_size(px(theme::tok().t_note))
             .text_color(muted)
             .child(div().w(px(28.)))
             .children((0..16).map(|c| div().w(px(CELL_W)).text_center().child(format!("{c:X}"))));
 
         let grid_rows = (0..16usize).map(|r| {
             h_flex()
-                .h(px(CELL_H))
-                .font_family(MONO)
-                .text_size(px(theme::T_NOTE))
+                .h(px(theme::tok().row_dense))
+                .font_family(theme::mono())
+                .text_size(px(theme::tok().t_note))
                 // The SFRs end in row 00: a rule under it marks the boundary.
                 .when(r == 0, |d| d.border_b_1().border_color(pal.border_strong))
                 .child(div().w(px(28.)).text_color(muted).child(format!("{:X}0", r)))
@@ -54,7 +53,7 @@ impl EecApp {
                         .h_full()
                         .text_center()
                         .when(a < 2, |d| d.text_color(muted))
-                        .when(changed, |d| d.text_color(pal.live).font_weight(FontWeight::BOLD))
+                        .when(changed, |d| d.text_color(pal.live).font_weight(FontWeight::SEMIBOLD))
                         .child(format!("{:02X}", regs[a]));
                     match labels::sfr_name(a) {
                         Some(name) => {
@@ -71,26 +70,26 @@ impl EecApp {
         });
 
         panel
-            .child(theme::section("CPU", cx))
+            .child(theme::section("CPU"))
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv("PC", format!("{:04X}", cpu.pc), cx))
-                    .child(theme::kv("SP", format!("{:04X}", cpu.sp()), cx))
-                    .child(theme::kv("PSW", format!("{:04X}", f.psw()), cx)),
+                    .child(theme::kv("PC", format!("{:04X}", cpu.pc)))
+                    .child(theme::kv("SP", format!("{:04X}", cpu.sp())))
+                    .child(theme::kv("PSW", format!("{:04X}", f.psw()))),
             )
-            .child(h_flex().gap_1().pt_1().children(flags.into_iter().map(|(n, on)| theme::chip(n, on, cx))))
-            .child(theme::kv("States", crate::panels::toolbar::group(cpu.states), cx).pt_1())
-            .child(theme::section("Registers", cx))
+            .child(h_flex().gap_1().pt_1().children(flags.into_iter().map(|(n, on)| theme::chip(n, on))))
+            .child(theme::kv("States", crate::panels::toolbar::group(cpu.states)).pt_1())
+            .child(theme::section("Registers"))
             .child(header)
             .children(grid_rows)
             .child(
                 h_flex()
                     .gap_2()
                     .pt_1()
-                    .text_size(px(theme::T_NOTE))
+                    .text_size(px(theme::tok().t_note))
                     .text_color(muted)
-                    .child(div().font_family(MONO).text_color(pal.live).child("XX"))
+                    .child(div().font_family(theme::mono()).text_color(pal.live).child("XX"))
                     .child("Changed"),
             )
             .overflow_y_scrollbar()

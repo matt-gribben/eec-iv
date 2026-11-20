@@ -3,7 +3,7 @@
 //! toggle a breakpoint; "Follow PC" keeps the current instruction in view.
 
 use crate::app::EecApp;
-use crate::theme::{self, MONO, ROW_H};
+use crate::theme;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
@@ -16,21 +16,22 @@ use std::ops::Range;
 
 impl EecApp {
     pub(crate) fn render_disasm(&mut self, cx: &mut Context<Self>) -> Div {
-        let border = theme::border(cx);
-        let muted = theme::muted(cx);
+        let border = theme::border();
+        let muted = theme::muted();
         let has_rom = self.has_rom();
 
         let header = h_flex()
             .flex_wrap()
             .gap_2()
-            .px_2()
-            .py(px(6.))
+            .px(px(theme::tok().pad_pane))
+            .py(px(theme::tok().header_py))
             .border_b_1()
             .border_color(border)
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Disassembly"))
-            .child(div().w(px(130.)).flex_none().child(Input::new(&self.goto_input).small().font_family(MONO).disabled(!has_rom)))
+            .child(div().w(px(130.)).flex_none().child(Input::new(&self.goto_input).xsmall().font_family(theme::mono()).disabled(!has_rom)))
             .child(
                 Checkbox::new("follow")
+                    .xsmall()
                     .label("Follow PC")
                     .checked(self.follow_pc)
                     .on_click(cx.listener(|this, on: &bool, window, cx| {
@@ -47,7 +48,7 @@ impl EecApp {
                 Button::new("clear-bps")
                     .xsmall()
                     .ghost()
-                    .label(format!("Clear breakpoints ({})", self.machine.breakpoints.len()))
+                    .child(h_flex().gap_1().child("Clear breakpoints").child(div().font_family(theme::mono()).child(self.machine.breakpoints.len().to_string())))
                     .tab_stop(false)
                     .disabled(self.machine.breakpoints.is_empty())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -75,7 +76,7 @@ impl EecApp {
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .child(div().text_size(px(theme::T_TITLE)).text_color(muted).child("No ROM"))
+                .child(div().text_size(px(theme::tok().t_title)).text_color(muted).child("No ROM"))
                 .child(
                     Button::new("open-empty")
                         .xsmall()
@@ -95,8 +96,8 @@ impl EecApp {
 
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
-        let muted = theme::muted(cx);
-        let c = theme::tok(cx).c;
+        let muted = theme::muted();
+        let c = theme::tok().c;
         let pc = cpu.pc;
         let mut out = Vec::with_capacity(range.len());
         for i in range {
@@ -111,10 +112,10 @@ impl EecApp {
             out.push(
                 h_flex()
                     .id(("dis", i))
-                    .h(px(ROW_H))
+                    .h(px(theme::tok().row))
                     .w_full()
-                    .font_family(MONO)
-                    .text_size(px(theme::T_UI))
+                    .font_family(theme::mono())
+                    .text_size(px(theme::tok().t_ui))
                     .whitespace_nowrap()
                     .when(here, |d| d.bg(c.accent).text_color(c.on_accent))
                     .child(

@@ -10,7 +10,7 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::gauge::Gauge;
-use crate::theme::{self, MONO, NO_VALUE, Tokens};
+use crate::theme::{self, NO_VALUE, Tokens};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
@@ -193,9 +193,9 @@ fn ago(snap: &Snap, state: u64) -> String {
 
 impl Render for Instruments {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let c = theme::tok(cx).c;
+        let c = theme::tok().c;
         let (bg, fg) = (c.bg, c.text);
-        let border = theme::border(cx);
+        let border = theme::border();
         let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
@@ -206,7 +206,7 @@ impl Render for Instruments {
         }
         let tabs = TabBar::new("instrument-tabs")
             .underline()
-            .small()
+            .xsmall()
             .selected_index(self.tab)
             .on_click(cx.listener(|this, ix: &usize, _, cx| {
                 this.tab = *ix;
@@ -229,7 +229,7 @@ impl Render for Instruments {
             .size_full()
             .bg(bg)
             .text_color(fg)
-            .text_size(px(theme::T_UI))
+            .text_size(px(theme::tok().t_ui))
             .child(h_flex().px_2().border_b_1().border_color(border).child(tabs))
             .child(div().flex_1().min_h_0().child(body))
     }
@@ -242,10 +242,10 @@ fn lamp(label: &'static str, on: bool, colour: Rgba, t: &Tokens) -> Div {
     div()
         .px_2()
         .py_1()
-        .rounded(px(4.))
+        .rounded(px(t.r))
         .border_1()
-        .text_size(px(11.))
-        .font_weight(FontWeight::BOLD)
+        .text_size(px(t.t_note))
+        .font_weight(FontWeight::SEMIBOLD)
         .map(|d| if on { d.bg(colour).border_color(colour).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
         .child(label)
 }
@@ -254,15 +254,15 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
     v_flex()
         .w(px(108.))
         .p_1()
-        .rounded(px(4.))
+        .rounded(px(t.r))
         .bg(t.c.raised)
-        .child(div().text_size(px(10.)).text_color(t.c.muted).child(label))
-        .child(div().font_family(MONO).text_size(px(16.)).child(value))
+        .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
+        .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(value))
 }
 
 impl Instruments {
     fn render_dash(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
-        let t = theme::tok(cx);
+        let t = theme::tok();
         let c = t.c;
         let e = s.engine.as_ref();
         let r = s.module.as_ref();
@@ -321,9 +321,9 @@ impl Instruments {
                 h_flex()
                     .gap_2()
                     .items_end()
-                    .child(div().text_size(px(11.)).text_color(c.muted).child("GEAR"))
-                    .child(div().font_family(MONO).text_size(px(44.)).child(gear))
-                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().text_size(px(11.)).text_color(c.muted).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
+                    .child(div().text_size(px(t.t_note)).text_color(c.muted).child("GEAR"))
+                    .child(div().font_family(t.mono).text_size(px(t.t_display_xl)).child(gear))
+                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().font_family(t.mono).text_size(px(t.t_note)).text_color(c.muted).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
             )
             .child(
                 h_flex()
@@ -340,7 +340,7 @@ impl Instruments {
             .id("dash")
             .size_full()
             .overflow_y_scroll()
-            .p_3()
+            .p(px(t.pad_pane_ins))
             .gap_3()
             .items_center()
             .bg(c.bg)
@@ -351,8 +351,9 @@ impl Instruments {
 
 // ----------------------------------------------------------------------------- tables
 
-fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, Rgba, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
-    let t = theme::tok(cx);
+/// A row of the Tables or Curves list; `mono` for a row that is an address and numbers.
+fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<(&'static str, Rgba, Option<SharedString>)>, selected: bool) -> Stateful<Div> {
+    let t = theme::tok();
     let (sel_bg, hover_bg) = (t.c.selected, t.c.hover);
     div()
         .id(id)
@@ -376,14 +377,14 @@ fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static st
                             .when_some(tip, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx))),
                     )
                 })
-                .child(div().whitespace_nowrap().overflow_hidden().child(text)),
+                .child(div().whitespace_nowrap().overflow_hidden().when(mono, |d| d.font_family(t.mono)).child(text)),
         )
 }
 
 impl Instruments {
     fn render_tables(&mut self, s: &Snap, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
-        let (ok, err) = (theme::tok(cx).c.ok, theme::tok(cx).c.error);
+        let muted = theme::muted();
+        let (ok, err) = (theme::tok().c.ok, theme::tok().c.error);
         // Default selection: the first defined table, else the first one found.
         if self.table.is_none() {
             self.table = if s.definition.as_ref().is_some_and(|d| !d.tables.is_empty()) {
@@ -399,14 +400,14 @@ impl Instruments {
             for (i, t) in d.tables.iter().enumerate() {
                 if group != Some(t.group) {
                     group = Some(t.group);
-                    list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(t.group.name()));
+                    list = list.child(div().pt_1().text_size(px(theme::tok().t_note)).text_color(muted).child(t.group.name()));
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
                     Some(true) => ("✓", ok, Some("Read with defined size".into())),
                     Some(false) => ("✗", err, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
                     None => ("", ok, None),
                 };
-                list = list.child(list_item(("def-table", i), t.name.clone(), Some(badge), self.table == Some(Sel::Defined(i)), cx).on_click(cx.listener(
+                list = list.child(list_item(("def-table", i), t.name.clone(), false, Some(badge), self.table == Some(Sel::Defined(i))).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.table = Some(Sel::Defined(i));
                         cx.notify();
@@ -415,15 +416,15 @@ impl Instruments {
             }
         }
         let found: Vec<_> = s.cursor.tables().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.table_at(*a).is_none())).collect();
-        list = list.child(theme::section("Undefined", cx));
+        list = list.child(theme::section("Undefined"));
         if s.cursor.hooks().table.is_none() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No lookup routine"));
+            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
         } else if found.is_empty() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("None read"));
+            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
         }
         for (k, &(a, h)) in found.iter().enumerate() {
             list = list.child(
-                list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), None, self.table == Some(Sel::Found(a)), cx).on_click(cx.listener(
+                list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, self.table == Some(Sel::Found(a))).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.table = Some(Sel::Found(a));
                         cx.notify();
@@ -435,10 +436,10 @@ impl Instruments {
     }
 
     fn render_table_grid(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
-        let muted = theme::muted(cx);
-        let border = theme::border(cx);
-        let tk = theme::tok(cx);
-        let mut out = v_flex().id("table-grid").flex_1().h_full().overflow_scroll().p_3().gap_2();
+        let muted = theme::muted();
+        let border = theme::border();
+        let tk = theme::tok();
+        let mut out = v_flex().id("table-grid").flex_1().h_full().overflow_scroll().p(px(theme::tok().pad_pane_ins)).gap_2();
         // What is selected, as one shape: name, cells, column labels, row labels, format.
         let (title, addr, ncols, row_name, col_name, row_labels, col_labels, unit, decimals, used_when, is_lambda) = match self.table {
             Some(Sel::Defined(i)) => {
@@ -480,11 +481,11 @@ impl Instruments {
         // title already names its address, and its row count is the rows read so far.
         let defined = matches!(self.table, Some(Sel::Defined(_)));
         let nrows = cells.len() / ncols.max(1);
-        let span = |t: String| div().font_family(MONO).text_color(muted).child(t);
+        let span = |t: String| div().font_family(theme::mono()).text_color(muted).child(t);
         let mut head = h_flex()
             .gap_3()
             .items_center()
-            .child(div().text_size(px(theme::T_TITLE)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
             .when(defined, |d| d.child(span(format!("{addr:04X}"))))
             .child(span(if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(span(unit.clone())));
@@ -518,9 +519,9 @@ impl Instruments {
                 let stale = s.states.saturating_sub(h.state) > STATES_PER_SECOND;
                 h_flex()
                     .gap_3()
-                    .child(live_state(!stale, cx))
-                    .child(div().font_family(MONO).child(format!("{row_name} {rv}, {col_name} {cv}  →  {fmt_v}")))
-                    .child(div().font_family(MONO).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
+                    .child(live_state(!stale))
+                    .child(div().font_family(theme::mono()).child(format!("{row_name} {rv}, {col_name} {cv}  →  {fmt_v}")))
+                    .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
                         d.child(div().text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)))
                     })
@@ -534,12 +535,12 @@ impl Instruments {
         }
         // Grid.
         let cw = 58.0;
-        let ch = 24.0;
-        let cell_box = |text: String| div().w(px(cw)).h(px(ch)).flex_none().flex().items_center().justify_center().font_family(MONO).child(text);
+        let ch = tk.cell;
+        let cell_box = |text: String| div().w(px(cw)).h(px(ch)).flex_none().flex().items_center().justify_center().font_family(theme::mono()).child(text);
         let mut grid = v_flex().gap(px(1.)).child(
             h_flex()
                 .gap(px(1.))
-                .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(10.)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
+                .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(tk.t_note)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
                 .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised))),
         );
         let near = hit.map(|h| (h.row.round() as usize, h.col.round() as usize));
@@ -556,12 +557,12 @@ impl Instruments {
                         .bg(tk.heat(t))
                         .border_1()
                         .border_color(if nearest { tk.c.live.into() } else if in_use { Hsla::from(tk.c.live).opacity(0.45) } else { border })
-                        .when(nearest, |d| d.border_2().font_weight(FontWeight::BOLD)),
+                        .when(nearest, |d| d.border_2()),
                 );
             }
             grid = grid.child(row);
         }
-        out.child(grid).when(!used_when.is_empty(), |d| d.child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when)))
+        out.child(grid).when(!used_when.is_empty(), |d| d.child(div().max_w(px(760.)).text_size(px(theme::tok().t_note)).text_color(muted).child(used_when)))
     }
 }
 
@@ -583,12 +584,12 @@ fn definition_header(name: &str) -> Div {
 
 /// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a
 /// second.
-fn live_state(live: bool, cx: &App) -> Div {
-    let ok = theme::tok(cx).c.ok;
-    let colour: Hsla = if live { ok.into() } else { theme::muted(cx) };
+fn live_state(live: bool) -> Div {
+    let ok = theme::tok().c.ok;
+    let colour: Hsla = if live { ok.into() } else { theme::muted() };
     h_flex()
         .gap_1()
-        .child(theme::lamp_dot(live, 8.0, ok, cx))
+        .child(theme::lamp_dot(live, 8.0, ok))
         .child(div().text_color(colour).child(if live { "Live" } else { "Idle" }))
 }
 
@@ -607,8 +608,8 @@ fn fmt_num(v: f64) -> String {
 
 impl Instruments {
     fn render_curves(&mut self, s: &Snap, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
-        let ok = theme::tok(cx).c.ok;
+        let muted = theme::muted();
+        let ok = theme::tok().c.ok;
         if self.func.is_none() {
             self.func = if s.definition.as_ref().is_some_and(|d| !d.functions.is_empty()) {
                 Some(Sel::Defined(0))
@@ -623,10 +624,10 @@ impl Instruments {
             for (i, f) in d.functions.iter().enumerate() {
                 if group != Some(f.group) {
                     group = Some(f.group);
-                    list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(f.group.name()));
+                    list = list.child(div().pt_1().text_size(px(theme::tok().t_note)).text_color(muted).child(f.group.name()));
                 }
                 let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", ok, Some("Read".into())) } else { ("", ok, None) };
-                list = list.child(list_item(("def-func", i), f.name.clone(), Some(badge), self.func == Some(Sel::Defined(i)), cx).on_click(cx.listener(
+                list = list.child(list_item(("def-func", i), f.name.clone(), false, Some(badge), self.func == Some(Sel::Defined(i))).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Defined(i));
                         cx.notify();
@@ -635,16 +636,16 @@ impl Instruments {
             }
         }
         let found: Vec<_> = s.cursor.functions().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.function_at(*a).is_none())).collect();
-        list = list.child(theme::section("Undefined", cx));
+        list = list.child(theme::section("Undefined"));
         let h = s.cursor.hooks();
         if h.byte_fn.is_none() && h.word_fn.is_none() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No lookup routine"));
+            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
         } else if found.is_empty() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("None read"));
+            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
         }
         for (k, &(a, fh)) in found.iter().enumerate() {
             list = list.child(
-                list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), None, self.func == Some(Sel::Found(a)), cx).on_click(cx.listener(
+                list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, self.func == Some(Sel::Found(a))).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Found(a));
                         cx.notify();
@@ -652,14 +653,14 @@ impl Instruments {
                 )),
             );
         }
-        h_flex().size_full().items_start().child(list).child(self.render_curve(s, cx))
+        h_flex().size_full().items_start().child(list).child(self.render_curve(s))
     }
 
-    fn render_curve(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
-        let muted = theme::muted(cx);
-        let c = theme::tok(cx).c;
+    fn render_curve(&self, s: &Snap) -> Stateful<Div> {
+        let muted = theme::muted();
+        let c = theme::tok().c;
         let (grid, series, live_c): (Hsla, Hsla, Hsla) = (c.border.into(), c.series_1.into(), c.live.into());
-        let out = v_flex().id("curve").flex_1().h_full().overflow_scroll().p_3().gap_2();
+        let out = v_flex().id("curve").flex_1().h_full().overflow_scroll().p(px(theme::tok().pad_pane_ins)).gap_2();
         let def: Option<&FuncDef> = match self.func {
             Some(Sel::Defined(i)) => s.definition.as_ref().and_then(|d| d.functions.get(i)),
             _ => None,
@@ -737,22 +738,23 @@ impl Instruments {
         )
         .w(px(w))
         .h(px(h));
-        let axis = |v: f64| div().font_family(MONO).text_size(px(10.)).text_color(muted).child(fmt_num(v));
+        let tk = theme::tok();
+        let axis = |v: f64| div().font_family(tk.mono).text_size(px(tk.t_micro)).text_color(muted).child(fmt_num(v));
         let chart_box = h_flex()
             .gap_1()
             .items_start()
-            .child(v_flex().h(px(h)).justify_between().items_end().w(px(48.)).child(axis(vy1)).child(div().text_size(px(10.)).text_color(muted).child(y_label.clone())).child(axis(vy0)))
+            .child(v_flex().h(px(h)).justify_between().items_end().w(px(48.)).child(axis(vy1)).child(div().text_size(px(tk.t_note)).text_color(muted).child(y_label.clone())).child(axis(vy0)))
             .child(
                 v_flex()
-                    .child(div().border_1().border_color(theme::border(cx)).bg(c.surface).child(chart))
-                    .child(h_flex().w(px(w)).justify_between().child(axis(vx0)).child(div().text_size(px(10.)).text_color(muted).child(x_label.clone())).child(axis(vx1))),
+                    .child(div().border_1().border_color(theme::border()).bg(c.surface).child(chart))
+                    .child(h_flex().w(px(w)).justify_between().child(axis(vx0)).child(div().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone())).child(axis(vx1))),
             );
         let live = match (input, y_at, s.func_hit) {
             (Some(x), Some(y), Some(hh)) => h_flex()
                 .gap_3()
-                .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND, cx))
-                .child(div().font_family(MONO).child(format!("{x_label} {}  →  {y:.prec$} {y_label}", fmt_num(x), prec = y_dec.max(1))))
-                .child(div().font_family(MONO).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count))),
+                .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
+                .child(div().font_family(theme::mono()).child(format!("{x_label} {}  →  {y:.prec$} {y_label}", fmt_num(x), prec = y_dec.max(1))))
+                .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count))),
             _ => h_flex().text_color(muted).child("Not read since reset"),
         };
         // The breakpoints as a 1-D table.
@@ -760,16 +762,16 @@ impl Instruments {
         let row = |label: String, vals: Vec<String>| {
             h_flex()
                 .gap(px(1.))
-                .child(div().w(px(90.)).h(px(22.)).flex_none().text_color(muted).text_size(px(10.)).flex().items_center().child(label))
-                .children(vals.into_iter().map(move |v| div().w(px(cellw)).h(px(22.)).flex_none().flex().items_center().justify_center().font_family(MONO).bg(c.raised).child(v)))
+                .child(div().w(px(90.)).h(px(tk.cell)).flex_none().text_color(muted).text_size(px(tk.t_note)).flex().items_center().child(label))
+                .children(vals.into_iter().map(move |v| div().w(px(cellw)).h(px(tk.cell)).flex_none().flex().items_center().justify_center().font_family(theme::mono()).bg(c.raised).child(v)))
         };
         let xs = pts.iter().map(|p| fmt_num(p.0)).collect();
         let ys = pts.iter().map(|p| format!("{:.prec$}", p.1, prec = y_dec)).collect();
-        let span = |t: String| div().font_family(MONO).text_color(muted).child(t);
+        let span = |t: String| div().font_family(theme::mono()).text_color(muted).child(t);
         out.child(
             h_flex()
                 .gap_3()
-                .child(div().text_size(px(theme::T_TITLE)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
                 .when(def.is_some(), |d| d.child(span(format!("{addr:04X}"))))
                 .child(span(format!("{} points", pts.len()))),
         )

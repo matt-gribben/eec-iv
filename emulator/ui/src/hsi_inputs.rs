@@ -28,7 +28,7 @@ impl EecApp {
     /// drives it, a lamp lit while edges arrive (or at its level, at rest) with the frequency and
     /// duty from the pin's edge ring. A pin switching at crank rate is never drawn as a switch.
     fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
+        let muted = theme::muted();
         let has_rom = self.has_rom();
         let inputs = self.machine.inputs();
         let owned = self.machine.owned_hsi() >> i & 1 == 1;
@@ -45,8 +45,8 @@ impl EecApp {
             None
         };
         let control = match driver {
-            Some(by) => theme::driven_lamp(("hsi", i), "", rate.is_some() || level, by, cx).into_any_element(),
-            None if sti => theme::lamp("", level, 10.0, theme::tok(cx).c.ok, cx).into_any_element(),
+            Some(by) => theme::driven_lamp(("hsi", i), "", rate.is_some() || level, by).into_any_element(),
+            None if sti => theme::lamp("", level, 10.0, theme::tok().c.ok).into_any_element(),
             None => Switch::new(("hsi", i))
                 .xsmall()
                 .checked(inputs.pins[i])
@@ -65,16 +65,16 @@ impl EecApp {
         };
         h_flex()
             .w(px(168.))
-            .h(px(22.))
+            .h(px(theme::tok().row_ctrl))
             .gap_1()
-            .text_size(px(theme::T_NOTE))
+            .text_size(px(theme::tok().t_note))
             .child(div().w(px(28.)).flex_none().flex().items_center().child(control))
             .child(div().w(px(42.)).flex_none().child(name))
-            .child(div().font_family(theme::MONO).text_color(muted).whitespace_nowrap().child(text))
+            .child(div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text))
     }
 
     pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
+        let muted = theme::muted();
         let has_rom = self.has_rom();
         let inputs = self.machine.inputs().clone();
         // While a routine that grounds STI runs, STI is the routine's.
@@ -93,14 +93,14 @@ impl EecApp {
         v_flex()
             .gap_1()
             .w_full()
-            .child(theme::section("HSI inputs", cx))
+            .child(theme::section("HSI inputs"))
             .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
             .child(if sti_by_routine {
                 // A routine grounds and opens STI itself: an indicator while it runs.
-                div().h(px(22.)).flex().items_center().child(theme::driven_lamp("sti", "STI grounded", inputs.sti_grounded, theme::Driver::Routine, cx)).into_any_element()
+                div().h(px(theme::tok().row_ctrl)).flex().items_center().child(theme::driven_lamp("sti", "STI grounded", inputs.sti_grounded, theme::Driver::Routine)).into_any_element()
             } else {
                 Switch::new("sti")
-                    .small()
+                    .xsmall()
                     .label("STI grounded")
                     .checked(inputs.sti_grounded && sti_gate.is_ok())
                     .disabled(!has_rom || sti_gate.is_err())
@@ -121,7 +121,7 @@ impl EecApp {
                     .w_full()
                     .child(div().w(px(58.)).child("PIP"))
                     .child(div().flex_1().min_w_0().child(Slider::new(&self.rpm_slider).disabled(!has_rom || engine_pip)))
-                    .child(div().w(px(56.)).flex_none().font_family(theme::MONO).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
+                    .child(div().w(px(56.)).flex_none().font_family(theme::mono()).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
             )
             .child(
                 h_flex().gap_2().pt_1().child(div().w(px(58.)).child("Vehicle")).child(

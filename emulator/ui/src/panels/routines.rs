@@ -3,7 +3,7 @@
 
 use crate::app::{BannerKind, EecApp};
 use crate::routines::TEMPLATE;
-use crate::theme::{self, MONO, ROW_H};
+use crate::theme;
 use eec_emu::routine::{self, LogKind, RunStatus};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Textarea;
@@ -36,22 +36,22 @@ impl EecApp {
     }
 
     fn render_routine_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let t = theme::tok(cx);
+        let t = theme::tok();
         let (fg, sel_bg, hover_bg) = (t.c.text, t.c.selected, t.c.hover);
         let busy = self.routine_running();
         let mut list = v_flex().id("routine-list").w(px(190.)).flex_none().h_full().overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
-        list = list.child(theme::section("Built-in", cx));
+        list = list.child(theme::section("Built-in"));
         for (i, e) in self.library.entries.iter().enumerate() {
             if i == builtins {
-                list = list.child(theme::section("Saved", cx));
+                list = list.child(theme::section("Saved"));
             }
             let selected = self.routine_sel == Some(i);
             list = list.child(
                 div()
                     .id(("routine", i))
                     .px_1()
-                    .h(px(ROW_H + 2.))
+                    .h(px(theme::tok().row_ctrl))
                     .rounded(px(t.r))
                     .text_color(fg)
                     .whitespace_nowrap()
@@ -67,15 +67,15 @@ impl EecApp {
             );
         }
         if builtins == self.library.entries.len() {
-            list = list.child(theme::section("Saved", cx)).child(
-                div().text_size(px(theme::T_NOTE)).text_color(theme::muted(cx)).child("None"),
+            list = list.child(theme::section("Saved")).child(
+                div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None"),
             );
         }
         list
     }
 
     fn render_routine_editor(&self, parsed: &Result<routine::Routine, routine::ParseError>, dirty: bool, _window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
+        let muted = theme::muted();
         let busy = self.routine_running();
         let sel = self.routine_sel.and_then(|i| self.library.entries.get(i));
         let builtin = sel.is_none_or(|e| e.builtin());
@@ -86,11 +86,12 @@ impl EecApp {
         };
         let status = match parsed {
             Ok(r) => div()
+                .font_family(theme::mono())
                 .text_color(muted)
                 .child(format!("{} steps{}", r.steps.len(), if r.needs_engine() { ", Engine" } else { "" })),
-            Err(e) => div().text_color(theme::tok(cx).c.error).child(e.to_string()),
+            Err(e) => div().text_color(theme::tok().c.error).child(e.to_string()),
         };
-        let button = |id: &'static str, label: &'static str| Button::new(id).small().label(label).tab_stop(false);
+        let button = |id: &'static str, label: &'static str| Button::new(id).xsmall().label(label).tab_stop(false);
         v_flex()
             .flex_1()
             .min_w(px(300.))
@@ -145,13 +146,13 @@ impl EecApp {
                         this.delete_routine(window, cx);
                     }))),
             )
-            .child(div().flex_1().min_h_0().font_family(MONO).text_size(px(theme::T_UI)).child(Textarea::new(&self.routine_editor).h_full()))
-            .child(status.text_size(px(theme::T_NOTE)).whitespace_nowrap().overflow_hidden())
+            .child(div().flex_1().min_h_0().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).child(Textarea::new(&self.routine_editor).h_full()))
+            .child(status.text_size(px(theme::tok().t_note)).whitespace_nowrap().overflow_hidden())
     }
 
     fn render_routine_log(&self, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
-        let c = theme::tok(cx).c;
+        let muted = theme::muted();
+        let c = theme::tok().c;
         let n = self.routine.as_ref().map_or(0, |r| r.log.len());
         let header = match &self.routine {
             None => div(),
@@ -164,9 +165,9 @@ impl EecApp {
                 h_flex()
                     .gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(r.routine.name.clone()))
-                    .child(div().text_color(c.ok).child(format!("{} passed", r.passed)))
-                    .child(div().text_color(if r.failed > 0 { c.error.into() } else { muted }).child(format!("{} failed", r.failed)))
-                    .child(div().text_color(muted).whitespace_nowrap().overflow_hidden().child(state))
+                    .child(div().font_family(theme::mono()).text_color(c.ok).child(format!("{} passed", r.passed)))
+                    .child(div().font_family(theme::mono()).text_color(if r.failed > 0 { c.error.into() } else { muted }).child(format!("{} failed", r.failed)))
+                    .child(div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().overflow_hidden().child(state))
             }
         };
         v_flex()
@@ -185,9 +186,9 @@ impl EecApp {
             )
     }
 
-    fn routine_log_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let muted = theme::muted(cx);
-        let c = theme::tok(cx).c;
+    fn routine_log_rows(&mut self, range: Range<usize>, _: &mut Window, _: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let muted = theme::muted();
+        let c = theme::tok().c;
         let fg: Hsla = c.text.into();
         let Some(run) = self.routine.as_ref() else { return Vec::new() };
         range
@@ -203,10 +204,10 @@ impl EecApp {
                 Some(
                     div()
                         .id(("routine-log", i))
-                        .h(px(ROW_H))
+                        .h(px(theme::tok().row))
                         .w_full()
-                        .font_family(MONO)
-                        .text_size(px(theme::T_UI))
+                        .font_family(theme::mono())
+                        .text_size(px(theme::tok().t_ui))
                         .whitespace_nowrap()
                         .text_color(colour)
                         .child(format!("{:>7.2} s {:>4} {mark} {}", l.t, line, l.text)),

@@ -41,6 +41,9 @@ impl Gauge {
         let pal = t.c;
         let size = self.size;
         let r = size / 2.0;
+        // Text on the type scale: a large dial (the tachometer and speedometer) or a small one.
+        let large = size >= 200.0;
+        let (numeral_px, label_px, readout_px) = if large { (t.t_display_m, t.t_ui, t.t_display_l) } else { (t.t_ui, t.t_note, t.t_display_s) };
         let ticks = {
             let g = self.clone();
             canvas(
@@ -108,7 +111,7 @@ impl Gauge {
             .child(ticks);
         // Major labels.
         let n = ((self.max - self.min) / self.major).round() as i64;
-        let font = (size * 0.075).max(9.0);
+        let font = numeral_px;
         for i in 0..=n {
             let v = self.min + self.major * i as f64;
             let a = angle(i as f32 / n as f32);
@@ -139,7 +142,7 @@ impl Gauge {
                     .top(px(r + r * 0.22))
                     .flex()
                     .justify_center()
-                    .text_size(px((size * 0.065).max(9.0)))
+                    .text_size(px(label_px))
                     .text_color(pal.muted)
                     .child(self.label),
             )
@@ -152,7 +155,7 @@ impl Gauge {
                     .flex()
                     .justify_center()
                     .font_family(t.mono)
-                    .text_size(px((size * 0.09).max(11.0)))
+                    .text_size(px(readout_px))
                     .text_color(pal.text)
                     .child(self.readout),
             )

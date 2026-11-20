@@ -5,7 +5,7 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::machine::Plant;
-use crate::theme::{self, Driver, MONO, NO_VALUE};
+use crate::theme::{self, Driver, NO_VALUE};
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
@@ -28,7 +28,7 @@ fn f(c: f64) -> f64 {
 
 impl EecApp {
     pub(crate) fn render_engine(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = theme::muted(cx);
+        let muted = theme::muted();
         let Some(e) = self.machine.engine() else {
             // Gate: CONSUMERS[engine] "ui Engine tab".
             let gate = if self.has_rom() { self.machine.gate(Control::EngineTab) } else { Err("") };
@@ -38,7 +38,7 @@ impl EecApp {
                 .child(
                     h_flex().child(
                         Button::new("use-engine")
-                            .small()
+                            .xsmall()
                             .primary()
                             .label("Use Engine")
                             .tab_stop(false)
@@ -73,7 +73,7 @@ impl EecApp {
     }
 
     fn render_engine_controls(&self, e: &EngineSim, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
+        let muted = theme::muted();
         let s = &self.engine_sliders;
         // Gate: CONSUMERS[engine] "ui Start".
         let start_gate = self.machine.gate(Control::Start);
@@ -83,14 +83,14 @@ impl EecApp {
         let row = |label: &'static str, slider: &Entity<SliderState>, value: String, frac: f64, enabled: bool| {
             h_flex()
                 .gap_2()
-                .h(px(22.))
+                .h(px(theme::tok().row_ctrl))
                 .child(div().w(px(64.)).when(!enabled || scripted, |d| d.text_color(muted)).child(label))
                 .child(div().w(px(180.)).child(if scripted {
-                    theme::meter(SharedString::from(format!("driven-{label}")), frac as f32, Driver::Routine, cx).into_any_element()
+                    theme::meter(SharedString::from(format!("driven-{label}")), frac as f32, Driver::Routine).into_any_element()
                 } else {
                     Slider::new(slider).disabled(!enabled).into_any_element()
                 }))
-                .child(div().w(px(80.)).font_family(MONO).text_color(muted).child(value))
+                .child(div().w(px(80.)).font_family(theme::mono()).text_color(muted).child(value))
         };
         let mode = e.ctl.mode;
         let hold = e.ctl.hold_rpm;
@@ -105,7 +105,7 @@ impl EecApp {
         // A switch the user owns, or (while a routine runs) a lamp of its state.
         let switch = |id: ElementId, label: SharedString, on: bool, f: SetSwitch| {
             if scripted {
-                return div().h(px(20.)).flex().items_center().child(theme::driven_lamp(id, label, on, Driver::Routine, cx)).into_any_element();
+                return div().h(px(theme::tok().row_ctrl)).flex().items_center().child(theme::driven_lamp(id, label, on, Driver::Routine)).into_any_element();
             }
             Switch::new(id)
                 .xsmall()
@@ -155,7 +155,7 @@ impl EecApp {
                     .gap_2()
                     .child(
                         Button::new("engine-start")
-                            .small()
+                            .xsmall()
                             .primary()
                             .label("Start")
                             .when_some(start_gate.err(), |b, tip| b.tooltip(tip))
@@ -174,7 +174,7 @@ impl EecApp {
                     )
                     .child(
                         Button::new("engine-stop")
-                            .small()
+                            .xsmall()
                             .label("Stop")
                             .tab_stop(false)
                             .disabled(mode == EngineMode::Off)
@@ -186,13 +186,13 @@ impl EecApp {
                                 cx.notify();
                             })),
                     )
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(mode_text)),
+                    .child(div().font_family(theme::mono()).child(mode_text)),
             )
             .child(row("Throttle", &s.throttle, format!("{:.0} %", e.ctl.throttle * 100.0), e.ctl.throttle, true))
             .child(
                 h_flex()
                     .gap_2()
-                    .h(px(24.))
+                    .h(px(theme::tok().row_ctrl))
                     .child(div().w(px(64.)).child("Gear"))
                     .child(
                         ButtonGroup::new("gear")
@@ -207,14 +207,14 @@ impl EecApp {
                                 cx.notify();
                             })),
                     )
-                    .child(div().font_family(MONO).text_color(muted).child(format!("Clutch {:.0} %", e.state.clutch * 100.0))),
+                    .child(div().font_family(theme::mono()).text_color(muted).child(format!("Clutch {:.0} %", e.state.clutch * 100.0))),
             )
             .child(row("Brake", &s.brake, format!("{:.0} %", e.ctl.brake * 100.0), e.ctl.brake, !hold))
             .child(h_flex().gap_3().child(hold_switch).when(tfi, |d| d.child(sig_switch)))
             .child(
                 h_flex()
                     .gap_2()
-                    .h(px(24.))
+                    .h(px(theme::tok().row_ctrl))
                     .child(div().w(px(64.)).child("Ignition"))
                     .child(
                         ButtonGroup::new("ignition")
@@ -243,7 +243,7 @@ impl EecApp {
             .child(
                 h_flex()
                     .gap_2()
-                    .h(px(24.))
+                    .h(px(theme::tok().row_ctrl))
                     .child(div().w(px(64.)).child("Warm-up"))
                     .child(
                         ButtonGroup::new("warmup")
@@ -381,7 +381,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
         ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), NO_VALUE.into()),
         ("Flags", NO_VALUE.into(), opt(flags)),
     ];
-    let cell = |w: f32, t: String| div().w(px(w)).font_family(MONO).whitespace_nowrap().child(t);
+    let cell = |w: f32, t: String| div().w(px(w)).font_family(theme::mono()).whitespace_nowrap().child(t);
     v_flex()
         .flex_1()
         .min_w_0()
@@ -393,7 +393,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
                 .child(cell(170., "ECU".into())),
         )
         .children(rows.into_iter().map(|(label, sim, ecu)| {
-            h_flex().h(px(17.)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))
+            h_flex().h(px(theme::tok().row)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))
         }))
 }
 

@@ -797,7 +797,7 @@ impl Render for EecApp {
             window.set_window_title(&title);
             self.title = title;
         }
-        let c = theme::tok(cx).c;
+        let c = theme::tok().c;
         let (bg, fg, border) = (c.bg, c.text, c.border);
 
         let banner = self.banner.as_ref().map(|b| {
@@ -850,7 +850,7 @@ impl Render for EecApp {
             .flex_col()
             .bg(bg)
             .text_color(fg)
-            .text_size(px(theme::T_UI))
+            .text_size(px(theme::tok().t_ui))
             .child(self.render_toolbar(cx))
             .child(self.render_status(cx))
             .children(banner)

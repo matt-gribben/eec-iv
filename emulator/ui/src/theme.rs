@@ -8,6 +8,7 @@
 use gpui_kit::component::{Theme, ThemeMode, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// An opaque colour from `0xRRGGBB`.
 pub const fn hex(v: u32) -> Rgba {
@@ -165,9 +166,8 @@ pub const MODERN: Tokens = Tokens {
     mono: "Menlo",
 };
 
-/// Every theme, for the tests that hold for all of them.
-#[cfg(test)]
-pub const ALL: &[&Tokens] = &[&MODERN];
+/// Every theme. [`apply`] selects one by its index here.
+pub const THEMES: &[&Tokens] = &[&MODERN];
 
 impl Tokens {
     /// The table heat colour at `t` (0 = lowest cell, 1 = highest).
@@ -177,40 +177,36 @@ impl Tokens {
     }
 }
 
-/// The active token set.
-struct Active(&'static Tokens);
-impl Global for Active {}
+/// Index into [`THEMES`] of the active theme. The theme is process-wide (one per app), so it is
+/// read without a context: list-row processors and gauges draw with it too.
+static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
-/// The active theme's tokens (the default set before [`install`]).
-pub fn tok(cx: &App) -> &'static Tokens {
-    cx.try_global::<Active>().map_or(&MODERN, |a| a.0)
+/// The active theme's tokens.
+pub fn tok() -> &'static Tokens {
+    THEMES.get(ACTIVE.load(Ordering::Relaxed)).copied().unwrap_or(&MODERN)
 }
 
 /// The fixed-pitch family for numbers.
-pub fn mono(cx: &App) -> &'static str {
-    tok(cx).mono
+pub fn mono() -> &'static str {
+    tok().mono
 }
 
-pub const MONO: &str = "Menlo";
-pub const T_UI: f32 = 12.0;
-pub const T_NOTE: f32 = 11.0;
-/// Pane titles and the empty-state title.
-pub const T_TITLE: f32 = 14.0;
-pub const ROW_H: f32 = 18.0;
 /// What a readout shows when it has no value.
 pub const NO_VALUE: &str = "--";
 
 /// Dark only (a product decision): the system appearance is never followed.
 pub fn install(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
-    apply(&MODERN, cx);
+    apply(0, cx);
 }
 
 /// Makes `t` the active token set and pushes it into the kit theme, so kit widgets use the same
 /// roles: `.primary()` buttons, checked switches and checkboxes, the focus ring and the tab
 /// underline in the accent; hover and selected rows apart; banners in the status colours.
-pub fn apply(t: &'static Tokens, cx: &mut App) {
-    cx.set_global(Active(t));
+pub fn apply(theme: usize, cx: &mut App) {
+    let theme = theme.min(THEMES.len() - 1);
+    ACTIVE.store(theme, Ordering::Relaxed);
+    let t = THEMES[theme];
     let c = t.c;
     let h = |v: Rgba| -> Hsla { v.into() };
     Theme::update(cx, |th| {
@@ -250,36 +246,36 @@ pub fn apply(t: &'static Tokens, cx: &mut App) {
     });
 }
 
-pub fn muted(cx: &App) -> Hsla {
-    tok(cx).c.muted.into()
+pub fn muted() -> Hsla {
+    tok().c.muted.into()
 }
 
-pub fn border(cx: &App) -> Hsla {
-    tok(cx).c.border.into()
+pub fn border() -> Hsla {
+    tok().c.border.into()
 }
 
 /// A small upper-case section header.
-pub fn section(title: &str, cx: &App) -> Div {
+pub fn section(title: &str) -> Div {
     h_flex()
         .w_full()
         .pt_2()
         .pb_1()
-        .text_size(px(T_NOTE))
+        .text_size(px(tok().t_note))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(muted(cx))
+        .text_color(muted())
         .child(title.to_uppercase())
 }
 
 /// A named bit shown as a chip: filled in the accent when set.
-pub fn chip(label: impl Into<SharedString>, on: bool, cx: &App) -> Div {
-    let t = tok(cx);
+pub fn chip(label: impl Into<SharedString>, on: bool) -> Div {
+    let t = tok();
     let c = t.c;
     div()
         .px(px(t.chip_px))
         .py(px(t.chip_py))
         .rounded(px(t.r_sm))
         .border_1()
-        .text_size(px(T_NOTE))
+        .text_size(px(tok().t_note))
         .font_family(t.mono)
         .map(|d| if on { d.bg(c.accent).border_color(c.accent).text_color(c.on_accent) } else { d.border_color(c.border).text_color(c.muted) })
         .child(label.into())
@@ -287,22 +283,22 @@ pub fn chip(label: impl Into<SharedString>, on: bool, cx: &App) -> Div {
 
 /// The dot of a lamp: on, a disc of the role colour; off, a faint ring with no fill (on and off
 /// differ in shape as well as colour).
-pub fn lamp_dot(on: bool, size: f32, on_colour: Rgba, cx: &App) -> Div {
-    let c = tok(cx).c;
+pub fn lamp_dot(on: bool, size: f32, on_colour: Rgba) -> Div {
+    let c = tok().c;
     div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(on_colour).border_color(on_colour) } else { d.border_color(c.faint) })
 }
 
 /// A round lamp with a caption.
-pub fn lamp(label: impl Into<SharedString>, on: bool, size: f32, on_colour: Rgba, cx: &App) -> Div {
-    h_flex().gap_1().text_size(px(T_NOTE)).child(lamp_dot(on, size, on_colour, cx)).child(div().text_color(muted(cx)).child(label.into()))
+pub fn lamp(label: impl Into<SharedString>, on: bool, size: f32, on_colour: Rgba) -> Div {
+    h_flex().gap_1().text_size(px(tok().t_note)).child(lamp_dot(on, size, on_colour)).child(div().text_color(muted()).child(label.into()))
 }
 
 /// "label  value" in one line with a monospace value.
-pub fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
+pub fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
     h_flex()
         .gap_2()
-        .child(div().text_color(muted(cx)).child(label.into()))
-        .child(div().font_family(mono(cx)).child(value.into()))
+        .child(div().text_color(muted()).child(label.into()))
+        .child(div().font_family(mono()).child(value.into()))
 }
 
 
@@ -329,8 +325,8 @@ impl Driver {
 
 /// A read-only bar standing in for a slider whose value a source drives: an INFO dot, then the
 /// track filled to `frac` (0-1), in the slider's footprint. The caller adds the number beside it.
-pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver, cx: &App) -> Stateful<Div> {
-    let c = tok(cx).c;
+pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
+    let c = tok().c;
     let frac = frac.clamp(0.0, 1.0);
     h_flex()
         .id(id)
@@ -351,21 +347,21 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver, cx: &App) -> State
 
 /// A lamp standing in for a switch whose state a source drives: an INFO ring, filled OK when on,
 /// the label, and the tooltip naming the source.
-pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver, cx: &App) -> Stateful<Div> {
-    let c = tok(cx).c;
+pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver) -> Stateful<Div> {
+    let c = tok().c;
     h_flex()
         .id(id)
         .gap_1()
-        .text_size(px(T_NOTE))
+        .text_size(px(tok().t_note))
         .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok)))
-        .child(div().text_color(muted(cx)).child(label.into()))
+        .child(div().text_color(muted()).child(label.into()))
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(by.tooltip()).build(window, cx))
 }
 
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{ALL, Tokens, hex, hexa};
+    use super::{THEMES as ALL, Tokens, hex, hexa};
     use gpui_kit::Rgba;
 
     /// The lowest contrast of `text` on any heat-map cell (WCAG ratio).

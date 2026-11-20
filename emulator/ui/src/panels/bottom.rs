@@ -3,7 +3,7 @@
 
 use crate::app::{BottomTab, EecApp};
 use crate::run_loop::SECS_PER_STATE;
-use crate::theme::{self, MONO, ROW_H};
+use crate::theme;
 use crate::panels::toolbar::group;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
@@ -19,15 +19,15 @@ const HEIGHT: f32 = 210.0;
 
 impl EecApp {
     pub(crate) fn render_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let muted = theme::muted(cx);
-        let border = theme::border(cx);
+        let muted = theme::muted();
+        let border = theme::border();
         let has_rom = self.has_rom();
         let hso_len = self.machine.hso_len();
         let trace_len = self.machine.trace.len();
 
         let tabs = TabBar::new("bottom-tabs")
             .underline()
-            .small()
+            .xsmall()
             .selected_index(self.tab as usize)
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
                 this.tab = match ix {
@@ -75,15 +75,16 @@ impl EecApp {
                 .child(body);
         }
 
-        let count_label = |text: String| div().font_family(MONO).text_color(muted).whitespace_nowrap().child(text);
+        let count_label = |text: String| div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text);
         let extra = match self.tab {
             BottomTab::Engine | BottomTab::Routines => unreachable!("rendered above"),
-            BottomTab::Memory => h_flex().child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).small().font_family(MONO))),
+            BottomTab::Memory => h_flex().child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).xsmall().font_family(theme::mono()))),
             BottomTab::HsoLog => h_flex().child(count_label(format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
                 .gap_3()
                 .child(
                     Checkbox::new("trace-record")
+                        .xsmall()
                         .label("Record")
                         .checked(self.machine.trace_on)
                         .tooltip("Last 1,000 instructions")
@@ -123,7 +124,7 @@ impl EecApp {
             .flex_none()
             .w_full()
             .child(h_flex().pl_1().pr_2().border_b_1().border_color(border).child(div().flex_1().child(tabs)).child(extra))
-            .child(div().px_2().h(px(ROW_H)).font_family(MONO).text_size(px(theme::T_UI)).text_color(muted).whitespace_nowrap().child(header))
+            .child(div().px_2().h(px(theme::tok().row)).font_family(theme::mono()).text_size(px(theme::tok().t_ui)).text_color(muted).whitespace_nowrap().child(header))
             .child(
                 div()
                     .relative()
@@ -144,7 +145,7 @@ impl EecApp {
     }
 
     fn mono_row(i: usize, id: &'static str, text: String) -> Stateful<Div> {
-        div().id((id, i)).h(px(ROW_H)).w_full().font_family(MONO).text_size(px(theme::T_UI)).whitespace_nowrap().child(text)
+        div().id((id, i)).h(px(theme::tok().row)).w_full().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).whitespace_nowrap().child(text)
     }
 
     fn mem_rows(&mut self, range: Range<usize>, _: &mut Window, _: &mut Context<Self>) -> Vec<Stateful<Div>> {
