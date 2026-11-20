@@ -10,6 +10,8 @@ pub const T_NOTE: f32 = 11.0;
 /// Pane titles and the empty-state title.
 pub const T_TITLE: f32 = 14.0;
 pub const ROW_H: f32 = 18.0;
+/// What a readout shows when it has no value.
+pub const NO_VALUE: &str = "--";
 
 pub const PC_BG: u32 = 0x1F4FC4;
 pub const BP_RED: u32 = 0xFF453A;

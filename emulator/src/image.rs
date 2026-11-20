@@ -208,7 +208,8 @@ fn detect(chunks: &[Vec<u8>]) -> Result<(Vec<u8>, String), String> {
     let boot: Vec<usize> = (0..chunks.len()).filter(|&i| is_boot_stub(&chunks[i])).collect();
     let one: Vec<usize> = (0..chunks.len()).filter(|&i| is_bank1_header(&chunks[i])).collect();
     if boot.len() != 1 || one.len() != 1 {
-        return Err(format!("cannot tell the banks apart: {} slot(s) look like the boot bank and {} like bank 1; give a bank map", boot.len(), one.len()));
+        let slots = |n: usize| if n == 1 { "1 slot looks".to_string() } else { format!("{n} slots look") };
+        return Err(format!("cannot tell the banks apart: {} like the boot bank and {} like bank 1; give a bank map", slots(boot.len()), one.len()));
     }
     let mut map = vec![0u8; chunks.len()];
     map[boot[0]] = 8;

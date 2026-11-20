@@ -6,7 +6,7 @@ use crate::app::EecApp;
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
-use crate::theme::{self, LAMP_ON, MIL_ON, MONO};
+use crate::theme::{self, LAMP_ON, MIL_ON, MONO, NO_VALUE};
 use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -15,8 +15,6 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
-/// What a code or lamp field shows when the strategy has no self-test profile.
-const NO_VALUE: &str = "--";
 
 impl EecApp {
     pub(crate) fn render_periph(&mut self, cx: &mut Context<Self>) -> AnyElement {

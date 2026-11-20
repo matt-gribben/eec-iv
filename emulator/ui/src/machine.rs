@@ -697,7 +697,7 @@ impl Machine {
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
     /// reading the module's RAM: the weight's name and value, and each table's share, e.g.
-    /// "Lugtmr 8/32: Base part-throttle spark 75 %, ... 25 %".
+    /// "Blend  9574 75 %  95C4 25 %  Lugtmr 8/32".
     pub fn blend_line(&self, addr: u16) -> Option<String> {
         // Gate: CONSUMERS[dashboard] "ui relation lines".
         self.gate(Control::Dashboard).ok()?;
@@ -709,7 +709,7 @@ impl Machine {
         let full = r.full.max(1);
         let v = (w.read_raw(cpu) as i64).clamp(0, full);
         let pct = v as f64 / full as f64 * 100.0;
-        Some(format!("{} {v}/{full}: {} {:.0} %, {} {:.0} %", w.name, a.def.name, 100.0 - pct, b.def.name, pct))
+        Some(format!("Blend  {:04X} {:.0} %  {:04X} {:.0} %  {} {v}/{full}", a.def.addr, 100.0 - pct, b.def.addr, pct, w.name))
     }
 
     /// Whether Key cycle does anything now: a ROM is loaded and the strategy has a key-cycle
@@ -1206,6 +1206,22 @@ pub(crate) mod tests {
         assert!(m.definition.is_none());
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
         assert_eq!(m.labels.name, "generic");
+    }
+
+    /// The blend line names both tables by address with their shares and the weight, and the
+    /// shares add up to 100 %.
+    #[test]
+    fn blend_line_reads_as_addresses_and_shares() {
+        let Some(m) = a9l() else { return };
+        let l = m.ledger.unwrap();
+        let base = l.table("spark_base").unwrap().def.addr;
+        let line = m.blend_line(base).unwrap();
+        let w: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!((w[0], w[1], w[4]), ("Blend", "9574", "95C4"), "{line}");
+        let (a, b): (f64, f64) = (w[2].parse().unwrap(), w[5].parse().unwrap());
+        assert_eq!(a + b, 100.0, "{line}");
+        assert_eq!(w[7], "Lugtmr", "{line}");
+        assert!(w[8].ends_with("/32"), "{line}");
     }
 
     /// Run is refused for a routine that drives the engine until Engine is the vehicle (no plant

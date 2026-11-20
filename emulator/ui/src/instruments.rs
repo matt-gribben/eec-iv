@@ -10,11 +10,11 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::gauge::Gauge;
-use crate::theme::{self, MONO};
+use crate::theme::{self, MONO, NO_VALUE};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
@@ -267,7 +267,7 @@ impl Instruments {
         let ect = e.map(|e| e.ect_f).or(r.map(|r| r.ect_f));
         let vbat = e.map(|e| e.vbat).or(r.map(|r| r.vbat));
         let afr = e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * e.stoich);
-        let fmt = |v: Option<f64>, f: &dyn Fn(f64) -> String| v.map_or("—".to_string(), f);
+        let fmt = |v: Option<f64>, f: &dyn Fn(f64) -> String| v.map_or(NO_VALUE.to_string(), f);
         let big = 290.0;
         let small = 168.0;
         let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: rpm, readout: fmt(rpm, &|v| format!("{v:.0}")), size: big };
@@ -296,7 +296,7 @@ impl Instruments {
             Gauge { label: "Load %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: r.map(|r| r.load * 100.0), readout: fmt(r.map(|r| r.load * 100.0), &|v| format!("{v:.0}")), size: small },
             Gauge { label: "Idle air %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: e.map(|e| e.isc * 100.0), readout: fmt(e.map(|e| e.isc * 100.0), &|v| format!("{v:.0}")), size: small },
         ];
-        let gear = e.map_or("—".to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
+        let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
         let lamps = h_flex()
             .flex_wrap()
             .justify_center()
@@ -328,7 +328,7 @@ impl Instruments {
                     .justify_center()
                     .gap_1()
                     .child(readout("Inj. pulse (module)", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms"))))
-                    .child(readout("MAF (module)", s.module_maf.as_ref().map_or("—".to_string(), |(v, u)| format!("{v:.1} {u}"))))
+                    .child(readout("MAF (module)", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}"))))
                     .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}"))))
                     .child(readout("Intake air", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")))),
             );
@@ -394,7 +394,7 @@ impl Instruments {
         }
         let mut list = v_flex().id("table-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.));
         if let Some(d) = &s.definition {
-            list = list.child(theme::section(&d.name, cx));
+            list = list.child(definition_header(&d.name));
             let mut group = None;
             for (i, t) in d.tables.iter().enumerate() {
                 if group != Some(t.group) {
@@ -404,7 +404,7 @@ impl Instruments {
                 let badge = match tables::confirmed(t, &s.cursor) {
                     Some(true) => ("✓", theme::LAMP_ON, Some("Read with defined size".into())),
                     Some(false) => ("✗", theme::BP_RED, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
-                    None => ("·", 0x6A6B72, None),
+                    None => ("", 0, None),
                 };
                 list = list.child(list_item(("def-table", i), t.name.clone(), Some(badge), self.table == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
@@ -415,15 +415,15 @@ impl Instruments {
             }
         }
         let found: Vec<_> = s.cursor.tables().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.table_at(*a).is_none())).collect();
-        list = list.child(theme::section(if s.definition.is_some() { "Found by lookup, not defined" } else { "Found by lookup" }, cx));
+        list = list.child(theme::section("Undefined", cx));
         if s.cursor.hooks().table.is_none() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("The table lookup routine was not found in this image."));
+            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No lookup routine"));
         } else if found.is_empty() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("Run the emulator: tables appear as the strategy reads them."));
+            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("None read"));
         }
         for (k, &(a, h)) in found.iter().enumerate() {
             list = list.child(
-                list_item(("found-table", k), format!("{a:04X}  {} × {}", found_rows(&h), h.ncols), None, self.table == Some(Sel::Found(a)), cx).on_click(cx.listener(
+                list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), None, self.table == Some(Sel::Found(a)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.table = Some(Sel::Found(a));
                         cx.notify();
@@ -449,20 +449,20 @@ impl Instruments {
                 let Some(h) = s.cursor.get(a) else { return out };
                 let n = h.ncols.max(1) as usize;
                 (
-                    format!("Table at {a:04X}"),
+                    format!("Table {a:04X}"),
                     a,
                     n,
-                    "row".into(),
-                    "column".into(),
+                    "Row".into(),
+                    "Col".into(),
                     (0..found_rows(&h)).map(|i| i.to_string()).collect(),
                     (0..n).map(|i| i.to_string()).collect(),
-                    "raw byte".into(),
+                    "u8".into(),
                     0,
-                    "No definition: raw unsigned cells. Rows shown are the ones the strategy has read so far (there may be more).".into(),
+                    String::new(),
                     false,
                 )
             }
-            None => return out.child(div().text_color(muted).child("Select a table.")),
+            None => return out.child(div().text_color(muted).child("No table")),
         };
         let hit = s.cursor.get(addr);
         let stoich = s.stoich.filter(|_| is_lambda);
@@ -474,17 +474,31 @@ impl Instruments {
         let cells: Vec<f64> = s.cells.iter().map(|&v| shown(v)).collect();
         let (lo, hi) = cells.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         let dec = if show_afr { 1 } else { decimals };
-        let unit = if show_afr { "A/F".to_string() } else { unit };
-        // Header.
-        let mut head = h_flex().gap_3().items_center().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)).child(
-            div().font_family(MONO).text_color(muted).child(format!("{addr:04X}  ·  {} × {ncols}  ·  {unit}", cells.len() / ncols.max(1))),
-        );
+        let unit = if show_afr { "AFR".to_string() } else { unit };
+        // Header: title, then address, size and unit as separate spans. An undefined table's
+        // title already names its address, and its row count is the rows read so far.
+        let defined = matches!(self.table, Some(Sel::Defined(_)));
+        let nrows = cells.len() / ncols.max(1);
+        let span = |t: String| div().font_family(MONO).text_color(muted).child(t);
+        let mut head = h_flex()
+            .gap_3()
+            .items_center()
+            .child(div().text_size(px(theme::T_TITLE)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .when(defined, |d| d.child(span(format!("{addr:04X}"))))
+            .child(span(if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
+            .when(!unit.is_empty(), |d| d.child(span(unit.clone())));
         if stoich.is_some() {
             head = head.child(
-                Button::new("afr-toggle").xsmall().label(if self.afr { "Show λ" } else { "Show A/F" }).tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.afr = !this.afr;
-                    cx.notify();
-                })),
+                ButtonGroup::new("afr-toggle")
+                    .xsmall()
+                    .child(Button::new("show-lambda").label("λ").tab_stop(false).when(!self.afr, |b| b.primary()))
+                    .child(Button::new("show-afr").label("AFR").tab_stop(false).when(self.afr, |b| b.primary()))
+                    .on_click(cx.listener(|this, clicked: &Vec<usize>, _, cx| {
+                        if let Some(&i) = clicked.first() {
+                            this.afr = i == 1;
+                        }
+                        cx.notify();
+                    })),
             );
         }
         out = out.child(head);
@@ -503,14 +517,14 @@ impl Instruments {
                 let stale = s.states.saturating_sub(h.state) > STATES_PER_SECOND;
                 h_flex()
                     .gap_3()
-                    .child(div().text_color(if stale { muted } else { rgb(theme::LAMP_ON).into() }).child(if stale { "● not read lately" } else { "● in use" }))
+                    .child(live_state(!stale, cx))
                     .child(div().font_family(MONO).child(format!("{row_name} {rv}, {col_name} {cv}  →  {fmt_v}")))
-                    .child(div().text_color(muted).child(format!("last read {}, {} reads", ago(s, h.state), h.count)))
+                    .child(div().font_family(MONO).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
-                        d.child(div().text_color(rgb(theme::BP_RED)).child(format!("the strategy reads it with {} columns: the definition does not fit this image", hit.unwrap().ncols)))
+                        d.child(div().text_color(rgb(theme::BP_RED)).child(format!("Read with {} columns", hit.unwrap().ncols)))
                     })
             }
-            None => h_flex().text_color(muted).child("Not read since the last reset (the strategy is not using it now)."),
+            None => h_flex().text_color(muted).child("Not read since reset"),
         };
         out = out.child(live);
         // The ledger's blend relation over this table.
@@ -527,7 +541,6 @@ impl Instruments {
                 .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(10.)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
                 .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(rgb(0x1C1D22)))),
         );
-        let nrows = cells.len() / ncols.max(1);
         let near = hit.map(|h| (h.row.round() as usize, h.col.round() as usize));
         let used = hit.map(|h| (h.row.floor() as usize, h.col.floor() as usize));
         for r in 0..nrows {
@@ -547,12 +560,33 @@ impl Instruments {
             }
             grid = grid.child(row);
         }
-        out.child(grid).child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when))
+        out.child(grid).when(!used_when.is_empty(), |d| d.child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when)))
     }
 }
 
 fn axis_title(a: &tables::Axis) -> String {
-    if a.unit.is_empty() || a.unit == a.name.to_lowercase() { a.name.clone() } else { format!("{} ({})", a.name, a.unit) }
+    name_and_unit(&a.name, &a.unit)
+}
+
+/// "ECT (°F)", or just the name when the unit is empty or only repeats it ("RPM", not
+/// "RPM (rpm)").
+fn name_and_unit(name: &str, unit: &str) -> String {
+    if unit.is_empty() || unit.eq_ignore_ascii_case(name) { name.to_string() } else { format!("{name} ({unit})") }
+}
+
+/// The definition's name over its list: a plain header (it is data, not a section label).
+fn definition_header(name: &str) -> Div {
+    div().pt_1().pb_1().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().overflow_hidden().child(name.to_string())
+}
+
+/// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a
+/// second.
+fn live_state(live: bool, cx: &App) -> Div {
+    let colour: Hsla = if live { rgb(theme::LAMP_ON).into() } else { theme::muted(cx) };
+    h_flex()
+        .gap_1()
+        .child(div().size(px(8.)).flex_none().rounded_full().bg(if live { colour } else { rgb(theme::LAMP_OFF).into() }))
+        .child(div().text_color(colour).child(if live { "Live" } else { "Idle" }))
 }
 
 fn fmt_num(v: f64) -> String {
@@ -580,14 +614,14 @@ impl Instruments {
         }
         let mut list = v_flex().id("func-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.));
         if let Some(d) = &s.definition {
-            list = list.child(theme::section(&d.name, cx));
+            list = list.child(definition_header(&d.name));
             let mut group = None;
             for (i, f) in d.functions.iter().enumerate() {
                 if group != Some(f.group) {
                     group = Some(f.group);
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(f.group.name()));
                 }
-                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON, Some("Read".into())) } else { ("·", 0x6A6B72, None) };
+                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON, Some("Read".into())) } else { ("", 0, None) };
                 list = list.child(list_item(("def-func", i), f.name.clone(), Some(badge), self.func == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Defined(i));
@@ -597,12 +631,12 @@ impl Instruments {
             }
         }
         let found: Vec<_> = s.cursor.functions().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.function_at(*a).is_none())).collect();
-        list = list.child(theme::section(if s.definition.is_some() { "Found by lookup, not defined" } else { "Found by lookup" }, cx));
+        list = list.child(theme::section("Undefined", cx));
         let h = s.cursor.hooks();
         if h.byte_fn.is_none() && h.word_fn.is_none() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("The function lookup routines were not found in this image: defined curves show without a live cursor."));
-        } else if found.is_empty() && s.definition.is_none() {
-            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("Run the emulator: curves appear as the strategy reads them."));
+            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No lookup routine"));
+        } else if found.is_empty() {
+            list = list.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("None read"));
         }
         for (k, &(a, fh)) in found.iter().enumerate() {
             list = list.child(
@@ -625,9 +659,9 @@ impl Instruments {
             _ => None,
         };
         let (title, addr, x_label, y_label, y_dec) = match (self.func, def) {
-            (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, format!("{} ({})", f.x_name, f.x_unit), f.y_unit.clone(), f.y_decimals),
-            (Some(Sel::Found(a)), _) => (format!("Function at {a:04X}"), a, "X (raw)".to_string(), "Y (raw)".to_string(), 0),
-            _ => return out.child(div().text_color(muted).child("Select a curve.")),
+            (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &f.x_unit), f.y_unit.clone(), f.y_decimals),
+            (Some(Sel::Found(a)), _) => (format!("Curve {a:04X}"), a, "X raw".to_string(), "Y raw".to_string(), 0),
+            _ => return out.child(div().text_color(muted).child("No curve")),
         };
         let pts = &s.points;
         let input = s.func_hit.map(|h| match def {
@@ -711,10 +745,10 @@ impl Instruments {
         let live = match (input, y_at, s.func_hit) {
             (Some(x), Some(y), Some(hh)) => h_flex()
                 .gap_3()
-                .child(div().text_color(rgb(theme::LAMP_ON)).child("● live"))
+                .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND, cx))
                 .child(div().font_family(MONO).child(format!("{x_label} {}  →  {y:.prec$} {y_label}", fmt_num(x), prec = y_dec.max(1))))
-                .child(div().text_color(muted).child(format!("last read {}, {} reads", ago(s, hh.state), hh.count))),
-            _ => h_flex().text_color(muted).child("Not read since the last reset."),
+                .child(div().font_family(MONO).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count))),
+            _ => h_flex().text_color(muted).child("Not read since reset"),
         };
         // The breakpoints as a 1-D table.
         let cellw = 64.0;
@@ -726,10 +760,37 @@ impl Instruments {
         };
         let xs = pts.iter().map(|p| fmt_num(p.0)).collect();
         let ys = pts.iter().map(|p| format!("{:.prec$}", p.1, prec = y_dec)).collect();
-        out.child(h_flex().gap_3().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)).child(div().font_family(MONO).text_color(muted).child(format!("{addr:04X}  ·  {} points", pts.len()))))
+        let span = |t: String| div().font_family(MONO).text_color(muted).child(t);
+        out.child(
+            h_flex()
+                .gap_3()
+                .child(div().text_size(px(theme::T_TITLE)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .when(def.is_some(), |d| d.child(span(format!("{addr:04X}"))))
+                .child(span(format!("{} points", pts.len()))),
+        )
             .child(live)
             .child(chart_box)
             .child(div().id("curve-points").max_w_full().overflow_x_scroll().child(v_flex().gap(px(1.)).child(row(x_label, xs)).child(row(y_label, ys))))
-            .when(def.is_none(), |d| d.child(div().text_size(px(theme::T_NOTE)).text_color(muted).child("No definition: raw X and Y, signed as the strategy's call asked for them; the scale is not known.")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
+    use super::name_and_unit;
+
+    /// An axis or curve input is named once: "RPM", not "RPM (rpm)"; a unit that says more is kept.
+    #[test]
+    fn a_unit_that_repeats_the_name_is_dropped() {
+        assert_eq!(name_and_unit("RPM", "rpm"), "RPM");
+        assert_eq!(name_and_unit("Load", ""), "Load");
+        assert_eq!(name_and_unit("ECT", "°F"), "ECT (°F)");
+        let reg = eec_emu::ledger::Registry::builtin();
+        for d in reg.ledgers.iter().filter_map(|l| l.definition.as_ref()) {
+            for f in &d.functions {
+                let x = name_and_unit(&f.x_name, &f.x_unit);
+                assert!(!x.to_lowercase().contains(&format!("{} ({})", f.x_name, f.x_name).to_lowercase()), "{}: {x}", f.name);
+            }
+        }
     }
 }

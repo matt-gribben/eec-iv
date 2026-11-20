@@ -740,12 +740,12 @@ pub fn rom_size_notice(name: &str, size: usize) -> Option<(BannerKind, String)> 
     if size < 0x20 {
         Some((
             BannerKind::Warning,
-            format!("{name} is only {size} bytes: the interrupt vectors at 2010-201F are not in the image, and the rest of 2000-FFFF reads FF"),
+            format!("{name}: {size} bytes, no interrupt vectors"),
         ))
     } else if size > 0xE000 && size != 0x10000 {
-        Some((BannerKind::Info, format!("{name} is {size} bytes; only the first 0xE000 were mapped at 2000")))
+        Some((BannerKind::Info, format!("{name}: {size} bytes, first E000 mapped")))
     } else if !USUAL_ROM_SIZES.contains(&size) {
-        Some((BannerKind::Info, format!("{name} is {size} bytes (not 8K/16K/32K/56K/64K); the rest of 2000-FFFF reads FF")))
+        Some((BannerKind::Info, format!("{name}: {size} bytes, unmapped reads FF")))
     } else {
         None
     }
@@ -871,12 +871,12 @@ mod tests {
             assert!(rom_size_notice("r.bin", size).is_none(), "size {size:#X}");
         }
         assert!(matches!(rom_size_notice("r.bin", 1), Some((BannerKind::Warning, _))));
-        assert!(matches!(rom_size_notice("r.bin", 0x1F), Some((BannerKind::Warning, _))));
+        let (kind, text) = rom_size_notice("r.bin", 0x1F).unwrap();
+        assert!(kind == BannerKind::Warning && text == "r.bin: 31 bytes, no interrupt vectors");
         let (kind, text) = rom_size_notice("r.bin", 0x20).unwrap();
-        assert!(kind == BannerKind::Info && text.contains("reads FF"));
+        assert!(kind == BannerKind::Info && text == "r.bin: 32 bytes, unmapped reads FF");
         let (kind, text) = rom_size_notice("r.bin", 0xE001).unwrap();
-        assert!(kind == BannerKind::Info && text.contains("only the first 0xE000"));
-        assert!(!text.contains("reads FF"));
+        assert!(kind == BannerKind::Info && text == "r.bin: 57345 bytes, first E000 mapped");
     }
 
     #[test]

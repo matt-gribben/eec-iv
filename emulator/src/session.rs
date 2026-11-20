@@ -1688,6 +1688,7 @@ impl Session {
                     ("row_axis", axis(&t.rows)),
                     ("col_axis", axis(&t.cols)),
                     ("used_when", t.used_when.clone().into()),
+                    ("notes", t.notes.clone().into()),
                     ("confirmed", tables::confirmed(t, &st.cursor).into()),
                 ])
             })
