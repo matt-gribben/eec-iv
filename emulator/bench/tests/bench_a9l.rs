@@ -516,3 +516,34 @@ fn ledger_requests_through_json_and_replay() {
     assert_eq!(lines[1]["cmd"], "load");
     assert_eq!(lines[1]["a9l_features"], false, "the directory's GUFB has no key-cycle profile");
 }
+
+/// E7 (ledger-format.md §14.9): `help` lists the strategy queries under `strategy_commands`;
+/// `strategies` and `strategy` answer over JSON before any `load`, check their fields, and are
+/// not logged.
+#[test]
+fn strategy_requests_through_json() {
+    let mut s = Session::new();
+    let base = Path::new(".");
+    let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
+    let names: Vec<&str> = help["strategy_commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["strategies", "strategy"]);
+    let one = handle_line(&mut s, r#"{"cmd":"help","command":"strategy"}"#, base).unwrap();
+    assert_eq!(one["commands"][0]["fields"][0]["name"], "key");
+    let l = handle_line(&mut s, r#"{"cmd":"strategies","id":3}"#, base).unwrap();
+    assert_eq!((l["ok"].clone(), l["id"].clone()), (json!(true), json!(3)));
+    assert_eq!(l["strategies"][0]["key"], "v3-2c550ab8f545f046");
+    let d = handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
+    assert_eq!(d["ok"], true, "{d}");
+    assert_eq!(d["name"], "A9L (GUFB family)");
+    let bad = handle_line(&mut s, r#"{"cmd":"strategy","key":"eecv-NOPE"}"#, base).unwrap();
+    assert_eq!(bad["error"], "no strategy eecv-NOPE in the session's ledgers");
+    assert!(handle_line(&mut s, r#"{"cmd":"strategy"}"#, base).unwrap()["error"].as_str().unwrap().contains("key"));
+    assert!(handle_line(&mut s, r#"{"cmd":"strategies","bogus":1}"#, base).unwrap()["error"].as_str().unwrap().contains("unknown field"));
+    let Some(rom) = a9l() else { return };
+    let load = json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string();
+    handle_line(&mut s, &load, base).unwrap();
+    handle_line(&mut s, r#"{"cmd":"strategies"}"#, base).unwrap();
+    handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
+    let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
+    assert_eq!(log["count"], 1, "{log}");
+}

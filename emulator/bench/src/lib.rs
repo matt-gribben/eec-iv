@@ -230,13 +230,25 @@ pub const LEDGER_COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "ledger", about: "The strategy ledger verified for the image: key, names, source, match, member, capabilities, conflicts and the file.", fields: &[] },
 ];
 
+/// The strategy queries for the strategy browser (`docs/plans/ledger-format.md` §14.9). They are
+/// answered by the session outside [`Command`], need no image and are not logged; `help` lists
+/// them under `strategy_commands`.
+pub const STRATEGY_COMMANDS: &[CommandSpec] = &[
+    CommandSpec { name: "strategies", about: "Every strategy the session's ledgers know (ledgers, then EEC-V groups): key, names, family, capabilities, member count, vehicle, years, cylinders and ignition.", fields: &[] },
+    CommandSpec {
+        name: "strategy",
+        about: "One strategy in full: identity, members, vehicles (applications), ECU features, catalogue entry, sources and conflicts.",
+        fields: &[f("key", "string", Required, "a strategy key (v3-...) or an EEC-V group id (eecv-...)")],
+    },
+];
+
 /// The table entry for a command name.
 pub fn command_spec(name: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|c| c.name == name)
 }
 
 fn any_spec(name: &str) -> Option<&'static CommandSpec> {
-    command_spec(name).or_else(|| LEDGER_COMMANDS.iter().find(|c| c.name == name))
+    command_spec(name).or_else(|| LEDGER_COMMANDS.iter().chain(STRATEGY_COMMANDS).find(|c| c.name == name))
 }
 
 fn command_names() -> String {
@@ -264,6 +276,7 @@ pub fn help_value(command: Option<&str>) -> Result<Json, String> {
     out.insert("commands".into(), Json::Array(list));
     if command.is_none() {
         out.insert("ledger_commands".into(), Json::Array(LEDGER_COMMANDS.iter().map(describe).collect()));
+        out.insert("strategy_commands".into(), Json::Array(STRATEGY_COMMANDS.iter().map(describe).collect()));
     }
     Ok(Json::Object(out))
 }
@@ -636,6 +649,24 @@ fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
                 _ => {
                     a.finish()?;
                     session.ledger_value()
+                }
+            }
+        });
+        return response_json(name, id, &r);
+    }
+    if let Some(spec) = name.and_then(|n| STRATEGY_COMMANDS.iter().find(|c| c.name == n)) {
+        let r = request.as_object().ok_or_else(|| "a request must be a JSON object".to_string()).and_then(|map| {
+            let mut a = Args::new(spec, map);
+            a.no_unknown_fields()?;
+            match spec.name {
+                "strategy" => {
+                    let key = a.req("key", string)?;
+                    a.finish()?;
+                    session.strategy_value(&key)
+                }
+                _ => {
+                    a.finish()?;
+                    session.strategies_value()
                 }
             }
         });

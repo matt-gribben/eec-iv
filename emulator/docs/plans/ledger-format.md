@@ -1292,7 +1292,8 @@ in-source tests). Each one is generated from the named ledger key.
 - **`strategies`** and **`strategy {key}`** (ledger-ext): the registry's strategies with their
   vehicles and features, for the strategy browser (§14.9).
 - **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "builtin" }, …] }`
-  or the refusal list.
+  or the refusal list. ledger-ext: it also gives `"groups": [{ "group", "strategy", "source" }, …]`,
+  the EEC-V group files (§14.8), `[]` when there are none.
 - **Writing a ledger from JSON** (`define`, `export definition`) is phases 4b and 6. 4a defines
   the mapping so those phases write the same tree. A canonical TOML writer is not part of 4a.
 
@@ -1829,7 +1830,9 @@ identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an
     `field_labels = { catch = "INFERENCE" }` ("from the file name"). The catalogue's own
     `catch_codes` fact keeps its label.
 - **Member ids** are `<collection>-<file stem>`, lowercased, with every run of characters other
-  than `a-z0-9` written `-` (`dantob-0ddb-56k`, `eecanalyzer-a9p`). GUFB keeps its own ids.
+  than `a-z0-9` written `-` (`dantob-0ddb-56k`, `eecanalyzer-a9p`). Where two images of one
+  strategy would get the same id, both take every folder of their path instead
+  (`eecanalyzer-dc-de`, `eecanalyzer-lux0-de`). GUFB keeps its own ids.
 
 **Folder name (= `identity.strategy`).** §1.1 asks for the strategy's name, or the first 8 hex
 digits of its key when it has none. The catalogue's names are labelled claims and some are shared,
@@ -1844,7 +1847,9 @@ so the rule is:
 
 A CONFLICT or INFERENCE name is thus never promoted into `[identity]`. The labelled name is
 `[catalogue] strategy_name`.
-- `identity.short_name` is the reference member's catch code, else the folder name.
+- `identity.short_name` is the short name of rule 1 when the cell is FACT and the name is letters
+  and digits only (so both CBAZ0 keys show `CBAZ0`), else the reference member's catch code, else
+  the folder name. It is a display name only; the labelled name is `[catalogue] strategy_name`.
 - `identity.reference` is the member whose image comes first, by path, in
   `identity-golden.tsv`.
 - `identity.label` is FACT, with `src` naming the golden rows.
@@ -1945,8 +1950,8 @@ registry order, then the groups. Each item:
 | Id | Test | What it proves | Mutation that must fail it |
 |---|---|---|---|
 | E1 | `stub_and_group_forms_parse` (`tests/ledger_format.rs`) | a hand-written stub parses with zero capabilities, every profile `Option` `None`, no definition and no signature; a group file parses into a group | make the walker require `signature` again |
-| E2 | `description_refusals_name_the_line_and_field` (`tests/ledger_format.rs`) | one case each: bad fact label; FACT fact without `v`; UNKNOWN fact with `v`; CONFLICT `v` without `" \| "`; unknown fact key; application without `vehicle` or `summary`; application `members` naming no member, naming one twice, or empty; bad `engine` id; unknown `[features]` key; `[catalogue]` bad `family` or `row`; a capability declared with no `signature`; a group file with `[profile]`, `key` or a member `calibration`; a folder holding both files | drop one rule |
-| E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for one imported stub (CBAZA) equals `tests/data/strategy-cbaza.txt` | change one fact in that stub |
+| E2 | `description_refusals_name_the_line_and_field`, `load_dir_refuses_a_ledger_and_a_group_in_one_folder` (`tests/ledger_format.rs`) | one case each: bad fact label; FACT fact without `v` or `src`; a `src` naming no `[sources]` key; UNKNOWN fact with `v`; CONFLICT `v` without `" \| "`; unknown fact key; a bare value for a fact; application without `vehicle` or `summary`; unknown application key; application `members` naming no member, naming one twice, or empty; bad `engine` id; unknown `[features]` key; `[catalogue]` bad `family`, `row` or `section`, or no `strategy_name`; a capability declared with no `signature`; a catch code that is not letters and digits; a group file with `[profile]`, a definition section, `key`, a wrong `group` id, a member `calibration` or no member `sha256`; a ledger with `group`; a folder holding both files; two groups with one id | drop one rule |
+| E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for the stub fixture `tests/data/ledgers/CBAZA/ledger.toml` (a frozen copy of the imported CBAZA stub; `CCAQA/group.toml` beside it is the group fixture) equals `tests/data/strategy-cbaza.txt`, one `path = value` line per leaf | change one fact in the fixture |
 | E4 | `strategy_commands_answer_without_an_image` (`tests/ledger_gufb.rs`) | `strategies` lists GUFB with its built-in registry, and the directory's stubs and groups when loaded; `strategy` gives the detail and refuses an unknown key | drop the groups from `strategies` |
 | E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability | add a capability to one stub |
 | E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub | let a verified stub suppress the related search |
