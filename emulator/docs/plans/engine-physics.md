@@ -1051,6 +1051,7 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
 - Live strip: KAM map against the clamps, Lambse against its clips, Load against VE.
 
 **Dyno routine** (Instruments):
+- Superseded by [dyno](./dyno.md), which owns the dyno (run types, rigs, correction, run records, compare) and replaces the `dyno { rpm, hold_s }` step below.
 - A steady-state hold per RPM with an absorber torque.
 - Plots torque and power against the published peaks.
 - The peaks are drawn as points with no source text.

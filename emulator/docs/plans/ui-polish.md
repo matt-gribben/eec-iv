@@ -258,6 +258,27 @@ Two more alignment fixes:
 
 ---
 
+### 2.5 Retro theme (owner's request, 2026-11-20)
+
+A second, optional theme for fun: the look of late-1990s / early-2000s dealer diagnostic PC software (the Windows 98/2000 era of Ford's service tools). It is a skin over the same layout and the same tokens, not a different UI.
+
+- **Look:**
+  - light grey window face (about #C0C0C0) with bevelled controls: a light top-left edge and a dark bottom-right edge, raised for buttons and panels, sunken for fields, lists and readouts;
+  - title and section bars in a dark corporate blue with white text, with an optional horizontal gradient;
+  - white data lists with a navy selection;
+  - square corners everywhere (radius 0);
+  - a plain system sans at 11-12 px (Tahoma or Verdana, both on macOS; no bundled font unless its licence is checked) and a fixed-pitch font for numbers;
+  - gauges and bar graphs in flat VGA-style colours: green, amber and red bands on black or white;
+  - lamps as round, flat-shaded indicators.
+- **No logos and no trademarks.** No Ford oval, product names or splash screens. It evokes the era rather than copying a specific tool.
+- **How:**
+  - a `ThemeKind { Modern, Retro }` in `theme.rs`, selected from View > Theme (S8) and remembered in the UI settings;
+  - Retro is a second value set for every token in §2.1-2.4 (colour roles, type scale, radii, row heights), plus one switch for bevel drawing in the shared primitives (§5.1: `header_bar`, `indicator`, buttons, inputs and panels). gpui borders take one colour per element, so a bevel is drawn as two nested borders (outer light/dark pair, inner pair);
+  - the kit theme (`Theme::update`) gets the matching colours, so gpui-component widgets follow.
+- **References first:** before building, collect period screenshots of dealer diagnostic software from public sources into `docs/plans/evidence/ui-retro/`, and pick the palette from them.
+- **Rules still apply:** the UI text rules and the driven-signal rule (§5.3) hold in both themes, and the contrast-floor test runs on both value sets.
+- **Proof:** a screenshot set of every main view in Retro next to Modern; no layout shift between the themes (same panel sizes at the same window size); `copy_lint` and the contrast test pass for both themes.
+
 ## 3. Copy
 
 ### 3.1 Terminology guide (final)
@@ -710,10 +731,14 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 ### 5.3 Driven and disabled (one pattern)
 
 **Driven by a model** (the same look for HSI, A/D and the Engine controls):
-- The control stays in place and is disabled.
-- It follows the live value.
-- It carries an INFO indicator dot and the tooltip `Driven by Engine` or `Driven by Bench`.
-- It is never replaced by text (periph.rs:51-55 today swaps the slider out and shifts the row).
+- **A switch or checkbox is only for state the user owns.** A value that the strategy, the engine model, a generator or a routine changes while running is never drawn as a switch, a checkbox or a moving slider thumb. (Owner's rule, 2026-11-20: a driven HSI pin drawn as a disabled `Switch` flaps at crank rate, hsi_inputs.rs:40-50.)
+- When a source takes the value over, the control turns into an indicator of the same footprint, so the row does not shift:
+  - a bit (HSI pin, STI, LSO, a flag) becomes a `theme::lamp`;
+  - an analog value (A/D channel, RPM) becomes a read-only bar or meter with its number.
+- A signal that switches faster than the display can show (PIP, the spark output, an HSO channel) is shown as activity, not level: a lamp lit while edges arrive, plus frequency and duty (for example `PIP  53.3 Hz  50 %`), from the edge log (`Periph::hsi_edge_log`, the HSO edge ring). A level lamp sampled at the frame rate aliases and is not used for these.
+- The indicator carries an INFO dot and the tooltip `Driven by Engine`, `Driven by Bench` or `Driven by Routine`. When the source lets go, the user's control returns with the user's last value.
+- It is never replaced by prose (periph.rs:51-55 today swaps the slider out and shifts the row).
+- Audit while running (S2d, S5): with the Engine vehicle running and a routine active, no switch, checkbox or slider thumb on screen changes state unless the user clicks it.
 
 **Unavailable for this ROM:**
 - The control stays visible and is disabled, with the tooltip from 1.1.
@@ -883,6 +908,7 @@ Small, reviewable steps. Copy and tokens land first. Every gated cut lands with 
 | S2b | **Replace the literals** in gauge.rs, instruments.rs, cpu.rs (SFR tint out, BORDER_STRONG rule in), disasm.rs and periph.rs per the 2.2 mapping; delete `PC_BG`, `CHIP_ON`, `SFR_BG`, `MIL_ON`, `LAMP_OFF`. | `grep -n "rgb(0x\|rgba(0x" ui/src` lists only theme.rs. Shot 16: off lamps readable, the needle is white |
 | S2c | **Type and controls:** everything `.xsmall()`, the type tokens, gauge text snapped, BOLD becomes SEMIBOLD, mono for every number (the 2.3 list). | Shot 02 vs the old 02: the toolbar is 12 px, and a status line recorded at 10 fps for 5 s shows no horizontal jitter |
 | S2d | **Primitives:** `indicator`, `header_bar`, `empty`, `slider_row`, `table::*`, `goto_input`, `vsep`; lamps and badges migrated. | Shots 01, 12, 16: one lamp style. Disabled sliders are dim, not white (shot 24) |
+| S2e | **Retro theme (§2.5):** references collected, `ThemeKind`, the Retro value set for every token, bevel drawing in the shared primitives, View > Theme (with S8; until S8 a settings toggle), the kit theme follows. | Retro and Modern screenshot sets of every main view; identical layout at the same window size; contrast and copy tests pass for both |
 | S3 | **Message routing:** status run chip, overlay banner, toasts for routine results and saves, inline go-to error. | Hit a breakpoint: the chip reads `Stopped  Breakpoint at XXXX` and no banner appears. Type `zz` in go-to: red border, no banner. Panels never move when a message appears |
 | S4 | **L1 (resizable bottom panel), L2 (fixed tabs), L3 (status bar at the bottom), L7 (toolbar regroup, Break on menu, Record in Trace).** | Switching every tab never changes the panel height. Shots 03, 04 and 15: tab x-positions are identical while running. Drag the split, switch tabs, and the size holds |
 | S5 | **L4 Vehicle tab and L5 State/Inputs/Codes.** | Shots 05, 07, 10-13 retaken: one Vehicle selector, one RPM control at a time, Ambient to Hot visible at height 300, ECU/Engine disagreement in WARN. Codes reachable in 1 click, and `Run KOEO` produces codes in the Codes segment |

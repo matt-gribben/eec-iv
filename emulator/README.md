@@ -91,6 +91,7 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
   Research: `research/05-hardware-io/edis.md`, `research/05-hardware-io/engine-sim-a9l.md` §5.6.
 - **Beyond calibration:** C lifting checked against the emulator, aftermarket-style patches, and a custom ROM. Plan: `docs/plans/strategy-engineering.md`.
 - **Pinout view:** a 60-pin connector view showing pin states, with controls to drive inputs. Planned, not started; see `docs/plans/pinout-view.md`.
+- **Virtual dyno:** steady, sweep and inertia runs on an engine or chassis rig, with power correction, run records logging what the ECU did, and A/B compare. Planned, not started; see `docs/plans/dyno.md`.
 - **UI:** the A9L self-test runs from the UI (STI switch, Key cycle ⌘K, trouble-code panel), the Engine tab starts and drives the simulator, and the Routines tab runs scripted drives and tests. Max runs at about 7-8× real time in a release build of the UI (about 1× in a debug build), about 6.5× while a routine runs, 5.6× with the Instruments window open as well.
 - **Table definitions for other strategies:** only A9L is named so far; other ROMs show their tables raw (address, size, cells). Next: build definitions with the tool itself (discovery, probes, an evidence ledger, remap, and an agent interface), not from public XDFs. Plan: `docs/plans/definition-workbench.md`.
 - **8065 (M8):** P3M and the 112 KB / 256 KB images need it.
