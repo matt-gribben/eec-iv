@@ -14,7 +14,8 @@ use crate::periph::Periph;
 
 /// External (off-chip) I/O window.  HWREF Table 2-4: "0900-09FF Reserved for I/O and CART
 /// Expansion"; "^0930 - Hardware Calibration Select Port"; "^092F - Bidirectional Off-Chip I/O
-/// Port".  Only addresses registered in [`Bus::input_ports`] are modelled; the rest is RAM.
+/// Port".  Only addresses registered in [`Bus::input_ports`] are modelled, plus the CART registers
+/// when a CART is attached ([`Bus::attach_cart`]); the rest is RAM.
 pub const EXT_IO: std::ops::RangeInclusive<u16> = 0x0900..=0x09FF;
 
 #[derive(Clone)]
@@ -148,8 +149,37 @@ impl Bus {
                 let open = self.rom_data_windows.as_ref().is_some_and(|w| w.iter().any(|&(lo, hi)| a >= lo && a <= hi));
                 if open { self.peek_mem(a) } else { 0 }
             }
-            _ => self.peek_mem(addr),
+            _ => {
+                if let Some(c) = self.periph.cart.as_deref_mut() {
+                    if let Some(v) = c.cpu_read(addr) {
+                        return v;
+                    }
+                }
+                self.peek_mem(addr)
+            }
         }
+    }
+
+    /// Put a CART (`cart.rs`) on `page` (0x0900 for mask option "A", the page every 8061 image in
+    /// the corpus uses), in its hardware-reset state at the current machine state. Its registers
+    /// then answer instead of the RAM under them, and it raises the external interrupt.
+    pub fn attach_cart(&mut self, page: u16) {
+        self.periph.cart = Some(Box::new(crate::cart::Cart::new(page, self.periph.states)));
+    }
+
+    /// Take the CART off the bus.
+    pub fn detach_cart(&mut self) -> Option<Box<crate::cart::Cart>> {
+        self.periph.cart.take()
+    }
+
+    /// The attached CART, if any.
+    pub fn cart(&self) -> Option<&crate::cart::Cart> {
+        self.periph.cart.as_deref()
+    }
+
+    /// The attached CART, if any, for the host side of the link.
+    pub fn cart_mut(&mut self) -> Option<&mut crate::cart::Cart> {
+        self.periph.cart.as_deref_mut()
     }
 
     #[inline]
@@ -176,7 +206,12 @@ impl Bus {
         match addr {
             0x0000 | 0x0001 => 0,
             0x0002..=0x000F => self.periph.peek_sfr(addr as u8),
-            _ => self.peek_mem(addr),
+            _ => {
+                if let Some(v) = self.periph.cart.as_deref().and_then(|c| c.peek(addr)) {
+                    return v;
+                }
+                self.peek_mem(addr)
+            }
         }
     }
 
@@ -189,7 +224,14 @@ impl Bus {
                 self.stats.rom_writes += 1;
                 self.stats.last_rom_write = Some((a, v));
             }
-            _ => self.mem[addr as usize] = v,
+            _ => {
+                if let Some(c) = self.periph.cart.as_deref_mut() {
+                    if c.cpu_write(addr, v) {
+                        return;
+                    }
+                }
+                self.mem[addr as usize] = v
+            }
         }
     }
 

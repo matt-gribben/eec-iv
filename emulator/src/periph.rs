@@ -274,6 +274,11 @@ pub struct Periph {
     /// collect). The strategy-identity sandbox (`identity::call_arguments`) sets it so that a
     /// callee's `ret` is never followed by an interrupt entry in the same step. Reset leaves it.
     pub irq_blocked: bool,
+
+    /// The CART serial port on the companion chip, when attached ([`crate::Bus::attach_cart`]).
+    /// `None` by default: the 0x0900 window is then plain RAM. It is ticked with the peripherals
+    /// and drives the external interrupt (`cart.rs`).
+    pub cart: Option<Box<crate::cart::Cart>>,
 }
 
 impl Periph {
@@ -324,6 +329,7 @@ impl Periph {
             hso_edges: [HsoEdgeRing::default(); 10],
             states: 0,
             irq_blocked: false,
+            cart: None,
         };
         p.reset();
         p
@@ -357,6 +363,11 @@ impl Periph {
         }
         // HSI pin levels, square-wave generators and scheduled edges are outside the chip: a
         // reset leaves them alone.
+        // The CART is on the companion chip; its reset choice is documented at
+        // `Cart::hardware_reset`.
+        if let Some(c) = self.cart.as_deref_mut() {
+            c.hardware_reset();
+        }
     }
 
     /// Live value of the I/O status register (0x0A).  FACT (SM Table 5-3): b0 HSO file full,
@@ -666,6 +677,9 @@ impl Periph {
             if self.wd_age > WATCHDOG_STATES {
                 self.watchdog_expired = true;
             }
+        }
+        if let Some(c) = self.cart.as_deref_mut() {
+            c.advance(self.states, &mut self.int_pending);
         }
     }
 
