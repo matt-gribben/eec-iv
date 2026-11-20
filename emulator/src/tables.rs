@@ -631,14 +631,15 @@ pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMa
 /// GUFB that searches curves A9L does not and misses some A9L does (it is reported as related).
 ///
 /// The value depends on [`identity::IDENTITY_SCHEME`], the walk and the emulator that runs its
-/// sandbox. If `tests/identity.rs` reports it changed, regenerate it and the signature
-/// `signatures/gufb.sig` with `cargo run --release --example identity_groups -- --golden
-/// --signatures` (the example prints the new key).
+/// sandbox. If `tests/identity.rs` reports it changed, regenerate the signature
+/// `research/09-calibrations/GUFB/code.sig` with `cargo run --release --example identity_groups
+/// -- --golden --signatures` (the example prints the new key) and set `[identity] key` in the
+/// GUFB ledger beside it.
 pub const GUFB: StrategyKey = StrategyKey { scheme: 3, id: StrategyId(0x2c55_0ab8_f545_f046) };
 
 /// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`identity::CodeSignature`]).
 pub fn gufb_signature() -> CodeSignature {
-    CodeSignature::from_bytes(include_bytes!("signatures/gufb.sig")).expect("signatures/gufb.sig is a code signature")
+    CodeSignature::from_bytes(crate::ledger::BUILTIN[0].signature).expect("research/09-calibrations/GUFB/code.sig is a code signature")
 }
 
 /// A9L (1989-93 Mustang 5.0 SFI-MA, GUFB family). Research `a9l-tables-and-idle.md`.

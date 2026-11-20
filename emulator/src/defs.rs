@@ -22,8 +22,9 @@
 //!
 //! **Builds** name a strategy, engine, hardware and vehicle. [`DefSet::build`] applies
 //! `[overrides]` (to any of the three layers, and only to a path the layer has or the plant
-//! reads), resolves `cal:` curves against the [`Ledger`]s given (today only the A9L stub,
-//! [`A9L_LEDGER`]) and refuses with every missing or invalid field named.
+//! reads), resolves `cal:` curves against the [`Ledger`]s given (the `cal:` views of the strategy
+//! ledgers, `ledger::Registry::cal_ledgers`; [`A9L_LEDGER`] is the GUFB one) and refuses with
+//! every missing or invalid field named.
 
 use std::fmt;
 use std::path::Path;
@@ -1287,7 +1288,7 @@ fn wrong_schema(doc: &Doc, want: Schema) -> Refusal {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Strategy ledgers (stub)
+// Strategy ledgers: the per-catch `cal:` view
 // ---------------------------------------------------------------------------------------------
 
 /// Byte or word function entries (the one `Width`, shared with the definitions).
@@ -1343,8 +1344,8 @@ impl LedgerCurve {
     }
 }
 
-/// What a strategy's calibration says about the parts (the definition-workbench ledger; a
-/// Rust-side stub until that exists).
+/// What a strategy's calibration says about the parts: the `cal:` view of one strategy ledger
+/// (`ledger::Registry::cal_ledgers`), for its reference member's catch code.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ledger {
     /// Catch code, as written in `cal:<catch>`.
@@ -1363,87 +1364,10 @@ impl Ledger {
     }
 }
 
-/// A9L (strategy GUFB, 1989-93 Mustang 5.0): the curves the hardware files reference. Raw
-/// pairs are FACT (ROM bytes of `openeec-A9L/A9L.bin`, file offset = address − 0x2000; checked
-/// by `tests/defs_files.rs`). Scales from `research/05-hardware-io/engine-sim-a9l.md` and
-/// `a9l-tables-and-idle.md`; the BP output unit (1/8 inHg per Bp count) is INFERENCE (§6.5).
-pub static A9L_LEDGER: Ledger = Ledger { catch: "A9L", strategy: "GUFB", curves: &A9L_CURVES };
-
-static A9L_CURVES: [LedgerCurve; 5] = [
-    LedgerCurve {
-        addr: 0x8DE2,
-        role: "maf.curve",
-        axes: Axes::AsRole,
-        name: "MAF transfer",
-        width: Width::Word,
-        y_signed: false,
-        raw: &[
-            (65535, 2637), (19530, 2637), (18199, 2195), (17109, 1881), (15917, 1577), (14516, 1260), (13742, 1097),
-            (12898, 933), (11919, 768), (11035, 637), (10576, 576), (10035, 509), (9486, 449), (8823, 379), (8147, 316),
-            (7741, 285), (7385, 260), (6926, 230), (6447, 197), (6013, 171), (5411, 141), (4841, 116), (4469, 103),
-            (3621, 75), (3072, 59), (2339, 43), (0, 43),
-        ],
-        x_scale: 1.0 / 4096.0,
-        x_unit: "V",
-        y_scale: 0.3168,
-        y_unit: "kg/h",
-    },
-    LedgerCurve {
-        addr: 0x9B30,
-        role: "injectors.dead_time",
-        axes: Axes::AsRole,
-        name: "Injector offset vs battery (Pwofs)",
-        width: Width::Byte,
-        y_signed: false,
-        raw: &[(255, 29), (224, 29), (208, 32), (192, 37), (176, 45), (160, 54), (144, 65), (128, 83), (112, 113), (96, 177), (88, 240), (0, 240)],
-        x_scale: 1.0 / 16.0,
-        x_unit: "V",
-        y_scale: 31.25,
-        y_unit: "us",
-    },
-    LedgerCurve {
-        addr: 0x9256,
-        role: "idle_air.curve",
-        axes: Axes::Inverse,
-        name: "Idle-air valve flow vs duty (fn9256, read as flow to duty)",
-        width: Width::Word,
-        y_signed: false,
-        raw: &[
-            (0xFFFF, 0x8000), (0x259A, 0x8000), (0x24F6, 0x799A), (0x21EC, 0x6CCD), (0x1F9A, 0x6666), (0x1800, 0x5AE1),
-            (0x0C00, 0x499A), (0x0800, 0x4000), (0x0400, 0x31EC), (0x01EC, 0x23D7), (0x0000, 0x0CCD),
-        ],
-        x_scale: 1.0 / 4096.0,
-        x_unit: "lb/min",
-        y_scale: 100.0 / 32768.0,
-        y_unit: "%",
-    },
-    LedgerCurve {
-        addr: 0x8C78,
-        role: "bp.curve",
-        axes: Axes::Inverse,
-        name: "BP transfer (Bapxfr): frequency to Bp",
-        width: Width::Word,
-        y_signed: false,
-        raw: &[(0xFFFF, 0xF7D1), (0xA241, 0xF7D1), (0x8A56, 0xB875), (0x74D8, 0x78A3), (0x0000, 0x78A3)],
-        x_scale: 1.0 / 256.0,
-        x_unit: "Hz",
-        y_scale: 1.0 / 2048.0,
-        y_unit: "inHg",
-    },
-    LedgerCurve {
-        addr: 0x8DB0,
-        role: "thermistor.curve",
-        axes: Axes::ThroughInputNetwork,
-        name: "ECT / ACT thermistor (A/D counts / 4 to 2 °F units)",
-        width: Width::Byte,
-        y_signed: true,
-        raw: &[(255, 0xEC), (232, 0xEC), (224, 0xFB), (209, 10), (184, 23), (73, 67), (37, 90), (20, 111), (13, 127), (0, 127)],
-        x_scale: 4.0,
-        x_unit: "A/D counts",
-        y_scale: 2.0,
-        y_unit: "degF",
-    },
-];
+/// The GUFB (A9L) ledger's `cal:` view: every curve of `research/09-calibrations/GUFB/ledger.toml`
+/// with a role, generated from the file at build time (the same values as
+/// `ledger::Registry::builtin().cal_ledgers()[0]`).
+pub use crate::builtin::gufb::A9L_LEDGER;
 
 // ---------------------------------------------------------------------------------------------
 // Builds
@@ -1541,7 +1465,13 @@ impl DefSet {
         let catch = strategy.rsplit('/').next().unwrap_or("");
         if strategy.is_empty() {
             pr.add("strategy", "missing");
-        } else if !ledgers.iter().any(|l| l.catch == catch) {
+        } else if let Some(l) = ledgers.iter().find(|l| l.catch == catch) {
+            // `STRATEGY/CATCH`: the catch picks the ledger view, and the strategy must be its.
+            let named = strategy.split('/').next().unwrap_or("");
+            if strategy.contains('/') && named != l.strategy {
+                pr.add("strategy", format!("the ledger for {catch} is strategy {}, not {named}", l.strategy));
+            }
+        } else {
             pr.add("strategy", format!("no ledger for {strategy}: what the strategy assumes about the engine is not known"));
         }
         let mut find = |key: &str, schema: Schema| -> Option<Doc> {

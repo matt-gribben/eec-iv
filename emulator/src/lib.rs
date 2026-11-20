@@ -14,6 +14,7 @@
 //! Not yet modelled: 8065 interrupts, timers, HSO CAM, HSI FIFO and the I/O expander chip; exact
 //! per-mode state timing.
 
+pub mod builtin;
 pub mod bus;
 pub mod bus65;
 pub mod cpu;
@@ -26,6 +27,7 @@ pub mod harness;
 pub mod identity;
 pub mod ignition;
 pub mod image;
+pub mod ledger;
 pub mod periph;
 pub mod routine;
 pub mod session;

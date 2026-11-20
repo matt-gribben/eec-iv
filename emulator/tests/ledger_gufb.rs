@@ -103,3 +103,618 @@ fn engine_config_matches_the_golden() {
     }
     golden("a9l-config.txt", &format!("{cfg}\n{:?}\n", IoMap::a9l()));
 }
+
+// ------------------------------------------------------------------------------------ loading
+
+use eec_emu::ledger::{Capability, Registry, StrategyLedger, BUILTIN};
+
+/// L1: every built-in ledger loads (the refusal is shown here before `Registry::builtin()`
+/// would panic with it), and GUFB declares exactly the §4.12 capabilities.
+#[test]
+fn builtin_ledgers_load() {
+    if let Err(e) = Registry::parse_builtin() {
+        panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>());
+    }
+    let reg = Registry::builtin();
+    assert_eq!(reg.ledgers.len(), BUILTIN.len());
+    let g = reg.by_key(eec_emu::tables::GUFB).expect("the GUFB ledger");
+    assert_eq!(g.source, "research/09-calibrations/GUFB/ledger.toml");
+    assert!(g.builtin);
+    let names: Vec<&str> = g.profile.capabilities.iter().map(|c| c.name()).collect();
+    assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
+    for c in Capability::ALL {
+        assert!(g.profile.has(c), "{c}");
+    }
+}
+
+fn gufb() -> &'static StrategyLedger {
+    Registry::builtin().by_key(eec_emu::tables::GUFB).unwrap()
+}
+
+fn engine_profile() -> &'static eec_emu::ledger::EngineProfile {
+    gufb().profile.engine.as_ref().unwrap()
+}
+
+// ------------------------------------------------------------------- equivalence with the Rust
+
+/// The definition from the ledger is `tables::a9l()` field for field, apart from `source` (the
+/// ledger's path).
+#[test]
+fn definition_equals_the_rust_one() {
+    let want = eec_emu::tables::a9l();
+    let got = gufb().definition.clone().unwrap();
+    assert_eq!(got.name, want.name);
+    assert_eq!(got.source, "research/09-calibrations/GUFB/ledger.toml");
+    assert_eq!(got.tables.len(), want.tables.len());
+    for (g, w) in got.tables.iter().zip(&want.tables) {
+        assert_eq!(g, w, "table 0x{:04X}", w.addr);
+    }
+    assert_eq!(got.functions.len(), want.functions.len());
+    for (g, w) in got.functions.iter().zip(&want.functions) {
+        assert_eq!(g, w, "function 0x{:04X}", w.addr);
+    }
+    assert_eq!(got.strategies, want.strategies);
+    assert_eq!(got.references, want.references);
+    // Bit for bit, scales included.
+    for (g, w) in got.tables.iter().zip(&want.tables) {
+        assert_eq!(g.scale.to_bits(), w.scale.to_bits(), "{}", w.name);
+    }
+    for (g, w) in got.functions.iter().zip(&want.functions) {
+        assert_eq!((g.x_scale.to_bits(), g.y_scale.to_bits()), (w.x_scale.to_bits(), w.y_scale.to_bits()), "{}", w.name);
+    }
+}
+
+/// Pins, I/O map, ignition scalars, KAM range, bench values and the self-test lines from the
+/// ledger equal the Rust constants they replace.
+#[test]
+fn pins_and_constants_equal_the_rust_ones() {
+    use eec_emu::engine::{a9l_cal, pins};
+    use eec_emu::harness::{a9l_pins, A9lBench};
+    let l = gufb();
+    let e = engine_profile();
+    assert_eq!((e.pip_hsi, e.bp_hsi, e.vss_hsi, e.idm_hsi), (pins::PIP, pins::BP, pins::VSS, pins::IDM));
+    assert_eq!(e.driven_hsi, pins::OWNED);
+    assert_eq!(e.spark_hso, pins::SPOUT);
+    assert_eq!(e.inj_hso, pins::INJ.to_vec());
+    let a = e.ad;
+    assert_eq!(
+        [a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp],
+        [pins::TAR, pins::VCAL, pins::VPWR, pins::SCCS, pins::EGO2, pins::MAF, pins::TP, pins::ECT, pins::ACT, pins::NDS, pins::EGO1, pins::EVP]
+    );
+    assert_eq!(e.driven_ad, pins::OWNED_AD);
+    assert_eq!((e.lso_evr, e.lso_isc), (pins::LSO_EVR, pins::LSO_ISC));
+    // engine.rs:1162 reads AM1 and AM2 as BIDI bits 3 and 4.
+    assert_eq!((e.bidi_am1, e.bidi_am2), (3, 4));
+    assert_eq!(e.io_map(), IoMap::a9l());
+    assert_eq!(e.io_map(), EngineConfig::default().io);
+    assert_eq!(e.pips_per_rev, eec_emu::session::default_pips_per_rev());
+    // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.
+    let i = &e.inputs;
+    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (700, 512, 690, 704, 980));
+    assert_eq!(i.vpwr_volts_per_count.to_bits(), 0.02737f64.to_bits());
+    assert_eq!(i.maf_vcal_ratio / i.vcal_counts as f64, 20.0);
+    assert_eq!(i.ego_inverted, EngineConfig::default().ego_inverted);
+    assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), EngineConfig::default().maf_kgh_per_unit.to_bits());
+    // Ignition.
+    assert_eq!(e.ignition.output, "spout");
+    assert_eq!((e.ignition.selector.addr, e.ignition.pips_per_cycle.addr), (Some(a9l_cal::HPHIDRES), Some(a9l_cal::PIPSC)));
+    assert_eq!((e.ignition.selector.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
+    assert_eq!((e.ignition.selector.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
+    // KAM.
+    assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, harness::A9L_KAM);
+    // Bench.
+    let b = l.profile.bench.as_ref().unwrap();
+    assert_eq!(b.bp_hsi, a9l_pins::BP);
+    assert_eq!(b.bp_half_period_states, harness::A9L_BP_HALF_PERIOD);
+    assert_eq!(b.koeo_ad, harness::A9L_KOEO_AD.to_vec());
+    assert_eq!(b.occ_ad, 3);
+    assert_eq!((b.fpm_port, b.fpm_bit), (A9lBench::PORT_0930, 2));
+    assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [A9lBench::PORT_092F; 2]);
+    // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED).
+    let st = l.profile.self_test.as_ref().unwrap();
+    assert_eq!(st.sto_bit, 5);
+    assert_eq!(!(1u8 << st.sti_hsi), a9l_pins::STI_GROUNDED);
+    assert_eq!(st.mil_bit, Some(5));
+}
+
+/// The plant curves are the Rust constants' pairs.
+#[test]
+fn plant_curves_equal_the_rust_constants() {
+    let e = engine_profile();
+    assert_eq!(e.maf.raw, engine::MAF_CURVE.to_vec());
+    assert_eq!(e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect::<Vec<_>>(), engine::THERMISTOR.to_vec());
+    assert_eq!(e.dead_time.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), engine::INJ_OFFSET.to_vec());
+}
+
+/// The curve helpers over the profile give exactly what engine.rs gives, over dense grids.
+#[test]
+fn plant_curve_helpers_equal_the_rust_ones() {
+    let e = engine_profile();
+    for i in -2000..=7000 {
+        let t = i as f64 * 0.05;
+        assert_eq!(e.thermistor_counts(t), engine::thermistor_counts(t), "thermistor at {t} °F");
+    }
+    for i in -100..=40_000 {
+        let u = i as f64 * 0.0731;
+        assert_eq!(e.maf_counts(u), engine::maf_counts(u), "maf at {u}");
+    }
+    for i in -200..=6000 {
+        let v = i as f64 * 0.0049;
+        assert_eq!(e.injector_dead_time(v).to_bits(), engine::injector_dead_time(v).to_bits(), "dead time at {v} V");
+    }
+}
+
+/// A Cpu with the A9L image (or `None` without the corpus).
+fn a9l_cpu() -> Option<eec_emu::Cpu> {
+    common::required(A9L).map(|rom| machine_with_rom(&rom).unwrap())
+}
+
+/// Fills RAM 0x0010-0x07FF from a deterministic generator.
+fn fill_ram(cpu: &mut eec_emu::Cpu, seed: u64) {
+    let mut x = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    for a in 0x0010..0x0800usize {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        cpu.bus.mem[a] = (x >> 33) as u8;
+    }
+}
+
+/// The dashboard readings through the ledger equal `A9lReadings::read` on many RAM patterns
+/// (signs, flags and sums exercised).
+#[test]
+fn readings_equal_the_rust_ones() {
+    let Some(mut cpu) = a9l_cpu() else { return };
+    let d = gufb().profile.dashboard.as_ref().unwrap();
+    for seed in 0..300u64 {
+        match seed {
+            0 => (0x10..0x800).for_each(|a| cpu.bus.mem[a] = 0),
+            1 => (0x10..0x800).for_each(|a| cpu.bus.mem[a] = 0xFF),
+            2 => (0x10..0x800).for_each(|a| cpu.bus.mem[a] = 0x80),
+            3 => (0x10..0x800).for_each(|a| cpu.bus.mem[a] = 0x7F),
+            s => fill_ram(&mut cpu, s),
+        }
+        let want = A9lReadings::read(&cpu);
+        let got = A9lReadings::read_with(d, &cpu);
+        assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
+        assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
+        assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
+    }
+}
+
+/// The bench models through the ledger equal `A9lBench` for every combination of the five
+/// outputs it counts, and the KOEO inputs equal `a9l_koeo_inputs`.
+#[test]
+fn bench_models_equal_the_rust_ones() {
+    use eec_emu::harness::{A9lBench, InputModel};
+    let Some(mut cpu) = a9l_cpu() else { return };
+    let b = gufb().profile.bench.as_ref().unwrap();
+    for n in 0..32u8 {
+        let lso = (n & 1) << 7 | (n >> 1 & 1) << 2;
+        let bidi = (n >> 2 & 1) << 1;
+        let ext = (n >> 3 & 1) << 1 | (n >> 4 & 1) << 2;
+        // Other bits set too, so a wrong bit shows.
+        cpu.bus.periph.lso = lso | 0x7B & !(1 << 2);
+        cpu.bus.periph.bidir_out = bidi | 0xE5;
+        cpu.bus.mem[A9lBench::PORT_092F as usize] = ext | 0xF9;
+        let want_ext = cpu.bus.mem[A9lBench::PORT_092F as usize];
+        cpu.bus.periph.lso = (cpu.bus.periph.lso & !(1 << 7 | 1 << 2)) | lso;
+        cpu.bus.periph.bidir_out = (cpu.bus.periph.bidir_out & !(1 << 1)) | bidi;
+        cpu.bus.mem[A9lBench::PORT_092F as usize] = (want_ext & !0x06) | ext;
+        let occ = b.occ_counts(&cpu);
+        let fpm = b.fpm_port_value(&cpu);
+        A9lBench::new().update(&mut cpu);
+        assert_eq!(occ, cpu.bus.periph.ad_inputs[b.occ_ad], "outputs {n:05b}");
+        assert_eq!(fpm, cpu.bus.peek8(b.fpm_port), "outputs {n:05b}");
+        assert_eq!(A9lBench::new().owned_ad(), 1 << b.occ_ad);
+    }
+    let Some(mut want) = a9l_cpu() else { return };
+    harness::a9l_koeo_inputs(&mut want);
+    let p = &want.bus.periph;
+    let st = gufb().profile.self_test.as_ref().unwrap();
+    assert_eq!(p.hsi_pins(), !(1u8 << st.sti_hsi));
+    assert_eq!(p.hsi_square_wave(b.bp_hsi), b.bp_half_period_states);
+    for &(ch, v) in &b.koeo_ad {
+        assert_eq!(p.ad_inputs[ch], v, "A/D {ch}");
+    }
+}
+
+/// The phase roles name the addresses, bits and widths of `ignition-switch.md` §3.2 (there is
+/// no Rust for them yet, so the plan's table is the reference).
+#[test]
+fn phase_flags_match_the_plan() {
+    use eec_emu::ledger::RamLoc;
+    use eec_emu::tables::Width::{Byte, Word};
+    let l = gufb();
+    let ph = l.profile.phase.as_ref().unwrap();
+    // (role, address, bit or None, width or None)
+    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 35] = [
+        ("cranking", 0x00A1, Some(7), None),
+        ("underspeed", 0x00A1, Some(2), None),
+        ("rpmx4", 0x00AE, None, Some(Word)),
+        ("putmr", 0x0134, None, Some(Word)),
+        ("tkyon2", 0x9482, None, Some(Word)),
+        ("tslpip", 0x013E, None, Some(Word)),
+        ("pump_timeout", 0x50F6, None, Some(Word)),
+        ("pump", 0x0046, Some(7), None),
+        ("vpiptm", 0x8ED6, None, Some(Word)),
+        ("apt", 0x00D0, None, Some(Byte)),
+        ("wot", 0x0024, Some(0), None),
+        ("atmr1", 0x00C8, None, Some(Byte)),
+        ("atmr2", 0x00C9, None, Some(Byte)),
+        ("tcstrt", 0x00AD, None, Some(Byte)),
+        ("clflg", 0x0210, None, Some(Byte)),
+        ("olflg", 0x00EE, Some(2), None),
+        ("wrmego", 0x00EF, Some(2), None),
+        ("egosss", 0x02A4, None, Some(Byte)),
+        ("egocl1", 0x9A98, None, Some(Byte)),
+        ("chkair", 0x0025, Some(6), None),
+        ("qclol", 0x00EE, Some(3), None),
+        ("qtpclol", 0x0029, Some(2), None),
+        ("hspflg", 0x00E7, Some(2), None),
+        ("ldflg", 0x00E9, Some(1), None),
+        ("cthigh", 0x9E5E, None, Some(Byte)),
+        ("ctlow", 0x9E5F, None, Some(Byte)),
+        ("cl_timers", 0x9A8C, None, Some(Byte)),
+        ("fn018", 0x8C90, None, Some(Byte)),
+        ("startup_table", 0x9C40, None, None),
+        ("iscflg", 0x0157, None, Some(Byte)),
+        ("vip", 0x002A, None, Some(Byte)),
+        ("fmem", 0x00C5, None, Some(Byte)),
+        ("warm_up", 0x0025, Some(1), None),
+        ("kam_error", 0x0028, Some(7), None),
+        ("ectcnt", 0x0265, None, Some(Byte)),
+    ];
+    assert_eq!(ph.roles.len(), want.len());
+    for (role, addr, bit, width) in want {
+        let t = ph.get(role).unwrap_or_else(|| panic!("no phase role {role}"));
+        let (kind, id) = t.split_once('.').unwrap();
+        let got: (u16, Option<u8>, Option<eec_emu::tables::Width>) = match kind {
+            "ram" => match &l.ram(id).unwrap().loc {
+                RamLoc::Bit { addr, bit } => (*addr, Some(*bit), None),
+                RamLoc::Value { addr, width, .. } => (*addr, None, Some(*width)),
+                RamLoc::Sum(_) => panic!("{role} is a sum"),
+            },
+            "scalar" => {
+                let s = l.scalar(id).unwrap();
+                (s.addr.unwrap(), None, s.width)
+            }
+            "function" => {
+                let f = l.function(id).unwrap();
+                (f.def.addr, None, Some(f.def.width))
+            }
+            "table" => (l.table(id).unwrap().def.addr, None, None),
+            k => panic!("{role}: kind {k}"),
+        };
+        assert_eq!(got, (addr, bit, width), "{role} ({t})");
+    }
+    // Shared with the readings: one entry each.
+    assert_eq!(ph.get("clflg"), Some("ram.clflg"));
+    assert_eq!(ph.get("startup_table"), Some("table.startup_enrichment"));
+    // The stoichiometric constant and the code table (no Rust consumer yet).
+    let stoich = l.scalar("stoich").unwrap();
+    assert_eq!((stoich.value, stoich.raw), (Some(14.64), Some(0x117C)));
+    // 0x117C = 2^16 / 14.64, truncated (a9l-tables-and-idle.md:40).
+    assert_eq!((65536.0 / 14.64f64) as i64, 0x117C);
+    let ct = l.profile.self_test.as_ref().unwrap().code_table.as_ref().unwrap();
+    assert_eq!((ct.addr, ct.count), (Some(0x7143), 40));
+}
+
+/// The old Rust stub of `defs::A9L_LEDGER` (`src/defs.rs` at ecfc395), frozen here so the
+/// ledger's `cal:` curves can be compared with it after the stub was deleted.
+mod old_stub {
+    use eec_emu::defs::{Axes, Ledger, LedgerCurve, Width};
+    pub static LEDGER: Ledger = Ledger { catch: "A9L", strategy: "GUFB", curves: &CURVES };
+    static CURVES: [LedgerCurve; 5] = [
+        LedgerCurve {
+            addr: 0x8DE2,
+            role: "maf.curve",
+            axes: Axes::AsRole,
+            name: "MAF transfer",
+            width: Width::Word,
+            y_signed: false,
+            raw: &[
+                (65535, 2637), (19530, 2637), (18199, 2195), (17109, 1881), (15917, 1577), (14516, 1260), (13742, 1097),
+                (12898, 933), (11919, 768), (11035, 637), (10576, 576), (10035, 509), (9486, 449), (8823, 379), (8147, 316),
+                (7741, 285), (7385, 260), (6926, 230), (6447, 197), (6013, 171), (5411, 141), (4841, 116), (4469, 103),
+                (3621, 75), (3072, 59), (2339, 43), (0, 43),
+            ],
+            x_scale: 1.0 / 4096.0,
+            x_unit: "V",
+            y_scale: 0.3168,
+            y_unit: "kg/h",
+        },
+        LedgerCurve {
+            addr: 0x9B30,
+            role: "injectors.dead_time",
+            axes: Axes::AsRole,
+            name: "Injector offset vs battery (Pwofs)",
+            width: Width::Byte,
+            y_signed: false,
+            raw: &[(255, 29), (224, 29), (208, 32), (192, 37), (176, 45), (160, 54), (144, 65), (128, 83), (112, 113), (96, 177), (88, 240), (0, 240)],
+            x_scale: 1.0 / 16.0,
+            x_unit: "V",
+            y_scale: 31.25,
+            y_unit: "us",
+        },
+        LedgerCurve {
+            addr: 0x9256,
+            role: "idle_air.curve",
+            axes: Axes::Inverse,
+            name: "Idle-air valve flow vs duty (fn9256, read as flow to duty)",
+            width: Width::Word,
+            y_signed: false,
+            raw: &[
+                (0xFFFF, 0x8000), (0x259A, 0x8000), (0x24F6, 0x799A), (0x21EC, 0x6CCD), (0x1F9A, 0x6666), (0x1800, 0x5AE1),
+                (0x0C00, 0x499A), (0x0800, 0x4000), (0x0400, 0x31EC), (0x01EC, 0x23D7), (0x0000, 0x0CCD),
+            ],
+            x_scale: 1.0 / 4096.0,
+            x_unit: "lb/min",
+            y_scale: 100.0 / 32768.0,
+            y_unit: "%",
+        },
+        LedgerCurve {
+            addr: 0x8C78,
+            role: "bp.curve",
+            axes: Axes::Inverse,
+            name: "BP transfer (Bapxfr): frequency to Bp",
+            width: Width::Word,
+            y_signed: false,
+            raw: &[(0xFFFF, 0xF7D1), (0xA241, 0xF7D1), (0x8A56, 0xB875), (0x74D8, 0x78A3), (0x0000, 0x78A3)],
+            x_scale: 1.0 / 256.0,
+            x_unit: "Hz",
+            y_scale: 1.0 / 2048.0,
+            y_unit: "inHg",
+        },
+        LedgerCurve {
+            addr: 0x8DB0,
+            role: "thermistor.curve",
+            axes: Axes::ThroughInputNetwork,
+            name: "ECT / ACT thermistor (A/D counts / 4 to 2 °F units)",
+            width: Width::Byte,
+            y_signed: true,
+            raw: &[(255, 0xEC), (232, 0xEC), (224, 0xFB), (209, 10), (184, 23), (73, 67), (37, 90), (20, 111), (13, 127), (0, 127)],
+            x_scale: 4.0,
+            x_unit: "A/D counts",
+            y_scale: 2.0,
+            y_unit: "degF",
+        },
+    ];
+}
+
+fn defs_set() -> eec_emu::defs::DefSet {
+    eec_emu::defs::DefSet::load_dir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions")).unwrap_or_else(|r| panic!("{r}"))
+}
+
+/// Points in SI, X ascending, as the build resolves them.
+fn si_points(c: &eec_emu::defs::LedgerCurve) -> (Vec<f64>, Vec<f64>) {
+    let (x, y) = c.points();
+    let (_, kx, ox) = eec_emu::defs::unit_si(c.x_unit).unwrap();
+    let (_, ky, oy) = eec_emu::defs::unit_si(c.y_unit).unwrap();
+    (x.iter().map(|v| v * kx + ox).collect(), y.iter().map(|v| v * ky + oy).collect())
+}
+
+/// The `cal:` curves from the ledger are the old stub's: the same curves, roles, axes, raw
+/// pairs and scaled values in SI. The injector offset's unit moved from 31.25 µs to 0.03125 ms,
+/// the same quantity: its SI values may differ by one rounding. The `a9l-stock` build resolves
+/// to the same hardware curves.
+#[test]
+fn cal_curves_equal_the_old_stub() {
+    use eec_emu::defs::A9L_LEDGER;
+    let (old, new) = (&old_stub::LEDGER, &A9L_LEDGER);
+    assert_eq!((new.catch, new.strategy), (old.catch, old.strategy));
+    assert_eq!(new.curves.len(), old.curves.len());
+    for o in old.curves {
+        let n = new.curve_at(o.addr).unwrap_or_else(|| panic!("no curve at 0x{:04X}", o.addr));
+        assert_eq!((n.role, n.axes, n.width, n.y_signed, n.raw), (o.role, o.axes, o.width, o.y_signed, o.raw), "0x{:04X}", o.addr);
+        assert_eq!(n.x_scale.to_bits(), o.x_scale.to_bits(), "0x{:04X}", o.addr);
+        let ((ox, oy), (nx, ny)) = (si_points(o), si_points(n));
+        assert_eq!(nx, ox, "0x{:04X} x", o.addr);
+        if o.addr == 0x9B30 {
+            for (a, b) in ny.iter().zip(&oy) {
+                assert!((a - b).abs() <= 1e-15, "dead time {a} vs {b}");
+            }
+        } else {
+            assert_eq!(ny, oy, "0x{:04X} y", o.addr);
+        }
+    }
+    let (o, n) = (defs_set().build("a9l-stock", &[&old_stub::LEDGER]).unwrap(), defs_set().build("a9l-stock", &[&A9L_LEDGER]).unwrap());
+    let (oh, nh) = (&o.hardware, &n.hardware);
+    for (name, a, b) in [("maf", &oh.maf, &nh.maf), ("idle_air", &oh.idle_air, &nh.idle_air), ("bp", &oh.bp, &nh.bp), ("thermistor", &oh.thermistor, &nh.thermistor)] {
+        assert_eq!(a, b, "{name}");
+    }
+    let (a, b) = (&oh.injector_dead_time, &nh.injector_dead_time);
+    assert_eq!((&a.origin, &a.x_unit, &a.y_unit, &a.x), (&b.origin, &b.x_unit, &b.y_unit, &b.x));
+    for (p, q) in a.y.iter().zip(&b.y) {
+        assert!((p - q).abs() <= 1e-15, "dead time {p} vs {q}");
+    }
+}
+
+/// D1: `cal:` resolves through the registry's views exactly as through `A9L_LEDGER`, and a
+/// build naming the wrong strategy for the catch code is refused on `strategy`.
+#[test]
+fn cal_resolves_through_the_registry() {
+    use eec_emu::defs::A9L_LEDGER;
+    let views = Registry::builtin().cal_ledgers();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0], A9L_LEDGER);
+    let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
+    let a = defs_set().build("a9l-stock", &refs).unwrap();
+    let b = defs_set().build("a9l-stock", &[&A9L_LEDGER]).unwrap();
+    assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    let mut s = defs_set();
+    let rel = "builds/a9l-stock.toml";
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions").join(rel)).unwrap();
+    s.add_str(&text.replace("strategy = \"GUFB/A9L\"", "strategy = \"GUFX/A9L\""), rel).unwrap();
+    let r = s.build("a9l-stock", &refs).unwrap_err();
+    assert_eq!(r.fields(), vec!["strategy"], "{r}");
+    assert!(r.problems[0].reason.contains("the ledger for A9L is strategy GUFB, not GUFX"), "{r}");
+}
+
+/// G1: every generated compatibility item equals the value from the parsed ledger.
+#[test]
+fn generated_items_equal_the_ledger() {
+    use eec_emu::builtin::gufb;
+    use eec_emu::ledger::Pin;
+    let l = gufb();
+    let e = engine_profile();
+    let b = l.profile.bench.as_ref().unwrap();
+    let st = l.profile.self_test.as_ref().unwrap();
+    assert_eq!(gufb::GUFB, l.key);
+    assert_eq!(gufb::A9L_LEDGER, Registry::builtin().cal_ledgers()[0]);
+    assert_eq!(gufb::MAF_CURVE.to_vec(), e.maf.raw);
+    assert_eq!(gufb::THERMISTOR.iter().map(|&(x, y)| (x as u16, y as u8 as u16)).collect::<Vec<_>>(), e.thermistor.raw);
+    assert_eq!(gufb::INJ_OFFSET.iter().map(|&(x, y)| (x as u16, y as u16)).collect::<Vec<_>>(), e.dead_time.raw);
+    assert_eq!((Some(gufb::a9l_cal::HPHIDRES), Some(gufb::a9l_cal::PIPSC)), (e.ignition.selector.addr, e.ignition.pips_per_cycle.addr));
+    let p = |n: &str| l.signal(n).unwrap().pin.number();
+    assert_eq!([gufb::pins::PIP, gufb::pins::BP, gufb::pins::VSS, gufb::pins::IDM], [p("pip"), p("bp"), p("vss"), p("idm")]);
+    assert_eq!(gufb::pins::OWNED, e.driven_hsi);
+    assert_eq!(gufb::pins::SPOUT, e.spark_hso);
+    assert_eq!(gufb::pins::INJ.to_vec(), e.inj_hso);
+    let a = e.ad;
+    assert_eq!(
+        [gufb::pins::TAR, gufb::pins::VCAL, gufb::pins::VPWR, gufb::pins::SCCS, gufb::pins::EGO2, gufb::pins::MAF, gufb::pins::TP, gufb::pins::ECT, gufb::pins::ACT, gufb::pins::NDS, gufb::pins::EGO1, gufb::pins::EVP],
+        [a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp]
+    );
+    assert_eq!(gufb::pins::OWNED_AD, e.driven_ad);
+    assert_eq!((gufb::pins::LSO_EVR, gufb::pins::LSO_ISC), (e.lso_evr, e.lso_isc));
+    assert_eq!(gufb::A9L_KAM, l.profile.key_cycle.as_ref().unwrap().kam);
+    assert_eq!(gufb::A9L_BP_HALF_PERIOD, b.bp_half_period_states);
+    assert_eq!(gufb::A9L_KOEO_AD.to_vec(), b.koeo_ad);
+    assert_eq!(gufb::a9l_pins::IDLE, 0xFF);
+    assert_eq!(gufb::a9l_pins::STI_GROUNDED, !(1u8 << st.sti_hsi));
+    assert_eq!(gufb::a9l_pins::BP, b.bp_hsi);
+    assert_eq!(gufb::PORT_0930, b.fpm_port);
+    assert!(matches!(l.signal("am1_port").unwrap().pin, Pin::PortOut { addr, .. } if addr == gufb::PORT_092F));
+}
+
+/// C1: the conflicts are exactly the known ones (§11).
+#[test]
+fn gufb_conflicts_are_the_known_three() {
+    let mut paths: Vec<&str> = gufb().conflicts.iter().map(|c| c.0.as_str()).collect();
+    paths.sort_unstable();
+    assert_eq!(paths, ["ram.ectcnt", "ram.fmem", "signal.am1", "signal.am1_port", "signal.am2", "signal.am2_port"]);
+}
+
+/// S1: `code.sig` decodes, and its key and name are the ledger's.
+#[test]
+fn signature_matches_ledger_identity() {
+    let l = gufb();
+    let sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).expect("code.sig decodes");
+    assert_eq!(sig.key, l.key);
+    assert_eq!(sig.name, l.strategy);
+    assert_eq!(sig, eec_emu::tables::gufb_signature());
+}
+
+/// The JSON form is the file: every top-level section and entry in file order, addresses and
+/// `"a/b"` scales as written.
+#[test]
+fn file_value_is_the_tree() {
+    let l = gufb();
+    let v = l.file_value();
+    let Value::Map(top) = &v else { panic!() };
+    let keys: Vec<&str> = top.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["schema", "identity", "members", "axis", "table", "function", "scalar", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase"]
+    );
+    let table = v.get("table").unwrap();
+    let Value::Map(tables) = table else { panic!() };
+    assert_eq!(tables.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), l.tables.iter().map(|t| t.id.as_str()).collect::<Vec<_>>());
+    let ol = table.get("ol_lambda").unwrap();
+    assert_eq!(ol.get("addr"), Some(&Value::Str("0x9BF0".into())));
+    assert_eq!(ol.get("scale"), Some(&Value::Str("1/128".into())));
+    assert_eq!(table.get("spark_base").unwrap().get("scale"), Some(&Value::Num(0.25)));
+    assert_eq!(v.get("relation").and_then(|r| r.get("lom_blend")).and_then(|r| r.get("full")), Some(&Value::Int(32)));
+    let maf = v.get("function").and_then(|f| f.get("maf")).and_then(|f| f.get("reference")).unwrap();
+    assert_eq!(maf.as_list().map(|l| l.len()), Some(27));
+    let s = l.summary_value();
+    assert_eq!(s.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
+    assert_eq!(s.get("file"), Some(&v));
+    assert_eq!(s.get("capabilities").and_then(Value::as_list).map(|l| l.len()), Some(9));
+}
+
+// ------------------------------------------------------------------- reference data vs the ROM
+
+/// SHA-256 (FIPS 180-4), for the member hashes.
+fn sha256(data: &[u8]) -> String {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    let mut msg = data.to_vec();
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&((data.len() as u64) * 8).to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let mut v = h;
+        for i in 0..64 {
+            let s1 = v[4].rotate_right(6) ^ v[4].rotate_right(11) ^ v[4].rotate_right(25);
+            let ch = (v[4] & v[5]) ^ (!v[4] & v[6]);
+            let t1 = v[7].wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = v[0].rotate_right(2) ^ v[0].rotate_right(13) ^ v[0].rotate_right(22);
+            let maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+            let t2 = s0.wrapping_add(maj);
+            v = [t1.wrapping_add(t2), v[0], v[1], v[2], v[3].wrapping_add(t1), v[4], v[5], v[6]];
+        }
+        for i in 0..8 {
+            h[i] = h[i].wrapping_add(v[i]);
+        }
+    }
+    h.iter().map(|x| format!("{x:08x}")).collect()
+}
+
+/// R1: every function `reference` is the reference image's bytes as `read_function` reads
+/// them, every scalar `reference` is its bytes, and every member's size, hash, calibration id
+/// and fingerprint are its image's.
+#[test]
+fn ledger_reference_data_matches_the_rom() {
+    let Some(cpu) = a9l_cpu() else { return };
+    let l = gufb();
+    assert_eq!(sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    let rom_word = |a: u16, w: eec_emu::tables::Width| match w {
+        eec_emu::tables::Width::Byte => cpu.bus.peek8(a) as u16,
+        eec_emu::tables::Width::Word => cpu.bus.peek16(a),
+    };
+    for f in &l.functions {
+        let Some(r) = &f.reference else { continue };
+        let step = if f.def.width == eec_emu::tables::Width::Byte { 2 } else { 4 };
+        let half = step / 2;
+        let got: Vec<(u16, u16)> = (0..r.len() as u16).map(|i| (rom_word(f.def.addr + i * step, f.def.width), rom_word(f.def.addr + i * step + half, f.def.width))).collect();
+        assert_eq!(&got, r, "function.{}", f.id);
+        // And read_function stops exactly at the last pair.
+        let rf = eec_emu::tables::read_function(&cpu.bus, f.def.addr, f.def.width, f.def.x_signed, f.def.y_signed);
+        assert_eq!(rf.len(), r.len(), "function.{}: read_function reads {} pairs", f.id, rf.len());
+    }
+    for s in &l.scalars {
+        let (Some(r), Some(a), Some(w)) = (&s.reference, s.addr, s.width) else { continue };
+        let size = if w == eec_emu::tables::Width::Byte { 1 } else { 2 };
+        let got: Vec<i64> = (0..s.count as u16).map(|i| rom_word(a + i * size, w) as i64).collect();
+        assert_eq!(&got, r, "scalar.{}", s.id);
+    }
+    for m in &l.members {
+        let rom = common::required(&m.image).unwrap();
+        assert_eq!(rom.len() as u64, m.size, "members.{}", m.id);
+        if let Some(h) = &m.sha256 {
+            assert_eq!(&sha256(&rom), h, "members.{}", m.id);
+        }
+        let c = machine_with_rom(&rom).unwrap();
+        let id = eec_emu::identity::identify(&c.bus);
+        assert_eq!(id.key(), l.key, "members.{}", m.id);
+        assert_eq!(id.calibration.to_string(), m.calibration, "members.{}", m.id);
+        assert_eq!(id.fingerprint.to_string(), m.fingerprint, "members.{}", m.id);
+    }
+}

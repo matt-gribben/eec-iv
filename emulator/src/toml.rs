@@ -86,6 +86,11 @@ pub struct Table {
 }
 
 impl Table {
+    /// An empty table.
+    pub const fn new() -> Table {
+        Table { entries: Vec::new(), explicit: false, inline: false }
+    }
+
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.entries.iter().find(|e| e.key == key).map(|e| &e.value)
     }

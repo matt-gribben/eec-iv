@@ -1407,6 +1407,31 @@ impl A9lReadings {
     }
 }
 
+impl A9lReadings {
+    /// The readings a dashboard profile names, read from the module's RAM.
+    pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
+        use crate::ledger::read_ram;
+        A9lReadings {
+            rpm: read_ram(&p.rpm, cpu),
+            cranking: p.cranking.read_flag(cpu),
+            underspeed: p.underspeed.read_flag(cpu),
+            synced: p.synced.read_flag(cpu),
+            fuel_in_sync: p.fuel_in_sync.read_flag(cpu),
+            ect_f: read_ram(&p.ect_f, cpu),
+            act_f: read_ram(&p.act_f, cpu),
+            vbat: read_ram(&p.vbat, cpu),
+            bp_inhg: read_ram(&p.bp_inhg, cpu),
+            maf: p.maf.read_raw(cpu) as u16,
+            spark_adv: read_ram(&p.spark_adv, cpu),
+            pw_ms: read_ram(&p.pw_ms, cpu),
+            lambse1: read_ram(&p.lambse1, cpu),
+            closed_loop: p.closed_loop.read_flag(cpu),
+            load: read_ram(&p.load, cpu),
+            lugtmr: p.lugtmr.read_raw(cpu) as u8,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
