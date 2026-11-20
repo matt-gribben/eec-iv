@@ -348,11 +348,6 @@ impl Instruments {
 
 // ----------------------------------------------------------------------------- tables
 
-fn heat(t: f64) -> Hsla {
-    let t = t.clamp(0.0, 1.0) as f32;
-    hsla((1.0 - t) * 0.62, 0.55, 0.30, 1.0)
-}
-
 fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
     let sel_bg = cx.theme().accent;
     div()
@@ -437,6 +432,7 @@ impl Instruments {
     fn render_table_grid(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
         let muted = theme::muted(cx);
         let border = theme::border(cx);
+        let tk = theme::tok(cx);
         let mut out = v_flex().id("table-grid").flex_1().h_full().overflow_scroll().p_3().gap_2();
         // What is selected, as one shape: name, cells, column labels, row labels, format.
         let (title, addr, ncols, row_name, col_name, row_labels, col_labels, unit, decimals, used_when, is_lambda) = match self.table {
@@ -552,7 +548,7 @@ impl Instruments {
                 let nearest = near == Some((r, c));
                 row = row.child(
                     cell_box(format!("{v:.dec$}"))
-                        .bg(heat(t))
+                        .bg(tk.heat(t))
                         .border_1()
                         .border_color(if nearest { rgb(0xFFD60A).into() } else if in_use { rgb(0xF2F2F5).into() } else { border })
                         .when(nearest, |d| d.border_2().font_weight(FontWeight::BOLD)),
