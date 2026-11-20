@@ -24,13 +24,13 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 37 | 7 | 44 |
-  | INFERENCE | 6 | 0 | 6 |
+  | FACT | 36 | 7 | 43 |
+  | INFERENCE | 7 | 0 | 7 |
   | CONFLICT | 1 | 1 | 2 |
   | UNKNOWN | 9 | 0 | 9 |
   | Total | 53 | 8 | 61 |
 
-- FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy, a file name, or a decoded VIN). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
+- FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
 ## How it was built
 
@@ -48,17 +48,17 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - **UNKNOWN:** searched and not found. The sources of an UNKNOWN cell are the places searched.
   - **CONFLICT:** sources disagree. The cell gives both sides as 'A [src] | B [src]'.
 - **What a label grades.**
-  - A label grades the row as a whole. In a row with several images, per-image differences are given in the cell. They make the label CONFLICT only when the sources disagree about the strategy as a whole. Per-image disagreements (WAY1, X2P, LLX4, RCX5, 22AB) are in [Conflicts](#conflicts).
+  - A label grades the row as a whole. In a row with several images, per-image differences are given in the cell. They make the label CONFLICT only when the sources disagree about the strategy as a whole. Per-image disagreements (WAY1, X2P, LLX4, DDX3, 22AB) are in [Conflicts](#conflicts).
   - `fuel_metering`: the label grades the air-metering claim. The bench injector pattern in the same cell is always FACT for the bench and INFERENCE for the car (see [How the ROM columns were measured](#how-the-rom-columns-were-measured)).
-  - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes.
+  - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the rows in `data.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that there are 53 keys and 113 EEC-IV images, that the EEC-V groups cover all 39 images, that every image path exists, that every cell has a label and at least one defined source, and that every relative link resolves.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the rows in `data.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that there are 53 keys and 113 EEC-IV images, that the EEC-V groups cover all 39 images, that every image path exists, that every cell has a label and at least one defined source, and that every relative link resolves. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 61 unique keys (53 v3, 8 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 39.
 - **Privacy.** Two EEC-V images carry a VIN in their VID block, and one carries a tuner's contact string. They were decoded offline and are not reproduced here.
 
 ### Columns that are the same for every EEC-IV row
 
 - **Processor and banks:** 112 of 113 images are 8061 code in one bank and pass the `eec-run` health check (emulator README, M6). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
-- **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). Field reports say the 1991-93 BOA modules had no PATS ([G1]).
+- **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.
 - **Emulator support:**
   - GUFB is the only strategy with the full plant.
   - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.
@@ -95,8 +95,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 22 | [`v3-b35a6967`](#v3-b35a69675b64be0f) | UNKNOWN (X1L) | 1 | 1991 Ranger 3.0 | FACT | 6 (F) | SPOUT; SAW off | 19200 | load and run |
 | 23 | [`v3-ec0c42cf`](#v3-ec0c42cf39c51f50) | UNKNOWN (M0M2) | 1 | 1990 Ranger (4-cyl, dual plug) | FACT | 4 (F) | SPOUT; SAW off | 19200 | load and run |
 | 24 | [`v3-b5616035`](#v3-b5616035f5355688) | C1A1 | 2 | '92-93 Mustang 2.3 | FACT | 4 (F) | SPOUT; SAW off | 19200 | load and run |
-| 25 | [`v3-ecd7f4b6`](#v3-ecd7f4b6e1648050) | UNKNOWN (8SD) | 1 | 1988 Ranger 2.3 SD | FACT | 4 (F) | TFI | none | load and run |
-| 26 | [`v3-a6b72125`](#v3-a6b72125109aee48) | T23B | 4 | '88 Thunderbird/Merkur 2.3 turbo | FACT | 4 (F) | TFI | none | load and run (2-D only) |
+| 25 | [`v3-ecd7f4b6`](#v3-ecd7f4b6e1648050) | UNKNOWN (8SD) | 1 | 1988 Ranger 2.3 SD | FACT | 4 (I) | TFI | none | load and run |
+| 26 | [`v3-a6b72125`](#v3-a6b72125109aee48) | T23B | 4 | Thunderbird/Merkur 2.3 turbo (LA3 1988) | FACT | 4 (I) | TFI | none | load and run (2-D only) |
 | 27 | [`v3-76248ade`](#v3-76248ade5032fa86) | LA3 family | 1 | LA3 MAF conversion (2.3 turbo) | INFERENCE | 4 (I) | TFI | none | load and run (2-D only) |
 | 28 | [`v3-179893db`](#v3-179893db39600a5f) | LA3 family | 1 | LA3 speed-density version (2.3 turbo) | INFERENCE | 4 (I) | TFI | none | load and run (2-D only) |
 | 29 | [`v3-2604f6ff`](#v3-2604f6ff6d7d381a) | UNKNOWN (LA) | 1 | UNKNOWN | UNKNOWN | UNKNOWN (U) | TFI | none | load and run (2-D only) |
@@ -121,16 +121,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 48 | [`v3-f2952ea2`](#v3-f2952ea2fa7fa1cd) | P3MA | 1 | Thunderbird 5.0 (8065 code) | FACT | UNKNOWN (U) | UNKNOWN | code (not run) | V1 core |
 | 49 | [`v3-c50e18b9`](#v3-c50e18b93ebbafe5) | UNKNOWN (0DDB) | 1 | Australian Falcon, model UNKNOWN | FACT | 6 (I) | TFI | none | load and run |
 | 50 | [`v3-ab468791`](#v3-ab46879191442a0f) | 87DA | 2 | EA Falcon 3.9 MPFI | FACT | 6 (F) | TFI | none | load and run |
-| 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | FACT | 6 (I) | TFI | none | load and run |
+| 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | INFERENCE | 6 (I) | TFI | none | load and run |
 | 52 | [`v3-e4b612dc`](#v3-e4b612dc7e7c56d2) | 91DA | 3 | EB/ED Falcon, auto | FACT | 6 (F) | UNKNOWN | none | load and run |
 | 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | UNKNOWN | none | load and run |
 | 54 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | V1 core |
-| 55 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic) | FACT | 8 (I) | UNKNOWN | no | V1 core |
+| 55 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
 | 56 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | V1 core |
 | 57 | [`eecv-CQAB1`](#eecv-cqab1) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
 | 58 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 9 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | V1 core |
 | 59 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 1 | AU Falcon ute, dedicated LPG | FACT | 6 (F) | UNKNOWN | no | V1 core |
-| 60 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
+| 60 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | V1 core |
 | 61 | [`eecv-RZASA`](#eecv-rzasa) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | V1 core |
 
 ## Strategies
@@ -154,7 +154,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Valves | UNKNOWN | UNKNOWN | WP-ESC |
 | Aspiration | turbocharged (Garrett T25) | FACT | XA, WP-ESC |
 | Fuel metering | UNKNOWN: a MAF-shaped curve at 0xC020 is read in a run but scaling it moved only 16 RAM bytes and no output [SCAN]; [IGN] says ANTI may need a MAP frequency input; no injector pulses on the bare bench [SW] | UNKNOWN | SCAN, IGN, SW |
-| Transmission | UNKNOWN | UNKNOWN | XA |
+| Transmission | 5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units) | FACT | WP-ESC |
 | Part no. / module | ANTI = V95AB-12A650-AB, SMD-490 (COSY V95AB-12A650-AA; CARD V93AB-12A650-CA, SMD-190; QUIK SMD-190) | FACT | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -630,7 +630,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Field | Value | Label | Sources |
 |---|---|---|---|
 | Strategy name | GSALI | FACT | MS, CT, MC |
-| Catch codes | M2Y, X1A2, X2P, Z1Z2 (mercury64/KID2/GSALI_* are byte-identical copies of M2Y, X2P, Z1Z2) | FACT | CT, MC, ID |
+| Catch codes | M2Y, X1A2, X2P, Z1Z2 (mercury64/KID2/GSALI_* equal the eecanalyzer M2Y, X2P and Z1Z2 except the last word at 0xDFFE-0xDFFF, where KID2 has a value (90 1E; X2P A4 13) and eecanalyzer has FF FF; eecanalyzer X2P.bin also has 16 extra trailing bytes [ROM]) | FACT | CT, MC, ID, ROM |
 | Vehicle | Ford Thunderbird 3.8 (M2Y, X1A2, Z1Z2 'T-Bird SC 3.8L' [MC]) and 5.0 (X2P); X2P model in conflict: 'T_Bird, 5.0L' [CT] vs 'Cougar XR7' [MC] | FACT | MS, CT, MC |
 | Years | 1992-93 | FACT | MS |
 | Market | US | INFERENCE | CT |
@@ -782,7 +782,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Strategy name | LHBL0 (folder; [MS] 'LHBL0 – '93/96 covers a variety of Lightnings and other trucks') \| ICY0 [MC] | CONFLICT | MS, EA, MC |
 | Catch codes | C3P1 | FACT | MC |
 | Vehicle | Ford F-150 Lightning 5.8 | FACT | MC, MS |
-| Years | 1993-95 | FACT | MC |
+| Years | 1993-95 (chart years; the 1993-95 F-150 Lightning run agrees by general knowledge; [MC] gives C3P2 the same range, which may be spreadsheet fill) | INFERENCE | MC, GK |
 | Market | US | INFERENCE | MC |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 5.8 | FACT | MC |
@@ -1023,8 +1023,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Years | 1988 | FACT | OE-SD8A |
 | Market | US | INFERENCE | OE-SD8A |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Displacement (L) | 2.3 | FACT | OE-SD8A |
-| Cylinders | 4 | FACT | IGN |
+| Displacement (L) | 2.3 (the README gives it on the transmission line: 'Manual Transmission 2.3') | FACT | OE-SD8A |
+| Cylinders | 4 (from the README's '2.3'; the ROM has no RPM-constant table, so PIPsC was not read) | INFERENCE | OE-SD8A, IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | naturally aspirated | INFERENCE | GK |
 | Fuel metering | speed density ('Speed Density Strategy'; no MAF-shaped curve in the ROM agrees); bench injectors: ch6, ch7 twice per cycle | FACT | OE-SD8A, SCAN, SW |
@@ -1079,16 +1079,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 |---|---|---|---|
 | Strategy name | T23B [MC] (TunerPro T23B.xdf 'LA3/LB3 2.3 Turbo' [T]); [MS] 'LA3 (? check)' | FACT | MC, T, MS |
 | Catch codes | LA3, 8UA, LB3 (openeec la3 is a fourth LA3 file) | FACT | MC |
-| Vehicle | Ford Thunderbird Turbo Coupe 2.3 [OE-LA3]; LA3 also 'Merkur, T-Bird' [MC] | FACT | OE-LA3, MC |
-| Years | 1988 | FACT | OE-LA3 |
+| Vehicle | Ford Thunderbird 2.3 turbo [OE-LA3] (Turbo Coupe by general knowledge, INFERENCE [GK]); LA3 also 'Merkur, T-Bird' [MC]; 8UA 'T23B, T-Bird, 2.3L Turbo' [MC] | FACT | OE-LA3, MC, GK |
+| Years | LA3 1988 [OE-LA3]; 8UA and LB3 UNKNOWN (no year in [MC]); the strategy is 1988 by INFERENCE | INFERENCE | OE-LA3, MC |
 | Market | US | INFERENCE | OE-LA3 |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 2.3 | FACT | OE-LA3, MC |
-| Cylinders | 4 | FACT | RD, OE-LA3 |
+| Cylinders | 4 (a 2.3 turbo four by general knowledge; the ROM has no RPM-constant table, so PIPsC was not read) | INFERENCE | GK, IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | turbocharged | FACT | OE-LA3, T |
 | Fuel metering | vane air meter ('VAF/VAM Strategy'); an airflow-type curve at 0x3038 did not change a 3 s run when scaled; bench injectors: ch6 twice per cycle | FACT | OE-LA3, SCAN, SW, IATN |
-| Transmission | manual | FACT | OE-LA3 |
+| Transmission | LA3 manual [OE-LA3]; 8UA and LB3 UNKNOWN (no transmission in [MC]) | FACT | OE-LA3, MC |
 | Part no. / module | UNKNOWN | UNKNOWN | XA, MC |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (32 KB image) | FACT | CAT, T |
@@ -1099,7 +1099,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
 | Emulator support | load and run: health check passes; 2-D table discovery only (no 1-D cursor); no plant, self-test decode or definition | FACT | EMU, ID |
 
-- The ROM has no RPM-constant table, so PIPsC was not read; the cylinder count comes from the README [IGN].
+- The ROM has no RPM-constant table, so PIPsC was not read [IGN]. The README gives the displacement, not a cylinder count; 4 cylinders is general knowledge for the 2.3 turbo.
+- The OpenEEC README describes only the la3 image; its year, transmission and vehicle are not carried over to 8UA and LB3.
 - All four images are 32 KB and fail the catalogue's FF FA stub / vector rule [CAT].
 
 #### v3-76248ade5032fa86
@@ -1229,7 +1230,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Market | US | INFERENCE | MC |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 2.3 | FACT | MC, XA |
-| Cylinders | 4: 2.3 turbo I4 [MC][XA] \| 8 by a code constant 0x017D7840 (INFERENCE [IGN]) | CONFLICT | MC, XA, IGN |
+| Cylinders | 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) \| 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table | CONFLICT | MC, XA, IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | turbocharged | FACT | MC, XA |
 | Fuel metering | air meter of UNKNOWN type: an airflow-type curve at 0x2ED6 changes a run when scaled; bench injectors at 4/rev: ch6 4x, ch7 5-6x per cycle | INFERENCE | SCAN, SW |
@@ -1259,7 +1260,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Market | US | INFERENCE | ID |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 2.3 | INFERENCE | ID |
-| Cylinders | as PE: 4 [MC][XA] \| 8 [IGN] | CONFLICT | MC, XA, IGN |
+| Cylinders | as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN]) | CONFLICT | MC, XA, IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | turbocharged | INFERENCE | ID |
 | Fuel metering | MAF conversion by the file name; the 0x2ED6 curve is replaced by 29 points with X up to 0x9880, and scaling it changes a run; bench injectors: ch6 4x per cycle | INFERENCE | GOLD, SCAN, SW |
@@ -1287,7 +1288,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Market | US | INFERENCE | ID |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 2.3 | INFERENCE | ID |
-| Cylinders | as PE: 4 [MC][XA] \| 8 [IGN] | CONFLICT | MC, XA, IGN |
+| Cylinders | as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN]) | CONFLICT | MC, XA, IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | turbocharged | INFERENCE | ID |
 | Fuel metering | MAF conversion by the file name; the same 29-point 0x2ED6 curve as 'PE MAF', and scaling it changes a run; bench injectors: ch6 4x per cycle | INFERENCE | GOLD, SCAN, SW |
@@ -1374,16 +1375,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 |---|---|---|---|
 | Strategy name | 90DA (dantob folder name) | INFERENCE | DT |
 | Catch codes | 0DBF | FACT | FM |
-| Vehicle | Ford Falcon EB 3.9 MPI | FACT | FM |
+| Vehicle | Ford Falcon EB 3.9 MPI (one forum list: '0DBF - EB Auto 3.9 MPI'; no second source) | INFERENCE | FM |
 | Years | UNKNOWN | UNKNOWN | FM |
 | Market | Australia | FACT | DT |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Displacement (L) | 3.9 | FACT | FM |
+| Displacement (L) | 3.9 (one forum list) | INFERENCE | FM |
 | Cylinders | 6 | INFERENCE | DT |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | UNKNOWN | UNKNOWN | FM |
 | Fuel metering | MPI; speed density by absence: no MAF-shaped curve; bench: ch6, ch7 once per cycle | INFERENCE | FM, SCAN, SW |
-| Transmission | automatic | FACT | FM |
+| Transmission | automatic (one forum list) | INFERENCE | FM |
 | Part no. / module | UNKNOWN | UNKNOWN | FM |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -1393,6 +1394,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DUCE | none | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
 | Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition | FACT | EMU, ID |
+
+- The vehicle, displacement and transmission rest on one line of a forum list collected from members [FM]; [TI] has no 0DBF entry.
 
 #### v3-e4b612dc7e7c56d2
 
@@ -1407,7 +1410,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Market | Australia | FACT | DT, TI |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 4.0 | INFERENCE | GK |
-| Cylinders | 6 | FACT | TI |
+| Cylinders | 6 (3DBC: '6 Cyl Auto' [TI]; 1DCD and 1DKD by INFERENCE from the shared strategy) | FACT | TI |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | UNKNOWN | UNKNOWN | FM |
 | Fuel metering | speed density: dantob's 3DBC directives name Volumetric_Efficiency_Table at 0x90A0 and Scaler_for_MAP at 0x89E8; no MAF-shaped curve in the ROM | FACT | DT, SCAN |
@@ -1434,7 +1437,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Strategy name | 93DA (dantob folder name) | INFERENCE | DT |
 | Catch codes | 3DAC | FACT | FM, TI |
 | Vehicle | Ford Falcon ED, manual [FM]; also listed as '1994 XG 4.0L Manual. with Smartlock' [FM] | FACT | FM |
-| Years | 1994 | FACT | FM |
+| Years | 1994 (one forum list: '3DAC - 1994 ED Falcon, manual' and '3DAC - 1994 XG 4.0L Manual'; a later post in the same thread gives a stock '95 XG ute as 3DAC) | INFERENCE | FM |
 | Market | Australia | FACT | DT, TI |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Displacement (L) | 4.0 | FACT | FM |
@@ -1736,7 +1739,7 @@ Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776;
 | Field | Value | Label | Sources |
 |---|---|---|---|
 | Strategy name | CDAN4 (VID text CDAN4xx.HEX in all 23) | FACT | EA, ROM, MS, MX |
-| Catch codes | BBS4, CCA1, DDX3, DDX4, FTE1, GGL4, GLS0, HDD0, HPP4, HYY1, JJT0, JPA1, JZP4, KFF4, KZA1, LJC1, LLX4, NNC1, NYC0, PCL4, RCX5, SPP5, ZXA4 | FACT | EA, MC |
+| Catch codes | BBS4, CCA1, DDX3, DDX4, FTE1, GGL4, GLS0, HDD0, HPP4, HYY1, JJT0, JPA1, JZP4, KFF4, KZA1, LJC1, LLX4, NNC1, NYC0, PCL4, RCX5, SPP5, ZXA4 (file names; the DDX3 file's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration: see the per-catch-code table) | FACT | EA, MC, ROM |
 | Vehicle | Ford Mustang (3.8 V6, GT 4.6 2V, Cobra 4.6 4V) and Ford Thunderbird / Mercury Cougar (4.6, 3.8), per catch code; the strategy also covers Crown Victoria, Grand Marquis and Town Car | FACT | FS1, CT, MX, MS, MCD |
 | Years | 1996-97 | FACT | MS, MC, FS1 |
 | Market | US (Federal and California emissions variants) | INFERENCE | FS1 |
@@ -1747,7 +1750,7 @@ Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776;
 | Aspiration | naturally aspirated | INFERENCE | GK |
 | Fuel metering | MAF and sequential injection ('sequential injection for up to 8 injectors, MAF air metering', vendor text); the definition has MAF_HI_ER/MAF_LO_ER scalars | FACT | MCD, CDX |
 | Transmission | manual or automatic, per catch code; '4R70W 4 speed automatic transmission or Tremec 5 speed manual' | FACT | FS1, MCD |
-| Part no. / module | part numbers F6ZF-, F6PF-, F7ZF-, F7SF-12A650-xx; hardware ML2-334/334A (automatic GT, Cobra, Thunderbird), ML2-335 (manual GT), ML2-304/304A (3.8) | FACT | FS1 |
+| Part no. / module | part numbers F6ZF-, F6PF-, F6SF-, F7ZF-, F7SF-12A650-xx; hardware ML2-334/334A (automatic GT, Cobra, 4.6 Thunderbird/Cougar), ML2-335 (manual GT), ML2-304/304A and ML2-309/309A (3.8) | FACT | FS1 |
 | Processor | 8065 | FACT | EV, CAT |
 | Banks | 2 (112 KB, file order bank 1 then bank 8) | FACT | EV |
 | Checksum | sums to zero under the real bank order (bank 8 2000-FFFF plus bank 1 2000-FEFF) [EV][CDX] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CDX, CAT |
@@ -1762,7 +1765,7 @@ Per catch code:
 | Image | FS1 [FS1]: year, model, engine, transmission, emissions, part number, hardware | CoreTuning [CT] | Other sources | Bank 1 cluster [ROM] | Verdict |
 |---|---|---|---|---|---|
 | BBS4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-NE, ML2-334 & 334A | Mustang 4.6L | chart: BBS0 (CDANA), BBS1/BBS2 (CDAN3) = 1996 Mustang GT 4.6L 2V [MC] | 100 % DDX4; 99.8 % DDX3 | FACT: Mustang 4.6 auto, CA emissions. GT 2V INFERENCE |
-| DDX3 | 1996 Mustang 4.6, automatic, Federal, F6ZF-12A650-MD, ML2-334 & 334A | Mustang 4.6L | chart: DDX0-2 = 1996 Mustang GT 4.6L 2V [MC] | 99.8 % BBS4/DDX4 | FACT: 1996 Mustang 4.6 auto, Federal |
+| DDX3 | 1996 Mustang 4.6, automatic, Federal, F6ZF-12A650-MD, ML2-334 & 334A | Mustang 4.6L; DDX3 = CDAN4C2, DDX4 = CDAN4C5 | chart: DDX0-2 = 1996 Mustang GT 4.6L 2V [MC] | 99.8 % BBS4/DDX4 | CONFLICT: file name DDX3 (CDAN4C2, F6ZF-12A650-MD [CT][FS1]) \| the image's own VID at file offset 0xDF06 reads CDAN4C5 / F6ZFME, DDX4's calibration [ROM]. It differs from DDX4 in 104 bytes, so it is not the same image. Mustang 4.6 auto either way |
 | DDX4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-ME, ML2-334 & 334A | Mustang 4.6L | as DDX3 | 100 % BBS4 | FACT: Mustang 4.6 auto, Federal |
 | JZP4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-GE, ML2-334 & 334A | Mustang 4.6L | chart: JZP0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % KFF4 | FACT: Mustang 4.6 auto, Federal |
 | KFF4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-HE, ML2-334 & 334A | Mustang 4.6L | chart: KFF0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % JZP4 | FACT: Mustang 4.6 auto, CA emissions |
@@ -1778,14 +1781,15 @@ Per catch code:
 | KZA1 | 1997 Mustang 3.8, manual, California, F7ZF-12A650-DB, ML2-304 & 304A | Mustang 3.8L | | 100 % NYC0/HYY1 | FACT: 1997 Mustang 3.8 manual, California |
 | JJT0 | 1996 Mustang 3.8, F6PF-12A650-XA, ML2-304 & 304A | Mustang 3.8L | | 100 % HYY1/NYC0 | FACT: 1996 Mustang 3.8 |
 | NYC0 | 1996 Mustang 3.8, F6PF-12A650-YA, ML2-304 & 304A | Mustang 3.8L | | 100 % KZA1/JJT0 | FACT: 1996 Mustang 3.8 |
-| GLS0 | no product | Mustang 3.8L | | 100 % HDD0/JPA1; 99.3 % JJT0 | FACT [CT]: Mustang 3.8; the cluster agrees |
-| HDD0 | no product | Mustang 3.8L | | 100 % GLS0/NNC1; 99.3 % NYC0 | FACT [CT]: Mustang 3.8; the cluster agrees |
-| JPA1 | no product | Mustang 3.8L | | 100 % NNC1/GLS0; 99.3 % HYY1 | FACT [CT]: Mustang 3.8; the cluster agrees |
-| NNC1 | no product | Mustang 3.8L | | 100 % JPA1/HDD0; 99.3 % KZA1 | FACT [CT]: Mustang 3.8; the cluster agrees |
-| RCX5 | no product | Cougar/T-Bird 3.8L, T-Bird 1996 | 'RCX5 = CDAN4 (97 Tbird 3.8L v6)' [MX] | 100 % SPP5; 90.8 % GLS0/JPA1/NNC1 | FACT: Thunderbird 3.8 V6. Year CONFLICT: 1997 [MX] \| 1996 [CT] |
-| SPP5 | no product | Cougar/T-Bird 3.8L | | 100 % RCX5 | FACT [CT]: Cougar/Thunderbird 3.8; the cluster agrees |
+| GLS0 | 1996 Mustang 3.8, F6PF-12A650-VA, ML2-309 & 309A | Mustang 3.8L | | 100 % HDD0/JPA1; 99.3 % JJT0 | FACT: 1996 Mustang 3.8 |
+| HDD0 | 1996 Mustang 3.8, F6PF-12A650-WA, ML2-309 & 309A | Mustang 3.8L | | 100 % GLS0/NNC1; 99.3 % NYC0 | FACT: 1996 Mustang 3.8 |
+| JPA1 | 1997 Mustang 3.8, automatic, Federal, F7ZF-12A650-CB, ML2-309 & 309A | Mustang 3.8L | | 100 % NNC1/GLS0; 99.3 % HYY1 | FACT: 1997 Mustang 3.8 auto, Federal |
+| NNC1 | 1997 Mustang 3.8, automatic, California, F7ZF-12A650-EB, ML2-309 & 309A | Mustang 3.8L | | 100 % JPA1/HDD0; 99.3 % KZA1 | FACT: 1997 Mustang 3.8 auto, California |
+| RCX5 | 1996-97 Thunderbird and Cougar 3.8, Federal, F6SF-12A650-AF, ML2-309 & 309A | 'T_BIRD, 3.8L, 1996' and 'COUGAR, 3.8L, 1997', both CDAN4FZ | 'RCX5 = CDAN4 (97 Tbird 3.8L v6)' [MX] | 100 % SPP5; 90.8 % GLS0/JPA1/NNC1 | FACT: 1996-97 Thunderbird and Cougar 3.8, Federal |
+| SPP5 | 1996-97 Thunderbird and Cougar 3.8, California/Mass/NY, F6SF-12A650-BF, ML2-309 & 309A | Cougar/T-Bird 3.8L | | 100 % RCX5 | FACT: 1996-97 Thunderbird and Cougar 3.8, CA emissions |
 
 - Bank 1 cluster: equal bytes at equal offsets over bank 1 (0xE000 bytes) against the nearest images; 100 % means at least 99.95 %. No two images are byte-identical [ROM].
+- Each image's VID part field (for example F6PFVA, F7ZFCB, F6SFAF) is the FS1 part number for its catch code, except DDX3 [ROM][FS1].
 - Every one of the 23 codes is under CDAN4 in the Moates chart with '1996-1997 \| Crown Vic, Mustang, T-Bird', except the LLX row [MC].
 
 - The second VID field starts F6ZF, F7ZF, F6PF, F7SF or F6SF; copyright 1996 or 1997 [ROM].
@@ -1803,17 +1807,17 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 |---|---|---|---|
 | Strategy name | CDAN6 (VID text CDAN6E5.HEX) | FACT | EA, ROM, MS |
 | Catch codes | JJE1 | FACT | MC, EA |
-| Vehicle | Ford Crown Victoria 4.6 [CT]; strategy: Grand Marquis, Crown Victoria, Town Car [MS] | FACT | CT, MS |
+| Vehicle | Ford Crown Victoria 4.6 [CT] \| 1996 Lincoln Town Car 4.6 [FS1] (its part number F6PF-12A650-DFB matches the VID field F6PFDFB); the strategy covers Grand Marquis, Crown Victoria and Town Car [MS] | CONFLICT | CT, FS1, ROM, MS |
 | Years | '96/97 [MS]; 1996 [CT] \| VID copyright 1998 [ROM] | CONFLICT | MS, CT, ROM |
 | Market | US | INFERENCE | MS |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Displacement (L) | 4.6 | FACT | MS, CT |
+| Displacement (L) | 4.6 | FACT | MS, CT, FS1 |
 | Cylinders | 8 | INFERENCE | GK |
 | Valves | 2 per cylinder (SOHC; the VIN table gives the Panther 4.6 as SOHC 2V) | INFERENCE | VIN |
 | Aspiration | naturally aspirated | INFERENCE | GK |
 | Fuel metering | UNKNOWN | UNKNOWN | MS, CT |
 | Transmission | UNKNOWN | UNKNOWN | MC, FS1 |
-| Part no. / module | UNKNOWN: VID field F6PFDFB; JJE1 is in the chart under CDAN6 with no vehicle data; no FS1 product | UNKNOWN | ROM, MC, FS1 |
+| Part no. / module | F6PF-12A650-DFB (other part number F6PZ-12A650-DFB), HW ML2-333, module 'FD-F11/FD-F12 (EEC-V)'; the VID field F6PFDFB is the same part number | FACT | FS1, ROM |
 | Processor | 8065 | FACT | EV, CAT |
 | Banks | 2 (112 KB, [1, 8]) | FACT | EV |
 | Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
@@ -1824,6 +1828,7 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].
+- [CT] gives JJE1 as CDAN6E5, which matches the VID text, with 'Crown Vic, 4.6L, 1996'. [FS1] gives the same catch code to the 1996 Lincoln Town Car 4.6. [MC] lists JJE1 under CDAN6 with no vehicle data.
 
 #### eecv-CCAQA
 
@@ -1912,7 +1917,7 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all nine (sh
 | Transmission | manual or automatic per catch code; axle 3.08, 3.23 or 3.45 | FACT | DT, SPUD |
 | Part no. / module | VID hardware-id field 1R23xx/2R23xx (dantob VID_HARDWARE_ID) | FACT | DT, ROM |
 | Processor | 8065 | FACT | EV, CAT |
-| Banks | 4 (256 KB, [0, 1, 8, 9]); code in banks 0 and 8, calibration in bank 1, VID at 9:FF06 | FACT | EV, ROM |
+| Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders); code in banks 0 and 8, calibration in bank 1, VID at 9:FF06 | FACT | EV, ROM |
 | Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no': 0900-09FF and most of 0C00-0C7F swept as RAM | FACT | DCL, WS |
@@ -1945,7 +1950,7 @@ Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks di
 | Transmission | automatic, 3.23:1 | FACT | DT, SPUD |
 | Part no. / module | VID hardware-id field 2R23VA | FACT | ROM |
 | Processor | 8065 | FACT | EV, CAT |
-| Banks | 4 (256 KB, [0, 1, 8, 9]) | FACT | EV |
+| Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders) | FACT | EV |
 | Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no' (as NGIC9) | FACT | DCL |
@@ -1963,21 +1968,21 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
-| Strategy name | RZAU1 (VID text RZAU1BT.HEX) [ROM][EV][CT] \| RZAU0 [MC] \| RZASA (folder name) | CONFLICT | ROM, EV, CT, MC |
-| Catch codes | CBR2 | FACT | MC, CT |
-| Vehicle | Ford Crown Victoria 4.6 [CT] \| 2004 Mercury Grand Marquis GS by the VIN in the VID block, decoded offline (INFERENCE [VIN]) | CONFLICT | CT, VIN, ROM |
-| Years | 2004 | FACT | CT, ROM |
+| Strategy name | RZAU1 (VID text RZAU1BT.HEX; CoreTuning's matching row RZAU1BT is under RZAU1) | FACT | ROM, CT, EV |
+| Catch codes | MRA0: the VID text RZAU1BT and part field 4U7AFSA match the CoreTuning row 'Crown Vic, 4.6L, 2004, RZAU1BT, MRA0' and the FS1 MRA0 part 4U7A-12A650-FSA. CBR2 is the file name; its listed calibration (RZAU1B9 [CT], 4W7A-12A650-ACC [FS1]) is not this image | INFERENCE | ROM, CT, FS1 |
+| Vehicle | Ford Crown Victoria / Mercury Grand Marquis 4.6, 2004 (one module for both) [FS1][CT]; this image came from a Grand Marquis by the VIN in its VID block, decoded offline (INFERENCE [VIN]) | FACT | FS1, CT, VIN, ROM |
+| Years | 2004 | FACT | CT, FS1, ROM |
 | Market | North America (built in Canada, by the VIN plant code) | INFERENCE | VIN |
 | Engine code | VIN engine code W (4.6 SOHC 2V) | INFERENCE | VIN |
-| Displacement (L) | 4.6 | FACT | CT |
+| Displacement (L) | 4.6 | FACT | CT, FS1 |
 | Cylinders | 8 | INFERENCE | GK |
 | Valves | 2 per cylinder (SOHC) | INFERENCE | VIN |
 | Aspiration | naturally aspirated | INFERENCE | GK |
 | Fuel metering | UNKNOWN | UNKNOWN | CT, MC |
 | Transmission | UNKNOWN | UNKNOWN | CT, FS1 |
-| Part no. / module | VID field 4U7AFSA; no FS1 product | FACT | ROM, FS1 |
+| Part no. / module | 4U7A-12A650-FSA (other part number 4U7Z-12A650-FSA), HW MPC-195, module 'FD-F11/FD-F12 (EEC-V)' (FS1 MRA0); the VID field 4U7AFSA agrees | FACT | ROM, FS1 |
 | Processor | 8065 | FACT | EV, CAT |
-| Banks | 4 (256 KB, [0, 1, 8, 9]); the only image whose code spans all four banks | FACT | EV |
+| Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders); the only image whose code spans all four banks | FACT | EV |
 | Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN | FACT | DCL, WS |
@@ -1986,7 +1991,8 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; boots through banking to the I/O-expander poll; dispatcher unit tests pass | FACT | EV |
 
 - The VID block holds a 17-character VIN; it is not reproduced here.
-- [MC]: RZAU1 has other codes (AUZ9 … ZRB0) and CBR2 is not among them; it lists CBR2 under RZAU0.
+- [MC] lists CBR2 under RZAU0 and has no MRA0 row. That entry is for the CBR2 calibration, not for this image. The folder name RZASA is not a source.
+- [FS1] lists both MRA0 and CBR2 (4W7A-12A650-ACC, HW MPC-195) for the 2004 Crown Victoria and Grand Marquis 4.6.
 
 #### eecv-RZASA
 
@@ -1997,9 +2003,9 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 | Field | Value | Label | Sources |
 |---|---|---|---|
 | Strategy name | RZASA (VID text RZASAM5.HEX) | FACT | ROM, M64, MS |
-| Catch codes | UNKNOWN (MPON_200601b3b2 is a file name; MPON is not a catch code in [MC]) | UNKNOWN | MC |
+| Catch codes | JHM1: the VID text RZASAM5 and part field 3U7AAMB match the CoreTuning row 'MARAUDER, 4.6L, 2003, RZASAM5, JHM1' and the FS1 JHM1 part 3U7A-12A650-AMB; a tuner edited this VID ([EV] §4). MPON_200601b3b2 is a file name | INFERENCE | ROM, CT, FS1, EV |
 | Vehicle | Mercury Marauder (strategy RZASA = '2003-2004 Marauder' [MC]; 'MARAUDER 4.6L 2003/2004' [CT]); this image a 2003 Marauder by the VIN in the VID block (INFERENCE) | FACT | MC, CT, VIN |
-| Years | 2003-04 for the strategy; this image 2003 by its VIN (INFERENCE) | FACT | MC, CT, VIN |
+| Years | 2003-04 for the strategy [MC][CT]; this image 2003 (JHM1 is a 2003 Marauder [CT][FS1]; the VIN agrees) | FACT | MC, CT, FS1, VIN |
 | Market | North America (built in Canada) | INFERENCE | VIN, WP-MAR |
 | Engine code | VIN engine code V (4.6 DOHC 4V) | INFERENCE | VIN |
 | Displacement (L) | 4.6 | FACT | CT |
@@ -2008,9 +2014,9 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 | Aspiration | naturally aspirated | INFERENCE | GK |
 | Fuel metering | MAF: the RZASA definition has 'Mass Air' and 'Fuel Injector' categories | INFERENCE | M64 |
 | Transmission | automatic: 4R70W for 2003, 4R75W for 2004 (search summary) | INFERENCE | WP-MAR |
-| Part no. / module | VID field 3U7AAMB; RZASA catch codes CRD0/1 = 3W3A-12A650-CA/CB (2003, HW MPC-198), MAV0/1/2 = 4W3A-12A650-BA/BB/BC (2004, HW MPC-19D) | FACT | ROM, FS1, MC |
+| Part no. / module | 3U7A-12A650-AMB, HW MPC-188 (FS1 JHM1; the VID field 3U7AAMB agrees); other RZASA catch codes CRD0/1 = 3W3A-12A650-CA/CB (2003, HW MPC-198), MAV0/1/2 = 4W3A-12A650-BA/BB/BC (2004, HW MPC-19D) | FACT | ROM, FS1, MC |
 | Processor | 8065 | FACT | EV, CAT |
-| Banks | 4 (256 KB, [0, 1, 8, 9]) | FACT | EV |
+| Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders) | FACT | EV |
 | Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
@@ -2036,7 +2042,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 - **Market:** Europe (UK Granada Scorpio). FACT [CALR].
 - **Engine and ignition:** 2.9 V6 24V, engine code BOA, with EDIS-6. FACT [CALR][G1] (Retro Rides, 1GAA sources S8).
 - **Valves:** 24V on a V6, so 4 per cylinder. FACT [CALR].
-- **PATS:** none on the 1991-93 BOA modules, by a field report. FACT [G1].
+- **PATS:** none on the 1GAA and BABY cars in one field report, FACT [G1]. None on any 1991-93 BOA module: INFERENCE (the fordscorpio thread says only that 'most conversions use the BOA ECU' because the BOB has PATS [FSF]).
 - **DCL:** UNKNOWN. ANTI's DCL says nothing about GTAS4 [DCL] §3.
 - **Related [XA] rows (FACT):** 0GBA 90GB-12A650-BA EFI-SD102 Sierra/* automatic 2.9 89-91; 0GGA 90GB-12A650-GA EFI-SD202 Sierra/* automatic 2.9, "no MAF"; 0GHB 90GB-12A650-HB EFI-SD202 Sierra/Scorpio 2.9; AA, BA, CA 85GB-12A650-AA/BA/CA EFI-VM110 Sierra/Scorpio 2.8 "86?".
 - **Emulator:** the BOA build file `t4j1-on-boa.toml` uses CZAW0/T4J1 as a stand-in and is still refused by the loader [BLD][SOF].
@@ -2052,7 +2058,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 | Fuel metering | sequential multipoint injection (FACT); hot-wire MAF (search summary, INFERENCE) | [EVT] |
 | Ignition | external EDIS module ("Ignition: External (EDIS) module" on a WDS printout; "on the 24 valve the EI is mounted on the offside wing") | FACT [EVT][EV] |
 | Transmission | the documented car is automatic (TSS, TOT and "five solenoids" on PCM pins) | FACT [EVT] |
-| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK" | FACT [FSF] (one owner's statement) |
+| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK" | INFERENCE: one owner's forum post is the only source for both the codes and the years [FSF] |
 | Strategy / part | ABAR0 (file ABAR0AC, part 95GBHD, Module ID 0X018B), reflashed to file ABAT0VX, part 95GB-12A650-HG, for one car. No source links EXIT or TACK to ABAR0 or ABAT0 | FACT for that car [EVT][EV]; the link UNKNOWN |
 | AMOK | EEC-V 2.9 24V in the corpus [CALR] \| a listing URL with part prefix 93GB, which fits a late BOA [EVT] | CONFLICT |
 | PATS | "there is NO BYPASS for PATS on an EECV management system … unless it is a really late one it will have a separate PATS Module"; PATS fitted on that car (one dealer printout) | FACT [FSF][EVT] |
@@ -2103,15 +2109,15 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 9 | GSALI X2P model | 'T_Bird, 5.0L' [CT] | 'Cougar XR7' [MC] | Per image |
 | 10 | ANY1 strategy name | ANY1 [MS] | RANG [CT]; W2E1 and 'kip0' [MC] | |
 | 11 | X1L fuel metering | 'Alpha-N Strategy' [OE-X1L] | a MAF-shaped curve (29 pts, 0x9A2A) that changes a run when scaled [SCAN] | New in this catalogue. A run that moves one A/D channel at a time would settle which input feeds the curve |
-| 12 | PE family cylinders | 2.3 turbo I4 [MC][XA] | 8, INFERENCE from a code constant 0x017D7840 [IGN] | Applies to PE, 'PE MAF' and PE_MAF |
+| 12 | PE family cylinders | 4, INFERENCE from the 2.3 turbo displacement [MC][XA] (neither gives a cylinder count) | 8, INFERENCE from a code constant 0x017D7840 [IGN] | Applies to PE, 'PE MAF' and PE_MAF. The ROM has no RPM-constant table, so PIPsC cannot settle it |
 | 13 | LHBL names | C3P1: LHBL0 (folder) vs ICY0 [MC]; C3P2/C3P3/ICY1: LHBL0 vs ICY1 [MC] vs LHBH1 [CT] | ALT0: LHBL2 [MS] vs LHBL0 [MC] vs LHBL3 [CT] | |
 | 14 | Escort Cosworth ignition and engine code | EDIS-4 SAW in the ROM [IGN]; YBP [WP-ESC] | 'single coil per cylinder' [WP-ESC]; YPT [WP-ESC] | EDIS-4 normally drives a wasted-spark coil pack (INFERENCE) |
 | 15 | aa.bin year | 1985 [OE-AA] | '86?' [XA] | That aa.bin is xanthe's row AA is INFERENCE |
 | 16 | CDAN6 years | '96/97 [MS]; 1996 [CT] | VID copyright 1998 [ROM] | |
 | 17 | LLX4 vehicle (CDAN4) | Cobra coupe [FS1]; '96-97 Cobra 4.6L 32v' [MX] | LLX0-3 are Mustang GT 4.6 in [MC] | The ROM supports Cobra: LLX4's bank 1 is 100 % equal to CCA1 (Cobra) and 91 % to the GT images [ROM] |
-| 18 | RCX5 year (CDAN4) | '97 Tbird 3.8L v6' [MX] | T-Bird 1996 [CT] | Per image |
+| 18 | DDX3 calibration (CDAN4) | file name DDX3: CDAN4C2, F6ZF-12A650-MD [CT][FS1] | the image's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration [ROM] | Per image. The file still differs from DDX4 in 104 bytes. Both calibrations are 1996-97 Mustang 4.6 automatic, Federal [FS1] |
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
-| 20 | CBR2 strategy and vehicle | RZAU1 by its VID [ROM][EV], also [CT]; Crown Victoria 4.6 2004 [CT] | RZAU0 [MC]; folder name RZASA; 2004 Grand Marquis GS by its VIN (INFERENCE [VIN]) | Crown Victoria and Grand Marquis are twin cars; the VIN is the image's own text |
+| 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
 | 22 | EEC-V checksums | all 39 sum to zero under their real bank order [EV] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
@@ -2119,17 +2125,19 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
 | 26 | Emulator README M8 row | 'not started' [EMU] | the V1 8065 core is on main (src/lib.rs, Proofs 1-5) [EV] | The emulator_support cells follow [EV] |
 
+**Not conflicts:** CBR2.bin's VID (RZAU1BT, part 4U7AFSA) is the calibration of catch code MRA0 [CT][FS1], not of CBR2 (RZAU1B9, 4W7A-12A650-ACC). The Moates chart's RZAU0 entry and the folder name RZASA concern CBR2 and the folder, not this image. Crown Victoria [CT] and Grand Marquis (its VIN) agree, because [FS1] lists MRA0 for both twin cars. RCX5 is 1996-97 Thunderbird and Cougar in [FS1], and [CT] has a 1996 Thunderbird row and a 1997 Cougar row for it, so [MX]'s '97' fits.
+
 **Open interpretation, not a source conflict:** ANTI's air metering. A MAF-shaped curve is present and read in a run, but scaling it moved only 16 RAM bytes and no output, and [IGN] says ANTI may need a MAP frequency input. The cell stays UNKNOWN until an input model runs it.
 
 ## Repo files this catalogue overtakes
 
 These files were left unchanged (this step writes only the catalogue). Their statements below are out of date against the sources now cited.
 
-- [ignition-by-strategy.md](./ignition-by-strategy.md) gives the vehicle as UNKNOWN for ANY1, CZAW0, CZAJL, C1A1, GURE, GSALC, GSALI and DC, and gives PE 8 cylinders by INFERENCE. [MS], [CT], [MC] and [XA] now name the vehicles; PE is a 2.3 four by [MC] and [XA].
+- [ignition-by-strategy.md](./ignition-by-strategy.md) gives the vehicle as UNKNOWN for ANY1, CZAW0, CZAJL, C1A1, GURE, GSALC, GSALI and DC, and gives PE 8 cylinders by INFERENCE. [MS], [CT], [MC] and [XA] now name the vehicles; [MC] and [XA] give PE as a 2.3 turbo, which points to a four (INFERENCE, conflict 12).
 - [dcl-by-strategy.md](../06-diagnostics/dcl-research/dcl-by-strategy.md) §2 gives no vehicle for DC, both CBAZ0 builds, LHBL0/1/2 and AHACB HOG0.
 - [roms/public/catalog.tsv](./roms/public/catalog.tsv) marks every EEC-V row 'not validated' (conflict 22).
 - [emulator/README.md](../../emulator/README.md) shows M8 (8065) as not started (conflict 26).
-- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; [FSF] now quotes it, with TACK. §1.3's 'CCAQA: '94-95' now has a source [MS].
+- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; one owner's forum post [FSF] now names it, with TACK. §1.3's 'CCAQA: '94-95' now has a source [MS].
 
 ## Still unknown
 
@@ -2139,7 +2147,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Air metering:** the A/D channel that feeds each MAF-shaped curve. Until a run moves one channel at a time, 'MAF' from the ROM stays INFERENCE. The type of air meter in LA, LB2, the PE family and aa.bin.
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
-- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx`, `2R23xx`, `4U7AFSA` and `3U7AAMB` are not decoded. MPON's real catch code.
+- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6, RZAU1 and most CDAN4 3.8 codes.
 - **PATS:** no PATS or immobiliser routine has been identified in any image; the meaning of VID byte 9:FF13.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
@@ -2174,11 +2182,11 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - One channel, or 4x per cycle: UNKNOWN. The bench has no CID or signature PIP, so a sequential strategy may be in a fallback mode.
 - Other periodic channels (ch2, ch4, ch8/ch9, narrow ch0/ch1 pulses) are left out; they are other outputs or unknown.
 
-**Cylinders and ignition.** Cylinders are FACT from the run-time PIPsC index into Ford's RPM-constant table (cyl.tsv), or the static read for DC/LUX0 [IGN]; from the OpenEEC READMEs for the LA3 family and aa.bin; and from the Falcon lists for dantob. Ignition is [IGN]'s classes A-D: 'SAW code present, off' means the SAW arithmetic exists and a calibration byte selects SPOUT; 'no SAW code' means none of the six SAW byte patterns occurs. The EDIS module type on the real car is INFERENCE from the SAW output.
+**Cylinders and ignition.** Cylinders are FACT from the run-time PIPsC index into Ford's RPM-constant table (cyl.tsv), or the static read for DC/LUX0 [IGN]; from the OpenEEC README for aa.bin ('2.8 V6'); and from the Falcon lists for dantob. The LA3 family, 8SD and the PE family have no RPM-constant table; their counts are INFERENCE from the displacement. Ignition is [IGN]'s classes A-D: 'SAW code present, off' means the SAW arithmetic exists and a calibration byte selects SPOUT; 'no SAW code' means none of the six SAW byte patterns occurs. The EDIS module type on the real car is INFERENCE from the SAW output.
 
 **DCL.** From [DCL]. The two designs ('9600 group': Go CART CCR 0x92, DUCE at 0940-096E; '19200 group': CCR 0x93, port 092F, no DUCE) are an INFERENCE of [DCL]. Every DCL-on image starts with a 2400-baud UART handshake except DZA1. Whether a module has the CART chip and RS-485 pins fitted is UNKNOWN.
 
-**EEC-V VID and banks (FACT [ROM]).** The VID text was read from the top 256 bytes of the VID bank (file offset 0x3FF06 in 256 KB images). 112 KB files were split at 0xE000; bank 1 is the half with the `27 FE 0C 20` header. Bank similarity is equal bytes at equal offsets over bank 1.
+**EEC-V VID and banks (FACT [ROM]).** The VID text was read from the top 256 bytes of the VID bank (file offset 0x3FF06 in 256 KB images). 112 KB files were split at 0xE000; bank 1 is the half with the `27 FE 0C 20` header. For 256 KB files the bank order [0, 1, 8, 9] is INFERENCE (a strong one): the checksum alone allows several orders, and the content clues pick this one [EV] conflict K7. Bank similarity is equal bytes at equal offsets over bank 1.
 
 ## Sources
 
@@ -2205,7 +2213,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | EVT | EEC-V targets report | [emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md](../../emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md) | §1.1-1.5 BOB (raw fordscorpio quotes: 'The new engine code is BOB …', external EDIS module, ABAR0/ABAT0, AMOK) and §2 Mondeo (Mk1 EEC-IV before 08/1996). |
 | EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. |
 | CALR | Calibrations README | [research/09-calibrations/README.md](README.md) | BOA targets 1GAA/1GAB/BABY (91GB-12A650-AA/AB/AC, EMA-100, 91-93, GTAS4 for 1GAA); EXIT, AMOK, CARD/QUIK/COSY, 7GYA, 8GHB. |
-| G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); field report: no PATS on 1991-93 BOA modules. |
+| G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); one field report (Retro Rides): neither the 1GAA nor the BABY car in it had PATS. |
 | G1B | 1GAB notes | [research/09-calibrations/1GAB/technical-notes.md](1GAB/technical-notes.md) | CONFLICT: some repair lists give the OE suffix AA for 1GAB. |
 | CMP | BOA comparison | [research/09-calibrations/comparison.md](comparison.md) | 1GAA vs 1GAB vs BABY side by side; BABY hardware-interchangeable with 1GAA per a field report. |
 | EDS | EDIS euro notes | [research/10-sources/edis/msns-findedis-euro.txt](../10-sources/edis/msns-findedis-euro.txt) | 'EDIS6 module up to 1995ish Mondeo V6 automatic'; 'The V6 Mondeo has a 6 post coil'. |
@@ -2232,7 +2240,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | MC | Moates Strategies-to-Bins chart | <http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls> | Sheet 'Strategy vs Calibration' (Strategy, Code, Year, Model, Trim, Engine, Transmission, Comments), about 5,300 rows, last saved 2007-10-22. Some year ranges look like spreadsheet fill. |
 | CT | CoreTuning strategy list | <https://www.coretuning.net/StrategyList/StrategyList.csv> | 8,399 rows (Model, SubType, Year, Filename, Catchword, Strategy, Interface); data behind https://www.coretuning.net/index.php/strategy. |
 | XA | xanthefin 'EEC-IV Lista' | <https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09> | Catch code, software, part number, module type, model, engine, year, notes; includes the BOA, Mondeo and Escort Cosworth rows. The page says 'List can contain some errors'. |
-| FS1 | FS1 product pages | <https://www.fs1inc.com/> (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html) | Year, model, engine, transmission, emissions, part number, hardware code, module type 'FD-F11/FD-F12 (EEC-V)' per catch code. No product for GLS0, HDD0, JPA1, NNC1, RCX5, SPP5, JJE1, CBR2 or MPON. |
+| FS1 | FS1 product pages | <https://www.fs1inc.com/> (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html) | Year, model, engine, transmission, emissions, part number, hardware code, module type 'FD-F11/FD-F12 (EEC-V)' per catch code (catalogue search fs1inc.com/catalogsearch/result/?q=<code>). A product exists for every US EEC-V catch code in this catalogue (CDAN4, CDAN6, CCAQA, CQAB1, RZAU1, RZASA), e.g. GLS0 F6PF-12A650-VA, RCX5 F6SF-12A650-AF, JJE1 F6PF-12A650-DFB (1996 Town Car), MRA0 4U7A-12A650-FSA, JHM1 3U7A-12A650-AMB, CBR2 4W7A-12A650-ACC. No product for MPON, which is not a catch code. |
 | MCD | Moates CDAN4 page | <https://shop.moates.net/pages/96-97-mustang-3-8l-4-6l-2v-gt-4-6l-4v-cobra-town-car-thunderbird-etc-cdan4-strategy> | '… EDIS coil packs backed by a 36-1 crank trigger wheel, sequential injection for up to 8 injectors, MAF air metering and an electronically controlled 4R70W 4 speed automatic transmission or Tremec 5 speed manual'; coverage of 3.8 V6, 4.6 2V and 4.6 4V. |
 | EA | EEC Analyzer free strategies | <https://www.eecanalyzer.net/index.php/free-strategies-calibrations> | Strategy folder grouping of the eecanalyzer files (CCAQA, CDAN4, CDAN6, CQAB1 and the not-imported CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1 …). No vehicle text. |
 | CDX | CDAN4 definition workbook | <https://www.eecanalyzer.net/index.php/free-strategies-calibrations> (file 'CDAN4', 61.52 KB) | Config sheet ChecksumStart8=2000, ChecksumEnd8=FFFF, ChecksumStart1=2000, ChecksumEnd1=FEFF, BankCount=2, PCMType=EEC_112K; scalars MAF_HI_ER/MAF_LO_ER; HEGO bank 2, IMRC and transmission tables. |
@@ -2248,7 +2256,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | PF1 | passionford: tuning the EEC-IV ECU | <https://passionford.com/forum/ford-escort-rs-cosworth/314517-tuning-the-eec-iv-ecu.html> | sailorbob: 'a GHAJ0 strategy definition file … and the code from a small turbo Escort Cosworth 'ANTI' ecu'; 'The GGR chip is based upon the CARD binary file'. |
 | PF2 | passionford post 4421081 | <https://passionford.com/forum/4421081-post3.html> | 'The difference between COSY ecu and ANTI ecu is the ANTI ecu has fixed a bug in the original coding. The CARD ecu fixes the same problem and also changes only a few bytes in these tables' (wastegate). |
 | PF3 | passionford: ECU gurus question | <https://passionford.com/forum/technical-help-q-and-a/403573-ecu-gurus-question.html> | sailorbob: 'There's also meant to be two more, QUIK and TCA5'. |
-| WP-ESC | Wikipedia: Ford Escort RS Cosworth | <https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth> | 'From June 1994, the second generation model was produced featuring a smaller Garrett T25 turbocharger … the original Weber-Marelli IAW P8 installation was replaced by Ford EEC IV'; production 'February 1992 – January 1996'; '1,993 cc Cosworth YBP turbo I4 (1994–1996)' and elsewhere 'YPT'; 'single coil per cylinder'. |
+| WP-ESC | Wikipedia: Ford Escort RS Cosworth | <https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth> | 'From June 1994, the second generation model was produced featuring a smaller Garrett T25 turbocharger … the original Weber-Marelli IAW P8 installation was replaced by Ford EEC IV'; production 'February 1992 – January 1996'; infobox 'transmission = 5-speed Ferguson MT-75 manual', body 'an uprated five-speed gearbox as used in the Sierra Cosworth' with permanent four-wheel drive; '1,993 cc Cosworth YBP turbo I4 (1994–1996)' and elsewhere 'YPT'; 'single coil per cylinder'. |
 | WP-AU | Wikipedia: Ford Falcon (AU) | <https://en.wikipedia.org/wiki/Ford_Falcon_(AU)> | Search summary (not re-read raw): series dates 1998-2002, Intech engines, HP 'recalibrated EEC V', E-Gas LPG mixer, BTR M93LE and T5 gearboxes. |
 | WP-MUS | Wikipedia: Ford Mustang (fourth generation) | <https://en.wikipedia.org/wiki/Ford_Mustang_(fourth_generation)> | Search summary: 1996 GT SOHC 2V, Cobra DOHC 4V, 1996 V6 'new power train control module (PCM), the EEC-V', T-45 five-speed. |
 | WP-MAR | Wikipedia: Mercury Marauder | <https://en.wikipedia.org/wiki/Mercury_Marauder> | Search summary: 2003 revival, 302 hp 4.6 DOHC V8, 4R70W for 2003 and 4R75W for 2004, built at St. Thomas, Ontario. |

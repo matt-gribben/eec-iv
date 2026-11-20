@@ -13,7 +13,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 - **Market:** Europe (UK Granada Scorpio). FACT [CALR].
 - **Engine and ignition:** 2.9 V6 24V, engine code BOA, with EDIS-6. FACT [CALR][G1] (Retro Rides, 1GAA sources S8).
 - **Valves:** 24V on a V6, so 4 per cylinder. FACT [CALR].
-- **PATS:** none on the 1991-93 BOA modules, by a field report. FACT [G1].
+- **PATS:** none on the 1GAA and BABY cars in one field report, FACT [G1]. None on any 1991-93 BOA module: INFERENCE (the fordscorpio thread says only that 'most conversions use the BOA ECU' because the BOB has PATS [FSF]).
 - **DCL:** UNKNOWN. ANTI's DCL says nothing about GTAS4 [DCL] §3.
 - **Related [XA] rows (FACT):** 0GBA 90GB-12A650-BA EFI-SD102 Sierra/* automatic 2.9 89-91; 0GGA 90GB-12A650-GA EFI-SD202 Sierra/* automatic 2.9, "no MAF"; 0GHB 90GB-12A650-HB EFI-SD202 Sierra/Scorpio 2.9; AA, BA, CA 85GB-12A650-AA/BA/CA EFI-VM110 Sierra/Scorpio 2.8 "86?".
 - **Emulator:** the BOA build file `t4j1-on-boa.toml` uses CZAW0/T4J1 as a stand-in and is still refused by the loader [BLD][SOF].
@@ -29,7 +29,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 | Fuel metering | sequential multipoint injection (FACT); hot-wire MAF (search summary, INFERENCE) | [EVT] |
 | Ignition | external EDIS module ("Ignition: External (EDIS) module" on a WDS printout; "on the 24 valve the EI is mounted on the offside wing") | FACT [EVT][EV] |
 | Transmission | the documented car is automatic (TSS, TOT and "five solenoids" on PCM pins) | FACT [EVT] |
-| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK" | FACT [FSF] (one owner's statement) |
+| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK" | INFERENCE: one owner's forum post is the only source for both the codes and the years [FSF] |
 | Strategy / part | ABAR0 (file ABAR0AC, part 95GBHD, Module ID 0X018B), reflashed to file ABAT0VX, part 95GB-12A650-HG, for one car. No source links EXIT or TACK to ABAR0 or ABAT0 | FACT for that car [EVT][EV]; the link UNKNOWN |
 | AMOK | EEC-V 2.9 24V in the corpus [CALR] \| a listing URL with part prefix 93GB, which fits a late BOA [EVT] | CONFLICT |
 | PATS | "there is NO BYPASS for PATS on an EECV management system … unless it is a really late one it will have a separate PATS Module"; PATS fitted on that car (one dealer printout) | FACT [FSF][EVT] |
@@ -80,15 +80,15 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 9 | GSALI X2P model | 'T_Bird, 5.0L' [CT] | 'Cougar XR7' [MC] | Per image |
 | 10 | ANY1 strategy name | ANY1 [MS] | RANG [CT]; W2E1 and 'kip0' [MC] | |
 | 11 | X1L fuel metering | 'Alpha-N Strategy' [OE-X1L] | a MAF-shaped curve (29 pts, 0x9A2A) that changes a run when scaled [SCAN] | New in this catalogue. A run that moves one A/D channel at a time would settle which input feeds the curve |
-| 12 | PE family cylinders | 2.3 turbo I4 [MC][XA] | 8, INFERENCE from a code constant 0x017D7840 [IGN] | Applies to PE, 'PE MAF' and PE_MAF |
+| 12 | PE family cylinders | 4, INFERENCE from the 2.3 turbo displacement [MC][XA] (neither gives a cylinder count) | 8, INFERENCE from a code constant 0x017D7840 [IGN] | Applies to PE, 'PE MAF' and PE_MAF. The ROM has no RPM-constant table, so PIPsC cannot settle it |
 | 13 | LHBL names | C3P1: LHBL0 (folder) vs ICY0 [MC]; C3P2/C3P3/ICY1: LHBL0 vs ICY1 [MC] vs LHBH1 [CT] | ALT0: LHBL2 [MS] vs LHBL0 [MC] vs LHBL3 [CT] | |
 | 14 | Escort Cosworth ignition and engine code | EDIS-4 SAW in the ROM [IGN]; YBP [WP-ESC] | 'single coil per cylinder' [WP-ESC]; YPT [WP-ESC] | EDIS-4 normally drives a wasted-spark coil pack (INFERENCE) |
 | 15 | aa.bin year | 1985 [OE-AA] | '86?' [XA] | That aa.bin is xanthe's row AA is INFERENCE |
 | 16 | CDAN6 years | '96/97 [MS]; 1996 [CT] | VID copyright 1998 [ROM] | |
 | 17 | LLX4 vehicle (CDAN4) | Cobra coupe [FS1]; '96-97 Cobra 4.6L 32v' [MX] | LLX0-3 are Mustang GT 4.6 in [MC] | The ROM supports Cobra: LLX4's bank 1 is 100 % equal to CCA1 (Cobra) and 91 % to the GT images [ROM] |
-| 18 | RCX5 year (CDAN4) | '97 Tbird 3.8L v6' [MX] | T-Bird 1996 [CT] | Per image |
+| 18 | DDX3 calibration (CDAN4) | file name DDX3: CDAN4C2, F6ZF-12A650-MD [CT][FS1] | the image's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration [ROM] | Per image. The file still differs from DDX4 in 104 bytes. Both calibrations are 1996-97 Mustang 4.6 automatic, Federal [FS1] |
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
-| 20 | CBR2 strategy and vehicle | RZAU1 by its VID [ROM][EV], also [CT]; Crown Victoria 4.6 2004 [CT] | RZAU0 [MC]; folder name RZASA; 2004 Grand Marquis GS by its VIN (INFERENCE [VIN]) | Crown Victoria and Grand Marquis are twin cars; the VIN is the image's own text |
+| 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
 | 22 | EEC-V checksums | all 39 sum to zero under their real bank order [EV] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
@@ -96,17 +96,19 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
 | 26 | Emulator README M8 row | 'not started' [EMU] | the V1 8065 core is on main (src/lib.rs, Proofs 1-5) [EV] | The emulator_support cells follow [EV] |
 
+**Not conflicts:** CBR2.bin's VID (RZAU1BT, part 4U7AFSA) is the calibration of catch code MRA0 [CT][FS1], not of CBR2 (RZAU1B9, 4W7A-12A650-ACC). The Moates chart's RZAU0 entry and the folder name RZASA concern CBR2 and the folder, not this image. Crown Victoria [CT] and Grand Marquis (its VIN) agree, because [FS1] lists MRA0 for both twin cars. RCX5 is 1996-97 Thunderbird and Cougar in [FS1], and [CT] has a 1996 Thunderbird row and a 1997 Cougar row for it, so [MX]'s '97' fits.
+
 **Open interpretation, not a source conflict:** ANTI's air metering. A MAF-shaped curve is present and read in a run, but scaling it moved only 16 RAM bytes and no output, and [IGN] says ANTI may need a MAP frequency input. The cell stays UNKNOWN until an input model runs it.
 
 ## Repo files this catalogue overtakes
 
 These files were left unchanged (this step writes only the catalogue). Their statements below are out of date against the sources now cited.
 
-- [ignition-by-strategy.md](./ignition-by-strategy.md) gives the vehicle as UNKNOWN for ANY1, CZAW0, CZAJL, C1A1, GURE, GSALC, GSALI and DC, and gives PE 8 cylinders by INFERENCE. [MS], [CT], [MC] and [XA] now name the vehicles; PE is a 2.3 four by [MC] and [XA].
+- [ignition-by-strategy.md](./ignition-by-strategy.md) gives the vehicle as UNKNOWN for ANY1, CZAW0, CZAJL, C1A1, GURE, GSALC, GSALI and DC, and gives PE 8 cylinders by INFERENCE. [MS], [CT], [MC] and [XA] now name the vehicles; [MC] and [XA] give PE as a 2.3 turbo, which points to a four (INFERENCE, conflict 12).
 - [dcl-by-strategy.md](../06-diagnostics/dcl-research/dcl-by-strategy.md) §2 gives no vehicle for DC, both CBAZ0 builds, LHBL0/1/2 and AHACB HOG0.
 - [roms/public/catalog.tsv](./roms/public/catalog.tsv) marks every EEC-V row 'not validated' (conflict 22).
 - [emulator/README.md](../../emulator/README.md) shows M8 (8065) as not started (conflict 26).
-- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; [FSF] now quotes it, with TACK. §1.3's 'CCAQA: '94-95' now has a source [MS].
+- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; one owner's forum post [FSF] now names it, with TACK. §1.3's 'CCAQA: '94-95' now has a source [MS].
 
 ## Still unknown
 
@@ -116,7 +118,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Air metering:** the A/D channel that feeds each MAF-shaped curve. Until a run moves one channel at a time, 'MAF' from the ROM stays INFERENCE. The type of air meter in LA, LB2, the PE family and aa.bin.
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
-- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx`, `2R23xx`, `4U7AFSA` and `3U7AAMB` are not decoded. MPON's real catch code.
+- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6, RZAU1 and most CDAN4 3.8 codes.
 - **PATS:** no PATS or immobiliser routine has been identified in any image; the meaning of VID byte 9:FF13.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
@@ -151,8 +153,8 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - One channel, or 4x per cycle: UNKNOWN. The bench has no CID or signature PIP, so a sequential strategy may be in a fallback mode.
 - Other periodic channels (ch2, ch4, ch8/ch9, narrow ch0/ch1 pulses) are left out; they are other outputs or unknown.
 
-**Cylinders and ignition.** Cylinders are FACT from the run-time PIPsC index into Ford's RPM-constant table (cyl.tsv), or the static read for DC/LUX0 [IGN]; from the OpenEEC READMEs for the LA3 family and aa.bin; and from the Falcon lists for dantob. Ignition is [IGN]'s classes A-D: 'SAW code present, off' means the SAW arithmetic exists and a calibration byte selects SPOUT; 'no SAW code' means none of the six SAW byte patterns occurs. The EDIS module type on the real car is INFERENCE from the SAW output.
+**Cylinders and ignition.** Cylinders are FACT from the run-time PIPsC index into Ford's RPM-constant table (cyl.tsv), or the static read for DC/LUX0 [IGN]; from the OpenEEC README for aa.bin ('2.8 V6'); and from the Falcon lists for dantob. The LA3 family, 8SD and the PE family have no RPM-constant table; their counts are INFERENCE from the displacement. Ignition is [IGN]'s classes A-D: 'SAW code present, off' means the SAW arithmetic exists and a calibration byte selects SPOUT; 'no SAW code' means none of the six SAW byte patterns occurs. The EDIS module type on the real car is INFERENCE from the SAW output.
 
 **DCL.** From [DCL]. The two designs ('9600 group': Go CART CCR 0x92, DUCE at 0940-096E; '19200 group': CCR 0x93, port 092F, no DUCE) are an INFERENCE of [DCL]. Every DCL-on image starts with a 2400-baud UART handshake except DZA1. Whether a module has the CART chip and RS-485 pins fitted is UNKNOWN.
 
-**EEC-V VID and banks (FACT [ROM]).** The VID text was read from the top 256 bytes of the VID bank (file offset 0x3FF06 in 256 KB images). 112 KB files were split at 0xE000; bank 1 is the half with the `27 FE 0C 20` header. Bank similarity is equal bytes at equal offsets over bank 1.
+**EEC-V VID and banks (FACT [ROM]).** The VID text was read from the top 256 bytes of the VID bank (file offset 0x3FF06 in 256 KB images). 112 KB files were split at 0xE000; bank 1 is the half with the `27 FE 0C 20` header. For 256 KB files the bank order [0, 1, 8, 9] is INFERENCE (a strong one): the checksum alone allows several orders, and the content clues pick this one [EV] conflict K7. Bank similarity is equal bytes at equal offsets over bank 1.
