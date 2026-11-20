@@ -16,9 +16,11 @@
 
 pub mod bus;
 pub mod bus65;
+pub mod cart;
 pub mod cpu;
 pub mod cpu65;
 pub mod cycle;
+pub mod dcl;
 pub mod decode;
 pub mod defs;
 pub mod engine;
