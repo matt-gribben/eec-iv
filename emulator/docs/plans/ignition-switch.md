@@ -329,6 +329,8 @@ pub struct PhaseProfile {
     pub apt: u16, pub wot: Bit, pub atmr1: u16, pub atmr2: u16, pub tcstrt: u16,
     pub clflg: u16, pub olflg: Bit, pub wrmego: Bit, pub egosss: u16, pub egocl1: u16,
     pub chkair: Bit, pub qclol: Bit, pub qtpclol: Bit, pub hspflg: Bit, pub ldflg: Bit,
+    pub hltmr: u16, pub hltmr_off: Bit, pub ol_time: u16,  // HighLoad: Hltmr_Off or Hltmr <= Ol_time
+    pub ppctr: u16, pub pipnum: u16,                    // Pips: Ppctr = Pipnum
     pub cthigh: u16, pub ctlow: u16, pub cl_timers: u16,    // 0x9A8C, 5 bytes
     pub fn018: u16, pub startup_table: u16,             // after-start end, derived
     pub iscflg: u16, pub vip: u16, pub fmem: u16, pub warm_up: Bit, pub kam_error: Bit,
@@ -348,6 +350,8 @@ pub struct PhaseProfile {
 | clflg / olflg / wrmego | 0x210 / 0xEE b2 / 0xEF b2 | 42a8-42b6, 41f9 |
 | egosss / egocl1 | 0x2A4 / ROM 0x9A98 | 41ef-41f3 |
 | chkair, qclol, qtpclol, hspflg, ldflg | 0x25 b6, 0xEE b3, 0x29 b2, 0xE7 b2, 0xE9 b1 | 4267-427c |
+| hltmr / hltmr_off / ol_time | 0x14C (byte, 1/8 s) / 0x29 b0 / ROM 0x9AA0 (0x10 = 2 s) | header 138, 569; 422e, 4295-4298; listing 13734 |
+| ppctr / pipnum | 0xB3 (byte) / ROM 0x9AD1 (4) | header 324; 286d-2875, 4270-4274; listing 13786 |
 | cthigh / ctlow / cl_timers | ROM 0x9E5E / 0x9E5F / 0x9A8C | 374f-3785 |
 | fn018 / startup_table | ROM 0x8C90 / 0x9C40 | 4582-458e |
 | iscflg / vip / fmem | 0x157 / 0x2A / 0xC5 | header |

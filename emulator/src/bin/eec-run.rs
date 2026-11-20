@@ -7,10 +7,16 @@
 //!   --odd-report   list instructions that made odd-address word accesses or wrote into the ROM window
 //!   --seconds S    run for S seconds of emulated time instead of a step count
 //!   --hsi HEX      drive the HSI pins (bit n = HSIn, 1 = high; default FF)
-//!   --a9l-koeo     A9L bench: STI grounded, in-range sensors, BP pulses, OCC/FPM models
+//!   --a9l-koeo     the strategy's KOEO bench: STI grounded, in-range sensors, BP pulses, OCC/FPM
+//!                  models (needs a bench and a self-test profile)
 //!   --prerun S     (with --a9l-koeo) first run S seconds with STI open, then key-cycle keeping
-//!                  KAM 0x0700-0x07FF, so the strategy sees a valid KAM signature
-//!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default 5, as on A9L)
+//!                  Keep-Alive Memory, so the strategy sees a valid KAM signature (needs a
+//!                  key-cycle profile)
+//!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default: the self-test
+//!                  profile's)
+//!   --ledgers DIR  match the image against the built-in ledgers plus DIR/*/ledger.toml
+//!
+//! The profiles come from the strategy ledger verified for the image's strategy (8061 images).
 //!
 //! 8065 (EEC-V) images are recognised from the image and run on the 8065 core; the report then
 //! prints addresses as `bank:addr` and adds the 8065 counters. Interrupts are not modelled for the
@@ -24,6 +30,7 @@
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
+use eec_emu::ledger::{Profile, Registry};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
@@ -33,7 +40,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
-        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N]");
+        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR]");
         eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
@@ -44,7 +51,8 @@ fn main() {
     let mut seconds: Option<f64> = None;
     let mut hsi: Option<u8> = None;
     let mut a9l_koeo = false;
-    let mut sto_bit: u8 = 5;
+    let mut sto_bit: Option<u8> = None;
+    let mut ledgers: Option<String> = None;
     let mut prerun: Option<f64> = None;
     let mut lsi_echo = false;
     let mut odd_word_even = false;
@@ -69,11 +77,16 @@ fn main() {
                 i += 1;
             }
             "--sto-bit" => {
-                sto_bit = args[i + 1].parse().expect("sto bit 0-7");
-                if sto_bit > 7 {
+                let b: u8 = args[i + 1].parse().expect("sto bit 0-7");
+                if b > 7 {
                     eprintln!("--sto-bit must be 0-7");
                     std::process::exit(2);
                 }
+                sto_bit = Some(b);
+                i += 1;
+            }
+            "--ledgers" => {
+                ledgers = Some(args[i + 1].clone());
                 i += 1;
             }
             "--prerun" => {
@@ -133,11 +146,44 @@ fn main() {
         }
         println!("8065 options: expander inputs {:?}; odd word-direct {:?}", x.lsi, x.word_direct_a0);
     }
+    // The profile of the ledger verified for the image's strategy (8061 images only).
+    let registry = match &ledgers {
+        None => Registry::builtin(),
+        Some(d) => Registry::load_dir(std::path::Path::new(d)).unwrap_or_else(|rs| {
+            for r in rs {
+                eprintln!("{r}");
+            }
+            std::process::exit(2)
+        }),
+    };
+    let profile: Option<&'static Profile> = if is65 {
+        None
+    } else {
+        let map = eec_emu::identity::code_map(&cpu.bus);
+        let id = eec_emu::identity::identify_with(&cpu.bus, &map);
+        registry.match_image(&cpu.bus, &map, &id).verified().map(|l| {
+            println!("ledger: {} ({})", l.title(), l.key);
+            &l.profile
+        })
+    };
+    // Gate: CONSUMERS[key_cycle] "eec-run --prerun", CONSUMERS[self_test] "eec-run --sto-bit",
+    // Gate: CONSUMERS[self_test] "eec-run --a9l-koeo", CONSUMERS[bench] "eec-run --a9l-koeo".
+    let kam = profile.and_then(|p| p.key_cycle.as_ref()).map(|k| k.kam.clone());
+    if prerun.is_some() && kam.is_none() {
+        eprintln!("--prerun needs a key-cycle profile");
+        std::process::exit(2);
+    }
+    let koeo = profile.and_then(|p| Some((p.bench.as_ref()?, p.self_test.as_ref()?)));
+    if a9l_koeo && koeo.is_none() {
+        eprintln!("--a9l-koeo needs a bench and a self-test profile");
+        std::process::exit(2);
+    }
+    let sto_bit = sto_bit.or_else(|| profile.and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit));
     cpu.bus.periph.watchdog_enabled = wd;
     let mut model: Box<dyn InputModel> = Box::new(Static);
-    if let Some(p) = prerun {
+    if let (Some(p), Some(kam)) = (prerun, kam) {
         let pre = harness::run_seconds(&mut cpu, &mut Static, p);
-        harness::key_cycle(&mut cpu, 0x0700..=0x07FF);
+        harness::key_cycle(&mut cpu, kam);
         // Decode only what happens after key-on (LSO is 0 after the reset).
         cpu.bus.periph.clear_lso_log();
         println!(
@@ -146,9 +192,9 @@ fn main() {
         );
     }
     let start_states = cpu.states;
-    if a9l_koeo {
-        harness::a9l_koeo_inputs(&mut cpu);
-        model = Box::new(A9lBench::new());
+    if let (true, Some((bench, self_test))) = (a9l_koeo, koeo) {
+        harness::koeo_inputs(bench, self_test, &mut cpu);
+        model = Box::new(A9lBench::from_profile(bench));
     }
     if let Some(p) = hsi {
         cpu.bus.periph.set_hsi_pins(p);
@@ -239,9 +285,18 @@ fn main() {
             st.lsi_reads
         );
     }
-    let blocks = harness::sto_blocks(&cpu, sto_bit);
     let t0 = start_states as f64 / STATES_PER_SECOND as f64;
-    println!("STO (LSO bit {}): {} block(s), times since key-on", sto_bit, blocks.len());
+    let blocks = match sto_bit {
+        Some(bit) => {
+            let blocks = harness::sto_blocks(&cpu, bit);
+            println!("STO (LSO bit {}): {} block(s), times since key-on", bit, blocks.len());
+            blocks
+        }
+        None => {
+            println!("STO: no self-test profile for this strategy (give --sto-bit N)");
+            Vec::new()
+        }
+    };
     for b in &blocks {
         let what = match b.class {
             PulseClass::Fast | PulseClass::Slow => {

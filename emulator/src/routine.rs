@@ -37,7 +37,7 @@
 //! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `lambda` (mean of the banks), `lambse`,
 //! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`,
 //! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
-//! A9L Saftot), `saw` (EDIS: SAW high time in the latest read window, µs);
+//! the dashboard profile's `spark_adv`), `saw` (EDIS: SAW high time in the latest read window, µs);
 //! flags `running`, `stalled`, `cranking`, `synced`, `closed-loop`, `ign-los` (the ignition is
 //! on its limp-home timing), `msd` (EDIS multi-spark), `edis-synced` (an EDIS has crank sync).
 //!
@@ -47,7 +47,7 @@
 use crate::cpu::Cpu;
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
-use crate::harness::{self, a9l_pins, A9L_KAM};
+use crate::harness;
 use crate::periph::STATES_PER_SECOND;
 use crate::sto::{PulseClass, StoBlock};
 use std::fmt;
@@ -487,8 +487,9 @@ pub trait RoutineHost {
     fn now_s(&self) -> f64;
     /// The engine simulator, if it is the vehicle.
     fn engine(&mut self) -> Option<&mut EngineSim>;
-    /// The module's own view (A9L RAM).
+    /// The module's own view, from its RAM through the dashboard profile (`None` without one).
     fn readings(&self) -> Option<A9lReadings>;
+    /// Ground or open STI (the self-test profile's pin; nothing without one).
     fn set_sti(&mut self, grounded: bool);
     fn key_cycle(&mut self) -> Result<(), String>;
     /// STO blocks decoded since the last load, reset or key cycle.
@@ -860,6 +861,16 @@ impl Routine {
     pub fn needs_engine(&self) -> bool {
         self.steps.iter().any(|s| needs_engine(&s.action))
     }
+
+    /// Whether any step grounds or opens STI or expects trouble codes (a self-test profile).
+    pub fn uses_self_test(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_)))
+    }
+
+    /// Whether any step is a key cycle (a key-cycle profile).
+    pub fn uses_key_cycle(&self) -> bool {
+        self.steps.iter().any(|s| matches!(s.action, Action::KeyCycle))
+    }
 }
 
 /// Steps that mean nothing without the engine simulator. (`stop` does nothing without one, so a
@@ -966,6 +977,9 @@ impl BenchHost {
     }
 }
 
+/// The engine's ledger gates the hooks as the session's does: readings need a dashboard profile
+/// (always there, since `engine` requires it), STI and codes a self-test profile, and key cycles
+/// a key-cycle profile.
 impl RoutineHost for BenchHost {
     fn now_s(&self) -> f64 {
         self.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64
@@ -973,22 +987,35 @@ impl RoutineHost for BenchHost {
     fn engine(&mut self) -> Option<&mut EngineSim> {
         Some(&mut self.engine)
     }
+    // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        Some(A9lReadings::read(&self.cpu))
+        Some(A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
+        let Some(t) = self.engine.cfg.ledger.ledger().profile.self_test.as_ref() else { return };
         let p = &mut self.cpu.bus.periph;
-        let pins = if grounded { p.hsi_pins() & a9l_pins::STI_GROUNDED } else { p.hsi_pins() | !a9l_pins::STI_GROUNDED };
+        let m = 1u8 << t.sti_hsi;
+        let pins = if grounded { p.hsi_pins() & !m } else { p.hsi_pins() | m };
         p.set_hsi_pins(pins);
     }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle".
     fn key_cycle(&mut self) -> Result<(), String> {
+        let l = self.engine.cfg.ledger.ledger();
+        let Some(k) = l.profile.key_cycle.as_ref() else {
+            return Err(format!("key cycle needs a key-cycle profile, and {} has none", l.title()));
+        };
         self.engine.key_off(&mut self.cpu);
-        harness::key_cycle(&mut self.cpu, A9L_KAM);
+        harness::key_cycle(&mut self.cpu, k.kam.clone());
         self.cpu.bus.periph.clear_lso_log();
         Ok(())
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::codes".
     fn codes(&mut self) -> Vec<StoBlock> {
-        harness::sto_blocks(&self.cpu, 5)
+        match self.engine.cfg.ledger.ledger().profile.self_test.as_ref() {
+            Some(t) => harness::sto_blocks(&self.cpu, t.sto_bit),
+            None => Vec::new(),
+        }
     }
 }
 

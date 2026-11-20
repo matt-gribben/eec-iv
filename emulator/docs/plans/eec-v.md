@@ -315,7 +315,7 @@ Integrated ignition is **not** needed for BOB. For the Mk2 Mondeo V6 it is UNKNO
 
 | # | Delta | Code | Size |
 |---|---|---|---|
-| T1 | Addresses become `(bank, addr)`, written `8:2155` in the CLI, session and ledger. On single-bank images they stay plain | `session.rs`, `bench/`, `eec-dis.rs`, UI listing | 80 |
+| T1 | Addresses become `(bank, addr)`, written `8:2155` in the CLI, the session and the UI listing. The ledger file writes them `"8:0x2155"`, its one canonical address form (ledger-format §2.2), and its JSON form returns them as written. On single-bank images they stay plain | `session.rs`, `bench/`, `eec-dis.rs`, UI listing | 80 |
 | T2 | The identity walk covers 40 vectors in every bank and follows ROMBANK branches. Strategy id = hash of the reached code over all banks; calibration id = hash of the rest | `identity.rs` (vector walk l.449, SP l.755) | 120 |
 | T3 | Table hooks scan per bank. A recorded lookup carries the data bank it was read through (0x11 or the ROMBANK prefix) | `tables.rs` `rom_bytes`/`find_hooks` | 50 |
 
@@ -374,13 +374,15 @@ Every phase keeps the EEC-IV regression intact. All existing tests pass unchange
 
 - **`definition-workbench.md`.**
   - Command addresses gain the `bank:addr` form (T1). The command log records the bank map and how it was detected.
-  - Ledger entries carry the bank. `[plant]` gains these fields:
-    - PATS state address;
-    - code-table address;
-    - LSI model;
-    - MMIO windows;
-    - KAM range;
-    - crystal.
+  - Ledger entries carry the bank, spelled `"8:0x2155"` in the file (ledger-format §2.2). These
+    fields do not go in `[plant]`. ledger-format reserves them:
+    - PATS state address: `[machine] pats_state`;
+    - code-table address: `[self_test] code_table` (already accepted);
+    - LSI model: `[machine] lsi_model`;
+    - MMIO windows: `[machine] mmio`;
+    - KAM range: `[profile] kam` (one range until V4);
+    - crystal: `[machine] states_per_second` (INFERENCE: V4 lists "crystal and states per
+      second" as one profile field, and the emulator's timing is set in states per second).
   - The workbench discovery and probes are how V4 finds PATS, the cam input and the code table on a strategy with no definition.
 - **Identity (workbench phase 1, `identity.rs`).** It becomes bank-aware (T2). Strategy ids for EEC-IV images must not change; the existing 53-id check in `research/09-calibrations/strategy-identity.md` is a regression test.
 - **Table hooks (`tables.rs`).** Patterns are scanned per bank. A lookup's table base includes its data bank (T3). The README line "EEC-V images are not supported" is updated when V3 lands.

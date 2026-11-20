@@ -1,0 +1,2860 @@
+//! Strategy ledgers: one TOML file per strategy (`research/09-calibrations/<STRATEGY>/ledger.toml`)
+//! holding its identity, its definition (tables, functions, scalars, flags, RAM variables), its
+//! profile (pins, KAM range, self-test lines, dashboard readings, bench and engine plant data,
+//! ignition-switch phase flags, and the capabilities they enable) and a FACT / INFERENCE /
+//! UNKNOWN label on every entry. Format: `docs/plans/ledger-format.md`.
+//!
+//! The file is read with the TOML subset of [`crate::toml`] and walked here into typed entries.
+//! The walker refuses, with the line and the entry path, every unknown key or section, every
+//! missing label, every reference to an entry that does not exist, and every declared capability
+//! whose required entries are missing. A capability's data is an `Option` in [`Profile`] that is
+//! `Some` exactly when the capability is declared, so a consumer cannot read data the ledger
+//! does not declare.
+//!
+//! The built-in ledgers ([`BUILTIN`]) are compiled in; [`Registry::load_dir`] adds or replaces
+//! ledgers from a directory. Ledgers are looked up by versioned strategy key ([`StrategyKey`]).
+
+use std::fmt;
+use std::ops::RangeInclusive;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use crate::bus::Bus;
+use crate::cpu::Cpu;
+use crate::defs::{unit_si, Axes, Label, Ledger, LedgerCurve, Problem, Refusal};
+use crate::engine::IoMap;
+use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey, IDENTITY_SCHEME};
+use crate::session;
+use crate::tables::{Axis, Definition, FuncDef, Group, TableDef, Width, RELATED_SIMILARITY};
+use crate::toml::{parse_toml, Table, Value};
+
+/// The `schema` line every ledger starts with.
+pub const SCHEMA: &str = "ledger/1";
+
+// ------------------------------------------------------------------------------- built-in list
+
+/// A ledger compiled into the binary.
+pub struct Builtin {
+    /// Repo-relative path of the file (the ledger's `source`).
+    pub path: &'static str,
+    pub text: &'static str,
+    /// The `code.sig` beside it.
+    pub signature: &'static [u8],
+}
+
+/// The built-in ledgers, in registry order. The only list.
+pub const BUILTIN: &[Builtin] = &[Builtin {
+    path: "research/09-calibrations/GUFB/ledger.toml",
+    text: include_str!("../../research/09-calibrations/GUFB/ledger.toml"),
+    signature: include_bytes!("../../research/09-calibrations/GUFB/code.sig"),
+}];
+
+// --------------------------------------------------------------------------------- capabilities
+
+/// What a ledger's profile lets the emulator do with an image of its strategy (§6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Capability {
+    Definition,
+    Cal,
+    Labels,
+    KeyCycle,
+    SelfTest,
+    Dashboard,
+    Bench,
+    Engine,
+    Phase,
+}
+
+impl Capability {
+    pub const ALL: [Capability; 9] = [
+        Capability::Definition,
+        Capability::Cal,
+        Capability::Labels,
+        Capability::KeyCycle,
+        Capability::SelfTest,
+        Capability::Dashboard,
+        Capability::Bench,
+        Capability::Engine,
+        Capability::Phase,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Capability::Definition => "definition",
+            Capability::Cal => "cal",
+            Capability::Labels => "labels",
+            Capability::KeyCycle => "key_cycle",
+            Capability::SelfTest => "self_test",
+            Capability::Dashboard => "dashboard",
+            Capability::Bench => "bench",
+            Capability::Engine => "engine",
+            Capability::Phase => "phase",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Capability> {
+        Capability::ALL.into_iter().find(|c| c.name() == s)
+    }
+}
+
+impl fmt::Display for Capability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
+/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
+/// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
+/// `phase` has no consumer on main (ignition-switch reads it).
+pub const CONSUMERS: &[(Capability, &[&str])] = &[
+    (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "ui instruments tables and curves"]),
+    (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
+    (Capability::Labels, &["ui Labels"]),
+    (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),
+    (
+        Capability::SelfTest,
+        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
+    ),
+    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
+    (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
+    (
+        Capability::Engine,
+        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
+    ),
+    (Capability::Phase, &[]),
+];
+
+/// Names reserved for later plans; refused in 4a with the plan that defines them.
+const RESERVED_SECTIONS: [(&str, &str); 4] = [("machine", "EEC-V V4"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
+const RESERVED_CAPABILITIES: [(&str, &str); 6] =
+    [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("pats", "EEC-V V4"), ("obd", "EEC-V V4"), ("hlos", "EEC-V V4")];
+const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect", "faults")];
+/// Keys of table, function and scalar entries reserved for conversions that are not raw × scale.
+const RESERVED_ENTRY_KEYS: [(&str, &str); 2] = [("offset", "workbench phase 4b"), ("equation", "workbench phase 4b")];
+
+// ------------------------------------------------------------------------------- value types
+
+/// A ROM or RAM address, optionally banked (`8:0x2155`, EEC-V).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Addr {
+    pub bank: Option<u8>,
+    pub addr: u16,
+}
+
+impl Addr {
+    /// Parses the canonical spelling: `0x` and four uppercase hex digits, optionally after
+    /// `<bank>:`.
+    pub fn parse(s: &str) -> Result<Addr, String> {
+        let (bank, a) = match s.split_once(':') {
+            Some((b, a)) => (Some(b.parse::<u8>().map_err(|_| format!("bad bank in address {s:?}"))?), a),
+            None => (None, s),
+        };
+        let hex = a.strip_prefix("0x").ok_or_else(|| format!("address {s:?} is not written 0xHHHH"))?;
+        if hex.len() != 4 || !hex.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)) {
+            return Err(format!("address {s:?} is not written 0xHHHH (four uppercase hex digits)"));
+        }
+        Ok(Addr { bank, addr: u16::from_str_radix(hex, 16).unwrap() })
+    }
+}
+
+impl fmt::Display for Addr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.bank {
+            Some(b) => write!(f, "{b}:0x{:04X}", self.addr),
+            None => write!(f, "0x{:04X}", self.addr),
+        }
+    }
+}
+
+/// A module pin (the spaces of `faults.md` `Pin`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pin {
+    Ad(u8),
+    Hsi(u8),
+    Hso(u8),
+    Lso(u8),
+    Bidi(u8),
+    PortIn { addr: u16, bit: u8 },
+    PortOut { addr: u16, bit: u8 },
+}
+
+impl Pin {
+    pub fn parse(s: &str) -> Result<Pin, String> {
+        let (space, n) = s.split_once(':').ok_or_else(|| format!("pin {s:?} is not <space>:<n>"))?;
+        let num = |max: u8| -> Result<u8, String> {
+            match n.parse::<u8>() {
+                Ok(v) if v <= max && n == v.to_string() => Ok(v),
+                _ => Err(format!("pin {s:?}: {space} takes 0-{max}")),
+            }
+        };
+        let port = || -> Result<(u16, u8), String> {
+            let (a, b) = n.split_once('.').ok_or_else(|| format!("pin {s:?}: a port pin is <space>:0xHHHH.<bit>"))?;
+            let a = Addr::parse(a)?;
+            if a.bank.is_some() {
+                return Err(format!("pin {s:?}: a port has no bank"));
+            }
+            match b.parse::<u8>() {
+                Ok(v) if v <= 7 && b == v.to_string() => Ok((a.addr, v)),
+                _ => Err(format!("pin {s:?}: the bit is 0-7")),
+            }
+        };
+        Ok(match space {
+            "ad" => Pin::Ad(num(15)?),
+            "hsi" => Pin::Hsi(num(7)?),
+            "hso" => Pin::Hso(num(15)?),
+            "lso" => Pin::Lso(num(7)?),
+            "bidi" => Pin::Bidi(num(7)?),
+            "port_in" => {
+                let (addr, bit) = port()?;
+                Pin::PortIn { addr, bit }
+            }
+            "port_out" => {
+                let (addr, bit) = port()?;
+                Pin::PortOut { addr, bit }
+            }
+            "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, port_in, port_out)")),
+        })
+    }
+
+    pub fn space(self) -> &'static str {
+        match self {
+            Pin::Ad(_) => "ad",
+            Pin::Hsi(_) => "hsi",
+            Pin::Hso(_) => "hso",
+            Pin::Lso(_) => "lso",
+            Pin::Bidi(_) => "bidi",
+            Pin::PortIn { .. } => "port_in",
+            Pin::PortOut { .. } => "port_out",
+        }
+    }
+
+    /// The channel or bit number (for a port pin, the bit).
+    pub fn number(self) -> u8 {
+        match self {
+            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) => n,
+            Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } => bit,
+        }
+    }
+
+    /// Whether the pin is on when the module's outputs (and external port `ext`) are as given.
+    pub fn output_on(self, lso: u8, bidi: u8, bus: &Bus) -> bool {
+        match self {
+            Pin::Lso(b) => lso >> b & 1 == 1,
+            Pin::Bidi(b) => bidi >> b & 1 == 1,
+            Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Display for Pin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => write!(f, "{}:0x{addr:04X}.{bit}", self.space()),
+            p => write!(f, "{}:{}", p.space(), p.number()),
+        }
+    }
+}
+
+/// Parses a scale: a number, or `"a/b"` with decimal `a` and `b`, evaluated as `a / b`.
+pub fn parse_scale(v: &Value) -> Result<f64, String> {
+    match v {
+        Value::Int(_) | Value::Float(_) => Ok(v.as_f64().unwrap()),
+        Value::Str(s) => {
+            let (a, b) = s.split_once('/').ok_or_else(|| format!("scale {s:?} is not a number or \"a/b\""))?;
+            let dec = |t: &str| -> Option<f64> {
+                let ok = !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.') && t.starts_with(|c: char| c.is_ascii_digit());
+                if ok {
+                    t.parse::<f64>().ok()
+                } else {
+                    None
+                }
+            };
+            match (dec(a), dec(b)) {
+                (Some(a), Some(b)) if b != 0.0 => Ok(a / b),
+                _ => Err(format!("scale {s:?} is not \"a/b\" with decimal a and b")),
+            }
+        }
+        v => Err(format!("a scale is a number or \"a/b\", not a {}", v.kind())),
+    }
+}
+
+// ----------------------------------------------------------------------------------- entries
+
+/// The labels and provenance every entry carries. Never shown in the UI.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Meta {
+    pub label: Label,
+    pub src: Option<String>,
+    /// Labels overriding `label` for the keys named.
+    pub field_labels: Vec<(String, Label)>,
+    pub conflict: Option<String>,
+    pub note: Option<String>,
+    /// 1-based line of the entry in the file.
+    pub line: usize,
+}
+
+impl Meta {
+    /// The label of `key`: its `field_labels` override, else the entry's.
+    pub fn label_of(&self, key: &str) -> Label {
+        self.field_labels.iter().find(|(k, _)| k == key).map_or(self.label, |(_, l)| *l)
+    }
+}
+
+/// An image known to run the strategy (evidence, not a match rule).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Member {
+    pub id: String,
+    pub catch: String,
+    pub image: String,
+    pub size: u64,
+    pub sha256: Option<String>,
+    pub calibration: String,
+    pub fingerprint: String,
+    pub definition_checked: bool,
+    pub meta: Meta,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AxisEntry {
+    pub id: String,
+    pub axis: Axis,
+    pub source: Option<String>,
+    pub meta: Meta,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableEntry {
+    pub id: String,
+    pub def: TableDef,
+    pub rows: String,
+    pub cols: String,
+    pub xdf_title: Option<String>,
+    pub meta: Meta,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FunctionEntry {
+    pub id: String,
+    pub def: FuncDef,
+    /// In `Definition.functions` (false for profile-only curves).
+    pub definition: bool,
+    /// The hardware curve it stands for (`defs::CURVE_ROLES`), with how its axes relate.
+    pub role: Option<String>,
+    pub axes: Option<Axes>,
+    pub x_si: Option<String>,
+    pub y_si: Option<String>,
+    /// Raw stored pairs of the reference member, X descending.
+    pub reference: Option<Vec<(u16, u16)>>,
+    pub xdf_title: Option<String>,
+    pub meta: Meta,
+}
+
+/// Where a scalar's bytes are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Region {
+    Calibration,
+    /// An immediate inside an instruction.
+    Code,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScalarEntry {
+    pub id: String,
+    pub name: String,
+    pub addr: Option<u16>,
+    pub region: Region,
+    pub width: Option<Width>,
+    pub signed: bool,
+    pub count: usize,
+    pub scale: Option<f64>,
+    pub unit: Option<String>,
+    /// Raw values in the reference member (`count` of them).
+    pub reference: Option<Vec<i64>>,
+    /// An engineering value with no single address.
+    pub value: Option<f64>,
+    pub raw: Option<i64>,
+    /// The XDF constant's title, for workbench phase 4b.
+    pub xdf_title: Option<String>,
+    pub meta: Meta,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlagEntry {
+    pub id: String,
+    pub name: String,
+    pub addr: u16,
+    pub bit: u8,
+    pub reference: Option<u8>,
+    /// The XDF flag's title, for workbench phase 4b.
+    pub xdf_title: Option<String>,
+    pub meta: Meta,
+}
+
+/// One term of a summed RAM value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SumTerm {
+    pub id: String,
+    pub k: i64,
+    pub addr: u16,
+    pub width: Width,
+    pub signed: bool,
+}
+
+/// Where a RAM variable is and how it is read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RamLoc {
+    Bit { addr: u16, bit: u8 },
+    /// `flag`: read as true when non-zero.
+    Value { addr: u16, width: Width, signed: bool, flag: bool },
+    Sum(Vec<SumTerm>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RamEntry {
+    pub id: String,
+    pub name: String,
+    pub loc: RamLoc,
+    pub count: usize,
+    pub scale: Option<f64>,
+    pub unit: Option<String>,
+    pub meta: Meta,
+}
+
+fn read_word(cpu: &Cpu, addr: u16, width: Width, signed: bool) -> f64 {
+    match (width, signed) {
+        (Width::Byte, false) => cpu.bus.peek8(addr) as f64,
+        (Width::Byte, true) => cpu.bus.peek8(addr) as i8 as f64,
+        (Width::Word, false) => cpu.bus.peek16(addr) as f64,
+        (Width::Word, true) => cpu.bus.peek16(addr) as i16 as f64,
+    }
+}
+
+impl RamEntry {
+    /// Whether the entry is a one-bit or non-zero flag.
+    pub fn is_flag(&self) -> bool {
+        matches!(self.loc, RamLoc::Bit { .. } | RamLoc::Value { flag: true, .. })
+    }
+
+    /// The stored value (a bit is 0 or 1; a sum is `Σ k × raw`, terms in written order).
+    pub fn read_raw(&self, cpu: &Cpu) -> f64 {
+        match &self.loc {
+            RamLoc::Bit { addr, bit } => (cpu.bus.peek8(*addr) >> bit & 1) as f64,
+            RamLoc::Value { addr, width, signed, .. } => read_word(cpu, *addr, *width, *signed),
+            RamLoc::Sum(terms) => {
+                let mut it = terms.iter().map(|t| t.k as f64 * read_word(cpu, t.addr, t.width, t.signed));
+                let first = it.next().unwrap_or(0.0);
+                it.fold(first, |a, b| a + b)
+            }
+        }
+    }
+
+    /// Flags as true or false.
+    pub fn read_flag(&self, cpu: &Cpu) -> bool {
+        self.read_raw(cpu) != 0.0
+    }
+}
+
+/// The engineering value of `e`: raw × scale (1 or 0 for a flag).
+pub fn read_ram(e: &RamEntry, cpu: &Cpu) -> f64 {
+    if e.is_flag() {
+        return if e.read_flag(cpu) { 1.0 } else { 0.0 };
+    }
+    e.read_raw(cpu) * e.scale.unwrap_or(1.0)
+}
+
+/// How entries combine (4a: a blend of two tables by a RAM weight).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Relation {
+    pub id: String,
+    pub kind: String,
+    pub tables: Vec<String>,
+    pub a: String,
+    pub b: String,
+    pub weight: String,
+    pub full: i64,
+    pub meta: Meta,
+}
+
+/// A pin the strategy uses, by name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Signal {
+    pub name: String,
+    pub pin: Pin,
+    /// The UI pin label.
+    pub display: Option<String>,
+    pub aliases: Vec<String>,
+    pub meta: Meta,
+}
+
+// ---------------------------------------------------------------------------------- profiles
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyCycleProfile {
+    pub kam: RangeInclusive<u16>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelfTestProfile {
+    /// The STO line (an LSO bit).
+    pub sto: String,
+    pub sto_bit: u8,
+    /// The STI input (an HSI pin; grounded = level 0).
+    pub sti: String,
+    pub sti_hsi: u8,
+    /// The LSO bit drawn as the lamp.
+    pub mil_bit: Option<u8>,
+    pub code_table: Option<ScalarEntry>,
+    pub stored_codes: Option<RamEntry>,
+    pub vip: Option<RamEntry>,
+}
+
+/// The dashboard roles (§4.13), one RAM entry each.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DashboardProfile {
+    pub rpm: RamEntry,
+    pub cranking: RamEntry,
+    pub underspeed: RamEntry,
+    pub synced: RamEntry,
+    pub fuel_in_sync: RamEntry,
+    pub ect_f: RamEntry,
+    pub act_f: RamEntry,
+    pub vbat: RamEntry,
+    pub bp_inhg: RamEntry,
+    pub maf: RamEntry,
+    pub spark_adv: RamEntry,
+    pub pw_ms: RamEntry,
+    pub lambse1: RamEntry,
+    pub closed_loop: RamEntry,
+    pub load: RamEntry,
+    pub lugtmr: RamEntry,
+}
+
+/// A dashboard role: what kind of entry it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RoleKind {
+    /// A scaled number with this display unit.
+    Number(&'static str),
+    Flag,
+    /// The stored integer, of this width.
+    Raw(Width),
+}
+
+const READING_ROLES: [(&str, RoleKind); 16] = [
+    ("rpm", RoleKind::Number("rpm")),
+    ("cranking", RoleKind::Flag),
+    ("underspeed", RoleKind::Flag),
+    ("synced", RoleKind::Flag),
+    ("fuel_in_sync", RoleKind::Flag),
+    ("ect_f", RoleKind::Number("°F")),
+    ("act_f", RoleKind::Number("°F")),
+    ("vbat", RoleKind::Number("V")),
+    ("bp_inhg", RoleKind::Number("inHg")),
+    ("maf", RoleKind::Raw(Width::Word)),
+    ("spark_adv", RoleKind::Number("° BTDC")),
+    ("pw_ms", RoleKind::Number("ms")),
+    ("lambse1", RoleKind::Number("λ")),
+    ("closed_loop", RoleKind::Flag),
+    ("load", RoleKind::Number("")),
+    ("lugtmr", RoleKind::Raw(Width::Byte)),
+];
+
+/// The KOEO bench models (§4.15).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BenchProfile {
+    /// HSI pin of the BP square wave, and its half period in machine states.
+    pub bp_hsi: u8,
+    pub bp_half_period_states: u64,
+    /// In-range A/D counts for a KOEO run: (channel, counts).
+    pub koeo_ad: Vec<(usize, u16)>,
+    /// A/D channel of OCC, and the outputs it counts.
+    pub occ_ad: usize,
+    pub occ_outputs: Vec<Pin>,
+    pub occ_base_counts: u16,
+    pub occ_step_counts: u16,
+    /// External input port and bit of the fuel-pump monitor, and the output it follows.
+    pub fpm_port: u16,
+    pub fpm_bit: u8,
+    pub fpm_follows: Pin,
+}
+
+impl BenchProfile {
+    /// OCC counts for the outputs as they are now.
+    pub fn occ_counts(&self, cpu: &Cpu) -> u16 {
+        let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
+        let n = self.occ_outputs.iter().filter(|p| p.output_on(lso, bidi, &cpu.bus)).count() as u16;
+        self.occ_base_counts + self.occ_step_counts * n
+    }
+
+    /// The fuel-pump-monitor port value for the outputs as they are now.
+    pub fn fpm_port_value(&self, cpu: &Cpu) -> u8 {
+        let on = self.fpm_follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus);
+        (on as u8) << self.fpm_bit
+    }
+}
+
+/// The sensors' A/D channels the plant drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlantAd {
+    pub tar: usize,
+    pub vcal: usize,
+    pub vpwr: usize,
+    pub sccs: usize,
+    pub ego2: usize,
+    pub maf: usize,
+    pub tp: usize,
+    pub ect: usize,
+    pub act: usize,
+    pub nds: usize,
+    pub ego1: usize,
+    pub evp: usize,
+}
+
+/// The module's input network and the resting values the plant drives (`[plant.inputs]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlantInputs {
+    pub tar_counts: u16,
+    pub vcal_counts: u16,
+    pub vpwr_volts_per_count: f64,
+    pub sccs_counts: u16,
+    pub nds_neutral_counts: u16,
+    pub nds_in_gear_counts: u16,
+    pub maf_vcal_ratio: f64,
+    pub ego_inverted: bool,
+}
+
+/// `[plant.ignition]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IgnitionProfile {
+    /// `spout`, `saw` or `coil`.
+    pub output: String,
+    /// Non-zero selects EDIS.
+    pub selector: ScalarEntry,
+    /// 4, 6 or 8 give EDIS-4/6/8; any other value gives 8.
+    pub pips_per_cycle: ScalarEntry,
+}
+
+/// A plant curve: the reference pairs and how to read them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlantCurve {
+    pub addr: u16,
+    pub raw: Vec<(u16, u16)>,
+    pub width: Width,
+    pub x_signed: bool,
+    pub y_signed: bool,
+    pub x_scale: f64,
+    pub y_scale: f64,
+    /// SI factor of the Y unit (`unit_si`), or 1 when it has none.
+    pub y_si_factor: f64,
+}
+
+impl PlantCurve {
+    fn y(&self, raw: u16) -> f64 {
+        match (self.width, self.y_signed) {
+            (Width::Byte, true) => raw as u8 as i8 as f64,
+            (Width::Word, true) => raw as i16 as f64,
+            _ => raw as f64,
+        }
+    }
+
+    fn x(&self, raw: u16) -> f64 {
+        match (self.width, self.x_signed) {
+            (Width::Byte, true) => raw as u8 as i8 as f64,
+            (Width::Word, true) => raw as i16 as f64,
+            _ => raw as f64,
+        }
+    }
+}
+
+/// The engine plant's profile (§4.16).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EngineProfile {
+    pub pip_hsi: u8,
+    pub idm_hsi: u8,
+    pub vss_hsi: u8,
+    pub bp_hsi: u8,
+    pub spark_hso: u8,
+    /// HSO channel of each injector from 1, and the fuel-side bank it feeds.
+    pub inj_hso: Vec<u8>,
+    pub inj_bank: Vec<u8>,
+    /// HSI pins and A/D channels the plant drives (masks).
+    pub driven_hsi: u8,
+    pub driven_ad: u16,
+    pub ad: PlantAd,
+    pub lso_evr: u8,
+    pub lso_isc: u8,
+    pub bidi_am1: u8,
+    pub bidi_am2: u8,
+    pub pips_per_rev: u8,
+    pub inputs: PlantInputs,
+    pub ignition: IgnitionProfile,
+    pub maf: PlantCurve,
+    pub thermistor: PlantCurve,
+    pub dead_time: PlantCurve,
+}
+
+impl EngineProfile {
+    /// Where the ignition and injectors are wired.
+    pub fn io_map(&self) -> IoMap {
+        IoMap::from_profile(self)
+    }
+
+    /// A/D counts that the strategy's thermistor function reads back as `temp_f`, clamped to the
+    /// curve's ends. The function reads floor(counts / x_scale): aim at the middle of that bin.
+    pub fn thermistor_counts(&self, temp_f: f64) -> u16 {
+        let c = &self.thermistor;
+        let y = temp_f / c.y_scale;
+        for w in c.raw.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((c.x(w[0].0), c.y(w[0].1)), (c.x(w[1].0), c.y(w[1].1)));
+            if y1 > y0 && y >= y0 && y <= y1 {
+                let x = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
+                return (x * c.x_scale + c.x_scale / 2.0).round().clamp(0.0, 1023.0) as u16;
+            }
+        }
+        let n = c.raw.len();
+        if y < c.y(c.raw[1].1) {
+            (c.x(c.raw[1].0) * c.x_scale) as u16
+        } else {
+            (c.x(c.raw[n - 2].0) * c.x_scale) as u16
+        }
+    }
+
+    /// A/D counts that the strategy's MAF function reads back as `units` (stored airflow units),
+    /// with VCAL at its resting counts. Below the curve (no flow) this is the sensor's zero-flow
+    /// output, 117 counts (0.57 V); above it, 977. Those two are the plant sensor's, not the
+    /// strategy's.
+    pub fn maf_counts(&self, units: f64) -> u16 {
+        let c = &self.maf;
+        let per_count = self.inputs.maf_vcal_ratio / self.inputs.vcal_counts as f64;
+        for w in c.raw.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((c.x(w[0].0), c.y(w[0].1)), (c.x(w[1].0), c.y(w[1].1)));
+            if y0 > y1 && units <= y0 && units >= y1 {
+                let x = x1 + (units - y1) * (x0 - x1) / (y0 - y1);
+                return (x / per_count).round().clamp(0.0, 1023.0) as u16;
+            }
+        }
+        let floor = c.raw.last().map_or(0.0, |p| c.y(p.1));
+        if units < floor {
+            117
+        } else {
+            977
+        }
+    }
+
+    /// Injector dead time at `vbat` volts, seconds.
+    pub fn injector_dead_time(&self, vbat: f64) -> f64 {
+        let c = &self.dead_time;
+        let top = match c.width {
+            Width::Byte => 255.0,
+            Width::Word => 65535.0,
+        };
+        let per_count = c.y_scale * c.y_si_factor;
+        let x = (vbat / c.x_scale).clamp(0.0, top);
+        for w in c.raw.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((c.x(w[0].0), c.y(w[0].1)), (c.x(w[1].0), c.y(w[1].1)));
+            if x <= x0 && x >= x1 {
+                return (y1 + (x - x1) * (y0 - y1) / (x0 - x1)) * per_count;
+            }
+        }
+        c.raw.last().map_or(0.0, |p| c.y(p.1)) * per_count
+    }
+}
+
+/// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes.
+pub const PHASE_ROLES: [(&str, &str); 40] = [
+    ("cranking", "ram"),
+    ("underspeed", "ram"),
+    ("rpmx4", "ram"),
+    ("putmr", "ram"),
+    ("tkyon2", "scalar"),
+    ("tslpip", "ram"),
+    ("pump_timeout", "scalar"),
+    ("pump", "ram"),
+    ("vpiptm", "scalar"),
+    ("apt", "ram"),
+    ("wot", "ram"),
+    ("atmr1", "ram"),
+    ("atmr2", "ram"),
+    ("tcstrt", "ram"),
+    ("clflg", "ram"),
+    ("olflg", "ram"),
+    ("wrmego", "ram"),
+    ("egosss", "ram"),
+    ("egocl1", "scalar"),
+    ("chkair", "ram"),
+    ("qclol", "ram"),
+    ("qtpclol", "ram"),
+    ("hspflg", "ram"),
+    ("ldflg", "ram"),
+    ("hltmr", "ram"),
+    ("hltmr_off", "ram"),
+    ("ol_time", "scalar"),
+    ("ppctr", "ram"),
+    ("pipnum", "scalar"),
+    ("cthigh", "scalar"),
+    ("ctlow", "scalar"),
+    ("cl_timers", "scalar"),
+    ("fn018", "function"),
+    ("startup_table", "table"),
+    ("iscflg", "ram"),
+    ("vip", "ram"),
+    ("fmem", "ram"),
+    ("warm_up", "ram"),
+    ("kam_error", "ram"),
+    ("ectcnt", "ram"),
+];
+
+/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, in [`PHASE_ROLES`] order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhaseMap {
+    pub roles: Vec<(&'static str, String)>,
+}
+
+impl PhaseMap {
+    pub fn get(&self, role: &str) -> Option<&str> {
+        self.roles.iter().find(|(r, _)| *r == role).map(|(_, t)| t.as_str())
+    }
+}
+
+/// UI pin names (`display` of the first signal on each pin).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct PinNames {
+    pub ad: [Option<String>; 16],
+    pub hsi: [Option<String>; 8],
+    pub hso: [Option<String>; 16],
+    pub lso: [Option<String>; 8],
+    pub bidi: [Option<String>; 8],
+}
+
+/// What a ledger lets the emulator do. Each `Option` is `Some` exactly when its capability is
+/// declared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Profile {
+    /// File order.
+    pub capabilities: Vec<Capability>,
+    pub key_cycle: Option<KeyCycleProfile>,
+    pub self_test: Option<SelfTestProfile>,
+    pub dashboard: Option<DashboardProfile>,
+    pub bench: Option<BenchProfile>,
+    pub engine: Option<EngineProfile>,
+    pub phase: Option<PhaseMap>,
+    pub labels: Option<PinNames>,
+}
+
+impl Profile {
+    pub fn has(&self, c: Capability) -> bool {
+        self.capabilities.contains(&c)
+    }
+}
+
+// ----------------------------------------------------------------------------------- ledger
+
+/// One strategy's ledger, parsed and checked.
+#[derive(Clone, Debug)]
+pub struct StrategyLedger {
+    /// Where it was read from (repo-relative for a built-in one).
+    pub source: String,
+    pub builtin: bool,
+    pub key: StrategyKey,
+    pub strategy: String,
+    pub name: Option<String>,
+    pub short_name: String,
+    pub signature: CodeSignature,
+    pub members: Vec<Member>,
+    /// Index of the reference member in `members`.
+    pub reference: usize,
+    pub identity: Meta,
+    pub sources: Vec<(String, String)>,
+    /// `Some` exactly when `definition` is declared.
+    pub definition: Option<Definition>,
+    pub axes: Vec<AxisEntry>,
+    pub tables: Vec<TableEntry>,
+    /// All functions, profile-only ones included.
+    pub functions: Vec<FunctionEntry>,
+    pub scalars: Vec<ScalarEntry>,
+    pub flags: Vec<FlagEntry>,
+    pub ram: Vec<RamEntry>,
+    pub relations: Vec<Relation>,
+    pub signals: Vec<Signal>,
+    pub profile: Profile,
+    /// (entry path, text), file order.
+    pub conflicts: Vec<(String, String)>,
+    /// The parsed file, for JSON.
+    pub tree: Table,
+}
+
+impl StrategyLedger {
+    /// Parses and checks a ledger. `source` is the path it was read from (its folder must be
+    /// named after `[identity] strategy` when the file is `ledger.toml`); `signature` is the
+    /// bytes of the file `[identity] signature` names.
+    pub fn parse(text: &str, source: &str, signature: &[u8], builtin: bool) -> Result<StrategyLedger, Refusal> {
+        let what = format!("ledger {source}");
+        let tree = parse_toml(text).map_err(|e| Refusal {
+            what: what.clone(),
+            problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
+        })?;
+        let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
+        let out = w.ledger(source, signature, builtin);
+        match out {
+            Some(l) if w.pr.is_empty() => Ok(l),
+            _ => Err(Refusal { what, problems: w.pr }),
+        }
+    }
+
+    pub fn member(&self, id: &str) -> Option<&Member> {
+        self.members.iter().find(|m| m.id == id)
+    }
+
+    /// The member an image file is (§5.2): the member whose `sha256` is the file's; else the one
+    /// member whose `calibration` is `calibration`, narrowed by `size` when several share it;
+    /// else none (no member, or a tie the ledger cannot break).
+    pub fn member_for(&self, file: &[u8], calibration: &str) -> Option<&Member> {
+        let digest = crate::sha256::hex(file);
+        if let Some(m) = self.members.iter().find(|m| m.sha256.as_deref() == Some(digest.as_str())) {
+            return Some(m);
+        }
+        let mut cands: Vec<&Member> = self.members.iter().filter(|m| m.calibration == calibration).collect();
+        if cands.len() > 1 {
+            cands.retain(|m| m.size == file.len() as u64);
+        }
+        match cands.as_slice() {
+            [m] => Some(m),
+            _ => None,
+        }
+    }
+
+    pub fn reference_member(&self) -> &Member {
+        &self.members[self.reference]
+    }
+
+    pub fn function(&self, id: &str) -> Option<&FunctionEntry> {
+        self.functions.iter().find(|f| f.id == id)
+    }
+
+    pub fn function_for_role(&self, role: &str) -> Option<&FunctionEntry> {
+        self.functions.iter().find(|f| f.role.as_deref() == Some(role))
+    }
+
+    pub fn table(&self, id: &str) -> Option<&TableEntry> {
+        self.tables.iter().find(|t| t.id == id)
+    }
+
+    pub fn scalar(&self, id: &str) -> Option<&ScalarEntry> {
+        self.scalars.iter().find(|s| s.id == id)
+    }
+
+    pub fn ram(&self, id: &str) -> Option<&RamEntry> {
+        self.ram.iter().find(|r| r.id == id)
+    }
+
+    pub fn signal(&self, name: &str) -> Option<&Signal> {
+        self.signals.iter().find(|s| s.name == name)
+    }
+
+    /// The `{strategy} ({short_name})` form refusal texts list ledgers by.
+    pub fn title(&self) -> String {
+        format!("{} ({})", self.strategy, self.short_name)
+    }
+
+    /// The parsed file as a response value (§8): tables become maps, arrays lists, in file
+    /// order; addresses and `"a/b"` scales stay strings as written.
+    pub fn file_value(&self) -> session::Value {
+        tree_value(&self.tree)
+    }
+
+    /// The ledger as the session `ledger` command reports it, without the per-image `match` and
+    /// `member` (§8).
+    pub fn summary_value(&self) -> session::Value {
+        use session::Value as V;
+        let caps = Capability::ALL.iter().filter(|c| self.profile.has(**c)).map(|c| V::Str(c.name().into())).collect();
+        V::Map(vec![
+            ("key".into(), V::Str(self.key.to_string())),
+            ("strategy".into(), V::Str(self.strategy.clone())),
+            ("short_name".into(), V::Str(self.short_name.clone())),
+            ("source".into(), V::Str(self.source.clone())),
+            ("builtin".into(), V::Bool(self.builtin)),
+            ("capabilities".into(), V::List(caps)),
+            ("conflicts".into(), V::List(self.conflicts.iter().map(|(p, t)| V::List(vec![V::Str(p.clone()), V::Str(t.clone())])).collect())),
+            ("file".into(), self.file_value()),
+        ])
+    }
+
+    /// The `cal:` view of this ledger's curves (§9), borrowing from it.
+    fn cal_curves(&'static self) -> Vec<LedgerCurve> {
+        self.functions
+            .iter()
+            .filter_map(|f| {
+                let (role, axes, raw) = (f.role.as_deref()?, f.axes?, f.reference.as_deref()?);
+                Some(LedgerCurve {
+                    addr: f.def.addr,
+                    role,
+                    axes,
+                    name: f.def.name.as_str(),
+                    width: f.def.width,
+                    y_signed: f.def.y_signed,
+                    raw,
+                    x_scale: f.def.x_scale,
+                    x_unit: f.x_si.as_deref().unwrap_or(&f.def.x_unit),
+                    y_scale: f.def.y_scale,
+                    y_unit: f.y_si.as_deref().unwrap_or(&f.def.y_unit),
+                })
+            })
+            .collect()
+    }
+}
+
+/// A TOML value as a response value (lossless; see [`StrategyLedger::file_value`]).
+pub fn value_of(v: &Value) -> session::Value {
+    match v {
+        Value::Str(s) => session::Value::Str(s.clone()),
+        Value::Int(i) => session::Value::Int(*i),
+        Value::Float(f) => session::Value::Num(*f),
+        Value::Bool(b) => session::Value::Bool(*b),
+        Value::Array(a) => session::Value::List(a.iter().map(value_of).collect()),
+        Value::Table(t) => tree_value(t),
+    }
+}
+
+/// A TOML table as a response map, in file order.
+pub fn tree_value(t: &Table) -> session::Value {
+    session::Value::Map(t.entries.iter().map(|e| (e.key.clone(), value_of(&e.value))).collect())
+}
+
+// --------------------------------------------------------------------------------- registry
+
+/// How the ledgers relate to an image (§5.1).
+#[derive(Clone, Debug)]
+pub enum LedgerMatch {
+    /// The image runs the ledger's strategy (same key).
+    Verified(&'static StrategyLedger),
+    /// Not verified, but the image's code is close to the ledger's (a patched copy). Nothing
+    /// of the ledger applies.
+    Related { ledger: &'static StrategyLedger, nearest: String, key: StrategyKey, diff: CodeDiff },
+    None,
+}
+
+impl LedgerMatch {
+    pub fn verified(&self) -> Option<&'static StrategyLedger> {
+        match self {
+            LedgerMatch::Verified(l) => Some(l),
+            _ => None,
+        }
+    }
+}
+
+/// The ledgers a session knows, in order: the built-in ones, then any added from a directory.
+#[derive(Debug)]
+pub struct Registry {
+    pub ledgers: Vec<StrategyLedger>,
+    cal: OnceLock<Vec<Vec<LedgerCurve>>>,
+}
+
+impl Registry {
+    fn new(ledgers: Vec<StrategyLedger>) -> Registry {
+        Registry { ledgers, cal: OnceLock::new() }
+    }
+
+    /// The built-in ledgers ([`BUILTIN`]), parsed once. A built-in ledger that does not load is
+    /// a bug: this panics with the refusal (the test `builtin_ledgers_load` shows it first).
+    pub fn builtin() -> &'static Registry {
+        static REG: OnceLock<Registry> = OnceLock::new();
+        REG.get_or_init(|| match Registry::parse_builtin() {
+            Ok(r) => r,
+            Err(e) => panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()),
+        })
+    }
+
+    /// Parses [`BUILTIN`], with every refusal.
+    pub fn parse_builtin() -> Result<Registry, Vec<Refusal>> {
+        let mut out = Vec::new();
+        let mut bad = Vec::new();
+        for b in BUILTIN {
+            match StrategyLedger::parse(b.text, b.path, b.signature, true) {
+                Ok(l) => out.push(l),
+                Err(r) => bad.push(r),
+            }
+        }
+        if bad.is_empty() {
+            Ok(Registry::new(out))
+        } else {
+            Err(bad)
+        }
+    }
+
+    /// A registry of exactly `ledgers`, leaked so sessions can hold `&'static` references.
+    pub fn from_ledgers(ledgers: Vec<StrategyLedger>) -> &'static Registry {
+        Box::leak(Box::new(Registry::new(ledgers)))
+    }
+
+    /// The built-in ledgers plus every `root/*/ledger.toml` (folders in name order, each with
+    /// its `code.sig`). A directory ledger with a built-in one's key replaces it; two directory
+    /// ledgers with one key are refused. One bad file refuses the call, listing every problem.
+    pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
+        let what = |p: &Path| format!("ledger {}", p.display());
+        let refusal = |p: &Path, field: &str, reason: String| Refusal { what: what(p), problems: vec![Problem { layer: "ledger".into(), field: field.into(), reason }] };
+        let mut dirs: Vec<_> = match std::fs::read_dir(root) {
+            Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("ledger.toml").is_file()).collect(),
+            Err(e) => return Err(vec![refusal(root, "dir", e.to_string())]),
+        };
+        dirs.sort();
+        let mut base = Registry::parse_builtin()?.ledgers;
+        let mut added: Vec<StrategyLedger> = Vec::new();
+        let mut bad = Vec::new();
+        for d in dirs {
+            let path = d.join("ledger.toml");
+            let text = match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(e) => {
+                    bad.push(refusal(&path, "file", e.to_string()));
+                    continue;
+                }
+            };
+            let sig = std::fs::read(d.join("code.sig")).unwrap_or_default();
+            match StrategyLedger::parse(&text, &path.display().to_string(), &sig, false) {
+                Ok(l) => {
+                    if let Some(other) = added.iter().find(|o| o.key == l.key) {
+                        bad.push(refusal(&path, "identity.key", format!("{} is also the key of {}", l.key, other.source)));
+                    } else {
+                        added.push(l);
+                    }
+                }
+                Err(r) => bad.push(r),
+            }
+        }
+        if !bad.is_empty() {
+            return Err(bad);
+        }
+        for l in added {
+            match base.iter_mut().find(|b| b.key == l.key) {
+                Some(b) => *b = l,
+                None => base.push(l),
+            }
+        }
+        Ok(Registry::from_ledgers(base))
+    }
+
+    pub fn by_key(&self, key: StrategyKey) -> Option<&StrategyLedger> {
+        self.ledgers.iter().find(|l| l.key == key)
+    }
+
+    /// How the ledgers relate to the image on `bus` (one walk already done: `map`, `id`).
+    /// `diff` counts the image as side `a` and the ledger's reference as side `b`.
+    pub fn match_image(&'static self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
+        if let Some(l) = self.by_key(id.key()) {
+            return LedgerMatch::Verified(l);
+        }
+        if !id.verdict.is_ok() {
+            return LedgerMatch::None;
+        }
+        let mine = CodeSignature::of(bus, map, "image", id.key());
+        let mut best: Option<(f64, LedgerMatch)> = None;
+        for l in self.ledgers.iter().filter(|l| l.signature.key.scheme == id.scheme) {
+            let diff = identity::compare_signatures(&mine, &l.signature);
+            let s = diff.similarity();
+            if s >= RELATED_SIMILARITY && best.as_ref().is_none_or(|(b, _)| s > *b) {
+                best = Some((s, LedgerMatch::Related { ledger: l, nearest: l.signature.name.clone(), key: l.signature.key, diff }));
+            }
+        }
+        best.map_or(LedgerMatch::None, |(_, m)| m)
+    }
+
+    /// The `cal:` views (§9): one per ledger that declares `cal`, in registry order.
+    // Gate: CONSUMERS[cal] "defs::DefSet::build through Registry::cal_ledgers".
+    pub fn cal_ledgers(&'static self) -> Vec<Ledger> {
+        let curves = self.cal.get_or_init(|| self.ledgers.iter().map(|l| if l.profile.has(Capability::Cal) { l.cal_curves() } else { Vec::new() }).collect());
+        self.ledgers
+            .iter()
+            .zip(curves)
+            .filter(|(l, _)| l.profile.has(Capability::Cal))
+            .map(|(l, c)| Ledger { catch: l.reference_member().catch.as_str(), strategy: l.strategy.as_str(), curves: c.as_slice() })
+            .collect()
+    }
+
+    /// The ledgers declaring `c`, as refusal texts list them: `GUFB (A9L)`, joined with ", " and
+    /// " or " before the last; empty when none does.
+    pub fn list_with(&self, c: Capability) -> String {
+        let names: Vec<String> = self.ledgers.iter().filter(|l| l.profile.has(c)).map(StrategyLedger::title).collect();
+        match names.len() {
+            0 => String::new(),
+            1 => names[0].clone(),
+            n => format!("{} or {}", names[..n - 1].join(", "), names[n - 1]),
+        }
+    }
+}
+
+/// The built-in GUFB (A9L) ledger. Only the functions that keep the old A9L paths for the tests
+/// (`tables::a9l`, `EngineSim::a9l`, `IoMap::a9l`, `A9lReadings::read`, `A9lBench::new`,
+/// `harness::a9l_koeo_inputs`, `EngineConfig::default` and the engine's curve helpers) read it;
+/// everything else reads the ledger the image matched.
+pub fn builtin_gufb() -> &'static StrategyLedger {
+    Registry::builtin().by_key(crate::builtin::gufb::GUFB).expect("the built-in registry holds the GUFB ledger")
+}
+
+/// A ledger that declares `engine` (and so `bench` and `dashboard`), as the engine simulator
+/// holds it. `Copy`; its `Debug` is the key only, so `EngineConfig`'s stays short.
+#[derive(Clone, Copy)]
+pub struct LedgerRef(&'static StrategyLedger);
+
+impl LedgerRef {
+    /// `None` when `l` does not declare `engine`.
+    pub fn new(l: &'static StrategyLedger) -> Option<LedgerRef> {
+        l.profile.engine.is_some().then_some(LedgerRef(l))
+    }
+
+    /// The built-in GUFB ledger (see [`builtin_gufb`]).
+    pub fn gufb() -> LedgerRef {
+        LedgerRef::new(builtin_gufb()).expect("the GUFB ledger declares engine")
+    }
+
+    pub fn ledger(self) -> &'static StrategyLedger {
+        self.0
+    }
+
+    pub fn engine(self) -> &'static EngineProfile {
+        self.0.profile.engine.as_ref().expect("a LedgerRef's ledger declares engine")
+    }
+
+    /// `engine` requires `bench`.
+    pub fn bench(self) -> &'static BenchProfile {
+        self.0.profile.bench.as_ref().expect("engine requires bench")
+    }
+
+    /// `engine` requires `dashboard`.
+    pub fn dashboard(self) -> &'static DashboardProfile {
+        self.0.profile.dashboard.as_ref().expect("engine requires dashboard")
+    }
+}
+
+impl PartialEq for LedgerRef {
+    fn eq(&self, other: &LedgerRef) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
+}
+
+impl fmt::Debug for LedgerRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LedgerRef({})", self.0.key)
+    }
+}
+
+/// The noun a refusal uses for each gated capability (§6.4): "needs a key-cycle profile".
+pub fn profile_noun(c: Capability) -> &'static str {
+    match c {
+        Capability::Engine => "an engine",
+        Capability::Bench => "a bench",
+        Capability::Dashboard => "a dashboard",
+        Capability::KeyCycle => "a key-cycle",
+        Capability::SelfTest => "a self-test",
+        Capability::Definition => "a definition",
+        Capability::Cal => "a cal",
+        Capability::Labels => "a labels",
+        Capability::Phase => "a phase",
+    }
+}
+
+impl Registry {
+    /// The refusal for a command that needs capability `c` on an image whose verified ledger
+    /// (if any) lacks it (§6.4): `{what} needs {a noun} profile, and this image's strategy is not
+    /// {list} ({describe}){hint}`, or `..., and no strategy has one (...)` when no ledger in the
+    /// registry declares `c`.
+    pub fn refusal(&self, c: Capability, what: &str, describe: &str, hint: &str) -> String {
+        let noun = profile_noun(c);
+        match self.list_with(c) {
+            list if list.is_empty() => format!("{what} needs {noun} profile, and no strategy has one ({describe}){hint}"),
+            list => format!("{what} needs {noun} profile, and this image's strategy is not {list} ({describe}){hint}"),
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------- walker
+
+const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
+const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
+const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
+const TOP_SECTIONS: [&str; 18] = [
+    "schema", "identity", "members", "sources", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase",
+];
+
+/// A summed RAM entry waiting for its terms: (index in the RAM list, `[id, k]` terms, line).
+type PendingSum = (usize, Vec<(String, i64)>, usize);
+
+/// A Form B field `{ v, unit, label, src }`.
+#[derive(Clone, Debug)]
+struct FieldB {
+    v: Option<Value>,
+}
+
+struct Walker<'t> {
+    pr: Vec<Problem>,
+    tree: &'t Table,
+    sources: Vec<(String, String)>,
+}
+
+fn line_of(t: &Table, key: &str) -> Option<usize> {
+    t.entries.iter().find(|e| e.key == key).map(|e| e.line)
+}
+
+fn is_id(s: &str, dash: bool) -> bool {
+    let mut c = s.chars();
+    matches!(c.next(), Some('a'..='z')) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || (dash && c == '-'))
+}
+
+impl<'t> Walker<'t> {
+    fn add(&mut self, field: impl Into<String>, line: usize, reason: impl Into<String>) {
+        self.pr.push(Problem { layer: "ledger".into(), field: field.into(), reason: format!("line {line}: {}", reason.into()) });
+    }
+
+    /// A sub-table of the root (`[identity]`, `[profile]`, …), with its header line.
+    fn section(&self, name: &str) -> Option<(&'t Table, usize)> {
+        let e = self.tree.entries.iter().find(|e| e.key == name)?;
+        match &e.value {
+            Value::Table(t) => Some((t, e.line)),
+            _ => None,
+        }
+    }
+
+    /// The entries `[<kind>.<id>]`, in file order.
+    fn entries(&mut self, kind: &str, dash: bool) -> Vec<(String, &'t Table, usize)> {
+        let Some((t, _)) = self.section(kind) else { return Vec::new() };
+        let mut out = Vec::new();
+        for e in &t.entries {
+            match &e.value {
+                Value::Table(sub) if !sub.is_inline() => {
+                    if !is_id(&e.key, dash) {
+                        let pat = if dash { "[a-z][a-z0-9_-]*" } else { "[a-z][a-z0-9_]*" };
+                        self.add(format!("{kind}.{}", e.key), e.line, format!("entry ids match {pat}"));
+                    }
+                    out.push((e.key.clone(), sub, e.line));
+                }
+                _ => self.add(format!("{kind}.{}", e.key), e.line, format!("[{kind}] holds only [{kind}.<id>] entries")),
+            }
+        }
+        out
+    }
+
+    /// Refuses every key of `t` outside `allowed` (and the entry keys, when `meta`).
+    fn keys(&mut self, path: &str, t: &Table, allowed: &[&str], meta: bool) {
+        for e in &t.entries {
+            if allowed.contains(&e.key.as_str()) || (meta && META_KEYS.contains(&e.key.as_str())) {
+                continue;
+            }
+            self.add(format!("{path}.{}", e.key), e.line, format!("unknown key '{}'", e.key));
+        }
+    }
+
+    /// The keys of a table, function or scalar entry: [`RESERVED_ENTRY_KEYS`] are refused naming
+    /// their plan, other keys not in `allowed` (or Form A) as unknown.
+    fn entry_keys(&mut self, path: &str, t: &Table, allowed: &[&str]) {
+        for (k, plan) in RESERVED_ENTRY_KEYS {
+            if let Some(l) = line_of(t, k) {
+                self.add(format!("{path}.{k}"), l, format!("'{k}' is reserved ({plan})"));
+            }
+        }
+        let all: Vec<&str> = allowed.iter().copied().chain(RESERVED_ENTRY_KEYS.iter().map(|(k, _)| *k)).collect();
+        self.keys(path, t, &all, true);
+    }
+
+    fn str_(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<String> {
+        match t.get(key) {
+            Some(Value::Str(s)) => Some(s.clone()),
+            Some(v) => {
+                let l = line_of(t, key).unwrap_or(line);
+                self.add(format!("{path}.{key}"), l, format!("expected a string, found {}", v.kind()));
+                None
+            }
+            None => {
+                if req {
+                    self.add(format!("{path}.{key}"), line, "missing");
+                }
+                None
+            }
+        }
+    }
+
+    fn int(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<i64> {
+        match t.get(key) {
+            Some(Value::Int(i)) => Some(*i),
+            Some(v) => {
+                let l = line_of(t, key).unwrap_or(line);
+                self.add(format!("{path}.{key}"), l, format!("expected an integer, found {}", v.kind()));
+                None
+            }
+            None => {
+                if req {
+                    self.add(format!("{path}.{key}"), line, "missing");
+                }
+                None
+            }
+        }
+    }
+
+    fn bool_(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<bool> {
+        match t.get(key) {
+            Some(Value::Bool(b)) => Some(*b),
+            Some(v) => {
+                let l = line_of(t, key).unwrap_or(line);
+                self.add(format!("{path}.{key}"), l, format!("expected true or false, found {}", v.kind()));
+                None
+            }
+            None => {
+                if req {
+                    self.add(format!("{path}.{key}"), line, "missing");
+                }
+                None
+            }
+        }
+    }
+
+    fn scale(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<f64> {
+        match t.get(key) {
+            Some(v) => match parse_scale(v) {
+                Ok(f) => Some(f),
+                Err(e) => {
+                    let l = line_of(t, key).unwrap_or(line);
+                    self.add(format!("{path}.{key}"), l, e);
+                    None
+                }
+            },
+            None => {
+                if req {
+                    self.add(format!("{path}.{key}"), line, "missing");
+                }
+                None
+            }
+        }
+    }
+
+    /// An address; banked ones are refused in 4a.
+    fn addr(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<u16> {
+        let s = self.str_(path, t, line, key, req)?;
+        let l = line_of(t, key).unwrap_or(line);
+        match Addr::parse(&s) {
+            Ok(Addr { bank: Some(_), .. }) => {
+                self.add(format!("{path}.{key}"), l, "banked addresses need EEC-V T1");
+                None
+            }
+            Ok(a) => Some(a.addr),
+            Err(e) => {
+                self.add(format!("{path}.{key}"), l, e);
+                None
+            }
+        }
+    }
+
+    fn width(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<Width> {
+        let s = self.str_(path, t, line, key, req)?;
+        match s.as_str() {
+            "byte" => Some(Width::Byte),
+            "word" => Some(Width::Word),
+            _ => {
+                let l = line_of(t, key).unwrap_or(line);
+                self.add(format!("{path}.{key}"), l, format!("width is \"byte\" or \"word\", not {s:?}"));
+                None
+            }
+        }
+    }
+
+    fn label_value(&mut self, path: &str, line: usize, s: &str) -> Option<Label> {
+        let l = Label::parse(s);
+        if l.is_none() {
+            self.add(path, line, format!("label is FACT, INFERENCE or UNKNOWN, not {s:?}"));
+        }
+        l
+    }
+
+    /// Checks `S-…` tokens in `src` against `[sources]`.
+    fn check_src(&mut self, path: &str, line: usize, src: &str) {
+        for tok in src.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+            let is_key = tok.len() > 2 && tok.starts_with("S-") && tok[2..].chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-');
+            if is_key && !self.sources.iter().any(|(k, _)| k == tok) {
+                self.add(format!("{path}.src"), line, format!("src names {tok}, which is not in [sources]"));
+            }
+        }
+    }
+
+    /// The Form A keys of an entry.
+    fn meta(&mut self, path: &str, t: &Table, line: usize) -> Meta {
+        let label = match self.str_(path, t, line, "label", true) {
+            Some(s) => {
+                let l = line_of(t, "label").unwrap_or(line);
+                self.label_value(&format!("{path}.label"), l, &s).unwrap_or(Label::Unknown)
+            }
+            None => Label::Unknown,
+        };
+        let src = self.str_(path, t, line, "src", false);
+        if src.is_none() && label != Label::Unknown && t.get("label").is_some() {
+            self.add(format!("{path}.src"), line, format!("{} needs a src", label.as_str()));
+        }
+        if let Some(s) = &src {
+            self.check_src(path, line_of(t, "src").unwrap_or(line), s);
+        }
+        let mut field_labels = Vec::new();
+        match t.get("field_labels") {
+            None => {}
+            Some(Value::Table(ft)) => {
+                for e in &ft.entries {
+                    let p = format!("{path}.field_labels.{}", e.key);
+                    if META_KEYS.contains(&e.key.as_str()) || t.get(&e.key).is_none() {
+                        self.add(&p, e.line, format!("'{}' is not a key of the entry", e.key));
+                    }
+                    match e.value.as_str().and_then(Label::parse) {
+                        Some(l @ (Label::Fact | Label::Inference)) => field_labels.push((e.key.clone(), l)),
+                        _ => self.add(&p, e.line, "a field label is FACT or INFERENCE (an unknown value is left out of the file)"),
+                    }
+                }
+            }
+            Some(v) => self.add(format!("{path}.field_labels"), line_of(t, "field_labels").unwrap_or(line), format!("expected an inline table, found {}", v.kind())),
+        }
+        if let Some(v) = t.get("evidence") {
+            let l = line_of(t, "evidence").unwrap_or(line);
+            match v {
+                Value::Array(items) => {
+                    for (i, it) in items.iter().enumerate() {
+                        let p = format!("{path}.evidence[{i}]");
+                        let Value::Table(et) = it else {
+                            self.add(&p, l, "evidence is an array of inline tables");
+                            continue;
+                        };
+                        self.keys(&p, et, &["kind", "src", "label", "log", "result"], false);
+                        match self.str_(&p, et, l, "kind", true) {
+                            Some(k) if !EVIDENCE_KINDS.contains(&k.as_str()) => self.add(format!("{p}.kind"), l, format!("evidence kind is one of {}", EVIDENCE_KINDS.join(", "))),
+                            _ => {}
+                        }
+                        self.str_(&p, et, l, "src", true);
+                        if let Some(s) = self.str_(&p, et, l, "label", false) {
+                            self.label_value(&format!("{p}.label"), l, &s);
+                        }
+                        self.str_(&p, et, l, "log", false);
+                        self.str_(&p, et, l, "result", false);
+                    }
+                }
+                v => self.add(format!("{path}.evidence"), l, format!("expected an array, found {}", v.kind())),
+            }
+        }
+        let conflict = self.str_(path, t, line, "conflict", false);
+        let note = self.str_(path, t, line, "note", false);
+        Meta { label, src, field_labels, conflict, note, line }
+    }
+
+    /// A Form B field `{ v, unit, label, src }` under `t.key`.
+    fn field(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<FieldB> {
+        let p = format!("{path}.{key}");
+        let l = line_of(t, key).unwrap_or(line);
+        let ft = match t.get(key) {
+            Some(Value::Table(ft)) if ft.is_inline() => ft,
+            Some(v) => {
+                self.add(&p, l, format!("a field is an inline table {{ v, unit, label, src }}, not a bare {}", v.kind()));
+                return None;
+            }
+            None => {
+                if req {
+                    self.add(&p, line, "missing");
+                }
+                return None;
+            }
+        };
+        self.keys(&p, ft, &FIELD_KEYS, false);
+        let label = match self.str_(&p, ft, l, "label", true) {
+            Some(s) => self.label_value(&format!("{p}.label"), l, &s),
+            None => None,
+        };
+        let v = ft.get("v").cloned();
+        match (label, &v) {
+            (Some(Label::Unknown), Some(_)) => self.add(&p, l, "an UNKNOWN field has no v"),
+            (Some(Label::Fact | Label::Inference), None) => self.add(&p, l, "a FACT or INFERENCE field needs a v"),
+            _ => {}
+        }
+        let src = self.str_(&p, ft, l, "src", false);
+        if src.is_none() && matches!(label, Some(Label::Fact | Label::Inference)) {
+            self.add(format!("{p}.src"), l, "a FACT or INFERENCE field needs a src");
+        }
+        if let Some(s) = &src {
+            self.check_src(&p, l, s);
+        }
+        let unit = self.str_(&p, ft, l, "unit", false);
+        if let Some(u) = &unit {
+            if unit_si(u).is_none() {
+                self.add(format!("{p}.unit"), l, format!("unit {u:?} is not one the loader knows"));
+            }
+        }
+        self.str_(&p, ft, l, "note", false);
+        self.str_(&p, ft, l, "conflict", false);
+        Some(FieldB { v })
+    }
+
+    /// An integer field's `v`.
+    fn field_int(&mut self, path: &str, t: &Table, line: usize, key: &str, lo: i64, hi: i64) -> Option<i64> {
+        let f = self.field(path, t, line, key, true)?;
+        let l = line_of(t, key).unwrap_or(line);
+        match f.v {
+            Some(Value::Int(i)) if (lo..=hi).contains(&i) => Some(i),
+            Some(Value::Int(i)) => {
+                self.add(format!("{path}.{key}"), l, format!("{i} is outside {lo}-{hi}"));
+                None
+            }
+            Some(v) => {
+                self.add(format!("{path}.{key}"), l, format!("v is an integer, not a {}", v.kind()));
+                None
+            }
+            None => None,
+        }
+    }
+
+    // ---------------------------------------------------------------------- the walk itself
+
+    fn ledger(&mut self, source: &str, sig_bytes: &[u8], builtin: bool) -> Option<StrategyLedger> {
+        let root = self.tree;
+        // Schema first.
+        match root.entries.first() {
+            Some(e) if e.key == "schema" => match &e.value {
+                Value::Str(s) if s == SCHEMA => {}
+                _ => self.add("schema", e.line, format!("schema is \"{SCHEMA}\"")),
+            },
+            Some(e) => self.add("schema", e.line, format!("the first key is schema = \"{SCHEMA}\"")),
+            None => self.add("schema", 1, "the file is empty"),
+        }
+        for e in &root.entries {
+            let k = e.key.as_str();
+            if let Some((_, plan)) = RESERVED_SECTIONS.iter().find(|(n, _)| *n == k) {
+                self.add(k, e.line, format!("'{k}' is reserved ({plan})"));
+            } else if !TOP_SECTIONS.contains(&k) {
+                self.add(k, e.line, format!("unknown section '{k}'"));
+            } else if k != "schema" && !matches!(e.value, Value::Table(ref t) if !t.is_inline()) {
+                self.add(k, e.line, format!("'{k}' is a [section]"));
+            }
+        }
+        // Sources first, so every src can be checked.
+        if let Some((st, _)) = self.section("sources") {
+            for e in &st.entries {
+                match &e.value {
+                    Value::Str(s) if e.key.starts_with("S-") => self.sources.push((e.key.clone(), s.clone())),
+                    _ => self.add(format!("sources.{}", e.key), e.line, "a source is S-NAME = \"citation\""),
+                }
+            }
+        }
+
+        // Identity.
+        let (it, iline) = match self.section("identity") {
+            Some(x) => x,
+            None => {
+                self.add("identity", 1, "missing");
+                (&EMPTY_TABLE, 1)
+            }
+        };
+        self.keys("identity", it, &["key", "strategy", "name", "short_name", "signature", "reference"], true);
+        let key_s = self.str_("identity", it, iline, "key", true);
+        let strategy = self.str_("identity", it, iline, "strategy", true).unwrap_or_default();
+        let name = self.str_("identity", it, iline, "name", false);
+        let short_name = self.str_("identity", it, iline, "short_name", true).unwrap_or_default();
+        let sig_name = self.str_("identity", it, iline, "signature", true);
+        let reference_id = self.str_("identity", it, iline, "reference", true);
+        let identity_meta = self.meta("identity", it, iline);
+        let key_line = line_of(it, "key").unwrap_or(iline);
+        let key = match key_s.as_deref().map(str::parse::<StrategyKey>) {
+            Some(Ok(k)) => {
+                if k.scheme != IDENTITY_SCHEME {
+                    self.add("identity.key", key_line, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme));
+                }
+                Some(k)
+            }
+            Some(Err(e)) => {
+                self.add("identity.key", key_line, e);
+                None
+            }
+            None => None,
+        };
+        let p = Path::new(source);
+        if p.file_name().is_some_and(|f| f == "ledger.toml") {
+            let folder = p.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            if folder != strategy {
+                self.add("identity.strategy", line_of(it, "strategy").unwrap_or(iline), format!("the folder is {folder:?} but the strategy is {strategy:?}; they must be equal"));
+            }
+        }
+        let signature = match CodeSignature::from_bytes(sig_bytes) {
+            Some(s) => {
+                if key.is_some_and(|k| k != s.key) || s.name != strategy {
+                    self.add(
+                        "identity.signature",
+                        line_of(it, "signature").unwrap_or(iline),
+                        format!("{} is the signature of {} ({}), not of this ledger's key and strategy", sig_name.as_deref().unwrap_or("the signature"), s.name, s.key),
+                    );
+                }
+                Some(s)
+            }
+            None => {
+                self.add("identity.signature", line_of(it, "signature").unwrap_or(iline), format!("{} is not a code signature", sig_name.as_deref().unwrap_or("the signature")));
+                None
+            }
+        };
+
+        // Members.
+        let mut members = Vec::new();
+        for (id, t, line) in self.entries("members", true) {
+            let path = format!("members.{id}");
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
+            let catch = self.str_(&path, t, line, "catch", true).unwrap_or_default();
+            if !catch.chars().all(|c| c.is_ascii_alphanumeric()) {
+                self.add(format!("{path}.catch"), line, "a catch code is ASCII letters and digits");
+            }
+            let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
+            let size = match self.int(&path, t, line, "size", true) {
+                Some(n) if n >= 1 => n as u64,
+                Some(_) => {
+                    self.add(format!("{path}.size"), line_of(t, "size").unwrap_or(line), "size is at least 1 (bytes)");
+                    0
+                }
+                None => 0,
+            };
+            let sha256 = self.str_(&path, t, line, "sha256", false);
+            if let Some(h) = &sha256 {
+                if h.len() != 64 || !h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
+                    self.add(format!("{path}.sha256"), line, "sha256 is 64 lowercase hex digits");
+                }
+            }
+            let calibration = self.str_(&path, t, line, "calibration", true).unwrap_or_default();
+            if calibration.parse::<identity::CalibrationId>().is_err() && !calibration.is_empty() {
+                self.add(format!("{path}.calibration"), line, "calibration is 16 hex digits");
+            }
+            let fingerprint = self.str_(&path, t, line, "fingerprint", true).unwrap_or_default();
+            let definition_checked = self.bool_(&path, t, line, "definition_checked", true).unwrap_or(false);
+            let meta = self.meta(&path, t, line);
+            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, meta });
+        }
+        if members.is_empty() {
+            self.add("members", iline, "at least one [members.<id>] is required");
+        }
+        let reference = match &reference_id {
+            Some(r) => match members.iter().position(|m| &m.id == r) {
+                Some(i) => {
+                    if members[i].sha256.is_none() {
+                        self.add(format!("members.{r}.sha256"), members[i].meta.line, "the reference member needs a sha256");
+                    }
+                    i
+                }
+                None => {
+                    self.add("identity.reference", line_of(it, "reference").unwrap_or(iline), format!("no member '{r}'"));
+                    0
+                }
+            },
+            None => 0,
+        };
+
+        // Ids of every kind, for references.
+        let ids = |w: &Walker, kind: &str| -> Vec<String> { w.section(kind).map(|(t, _)| t.entries.iter().map(|e| e.key.clone()).collect()).unwrap_or_default() };
+        let axis_ids = ids(self, "axis");
+        let table_ids = ids(self, "table");
+        let function_ids = ids(self, "function");
+        let scalar_ids = ids(self, "scalar");
+        let flag_ids = ids(self, "flag");
+        let ram_ids = ids(self, "ram");
+        let relation_ids = ids(self, "relation");
+        let signal_ids = ids(self, "signals");
+        let exists = |r: &str| -> bool {
+            let Some((kind, id)) = r.split_once('.') else { return false };
+            let list = match kind {
+                "axis" => &axis_ids,
+                "table" => &table_ids,
+                "function" => &function_ids,
+                "scalar" => &scalar_ids,
+                "flag" => &flag_ids,
+                "ram" => &ram_ids,
+                "relation" => &relation_ids,
+                "signal" => &signal_ids,
+                _ => return false,
+            };
+            list.iter().any(|x| x == id)
+        };
+
+        // Axes.
+        let mut axes: Vec<AxisEntry> = Vec::new();
+        for (id, t, line) in self.entries("axis", false) {
+            let path = format!("axis.{id}");
+            self.keys(&path, t, &["name", "unit", "values", "source"], true);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let unit = self.str_(&path, t, line, "unit", true).unwrap_or_default();
+            let values = match t.get("values").map(Value::as_f64_vec) {
+                Some(Some(v)) if v.len() >= 2 && v.windows(2).all(|w| w[1] > w[0]) => v,
+                Some(_) => {
+                    self.add(format!("{path}.values"), line_of(t, "values").unwrap_or(line), "values are at least 2 numbers, strictly ascending");
+                    Vec::new()
+                }
+                None => {
+                    self.add(format!("{path}.values"), line, "missing");
+                    Vec::new()
+                }
+            };
+            let source = self.str_(&path, t, line, "source", false);
+            if let Some(s) = &source {
+                if !(s.starts_with("function.") || s.starts_with("ram.")) || !exists(s) {
+                    self.add(format!("{path}.source"), line_of(t, "source").unwrap_or(line), format!("{s:?} names no function or ram entry"));
+                }
+            }
+            let meta = self.meta(&path, t, line);
+            axes.push(AxisEntry { id, axis: Axis { name, unit, labels: values }, source, meta });
+        }
+
+        // Tables.
+        let mut tables: Vec<TableEntry> = Vec::new();
+        for (id, t, line) in self.entries("table", false) {
+            let path = format!("table.{id}");
+            self.entry_keys(&path, t, &["addr", "name", "group", "signed", "scale", "unit", "decimals", "rows", "cols", "used_when", "xdf_title"]);
+            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let group = self.group(&path, t, line);
+            let signed = self.bool_(&path, t, line, "signed", true).unwrap_or(false);
+            let scale = self.scale(&path, t, line, "scale", true).unwrap_or(1.0);
+            let unit = self.str_(&path, t, line, "unit", true).unwrap_or_default();
+            let decimals = self.decimals(&path, t, line, "decimals");
+            let axis = |w: &mut Walker, key: &str| -> (String, Axis) {
+                let a = w.str_(&path, t, line, key, true).unwrap_or_default();
+                match axes.iter().find(|x| x.id == a) {
+                    Some(x) => (a, x.axis.clone()),
+                    None => {
+                        if !a.is_empty() {
+                            w.add(format!("{path}.{key}"), line_of(t, key).unwrap_or(line), format!("no axis '{a}'"));
+                        }
+                        (a, Axis { name: String::new(), unit: String::new(), labels: Vec::new() })
+                    }
+                }
+            };
+            let (rows, row_axis) = axis(self, "rows");
+            let (cols, col_axis) = axis(self, "cols");
+            let used_when = self.str_(&path, t, line, "used_when", true).unwrap_or_default();
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
+            let meta = self.meta(&path, t, line);
+            if let Some(o) = tables.iter().find(|o| o.def.addr == addr) {
+                let other = o.id.clone();
+                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("table.{other} is also at 0x{addr:04X}"));
+            }
+            let def = TableDef { name, addr, group, signed, scale, unit, decimals, rows: row_axis, cols: col_axis, used_when };
+            tables.push(TableEntry { id, def, rows, cols, xdf_title, meta });
+        }
+
+        // Functions.
+        let mut functions: Vec<FunctionEntry> = Vec::new();
+        for (id, t, line) in self.entries("function", false) {
+            let path = format!("function.{id}");
+            self.entry_keys(
+                &path,
+                t,
+                &[
+                    "addr", "name", "group", "width", "x_signed", "y_signed", "x_name", "x_scale", "x_unit", "y_scale", "y_unit", "y_decimals", "definition", "role", "axes", "x_si", "y_si",
+                    "reference", "xdf_title",
+                ],
+            );
+            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let group = self.group(&path, t, line);
+            let width = self.width(&path, t, line, "width", true).unwrap_or(Width::Byte);
+            let x_signed = self.bool_(&path, t, line, "x_signed", true).unwrap_or(false);
+            let y_signed = self.bool_(&path, t, line, "y_signed", true).unwrap_or(false);
+            let x_name = self.str_(&path, t, line, "x_name", true).unwrap_or_default();
+            let x_scale = self.scale(&path, t, line, "x_scale", true).unwrap_or(1.0);
+            let x_unit = self.str_(&path, t, line, "x_unit", true).unwrap_or_default();
+            let y_scale = self.scale(&path, t, line, "y_scale", true).unwrap_or(1.0);
+            let y_unit = self.str_(&path, t, line, "y_unit", true).unwrap_or_default();
+            let y_decimals = self.decimals(&path, t, line, "y_decimals");
+            let definition = self.bool_(&path, t, line, "definition", false).unwrap_or(true);
+            let role = self.str_(&path, t, line, "role", false);
+            if let Some(r) = &role {
+                if crate::defs::curve_role(r).is_none() {
+                    self.add(format!("{path}.role"), line_of(t, "role").unwrap_or(line), format!("{r:?} is not a hardware curve role"));
+                }
+            }
+            let axes_v = match self.str_(&path, t, line, "axes", role.is_some()).as_deref() {
+                None => None,
+                Some("as_role") => Some(Axes::AsRole),
+                Some("inverse") => Some(Axes::Inverse),
+                Some("through_input_network") => Some(Axes::ThroughInputNetwork),
+                Some(o) => {
+                    self.add(format!("{path}.axes"), line_of(t, "axes").unwrap_or(line), format!("axes is as_role, inverse or through_input_network, not {o:?}"));
+                    None
+                }
+            };
+            let si = |w: &mut Walker, key: &str, display: &str| -> Option<String> {
+                let s = w.str_(&path, t, line, key, false);
+                let l = line_of(t, key).unwrap_or(line);
+                match &s {
+                    Some(u) if unit_si(u).is_none() => w.add(format!("{path}.{key}"), l, format!("unit {u:?} is not one the loader knows")),
+                    None if role.is_some() && unit_si(display).is_none() => {
+                        w.add(format!("{path}.{key}"), line, format!("the display unit {display:?} is not one the loader knows, so a curve with a role needs {key}"))
+                    }
+                    _ => {}
+                }
+                s
+            };
+            let x_si = si(self, "x_si", &x_unit);
+            let y_si = si(self, "y_si", &y_unit);
+            let reference = match t.get("reference") {
+                None => None,
+                Some(v) => {
+                    let l = line_of(t, "reference").unwrap_or(line);
+                    let max = if width == Width::Byte { 255 } else { 65535 };
+                    let pairs: Option<Vec<(u16, u16)>> = match v {
+                        Value::Array(a) => a
+                            .iter()
+                            .map(|p| match p {
+                                Value::Array(xy) if xy.len() == 2 => match (&xy[0], &xy[1]) {
+                                    (Value::Int(x), Value::Int(y)) if (0..=max).contains(x) && (0..=max).contains(y) => Some((*x as u16, *y as u16)),
+                                    _ => None,
+                                },
+                                _ => None,
+                            })
+                            .collect(),
+                        _ => None,
+                    };
+                    match pairs {
+                        Some(p) if p.len() >= 2 => Some(p),
+                        _ => {
+                            self.add(format!("{path}.reference"), l, format!("reference is at least 2 [x, y] pairs of unsigned integers 0-{max}"));
+                            None
+                        }
+                    }
+                }
+            };
+            if role.is_some() && reference.is_none() && t.get("reference").is_none() {
+                self.add(format!("{path}.reference"), line, "a curve with a role needs its reference pairs");
+            }
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
+            let meta = self.meta(&path, t, line);
+            if let Some(o) = functions.iter().find(|o| o.def.addr == addr) {
+                let other = o.id.clone();
+                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("function.{other} is also at 0x{addr:04X}"));
+            }
+            let def = FuncDef { name, addr, group, width, x_signed, y_signed, x_scale, x_name, x_unit, y_scale, y_unit, y_decimals };
+            functions.push(FunctionEntry { id, def, definition, role, axes: axes_v, x_si, y_si, reference, xdf_title, meta });
+        }
+
+        // Scalars.
+        let mut scalars = Vec::new();
+        for (id, t, line) in self.entries("scalar", false) {
+            let path = format!("scalar.{id}");
+            self.entry_keys(&path, t, &["name", "addr", "region", "width", "signed", "count", "scale", "unit", "reference", "value", "raw", "xdf_title"]);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let value = match t.get("value") {
+                None => None,
+                Some(v) => match v.as_f64() {
+                    Some(f) => Some(f),
+                    None => {
+                        self.add(format!("{path}.value"), line_of(t, "value").unwrap_or(line), "value is a number");
+                        None
+                    }
+                },
+            };
+            let has_addr = t.get("addr").is_some() || value.is_none();
+            let addr = self.addr(&path, t, line, "addr", value.is_none());
+            let region = match self.str_(&path, t, line, "region", false).as_deref() {
+                None | Some("calibration") => Region::Calibration,
+                Some("code") => Region::Code,
+                Some(o) => {
+                    self.add(format!("{path}.region"), line_of(t, "region").unwrap_or(line), format!("region is \"calibration\" or \"code\", not {o:?}"));
+                    Region::Calibration
+                }
+            };
+            let width = self.width(&path, t, line, "width", has_addr);
+            let signed = self.bool_(&path, t, line, "signed", has_addr).unwrap_or(false);
+            let count = match self.int(&path, t, line, "count", false) {
+                None => 1,
+                Some(n) if n >= 1 => n as usize,
+                Some(_) => {
+                    self.add(format!("{path}.count"), line_of(t, "count").unwrap_or(line), "count is at least 1");
+                    1
+                }
+            };
+            let scale = self.scale(&path, t, line, "scale", has_addr);
+            let unit = self.str_(&path, t, line, "unit", has_addr);
+            let reference = match t.get("reference") {
+                None => None,
+                Some(Value::Int(i)) if count == 1 => Some(vec![*i]),
+                Some(Value::Array(a)) if a.len() == count && a.iter().all(|v| matches!(v, Value::Int(_))) => Some(a.iter().map(|v| if let Value::Int(i) = v { *i } else { 0 }).collect()),
+                Some(_) => {
+                    self.add(format!("{path}.reference"), line_of(t, "reference").unwrap_or(line), format!("reference is an integer, or an array of count ({count}) integers"));
+                    None
+                }
+            };
+            let raw = self.int(&path, t, line, "raw", false);
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
+            let meta = self.meta(&path, t, line);
+            scalars.push(ScalarEntry { id, name, addr, region, width, signed, count, scale, unit, reference, value, raw, xdf_title, meta });
+        }
+
+        // Flags.
+        let mut flags = Vec::new();
+        for (id, t, line) in self.entries("flag", false) {
+            let path = format!("flag.{id}");
+            self.keys(&path, t, &["name", "addr", "bit", "reference", "xdf_title"], true);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let bit = self.bit(&path, t, line, true).unwrap_or(0);
+            let reference = match self.int(&path, t, line, "reference", false) {
+                None => None,
+                Some(v @ (0 | 1)) => Some(v as u8),
+                Some(_) => {
+                    self.add(format!("{path}.reference"), line, "reference is 0 or 1");
+                    None
+                }
+            };
+            let xdf_title = self.str_(&path, t, line, "xdf_title", false);
+            let meta = self.meta(&path, t, line);
+            flags.push(FlagEntry { id, name, addr, bit, reference, xdf_title, meta });
+        }
+
+        // RAM (two passes: sums refer to other entries).
+        let mut ram: Vec<RamEntry> = Vec::new();
+        let ram_tables = self.entries("ram", false);
+        // (index in `ram`, the [id, k] terms, line)
+        let mut sums: Vec<PendingSum> = Vec::new();
+        for (id, t, line) in ram_tables {
+            let path = format!("ram.{id}");
+            self.keys(&path, t, &["name", "addr", "bit", "width", "signed", "count", "flag", "scale", "unit", "sum"], true);
+            let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
+            let is_sum = t.get("sum").is_some();
+            let is_bit = t.get("bit").is_some();
+            let flag = self.bool_(&path, t, line, "flag", false).unwrap_or(false);
+            let count = match self.int(&path, t, line, "count", false) {
+                None => 1,
+                Some(n) if n >= 1 => n as usize,
+                Some(_) => {
+                    self.add(format!("{path}.count"), line_of(t, "count").unwrap_or(line), "count is at least 1");
+                    1
+                }
+            };
+            let loc = if is_sum {
+                if t.get("addr").is_some() || is_bit || t.get("width").is_some() {
+                    self.add(format!("{path}.sum"), line, "a sum has no addr, bit or width");
+                }
+                let l = line_of(t, "sum").unwrap_or(line);
+                let terms: Option<Vec<(String, i64)>> = match t.get("sum") {
+                    Some(Value::Array(a)) if !a.is_empty() => a
+                        .iter()
+                        .map(|p| match p {
+                            Value::Array(x) if x.len() == 2 => match (&x[0], &x[1]) {
+                                (Value::Str(s), Value::Int(k)) => Some((s.clone(), *k)),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => None,
+                };
+                match terms {
+                    Some(terms) => sums.push((ram.len(), terms, l)),
+                    None => self.add(format!("{path}.sum"), l, "sum is an array of [\"<ram id>\", k]"),
+                }
+                RamLoc::Sum(Vec::new())
+            } else {
+                let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+                if is_bit {
+                    let bit = self.bit(&path, t, line, true).unwrap_or(0);
+                    RamLoc::Bit { addr, bit }
+                } else {
+                    let width = self.width(&path, t, line, "width", true).unwrap_or(Width::Byte);
+                    let signed = self.bool_(&path, t, line, "signed", true).unwrap_or(false);
+                    RamLoc::Value { addr, width, signed, flag }
+                }
+            };
+            let needs_scale = !(is_bit || flag);
+            let scale = self.scale(&path, t, line, "scale", needs_scale);
+            let unit = self.str_(&path, t, line, "unit", needs_scale);
+            let meta = self.meta(&path, t, line);
+            ram.push(RamEntry { id, name, loc, count, scale, unit, meta });
+        }
+        for (i, terms, l) in sums {
+            let path = format!("ram.{}", ram[i].id);
+            let mut out = Vec::new();
+            for (id, k) in terms {
+                match ram.iter().find(|r| r.id == id).map(|r| r.loc.clone()) {
+                    Some(RamLoc::Value { addr, width, signed, flag: false }) => out.push(SumTerm { id, k, addr, width, signed }),
+                    Some(_) => self.add(format!("{path}.sum"), l, format!("ram.{id} is not a plain value")),
+                    None => self.add(format!("{path}.sum"), l, format!("no ram entry '{id}'")),
+                }
+            }
+            ram[i].loc = RamLoc::Sum(out);
+        }
+
+        // Relations.
+        let mut relations = Vec::new();
+        for (id, t, line) in self.entries("relation", false) {
+            let path = format!("relation.{id}");
+            self.keys(&path, t, &["kind", "tables", "a", "b", "weight", "full"], true);
+            let kind = self.str_(&path, t, line, "kind", true).unwrap_or_default();
+            if kind != "blend" {
+                self.add(format!("{path}.kind"), line, "kind is \"blend\"");
+            }
+            let tl: Vec<String> = match t.get("tables") {
+                Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                _ => {
+                    self.add(format!("{path}.tables"), line, "tables is an array of table ids");
+                    Vec::new()
+                }
+            };
+            let a = self.str_(&path, t, line, "a", true).unwrap_or_default();
+            let b = self.str_(&path, t, line, "b", true).unwrap_or_default();
+            for (k, x) in tl.iter().map(|x| ("tables", x)).chain([("a", &a), ("b", &b)]) {
+                if !table_ids.contains(x) {
+                    self.add(format!("{path}.{k}"), line_of(t, k).unwrap_or(line), format!("no table '{x}'"));
+                }
+            }
+            let weight = self.str_(&path, t, line, "weight", true).unwrap_or_default();
+            if !(weight.starts_with("ram.") && exists(&weight)) {
+                self.add(format!("{path}.weight"), line_of(t, "weight").unwrap_or(line), format!("{weight:?} names no ram entry"));
+            }
+            for (k, x) in [("a", &a), ("b", &b)] {
+                if table_ids.contains(x) && !tl.contains(x) {
+                    self.add(format!("{path}.{k}"), line_of(t, k).unwrap_or(line), format!("{k} = '{x}' is not in tables"));
+                }
+            }
+            let full = match self.int(&path, t, line, "full", true) {
+                Some(n) if n >= 1 => n,
+                Some(_) => {
+                    self.add(format!("{path}.full"), line_of(t, "full").unwrap_or(line), "full is at least 1");
+                    1
+                }
+                None => 1,
+            };
+            let meta = self.meta(&path, t, line);
+            relations.push(Relation { id, kind, tables: tl, a, b, weight, full, meta });
+        }
+
+        // Signals.
+        let mut signals: Vec<Signal> = Vec::new();
+        if let Some((st, _)) = self.section("signals") {
+            for e in &st.entries {
+                let path = format!("signal.{}", e.key);
+                if !is_id(&e.key, false) {
+                    self.add(&path, e.line, "signal names match [a-z][a-z0-9_]*");
+                }
+                let Value::Table(t) = &e.value else {
+                    self.add(&path, e.line, "a signal is an inline table { pin, display, aliases, label, src }");
+                    continue;
+                };
+                for (k, plan) in RESERVED_SIGNAL_KEYS {
+                    if t.get(k).is_some() {
+                        self.add(format!("{path}.{k}"), e.line, format!("'{k}' is reserved ({plan})"));
+                    }
+                }
+                let allowed: Vec<&str> = ["pin", "display", "aliases", "label", "src", "conflict", "note"].into_iter().collect();
+                for x in &t.entries {
+                    if !allowed.contains(&x.key.as_str()) && !RESERVED_SIGNAL_KEYS.iter().any(|(k, _)| *k == x.key) {
+                        self.add(format!("{path}.{}", x.key), e.line, format!("unknown key '{}'", x.key));
+                    }
+                }
+                let pin_s = self.str_(&path, t, e.line, "pin", true);
+                let pin = match pin_s.as_deref().map(Pin::parse) {
+                    Some(Ok(Pin::PortIn { addr, .. } | Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
+                        self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF (per-image I/O windows need EEC-V V4)");
+                        None
+                    }
+                    Some(Ok(p)) => Some(p),
+                    Some(Err(err)) => {
+                        self.add(format!("{path}.pin"), e.line, err);
+                        None
+                    }
+                    None => None,
+                };
+                let display = self.str_(&path, t, e.line, "display", false);
+                let aliases = match t.get("aliases") {
+                    None => Vec::new(),
+                    Some(Value::Array(a)) if a.iter().all(|v| v.as_str().is_some()) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                    Some(_) => {
+                        self.add(format!("{path}.aliases"), e.line, "aliases is an array of names");
+                        Vec::new()
+                    }
+                };
+                let label = match self.str_(&path, t, e.line, "label", true) {
+                    Some(s) => self.label_value(&format!("{path}.label"), e.line, &s).unwrap_or(Label::Unknown),
+                    None => Label::Unknown,
+                };
+                let src = self.str_(&path, t, e.line, "src", false);
+                if src.is_none() && label != Label::Unknown && t.get("label").is_some() {
+                    self.add(format!("{path}.src"), e.line, format!("{} needs a src", label.as_str()));
+                }
+                if let Some(s) = &src {
+                    self.check_src(&path, e.line, s);
+                }
+                let conflict = self.str_(&path, t, e.line, "conflict", false);
+                let note = self.str_(&path, t, e.line, "note", false);
+                if let Some(pin) = pin {
+                    signals.push(Signal { name: e.key.clone(), pin, display, aliases, meta: Meta { label, src, field_labels: Vec::new(), conflict, note, line: e.line } });
+                }
+            }
+        }
+        // Injectors: inj1…injN with no gaps.
+        let mut injs: Vec<u32> = signals.iter().filter_map(|s| s.name.strip_prefix("inj").and_then(|n| n.parse().ok())).collect();
+        injs.sort_unstable();
+        if injs.iter().enumerate().any(|(i, n)| *n != i as u32 + 1) {
+            let line = self.section("signals").map_or(1, |(_, l)| l);
+            self.add("signals", line, format!("injector signals are numbered inj1…injN with no gaps, found {}", injs.iter().map(|n| format!("inj{n}")).collect::<Vec<_>>().join(", ")));
+        }
+
+        // Profile: the capability list and KAM.
+        let (pt, pline) = match self.section("profile") {
+            Some(x) => x,
+            None => {
+                self.add("profile", 1, "missing");
+                (&EMPTY_TABLE, 1)
+            }
+        };
+        self.keys("profile", pt, &["capabilities", "kam"], false);
+        let mut capabilities: Vec<Capability> = Vec::new();
+        let cl = line_of(pt, "capabilities").unwrap_or(pline);
+        match pt.get("capabilities") {
+            Some(Value::Array(a)) => {
+                for v in a {
+                    let Some(s) = v.as_str() else {
+                        self.add("profile.capabilities", cl, "capabilities is an array of names");
+                        continue;
+                    };
+                    if let Some((_, plan)) = RESERVED_CAPABILITIES.iter().find(|(n, _)| *n == s) {
+                        self.add(format!("capability.{s}"), cl, format!("'{s}' is reserved ({plan})"));
+                    } else {
+                        match Capability::parse(s) {
+                            Some(c) if capabilities.contains(&c) => self.add(format!("capability.{s}"), cl, "listed twice"),
+                            Some(c) => capabilities.push(c),
+                            None => self.add(format!("capability.{s}"), cl, format!("unknown capability '{s}'")),
+                        }
+                    }
+                }
+            }
+            Some(v) => self.add("profile.capabilities", cl, format!("expected an array, found {}", v.kind())),
+            None => self.add("profile.capabilities", pline, "missing"),
+        }
+        let kam = match self.field("profile", pt, pline, "kam", false) {
+            None => None,
+            Some(f) => {
+                let l = line_of(pt, "kam").unwrap_or(pline);
+                let ranges: Vec<String> = match &f.v {
+                    Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+                    _ => Vec::new(),
+                };
+                match ranges.as_slice() {
+                    [r] => match r.split_once("..").map(|(a, b)| (Addr::parse(a), Addr::parse(b))) {
+                        Some((Ok(a), Ok(b))) if a.bank.is_none() && b.bank.is_none() && a.addr <= b.addr => Some(a.addr..=b.addr),
+                        _ => {
+                            self.add("profile.kam", l, format!("{r:?} is not \"0xHHHH..0xHHHH\" (inclusive, ascending)"));
+                            None
+                        }
+                    },
+                    [] => {
+                        if f.v.is_some() {
+                            self.add("profile.kam", l, "v is an array of address ranges \"0xHHHH..0xHHHH\"");
+                        }
+                        None
+                    }
+                    _ => {
+                        self.add("profile.kam", l, "one KAM range only until EEC-V V4");
+                        None
+                    }
+                }
+            }
+        };
+
+        // Mapping sections: check every line names an entry of the right kind.
+        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &exists);
+        let phase_map = self.mapping("phase", &PHASE_ROLES, &exists);
+        // [self_test]
+        let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
+        self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip"], false);
+        let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
+            let r = w.str_("self_test", stt, stline, key, false)?;
+            if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
+                w.add(format!("self_test.{key}"), line_of(stt, key).unwrap_or(stline), format!("{r:?} names no {kind} entry"));
+                return None;
+            }
+            Some(r[kind.len() + 1..].to_string())
+        };
+        let st_sto = st_ref(self, "sto", "signal");
+        let st_sti = st_ref(self, "sti", "signal");
+        let st_mil = st_ref(self, "mil", "signal");
+        let st_code_table = st_ref(self, "code_table", "scalar");
+        let st_stored = st_ref(self, "stored_codes", "ram");
+        let st_vip = st_ref(self, "vip", "ram");
+
+        // [bench]
+        let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
+        self.keys("bench", bt, &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"], false);
+        let sig_ref = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<String> {
+            let r = w.str_(sec, t, line, key, false)?;
+            if !(r.starts_with("signal.") && exists(&r)) {
+                w.add(format!("{sec}.{key}"), line_of(t, key).unwrap_or(line), format!("{r:?} names no signal"));
+                return None;
+            }
+            Some(r["signal.".len()..].to_string())
+        };
+        let has_bench = self.section("bench").is_some();
+        let b_bp = sig_ref(self, "bench", bt, bline, "bp");
+        let b_occ = sig_ref(self, "bench", bt, bline, "occ");
+        let b_fpm = sig_ref(self, "bench", bt, bline, "fpm");
+        let b_half = if bt.get("bp_half_period_states").is_some() { self.field_int("bench", bt, bline, "bp_half_period_states", 1, i64::MAX) } else { None };
+        let b_koeo: Option<Vec<(String, i64)>> = match self.field("bench", bt, bline, "koeo_ad_counts", false) {
+            None => None,
+            Some(f) => {
+                let l = line_of(bt, "koeo_ad_counts").unwrap_or(bline);
+                let pairs: Option<Vec<(String, i64)>> = match &f.v {
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|p| match p {
+                            Value::Array(x) if x.len() == 2 => match (&x[0], &x[1]) {
+                                (Value::Str(s), Value::Int(c)) if (0..=1023).contains(c) => Some((s.clone(), *c)),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => None,
+                };
+                if pairs.is_none() {
+                    self.add("bench.koeo_ad_counts", l, "v is an array of [\"<signal>\", counts 0-1023]");
+                }
+                pairs
+            }
+        };
+        let names_field = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<Vec<String>> {
+            let f = w.field(sec, t, line, key, false)?;
+            let l = line_of(t, key).unwrap_or(line);
+            match &f.v {
+                Some(Value::Array(a)) if a.iter().all(|v| v.as_str().is_some()) => Some(a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()),
+                Some(Value::Str(s)) => Some(vec![s.clone()]),
+                _ => {
+                    w.add(format!("{sec}.{key}"), l, "v names signals");
+                    None
+                }
+            }
+        };
+        let b_occ_outputs = names_field(self, "bench", bt, bline, "occ_outputs");
+        let b_base = if bt.get("occ_base_counts").is_some() { self.field_int("bench", bt, bline, "occ_base_counts", 0, 1023) } else { None };
+        let b_step = if bt.get("occ_step_counts").is_some() { self.field_int("bench", bt, bline, "occ_step_counts", 0, 1023) } else { None };
+        let b_fpm_follows = names_field(self, "bench", bt, bline, "fpm_follows");
+
+        // [plant], [plant.inputs], [plant.ignition]
+        let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
+        self.keys("plant", plt, &["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
+        let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if a.iter().all(|v| matches!(v, Value::Int(0..=1))) => Some(a.iter().map(|v| if let Value::Int(i) = v { *i as u8 } else { 0 }).collect()),
+                _ => {
+                    self.add("plant.injector_banks", line_of(plt, "injector_banks").unwrap_or(plline), "v is an array of banks 0 or 1");
+                    None
+                }
+            },
+        };
+        let pl_dhsi = names_field(self, "plant", plt, plline, "driven_hsi");
+        let pl_dad = names_field(self, "plant", plt, plline, "driven_ad");
+        let pl_ppr = if plt.get("pips_per_rev").is_some() { self.field_int("plant", plt, plline, "pips_per_rev", 1, 12) } else { None };
+        let (pit, piline) = match plt.get("inputs") {
+            Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
+            _ => (&EMPTY_TABLE, plline),
+        };
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"], false);
+        let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
+        let i_tar = counts(self, "tar_counts");
+        // maf_counts divides by VCAL's counts.
+        let i_vcal = if pit.get("vcal_counts").is_some() { self.field_int("plant.inputs", pit, piline, "vcal_counts", 1, 1023) } else { None };
+        let i_sccs = counts(self, "sccs_counts");
+        let i_ndsn = counts(self, "nds_neutral_counts");
+        let i_ndsg = counts(self, "nds_in_gear_counts");
+        let num_field = |w: &mut Walker, key: &str| -> Option<f64> {
+            pit.get(key)?;
+            let f = w.field("plant.inputs", pit, piline, key, true)?;
+            match f.v.as_ref().and_then(Value::as_f64) {
+                Some(v) if v > 0.0 => Some(v),
+                _ => {
+                    w.add(format!("plant.inputs.{key}"), line_of(pit, key).unwrap_or(piline), "v is a positive number");
+                    None
+                }
+            }
+        };
+        let i_vpwr = num_field(self, "vpwr_volts_per_count");
+        let i_ratio = num_field(self, "maf_vcal_ratio");
+        let i_ego = if pit.get("ego_inverted").is_some() {
+            let f = self.field("plant.inputs", pit, piline, "ego_inverted", true);
+            match f.and_then(|f| f.v) {
+                Some(Value::Bool(b)) => Some(b),
+                _ => {
+                    self.add("plant.inputs.ego_inverted", line_of(pit, "ego_inverted").unwrap_or(piline), "v is true or false");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let (pgt, pgline) = match plt.get("ignition") {
+            Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
+            _ => (&EMPTY_TABLE, plline),
+        };
+        self.keys("plant.ignition", pgt, &["output", "selector", "pips_per_cycle"], false);
+        for r in ["expected_cylinders", "hso_tick_us", "saw_formula"] {
+            if let Some(l) = line_of(pgt, r) {
+                self.add(format!("plant.ignition.{r}"), l, format!("'{r}' is reserved (EDIS E4)"));
+            }
+        }
+        let g_output = match self.field("plant.ignition", pgt, pgline, "output", false) {
+            None => None,
+            Some(f) => match f.v.as_ref().and_then(Value::as_str) {
+                Some(s @ ("spout" | "saw" | "coil")) => Some(s.to_string()),
+                _ => {
+                    self.add("plant.ignition.output", line_of(pgt, "output").unwrap_or(pgline), "v is \"spout\", \"saw\" or \"coil\"");
+                    None
+                }
+            },
+        };
+        let scalar_ref = |w: &mut Walker, key: &str| -> Option<String> {
+            let r = w.str_("plant.ignition", pgt, pgline, key, false)?;
+            if !(r.starts_with("scalar.") && exists(&r)) {
+                w.add(format!("plant.ignition.{key}"), line_of(pgt, key).unwrap_or(pgline), format!("{r:?} names no scalar"));
+                return None;
+            }
+            Some(r["scalar.".len()..].to_string())
+        };
+        let g_selector = scalar_ref(self, "selector");
+        let g_ppc = scalar_ref(self, "pips_per_cycle");
+
+        // Every signal named by a bench or plant field exists.
+        let check_names = |w: &mut Walker, path: &str, line: usize, names: &[String]| {
+            for n in names {
+                if !signal_ids.contains(n) {
+                    w.add(path, line, format!("no signal '{n}'"));
+                }
+            }
+        };
+        if let Some(v) = &b_occ_outputs {
+            check_names(self, "bench.occ_outputs", line_of(bt, "occ_outputs").unwrap_or(bline), v);
+        }
+        if let Some(v) = &b_fpm_follows {
+            check_names(self, "bench.fpm_follows", line_of(bt, "fpm_follows").unwrap_or(bline), v);
+        }
+        if let Some(v) = &b_koeo {
+            let names: Vec<String> = v.iter().map(|p| p.0.clone()).collect();
+            check_names(self, "bench.koeo_ad_counts", line_of(bt, "koeo_ad_counts").unwrap_or(bline), &names);
+        }
+        if let Some(v) = &pl_dhsi {
+            check_names(self, "plant.driven_hsi", line_of(plt, "driven_hsi").unwrap_or(plline), v);
+        }
+        if let Some(v) = &pl_dad {
+            check_names(self, "plant.driven_ad", line_of(plt, "driven_ad").unwrap_or(plline), v);
+        }
+
+        // ------------------------------------------------------------- capabilities and profile
+        let caps = capabilities.clone();
+        let has = |c: Capability| caps.contains(&c);
+        let need = |w: &mut Walker, c: Capability, ok: bool, what: String| {
+            if !ok {
+                w.add(format!("capability.{}", c.name()), cl, format!("{} needs {what}", c.name()));
+            }
+        };
+        let sig = |n: &str| signals.iter().find(|s| s.name == n);
+        let sig_pin = |n: &str, space: &str| sig(n).filter(|s| s.pin.space() == space).map(|s| s.pin.number());
+
+        // definition
+        let definition = if has(Capability::Definition) {
+            need(self, Capability::Definition, name.is_some(), "identity.name".into());
+            need(self, Capability::Definition, !tables.is_empty() || functions.iter().any(|f| f.definition), "at least one [table.*] or [function.*] in the definition".into());
+            name.clone().map(|n| Definition {
+                name: n,
+                source: source.to_string(),
+                tables: tables.iter().map(|t| t.def.clone()).collect(),
+                functions: functions.iter().filter(|f| f.definition).map(|f| f.def.clone()).collect(),
+                strategies: key.into_iter().collect(),
+                references: signature.clone().into_iter().collect(),
+            })
+        } else {
+            None
+        };
+        // cal
+        if has(Capability::Cal) {
+            let catch = members.get(reference).map(|m| m.catch.as_str()).unwrap_or("");
+            need(self, Capability::Cal, !catch.is_empty(), "a catch code on the reference member".into());
+            need(self, Capability::Cal, functions.iter().any(|f| f.role.is_some() && f.axes.is_some() && f.reference.is_some()), "at least one function with role, axes and reference".into());
+        }
+        // labels
+        let labels = if has(Capability::Labels) {
+            need(self, Capability::Labels, signals.iter().any(|s| s.display.is_some()), "at least one signal with a display name".into());
+            let mut n = PinNames::default();
+            for s in &signals {
+                let Some(d) = &s.display else { continue };
+                let slot = match s.pin {
+                    Pin::Ad(i) => &mut n.ad[i as usize],
+                    Pin::Hsi(i) => &mut n.hsi[i as usize],
+                    Pin::Hso(i) => &mut n.hso[i as usize],
+                    Pin::Lso(i) => &mut n.lso[i as usize],
+                    Pin::Bidi(i) => &mut n.bidi[i as usize],
+                    _ => continue,
+                };
+                if slot.is_none() {
+                    *slot = Some(d.clone());
+                }
+            }
+            Some(n)
+        } else {
+            None
+        };
+        // key_cycle
+        let key_cycle = if has(Capability::KeyCycle) {
+            need(self, Capability::KeyCycle, kam.is_some(), "profile.kam".into());
+            kam.clone().map(|kam| KeyCycleProfile { kam })
+        } else {
+            None
+        };
+        // self_test
+        let self_test = if has(Capability::SelfTest) {
+            let sto_bit = st_sto.as_deref().and_then(|n| sig_pin(n, "lso"));
+            let sti_hsi = st_sti.as_deref().and_then(|n| sig_pin(n, "hsi"));
+            need(self, Capability::SelfTest, sto_bit.is_some(), "self_test.sto naming a signal on an lso pin".into());
+            need(self, Capability::SelfTest, sti_hsi.is_some(), "self_test.sti naming a signal on an hsi pin".into());
+            let mil_bit = st_mil.as_deref().and_then(|n| sig_pin(n, "lso"));
+            if st_mil.is_some() && mil_bit.is_none() {
+                self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an lso pin");
+            }
+            match (sto_bit, sti_hsi) {
+                (Some(sto_bit), Some(sti_hsi)) => Some(SelfTestProfile {
+                    sto: st_sto.clone().unwrap(),
+                    sto_bit,
+                    sti: st_sti.clone().unwrap(),
+                    sti_hsi,
+                    mil_bit,
+                    code_table: st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned(),
+                    stored_codes: st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
+                    vip: st_vip.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
+                }),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        // dashboard
+        let dashboard = if has(Capability::Dashboard) {
+            let mut got: Vec<Option<RamEntry>> = Vec::new();
+            for (role, kind) in READING_ROLES {
+                let entry = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)).and_then(|(_, t)| ram.iter().find(|r| format!("ram.{}", r.id) == *t));
+                let ok = match (entry, kind) {
+                    (None, _) => {
+                        need(self, Capability::Dashboard, false, format!("readings.{role}"));
+                        false
+                    }
+                    (Some(e), RoleKind::Flag) => e.is_flag(),
+                    (Some(e), RoleKind::Number(u)) => !e.is_flag() && e.unit.as_deref() == Some(u),
+                    (Some(e), RoleKind::Raw(w)) => matches!(e.loc, RamLoc::Value { width, flag: false, .. } if width == w),
+                };
+                if entry.is_some() && !ok {
+                    let want = match kind {
+                        RoleKind::Flag => "a bit or flag entry".to_string(),
+                        RoleKind::Number(u) => format!("a number with unit {u:?}"),
+                        RoleKind::Raw(Width::Byte) => "a byte value".to_string(),
+                        RoleKind::Raw(Width::Word) => "a word value".to_string(),
+                    };
+                    need(self, Capability::Dashboard, false, format!("readings.{role} to name {want}"));
+                }
+                got.push(if ok { entry.cloned() } else { None });
+            }
+            if got.iter().all(Option::is_some) {
+                let mut it = got.into_iter().map(Option::unwrap);
+                let mut n = || it.next().unwrap();
+                Some(DashboardProfile {
+                    rpm: n(),
+                    cranking: n(),
+                    underspeed: n(),
+                    synced: n(),
+                    fuel_in_sync: n(),
+                    ect_f: n(),
+                    act_f: n(),
+                    vbat: n(),
+                    bp_inhg: n(),
+                    maf: n(),
+                    spark_adv: n(),
+                    pw_ms: n(),
+                    lambse1: n(),
+                    closed_loop: n(),
+                    load: n(),
+                    lugtmr: n(),
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        // bench
+        let bench = if has(Capability::Bench) {
+            let c = Capability::Bench;
+            need(self, c, has_bench, "[bench]".into());
+            let bp = b_bp.as_deref().and_then(|n| sig_pin(n, "hsi"));
+            need(self, c, bp.is_some(), "bench.bp naming a signal on an hsi pin".into());
+            need(self, c, b_half.is_some(), "bench.bp_half_period_states".into());
+            let koeo: Option<Vec<(usize, u16)>> = b_koeo.as_ref().and_then(|v| v.iter().map(|(n, k)| sig_pin(n, "ad").map(|ch| (ch as usize, *k as u16))).collect());
+            need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
+            let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
+            need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
+            // The bench reads these through Pin::output_on, which sees only lso, bidi and port bits.
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(output).collect());
+            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi or port pins".into());
+            need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
+            need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
+            let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
+                Pin::PortIn { addr, bit } => Some((addr, bit)),
+                _ => None,
+            });
+            need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
+            let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
+            need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi or port pin".into());
+            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows) {
+                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows)) => Some(BenchProfile {
+                    bp_hsi,
+                    bp_half_period_states: half as u64,
+                    koeo_ad,
+                    occ_ad: occ_ad as usize,
+                    occ_outputs,
+                    occ_base_counts: base as u16,
+                    occ_step_counts: step as u16,
+                    fpm_port,
+                    fpm_bit,
+                    fpm_follows,
+                }),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        // engine
+        let engine = if has(Capability::Engine) {
+            let c = Capability::Engine;
+            need(self, c, has(Capability::Bench), "the bench capability".into());
+            need(self, c, has(Capability::Dashboard), "the dashboard capability".into());
+            let pin_of = |w: &mut Walker, n: &str, space: &str| -> Option<u8> {
+                let p = sig_pin(n, space);
+                need(w, c, p.is_some(), format!("signal.{n} on an {space} pin"));
+                p
+            };
+            let pip = pin_of(self, "pip", "hsi");
+            let idm = pin_of(self, "idm", "hsi");
+            let vss = pin_of(self, "vss", "hsi");
+            let bp = pin_of(self, "bp", "hsi");
+            let spout = pin_of(self, "spout", "hso");
+            let isc = pin_of(self, "isc", "lso");
+            let evr = pin_of(self, "evr", "lso");
+            let am1 = pin_of(self, "am1", "bidi");
+            let am2 = pin_of(self, "am2", "bidi");
+            let ad_names = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
+            let ad: Vec<Option<u8>> = ad_names.iter().map(|n| pin_of(self, n, "ad")).collect();
+            let inj: Vec<Option<u8>> = (1..=injs.len()).map(|i| pin_of(self, &format!("inj{i}"), "hso")).collect();
+            need(self, c, !inj.is_empty(), "signals inj1…injN".into());
+            need(self, c, pl_banks.as_ref().is_some_and(|b| b.len() == inj.len()), "plant.injector_banks with one bank per injector".into());
+            let dhsi: Option<u8> = pl_dhsi.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "hsi")).try_fold(0u8, |m, p| p.map(|p| m | 1 << p)));
+            need(self, c, dhsi.is_some(), "plant.driven_hsi naming signals on hsi pins".into());
+            let dad: Option<u16> = pl_dad.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "ad")).try_fold(0u16, |m, p| p.map(|p| m | 1 << p)));
+            need(self, c, dad.is_some(), "plant.driven_ad naming signals on ad pins".into());
+            need(self, c, pl_ppr.is_some(), "plant.pips_per_rev".into());
+            for (k, v) in [("tar_counts", i_tar), ("vcal_counts", i_vcal), ("sccs_counts", i_sccs), ("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
+                need(self, c, v.is_some(), format!("plant.inputs.{k}"));
+            }
+            need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
+            need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
+            need(self, c, i_ego.is_some(), "plant.inputs.ego_inverted".into());
+            need(self, c, g_output.is_some(), "plant.ignition.output".into());
+            // The simulator reads both with peek8 (engine.rs read_calibration).
+            let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
+            let selector = byte_scalar(&g_selector);
+            let ppc = byte_scalar(&g_ppc);
+            need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+            need(self, c, ppc.is_some(), "plant.ignition.pips_per_cycle naming a byte scalar with an address".into());
+            let curve = |w: &mut Walker, role: &str| -> Option<PlantCurve> {
+                let f = functions.iter().find(|f| f.role.as_deref() == Some(role) && f.reference.is_some());
+                need(w, c, f.is_some(), format!("a function with role {role} and its reference"));
+                let f = f?;
+                let unit = f.y_si.as_deref().unwrap_or(&f.def.y_unit);
+                let curve = PlantCurve {
+                    addr: f.def.addr,
+                    raw: f.reference.clone().unwrap(),
+                    width: f.def.width,
+                    x_signed: f.def.x_signed,
+                    y_signed: f.def.y_signed,
+                    x_scale: f.def.x_scale,
+                    y_scale: f.def.y_scale,
+                    y_si_factor: unit_si(unit).map_or(1.0, |u| u.1),
+                };
+                // The plant inverts each curve by scanning its pairs with X falling.
+                let falls = curve.raw.len() >= 2 && curve.raw.windows(2).all(|p| curve.x(p[0].0) > curve.x(p[1].0));
+                need(w, c, falls, format!("function.{} (role {role}) with at least two reference pairs and X falling strictly", f.id));
+                falls.then_some(curve)
+            };
+            let maf = curve(self, "maf.curve");
+            let thermistor = curve(self, "thermistor.curve");
+            let dead_time = curve(self, "injectors.dead_time");
+            let all_ad: Option<Vec<u8>> = ad.into_iter().collect();
+            let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
+            (|| {
+                let a = all_ad?;
+                Some(EngineProfile {
+                    pip_hsi: pip?,
+                    idm_hsi: idm?,
+                    vss_hsi: vss?,
+                    bp_hsi: bp?,
+                    spark_hso: spout?,
+                    inj_hso: inj_hso?,
+                    inj_bank: pl_banks.clone()?,
+                    driven_hsi: dhsi?,
+                    driven_ad: dad?,
+                    ad: PlantAd {
+                        tar: a[0] as usize,
+                        vcal: a[1] as usize,
+                        vpwr: a[2] as usize,
+                        sccs: a[3] as usize,
+                        ego2: a[4] as usize,
+                        maf: a[5] as usize,
+                        tp: a[6] as usize,
+                        ect: a[7] as usize,
+                        act: a[8] as usize,
+                        nds: a[9] as usize,
+                        ego1: a[10] as usize,
+                        evp: a[11] as usize,
+                    },
+                    lso_evr: evr?,
+                    lso_isc: isc?,
+                    bidi_am1: am1?,
+                    bidi_am2: am2?,
+                    pips_per_rev: pl_ppr? as u8,
+                    inputs: PlantInputs {
+                        tar_counts: i_tar? as u16,
+                        vcal_counts: i_vcal? as u16,
+                        vpwr_volts_per_count: i_vpwr?,
+                        sccs_counts: i_sccs? as u16,
+                        nds_neutral_counts: i_ndsn? as u16,
+                        nds_in_gear_counts: i_ndsg? as u16,
+                        maf_vcal_ratio: i_ratio?,
+                        ego_inverted: i_ego?,
+                    },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector: selector?, pips_per_cycle: ppc? },
+                    maf: maf?,
+                    thermistor: thermistor?,
+                    dead_time: dead_time?,
+                })
+            })()
+        } else {
+            None
+        };
+        // phase
+        let phase = if has(Capability::Phase) {
+            let mut roles = Vec::new();
+            for (role, kind) in PHASE_ROLES {
+                match phase_map.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)) {
+                    Some((_, t)) if t.starts_with(&format!("{kind}.")) => roles.push((role, t.clone())),
+                    _ => need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry")),
+                }
+            }
+            if roles.len() == PHASE_ROLES.len() {
+                Some(PhaseMap { roles })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        // Conflicts, file order by entry line.
+        let mut conflicts: Vec<(usize, String, String)> = Vec::new();
+        let mut push = |kind: &str, id: &str, m: &Meta| {
+            if let Some(c) = &m.conflict {
+                conflicts.push((m.line, format!("{kind}.{id}"), c.clone()));
+            }
+        };
+        members.iter().for_each(|e| push("members", &e.id, &e.meta));
+        axes.iter().for_each(|e| push("axis", &e.id, &e.meta));
+        tables.iter().for_each(|e| push("table", &e.id, &e.meta));
+        functions.iter().for_each(|e| push("function", &e.id, &e.meta));
+        scalars.iter().for_each(|e| push("scalar", &e.id, &e.meta));
+        flags.iter().for_each(|e| push("flag", &e.id, &e.meta));
+        ram.iter().for_each(|e| push("ram", &e.id, &e.meta));
+        relations.iter().for_each(|e| push("relation", &e.id, &e.meta));
+        signals.iter().for_each(|e| push("signal", &e.name, &e.meta));
+        conflicts.sort_by_key(|c| c.0);
+
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels };
+        Some(StrategyLedger {
+            source: source.to_string(),
+            builtin,
+            key: key?,
+            strategy,
+            name,
+            short_name,
+            signature: signature?,
+            members,
+            reference,
+            identity: identity_meta,
+            sources: self.sources.clone(),
+            definition,
+            axes,
+            tables,
+            functions,
+            scalars,
+            flags,
+            ram,
+            relations,
+            signals,
+            profile,
+            conflicts: conflicts.into_iter().map(|(_, p, t)| (p, t)).collect(),
+            tree: self.tree.clone(),
+        })
+    }
+
+    fn group(&mut self, path: &str, t: &Table, line: usize) -> Group {
+        match self.str_(path, t, line, "group", true).as_deref() {
+            Some("spark") => Group::Spark,
+            Some("fuel") => Group::Fuel,
+            Some("air") => Group::Air,
+            Some("sensor") => Group::Sensor,
+            Some(o) => {
+                self.add(format!("{path}.group"), line_of(t, "group").unwrap_or(line), format!("group is spark, fuel, air or sensor, not {o:?}"));
+                Group::Sensor
+            }
+            None => Group::Sensor,
+        }
+    }
+
+    fn decimals(&mut self, path: &str, t: &Table, line: usize, key: &str) -> usize {
+        match self.int(path, t, line, key, true) {
+            Some(d @ 0..=6) => d as usize,
+            Some(_) => {
+                self.add(format!("{path}.{key}"), line_of(t, key).unwrap_or(line), "decimals is 0-6");
+                0
+            }
+            None => 0,
+        }
+    }
+
+    fn bit(&mut self, path: &str, t: &Table, line: usize, req: bool) -> Option<u8> {
+        match self.int(path, t, line, "bit", req) {
+            Some(b @ 0..=7) => Some(b as u8),
+            Some(_) => {
+                self.add(format!("{path}.bit"), line_of(t, "bit").unwrap_or(line), "bit is 0-7");
+                None
+            }
+            None => None,
+        }
+    }
+
+    /// A mapping section (`role = "<kind>.<id>"`): unknown roles and dangling or wrong-kind
+    /// references are refused. `None` when the section is absent.
+    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
+        let (t, _) = self.section(sec)?;
+        let mut out = Vec::new();
+        for e in &t.entries {
+            let path = format!("{sec}.{}", e.key);
+            let Some((role, kind)) = roles.iter().find(|(r, _)| *r == e.key) else {
+                self.add(&path, e.line, format!("unknown role '{}'", e.key));
+                continue;
+            };
+            match e.value.as_str() {
+                Some(r) if r.starts_with(&format!("{kind}.")) && exists(r) => out.push((*role, r.to_string())),
+                Some(r) if exists(r) => self.add(&path, e.line, format!("{r:?} is not a {kind} entry")),
+                Some(r) => self.add(&path, e.line, format!("{r:?} names no entry")),
+                None => self.add(&path, e.line, format!("a mapping line is {role} = \"{kind}.<id>\"")),
+            }
+        }
+        Some(out)
+    }
+}
+
+static EMPTY_TABLE: Table = Table::new();

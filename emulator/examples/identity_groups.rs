@@ -5,7 +5,7 @@
 //! cargo run --release --example identity_groups                 # groups and folder splits
 //! cargo run --release --example identity_groups -- --dynamic     # also: executed vs walked code
 //! cargo run --release --example identity_groups -- --golden      # rewrite tests/data/identity-golden.tsv
-//! cargo run --release --example identity_groups -- --signatures  # rewrite src/signatures/gufb.sig
+//! cargo run --release --example identity_groups -- --signatures  # rewrite research/09-calibrations/GUFB/code.sig
 //! ```
 //!
 //! For each group: the strategy id, the reached code, and each member's path, calibration id,
@@ -18,8 +18,8 @@
 //! This measures what the walk misses; it does not feed the identity.
 //!
 //! `--golden` and `--signatures` regenerate the pinned results after a change to the walk, the
-//! hashes or the emulator (bump `identity::IDENTITY_SCHEME` first, and update `tables::GUFB`
-//! to the key printed at the end).
+//! hashes or the emulator (bump `identity::IDENTITY_SCHEME` first, and set `[identity] key` in
+//! `research/09-calibrations/GUFB/ledger.toml` to the key printed at the end).
 
 use eec_emu::harness::{InputModel, Static};
 use eec_emu::identity::{self, CodeMap, CodeSignature, Identity, StrategyId};
@@ -216,7 +216,7 @@ fn main() {
         let d = identity::compare(&a9l.bus, &a9l.map, &b.bus, &b.map);
         println!("    {:<44} {} {d:?} (similarity {:.3})", b.path, b.id.strategy.short(), d.similarity());
     }
-    println!("\nGUFB key (tables::GUFB): {}", a9l.id.key());
+    println!("\nGUFB key: {} (research/09-calibrations/GUFB/ledger.toml: key = \"{}\")", a9l.id.key(), a9l.id.key());
     if golden {
         let mut text = String::from("# Strategy identity of every EEC-IV image in research/09-calibrations/roms/public/catalog.tsv.\n# Written by `cargo run --release --example identity_groups -- --golden`; checked by tests/identity.rs.\n# path\tscheme\tstrategy\tcalibration\tverdict\tfingerprint\n");
         for im in &images {
@@ -229,7 +229,7 @@ fn main() {
     }
     if signatures {
         let sig = CodeSignature::of(&a9l.bus, &a9l.map, "GUFB", a9l.id.key());
-        let out = here.join("src/signatures/gufb.sig");
+        let out = here.join("../research/09-calibrations/GUFB/code.sig");
         std::fs::write(&out, sig.to_bytes()).unwrap();
         println!("wrote {} ({} instructions)", out.display(), sig.entries.len());
     }

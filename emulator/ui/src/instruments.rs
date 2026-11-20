@@ -3,10 +3,12 @@
 //!
 //! It reads the main window's machine on its own 10 Hz timer (not on every emulator tick), so it
 //! costs little emulation speed. Tables work for any EEC-IV image: the lookup hooks are found in
-//! the code (`eec_emu::tables`), every table the strategy reads is listed, and a built-in
-//! definition, where one matches the code, adds names, axes and units.
+//! the code (`eec_emu::tables`), every table the strategy reads is listed, and the definition of a
+//! ledger verified for the image's strategy adds names, axes and units. The module readouts, the
+//! CHECK ENGINE lamp and the stoichiometric ratio come from that ledger's profile.
 
 use crate::app::EecApp;
+use crate::gates::Control;
 use crate::gauge::Gauge;
 use crate::theme::{self, MONO};
 use eec_emu::engine::{A9lReadings, EngineMode};
@@ -14,13 +16,13 @@ use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::time::Duration;
 
 const REFRESH: Duration = Duration::from_millis(100);
-const STOICH: f64 = 14.64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sel {
@@ -45,8 +47,16 @@ struct Snap {
     definition: Option<Definition>,
     cursor: TableCursor,
     module: Option<A9lReadings>,
+    /// The module's MAF reading in its entry's unit (kg/h on A9L).
+    module_maf: Option<(f64, String)>,
+    /// The strategy's stoichiometric A/F (`scalar.stoich`), when its ledger gives one.
+    stoich: Option<f64>,
+    /// The Dashboard tab's gate.
+    dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
     mil: Option<bool>,
+    /// The ledger's blend over the selected table, as a line of text.
+    blend: Option<String>,
     sti: bool,
     /// Calibration bytes for the selected table / function (read from the bus).
     cells: Vec<f64>,
@@ -70,6 +80,8 @@ struct EngineSnap {
     /// Advance the coils fired at, and whether the ignition is on limp-home timing.
     fired_adv: Option<f64>,
     ign_los: bool,
+    /// The plant's fuel stoichiometric A/F (for the wideband gauge).
+    stoich: f64,
 }
 
 impl Instruments {
@@ -138,15 +150,29 @@ impl Instruments {
             clutch: e.state.clutch,
             fired_adv: e.out.spark_adv,
             ign_los: e.ignition_status().los,
+            stoich: e.cfg.stoich,
         });
+        let ledger = m.ledger;
+        // Gate: CONSUMERS[dashboard] "ui Dashboard".
+        let module = m.readings();
+        let module_maf = match (m.profile().and_then(|p| p.dashboard.as_ref()), cpu, &module) {
+            (Some(d), Some(c), Some(_)) => Some((eec_emu::ledger::read_ram(&d.maf, c), d.maf.unit.clone().unwrap_or_default())),
+            _ => None,
+        };
+        let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
         Some(Snap {
             has_rom: cpu.is_some(),
             states: cpu.map_or(0, |c| c.bus.periph.states),
             definition,
             cursor: m.cursor.clone(),
-            module: if app.labels.a9l_bench { cpu.map(A9lReadings::read) } else { None },
+            module,
+            module_maf,
+            stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
+            dash_gate: m.gate(Control::Dashboard),
             engine,
-            mil: app.labels.mil_bit.zip(cpu).map(|(b, c)| c.bus.periph.lso >> b & 1 == 1),
+            blend,
+            // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+            mil: m.mil_bit().zip(cpu).map(|(b, c)| c.bus.periph.lso >> b & 1 == 1),
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -170,6 +196,14 @@ impl Render for Instruments {
         let bg = cx.theme().background;
         let fg = cx.theme().foreground;
         let border = theme::border(cx);
+        let snap = self.snap(cx);
+        // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
+        // disabled and the window shows the tables.
+        let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());
+        let dash_off = dash_tip.is_some();
+        if dash_off && self.tab == 0 {
+            self.tab = 1;
+        }
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .small()
@@ -178,10 +212,10 @@ impl Render for Instruments {
                 this.tab = *ix;
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard"))
+            .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))))
             .child(Tab::new().label("Tables"))
             .child(Tab::new().label("Curves"));
-        let body = match self.snap(cx) {
+        let body = match snap {
             None => div().p_4().child("The emulator window has closed.").into_any_element(),
             Some(s) if !s.has_rom => div().p_4().text_color(theme::muted(cx)).child("No ROM loaded.").into_any_element(),
             Some(s) => match self.tab {
@@ -231,7 +265,7 @@ impl Instruments {
         let rpm = e.map(|e| e.rpm).or(r.map(|r| r.rpm));
         let ect = e.map(|e| e.ect_f).or(r.map(|r| r.ect_f));
         let vbat = e.map(|e| e.vbat).or(r.map(|r| r.vbat));
-        let afr = e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * STOICH);
+        let afr = e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * e.stoich);
         let fmt = |v: Option<f64>, f: &dyn Fn(f64) -> String| v.map_or("—".to_string(), f);
         let big = 290.0;
         let small = 168.0;
@@ -293,17 +327,10 @@ impl Instruments {
                     .justify_center()
                     .gap_1()
                     .child(readout("Inj. pulse (module)", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms"))))
-                    .child(readout("MAF (module)", fmt(r.map(|r| r.maf as f64 * 0.3168), &|v| format!("{v:.1} kg/h"))))
-                    .child(readout("Target AFR", fmt(r.map(|r| r.lambse1 * STOICH), &|v| format!("{v:.2}"))))
+                    .child(readout("MAF (module)", s.module_maf.as_ref().map_or("—".to_string(), |(v, u)| format!("{v:.1} {u}"))))
+                    .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}"))))
                     .child(readout("Intake air", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")))),
             );
-        let note = if e.is_none() && r.is_none() {
-            Some("The dashboard reads the engine simulator and A9L's RAM; this strategy has neither yet, so the gauges are empty. Its tables and curves still work.")
-        } else if e.is_none() {
-            Some("The engine simulator is not the vehicle: gauges show what the module reads (switch Vehicle to Engine for speed, AFR and idle air).")
-        } else {
-            None
-        };
         let _ = cx;
         v_flex()
             .id("dash")
@@ -315,7 +342,6 @@ impl Instruments {
             .bg(rgb(0x0C0C0E))
             .child(h_flex().gap_4().items_center().child(tach.render()).child(centre).child(speedo.render()))
             .child(h_flex().gap_3().children(gauges.into_iter().map(Gauge::render)))
-            .when_some(note, |d, n| d.child(div().text_size(px(11.)).text_color(rgb(0x8E8F96)).child(n)))
     }
 }
 
@@ -326,7 +352,7 @@ fn heat(t: f64) -> Hsla {
     hsla((1.0 - t) * 0.62, 0.55, 0.30, 1.0)
 }
 
-fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32)>, selected: bool, cx: &App) -> Stateful<Div> {
+fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
     let sel_bg = cx.theme().accent;
     div()
         .id(id)
@@ -339,7 +365,17 @@ fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static st
         .child(
             h_flex()
                 .gap_1()
-                .when_some(badge, |d, (b, c)| d.child(div().w(px(12.)).flex_none().text_color(rgb(c)).child(b)))
+                .when_some(badge, |d, (b, c, tip)| {
+                    d.child(
+                        div()
+                            .id(ElementId::NamedInteger(format!("{}-badge", id.0).into(), id.1 as u64))
+                            .w(px(12.))
+                            .flex_none()
+                            .text_color(rgb(c))
+                            .child(b)
+                            .when_some(tip, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx))),
+                    )
+                })
                 .child(div().whitespace_nowrap().overflow_hidden().child(text)),
         )
 }
@@ -365,9 +401,9 @@ impl Instruments {
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(t.group.name()));
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
-                    Some(true) => ("✓", theme::LAMP_ON),
-                    Some(false) => ("✗", theme::BP_RED),
-                    None => ("·", 0x6A6B72),
+                    Some(true) => ("✓", theme::LAMP_ON, Some("Read with defined size".into())),
+                    Some(false) => ("✗", theme::BP_RED, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
+                    None => ("·", 0x6A6B72, None),
                 };
                 list = list.child(list_item(("def-table", i), t.name.clone(), Some(badge), self.table == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
@@ -428,8 +464,12 @@ impl Instruments {
             None => return out.child(div().text_color(muted).child("Select a table.")),
         };
         let hit = s.cursor.get(addr);
-        let show_afr = is_lambda && self.afr;
-        let shown = |v: f64| if show_afr { v * STOICH } else { v };
+        let stoich = s.stoich.filter(|_| is_lambda);
+        let show_afr = stoich.is_some() && self.afr;
+        let shown = |v: f64| match stoich {
+            Some(k) if show_afr => v * k,
+            _ => v,
+        };
         let cells: Vec<f64> = s.cells.iter().map(|&v| shown(v)).collect();
         let (lo, hi) = cells.iter().fold((f64::MAX, f64::MIN), |(a, b), &v| (a.min(v), b.max(v)));
         let dec = if show_afr { 1 } else { decimals };
@@ -438,7 +478,7 @@ impl Instruments {
         let mut head = h_flex().gap_3().items_center().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title)).child(
             div().font_family(MONO).text_color(muted).child(format!("{addr:04X}  ·  {} × {ncols}  ·  {unit}", cells.len() / ncols.max(1))),
         );
-        if is_lambda {
+        if stoich.is_some() {
             head = head.child(
                 Button::new("afr-toggle").xsmall().label(if self.afr { "Show λ" } else { "Show A/F" }).tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.afr = !this.afr;
@@ -472,17 +512,9 @@ impl Instruments {
             None => h_flex().text_color(muted).child("Not read since the last reset (the strategy is not using it now)."),
         };
         out = out.child(live);
-        // LOM blend for the A9L spark tables.
-        if let (Some(r), Some(Sel::Defined(_))) = (&s.module, self.table)
-            && matches!(addr, 0x9574 | 0x95C4 | 0x9614)
-            && s.definition.as_ref().is_some_and(|d| d.name.starts_with("A9L"))
-        {
-            out = out.child(div().text_color(muted).child(format!(
-                "Part-throttle blend Lugtmr {}/32: base 9574 {:.0} %, load-management 95C4 {:.0} %",
-                r.lugtmr.min(32),
-                100.0 - r.lugtmr.min(32) as f64 / 32.0 * 100.0,
-                r.lugtmr.min(32) as f64 / 32.0 * 100.0
-            )));
+        // The ledger's blend relation over this table.
+        if let Some(b) = &s.blend {
+            out = out.child(div().text_color(muted).child(b.clone()));
         }
         // Grid.
         let cw = 58.0;
@@ -514,13 +546,7 @@ impl Instruments {
             }
             grid = grid.child(row);
         }
-        out.child(grid).child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when)).child(
-            div().text_size(px(theme::T_NOTE)).text_color(muted).child(
-                s.definition
-                    .as_ref()
-                    .map_or("No built-in definition matches this image's code.".to_string(), |d| format!("Definition: {} ({}). ✓ = the strategy has read this table with the defined column count.", d.name, d.source)),
-            ),
-        )
+        out.child(grid).child(div().max_w(px(760.)).text_size(px(theme::T_NOTE)).text_color(muted).child(used_when))
     }
 }
 
@@ -560,7 +586,7 @@ impl Instruments {
                     group = Some(f.group);
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(f.group.name()));
                 }
-                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON) } else { ("·", 0x6A6B72) };
+                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON, Some("Read".into())) } else { ("·", 0x6A6B72, None) };
                 list = list.child(list_item(("def-func", i), f.name.clone(), Some(badge), self.func == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Defined(i));

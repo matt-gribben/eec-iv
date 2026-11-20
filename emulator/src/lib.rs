@@ -6,14 +6,16 @@
 //! Status: CPU core (M0-M2), 8061 interrupt controller, master I/O timer, watchdog, A/D,
 //! HSI (sample, transition mask, 11-deep FIFO + holding register, pin and data-available
 //! interrupts), HSO (12-deep command file + holding register, Ford channel/interrupt rules,
-//! pins 0-9), LSO (with change log) and BIDI ports, an STO trouble-code decoder, and an
-//! A9L-specific bench harness (KOEO self-test runs end to end).
+//! pins 0-9), LSO (with change log) and BIDI ports, an STO trouble-code decoder, and a
+//! profile-driven bench harness (KOEO self-test runs end to end on A9L). Strategy-specific data
+//! comes from strategy ledgers (`ledger`).
 //! An engine simulator (`engine`) drives the crank signal and sensors from a simple engine model.
 //! 8065 (EEC-V): the loader classifies each image (`image`), and 8065 images run on the 8065
 //! core (`cpu65`, `bus65`): ROMBANK/BANKn/ALT/RETEI, register and memory banks, the 8065 SFR map.
 //! Not yet modelled: 8065 interrupts, timers, HSO CAM, HSI FIFO and the I/O expander chip; exact
 //! per-mode state timing.
 
+pub mod builtin;
 pub mod bus;
 pub mod bus65;
 pub mod cart;
@@ -28,11 +30,14 @@ pub mod harness;
 pub mod identity;
 pub mod ignition;
 pub mod image;
+pub mod ledger;
 pub mod periph;
 pub mod routine;
 pub mod session;
+pub mod sha256;
 pub mod sto;
 pub mod tables;
+pub mod toml;
 
 pub use bus::Bus;
 pub use cpu::{Cpu, CpuKind, Event};

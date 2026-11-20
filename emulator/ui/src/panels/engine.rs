@@ -1,8 +1,9 @@
 //! Engine tab: drive the simulated engine and vehicle (start, stop, throttle, gear, brake, or a
-//! dyno with RPM held) and compare it with what the module computes from it (A9L's own RAM,
-//! `A9lReadings`).
+//! dyno with RPM held) and compare it with what the module computes from it (its own RAM, through
+//! the strategy's dashboard profile).
 
 use crate::app::EecApp;
+use crate::gates::Control;
 use crate::machine::Plant;
 use crate::theme::{self, MONO};
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
@@ -25,29 +26,32 @@ fn f(c: f64) -> f64 {
 impl EecApp {
     pub(crate) fn render_engine(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let muted = theme::muted(cx);
-        let note = |text: &'static str| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
         let Some(e) = self.machine.engine() else {
-            let allowed = self.labels.a9l_bench && self.has_rom();
+            // Gate: CONSUMERS[engine] "ui Engine tab".
+            let gate = if self.has_rom() { self.machine.gate(Control::EngineTab) } else { Err("") };
             return v_flex()
                 .p_2()
                 .gap_2()
-                .child(note(if allowed {
-                    "The engine simulator is not the vehicle. Switch to it to start and drive a simulated A9L Mustang (5.0 V8, with the TFI or EDIS ignition its calibration selects):"
-                } else {
-                    "The engine simulator models the A9L (Mustang 5.0) strategy; load an A9L image to use it."
-                }))
-                .when(allowed, |d| {
-                    d.child(h_flex().child(Button::new("use-engine").small().primary().label("Use the engine simulator").tab_stop(false).on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.set_inputs(|i| i.plant = Plant::Engine);
-                            this.refocus(window, cx);
-                            cx.notify();
-                        }),
-                    )))
-                })
+                .child(
+                    h_flex().child(
+                        Button::new("use-engine")
+                            .small()
+                            .primary()
+                            .label("Use the engine simulator")
+                            .tab_stop(false)
+                            .disabled(gate.is_err())
+                            .when_some(gate.err().filter(|t| !t.is_empty()), |b, tip| b.tooltip(tip))
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.set_inputs(|i| i.plant = Plant::Engine);
+                                this.refocus(window, cx);
+                                cx.notify();
+                            })),
+                    ),
+                )
                 .into_any_element();
         };
-        let rom = self.machine.cpu.as_ref().map(A9lReadings::read);
+        // Gate: CONSUMERS[dashboard] "ui Dashboard" (the module column).
+        let rom = self.machine.readings();
         let controls = self.render_engine_controls(e, cx);
         let readouts = render_readouts(e, rom.as_ref(), muted);
         h_flex()
@@ -68,6 +72,8 @@ impl EecApp {
     fn render_engine_controls(&self, e: &EngineSim, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
         let s = &self.engine_sliders;
+        // Gate: CONSUMERS[engine] "ui Start".
+        let start_gate = self.machine.gate(Control::Start);
         // While a routine drives the engine its sliders follow the routine and can't be moved.
         let scripted = self.routine_running();
         let row = |label: &'static str, slider: &Entity<SliderState>, value: String, enabled: bool| {
@@ -143,9 +149,9 @@ impl EecApp {
                             .small()
                             .primary()
                             .label("Start")
-                            .tooltip("Crank; it starts by itself once the module fires injectors and spark")
+                            .tooltip(start_gate.err().unwrap_or("Crank; it starts by itself once the module fires injectors and spark"))
                             .tab_stop(false)
-                            .disabled(mode != EngineMode::Off || !self.has_rom())
+                            .disabled(mode != EngineMode::Off || !self.has_rom() || start_gate.is_err())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 if let Some(e) = this.machine.engine_mut() {
                                     e.ctl.mode = EngineMode::Crank;
@@ -274,13 +280,15 @@ impl EecApp {
     }
 }
 
-/// The ignition and why: "EDIS-8 (Hphidres 1, PIPsC 8)" or "TFI (forced)". A synthetic EDIS-4 or
-/// EDIS-6 on A9L keeps the V8 fuel side, so it checks spark only.
+/// The ignition and why: "EDIS-8 (Hphidres 1, PIPsC 8)" or "TFI (forced)", with the selector and
+/// PIPs-per-cycle scalars named as the engine profile names them. A synthetic EDIS-4 or EDIS-6 on
+/// a V8 strategy keeps its fuel side, so it checks spark only.
 fn ignition_kind(e: &EngineSim) -> String {
     let src = e.ignition_source();
     let kind = e.ignition.kind().name().to_uppercase();
+    let ign = &e.cfg.ledger.engine().ignition;
     let why = match (src.from_calibration, src.hphidres, src.pipsc) {
-        (true, Some(h), Some(p)) => format!("Hphidres {h}, PIPsC {p}{}", if src.pipsc_ignored { " ignored" } else { "" }),
+        (true, Some(h), Some(p)) => format!("{} {h}, {} {p}{}", ign.selector.name, ign.pips_per_cycle.name, if src.pipsc_ignored { " ignored" } else { "" }),
         (true, _, _) => "configured".into(),
         (false, _, _) => "forced".into(),
     };
@@ -373,7 +381,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
         ("Idle air duty", format!("{:.0} %", o.isc_duty * 100.0), "-".into()),
         ("EGR duty", format!("{:.0} %", o.evr_duty * 100.0), "-".into()),
         ("Battery", format!("{:.2} V", s.vbat), opt(r.map(|r| format!("{:.2} V", r.vbat)))),
-        ("Barometer", "29.9 inHg".into(), opt(r.map(|r| format!("{:.1} inHg", r.bp_inhg)))),
+        ("Barometer", format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389), opt(r.map(|r| format!("{:.1} inHg", r.bp_inhg)))),
         ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), "-".into()),
         ("Module flags", "".into(), opt(flags)),
     ];
@@ -386,7 +394,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
                 .text_color(muted)
                 .child(div().w(px(100.)).child(""))
                 .child(cell(190., "simulated engine".into()))
-                .child(cell(170., "module (A9L RAM)".into())),
+                .child(cell(170., "ECU".into())),
         )
         .children(rows.into_iter().map(|(label, sim, ecu)| {
             h_flex().h(px(17.)).child(div().w(px(100.)).text_color(muted).child(label)).child(cell(190., sim)).child(cell(170., ecu))

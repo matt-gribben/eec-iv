@@ -7,7 +7,7 @@
 //!
 //! What a session holds:
 //! - the loaded image (kept untouched) and the machine built from it ([`Cpu`]);
-//! - the plant: nothing, the A9L bench, or the engine simulator ([`Plant`]);
+//! - the plant: nothing, the strategy's bench, or the engine simulator ([`Plant`]);
 //! - a [`TableCursor`] that sees every instruction before it runs, so lookups are recorded;
 //! - the harness inputs (A/D counts, HSI pin levels, square waves such as PIP), which survive a
 //!   reset;
@@ -27,19 +27,21 @@
 //! - **Errors are values.** A bad argument or a command that does not apply returns `Err(text)`;
 //!   nothing panics on input.
 //!
-//! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load, and
-//! the built-in definitions are matched against it ([`tables::match_definition`]). The A9L-only
-//! features (Keep-Alive Memory range for `key_cycle`, the module's readings and trouble codes,
-//! the bench and engine plants) apply only when that match is the A9L definition verified for
-//! the image's strategy key, which is the GUFB strategy ([`tables::GUFB`]); so the RAM
-//! addresses these features use are FACT for every image they apply to. An image whose code is
-//! close to GUFB (a patched copy such as A9L2) is reported as related by `info` and `definition`,
-//! and gets none of them.
+//! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load and
+//! matched against the session's strategy ledgers ([`Registry::match_image`]; the built-in ones
+//! unless the front end loaded a directory first). Only a ledger verified for the image's strategy
+//! key applies; its profile's capabilities gate the strategy-specific features (the Keep-Alive
+//! Memory range for `key_cycle`, the module's readings and trouble codes, the bench and engine
+//! plants), so the RAM addresses and pins these features use are the ledger's for every image
+//! they apply to. A feature whose capability the image's ledger lacks is refused with one text
+//! (`Registry::refusal`). An image whose code is close to a ledger's strategy (a patched copy such
+//! as A9L2) is reported as related by `info` and `definition`, and gets none of them.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim, IgnitionChoice};
-use crate::harness::{self, a9l_pins, A9lBench, InputModel, A9L_KAM};
+use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
+use crate::harness::{self, A9lBench, InputModel};
 use crate::identity;
+use crate::ledger::{Capability, LedgerMatch, Profile, Registry, StrategyLedger};
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
@@ -47,6 +49,7 @@ use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 // ------------------------------------------------------------------------------ values
 
@@ -179,9 +182,9 @@ pub enum RunLength {
 pub enum PlantKind {
     /// Nothing reacts: every input is what `set_ad`, `set_hsi` and `set_pip_rpm` say.
     None,
-    /// The A9L bench: in-range sensors, BP pulses, the OCC and fuel-pump-monitor models.
+    /// The strategy's bench: in-range sensors, BP pulses, the OCC and fuel-pump-monitor models.
     Bench,
-    /// The engine simulator (A9L 5.0): crank signal, ignition feedback, every sensor.
+    /// The engine simulator: crank signal, ignition feedback, every sensor.
     Engine,
 }
 
@@ -217,7 +220,7 @@ pub struct EngineSettings {
     pub temperature: Option<f64>,
     /// Multiplies the thermal model's time (warm-up, cool-down).
     pub warmup_rate: Option<f64>,
-    /// The ignition module: `Auto` (A9L: from Hphidres and PIPsC) or a forced kind.
+    /// The ignition module: `Auto` (from the profile's ignition selector) or a forced kind.
     pub ignition: Option<IgnitionChoice>,
     /// The module's spark output (SPOUT or SAW) disconnected.
     pub spark_out_open: Option<bool>,
@@ -245,13 +248,13 @@ pub enum Command {
     /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
     /// and the plant stay; a running engine stops.
     Reset,
-    /// Power off and on keeping Keep-Alive Memory (A9L: 0x0700-0x07FF).
+    /// Power off and on keeping Keep-Alive Memory (the key-cycle profile's range).
     KeyCycle,
     Run(RunLength),
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
-    /// revolution (default [`default_pips_per_rev`]: the A9L engine's geometry, a V8's 4).
+    /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
     /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
     SetHsiWave { pin: u8, hz: f64 },
@@ -287,7 +290,7 @@ pub enum Command {
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
     A9lReadings,
-    /// Trouble codes decoded from the STO line since the last load, reset or key cycle (A9L).
+    /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
     /// Run a routine to the end (or `max_seconds` of emulated time).
     Routine { source: RoutineSource, max_seconds: Option<f64> },
@@ -581,11 +584,10 @@ pub const MAX_TABLE_DIM: u16 = 64;
 pub const MAX_SNAPSHOTS: usize = 64;
 /// A routine stops after this much emulated time unless the command gives `max_seconds`.
 pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
-/// PIP pulses per crankshaft revolution for `set_pip_rpm` unless it says otherwise: one per
-/// cylinder event of the engine simulator's default geometry (the A9L V8: 4; a 4-cylinder engine
-/// has 2, a V6 3).
+/// PIP pulses per crankshaft revolution for `set_pip_rpm` on an image with no engine profile: a
+/// V8's 4 (a 4-cylinder engine has 2, a V6 3). With a profile, its `[plant] pips_per_rev`.
 pub fn default_pips_per_rev() -> u8 {
-    EngineConfig::default().geometry.pips_per_rev() as u8
+    4
 }
 /// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
 /// revolution is 5,333 Hz).
@@ -598,8 +600,6 @@ pub const MAX_OUTPUT_HISTORY: usize = 16_384;
 pub const DEFAULT_OUTPUTS: usize = 100;
 /// Commands kept in the command log; past this the log is marked truncated.
 pub const MAX_LOG: usize = 100_000;
-/// The STO line on A9L: LSO bit 5 (FACT, `sto.rs`).
-const A9L_STO_BIT: u8 = 5;
 /// The LSO log is moved into the STO record at least this often (instructions), so it never
 /// fills (it records ~1,300 software-PWM changes per emulated second on A9L).
 const HARVEST_EVERY: u64 = 1_000_000;
@@ -671,18 +671,19 @@ impl Plant {
     /// for the bench, see [`apply_inputs`]).
     fn driven_hsi(&self) -> u8 {
         match self {
-            Plant::Bench(_) => self.owned_hsi() | 1 << a9l_pins::BP,
+            Plant::Bench(b) => self.owned_hsi() | 1 << b.profile().bp_hsi,
             _ => self.owned_hsi(),
         }
     }
 
-    /// External input ports (`Bus::input_ports`) the plant sets: the A9L fuel-pump monitor on
-    /// 0x0930 (the engine simulator includes the bench model). They must go when the plant does,
-    /// or the strategy keeps reading the plant's last value.
+    /// External input ports (`Bus::input_ports`) the plant sets: the bench profile's fuel-pump
+    /// monitor port (the engine simulator includes the bench model). They must go when the plant
+    /// does, or the strategy keeps reading the plant's last value.
     fn owned_ports(&self) -> &'static [u16] {
         match self {
             Plant::None => &[],
-            Plant::Bench(_) | Plant::Engine(_) => &[A9lBench::PORT_0930],
+            Plant::Bench(b) => std::slice::from_ref(&b.profile().fpm_port),
+            Plant::Engine(e) => std::slice::from_ref(&e.cfg.ledger.bench().fpm_port),
         }
     }
 }
@@ -776,18 +777,25 @@ struct Image {
     offset: usize,
     /// The image's identity, computed once at load (`identity::identify`).
     identity: identity::Identity,
-    /// How the built-in definitions relate to it (`tables::match_definition`).
+    /// How the session's ledgers relate to it (`Registry::match_image`).
+    ledger_match: LedgerMatch,
+    /// The definition side of that match.
     matched: DefinitionMatch,
     /// The definition verified for the image's strategy, if any.
     definition: Option<Definition>,
-    /// The verified definition is the A9L one, for the GUFB strategy: the A9L-only features
-    /// apply (see the module docs).
-    a9l: bool,
+    /// The ledger verified for the image's strategy: its profile gates the strategy-specific
+    /// features (see the module docs).
+    ledger: Option<&'static StrategyLedger>,
 }
 
 impl Image {
-    fn a9l(&self) -> bool {
-        self.a9l
+    fn profile(&self) -> Option<&'static Profile> {
+        self.ledger.map(|l| &l.profile)
+    }
+
+    /// Whether the verified ledger declares `c`.
+    fn has(&self, c: Capability) -> bool {
+        self.profile().is_some_and(|p| p.has(c))
     }
 
     fn contains(&self, addr: u16, len: usize) -> bool {
@@ -815,6 +823,11 @@ pub struct Session {
     /// a snapshot: a restore is itself a logged command.
     log: Vec<Value>,
     log_truncated: bool,
+    /// The strategy ledgers images are matched against; `None` is the built-in ones.
+    registry: Option<&'static Registry>,
+    /// The `ledgers` request that loaded `registry` from a directory, logged ahead of every
+    /// `load` so a replay loads the same ledgers.
+    ledgers_request: Option<Value>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -828,6 +841,89 @@ impl Session {
         Session::default()
     }
 
+    /// A session that matches images against `registry` instead of the built-in ledgers.
+    pub fn with_registry(registry: &'static Registry) -> Session {
+        Session { registry: Some(registry), ..Session::default() }
+    }
+
+    /// The strategy ledgers images are matched against.
+    pub fn registry(&self) -> &'static Registry {
+        self.registry.unwrap_or_else(Registry::builtin)
+    }
+
+    /// The `ledgers` request: the built-in ledgers plus every `<dir>/*/ledger.toml` (`dir`
+    /// relative to `base`), or the built-in ones alone with `None`. Only before the first `load`;
+    /// every later `load` logs it first, so a replay loads the same set. Responds with the
+    /// ledgers, or every refusal.
+    pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
+        check(self.image.is_none(), || "load ledgers before the image".into())?;
+        let registry = match dir {
+            None => Registry::builtin(),
+            Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
+        };
+        self.registry = dir.map(|_| registry);
+        self.ledgers_request = dir.map(|d| map([("cmd", "ledgers".into()), ("dir", d.into())]));
+        let list = registry
+            .ledgers
+            .iter()
+            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("builtin", l.builtin.into())]))
+            .collect();
+        Ok(map([("ledgers", Value::List(list))]))
+    }
+
+    /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,
+    /// strategy, names, source, how the image matched, the member image it is, its capabilities,
+    /// conflicts and the whole file as a tree. With no verified ledger every field is null except
+    /// `match` (and `related`, the key of a related ledger), and `capabilities` is empty.
+    pub fn ledger_value(&self) -> Response {
+        let img = self.image.as_ref().ok_or(NO_IMAGE)?;
+        let related = match &img.ledger_match {
+            LedgerMatch::Related { ledger, .. } => Value::Str(ledger.key.to_string()),
+            _ => Value::Null,
+        };
+        let Some(l) = img.ledger else {
+            return Ok(map([
+                ("key", Value::Null),
+                ("strategy", Value::Null),
+                ("short_name", Value::Null),
+                ("source", Value::Null),
+                ("builtin", Value::Null),
+                ("match", match_value(&img.matched)),
+                ("related", related),
+                ("member", Value::Null),
+                ("capabilities", Value::List(Vec::new())),
+                ("conflicts", Value::Null),
+                ("file", Value::Null),
+            ]));
+        };
+        let member = l.member_for(&img.bytes, &img.identity.calibration.to_string()).map(|m| m.id.clone());
+        let summary = l.summary_value();
+        let get = |k: &str| summary.get(k).cloned().unwrap_or(Value::Null);
+        Ok(map([
+            ("key", get("key")),
+            ("strategy", get("strategy")),
+            ("short_name", get("short_name")),
+            ("source", get("source")),
+            ("builtin", get("builtin")),
+            ("match", match_value(&img.matched)),
+            ("related", related),
+            ("member", member.into()),
+            ("capabilities", get("capabilities")),
+            ("conflicts", get("conflicts")),
+            ("file", get("file")),
+        ]))
+    }
+
+    /// The verified ledger's profile when it declares `c`; otherwise the refusal (§6.4) for
+    /// `what`, ending with `hint`.
+    fn need(&self, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
+        let img = self.img();
+        match img.profile() {
+            Some(p) if p.has(c) => Ok(p),
+            _ => Err(self.registry().refusal(c, what, &img.matched.describe(), hint)),
+        }
+    }
+
     /// Runs one command. A state-changing command that succeeds is added to the command log
     /// (a `load` starts a new log).
     pub fn execute(&mut self, cmd: Command) -> Response {
@@ -838,6 +934,7 @@ impl Session {
             if is_load {
                 self.log.clear();
                 self.log_truncated = false;
+                self.log.extend(self.ledgers_request.clone());
             }
             if self.log.len() < MAX_LOG {
                 self.log.push(v);
@@ -971,9 +1068,10 @@ impl Session {
         // the definition match.
         let map = identity::code_map(&cpu.bus);
         let id = identity::identify_with(&cpu.bus, &map);
-        let matched = tables::match_definition(&cpu.bus, &map, &id);
+        let ledger_match = self.registry().match_image(&cpu.bus, &map, &id);
+        let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
-        let a9l = id.key() == tables::GUFB && definition.as_ref().is_some_and(|d| d.name == tables::a9l().name);
+        let ledger = ledger_match.verified();
         let cursor = TableCursor::for_image(&cpu.bus);
         self.image = Some(Image {
             name,
@@ -982,12 +1080,14 @@ impl Session {
             last: (0x2000 + len - 1) as u16,
             offset,
             identity: id,
+            ledger_match,
             matched,
             definition,
-            a9l,
+            ledger,
         });
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs: Inputs::default(), sto: StoTrack::default(), outputs, edits: Vec::new() };
+        let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new() };
         after_power(&mut st);
         self.state = Some(st);
         self.snapshots.clear();
@@ -1008,13 +1108,22 @@ impl Session {
         Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
     }
 
-    /// The Keep-Alive Memory range, where it is known.
+    /// The Keep-Alive Memory range, where the key-cycle profile gives it.
     fn kam(&self) -> Result<RangeInclusive<u16>, String> {
-        if self.img().a9l() {
-            Ok(A9L_KAM)
-        } else {
-            Err(format!("the Keep-Alive Memory range is known only for A9L (the GUFB strategy), and this image's strategy is not GUFB ({}), so it cannot be kept over a key cycle; use reset", self.img().matched.describe()))
-        }
+        // Gate: CONSUMERS[key_cycle] "session key_cycle".
+        let p = self.need(Capability::KeyCycle, "key_cycle", "; use reset")?;
+        Ok(p.key_cycle.as_ref().expect("declared").kam.clone())
+    }
+
+    /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
+    // Gate: CONSUMERS[engine] "session set_pip_rpm default" (4 without an engine profile).
+    fn pips_per_rev_default(&self) -> u8 {
+        self.image.as_ref().and_then(Image::profile).and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
+    }
+
+    /// The STO line's LSO bit, when the self-test profile gives it.
+    fn sto_bit(&self) -> Option<u8> {
+        self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
     }
 
     fn key_cycle(&mut self) -> Result<(), String> {
@@ -1047,9 +1156,12 @@ impl Session {
                     ("word_function", func_hook(hooks.word_fn)),
                 ]),
             ),
+            // Gate: CONSUMERS[definition] "session info.definition".
             ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
             ("definition_match", match_value(&img.matched)),
-            ("a9l_features", img.a9l().into()),
+            ("a9l_features", [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine].iter().all(|c| img.has(*c)).into()),
+            ("ledger", img.ledger.map(|l| l.key.to_string()).into()),
+            ("capabilities", Capability::ALL.iter().filter(|c| img.has(**c)).map(|c| c.name()).collect::<Vec<_>>().into()),
             ("identity", identity_value(&img.identity)),
             ("plant", st.plant.kind().name().into()),
             ("time_s", self.now_s().into()),
@@ -1065,7 +1177,7 @@ impl Session {
 
     /// Runs until the state count reaches `end` or `max` instructions have run.
     fn advance(&mut self, end: Option<u64>, max: Option<u64>) -> RunTotals {
-        let a9l = self.image.as_ref().is_some_and(Image::a9l);
+        let sto_bit = self.sto_bit();
         let st = self.st_mut();
         let start = st.cpu.states;
         let mut t = RunTotals::default();
@@ -1090,10 +1202,10 @@ impl Session {
             since_harvest += 1;
             if since_harvest >= HARVEST_EVERY {
                 since_harvest = 0;
-                harvest(st, a9l);
+                harvest(st, sto_bit);
             }
         }
-        harvest(st, a9l);
+        harvest(st, sto_bit);
         t.states = st.cpu.states - start;
         t
     }
@@ -1161,7 +1273,7 @@ impl Session {
 
     fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
         check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
-        let ppr = pips_per_rev.unwrap_or_else(default_pips_per_rev);
+        let ppr = pips_per_rev.unwrap_or_else(|| self.pips_per_rev_default());
         check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
         check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
@@ -1221,9 +1333,9 @@ impl Session {
     fn outputs(&mut self, last: Option<usize>) -> Response {
         let n = last.unwrap_or(DEFAULT_OUTPUTS);
         check(n <= MAX_OUTPUT_HISTORY, || format!("last must be 0-{MAX_OUTPUT_HISTORY}"))?;
-        let a9l = self.img().a9l();
+        let sto_bit = self.sto_bit();
         let st = self.st_mut();
-        harvest(st, a9l);
+        harvest(st, sto_bit);
         let secs = |s: u64| Value::from(s as f64 / STATES_PER_SECOND as f64);
         let o = &st.outputs;
         let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
@@ -1247,16 +1359,20 @@ impl Session {
     }
 
     fn set_plant(&mut self, kind: PlantKind) -> Response {
-        let a9l = self.img().a9l();
-        check(kind == PlantKind::None || a9l, || {
-            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB ({}; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead", kind.name(), self.img().matched.describe())
-        })?;
+        const HINT: &str = "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead";
+        // Gate: CONSUMERS[bench] "session plant bench", CONSUMERS[engine] "session plant engine".
+        let profile = match kind {
+            PlantKind::None => None,
+            PlantKind::Bench => Some(self.need(Capability::Bench, "plant bench", HINT)?),
+            PlantKind::Engine => Some(self.need(Capability::Engine, "plant engine", HINT)?),
+        };
+        let ledger = self.img().ledger;
         let st = self.st_mut();
         if st.plant.kind() != kind {
             if let Plant::Engine(e) = &mut st.plant {
                 // The engine leaves: stop its crank signal and road-speed pulses.
                 e.key_off(&mut st.cpu);
-                st.cpu.bus.periph.set_hsi_square_wave(engine::pins::VSS, 0);
+                st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
             }
             // The plant's input ports go with it (the next plant sets its own on its first update).
             let ports = st.plant.owned_ports();
@@ -1264,13 +1380,14 @@ impl Session {
             st.plant = match kind {
                 PlantKind::None => Plant::None,
                 PlantKind::Bench => {
+                    let bench = profile.and_then(|p| p.bench.as_ref()).expect("declared");
                     // The bench's in-range sensors (as the UI does); they can be moved afterwards.
-                    for (ch, v) in harness::A9L_KOEO_AD {
+                    for &(ch, v) in &bench.koeo_ad {
                         st.inputs.ad[ch] = v;
                     }
-                    Plant::Bench(A9lBench::new())
+                    Plant::Bench(A9lBench::from_profile(bench))
                 }
-                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::a9l())),
+                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.expect("declared")).expect("declared"))),
             };
             apply_inputs(st);
         }
@@ -1352,8 +1469,10 @@ impl Session {
         }
         let st = self.st();
         let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
-        // The engine plant is A9L-only, so Saftot is the module's commanded advance.
-        Ok(engine_status(e, Some(A9lReadings::read(&st.cpu).spark_adv)))
+        // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
+        // the module's commanded advance (on A9L, Saftot).
+        // Gate: CONSUMERS[dashboard] "session engine commanded spark".
+        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), &st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -1497,6 +1616,7 @@ impl Session {
 
     // -------------------------------------------------------------------------- tables
 
+    // Gate: CONSUMERS[definition] "session lookups" (names from the verified definition only).
     fn lookups(&self) -> Value {
         let (img, st) = (self.img(), self.st());
         let def = img.definition.as_ref();
@@ -1544,6 +1664,7 @@ impl Session {
         map([("tables", Value::List(tables)), ("functions", Value::List(functions))])
     }
 
+    // Gate: CONSUMERS[definition] "session definition" (the verified ledger's definition only).
     fn definition(&self) -> Value {
         let (img, st) = (self.img(), self.st());
         let Some(d) = img.definition.as_ref() else {
@@ -1629,15 +1750,12 @@ impl Session {
         Ok(map([("instructions", Value::List(out))]))
     }
 
-    // -------------------------------------------------------------------------- A9L
-
-    fn a9l_guard(&self, what: &str) -> Result<(), String> {
-        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image's strategy is not GUFB ({}; the built-in A9L definition does not apply to it)", self.img().matched.describe()))
-    }
+    // -------------------------------------------------------------------------- module readings and codes
 
     fn a9l_readings(&self) -> Response {
-        self.a9l_guard("a9l_readings")?;
-        let r = A9lReadings::read(&self.st().cpu);
+        // Gate: CONSUMERS[dashboard] "session a9l_readings".
+        let p = self.need(Capability::Dashboard, "a9l_readings", "")?;
+        let r = A9lReadings::read_with(p.dashboard.as_ref().expect("declared"), &self.st().cpu);
         Ok(map([
             ("rpm", r.rpm.into()),
             ("cranking", r.cranking.into()),
@@ -1658,14 +1776,14 @@ impl Session {
         ]))
     }
 
+    /// Decoded STO blocks; none without a self-test profile.
+    // Gate: CONSUMERS[self_test] "session sto_blocks".
     fn sto_blocks(&mut self) -> Vec<StoBlock> {
-        if !self.img().a9l() {
-            return Vec::new();
-        }
+        let Some(bit) = self.sto_bit() else { return Vec::new() };
         let st = self.st_mut();
-        harvest(st, true);
+        harvest(st, Some(bit));
         let now = st.cpu.bus.periph.states;
-        let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, A9L_STO_BIT, 0, st.sto.gap.unwrap_or(now)));
+        let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, bit, 0, st.sto.gap.unwrap_or(now)));
         if st.sto.gap.is_some() {
             blocks.pop();
         }
@@ -1673,7 +1791,8 @@ impl Session {
     }
 
     fn codes_cmd(&mut self) -> Response {
-        self.a9l_guard("codes")?;
+        // Gate: CONSUMERS[self_test] "session codes".
+        self.need(Capability::SelfTest, "codes", "")?;
         let blocks: Vec<Value> = self
             .sto_blocks()
             .into_iter()
@@ -1760,22 +1879,28 @@ impl RoutineHost for Session {
             _ => None,
         }
     }
+    // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        // The addresses are A9L's; for any other strategy they would be nonsense.
-        if self.image.as_ref()?.a9l() { self.state.as_ref().map(|s| A9lReadings::read(&s.cpu)) } else { None }
+        let d = self.image.as_ref()?.profile()?.dashboard.as_ref()?;
+        self.state.as_ref().map(|s| A9lReadings::read_with(d, &s.cpu))
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
+        let Some(t) = self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()) else { return };
         if let Some(st) = self.state.as_mut() {
-            st.inputs.hsi = if grounded { st.inputs.hsi & a9l_pins::STI_GROUNDED } else { st.inputs.hsi | !a9l_pins::STI_GROUNDED };
+            let m = 1u8 << t.sti_hsi;
+            st.inputs.hsi = if grounded { st.inputs.hsi & !m } else { st.inputs.hsi | m };
             apply_inputs(st);
         }
     }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle" (through the session key_cycle gate).
     fn key_cycle(&mut self) -> Result<(), String> {
         if self.state.is_none() {
             return Err(NO_IMAGE.into());
         }
         Session::key_cycle(self)
     }
+    // Gate: CONSUMERS[self_test] "RoutineHost::codes" (through sto_blocks).
     fn codes(&mut self) -> Vec<StoBlock> {
         if self.state.is_none() {
             return Vec::new();
@@ -1827,8 +1952,8 @@ fn apply_inputs(st: &mut State) {
     for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
         *half = wave_half_period(hz);
     }
-    if let Plant::Bench(_) = st.plant {
-        want_half[a9l_pins::BP as usize] = harness::A9L_BP_HALF_PERIOD;
+    if let Plant::Bench(b) = &st.plant {
+        want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
     }
     let p = &mut st.cpu.bus.periph;
     for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&st.inputs.ad).enumerate() {
@@ -1851,11 +1976,12 @@ fn apply_inputs(st: &mut State) {
     p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
 }
 
-/// Moves the core's LSO and HSO logs into the output history and the STO line's edges into the
-/// STO record (A9L), then empties both core logs. Runs at least every [`HARVEST_EVERY`]
+/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (LSO bit
+/// `sto_bit`, from the self-test profile) into the STO record, then empties both core logs. Runs at least every [`HARVEST_EVERY`]
 /// instructions, so neither core log fills (the LSO log holds 100,000 changes, the HSO log
 /// 10,000 commands).
-fn harvest(st: &mut State, a9l: bool) {
+// Gate: CONSUMERS[self_test] "session STO harvest" (no STO record without a self-test profile).
+fn harvest(st: &mut State, sto_bit: Option<u8>) {
     let p = &mut st.cpu.bus.periph;
     let out = &mut st.outputs;
     for ch in &p.lso_log {
@@ -1869,8 +1995,8 @@ fn harvest(st: &mut State, a9l: bool) {
     for e in p.hso_log.drain(..) {
         push_bounded(&mut out.hso, e);
     }
-    if a9l {
-        let m = 1u8 << A9L_STO_BIT;
+    if let Some(bit) = sto_bit {
+        let m = 1u8 << bit;
         for ch in &p.lso_log {
             let on = ch.value & m != 0;
             if on != st.sto.level {
@@ -1886,7 +2012,7 @@ fn harvest(st: &mut State, a9l: bool) {
 }
 
 /// The ignition as the session reports it: what it is and why, what the module asked for
-/// (`commanded_adv`, A9L's Saftot) against what it decoded and fired, and every model parameter
+/// (`commanded_adv`, the dashboard's spark_adv; A9L's Saftot) against what it decoded and fired, and every model parameter
 /// with its label. Parameters labelled UNKNOWN are defaults, not measurements; `defaults` lists
 /// them. `unscoped` lists those a source states but no scope has checked yet.
 fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {

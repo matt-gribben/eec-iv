@@ -1,0 +1,768 @@
+//! The ledger walker's refusals (`docs/plans/ledger-format.md` §2, §6, §12: L2 and L3), on
+//! edits of the built-in GUFB ledger text. Needs no ROM.
+
+use eec_emu::defs::Refusal;
+use eec_emu::ledger::{Capability, StrategyLedger, BUILTIN, PHASE_ROLES};
+
+const SOURCE: &str = "research/09-calibrations/GUFB/ledger.toml";
+
+fn text() -> &'static str {
+    BUILTIN[0].text
+}
+
+fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
+    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature, false)
+}
+
+/// `text` with `from` replaced (exactly once) by `to`.
+#[track_caller]
+fn edit(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from:?} is not unique in the ledger");
+    text.replacen(from, to, 1)
+}
+
+/// The 1-based line of the first line containing `needle`.
+#[track_caller]
+fn line_of(text: &str, needle: &str) -> usize {
+    text.lines().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("{needle:?} not in the text")) + 1
+}
+
+/// `text` without the line `key = …` of section `[section]`.
+#[track_caller]
+fn remove_key(text: &str, section: &str, key: &str) -> String {
+    let header = format!("[{section}]");
+    let mut out = Vec::new();
+    let (mut inside, mut done) = (false, false);
+    for l in text.lines() {
+        if l.starts_with('[') {
+            inside = l.trim() == header;
+        }
+        let is_key = l.split('=').next().is_some_and(|k| k.trim() == key) && l.contains('=');
+        if inside && !done && is_key && !l.starts_with('[') {
+            done = true;
+            continue;
+        }
+        out.push(l);
+    }
+    assert!(done, "no {key} in [{section}]");
+    out.join("\n") + "\n"
+}
+
+/// `text` without the section `[section]` (its header and keys, up to the next header).
+#[track_caller]
+fn remove_section(text: &str, section: &str) -> String {
+    let header = format!("[{section}]");
+    let mut out = Vec::new();
+    let (mut inside, mut done) = (false, false);
+    for l in text.lines() {
+        if l.starts_with('[') {
+            inside = l.trim() == header;
+            done |= inside;
+        }
+        if !inside {
+            out.push(l);
+        }
+    }
+    assert!(done, "no [{section}]");
+    out.join("\n") + "\n"
+}
+
+/// A signal line without its `display = "…"`.
+fn strip_display(l: &str) -> String {
+    match l.find(", display = \"") {
+        Some(i) => {
+            let rest = &l[i + ", display = \"".len()..];
+            let end = rest.find('"').unwrap() + 1;
+            format!("{}{}", &l[..i], &rest[end..])
+        }
+        None => l.to_string(),
+    }
+}
+
+#[track_caller]
+fn refused(text: &str, field: &str, reason: &str) -> Refusal {
+    let r = match parse(text) {
+        Ok(_) => panic!("{field}: loaded"),
+        Err(r) => r,
+    };
+    assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(reason)), "{field} / {reason}:\n{r}");
+    r
+}
+
+#[test]
+fn the_unedited_text_loads() {
+    parse(text()).unwrap_or_else(|r| panic!("{r}"));
+}
+
+/// L2: one case per rule; each refusal names the field path and the line.
+#[test]
+fn refusals_name_the_line_and_field() {
+    let t = text();
+    let egr_label = "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"FACT\"\n";
+    let egr_src = "src       = \"a9l-tables-and-idle.md:57\"\n";
+    // (edited text, field, reason, the text on the line it must name)
+    let cases: Vec<(String, &str, &str, &str)> = vec![
+        // Unknown key, unknown section.
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\ncolour = \"red\"\n"), "table.spark_base.colour", "unknown key", "colour = \"red\""),
+        (format!("{t}\n[gizmo]\nx = 1\n"), "gizmo", "unknown section", "[gizmo]"),
+        // Labels and sources.
+        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\n"), "table.spark_egr.label", "missing", "[table.spark_egr]"),
+        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"PROBABLE\"\n"), "table.spark_egr.label", "FACT, INFERENCE or UNKNOWN", "\"PROBABLE\""),
+        (edit(t, egr_src, ""), "table.spark_egr.src", "FACT needs a src", "[table.spark_egr]"),
+        (edit(t, "occ_base_counts       = { v = 256, label = \"INFERENCE\"", "occ_base_counts       = { v = 256, label = \"UNKNOWN\""), "bench.occ_base_counts", "an UNKNOWN field has no v", "occ_base_counts"),
+        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { colour = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.colour", "not a key of the entry", "colour = \"INFERENCE\""),
+        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { scale = \"UNKNOWN\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.scale", "FACT or INFERENCE", "scale = \"UNKNOWN\""),
+        // Syntax and value forms.
+        (edit(t, "full   = 32", "full   = 0x20"), "file", "only decimal numbers", "full   = 0x20"),
+        (edit(t, "addr       = \"0x9B30\"", "addr       = \"0x9b30\""), "function.injector_offset.addr", "not written 0xHHHH", "\"0x9b30\""),
+        (edit(t, "addr      = \"0x9664\"", "addr      = \"8:0x9664\""), "table.spark_egr.addr", "banked addresses need EEC-V T1", "8:0x9664"),
+        (edit(t, "pip      = { pin = \"hsi:0\"", "pip      = { pin = \"hsi:9\""), "signal.pip.pin", "hsi takes 0-7", "hsi:9"),
+        // References.
+        (edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.rpmx5\""), "readings.rpm", "names no entry", "ram.rpmx5"),
+        (edit(t, "cols      = \"ect_spark\"", "cols      = \"ect_sparks\""), "table.spark_ect.cols", "no axis 'ect_sparks'", "\"ect_sparks\""),
+        (edit(t, "addr      = \"0x9664\"", "addr      = \"0x9574\""), "table.spark_egr.addr", "table.spark_base is also at 0x9574", "addr      = \"0x9574\"\nname      = \"EGR"),
+        (edit(t, "inj8     = ", "inj9     = "), "signals", "no gaps", "[signals]"),
+        // Schema, folder, key scheme, reserved names.
+        (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
+        (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
+        (format!("{t}\n[machine]\nstates_per_second = 5000000\n"), "machine", "is reserved (EEC-V V4)", "[machine]"),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
+        // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
+        (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
+        (edit(t, "bp_half_period_states = { v = 15700, label = \"FACT\"", "bp_half_period_states = { label = \"FACT\""), "bench.bp_half_period_states", "a FACT or INFERENCE field needs a v", "bp_half_period_states = { label"),
+        (edit(t, "label = \"INFERENCE\", src = \"harness.rs:74 at ecfc395 (0x100)\" }", "label = \"INFERENCE\" }"), "bench.occ_base_counts.src", "a FACT or INFERENCE field needs a src", "occ_base_counts       = { v = 256, label = \"INFERENCE\" }"),
+        // Signals: a label, and a src for FACT and INFERENCE.
+        (edit(t, "tar      = { pin = \"ad:0\", display = \"TAR\", label = \"FACT\", src", "tar      = { pin = \"ad:0\", display = \"TAR\", src"), "signal.tar.label", "missing", "tar      = { pin"),
+        (edit(t, "inj8     = { pin = \"hso:8\", label = \"FACT\", src = \"engine-sim-a9l.md section 5.2\" }", "inj8     = { pin = \"hso:8\", label = \"FACT\" }"), "signal.inj8.src", "FACT needs a src", "inj8     = { pin"),
+        // A source key that [sources] does not define.
+        (edit(t, egr_src, "src       = \"S-NOPE\"\n"), "table.spark_egr.src", "src names S-NOPE, which is not in [sources]", "src       = \"S-NOPE\""),
+        // self_test.mil names a signal on an lso pin.
+        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.sti\""), "self_test.mil", "mil names a signal on an lso pin", "mil          = \"signal.sti\""),
+        // A reserved section.
+        (format!("{t}\n[engine]\nnumcyl = 8\n"), "engine", "is reserved (engine-physics EP1)", "[engine]"),
+        // Conversions other than raw × scale are reserved.
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\noffset = 0.5\n"), "table.spark_base.offset", "is reserved (workbench phase 4b)", "offset = 0.5"),
+        (edit(t, "[scalar.ol_time]\n", "[scalar.ol_time]\nequation = \"12500000/X\"\n"), "scalar.ol_time.equation", "is reserved (workbench phase 4b)", "equation = "),
+        (edit(t, "[function.maf]\n", "[function.maf]\nequation = \"(X/256)+0.5\"\n"), "function.maf.equation", "is reserved (workbench phase 4b)", "equation = "),
+        // A port outside the external I/O range.
+        (edit(t, "port_out:0x092F.1", "port_out:0x0F2F.1"), "signal.am1_port.pin", "per-image I/O windows need EEC-V V4", "am1_port = "),
+    ];
+    for (text, field, reason, on_line) in cases {
+        let r = refused(&text, field, reason);
+        let p = r.problems.iter().find(|p| p.field == field && p.reason.contains(reason)).unwrap();
+        // A needle spanning lines names its first line.
+        let first = on_line.split('\n').collect::<Vec<_>>();
+        let want = if first.len() > 1 {
+            text.find(on_line).map(|i| text[..i].matches('\n').count() + 1).unwrap()
+        } else {
+            line_of(&text, on_line)
+        };
+        assert!(p.reason.starts_with(&format!("line {want}: ")), "{field}: {} (want line {want})", p.reason);
+    }
+    // The folder must be named after the strategy.
+    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
+    // The signature must be the ledger's.
+    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
+    // A signature named for the strategy but of another key.
+    let (_, other_key) = renamed("GUFB", "v3-2c550ab8f545f047", "A9L");
+    let r = StrategyLedger::parse(text(), "x.toml", &other_key, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.signature" && p.reason.contains("is the signature of GUFB (v3-2c550ab8f545f047)")), "{r}");
+}
+
+/// `xdf_title` is accepted on scalars and flags, as on tables and functions.
+#[test]
+fn xdf_title_on_scalars_and_flags() {
+    let t = edit(text(), "[scalar.ol_time]\n", "[scalar.ol_time]\nxdf_title = \"Ol_time\"\n");
+    let t = edit(&t, "[ram.rpmx4]\n", "[flag.mfasw]\nname      = \"Mfasw\"\naddr      = \"0x8FDD\"\nbit       = 0\nxdf_title = \"Managed fuel-air switch\"\nlabel     = \"INFERENCE\"\nsrc       = \"engine-sim-a9l.md:500\"\n\n[ram.rpmx4]\n");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.scalar("ol_time").unwrap().xdf_title.as_deref(), Some("Ol_time"));
+    assert_eq!(l.flags.iter().find(|f| f.id == "mfasw").unwrap().xdf_title.as_deref(), Some("Managed fuel-air switch"));
+}
+
+/// The GUFB text and signature under another strategy name, key and short name.
+fn renamed(strategy: &str, key: &str, short_name: &str) -> (String, Vec<u8>) {
+    let mut sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).unwrap();
+    sig.name = strategy.into();
+    sig.key = key.parse().unwrap();
+    let t = edit(text(), "strategy   = \"GUFB\"", &format!("strategy   = \"{strategy}\""));
+    let t = edit(&t, "key        = \"v3-2c550ab8f545f046\"", &format!("key        = \"{key}\""));
+    let t = edit(&t, "short_name = \"A9L\"", &format!("short_name = \"{short_name}\""));
+    (t, sig.to_bytes())
+}
+
+/// L3: every capability refuses, by name, each required entry that is missing.
+#[test]
+fn declared_capability_needs_its_fields() {
+    let t = text();
+    let mut cases: Vec<(String, Capability, String)> = vec![
+        (remove_key(t, "identity", "name"), Capability::Definition, "identity.name".into()),
+        (remove_key(t, "profile", "kam"), Capability::KeyCycle, "profile.kam".into()),
+        (remove_key(t, "self_test", "sto"), Capability::SelfTest, "self_test.sto".into()),
+        (remove_key(t, "self_test", "sti"), Capability::SelfTest, "self_test.sti".into()),
+        (t.lines().map(strip_display).collect::<Vec<_>>().join("\n"), Capability::Labels, "at least one signal with a display name".into()),
+    ];
+    // cal: no function keeps a role.
+    let mut no_roles = t.to_string();
+    for f in ["injector_offset", "isc_flow", "maf", "thermistor", "bp_transfer"] {
+        no_roles = remove_key(&remove_key(&no_roles, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
+    }
+    cases.push((no_roles, Capability::Cal, "at least one function with role, axes and reference".into()));
+    // cal: the reference member has no catch code.
+    cases.push((remove_key(t, "members.openeec-a9l", "catch"), Capability::Cal, "a catch code on the reference member".into()));
+    // definition: no table, and every function out of the definition.
+    let mut no_defs = t.to_string();
+    for id in parse(t).unwrap().tables.iter().map(|x| x.id.clone()) {
+        no_defs = remove_section(&no_defs, &format!("table.{id}"));
+    }
+    for f in parse(t).unwrap().functions.iter().filter(|f| f.definition) {
+        no_defs = edit(&no_defs, &format!("[function.{}]\n", f.id), &format!("[function.{}]\ndefinition = false\n", f.id));
+    }
+    cases.push((no_defs, Capability::Definition, "at least one [table.*] or [function.*] in the definition".into()));
+    for role in ["rpm", "cranking", "underspeed", "synced", "fuel_in_sync", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
+        cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
+    }
+    // A reading of the wrong kind or unit.
+    cases.push((edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.putmr\""), Capability::Dashboard, "readings.rpm to name a number with unit \"rpm\"".into()));
+    cases.push((edit(t, "cranking     = \"ram.cranking\"", "cranking     = \"ram.rpmx4\""), Capability::Dashboard, "readings.cranking to name a bit or flag entry".into()));
+    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, format!("bench.{key}")));
+    }
+    for key in ["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev"] {
+        cases.push((remove_key(t, "plant", key), Capability::Engine, format!("plant.{key}")));
+    }
+    for key in ["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
+        cases.push((remove_key(t, "plant.inputs", key), Capability::Engine, format!("plant.inputs.{key}")));
+    }
+    for key in ["output", "selector", "pips_per_cycle"] {
+        cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
+    }
+    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
+        cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
+    }
+    for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
+        let no_role = remove_key(&remove_key(t, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
+        cases.push((no_role, Capability::Engine, format!("a function with role {role}")));
+    }
+    for (role, kind) in PHASE_ROLES {
+        cases.push((remove_key(t, "phase", role), Capability::Phase, format!("phase.{role} naming a {kind} entry")));
+    }
+    // A phase role naming the wrong kind of entry.
+    cases.push((edit(t, "tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"ram.putmr\""), Capability::Phase, "phase.tkyon2 naming a scalar entry".into()));
+    for (text, c, what) in &cases {
+        refused(text, &format!("capability.{}", c.name()), what);
+    }
+    // engine needs bench and dashboard.
+    let no_bench = edit(t, "\"dashboard\", \"bench\", \"engine\"", "\"dashboard\", \"engine\"");
+    refused(&no_bench, "capability.engine", "the bench capability");
+    let no_dash = edit(t, "\"self_test\", \"dashboard\", \"bench\"", "\"self_test\", \"bench\"");
+    refused(&no_dash, "capability.engine", "the dashboard capability");
+    // An undeclared capability is absent even with its sections present, and missing entries are
+    // then not refused.
+    let partial = remove_key(&edit(t, "\"engine\", \"phase\"]", "\"engine\"]"), "phase", "fn018");
+    let l = parse(&partial).unwrap_or_else(|r| panic!("{r}"));
+    assert!(!l.profile.has(Capability::Phase) && l.profile.phase.is_none());
+    assert!(l.profile.engine.is_some());
+}
+
+/// §5.2: the member an image file is. A file whose sha256 a member gives is that member; else the
+/// one member with its calibration id, narrowed by size; a tie the ledger cannot break is none.
+#[test]
+fn member_for_breaks_calibration_ties() {
+    let l = parse(text()).unwrap();
+    let id = |file: &[u8], cal: &str| l.member_for(file, cal).map(|m| m.id.as_str());
+    // a3m and a3m1 share a calibration id and a size: an unknown file of that size is neither.
+    assert_eq!(id(&[0u8; 57344], "53f9894cb8c250bc"), None);
+    // openeec-a9l and dantob-a9l share a calibration id; their sizes differ.
+    assert_eq!(id(&[0u8; 32768], "74a5214be4686901"), Some("openeec-a9l"));
+    assert_eq!(id(&[0u8; 57344], "74a5214be4686901"), Some("dantob-a9l"));
+    // One member with the calibration id, whatever the size.
+    assert_eq!(id(&[0u8; 100], "a76d7a790e34642e"), Some("kvitek-a9l"));
+    assert_eq!(id(&[0u8; 100], "0000000000000000"), None);
+    // The file's sha256 decides first: a ledger whose a3m1 gives the digest of these bytes.
+    let file = [7u8; 57344];
+    let digest = eec_emu::sha256::hex(&file);
+    let t = edit(text(), "b94acfaf4c0af7ab6bd53e84153197d58a1a48ab5aa05b6b70b6f9168599ed57", &digest);
+    let l2 = parse(&t).unwrap();
+    assert_eq!(l2.member_for(&file, "53f9894cb8c250bc").map(|m| m.id.as_str()), Some("a3m1"));
+    assert_eq!(l2.member_for(&file, "0000000000000000").map(|m| m.id.as_str()), Some("a3m1"));
+}
+
+/// Each profile `Option` is `Some` exactly when its capability is declared.
+#[test]
+fn profile_options_follow_the_capability_list() {
+    let t = text();
+    let full = parse(t).unwrap();
+    let p = &full.profile;
+    assert!(p.key_cycle.is_some() && p.self_test.is_some() && p.dashboard.is_some() && p.bench.is_some() && p.engine.is_some() && p.phase.is_some() && p.labels.is_some());
+    assert!(full.definition.is_some());
+    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
+    let p = &none.profile;
+    assert!(p.capabilities.is_empty());
+    assert!(p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none());
+    assert!(none.definition.is_none());
+    for c in Capability::ALL {
+        assert!(!p.has(c));
+    }
+}
+
+/// A directory ledger with a built-in one's key replaces it; a bad file refuses the whole load.
+#[test]
+fn load_dir_replaces_and_refuses() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-{}", std::process::id()));
+    let dir = root.join("GUFB");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+    std::fs::write(dir.join("ledger.toml"), edit(text(), "short_name = \"A9L\"", "short_name = \"A9X\"")).unwrap();
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.ledgers.len(), BUILTIN.len());
+    let l = reg.by_key(eec_emu::tables::GUFB).unwrap();
+    assert_eq!(l.short_name, "A9X");
+    assert!(!l.builtin);
+    assert_eq!(l.source, dir.join("ledger.toml").display().to_string());
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9X)");
+    // A bad file refuses the call, naming the file.
+    std::fs::write(dir.join("ledger.toml"), edit(text(), "full   = 32", "full   = \"32\"")).unwrap();
+    let e = Registry::load_dir(&root).unwrap_err();
+    assert!(e.iter().any(|r| r.what.contains("GUFB/ledger.toml") && r.names("relation.lom_blend.full")), "{e:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Two directory ledgers with one key are refused, naming both files; with distinct keys they
+/// load, and the §6.4 refusal lists every ledger with the capability (", " and " or ").
+#[test]
+fn load_dir_lists_several_ledgers_and_refuses_a_shared_key() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-many-{}", std::process::id()));
+    let write = |folder: &str, key: &str, short: &str| {
+        let dir = root.join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (t, sig) = renamed(folder, key, short);
+        std::fs::write(dir.join("code.sig"), sig).unwrap();
+        std::fs::write(dir.join("ledger.toml"), t).unwrap();
+    };
+    write("GUFC", "v3-00000000000000c1", "A9C");
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L) or GUFC (A9C)");
+    write("GUFD", "v3-00000000000000d1", "A9D");
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 2);
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L), GUFC (A9C) or GUFD (A9D)");
+    assert_eq!(
+        reg.refusal(Capability::Engine, "plant engine", "unverified: LA3", "; use set_ad"),
+        "plant engine needs an engine profile, and this image's strategy is not GUFB (A9L), GUFC (A9C) or GUFD (A9D) (unverified: LA3); use set_ad"
+    );
+    // GUFE has GUFC's key: the call is refused, naming both files.
+    write("GUFE", "v3-00000000000000c1", "A9E");
+    let e = Registry::load_dir(&root).unwrap_err();
+    let gufc = root.join("GUFC").join("ledger.toml").display().to_string();
+    assert!(
+        e.iter().any(|r| r.what.contains("GUFE/ledger.toml") && r.names("identity.key") && r.to_string().contains(&format!("v3-00000000000000c1 is also the key of {gufc}"))),
+        "{e:?}"
+    );
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+// --------------------------------------------------------------------- production source scans
+
+/// Production sources: `src/**/*.rs` (bins included), `bench/src` and `ui/src`, each up to its
+/// in-source test module, as (path relative to the crate, 1-based line, line).
+fn production_lines() -> Vec<(String, usize, String)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for d in ["src", "bench/src", "ui/src"] {
+        walk(&root.join(d), &mut files);
+    }
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let rel = f.strip_prefix(&root).unwrap().display().to_string();
+        let text = std::fs::read_to_string(&f).unwrap();
+        for (i, l) in text.lines().enumerate() {
+            if l.trim_start().starts_with("mod tests") || l.trim_start().starts_with("pub(crate) mod tests") {
+                break;
+            }
+            out.push((rel.clone(), i + 1, l.to_string()));
+        }
+    }
+    out
+}
+
+/// The code part of a line: nothing after `//` outside a string literal.
+fn code_of(l: &str) -> &str {
+    let mut in_str = false;
+    let b = l.as_bytes();
+    for i in 0..b.len() {
+        match b[i] {
+            b'"' if i == 0 || b[i - 1] != b'\\' => in_str = !in_str,
+            b'/' if !in_str && b.get(i + 1) == Some(&b'/') => return &l[..i],
+            _ => {}
+        }
+    }
+    l
+}
+
+/// The functions that keep the old A9L paths over the built-in GUFB ledger (§7.3 rule 2), by
+/// file: the only production code allowed to name the built-in ledger.
+const WRAPPERS: [(&str, &[&str]); 4] = [
+    ("src/engine.rs", &["a9l", "default", "thermistor_counts", "maf_counts", "injector_dead_time", "read"]),
+    ("src/harness.rs", &["new", "default", "a9l_koeo_inputs"]),
+    ("src/tables.rs", &["a9l", "gufb_signature"]),
+    ("src/ledger.rs", &["builtin_gufb", "gufb"]),
+];
+
+/// N1: no production code reads a generated A9L item or calls a built-in wrapper (outside the
+/// re-export lines, `src/builtin.rs` and the wrappers themselves), and no UI string literal
+/// names A9L except the developer default ROM path.
+#[test]
+fn no_hard_coded_a9l_in_production() {
+    const FORBIDDEN: [&str; 25] = [
+        "EngineConfig::default(",
+        "A9lBench::default(",
+        "A9L_KAM",
+        "a9l_pins::",
+        "a9l_cal::",
+        "MAF_CURVE",
+        "THERMISTOR",
+        "INJ_OFFSET",
+        "A9L_KOEO_AD",
+        "A9L_BP_HALF_PERIOD",
+        "engine::pins::",
+        "pins::",
+        "A9L_LEDGER",
+        "tables::GUFB",
+        "gufb::GUFB",
+        "IoMap::a9l(",
+        "EngineSim::a9l(",
+        "A9lBench::new(",
+        "A9lReadings::read(",
+        "tables::a9l(",
+        "a9l_koeo_inputs(",
+        "builtin_gufb(",
+        "LedgerRef::gufb(",
+        "BUILTIN[0]",
+        "PORT_0930",
+    ];
+    let mut bad = Vec::new();
+    let mut current_fn: Option<String> = None;
+    let mut last_file = String::new();
+    for (file, n, line) in production_lines() {
+        if file != last_file {
+            current_fn = None;
+            last_file = file.clone();
+        }
+        if file == "src/builtin.rs" {
+            continue;
+        }
+        let code = code_of(&line);
+        if let Some(i) = code.find("fn ") {
+            let name: String = code[i + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            if !name.is_empty() {
+                current_fn = Some(name);
+            }
+        }
+        let t = code.trim_start();
+        // Re-exports of the generated items (`pub use crate::builtin::gufb::…`, and the
+        // associated constants `= crate::builtin::gufb::…`), and the UI tests' own imports.
+        if t.contains("crate::builtin::gufb::") || t.starts_with("#[cfg(test)]") || t.starts_with("use eec_emu::{engine, harness::a9l_pins}") {
+            continue;
+        }
+        let in_wrapper = WRAPPERS.iter().any(|(f, fns)| *f == file && current_fn.as_deref().is_some_and(|c| fns.contains(&c)));
+        for tok in FORBIDDEN {
+            let Some(at) = code.find(tok) else { continue };
+            // A definition (`fn a9l_koeo_inputs(`) or a longer name is not a use.
+            let before = &code[..at];
+            if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            if !in_wrapper {
+                bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
+            }
+        }
+        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("openeec-A9L/A9L.bin")) {
+            let mut rest = code;
+            while let Some(a) = rest.find('"') {
+                let after = &rest[a + 1..];
+                let Some(b) = after.find('"') else { break };
+                if after[..b].contains("A9L") {
+                    bad.push(format!("{file}:{n}: string names A9L: {}", line.trim()));
+                }
+                rest = &after[b + 1..];
+            }
+        }
+    }
+    assert!(bad.is_empty(), "hard-coded A9L in production:\n{}", bad.join("\n"));
+}
+
+/// The capability list matches what each consumer reads: every gate site in production code
+/// carries `Gate: CONSUMERS[<capability>] "<site>"`, and the set of those comments is exactly
+/// `ledger::CONSUMERS` (every row's sites, and no site the table lacks). The gates' behaviour is
+/// `each_capability_gates_exactly_its_consumers` (tests/ledger_gufb.rs) and the UI gate tests.
+#[test]
+fn consumers_match_the_gate_sites() {
+    use eec_emu::ledger::CONSUMERS;
+    use std::collections::BTreeSet;
+    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
+    for (file, n, line) in production_lines() {
+        let mut rest = line.as_str();
+        while let Some(i) = rest.find("CONSUMERS[") {
+            let after = &rest[i + "CONSUMERS[".len()..];
+            let Some(close) = after.find(']') else { break };
+            let cap = &after[..close];
+            let tail = &after[close + 1..];
+            let (Some(q0), true) = (tail.find('"'), true) else { panic!("{file}:{n}: a gate comment without a site") };
+            let site_tail = &tail[q0 + 1..];
+            let q1 = site_tail.find('"').unwrap_or_else(|| panic!("{file}:{n}: unterminated site"));
+            assert!(Capability::parse(cap).is_some(), "{file}:{n}: unknown capability {cap}");
+            found.insert((cap.to_string(), site_tail[..q1].to_string()));
+            rest = &site_tail[q1 + 1..];
+        }
+    }
+    let want: BTreeSet<(String, String)> = CONSUMERS.iter().flat_map(|(c, sites)| sites.iter().map(move |s| (c.name().to_string(), s.to_string()))).collect();
+    let missing: Vec<_> = want.difference(&found).collect();
+    let extra: Vec<_> = found.difference(&want).collect();
+    assert!(missing.is_empty() && extra.is_empty(), "CONSUMERS rows with no gate site: {missing:?}\ngate sites not in CONSUMERS: {extra:?}");
+    // Every capability has its row, in Capability::ALL order.
+    assert_eq!(CONSUMERS.iter().map(|(c, _)| *c).collect::<Vec<_>>(), Capability::ALL.to_vec());
+}
+
+/// The other direction: every production line that reads a capability's profile, or asks for a
+/// capability's gate, is inside a function whose gate comment names that capability (in the
+/// comment block above the `fn` or in its body before the read). So with
+/// `consumers_match_the_gate_sites`, `CONSUMERS` lists every reader. The functions that read a
+/// profile on behalf of gated callers, or that report the capability list itself, are listed
+/// below by file and function with the reason.
+#[test]
+fn every_profile_read_is_a_listed_consumer() {
+    // What a read of each capability looks like in code.
+    let reads: [(Capability, &[&str]); 5] = [
+        (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle"]),
+        (
+            Capability::SelfTest,
+            &[".self_test.as_ref()", "Capability::SelfTest", "Control::Codes", "Control::RunKoeo", "Control::RunKoer", "Control::StiSwitch"],
+        ),
+        (Capability::Dashboard, &[".dashboard.as_ref()", ".ledger.dashboard()", "Capability::Dashboard", "Control::Dashboard"]),
+        (Capability::Bench, &[".bench.as_ref()", ".ledger.bench()", "Capability::Bench", "Control::VehicleBench"]),
+        (
+            Capability::Engine,
+            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::EngineTab", "Control::Start", "Control::RoutineRunEngine"],
+        ),
+    ];
+    // (file, function, capability, reason): readers that are not consumers of their own.
+    const SIM: &str = "inside an EngineSim, which is built only from a LedgerRef, and LedgerRef::new needs the engine profile (and so the bench profile): CONSUMERS[engine] \"EngineSim::for_ledger\"";
+    let mechanism: &[(&str, &str, Capability, &str)] = &[
+        ("src/engine.rs", "new", Capability::Bench, SIM),
+        ("src/engine.rs", "profile", Capability::Engine, SIM),
+        ("src/engine.rs", "attach", Capability::Bench, SIM),
+        ("src/engine.rs", "physics", Capability::Engine, SIM),
+        ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
+        ("src/session.rs", "owned_ports", Capability::Bench, SIM),
+        ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
+        ("ui/src/panels/engine.rs", "ignition_kind", Capability::Engine, SIM),
+        ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
+        ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
+        ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Dashboard, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Bench, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Engine, "info reports the capability list (a9l_features, §6.5)"),
+        ("ui/src/instruments.rs", "render_dash", Capability::Engine, "the snapshot's engine state (s.engine), not a profile"),
+    ];
+    // The files that define the profile and the gates.
+    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let lines = production_lines();
+    let fn_name = |code: &str| -> Option<String> {
+        let i = code.find("fn ")?;
+        if i > 0 && !code.as_bytes()[i - 1].is_ascii_whitespace() {
+            return None;
+        }
+        let name: String = code[i + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        (!name.is_empty() && code[i + 3 + name.len()..].starts_with(['(', '<'])).then_some(name)
+    };
+    let mut bad = Vec::new();
+    let mut used = std::collections::BTreeSet::new();
+    for (idx, (file, n, line)) in lines.iter().enumerate() {
+        if skip.contains(&file.as_str()) {
+            continue;
+        }
+        let code = code_of(line);
+        for (cap, pats) in &reads {
+            if !pats.iter().any(|p| code.contains(p)) {
+                continue;
+            }
+            // The enclosing function: the nearest `fn` line above in the same file.
+            let mut f = idx;
+            let name = loop {
+                if lines[f].0 != *file {
+                    break None;
+                }
+                if let Some(name) = fn_name(code_of(&lines[f].2)) {
+                    break Some((f, name));
+                }
+                if f == 0 {
+                    break None;
+                }
+                f -= 1;
+            };
+            let Some((f, name)) = name else {
+                bad.push(format!("{file}:{n}: a {cap} read outside a function"));
+                continue;
+            };
+            // The comment block above the fn (comments and attributes), and the body to the read.
+            let mut start = f;
+            while start > 0 && lines[start - 1].0 == *file && {
+                let t = lines[start - 1].2.trim_start();
+                t.starts_with("//") || t.starts_with("#[")
+            } {
+                start -= 1;
+            }
+            let tag = format!("CONSUMERS[{}]", cap.name());
+            if lines[start..=idx].iter().any(|(_, _, l)| l.contains(&tag)) {
+                continue;
+            }
+            if let Some(m) = mechanism.iter().find(|(mf, mn, mc, _)| *mf == file && *mn == name && mc == cap) {
+                used.insert((m.0, m.1, m.2));
+                continue;
+            }
+            bad.push(format!("{file}:{n}: fn {name} reads {cap} with no gate comment: {}", line.trim()));
+        }
+    }
+    let stale: Vec<_> = mechanism.iter().filter(|(f, n, c, _)| !used.contains(&(*f, *n, *c))).collect();
+    assert!(bad.is_empty() && stale.is_empty(), "profile reads with no CONSUMERS row:\n{}\nmechanism entries that read nothing: {stale:?}", bad.join("\n"));
+}
+
+/// Values a consumer cannot use are refused at load: an OCC output or the pump's relay on an
+/// input pin (the bench reads them through `Pin::output_on`), an ignition scalar that is not a
+/// byte (the simulator reads it with `peek8`), VCAL at 0 counts (`maf_counts` divides by it), a
+/// blend whose `full` is 0 or whose `a` is not one of its tables, a member of size 0, and a plant
+/// curve whose X does not fall.
+#[test]
+fn values_the_consumers_cannot_use_are_refused() {
+    let t = text();
+    let thermistor = "reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]";
+    let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
+    let cases: Vec<(String, &str, &str)> = vec![
+        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi or port pins"),
+        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi or port pin"),
+        (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
+        (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
+        (edit(t, "vcal_counts          = { v = 512,", "vcal_counts          = { v = 0,"), "plant.inputs.vcal_counts", "0 is outside 1-1023"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = 0, unit = \"V\""), "plant.inputs.vpwr_volts_per_count", "v is a positive number"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = -0.02737, unit = \"V\""), "plant.inputs.vpwr_volts_per_count", "v is a positive number"),
+        (edit(t, "full   = 32", "full   = 0"), "relation.lom_blend.full", "full is at least 1"),
+        (edit(t, "a      = \"spark_base\"", "a      = \"spark_egr\""), "relation.lom_blend.a", "a = 'spark_egr' is not in tables"),
+        (edit(t, "b      = \"spark_lom_sea\"", "b      = \"spark_egr\""), "relation.lom_blend.b", "b = 'spark_egr' is not in tables"),
+        (
+            edit(t, "size               = 32768\nsha256             = \"b65e", "size               = 0\nsha256             = \"b65e"),
+            "members.openeec-a9l.size",
+            "size is at least 1",
+        ),
+        (edit(t, thermistor, rising), "capability.engine", "function.thermistor (role thermistor.curve) with at least two reference pairs and X falling strictly"),
+    ];
+    for (text, field, reason) in &cases {
+        refused(text, field, reason);
+    }
+}
+
+/// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the
+/// self-test lines are on their pin spaces (STO on an LSO pin, STI on an HSI pin).
+#[test]
+fn inference_needs_a_src_and_self_test_pins_their_space() {
+    let t = text();
+    refused(&remove_key(t, "axis.rpm", "src"), "axis.rpm.src", "INFERENCE needs a src");
+    let acc = "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", src = \"emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395\", note";
+    refused(&edit(t, acc, "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", note"), "signal.acc_wd.src", "INFERENCE needs a src");
+    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso pin");
+    refused(&edit(t, "sti          = \"signal.sti\"", "sti          = \"signal.sto\""), "capability.self_test", "self_test.sti naming a signal on an hsi pin");
+}
+
+/// More walker rules, one case each: those that protect a consumer.
+#[test]
+fn more_walker_rules_refuse() {
+    let t = text();
+    let cases: Vec<(String, &str, &str)> = vec![
+        (remove_key(t, "members.openeec-a9l", "sha256"), "members.openeec-a9l.sha256", "the reference member needs a sha256"),
+        (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = 0.02737, unit = \"furlongs\""), "plant.inputs.vpwr_volts_per_count.unit", "unit \"furlongs\" is not one the loader knows"),
+        (remove_key(t, "function.isc_flow", "reference"), "function.isc_flow.reference", "a curve with a role needs its reference pairs"),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"cal\"]"), "capability.cal", "listed twice"),
+        (edit(t, "v = [\"0x0700..0x07FF\"]", "v = [\"0x0700..0x07FF\", \"0x0800..0x08FF\"]"), "profile.kam", "one KAM range only"),
+        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.nope\""), "self_test.mil", "names no signal entry"),
+        (edit(t, "occ                   = \"signal.occ\"", "occ                   = \"signal.nope\""), "bench.occ", "names no signal"),
+        (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.nope\""), "plant.ignition.selector", "names no scalar"),
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\nevidence = [{ kind = \"rumour\", src = \"x\" }]\n"), "table.spark_base.evidence[0].kind", "evidence kind is one of"),
+    ];
+    for (text, field, reason) in &cases {
+        refused(text, field, reason);
+    }
+}
+
+/// K2's other half: production code reads a capability's profile only in the forms K2 scans
+/// (`.dashboard.as_ref()` and the like). A `Profile { dashboard: … }` pattern, or a bare field
+/// read such as `p.dashboard.is_some()` or `profile.engine == …`, would hide a consumer from
+/// `every_profile_read_is_a_listed_consumer`, so none may appear outside the files that define
+/// the profile and the gates. A pattern split over several lines is not seen.
+#[test]
+fn profile_fields_are_read_only_in_scanned_forms() {
+    let fields = ["key_cycle", "self_test", "dashboard", "bench", "engine"];
+    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut bad = Vec::new();
+    for (file, n, line) in production_lines() {
+        if skip.contains(&file.as_str()) {
+            continue;
+        }
+        let code = code_of(&line);
+        for f in fields {
+            // A destructuring pattern.
+            if let Some(i) = code.find("Profile {") {
+                let rest = &code[i..];
+                if rest.match_indices(f).any(|(j, _)| {
+                    let before = rest[..j].chars().last().is_some_and(ident);
+                    let after = rest[j + f.len()..].trim_start();
+                    !before && (after.starts_with(':') || after.starts_with(',') || after.starts_with('}'))
+                }) {
+                    bad.push(format!("{file}:{n}: Profile pattern binds {f}: {}", line.trim()));
+                }
+            }
+            // A field read not followed by `.as_ref()`.
+            let dot = format!(".{f}");
+            for (j, _) in code.match_indices(&dot) {
+                let after = &code[j + dot.len()..];
+                if after.chars().next().is_some_and(ident) || after.starts_with('(') || after.starts_with(".as_ref()") {
+                    continue;
+                }
+                let recv: String = code[..j].chars().rev().take_while(|c| ident(*c) || matches!(c, '(' | ')' | '?')).collect::<Vec<_>>().into_iter().rev().collect();
+                let profile_like = recv.ends_with("profile") || recv.ends_with("profile()") || recv.ends_with("profile()?") || recv == "p";
+                if profile_like || matches!(f, "key_cycle" | "self_test" | "dashboard") {
+                    bad.push(format!("{file}:{n}: bare read of {f}: {}", line.trim()));
+                }
+            }
+        }
+    }
+    // A relation line reads the module's RAM (§6.1: a dashboard consumer): each read of
+    // `.relations` sits in a function whose body has a CONSUMERS[dashboard] gate comment before it.
+    let lines = production_lines();
+    for (idx, (file, n, line)) in lines.iter().enumerate() {
+        if skip.contains(&file.as_str()) || !code_of(line).contains(".relations") {
+            continue;
+        }
+        let mut body = lines[..idx].iter().rev().take_while(|(f, _, l)| f == file && !code_of(l).contains("fn "));
+        if !body.any(|(_, _, l)| l.contains("CONSUMERS[dashboard]")) {
+            bad.push(format!("{file}:{n}: a relation read with no dashboard gate comment: {}", line.trim()));
+        }
+    }
+    assert!(bad.is_empty(), "profile reads K2 cannot see:\n{}", bad.join("\n"));
+}

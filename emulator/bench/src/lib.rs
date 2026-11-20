@@ -98,7 +98,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec { name: "info", about: "The image (identity, definition, hooks) and the machine.", fields: &[] },
     CommandSpec { name: "reset", about: "Power-on reset: rebuilt from the image with the edits re-applied; inputs and plant stay.", fields: &[] },
-    CommandSpec { name: "key_cycle", about: "Key off and on keeping Keep-Alive Memory (A9L only).", fields: &[] },
+    CommandSpec { name: "key_cycle", about: "Key off and on keeping Keep-Alive Memory (needs a key-cycle profile).", fields: &[] },
     CommandSpec {
         name: "run",
         about: "Runs for emulated seconds or a number of instructions.",
@@ -113,7 +113,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "set_pip_rpm",
         about: "A PIP square wave on HSI0 for an engine speed.",
-        fields: &[f("rpm", "number 0-20000", Required, "engine RPM; 0 = off"), f("pips_per_rev", "integer 1-16", Optional, "PIP pulses per revolution; default 4 (a V8)")],
+        fields: &[f("rpm", "number 0-20000", Required, "engine RPM; 0 = off"), f("pips_per_rev", "integer 1-16", Optional, "PIP pulses per revolution; default: the engine profile's, else 4 (a V8)")],
     },
     CommandSpec {
         name: "set_hsi_wave",
@@ -126,7 +126,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "The module's recent outputs: LSO port changes and HSO commands, newest last.",
         fields: &[f("last", "integer 0-16384", Optional, "how many of each; default 100")],
     },
-    CommandSpec { name: "plant", about: "What the module is plugged into.", fields: &[f("plant", "\"none\", \"bench\" or \"engine\"", Required, "bench and engine are A9L only")] },
+    CommandSpec { name: "plant", about: "What the module is plugged into.", fields: &[f("plant", "\"none\", \"bench\" or \"engine\"", Required, "bench needs a bench profile, engine an engine profile")] },
     CommandSpec {
         name: "engine",
         about: "Changes the simulated engine's controls and reports its state (engine plant only).",
@@ -141,7 +141,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("ambient", "number -40 to 60", Optional, "ambient air, °C"),
             f("temperature", "number -40 to 130", Optional, "coolant and intake air, °C"),
             f("warmup_rate", "number 0-1000", Optional, "multiplies the thermal model's time"),
-            f("ignition", "\"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\"", Optional, "the ignition module; auto (A9L): EDIS-N when Hphidres 0x9449 is set, N = PIPsC 0x9E61, else TFI"),
+            f("ignition", "\"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\"", Optional, "the ignition module; auto: from the strategy's ignition selector"),
             f("spark_out_open", "true or false", Optional, "the module's spark output (SPOUT or SAW) disconnected"),
             f("coil_open", "integer 0-15", Optional, "open coils, bit n = coil n (A = bit 0); only coils the ignition has"),
         ],
@@ -178,7 +178,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("a", "string", Required, "snapshot name"), f("b", "string", Optional, "snapshot name, or \"current\" (the default)")],
     },
     CommandSpec { name: "lookups", about: "Every table and function lookup since the last load, reset or key cycle.", fields: &[] },
-    CommandSpec { name: "definition", about: "The built-in definition verified for the image's strategy (its tables and functions, with what the run confirmed) and how the image matched.", fields: &[] },
+    CommandSpec { name: "definition", about: "The definition of the ledger verified for the image's strategy (its tables and functions, with what the run confirmed) and how the image matched.", fields: &[] },
     CommandSpec {
         name: "table_cells",
         about: "A 2-D table as raw byte cells, row-major.",
@@ -204,8 +204,8 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "Disassembles instructions (SAD listing syntax).",
         fields: &[f("addr", ADDR, Required, "start"), f("count", "integer 1-1000", Optional, "instructions; default 20")],
     },
-    CommandSpec { name: "a9l_readings", about: "The A9L strategy's own view of the engine, from its RAM (A9L only).", fields: &[] },
-    CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (A9L only).", fields: &[] },
+    CommandSpec { name: "a9l_readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile).", fields: &[] },
+    CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
         name: "routine",
         about: "Runs a routine (a scripted drive with checks) to the end or for max_seconds.",
@@ -218,9 +218,25 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "log", about: "The command log: every state-changing command since the load, as requests (replay it with --replay).", fields: &[] },
 ];
 
+/// The strategy-ledger requests. They are answered by the session outside [`Command`] (like
+/// `help`), and `help` lists them under `ledger_commands`. `ledgers` is logged ahead of each
+/// `load`, so a replayed log loads the same ledgers.
+pub const LEDGER_COMMANDS: &[CommandSpec] = &[
+    CommandSpec {
+        name: "ledgers",
+        about: "Loads strategy ledgers: the built-in ones plus every <dir>/*/ledger.toml. Before the first load only.",
+        fields: &[f("dir", "string or null", Optional, "directory of strategy folders, relative like load paths; null or absent: the built-in ledgers only")],
+    },
+    CommandSpec { name: "ledger", about: "The strategy ledger verified for the image: key, names, source, match, member, capabilities, conflicts and the file.", fields: &[] },
+];
+
 /// The table entry for a command name.
 pub fn command_spec(name: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|c| c.name == name)
+}
+
+fn any_spec(name: &str) -> Option<&'static CommandSpec> {
+    command_spec(name).or_else(|| LEDGER_COMMANDS.iter().find(|c| c.name == name))
 }
 
 fn command_names() -> String {
@@ -238,7 +254,7 @@ pub fn help_value(command: Option<&str>) -> Result<Json, String> {
         serde_json::json!({"name": c.name, "about": c.about, "fields": fields})
     };
     let list: Vec<Json> = match command {
-        Some(name) => vec![describe(command_spec(name).ok_or_else(|| format!("help: unknown command '{name}' (one of: {})", command_names()))?)],
+        Some(name) => vec![describe(any_spec(name).ok_or_else(|| format!("help: unknown command '{name}' (one of: {})", command_names()))?)],
         None => COMMANDS.iter().map(describe).collect(),
     };
     let mut out = Map::new();
@@ -246,6 +262,9 @@ pub fn help_value(command: Option<&str>) -> Result<Json, String> {
     out.insert("cmd".into(), Json::String("help".into()));
     out.insert("protocol".into(), Json::String("One JSON object per line: {\"cmd\":\"<name>\", <fields>, \"id\":<optional, echoed>}. Responses carry \"ok\". See emulator/bench/README.md.".into()));
     out.insert("commands".into(), Json::Array(list));
+    if command.is_none() {
+        out.insert("ledger_commands".into(), Json::Array(LEDGER_COMMANDS.iter().map(describe).collect()));
+    }
     Ok(Json::Object(out))
 }
 
@@ -603,6 +622,24 @@ fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
             }
             Err(e) => response_json(name, id, &Err(e)),
         };
+    }
+    if let Some(spec) = name.and_then(|n| LEDGER_COMMANDS.iter().find(|c| c.name == n)) {
+        let r = request.as_object().ok_or_else(|| "a request must be a JSON object".to_string()).and_then(|map| {
+            let mut a = Args::new(spec, map);
+            a.no_unknown_fields()?;
+            match spec.name {
+                "ledgers" => {
+                    let dir = a.opt("dir", string)?;
+                    a.finish()?;
+                    session.load_ledgers(dir.as_deref(), base)
+                }
+                _ => {
+                    a.finish()?;
+                    session.ledger_value()
+                }
+            }
+        });
+        return response_json(name, id, &r);
     }
     let r = parse_command(request, base).and_then(|c| session.execute(c));
     response_json(name, id, &r)

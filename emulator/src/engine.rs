@@ -13,16 +13,20 @@
 //! captured with exact timer tags. An RPM change applies from the next step.
 //!
 //! The engine's geometry (cylinders, firing order, banks, displacement) is in
-//! [`EngineConfig::geometry`]; the PIP rate follows from it. The A9L defaults are a V8.
+//! [`EngineConfig::geometry`]; the PIP rate follows from it. The defaults are a V8.
 //!
-//! Strategy facts come from `research/05-hardware-io/engine-sim-a9l.md` (A9L, 1989-93 Mustang
-//! 5.0 SFI-MA). Sensor curves are the stock A9L tables, used as plant constants: the sensors
-//! produce the voltages the stock calibration reads back as the simulated value. A modified
-//! calibration does not move the plant. The engine model itself (airflow, heat, voltages) is an
-//! INFERENCE built from generic numbers, labelled where it matters.
+//! What the strategy is wired to and how it reads its sensors comes from the engine profile of
+//! its ledger ([`crate::ledger::EngineProfile`], held as [`EngineConfig::ledger`]): the PIP, IDM,
+//! VSS, BP and spark pins, the injectors and their banks, the A/D channels, the resting input
+//! counts, the ignition selector, and the sensor curves. The curves are the reference image's
+//! bytes, used as plant constants: the sensors produce the voltages the stock calibration reads
+//! back as the simulated value. A modified calibration does not move the plant. The engine model
+//! itself (airflow, heat, voltages) is an INFERENCE built from generic numbers, labelled where it
+//! matters.
 
 use crate::cpu::Cpu;
-use crate::harness::{A9lBench, InputModel, A9L_BP_HALF_PERIOD};
+use crate::harness::{A9lBench, InputModel};
+use crate::ledger::{EngineProfile, LedgerRef, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
 use crate::periph::STATES_PER_SECOND;
 use std::ops::{Index, IndexMut};
@@ -124,8 +128,8 @@ impl<'a> IntoIterator for &'a PerBank {
     }
 }
 
-/// Where the ignition and the injectors are wired (HSI lines and HSO channels). The A9L map is
-/// [`IoMap::a9l`]; the sensors' A/D channels are still the [`pins`] constants.
+/// Where the ignition and the injectors are wired (HSI lines and HSO channels), from the engine
+/// profile ([`IoMap::from_profile`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct IoMap {
     /// HSI line of PIP.
@@ -134,21 +138,25 @@ pub struct IoMap {
     pub idm_hsi: u8,
     /// HSO channel of the module's spark output (SPOUT, or SAW for EDIS).
     pub spark_hso: u8,
-    /// HSO channel of each injector, by injector number from 1. The fuel side: on A9L it stays
-    /// eight injectors whatever ignition geometry is chosen.
+    /// HSO channel of each injector, by injector number from 1. The fuel side: it stays the
+    /// profile's injectors whatever ignition geometry is chosen.
     pub inj_hso: Vec<u8>,
     /// Bank (from 0) each injector feeds, in `inj_hso` order. The fuel side's banks, which feed
     /// the EGO sensors, are the strategy's and do not follow the ignition geometry: a synthetic
-    /// EDIS-4 or EDIS-6 on A9L keeps the V8's two banks of four.
+    /// EDIS-4 or EDIS-6 on a V8 strategy keeps its two banks of four.
     pub inj_bank: Vec<u8>,
 }
 
 impl IoMap {
-    /// A9L (research engine-sim-a9l.md §5.2): PIP HSI0, IDM HSI7, SPOUT (and the EDIS SAW) HSO5,
-    /// injectors for cylinders 1-8 on HSO 6, 7, 0, 1, 4, 2, 3, 8.
+    /// The profile's `pip`, `idm` and `spout` signals, its `inj1`... signals and
+    /// `[plant] injector_banks`.
+    pub fn from_profile(p: &EngineProfile) -> IoMap {
+        IoMap { pip_hsi: p.pip_hsi, idm_hsi: p.idm_hsi, spark_hso: p.spark_hso, inj_hso: p.inj_hso.clone(), inj_bank: p.inj_bank.clone() }
+    }
+
+    /// The built-in GUFB (A9L) ledger's map.
     pub fn a9l() -> IoMap {
-        let inj_bank = EngineGeometry::v8_a9l().bank_of;
-        IoMap { pip_hsi: pins::PIP, idm_hsi: pins::IDM, spark_hso: pins::SPOUT, inj_hso: pins::INJ.to_vec(), inj_bank }
+        IoMap::from_profile(LedgerRef::gufb().engine())
     }
 
     /// Banks on the fuel side (1 or 2).
@@ -162,123 +170,26 @@ impl IoMap {
     }
 }
 
-/// A9L pin and channel assignments (listing header; research §0, §5.2, §6.0).
-pub mod pins {
-    pub const PIP: u8 = 0;
-    pub const BP: u8 = 2;
-    pub const VSS: u8 = 6;
-    pub const IDM: u8 = 7;
-    /// HSI pins the engine drives.
-    pub const OWNED: u8 = 1 << PIP | 1 << BP | 1 << VSS | 1 << IDM;
+// The built-in GUFB ledger's pins and curves under their old paths, generated from the ledger
+// file by build.rs. Only tests read them; the simulator reads its profile.
+pub use crate::builtin::gufb::{a9l_cal, pins, INJ_OFFSET, MAF_CURVE, THERMISTOR};
 
-    /// HSO channel of SPOUT.
-    pub const SPOUT: u8 = 5;
-    /// HSO channel of the injector for cylinders 1-8.
-    pub const INJ: [u8; 8] = [6, 7, 0, 1, 4, 2, 3, 8];
-
-    /// A/D channels.
-    pub const TAR: usize = 0x0;
-    pub const VCAL: usize = 0x1;
-    pub const VPWR: usize = 0x2;
-    pub const SCCS: usize = 0x4;
-    pub const EGO2: usize = 0x5;
-    pub const MAF: usize = 0x6;
-    pub const TP: usize = 0x7;
-    pub const ECT: usize = 0x8;
-    pub const ACT: usize = 0x9;
-    pub const NDS: usize = 0xA;
-    pub const EGO1: usize = 0xB;
-    pub const EVP: usize = 0xC;
-    /// A/D channels the engine drives (0-C; OCC on 3 comes from the A9L bench model).
-    pub const OWNED_AD: u16 = 0x1FFF;
-
-    /// LSO bits.
-    pub const LSO_EVR: u8 = 2;
-    pub const LSO_ISC: u8 = 3;
-}
-
-/// ECT/ACT thermistor curve: (A/D counts / 4, temperature in 2 °F units). The A9L function at
-/// 0x8DB0, which reads the high byte of the raw word (counts / 4). FACT (ROM bytes).
-pub const THERMISTOR: [(u8, i8); 10] =
-    [(255, -20), (232, -20), (224, -5), (209, 10), (184, 23), (73, 67), (37, 90), (20, 111), (13, 127), (0, 127)];
-
-/// MAF transfer: (Vmaf, airflow in ROM units), X descending. The A9L function at 0x8DE2.
-/// Vmaf = MAF_raw × 0x2800 / VCAL_raw, i.e. A/D counts × 20 when VCAL reads 512. FACT (ROM bytes).
-pub const MAF_CURVE: [(u16, u16); 27] = [
-    (65535, 2637),
-    (19530, 2637),
-    (18199, 2195),
-    (17109, 1881),
-    (15917, 1577),
-    (14516, 1260),
-    (13742, 1097),
-    (12898, 933),
-    (11919, 768),
-    (11035, 637),
-    (10576, 576),
-    (10035, 509),
-    (9486, 449),
-    (8823, 379),
-    (8147, 316),
-    (7741, 285),
-    (7385, 260),
-    (6926, 230),
-    (6447, 197),
-    (6013, 171),
-    (5411, 141),
-    (4841, 116),
-    (4469, 103),
-    (3621, 75),
-    (3072, 59),
-    (2339, 43),
-    (0, 43),
-];
-
-/// A/D counts that the A9L thermistor function reads back as `temp_f`.
-/// Clamped to the table's ends (-40 °F and 254 °F).
+/// A/D counts that the built-in GUFB ledger's thermistor function reads back as `temp_f`
+/// ([`EngineProfile::thermistor_counts`]).
 pub fn thermistor_counts(temp_f: f64) -> u16 {
-    let y = temp_f / 2.0;
-    for w in THERMISTOR.windows(2) {
-        let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
-        if y1 > y0 && y >= y0 && y <= y1 {
-            let x = x0 + (y - y0) * (x1 - x0) / (y1 - y0);
-            // The ROM looks up floor(counts / 4); aim at the middle of that bin.
-            return (x * 4.0 + 2.0).round().clamp(0.0, 1023.0) as u16;
-        }
-    }
-    if y < THERMISTOR[1].1 as f64 { THERMISTOR[1].0 as u16 * 4 } else { THERMISTOR[8].0 as u16 * 4 }
+    LedgerRef::gufb().engine().thermistor_counts(temp_f)
 }
 
-/// A/D counts that the A9L MAF function reads back as `units` (ROM airflow units), with VCAL at
-/// 512 counts. Below the table (no flow) this is the sensor's zero-flow output, 0.57 V.
+/// A/D counts that the built-in GUFB ledger's MAF function reads back as `units`
+/// ([`EngineProfile::maf_counts`]).
 pub fn maf_counts(units: f64) -> u16 {
-    for w in MAF_CURVE.windows(2) {
-        let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
-        if y0 > y1 && units <= y0 && units >= y1 {
-            let x = x1 + (units - y1) * (x0 - x1) / (y0 - y1);
-            return (x / 20.0).round().clamp(0.0, 1023.0) as u16;
-        }
-    }
-    if units < 43.0 { 117 } else { 977 }
+    LedgerRef::gufb().engine().maf_counts(units)
 }
 
-/// Injector offset (dead time) against battery voltage: (volts × 16, offset in 31.25 µs units),
-/// X descending. The A9L function at 0x9B30 (Pwofs; research engine-sim-a9l.md §5.3). FACT
-/// (ROM bytes). Used as the plant injector's real dead time: INFERENCE that the calibration
-/// matches the stock injector.
-pub const INJ_OFFSET: [(u8, u8); 12] =
-    [(255, 29), (224, 29), (208, 32), (192, 37), (176, 45), (160, 54), (144, 65), (128, 83), (112, 113), (96, 177), (88, 240), (0, 240)];
-
-/// Injector dead time at `vbat` volts, seconds.
+/// Injector dead time at `vbat` volts, seconds, from the built-in GUFB ledger's offset curve
+/// ([`EngineProfile::injector_dead_time`]).
 pub fn injector_dead_time(vbat: f64) -> f64 {
-    let x = (vbat * 16.0).clamp(0.0, 255.0);
-    for w in INJ_OFFSET.windows(2) {
-        let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
-        if x <= x0 && x >= x1 {
-            return (y1 + (x - x1) * (y0 - y1) / (x0 - x1)) * 31.25e-6;
-        }
-    }
-    240.0 * 31.25e-6
+    LedgerRef::gufb().engine().injector_dead_time(vbat)
 }
 
 /// A/D counts for a heated EGO sensor at `volts`, through the module's input stage.
@@ -306,20 +217,11 @@ fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Opt
     Some(tdc - theta)
 }
 
-/// The A9L calibration bytes that choose its ignition. FACT (A9L listing; research
-/// `09-calibrations/ignition-by-strategy.md`): Hphidres 0x9449 non-zero selects the EDIS
-/// ("high data rate electronic spark") path, which sends SAW = 1540 − 25.6 × Saftot on HSO 5;
-/// PIPsC 0x9E61 is PIPs per engine cycle (8 on the stock V8; 4 or 6 make the same SAW come out
-/// at 2 or 3 PIPs per revolution).
-pub mod a9l_cal {
-    pub const HPHIDRES: u16 = 0x9449;
-    pub const PIPSC: u16 = 0x9E61;
-}
-
 /// Which ignition module the engine has: as the calibration says (`Auto`), or forced.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IgnitionChoice {
-    /// A9L: EDIS-N when Hphidres (0x9449) is set, with N = PIPsC (0x9E61), else TFI.
+    /// From the calibration: EDIS-N when the profile's ignition selector is set, with N from its
+    /// PIPs-per-cycle scalar, else TFI.
     #[default]
     Auto,
     Tfi,
@@ -377,9 +279,13 @@ pub struct IgnitionSource {
     pub calibration: Option<IgnitionKind>,
 }
 
-/// Vehicle and engine constants. Defaults: A9L in a 1989-93 Mustang 5.0.
+/// Vehicle and engine constants. Defaults: the built-in GUFB (A9L) ledger's profile in a 1989-93
+/// Mustang 5.0 ([`EngineConfig::for_ledger`]).
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
+    /// The strategy's ledger: its engine profile says where the module is wired and how it reads
+    /// its sensors.
+    pub ledger: LedgerRef,
     /// Cylinders, firing order, banks and displacement. The PIP rate is one pulse per cylinder
     /// event: [`EngineGeometry::pips_per_rev`] (4 on the A9L V8; FACT, PIPsC = 8 per 720°).
     pub geometry: EngineGeometry,
@@ -387,8 +293,8 @@ pub struct EngineConfig {
     pub io: IoMap,
     /// The TFI module (PIP shape, LOS threshold, IDM pulse).
     pub tfi: TfiParams,
-    /// Choose the ignition from the A9L calibration bytes ([`a9l_cal`]) under
-    /// [`IgnitionChoice::Auto`]. Off: TFI on the configured geometry.
+    /// Choose the ignition from the calibration bytes the profile's `[plant.ignition]` names
+    /// under [`IgnitionChoice::Auto`]. Off: TFI on the configured geometry.
     pub ignition_from_a9l_calibration: bool,
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
@@ -476,18 +382,23 @@ impl EngineConfig {
     }
 }
 
-impl Default for EngineConfig {
-    fn default() -> Self {
+impl EngineConfig {
+    /// `l`'s profile on the default engine and vehicle: the I/O map, the MAF unit (the MAF
+    /// curve's Y scale) and the EGO input polarity from the profile; the engine, hardware and
+    /// vehicle values are a 1989-93 Mustang 5.0's.
+    pub fn for_ledger(l: LedgerRef) -> EngineConfig {
+        let p = l.engine();
         EngineConfig {
+            ledger: l,
             geometry: EngineGeometry::v8_a9l(),
-            io: IoMap::a9l(),
+            io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
             ignition_from_a9l_calibration: true,
             max_rpm: 6400.0,
             crank_rpm: 200.0,
             ve: 0.8,
             manifold_l: 4.0,
-            maf_kgh_per_unit: 0.3168,
+            maf_kgh_per_unit: p.maf.y_scale,
             heat_capacity: 70_000.0,
             thermostat_open_c: 89.0,
             thermostat_full_c: 100.0,
@@ -502,7 +413,7 @@ impl Default for EngineConfig {
             injector_gps: 2.475,
             injector_breakpoint_g: 3.447e-3,
             stoich: 14.64,
-            ego_inverted: true,
+            ego_inverted: p.inputs.ego_inverted,
             air_injection: 0.35,
             ego_warmup_s: 15.0,
             cold_fuel_loss: 0.3,
@@ -519,6 +430,13 @@ impl Default for EngineConfig {
             cda: 0.72,
             crr: 0.012,
         }
+    }
+}
+
+impl Default for EngineConfig {
+    /// The built-in GUFB (A9L) ledger's.
+    fn default() -> Self {
+        EngineConfig::for_ledger(LedgerRef::gufb())
     }
 }
 
@@ -708,7 +626,7 @@ pub struct EngineOutputs {
     pub evr_duty: f64,
 }
 
-/// The engine simulator. Includes the A9L bench's OCC and fuel-pump-monitor models.
+/// The engine simulator. Includes the profile's bench models (OCC and the fuel-pump monitor).
 #[derive(Clone)]
 pub struct EngineSim {
     pub cfg: EngineConfig,
@@ -746,7 +664,7 @@ pub struct EngineSim {
     attached: bool,
     /// Fuel per engine cycle per bank (g), from each injector's latest pulse.
     fuel_step: PerBank,
-    /// BIDI output latch at the last step (AM1 = bit 3, AM2 = bit 4).
+    /// BIDI output latch at the last step (the profile's `am1` and `am2` bits).
     bidi: u8,
     /// Vehicle speed, m/s.
     speed_ms: f64,
@@ -790,10 +708,9 @@ impl EngineSim {
             ign_out: IgnOut::default(),
             cyl_spark: vec![None; cylinders],
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
-            cfg,
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
-            bench: A9lBench::new(),
+            bench: A9lBench::from_profile(cfg.ledger.bench()),
             last_state: 0,
             next_step: 0,
             step_state: 0,
@@ -812,12 +729,24 @@ impl EngineSim {
             fuel_bank_gps: PerBank::new(banks),
             exh_ring: vec![PerBank::new(banks); EXH_RING],
             exh_head: 0,
+            cfg,
         }
     }
 
-    /// The A9L engine (1989-93 Mustang 5.0).
+    /// The engine for a strategy whose ledger declares `engine`; `None` otherwise.
+    // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+    pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
+        LedgerRef::new(l).map(|r| EngineSim::new(EngineConfig::for_ledger(r)))
+    }
+
+    /// The engine for the built-in GUFB (A9L) ledger (1989-93 Mustang 5.0).
     pub fn a9l() -> EngineSim {
         EngineSim::new(EngineConfig::default())
+    }
+
+    /// The engine profile it runs on.
+    fn profile(&self) -> &'static EngineProfile {
+        self.cfg.ledger.engine()
     }
 
     /// Set the engine and its sensors to `c` everywhere (a cold start at a given temperature, or
@@ -836,21 +765,22 @@ impl EngineSim {
         self.ctl.mode = EngineMode::Off;
         self.state.rpm = 0.0;
         self.state.mode_s = 0.0;
-        cpu.bus.periph.clear_hsi_schedule(pins::OWNED);
+        cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
         self.attached = false;
     }
 
     /// Take over the pins: stop any generator on PIP and IDM, start BP, and line the
     /// bookkeeping up with the CPU's current counters.
     fn attach(&mut self, cpu: &mut Cpu) {
+        let (prof, bench) = (self.profile(), self.cfg.ledger.bench());
         let p = &mut cpu.bus.periph;
         let now = p.states;
-        for pin in [self.cfg.io.pip_hsi, self.cfg.io.idm_hsi, pins::VSS] {
+        for pin in [self.cfg.io.pip_hsi, self.cfg.io.idm_hsi, prof.vss_hsi] {
             p.set_hsi_square_wave(pin, 0);
         }
-        p.clear_hsi_schedule(pins::OWNED);
-        if p.hsi_square_wave(pins::BP) != A9L_BP_HALF_PERIOD {
-            p.set_hsi_square_wave(pins::BP, A9L_BP_HALF_PERIOD);
+        p.clear_hsi_schedule(prof.driven_hsi);
+        if p.hsi_square_wave(prof.bp_hsi) != bench.bp_half_period_states {
+            p.set_hsi_square_wave(prof.bp_hsi, bench.bp_half_period_states);
         }
         self.vss_half = 0;
         self.last_state = now;
@@ -869,8 +799,8 @@ impl EngineSim {
     }
 
     /// The ignition the controls and the calibration ask for; a change replaces the module and,
-    /// with a different cylinder count, the geometry (the fuel side stays the A9L's eight
-    /// injectors: a synthetic EDIS-4 or EDIS-6 on A9L checks spark only).
+    /// with a different cylinder count, the geometry (the fuel side stays the profile's
+    /// injectors: a synthetic EDIS-4 or EDIS-6 on a V8 strategy checks spark only).
     fn select_ignition(&mut self, cpu: &mut Cpu) {
         let current = self.cfg.geometry.cylinders();
         let (hph, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
@@ -903,11 +833,13 @@ impl EngineSim {
         self.recent_sparks.clear();
     }
 
-    /// Hphidres and PIPsC (when the calibration is read), the cylinder count PIPsC gives, and
-    /// the ignition kind they ask for.
+    /// The ignition selector and PIPs per cycle (when the calibration is read; on A9L Hphidres
+    /// and PIPsC), the cylinder count the second gives, and the ignition kind they ask for.
     fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
+        let ign = &self.profile().ignition;
         let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
-            (Some(cpu.bus.peek8(a9l_cal::HPHIDRES)), Some(cpu.bus.peek8(a9l_cal::PIPSC)))
+            let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
+            (Some(at(ign.selector.addr)), Some(at(ign.pips_per_cycle.addr)))
         } else {
             (None, None)
         };
@@ -1045,7 +977,7 @@ impl EngineSim {
         // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
-        let dead = injector_dead_time(self.state.vbat);
+        let dead = self.profile().injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
@@ -1078,8 +1010,9 @@ impl EngineSim {
             high[bit as usize] = 0;
             d.min(1.0)
         };
-        let isc = duty(pins::LSO_ISC, &mut self.lso_high);
-        let evr = duty(pins::LSO_EVR, &mut self.lso_high);
+        let prof = self.profile();
+        let isc = duty(prof.lso_isc, &mut self.lso_high);
+        let evr = duty(prof.lso_evr, &mut self.lso_high);
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
@@ -1159,7 +1092,8 @@ impl EngineSim {
         self.exh_ring[self.exh_head] = s.lambda;
         let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
         let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
-        let upstream_air = self.bidi >> 3 & 1 == 1 && self.bidi >> 4 & 1 == 1;
+        let prof = self.cfg.ledger.engine();
+        let upstream_air = self.bidi >> prof.bidi_am1 & 1 == 1 && self.bidi >> prof.bidi_am2 & 1 == 1;
         for b in 0..banks {
             let l = seen.bank_or_last(b);
             s.lambda_exh[b] = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
@@ -1280,33 +1214,36 @@ impl EngineSim {
     }
 
     fn drive_inputs(&mut self, cpu: &mut Cpu) {
+        let prof = self.cfg.ledger.engine();
+        let (ch, inp) = (&prof.ad, &prof.inputs);
         let s = &self.state;
         let c = &self.cfg;
         let p = &mut cpu.bus.periph;
         let ad = &mut p.ad_inputs;
-        ad[pins::TAR] = 700; // FACT: below 654 counts arms acceleration enrichment
-        ad[pins::VCAL] = 512; // FACT: the ratiometric reference for MAF and VPWR
-        ad[pins::VPWR] = (s.vbat / 0.02737).round().clamp(0.0, 1023.0) as u16;
-        ad[pins::SCCS] = 690; // ignored by A9L; "no button"
-        ad[pins::MAF] = maf_counts(s.airflow_kgh / c.maf_kgh_per_unit);
+        ad[ch.tar] = inp.tar_counts;
+        ad[ch.vcal] = inp.vcal_counts;
+        ad[ch.vpwr] = (s.vbat / inp.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16;
+        ad[ch.sccs] = inp.sccs_counts;
+        ad[ch.maf] = prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit);
         let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot - c.tp_closed) as f64;
-        ad[pins::TP] = tp.round() as u16;
-        ad[pins::ECT] = thermistor_counts(f_from_c(s.ect_c));
-        ad[pins::ACT] = thermistor_counts(f_from_c(s.act_c));
-        // NDS: neutral or clutch pressed reads 704 counts, in gear 980 (research §6.7).
+        ad[ch.tp] = tp.round() as u16;
+        ad[ch.ect] = prof.thermistor_counts(f_from_c(s.ect_c));
+        ad[ch.act] = prof.thermistor_counts(f_from_c(s.act_c));
+        // NDS: neutral or clutch pressed, or in gear.
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
-        ad[pins::NDS] = if in_gear { 980 } else { 704 };
-        ad[pins::EGO1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
-        ad[pins::EGO2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
+        ad[ch.ego1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+        ad[ch.ego2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
-        // INFERENCE (research §8.3; KOER wants a rise of more than 80 counts as the duty ramps).
-        ad[pins::EVP] = (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16;
+        // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
+        // the duty ramps).
+        ad[ch.evp] = (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16;
 
         // Road speed.
         let hz = s.mph.max(0.0) / c.vss_mph_per_hz;
         let half = if hz > 0.5 { (SPS / (2.0 * hz)).round() as u64 } else { 0 };
         if half != self.vss_half {
-            p.retune_hsi_square_wave(pins::VSS, half);
+            p.retune_hsi_square_wave(prof.vss_hsi, half);
             self.vss_half = half;
         }
     }
@@ -1335,16 +1272,17 @@ impl InputModel for EngineSim {
     }
 
     fn owned_ad(&self) -> u16 {
-        pins::OWNED_AD | self.bench.owned_ad()
+        self.profile().driven_ad | self.bench.owned_ad()
     }
 
     fn owned_hsi(&self) -> u8 {
-        pins::OWNED | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
+        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
     }
 }
 
-/// The A9L strategy's own view of the engine, read from its RAM (research §1-§7). Used to check
-/// the simulator against what the module computes, and for display.
+/// The strategy's own view of the engine, read from its RAM through a dashboard profile
+/// ([`A9lReadings::read_with`]). Used to check the simulator against what the module computes,
+/// and for display. The field notes give the GUFB (A9L) entries.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct A9lReadings {
     /// Rpmx4 (0xAE) / 4.
@@ -1382,27 +1320,33 @@ pub struct A9lReadings {
 }
 
 impl A9lReadings {
+    /// The readings of the built-in GUFB (A9L) ledger's dashboard profile.
     pub fn read(cpu: &Cpu) -> A9lReadings {
-        let b = &cpu.bus;
-        let ra1 = b.peek8(0xA1);
-        let r2e = b.peek8(0x2E);
+        A9lReadings::read_with(LedgerRef::gufb().dashboard(), cpu)
+    }
+}
+
+impl A9lReadings {
+    /// The readings a dashboard profile names, read from the module's RAM.
+    pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
+        use crate::ledger::read_ram;
         A9lReadings {
-            rpm: b.peek16(0xAE) as f64 / 4.0,
-            cranking: ra1 & 0x80 != 0,
-            underspeed: ra1 & 0x04 != 0,
-            synced: r2e & 0x40 != 0,
-            fuel_in_sync: r2e & 0x80 != 0,
-            ect_f: b.peek8(0xB0) as i8 as f64 * 2.0,
-            act_f: b.peek8(0xB1) as i8 as f64 * 2.0,
-            vbat: b.peek8(0x211) as f64 / 16.0,
-            bp_inhg: b.peek8(0x1FE) as f64 / 8.0,
-            maf: b.peek16(0x250),
-            spark_adv: b.peek16(0x29A) as i16 as f64 / 4.0,
-            pw_ms: (2.0 * b.peek16(0x206) as f64 + b.peek16(0x18E) as f64) * 2.4e-3,
-            lambse1: b.peek16(0x20A) as f64 / 32768.0,
-            closed_loop: b.peek8(0x210) != 0,
-            load: b.peek16(0x25C) as f64 / 32768.0,
-            lugtmr: b.peek8(0x145),
+            rpm: read_ram(&p.rpm, cpu),
+            cranking: p.cranking.read_flag(cpu),
+            underspeed: p.underspeed.read_flag(cpu),
+            synced: p.synced.read_flag(cpu),
+            fuel_in_sync: p.fuel_in_sync.read_flag(cpu),
+            ect_f: read_ram(&p.ect_f, cpu),
+            act_f: read_ram(&p.act_f, cpu),
+            vbat: read_ram(&p.vbat, cpu),
+            bp_inhg: read_ram(&p.bp_inhg, cpu),
+            maf: p.maf.read_raw(cpu) as u16,
+            spark_adv: read_ram(&p.spark_adv, cpu),
+            pw_ms: read_ram(&p.pw_ms, cpu),
+            lambse1: read_ram(&p.lambse1, cpu),
+            closed_loop: p.closed_loop.read_flag(cpu),
+            load: read_ram(&p.load, cpu),
+            lugtmr: p.lugtmr.read_raw(cpu) as u8,
         }
     }
 }

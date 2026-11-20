@@ -1,0 +1,1607 @@
+# Strategy ledger format (definition workbench phase 4a)
+
+**Status:** implemented, 2026-11-20, on branch `ledger-4a` from main `ecfc395`, in two steps.
+Step 1: `src/toml.rs`, `src/ledger.rs`, `build.rs`, the GUFB ledger and its tests
+(`tests/ledger_gufb.rs`, `tests/ledger_format.rs`), with `defs::A9L_LEDGER` generated from the
+file. Step 2: the consumers read the matched ledger's profile (§10.4-§10.7), the hand-written A9L
+Rust is deleted, the session `ledger` and `ledgers` requests (§8, §1.3), the UI gates (§6.6), and
+the tests P5, P6, N1, U1, the session half of J1 and `consumers_match_the_gate_sites`. Where step
+2 differs from the text below, the text says so in a "Step 2:" note.
+**Parent plan:** [definition-workbench.md](./definition-workbench.md), the 4a row of the Phases table,
+component 4 and open decisions 1 and 3.
+**Readers:** the people (and agents) building 4a. Follow this document exactly. Where it leaves
+a choice to you, it says so.
+
+Line numbers below are from `ecfc395`.
+
+Labels in this document:
+- **FACT (code)**: the code on `ecfc395` does this today.
+- **FACT (plan)**: a plan document says so.
+- **FACT / INFERENCE / UNKNOWN** on a value: the label of the research claim, as the ledger will
+  carry it.
+
+---
+
+## 0. Decisions in brief
+
+1. **One ledger per strategy.** It lives at `research/09-calibrations/<STRATEGY>/ledger.toml`,
+   next to the research, and is TOML on disk (§1, §2). The A9L/GUFB ledger is
+   `research/09-calibrations/GUFB/ledger.toml`.
+2. **Ledgers are looked up by the versioned strategy key.** The key is in the file
+   (`[identity] key = "v3-2c550ab8f545f046"`), not in the file name. The file name stays the
+   same when the identity scheme changes, so its history survives a scheme bump (§1.5).
+3. **The core reads the same TOML subset as the engine definitions.** Layer 1 of `src/defs.rs`
+   moves unchanged into `src/toml.rs`, and `defs.rs` re-exports it. The ledger has its own
+   walker (`src/ledger.rs`). It does not use `Doc` or `section()`, because `Doc` treats any
+   sub-table with a `label` string as a curve.
+4. **The built-in GUFB ledger is compiled in with `include_str!`.** The tests and binaries need
+   no path. Other ledgers load from a directory. A directory ledger with the same key replaces
+   the built-in one.
+5. **Constants come from the ledger file through `build.rs`.**
+   - Unchanged tests use some A9L Rust items as compile-time constants (§7.3). Examples:
+     `A9L_LEDGER` in struct-update syntax, `A9L_KAM` passed by value, and `tables::GUFB` in
+     struct updates.
+   - A std-only `build.rs` generates these items from the ledger file, using the same parser
+     module (`#[path = "src/toml.rs"]`).
+   - That parser has no `crate::` dependencies (FACT (code): `defs.rs` lines 36-465 use only
+     `std::fmt`).
+   - The A9L values are then written in one place only, the ledger file.
+   - Production code never reads the generated items. It reads the parsed ledger.
+6. **Capabilities are declared and checked.**
+   - The file lists `capabilities = [...]`.
+   - The loader refuses a declared capability whose required entries are missing, naming each
+     missing one.
+   - In Rust, each capability's data is an `Option` that is `Some` exactly when the capability
+     is declared, so a consumer cannot read data for a capability the ledger lacks (§6).
+7. **Behaviour is preserved.**
+   - The plant keeps using the reference image's curve bytes (now the ledger's `reference`
+     arrays), as it does today.
+   - Every A9L test passes unchanged.
+   - Some `ecfc395` outputs are frozen as golden files before the migration and compared after
+     it (§12.1).
+8. **Conflicts are labelled, not resolved.** Three are recorded: AM1/AM2, the Fmem bit names and
+   Ectcnt (§11).
+
+---
+
+## 1. Files
+
+### 1.1 Location and naming
+
+- **Path:** `research/09-calibrations/<STRATEGY>/ledger.toml`.
+  - `<STRATEGY>` is the strategy's folder name in the public corpus (`GUFB`, `CBAZA`, `LA3`).
+    If a strategy has no name, use the first 8 hex digits of its id (`2c550ab8`).
+  - The folder name must equal `[identity] strategy`. The loader refuses a mismatch.
+- **One file per strategy.** A related strategy is a different strategy and gets its own
+  folder. For example, A9L2 is a patched GUFB with a different key.
+- **The code signature** sits next to the file as `research/09-calibrations/<STRATEGY>/code.sig`.
+  - The ledger names it in `[identity] signature = "code.sig"`.
+  - For GUFB, `git mv emulator/src/signatures/gufb.sig research/09-calibrations/GUFB/code.sig`.
+    It is the same bytes.
+- No other file in the folder is read by the core. The folder may also hold research notes, as
+  the other strategy folders do.
+
+### 1.2 The built-in ledger
+
+`src/ledger.rs` holds the built-in list. It is the only list:
+
+```rust
+pub struct Builtin { pub path: &'static str, pub text: &'static str, pub signature: &'static [u8] }
+
+pub const BUILTIN: &[Builtin] = &[Builtin {
+    path: "research/09-calibrations/GUFB/ledger.toml",
+    text: include_str!("../../research/09-calibrations/GUFB/ledger.toml"),
+    signature: include_bytes!("../../research/09-calibrations/GUFB/code.sig"),
+}];
+```
+
+- `Registry::builtin() -> &'static Registry` parses `BUILTIN` once, in a `OnceLock`.
+  - A built-in ledger that does not load is a bug. `builtin()` panics with the refusal text.
+  - The test `builtin_ledgers_load` (§12) shows the refusal first, so the panic is never the
+    first sign of the problem.
+- `path` is repo-relative. It is the ledger's `source` (it becomes `Definition.source`, §5.3).
+
+### 1.3 Ledgers from a directory
+
+- `Registry::load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>>`:
+  1. Read every `root/*/ledger.toml` (one level deep), sorted by folder name so the order is
+     deterministic.
+  2. Read each folder's `code.sig`.
+  3. Start from the built-in ledgers. A directory ledger with the same `identity.key` replaces
+     the built-in one; any other directory ledger is added.
+  4. Two directory ledgers with the same key are refused, naming both paths.
+  5. Refusals are collected per file. One bad file refuses the whole call, and every problem
+     in every file is listed.
+- The result is leaked (`Box::leak`) so that sessions, engines and the UI can hold
+  `&'static Registry` and `&'static StrategyLedger`. These are `Copy`, so snapshots stay cheap.
+  A registry is loaded at most once per command, so the leak is bounded.
+- `source` for a directory ledger is the path as given, joined with `<folder>/ledger.toml`.
+- **Front ends:**
+  - Session: a new command `ledgers` with `{ "dir": "<path>" }` or `{ "dir": null }` (built-in
+    only). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
+    only before `load`; afterwards it is refused with "load ledgers before the image".
+  - `eec-bench`: `--ledgers DIR` sends that command first.
+  - Step 2: `ledgers` and `ledger` are not `session::Command` variants. The unchanged test
+    `bench/tests/bench_a9l.rs` `every_command_round_trips_through_json` matches `Command` with no
+    catch-all arm, counts 35 variants, and wants a sample for every `COMMANDS` row, so a new
+    variant or row breaks it. They are `Session::load_ledgers(dir, base)` and
+    `Session::ledger_value()`, and `eec-bench` answers them beside `help` from a second table,
+    `LEDGER_COMMANDS` (`help` lists it under `ledger_commands`). `load` clears the log, so the
+    session logs the `ledgers` request ahead of every `load` instead; `--replay` then loads the
+    same set. `Session::with_registry` gives a session a registry directly (the tests use it).
+  - `eec-run`: `--ledgers DIR`.
+  - UI: built-in only in 4a (no control).
+
+### 1.4 Generated constants (`build.rs`)
+
+`emulator/build.rs` uses std only:
+
+```rust
+#[allow(dead_code)] // the build script uses only part of the parser
+#[path = "src/toml.rs"]
+mod toml;
+```
+
+It reads `../research/09-calibrations/GUFB/ledger.toml` and writes
+`$OUT_DIR/builtin_gufb.rs`. It prints `cargo:rerun-if-changed` for the ledger, for
+`src/toml.rs` and for itself.
+
+- **Float output must round-trip.**
+  - The generator evaluates scales exactly as the runtime loader does: a number as parsed, and
+    `"a/b"` as `a / b` in f64.
+  - It writes every f64 with `{:?}`, which round-trips.
+  - So `A9L_LEDGER` compares equal to the parsed view (test G1).
+- **The generated file and `build.rs` must pass `cargo clippy --workspace --all-targets`.** If
+  a lint fires on generated literals, allow that one lint on the `include!` site only.
+
+- The generated file defines one module, `gufb`, with exactly the items in §7.3. The old paths
+  re-export them, for example `pub use crate::builtin::gufb::A9L_KAM;` in `harness.rs`.
+- **The generator reads only the keys it needs.** It panics with `ledger.toml line N: …` when one
+  is missing or malformed. Full validation is the runtime loader's job.
+  - The test `generated_items_equal_the_ledger` (§12) ties the two together.
+- **No value in the generated file is typed by hand.** Each one comes from a ledger key named in
+  §7.3. The exception is `a9l_pins::IDLE = 0xFF`, which means "every HSI input high" and holds
+  for any strategy.
+
+### 1.5 Identity scheme bump
+
+When `identity::IDENTITY_SCHEME` changes:
+
+1. Run `cargo run --release --example identity_groups -- --golden --signatures`.
+   - The example now writes `research/09-calibrations/GUFB/code.sig`. Today it writes
+     `src/signatures/gufb.sig`.
+   - It prints the new key and the line to change.
+2. Edit `[identity] key` in `research/09-calibrations/GUFB/ledger.toml`.
+   - `tables::GUFB` follows, because it is generated from that key.
+   - Nothing is renamed.
+3. Tests that tie it together:
+   - `tests/identity.rs:1298` and `:1334-1335` (existing): the key and the signature.
+   - `signature_matches_ledger_identity` (new, §12): `code.sig`'s embedded key and name equal
+     `[identity] key` and `strategy`.
+   - The loader refuses any ledger whose key scheme is not `IDENTITY_SCHEME`, with
+     "key is scheme N; this build computes scheme M; regenerate". So a stale directory ledger
+     is refused, not silently ignored.
+
+---
+
+## 2. Syntax
+
+### 2.1 The TOML subset
+
+The ledger uses exactly the subset of `parse_toml` (FACT (code): `defs.rs` l.426-464):
+
+- `[a.b]` headers;
+- bare keys `[A-Za-z0-9_-]+` and basic-string keys;
+- basic strings with the escapes `\" \\ \n \t \r \uXXXX`;
+- decimal integers and floats;
+- booleans;
+- arrays, which may span lines and may nest;
+- single-line inline tables with no trailing comma;
+- `#` comments.
+
+The parser refuses:
+
+- hex, octal and binary integers;
+- dotted keys;
+- arrays of tables `[[x]]`;
+- multi-line and literal strings;
+- dates.
+
+FACT (checked 2026-11-20 by running the real `parse_toml` on a sample of every construct in
+this document): non-ASCII strings (`"° BTDC"`, `"λ"`, `"Δλ"`, `"× λ"`), nested arrays of pairs,
+an array of inline tables over several lines, a quoted header key `[members."8:2155"]`, and
+four-level headers all parse.
+
+**The ledger's own key rules:**
+
+- **Entry ids** (the last header segment, for example `spark_base` in `[table.spark_base]`)
+  match `[a-z][a-z0-9_]*`. Member ids (`[members.<id>]`) may also contain `-`, because the
+  member ids of §4.2 (`openeec-a9l`) do; they are never named in a `<kind>.<id>` reference.
+  - Ids are stable: renaming one is a breaking change, because references use them.
+  - A tool-discovered entry with no name yet uses its kind initial and address, for example
+    `t_9574` or `f_8de2`.
+- **The schema line** is `schema = "ledger/1"`, the first key in the file. Any other value is
+  refused.
+- **Unknown keys and sections are refused**, with the line named. There are no free-form extras;
+  free text goes in `src` or `note`.
+
+### 2.2 Value conventions
+
+| Kind | Written as | Example | Notes |
+|---|---|---|---|
+| Address | string `"0x" + 4 uppercase hex digits`, or `"<bank>:0x…"` | `"0x9574"`, `"8:0x2155"` | Canonical form only, so one address has one spelling and diffs stay clean. The CLI, session and UI listing write a banked address `8:2155` (eec-v T1); the ledger file, its JSON form and `cal:` origins in definition files (§9: `cal:<catch>@8:0x2155`) keep the `0x` form. The bank form is parsed into `Addr { bank: Some(8), addr }`. In 4a every consumer takes a 16-bit address, so the loader refuses a banked address with "banked addresses need EEC-V T1". |
+| Address range | string `"<addr>..<addr>"`, inclusive | `"0x0700..0x07FF"` | |
+| Bit | integer 0-7 in a `bit` key | `bit = 7` | |
+| Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7; a port address is in the external I/O range 0x0900-0x09FF (`bus::EXT_IO`). The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
+| Width | `"byte"` or `"word"` | | One enum (§7.1). |
+| Scale | number, or the string `"a/b"` with decimal `a` and `b` | `0.25`, `"1/4096"`, `"100/32768"` | Engineering value = raw × scale. `"a/b"` is evaluated once as `a / b` in f64, which is exact for every scale in the GUFB ledger. Use it when the fraction is the evidence (`1/4096` V per count). |
+| Display unit | any string, `""` allowed | `"° BTDC"`, `"λ"`, `"% duty"`, `"°F"` | What people see. Never parsed for meaning. |
+| SI unit | a unit `defs::unit_si` knows | `"V"`, `"kg/h"`, `"degF"`, `"%"`, `"ms"` | Only where a consumer converts (§4.6 `x_si`/`y_si`, and field-form `unit`). |
+| Reference | string `"<kind>.<id>"` | `"ram.rpmx4"`, `"scalar.hphidres"`, `"signal.sto"` | Must name an entry of that kind in the same file; the loader refuses a dangling reference. The kind is singular: `signal` resolves in `[signals]`, the others in `[<kind>.*]`. Every entry path (references, refusal fields, conflict paths) uses this form, for example `signal.am1`, `table.spark_base.scale`. |
+| Machine quantity | integer, unit in the key name | `bp_half_period_states = …`, `koeo_ad_counts = …` | Counts, machine states and HSO ticks are not SI units, so the name carries them. |
+
+### 2.3 Three forms
+
+**Form A: entry.** A sub-table `[<kind>.<id>]` used for identity, members, axes, tables,
+functions, scalars, flags, RAM variables and relations. It has plain keys, plus:
+
+| Key | Type | Rule |
+|---|---|---|
+| `label` | `"FACT"`, `"INFERENCE"` or `"UNKNOWN"` | Required on every entry. It labels the entry's main claim: that this address holds this thing with this layout. |
+| `src` | string | Required unless `label = "UNKNOWN"`. File and line, listing address, test name or probe. `S-…` tokens must be `[sources]` keys (the `check_sources` rule of `defs.rs`). |
+| `field_labels` | inline table `{ <key> = "<LABEL>", … }` | Optional. Overrides the label for the keys it names (for example `{ y_unit = "INFERENCE" }`). The values must be FACT or INFERENCE: an unknown value is left out of the file, never written as a guess. Every named key must exist in the entry. |
+| `evidence` | array of inline tables | Optional in 4a. Phases 2 and 3 write it. Each element has keys from `kind` (`listing`, `research`, `rom`, `lookup`, `probe`, `static`, `dynamic`, `xdf`, `test`), `src`, `label`, `log` (a command-log path) and `result`. `kind` and `src` are required. |
+| `conflict` | string | Optional. The entry disagrees with other evidence: say with what. Consumers still use the entry's values. The value is never shown in the UI. |
+| `note` | string | Optional free text, for the session and the file only. |
+
+**Form B: field.** An inline table `{ v, unit, label, src }` used for single values in profile
+sections. It is the engine-definition field form of `defs.rs`:
+
+- `label` is required;
+- UNKNOWN has no `v`, and FACT or INFERENCE must have one;
+- `unit` is optional, and when present it must be a `unit_si` unit;
+- the allowed keys are `v`, `unit`, `label`, `src`, `note` and `conflict`.
+
+**Form C: signal.** An inline table in `[signals]`:
+`{ pin, display, aliases, label, src, conflict, note }`. `pin` and `label` are required.
+
+**Mapping lines.** In `[readings]`, `[phase]` and the reference keys of `[self_test]`, `[bench]`
+and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with no label.
+
+- The claim's label is the label of the entry it names.
+- A mapping line only says which entry plays the role.
+- Mapping lines are the only unlabelled lines in a ledger.
+
+### 2.4 Order
+
+- **File order is significant.** The parser keeps it, and the loader keeps it.
+  - `Definition.tables` and `Definition.functions` are in file order.
+  - The GUFB ledger lists them in the order of `tables::a9l()` at `ecfc395` (§4.5, §4.6).
+- **Signal order** sets the UI label order only where two signals share a pin. The first one
+  with a `display` wins.
+- No `HashMap` anywhere: `Vec` in file order, as `defs::Table` does.
+
+---
+
+## 3. Labels and evidence rules
+
+1. Every entry, field and signal has a label (§2.3). Mapping lines inherit theirs.
+2. **Where the GUFB labels come from:**
+   - Copy each label from the research line that `src` cites (`a9l-tables-and-idle.md`,
+     `engine-sim-a9l.md`, `ignition-switch.md`, `faults.md`, `ignition-by-strategy.md`).
+   - Where the research gives no label for a value the code used, write `INFERENCE`, with
+     `src` naming the `ecfc395` code line it came from.
+   - Never write `FACT` because a value "has always been there".
+3. **Reference data is FACT for one image only.** Raw curve pairs, scalar values and axis
+   breakpoints are bytes of (or derived from) the reference member (`identity.reference`).
+   - `reference` arrays are FACT: ROM bytes, checked by a test against the corpus (§12).
+   - Axis breakpoints are INFERENCE: they come from the calibration's normalisers through the
+     research, not from bytes that a test reads.
+   - Other members may differ. GUFB has 7 calibration ids among its 10 images.
+4. `conflict` records a disagreement and does not resolve it (§11).
+5. **Provenance never reaches the UI.** `label`, `src`, `evidence`, `conflict`, `note` and the
+   ledger's `source` path appear only in session output and in the file (ui-polish §1; K13).
+   - `used_when` is shown in the UI today. So it must hold only the condition, with no
+     provenance, no strategy name and no mention of what is not known.
+   - §10.1 step 0 fixes the three `used_when` strings that break this.
+
+---
+
+## 4. Sections
+
+A ledger has these sections, in this order. Only `[identity]`, one `[members.*]` and
+`[profile]` are required. Anything else is required only by a declared capability (§6).
+
+```
+schema = "ledger/1"
+[identity]  [members.*]  [sources]
+[axis.*]  [table.*]  [function.*]  [scalar.*]  [flag.*]  [ram.*]  [relation.*]
+[signals]  [profile]  [readings]  [self_test]  [bench]  [plant]  [plant.inputs]  [plant.ignition]  [phase]
+```
+
+The examples are GUFB content. They show the form; the builder fills in every entry from §10.
+
+### 4.1 `[identity]` (Form A)
+
+| Key | Type | Required | GUFB | Read by |
+|---|---|---|---|---|
+| `key` | string `v<scheme>-<16 hex>` (`StrategyKey::from_str`) | yes | `"v3-2c550ab8f545f046"` | matching (§5); `tables::GUFB` (generated) |
+| `strategy` | string | yes | `"GUFB"` | folder-name check; `Definition` "nearest" text (through the signature name); `cal:` build strategy check (§9); refusal lists (§6.4) |
+| `name` | string | with `definition` | `"A9L (GUFB family)"` | `Definition.name` (test-pinned: `tests/tables_a9l.rs:30`) |
+| `short_name` | string | yes | `"A9L"` | UI `Labels.name` (test-pinned: `ui/src/labels.rs` tests, `machine.rs` tests); refusal lists |
+| `signature` | file name, relative to the ledger | yes | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
+| `reference` | member id | yes | `"openeec-a9l"` | the image whose bytes the `reference` values are |
+| `label`, `src` | | yes | `FACT`, `"tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; strategy-identity.md:136"` | |
+
+```toml
+schema = "ledger/1"
+
+[identity]
+key        = "v3-2c550ab8f545f046"
+strategy   = "GUFB"
+name       = "A9L (GUFB family)"
+short_name = "A9L"
+signature  = "code.sig"
+reference  = "openeec-a9l"
+label      = "FACT"
+src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09-calibrations/strategy-identity.md:136"
+```
+
+### 4.2 `[members.<id>]` (Form A): the images known to run this strategy
+
+| Key | Type | Required | Notes |
+|---|---|---|---|
+| `catch` | string, ASCII alphanumeric | yes | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). |
+| `image` | string | yes | Path relative to `research/09-calibrations/roms/`, as `tests/common::rom` takes it. |
+| `size` | integer | yes | Bytes. |
+| `sha256` | string, 64 lowercase hex | yes for the reference member, else optional | |
+| `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
+| `fingerprint` | string | yes | `Identity.fingerprint` as displayed. Per image: S0Z and kvitek are `ck@none-…`. |
+| `definition_checked` | bool | yes | True when a test has seen this image look up the definition's tables at their addresses with their column counts. |
+| `label`, `src` | | yes | |
+
+GUFB members (FACT, `tests/data/identity-golden.tsv`; sizes and hashes are for the builder to
+compute from the corpus):
+
+| id | catch | image | calibration | fingerprint | definition_checked |
+|---|---|---|---|---|---|
+| `openeec-a9l` | A9L | `public/eec-iv/openeec-A9L/A9L.bin` (sha256 `b65e5384…7b42e`, 32768) | `74a5214be4686901` | `ck@786a-resete15f86ff41b9fc5a` | true (`tests/tables_a9l.rs`) |
+| `dantob-a9l` | A9L | `public/eec-iv/dantob/0A9L/A9L.BIN` | `74a5214be4686901` | `ck@786a-…` | false |
+| `kvitek-a9l` | A9L | `public/eec-iv/kvitek/A9L.BIN` | `a76d7a790e34642e` | `ck@none-resete15f86ff41b9fc5a` | false |
+| `a3m` | A3M | `public/eec-iv/eecanalyzer/GUFB/A3M.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m1` | A3M1 | `…/GUFB/A3M1.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m2` | A3M2 | `…/GUFB/A3M2.BIN` | `686dc0fdbe1a0d80` | `ck@786a-…` | false |
+| `a9m` | A9M | `…/GUFB/A9M.BIN` | `9a48a93831c01cc3` | `ck@786a-…` | true (`tests/identity.rs:1381`) |
+| `d3d` | D3D | `…/GUFB/D3D.BIN` | `33ab13b49e0283e0` | `ck@786a-…` | false |
+| `s0z` | S0Z | `…/GUFB/S0Z.BIN` | `55405697fbc7415a` | `ck@none-…` | false |
+| `x3z` | X3Z | `…/GUFB/X3Z.BIN` | `8a0ad6b53ca02462` | `ck@786a-…` | false |
+
+The `…` in the table only shortens this document. Write the full strings in the file.
+
+### 4.3 `[sources]` (optional)
+
+This is the `defs.rs` form: `S-NAME = "citation"`. A `src` that names an `S-…` token must find
+it here.
+
+### 4.4 `[axis.<id>]` (Form A)
+
+| Key | Type | Required |
+|---|---|---|
+| `name` | string | yes |
+| `unit` | display unit | yes (may be `""`) |
+| `values` | array of numbers, strictly ascending | yes, at least 2 |
+| `source` | reference `function.<id>` or `ram.<id>` | optional (phase 2 writes the normaliser) |
+| `label`, `src` | | yes |
+
+There are 12 GUFB axes. Use the ids and values of `tables::a9l()` at `ecfc395` (`tables.rs`
+l.646-657): `rpm`, `load`, `perload`, `ect_fuel`, `atmr1`, `ect_spark`, `ect_accel`, `tar`,
+`ect_isc`, `atmr3`, `mfa_rpm`, `mfa_load`.
+
+- Two axes with identical values stay two entries when the code has two (`ect_accel` and
+  `ect_isc`). The definition golden test (§12.1) compares names and values, not identity.
+- Label: INFERENCE (calibration-derived through the research; §3 rule 3).
+
+```toml
+[axis.rpm]
+name   = "RPM"
+unit   = "rpm"
+values = [500, 700, 900, 1100, 1300, 1500, 2000, 2500, 3000, 4000]
+label  = "INFERENCE"
+src    = "a9l-tables-and-idle.md (normaliser fn8CDE); tables.rs:646 at ecfc395"
+```
+
+### 4.5 `[table.<id>]` (Form A): 2-D byte tables, row-major
+
+| Key | Type | Required | Maps to `TableDef` |
+|---|---|---|---|
+| `addr` | address | yes | `addr` |
+| `name` | string | yes | `name` |
+| `group` | `"spark"`, `"fuel"`, `"air"` or `"sensor"` | yes | `group` |
+| `signed` | bool | yes | `signed` |
+| `scale` | scale | yes | `scale` |
+| `unit` | display unit | yes | `unit` |
+| `decimals` | integer 0-6 | yes | `decimals` |
+| `rows`, `cols` | axis id | yes | `rows`, `cols` (cloned from the axis) |
+| `used_when` | string | yes | `used_when` (condition only, §3 rule 5) |
+| `xdf_title` | string | optional | phase 4b pairs entries with GUFB.xdf |
+| `label`, `src`, … | | yes | not in `TableDef` |
+
+There are 13 GUFB tables, in this order:
+
+```
+0x9574, 0x95C4, 0x9614, 0x9664, 0x9710, 0x9BF0, 0x9C40, 0x9160, 0x91CB, 0x96B4, 0x96C0, 0x9366, 0x9BA0
+```
+
+The values are from `tables.rs` l.671-694. The cell layout (address, rows × cols) is FACT: the
+lookups are seen with the defined column count (`tests/tables_a9l.rs`). Take the scale and unit
+labels from `a9l-tables-and-idle.md`. The accel-enrichment scale at 0x91CB gets
+`field_labels = { scale = "INFERENCE" }`, with `src` stating the absolute scale is not traced.
+
+Four table ids are fixed, because other entries refer to them:
+- `spark_base` (0x9574);
+- `spark_lom_sea` (0x95C4);
+- `spark_lom_alt` (0x9614);
+- `startup_enrichment` (0x9C40).
+
+The builder chooses the other ids, following §2.1.
+
+```toml
+[table.spark_base]
+addr      = "0x9574"
+name      = "Base part-throttle spark"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."
+label     = "FACT"
+src       = "a9l-tables-and-idle.md §…; lookups seen with 10 columns (tests/tables_a9l.rs)"
+```
+
+### 4.6 `[function.<id>]` (Form A): 1-D (X, Y) pair lists, X descending in the ROM
+
+| Key | Type | Required | Maps to |
+|---|---|---|---|
+| `addr`, `name`, `group` | as in tables | yes | `FuncDef` |
+| `width` | width | yes | `FuncDef.width`; `LedgerCurve.width` |
+| `x_signed`, `y_signed` | bool | yes | `FuncDef` |
+| `x_name` | string | yes | `FuncDef.x_name` |
+| `x_scale`, `y_scale` | scale | yes | `FuncDef`; `LedgerCurve` |
+| `x_unit`, `y_unit` | display unit | yes | `FuncDef` |
+| `y_decimals` | integer | yes | `FuncDef.y_decimals` |
+| `definition` | bool, default `true` | optional | `false` keeps the entry out of `Definition.functions` (profile-only curves: BP 0x8C78, fn018 0x8C90). This keeps today's `Definition` byte for byte, which unchanged tests iterate. |
+| `role` | a `defs::CURVE_ROLES` path | optional | `LedgerCurve.role` (`cal:` resolution, §9) |
+| `axes` | `"as_role"`, `"inverse"` or `"through_input_network"` | with `role` | `LedgerCurve.axes` |
+| `x_si`, `y_si` | `unit_si` unit | with `role`, when the display unit is not a `unit_si` unit | `LedgerCurve.x_unit`/`y_unit`. They name the same scaled value in a unit the loader knows (`"°F"` → `"degF"`, `"% duty"` → `"%"`). |
+| `reference` | array of `[x, y]` integer pairs | with `role`, or when the plant reads the curve | Raw stored values as unsigned integers (bytes 0-255, words 0-65535), X descending, ending at the X-minimum pair exactly where `read_function` stops. Signs come from `x_signed`/`y_signed`. Example: the thermistor Y `0xEC` is written `236`, not `-20`. |
+| `label`, `src`, … | | yes | |
+
+**GUFB functions.** There are 11 definition functions in the `tables.rs` l.711-723 order:
+
+```
+0x9504, 0x94AC, 0x9B80, 0x9B48, 0x987A, 0x9DE8, 0x9B30, 0x9C90, 0x9256, 0x8DE2, 0x8DB0
+```
+
+Then 2 profile-only functions with `definition = false`:
+- `bp_transfer` 0x8C78, from `A9L_CURVES`;
+- `fn018` 0x8C90 (phase, §4.17). The builder takes its width and signs from `ignition-switch.md`
+  §1.2 and the listing at 4582-458e, and labels it accordingly.
+
+**Roles and references** (the values are FACT, `defs.rs` `A9L_CURVES` and `engine.rs`
+`THERMISTOR`/`MAF_CURVE`/`INJ_OFFSET`):
+
+| id | addr | role | axes | display units → `x_si`/`y_si` | reference |
+|---|---|---|---|---|---|
+| `maf` | 0x8DE2 | `maf.curve` | `as_role` | V → (V), kg/h → (kg/h); `field_labels = { y_unit = "INFERENCE" }` | the 27 pairs |
+| `injector_offset` | 0x9B30 | `injectors.dead_time` | `as_role` | V, ms (`y_scale = 0.03125`) | 12 pairs |
+| `isc_flow` | 0x9256 | `idle_air.curve` | `inverse` | lb/min; `% duty` → `y_si = "%"` | 11 pairs |
+| `bp_transfer` | 0x8C78 | `bp.curve` | `inverse` | Hz; inHg (`field_labels = { y_unit = "INFERENCE" }`) | 5 pairs |
+| `thermistor` | 0x8DB0 | `thermistor.curve` | `through_input_network` | `"A/D counts"`; `°F` → `y_si = "degF"` | 10 pairs |
+
+**Units differ from the old stub.**
+- The old stub wrote the injector offset as 31.25 µs per count; the ledger writes 0.03125 ms.
+  - It is the same quantity, so after SI conversion the dead time is identical within f64
+    rounding.
+  - `tests/defs_files.rs:101` allows 1e-15.
+- The old stub's `name` strings ("… (Pwofs)") give way to the definition names.
+- FACT (code): `tests/defs_files.rs` and `src/defs.rs:2222-2255` read `LedgerCurve.name` only in
+  failure messages. They check the injector curve only through SI values and unit dimensions
+  (`ms` and `us` are both seconds).
+
+```toml
+[function.maf]
+addr       = "0x8DE2"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = "1/4096"
+x_unit     = "V"
+y_scale    = 0.3168
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [
+  [65535, 2637], [19530, 2637], [18199, 2195], [17109, 1881], [15917, 1577], [14516, 1260],
+  # … all 27 pairs, as defs.rs A9L_CURVES …
+  [2339, 43], [0, 43],
+]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "engine-sim-a9l.md:332,367-374 (Cloud MAF 0x6DE2 = ROM 0x8DE2; 0.3168 Y kg/h)"
+```
+
+### 4.7 `[scalar.<id>]` (Form A): single calibration values, and constants in code
+
+| Key | Type | Required |
+|---|---|---|
+| `name` | string | yes |
+| `addr` | address | yes, unless `value` is given |
+| `region` | `"calibration"` (default) or `"code"` | optional. `"code"` is an immediate inside an instruction. |
+| `width` | width | with `addr` |
+| `signed` | bool | with `addr` |
+| `count` | integer ≥ 1, default 1 | optional, for a run of `count` values (Check_Timers: 5 bytes) |
+| `scale`, `unit` | scale, display unit | with `addr` |
+| `reference` | integer, or an array of `count` integers | optional: raw values in the reference member |
+| `value` | number | optional: an engineering value with no single address (stoich) |
+| `raw` | integer | with `value`, when the code holds it as a constant |
+| `xdf_title` | string | optional: phase 4b pairs entries with GUFB.xdf |
+| `label`, `src`, … | | yes |
+
+GUFB scalars in 4a: the ones code reads today, plus the phase scalars of §4.17.
+
+| id | addr | width | reference | read by | label |
+|---|---|---|---|---|---|
+| `hphidres` | 0x9449 | byte | 0 | ignition selector (§4.16) | FACT |
+| `pipsc` | 0x9E61 | byte | 8 | PIPs per cycle (§4.16) | FACT |
+| `stoich` | (none) | n/a | `value = 14.64`, `raw = 4476` (0x117C) | UI A/F display (§10) | FACT (`a9l-tables-and-idle.md:40,407`: 0x117C = 2¹⁶/14.64, an immediate in Sub21 4C68) |
+| `code_table` | 0x7143 | byte, `count = 40` | (none) | none in 4a; optional `[self_test] code_table` | FACT address (`engine-sim-a9l.md:116,602`); `field_labels = { count = "INFERENCE" }` (5 KAM bytes × 8 bits) |
+| phase scalars | see §4.17 | | | | |
+
+### 4.8 `[flag.<id>]` (Form A): calibration bytes tested bit by bit
+
+The keys are `name`, `addr`, `bit`, `reference` (0 or 1), `xdf_title` (optional, as on tables),
+`label` and `src`. GUFB has none in
+4a. Phase 2 writes them from `jb`/`jnb` sites.
+
+### 4.9 `[ram.<id>]` (Form A): RAM variables
+
+| Key | Type | Required |
+|---|---|---|
+| `name` | string (the strategy's variable name where known: `Rpmx4`, `Saftot`) | yes |
+| `addr` | address | yes, unless `sum` |
+| `bit` | 0-7 | optional: a one-bit flag |
+| `width` | width | yes unless `bit` or `sum` |
+| `signed` | bool | yes unless `bit` or `sum` |
+| `count` | integer, default 1 | optional (stored codes: 5 bytes) |
+| `flag` | bool, default false | optional: a byte or word read as true when non-zero (Clflg) |
+| `scale`, `unit` | scale, display unit | yes unless `bit` or `flag` |
+| `sum` | array of `["<ram id>", k]` | instead of `addr`: the value is `(Σ k × raw(id)) × scale` |
+| `label`, `src`, … | | yes |
+
+- **Evaluation is fixed, so results stay bit-identical to `ecfc395`.**
+  - A plain value: `raw as f64 * scale`, where `raw` is `u8`/`i8`/`u16`/`i16` by width and
+    sign.
+  - A sum: the terms in written order, `k as f64 * raw as f64`, added left to right, then
+    `* scale`.
+  - FACT (arithmetic): every GUFB reading scale is a power of two, or the literal `0.0024`
+    (2.4 µs in ms), so `× scale` equals the old `/ n` exactly.
+- **GUFB RAM entries in 4a.**
+  - The 16 dashboard readings of §4.13, with their addresses from `A9lReadings::read`
+    (`engine.rs` l.1385-1406): `rpmx4` 0x00AE, `cranking` 0x00A1 b7, `underspeed` 0x00A1 b2,
+    `synced` 0x002E b6, `fuel_in_sync` 0x002E b7, `ect` 0x00B0, `act` 0x00B1, `vbat` 0x0211,
+    `bp` 0x01FE, `maf` 0x0250, `saftot` 0x029A, `fuelpw1` 0x0206, `pwoff` 0x018E,
+    `pw_total` (sum), `lambse1` 0x020A, `clflg` 0x0210, `load` 0x025C and `lugtmr` 0x0145.
+  - The phase variables (§4.17), `stored_codes` 0x07C4 (`count = 5`) and `vip` 0x002A.
+
+```toml
+[ram.saftot]
+name   = "Saftot"
+addr   = "0x029A"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "engine-sim-a9l.md §5; engine.rs:1395 at ecfc395"
+
+[ram.pw_total]
+name  = "Fuel pulse width, bank 1"
+sum   = [["fuelpw1", 2], ["pwoff", 1]]
+scale = 0.0024
+unit  = "ms"
+label = "FACT"
+src   = "(2 × Fuelpw1 + Pwoff) × 2.4 µs HSO tick (engine-sim-a9l.md §5.3)"
+
+[ram.maf]
+name   = "Maf"
+addr   = "0x0250"
+width  = "word"
+signed = false
+scale  = 0.3168
+unit   = "kg/h"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "engine-sim-a9l.md:367-374 (Maf 0x250 from 0x8DE2; 0.3168 Y kg/h)"
+```
+
+### 4.10 `[relation.<id>]` (Form A): how entries combine
+
+This section replaces strategy-name gates in the UI. 4a defines one kind.
+
+| Key | Type | Notes |
+|---|---|---|
+| `kind` | `"blend"` | |
+| `tables` | array of table ids | The tables the relation is shown on. |
+| `a`, `b` | table ids | Weight 0 is all `a`; weight `full` is all `b`. |
+| `weight` | `ram.<id>` | |
+| `full` | integer | |
+
+GUFB:
+
+```toml
+[relation.lom_blend]
+kind   = "blend"
+tables = ["spark_base", "spark_lom_sea", "spark_lom_alt"]
+a      = "spark_base"
+b      = "spark_lom_sea"
+weight = "ram.lugtmr"
+full   = 32
+label  = "FACT"
+src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 at ecfc395"
+```
+
+### 4.11 `[signals]` (Form C): every pin the strategy uses, by name
+
+**Names come from a fixed vocabulary** shared with `faults.md`.
+- The engine plant, bench and self-test read signals by these names (§6.1).
+- Names outside the vocabulary are allowed, for display only.
+- A signal name matches `[a-z][a-z0-9_]*`. Where `faults.md` uses another name for the same
+  pin (`saw`, `mil`, `tps`, `fp-relay`), the ledger carries it in `aliases`. Aliases are not
+  held to the name pattern, so a dashed `faults.md` name such as `fp-relay` is an alias.
+
+`display` is the UI pin label.
+- `Labels` takes, for each pin, the `display` of the first signal on that pin.
+- A pin with no signal (or a signal with no `display`) gets the generic name (`AD13`, `HSI4`,
+  `BIDI0`).
+- This drops today's placeholders `"spare"`, `"-"` and `"?"`. No test reads them (FACT, grep of
+  `ui/src` tests).
+
+GUFB signals (FACT, `ui/src/labels.rs:34-43`, `engine.rs` `pins`, `harness.rs`, `faults.md:285-308`;
+label FACT unless shown):
+
+| name | pin | display | notes |
+|---|---|---|---|
+| `tar` | `ad:0` | TAR | |
+| `vcal` | `ad:1` | VCAL | |
+| `vpwr` | `ad:2` | VPWR | |
+| `occ` | `ad:3` | OCC | |
+| `sccs` | `ad:4` | SCCS | |
+| `ego2` | `ad:5` | EGO2 | |
+| `maf` | `ad:6` | MAF | |
+| `tp` | `ad:7` | TP | `aliases = ["tps"]` (the `faults.md` name) |
+| `ect` | `ad:8` | ECT | |
+| `act` | `ad:9` | ACT | |
+| `nds` | `ad:10` | NDS | |
+| `ego1` | `ad:11` | EGO1 | |
+| `evp` | `ad:12` | EVP | |
+| `pip` | `hsi:0` | PIP | |
+| `ki` | `hsi:1` | KI | unused on A9L |
+| `bp` | `hsi:2` | BP | |
+| `sti` | `hsi:3` | STI | FACT @3bf8-3bfe: Stiflg = NOT HSI3 |
+| `cid` | `hsi:5` | CID | unused on A9L (Hpcid = 0) |
+| `vss` | `hsi:6` | VSS | |
+| `idm` | `hsi:7` | IDM | |
+| `spout` | `hso:5` | (none) | `aliases = ["saw"]` |
+| `inj1` … `inj8` | `hso:6`, `hso:7`, `hso:0`, `hso:1`, `hso:4`, `hso:2`, `hso:3`, `hso:8` | (none) | |
+| `scvac` | `lso:0` | SCVAC | FACT (step 2 cites the listing: R46 bit 0 written @354b, @355a) |
+| `dol` | `lso:1` | DOL | FACT (listing: `xorb R46,2` @3437) |
+| `evr` | `lso:2` | EVR | |
+| `isc` | `lso:3` | ISC | |
+| `scvnt` | `lso:4` | SCVNT | FACT (listing: R46 bit 4 written @354e, @355f) |
+| `sto` | `lso:5` | MIL | `aliases = ["mil"]`; FACT @3521 `orb R46,20`, port write @25fe. Lamp polarity UNKNOWN: `note` only, never UI text. |
+| `acc_wd` | `lso:6` | ACC/WD | INFERENCE (step 2): the listing header says ACC/WD, its register map says WOT_AC; no write traced |
+| `fp` | `lso:7` | FP | `aliases = ["fp-relay"]` (the `faults.md` name) |
+| `canp` | `bidi:1` | CANP | |
+| `shift` | `bidi:2` | SHIFT | INFERENCE (step 2): listing header and register map only |
+| `am1` | `bidi:3` | AM1 | INFERENCE, `conflict` (§11.1) |
+| `am2` | `bidi:4` | AM2 | INFERENCE, `conflict` |
+| `fan` | `bidi:5` | FAN | INFERENCE (step 2): R47 bit 5 is written, but the listing's own comment says "Fan?" |
+| `fanhi` | `bidi:6` | FANHI | INFERENCE (step 2): listing header and register map only |
+| `fpm` | `port_in:0x0930.2` | (none) | FACT @26bd |
+| `am1_port` | `port_out:0x092F.1` | (none) | INFERENCE, `conflict` |
+| `am2_port` | `port_out:0x092F.2` | (none) | INFERENCE, `conflict` |
+
+```toml
+[signals]
+pip   = { pin = "hsi:0", display = "PIP", label = "FACT", src = "listing header; engine-sim-a9l.md §5.2" }
+spout = { pin = "hso:5", aliases = ["saw"], label = "FACT", src = "engine-sim-a9l.md §5.2; ignition-by-strategy.md" }
+am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624", conflict = "harness.rs OCC model and faults.md:308 put AM1 on port 0x092F bit 1 (signal am1_port)" }
+```
+
+### 4.12 `[profile]` (Form B fields, plus the capability list)
+
+| Key | Form | Required | GUFB |
+|---|---|---|---|
+| `capabilities` | plain array of names (§6) | yes (may be empty) | `["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]` |
+| `kam` | field, `v` = array of address ranges | with `key_cycle` | `{ v = ["0x0700..0x07FF"], label = "FACT", src = "A9L listing header" }` |
+
+- In 4a, `kam` must have exactly one range, because `harness::key_cycle` takes one.
+- The loader refuses more than one with "one KAM range only until EEC-V V4".
+
+### 4.13 `[readings]`: dashboard roles (mapping lines)
+
+Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
+
+| Role | Kind | The entry must have | `A9lReadings` field | GUFB |
+|---|---|---|---|---|
+| `rpm` | number | unit `"rpm"` | `rpm` | `ram.rpmx4` |
+| `cranking` | flag | `bit` or `flag` | `cranking` | `ram.cranking` |
+| `underspeed` | flag | | `underspeed` | `ram.underspeed` |
+| `synced` | flag | | `synced` | `ram.synced` |
+| `fuel_in_sync` | flag | | `fuel_in_sync` | `ram.fuel_in_sync` |
+| `ect_f` | number | unit `"°F"` | `ect_f` | `ram.ect` |
+| `act_f` | number | unit `"°F"` | `act_f` | `ram.act` |
+| `vbat` | number | unit `"V"` | `vbat` | `ram.vbat` |
+| `bp_inhg` | number | unit `"inHg"` | `bp_inhg` | `ram.bp` |
+| `maf` | raw | width `word` | `maf` (u16 raw) | `ram.maf` |
+| `spark_adv` | number | unit `"° BTDC"` | `spark_adv` | `ram.saftot` |
+| `pw_ms` | number | unit `"ms"` | `pw_ms` | `ram.pw_total` |
+| `lambse1` | number | unit `"λ"` | `lambse1` | `ram.lambse1` |
+| `closed_loop` | flag | | `closed_loop` | `ram.clflg` |
+| `load` | number | unit `""` | `load` | `ram.load` |
+| `lugtmr` | raw | width `byte` | `lugtmr` (u8 raw) | `ram.lugtmr` |
+
+- A `raw` role reads the stored integer and ignores `scale`.
+- The UI's MAF readout in kg/h is the scaled value of the same entry (`ram.maf`: × 0.3168,
+  `"kg/h"`). This replaces the literal at `instruments.rs:296`.
+- The loader checks each role's kind and unit, and names the role on a mismatch.
+
+### 4.14 `[self_test]`
+
+| Key | Form | Required | GUFB |
+|---|---|---|---|
+| `sto` | `signal.<id>` on an `lso` pin | yes | `"signal.sto"` |
+| `sti` | `signal.<id>` on an `hsi` pin; grounded = level 0 | yes | `"signal.sti"` |
+| `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
+| `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
+| `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
+| `vip` | `ram.<id>` | optional; no consumer in 4a (ignition-switch) | `"ram.vip"` |
+
+- The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
+  FACT for the A9L encoder; INFERENCE that other strategies share it.
+- A per-ledger override is not part of 4a. It is added when a strategy is found to differ.
+
+### 4.15 `[bench]` (Form B fields and mapping lines): the KOEO bench models
+
+| Key | Form | GUFB | Label |
+|---|---|---|---|
+| `bp` | `signal.<id>` | `"signal.bp"` | (signal) |
+| `bp_half_period_states` | field, integer | 15700 (3.14 ms per edge, 159 Hz; window 1200-1783 timer ticks) | FACT (window, `harness.rs:92-96`) |
+| `koeo_ad_counts` | field, `v` = array of `["<signal id>", counts]` | `[["tp", 176], ["nds", 704], ["evp", 96]]` | FACT (windows TP 100-250, NDS 556-951, EVP 60-138; research §4.5) |
+| `occ` | `signal.<id>` | `"signal.occ"` | |
+| `occ_outputs` | field, `v` = array of signal ids | `["fp", "evr", "canp", "am1_port", "am2_port"]` | INFERENCE (bench model; `conflict` on the AM pair, §11.1) |
+| `occ_base_counts` | field, integer | 256 (0x100) | INFERENCE |
+| `occ_step_counts` | field, integer | 48 (0x30) | INFERENCE (code limit "moves < 30 counts" @0x8F86 is FACT) |
+| `fpm` | `signal.<id>` | `"signal.fpm"` | |
+| `fpm_follows` | field, signal id | `"fp"` | INFERENCE (mirror; other port bits held 0, UNKNOWN) |
+
+- `bp_half_period_states` is in machine states at 5,000,000 per second.
+- When EEC-V V4 makes the crystal a profile value, this key is replaced by a duration in
+  seconds. The FACT label is on the window, not on the chosen point.
+
+### 4.16 `[plant]`, `[plant.inputs]` and `[plant.ignition]` (Form B): the engine plant
+
+**`[plant]`**
+
+| Key | Form | GUFB | Label |
+|---|---|---|---|
+| `injector_banks` | field, `v` = array, one per `injN` signal | `[0, 0, 0, 0, 1, 1, 1, 1]` | FACT (fuel-side banks feeding the EGO sensors; `IoMap::a9l`) |
+| `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
+| `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
+| `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
+
+- The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
+- `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
+  Images with no engine profile keep 4 (§10.4).
+
+**`[plant.inputs]`**: the module's input network and the resting values the plant drives.
+
+| Key | GUFB | Label | Replaces |
+|---|---|---|---|
+| `tar_counts` | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
+| `vcal_counts` | 512 | FACT | `engine.rs:1288` |
+| `vpwr_volts_per_count` | `{ v = 0.02737, unit = "V" }` | FACT (engine-sim §6.4) | `engine.rs:1289` |
+| `sccs_counts` | 690 | INFERENCE | `engine.rs:1290` |
+| `nds_neutral_counts`, `nds_in_gear_counts` | 704, 980 | FACT window 556-951, INFERENCE points | `engine.rs:1297-1298` |
+| `maf_vcal_ratio` | 10240 (0x2800) | FACT (Vmaf = MAF_raw × 0x2800 / VCAL_raw) | the `/ 20.0` in `maf_counts` (10240 / 512) |
+| `ego_inverted` | true | FACT direction (rich < 855 counts), INFERENCE polarity | `EngineConfig.ego_inverted` default |
+
+The plant curves are not keys here. The engine reads the `reference` of the functions whose
+roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
+
+**`[plant.ignition]`**
+
+| Key | Form | GUFB | Label |
+|---|---|---|---|
+| `output` | field, `"spout"`, `"saw"` or `"coil"` | `"spout"` | FACT |
+| `selector` | `scalar.<id>` (mapping) | `"scalar.hphidres"`: non-zero selects EDIS (SAW on the same HSO) | FACT |
+| `pips_per_cycle` | `scalar.<id>` (mapping) | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
+
+**Reserved for EDIS E4**, not accepted in 4a: `expected_cylinders`, `hso_tick_us`, `saw_formula`.
+
+The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires each
+to name a byte scalar with an address (§6.1).
+
+`selector` describes A9L's switch between TFI and EDIS. INFERENCE (ignition-edis.md, phase E4,
+which lists ANY1 EDIS-6 and ANTI EDIS-4 as native EDIS strategies; their calibrations were not
+searched for a selector): a strategy that only drives EDIS has no such switch, and in 4a it
+cannot declare `engine` without naming a selector scalar. Open point for E4: whether `selector`
+becomes optional when `output` is `"saw"`, with the ignition kind read from `output`. FACT
+(grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
+output.
+
+### 4.17 `[phase]`: ignition-switch phase flags (mapping lines)
+
+The roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from
+the `ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
+
+| Role | Target | GUFB entry |
+|---|---|---|
+| `cranking`, `underspeed` | ram | 0x00A1 b7, b2 (shared with readings) |
+| `rpmx4` | ram | 0x00AE |
+| `putmr` | ram | 0x0134, word, 1/1024 s |
+| `tkyon2` | scalar | 0x9482 |
+| `tslpip` | ram | 0x013E, word, 1/1024 s |
+| `pump_timeout` | scalar, `region = "code"` | 0x50F6, word, reference 0x0400 |
+| `pump` | ram | 0x0046 b7 |
+| `vpiptm` | scalar | 0x8ED6 |
+| `apt` | ram | 0x00D0, byte signed |
+| `wot` | ram | 0x0024 b0 |
+| `atmr1`, `atmr2` | ram | 0x00C8, 0x00C9, byte |
+| `tcstrt` | ram | 0x00AD, byte signed, × 2 °F |
+| `clflg` | ram | 0x0210 (shared) |
+| `olflg`, `wrmego` | ram | 0x00EE b2, 0x00EF b2 |
+| `egosss` | ram | 0x02A4 |
+| `egocl1` | scalar | 0x9A98 |
+| `chkair`, `qclol`, `qtpclol`, `hspflg`, `ldflg` | ram | 0x0025 b6, 0x00EE b3, 0x0029 b2, 0x00E7 b2, 0x00E9 b1 |
+| `hltmr`, `hltmr_off` | ram | 0x014C, byte, 1/8 s; 0x0029 b0 (FACT, `testdata/A9L_lst.txt`:138, 569) |
+| `ol_time` | scalar | 0x9AA0, byte, 1/8 s, reference 16 (2 s) |
+| `ppctr` | ram | 0x00B3, byte (FACT, `A9L_lst.txt`:324) |
+| `pipnum` | scalar | 0x9AD1, byte, reference 4 |
+| `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
+| `cl_timers` | scalar, `count = 5` | 0x9A8C |
+| `fn018` | function (`definition = false`) | 0x8C90 |
+| `startup_table` | table | 0x9C40 (`table.startup_enrichment`, already in the definition) |
+| `iscflg` | ram | 0x0157, byte signed |
+| `vip` | ram | 0x002A |
+| `fmem` | ram | 0x00C5 (`conflict`, §11.2) |
+| `warm_up`, `kam_error` | ram | 0x0025 b1, 0x0028 b7 |
+| `ectcnt` | ram | 0x0265 (`conflict`, §11.3) |
+
+- `PhaseProfile.pump_timeout_imm` is named `pump_timeout` here, because the `region` key carries
+  "immediate".
+- `hltmr`, `hltmr_off`, `ol_time`, `ppctr` and `pipnum` are the inputs of the open-loop reasons
+  HighLoad and Pips (`ignition-switch.md` §3.2 step 11) and of `ClosedLoopGate.not_limited`.
+  The first draft of `PhaseProfile` left them out; it now lists them.
+- The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
+  Where that plan gives none, label the entry INFERENCE and say so in `src`.
+
+### 4.18 Reserved names (refused in 4a, listed so no one invents others)
+
+- **Sections:**
+  - `[machine]`: `states_per_second`, `lsi_model`, `mmio`, `bank_map`, `pats_state` (EEC-V V4;
+    eec-v.md §6 lists these, the code-table address in `[self_test] code_table` and the KAM
+    ranges in `[profile] kam`);
+  - `[checksum]` (workbench phase 5);
+  - `[knock]`.
+  - `[engine]` (engine-physics EP1: `engine-physics.md:90,473` put the strategy's engine
+    assumptions in an `[engine]` section).
+- **Signal keys** (faults): `class`, `expect`.
+- **Entry keys** on tables, functions and scalars (workbench phase 4b): `offset` and `equation`,
+  for conversions other than raw × scale (XDF equations). 4a reads raw × `scale` only.
+- **Capabilities:** `faults`, `checksum`, `knock`, `pats`, `obd`, `hlos`.
+
+The loader refuses each with "`<name>` is reserved". The refusal names the plan that will define
+it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 or
+engine-physics knock. A port pin outside 0x0900-0x09FF is refused with "per-image I/O windows
+need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00-0x0F7F).
+
+---
+
+## 5. Identity and matching
+
+### 5.1 Matching an image to a ledger
+
+`Registry::match_image(bus, map, id) -> LedgerMatch`. It is the same logic as
+`tables::match_definition` today (FACT (code), `tables.rs:602-622`), over ledgers:
+
+1. **Verified:** a ledger whose `identity.key` equals `id.key()`, with the same scheme and id.
+2. **None:** the identity verdict is not ok.
+3. **Related:** the image's code signature, compared with each ledger signature of the same
+   scheme, reaches `RELATED_SIMILARITY` (0.9). The highest similarity wins.
+4. **None** otherwise.
+
+- **Only a Verified match gives a profile.** A Related ledger is reported (`nearest` = the
+  signature name, which is `identity.strategy`) and nothing else. A9L2 stays refused, as
+  today.
+- **`tables::match_definition`** becomes a thin wrapper:
+  `Registry::builtin().match_image(...)` mapped to `DefinitionMatch`. A Related ledger with no
+  `definition` capability is not reported as a related *definition*.
+  - Its signature and its text (`describe()`) are unchanged. Tests pin them:
+    `tests/identity.rs:917,965,1316`; `tests/session_a9l.rs:363-380`.
+- **`definition_for(bus)` and `definition_for_identity(id)`** return the Verified ledger's
+  `Definition`.
+- **`builtin()`** returns the built-in ledgers' definitions, in `BUILTIN` order.
+
+### 5.2 Members are evidence, not a match
+
+- A member row says "this image was seen to run this strategy". Matching uses the key only.
+- An image of the strategy that no member lists still matches. Its `calibration` simply appears
+  in no member.
+- The session reports the member the loaded file is as `ledger.member` (§8), chosen in this
+  order (`StrategyLedger::member_for`):
+  1. the member whose `sha256` equals the file's SHA-256;
+  2. else the members whose `calibration` equals the image's: one is the answer; several are
+     narrowed to those whose `size` equals the file's, and one left is the answer;
+  3. else `null` (no member, or a tie the ledger cannot break).
+  FACT: GUFB needs this rule. openeec-a9l and dantob-a9l share calibration `74a5214be4686901`
+  (sizes 32768 and 57344), and a3m and a3m1 share `53f9894cb8c250bc` (both 57344; only the
+  `sha256` tells them apart).
+
+### 5.3 `Definition` from a ledger
+
+| `Definition` field | From |
+|---|---|
+| `name` | `identity.name` |
+| `source` | the ledger's `source` path (`"research/09-calibrations/GUFB/ledger.toml"`) |
+| `tables`, `functions` | §4.5, §4.6, in file order |
+| `strategies` | `[identity.key]` |
+| `references` | `[signature]` |
+
+- `tests/session_a9l.rs:409` compares the `definition` response's `source` with
+  `tables::a9l().source`, so the new value passes unchanged.
+- The UI stops showing `source` (§10.6).
+
+---
+
+## 6. Capabilities
+
+### 6.1 The list
+
+| Name | Requires (refused, by name, when declared and missing) | Consumers (gate site) | When absent | UI tooltip |
+|---|---|---|---|---|
+| `definition` | `identity.name`; at least one `[table.*]` or `[function.*]` with `definition` ≠ false; every axis reference resolves | `tables::match_definition`/`definition_for*`; session `info.definition`, `definition`, `lookups`; UI Instruments tables and curves | no definition; the raw "found by lookup" lists still work | none (not a disabled control) |
+| `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
+| `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
+| `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`; routine `key cycle` in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K; `eec-run --prerun` | refused | `No key-cycle profile for this strategy` |
+| `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
+| `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
+| `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
+
+Notes:
+- `engine` requires `bench` and `dashboard`.
+  - `EngineSim` always runs the bench models (FACT (code): `EngineSim.bench` is
+    `A9lBench::new()`, `engine.rs:796`).
+  - The engine status reports the commanded spark from the `spark_adv` reading
+    (`session.rs:1355-1356`).
+  - Declaring `engine` without them is refused, naming the missing capability.
+- **`self_test` does not require the code table.** FACT (code): decoding STO needs only the STO
+  bit (`sto::pulses`, `sto::decode`), and nothing reads 0x7143 today. The code table, stored
+  codes and VIP are optional keys for the faults plan and EEC-V D1.
+- **Capabilities with no "disabled" state.** `definition`, `cal`, `labels` and `phase` are not
+  profile-gated controls. They are left out of the no-ledger proof (§12, P6), as are the planned
+  faults (raw targets only) and knock (`--`) behaviours.
+- **Unknown strategy.** When the identity verdict is not ok, every gated control is disabled
+  with `Unknown strategy`. That tooltip takes precedence over the capability tooltips.
+- An undeclared capability is absent even when its sections are present. This lets phase 4b
+  fill a profile in steps without enabling controls early.
+
+### 6.2 Rust shape
+
+```rust
+pub enum Capability { Definition, Cal, Labels, KeyCycle, SelfTest, Dashboard, Bench, Engine, Phase }
+impl Capability { pub fn name(self) -> &'static str /* "key_cycle", … */; pub const ALL: [Capability; 9]; }
+
+pub struct Profile {
+    pub capabilities: Vec<Capability>,          // file order
+    pub key_cycle: Option<KeyCycleProfile>,     // Some iff KeyCycle declared (and so on)
+    pub self_test: Option<SelfTestProfile>,
+    pub dashboard: Option<DashboardProfile>,
+    pub bench: Option<BenchProfile>,
+    pub engine: Option<EngineProfile>,
+    pub phase: Option<PhaseMap>,
+    pub labels: Option<PinNames>,
+}
+impl Profile { pub fn has(&self, c: Capability) -> bool; }
+```
+
+- **Consumers reach strategy data only through these `Option`s,** never through the raw tree.
+  The builder chooses the names inside each `*Profile`. The rule that is fixed: a profile struct
+  holds exactly the fields its capability requires (§6.1), plus the optional keys of the same
+  section.
+- **One table of consumers in `ledger.rs`:**
+  `pub const CONSUMERS: &[(Capability, &[&str])]`, mapping each capability to the names of its
+  gate sites in §6.1.
+  - It is documentation that the test P5 (§12) iterates.
+  - Each gate site's code carries a comment naming its row.
+  - Step 2: one name per gate site (the UI rows are split: `ui Codes`, `ui Run KOEO`, `ui Run
+    KOER`, `ui STI switch`, `ui CHECK ENGINE lamp`, `ui Dashboard`, `ui Vehicle: Engine`, `ui
+    Engine tab`, `ui Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
+    (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
+    "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
+    those comments in production code to equal the table.
+  - Step 2: the table also lists the sites that read a profile and fall back to a generic value
+    without it: `session set_pip_rpm default` and `ui PIP pulses per revolution` (engine; 4 PIPs
+    per revolution without one, tested by `set_pip_rpm_defaults_to_the_engine_profile`) and `ui
+    bench plant` (the KOEO presets, the bench model and its BP wave).
+  - Step 2: `every_profile_read_is_a_listed_consumer` (`tests/ledger_format.rs`) checks the other
+    direction. Every production line that reads a profile `Option`, a `LedgerRef` accessor, or
+    asks for a capability's gate (`Capability::…`, a UI `Control::…`) must sit in a function
+    whose gate comment names that capability. The exceptions are listed in the test by file,
+    function and capability, with the reason: code inside an `EngineSim` (it exists only through
+    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_bit`
+    helper, `info`'s capability report, and the dashboard snapshot's own `engine` field.
+
+### 6.3 Session gates
+
+`Image` keeps `ledger: Option<&'static StrategyLedger>`, set only for a Verified match. It
+replaces `Image::a9l` (`session.rs:783-791`).
+
+- `fn need(&self, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String>`.
+- Every gate in §6.1 goes through it.
+
+### 6.4 Refusal text (session, CLI): one template
+
+The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF image and
+"not GUFB" on LA3 and A9L2, which unchanged tests check (`src/session.rs:2117-2125`;
+`tests/session_a9l.rs:290,320,323`).
+
+```
+{what} needs {a noun} profile, and this image's strategy is not {list} ({describe}){hint}
+{what} needs {a noun} profile, and no strategy has one ({describe}){hint}          (list empty)
+```
+
+- `{list}` names every ledger in the session's registry that declares the capability. Each is
+  written `{identity.strategy} ({identity.short_name})`, in registry order, joined with ", ",
+  with " or " before the last. With the built-in registry it is `GUFB (A9L)`.
+- `{a noun}`:
+  - `an engine` for `plant engine`;
+  - `a bench` for `plant bench`;
+  - `a dashboard` for `a9l_readings`;
+  - `a key-cycle` for `key_cycle`;
+  - `a self-test` for `codes`.
+- `{describe}` is `DefinitionMatch::describe()`, as today.
+- `{hint}`:
+  - plant commands: `; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead`;
+  - `key_cycle`: `; use reset`;
+  - others: empty.
+- Example (LA3, `plant engine`):
+  `plant engine needs an engine profile, and this image's strategy is not GUFB (A9L) (no verified definition); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead`.
+
+### 6.5 Session `info`
+
+- **`a9l_features`** (key kept, test-pinned) is `true` exactly when the image has a Verified
+  ledger declaring all of `key_cycle`, `self_test`, `dashboard`, `bench` and `engine`.
+- **New keys:**
+  - `ledger`: the Verified ledger's key, or `null`;
+  - `capabilities`: names in `Capability::ALL` order; empty when there is no Verified ledger.
+
+### 6.6 UI gates
+
+- `ui/src/gates.rs` (new) holds a pure function:
+
+  ```rust
+  pub enum Control { VehicleBench, VehicleEngine, EngineTab, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch }
+  pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
+  ```
+
+  It returns the tooltip on refusal: `Unknown strategy` first, then the capability's tooltip
+  from §6.1.
+- **Every control in the list renders disabled with that tooltip.** Each one stays visible: the
+  Vehicle selector is shown always, with Bench and Engine disabled.
+- Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
+  verdict); `Machine::routine_gate` gates Run by the routine's steps (`RoutineRunEngine` for one
+  that drives the engine, `RunKoeo`/`RunKoer` for STI and `expect codes` steps without/with the
+  engine, `KeyCycle` for `key cycle`). The Dashboard tab is disabled without a dashboard profile
+  and carries the tooltip. FACT (source): gpui-component 0.8.1's `Tab` implements
+  `StatefulInteractiveElement` (`tab/tab.rs`), and gpui-base's `Tab` gates only `on_click` on
+  `disabled` (`tabs.rs:173-175`). INFERENCE: a disabled tab still shows the tooltip on hover;
+  not yet seen on screen. ⌘K does nothing while Key cycle is disabled or no ROM is
+  loaded (`Machine::can_key_cycle`): no banner, no cancelled routine. Without a self-test
+  profile the Trouble codes section stays, its MIL and code fields show `--`, and its header
+  carries the tooltip. Without a self-test
+  profile the STI switch is disabled and a routine's `sti` step does nothing, but a grounded STI
+  set in `Inputs` still pulls HSI3 low: the unchanged UI test
+  `inputs_survive_reset_and_pip_follows_rpm` grounds it on a generic image.
+- **No UI string names a strategy.** These come from the ledger:
+  - the toolbar's identity text uses `short_name` only where it is the strategy's name;
+  - the ignition reason shows the scalar `name`s (`Hphidres`, `PIPsC`) and values;
+  - the engine panel's column header becomes `ECU` (ui-polish §3.1).
+- These texts are deleted:
+  - "simulate an A9L Mustang …";
+  - "models the A9L …";
+  - "this strategy has neither yet …";
+  - "The STO output is not known …";
+  - "(raw bit, polarity unknown)";
+  - the KOEO how-to prose;
+  - the PIP note's prose;
+  - the `Definition: {name} ({source})` line, and its fallback "No built-in definition matches
+    …". The ✓ and ✗ badges carry its meaning as tooltips (`Read with defined size`,
+    `Read with {n} columns`).
+
+  None of these is replaced by other prose. ui-polish §1 is the rule; 4a removes only the
+  strings tied to the gates it moves, and §10.6 lists them.
+
+---
+
+## 7. Core API
+
+### 7.1 New and moved modules
+
+- **`src/toml.rs`.** The `defs.rs` layer 1, moved verbatim: `Value`, `Table`, `Entry`,
+  `ParseError`, `parse_toml`.
+  - `defs.rs` adds `pub use crate::toml::{…}`, so `defs::parse_toml` and the other paths still
+    work.
+  - The module must not use `crate::`, because `build.rs` includes it.
+- **`src/ledger.rs`.** It holds:
+  - the walker;
+  - `StrategyLedger`, `Registry`, `LedgerMatch`, `Capability`, `Profile`, `Addr` and `Pin`;
+  - the profile structs;
+  - `BUILTIN`, `CONSUMERS`;
+  - `read_ram(&RamEntry, &Cpu) -> f64` and the readings evaluation.
+  - It reuses `defs::{Label, unit_si, Refusal, Problem}`. Refusals use layer `"ledger"`, and
+    `Problem.field` is the entry path (`table.spark_base.scale`, `profile.kam`,
+    `capability.engine`).
+- **One `Width`.** `tables::Width` stays the enum, and `defs::Width` becomes
+  `pub use crate::tables::Width`. `tests/defs_files.rs` uses `Width::Byte`/`Word` through
+  `defs`, and the variants are the same.
+- **`src/builtin.rs`.** It is `include!(concat!(env!("OUT_DIR"), "/builtin_gufb.rs"))`, giving
+  `pub mod gufb`.
+- `src/signatures/` is deleted after the `git mv`.
+
+### 7.2 `StrategyLedger`
+
+```rust
+pub struct StrategyLedger {
+    pub source: String, pub builtin: bool,
+    pub key: StrategyKey, pub strategy: String, pub name: Option<String>, pub short_name: String,
+    pub signature: CodeSignature, pub members: Vec<Member>, pub reference: usize,
+    pub definition: Option<Definition>,           // Some iff `definition` declared
+    pub functions: Vec<FunctionEntry>,            // all, incl. definition = false, with role/axes/reference
+    pub scalars: Vec<ScalarEntry>, pub flags: Vec<FlagEntry>, pub ram: Vec<RamEntry>,
+    pub relations: Vec<Relation>, pub signals: Vec<Signal>,
+    pub profile: Profile,
+    pub conflicts: Vec<(String, String)>,         // (entry path, text), file order
+    pub tree: toml::Table,                        // the parsed file, for JSON (§8)
+}
+```
+
+- It is `Clone` and `Debug`. Holders keep `&'static StrategyLedger`.
+- `EngineConfig` gains a field `ledger: LedgerRef`.
+  - Step 2: `LedgerRef::new(&'static StrategyLedger) -> Option<LedgerRef>` is `None` unless
+    the ledger declares `engine`, so `LedgerRef::engine()`, `bench()` and `dashboard()` always
+    have their profile; `EngineSim::for_ledger` returns `Option<EngineSim>`.
+  - `LedgerRef(&'static StrategyLedger)` is `Copy`. Its `Debug` prints
+    `LedgerRef(v3-2c550ab8f545f046)`, so `EngineConfig`'s `Debug` stays short and comparable
+    (§12, G4).
+  - `EngineConfig::default()` uses the built-in GUFB ledger. So does `EngineSim::a9l()`, which
+    is `EngineSim::for_ledger(Registry::builtin().by_key(GUFB))`.
+
+### 7.3 Generated compatibility items (the complete list)
+
+Unchanged tests use these as constants (FACT (code), grep of `tests/`, `bench/tests/` and the
+in-source tests). Each one is generated from the named ledger key.
+
+| Item (path kept) | Type | From |
+|---|---|---|
+| `tables::GUFB` | `const StrategyKey` | `identity.key` |
+| `defs::A9L_LEDGER` | `static Ledger` (`catch`, `strategy`, `curves: &'static [LedgerCurve]`) | the `cal` view (§9) of the reference member: `identity.strategy`, the member's `catch`, every function with `role`, in file order |
+| `engine::MAF_CURVE` | `const [(u16, u16); N]` | `function` with role `maf.curve`, `reference` |
+| `engine::THERMISTOR` | `const [(u8, i8); N]` | role `thermistor.curve`, `reference` (Y as `u8 as i8`) |
+| `engine::INJ_OFFSET` | `const [(u8, u8); N]` | role `injectors.dead_time`, `reference` |
+| `engine::a9l_cal::{HPHIDRES, PIPSC}` | `const u16` | the `addr` of `[plant.ignition] selector` and `pips_per_cycle` |
+| `engine::pins::{PIP, BP, VSS, IDM}` | `const u8` | signals `pip`, `bp`, `vss`, `idm` (`hsi`) |
+| `engine::pins::OWNED` | `const u8` | `[plant] driven_hsi` mask |
+| `engine::pins::{SPOUT, INJ}` | `const u8`, `const [u8; N]` | signals `spout`, `inj1`… (`hso`) |
+| `engine::pins::{TAR, VCAL, VPWR, SCCS, EGO2, MAF, TP, ECT, ACT, NDS, EGO1, EVP}` | `const usize` | the signals of those names (`ad`) |
+| `engine::pins::OWNED_AD` | `const u16` | `[plant] driven_ad` mask |
+| `engine::pins::{LSO_EVR, LSO_ISC}` | `const u8` | signals `evr`, `isc` (`lso`) |
+| `harness::A9L_KAM` | `const RangeInclusive<u16>` | `[profile] kam` |
+| `harness::A9L_BP_HALF_PERIOD` | `const u64` | `[bench] bp_half_period_states` |
+| `harness::A9L_KOEO_AD` | `const [(usize, u16); N]` | `[bench] koeo_ad_counts`, signals resolved to `ad` channels |
+| `harness::a9l_pins::IDLE` | `const u8` | `0xFF` (all inputs high; not strategy data) |
+| `harness::a9l_pins::STI_GROUNDED` | `const u8` | `!(1 << sti hsi)` |
+| `harness::a9l_pins::BP` | `const u8` | `[bench] bp` signal `hsi` |
+| `harness::A9lBench::{PORT_0930, PORT_092F}` | assoc `const u16` | signals `fpm`, `am1_port` port addresses |
+
+**Rules:**
+
+1. **No production code reads a generated item.** Production means non-test code in `src/`
+   (bins included), `bench/src` and `ui/src`. The only exceptions are the re-export lines and
+   the `pub mod pins` / `a9l_pins` / `a9l_cal` wrappers. Production reads the parsed ledger
+   through `Profile`.
+2. **These functions keep their signatures** and become wrappers over the built-in GUFB ledger:
+   - `tables::a9l()`, `gufb_signature()`;
+   - `EngineSim::a9l()`, `IoMap::a9l()`, `A9lReadings::read(cpu)`;
+   - `A9lBench::new()`, `harness::a9l_koeo_inputs(cpu)`;
+   - `thermistor_counts`, `maf_counts`, `injector_dead_time`.
+
+   Production calls the profile-taking forms instead: `EngineSim::for_ledger`,
+   `IoMap::from_profile`, `A9lReadings::read_with(&DashboardProfile, &Cpu)`,
+   `A9lBench::from_profile(&BenchProfile)`, and the curve helpers on `EngineProfile`.
+3. **Names stay** even where they say A9L (`A9lReadings`, `A9lBench`, `a9l_koeo_inputs`, the
+   `a9l_readings` command, `ignition_from_a9l_calibration`). Tests pin them. Doc comments change
+   to describe the profile, not A9L.
+
+---
+
+## 8. JSON over the session interface
+
+- **New command `ledger`** (bench CLI `ledger`). It is not state-changing. Response:
+
+  ```json
+  {
+    "key": "v3-2c550ab8f545f046",
+    "strategy": "GUFB",
+    "short_name": "A9L",
+    "source": "research/09-calibrations/GUFB/ledger.toml",
+    "builtin": true,
+    "match": { …match_value as in info.definition_match… },
+    "member": "openeec-a9l",
+    "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"],
+    "conflicts": [["signal.am1", "…"], …],
+    "file": { …the TOML tree… }
+  }
+  ```
+
+  - With no Verified ledger, every field is `null` except `match`, and `capabilities` is `[]`.
+  - With a Related ledger, `key` is still `null`, and `related` gives that ledger's key.
+  - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
+    keys are the same in every response.
+- **Tree mapping** (lossless, file order):
+
+  | TOML | JSON |
+  |---|---|
+  | Table and inline table | `Value::Map` |
+  | Array | `List` |
+  | Str | `Str` |
+  | Int | `Int` |
+  | Float | `Num` |
+  | Bool | `Bool` |
+
+  - Addresses and `"a/b"` scales stay strings, exactly as written.
+  - The tree is the file, not the interpreted ledger. The typed views are `definition` (as
+    today) and the profile-backed commands.
+- **`info`** gains `ledger` and `capabilities` (§6.5).
+- **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "builtin" }, …] }`
+  or the refusal list.
+- **Writing a ledger from JSON** (`define`, `export definition`) is phases 4b and 6. 4a defines
+  the mapping so those phases write the same tree. A canonical TOML writer is not part of 4a.
+
+---
+
+## 9. `cal:` resolution through the ledger
+
+- **`defs::Ledger` and `LedgerCurve` stay as they are** (`Copy`, `&'static` fields). They are the
+  per-catch view, and `DefSet::build(id, &[&Ledger])` keeps its signature.
+- **`Registry::cal_ledgers(&'static self) -> Vec<Ledger>`.** There is one view per ledger that
+  declares `cal`. Its fields:
+
+  | `Ledger` / `LedgerCurve` field | From |
+  |---|---|
+  | `catch` | the reference member's `catch` |
+  | `strategy` | `identity.strategy` |
+  | `curves` | every function with `role`, in file order |
+  | `addr` | `addr` |
+  | `role`, `axes` | `role`, `axes` |
+  | `name` | `name` |
+  | `width` | `width` |
+  | `y_signed` | `y_signed` |
+  | `raw` | `reference` |
+  | `x_scale`, `y_scale` | the evaluated scales |
+  | `x_unit`, `y_unit` | `x_si`/`y_si` when present, else `x_unit`/`y_unit` |
+
+  The `&'static` slices point into the leaked registry.
+- **Catch codes of other members** (A9M, A3M, …) are not resolved in 4a: the ledger holds only
+  the reference image's bytes. `cal:A9M` is refused with "no ledger for A9M", as today. A later
+  phase may add per-member reference data.
+- **Build strategy check (new).** `strategy = "GUFB/A9L"`:
+  - the last segment picks the view by catch, as today (`defs.rs:1976-1981`);
+  - the first segment must equal that view's `strategy`. Otherwise the build is refused on field
+    `strategy` with "the ledger for A9L is strategy GUFB, not GUFX".
+  - A `strategy` with no `/` names only the catch, and is not checked against a strategy.
+- **`defs::A9L_LEDGER`** is the generated static (§7.3). The test G1 (§12) asserts it equals
+  `Registry::builtin().cal_ledgers()[0]`.
+- **Bank form (EEC-V T1):** `cal:<catch>@8:0x2155`. `Origin::Cal.addr` becomes `Addr` then; not
+  in 4a.
+
+---
+
+## 10. Migration of every hard-coded A9L item
+
+Key to the classes in the tables below:
+- **Ledger** = moves to the named ledger key.
+- **Stays (M)** = mechanism.
+- **Stays (EHV)** = engine, hardware, vehicle or environment, which engine-physics EP1 moves to
+  `definitions/`.
+- **Stays (PM)** = fitted plant model.
+- **Gate** = replaced by a capability gate.
+
+The survey's references are `file:line` at `ecfc395`.
+
+### 10.1 Order of work
+
+0. **Fix the `used_when` strings, then freeze the goldens.**
+   - Fix the three `used_when` strings that carry provenance or a known gap. Edit them in
+     `tables.rs`, in their own commit:
+     - 0x91CB: `"Throttle opening faster than Aetar (Tar 20)."`
+     - 0x96C0: `"Subtracted when stationary or above 510 RPM per MPH."`
+     - 0x9366: `"Idle logic, running: multiplies the desired idle air."`
+
+     The removed words go into those entries' `src`.
+   - Then, from that commit, write the golden files G2-G4 (§12.1).
+1. Move `toml.rs`, merge `Width`, write `ledger.rs` (walker and refusals) and its unit tests.
+2. Write `research/09-calibrations/GUFB/ledger.toml` and `git mv` the signature.
+3. Add `build.rs` and the generated items. Delete the hand-written constants they replace.
+   - 4a is built in two steps. Step 1 generates every §7.3 item but switches only
+     `defs::A9L_LEDGER` to the generated static (the Rust stub is deleted). The other
+     hand-written constants stay until step 2, so step 1's equivalence tests
+     (`tests/ledger_gufb.rs`) compare the ledger with Rust that was not generated from it.
+     Step 2 re-exports the generated items over the old paths and deletes the hand-written
+     ones.
+   - The old stub is frozen as a test-only copy in `tests/ledger_gufb.rs` (`old_stub`), so the
+     `cal:` curves stay compared with it after the stub is deleted.
+4. Rewire the consumers, one capability at a time: definition, cal, labels, key_cycle,
+   self_test, dashboard, bench, engine.
+5. Change the UI gates and text.
+6. Add the proof tests (§12), spot-check each by mutation, and run the full suite and clippy.
+
+### 10.2 `src/tables.rs`
+
+| Item | Destination |
+|---|---|
+| `GUFB` (637) | ledger `identity.key`; the generated const |
+| `gufb_signature()` (640) | `identity.signature` file; the wrapper reads `BUILTIN[0].signature` |
+| `RELATED_SIMILARITY` (557) | Stays (M): a threshold for every ledger |
+| `builtin()`, `definition_for`, `definition_for_identity`, `match_definition` (539-622) | wrappers over `Registry::builtin()` (§5.1) |
+| `a9l()` (645-733): name, source, 12 axes, 13 tables, 11 functions | ledger `identity.name`, `[axis.*]`, `[table.*]`, `[function.*]`; `source` = the ledger path; `a9l()` = the built-in GUFB definition |
+| `Group` names, `Axis`, `TableDef`, `FuncDef`, `read_cells`, `read_function`, `interpolate`, `confirmed`, `find_hooks`, `TableCursor` | Stays (M) |
+| `Width` (405) | Stays (M), now the only `Width` |
+| hook comments naming A9L bytes (30-108, 216) | Stays (doc) |
+
+### 10.3 `src/defs.rs`
+
+| Item | Destination |
+|---|---|
+| Layer 1 parser (36-465) | `src/toml.rs`, re-exported |
+| `Width` (1726) | `pub use tables::Width` |
+| `Axes`, `LedgerCurve`, `Ledger` (1731-1799) | Stays (M), as the per-catch `cal` view |
+| `A9L_LEDGER`, `A9L_CURVES` (1805-1881) | generated from the functions with roles (§7.3); hand-written data deleted |
+| the curve that only the stub had: BP 0x8C78 | ledger `function.bp_transfer`, `definition = false` |
+| `Fuel::default()` stoich 14.64 (1645-1649) | Stays (EHV): the environment's real fuel. The strategy's belief is `scalar.stoich`. |
+| `DefSet::build` strategy split (1976-1981) | adds the strategy-name check (§9) |
+| `definitions/builds/a9l-stock.toml`, `hardware/mustang-50-sefi-maf-1989.toml` `cal:A9L@…` | unchanged files; they resolve through the generated `A9L_LEDGER` in tests and `cal_ledgers()` in production |
+
+### 10.4 `src/engine.rs`
+
+| Item | Destination |
+|---|---|
+| `IoMap::a9l()` (149-152) | `IoMap::from_profile(&EngineProfile)`: `pip`/`idm`/`spout` signals, `inj1`…, `[plant] injector_banks`. `a9l()` wraps the built-in one. |
+| `pub mod pins` (166-198) | generated (§7.3); production reads signals |
+| `THERMISTOR`, `MAF_CURVE`, `INJ_OFFSET` (202-270) | the functions' `reference`; constants generated |
+| `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117 and 977 count fallbacks and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's zero output and the stage model). |
+| `a9l_cal::{HPHIDRES, PIPSC}` (314-317) | `scalar.hphidres`, `scalar.pipsc`; consts generated |
+| `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars |
+| `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | Stay (test-pinned keys) |
+| `EngineConfig::default()` (479-522): `io` | ledger `[plant]` and signals |
+| `EngineConfig::default()`: `maf_kgh_per_unit` 0.3168 | `function.maf.y_scale` |
+| `EngineConfig::default()`: `ego_inverted` | `[plant.inputs] ego_inverted` |
+| `EngineConfig::default()`: `geometry` (`v8_a9l`), `tfi`, `crank_rpm`, `ve`, `manifold_l`, `heat_capacity`, thermostat, `vss_mph_per_hz`, `baro_kpa`, `vbat_*`, `tp_closed`/`tp_wot`, `inertia`, gears and vehicle | Stays (EHV): EP1 moves `EngineConfig` to `definitions/` |
+| `EngineConfig::default()`: injector slopes, breakpoint, `stoich` | Stays (EHV): the plant's injector and fuel. The strategy's own values are evidence (ALOSL/AHISL 0x901C/0x901E; `scalar.stoich`) for EP1. |
+| `EngineConfig::default()`: `max_rpm` 6400, `air_injection` and the other INFERENCE model constants | Stays (PM) |
+| `EngineSim.bench` (718, 796) | `A9lBench::from_profile(bench profile)` |
+| `EngineSim::a9l()` (818) | wrapper (§7.3) |
+| `attach`: BP wave always (845-869) | the `[bench] bp` signal and `bp_half_period_states` |
+| `select_ignition` (874-904): fuel side keeps the profile's injectors | Stays (M), with injectors from the profile |
+| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr` |
+| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1) |
+| `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]` |
+| `drive_inputs`: EVP formula `96 + 400·…` | Stays (PM) |
+| `drive_inputs`: VSS wave pin | signal `vss` |
+| `owned_ad`, `owned_hsi` (1337-1343) | `[plant] driven_ad`, `driven_hsi`, plus `pip`/`idm` |
+| `A9lReadings` and `::read` (1346-1408) | `[ram.*]` + `[readings]`; `read_with(&DashboardProfile, &Cpu)`; `read` wraps the built-in one |
+| module doc (15-22) | rewritten to describe profiles |
+
+### 10.5 `src/harness.rs`, `src/sto.rs`, `src/ignition.rs`, `src/cycle.rs`, `src/periph.rs`, `src/bus.rs`, `src/identity.rs`, `src/lib.rs`
+
+| Item | Destination |
+|---|---|
+| `A9lBench { occ, fpm }`, OCC formula (66-75), FPM (76-82), `owned_ad` | `BenchProfile`: `occ`, `occ_outputs`, `occ_base_counts`, `occ_step_counts`, `fpm`, `fpm_follows`. The struct keeps the `occ` and `fpm` bools and gains the profile. |
+| `PORT_0930`, `PORT_092F` | signals `fpm`, `am1_port`/`am2_port`; consts generated |
+| `A9L_KAM` (91) | `[profile] kam` |
+| `A9L_BP_HALF_PERIOD` (96) | `[bench] bp_half_period_states` |
+| `A9L_KOEO_AD` (100) | `[bench] koeo_ad_counts` |
+| `key_cycle(cpu, kam)`, `run_seconds`, `sto_blocks(cpu, bit)` | Stays (M) |
+| `a9l_pins` (116-122) | generated (§7.3) |
+| `a9l_koeo_inputs` (127-134) | wrapper over `koeo_inputs(&BenchProfile, &SelfTestProfile, cpu)` |
+| `sto.rs` `PulseClass` windows, separator 10 | Stays (M): the decoder default (§4.14) |
+| `sto.rs:3-4` doc "On A9L, STO is LSO bit 5" | doc: "the self-test profile names the STO line" |
+| `ignition.rs` `EngineGeometry::v8_a9l`, `standard`, `TfiParams`, EDIS params and the TFI `Param` sources | Stays (EHV: engine and module hardware). `IoMap` no longer reads `v8_a9l().bank_of`. |
+| `cycle.rs` `knock_tau` (42-57) | Stays (PM, fitted against A9L) |
+| `cycle.rs` `FuelProps::GASOLINE.stoich` (251-253) | Stays (EHV) |
+| `periph.rs` `TIMER_PRESCALE`, `STATES_PER_SECOND` | Stays (M) until EEC-V V4 `[machine]` |
+| `bus.rs` `EXT_IO`, `input_ports` | Stays (M); ports registered from the bench profile |
+| `identity.rs` comments; "A9L-style" checksum search | Stays (M, doc) |
+| `lib.rs:10` doc "an A9L-specific bench harness" | doc: "a profile-driven bench harness" |
+
+### 10.6 `src/session.rs`, `src/routine.rs`, bins, examples, `bench/`
+
+| Item | Destination |
+|---|---|
+| `Image::a9l` (783-791, 976) | `Image::ledger` (§6.3) |
+| `kam()` (1011-1018) | gate `key_cycle`; template text |
+| `info.a9l_features` (1052) | §6.5 |
+| `harvest(st, a9l)`, `A9L_STO_BIT` (601-602, 1068-1096, 1224-1226, 1858-1885) | gate `self_test`; bit from `[self_test] sto` |
+| `set_plant` (1249-1273) | gates `bench` / `engine`; KOEO A/D from `[bench]`; `EngineSim::for_ledger` |
+| `set_plant`: VSS stop (1259) | signal `vss` |
+| `driven_hsi` bench BP (674) | `[bench] bp` |
+| `owned_ports` (685) | `[bench] fpm` port |
+| `default_pips_per_rev()` (583-589) | `[plant] pips_per_rev` of the loaded image's engine profile. Stays 4 when there is none (M: the generic default for raw PIP input; not strategy data). |
+| `engine_cmd` commanded spark (1355-1356) | `dashboard` `spark_adv` through the engine's ledger |
+| `a9l_guard`, `a9l_readings` (1632-1659) | gate `dashboard`; `read_with` |
+| `sto_blocks`, `codes_cmd` (1661-1680) | gate `self_test` |
+| RoutineHost `readings` (1763-1766) | `dashboard` or `None` |
+| RoutineHost `set_sti` (1767-1772, **ungated**) | gate `self_test`: a no-op without it (the routine's later `expect codes` then reports "none sent", as the LA3 test expects) |
+| `apply_inputs` bench BP (1830-1832) | `[bench]` |
+| docs naming A9L (30-37, 181-185, 220-290, 604, 1888) | rewritten in capability terms |
+| `routine.rs` `BenchHost` (963-992, **ungated**): readings, STI mask, `A9L_KAM`, STO bit 5 literal | reads `self.engine.cfg.ledger`; gated like the session host |
+| `routine.rs` module doc "A9L Saftot" (40) | doc |
+| `routines/*.routine` expectations | Stays: they are A9L behaviour tests. No ledger key in 4a (INFERENCE: a later phase may let a ledger list the routines that apply). |
+| `eec-run` `--sto-bit` default 5 (46-47, 72) | default from the self-test profile of the image's Verified ledger (identity walk, 8061 images only; 8065 images have no ledger in 4a). With no profile and no `--sto-bit`, the run continues and the STO summary prints `STO: no self-test profile for this strategy (give --sto-bit N)` and decodes nothing, as the session does. FACT (code): no test runs the `eec-run` binary (`CARGO_BIN_EXE` appears only in `bench/tests/bench_a9l.rs`), and `tests/eec_iv_regression.rs` applies its own rules. |
+| `eec-run` `--prerun` KAM literal (140) | the `key_cycle` profile. Without one, exit 2 at argument time with "--prerun needs a key-cycle profile". The flag is only used with `--a9l-koeo`. |
+| `eec-run` `--a9l-koeo` (149-152) | the `bench` and `self_test` profiles. Without them, exit 2 with "--a9l-koeo needs a bench and a self-test profile". The flag name is kept. |
+| `eec-run` usage text (10-13) | capability wording |
+| `examples/identity_groups.rs` (213-232) | writes `research/09-calibrations/GUFB/code.sig`; prints the `identity.key` line |
+| `bench/src/lib.rs` help (101, 117, 129, 144, 181, 207-208) | capability wording, for example "key_cycle (needs a key-cycle profile)" and "auto: from the strategy's ignition selector". No A9L addresses. |
+| `bench/src/main.rs:21` example path | Stays (doc example) |
+| `tests/common/mod.rs` | unchanged (test files only gain tests) |
+
+### 10.7 UI (`emulator/ui`)
+
+| Site (`ecfc395`) | Change |
+|---|---|
+| `labels.rs` `A9L`/`GENERIC` presets, `for_strategy` (34-60) | `Labels` built from the Verified ledger (`short_name`, signals); `GENERIC` stays for no ledger. `for_strategy(key) -> &'static Labels` keeps its signature, with labels built once per ledger and cached. `kam`, `mil_bit` and `a9l_bench` are replaced by the profile. |
+| `machine.rs:91-96` `pips_per_rev()` | `[plant] pips_per_rev`, else 4 |
+| `machine.rs:103-104` `STI_PIN = 3` | `[self_test] sti`; STI switch gated |
+| `machine.rs:368-374` labels and definition | `Registry::builtin().match_image` |
+| `machine.rs:396` key cycle | gate `key_cycle` |
+| `machine.rs:431` `plant()` | gates `bench`/`engine` |
+| `machine.rs:464-468`, `478-480`, `503-519` | `[bench]`, signals, `EngineSim::for_ledger` |
+| `machine.rs:541-573` STO harvest | `self_test` |
+| `machine.rs:742-745` readings | `dashboard` |
+| `hsi_inputs.rs:81-114` Vehicle selector (hidden) and notes | always shown; Bench and Engine disabled through `gate()`; notes deleted |
+| `hsi_inputs.rs:37-38, 52-63` STI fixed on HSI3, ungated | profile `sti`; disabled through `gate()` |
+| `hsi_inputs.rs:72-80` PIP note | deleted |
+| `panels/engine.rs:30-37` prose | disabled "Use the engine simulator" with the `engine` tooltip |
+| `panels/engine.rs:50` ungated `A9lReadings::read` | `read_with` when `dashboard`, else `--` |
+| `panels/engine.rs:278-289` "Hphidres {h}, PIPsC {p}" | scalar `name`s from the ledger |
+| `panels/engine.rs:376` "29.9 inHg" literal | `baro_kpa` in inHg (a mechanism fix; not ledger data) |
+| `panels/engine.rs:389` "module (A9L RAM)" | `ECU` |
+| `panels/toolbar.rs:20` "labels: A9L/generic" | strategy `short_name`, or nothing |
+| `panels/toolbar.rs:89-96` Key cycle | `gate(KeyCycle)` tooltip |
+| `panels/periph.rs:85-87, 99-100, 124-133` codes prose, KOEO how-to, MIL "(raw bit, polarity unknown)" | `gate(Codes)`; prose deleted; lamp from `[self_test] mil` |
+| `instruments.rs:23` `STOICH` | `scalar.stoich` `value`; A/F toggle hidden when absent |
+| `instruments.rs:147-149` module readings, MIL | `dashboard`, `self_test` |
+| `instruments.rs:296` `× 0.3168` | `ram.maf` scaled value |
+| `instruments.rs:300-306` dashboard prose | `gate(Dashboard)` |
+| `instruments.rs:409, 441` λ toggle on `unit == "λ"` | Stays: display unit match (no strategy name involved) |
+| `instruments.rs:475-486` LOM blend by name and address | `[relation.*]` of kind `blend`; text built from the entry names and the weight's `name` |
+| `instruments.rs:519-522` "Definition: {name} ({source})" | the `({source})` part is removed |
+| `app.rs:34-36` default ROM path | Stays (developer default) |
+| `app.rs:486-490` banner | `gate(RoutineRunEngine)` |
+| `panels/routines.rs:112-113` Run | gates for `needs_engine()` (engine) and for routines using `sti`/`expect codes` (self_test) and `key cycle` (key_cycle) |
+
+---
+
+## 11. Conflicts recorded in the GUFB ledger (not resolved in 4a)
+
+Each is a `conflict` string on the entries named. The test C1 (§12) lists the expected set, so a
+new conflict, or one that disappears, is noticed.
+
+1. **AM1/AM2 outputs.**
+   - The engine's air injection (`engine.rs:1162`), the UI labels (`labels.rs:38`) and the
+     research (`engine-sim-a9l.md:537,589,624`) put them on BIDI b3/b4.
+   - The bench OCC model (`harness.rs:69-73`) and `faults.md:308` put them on port 0x092F b1/b2.
+   - Entries: `signal.am1`, `am2`, `am1_port` and `am2_port`, all INFERENCE. Today's behaviour
+     is kept: the engine reads `am1`/`am2`, and `[bench] occ_outputs` reads the `*_port` pair.
+   - Settle by a probe.
+2. **`Fmem_flags` (0x00C5) bit names.**
+   - `ignition-switch.md` §1.2: b6 Efm (ECT), b7 Cfm.
+   - `faults.md` §1.2: b6 Efm (EGR), b7 Cfm (ECT), with a measurement (ECT open → 0x80).
+   - Entry: `ram.fmem`. INFERENCE favours faults.md (it has the measurement). The ledger names
+     no bits in 4a.
+3. **Ectcnt.** Entry `ram.ectcnt` at 0x0265, FACT (probe, `ignition-switch.md:36`).
+   `engine-sim-a9l.md` §1.5 says 0x0365. The conflict text names the research line to correct.
+
+---
+
+## 12. Proofs and tests
+
+Every new test must fail when the behaviour it names breaks. Spot-check each by the mutation in
+its row: make the mutation, see the test fail, restore it, and note that in the commit message.
+Existing test files only gain tests.
+
+### 12.1 Goldens written before the migration (from the step-0 commit)
+
+`EEC_WRITE_GOLDEN=1 cargo test --test ledger_gufb` rewrites them; that is for a deliberate change
+of behaviour only, never to make the migration pass.
+
+| File | Content | Test | Mutation that must fail it |
+|---|---|---|---|
+| `tests/data/a9l-definition.txt` | the session `definition` response for openeec A9L, with `match`, `confirmed` and `source` removed, one `{:?}` line per table and function (the core has no JSON writer; `source` becomes the ledger path in §5.3) | **G2** `definition_from_the_ledger_matches_the_golden` | change one table `scale`, one axis value or one `used_when` in `ledger.toml` |
+| `tests/data/a9l-readings.txt` | `format!("{:?}", A9lReadings::read(&cpu))` after a fixed 12 s engine run (crank, 1500 RPM held, 0.2 throttle), plus `{:?}` of the outputs of the `ecfc395` `thermistor_counts`, `maf_counts` and `injector_dead_time` over a fixed input grid | **G3** `plant_and_readings_match_the_golden` | change a RAM `scale`, a `sum` term, or one `reference` pair |
+| `tests/data/a9l-config.txt` | `format!("{:?}", EngineConfig::default())` and `{:?}` of `IoMap::a9l()` | **G4** `engine_config_matches_the_golden`: compare after deleting the substring `ledger: LedgerRef(…), ` | change `injector_banks` or a `driven_ad` signal |
+
+### 12.2 New tests
+
+The test files are `tests/ledger_gufb.rs` (needs the corpus where noted, using the `required()`
+pattern) and `tests/ledger_format.rs` (no corpus).
+
+| Id | Test | What it proves | Mutation that must fail it |
+|---|---|---|---|
+| L1 | `builtin_ledgers_load` | every `BUILTIN` entry loads; GUFB's capability list is exactly the §4.12 list | remove `phase` from the file's list |
+| L2 | `refusals_name_the_line_and_field` | table-driven, one case each: unknown key; unknown section; missing `label`; bad label; FACT without `src`; UNKNOWN field with `v`; `field_labels` naming a missing key or using UNKNOWN; hex integer; non-canonical address (`"0x9b30"`); banked address; bad pin; dangling reference; `rows` naming a missing axis; two tables at one address; `inj` gap; `schema` wrong; folder ≠ `strategy`; key from another scheme; reserved section and reserved capability. Each refusal names the field path and line. | drop one rule from the walker |
+| L3 | `declared_capability_needs_its_fields` | for each capability, and for each required entry in §6.1, removing that entry from the GUFB text refuses with `capability.<name>` and the entry path; removing `bench` while `engine` is declared names `bench` | make the walker skip one requirement |
+| G1 | `generated_items_equal_the_ledger` | every item of §7.3 equals the value from the parsed built-in ledger (`A9L_LEDGER == cal_ledgers()[0]` included) | edit `build.rs` to emit one wrong value |
+| R1 | `ledger_reference_data_matches_the_rom` (corpus) | every function `reference` equals `read_function`'s raw pairs on the reference image; every scalar `reference` equals its bytes; every member's `size`, `sha256` (where given), `calibration` and `fingerprint` equal those computed from its image | change one reference pair, or one member's calibration |
+| S1 | `signature_matches_ledger_identity` | `code.sig` decodes; its key and name equal `identity.key` and `strategy` | edit `identity.key` |
+| M1 | `match_uses_the_registry` (corpus) | openeec A9L is Verified to the GUFB ledger; A9L2 is Related with `nearest == "GUFB"`; LA3 is None; a registry loaded from a temp copy of the GUFB folder with `short_name = "A9X"` replaces the built-in one, and `Labels.name` follows | make `load_dir` keep the built-in on a duplicate key |
+| P5 | `each_capability_gates_exactly_its_consumers` (corpus) | for each capability in {`key_cycle`, `self_test`, `dashboard`, `bench`, `engine`}, a registry made from the GUFB text with that capability (and those requiring it) removed from the list is used with openeec A9L. The consumers of that capability (`CONSUMERS`) are refused with the §6.4 template ("no strategy has one"); every consumer of the remaining capabilities still works. Session commands are checked, plus `BenchHost` hooks (`key_cycle`, `readings`, `codes`). | gate `codes` on `dashboard` instead of `self_test` |
+| P6 | `no_ledger_disables_every_gated_control` (step 2: also A9P (GUF1), A9L2 and the EEC-V XDT2, in the session and through `Machine::gate` on loaded images in `ui/src/machine.rs`) | session: LA3 (corpus) and the synthetic 0xFF image refuse every gated command (`key_cycle`, `a9l_readings`, `codes`, `plant engine`, `plant bench`) with the §6.4 text, `info.capabilities == []`, `a9l_features == false`. UI (in-source test in `gates.rs`): `gate(c, true, None)` gives exactly the §6.1 tooltip for every `Control`, and `gate(c, false, _)` gives `Unknown strategy`. | change one tooltip string, or let `StiSwitch` through with no profile |
+| J1 | `ledger_command_returns_the_file` | the `ledger` response's `file` has every top-level section and entry of the parsed file, in file order, with addresses as written; `null`s for LA3 | drop `[relation.*]` from the JSON mapping |
+| D1 | `cal_resolves_through_the_registry` | `set().build("a9l-stock", &refs(cal_ledgers()))` equals the build with `&A9L_LEDGER`; `strategy = "GUFX/A9L"` is refused on `strategy` | remove the strategy-name check |
+| C1 | `gufb_conflicts_are_the_known_three` | `conflicts` paths are exactly `signal.am1`, `signal.am2`, `signal.am1_port`, `signal.am2_port`, `ram.fmem` and `ram.ectcnt` | delete one `conflict` line |
+| N1 | `no_hard_coded_a9l_in_production` (step 2: the scan stops at each file's `mod tests`, because some files now have `#[cfg(test)] use` lines that keep unchanged in-source tests compiling; it also forbids `builtin_gufb(`, `LedgerRef::gufb(`, `BUILTIN[0]`, `gufb::GUFB` and `PORT_0930` outside the wrappers, which it names by file and function) | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src`, except the developer default ROM path in `app.rs` (§10.7) | put `harness::A9L_KAM` back into `session.rs` |
+| U1 | `labels_from_the_ledger` (UI, in-source) | `for_strategy(GUFB)` gives `name == "A9L"` and the §4.11 display names on their pins; a no-ledger key gives `"generic"` | swap two signals' pins |
+| K1 | `consumers_match_the_gate_sites` (step 2) | the gate comments in production code are exactly `CONSUMERS` | remove one gate comment |
+| K2 | `every_profile_read_is_a_listed_consumer` (step 2) | every profile read or gate request sits under a gate comment for its capability, or in a listed exception | remove the `ui bench plant` comment from `bench_presets`; drop one exception; add an uncommented `dashboard` read |
+| K3 | `set_pip_rpm_defaults_to_the_engine_profile` (step 2, corpus) | `set_pip_rpm` without `pips_per_rev` uses the engine profile's value (3 in an edited ledger), else 4 | make the default ignore the profile |
+| L2b | `values_the_consumers_cannot_use_are_refused` | refused at load: an `occ_outputs` or `fpm_follows` signal on an input pin; an ignition `selector` or `pips_per_cycle` that is not a byte scalar; `vcal_counts` 0 (`maf_counts` divides by it; the field is 1-1023); a relation `full` below 1; a relation `a` or `b` not in its `tables`; a member `size` below 1; a plant curve whose X does not fall strictly | drop one of these checks |
+| L2c | `inference_needs_a_src_and_self_test_pins_their_space`, `more_walker_rules_refuse` | INFERENCE without `src` on an entry and on a signal; `sto` on an HSI signal and `sti` on an LSO signal; the reference member without `sha256`; a Form B unit the loader does not know; a role curve without `reference`; a capability listed twice; two KAM ranges; `self_test`, `bench` and `plant.ignition` references naming nothing; an unknown evidence kind | narrow the src rule to FACT; drop a pin-space filter |
+| J1b | `file_value_keeps_array_order` | the JSON form's arrays (MAF reference pairs, capability list, relation tables) are in file order, compared with the walker's parsed values | reverse arrays in `value_of` |
+| D1b | `cal_views_need_the_cal_capability` | a registry whose GUFB does not declare `cal` has no cal view, and `a9l-stock` is refused with "no ledger for A9L" | drop the `cal` filter in `cal_ledgers` |
+| K2b | `profile_fields_are_read_only_in_scanned_forms` | no production line reads a capability's profile in a form K2 does not scan: a `Profile { dashboard: … }` pattern, or a bare field read such as `p.dashboard.is_some()` (a pattern split over lines is not seen) | add `matches!(img.profile(), Some(Profile { dashboard: Some(_), .. }))` to `Session::ledger_value` |
+| P6b | `eec_run_refuses_koeo_and_prerun_without_their_profiles` (corpus) | `eec-run` on A9P (no ledger) with `--a9l-koeo` exits 2 with "--a9l-koeo needs a bench and a self-test profile", with `--prerun` exits 2 with "--prerun needs a key-cycle profile"; the verified A9L runs both | disable either refusal in `eec-run` |
+| P5b | `each_capability_gates_exactly_its_controls` (UI, in-source, corpus) | `Machine::with_registry` over the GUFB text with one capability (and `engine` with `bench` or `dashboard`) removed, on openeec A9L: `Machine::gate` refuses exactly that capability's controls, and the plants, `can_key_cycle`, `sti_pin`, `mil_bit`, `readings`, `blend_line` and `routine_gate` follow | gate the routine `key cycle` step on `Codes`; drop the `blend_line` gate |
+
+### 12.3 Unchanged
+
+- Every existing test in `tests/`, `bench/tests/` and the in-source modules passes with no
+  edit. That is the main proof that A9L loads from its ledger.
+- From `emulator/`, `cargo test --workspace --release` and
+  `cargo clippy --workspace --all-targets` must be clean. The `block` v0.1.6 future-incompat
+  note is fine.
+- The full suite takes about 5 minutes. Run it in the background and read its output file.
+
+---
+
+## 13. What 4a does not do
+
+- **No ledger is filled by a tool.** Discovery and probes write ledgers in phase 4b. 4a writes
+  GUFB by hand from the code and the research.
+- **No XDF export.** That is 4b; `xdf_title` is only reserved.
+- **No per-member reference data beyond the reference image,** so there is no `cal:A9M`.
+- **No EEC-V fields** (§4.18) and no banked addresses in use.
+- **No `PhaseProfile`, faults `IoMap` or knock consumer.** Their sections and capabilities are
+  defined or reserved here so those plans read the same file.
+- **No move of `EngineConfig`'s engine, hardware and vehicle values.** That is engine-physics EP1.
+- **No canonical TOML writer.**

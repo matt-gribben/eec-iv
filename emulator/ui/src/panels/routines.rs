@@ -107,10 +107,15 @@ impl EecApp {
                             cx.notify();
                         }))
                     } else {
+                        // The strategy's profile must allow the routine's steps.
+                        let gate = match parsed {
+                            Ok(r) if self.has_rom() => self.machine.routine_gate(r),
+                            _ => Ok(()),
+                        };
                         button("routine-run", "Run")
                             .primary()
-                            .tooltip("Run the routine in the editor (saved or not)")
-                            .disabled(parsed.is_err() || !self.has_rom())
+                            .tooltip(gate.err().unwrap_or("Run the routine in the editor (saved or not)"))
+                            .disabled(parsed.is_err() || !self.has_rom() || gate.is_err())
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.run_routine(cx);
                                 this.refocus(window, cx);

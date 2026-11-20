@@ -15,6 +15,7 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+mod gates;
 mod gauge;
 mod instruments;
 mod hsi_inputs;
