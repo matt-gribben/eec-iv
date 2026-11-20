@@ -310,9 +310,11 @@ impl Plan {
         Plan::default()
     }
 
-    /// The command block of babroval's map: `01 B0`, `FF 5F`, token, parameter.
-    pub fn command(t: Token, param: u8) -> Plan {
-        Plan { iw1: [Some(vp(0x01, 0)), Some(vp(0xFF, 0xF)), Some(t.word()), Some(vp(param, 0))], rows: Vec::new() }
+    /// The command block of babroval's map: `01 B0`, `FF 5F`, token, parameter. The parameter is
+    /// the 12-bit value of the frame-3 word (bits above 11 are dropped). FACT (X1L `4385-438c`):
+    /// command 22 uses all 12 bits, DMR base = parameter << 4, so 0x1FF gives base 0x1FF0.
+    pub fn command(t: Token, param: u16) -> Plan {
+        Plan { iw1: [Some(vp(0x01, 0)), Some(vp(0xFF, 0xF)), Some(t.word()), Some(with_parity(param & 0x0FFF))], rows: Vec::new() }
     }
 
     /// Add data rows (for commands 41/42, which store the data slots of each frame).
@@ -360,6 +362,27 @@ pub struct PidValue {
     pub at: u64,
 }
 
+/// One entry of a PID map read back with command 23.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapEntry {
+    /// The PID number (low byte of the word).
+    pub pid: u8,
+    /// Bits 8-11 of the word: 0 on the 19200 group, 8 on the 9600 group, whose shared map marks
+    /// PID entries with it (research §7).
+    pub marker: u8,
+}
+
+/// The result of [`Dcl::set_baud`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaudChange {
+    /// The rate the frames now come at.
+    pub baud: u32,
+    /// The two blocks that carried command 81 (no status bytes in the second).
+    pub set: CommandReply,
+    /// A status command sent at the new rate: its echoes confirm the link.
+    pub confirm: CommandReply,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DclError {
     /// No CART is attached to the machine.
@@ -368,6 +391,10 @@ pub enum DclError {
     Timeout(&'static str),
     /// No CART frames at any of the four rates.
     NoFrames,
+    /// A PID row wider than the strategy stores (see [`Dcl::row_limit`]).
+    RowTooWide { width: usize, limit: usize },
+    /// After command 81 the frames did not come at the requested rate.
+    BaudNotChanged { want: u32 },
 }
 
 impl fmt::Display for DclError {
@@ -376,6 +403,8 @@ impl fmt::Display for DclError {
             DclError::NoCart => write!(f, "no CART attached"),
             DclError::Timeout(what) => write!(f, "timeout waiting for {what}"),
             DclError::NoFrames => write!(f, "no CART frames at 19200, 9600, 4800 or 2400 baud"),
+            DclError::RowTooWide { width, limit } => write!(f, "a row of {width} PIDs; this strategy stores {limit} per frame"),
+            DclError::BaudNotChanged { want } => write!(f, "the frames did not change to {want} baud"),
         }
     }
 }
@@ -500,6 +529,7 @@ impl DclHost {
                 self.frame = Some(FrameRec::new(at, baud));
             }
             WireEvent::EcuWord { at, baud, slot, word, collided } => {
+                self.new_frame_if_repeated(slot);
                 let f = self.frame.get_or_insert_with(|| FrameRec::new(at, baud));
                 f.set(slot, if collided { Slot::Collided(word) } else { Slot::Ecu(word) });
                 if slot == 0 && parity_ok(word) {
@@ -510,10 +540,12 @@ impl DclHost {
                 }
             }
             WireEvent::HostWord { at, slot, word } => {
+                self.new_frame_if_repeated(slot);
                 let baud = cart.host.baud;
                 self.frame.get_or_insert_with(|| FrameRec::new(at, baud)).set(slot, Slot::Host(word));
             }
             WireEvent::Silent { at, slot } => {
+                self.new_frame_if_repeated(slot);
                 let baud = cart.host.baud;
                 self.frame.get_or_insert_with(|| FrameRec::new(at, baud)).set(slot, Slot::Silent);
             }
@@ -567,6 +599,15 @@ impl DclHost {
         }
     }
 
+    /// Slots come in increasing order within a frame, so a slot the open frame record already
+    /// has means a new frame began without a sync word the host saw (a CART reset goes straight
+    /// to IW slot 0, HWREF Figure 16-10; or the sync came at another baud). Close the record.
+    fn new_frame_if_repeated(&mut self, slot: u8) {
+        if self.frame.as_ref().is_some_and(|f| f.slots.len() > slot as usize) {
+            self.close_frame();
+        }
+    }
+
     /// The frame completed last.
     pub fn last_frame(&self) -> Option<&FrameRec> {
         match &self.current {
@@ -606,12 +647,27 @@ const BLOCK_LIMIT: u64 = 4 * STATES_PER_SECOND;
 /// A blocking DCL client over a machine with a CART attached. It steps the CPU itself; a
 /// caller that also drives a plant should instead step the machine and call
 /// [`DclHost::service`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Dcl {
     pub host: DclHost,
+    /// Map words per frame row the strategy stores with commands 41/42, and so the widest PID row
+    /// [`Dcl::read_pid_values`] and [`Dcl::read_pid_map`] accept. FACT (research §7; X1L
+    /// `42a8-42c6`, ZA0 `5a81`): the 19200 group (81C62) stores 13 per row, the 9600 group
+    /// (81C65) 6. Wider rows wrap into the next row and the values come back under the wrong
+    /// PID. [`Dcl::go_cart`] sets it from the rate Go CART selects; it starts at 6 (DZA1, which
+    /// starts at 2400 without Go CART, stores 6).
+    pub row_limit: usize,
 }
 
-/// The reply to [`Dcl::command`]: the two blocks that carried the command.
+impl Default for Dcl {
+    fn default() -> Self {
+        Dcl { host: DclHost::new(), row_limit: 6 }
+    }
+}
+
+/// The reply to [`Dcl::command`]: the two blocks that carried the command. For command 81 (set
+/// the baud) the second block carries no status bytes, so both echoes are `None`; see
+/// [`Dcl::set_baud`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommandReply {
     /// The first block. It carries status bytes only if the block before it carried a valid
@@ -707,9 +763,12 @@ impl Dcl {
 
     /// Go CART: send the message, then find the rate at which CART frames come back.
     /// Returns the baud.
+    /// Sets [`Dcl::row_limit`]: 13 for the 19200 group, 6 for the 9600 group (FACT, research §7).
     pub fn go_cart(&mut self, cpu: &mut Cpu) -> Result<u32, DclError> {
         self.send_uart(cpu, &GO_CART)?;
-        self.detect_baud(cpu)
+        let b = self.detect_baud(cpu)?;
+        self.row_limit = if b == 19200 { 13 } else { 6 };
+        Ok(b)
     }
 
     /// Listen at the host's current rate, then at 19200, 9600, 4800 and 2400 baud, until a frame
@@ -758,24 +817,36 @@ impl Dcl {
         Ok(ids.iter().map(|&n| self.host.block_of_plan(n).cloned().expect("completed")).collect())
     }
 
-    /// Send command `t` with parameter `param` in two consecutive blocks. FACT (research §6-§7):
-    /// a command sent in a block runs in the next, and status bytes (frames 4-B) go out only in a
-    /// block that follows a valid command block (X1L `4209-420d`), so the second block shows
-    /// both echoes.
-    pub fn command(&mut self, cpu: &mut Cpu, t: Token, param: u8) -> Result<CommandReply, DclError> {
+    /// Send command `t` with parameter `param` (12 bits) in two consecutive blocks. FACT
+    /// (research §6-§7): a command sent in a block runs in the next, and status bytes (frames
+    /// 4-B) go out only in a block that follows a valid command block (X1L `4209-420d`), so the
+    /// second block shows both echoes. Exception, FACT (emulated runs, every handshake strategy
+    /// tried): the block that runs command 81 carries no status bytes (frame 0 comes at the old
+    /// rate, frames 1-F at the new one).
+    pub fn command(&mut self, cpu: &mut Cpu, t: Token, param: u16) -> Result<CommandReply, DclError> {
         let mut b = self.run_blocks(cpu, vec![Plan::command(t, param), Plan::command(t, param)])?;
         let run = b.pop().expect("two");
         let sent = b.pop().expect("two");
         Ok(CommandReply { sent, run })
     }
 
-    /// Set the CART rate with command 81 (parameter = CCR bits 0-1) and follow it.
+    /// Set the CART rate with command 81 (parameter = CCR bits 0-1), follow it, and confirm it.
     /// FACT (X1L `451b-451f`; run: 81 with parameter 00 moved X1L from 19200 to 2400).
-    pub fn set_baud(&mut self, cpu: &mut Cpu, bits: u8) -> Result<CommandReply, DclError> {
-        self.host.expect_baud = Some(2400 << (bits & 3));
-        let r = self.command(cpu, cmd::SET_BAUD, bits & 3);
+    /// The block that runs 81 carries no status bytes, so the change is confirmed from the wire:
+    /// frames 1-F of that block must come at the new rate (else [`DclError::BaudNotChanged`]),
+    /// and a status command (03) is then sent at the new rate; its echoes are in the result.
+    pub fn set_baud(&mut self, cpu: &mut Cpu, bits: u8) -> Result<BaudChange, DclError> {
+        let want = 2400 << (bits & 3);
+        self.host.expect_baud = Some(want);
+        let r = self.command(cpu, cmd::SET_BAUD, (bits & 3) as u16);
         self.host.expect_baud = None;
-        r
+        let set = r?;
+        let numbered: Vec<&FrameRec> = set.run.frames.iter().filter(|f| f.id.is_some_and(|id| id >= 1)).collect();
+        if numbered.len() < 15 || !numbered.iter().all(|f| f.baud == want) {
+            return Err(DclError::BaudNotChanged { want });
+        }
+        let confirm = self.command(cpu, cmd::STATUS, 0)?;
+        Ok(BaudChange { baud: want, set, confirm })
     }
 
     /// Send a PID map (one row of PIDs per frame; frame f uses row `f % rows.len()`) and read
@@ -783,8 +854,9 @@ impl Dcl {
     /// data slots (41 runs and stores them), then 21 (it runs: the values come back).
     /// FACT (X1L `42a8-42c6`, `4241-4282`; research §6-§7). The map words carry nibble 8, which
     /// ZA0's shared map needs to tell PID entries from DMR entries (research §7).
+    /// A row wider than [`Dcl::row_limit`] is refused ([`DclError::RowTooWide`]).
     pub fn read_pid_values(&mut self, cpu: &mut Cpu, rows: &[Vec<u8>]) -> Result<Vec<PidValue>, DclError> {
-        let width = rows.iter().map(|r| r.len()).max().unwrap_or(0).clamp(1, 13);
+        let width = self.check_width(rows.iter().map(|r| r.len()).max().unwrap_or(0))?;
         let t = Token::new(cmd::PID_VALUES.code, width as u8 + 1);
         let map = Token::new(cmd::PID_MAP.code, width as u8 + 1);
         let words: Vec<Vec<Option<u16>>> = rows.iter().map(|r| r.iter().map(|&p| Some(vp(p, 8))).collect()).collect();
@@ -805,17 +877,36 @@ impl Dcl {
         Ok(out)
     }
 
-    /// Read the PID map back with command 23: per frame, the words of the data slots.
-    /// FACT (X1L `436a-437f`: the map row of the frame, one byte per slot, sent with parity;
-    /// ZA0 `5b49`: the entries of its shared map that are PID entries).
-    pub fn read_pid_map(&mut self, cpu: &mut Cpu, width: usize) -> Result<Vec<(u8, Vec<u16>)>, DclError> {
-        let t = Token::new(cmd::PID_MAP_READ.code, width.clamp(1, 13) as u8 + 1);
+    /// Read the PID map back with command 23: per frame (by frame number), one entry per data
+    /// slot IW2 … IW(width + 1), decoded. `None` = the slot carried no ECU word or its parity
+    /// failed. A width above [`Dcl::row_limit`] is refused.
+    /// FACT (X1L `436a-437f`: the map row of the frame, one byte per slot, sent with parity, so
+    /// the marker nibble is 0; ZA0 `5b49`: the entries of its shared map that are PID entries,
+    /// marker 8). FACT (DZA1 `552a-5545`): when Rbd bit 2 is clear command 23 skips IW3 and IW4
+    /// (0x906/0x908) but still sets their TCR bits (`555b`), so those slots carry whatever the
+    /// registers held (seen in frame 0: `a000`, which decodes as PID 00, and `ffff`, which fails
+    /// parity); DZA1's command 41 skips the same two slots (`5458-5465`).
+    pub fn read_pid_map(&mut self, cpu: &mut Cpu, width: usize) -> Result<Vec<(u8, Vec<Option<MapEntry>>)>, DclError> {
+        let width = self.check_width(width)?;
+        let t = Token::new(cmd::PID_MAP_READ.code, width as u8 + 1);
         let blocks = self.run_blocks(cpu, vec![Plan::command(t, 0), Plan::command(t, 0)])?;
         Ok(blocks[1]
             .frames
             .iter()
-            .filter_map(|f| Some((f.id?, (2..f.slots.len()).filter_map(|s| f.ecu(s)).collect())))
+            .filter_map(|f| {
+                let entries = (2..2 + width)
+                    .map(|s| f.ecu(s).filter(|&w| parity_ok(w)).map(|w| MapEntry { pid: w as u8, marker: (value12(w) >> 8) as u8 }))
+                    .collect();
+                Some((f.id?, entries))
+            })
             .collect())
+    }
+
+    fn check_width(&self, width: usize) -> Result<usize, DclError> {
+        if width > self.row_limit {
+            return Err(DclError::RowTooWide { width, limit: self.row_limit });
+        }
+        Ok(width.max(1))
     }
 
     /// Read trouble codes with command 26: the codes in the data slots of the fourth of four
@@ -876,9 +967,21 @@ impl Dcl {
     /// by the code path of command 26; ZA0 `5c5f` sets R4e bit 1 and sends 16-bit words from
     /// 0x72A, two per frame. INFERENCE: the flag starts the self-test.
     /// FACT (emulated runs, engine stopped, default inputs): ZA0 sends its list (159 121 334 539
-    /// 552 553 556 564 563) after about 5 s of blocks; X1L fills its list at 0x382 and then runs
-    /// its own re-initialisation (`3906-3915`: `di`, SP = 0x08C6, `call 2032`), which clears RAM
-    /// and puts the CART back in UART mode, so the frames stop and this returns a timeout.
+    /// 552 553 556 564 563) after about 5 s of blocks. X1L fills its list at 0x382 (22 26 23 79
+    /// 85 87) and, in some sessions, sends it in every block (seen at 2400 and 4800 after
+    /// [`Dcl::set_baud`]; at 19200 when command 25 starts 4.6 s after power-up, or at 3.65 s
+    /// with length nibble E); in others it re-initialises itself instead (`390c-3915`: `di`,
+    /// SP = 0x08C6, `call 2032`), which clears RAM and puts the CART back in UART mode, so the
+    /// frames stop and this returns a timeout (seen at 19200 when command 25 starts between 2.1
+    /// and 3.65 s with length nibble 4, including straight after Go CART, and at 9600).
+    /// FACT (X1L code and a traced run): the re-initialisation is the background branch
+    /// `22e3-22f7`, taken when R2a bit 6 is set (`2db3`, the end of the self-test routine
+    /// `2d88`) and Re7 bit 1 is clear (or Re2 bit 7 is clear). Re7 bit 1 is copied at
+    /// `5a18-5a21` from R49 bit 3 (or Rc8 bit 3); command 25 sets R49 bit 3 (`4470`) and the
+    /// CART frame code clears it (`41a0`). In the traced restart, R49 bit 3 had just been cleared
+    /// at `41a0` when the copy ran. INFERENCE: which branch X1L takes depends on where those two
+    /// writes fall relative to the background copy, so on the baud and on when command 25
+    /// starts. UNKNOWN: whether a module behaves the same with real inputs.
     pub fn trigger_self_test(&mut self, cpu: &mut Cpu, max_blocks: usize) -> Result<SelfTest, DclError> {
         let t = Token::new(cmd::SELF_TEST.code, 4);
         let mut last: Vec<Dtc> = Vec::new();

@@ -10,7 +10,7 @@ mod dcl_common;
 
 use dcl_common::*;
 use eec_emu::cpu::Cpu;
-use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, Dtc, Plan, Token};
+use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, DclError, Dtc, MapEntry, Plan, Token};
 
 const X1L: &str = "eec-iv/openeec-X1L/X1L.bin";
 const ZA0: &str = "eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
@@ -91,15 +91,25 @@ fn za0_link_matches_carthost_frame_for_frame() {
 
 /// The first frame after Go CART: the software reset leaves FLR 0x0F and TCR 0x8000, so it is
 /// 15 receive slots and no ECU word (HWREF Table 16-6); the first interrupt comes at its end.
+/// HWREF Figure 16-10: the reset goes straight to IW slot 0, so the idle and sync words come
+/// after those 15 slots, and the next frame's first IW slot starts 17 slots after the reset.
 #[test]
 fn first_frame_after_go_cart_is_the_reset_frame() {
     for s in [&X1L_S, &ZA0_S] {
-        let Some((_, d)) = connected(s) else { return };
-        let f = d.host.preamble.first().expect("a frame before frame 0");
+        let Some((cpu, d)) = connected(s) else { return };
+        // The Go CART reset: the last CCR change to a value with the reset bit and CART mode.
+        let c = cpu.bus.cart().unwrap();
+        let reset = c.stats.ccr_changes.iter().rev().find(|&&(_, v)| v & 0x88 == 0x80).expect("Go CART reset").0;
+        let f = d.host.preamble.iter().find(|f| f.at > reset).expect("a frame before frame 0");
         assert_eq!(f.flr, Some(15));
         assert_eq!(f.tcr, Some(0x8000));
         assert_eq!(f.slots.len(), 15);
         assert!(f.slots.iter().all(|s| *s == dcl::Slot::Silent), "{:?}", f.slots);
+        // Its IW0 (a silent receive slot) ends one slot after the reset: no idle or sync slot
+        // comes before it.
+        let slot = 24 * eec_emu::periph::STATES_PER_SECOND / s.baud as u64;
+        let t = f.at - reset;
+        assert!(t.abs_diff(slot) < slot / 4, "{}: reset frame's IW0 ended {t} states after the reset, want {slot}", s.path);
     }
 }
 
@@ -189,18 +199,84 @@ fn pid_values_equal_the_ram_their_table_entries_name() {
     }
 }
 
-/// X1L's command 23 sends its PID map back: one byte per slot, the PID numbers sent with 41.
+/// The value a PID's table entry names in RAM now: 3 bytes per PID (RAM address low, high,
+/// flags: bit 7 word, bits 0-3 shift), 12 bits (X1L `4241-4282`).
+fn pid_ram(cpu: &Cpu, table: u16, pid: u8) -> u16 {
+    let e = table + 3 * (pid as u16 - 1);
+    // Bytewise: entries start at odd addresses, where a word read toggles A0.
+    let addr = cpu.bus.peek8(e) as u16 | (cpu.bus.peek8(e + 1) as u16) << 8;
+    let flags = cpu.bus.peek8(e + 2);
+    let raw = if addr == 0 {
+        0
+    } else if flags & 0x80 != 0 {
+        cpu.bus.peek16(addr)
+    } else {
+        cpu.bus.peek8(addr) as u16
+    };
+    (raw >> (flags & 0x0F)) & 0x0FFF
+}
+
+/// Command 23 sends the PID map back, decoded: one PID per data slot, the numbers sent with 41.
+/// X1L stores one byte per slot (marker nibble 0); ZA0's shared map marks PID entries with
+/// nibble 8 (research §7).
 #[test]
-fn x1l_pid_map_reads_back() {
+fn pid_map_reads_back_decoded() {
+    for (s, marker) in [(&X1L_S, 0u8), (&ZA0_S, 8)] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let rows: Vec<Vec<u8>> = CARTHOST_ROWS.iter().map(|r| r.to_vec()).collect();
+        let values = d.read_pid_values(&mut cpu, &rows).unwrap();
+        assert_eq!(values.len(), 16 * 5, "{}: {values:?}", s.path);
+        let map = d.read_pid_map(&mut cpu, 5).unwrap();
+        assert_eq!(map.len(), 16);
+        for (f, entries) in map {
+            let want: Vec<Option<MapEntry>> = CARTHOST_ROWS[f as usize % 4].iter().map(|&pid| Some(MapEntry { pid, marker })).collect();
+            assert_eq!(entries, want, "{} F{f:X}", s.path);
+        }
+    }
+}
+
+/// The 9600 group stores 6 map words per frame row, the 19200 group 13 (research §7). A wider
+/// row would wrap into the next row and come back under the wrong PID, so the client refuses
+/// it; rows up to the limit come back right.
+#[test]
+fn pid_rows_up_to_the_strategy_row_size() {
+    let rows = |w: usize| -> Vec<Vec<u8>> { (0..4).map(|r| (0..w).map(|i| (1 + (r * w + i) % 0x18) as u8).collect()).collect() };
+    for (s, limit) in [(&ZA0_S, 6usize), (&X1L_S, 13)] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        assert_eq!(d.row_limit, limit, "{}", s.path);
+        assert_eq!(d.read_pid_values(&mut cpu, &rows(limit + 1)), Err(DclError::RowTooWide { width: limit + 1, limit }));
+        assert_eq!(d.read_pid_map(&mut cpu, limit + 1), Err(DclError::RowTooWide { width: limit + 1, limit }));
+        let v = d.read_pid_values(&mut cpu, &rows(limit)).unwrap();
+        assert_eq!(v.len(), 16 * limit, "{}", s.path);
+        for x in &v {
+            assert_eq!(x.value, pid_ram(&cpu, s.pid_table, x.pid), "{}: F{:X} slot {} PID {:02X}", s.path, x.frame, x.slot, x.pid);
+        }
+    }
+}
+
+/// The command parameter is the 12-bit frame-3 word: command 22 with parameter 0x1FF sets the
+/// DMR base to 0x1FF0 (X1L `4385-438c`: base = word << 4), reported in status frames 8/9.
+#[test]
+fn command_parameter_carries_12_bits() {
+    assert_eq!(Plan::command(cmd::DMR_VALUES, 0x1FF).iw1[3], Some(dcl::with_parity(0x1FF)));
     let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
-    let rows: Vec<Vec<u8>> = CARTHOST_ROWS.iter().map(|r| r.to_vec()).collect();
-    let values = d.read_pid_values(&mut cpu, &rows).unwrap();
-    assert_eq!(values.len(), 16 * 5, "{values:?}");
-    let map = d.read_pid_map(&mut cpu, 5).unwrap();
-    assert_eq!(map.len(), 16);
-    for (f, words) in map {
-        let want: Vec<u16> = CARTHOST_ROWS[f as usize % 4].iter().map(|&p| vp(p, 0)).collect();
-        assert_eq!(words, want, "F{f:X}");
+    let r = d.command(&mut cpu, cmd::DMR_VALUES, 0x1FF).unwrap();
+    assert_eq!(r.executing_echo(), Some(0x22));
+    assert_eq!(r.run.status().dmr_base, Some(0x1FF0));
+}
+
+/// Command 81 changes the rate; the block that runs it has no status bytes, so `set_baud`
+/// confirms the change from the frames' rate and a status command at the new rate.
+#[test]
+fn set_baud_confirms_the_new_rate() {
+    for s in [&X1L_S, &ZA0_S] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let r = d.set_baud(&mut cpu, 0).unwrap();
+        assert_eq!(r.baud, 2400);
+        assert_eq!((r.set.received_echo(), r.set.executing_echo()), (None, None), "{}: no status in the block that runs 81", s.path);
+        assert!(r.set.run.frames.iter().filter(|f| f.id.is_some_and(|id| id >= 1)).all(|f| f.baud == 2400));
+        assert_eq!((r.confirm.received_echo(), r.confirm.executing_echo()), (Some(0x03), Some(0x03)), "{}", s.path);
+        assert_eq!(cpu.bus.cart().unwrap().baud(), 2400);
     }
 }
 
@@ -239,10 +315,12 @@ fn fault_code_over_dcl_equals_the_ram_path() {
     // What the runs show (carthost): X1L code 15, ZA0 code 512.
 }
 
-/// KOEO over DCL (command 25). ZA0 runs it and, sent in every block, returns its code list at
-/// 0x72A over the link. X1L accepts it, fills its list at 0x382, then re-initialises itself
-/// (`3906-3915`), which puts the CART back into UART mode: the frames stop, and the handshake
-/// works again afterwards.
+/// KOEO over DCL (command 25), sent in every block. ZA0 runs it and returns its code list at
+/// 0x72A over the link. X1L fills its list at 0x382; at 2400 baud (after command 81) it then
+/// sends that list in every block. Straight after Go CART at 19200 it instead re-initialises
+/// itself (`22e3-22f7` to `390c`): the CART goes back to UART mode, the frames stop, and the
+/// handshake works again. Which of the two X1L does depends on timing (see
+/// `Dcl::trigger_self_test`); the restart case is an observation of this session, not a rule.
 #[test]
 fn self_test_over_dcl() {
     let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
@@ -254,6 +332,23 @@ fn self_test_over_dcl() {
     let digits: Vec<u16> = r.codes.iter().map(|c| c.number().unwrap()).collect();
     assert_eq!(digits[..4], [159, 121, 334, 539]);
 
+    // X1L at 2400: its KOEO list reaches the wire.
+    let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
+    d.set_baud(&mut cpu, 0).unwrap();
+    let resets = cpu.bus.cart().unwrap().stats.soft_resets;
+    let r = d.trigger_self_test(&mut cpu, 40).unwrap();
+    assert!(r.accepted);
+    let list: Vec<Dtc> = (0x382..0x396).map(|a| cpu.bus.peek8(a)).take_while(|&b| b != 0).map(|b| Dtc(b as u16)).collect();
+    assert!(list.len() >= 4, "{list:?}");
+    assert_eq!(r.codes, list, "X1L codes over DCL after {} blocks", r.blocks);
+    assert_eq!(r.codes.iter().map(|c| c.number().unwrap()).collect::<Vec<_>>(), [22, 26, 23, 79, 85, 87]);
+    // It keeps sending them: ten more blocks, the same list, no restart.
+    let more = d.run_continuous(&mut cpu, Plan::command(Token::new(0x25, 4), 0), 10, |_| false).unwrap();
+    assert!(more.iter().all(|b| dcl::codes_in(b) == list));
+    let c = cpu.bus.cart().unwrap();
+    assert!(!c.uart_mode() && c.stats.soft_resets == resets);
+
+    // X1L at 19200 straight after Go CART (this session's timing): it re-initialises.
     let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
     let resets = cpu.bus.cart().unwrap().stats.soft_resets;
     assert!(d.trigger_self_test(&mut cpu, 10).is_err(), "X1L: the frames stop");
