@@ -221,6 +221,35 @@ fn a_cal_reference_must_name_the_right_curve() {
     assert!(r.problems[0].reason.contains("not maf.curve"), "{r}");
 }
 
+/// The A9L ledger with the curve at `addr` replaced by `edit` of it.
+fn a9l_ledger_with(addr: u16, edit: impl Fn(LedgerCurve) -> LedgerCurve) -> Ledger {
+    let curves: Vec<LedgerCurve> = A9L_LEDGER.curves.iter().map(|c| if c.addr == addr { edit(*c) } else { *c }).collect();
+    Ledger { curves: Box::leak(curves.into_boxed_slice()), ..A9L_LEDGER }
+}
+
+/// A ledger curve is checked against its role like a curve in a file: wrong quantities, a
+/// reversed curve with no monotonic middle, and a unit the loader does not know are refused.
+#[test]
+fn ledger_curves_are_checked_against_their_role() {
+    let cases: [(u16, LedgerCurve, &str, &str); 3] = {
+        let maf = *A9L_LEDGER.curve_at(0x8DE2).unwrap();
+        let bp = *A9L_LEDGER.curve_at(0x8C78).unwrap();
+        [
+            (0x8DE2, LedgerCurve { x_unit: "degC", ..maf }, "maf.curve", "gives K to kg/s, expected V to kg/s"),
+            (0x8C78, LedgerCurve { raw: &[(0xA241, 0xF7D1), (0x8A56, 0x78A3), (0x74D8, 0xB875)], ..bp }, "bp.curve", "is read backwards, but its inHg are not strictly monotonic"),
+            (0x8DE2, LedgerCurve { y_unit: "furlong", ..maf }, "maf.curve", "the ledger names a unit the loader does not know"),
+        ]
+    };
+    for (addr, curve, field, why) in cases {
+        let ledger = a9l_ledger_with(addr, |_| curve);
+        let r = set().build("a9l-stock", &[&ledger]);
+        refused_for(&r, field, why);
+        assert_eq!(r.unwrap_err().fields(), vec![field]);
+    }
+    // The unedited copy resolves.
+    set().build("a9l-stock", &[&a9l_ledger_with(0x8DE2, |c| c)]).unwrap_or_else(|r| panic!("{r}"));
+}
+
 #[test]
 fn environment_schema() {
     let d = Doc::parse(
