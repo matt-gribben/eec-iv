@@ -3,7 +3,7 @@
 //! toggle a breakpoint; "Follow PC" keeps the current instruction in view.
 
 use crate::app::EecApp;
-use crate::theme::{self, BP_RED, MONO, PC_BG, ROW_H};
+use crate::theme::{self, MONO, ROW_H};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
@@ -96,6 +96,7 @@ impl EecApp {
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
         let muted = theme::muted(cx);
+        let c = theme::tok(cx).c;
         let pc = cpu.pc;
         let mut out = Vec::with_capacity(range.len());
         for i in range {
@@ -115,7 +116,7 @@ impl EecApp {
                     .font_family(MONO)
                     .text_size(px(theme::T_UI))
                     .whitespace_nowrap()
-                    .when(here, |d| d.bg(rgb(PC_BG)).text_color(rgb(0xFFFFFF)))
+                    .when(here, |d| d.bg(c.accent).text_color(c.on_accent))
                     .child(
                         div()
                             .id(("gutter", i))
@@ -126,7 +127,7 @@ impl EecApp {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|s| s.bg(rgba(0xFFFFFF14)))
+                            .hover(|s| s.bg(c.hover))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _: &MouseDownEvent, window, cx| {
@@ -137,7 +138,7 @@ impl EecApp {
                                     cx.notify();
                                 }),
                             )
-                            .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(rgb(BP_RED)))),
+                            .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(c.error))),
                     )
                     .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
                     .child(div().w(px(44.)).child(format!("{addr:04X}")))

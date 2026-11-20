@@ -4,7 +4,7 @@
 
 use crate::app::EecApp;
 use crate::labels;
-use crate::theme::{self, CHANGED, MONO, SFR_BG};
+use crate::theme::{self, MONO};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
@@ -18,6 +18,7 @@ impl EecApp {
     pub(crate) fn render_cpu(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let border = theme::border(cx);
         let muted = theme::muted(cx);
+        let pal = theme::tok(cx).c;
         let panel = v_flex().id("cpu-panel").w(px(372.)).flex_none().h_full().px_2().pb_2().border_r_1().border_color(border);
         let Some(cpu) = self.machine.cpu.as_ref() else {
             return panel.into_any_element();
@@ -41,6 +42,8 @@ impl EecApp {
                 .h(px(CELL_H))
                 .font_family(MONO)
                 .text_size(px(theme::T_NOTE))
+                // The SFRs end in row 00: a rule under it marks the boundary.
+                .when(r == 0, |d| d.border_b_1().border_color(pal.border_strong))
                 .child(div().w(px(28.)).text_color(muted).child(format!("{:X}0", r)))
                 .children((0..16usize).map(|c| {
                     let a = r * 16 + c;
@@ -51,12 +54,12 @@ impl EecApp {
                         .h_full()
                         .text_center()
                         .when(a < 2, |d| d.text_color(muted))
-                        .when(changed, |d| d.text_color(rgb(CHANGED)).font_weight(FontWeight::BOLD))
+                        .when(changed, |d| d.text_color(pal.live).font_weight(FontWeight::BOLD))
                         .child(format!("{:02X}", regs[a]));
                     match labels::sfr_name(a) {
                         Some(name) => {
                             let tip: SharedString = format!("{a:02X} {name}").into();
-                            cell.bg(rgb(SFR_BG)).tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            cell.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         }
                         None if a < 2 => cell.tooltip(|window, cx| Tooltip::new("00-01 Zero register").build(window, cx)),
                         None if a == 0x10 || a == 0x11 => {
@@ -87,7 +90,7 @@ impl EecApp {
                     .pt_1()
                     .text_size(px(theme::T_NOTE))
                     .text_color(muted)
-                    .child(div().font_family(MONO).text_color(rgb(CHANGED)).child("XX"))
+                    .child(div().font_family(MONO).text_color(pal.live).child("XX"))
                     .child("Changed"),
             )
             .overflow_y_scrollbar()

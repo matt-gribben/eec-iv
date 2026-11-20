@@ -6,7 +6,7 @@ use crate::app::EecApp;
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
-use crate::theme::{self, LAMP_ON, MIL_ON, MONO, NO_VALUE};
+use crate::theme::{self, MONO, NO_VALUE};
 use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -100,7 +100,7 @@ impl EecApp {
             panel = panel.child(
                 div()
                     .text_size(px(theme::T_NOTE))
-                    .text_color(rgb(theme::WARN))
+                    .text_color(theme::tok(cx).c.warn)
                     .child(format!("Log full at {t:.1} s")),
             );
         }
@@ -110,6 +110,7 @@ impl EecApp {
     /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
     fn render_periph_state(&self, v: &PeriphView, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
+        let c = theme::tok(cx).c;
         let labels = self.labels;
         let note = |text: &'static str| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
         let bits = |names: [&'static str; 8], value: u8, cx: &App| {
@@ -126,7 +127,7 @@ impl EecApp {
                     div()
                         .id("mil")
                         .py_1()
-                        .child(theme::lamp("MIL", on, 10.0, MIL_ON, cx))
+                        .child(theme::lamp("MIL", on, 10.0, c.warn, cx))
                         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .into_any_element(),
                 )
@@ -137,7 +138,7 @@ impl EecApp {
                     .id("mil-off")
                     .gap_2()
                     .py_1()
-                    .child(theme::lamp("MIL", false, 10.0, MIL_ON, cx))
+                    .child(theme::lamp("MIL", false, 10.0, c.warn, cx))
                     .child(div().font_family(MONO).text_color(muted).child(NO_VALUE))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                     .into_any_element(),
@@ -146,10 +147,10 @@ impl EecApp {
             (None, Ok(())) => None,
         };
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.lso >> b & 1 == 1, 10.0, LAMP_ON, cx)),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.lso >> b & 1 == 1, 10.0, c.ok, cx)),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.bidi.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, 10.0, LAMP_ON, cx)),
+            labels.bidi.iter().enumerate().map(|(b, n)| theme::lamp(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, 10.0, c.ok, cx)),
         );
 
         let taken: Vec<String> =

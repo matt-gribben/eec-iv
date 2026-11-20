@@ -5,7 +5,7 @@
 //! the active set through [`tok`], and [`apply`] pushes it into the gpui-component kit theme so
 //! the kit's widgets (buttons, switches, inputs, tabs, banners) follow.
 
-use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, h_flex};
+use gpui_kit::component::{Theme, ThemeMode, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
@@ -200,18 +200,6 @@ pub const ROW_H: f32 = 18.0;
 /// What a readout shows when it has no value.
 pub const NO_VALUE: &str = "--";
 
-pub const PC_BG: u32 = 0x1F4FC4;
-pub const BP_RED: u32 = 0xFF453A;
-pub const CHANGED: u32 = 0xFFD60A;
-pub const SFR_BG: u32 = 0x2A2340;
-pub const LAMP_OFF: u32 = 0x3A3B41;
-pub const LAMP_ON: u32 = 0x30D158;
-pub const MIL_ON: u32 = 0xFF9F0A;
-pub const WARN: u32 = 0xFF9F0A;
-pub const CHIP_ON: u32 = 0x2F6BFF;
-/// Informational marks: the dot on an indicator that stands in for a driven control.
-pub const INFO: u32 = 0x64D2FF;
-
 /// Dark only (a product decision): the system appearance is never followed.
 pub fn install(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
@@ -263,11 +251,11 @@ pub fn apply(t: &'static Tokens, cx: &mut App) {
 }
 
 pub fn muted(cx: &App) -> Hsla {
-    cx.theme().muted_foreground
+    tok(cx).c.muted.into()
 }
 
 pub fn border(cx: &App) -> Hsla {
-    cx.theme().border
+    tok(cx).c.border.into()
 }
 
 /// A small upper-case section header.
@@ -282,28 +270,31 @@ pub fn section(title: &str, cx: &App) -> Div {
         .child(title.to_uppercase())
 }
 
-/// A named bit shown as a chip: filled when set.
+/// A named bit shown as a chip: filled in the accent when set.
 pub fn chip(label: impl Into<SharedString>, on: bool, cx: &App) -> Div {
-    let t = cx.theme();
-    let (border, muted) = (t.border, t.muted_foreground);
+    let t = tok(cx);
+    let c = t.c;
     div()
-        .px(px(5.))
-        .py(px(1.))
-        .rounded(px(3.))
+        .px(px(t.chip_px))
+        .py(px(t.chip_py))
+        .rounded(px(t.r_sm))
         .border_1()
         .text_size(px(T_NOTE))
-        .font_family(MONO)
-        .map(|d| if on { d.bg(rgb(CHIP_ON)).border_color(rgb(CHIP_ON)).text_color(rgb(0xFFFFFF)) } else { d.border_color(border).text_color(muted) })
+        .font_family(t.mono)
+        .map(|d| if on { d.bg(c.accent).border_color(c.accent).text_color(c.on_accent) } else { d.border_color(c.border).text_color(c.muted) })
         .child(label.into())
 }
 
+/// The dot of a lamp: on, a disc of the role colour; off, a faint ring with no fill (on and off
+/// differ in shape as well as colour).
+pub fn lamp_dot(on: bool, size: f32, on_colour: Rgba, cx: &App) -> Div {
+    let c = tok(cx).c;
+    div().size(px(size)).flex_none().rounded_full().border_1().map(|d| if on { d.bg(on_colour).border_color(on_colour) } else { d.border_color(c.faint) })
+}
+
 /// A round lamp with a caption.
-pub fn lamp(label: impl Into<SharedString>, on: bool, size: f32, on_colour: u32, cx: &App) -> Div {
-    h_flex()
-        .gap_1()
-        .text_size(px(T_NOTE))
-        .child(div().size(px(size)).flex_none().rounded_full().bg(rgb(if on { on_colour } else { LAMP_OFF })))
-        .child(div().text_color(muted(cx)).child(label.into()))
+pub fn lamp(label: impl Into<SharedString>, on: bool, size: f32, on_colour: Rgba, cx: &App) -> Div {
+    h_flex().gap_1().text_size(px(T_NOTE)).child(lamp_dot(on, size, on_colour, cx)).child(div().text_color(muted(cx)).child(label.into()))
 }
 
 /// "label  value" in one line with a monospace value.
@@ -339,33 +330,34 @@ impl Driver {
 /// A read-only bar standing in for a slider whose value a source drives: an INFO dot, then the
 /// track filled to `frac` (0-1), in the slider's footprint. The caller adds the number beside it.
 pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver, cx: &App) -> Stateful<Div> {
-    let t = cx.theme();
+    let c = tok(cx).c;
     let frac = frac.clamp(0.0, 1.0);
     h_flex()
         .id(id)
         .w_full()
         .h(px(16.))
         .gap_1()
-        .child(div().size(px(6.)).flex_none().rounded_full().bg(rgb(INFO)))
+        .child(div().size(px(6.)).flex_none().rounded_full().bg(c.info))
         .child(
             div()
                 .flex_1()
                 .h(px(4.))
                 .rounded(px(2.))
-                .bg(t.border)
-                .child(div().h_full().rounded(px(2.)).bg(t.muted_foreground).w(relative(frac))),
+                .bg(c.border)
+                .child(div().h_full().rounded(px(2.)).bg(c.muted).w(relative(frac))),
         )
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(by.tooltip()).build(window, cx))
 }
 
-/// A lamp standing in for a switch whose state a source drives: an INFO dot when nothing else
-/// lights it, the label, and the tooltip naming the source.
+/// A lamp standing in for a switch whose state a source drives: an INFO ring, filled OK when on,
+/// the label, and the tooltip naming the source.
 pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver, cx: &App) -> Stateful<Div> {
+    let c = tok(cx).c;
     h_flex()
         .id(id)
         .gap_1()
         .text_size(px(T_NOTE))
-        .child(div().size(px(10.)).flex_none().rounded_full().bg(rgb(if on { LAMP_ON } else { LAMP_OFF })).border_1().border_color(rgb(INFO)))
+        .child(div().size(px(10.)).flex_none().rounded_full().border_1().border_color(c.info).when(on, |d| d.bg(c.ok)))
         .child(div().text_color(muted(cx)).child(label.into()))
         .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(by.tooltip()).build(window, cx))
 }
@@ -449,5 +441,33 @@ mod tests {
             let (lo, hi): (Rgba, Rgba) = (t.heat(0.0).into(), t.heat(1.0).into());
             assert!(lo.b > lo.r && hi.r > hi.b, "{lo:?} {hi:?}");
         }
+    }
+
+    /// Colours come from the tokens only: no colour literal outside this file.
+    #[test]
+    fn no_colour_literals_outside_the_theme() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).expect("ui/src is readable").flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        assert!(files.len() > 10, "{files:?}");
+        let mut hits = Vec::new();
+        for f in files.iter().filter(|f| !f.ends_with("theme.rs")) {
+            let text = std::fs::read_to_string(f).expect("source is readable");
+            for (i, line) in text.lines().enumerate() {
+                if ["rgb(0x", "rgba(0x", "hsla("].iter().any(|n| line.contains(n)) {
+                    hits.push(format!("{}:{}: {}", f.display(), i + 1, line.trim()));
+                }
+            }
+        }
+        assert!(hits.is_empty(), "colour literals outside theme.rs:\n{}", hits.join("\n"));
     }
 }

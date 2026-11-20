@@ -10,14 +10,14 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::gauge::Gauge;
-use crate::theme::{self, MONO, NO_VALUE};
+use crate::theme::{self, MONO, NO_VALUE, Tokens};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::time::Duration;
@@ -193,8 +193,8 @@ fn ago(snap: &Snap, state: u64) -> String {
 
 impl Render for Instruments {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let bg = cx.theme().background;
-        let fg = cx.theme().foreground;
+        let c = theme::tok(cx).c;
+        let (bg, fg) = (c.bg, c.text);
         let border = theme::border(cx);
         let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
@@ -237,7 +237,8 @@ impl Render for Instruments {
 
 // ----------------------------------------------------------------------------- dashboard
 
-fn lamp(label: &'static str, on: bool, colour: u32) -> Div {
+fn lamp(label: &'static str, on: bool, colour: Rgba, t: &Tokens) -> Div {
+    let c = t.c;
     div()
         .px_2()
         .py_1()
@@ -245,22 +246,24 @@ fn lamp(label: &'static str, on: bool, colour: u32) -> Div {
         .border_1()
         .text_size(px(11.))
         .font_weight(FontWeight::BOLD)
-        .map(|d| if on { d.bg(rgb(colour)).border_color(rgb(colour)).text_color(rgb(0x101010)) } else { d.border_color(rgb(0x2C2D33)).text_color(rgb(0x4A4B52)) })
+        .map(|d| if on { d.bg(colour).border_color(colour).text_color(c.on_status) } else { d.border_color(c.faint).text_color(c.muted) })
         .child(label)
 }
 
-fn readout(label: &'static str, value: String) -> Div {
+fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
     v_flex()
         .w(px(108.))
         .p_1()
         .rounded(px(4.))
-        .bg(rgb(0x16171B))
-        .child(div().text_size(px(10.)).text_color(rgb(0x8E8F96)).child(label))
+        .bg(t.c.raised)
+        .child(div().text_size(px(10.)).text_color(t.c.muted).child(label))
         .child(div().font_family(MONO).text_size(px(16.)).child(value))
 }
 
 impl Instruments {
     fn render_dash(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme::tok(cx);
+        let c = t.c;
         let e = s.engine.as_ref();
         let r = s.module.as_ref();
         let rpm = e.map(|e| e.rpm).or(r.map(|r| r.rpm));
@@ -301,14 +304,14 @@ impl Instruments {
             .flex_wrap()
             .justify_center()
             .gap_1()
-            .child(lamp("CHECK ENGINE", s.mil == Some(true), 0xFF9F0A))
-            .child(lamp("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), 0x30D158))
-            .child(lamp("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), 0x30D158))
-            .child(lamp("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), 0xFFD60A))
-            .child(lamp("STALLED", e.is_some_and(|e| e.stalled), 0xFF453A))
-            .child(lamp("IGN LOS", e.is_some_and(|e| e.ign_los), 0xFF9F0A))
-            .child(lamp("SELF-TEST", s.sti, 0x64D2FF))
-            .child(lamp("DYNO", e.is_some_and(|e| e.hold), 0x64D2FF));
+            .child(lamp("CHECK ENGINE", s.mil == Some(true), c.warn, t))
+            .child(lamp("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), c.ok, t))
+            .child(lamp("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), c.ok, t))
+            .child(lamp("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), c.warn, t))
+            .child(lamp("STALLED", e.is_some_and(|e| e.stalled), c.error, t))
+            .child(lamp("IGN LOS", e.is_some_and(|e| e.ign_los), c.error, t))
+            .child(lamp("SELF-TEST", s.sti, c.info, t))
+            .child(lamp("DYNO", e.is_some_and(|e| e.hold), c.info, t));
         let centre = v_flex()
             .w(px(250.))
             .items_center()
@@ -318,19 +321,19 @@ impl Instruments {
                 h_flex()
                     .gap_2()
                     .items_end()
-                    .child(div().text_size(px(11.)).text_color(rgb(0x8E8F96)).child("GEAR"))
+                    .child(div().text_size(px(11.)).text_color(c.muted).child("GEAR"))
                     .child(div().font_family(MONO).text_size(px(44.)).child(gear))
-                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(0x8E8F96)).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
+                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().text_size(px(11.)).text_color(c.muted).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
             )
             .child(
                 h_flex()
                     .flex_wrap()
                     .justify_center()
                     .gap_1()
-                    .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms"))))
-                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}"))))
-                    .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}"))))
-                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")))),
+                    .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), t))
+                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}")), t))
+                    .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}")), t))
+                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")), t)),
             );
         let _ = cx;
         v_flex()
@@ -340,23 +343,24 @@ impl Instruments {
             .p_3()
             .gap_3()
             .items_center()
-            .bg(rgb(0x0C0C0E))
-            .child(h_flex().gap_4().items_center().child(tach.render()).child(centre).child(speedo.render()))
-            .child(h_flex().gap_3().children(gauges.into_iter().map(Gauge::render)))
+            .bg(c.bg)
+            .child(h_flex().gap_4().items_center().child(tach.render(t)).child(centre).child(speedo.render(t)))
+            .child(h_flex().gap_3().children(gauges.into_iter().map(|g| g.render(t))))
     }
 }
 
 // ----------------------------------------------------------------------------- tables
 
-fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, u32, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
-    let sel_bg = cx.theme().accent;
+fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static str, Rgba, Option<SharedString>)>, selected: bool, cx: &App) -> Stateful<Div> {
+    let t = theme::tok(cx);
+    let (sel_bg, hover_bg) = (t.c.selected, t.c.hover);
     div()
         .id(id)
         .px_1()
         .py(px(2.))
-        .rounded(px(3.))
+        .rounded(px(t.r))
         .cursor_pointer()
-        .hover(|s| s.bg(sel_bg))
+        .hover(|s| s.bg(hover_bg))
         .when(selected, |d| d.bg(sel_bg))
         .child(
             h_flex()
@@ -367,7 +371,7 @@ fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static st
                             .id(ElementId::NamedInteger(format!("{}-badge", id.0).into(), id.1 as u64))
                             .w(px(12.))
                             .flex_none()
-                            .text_color(rgb(c))
+                            .text_color(c)
                             .child(b)
                             .when_some(tip, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx))),
                     )
@@ -379,6 +383,7 @@ fn list_item(id: (&'static str, usize), text: String, badge: Option<(&'static st
 impl Instruments {
     fn render_tables(&mut self, s: &Snap, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
+        let (ok, err) = (theme::tok(cx).c.ok, theme::tok(cx).c.error);
         // Default selection: the first defined table, else the first one found.
         if self.table.is_none() {
             self.table = if s.definition.as_ref().is_some_and(|d| !d.tables.is_empty()) {
@@ -397,9 +402,9 @@ impl Instruments {
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(t.group.name()));
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
-                    Some(true) => ("✓", theme::LAMP_ON, Some("Read with defined size".into())),
-                    Some(false) => ("✗", theme::BP_RED, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
-                    None => ("", 0, None),
+                    Some(true) => ("✓", ok, Some("Read with defined size".into())),
+                    Some(false) => ("✗", err, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
+                    None => ("", ok, None),
                 };
                 list = list.child(list_item(("def-table", i), t.name.clone(), Some(badge), self.table == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
@@ -517,7 +522,7 @@ impl Instruments {
                     .child(div().font_family(MONO).child(format!("{row_name} {rv}, {col_name} {cv}  →  {fmt_v}")))
                     .child(div().font_family(MONO).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
-                        d.child(div().text_color(rgb(theme::BP_RED)).child(format!("Read with {} columns", hit.unwrap().ncols)))
+                        d.child(div().text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)))
                     })
             }
             None => h_flex().text_color(muted).child("Not read since reset"),
@@ -535,12 +540,12 @@ impl Instruments {
             h_flex()
                 .gap(px(1.))
                 .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(10.)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
-                .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(rgb(0x1C1D22)))),
+                .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised))),
         );
         let near = hit.map(|h| (h.row.round() as usize, h.col.round() as usize));
         let used = hit.map(|h| (h.row.floor() as usize, h.col.floor() as usize));
         for r in 0..nrows {
-            let mut row = h_flex().gap(px(1.)).child(cell_box(row_labels.get(r).cloned().unwrap_or_default()).w(px(cw + 20.0)).text_color(muted).bg(rgb(0x1C1D22)));
+            let mut row = h_flex().gap(px(1.)).child(cell_box(row_labels.get(r).cloned().unwrap_or_default()).w(px(cw + 20.0)).text_color(muted).bg(tk.c.raised));
             for c in 0..ncols {
                 let v = cells[r * ncols + c];
                 let t = if hi > lo { (v - lo) / (hi - lo) } else { 0.5 };
@@ -550,7 +555,7 @@ impl Instruments {
                     cell_box(format!("{v:.dec$}"))
                         .bg(tk.heat(t))
                         .border_1()
-                        .border_color(if nearest { rgb(0xFFD60A).into() } else if in_use { rgb(0xF2F2F5).into() } else { border })
+                        .border_color(if nearest { tk.c.live.into() } else if in_use { Hsla::from(tk.c.live).opacity(0.45) } else { border })
                         .when(nearest, |d| d.border_2().font_weight(FontWeight::BOLD)),
                 );
             }
@@ -579,10 +584,11 @@ fn definition_header(name: &str) -> Div {
 /// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a
 /// second.
 fn live_state(live: bool, cx: &App) -> Div {
-    let colour: Hsla = if live { rgb(theme::LAMP_ON).into() } else { theme::muted(cx) };
+    let ok = theme::tok(cx).c.ok;
+    let colour: Hsla = if live { ok.into() } else { theme::muted(cx) };
     h_flex()
         .gap_1()
-        .child(div().size(px(8.)).flex_none().rounded_full().bg(if live { colour } else { rgb(theme::LAMP_OFF).into() }))
+        .child(theme::lamp_dot(live, 8.0, ok, cx))
         .child(div().text_color(colour).child(if live { "Live" } else { "Idle" }))
 }
 
@@ -602,6 +608,7 @@ fn fmt_num(v: f64) -> String {
 impl Instruments {
     fn render_curves(&mut self, s: &Snap, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
+        let ok = theme::tok(cx).c.ok;
         if self.func.is_none() {
             self.func = if s.definition.as_ref().is_some_and(|d| !d.functions.is_empty()) {
                 Some(Sel::Defined(0))
@@ -618,7 +625,7 @@ impl Instruments {
                     group = Some(f.group);
                     list = list.child(div().pt_1().text_size(px(theme::T_NOTE)).text_color(muted).child(f.group.name()));
                 }
-                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", theme::LAMP_ON, Some("Read".into())) } else { ("", 0, None) };
+                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", ok, Some("Read".into())) } else { ("", ok, None) };
                 list = list.child(list_item(("def-func", i), f.name.clone(), Some(badge), self.func == Some(Sel::Defined(i)), cx).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.func = Some(Sel::Defined(i));
@@ -650,6 +657,8 @@ impl Instruments {
 
     fn render_curve(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
         let muted = theme::muted(cx);
+        let c = theme::tok(cx).c;
+        let (grid, series, live_c): (Hsla, Hsla, Hsla) = (c.border.into(), c.series_1.into(), c.live.into());
         let out = v_flex().id("curve").flex_1().h_full().overflow_scroll().p_3().gap_2();
         let def: Option<&FuncDef> = match self.func {
             Some(Sel::Defined(i)) => s.definition.as_ref().and_then(|d| d.functions.get(i)),
@@ -704,7 +713,6 @@ impl Instruments {
                         window.paint_path(path, c);
                     }
                 };
-                let grid: Hsla = rgb(0x2C2D33).into();
                 for i in 0..=4 {
                     let f = i as f64 / 4.0;
                     stroke(window, &[map(vx0, vy0 + (vy1 - vy0) * f), map(vx1, vy0 + (vy1 - vy0) * f)], 1.0, grid);
@@ -712,18 +720,18 @@ impl Instruments {
                 }
                 // Clip the sentinel ends to the view.
                 let line: Vec<_> = chart_pts.iter().map(|&(x, y)| map(x.clamp(vx0, vx1), y)).collect();
-                stroke(window, &line, 2.0, rgb(0x64D2FF).into());
+                stroke(window, &line, 2.0, series);
                 for &(x, y) in &chart_pts {
                     if (vx0..=vx1).contains(&x) {
                         let c = map(x, y);
-                        stroke(window, &[point(c.x - px(3.), c.y), point(c.x + px(3.), c.y)], 6.0, rgb(0x64D2FF).into());
+                        stroke(window, &[point(c.x - px(3.), c.y), point(c.x + px(3.), c.y)], 6.0, series);
                     }
                 }
                 if let Some((x, y)) = cursor {
                     let xc = x.clamp(vx0, vx1);
-                    stroke(window, &[map(xc, vy0), map(xc, vy1)], 1.0, rgb(0xFFD60A).into());
+                    stroke(window, &[map(xc, vy0), map(xc, vy1)], 1.0, live_c);
                     let c = map(xc, y);
-                    stroke(window, &[point(c.x - px(4.), c.y), point(c.x + px(4.), c.y)], 8.0, rgb(0xFFD60A).into());
+                    stroke(window, &[point(c.x - px(4.), c.y), point(c.x + px(4.), c.y)], 8.0, live_c);
                 }
             },
         )
@@ -736,7 +744,7 @@ impl Instruments {
             .child(v_flex().h(px(h)).justify_between().items_end().w(px(48.)).child(axis(vy1)).child(div().text_size(px(10.)).text_color(muted).child(y_label.clone())).child(axis(vy0)))
             .child(
                 v_flex()
-                    .child(div().border_1().border_color(theme::border(cx)).bg(rgb(0x121316)).child(chart))
+                    .child(div().border_1().border_color(theme::border(cx)).bg(c.surface).child(chart))
                     .child(h_flex().w(px(w)).justify_between().child(axis(vx0)).child(div().text_size(px(10.)).text_color(muted).child(x_label.clone())).child(axis(vx1))),
             );
         let live = match (input, y_at, s.func_hit) {
@@ -753,7 +761,7 @@ impl Instruments {
             h_flex()
                 .gap(px(1.))
                 .child(div().w(px(90.)).h(px(22.)).flex_none().text_color(muted).text_size(px(10.)).flex().items_center().child(label))
-                .children(vals.into_iter().map(move |v| div().w(px(cellw)).h(px(22.)).flex_none().flex().items_center().justify_center().font_family(MONO).bg(rgb(0x1C1D22)).child(v)))
+                .children(vals.into_iter().map(move |v| div().w(px(cellw)).h(px(22.)).flex_none().flex().items_center().justify_center().font_family(MONO).bg(c.raised).child(v)))
         };
         let xs = pts.iter().map(|p| fmt_num(p.0)).collect();
         let ys = pts.iter().map(|p| format!("{:.prec$}", p.1, prec = y_dec)).collect();

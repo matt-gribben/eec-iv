@@ -1,7 +1,7 @@
 //! Analog dial gauges drawn with GPUI paths: a 270° scale with ticks, labels and an optional red
 //! zone, and a needle.
 
-use crate::theme::MONO;
+use crate::theme::Tokens;
 use gpui_kit::*;
 use std::f32::consts::PI;
 
@@ -37,7 +37,8 @@ impl Gauge {
         ((v - self.min) / (self.max - self.min)) as f32
     }
 
-    pub fn render(self) -> Div {
+    pub fn render(self, t: &Tokens) -> Div {
+        let pal = t.c;
         let size = self.size;
         let r = size / 2.0;
         let ticks = {
@@ -66,9 +67,9 @@ impl Gauge {
                             window.paint_path(path, colour);
                         }
                     };
-                    let fg: Hsla = rgb(0xD8D8DC).into();
-                    let dim: Hsla = rgb(0x6A6B72).into();
-                    let red: Hsla = rgb(0xFF453A).into();
+                    let fg: Hsla = pal.text.into();
+                    let dim: Hsla = pal.faint.into();
+                    let red: Hsla = pal.error.into();
                     arc(window, 0.0, 1.0, r * 0.92, 1.5, dim);
                     if let Some(rf) = g.red_from {
                         let (a, b) = if g.red_low { (0.0, g.frac(rf)) } else { (g.frac(rf), 1.0) };
@@ -87,7 +88,7 @@ impl Gauge {
                     }
                     if let Some(v) = g.value {
                         let a = angle(g.frac(v));
-                        line(window, a, -r * 0.12, r * 0.80, (r * 0.03).max(2.0), rgb(0xFF9F0A).into());
+                        line(window, a, -r * 0.12, r * 0.80, (r * 0.03).max(2.0), fg);
                     }
                 },
             )
@@ -101,9 +102,9 @@ impl Gauge {
             .flex_none()
             .size(px(size))
             .rounded_full()
-            .bg(rgb(0x16171B))
+            .bg(pal.raised)
             .border_1()
-            .border_color(rgb(0x2C2D33))
+            .border_color(pal.border)
             .child(ticks);
         // Major labels.
         let n = ((self.max - self.min) / self.major).round() as i64;
@@ -122,13 +123,14 @@ impl Gauge {
                     .flex()
                     .justify_center()
                     .text_size(px(font))
-                    .text_color(rgb(0xB8B9BF))
+                    .font_family(t.mono)
+                    .text_color(pal.text_2)
                     .child(text),
             );
         }
         // Hub, label and readout.
         let hub = size * 0.08;
-        face.child(div().absolute().left(px(r - hub / 2.0)).top(px(r - hub / 2.0)).size(px(hub)).rounded_full().bg(rgb(0x3A3B41)))
+        face.child(div().absolute().left(px(r - hub / 2.0)).top(px(r - hub / 2.0)).size(px(hub)).rounded_full().bg(pal.border_strong))
             .child(
                 div()
                     .absolute()
@@ -138,7 +140,7 @@ impl Gauge {
                     .flex()
                     .justify_center()
                     .text_size(px((size * 0.065).max(9.0)))
-                    .text_color(rgb(0x8E8F96))
+                    .text_color(pal.muted)
                     .child(self.label),
             )
             .child(
@@ -149,9 +151,9 @@ impl Gauge {
                     .top(px(r + r * 0.40))
                     .flex()
                     .justify_center()
-                    .font_family(MONO)
+                    .font_family(t.mono)
                     .text_size(px((size * 0.09).max(11.0)))
-                    .text_color(rgb(0xF2F2F5))
+                    .text_color(pal.text)
                     .child(self.readout),
             )
     }

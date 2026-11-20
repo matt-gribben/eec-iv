@@ -46,7 +46,7 @@ impl EecApp {
         };
         let control = match driver {
             Some(by) => theme::driven_lamp(("hsi", i), "", rate.is_some() || level, by, cx).into_any_element(),
-            None if sti => theme::lamp("", level, 10.0, theme::LAMP_ON, cx).into_any_element(),
+            None if sti => theme::lamp("", level, 10.0, theme::tok(cx).c.ok, cx).into_any_element(),
             None => Switch::new(("hsi", i))
                 .xsmall()
                 .checked(inputs.pins[i])

@@ -12,7 +12,7 @@ use crate::theme;
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
-use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -797,8 +797,8 @@ impl Render for EecApp {
             window.set_window_title(&title);
             self.title = title;
         }
-        let t = cx.theme();
-        let (bg, fg, border) = (t.background, t.foreground, t.border);
+        let c = theme::tok(cx).c;
+        let (bg, fg, border) = (c.bg, c.text, c.border);
 
         let banner = self.banner.as_ref().map(|b| {
             let alert = match b.kind {

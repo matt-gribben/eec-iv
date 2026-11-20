@@ -8,7 +8,7 @@ use eec_emu::routine::{self, LogKind, RunStatus};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::ops::Range;
@@ -36,8 +36,8 @@ impl EecApp {
     }
 
     fn render_routine_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let fg = cx.theme().foreground;
-        let sel_bg = cx.theme().accent;
+        let t = theme::tok(cx);
+        let (fg, sel_bg, hover_bg) = (t.c.text, t.c.selected, t.c.hover);
         let busy = self.routine_running();
         let mut list = v_flex().id("routine-list").w(px(190.)).flex_none().h_full().overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
@@ -52,12 +52,12 @@ impl EecApp {
                     .id(("routine", i))
                     .px_1()
                     .h(px(ROW_H + 2.))
-                    .rounded(px(3.))
+                    .rounded(px(t.r))
                     .text_color(fg)
                     .whitespace_nowrap()
                     .overflow_hidden()
                     .when(selected, |d| d.bg(sel_bg))
-                    .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(sel_bg)))
+                    .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(hover_bg)))
                     .child(e.name.clone())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         if !this.routine_running() {
@@ -88,7 +88,7 @@ impl EecApp {
             Ok(r) => div()
                 .text_color(muted)
                 .child(format!("{} steps{}", r.steps.len(), if r.needs_engine() { ", Engine" } else { "" })),
-            Err(e) => div().text_color(rgb(theme::BP_RED)).child(e.to_string()),
+            Err(e) => div().text_color(theme::tok(cx).c.error).child(e.to_string()),
         };
         let button = |id: &'static str, label: &'static str| Button::new(id).small().label(label).tab_stop(false);
         v_flex()
@@ -151,6 +151,7 @@ impl EecApp {
 
     fn render_routine_log(&self, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
+        let c = theme::tok(cx).c;
         let n = self.routine.as_ref().map_or(0, |r| r.log.len());
         let header = match &self.routine {
             None => div(),
@@ -163,8 +164,8 @@ impl EecApp {
                 h_flex()
                     .gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(r.routine.name.clone()))
-                    .child(div().text_color(rgb(theme::LAMP_ON)).child(format!("{} passed", r.passed)))
-                    .child(div().text_color(if r.failed > 0 { rgb(theme::BP_RED).into() } else { muted }).child(format!("{} failed", r.failed)))
+                    .child(div().text_color(c.ok).child(format!("{} passed", r.passed)))
+                    .child(div().text_color(if r.failed > 0 { c.error.into() } else { muted }).child(format!("{} failed", r.failed)))
                     .child(div().text_color(muted).whitespace_nowrap().overflow_hidden().child(state))
             }
         };
@@ -186,14 +187,15 @@ impl EecApp {
 
     fn routine_log_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let muted = theme::muted(cx);
-        let fg = cx.theme().foreground;
+        let c = theme::tok(cx).c;
+        let fg: Hsla = c.text.into();
         let Some(run) = self.routine.as_ref() else { return Vec::new() };
         range
             .filter_map(|i| {
                 let l = run.log.get(i)?;
                 let (mark, colour): (&str, Hsla) = match l.kind {
-                    LogKind::Pass => ("✓", rgb(theme::LAMP_ON).into()),
-                    LogKind::Fail => ("✗", rgb(theme::BP_RED).into()),
+                    LogKind::Pass => ("✓", c.ok.into()),
+                    LogKind::Fail => ("✗", c.error.into()),
                     LogKind::Info => (" ", muted),
                     LogKind::Step => (" ", fg),
                 };
