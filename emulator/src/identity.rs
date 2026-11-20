@@ -1,10 +1,17 @@
 //! Strategy identity: which program (strategy) an image runs, and which calibration it carries,
 //! taken from the code itself rather than from a file name.
 //!
-//! - [`StrategyId`]: a hash of every instruction the static walk reaches, with its address.
-//!   Two images get the same id only if they run the same instructions at the same addresses.
-//! - [`CalibrationId`]: a hash of the ROM bytes the walk does not reach as code (the data), so
+//! - [`StrategyId`]: a hash of the program the static walk finds: every instruction it reaches
+//!   (with its address), the interrupt vectors (0x2010-0x201F) and the inline argument bytes
+//!   after calls. Two images get the same id exactly when all of these are identical (barring a
+//!   hash collision). Jump-table cells are not in it (see "Table cells are not program" below).
+//! - [`CalibrationId`]: a hash of the ROM bytes that are not part of the program (the data), so
 //!   catch codes of one strategy get one strategy id and different calibration ids.
+//! - [`Identity::key`] qualifies the strategy id with [`IDENTITY_SCHEME`] (`v3-2c550ab8...`).
+//!   Ids from different schemes are not comparable.
+//! - [`Fingerprint`]: a second, much weaker record that does not depend on the walk or the
+//!   sandbox, for matching ids across scheme changes.
+//! - [`Verdict`]: whether the image looks like an 8061 program at all.
 //!
 //! # The walk
 //!
@@ -23,58 +30,152 @@
 //!    (long index) or from the `ldw`, `ad2w` or `ad3w` that set the register just before. A9L's
 //!    background task lists (0x218a) and self-test procedure lists (0x7168-0x71d6) are found
 //!    this way. Up to `MAX_TABLE_MISSES` (8) entries in a row may fail, because tables mix
-//!    procedures with parameter addresses (A9L 0x7196 holds 905a, a calibration address) and an
-//!    index may start past the first entries (HOG0's task table at 0x2284).
+//!    procedures with parameter addresses (A9L 0x71dc holds 9169, a calibration address) and an
+//!    index may start past the first entries (HOG0's task table at 0x2284). A scan only stops at
+//!    code already reached, so it can read past the end of its table: A9L's table at 0x71c0
+//!    is followed by the routine 0x71f4 (one of its own entries), whose bytes at 0x71f6 read as
+//!    the address 0x91d7, inside a calibration table. That is allowed (DC's table at 0x23f2
+//!    runs into the routine 0x2402 and then into a second table at 0x240e that no site
+//!    reaches otherwise); the adjacency rule below keeps such entries out of the calibration.
+//!
+//!    **Table cells are not program.** Every cell a scan read whose value is the address of
+//!    reached code is a pointer ([`CodeMap::is_pointer`]): the walk depends on it (a scan goes on
+//!    past it, and an entry reached only through it would be lost without it), but it is hashed
+//!    with the calibration, not the strategy. FACT (2026-11-19): DC's table at 0x89b0 holds
+//!    records that mix code pointers with data words (8a9a 2569 5900 5e0b, 7531 257d c900 5e0b,
+//!    ...), so a value that equals a code address may be data. Scheme 1 hashed every such cell,
+//!    and setting the data word at 0x89f0 from 0x0600 to 0x2000 moved DC's id. Scheme 2 hashed
+//!    only the cell through which the walk first reached each entry, but which cell that is
+//!    depends on scan order: a data word read before the real cell and set to the same entry took
+//!    its place (DC 0x89b7 5e -> 86, DC 0x89e8 := 0x813c, A9L 0x2284 := 0x2c61, each with the
+//!    reached program unchanged). No rule that picks cells by their value can tell such a word
+//!    from a real cell, so scheme 3 hashes none. Hashing every cell from a table's base to the
+//!    last entry its scan accepted would not help: DC's accepted cells at 0x89ee and 0x89f8 have
+//!    the data word 0x89f0 between them. The cost: any table cell pointed at another routine the
+//!    walk reaches keeps the strategy id (only the calibration id moves), as long as the reached
+//!    program stays the same. That covers two cells swapped, and also one cell redirected so that
+//!    a routine drops out of a dispatch list while it is still reached another way: A9L
+//!    0x218a := 0x235d runs check_KAM twice and Check_ConsoleD no longer in the background list,
+//!    and the image is still GUFB and still matches the A9L definition. FACT (2026-11-20): of 507
+//!    edits of A9L's 169 cells the scans read (each set to the entries of the next three cells by
+//!    address that hold a different entry), 297, in 99 cells, kept the GUFB id; every one of
+//!    those reached the same 8022 instructions and still matched the A9L definition
+//!    (`table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program`, ignored by
+//!    default). The walk cannot tell such an edit from a calibration edit.
 //! 3. **Inline arguments after a call.** Some routines read the bytes that follow their
 //!    caller's `call` and return past them (A9L `Get_par` at 0x3695 serves the filters at
 //!    0x3654 and 0x365e: `call 365e` is followed by two argument bytes). Some never return to
 //!    the call (A9L `Test_IO` at 0x7a76 reads four bytes and returns to its caller's caller;
 //!    ANY1 0x3979 replaces its return address with 0x366b). The walk finds out by running the
 //!    callee in a sandbox: a copy of the machine fresh from reset, with the call's real return
-//!    address on the stack, watchdog off, until a `ret` comes back through that stack slot or
-//!    the slot above it ([`call_arguments`]). The sandbox always starts from the same state, so
-//!    the answer depends only on the image.
+//!    address on the stack, watchdog off and interrupts blocked, until a `ret` comes back
+//!    through that stack slot or the slot above it ([`call_arguments`]). The sandbox always
+//!    starts from the same state, and first runs with the calibration hidden (ROM data reads
+//!    return 0 outside the argument bytes), so the answer depends on the program, not on the
+//!    calibration (`Walker::sandbox` has the cases and the fallback).
 //!
 //! Interrupt vectors (0x2010-0x201F, research `08-emulator-notes/tables.md` §4), pushed
 //! addresses and table entries are **candidates**. Each is walked on its own first and accepted
 //! only if everything it reaches decodes to legal 8061 instructions inside the ROM, never runs
 //! off the end of memory, never starts an instruction inside another one (except one byte into
-//! a signed multiply or divide, which is its unsigned form: HOG0 0x9248/0x9249), returns or
-//! joins reached code somewhere, reaches at least 3 new instructions unless it joins reached
-//! code, has at most 1 unusual instruction in `ODD_PER` (50) (one naming a word register at an
-//! odd address, a `skip`, or a `reti` outside an interrupt vector), and does not start in fill
-//! or a repeating table (`Walker::looks_like_fill`). Table entries that do not follow a `ret`, `reti`, `sjmp`,
-//! `jump` or FF padding are tried last, so that real code claims its bytes first.
+//! a signed multiply or divide, which is its unsigned form: HOG0 0x9248/0x9249) or inside a
+//! vector or inline argument, returns or joins reached code somewhere, reaches at least 3 new
+//! instructions unless it joins reached code, has at most 1 unusual instruction in `ODD_PER`
+//! (50) (one naming a word register at an odd address, a `skip`, or a `reti` outside an
+//! interrupt vector), and does not start in fill or a repeating table
+//! (`Walker::looks_like_fill`). (Table cells do not block a candidate: a scan can read past
+//! its table into code that is not reached yet.)
+//!
+//! **Adjacency.** A table entry is also accepted only when it **abuts the program found so
+//! far** (the byte before it, after any FF padding, is code, a vector, an inline argument or a
+//! table cell whose entry is reached code at that moment of the walk, pointer or not; or its
+//! straight run of instructions ends where reached code starts) or has at least `MIN_ALONE`
+//! (12) of its instructions in the 256 bytes from it (`near`; counting all it reaches let a data
+//! entry that jumps into code not reached yet borrow that code's size). Real routines are packed
+//! next to each other and to their tables; calibration bytes are not next to code. An entry
+//! that passes everything but this waits, and is tried again whenever nothing else is left, so
+//! a routine whose neighbours are found later is still accepted. FACT (2026-11-19, public
+//! corpus): 1,073 of the 11,443 candidates the walk accepted before this rule reach only 1 or 2
+//! new instructions (A9L 0x807e `ldw; sjmp`), so short candidates cannot simply be refused; the
+//! one-byte change in A9L that turned 0x91d7 into `jump 2a52` (a cell of the accel enrichment
+//! table at 0x91cb) was accepted only because it joined reached code; and of 76,000 start
+//! addresses in 12 random fills of A9L's calibration region, 0.3 % pass the other checks, none
+//! abuts the program and none reaches 12 instructions (measured with a probe no longer in the
+//! repository, on an earlier rule set that counted every instruction reached rather than those
+//! near the entry). Vectors are exempt (there are eight, at fixed addresses, and they are
+//! hashed), and so are pushed addresses (FACT: of the 1,388 immediates pushed by code in the
+//! public corpus that point into the ROM, the 33 the walk does not accept are all the console
+//! 0xD009, in fill or junk; none points at calibration).
+//! The cost: table entries that are short islands among unreached code are lost (A9L 0x80fe,
+//! 0x8121 and 0x812d, one `scall` each). Table entries that do not follow a `ret`, `reti`,
+//! `sjmp`, `jump` or FF padding are tried last, so that real code claims its bytes first.
 //!
 //! A jump or call into fill is not followed. A9L calls a console at 0xD006 and pushes 0xD009,
 //! and the LA strategies' HSO 2 vector is 0xD004: FF in a 32 KB image, but junk such as D0D6D0D6
 //! in some 56 KB copies. So a 32 KB image and its 56 KB copy reach the same code.
 //!
-//! INFERENCE: these checks keep calibration bytes out of the code. The checks of that are
-//! empirical (`research/09-calibrations/strategy-identity.md`, `tests/identity.rs`): every catch
-//! code of a strategy in the public corpus gets the same id; randomising the bytes in which they
-//! differ leaves it unchanged; and on A9L the walk reaches no byte the listing calls data.
+//! INFERENCE: these checks keep calibration bytes out of the code. The evidence is empirical
+//! (`research/09-calibrations/strategy-identity.md`, `tests/identity.rs`), and it is only as
+//! wide as these tests:
+//! - every catch code of a strategy in the public corpus gets the same id;
+//! - each byte of A9L's defined tables and curves set to 00, FF, 80, 7F and its value XOR 5A
+//!   leaves it unchanged;
+//! - randomising the bytes in which the members of five strategies differ leaves it unchanged
+//!   (120 fills in the test);
+//! - randomising every data byte (not program, not a pointer cell) from 8 bytes after the last
+//!   reached instruction to the checksum end leaves it unchanged in 67 of the 80 public images
+//!   with a checksum range (120 seeds each, by hand). It does not in DC, DC/DE, LUX0/DE,
+//!   LUX0/DB1, KID2/DA1 and VP1 (22 to 25 of 120 seeds): their last table runs on into that
+//!   region, and a random word a scan reads there can point at real code, so the walk reaches
+//!   different code. The seven GSALI images moved on one seed, where a random word led a scan
+//!   to code not reached otherwise. These are limitations of the walk: every seed that moved an
+//!   id changed the reached program;
+//! - setting data words the scans read (in DC's, VP1's and A9L's tables) to table entries moves
+//!   it only when the reached program moves;
+//! - on A9L the walk reaches no byte the listing calls data.
 //!
-//! The ids depend on this walk and on the emulator that runs the sandbox (its timer timing
-//! decides how long A9L's `Test_IO` waits), so ids pinned elsewhere (the verified A9L set in
-//! `tables.rs`) are checked by `tests/identity.rs` and must be regenerated if either changes
-//! (`cargo run --release --example identity_groups`).
+//! # Versioning
+//!
+//! The ids depend on this walk (its rules and constants) and on the emulator that runs the
+//! sandbox (its timer timing decides how long A9L's `Test_IO` waits). [`IDENTITY_SCHEME`] names
+//! the rules; it goes up whenever a change to the walk, the hashes or the emulator moves any id
+//! of the public corpus (`tests/data/identity-golden.tsv` fails then). Ids pinned elsewhere (the
+//! verified A9L set in `tables.rs`) carry the scheme ([`StrategyKey`]) and must be regenerated
+//! (`cargo run --release --example identity_groups -- --golden`, see the example).
 //!
 //! # The calibration region
 //!
-//! [`CalibrationId`] hashes the bytes that are not code inside the image's checksummed range,
-//! when the image carries an A9L-style checksum table (a word pair `2000, end` whose 16-bit
-//! word sum over 0x2000..=end is zero, the same search as `roms/validate_bin.py`). Otherwise it
-//! hashes up to the last byte that is not 0xFF. So the 32 KB and 56 KB copies of one image
-//! agree whenever the checksum is found, or the 56 KB copy is padded with FF; a junk-filled
-//! copy without a valid checksum gets a different calibration id (its junk is hashed).
+//! [`CalibrationId`] hashes the bytes that are not part of the program inside the image's
+//! checksummed range, when the image carries an A9L-style checksum table (a word pair
+//! `2000, end` whose 16-bit word sum over 0x2000..=end is zero, the same search as
+//! `roms/validate_bin.py`), plus the data above that range: each 32-byte block above it that is
+//! not fill (`periodic`, the same test as the walk's) adds its bytes that are not program. So
+//! curves a patched image keeps above its checksum (A9L2: 0xD660-0xD756) count, and junk does
+//! not. Without a checksum table it hashes up to the last byte that is not 0xFF. So the 32 KB
+//! and 56 KB copies of one image agree whenever the checksum is found and the 56 KB copy is
+//! padded with FF or with junk that repeats; a junk-filled copy without a valid checksum gets a
+//! different calibration id (its junk is hashed). Limitation: a fill-like block above the
+//! checksum (for example a curve of equal values) that is edited into another fill-like block
+//! does not change the id.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
+use std::str::FromStr;
 
 use crate::bus::Bus;
 use crate::cpu::{Cpu, Event, SP_ADDR};
 use crate::decode::{decode, AOp, AluOp, Instr, Kind, LdKind, Size};
+
+/// The rules the ids are computed by. Ids (and [`StrategyKey`]s) of different schemes must not
+/// be compared. History: 1 = this module as of 2026-11-19 (code, vectors, inline arguments and
+/// accepted table cells in the strategy id; adjacency rule; data above the checksum in the
+/// calibration id). 2 = the same walk; only the table cells through which the walk reached an
+/// entry are program and hashed (scheme 1 also hashed every cell a scan read whose value was the
+/// address of reached code, so one data word in DC's table at 0x89b0 could move the id). 3 = the
+/// same walk; no table cell is hashed into the strategy id, and all are hashed with the
+/// calibration (under scheme 2 a data word read before the real cell, set to the same entry,
+/// took its place in the hash).
+pub const IDENTITY_SCHEME: u32 = 3;
 
 /// FNV-1a, 64 bit.
 #[derive(Clone, Copy)]
@@ -88,13 +189,22 @@ impl Fnv {
         self.0 ^= b as u64;
         self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    fn addr(&mut self, a: u16) {
+    fn word(&mut self, a: u16) {
         self.byte(a as u8);
         self.byte((a >> 8) as u8);
     }
+    fn bytes(&mut self, s: &[u8]) {
+        for &b in s {
+            self.byte(b);
+        }
+    }
+    /// The 64-bit hash folded to 32 bits.
+    fn fold(&self) -> u32 {
+        (self.0 ^ (self.0 >> 32)) as u32
+    }
 }
 
-/// Hash of the code a strategy runs (see the module docs).
+/// Hash of the program a strategy runs (see the module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StrategyId(pub u64);
 
@@ -116,6 +226,7 @@ impl CalibrationId {
     }
 }
 
+/// Sixteen hex digits, no scheme (use [`StrategyKey`] where ids are stored or compared).
 impl fmt::Display for StrategyId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:016x}", self.0)
@@ -128,6 +239,108 @@ impl fmt::Display for CalibrationId {
     }
 }
 
+fn parse_hex16(s: &str) -> Result<u64, String> {
+    if s.len() != 16 {
+        return Err(format!("expected 16 hex digits, got {s:?}"));
+    }
+    u64::from_str_radix(s, 16).map_err(|e| format!("{s:?}: {e}"))
+}
+
+impl FromStr for StrategyId {
+    type Err = String;
+    fn from_str(s: &str) -> Result<StrategyId, String> {
+        parse_hex16(s).map(StrategyId)
+    }
+}
+
+impl FromStr for CalibrationId {
+    type Err = String;
+    fn from_str(s: &str) -> Result<CalibrationId, String> {
+        parse_hex16(s).map(CalibrationId)
+    }
+}
+
+/// A strategy id with the scheme it was computed by. Written `v3-2c550ab8f545f046`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StrategyKey {
+    pub scheme: u32,
+    pub id: StrategyId,
+}
+
+impl fmt::Display for StrategyKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "v{}-{}", self.scheme, self.id)
+    }
+}
+
+impl FromStr for StrategyKey {
+    type Err = String;
+    /// Parses `v<scheme>-<16 hex digits>`.
+    fn from_str(s: &str) -> Result<StrategyKey, String> {
+        let (v, id) = s.split_once('-').ok_or_else(|| format!("{s:?}: expected v<scheme>-<id>"))?;
+        let scheme = v.strip_prefix('v').and_then(|n| n.parse().ok()).ok_or_else(|| format!("{s:?}: bad scheme {v:?}"))?;
+        Ok(StrategyKey { scheme, id: id.parse()? })
+    }
+}
+
+/// Whether the image looks like an 8061 program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Ok,
+    /// Not an 8061 program, or not one the walk can read; the ids are still computed but mean
+    /// little. The text says why.
+    Unknown(String),
+}
+
+impl Verdict {
+    pub fn is_ok(&self) -> bool {
+        *self == Verdict::Ok
+    }
+}
+
+impl fmt::Display for Verdict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Verdict::Ok => write!(f, "ok"),
+            Verdict::Unknown(why) => write!(f, "unknown: {why}"),
+        }
+    }
+}
+
+/// A record of the image that needs no walk and no sandbox, so it does not change with
+/// [`IDENTITY_SCHEME`]. It is much weaker than the strategy id (it sees a few dozen
+/// instructions), and is meant for one job: when the scheme changes, find which images an old,
+/// pinned id belonged to, so the pin can be regenerated from them ([`Fingerprint::compatible`]).
+/// FACT (`tests/identity.rs`): in the public corpus the images of one strategy id always have
+/// compatible fingerprints; the 53 strategy ids have 37 different reset paths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Fingerprint {
+    /// Address of the checksum table's `2000, end` word pair (the catalog's `@addr`), when its
+    /// range sums to zero. `None` when no such table is found (an edited calibration whose
+    /// checksum was not corrected, such as GUFB S0Z).
+    pub checksum_table: Option<u16>,
+    /// Hash of the reset path: from 0x2000, up to 64 instructions along fall-through and
+    /// unconditional jumps, stepping over calls, with their addresses.
+    pub reset_path: u64,
+}
+
+impl Fingerprint {
+    /// Whether two images may run the same strategy: the same reset path, and the same checksum
+    /// table where both have one.
+    pub fn compatible(&self, other: &Fingerprint) -> bool {
+        self.reset_path == other.reset_path && (self.checksum_table.is_none() || other.checksum_table.is_none() || self.checksum_table == other.checksum_table)
+    }
+}
+
+impl fmt::Display for Fingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.checksum_table {
+            Some(a) => write!(f, "ck@{a:04x}-reset{:016x}", self.reset_path),
+            None => write!(f, "ck@none-reset{:016x}", self.reset_path),
+        }
+    }
+}
+
 /// What the walk found and how.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WalkStats {
@@ -137,10 +350,12 @@ pub struct WalkStats {
     pub pushed: usize,
     /// `push [..]; ret` sites whose table base was found.
     pub table_sites: usize,
-    /// Table entries accepted as code.
+    /// Table entries accepted as candidates (code the walk reached through a jump-table cell).
     pub table_entries: usize,
     /// Candidates (vectors, pushed addresses, table entries) rejected.
     pub rejected: usize,
+    /// Candidates that passed every check but adjacency and were never accepted.
+    pub not_adjacent: usize,
     /// Call sites followed by inline argument bytes, and the bytes they skip.
     pub arg_sites: usize,
     pub arg_bytes: usize,
@@ -150,12 +365,23 @@ pub struct WalkStats {
     pub sandbox_runs: usize,
     /// Paths from the reset address that ended at an illegal opcode (8065 code, data).
     pub illegal_stops: usize,
+    /// Paths from the reset address that ran into fill, or off the end of memory.
+    pub fill_stops: usize,
+    pub off_end: usize,
     /// Instructions from the reset address that overlap another at a different boundary.
     pub conflicts: usize,
 }
 
 const CODE: u8 = 1;
 const START: u8 = 2;
+/// Program bytes that are not instructions: vectors and inline arguments.
+const STRUCT: u8 = 4;
+/// During the walk: a table cell whose entry was accepted. Counts for adjacency, not for clashes
+/// (a scan can run past its table into code not reached yet).
+const CELL: u8 = 8;
+/// After the walk: a byte of a table cell the walk read whose value is the address of reached
+/// code (not program; see [`CodeMap::is_pointer`]).
+const POINTER: u8 = 16;
 
 /// The bytes the walk reached as code.
 #[derive(Clone)]
@@ -164,12 +390,31 @@ pub struct CodeMap {
     pub stats: WalkStats,
     /// Inline-argument length found at each call site that has some (call address, bytes).
     pub arg_sites: Vec<(u16, u8)>,
+    /// Jump-table cells the walk read whose value is the address of reached code: (cell
+    /// address, entry), by cell address. Not program (see the module docs).
+    pub table_cells: Vec<(u16, u16)>,
 }
 
 impl CodeMap {
     /// Whether `addr` is part of a reached instruction.
     pub fn is_code(&self, addr: u16) -> bool {
         self.flags[addr as usize] & CODE != 0
+    }
+
+    /// Whether `addr` belongs to the program: an instruction, a vector or an inline argument.
+    /// Everything else is data, jump-table cells included (see [`CodeMap::is_pointer`]).
+    pub fn is_program(&self, addr: u16) -> bool {
+        self.flags[addr as usize] & (CODE | STRUCT) != 0
+    }
+
+    /// Whether `addr` is a byte of a table cell the walk read whose value is the address of
+    /// reached code ([`CodeMap::table_cells`]): a real pointer to code, or data that happens to
+    /// equal such an address (DC's table at 0x89b0 mixes both). Not program: hashed with the
+    /// calibration, not the strategy. But the walk depends on it: an entry reached only through
+    /// it is lost without it, and a scan stops after `MAX_TABLE_MISSES` cells in a row that are
+    /// not such addresses, so changing one can end a scan before a later entry.
+    pub fn is_pointer(&self, addr: u16) -> bool {
+        self.flags[addr as usize] & POINTER != 0
     }
 
     /// Whether a reached instruction starts at `addr`.
@@ -195,17 +440,30 @@ impl CodeMap {
 /// An image's strategy and calibration identity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
+    /// [`IDENTITY_SCHEME`] when computed.
+    pub scheme: u32,
     pub strategy: StrategyId,
     pub calibration: CalibrationId,
+    pub verdict: Verdict,
+    pub fingerprint: Fingerprint,
     /// Bytes and instructions reached as code.
     pub code_bytes: usize,
     pub instructions: usize,
-    /// The range hashed for the calibration (inclusive) and the non-code bytes in it.
+    /// The range hashed for the calibration (inclusive), the data bytes hashed in it, and the
+    /// data bytes hashed above it (non-fill blocks above the checksum end).
     pub data_range: (u16, u16),
     pub data_bytes: usize,
+    pub data_above: usize,
     /// End address of the image's own checksum range, if an A9L-style table was found.
     pub checksum_end: Option<u16>,
     pub stats: WalkStats,
+}
+
+impl Identity {
+    /// The strategy id with its scheme (`v3-...`).
+    pub fn key(&self) -> StrategyKey {
+        StrategyKey { scheme: self.scheme, id: self.strategy }
+    }
 }
 
 /// Walks the image on `bus` and hashes its code and data.
@@ -214,39 +472,118 @@ pub fn identify(bus: &Bus) -> Identity {
     identify_with(bus, &map)
 }
 
+/// Fewest reached instructions for a real program (the smallest in the public corpus, the 8 KB
+/// `openeec-AA/aa.bin`, reaches 2,000; the others 4,000 and more).
+const MIN_PROGRAM: usize = 1000;
+
 /// [`identify`] with a code map already walked.
 pub fn identify_with(bus: &Bus, map: &CodeMap) -> Identity {
     let mut s = Fnv::new();
     for a in map.starts() {
         let ins = decode(a, |x| bus.peek8(x));
-        s.addr(a);
+        s.word(a);
         for i in 0..ins.len as u16 {
             s.byte(bus.peek8(a.wrapping_add(i)));
         }
     }
-    let checksum_end = checksum_end(bus);
+    // The rest of the program, each part behind a tag byte.
+    s.byte(0xA1);
+    for a in VECTORS {
+        s.byte(bus.peek8(a));
+    }
+    s.byte(0xA2);
+    for &(site, n) in &map.arg_sites {
+        let len = decode(site, |x| bus.peek8(x)).len as u16;
+        s.word(site);
+        s.byte(n);
+        for i in 0..n as u16 {
+            s.byte(bus.peek8(site.wrapping_add(len + i)));
+        }
+    }
+
+    let checksum = checksum_table(bus);
+    let checksum_end = checksum.map(|(_, e)| e);
     let lo = bus.rom_start;
     let hi = checksum_end.unwrap_or_else(|| last_programmed(bus));
     let mut c = Fnv::new();
     let mut data_bytes = 0;
+    let hash = |c: &mut Fnv, a: u16| {
+        c.word(a);
+        c.byte(bus.peek8(a));
+    };
     for a in lo as u32..=hi as u32 {
-        let a = a as u16;
-        if !map.is_code(a) {
-            c.addr(a);
-            c.byte(bus.peek8(a));
+        if !map.is_program(a as u16) {
+            hash(&mut c, a as u16);
             data_bytes += 1;
         }
     }
+    let mut data_above = 0;
+    if let Some(end) = checksum_end {
+        let mut b = end as u32 + 1;
+        while b <= 0xFFFF {
+            let n = (0x10000 - b).min(FILL_WINDOW as u32);
+            let fill = if n == FILL_WINDOW as u32 { periodic(bus, b as u16) } else { (b..b + n).all(|a| bus.peek8(a as u16) == 0xFF) };
+            if !fill {
+                for a in b..b + n {
+                    if !map.is_program(a as u16) {
+                        hash(&mut c, a as u16);
+                        data_above += 1;
+                    }
+                }
+            }
+            b += n;
+        }
+    }
+
+    let st = &map.stats;
+    let verdict = if st.illegal_stops > 0 {
+        Verdict::Unknown(format!("{} paths from the reset address end at an opcode the 8061 does not have (8065 code, or not code)", st.illegal_stops))
+    } else if periodic(bus, crate::cpu::RESET_PC) || st.fill_stops > 0 {
+        Verdict::Unknown("the reset path runs into fill".into())
+    } else if st.off_end > 0 {
+        Verdict::Unknown("the reset path runs off the end of memory".into())
+    } else if map.instructions() < MIN_PROGRAM {
+        Verdict::Unknown(format!("only {} instructions reached", map.instructions()))
+    } else {
+        Verdict::Ok
+    };
     Identity {
+        scheme: IDENTITY_SCHEME,
         strategy: StrategyId(s.0),
         calibration: CalibrationId(c.0),
+        verdict,
+        fingerprint: fingerprint(bus),
         code_bytes: map.code_bytes(),
         instructions: map.instructions(),
         data_range: (lo, hi),
         data_bytes,
+        data_above,
         checksum_end,
         stats: map.stats.clone(),
     }
+}
+
+/// The interrupt vector bytes (8 words).
+const VECTORS: std::ops::Range<u16> = 0x2010..0x2020;
+
+/// The walk-free fingerprint of the image (see [`Fingerprint`]).
+pub fn fingerprint(bus: &Bus) -> Fingerprint {
+    let mut h = Fnv::new();
+    let mut a = crate::cpu::RESET_PC;
+    for _ in 0..64 {
+        let ins = decode(a, |x| bus.peek8(x));
+        h.word(a);
+        for i in 0..ins.len as u16 {
+            h.byte(bus.peek8(a.wrapping_add(i)));
+        }
+        a = match ins.kind {
+            Kind::Ret | Kind::Reti | Kind::Illegal(_) => break,
+            Kind::Sjmp { target } | Kind::Jump { target } => target,
+            Kind::Skip => a.wrapping_add(2),
+            _ => a.wrapping_add(ins.len as u16),
+        };
+    }
+    Fingerprint { checksum_table: checksum_table(bus).map(|(t, _)| t), reset_path: h.0 }
 }
 
 /// How the reached code of two images compares, instruction by instruction.
@@ -274,29 +611,116 @@ impl CodeDiff {
     }
 }
 
-/// Compares the code two images reach (see [`CodeDiff`]).
-pub fn compare(a: &Bus, a_map: &CodeMap, b: &Bus, b_map: &CodeMap) -> CodeDiff {
-    let mut d = CodeDiff::default();
-    for x in 0..=0xFFFFu32 {
-        let x = x as u16;
-        match (a_map.is_start(x), b_map.is_start(x)) {
-            (true, true) => {
-                let (ia, ib) = (decode(x, |p| a.peek8(p)), decode(x, |p| b.peek8(p)));
-                if (0..ia.len as u16).all(|i| a.peek8(x.wrapping_add(i)) == b.peek8(x.wrapping_add(i))) {
-                    d.same += 1;
-                } else {
-                    d.changed += 1;
-                    if ia.len == ib.len && ia.signed == ib.signed && without_constant(ia.kind) == without_constant(ib.kind) {
-                        d.changed_constant += 1;
-                    }
+/// One reached instruction, as a [`CodeSignature`] keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SigEntry {
+    pub addr: u16,
+    /// FNV-1a of the instruction's bytes, folded to 32 bits.
+    pub bytes: u32,
+    /// The same of its length, signed prefix and kind with any immediate operand zeroed, so
+    /// two instructions that differ only in a constant have the same shape.
+    pub shape: u32,
+}
+
+/// The reached code of an image without its bytes: enough to compare another image's code
+/// with it ([`compare_signatures`]) when that image is not at hand. The built-in definitions
+/// keep one for each strategy they are verified on (`tables::Definition::references`).
+#[derive(Clone, PartialEq, Eq)]
+pub struct CodeSignature {
+    /// A name for people (`GUFB`).
+    pub name: String,
+    pub key: StrategyKey,
+    pub entries: Vec<SigEntry>,
+}
+
+impl fmt::Debug for CodeSignature {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "CodeSignature({} {}, {} instructions)", self.name, self.key, self.entries.len())
+    }
+}
+
+const SIG_MAGIC: &[u8; 8] = b"EECSIG\x00\x01";
+
+impl CodeSignature {
+    /// The reached code of the image on `bus`.
+    pub fn of(bus: &Bus, map: &CodeMap, name: &str, key: StrategyKey) -> CodeSignature {
+        let entries = map
+            .starts()
+            .map(|a| {
+                let ins = decode(a, |x| bus.peek8(x));
+                let mut b = Fnv::new();
+                for i in 0..ins.len as u16 {
+                    b.byte(bus.peek8(a.wrapping_add(i)));
                 }
+                let mut s = Fnv::new();
+                s.bytes(format!("{} {} {:?}", ins.len, ins.signed, without_constant(ins.kind)).as_bytes());
+                SigEntry { addr: a, bytes: b.fold(), shape: s.fold() }
+            })
+            .collect();
+        CodeSignature { name: name.into(), key, entries }
+    }
+
+    /// Binary form: magic, scheme (u32), id (u64), name length (u8) and name, entry count
+    /// (u32), then per entry addr (u16), bytes (u32), shape (u32); little-endian.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut v = SIG_MAGIC.to_vec();
+        v.extend_from_slice(&self.key.scheme.to_le_bytes());
+        v.extend_from_slice(&self.key.id.0.to_le_bytes());
+        v.push(self.name.len() as u8);
+        v.extend_from_slice(self.name.as_bytes());
+        v.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
+        for e in &self.entries {
+            v.extend_from_slice(&e.addr.to_le_bytes());
+            v.extend_from_slice(&e.bytes.to_le_bytes());
+            v.extend_from_slice(&e.shape.to_le_bytes());
+        }
+        v
+    }
+
+    pub fn from_bytes(b: &[u8]) -> Option<CodeSignature> {
+        let mut p = b.strip_prefix(SIG_MAGIC)?;
+        let mut take = |n: usize| -> Option<&[u8]> {
+            let (h, t) = (p.get(..n)?, p.get(n..)?);
+            p = t;
+            Some(h)
+        };
+        let scheme = u32::from_le_bytes(take(4)?.try_into().ok()?);
+        let id = u64::from_le_bytes(take(8)?.try_into().ok()?);
+        let n = take(1)?[0] as usize;
+        let name = String::from_utf8(take(n)?.to_vec()).ok()?;
+        let count = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
+        let mut entries = Vec::with_capacity(count);
+        for _ in 0..count {
+            let e = take(10)?;
+            entries.push(SigEntry { addr: u16::from_le_bytes([e[0], e[1]]), bytes: u32::from_le_bytes(e[2..6].try_into().ok()?), shape: u32::from_le_bytes(e[6..10].try_into().ok()?) });
+        }
+        take(1).is_none().then_some(CodeSignature { name, key: StrategyKey { scheme, id: StrategyId(id) }, entries })
+    }
+}
+
+/// Compares two signatures (see [`CodeDiff`]; `a` is the first).
+pub fn compare_signatures(a: &CodeSignature, b: &CodeSignature) -> CodeDiff {
+    let mut d = CodeDiff::default();
+    let bm: HashMap<u16, SigEntry> = b.entries.iter().map(|e| (e.addr, *e)).collect();
+    for ea in &a.entries {
+        match bm.get(&ea.addr) {
+            Some(eb) if eb.bytes == ea.bytes => d.same += 1,
+            Some(eb) => {
+                d.changed += 1;
+                d.changed_constant += (eb.shape == ea.shape) as usize;
             }
-            (true, false) => d.only_a += 1,
-            (false, true) => d.only_b += 1,
-            _ => {}
+            None => d.only_a += 1,
         }
     }
+    let am: BTreeSet<u16> = a.entries.iter().map(|e| e.addr).collect();
+    d.only_b = b.entries.iter().filter(|e| !am.contains(&e.addr)).count();
     d
+}
+
+/// Compares the code two images reach (see [`CodeDiff`]).
+pub fn compare(a: &Bus, a_map: &CodeMap, b: &Bus, b_map: &CodeMap) -> CodeDiff {
+    let key = StrategyKey { scheme: IDENTITY_SCHEME, id: StrategyId(0) };
+    compare_signatures(&CodeSignature::of(a, a_map, "a", key), &CodeSignature::of(b, b_map, "b", key))
 }
 
 /// `kind` with its immediate operand zeroed.
@@ -312,22 +736,42 @@ fn without_constant(kind: Kind) -> Kind {
     }
 }
 
-/// Last byte of the A9L-style checksum range (a `2000, end` word pair whose 16-bit word sum over
-/// 0x2000..=end is zero; `end` is the last word, so the range ends at `end + 1`).
-pub fn checksum_end(bus: &Bus) -> Option<u16> {
+fn plausible_end(e: u32) -> bool {
+    e > 0x2100 && e & 1 == 0
+}
+
+/// The A9L-style checksum table: (address of the `2000, end` word pair, last byte of the range).
+/// The pair's 16-bit word sum over 0x2000..=end is zero; `end` is the last word, so the range
+/// ends at `end + 1`.
+fn checksum_table(bus: &Bus) -> Option<(u16, u16)> {
     let w = |a: u32| bus.peek16(a as u16);
     let sum = |end: u32| (0x2000..=end).step_by(2).fold(0u16, |s, a| s.wrapping_add(w(a)));
     (bus.rom_start as u32..0xFFFC)
         .step_by(2)
         .filter(|&a| w(a) == 0x2000)
-        .map(|a| w(a + 2) as u32)
-        .find(|&e| e > 0x2100 && e & 1 == 0 && sum(e) == 0)
-        .map(|e| e as u16 + 1)
+        .map(|a| (a, w(a + 2) as u32))
+        .find(|&(_, e)| plausible_end(e) && sum(e) == 0)
+        .map(|(a, e)| (a as u16, e as u16 + 1))
+}
+
+/// Last byte of the A9L-style checksum range (see [`checksum_table`]).
+pub fn checksum_end(bus: &Bus) -> Option<u16> {
+    checksum_table(bus).map(|(_, e)| e)
 }
 
 /// The last ROM address whose byte is not 0xFF.
 fn last_programmed(bus: &Bus) -> u16 {
     (bus.rom_start as u32..=0xFFFF).rev().find(|&a| bus.peek8(a as u16) != 0xFF).unwrap_or(bus.rom_start as u32) as u16
+}
+
+/// Whether the `FILL_WINDOW` bytes from `v` repeat with a period of 1, 2 or 4 bytes in at
+/// least `FILL_PERCENT` of places (see `Walker::looks_like_fill`).
+fn periodic(bus: &Bus, v: u16) -> bool {
+    let w: Vec<u8> = (0..FILL_WINDOW).map(|i| bus.peek8(v.wrapping_add(i))).collect();
+    [1usize, 2, 4].iter().any(|&p| {
+        let same = (p..w.len()).filter(|&i| w[i] == w[i - p]).count();
+        same * 100 >= FILL_PERCENT * (w.len() - p)
+    })
 }
 
 /// How the call instruction at `site` comes back when its callee runs in the sandbox (see the
@@ -347,21 +791,53 @@ pub fn call_arguments(bus: &Bus, site: u16) -> Option<(u8, bool)> {
 pub fn code_map(bus: &Bus) -> CodeMap {
     let mut w = Walker::new(bus);
     w.run();
+    let mut stats = std::mem::take(&mut w.stats);
+    let is_start = |f: &[u8], a: u16| f[a as usize] & START != 0;
+    // Only sites inside the code count (sandboxes also ran for rejected candidates).
     let mut arg_sites: Vec<(u16, u8)> = w
         .args
         .iter()
         .filter_map(|(&a, &e)| match e {
-            CallEnd::Returns(n) | CallEnd::Abandons(n) if n > 0 => Some((a, n)),
+            CallEnd::Returns(n) | CallEnd::Abandons(n) if n > 0 && is_start(&w.flags, a) => Some((a, n)),
             _ => None,
         })
         .collect();
     arg_sites.sort();
-    let mut stats = w.stats;
-    // Only sites inside the code count (sandboxes also ran for rejected candidates).
-    arg_sites.retain(|&(a, _)| w.flags[a as usize] & START != 0);
     stats.arg_sites = arg_sites.len();
     stats.arg_bytes = arg_sites.iter().map(|&(_, n)| n as usize).sum();
-    CodeMap { flags: w.flags, stats, arg_sites }
+    // Table cells (see the module docs): every cell a scan read whose value is the address of
+    // reached code, when the cell itself is not code. None is program: which cell the walk
+    // reached an entry through depends on scan order, and a data word can equal an entry.
+    let cells: BTreeMap<u16, u16> = w
+        .cells
+        .iter()
+        .filter(|&&(cell, v)| is_start(&w.flags, v) && w.flags[cell as usize] & CODE == 0 && w.flags[cell as usize + 1] & CODE == 0)
+        .copied()
+        .collect();
+    stats.table_entries = w.table_accepted.iter().filter(|&&v| is_start(&w.flags, v)).count();
+    stats.not_adjacent = w.waiting.keys().filter(|&&v| !is_start(&w.flags, v)).count();
+    // The final program structure (cells marked during the walk may since have been dropped).
+    let mut flags = w.flags;
+    for f in flags.iter_mut() {
+        *f &= !(STRUCT | CELL | POINTER);
+    }
+    for a in VECTORS {
+        flags[a as usize] |= STRUCT;
+    }
+    for &(site, n) in &arg_sites {
+        let len = decode(site, |x| bus.peek8(x)).len as u16;
+        for i in 0..n as u16 {
+            flags[site.wrapping_add(len + i) as usize] |= STRUCT;
+        }
+    }
+    for &cell in cells.keys() {
+        for b in [cell, cell + 1] {
+            if flags[b as usize] & STRUCT == 0 {
+                flags[b as usize] |= POINTER;
+            }
+        }
+    }
+    CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect() }
 }
 
 // ------------------------------------------------------------------------- the walker
@@ -385,6 +861,33 @@ const FILL_PERCENT: usize = 60;
 const MAX_ARGS: u16 = 16;
 /// Stack top for the sandbox: RAM, below the ROM and above every strategy's own stack.
 const SANDBOX_SP: u16 = 0x1F00;
+/// Most FF padding bytes between a candidate and the program it abuts.
+const MAX_PAD: u32 = 32;
+/// A table entry that does not abut the program is still accepted when at least this many of its
+/// instructions lie in the `NEAR` bytes from it (see [`near`]). FACT (2026-11-19, measured with
+/// a probe no longer in the repository, on an earlier rule set that counted every instruction a
+/// candidate reaches, which is never fewer than `near` counts): randomising A9L's calibration
+/// region (12 fills, 76,000 start addresses) never gave a passing candidate of more than 11
+/// instructions; one ANY1 fill (13,500 addresses) gave one of 16. The current rule is checked
+/// by the randomisation tests in `tests/identity.rs`, not by these figures. Real routines found
+/// only through a table are often longer.
+const MIN_ALONE: usize = 12;
+
+/// Where a candidate came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Vector,
+    Pushed,
+    Table,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Accepted,
+    Rejected,
+    /// Passed every check but adjacency; tried again later.
+    Waiting,
+}
 
 struct Walker<'a> {
     bus: &'a Bus,
@@ -396,12 +899,23 @@ struct Walker<'a> {
     stats: WalkStats,
     /// Table sites already scanned.
     tables_done: BTreeSet<u16>,
+    /// Every table cell scanned: (cell address, entry).
+    cells: Vec<(u16, u16)>,
+    /// Table entries accepted as candidates (the walk reached their code through a cell; counted
+    /// in `WalkStats::table_entries`).
+    table_accepted: BTreeSet<u16>,
     /// Walking an interrupt vector (where `reti` is expected).
     isr: bool,
     /// Table entries that do not look like routine starts, tried last.
     weak: BTreeSet<u16>,
     /// Candidates already tried.
     tried: BTreeSet<u16>,
+    /// Candidates waiting to abut the program.
+    waiting: BTreeMap<u16, Origin>,
+    /// Reached `push` instructions: of an immediate (address, value), and through a register
+    /// (possible jump-table sites).
+    push_imm: BTreeMap<u16, u16>,
+    push_ind: BTreeSet<u16>,
 }
 
 /// How a call came back in the sandbox.
@@ -414,6 +928,42 @@ enum CallEnd {
     Abandons(u8),
     /// Ran out of budget or hit an illegal opcode: assumed to return normally.
     Unknown,
+}
+
+/// The straight run of a candidate's instructions from `v`: each one starting where the one
+/// before it ends. Returns how many, and the address just after the last (0x10000 if the run
+/// reaches the end of memory).
+fn straight_run(v: u16, list: &[(u16, u8)]) -> (usize, u32) {
+    let lens: HashMap<u16, u8> = list.iter().copied().collect();
+    let (mut a, mut n) = (v as u32, 0);
+    while a <= 0xFFFF {
+        let Some(&len) = lens.get(&(a as u16)) else { break };
+        a += len as u32;
+        n += 1;
+    }
+    (n, a)
+}
+
+/// How many of a candidate's instructions start within `NEAR` bytes from `v` onwards. A real
+/// routine keeps most of its instructions right after its entry; a candidate made of data that
+/// jumps away into code not reached yet does not (in CBAZA FCL0 with a randomised calibration,
+/// a table entry at 0xfd71 was `jump 2fdd` and then 897 real instructions).
+fn near(v: u16, list: &[(u16, u8)]) -> usize {
+    list.iter().filter(|&&(a, _)| a >= v && (a as u32) < v as u32 + NEAR).count()
+}
+
+/// See [`near`].
+const NEAR: u32 = 0x100;
+
+/// Whether `op` is `ret`, and the length of a `call` (3) or `scall` (2) with that opcode (else
+/// 0). The decoder agrees for every opcode (`tests::opcode_kind_agrees_with_the_decoder`).
+fn opcode_kind(op: u8) -> (bool, u16) {
+    match op {
+        0xF0 => (true, 0),
+        0xEF => (false, 3),
+        0x28..=0x2F => (false, 2),
+        _ => (false, 0),
+    }
 }
 
 /// Where control can go after an instruction.
@@ -433,9 +983,32 @@ impl<'a> Walker<'a> {
         // Routines run alone may wait longer than a watchdog period (A9L's output tests wait
         // 0x5161 timer ticks for the A/D to settle), and nothing services it in the sandbox.
         b.periph.watchdog_enabled = false;
+        // An interrupt entered in the same step as the callee's `ret` would hide where the
+        // `ret` went.
+        b.periph.irq_blocked = true;
         let mut template = Cpu::new(b);
         template.reset();
-        Walker { bus, lo: bus.rom_start, flags: vec![0; 0x10000], args: HashMap::new(), template, stats: WalkStats::default(), tables_done: BTreeSet::new(), weak: BTreeSet::new(), isr: false, tried: BTreeSet::new() }
+        let mut flags = vec![0; 0x10000];
+        for a in VECTORS {
+            flags[a as usize] |= STRUCT;
+        }
+        Walker {
+            bus,
+            lo: bus.rom_start,
+            flags,
+            args: HashMap::new(),
+            template,
+            stats: WalkStats::default(),
+            tables_done: BTreeSet::new(),
+            cells: Vec::new(),
+            table_accepted: BTreeSet::new(),
+            weak: BTreeSet::new(),
+            isr: false,
+            tried: BTreeSet::new(),
+            waiting: BTreeMap::new(),
+            push_imm: BTreeMap::new(),
+            push_ind: BTreeSet::new(),
+        }
     }
 
     fn ins(&self, a: u16) -> Instr {
@@ -449,16 +1022,14 @@ impl<'a> Walker<'a> {
         let vectors: Vec<u16> = (0..8u16).map(|k| self.bus.peek16(0x2010 + 2 * k)).collect();
         self.isr = true;
         for &v in &vectors {
-            self.try_candidate(v);
+            self.try_candidate(v, Origin::Vector);
         }
         self.isr = false;
-        self.stats.vectors = vectors.iter().filter(|&&v| self.flags[v as usize] & START != 0).count();
         loop {
             let mut progress = false;
             // Pushed return addresses first: they are the most certain.
             for v in self.pushed_targets() {
-                if self.try_candidate(v) {
-                    self.stats.pushed += 1;
+                if self.try_candidate(v, Origin::Pushed) == Outcome::Accepted {
                     progress = true;
                 }
             }
@@ -471,13 +1042,20 @@ impl<'a> Walker<'a> {
                 self.scan_table(site, base);
                 continue;
             }
-            // Last, the table entries that do not look like the start of a routine, one at a
+            // Then the table entries that do not look like the start of a routine, one at a
             // time; any new code may bring more pushes and tables.
-            let Some(v) = self.weak.pop_first() else { break };
-            if self.flags[v as usize] & START == 0 && self.try_candidate(v) {
-                self.stats.table_entries += 1;
+            if let Some(v) = self.weak.pop_first() {
+                if self.flags[v as usize] & START == 0 {
+                    self.try_candidate(v, Origin::Table);
+                }
+                continue;
+            }
+            // Last, candidates that now abut the program.
+            if !self.retry_waiting() {
+                break;
             }
         }
+        self.stats.vectors = vectors.iter().filter(|&&v| self.flags[v as usize] & START != 0).count();
     }
 
     /// Reads the jump table at `base` (used by the `push [..]; ret` at `site`). An entry that
@@ -488,26 +1066,31 @@ impl<'a> Walker<'a> {
         let mut misses = 0;
         for i in 0..MAX_TABLE as u32 {
             let cell = base as u32 + 2 * i;
-            if cell + 1 > 0xFFFF || cell < self.lo as u32 || self.flags[cell as usize] | self.flags[cell as usize + 1] != 0 {
+            if cell + 1 > 0xFFFF || cell < self.lo as u32 || (self.flags[cell as usize] | self.flags[cell as usize + 1]) & CODE != 0 {
                 break;
             }
             let v = self.bus.peek16(cell as u16);
+            self.cells.push((cell as u16, v));
             let ok = if self.flags[v as usize] & START != 0 {
                 true
+            } else if self.waiting.contains_key(&v) {
+                // Not a miss: it may yet be accepted.
+                misses = 0;
+                continue;
             } else if !self.routine_start(v) {
                 if v >= self.lo && !self.tried.contains(&v) {
                     self.weak.insert(v);
                 }
                 false
             } else {
-                self.try_candidate(v)
+                self.try_candidate(v, Origin::Table) == Outcome::Accepted
             };
             if ok {
-                self.stats.table_entries += 1;
+                self.mark_cell(cell as u16);
                 misses = 0;
             } else {
                 // Some bad entries are allowed: tables mix procedure addresses with parameter
-                // addresses (A9L 0x7196: 905a, a calibration address), and an index may start
+                // addresses (A9L 0x71dc: 9169, a calibration address), and an index may start
                 // past the first entries (HOG0's task table at 0x2284).
                 misses += 1;
                 if misses == MAX_TABLE_MISSES {
@@ -515,6 +1098,11 @@ impl<'a> Walker<'a> {
                 }
             }
         }
+    }
+
+    fn mark_cell(&mut self, cell: u16) {
+        self.flags[cell as usize] |= CELL;
+        self.flags[cell as usize + 1] |= CELL;
     }
 
     /// Whether the bytes before `v` end a routine (`ret`, `reti`, FF padding, `sjmp`, `jump`),
@@ -533,37 +1121,137 @@ impl<'a> Walker<'a> {
     fn commit(&mut self, list: &[(u16, u8)]) {
         for &(a, len) in list {
             self.flags[a as usize] |= START;
+            match self.ins(a).kind {
+                Kind::Push { a: AOp::Imm(t) } => {
+                    self.push_imm.insert(a, t);
+                }
+                Kind::Push { a: AOp::Indirect(_) | AOp::IndirectInc(_) | AOp::ShortIdx(..) | AOp::LongIdx(..) } => {
+                    self.push_ind.insert(a);
+                }
+                _ => {}
+            }
             for i in 0..len as u16 {
                 self.flags[a.wrapping_add(i) as usize] |= CODE;
+            }
+            // Inline arguments after a call are program too.
+            if let Some(CallEnd::Returns(n) | CallEnd::Abandons(n)) = self.args.get(&a) {
+                for i in 0..*n as u16 {
+                    self.flags[a.wrapping_add(len as u16 + i) as usize] |= STRUCT;
+                }
+            }
+        }
+    }
+
+    /// Accepting candidate `v` (from `origin`): commits its code and counts it.
+    fn accept(&mut self, v: u16, origin: Origin, list: &[(u16, u8)]) {
+        self.commit(list);
+        match origin {
+            Origin::Vector => {}
+            Origin::Pushed => self.stats.pushed += 1,
+            Origin::Table => {
+                self.table_accepted.insert(v);
+                let cells: Vec<u16> = self.cells.iter().filter(|&&(_, e)| e == v).map(|&(c, _)| c).collect();
+                for c in cells {
+                    self.mark_cell(c);
+                }
             }
         }
     }
 
     /// Walks a candidate entry on its own and keeps it if it passes (see the module docs).
-    fn try_candidate(&mut self, v: u16) -> bool {
+    fn try_candidate(&mut self, v: u16, origin: Origin) -> Outcome {
+        if self.waiting.contains_key(&v) {
+            return Outcome::Waiting;
+        }
         if v < self.lo || self.flags[v as usize] & START != 0 {
-            return false;
+            return Outcome::Rejected;
         }
         if self.flags[v as usize] & CODE != 0 || !self.tried.insert(v) {
-            return false;
+            return Outcome::Rejected;
         }
         // Stricter than for direct targets: the bytes from the candidate alone must not look like
         // fill or a repeating table (BAN1 has a table of console entries; one, 0xC006, points
         // into its calibration at 00 00 .. FF 80 00 80 00, which decodes cleanly).
-        if v as u32 + FILL_WINDOW as u32 > 0x10000 || self.periodic(v) {
+        if v as u32 + FILL_WINDOW as u32 > 0x10000 || periodic(self.bus, v) {
             self.stats.rejected += 1;
-            return false;
+            return Outcome::Rejected;
         }
         match self.explore(v, true) {
-            Some(list) => {
-                self.commit(&list);
-                true
+            Some(list) if self.placed(v, origin, &list) => {
+                self.accept(v, origin, &list);
+                Outcome::Accepted
+            }
+            Some(_) => {
+                self.waiting.insert(v, origin);
+                Outcome::Waiting
             }
             None => {
                 self.stats.rejected += 1;
-                false
+                Outcome::Rejected
             }
         }
+    }
+
+    /// Tries the waiting candidates again, lowest first; accepts the first that now abuts the
+    /// program. Drops those that no longer pass. Returns whether one was accepted.
+    fn retry_waiting(&mut self) -> bool {
+        let list: Vec<(u16, Origin)> = self.waiting.iter().map(|(&v, &o)| (v, o)).collect();
+        for (v, origin) in list {
+            if self.flags[v as usize] & (START | CODE) != 0 {
+                self.waiting.remove(&v);
+                continue;
+            }
+            match self.explore(v, true) {
+                Some(code) if self.placed(v, origin, &code) => {
+                    self.waiting.remove(&v);
+                    self.accept(v, origin, &code);
+                    return true;
+                }
+                Some(_) => {}
+                None => {
+                    self.waiting.remove(&v);
+                    self.stats.rejected += 1;
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether a candidate that passed `explore` may be accepted where it is (see the module
+    /// docs): vectors and pushed addresses always; table entries when they abut the program or
+    /// have at least `MIN_ALONE` instructions near their entry.
+    fn placed(&self, v: u16, origin: Origin, list: &[(u16, u8)]) -> bool {
+        origin != Origin::Table || near(v, list) >= MIN_ALONE || self.abuts(v, list)
+    }
+
+    /// Whether a candidate at `v` whose instructions are `list` abuts the program found so far:
+    /// the byte before `v` (after up to `MAX_PAD` FF bytes) is program, or the straight run of
+    /// its instructions from `v` ends (after FF padding) where a reached instruction starts.
+    fn abuts(&self, v: u16, list: &[(u16, u8)]) -> bool {
+        let program = |a: u32| self.flags[a as usize] & (CODE | STRUCT | CELL) != 0;
+        let mut p = v as u32;
+        for _ in 0..=MAX_PAD {
+            if p <= self.lo as u32 {
+                break;
+            }
+            p -= 1;
+            if program(p) {
+                return true;
+            }
+            if self.bus.peek8(p as u16) != 0xFF {
+                break;
+            }
+        }
+        let end = straight_run(v, list).1;
+        for a in end..=(end + MAX_PAD).min(0xFFFF) {
+            if self.flags[a as usize] & START != 0 {
+                return true;
+            }
+            if self.bus.peek8(a as u16) != 0xFF {
+                return false;
+            }
+        }
+        false
     }
 
     /// A direct jump or call target in fill is outside the program (A9L calls a console at
@@ -587,28 +1275,21 @@ impl<'a> Walker<'a> {
         if (v as u32) < self.lo as u32 + FILL_WINDOW as u32 {
             return false;
         }
-        self.periodic(v) && self.periodic(v - FILL_WINDOW)
-    }
-
-    fn periodic(&self, v: u16) -> bool {
-        let w: Vec<u8> = (0..FILL_WINDOW).map(|i| self.bus.peek8(v + i)).collect();
-        [1usize, 2, 4].iter().any(|&p| {
-            let same = (p..w.len()).filter(|&i| w[i] == w[i - p]).count();
-            same * 100 >= FILL_PERCENT * (w.len() - p)
-        })
+        periodic(self.bus, v) && periodic(self.bus, v - FILL_WINDOW)
     }
 
     /// The instructions reachable from `entry` that are not reached yet, as (address, length).
     ///
-    /// For the reset walk (`speculative` false) paths that hit an illegal opcode or run off the
-    /// end of memory just stop (and are counted). A candidate (`speculative`) is rejected
-    /// (`None`) if any path hits an illegal opcode, runs off the end of memory or starts an
-    /// instruction inside another one; if no path returns or joins reached code; if it adds
-    /// fewer than 3 instructions without joining reached code; or if more than 1 in
-    /// [`ODD_PER`] of its instructions is unusual (a word register at an odd address, a `skip`,
-    /// a `reti` outside an interrupt routine). The last two reject the short runs that random
-    /// calibration bytes decode to (`tests/identity.rs`
-    /// `calibration_bytes_do_not_move_the_strategy_id`).
+    /// For the reset walk (`speculative` false) paths that hit an illegal opcode, run into fill
+    /// or run off the end of memory just stop (and are counted, for the verdict). A candidate
+    /// (`speculative`) is rejected (`None`) if any path hits an illegal opcode, runs off the end
+    /// of memory, or starts an instruction inside another one or inside a vector or inline
+    /// argument; if no path returns or joins reached code; if it adds fewer than 3 instructions
+    /// without joining reached code; or if more than 1 in [`ODD_PER`] of its instructions is
+    /// unusual (a word register at an odd address, a `skip`, a `reti` outside an interrupt
+    /// routine). The last two reject the short
+    /// runs that random calibration bytes decode to; adjacency ([`Walker::abuts`]) is checked
+    /// by the caller.
     fn explore(&mut self, entry: u16, speculative: bool) -> Option<Vec<(u16, u8)>> {
         let mut new: Vec<(u16, u8)> = Vec::new();
         let mut local: HashMap<u16, u8> = HashMap::new();
@@ -635,11 +1316,16 @@ impl<'a> Walker<'a> {
                 }
                 continue;
             }
+            if !speculative && a != entry && a as u32 >= self.lo as u32 + FILL_WINDOW as u32 && a as u32 + FILL_WINDOW as u32 <= 0x10000 && self.looks_like_fill(a) {
+                self.stats.fill_stops += 1;
+                continue;
+            }
             let ins = self.ins(a);
             if a as u32 + ins.len as u32 > 0x10000 {
                 if speculative {
                     return None;
                 }
+                self.stats.off_end += 1;
                 continue;
             }
             if matches!(ins.kind, Kind::Illegal(_)) {
@@ -661,7 +1347,8 @@ impl<'a> Walker<'a> {
                 (0..7u16).map(|k| b.wrapping_sub(k)).find(|&s| self.flags[s as usize] & START != 0)
             };
             let clash = (0..ins.len as u16).any(|i| owner(a + i).is_some_and(|s| s != a && !fe_pair(s, a)));
-            if clash {
+            let on_structure = (0..ins.len as u16).any(|i| self.flags[(a + i) as usize] & STRUCT != 0);
+            if clash || (speculative && on_structure) {
                 if speculative {
                     return None;
                 }
@@ -683,6 +1370,7 @@ impl<'a> Walker<'a> {
                         if speculative {
                             return None;
                         }
+                        self.stats.off_end += 1;
                     }
                 }
             }
@@ -743,19 +1431,54 @@ impl<'a> Walker<'a> {
     }
 
     /// Runs `callee` from reset state with `ret` as its return address and reports how it
-    /// came back (see [`CallEnd`]).
+    /// came back (see [`CallEnd`]). Interrupts are blocked (`Periph::irq_blocked`).
+    ///
+    /// First with the calibration hidden: data reads from the ROM return 0 except the
+    /// `MAX_ARGS` bytes after the call and after every call the callee itself makes
+    /// (`Bus::rom_data_windows`), so the answer depends on the program only. With every register
+    /// zero, an indexed read such as CBAZA T4M0 0x3a23 `cmpb R18,[R82+94]` reads 0xFF94, a
+    /// calibration byte, and that byte decided whether 0x3a1f returned or dropped its return
+    /// address. Only if that run does not settle is the callee run on the real bytes (A9L
+    /// `Test_IO` at 0x7a76 calls `Read_AD` at 0x222e, which reads its A/D channel list at
+    /// 0x225f, a structure in the code area, until a negative byte; hidden, the list reads as
+    /// zeros and never ends, while on the real bytes the call returns after 34,364 steps); an answer that drops the code after the call
+    /// (`Abandons(0)`) is not trusted from that second run (T4M0's reset routine 0x2032, called
+    /// from 0x2210, otherwise lost almost the whole program on some random calibrations).
     fn sandbox(&self, callee: u16, ret: u16) -> CallEnd {
         if callee < self.lo {
             return CallEnd::Unknown;
         }
+        match self.sandbox_run(callee, ret, true) {
+            CallEnd::Unknown => match self.sandbox_run(callee, ret, false) {
+                CallEnd::Abandons(0) => CallEnd::Unknown,
+                e => e,
+            },
+            e => e,
+        }
+    }
+
+    /// One sandbox run; `mask` hides the calibration (see [`Walker::sandbox`]).
+    fn sandbox_run(&self, callee: u16, ret: u16, mask: bool) -> CallEnd {
         let mut cpu = self.template.clone();
         let entry_sp = SANDBOX_SP - 4;
         cpu.bus.write16(SANDBOX_SP - 2, 0xFFFE);
         cpu.bus.write16(entry_sp, ret);
         cpu.bus.write16(SP_ADDR, entry_sp);
         cpu.pc = callee;
+        if mask {
+            cpu.bus.rom_data_windows = Some(vec![(ret, ret.saturating_add(MAX_ARGS))]);
+        }
         for _ in 0..SANDBOX_STEPS {
-            let is_ret = matches!(cpu.decode_at(cpu.pc).kind, Kind::Ret);
+            // From the opcode alone (`opcode_kind`), which is much cheaper than decoding twice.
+            let (is_ret, call_len) = opcode_kind(cpu.bus.peek8(cpu.pc));
+            if mask && call_len > 0 {
+                let next = cpu.pc.wrapping_add(call_len);
+                if let Some(w) = cpu.bus.rom_data_windows.as_mut() {
+                    if !w.iter().any(|&(lo, _)| lo == next) {
+                        w.push((next, next.saturating_add(MAX_ARGS)));
+                    }
+                }
+            }
             let sp = cpu.sp();
             if is_ret && sp == entry_sp + 2 {
                 // Returning through the slot above ours: the callee dropped its own return
@@ -788,29 +1511,14 @@ impl<'a> Walker<'a> {
 
     /// Immediates pushed by reached code that point into the ROM, not yet tried.
     fn pushed_targets(&self) -> Vec<u16> {
-        let mut v = Vec::new();
-        for a in 0..=0xFFFFu32 {
-            let a = a as u16;
-            if self.flags[a as usize] & START == 0 {
-                continue;
-            }
-            if let Kind::Push { a: AOp::Imm(t) } = self.ins(a).kind {
-                if t >= self.lo && self.flags[t as usize] & START == 0 && !self.tried.contains(&t) {
-                    v.push(t);
-                }
-            }
-        }
-        v
+        self.push_imm.values().copied().filter(|&t| t >= self.lo && self.flags[t as usize] & START == 0 && !self.tried.contains(&t)).collect()
     }
 
     /// The lowest computed-jump site (`push [..]` followed by `ret`) not yet scanned whose table
     /// base is known: (site, base).
     fn next_table(&mut self) -> Option<(u16, u16)> {
-        for a in 0..=0xFFFFu32 {
-            let a = a as u16;
-            if self.flags[a as usize] & START == 0 || self.tables_done.contains(&a) {
-                continue;
-            }
+        let sites: Vec<u16> = self.push_ind.iter().copied().filter(|a| !self.tables_done.contains(a)).collect();
+        for a in sites {
             let ins = self.ins(a);
             let Kind::Push { a: op } = ins.kind else { continue };
             let (reg, disp) = match op {
@@ -890,8 +1598,9 @@ impl<'a> Walker<'a> {
 
 /// Whether `ins` names a word or double-word register at an odd address (as a direct operand,
 /// destination or source). The 8061 aligns word registers, so real code rarely does this (FACT:
-/// in the 113 public images the walk reaches such instructions in only 7, 1-4 each, and at least
-/// AKC0 0xB464 is a real patch); bytes that are not code often do.
+/// in the 113 public images the walk reaches such instructions in only 6, 1-2 each: AKC0, HUG2,
+/// P5X0, ANTI, VET1 and M0M2; at least AKC0 0xB464 is a real patch); bytes that are not code
+/// often do.
 pub fn odd_word_register(ins: &Instr) -> bool {
     let odd = |r: u8| r & 1 == 1;
     let wide = |s: Size| s != Size::Byte;
@@ -911,3 +1620,35 @@ pub fn odd_word_register(ins: &Instr) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opcode_kind_agrees_with_the_decoder() {
+        for op in 0..=255u8 {
+            let ins = decode(0x4000, |a| if a == 0x4000 { op } else { 0x10 });
+            let call = matches!(ins.kind, Kind::Call { .. } | Kind::Scall { .. });
+            let want = (matches!(ins.kind, Kind::Ret), if call { ins.len as u16 } else { 0 });
+            assert_eq!(opcode_kind(op), want, "opcode {op:02x}: {ins:?}");
+        }
+    }
+
+    #[test]
+    fn near_counts_only_instructions_just_after_the_entry() {
+        let list = [(0x9000, 3), (0x9003, 2), (0x2fdd, 4), (0x8fff, 1), (0x90ff, 1), (0x9100, 1)];
+        assert_eq!(near(0x9000, &list), 3);
+        assert_eq!(straight_run(0x9000, &list), (2, 0x9005));
+    }
+
+    #[test]
+    fn fingerprints_are_compatible_when_one_lacks_a_checksum() {
+        let f = |c: Option<u16>, r: u64| Fingerprint { checksum_table: c, reset_path: r };
+        assert!(f(Some(0x786a), 1).compatible(&f(None, 1)));
+        assert!(f(Some(0x786a), 1).compatible(&f(Some(0x786a), 1)));
+        assert!(!f(Some(0x786a), 1).compatible(&f(Some(0x7826), 1)));
+        assert!(!f(None, 1).compatible(&f(None, 2)));
+    }
+}
+

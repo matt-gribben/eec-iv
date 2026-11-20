@@ -27,11 +27,14 @@
 //! - **Errors are values.** A bad argument or a command that does not apply returns `Err(text)`;
 //!   nothing panics on input.
 //!
-//! Strategy guard: the A9L-only features (Keep-Alive Memory range for `key_cycle`, the module's
-//! readings and trouble codes, the bench and engine plants) apply when the built-in definition
-//! for the image's strategy ([`tables::definition_for`], which goes by the strategy id from
-//! [`identity`]) is the A9L one. That definition is verified on the GUFB strategy only, so the
-//! RAM addresses these features use are FACT for every image they apply to.
+//! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load, and
+//! the built-in definitions are matched against it ([`tables::match_definition`]). The A9L-only
+//! features (Keep-Alive Memory range for `key_cycle`, the module's readings and trouble codes,
+//! the bench and engine plants) apply only when that match is the A9L definition verified for
+//! the image's strategy key, which is the GUFB strategy ([`tables::GUFB`]); so the RAM
+//! addresses these features use are FACT for every image they apply to. An image whose code is
+//! close to GUFB (a patched copy such as A9L2) is reported as related by `info` and `definition`,
+//! and gets none of them.
 
 use crate::cpu::{Cpu, Event};
 use crate::engine::{self, A9lReadings, Control, EngineConfig, EngineMode, EngineSim, IgnitionChoice};
@@ -41,7 +44,7 @@ use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
-use crate::tables::{self, Definition, TableCursor, Width};
+use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 
@@ -277,7 +280,8 @@ pub enum Command {
     /// current machine when `b` is `None`).
     Diff { a: String, b: Option<String> },
     Lookups,
-    /// The built-in definition that applies to the image: its tables and functions.
+    /// The built-in definition verified for the image's strategy: its tables and functions, and
+    /// how the image matched (verified, related to a verified strategy, or neither).
     Definition,
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
@@ -293,6 +297,39 @@ pub enum Command {
 
 /// The name `diff` uses for the machine as it is now; no snapshot may have it.
 pub const CURRENT: &str = "current";
+
+/// An identity for `info`: the versioned strategy key, the calibration id, the walk-free
+/// fingerprint and the verdict.
+fn identity_value(id: &identity::Identity) -> Value {
+    map([
+        ("strategy", id.key().to_string().into()),
+        ("calibration", id.calibration.to_string().into()),
+        ("fingerprint", id.fingerprint.to_string().into()),
+        ("verdict", id.verdict.to_string().into()),
+    ])
+}
+
+/// How the built-in definitions matched (`tables::match_definition`): `verified` (the
+/// definition's name), `related` (the nearest verified strategy and how the code differs from
+/// it; the definition is not applied) or `none`, with the one-line description.
+fn match_value(m: &DefinitionMatch) -> Value {
+    match m {
+        DefinitionMatch::Verified(d) => map([("kind", "verified".into()), ("definition", d.name.clone().into()), ("text", m.describe().into())]),
+        DefinitionMatch::Related { def, nearest, key, diff } => map([
+            ("kind", "related".into()),
+            ("definition", def.name.clone().into()),
+            ("nearest", nearest.clone().into()),
+            ("nearest_strategy", key.to_string().into()),
+            ("changed", diff.changed.into()),
+            ("changed_constant", diff.changed_constant.into()),
+            ("added", diff.only_a.into()),
+            ("missing", diff.only_b.into()),
+            ("similarity", diff.similarity().into()),
+            ("text", m.describe().into()),
+        ]),
+        DefinitionMatch::None => map([("kind", "none".into()), ("text", m.describe().into())]),
+    }
+}
 
 /// A 64-bit FNV-1a hash of `bytes`, as `"fnv1a64:<16 hex digits>"`. The command log records it
 /// with each `load` so a replay can check it has the same image. It detects a different or
@@ -737,11 +774,14 @@ struct Image {
     last: u16,
     /// File offset of `first`.
     offset: usize,
-    /// Strategy and calibration ids (`identity::identify`), as hex.
-    strategy: String,
-    calibration: String,
+    /// The image's identity, computed once at load (`identity::identify`).
+    identity: identity::Identity,
+    /// How the built-in definitions relate to it (`tables::match_definition`).
+    matched: DefinitionMatch,
+    /// The definition verified for the image's strategy, if any.
     definition: Option<Definition>,
-    /// The definition is the built-in A9L one: the A9L-only features apply (see the module docs).
+    /// The verified definition is the A9L one, for the GUFB strategy: the A9L-only features
+    /// apply (see the module docs).
     a9l: bool,
 }
 
@@ -919,11 +959,13 @@ impl Session {
             n if n <= 0xE000 => (0, n),
             _ => (0, 0xE000),
         };
-        // Identity once per load (a walk of the code, about 0.1 s). `definition_for` walks again
-        // inside; it is the one place that decides which definition applies.
-        let id = identity::identify(&cpu.bus);
-        let definition = tables::definition_for(&cpu.bus);
-        let a9l = definition.as_ref().is_some_and(|d| d.name == tables::a9l().name);
+        // Identity once per load: one walk of the code (about 0.2 s), shared by the identity and
+        // the definition match.
+        let map = identity::code_map(&cpu.bus);
+        let id = identity::identify_with(&cpu.bus, &map);
+        let matched = tables::match_definition(&cpu.bus, &map, &id);
+        let definition = matched.clone().verified();
+        let a9l = id.key() == tables::GUFB && definition.as_ref().is_some_and(|d| d.name == tables::a9l().name);
         let cursor = TableCursor::for_image(&cpu.bus);
         self.image = Some(Image {
             name,
@@ -931,8 +973,8 @@ impl Session {
             first: 0x2000,
             last: (0x2000 + len - 1) as u16,
             offset,
-            strategy: id.strategy.to_string(),
-            calibration: id.calibration.to_string(),
+            identity: id,
+            matched,
             definition,
             a9l,
         });
@@ -963,7 +1005,7 @@ impl Session {
         if self.img().a9l() {
             Ok(A9L_KAM)
         } else {
-            Err("the Keep-Alive Memory range is not known for this strategy (only A9L / GUFB so far), so it cannot be kept over a key cycle; use reset".into())
+            Err(format!("the Keep-Alive Memory range is known only for A9L (the GUFB strategy), and this image's strategy is not GUFB ({}), so it cannot be kept over a key cycle; use reset", self.img().matched.describe()))
         }
     }
 
@@ -998,8 +1040,9 @@ impl Session {
                 ]),
             ),
             ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
+            ("definition_match", match_value(&img.matched)),
             ("a9l_features", img.a9l().into()),
-            ("identity", map([("strategy", img.strategy.clone().into()), ("calibration", img.calibration.clone().into())])),
+            ("identity", identity_value(&img.identity)),
             ("plant", st.plant.kind().name().into()),
             ("time_s", self.now_s().into()),
             ("states", st.cpu.states.into()),
@@ -1198,7 +1241,7 @@ impl Session {
     fn set_plant(&mut self, kind: PlantKind) -> Response {
         let a9l = self.img().a9l();
         check(kind == PlantKind::None || a9l, || {
-            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB (the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead", kind.name())
+            format!("the {} plant is built for A9L (1989-93 Mustang 5.0) and this image's strategy is not GUFB ({}; the built-in A9L definition does not apply); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead", kind.name(), self.img().matched.describe())
         })?;
         let st = self.st_mut();
         if st.plant.kind() != kind {
@@ -1496,7 +1539,7 @@ impl Session {
     fn definition(&self) -> Value {
         let (img, st) = (self.img(), self.st());
         let Some(d) = img.definition.as_ref() else {
-            return map([("name", Value::Null), ("source", Value::Null), ("tables", Value::List(vec![])), ("functions", Value::List(vec![]))]);
+            return map([("name", Value::Null), ("source", Value::Null), ("match", match_value(&img.matched)), ("tables", Value::List(vec![])), ("functions", Value::List(vec![]))]);
         };
         let axis = |a: &tables::Axis| map([("name", a.name.clone().into()), ("unit", a.unit.clone().into()), ("labels", a.labels.clone().into())]);
         let tables: Vec<Value> = d
@@ -1541,7 +1584,7 @@ impl Session {
                 ])
             })
             .collect();
-        map([("name", d.name.clone().into()), ("source", d.source.clone().into()), ("tables", Value::List(tables)), ("functions", Value::List(functions))])
+        map([("name", d.name.clone().into()), ("source", d.source.clone().into()), ("match", match_value(&img.matched)), ("tables", Value::List(tables)), ("functions", Value::List(functions))])
     }
 
     fn table_cells(&self, addr: u16, rows: u16, cols: u16, signed: bool) -> Response {
@@ -1581,7 +1624,7 @@ impl Session {
     // -------------------------------------------------------------------------- A9L
 
     fn a9l_guard(&self, what: &str) -> Result<(), String> {
-        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image's strategy is not GUFB (the built-in A9L definition does not apply to it)"))
+        check(self.img().a9l(), || format!("{what} reads A9L RAM addresses and this image's strategy is not GUFB ({}; the built-in A9L definition does not apply to it)", self.img().matched.describe()))
     }
 
     fn a9l_readings(&self) -> Response {
@@ -1948,8 +1991,11 @@ mod tests {
         assert_eq!(i.get("a9l_features").and_then(Value::as_bool), Some(false));
         // The identity is the one identity::identify gives for the image (computed at load).
         let id = identity::identify(&machine_with_rom(&synthetic()).unwrap().bus);
-        let want = map([("strategy", id.strategy.to_string().into()), ("calibration", id.calibration.to_string().into())]);
-        assert_eq!(i.get("identity"), Some(&want));
+        assert_eq!(i.get("identity"), Some(&identity_value(&id)));
+        let shown = i.get("identity").unwrap();
+        assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(id.key().to_string().as_str()));
+        assert!(shown.get("verdict").and_then(Value::as_str).unwrap().starts_with("unknown: "), "{shown:?}");
+        assert_eq!(i.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str), Some("none"));
         assert_eq!(i.get("name").and_then(Value::as_str), Some("synthetic"));
     }
 

@@ -7,7 +7,7 @@ fn main() {
     let imgs = edisscan::images();
     let res: Vec<String> = std::thread::scope(|s| {
         let hs: Vec<_> = imgs.into_iter().map(|(path, bus)| s.spawn(move || {
-            let sid = identity::identify(&bus).strategy.short();
+            let sid = identity::identify(&bus).key().to_string();
             let rom: Vec<u8> = (0x2000u32..0x10000).map(|a| bus.peek8(a as u16)).collect();
             let tabs = [hex("fa02fc017d01"), hex("93036202c901")];
             let mut hi = None;

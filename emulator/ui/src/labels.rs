@@ -1,9 +1,15 @@
 //! Strategy-specific names for pins and channels, with generic fallbacks.
 //!
+//! The A9L names apply to images that run the strategy the built-in A9L definition is verified
+//! on (`tables::GUFB`, chosen by strategy identity, not by file name): the same
+//! `Definition::applies_to` check that applies the definition.
+//!
 //! The A9L names come from the openEEC A9L disassembly comments (research corpus). Lamp polarity
 //! is not known yet, so the UI shows raw bit values.
 
 use eec_emu::harness;
+use eec_emu::identity::StrategyKey;
+use eec_emu::tables;
 use std::ops::RangeInclusive;
 
 pub struct Labels {
@@ -47,9 +53,10 @@ pub static GENERIC: Labels = Labels {
     a9l_bench: false,
 };
 
-/// Picks a preset from the ROM file name.
-pub fn for_rom(name: &str) -> &'static Labels {
-    if name.to_ascii_uppercase().contains("A9L") { &A9L } else { &GENERIC }
+/// Picks a preset from the image's strategy ([`eec_emu::identity::Identity::key`]): the A9L
+/// names where the built-in A9L definition applies, generic names elsewhere.
+pub fn for_strategy(key: StrategyKey) -> &'static Labels {
+    if tables::a9l().applies_to(key) { &A9L } else { &GENERIC }
 }
 
 /// Interrupt mask / pending bits 0-7 (vector 0x2010 + 2*bit).
@@ -87,10 +94,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preset_from_file_name() {
-        assert_eq!(for_rom("A9L.bin").name, "A9L");
-        assert_eq!(for_rom("my-a9l-dump.BIN").name, "A9L");
-        assert_eq!(for_rom("GUFB.bin").name, "generic");
+    fn preset_from_strategy() {
+        use eec_emu::identity::{StrategyId, IDENTITY_SCHEME};
+        assert_eq!(for_strategy(tables::GUFB).name, "A9L");
+        assert_eq!(tables::GUFB.scheme, IDENTITY_SCHEME);
+        // Another strategy, or the GUFB id under another scheme, gets the generic names.
+        assert_eq!(for_strategy(StrategyKey { id: StrategyId(tables::GUFB.id.0 ^ 1), ..tables::GUFB }).name, "generic");
+        assert_eq!(for_strategy(StrategyKey { scheme: tables::GUFB.scheme + 1, ..tables::GUFB }).name, "generic");
         assert_eq!(sfr_name(0x02), Some("LSO"));
         assert_eq!(sfr_name(0x0F), Some("HSI time / HSO time hi"));
         assert_eq!(sfr_name(0x10), None);

@@ -12,8 +12,10 @@
 //! 2. **Definitions, where known.** A [`Definition`] names tables and curves and gives axes and
 //!    units. [`a9l`] is built from `research/05-hardware-io/a9l-tables-and-idle.md` (FACT from
 //!    the listing and ROM bytes unless the research says otherwise). A definition applies to the
-//!    strategies (`identity::StrategyId`, the hash of the code) it has been verified on
-//!    ([`Definition::matches`]): for A9L, the GUFB strategy. A defined table is *confirmed* once
+//!    strategies (`identity::StrategyKey`: the hash of the program and the identity scheme) it
+//!    has been verified on ([`Definition::applies_to`]): for A9L, the GUFB strategy.
+//!    [`match_definition`] also reports an image close to a verified strategy (a patched copy)
+//!    as related, without applying the definition to it. A defined table is *confirmed* once
 //!    the cursor sees the strategy look it up with the same column count, which catches a
 //!    definition applied to the wrong image.
 //!
@@ -21,7 +23,7 @@
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
-use crate::identity::{self, StrategyId};
+use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyId, StrategyKey};
 
 // ------------------------------------------------------------------------- lookup hooks
 
@@ -499,20 +501,23 @@ pub struct Definition {
     pub source: String,
     pub tables: Vec<TableDef>,
     pub functions: Vec<FuncDef>,
-    /// The strategies the definition has been verified on: it applies to images with exactly
-    /// this code and to no others.
-    pub strategies: Vec<StrategyId>,
+    /// The strategies the definition has been verified on, with the identity scheme they were
+    /// computed by: it applies to images with exactly this program and to no others.
+    pub strategies: Vec<StrategyKey>,
+    /// The reached code of each verified strategy's reference image, so an image that is close
+    /// to one (a patched copy) can be reported as related ([`match_definition`]).
+    pub references: Vec<CodeSignature>,
 }
 
 impl Definition {
-    /// Whether the image on `bus` runs one of this definition's strategies (walks the code, see
-    /// [`identity`]; about 0.1 s).
+    /// Whether the image on `bus` runs one of this definition's strategies. Walks the code once
+    /// (about 0.2 s); with an [`identity::Identity`] at hand use [`Definition::applies_to`].
     pub fn matches(&self, bus: &Bus) -> bool {
-        self.applies_to(identity::identify(bus).strategy)
+        self.applies_to(identity::identify(bus).key())
     }
 
-    /// Whether the definition is verified for `strategy`.
-    pub fn applies_to(&self, strategy: StrategyId) -> bool {
+    /// Whether the definition is verified for `strategy` (same scheme and id).
+    pub fn applies_to(&self, strategy: StrategyKey) -> bool {
         self.strategies.contains(&strategy)
     }
 
@@ -535,25 +540,106 @@ pub fn builtin() -> Vec<Definition> {
     vec![a9l()]
 }
 
-/// The definition for the image on `bus`, if a built-in one is verified for its strategy.
+/// The definition for the image on `bus`, if a built-in one is verified for its strategy
+/// (walks the code once).
 pub fn definition_for(bus: &Bus) -> Option<Definition> {
-    let strategy = identity::identify(bus).strategy;
-    builtin().into_iter().find(|d| d.applies_to(strategy))
+    definition_for_identity(&identity::identify(bus))
 }
 
-/// The GUFB strategy (`identity::StrategyId`), the only one the A9L definition is verified on.
+/// The built-in definition verified for the strategy `id` names, if any.
+pub fn definition_for_identity(id: &Identity) -> Option<Definition> {
+    builtin().into_iter().find(|d| d.applies_to(id.key()))
+}
+
+/// Least [`identity::CodeDiff::similarity`] for an unverified image to be reported as related to a
+/// verified strategy. FACT (public corpus): A9L2, a patched GUFB, is 0.98 from GUFB; the
+/// nearest other strategies, GUF1 and GUFA, are 0.52 and 0.61.
+pub const RELATED_SIMILARITY: f64 = 0.9;
+
+/// How a built-in definition relates to an image ([`match_definition`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DefinitionMatch {
+    /// The image runs a strategy the definition is verified on.
+    Verified(Definition),
+    /// Not verified, but the image's code is close to the verified strategy `nearest` (at least
+    /// [`RELATED_SIMILARITY`]). The definition must not be applied as it is: the image may keep
+    /// its tables elsewhere or use them differently.
+    Related { def: Definition, nearest: String, key: StrategyKey, diff: CodeDiff },
+    None,
+}
+
+impl DefinitionMatch {
+    /// The definition, only when verified.
+    pub fn verified(self) -> Option<Definition> {
+        match self {
+            DefinitionMatch::Verified(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// One line for people: `verified: ...`, `nearest verified: GUFB (...), N instructions
+    /// changed ...`, or `no verified definition`.
+    pub fn describe(&self) -> String {
+        match self {
+            DefinitionMatch::Verified(d) => format!("verified: {}", d.name),
+            DefinitionMatch::Related { nearest, key, diff, .. } => format!(
+                "nearest verified: {nearest} ({key}), {} instructions changed ({} only in a constant), {} added, {} missing; similarity {:.3}",
+                diff.changed,
+                diff.changed_constant,
+                diff.only_a,
+                diff.only_b,
+                diff.similarity()
+            ),
+            DefinitionMatch::None => "no verified definition".into(),
+        }
+    }
+}
+
+/// How the built-in definitions relate to the image on `bus`, whose code map and identity the
+/// caller has already computed (one walk): verified for its strategy, related to a verified
+/// strategy (a patched copy), or neither. `diff` counts the image as side `a` and the reference
+/// as side `b`, so `only_a` are instructions the image adds and `only_b` ones it lacks.
+pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMatch {
+    let defs = builtin();
+    if let Some(d) = defs.iter().find(|d| d.applies_to(id.key())) {
+        return DefinitionMatch::Verified(d.clone());
+    }
+    if !id.verdict.is_ok() {
+        return DefinitionMatch::None;
+    }
+    let mine = CodeSignature::of(bus, map, "image", id.key());
+    let mut best: Option<(f64, DefinitionMatch)> = None;
+    for d in &defs {
+        for r in d.references.iter().filter(|r| r.key.scheme == id.scheme) {
+            let diff = identity::compare_signatures(&mine, r);
+            let s = diff.similarity();
+            if s >= RELATED_SIMILARITY && best.as_ref().is_none_or(|(b, _)| s > *b) {
+                best = Some((s, DefinitionMatch::Related { def: d.clone(), nearest: r.name.clone(), key: r.key, diff }));
+            }
+        }
+    }
+    best.map_or(DefinitionMatch::None, |(_, m)| m)
+}
+
+/// The GUFB strategy, the only one the A9L definition is verified on.
 ///
 /// FACT (`tests/identity.rs`, research `09-calibrations/strategy-identity.md`): every image the
 /// GUFB.xdf header lists (A9L, A9M, A3M, A3M1, A3M2, D3D, S0Z, X3Z; the A9L as openeec 32 KB,
 /// dantob 56 KB and kvitek) has this id, and A9L and A9M look up the definition's tables at its
 /// addresses with its column counts. Not verified, so not covered: GUF1 and GUFA (their tables
 /// are at other addresses, e.g. 955c and 9560 for A9L's 9574) and mercury64's A9L2, a patched
-/// GUFB that searches curves A9L does not and misses some A9L does.
+/// GUFB that searches curves A9L does not and misses some A9L does (it is reported as related).
 ///
-/// The value depends on the walk and on the emulator that runs its sandbox; if
-/// `tests/identity.rs` reports it changed, rerun `cargo run --release --example identity_groups`
-/// and update it here.
-pub const GUFB: StrategyId = StrategyId(0xd606_4734_a9d2_ec1f);
+/// The value depends on [`identity::IDENTITY_SCHEME`], the walk and the emulator that runs its
+/// sandbox. If `tests/identity.rs` reports it changed, regenerate it and the signature
+/// `signatures/gufb.sig` with `cargo run --release --example identity_groups -- --golden
+/// --signatures` (the example prints the new key).
+pub const GUFB: StrategyKey = StrategyKey { scheme: 3, id: StrategyId(0x2c55_0ab8_f545_f046) };
+
+/// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`identity::CodeSignature`]).
+pub fn gufb_signature() -> CodeSignature {
+    CodeSignature::from_bytes(include_bytes!("signatures/gufb.sig")).expect("signatures/gufb.sig is a code signature")
+}
 
 /// A9L (1989-93 Mustang 5.0 SFI-MA, GUFB family). Research `a9l-tables-and-idle.md`.
 pub fn a9l() -> Definition {
@@ -643,5 +729,6 @@ pub fn a9l() -> Definition {
         tables,
         functions,
         strategies: vec![GUFB],
+        references: vec![gufb_signature()],
     }
 }

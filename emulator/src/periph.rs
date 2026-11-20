@@ -269,6 +269,11 @@ pub struct Periph {
     pub hso_edges: [HsoEdgeRing; 10],
 
     pub states: u64,
+
+    /// Tool switch, not hardware: while set, no interrupt is ever taken (pending bits still
+    /// collect). The strategy-identity sandbox (`identity::call_arguments`) sets it so that a
+    /// callee's `ret` is never followed by an interrupt entry in the same step. Reset leaves it.
+    pub irq_blocked: bool,
 }
 
 impl Periph {
@@ -318,6 +323,7 @@ impl Periph {
             hso_records: [HsoPinRecord::default(); 10],
             hso_edges: [HsoEdgeRing::default(); 10],
             states: 0,
+            irq_blocked: false,
         };
         p.reset();
         p
@@ -727,6 +733,9 @@ impl Periph {
 
     /// Highest-priority interrupt that may be taken now (ignores PSW.I, which the CPU checks).
     pub fn irq_poll(&self) -> Option<u8> {
+        if self.irq_blocked {
+            return None;
+        }
         let mut cand = self.int_pending & self.int_mask;
         match self.in_service.last() {
             Some(true) => return None,          // high in service: nothing nests

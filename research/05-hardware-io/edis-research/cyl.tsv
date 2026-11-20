@@ -1,113 +1,113 @@
-01a19b37	dantob/91DA/1DCD.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
-01a19b37	dantob/91DA/1DKD.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
-01a19b37	dantob/93DA/3DBC.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
-0e3457cd	eecanalyzer/GSALI/M2Y.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
-0e3457cd	eecanalyzer/GSALI/X1A2.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
-0e3457cd	eecanalyzer/GSALI/X2P.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=8 7b81[+7b2a]idx=8 7f93[+7b24]idx=8 7f98[+7b2a]idx=8
-0e3457cd	eecanalyzer/GSALI/Z1Z2.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
-0e3457cd	mercury64/KID2/GSALI_M2Y.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
-0e3457cd	mercury64/KID2/GSALI_X2P.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=8 7b81[+7b2a]idx=8 7f93[+7b24]idx=8 7f98[+7b2a]idx=8
-0e3457cd	mercury64/KID2/GSALI_Z1Z2.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
-0effe15c	dantob/93DA/3DAC.56k.bin	table@3c7c	sites ["3bbf", "3bc5"]	run 
-0f00a279	mercury64/KID2/300M.bin	table@4074	sites ["4010", "4015"]	run 4010[+4070]idx=8 4015[+4076]idx=8
-0f00a279	mercury64/KID2/E290.bin	table@4074	sites ["4010", "4015"]	run 4010[+4070]idx=8 4015[+4076]idx=8
-0f9a5631	eecanalyzer/CBAZA/FCL0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/J4J1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/L4C1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/S4M1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/T4M0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/U4P0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/W4H0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	eecanalyzer/CBAZA/ZA0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-0f9a5631	mercury64/KID2/T4M02.bin	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
-1105d3c2	eecanalyzer/GURE/C0S.BIN	table@5942	sites ["59b3", "59b8", "5f35", "5f3a"]	run 59b3[+593e]idx=6 59b8[+5944]idx=6 5f35[+593e]idx=6 5f3a[+5944]idx=6
-1105d3c2	eecanalyzer/GURE/L0E1.BIN	table@5942	sites ["59b3", "59b8", "5f35", "5f3a"]	run 59b3[+593e]idx=6 59b8[+5944]idx=6 5f35[+593e]idx=6 5f3a[+5944]idx=6
-12b0c4ea	eecanalyzer/CZAW0/T4J1.BIN	table@8184	sites ["82af", "82b4", "875a", "875f"]	run 82af[+8180]idx=6 82b4[+8186]idx=6 875a[+8180]idx=6 875f[+8186]idx=6
-28b885c0	eecanalyzer/CBAZ0/P5X0.bin	table@7dd2	sites ["7ec2", "7ec7", "82d3", "82d8"]	run 7ec2[+7dce]idx=6 7ec7[+7dd4]idx=6 82d3[+7dce]idx=6 82d8[+7dd4]idx=6
-2a80655e	eecanalyzer/LA3/LA3_MAF.BIN	no table
-306d5b9f	eecanalyzer/PE/PC1.BIN	no table
-306d5b9f	eecanalyzer/PE/PE.BIN	no table
-306d5b9f	eecanalyzer/PE/PF2.BIN	no table
-306d5b9f	eecanalyzer/PE/PF3.BIN	no table
-306d5b9f	eecanalyzer/PE/PK.BIN	no table
-306d5b9f	eecanalyzer/PE/PK1.BIN	no table
-3366e164	mercury64/BIGBERTHA/BERTHA.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
-377c5c13	eecanalyzer/VP1/VP1.bin	no table
-3ae74327	mercury64/KID2/P3M.bin	no table
-44d718f2	eecanalyzer/VET1/VET1.BIN	table@83e2	sites ["8436", "843b", "8836", "883b"]	run 8436[+83de]idx=6 843b[+83e4]idx=6 8836[+83de]idx=6 883b[+83e4]idx=6
-56f2a204	eecanalyzer/LHBL0/C3P1.BIN	table@4308	sites ["4212", "4217"]	run 4212[+4304]idx=8 4217[+430a]idx=8
-590b1bc5	eecanalyzer/GSALC/E1X.bin	table@7a00	sites ["7a54", "7a59", "7e6b", "7e70"]	run 7a54[+79fc]idx=8 7a59[+7a02]idx=8 7e6b[+79fc]idx=8 7e70[+7a02]idx=8
-590b1bc5	eecanalyzer/GSALC/W1M.BIN	table@7a00	sites ["7a54", "7a59", "7e6b", "7e70"]	run 7a54[+79fc]idx=6 7a59[+7a02]idx=6 7e6b[+79fc]idx=6 7e70[+7a02]idx=6
-5bcee187	mercury64/KID2/L2L.bin	no table
-5c5dc3c4	eecanalyzer/ELK1/U2L1.BIN	table@430e	sites ["4218", "421d"]	run 4218[+430a]idx=8 421d[+4310]idx=8
-5e03296c	dantob/87DA/7DAC.56k.bin	no table
-5e03296c	dantob/87DA/7DBC.56k.bin	no table
-5e08b4a4	eecanalyzer/LUX0/DA1.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
-5e08b4a4	eecanalyzer/LUX0/DB1.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
-5e08b4a4	mercury64/KID2/DA1.bin	table@3cba	sites ["3d25", "3d2a"]	run 
-63c6cf77	dantob/90DA/0DBF.56k.bin	no table
-6888dec3	mercury64/KID2/SUB2.bin	table@430e	sites ["4218", "421d"]	run 4218[+430a]idx=6 421d[+4310]idx=6
-6a8fd34c	eecanalyzer/CZAW0/W4D2.bin	table@8184 (x1.2 clock)	sites ["82af", "82b4", "875a", "875f"]	run 82af[+8180]idx=6 82b4[+8186]idx=6 875a[+8180]idx=6 875f[+8186]idx=6
-6d0ca710	eecanalyzer/AHACB/HOG0.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
-6d0ca710	eecanalyzer/AHACB/VEX1.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
-6d0ca710	eecanalyzer/VEX1/WAY1.BIN	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
-72eb5c19	mercury64/KID2/JOY0.bin	table@422a	sites ["412a", "412f"]	run 412a[+4226]idx=8 412f[+422c]idx=8
-7412479c	eecanalyzer/LHBL0/C3P2.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
-7412479c	eecanalyzer/LHBL0/C3P3.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
-7412479c	eecanalyzer/LHBL0/ICY1.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
-75d23e1d	eecanalyzer/LA/LA.BIN	no table
-8ecaa2f9	eecanalyzer/PE/PE_MAF.BIN	no table
-965d8243	openeec-X1L/X1L.bin	table@5e74	sites ["5ec8", "5ecd"]	run 5ec8[+5e70]idx=6 5ecd[+5e76]idx=6
-9cef8af2	eecanalyzer/PE/PE MAF.BIN	no table
-a1311aca	eecanalyzer/AHACA/BIO0.bin	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
-a1311aca	eecanalyzer/AHACA/MOB1.BIN	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
-a7851655	dantob/0000/0DDB.56k.bin	no table
-af066355	eecanalyzer/LHBL1/P2Y0.bin	table@43b4	sites ["42b3", "42b8"]	run 42b3[+43b0]idx=8 42b8[+43b6]idx=8
-b2d38aaf	eecanalyzer/GUFA/8LD.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-b2d38aaf	eecanalyzer/GUFA/A9S.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-b56ffb59	openeec-AA/aa.bin	no table
-b8446c75	openeec-M0M2/M0M2.bin	table@5e2e	sites ["5e82", "5e87"]	run 5e82[+5e2a]idx=4 5e87[+5e30]idx=4
-bdeb56f0	eecanalyzer/LA3/8UA.BIN	no table
-bdeb56f0	eecanalyzer/LA3/LA3.BIN	no table
-bdeb56f0	eecanalyzer/LA3/LB3.BIN	no table
-bdeb56f0	openeec-LA3/la3.bin	no table
-c97c77bc	eecanalyzer/LB2/LB2.BIN	no table
-c9af0d42	eecanalyzer/CZAJL/DZA1.bin	table@76ac (x1.2 clock)	sites ["7707", "770c", "7c94", "7c99"]	run 7707[+76a8]idx=8 770c[+76ae]idx=8 7c94[+76a8]idx=8 7c99[+76ae]idx=8
-d3a10b19	eecanalyzer/ANY1/ANY1.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/GUM0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/HAG0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/KIP0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/LAG0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/M3Y.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/NAP2.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d3a10b19	eecanalyzer/ANY1/RAT1.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
-d6064734	dantob/0A9L/A9L.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/A3M.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/A3M1.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/A3M2.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/A9M.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/D3D.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/S0Z.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	eecanalyzer/GUFB/X3Z.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	kvitek/A9L.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d6064734	openeec-A9L/A9L.bin	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d7472b7f	eecanalyzer/GUF1/A9P.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d7472b7f	eecanalyzer/GUF1/A9T.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d7472b7f	eecanalyzer/GUF1/C3W.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-d7472b7f	eecanalyzer/GUF1/C3W1.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-dd99c36b	mercury64/KID2/BAN1.bin	table@4360	sites ["4260", "4265"]	run 4260[+435c]idx=8 4265[+4362]idx=8
-dd99c36b	mercury64/KID2/diff/KID2.bin	table@4360	sites ["4260", "4265"]	run 4260[+435c]idx=8 4265[+4362]idx=8
-dfb53724	mercury64/KID2/A1C.bin	table@41ea	sites ["40f4", "40f9"]	run 40f4[+41e6]idx=8 40f9[+41ec]idx=8
-e9467c48	eecanalyzer/LHBL2/ALT0.bin	table@43b8	sites ["42b7", "42bc"]	run 42b7[+43b4]idx=8 42bc[+43ba]idx=8
-e9467c48	mercury64/KID2/LHBL0.bin	table@43b8	sites ["42b7", "42bc"]	run 42b7[+43b4]idx=8 42bc[+43ba]idx=8
-ea959f18	eecanalyzer/AHACA/AKC0.BIN	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
-f6083747	eecanalyzer/CBAZ0/HUG2.BIN	table@7dd2 (x1.2 clock)	sites ["7ec2", "7ec7", "82d3", "82d8"]	run 7ec2[+7dce]idx=8 7ec7[+7dd4]idx=8 82d3[+7dce]idx=8 82d8[+7dd4]idx=8
-fadc84fd	eecanalyzer/C1A1/C1A1.bin	table@6b6a	sites ["6bbe", "6bc3"]	run 6bbe[+6b66]idx=4 6bc3[+6b6c]idx=4
-fadc84fd	eecanalyzer/C1A1/D1L1.bin	table@6b6a	sites ["6bbe", "6bc3"]	run 6bbe[+6b66]idx=4 6bc3[+6b6c]idx=4
-fc14b4f4	mercury64/LA3_SD/LA3_SD.bin	no table
-fcbabd0f	mercury64/A9L2/A9L2_220405.bin	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
-fddbaa63	openeec-SD8A/8SD.bin	no table
-fe6321b6	eecanalyzer/GHAJ0/ANTI.bin	table@8c62	sites ["8cb6", "8cbb", "90a0", "90a5"]	run 8cb6[+8c5e]idx=4 8cbb[+8c64]idx=4 90a0[+8c5e]idx=4 90a5[+8c64]idx=4
-ffe600de	eecanalyzer/DC/DC.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
-ffe600de	eecanalyzer/DC/DE.bin	table@3cba	sites ["3d25", "3d2a"]	run 
-ffe600de	eecanalyzer/LUX0/DE.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-e4b612dc7e7c56d2	dantob/91DA/1DCD.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
+v3-e4b612dc7e7c56d2	dantob/91DA/1DKD.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
+v3-e4b612dc7e7c56d2	dantob/93DA/3DBC.56k.bin	table@3bca	sites ["3b0d", "3b13"]	run 
+v3-11d333f802d69ea9	eecanalyzer/GSALI/M2Y.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
+v3-11d333f802d69ea9	eecanalyzer/GSALI/X1A2.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
+v3-11d333f802d69ea9	eecanalyzer/GSALI/X2P.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=8 7b81[+7b2a]idx=8 7f93[+7b24]idx=8 7f98[+7b2a]idx=8
+v3-11d333f802d69ea9	eecanalyzer/GSALI/Z1Z2.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
+v3-11d333f802d69ea9	mercury64/KID2/GSALI_M2Y.BIN	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
+v3-11d333f802d69ea9	mercury64/KID2/GSALI_X2P.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=8 7b81[+7b2a]idx=8 7f93[+7b24]idx=8 7f98[+7b2a]idx=8
+v3-11d333f802d69ea9	mercury64/KID2/GSALI_Z1Z2.bin	table@7b28	sites ["7b7c", "7b81", "7f93", "7f98"]	run 7b7c[+7b24]idx=6 7b81[+7b2a]idx=6 7f93[+7b24]idx=6 7f98[+7b2a]idx=6
+v3-775a72c473e8b2c1	dantob/93DA/3DAC.56k.bin	table@3c7c	sites ["3bbf", "3bc5"]	run 
+v3-7d3a056cd07a0da0	mercury64/KID2/300M.bin	table@4074	sites ["4010", "4015"]	run 4010[+4070]idx=8 4015[+4076]idx=8
+v3-7d3a056cd07a0da0	mercury64/KID2/E290.bin	table@4074	sites ["4010", "4015"]	run 4010[+4070]idx=8 4015[+4076]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/FCL0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/J4J1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/L4C1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/S4M1.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/T4M0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/U4P0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/W4H0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	eecanalyzer/CBAZA/ZA0.BIN	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-55916edcdf4a3345	mercury64/KID2/T4M02.bin	table@7de2	sites ["7ed2", "7ed7", "82e3", "82e8"]	run 7ed2[+7dde]idx=8 7ed7[+7de4]idx=8 82e3[+7dde]idx=8 82e8[+7de4]idx=8
+v3-33f9f62467cc28fe	eecanalyzer/GURE/C0S.BIN	table@5942	sites ["59b3", "59b8", "5f35", "5f3a"]	run 59b3[+593e]idx=6 59b8[+5944]idx=6 5f35[+593e]idx=6 5f3a[+5944]idx=6
+v3-33f9f62467cc28fe	eecanalyzer/GURE/L0E1.BIN	table@5942	sites ["59b3", "59b8", "5f35", "5f3a"]	run 59b3[+593e]idx=6 59b8[+5944]idx=6 5f35[+593e]idx=6 5f3a[+5944]idx=6
+v3-e708e5b1cf7b8d36	eecanalyzer/CZAW0/T4J1.BIN	table@8184	sites ["82af", "82b4", "875a", "875f"]	run 82af[+8180]idx=6 82b4[+8186]idx=6 875a[+8180]idx=6 875f[+8186]idx=6
+v3-a8fe93d3d6716fab	eecanalyzer/CBAZ0/P5X0.bin	table@7dd2	sites ["7ec2", "7ec7", "82d3", "82d8"]	run 7ec2[+7dce]idx=6 7ec7[+7dd4]idx=6 82d3[+7dce]idx=6 82d8[+7dd4]idx=6
+v3-76248ade5032fa86	eecanalyzer/LA3/LA3_MAF.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PC1.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PE.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PF2.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PF3.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PK.BIN	no table
+v3-410aa15cbc36b89a	eecanalyzer/PE/PK1.BIN	no table
+v3-b6cca376fa4a1c2e	mercury64/BIGBERTHA/BERTHA.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
+v3-528b2196c5c96d8c	eecanalyzer/VP1/VP1.bin	no table
+v3-e4338850b4235e4a	mercury64/KID2/P3M.bin	no table
+v3-50a1cbf89b0f2180	eecanalyzer/VET1/VET1.BIN	table@83e2	sites ["8436", "843b", "8836", "883b"]	run 8436[+83de]idx=6 843b[+83e4]idx=6 8836[+83de]idx=6 883b[+83e4]idx=6
+v3-9b7813e54acc8c1d	eecanalyzer/LHBL0/C3P1.BIN	table@4308	sites ["4212", "4217"]	run 4212[+4304]idx=8 4217[+430a]idx=8
+v3-9ea98c2db532ca13	eecanalyzer/GSALC/E1X.bin	table@7a00	sites ["7a54", "7a59", "7e6b", "7e70"]	run 7a54[+79fc]idx=8 7a59[+7a02]idx=8 7e6b[+79fc]idx=8 7e70[+7a02]idx=8
+v3-9ea98c2db532ca13	eecanalyzer/GSALC/W1M.BIN	table@7a00	sites ["7a54", "7a59", "7e6b", "7e70"]	run 7a54[+79fc]idx=6 7a59[+7a02]idx=6 7e6b[+79fc]idx=6 7e70[+7a02]idx=6
+v3-961446d3e547ee7a	mercury64/KID2/L2L.bin	no table
+v3-d94354c3d014a7d4	eecanalyzer/ELK1/U2L1.BIN	table@430e	sites ["4218", "421d"]	run 4218[+430a]idx=8 421d[+4310]idx=8
+v3-ab46879191442a0f	dantob/87DA/7DAC.56k.bin	no table
+v3-ab46879191442a0f	dantob/87DA/7DBC.56k.bin	no table
+v3-ee58d488cb77e8e7	eecanalyzer/LUX0/DA1.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-ee58d488cb77e8e7	eecanalyzer/LUX0/DB1.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-ee58d488cb77e8e7	mercury64/KID2/DA1.bin	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-e03e313fd374ed16	dantob/90DA/0DBF.56k.bin	no table
+v3-75ea42562a29174f	mercury64/KID2/SUB2.bin	table@430e	sites ["4218", "421d"]	run 4218[+430a]idx=6 421d[+4310]idx=6
+v3-8c36ca25459ce942	eecanalyzer/CZAW0/W4D2.bin	table@8184 (x1.2 clock)	sites ["82af", "82b4", "875a", "875f"]	run 82af[+8180]idx=6 82b4[+8186]idx=6 875a[+8180]idx=6 875f[+8186]idx=6
+v3-c5684ca947e5b3b6	eecanalyzer/AHACB/HOG0.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
+v3-c5684ca947e5b3b6	eecanalyzer/AHACB/VEX1.bin	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
+v3-c5684ca947e5b3b6	eecanalyzer/VEX1/WAY1.BIN	table@73ce	sites ["74b4", "74b9"]	run 74b4[+73ca]idx=8 74b9[+73d0]idx=8
+v3-6c2c1f41dfb491a4	mercury64/KID2/JOY0.bin	table@422a	sites ["412a", "412f"]	run 412a[+4226]idx=8 412f[+422c]idx=8
+v3-cac645bb8152953a	eecanalyzer/LHBL0/C3P2.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
+v3-cac645bb8152953a	eecanalyzer/LHBL0/C3P3.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
+v3-cac645bb8152953a	eecanalyzer/LHBL0/ICY1.bin	table@43b2	sites ["42b2", "42b7"]	run 42b2[+43ae]idx=8 42b7[+43b4]idx=8
+v3-2604f6ff6d7d381a	eecanalyzer/LA/LA.BIN	no table
+v3-48fad04982ccf9a2	eecanalyzer/PE/PE_MAF.BIN	no table
+v3-b35a69675b64be0f	openeec-X1L/X1L.bin	table@5e74	sites ["5ec8", "5ecd"]	run 5ec8[+5e70]idx=6 5ecd[+5e76]idx=6
+v3-0fc4cf1af89a0b99	eecanalyzer/PE/PE MAF.BIN	no table
+v3-2ae6734fa0f25481	eecanalyzer/AHACA/BIO0.bin	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
+v3-2ae6734fa0f25481	eecanalyzer/AHACA/MOB1.BIN	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
+v3-c50e18b93ebbafe5	dantob/0000/0DDB.56k.bin	no table
+v3-720e24152db9fbc4	eecanalyzer/LHBL1/P2Y0.bin	table@43b4	sites ["42b3", "42b8"]	run 42b3[+43b0]idx=8 42b8[+43b6]idx=8
+v3-deefb6378bb5f0a9	eecanalyzer/GUFA/8LD.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-deefb6378bb5f0a9	eecanalyzer/GUFA/A9S.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-a32e7c74e0f01d4c	openeec-AA/aa.bin	no table
+v3-ec0c42cf39c51f50	openeec-M0M2/M0M2.bin	table@5e2e	sites ["5e82", "5e87"]	run 5e82[+5e2a]idx=4 5e87[+5e30]idx=4
+v3-a6b72125109aee48	eecanalyzer/LA3/8UA.BIN	no table
+v3-a6b72125109aee48	eecanalyzer/LA3/LA3.BIN	no table
+v3-a6b72125109aee48	eecanalyzer/LA3/LB3.BIN	no table
+v3-a6b72125109aee48	openeec-LA3/la3.bin	no table
+v3-9fd45e71408d98a8	eecanalyzer/LB2/LB2.BIN	no table
+v3-ca4773389794ee78	eecanalyzer/CZAJL/DZA1.bin	table@76ac (x1.2 clock)	sites ["7707", "770c", "7c94", "7c99"]	run 7707[+76a8]idx=8 770c[+76ae]idx=8 7c94[+76a8]idx=8 7c99[+76ae]idx=8
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/ANY1.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/GUM0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/HAG0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/KIP0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/LAG0.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/M3Y.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/NAP2.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-58665f2f230dd1ef	eecanalyzer/ANY1/RAT1.bin	table@6c4a	sites ["6c9e", "6ca3"]	run 6c9e[+6c46]idx=6 6ca3[+6c4c]idx=6
+v3-2c550ab8f545f046	dantob/0A9L/A9L.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/A3M.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/A3M1.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/A3M2.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/A9M.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/D3D.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/S0Z.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	eecanalyzer/GUFB/X3Z.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	kvitek/A9L.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-2c550ab8f545f046	openeec-A9L/A9L.bin	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-d444a58c98536afc	eecanalyzer/GUF1/A9P.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-d444a58c98536afc	eecanalyzer/GUF1/A9T.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-d444a58c98536afc	eecanalyzer/GUF1/C3W.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-d444a58c98536afc	eecanalyzer/GUF1/C3W1.BIN	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-3d849aa6486cfac6	mercury64/KID2/BAN1.bin	table@4360	sites ["4260", "4265"]	run 4260[+435c]idx=8 4265[+4362]idx=8
+v3-3d849aa6486cfac6	mercury64/KID2/diff/KID2.bin	table@4360	sites ["4260", "4265"]	run 4260[+435c]idx=8 4265[+4362]idx=8
+v3-46736244e581e1d4	mercury64/KID2/A1C.bin	table@41ea	sites ["40f4", "40f9"]	run 40f4[+41e6]idx=8 40f9[+41ec]idx=8
+v3-d9f7c296a88b958c	eecanalyzer/LHBL2/ALT0.bin	table@43b8	sites ["42b7", "42bc"]	run 42b7[+43b4]idx=8 42bc[+43ba]idx=8
+v3-d9f7c296a88b958c	mercury64/KID2/LHBL0.bin	table@43b8	sites ["42b7", "42bc"]	run 42b7[+43b4]idx=8 42bc[+43ba]idx=8
+v3-89c72f58c763c89a	eecanalyzer/AHACA/AKC0.BIN	table@70be	sites ["71a4", "71a9"]	run 71a4[+70ba]idx=8 71a9[+70c0]idx=8
+v3-0435285a9faae0be	eecanalyzer/CBAZ0/HUG2.BIN	table@7dd2 (x1.2 clock)	sites ["7ec2", "7ec7", "82d3", "82d8"]	run 7ec2[+7dce]idx=8 7ec7[+7dd4]idx=8 82d3[+7dce]idx=8 82d8[+7dd4]idx=8
+v3-b5616035f5355688	eecanalyzer/C1A1/C1A1.bin	table@6b6a	sites ["6bbe", "6bc3"]	run 6bbe[+6b66]idx=4 6bc3[+6b6c]idx=4
+v3-b5616035f5355688	eecanalyzer/C1A1/D1L1.bin	table@6b6a	sites ["6bbe", "6bc3"]	run 6bbe[+6b66]idx=4 6bc3[+6b6c]idx=4
+v3-179893db39600a5f	mercury64/LA3_SD/LA3_SD.bin	no table
+v3-e449c592a23508e6	mercury64/A9L2/A9L2_220405.bin	table@3da0	sites ["3dfb", "3e00"]	run 3dfb[+3d9c]idx=8 3e00[+3da2]idx=8
+v3-ecd7f4b6e1648050	openeec-SD8A/8SD.bin	no table
+v3-39262206ff495d80	eecanalyzer/GHAJ0/ANTI.bin	table@8c62	sites ["8cb6", "8cbb", "90a0", "90a5"]	run 8cb6[+8c5e]idx=4 8cbb[+8c64]idx=4 90a0[+8c5e]idx=4 90a5[+8c64]idx=4
+v3-3f861e08d444d8b5	eecanalyzer/DC/DC.BIN	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-3f861e08d444d8b5	eecanalyzer/DC/DE.bin	table@3cba	sites ["3d25", "3d2a"]	run 
+v3-3f861e08d444d8b5	eecanalyzer/LUX0/DE.BIN	table@3cba	sites ["3d25", "3d2a"]	run 

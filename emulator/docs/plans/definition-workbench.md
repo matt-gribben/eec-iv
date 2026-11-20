@@ -23,11 +23,15 @@ another agent) can rerun the evidence rather than trust the author.
   functions) the input and the signs the caller asked for.
 - **Built-in A9L definition** (13 tables, 11 curves); tables marked confirmed when the module reads
   them with the defined column count.
-- **Strategy identity** (phase 1, `src/identity.rs`): strategy id = hash of the code a static walk
-  reaches, calibration id = hash of the rest. Checked on the 113 public images (53 strategy ids,
-  `research/09-calibrations/strategy-identity.md`). The A9L definition now applies by strategy id,
-  to GUFB only: GUF1 and GUFA, which the old code fingerprint also matched, keep their tables at
-  other addresses.
+- **Strategy identity** (phase 1, `src/identity.rs`, scheme 3): strategy id = hash of the program a
+  static walk reaches (instructions, vectors, call arguments), calibration id = hash of the rest
+  (jump-table cells included); ids carry the scheme (`v3-...`), and a verdict
+  marks images that are not 8061 programs. The UI's A9L labels and the command layer's A9L-only
+  commands follow the same identity; `info` and `definition` show it, and report a patched copy
+  (A9L2) as related to GUFB without applying the definition. Checked on the 113 public images
+  (53 strategy ids, `research/09-calibrations/strategy-identity.md`). The A9L definition applies
+  by strategy id, to GUFB only: GUF1 and GUFA, which the old code fingerprint also matched, keep
+  their tables at other addresses.
 - **Instruments window** with live tables and curves, and the raw "found by lookup" lists.
 - **Routines** (`src/routine.rs`): scripted runs on emulated time with checks. These become the
   agent's way to put the strategy into the conditions an experiment needs.
@@ -71,7 +75,7 @@ addresses have not been checked.
   the way their strategy folders do (GUFB, CBAZA, LA3, …) before relying on it.
 - **Calibration identity** (catch code) = a hash of the data region, so one strategy's definition
   serves every calibration of it, and remaps diff against the right stock image.
-- The UI's A9L labels (`labels.rs`, by file name today) move to the same identity.
+- The UI's A9L labels (`labels.rs`) follow the same identity (done in phase 1).
 
 ### 2. Discovery
 

@@ -28,6 +28,11 @@ pub struct Bus {
     /// A9L reads its fuel-pump monitor on 0x0930 bit 2 (INFERENCE from @26bd, see
     /// `research/05-hardware-io/hsi-sti-sto.md`).
     pub input_ports: Vec<(u16, u8)>,
+    /// Tool switch, not hardware: while `Some`, data reads (not instruction fetches) from the ROM
+    /// return 0 except inside the listed inclusive ranges. The strategy-identity sandbox
+    /// (`identity::call_arguments`) sets it so that how a callee returns depends on the program
+    /// (its code and the argument bytes after the calls it runs), not on calibration data.
+    pub rom_data_windows: Option<Vec<(u16, u16)>>,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -49,6 +54,7 @@ impl Bus {
             periph: Periph::new(),
             stats: BusStats::default(),
             input_ports: Vec::new(),
+            rom_data_windows: None,
         }
     }
 
@@ -84,6 +90,10 @@ impl Bus {
         match addr {
             0x0000 | 0x0001 => 0,
             0x0002..=0x000F => self.periph.read_sfr(addr as u8),
+            a if self.rom_data_windows.is_some() && a >= self.rom_start => {
+                let open = self.rom_data_windows.as_ref().is_some_and(|w| w.iter().any(|&(lo, hi)| a >= lo && a <= hi));
+                if open { self.peek_mem(a) } else { 0 }
+            }
             _ => self.peek_mem(addr),
         }
     }
