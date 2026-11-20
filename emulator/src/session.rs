@@ -1116,6 +1116,7 @@ impl Session {
     }
 
     /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
+    // Gate: CONSUMERS[engine] "session set_pip_rpm default" (4 without an engine profile).
     fn pips_per_rev_default(&self) -> u8 {
         self.image.as_ref().and_then(Image::profile).and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
     }

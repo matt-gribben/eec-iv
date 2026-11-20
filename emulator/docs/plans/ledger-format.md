@@ -1023,6 +1023,17 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
     (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
     "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
     those comments in production code to equal the table.
+  - Step 2: the table also lists the sites that read a profile and fall back to a generic value
+    without it: `session set_pip_rpm default` and `ui PIP pulses per revolution` (engine; 4 PIPs
+    per revolution without one, tested by `set_pip_rpm_defaults_to_the_engine_profile`) and `ui
+    bench plant` (the KOEO presets, the bench model and its BP wave).
+  - Step 2: `every_profile_read_is_a_listed_consumer` (`tests/ledger_format.rs`) checks the other
+    direction. Every production line that reads a profile `Option`, a `LedgerRef` accessor, or
+    asks for a capability's gate (`Capability::…`, a UI `Control::…`) must sit in a function
+    whose gate comment names that capability. The exceptions are listed in the test by file,
+    function and capability, with the reason: code inside an `EngineSim` (it exists only through
+    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_bit`
+    helper, `info`'s capability report, and the dashboard snapshot's own `engine` field.
 
 ### 6.3 Session gates
 
@@ -1537,6 +1548,9 @@ pattern) and `tests/ledger_format.rs` (no corpus).
 | C1 | `gufb_conflicts_are_the_known_three` | `conflicts` paths are exactly `signal.am1`, `signal.am2`, `signal.am1_port`, `signal.am2_port`, `ram.fmem` and `ram.ectcnt` | delete one `conflict` line |
 | N1 | `no_hard_coded_a9l_in_production` (step 2: the scan stops at each file's `mod tests`, because some files now have `#[cfg(test)] use` lines that keep unchanged in-source tests compiling; it also forbids `builtin_gufb(`, `LedgerRef::gufb(`, `BUILTIN[0]`, `gufb::GUFB` and `PORT_0930` outside the wrappers, which it names by file and function) | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src`, except the developer default ROM path in `app.rs` (§10.7) | put `harness::A9L_KAM` back into `session.rs` |
 | U1 | `labels_from_the_ledger` (UI, in-source) | `for_strategy(GUFB)` gives `name == "A9L"` and the §4.11 display names on their pins; a no-ledger key gives `"generic"` | swap two signals' pins |
+| K1 | `consumers_match_the_gate_sites` (step 2) | the gate comments in production code are exactly `CONSUMERS` | remove one gate comment |
+| K2 | `every_profile_read_is_a_listed_consumer` (step 2) | every profile read or gate request sits under a gate comment for its capability, or in a listed exception | remove the `ui bench plant` comment from `bench_presets`; drop one exception; add an uncommented `dashboard` read |
+| K3 | `set_pip_rpm_defaults_to_the_engine_profile` (step 2, corpus) | `set_pip_rpm` without `pips_per_rev` uses the engine profile's value (3 in an edited ledger), else 4 | make the default ignore the profile |
 
 ### 12.3 Unchanged
 

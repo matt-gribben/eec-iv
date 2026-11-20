@@ -1150,3 +1150,23 @@ fn a_directory_ledger_drives_the_session() {
     assert_eq!(s.log().iter().filter_map(|c| c.get("cmd").and_then(Value::as_str)).collect::<Vec<_>>(), ["ledgers", "load"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// CONSUMERS[engine] "session set_pip_rpm default": without `pips_per_rev`, `set_pip_rpm` uses
+/// the engine profile's PIPs per revolution (3 in an edited GUFB ledger), and 4 when the
+/// strategy has no engine profile.
+#[test]
+fn set_pip_rpm_defaults_to_the_engine_profile() {
+    let Some(rom) = common::required(A9L) else { return };
+    let from = "pips_per_rev   = { v = 4,";
+    assert_eq!(BUILTIN[0].text.matches(from).count(), 1);
+    let text = BUILTIN[0].text.replacen(from, "pips_per_rev   = { v = 3,", 1);
+    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine).collect();
+    for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
+        let mut s = Session::with_registry(reg);
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
+        assert_eq!(r.get("pips_per_rev").and_then(Value::as_i64), Some(want));
+        assert_eq!(r.get("hz").and_then(Value::as_f64), Some(1500.0 / 60.0 * want as f64));
+    }
+}

@@ -537,3 +537,109 @@ fn consumers_match_the_gate_sites() {
     // Every capability has its row, in Capability::ALL order.
     assert_eq!(CONSUMERS.iter().map(|(c, _)| *c).collect::<Vec<_>>(), Capability::ALL.to_vec());
 }
+
+/// The other direction: every production line that reads a capability's profile, or asks for a
+/// capability's gate, is inside a function whose gate comment names that capability (in the
+/// comment block above the `fn` or in its body before the read). So with
+/// `consumers_match_the_gate_sites`, `CONSUMERS` lists every reader. The functions that read a
+/// profile on behalf of gated callers, or that report the capability list itself, are listed
+/// below by file and function with the reason.
+#[test]
+fn every_profile_read_is_a_listed_consumer() {
+    // What a read of each capability looks like in code.
+    let reads: [(Capability, &[&str]); 5] = [
+        (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle"]),
+        (
+            Capability::SelfTest,
+            &[".self_test.as_ref()", "Capability::SelfTest", "Control::Codes", "Control::RunKoeo", "Control::RunKoer", "Control::StiSwitch"],
+        ),
+        (Capability::Dashboard, &[".dashboard.as_ref()", ".ledger.dashboard()", "Capability::Dashboard", "Control::Dashboard"]),
+        (Capability::Bench, &[".bench.as_ref()", ".ledger.bench()", "Capability::Bench", "Control::VehicleBench"]),
+        (
+            Capability::Engine,
+            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::EngineTab", "Control::Start", "Control::RoutineRunEngine"],
+        ),
+    ];
+    // (file, function, capability, reason): readers that are not consumers of their own.
+    const SIM: &str = "inside an EngineSim, which is built only from a LedgerRef, and LedgerRef::new needs the engine profile (and so the bench profile): CONSUMERS[engine] \"EngineSim::for_ledger\"";
+    let mechanism: &[(&str, &str, Capability, &str)] = &[
+        ("src/engine.rs", "new", Capability::Bench, SIM),
+        ("src/engine.rs", "profile", Capability::Engine, SIM),
+        ("src/engine.rs", "attach", Capability::Bench, SIM),
+        ("src/engine.rs", "physics", Capability::Engine, SIM),
+        ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
+        ("src/session.rs", "owned_ports", Capability::Bench, SIM),
+        ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
+        ("ui/src/panels/engine.rs", "ignition_kind", Capability::Engine, SIM),
+        ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
+        ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
+        ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Dashboard, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Bench, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session.rs", "info", Capability::Engine, "info reports the capability list (a9l_features, §6.5)"),
+        ("ui/src/instruments.rs", "render_dash", Capability::Engine, "the snapshot's engine state (s.engine), not a profile"),
+    ];
+    // The files that define the profile and the gates.
+    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let lines = production_lines();
+    let fn_name = |code: &str| -> Option<String> {
+        let i = code.find("fn ")?;
+        if i > 0 && !code.as_bytes()[i - 1].is_ascii_whitespace() {
+            return None;
+        }
+        let name: String = code[i + 3..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        (!name.is_empty() && code[i + 3 + name.len()..].starts_with(['(', '<'])).then_some(name)
+    };
+    let mut bad = Vec::new();
+    let mut used = std::collections::BTreeSet::new();
+    for (idx, (file, n, line)) in lines.iter().enumerate() {
+        if skip.contains(&file.as_str()) {
+            continue;
+        }
+        let code = code_of(line);
+        for (cap, pats) in &reads {
+            if !pats.iter().any(|p| code.contains(p)) {
+                continue;
+            }
+            // The enclosing function: the nearest `fn` line above in the same file.
+            let mut f = idx;
+            let name = loop {
+                if lines[f].0 != *file {
+                    break None;
+                }
+                if let Some(name) = fn_name(code_of(&lines[f].2)) {
+                    break Some((f, name));
+                }
+                if f == 0 {
+                    break None;
+                }
+                f -= 1;
+            };
+            let Some((f, name)) = name else {
+                bad.push(format!("{file}:{n}: a {cap} read outside a function"));
+                continue;
+            };
+            // The comment block above the fn (comments and attributes), and the body to the read.
+            let mut start = f;
+            while start > 0 && lines[start - 1].0 == *file && {
+                let t = lines[start - 1].2.trim_start();
+                t.starts_with("//") || t.starts_with("#[")
+            } {
+                start -= 1;
+            }
+            let tag = format!("CONSUMERS[{}]", cap.name());
+            if lines[start..=idx].iter().any(|(_, _, l)| l.contains(&tag)) {
+                continue;
+            }
+            if let Some(m) = mechanism.iter().find(|(mf, mn, mc, _)| *mf == file && *mn == name && mc == cap) {
+                used.insert((m.0, m.1, m.2));
+                continue;
+            }
+            bad.push(format!("{file}:{n}: fn {name} reads {cap} with no gate comment: {}", line.trim()));
+        }
+    }
+    let stale: Vec<_> = mechanism.iter().filter(|(f, n, c, _)| !used.contains(&(*f, *n, *c))).collect();
+    assert!(bad.is_empty() && stale.is_empty(), "profile reads with no CONSUMERS row:\n{}\nmechanism entries that read nothing: {stale:?}", bad.join("\n"));
+}

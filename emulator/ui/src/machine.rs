@@ -403,6 +403,7 @@ impl Machine {
         self.rom = Some(rom);
         // A grounded STI does not carry over to a strategy whose STI switch is disabled (it
         // could not be opened again).
+        // Gate: CONSUMERS[self_test] "ui STI switch".
         if self.gate(Control::StiSwitch).is_err() {
             self.inputs.sti_grounded = false;
         }
@@ -473,6 +474,7 @@ impl Machine {
 
     /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's, else
     /// [`DEFAULT_PIPS_PER_REV`].
+    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (4 without an engine profile).
     pub fn pips_per_rev(&self) -> f64 {
         self.profile().and_then(|p| p.engine.as_ref()).map_or(DEFAULT_PIPS_PER_REV, |e| e.pips_per_rev as f64)
     }
@@ -550,6 +552,7 @@ impl Machine {
         self.apply_inputs();
     }
 
+    // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets).
     fn bench_presets(&mut self) {
         let Some(b) = self.profile().and_then(|p| p.bench.as_ref()) else { return };
         for &(ch, v) in &b.koeo_ad {
@@ -558,6 +561,7 @@ impl Machine {
     }
 
     /// HSI pins driven by a generator or by the plant (their switches have no effect).
+    // Gate: CONSUMERS[bench] "ui bench plant" (the BP wave's pin).
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
         let mut m = owned;
@@ -588,6 +592,7 @@ impl Machine {
     /// Pushes [`Inputs`] and the A/D values into the CPU. Generators are only (re)started when
     /// their rate changes, and pins a generator or the plant drives keep their current level, so
     /// calling this again with unchanged inputs changes nothing.
+    // Gate: CONSUMERS[bench] "ui bench plant" (the bench model and its BP wave).
     fn apply_inputs(&mut self) {
         let plant = self.plant();
         if self.model.as_ref().map(Model::plant) != Some(plant).filter(|&p| p != Plant::None) {

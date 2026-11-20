@@ -103,7 +103,8 @@ impl fmt::Display for Capability {
     }
 }
 
-/// Each capability's gate sites (§6.1), by name. Each site's code carries a gate comment naming
+/// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
+/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
 /// `phase` has no consumer on main (ignition-switch reads it).
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
@@ -116,8 +117,11 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
     ),
     (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "session engine commanded spark"]),
-    (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "eec-run --a9l-koeo"]),
-    (Capability::Engine, &["session plant engine", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run"]),
+    (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
+    (
+        Capability::Engine,
+        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
+    ),
     (Capability::Phase, &[]),
 ];
 
