@@ -30,7 +30,7 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 
 ## Classification table
 - PIPsC is the run-time index into the RPM table, which equals the number of cylinders.
-- Ign type is the strategy's byte that gates the SAW path. The value 4 is FACT: it selects the 0x604 path.
+- Ign type is the strategy's byte that gates the SAW path. The value 4 is FACT: it selects the 0x604 path. FACT (2026-11-21, ANY1, ANTI, VET1, poke runs): every value ≥ 4 selects it and 0-3 do not ([`../05-hardware-io/edis-native/`](../05-hardware-io/edis-native/README.md)).
 
 ### A. SAW emitted in the run (EDIS)
 
@@ -132,7 +132,7 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 ### ANTI caveats
 - At 2500 RPM and above, the spark is stuck at 19° under every A/D setting tried (all channels at 0x080, 0x100, 0x300, 0x380, and each channel alone at 0x080).
 - No injector pulses appear on the bare bench.
-- **UNKNOWN:** which input ANTI needs, for example a MAP frequency on another HSI pin or a failure-mode default. It needs its own input model before it behaves like a running engine.
+- **The input ANTI needs** (answered 2026-11-21). FACT (runs): edges on HSI2. With a 100 or 159 Hz square wave there, ANTI injects on HSO 0-3 and its fuel and spark follow MAF (A/D 6). INFERENCE: HSI2 is its BP sensor. Details in [`../05-hardware-io/edis-native/GHAJ0-ANTI.md`](../05-hardware-io/edis-native/GHAJ0-ANTI.md).
 
 ### EDIS-6, primary: ANY1/ANY1.bin
 - Any of the 8 members works; they differ only in calibration.
@@ -141,7 +141,7 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
   - fixed 10° mode at 0x58d1;
   - formula at 0x58da-0x58e2;
   - clamps at 0x58e9-0x5907;
-  - +0x800 gate at 0x590b (flag [0xd476] = 0);
+  - +0x800 gate at 0x590b (flag [Rf8+0x2a] = [0xce96] = 0; CONFLICT: earlier text said [0xd476], which is Rfa+0x2a and also 0);
   - `×0x6aab` at 0x5944;
   - `ldw R96,4762` at 0x596d.
 - **HSO commands:** table 0x4762 holds 0x55 (set ch5) and 0xc5 (clear ch5).
