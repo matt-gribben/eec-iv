@@ -973,7 +973,9 @@ impl Dcl {
     /// with length nibble E); in others it re-initialises itself instead (`390c-3915`: `di`,
     /// SP = 0x08C6, `call 2032`), which clears RAM and puts the CART back in UART mode, so the
     /// frames stop and this returns a timeout (seen at 19200 when command 25 starts between 2.1
-    /// and 3.65 s with length nibble 4, including straight after Go CART, and at 9600).
+    /// and 3.65 s with length nibble 4, including straight after Go CART, and at 9600). The
+    /// tests (`tests/dcl_link.rs`) cover 2400 after `set_baud` and 19200 straight after Go
+    /// CART; the other cases are from exploratory runs not kept as tests.
     /// FACT (X1L code and a traced run): the re-initialisation is the background branch
     /// `22e3-22f7`, taken when R2a bit 6 is set (`2db3`, the end of the self-test routine
     /// `2d88`) and Re7 bit 1 is clear (or Re2 bit 7 is clear). Re7 bit 1 is copied at
