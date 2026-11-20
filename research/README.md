@@ -28,7 +28,7 @@ This corpus is **research and specification only** under `research/` — it does
 | [06-diagnostics/](./06-diagnostics/) | Self-test procedures, DTCs, STI/STO, DCL maps; DCL/CART ROM scan and register map in [dcl-research/](./06-diagnostics/dcl-research/README.md) |
 | [07-tools-and-community/](./07-tools-and-community/) | SAD, Binary Editor, Moates/TwEECer, definition formats |
 | [08-emulator-notes/](./08-emulator-notes/) | Emulator architecture, IRQ/timer model, ROM load rules, [readiness report](./08-emulator-notes/readiness-report.md) |
-| [09-calibrations/](./09-calibrations/) | Priority BOA Cosworth catch codes (1GAA/1GAB/BABY), strategy structure, [roms/](./09-calibrations/roms/) |
+| [09-calibrations/](./09-calibrations/) | Priority BOA Cosworth catch codes (1GAA/1GAB/BABY), strategy structure, [roms/](./09-calibrations/roms/); [strategy catalogue](./09-calibrations/strategy-catalog.md) of every public strategy: vehicle, engine and ECU features, labelled and sourced ([TSV](./09-calibrations/strategy-catalog.tsv)) |
 | [10-sources/](./10-sources/) | Local primary/secondary PDFs, pocket-guide scans, SAD sources, bibliography |
 | [11-j3-interface/](./11-j3-interface/) | J3 service port: MBus protocol + measured timing, pinout/electrical, dump/snoop/emulate procedures, **J3 Bridge hardware spec** (RP2350), golden bus captures |
 

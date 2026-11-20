@@ -32,6 +32,7 @@ Per-strategy / per-calibration notes for Ford EEC-IV (and related) binaries used
 | [roms/](./roms/) | Binary dumps + [MANIFEST.md](./roms/MANIFEST.md) |
 | [rom-format.md](./rom-format.md) | Binary layout, bank/strategy/cal split, checksums |
 | [strategy-structure.md](./strategy-structure.md) | How strategies and calibrations attach (banks, IDs, tools, emulator loaders) |
+| [strategy-catalog.md](./strategy-catalog.md) | Every public strategy (53 EEC-IV keys, 8 EEC-V groups) with vehicle, years, market, engine, fuel metering, transmission, part number, processor, banks, checksum, ignition, DCL, DUCE, PATS and emulator support, each labelled and sourced; conflicts; the BOA, BOB and Mondeo targets with no image. Machine-readable copy: [strategy-catalog.tsv](./strategy-catalog.tsv) |
 | [strategy-identity.md](./strategy-identity.md) | The 113 public EEC-IV images grouped by a hash of their code (53 strategy ids), calibration ids, and why the A9L definition applies to GUFB only |
 | [ignition-by-strategy.md](./ignition-by-strategy.md) | Which public strategies drive TFI (SPOUT) or EDIS-4/6/8 (SAW), their cylinder counts, SAW channels and code addresses, and the dormant EDIS path in GUFB/A9L |
 | [comparison.md](./comparison.md) | Side-by-side 1GAA vs 1GAB vs BABY |
