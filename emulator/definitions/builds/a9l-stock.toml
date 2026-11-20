@@ -1,0 +1,12 @@
+# Build (schema build/1): the A9L strategy on its own engine, hardware and car (the home run).
+# Format: docs/plans/engine-physics.md §6.6.
+
+schema   = "build/1"
+id       = "a9l-stock"
+strategy = "GUFB/A9L"
+engine   = "ford-302-ho-1989"
+hardware = "mustang-50-sefi-maf-1989"
+vehicle  = "mustang-50-t5-1989"
+
+[wiring]
+injector_channel_to_cylinder = { v = [1, 2, 3, 4, 5, 6, 7, 8], label = "INFERENCE", src = "by cylinder number (plan §3.1 default)" }

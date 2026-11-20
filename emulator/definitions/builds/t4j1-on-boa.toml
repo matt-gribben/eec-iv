@@ -1,0 +1,21 @@
+# Build (schema build/1), plan §6.6. It shows the override and wiring mechanism; the loader still
+# refuses it (see the status paragraph under §6.6 and tests/defs_files.rs).
+
+schema   = "build/1"
+id       = "t4j1-on-boa"
+strategy = "CZAW0/T4J1"
+engine   = "ford-cosworth-boa-2.9-24v"
+hardware = "scorpio-cosworth-boa-ema100-1991"
+vehicle  = "scorpio-mk1-auto"   # file still to be written
+
+[overrides]
+"induction.manifold_volume" = { v = 3.0, unit = "L", label = "INFERENCE", src = "placeholder until measured" }
+"throttle.bore"             = { v = 65, unit = "mm", label = "INFERENCE", src = "placeholder until measured" }
+"injectors.rated_flow"      = { v = 19.0, unit = "lb/h", label = "INFERENCE", src = "placeholder near the sizing check" }
+"injectors.dead_time"       = { v = "cal:T4J1", label = "INFERENCE", src = "use the strategy's own until measured" }
+"maf.curve"                 = { v = "cal:T4J1", label = "INFERENCE", src = "treat the meter as the strategy's until the 1GAA dump exists" }
+"thermistor.curve"          = { v = "cal:T4J1", label = "INFERENCE", src = "use the strategy's own until measured" }
+"friction.inertia"          = { v = 0.18, unit = "kg*m2", label = "INFERENCE", src = "placeholder" }
+
+[wiring]
+injector_channel_to_cylinder = { v = [1, 2, 3, 4, 5, 6], label = "INFERENCE", src = "by cylinder number" }

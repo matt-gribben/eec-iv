@@ -1,0 +1,20 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# Values are today's EngineConfig tail (emulator/src/engine.rs at 703f850), so a build on this
+# file drives the same vehicle the A9L tests run.
+
+schema = "vehicle/1"
+id     = "mustang-50-t5-1989"
+name   = "1989-93 Mustang 5.0, Borg-Warner T5 manual"
+
+[driveline]
+gears       = { v = [2.95, 1.94, 1.34, 1.00, 0.63], label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default ('Borg-Warner T5'); ratios not checked against a Ford document" }
+final_drive = { v = 2.73, label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default; not checked against the car" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "emulator/src/engine.rs physics() drive torque factor" }
+
+[wheels]
+radius = { v = 0.316, unit = "m", label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default" }
+
+[body]
+mass = { v = 1550, unit = "kg", label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default" }
+cda  = { v = 0.72, unit = "m2", label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default (Cd x A)" }
+crr  = { v = 0.012, label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default" }
