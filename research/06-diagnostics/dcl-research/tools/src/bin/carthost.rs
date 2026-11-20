@@ -1,7 +1,7 @@
 //! A synthetic DCL host that carries on past the baud switch into CART mode, with a minimal
 //! model of the CART frame cycle. Evidence for `cart-register-map.md`.
 //!
-//! Usage: `carthost <path-substring> [seconds] [TAB:CMD:MAP:STRIDE:ESIZE] [ADDR=VAL ...]`
+//! Usage: `carthost <path-substring> [seconds] [TAB:CMD:MAP:STRIDE:ESIZE] [ADDR=VAL ...] [map4]`
 //!
 //! UART phase (HWREF §16-4): from 2000 ms the host sends Echo Module ID, 100 ms of nothing, then
 //! Go CART, one byte every 5 ms, by putting the byte in the receive buffer nn03, setting the CSR
@@ -28,7 +28,8 @@
 //! the RAM byte holding the latched command, the RAM PID map, its bytes per frame row and
 //! bytes per entry) each PID value word is checked against the RAM the table names, read at
 //! the end of the frame that carried it. `ADDR=VAL` (hex) patches one image byte before reset,
-//! e.g. a calibration byte that switches DCL off.
+//! e.g. a calibration byte that switches DCL off. `map4` sends only four PID map words per
+//! frame and leaves the fifth data slot silent, as babroval's capture shows.
 
 use dclscan::*;
 use eec_emu::periph::STATES_PER_SECOND;
@@ -60,6 +61,7 @@ const PID_ROWS: [[u8; 5]; 4] = [
 struct Host {
     block: i32,
     started: bool,
+    map4: bool,
 }
 
 impl Host {
@@ -88,6 +90,9 @@ impl Host {
         }
         if slot >= 2 && self.block == 6 {
             let row = PID_ROWS[(f as usize) % 4];
+            if self.map4 && slot - 2 >= 4 {
+                return None;
+            }
             return row.get(slot - 2).map(|&p| vp_word(p, 8));
         }
         None
@@ -130,7 +135,7 @@ fn main() {
     let mut cart = false;
     let mut next_frame: Option<u64> = None;
     let mut setup_at: Option<u64> = None;
-    let mut host = Host { block: -1, started: false };
+    let mut host = Host { block: -1, started: false, map4: a.iter().any(|x| x == "map4") };
     let mut frames = 0u32;
     let mut ints = 0u64;
     let m = |cpu: &Cpu, a: u16| cpu.bus.mem[a as usize];
