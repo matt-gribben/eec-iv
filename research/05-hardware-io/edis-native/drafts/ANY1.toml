@@ -94,8 +94,8 @@ vss    = { pin = "hsi:5", display = "VSS", label = "INFERENCE", src = "research/
 cid    = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: handler 0x576B; disabled (0xD715 = 0)" }
 idm    = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: handler 0x44CA measures edges when R4F.4 (EDIS) is set" }
 saw    = { pin = "hso:5", aliases = ["spout"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 3: SAW command table and runs" }
-inj1   = { pin = "hso:6", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: two bank-fire channels, each one pulse per revolution, set alternately" }
-inj2   = { pin = "hso:7", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: two bank-fire channels, each one pulse per revolution, set alternately" }
+inj1   = { pin = "hso:6", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: two channels, each one pulse per revolution, set together (bank fire, INFERENCE)" }
+inj2   = { pin = "hso:7", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: two channels, each one pulse per revolution, set together (bank fire, INFERENCE)" }
 vcal   = { pin = "ad:1", display = "VCAL", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: A9L layout; moves the MAF and Vbat results" }
 vpwr   = { pin = "ad:2", display = "VPWR", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: Vbat x 16 byte 0x0366: 0x6F at 0x100 counts, 0xDF at 0x200" }
 maf    = { pin = "ad:6", display = "MAF", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: pin map: Vmaf = ad6 x 0x2800 / VCAL at 0x5D23" }

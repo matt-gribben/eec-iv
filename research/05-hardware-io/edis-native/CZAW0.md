@@ -8,9 +8,11 @@ Base registers at run time (FACT, both images): Rf0 = D992, Rf2 = DBBA, Rf4 = DD
 Rf6 = E6E6, Rf8 = EA42, Rfa = EF44, Rfc = F1DA, Rfe = FD2C.
 
 **W4D2 against T4J1.** Their walked listings have the same instructions at the same addresses.
-Only immediates of timing constants differ, each by 1.2: `×0x6AAB` → `×0x8000` (0x680F, 0x6829,
-0x684F), `×0x0D06` → `×0x0FA0` (0x7C17, 0xB77F), 0x15B3 → 0x1A0A, 0x09C4 → 0x0BB8, 0x01A1 →
-0x01F4 and others (FACT, listing diff). W4D2 is the same strategy built for a 2.0 µs timer tick.
+44 instructions differ, every one in an immediate timing constant (FACT, full listing diff; the
+same count as `strategy-identity.md`): scaled by 1.2 (`×0x6AAB` → `×0x8000` at 0x680F, 0x6829,
+0x684F, 0x686F; `×0x0D06` → `×0x0FA0` at 0x7C17 and 0xB77F; 0x15B3 → 0x1A0A; 0x09C4 → 0x0BB8;
+`×0xCB73` → `×0xF424`), divided by 1.2 (0x1422 → 0x10C7 at 0x49D3, 0x6AF9, 0x8DB7, 0x9715), or a
+32-bit constant loaded as two words (0x57FC/0x5800, 0x7E21/0x7E25, 0x813C/0x8140, 0xAAF6/0xAAFA). W4D2 is the same strategy built for a 2.0 µs timer tick.
 Its MAF Y values are T4J1's divided by 1.2 (2964 against 3556 at 5 V; FACT), so that curve's
 units follow the tick (INFERENCE).
 
@@ -21,7 +23,7 @@ units follow the tick (INFERENCE).
 | The HSO pointer R98 is loaded with the SAW command table 0x545A unconditionally before each call of the spark routine: 0x64C7 (PIP handler), 0x6606, and 0x6838 inside the routine | FACT (listing) |
 | The spark routine 0x66EC-0x6838 tests no ignition-type byte. Its branches are RAM state (R4C.0, R8D.0, R4C.2, Rcd, R2D.6, Re1.2, Re1.3, Re1.7, Rb4.1, R49.7, R28.2) and ROM values that are thresholds or clamps (`[Rf8+0x1E]` RPM, `[Rf8+0x14-0x16]` spark trims, `[Rf8+0x0F/0x10]` clamps, `[Rf8+0x0E]` multi-spark flag, `[Rf8+0x0A/0x0C]` multi-spark RPM) | FACT (listing) |
 | There is no TFI branch: unlike ANY1 (0x59C2), ANTI (0x6771) and VET1 (0x66E2), no PIPsC-indexed period divide follows the SAW test. The only PIPsC reader in the routine is the launch table at 0x67FF | FACT (listing; list of PIPsC readers) |
-| The type-byte pattern of ANTI/VET1 (`ldb R53,[Rf6+2]; cmpb R53,4`) and ANY1's decode are absent; the corpus scan found no guard either | FACT (grep; `../edis-research/2026-11-19-corpus-ignition-scan.md`) |
+| ANTI/VET1's type decode (`ldb R53,[Rf6+2]; cmpb R53,4; jnc`, then a bit tested before the SAW) is absent. `[Rf6+2]` (0xE6E8 = 0) is read twice, at 0x4C5E (part of a chain that calls 0x470C) and 0x7B6F (sets Rea.1), neither on the spark path; the corpus scan found no guard either | FACT (listing; `../edis-research/2026-11-19-corpus-ignition-scan.md`) |
 | Run-time gates: Re1.2 (fixed 10°) is set below a cranking/underspeed RPM (0x7690-0x7705, Raa against `[Rfa+0x42]` and others); Re1.7 is the cranking flag (set at 0x76C5); Rb4.1 is "RPM above `[Rf8+4]`" (0x8269) | FACT (listing); the names "cranking" and "underspeed" are INFERENCE |
 
 So the native ignition kind of CZAW0 is fixed in code: EDIS-N with N from PIPsC.
@@ -37,10 +39,10 @@ a 2.0 µs build on the emulator's 2.4 µs tick).
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x545A: 0x58 set, next entry 0x5462 0xC8 clear | FACT |
-| Spark word | RAM 0x0654 (`[R7a+0xD4]`, R7a = 0x0580), quarter-degrees, stored at 0x6798 | FACT |
+| Spark word | RAM 0x0654 (`[R7a+0xD4]`, R7a = 0x0580), quarter-degrees, stored at 0x6798, after the min/max clamp (0x6766-0x677D) | FACT |
 | Formula | 0x67A5-0x67AD: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Re1.2: 0x504 at 0x679F | FACT |
-| Clamps | floor 0x104 when Re1.3, else 0x44; ceiling 0x704 | FACT |
+| Clamps | floor 0x104 when Re1.3 (set at 0x67F8 when the +0x800 adder is applied), else 0x44; ceiling 0x704 | FACT |
 | Multi-spark | flag **0xEA50** (`[Rf8+0x0E]`) = 0 in both. Thresholds on Raa: 0xEA4C = 4000 (1000 rpm, to enter) and 0xEA4E = 4800 (1200 rpm, while active); Re1.7 gives the bare 0x800 | FACT (bytes, listing); rpm from Raa = RPM × 4 (FACT) |
 | µs to ticks | 0x680F: T4J1 `×0x6AAB` (2.4 µs), W4D2 `×0x8000` (2.0 µs) | FACT |
 | Launch | PIPsC-indexed table 0x66E2 at 0x6803 | FACT |

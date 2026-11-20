@@ -72,18 +72,24 @@ reference image's bytes (FACT, checked 2026-11-21).
 | SAW | hso:5 | hso:8 | hso:8 | hso:8 | hso:8 |
 | Timer tick | 2.4 µs | 2.4 µs | 2.4 µs | 2.4 / **2.0** µs | **2.0** µs |
 | Multi-spark flag | 0xCE96 = 0 | 0xD324 = 0 | 0xCF7E = 0 | 0xEA50 = 0 | 0xE886 = 1 |
-| Spark word (RAM) | 0x0358 | 0x0338 | 0x033C | 0x0654 | 0x0568 |
+| Spark word (RAM) | 0x0358, before the clamp | 0x0338, before the clamp | 0x033C, after it | 0x0654, after it | 0x0568, after it |
 | RPM × 4 (RAM) | Ra6 | Ra4 | Ra4 | Raa | Raa |
 | `maf.curve` | 0xC02A | 0xC020 | 0xBE22 | 0xD9A6 | 0xD814 |
 | `thermistor.curve` | 0xC2D8 | 0xC1B0 | 0xC0E0 | 0xDBA6 | 0xD9FC |
 | `injectors.dead_time` | 0xCB78 | 0xCD6C | 0xC892 | 0xE548 | 0xE3B4 |
-| Injectors | hso 6, 7: bank fire, 2 for 6 cylinders | hso 0-3 | hso 0-5 | hso 0-5 | hso 0-7 |
+| Injectors | hso 6, 7: set together once per revolution, 2 for 6 cylinders | hso 0-3 | hso 0-5 | hso 0-5 | hso 0-7 |
 | `idm` | hsi:7 | hsi:7 | hsi:7 | hsi:7 | hsi:7 |
 | `bp` | hsi:2 | hsi:2 (needed to fuel) | **none** | hsi:2 | hsi:2 |
 | `vss` | hsi:5 | hsi:5 | hsi:5 | hsi:5 | hsi:5 |
 | `cid` | hsi:6, off | hsi:6 | hsi:6 | hsi:6 | hsi:6 |
 | A/D not converted | 0, 5 | 0, 5 | 0, 5 | none | none |
 | `isc`, `evr`, `am1`, `am2` | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+
+The spark word is the strategy's commanded spark in quarter-degrees. On ANY1 and ANTI it is
+stored before the min/max clamp, so the SAW can differ from it where the clamp acts (FACT,
+listings); E4's "fired advance equals commanded" check must clamp it the same way. The 260 µs SAW
+floor in every group is the multi-spark mode's: its bit is the one set when the +0x800 adder is
+applied (FACT).
 
 Labels per cell are in the strategy notes. In short: selector, PIPsC, SAW channel and encoding,
 tick, the three curves and their inputs are FACT. `idm`, `bp`, `vss` and `cid` are INFERENCE from
@@ -100,7 +106,7 @@ which cylinder each feeds is INFERENCE.
 | all twelve A/D signals, and `tar_counts` | ANY1, ANTI, VET1 | ad0 (TAR) and ad5 (EGO2) not converted (FACT) |
 | signal `bp` (engine and bench) | VET1 | BP input disabled (FACT) |
 | signals `isc`, `evr`, `am1`, `am2` | all five | not traced (UNKNOWN); no LSO/BIDI activity matches A9L's |
-| one injector per signal, one pulse per cycle | ANY1 | bank fire, two channels each feeding three cylinders, once per revolution (FACT) |
+| one injector per signal, one pulse per cycle | ANY1 | two channels pulsing once per revolution (FACT), each feeding three cylinders (INFERENCE: bank fire) |
 | a 2.4 µs machine | W4D2, DZA1 | 2.0 µs builds (FACT); `hso_tick_us` reserved, not accepted |
 | `bench` and `dashboard` | all five | their RAM roles and the KOEO bench model were not traced here, except RPM and spark |
 
@@ -124,5 +130,7 @@ which cylinder each feeds is INFERENCE.
   loop lists the function tables whose input moves with one A/D channel; that tied the
   thermistor curve to ad8/ad9 and the dead-time curve to ad2.
 - `tools/fdump.rs` prints the curves' pairs from the ROM.
+- `tools/tomlcheck.rs` parses the drafts with the emulator's `toml.rs`; `tools/check_drafts.py`
+  compares every draft `reference` with the reference image's bytes.
 - Emulator runs use the 2.4 µs tick for every image; DZA1 and W4D2 values are converted where
   given.

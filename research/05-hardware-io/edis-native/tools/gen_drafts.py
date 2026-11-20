@@ -10,7 +10,7 @@ S = {
    maf=("0xC02A", "Rf0 + 0x2A at 0x20A2; Vmaf code 0x5D23-0x5D3C", [[65535, 2840], [20480, 2840], [18842, 2301], [18022, 2060], [17203, 1838], [16384, 1632], [15565, 1443], [14746, 1269], [13926, 1110], [13107, 965], [12288, 867], [11469, 715], [10650, 607], [9830, 511], [9011, 426], [8602, 387], [8192, 351], [7782, 316], [7373, 284], [6963, 262], [6554, 227], [6144, 201], [5734, 177], [5325, 155], [4915, 135], [4506, 116], [3584, 77], [3072, 64], [2048, 38], [0, 38]]),
    therm=("0xC2D8", "byte lookup returning to 0x64B4; ad8 and ad9 move its input"),
    dead=("0xCB78", "call 0x6853, inline 0x46B2; input 0x0366 = Vbat x 16; x 0x0D06 at 0x6863", [[255, 21], [224, 21], [208, 24], [192, 29], [176, 35], [160, 42], [128, 70], [120, 82], [112, 157], [96, 181], [0, 181]]),
-   inj=["hso:6", "hso:7"], inj_src="two bank-fire channels, each one pulse per revolution, set alternately",
+   inj=["hso:6", "hso:7"], inj_src="two channels, each one pulse per revolution, set together (bank fire, INFERENCE)",
    banks=[0, 0], cyls=[3, 3],
    hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x531C"),("bp","hsi:2","INFERENCE","period handler 0x4951-0x4967, A9L's BP shape; base mask 0x85"),("vss","hsi:5","INFERENCE","rising-edge timestamp pairs 0x492B-0x4951; enabled by 0xC2EE = 1"),("cid","hsi:6","INFERENCE","handler 0x576B; disabled (0xD715 = 0)"),("idm","hsi:7","INFERENCE","handler 0x44CA measures edges when R4F.4 (EDIS) is set")],
    driven_hsi=["pip","bp","vss","idm"],
@@ -63,7 +63,7 @@ S["CZAJL"] = dict(key="v3-ca477338", note="CZAJL-DZA1.md", image="eecanalyzer/CZ
    therm=("0xD9FC", "byte lookup returning to 0x6E5E; ad8 and ad9 move its input"),
    dead=("0xE3B4", "call 0x7160, inline 0x47C2; input 0x032A; x 0x0FA0 at 0x7170", [[255, 19], [240, 19], [208, 25], [176, 33], [160, 39], [128, 57], [96, 105], [0, 105]]),
    inj=["hso:%d" % i for i in range(8)], inj_src="sequential, set in the order 0, 2, 6, 1, 5, 4, 3, 7 (INFERENCE: channel n is cylinder n + 1, firing order 1-3-7-2-6-5-4-8)",
-   banks=[0, 0, 0, 0, 1, 1, 1, 1], cyls=None,
+   banks=[0] * 8, cyls=None,
    hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x5AE5"),("ki","hsi:1","INFERENCE","flag only; enabled by 0xE8B7 = 1"),("bp","hsi:2","INFERENCE","period handler 0x5E80; base mask 0x8D"),("sti","hsi:3","INFERENCE","0x4E00; base mask"),("vss","hsi:5","INFERENCE","0x5E5E; enabled by 0xDA12 = 1"),("cid","hsi:6","INFERENCE","0x5E15; always enabled"),("idm","hsi:7","INFERENCE","0x48FC, the EDIS IDM shape")],
    driven_hsi=["pip","bp","vss","idm"],
    ad=S["CZAW0-T4J1"]["ad"][:2] + [("vpwr","ad:2","FACT","ad2 moves byte 0x032A, the dead-time input")] + S["CZAW0-T4J1"]["ad"][3:],
@@ -107,7 +107,7 @@ for name, d in S.items():
     L.append("# Not given: isc, evr, fp, am1, am2 (UNKNOWN, not traced). " + d["no_ad"] + ".")
     L.append("")
     L.append("[plant]")
-    L.append("injector_banks = { v = %s, label = %s, src = %s }" % (d["banks"], q("INFERENCE"), src("fuel-side banks: " + ("ego1 and ego2 are both converted; banks follow the INFERENCE cylinder map, 1-4 and 5-8" if len(d["banks"]) == 8 else ("one EGO channel converted (ad11; ad5 is not)" if "ego2" not in [x[0] for x in d["ad"]] else "ego1 and ego2 are converted; which injectors feed which sensor is UNKNOWN, so one bank")))))
+    L.append("injector_banks = { v = %s, label = %s, src = %s }" % (d["banks"], q("INFERENCE"), src("fuel-side banks: " + ("one EGO channel converted (ad11; ad5 is not)" if "ego2" not in [x[0] for x in d["ad"]] else "ego1 and ego2 are converted, but which injectors feed which sensor is UNKNOWN, so one bank"))))
     if d["cyls"]:
         L.append("injector_cylinders = { v = %s, label = %s, src = %s }  # proposed" % (d["cyls"], q("INFERENCE"), src("two channels for six cylinders, each one pulse per revolution (FACT); three cylinders each")))
     L.append("driven_hsi     = { v = %s, label = %s, src = %s }" % (str(d["driven_hsi"]).replace("'", '"'), q("INFERENCE"), src("HSI mask (FACT); line roles from handler shapes")))

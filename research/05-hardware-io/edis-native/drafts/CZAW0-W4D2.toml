@@ -106,7 +106,7 @@ evp    = { pin = "ad:12", display = "EVP", label = "INFERENCE", src = "research/
 # Not given: isc, evr, fp, am1, am2 (UNKNOWN, not traced). every channel 0-12 is converted (FACT); ad3 role UNKNOWN.
 
 [plant]
-injector_banks = { v = [0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: fuel-side banks: ego1 and ego2 are converted; which injectors feed which sensor is UNKNOWN, so one bank" }
+injector_banks = { v = [0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: fuel-side banks: ego1 and ego2 are converted, but which injectors feed which sensor is UNKNOWN, so one bank" }
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: HSI mask (FACT); line roles from handler shapes" }
 driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: A/D channels converted (FACT); roles beyond maf, ect, act and vpwr from A9L's layout" }
 pips_per_rev   = { v = 3, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: section 2: PIPsC 6" }

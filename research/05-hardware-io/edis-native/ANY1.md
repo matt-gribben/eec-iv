@@ -26,7 +26,7 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | Item | Value | Label |
 |---|---|---|
 | PIPsC byte | **0xD71F** (`[Rfe+0x0F]`) = 6 in all 8 | FACT (ROM bytes) |
-| Readers | launch table 0x5934; TFI branch 0x59C6; RPM-constant index 0x6C9A (the `cyl.tsv` site); 22 readers in all | FACT (listing) |
+| Readers | launch table 0x5934; TFI branch 0x59C6; RPM-constant index 0x6C9A (the `cyl.tsv` site); 23 readers in all | FACT (listing) |
 | PIPs per rev | 3 | FACT (PIPsC 6; runs at 3 PIPs/rev give RPM × 4 in Ra6 = 7992 at 2000 rpm) |
 | Cylinders | 6 | FACT (PIPsC and RPM table index, `../edis-research/cyl.tsv`) |
 
@@ -35,10 +35,10 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 5**; command table entry 0x4762 holds 0x55 (set ch5) and the next entry, 0x476A, holds 0xC5 (clear ch5); loaded at 0x596D `ldw R96,4762` | FACT (listing, ROM bytes, run) |
-| Spark word | RAM 0x0358 (`[R74+0xD8]`, R74 = 0x0280), signed, quarter-degrees; stored at 0x58AE | FACT (`watch=58ae`: 0x6B = 26.75° at 2500 rpm with SAW 854 µs) |
+| Spark word | RAM 0x0358 (`[R74+0xD8]`, R74 = 0x0280), signed, quarter-degrees; stored at 0x58AE, **before** the min/max clamp at 0x58B2-0x58C9, so the SAW can differ from it when the clamp acts | FACT (`watch=58ae`: 0x6B = 26.75° at 2500 rpm with SAW 854 µs) |
 | Formula | 0x58DA-0x58E2: µs = 0x604 + (q × 0xF999) >> 8, q in quarter-degrees: 1540 − 25.6 µs per degree | FACT (listing; run) |
 | Fixed 10° | Re2.2 set: 0x504 (1284 µs), 0x58D1 | FACT (listing) |
-| Clamps | floor 0x104 (260 µs) when Re3.6, else 0x44 (68 µs); ceiling 0x704 (1796 µs); 0x58E6-0x5907 | FACT (listing) |
+| Clamps | floor 0x104 (260 µs) when Re3.6, else 0x44 (68 µs); ceiling 0x704 (1796 µs); 0x58E6-0x5907. Re3.6 is the bit set at 0x592D when the +0x800 adder is applied, so the 260 µs floor is the multi-spark mode's | FACT (listing) |
 | Multi-spark | flag **0xCE96** (`[Rf8+0x2A]`) = 0 in all 8, so never added. When set: Re2.7 makes the SAW exactly 0x800 (the bare 2048 µs code); otherwise +0x800 while Ra6 is below 0xCE92 (= 0x0000) or, once active, 0xCE94 (= 0x7D00, 8000 rpm) | FACT (listing, bytes). CONFLICT: `edis.md` §4 and `ignition-by-strategy.md` give the flag as 0xD476 (Rfa+0x2A); the code reads Rf8+0x2A and Rf8 is 0xCE6C at 0x590B (`watch=590b:f8`). Both bytes are 0. |
 | µs to ticks | `ml2w ×0x6AAB` at 0x5944 (2.4 µs ticks) | FACT |
 | Launch point | `ml3w` with the PIPsC-indexed table 0x57EC (1/6, 1/4, 1/3 of the PIP period) at 0x5938 | FACT (listing; corpus scan) |
@@ -56,7 +56,7 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | `ki` | hsi:1 | INFERENCE: flag only; off (enable 0xCEC8 = 0) |
 | HSI mask | 0xA5 (lines 0, 2, 5, 7) | FACT (run) |
 | `saw` | hso:5 | FACT |
-| injectors | hso:6, hso:7, two channels for six cylinders, each one pulse per revolution, set alternately (bank fire) | FACT (run: 0.33 sets per PIP at 3 PIPs/rev). Which three cylinders each feeds: UNKNOWN |
+| injectors | hso:6, hso:7, two channels for six cylinders, each one pulse per revolution, set together (ch6 then ch7, back to back) | FACT (run: 0.33 sets per PIP at 3 PIPs/rev; set order). Bank fire, three cylinders each: INFERENCE. Which three: UNKNOWN |
 | other HSO | ch2 (about 1 ms pulses in bursts) and ch8 (160 Hz, 57-66 % duty) | FACT that they run; function UNKNOWN (ch8 is a candidate for ISC, INFERENCE weak) |
 | A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; **not 0 (TAR) or 5 (EGO2)** | FACT (run) |
 | `maf` | ad:6 | FACT (Vmaf = ad6 × 0x2800 / `[R72+0x8E]`, 0x5D23-0x5D2B; ad6 0x100/0x300 gives 0x4000/0xC000) |
@@ -88,7 +88,7 @@ the same scale constant and the same shape). Each list has X falling strictly, a
 - Signal `spout`: the output is a SAW; the GUFB form (`spout` with alias `saw`) would work, but
   says nothing true about a TFI output.
 - `isc`, `evr`, `am1`, `am2`: not traced (UNKNOWN). §6.1 needs them on `lso` and `bidi` pins.
-- Injector mapping: two channels, each driving three cylinders and firing once per revolution.
+- Injector mapping: two channels, each (INFERENCE) driving three cylinders and firing once per revolution (FACT).
   The plant takes one injector per signal and one pulse per cycle (`engine.rs` fuel step), so it
   would under-fuel by the bank-fire factor. `[plant]` has no key for it.
 - `bench` and `dashboard` prerequisites (readings RAM, OCC/FPM bench model): not traced, except

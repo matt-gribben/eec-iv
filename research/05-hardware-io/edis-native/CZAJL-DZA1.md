@@ -15,9 +15,9 @@ Rfa = EDC0, Rfc = F05C, Rfe = FCFA.
 
 | Evidence | Label |
 |---|---|
-| R98 is loaded with the SAW table 0x4B60 unconditionally at 0x5C91, 0x5DC1 and 0x5FED (inside the routine) | FACT (listing) |
+| R98 is loaded with the SAW table 0x4B60 unconditionally at 0x5C91 (PIP handler; the call at 0x5C98 is skipped only when Re1.2), 0x5DC1 (call at 0x5DC8 unless Rb4.1) and 0x5FED (inside the routine) | FACT (listing) |
 | The spark routine 0x5EA2-0x5FED has CZAW0's branch set (RAM state bits; ROM thresholds, clamps and the multi-spark flag) and no type test, and no TFI branch follows | FACT (listing) |
-| No type-byte pattern anywhere | FACT (grep; corpus scan) |
+| ANTI/VET1's type decode is absent. `[Rf6+2]` (0xE550 = 1) is read at 0x436F (a chain calling 0x3EFF) and 0x70C8 (sets Rea.1), neither on the spark path | FACT (listing; corpus scan) |
 
 ## 2. PIPs per cycle and cylinders
 
@@ -29,10 +29,10 @@ PIPsC byte **0xE560** (`[Rf6+0x12]`) = 8: 4 PIPs per rev, 8 cylinders. FACT. RPM
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x4B60: 0x58 set, next entry 0xC8 clear | FACT |
-| Spark word | RAM 0x0568 (`[R78+0xE8]`, R78 = 0x0480), quarter-degrees, stored at 0x5F4D | FACT |
+| Spark word | RAM 0x0568 (`[R78+0xE8]`, R78 = 0x0480), quarter-degrees, stored at 0x5F4D, after the min/max clamp (0x5F1B-0x5F32) | FACT |
 | Formula | 0x5F5A-0x5F62: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Re1.2 at 0x5F51 | FACT |
-| Clamps | floor 0x104 when Re1.3, else 0x44; ceiling 0x704 | FACT |
+| Clamps | floor 0x104 when Re1.3 (set at 0x5FAD when the +0x800 adder is applied), else 0x44; ceiling 0x704 | FACT |
 | Multi-spark flag | **0xE886** (`[Rf8+0x24]`) = **1** | FACT |
 | Multi-spark window | +0x800 while Raa is below 0xE882 = 5000 (enter, 1250 rpm) or, once active, 0xE884 = 5200 (1300 rpm) | FACT (bytes, listing; rpm from Raa = RPM × 4) |
 | Enable code | Re1.7 (cranking) set: the SAW is exactly 0x800 = 2048 µs | FACT (listing 0x5F91-0x5F94) |
@@ -47,6 +47,11 @@ Runs at 4 PIPs/rev (FACT):
 | 167 (200), 0xE886 poked to 0 | 1541 | 1284 | fixed 10° |
 | 750 (900) | 4253 | 3544 | 2048 + 1496: multi-spark at 1.7° |
 | 1250 (1500) | 1670 | 1392 | 5.8°, no adder |
+
+FACT, cause UNKNOWN: at 2000 and 2500 emulator rpm (2400 and 3000 strategy rpm) at 4 PIPs/rev the
+SAW alternates between 1541 and 2458 emulator µs (the fixed-10° and the bare-2048 widths, the
+cranking path), and Raa reads 0 at the end of the 2500 rpm run. 1250, 1667, 3000 and 4000 rpm are
+clean. The E4 DZA1 proof should check this on a 2.0 µs machine before trusting either.
 
 ## 4. Pin map for the engine plant
 

@@ -12,3 +12,5 @@ and `edisscan::load`): put them under that crate's `src/bin/` with
 | `fdump.rs` | Prints a Ford function's (X, Y) pairs from the ROM, X falling to 0 (`fdump <image> <addr> b|w|sb|sw`) |
 | `range.sh` | Prints the lines of a listing between two addresses (`range.sh X.lst 58b0 5990`) |
 | `gen_drafts.py` | Writes `../drafts/*.toml` from the values in the strategy notes (`python3 gen_drafts.py ../drafts`) |
+| `tomlcheck.rs` | Parses files with the emulator's `toml.rs` (`tomlcheck ../drafts/*.toml`) |
+| `check_drafts.py` | Compares every draft `reference` with its image's bytes (run from `research/`) |

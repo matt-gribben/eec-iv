@@ -28,10 +28,10 @@ index 4 at 0x8CB6 in `../edis-research/cyl.tsv`; Ra4 = 8000 at 2000 rpm with 2 P
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x5412 holds 0x58 (set ch8), the next entry 0xC8 (clear); `ldw R8e,5412` at 0x671F | FACT |
-| Spark word | RAM 0x0338 (`[R6c+0xB8]`, R6c = 0x0280), quarter-degrees, stored at 0x6660 | FACT (`watch=6660`) |
+| Spark word | RAM 0x0338 (`[R6c+0xB8]`, R6c = 0x0280), quarter-degrees, stored at 0x6660, **before** the min/max clamp at 0x6664-0x667B | FACT (`watch=6660`, listing) |
 | Formula | 0x668C-0x6694, the same as ANY1's: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Rda.2: 0x504 at 0x6683 | FACT |
-| Clamps | floor 0x104 when R2d.1, else 0x44; ceiling 0x704 (0x6698-0x66B9) | FACT |
+| Clamps | floor 0x104 when R2d.1, else 0x44; ceiling 0x704 (0x6698-0x66B9). R2d.1 is set at 0x66DF when the +0x800 adder is applied: the floor is the multi-spark mode's | FACT |
 | Multi-spark | flag **0xD324** (`[Rf8+6]`) = 0, so never added. Thresholds 0xD320 = 0x0000, 0xD322 = 0x7D00; Rda.7 gives the bare 0x800 when the flag is set | FACT |
 | µs to ticks | `×0x6AAB` at 0x66F6 | FACT |
 | Launch | PIPsC-indexed table 0x65E2 at 0x66EA | FACT |
@@ -39,8 +39,10 @@ index 4 at 0x8CB6 in `../edis-research/cyl.tsv`; Ra4 = 8000 at 2000 rpm with 2 P
 
 ## 4. The input ANTI was missing: HSI2
 
-FACT (runs, 2026-11-21). With no edges on HSI2, ANTI sends no injector pulses and its spark sits
-at 19° above 2500 rpm, as `ignition-by-strategy.md` recorded. With a square wave on HSI2 it fuels:
+FACT (runs, 2026-11-21). With no edges on HSI2, ANTI sends no injector pulses: at 2 PIPs/rev,
+ad6 = 0x200, 1500 and 2500 rpm, HSO 0-3 stay silent while the SAW runs (1027 and 1054 µs), and
+its spark sits at 19° above 2500 rpm, as `ignition-by-strategy.md` recorded. With a square wave on
+HSI2 it fuels:
 
 | ad6 (MAF) | HSI2 | HSO 0 pulse | SAW at 2500 rpm |
 |---|---|---|---|

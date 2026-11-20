@@ -25,10 +25,10 @@ PIPsC byte **0xCA12** (`[Rf6+0x16]`) = 6: 3 PIPs per rev, 6 cylinders. FACT.
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x5486: 0x58 set, next entry 0xC8 clear; `ldw R8e,5486` at 0x6690 | FACT |
-| Spark word | RAM 0x033C (`[R6c+0xBC]`, R6c = 0x0280), quarter-degrees, stored at 0x65EB | FACT |
+| Spark word | RAM 0x033C (`[R6c+0xBC]`, R6c = 0x0280), quarter-degrees, stored at 0x65EB, after the min/max clamp (0x65D1-0x65E8) | FACT |
 | Formula | 0x65FD-0x6605: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Rdc.2 at 0x65F4 | FACT |
-| Clamps | floor 0x104 when R2d.1, else 0x44; ceiling 0x704 | FACT |
+| Clamps | floor 0x104 when R2d.1 (set at 0x6650 when the +0x800 adder is applied), else 0x44; ceiling 0x704 | FACT |
 | Multi-spark | flag **0xCF7E** (`[Rf8+0x1C]`) = 0; thresholds 0xCF7A = 0x0000, 0xCF7C = 0x7D00 | FACT |
 | µs to ticks | `×0x6AAB` at 0x6667 | FACT |
 | Launch | PIPsC-indexed table 0x6580 at 0x665B | FACT |
