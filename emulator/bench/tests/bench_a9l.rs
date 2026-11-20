@@ -459,3 +459,60 @@ fn a_rom_argument_is_logged_with_an_absolute_path() {
     let out = bench().current_dir(&dir.0).arg("--replay").arg("log.jsonl").output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
 }
+
+/// The strategy-ledger requests over JSON: `ledger` returns the verified ledger and its file;
+/// `ledgers` loads a directory (here a GUFB copy with short name A9X and no key_cycle), is logged
+/// ahead of the load, and a replay of that log in a fresh session loads the same ledgers. help
+/// lists both under `ledger_commands`; `--ledgers` on the binary sends `ledgers` first.
+#[test]
+fn ledger_requests_through_json_and_replay() {
+    let Some(rom) = a9l() else { return };
+    let mut s = Session::new();
+    let base = Path::new(".");
+    let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
+    let names: Vec<&str> = help["ledger_commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["ledgers", "ledger"]);
+    assert_eq!(handle_line(&mut s, r#"{"cmd":"ledger"}"#, base).unwrap()["ok"], false, "no image yet");
+    let load = json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string();
+    handle_line(&mut s, &load, base).unwrap();
+    let l = handle_line(&mut s, r#"{"cmd":"ledger","id":7}"#, base).unwrap();
+    assert_eq!((l["ok"].clone(), l["id"].clone(), l["key"].clone(), l["short_name"].clone()), (json!(true), json!(7), json!("v3-2c550ab8f545f046"), json!("A9L")));
+    assert_eq!(l["file"]["identity"]["key"], "v3-2c550ab8f545f046");
+    assert_eq!(l["file"]["relation"]["lom_blend"]["weight"], "ram.lugtmr");
+    assert_eq!(l["member"], "openeec-a9l");
+    let refused = handle_line(&mut s, r#"{"cmd":"ledgers"}"#, base).unwrap();
+    assert_eq!(refused["error"], "load ledgers before the image");
+    assert!(handle_line(&mut s, r#"{"cmd":"ledger","bogus":1}"#, base).unwrap()["error"].as_str().unwrap().contains("unknown field"));
+
+    // A directory of ledgers, logged and replayed.
+    let dir = TempDir::new("ledgers");
+    let gufb = dir.0.join("GUFB");
+    std::fs::create_dir_all(&gufb).unwrap();
+    let b = &eec_emu::ledger::BUILTIN[0];
+    std::fs::write(gufb.join("code.sig"), b.signature).unwrap();
+    let text = b.text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen("\"labels\", \"key_cycle\", ", "\"labels\", ", 1);
+    std::fs::write(gufb.join("ledger.toml"), text).unwrap();
+    let mut s = Session::new();
+    let r = handle_line(&mut s, r#"{"cmd":"ledgers","dir":"."}"#, &dir.0).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["ledgers"][0]["builtin"], false);
+    handle_line(&mut s, &load, &dir.0).unwrap();
+    let kc = handle_line(&mut s, r#"{"cmd":"key_cycle"}"#, &dir.0).unwrap();
+    assert!(kc["error"].as_str().unwrap().starts_with("key_cycle needs a key-cycle profile, and no strategy has one"), "{kc}");
+    let log = handle_line(&mut s, r#"{"cmd":"log"}"#, &dir.0).unwrap();
+    let names: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
+    assert_eq!(names, ["ledgers", "load"]);
+    let mut fresh = Session::new();
+    let mut out = Vec::new();
+    let served = replay(&mut fresh, log.to_string().as_bytes(), &mut out, &dir.0).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
+    let l = handle_line(&mut fresh, r#"{"cmd":"ledger"}"#, &dir.0).unwrap();
+    assert_eq!(l["short_name"], "A9X");
+    // The binary's --ledgers.
+    let out = bench().arg("--ledgers").arg(&dir.0).arg(&rom).stdin(Stdio::null()).output().unwrap();
+    let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    assert_eq!(out.status.code(), Some(0), "{lines:?}");
+    assert_eq!((lines[0]["cmd"].clone(), lines[0]["ok"].clone()), (json!("ledgers"), json!(true)));
+    assert_eq!(lines[1]["cmd"], "load");
+    assert_eq!(lines[1]["a9l_features"], false, "the directory's GUFB has no key-cycle profile");
+}

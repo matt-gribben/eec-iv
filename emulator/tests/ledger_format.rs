@@ -232,3 +232,174 @@ fn load_dir_replaces_and_refuses() {
     assert!(e.iter().any(|r| r.what.contains("GUFB/ledger.toml") && r.names("relation.lom_blend.full")), "{e:?}");
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+// --------------------------------------------------------------------- production source scans
+
+/// Production sources: `src/**/*.rs` (bins included), `bench/src` and `ui/src`, each up to its
+/// in-source test module, as (path relative to the crate, 1-based line, line).
+fn production_lines() -> Vec<(String, usize, String)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for d in ["src", "bench/src", "ui/src"] {
+        walk(&root.join(d), &mut files);
+    }
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let rel = f.strip_prefix(&root).unwrap().display().to_string();
+        let text = std::fs::read_to_string(&f).unwrap();
+        for (i, l) in text.lines().enumerate() {
+            if l.trim_start().starts_with("mod tests") || l.trim_start().starts_with("pub(crate) mod tests") {
+                break;
+            }
+            out.push((rel.clone(), i + 1, l.to_string()));
+        }
+    }
+    out
+}
+
+/// The code part of a line: nothing after `//` outside a string literal.
+fn code_of(l: &str) -> &str {
+    let mut in_str = false;
+    let b = l.as_bytes();
+    for i in 0..b.len() {
+        match b[i] {
+            b'"' if i == 0 || b[i - 1] != b'\\' => in_str = !in_str,
+            b'/' if !in_str && b.get(i + 1) == Some(&b'/') => return &l[..i],
+            _ => {}
+        }
+    }
+    l
+}
+
+/// The functions that keep the old A9L paths over the built-in GUFB ledger (§7.3 rule 2), by
+/// file: the only production code allowed to name the built-in ledger.
+const WRAPPERS: [(&str, &[&str]); 4] = [
+    ("src/engine.rs", &["a9l", "default", "thermistor_counts", "maf_counts", "injector_dead_time", "read"]),
+    ("src/harness.rs", &["new", "default", "a9l_koeo_inputs"]),
+    ("src/tables.rs", &["a9l", "gufb_signature"]),
+    ("src/ledger.rs", &["builtin_gufb", "gufb"]),
+];
+
+/// N1: no production code reads a generated A9L item or calls a built-in wrapper (outside the
+/// re-export lines, `src/builtin.rs` and the wrappers themselves), and no UI string literal
+/// names A9L except the developer default ROM path.
+#[test]
+fn no_hard_coded_a9l_in_production() {
+    const FORBIDDEN: [&str; 23] = [
+        "A9L_KAM",
+        "a9l_pins::",
+        "a9l_cal::",
+        "MAF_CURVE",
+        "THERMISTOR",
+        "INJ_OFFSET",
+        "A9L_KOEO_AD",
+        "A9L_BP_HALF_PERIOD",
+        "engine::pins::",
+        "pins::",
+        "A9L_LEDGER",
+        "tables::GUFB",
+        "gufb::GUFB",
+        "IoMap::a9l(",
+        "EngineSim::a9l(",
+        "A9lBench::new(",
+        "A9lReadings::read(",
+        "tables::a9l(",
+        "a9l_koeo_inputs(",
+        "builtin_gufb(",
+        "LedgerRef::gufb(",
+        "BUILTIN[0]",
+        "PORT_0930",
+    ];
+    let mut bad = Vec::new();
+    let mut current_fn: Option<String> = None;
+    let mut last_file = String::new();
+    for (file, n, line) in production_lines() {
+        if file != last_file {
+            current_fn = None;
+            last_file = file.clone();
+        }
+        if file == "src/builtin.rs" {
+            continue;
+        }
+        let code = code_of(&line);
+        if let Some(i) = code.find("fn ") {
+            let name: String = code[i + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            if !name.is_empty() {
+                current_fn = Some(name);
+            }
+        }
+        let t = code.trim_start();
+        // Re-exports of the generated items (`pub use crate::builtin::gufb::…`, and the
+        // associated constants `= crate::builtin::gufb::…`), and the UI tests' own imports.
+        if t.contains("crate::builtin::gufb::") || t.starts_with("#[cfg(test)]") || t.starts_with("use eec_emu::{engine, harness::a9l_pins}") {
+            continue;
+        }
+        let in_wrapper = WRAPPERS.iter().any(|(f, fns)| *f == file && current_fn.as_deref().is_some_and(|c| fns.contains(&c)));
+        for tok in FORBIDDEN {
+            let Some(at) = code.find(tok) else { continue };
+            // A definition (`fn a9l_koeo_inputs(`) or a longer name is not a use.
+            let before = &code[..at];
+            if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            if !in_wrapper {
+                bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
+            }
+        }
+        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("openeec-A9L/A9L.bin")) {
+            let mut rest = code;
+            while let Some(a) = rest.find('"') {
+                let after = &rest[a + 1..];
+                let Some(b) = after.find('"') else { break };
+                if after[..b].contains("A9L") {
+                    bad.push(format!("{file}:{n}: string names A9L: {}", line.trim()));
+                }
+                rest = &after[b + 1..];
+            }
+        }
+    }
+    assert!(bad.is_empty(), "hard-coded A9L in production:\n{}", bad.join("\n"));
+}
+
+/// The capability list matches what each consumer reads: every gate site in production code
+/// carries `Gate: CONSUMERS[<capability>] "<site>"`, and the set of those comments is exactly
+/// `ledger::CONSUMERS` (every row's sites, and no site the table lacks). The gates' behaviour is
+/// `each_capability_gates_exactly_its_consumers` (tests/ledger_gufb.rs) and the UI gate tests.
+#[test]
+fn consumers_match_the_gate_sites() {
+    use eec_emu::ledger::CONSUMERS;
+    use std::collections::BTreeSet;
+    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
+    for (file, n, line) in production_lines() {
+        let mut rest = line.as_str();
+        while let Some(i) = rest.find("CONSUMERS[") {
+            let after = &rest[i + "CONSUMERS[".len()..];
+            let Some(close) = after.find(']') else { break };
+            let cap = &after[..close];
+            let tail = &after[close + 1..];
+            let (Some(q0), true) = (tail.find('"'), true) else { panic!("{file}:{n}: a gate comment without a site") };
+            let site_tail = &tail[q0 + 1..];
+            let q1 = site_tail.find('"').unwrap_or_else(|| panic!("{file}:{n}: unterminated site"));
+            assert!(Capability::parse(cap).is_some(), "{file}:{n}: unknown capability {cap}");
+            found.insert((cap.to_string(), site_tail[..q1].to_string()));
+            rest = &site_tail[q1 + 1..];
+        }
+    }
+    let want: BTreeSet<(String, String)> = CONSUMERS.iter().flat_map(|(c, sites)| sites.iter().map(move |s| (c.name().to_string(), s.to_string()))).collect();
+    let missing: Vec<_> = want.difference(&found).collect();
+    let extra: Vec<_> = found.difference(&want).collect();
+    assert!(missing.is_empty() && extra.is_empty(), "CONSUMERS rows with no gate site: {missing:?}\ngate sites not in CONSUMERS: {extra:?}");
+    // Every capability has its row, in Capability::ALL order.
+    assert_eq!(CONSUMERS.iter().map(|(c, _)| *c).collect::<Vec<_>>(), Capability::ALL.to_vec());
+}

@@ -893,3 +893,234 @@ fn plant_inputs_equal_what_the_engine_drove() {
         assert_eq!(got, (e.state.vbat / 0.02737).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
     }
 }
+
+// ------------------------------------------------------------------------ capabilities and gates
+
+use eec_emu::session::PlantKind;
+
+const CAPS_LINE: &str = "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]";
+
+/// A registry holding only the GUFB ledger with the capabilities `keep` declares.
+fn registry_with(keep: &[Capability]) -> &'static Registry {
+    let text = BUILTIN[0].text;
+    assert_eq!(text.matches(CAPS_LINE).count(), 1);
+    let names: Vec<String> = keep.iter().map(|c| format!("\"{}\"", c.name())).collect();
+    let text = text.replacen(CAPS_LINE, &format!("capabilities = [{}]", names.join(", ")), 1);
+    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    Registry::from_ledgers(vec![l])
+}
+
+/// The session commands each gated capability guards, with the refusal's `{what}` and noun.
+const GATED: [(Capability, &str, &str); 5] = [
+    (Capability::KeyCycle, "key_cycle", "a key-cycle"),
+    (Capability::SelfTest, "codes", "a self-test"),
+    (Capability::Dashboard, "a9l_readings", "a dashboard"),
+    (Capability::Bench, "plant bench", "a bench"),
+    (Capability::Engine, "plant engine", "an engine"),
+];
+
+fn gated_command(c: Capability) -> Command {
+    match c {
+        Capability::KeyCycle => Command::KeyCycle,
+        Capability::SelfTest => Command::Codes,
+        Capability::Dashboard => Command::A9lReadings,
+        Capability::Bench => Command::Plant(PlantKind::Bench),
+        Capability::Engine => Command::Plant(PlantKind::Engine),
+        c => panic!("{c} is not gated"),
+    }
+}
+
+/// P5: for each gated capability, a registry whose GUFB ledger lacks it (and the capabilities
+/// that require it: engine requires bench and dashboard) refuses exactly that capability's
+/// consumers with the §6.4 text, and every consumer of the others still works: the session
+/// commands, the session's routine hooks, `EngineSim::for_ledger`, and `BenchHost`'s hooks.
+#[test]
+fn each_capability_gates_exactly_its_consumers() {
+    use eec_emu::routine::{BenchHost, RoutineHost};
+    let Some(rom) = common::required(A9L) else { return };
+    for (cap, _, _) in GATED {
+        let removed: Vec<Capability> = match cap {
+            Capability::Bench | Capability::Dashboard => vec![cap, Capability::Engine],
+            c => vec![c],
+        };
+        let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c)).collect();
+        let reg = registry_with(&keep);
+        let mut s = Session::with_registry(reg);
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        let caps: Vec<&str> = info.get("capabilities").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(caps, keep.iter().map(|c| c.name()).collect::<Vec<_>>(), "without {cap}");
+        assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "without {cap}");
+        let describe = info.get("definition_match").and_then(|m| m.get("text")).and_then(Value::as_str).unwrap().to_string();
+        for (c, what, noun) in GATED {
+            let r = s.execute(gated_command(c));
+            if removed.contains(&c) {
+                let hint = match c {
+                    Capability::Bench | Capability::Engine => "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead",
+                    Capability::KeyCycle => "; use reset",
+                    _ => "",
+                };
+                assert_eq!(r.unwrap_err(), format!("{what} needs {noun} profile, and no strategy has one ({describe}){hint}"), "without {cap}: {c}");
+            } else {
+                r.unwrap_or_else(|e| panic!("without {cap}: {c} refused: {e}"));
+            }
+        }
+        s.execute(Command::Plant(PlantKind::None)).unwrap();
+        // The session's routine hooks.
+        let hsi = |s: &Session| s.cpu().unwrap().bus.periph.hsi_pins();
+        let before = hsi(&s);
+        RoutineHost::set_sti(&mut s, true);
+        let st = removed.contains(&Capability::SelfTest);
+        assert_eq!(hsi(&s), if st { before } else { before & !0x08 }, "without {cap}: set_sti");
+        RoutineHost::set_sti(&mut s, false);
+        assert_eq!(RoutineHost::readings(&s).is_some(), !removed.contains(&Capability::Dashboard), "without {cap}: readings");
+        assert_eq!(RoutineHost::key_cycle(&mut s).is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: key_cycle");
+        // The engine and BenchHost.
+        let l = &reg.ledgers[0];
+        let engine = eec_emu::engine::EngineSim::for_ledger(l);
+        assert_eq!(engine.is_some(), !removed.contains(&Capability::Engine), "without {cap}: EngineSim::for_ledger");
+        if let Some(e) = engine {
+            let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), e);
+            assert!(host.readings().is_some(), "without {cap}: BenchHost readings");
+            assert_eq!(host.key_cycle().is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: BenchHost key_cycle");
+            let before = host.cpu.bus.periph.hsi_pins();
+            host.set_sti(true);
+            assert_eq!(host.cpu.bus.periph.hsi_pins(), if st { before } else { before & !0x08 }, "without {cap}: BenchHost set_sti");
+            // Pulses on the STO line (LSO bit 5) in the log: only a host with a self-test
+            // profile decodes them.
+            let p = &mut host.cpu.bus.periph;
+            p.lso_log.clear();
+            let t0 = p.states;
+            for k in 0..6u64 {
+                p.lso_log.push(eec_emu::periph::PortChange { state: t0 + k * 5_000_000, value: 0x20 });
+                p.lso_log.push(eec_emu::periph::PortChange { state: t0 + k * 5_000_000 + 2_500_000, value: 0 });
+            }
+            p.states = t0 + 40_000_000;
+            let want = harness::sto_blocks(&host.cpu, 5);
+            assert!(!want.is_empty());
+            assert_eq!(host.codes(), if st { Vec::new() } else { want }, "without {cap}: BenchHost codes");
+        }
+    }
+}
+
+/// The §6.4 refusal for an image with no verified ledger, as the built-in registry words it.
+fn no_ledger_refusal(what: &str, noun: &str, describe: &str, hint: &str) -> String {
+    format!("{what} needs {noun} profile, and this image's strategy is not GUFB (A9L) ({describe}){hint}")
+}
+
+/// P6 (session half): images with no verified ledger (LA3, GUF1's A9P, the related A9L2, an
+/// EEC-V image and a synthetic image of 0xFF) refuse every gated command with the §6.4 text,
+/// report no ledger and no capabilities, and their routine hooks do nothing.
+#[test]
+fn no_ledger_disables_every_gated_control() {
+    use eec_emu::routine::RoutineHost;
+    let mut images: Vec<(&str, Vec<u8>)> = vec![("0xFF", vec![0xFF; 0x8000])];
+    for rel in ["public/eec-iv/openeec-LA3/la3.bin", "public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "public/eec-v/eecanalyzer/CQAB1/XDT2.BIN"] {
+        let Some(rom) = common::required(rel) else { return };
+        images.push((rel, rom));
+    }
+    for (name, rom) in images {
+        let mut s = Session::new();
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(info.get("ledger"), Some(&Value::Null), "{name}");
+        assert_eq!(info.get("capabilities"), Some(&Value::List(Vec::new())), "{name}");
+        assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "{name}");
+        let describe = info.get("definition_match").and_then(|m| m.get("text")).and_then(Value::as_str).unwrap().to_string();
+        for (c, what, noun) in GATED {
+            let hint = match c {
+                Capability::Bench | Capability::Engine => "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead",
+                Capability::KeyCycle => "; use reset",
+                _ => "",
+            };
+            assert_eq!(s.execute(gated_command(c)).unwrap_err(), no_ledger_refusal(what, noun, &describe, hint), "{name}: {c}");
+        }
+        let before = s.cpu().unwrap().bus.periph.hsi_pins();
+        RoutineHost::set_sti(&mut s, true);
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins(), before, "{name}: set_sti");
+        assert!(RoutineHost::readings(&s).is_none(), "{name}");
+        assert!(RoutineHost::key_cycle(&mut s).is_err(), "{name}");
+        assert!(RoutineHost::codes(&mut s).is_empty(), "{name}");
+        // set_pip_rpm falls back to 4 pulses per revolution.
+        let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
+        assert_eq!(r.get("pips_per_rev").and_then(Value::as_i64), Some(4), "{name}");
+    }
+}
+
+/// J1 (session half): the `ledger` response carries the verified ledger's identity, how the
+/// image matched, the member it is, its capabilities and conflicts and the whole file; with no
+/// verified ledger every field is null except `match` (and `related` for A9L2).
+#[test]
+fn ledger_command_returns_the_file() {
+    let Some(rom) = common::required(A9L) else { return };
+    let l = gufb();
+    let mut s = Session::new();
+    assert!(s.ledger_value().is_err(), "no image");
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    let v = s.ledger_value().unwrap();
+    let Value::Map(m) = &v else { panic!("{v:?}") };
+    let keys: Vec<&str> = m.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, ["key", "strategy", "short_name", "source", "builtin", "match", "related", "member", "capabilities", "conflicts", "file"]);
+    assert_eq!(v.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
+    assert_eq!((v.get("strategy"), v.get("short_name")), (Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
+    assert_eq!(v.get("source"), Some(&Value::Str("research/09-calibrations/GUFB/ledger.toml".into())));
+    assert_eq!(v.get("builtin"), Some(&Value::Bool(true)));
+    assert_eq!(v.get("member"), Some(&Value::Str("openeec-a9l".into())));
+    assert_eq!(v.get("related"), Some(&Value::Null));
+    assert_eq!(v.get("match"), s.execute(Command::Info).unwrap().get("definition_match"));
+    assert_eq!(v.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(9));
+    assert_eq!(v.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(l.conflicts.len()));
+    assert_eq!(v.get("file"), Some(&l.file_value()));
+    // Every top-level section, in file order, and the relations with them.
+    let Some(Value::Map(file)) = v.get("file") else { panic!() };
+    assert_eq!(file.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), l.tree.entries.iter().map(|e| e.key.as_str()).collect::<Vec<_>>());
+    assert!(file.iter().any(|(k, _)| k == "relation"));
+    for (rel, related) in [("public/eec-iv/openeec-LA3/la3.bin", false), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", true)] {
+        let Some(rom) = common::required(rel) else { return };
+        let mut s = Session::new();
+        s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
+        let v = s.ledger_value().unwrap();
+        let Value::Map(m) = &v else { panic!() };
+        for (k, x) in m {
+            match k.as_str() {
+                "match" => assert_eq!(Some(x), s.execute(Command::Info).unwrap().get("definition_match"), "{rel}"),
+                "capabilities" => assert_eq!(x, &Value::List(Vec::new()), "{rel}"),
+                "related" if related => assert_eq!(x, &Value::Str(l.key.to_string()), "{rel}"),
+                _ => assert_eq!(x, &Value::Null, "{rel}: {k}"),
+            }
+        }
+    }
+}
+
+/// A session given a directory of ledgers matches against them: the directory's GUFB (short name
+/// A9X) replaces the built-in one, the refusals name it, the log records the `ledgers` request
+/// ahead of the load, and ledgers cannot change once an image is loaded.
+#[test]
+fn a_directory_ledger_drives_the_session() {
+    let Some(rom) = common::required(A9L) else { return };
+    let root = std::env::temp_dir().join(format!("eec-session-ledgers-{}", std::process::id()));
+    let dir = root.join("GUFB");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+    let text = BUILTIN[0].text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen(CAPS_LINE, "capabilities = [\"definition\", \"cal\", \"labels\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", 1);
+    std::fs::write(dir.join("ledger.toml"), text).unwrap();
+    let mut s = Session::new();
+    let r = s.load_ledgers(Some("GUFB-parent"), &root).unwrap_err();
+    assert!(r.contains("GUFB-parent"), "{r}");
+    let r = s.load_ledgers(Some("."), &root).unwrap();
+    let list = r.get("ledgers").and_then(Value::as_list).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].get("builtin"), Some(&Value::Bool(false)));
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    assert_eq!(info.get("ledger"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
+    assert_eq!(s.ledger_value().unwrap().get("short_name"), Some(&Value::Str("A9X".into())));
+    // key_cycle is not declared in the directory's ledger, and no other ledger has it.
+    assert!(s.execute(Command::KeyCycle).unwrap_err().starts_with("key_cycle needs a key-cycle profile, and no strategy has one (verified: A9L (GUFB family))"));
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let log: Vec<&str> = s.log().iter().filter_map(|c| c.get("cmd").and_then(Value::as_str)).collect();
+    assert_eq!(log, ["ledgers", "load", "plant"]);
+    assert_eq!(s.log()[0].get("dir"), Some(&Value::Str(".".into())));
+    assert_eq!(s.load_ledgers(None, &root).unwrap_err(), "load ledgers before the image");
+    // A second load keeps the directory's ledgers and logs them again first.
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    assert_eq!(s.log().iter().filter_map(|c| c.get("cmd").and_then(Value::as_str)).collect::<Vec<_>>(), ["ledgers", "load"]);
+    std::fs::remove_dir_all(&root).unwrap();
+}
