@@ -432,12 +432,13 @@ const C3P1_S: Strategy = Strategy { path: C3P1, baud: 19200, pid_table: 0x291A, 
 /// KOEO (command 25) at 19200 straight after Go CART, on X1L and LHBL0 C3P1 (both 19200 group).
 /// The outcome depends on a host-model choice, not only on the strategy (see
 /// `Dcl::trigger_self_test`). The self-test's RAM test runs with interrupts off (X1L `375f-38aa`,
-/// C3P1 `82f7-844a`), the CART interrupt is serviced late, and frames go out with IW0 a receive
-/// slot. `DclHost` arms its frame-0-3 words only after IW0 arrives, so in those frames it sends
-/// nothing, the block's command words fail, command 25 is no longer latched when the self-test
-/// ends, and the strategy re-initialises its link. A host that arms from the sync word keeps 25
-/// latched and gets the codes. Which a real tester does is UNKNOWN; this test pins both model
-/// outcomes so that a change to either shows.
+/// C3P1 `82f7-844a`) and the CART interrupt is serviced late. Traced on X1L: frames go out with
+/// IW0 a receive slot; `DclHost` arms its frame-0-3 words only after IW0 arrives, so in those
+/// frames it sends nothing, the block's command words fail, command 25 is no longer latched when
+/// the self-test ends, and the strategy re-initialises its link; a host that arms from the sync
+/// word keeps 25 latched and gets the codes. C3P1 gives the same two outcomes; that it does so
+/// by the same path is INFERENCE. Which host a real tester is, is UNKNOWN; this test pins both
+/// model outcomes so that a change to either shows.
 #[test]
 fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
     for s in [&X1L_S, &C3P1_S] {
