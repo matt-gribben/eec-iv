@@ -326,8 +326,8 @@ This section lists what the emulator would have to model so that a strategy's ow
 ### 14.1 What the emulator does today (FACT, `ecfc395`)
 
 - `emulator/src/bus.rs`: the 8061 window 0x0900-0x09FF (`EXT_IO`) is plain RAM. The only exception is `input_ports`, a list of read-only levels (A9L's 0x0930). A word store to an even address writes the low byte there and the high byte to address + 1, so `stw 0x9898,[0928]` leaves 0x98 in RAM bytes 0928 and 0929.
-- `emulator/src/periph.rs`: the external interrupt has its pending and mask bit (`irq::EXT_INT` = 4, vector 0x2018), and the CPU takes it like any other interrupt. Nothing in `emulator/src` ever sets that pending bit. The `dclscan` tools set `periph.int_pending |= 1 << 4` themselves.
-- The 8065 path (`bus65.rs`) has no interrupts, so P3M's page-0F CART code cannot run at all.
+- `emulator/src/periph.rs`: the external interrupt has its pending and mask bit (`irq::EXT_INT` = 4, vector 0x2018), and the CPU takes it like any other interrupt. The peripheral model sets pending bits only for HSI0/HSI1 transitions, HSI data, timer overflow, A/D done, HSO2 and HSO1 (every `int_pending |=` in `emulator/src` is in `periph.rs`), so bit 4 is set only if the strategy itself writes the pending register (SFR 0x09). The `dclscan` tools set `periph.int_pending |= 1 << 4` themselves.
+- The 8065 core takes no interrupts (`cpu65.rs` header: "Interrupts are not taken (plan phase V1)"; `bus65.rs` likewise), so P3M's page-0F CART code cannot run at all.
 - Emulated time is counted in CPU states, `periph::STATES_PER_SECOND` = 5,000,000.
 - `eec-bench` and the planned UI and MCP server share one command layer, `emulator/src/session.rs` (`enum Command`). The only diagnostic output there today is `codes`, which reads STO.
 

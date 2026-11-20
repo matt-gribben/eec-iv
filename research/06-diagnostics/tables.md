@@ -418,7 +418,7 @@ Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud des
 | 0x40 | Command 0x80 | Pause, interrupt off |
 | 0x10 | DC/LUX0 start-up (switched off by calibration in all six images) | Interrupt + CART + 2400 |
 
-### 17.3 DCL commands in the ROM table (17 entries; X1L / ZA0 handlers)
+### 17.3 DCL commands in the ROM table (17 entries; handler addresses in cart-register-map.md §7)
 
 | Code | doncreat0r | Function | Code | doncreat0r | Function |
 |---|---|---|---|---|---|
