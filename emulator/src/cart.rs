@@ -542,16 +542,14 @@ impl Cart {
             // §4: INFERENCE resting on HWREF Figure 16-7 note 2 and the 8-bit MBus, §16-5).
             0x28 => {}
             0x29 => self.write_ccr(v),
-            0x2A => {
-                // FACT (HWREF §16-8.1, §16-8.2): TMCR writes take effect only while CCR bit 5 is
-                // set; entry code 0xA in bits 4-7 enters the test mode, any other code leaves it.
-                // Of the low bits only bit 1 is modelled (first-level FLR override, Table 16-10).
-                // UNKNOWN: bits 0 (76,800 baud), 2 (12-bit words) and 3 (test node write) are
-                // stored but have no effect; no strategy examined sets them (X1L writes 0xA2).
-                if self.ccr & 0x20 != 0 {
-                    self.tmcr = v;
-                    self.test_mode = v >> 4 == 0x0A;
-                }
+            // FACT (HWREF §16-8.1, §16-8.2): TMCR writes take effect only while CCR bit 5 is
+            // set; entry code 0xA in bits 4-7 enters the test mode, any other code leaves it.
+            // Of the low bits only bit 1 is modelled (first-level FLR override, Table 16-10).
+            // UNKNOWN: bits 0 (76,800 baud), 2 (12-bit words) and 3 (test node write) are
+            // stored but have no effect; no strategy examined sets them (X1L writes 0xA2).
+            0x2A if self.ccr & 0x20 != 0 => {
+                self.tmcr = v;
+                self.test_mode = v >> 4 == 0x0A;
             }
             _ => {}
         }
