@@ -374,8 +374,10 @@ impl Cart {
     /// UNKNOWN: what the IW registers hold. Choice: they keep their contents (zero at attach),
     /// as the emulator's RAM there would.
     /// UNKNOWN: how the module drives ENA, and so whether a CPU or watchdog reset resets the
-    /// CART. Choice: [`crate::periph::Periph::reset`] (every CPU reset) resets it, because every
-    /// strategy that uses the CART writes the CCR with the reset bit at start-up anyway.
+    /// CART. Choice: [`crate::periph::Periph::reset`] (every CPU reset) resets it. Every handshake
+    /// strategy writes the CCR with the reset bit at start-up, so for them it makes no difference;
+    /// DC/LUX0 write CCR 0x10 without the reset bit and so rely on the hardware-reset state (CART
+    /// mode, 2400 baud), which this choice gives them after a watchdog reset too.
     /// UNKNOWN: the ~100 ms oscillator start-up after power-up (HWREF §16-3.2.3) is not modelled.
     pub fn hardware_reset(&mut self) {
         self.stats.hard_resets += 1;

@@ -615,8 +615,10 @@ pub struct Dcl {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommandReply {
     /// The first block. It carries status bytes only if the block before it carried a valid
-    /// command block (FACT, X1L `41b1-41bb`: no data or status slots unless the last block's
-    /// frame-1 word was 0xFFF).
+    /// command block. FACT (X1L `4209-420d`): the command dispatch, and with it the status routine
+    /// `444d` it pushes, runs only when bit 0 of the latched frame-0 word is set; after a silent
+    /// block the default block has that word at 0. (`41b1-41bb` separately suppresses the data
+    /// slots unless the frame-1 word was 0xFFF.)
     pub sent: BlockRec,
     /// The second block, in which the strategy runs the command it received in the first.
     pub run: BlockRec,
@@ -758,7 +760,8 @@ impl Dcl {
 
     /// Send command `t` with parameter `param` in two consecutive blocks. FACT (research §6-§7):
     /// a command sent in a block runs in the next, and status bytes (frames 4-B) go out only in a
-    /// block that follows a valid command block, so the second block shows both echoes.
+    /// block that follows a valid command block (X1L `4209-420d`), so the second block shows
+    /// both echoes.
     pub fn command(&mut self, cpu: &mut Cpu, t: Token, param: u8) -> Result<CommandReply, DclError> {
         let mut b = self.run_blocks(cpu, vec![Plan::command(t, param), Plan::command(t, param)])?;
         let run = b.pop().expect("two");
@@ -829,7 +832,8 @@ impl Dcl {
 
     /// Send the same plan in every block until `stop` accepts a completed block or `max_blocks`
     /// blocks have carried it. The queue is kept two plans ahead, so no silent block falls between
-    /// them (a block after a silent one carries no status bytes and no data slots; research §6).
+    /// them (a block after a silent one carries no status bytes and no data slots: X1L `4209-420d`
+    /// and `41b1-41bb`).
     /// Returns the blocks that carried the plan.
     pub fn run_continuous(
         &mut self,
