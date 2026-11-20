@@ -103,7 +103,7 @@ which cylinder each feeds is INFERENCE.
 **VSS and CID are on the reverse lines from A9L.** GUFB's ledger has `cid` on hsi:5 and `vss` on
 hsi:6, from A9L's code: Cid_inth 0x29CE tests HSI bit 5 and Vss_inth 0x2A15 tests bit 6
 (`../engine-sim-a9l.md` §2 and §4). In all five groups here the dispatch that sends bit 0 to the
-PIP handler and bit 7 to the IDM handler sends bit 5 to a handler that times rising edges, and
+PIP handler and bit 7 to the IDM handler sends bit 5 to a handler that counts or times edges, and
 bit 6 to one that reads PIPsC and sets or clears the sync bits in R2E, as A9L's CID handler
 does (FACT, listings; bit 5 / bit 6 sites: ANY1 0x492B / 0x490A, ANTI 0x5671 / 0x566B, VET1
 0x56DF / 0x56D9, T4J1 0x56AC / 0x56B2, DZA1 0x4DB6 / 0x4DBC). The roles follow the handlers, not A9L's line

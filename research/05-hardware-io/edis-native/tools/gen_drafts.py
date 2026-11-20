@@ -5,11 +5,11 @@ OUT = sys.argv[1]
 # comes from A9L's layout (ECT ch8, ACT ch9), so the role split is INFERENCE.
 ECT = ("ect", "ad:8", "INFERENCE", "ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout")
 ACT = ("act", "ad:9", "INFERENCE", "ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout")
-# GUFB (A9L) runs its CID handler on HSI5 and its VSS handler on HSI6. These strategies dispatch the
-# CID-shaped handler on HSI bit 6 and the VSS-shaped one on bit 5 (FACT, listings).
+# GUFB (A9L) runs its CID handler on HSI5 and its VSS handler on HSI6. These strategies call the
+# handler given the CID role on HSI bit 6 and the one given the VSS role on bit 5 (FACT, listings).
 HSI_NOTE = {
- "vss": "Reverse of GUFB (A9L), which has vss on hsi:6 and cid on hsi:5. Here the VSS-shaped handler is called on HSI bit 5 and the CID-shaped one on bit 6 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape.",
- "cid": "Reverse of GUFB (A9L), which has cid on hsi:5 and vss on hsi:6. Here the CID-shaped handler is called on HSI bit 6 and the VSS-shaped one on bit 5 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape.",
+ "vss": "Reverse of GUFB (A9L), which has vss on hsi:6 and cid on hsi:5. Here the handler given the VSS role is called on HSI bit 5 and the one given the CID role on bit 6 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The roles are INFERENCE from each handler's shape; src says how close it is.",
+ "cid": "Reverse of GUFB (A9L), which has cid on hsi:5 and vss on hsi:6. Here the handler given the CID role is called on HSI bit 6 and the one given the VSS role on bit 5 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The roles are INFERENCE from each handler's shape; src says how close it is.",
 }
 SAW_ALIAS_NOTE = "Alias spout: with the type byte at 0-3 the same pin carries a TFI-like output instead of the SAW (FACT, poke runs); what that output drives, and whether a TFI decode reads it as SPOUT, is UNKNOWN."
 THERM = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]
@@ -47,7 +47,7 @@ S = {
    dead=("0xC892", "call 0x80DF, inline 0x452A; input 0x0329 = Vbat x 16; x 0x0D06 at 0x80EF", [[255, 16], [208, 16], [192, 22], [176, 27], [160, 36], [144, 48], [128, 66], [120, 82], [112, 104], [96, 133], [0, 133]]),
    inj=["hso:0","hso:1","hso:2","hso:3","hso:4","hso:5"], inj_src="sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)",
    banks=[0]*6, cyls=None,
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6003"),("vss","hsi:5","INFERENCE","0x6543, called on HSI bit 5 (0x56DF): rising-edge count and timestamps, the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1"),("cid","hsi:6","INFERENCE","0x64DF, called on HSI bit 6 (0x56D9), counts against PIPsC x 32 as ANTI's; enabled by 0xCA02 = 1"),("idm","hsi:7","INFERENCE","0x51F0, ANTI's IDM shape")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6003"),("vss","hsi:5","INFERENCE","0x6543, called on HSI bit 5 (0x56DF): edge count, timer reset and timestamps, the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1"),("cid","hsi:6","INFERENCE","0x64DF, called on HSI bit 6 (0x56D9), counts against PIPsC x 32 as ANTI's; enabled by 0xCA02 = 1"),("idm","hsi:7","INFERENCE","0x51F0, ANTI's IDM shape")],
    driven_hsi=["pip","vss","idm"],
    ad=[("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0329"),("maf","ad:6","FACT","Vmaf code 0x6BBB"),("tp","ad:7","INFERENCE","A9L layout"),ECT, ACT,("ego1","ad:11","INFERENCE","A9L layout")],
    no_ad="ad0 and ad5 are not converted (FACT); no BP input: the HSI2 handler 0x6562 is disabled (0xC100 = 0)"),

@@ -40,7 +40,7 @@ PIPsC byte **0xCA12** (`[Rf6+0x16]`) = 6: 3 PIPs per rev, 6 cylinders. FACT.
 |---|---|---|
 | `pip` | hsi:0 | FACT (dispatch bit 0 → 0x6003) |
 | `idm` | hsi:7 | INFERENCE: handler 0x51F0 has ANTI's shape (tests the type byte for 2 and 4) |
-| `vss` | hsi:5 | INFERENCE: 0x6543, called on HSI bit 5 at 0x56DF (FACT, listing): rising-edge count and timestamps, the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `vss` | hsi:5 | INFERENCE: 0x6543, called on HSI bit 5 at 0x56DF (FACT, listing): edge count, timer reset and timestamps (which edge, through R7F, not traced), the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `cid` | hsi:6 | INFERENCE: 0x64DF, called on HSI bit 6 at 0x56D9 (FACT, listing), counts against PIPsC × 32 as ANTI's does; enabled by 0xCA02 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `bp` | **none**: the HSI2 handler 0x6562 exists but its enable byte 0xC100 = 0, so the mask is 0xE1 (0, 5, 6, 7) | FACT (byte, run) |
 | `ki` | none: the mask code (0x82D9-0x82F7) has no KI enable | FACT (listing) |
