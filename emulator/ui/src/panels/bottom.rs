@@ -48,10 +48,10 @@ impl EecApp {
                 cx.notify();
             }))
             .child(Tab::new().label("Memory"))
-            .child(Tab::new().label(format!("HSO log ({hso_len})")))
-            .child(Tab::new().label(format!("Trace ({trace_len})")))
+            .child(Tab::new().label("HSO log"))
+            .child(Tab::new().label("Trace"))
             .child(Tab::new().label("Engine"))
-            .child(Tab::new().label(if self.routine_running() { "Routines (running)" } else { "Routines" }));
+            .child(Tab::new().label("Routines"));
 
         // With no ROM every tab is empty.
         if !has_rom {
@@ -108,14 +108,14 @@ impl EecApp {
         };
         let header = match self.tab {
             BottomTab::Memory | BottomTab::Engine | BottomTab::Routines => {
-                let mut h = String::from("addr  ");
+                let mut h = String::from("Addr  ");
                 for i in 0..16 {
                     let _ = write!(h, " {i:X} ");
                 }
                 h
             }
-            BottomTab::HsoLog => format!("{:>6}  {:>14}  {:>12}  {:>4}  {:>3}  {:>8}", "#", "state", "emulated ms", "time", "cmd", "bits"),
-            BottomTab::Trace => format!("{:>12}  {:>4}  {:<28} {:>4}  {:>4}  {:>14}", "#", "pc", "instruction", "sp", "psw", "state"),
+            BottomTab::HsoLog => format!("{:>6}  {:>14}  {:>12}  {:>4}  {:>3}  {:>8}", "#", "States", "t ms", "Time", "Cmd", "Bits"),
+            BottomTab::Trace => format!("{:>12}  {:>4}  {:<28} {:>4}  {:>4}  {:>14}", "#", "PC", "Instruction", "SP", "PSW", "States"),
         };
 
         v_flex()
@@ -131,7 +131,11 @@ impl EecApp {
                     .min_h_0()
                     .px_2()
                     .when(count == 0, |d| {
-                        let empty = if self.tab == BottomTab::Trace && !self.machine.trace_on { "Trace off" } else { "(empty)" };
+                        let empty = match self.tab {
+                            BottomTab::Trace if !self.machine.trace_on => "Trace off",
+                            BottomTab::Trace => "No instructions",
+                            _ => "No events",
+                        };
                         d.child(div().text_color(muted).child(empty))
                     })
                     .child(list.track_scroll(&scroll).size_full())
@@ -166,7 +170,7 @@ impl EecApp {
             .filter_map(|i| {
                 let (time, cmd, state) = self.machine.hso_event(i)?;
                 let ms = state as f64 * SECS_PER_STATE * 1000.0;
-                Some(Self::mono_row(i, "hso", format!("{i:>6}  {state:>14}  {ms:>12.3}  {time:04X}  {cmd:>3X}  {cmd:08b}")))
+                Some(Self::mono_row(i, "hso", format!("{i:>6}  {state:>14}  {ms:>12.3}  {time:04X}  {hex:>3}  {cmd:08b}", hex = format!("{cmd:02X}"))))
             })
             .collect()
     }

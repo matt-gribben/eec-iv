@@ -82,12 +82,12 @@ impl EecApp {
         let title = match (sel, dirty) {
             (Some(e), false) => e.name.clone(),
             (Some(e), true) => format!("{} (edited)", e.name),
-            (None, _) => "New routine (not saved)".into(),
+            (None, _) => "Untitled".into(),
         };
         let status = match parsed {
             Ok(r) => div()
                 .text_color(muted)
-                .child(format!("{} steps{}", r.steps.len(), if r.needs_engine() { ", drives the engine simulator" } else { "" })),
+                .child(format!("{} steps{}", r.steps.len(), if r.needs_engine() { ", Engine" } else { "" })),
             Err(e) => div().text_color(rgb(theme::BP_RED)).child(e.to_string()),
         };
         let button = |id: &'static str, label: &'static str| Button::new(id).small().label(label).tab_stop(false);
@@ -102,7 +102,7 @@ impl EecApp {
                     .child(div().flex_1().whitespace_nowrap().overflow_hidden().font_weight(FontWeight::SEMIBOLD).child(title))
                     .child(if busy {
                         button("routine-stop", "Stop").danger().on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.cancel_routine("stopped by the user");
+                            this.cancel_routine("Stopped");
                             this.refocus(window, cx);
                             cx.notify();
                         }))
@@ -124,8 +124,7 @@ impl EecApp {
                             }))
                     })
                     .child(
-                        button("routine-save", "Save")
-                            .tooltip(if builtin { "Save as a new routine of your own" } else { "Save over this routine" })
+                        button("routine-save", if builtin { "Save as" } else { "Save" })
                             .disabled(!dirty && !builtin)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save_routine(window, cx))),
                     )
@@ -157,9 +156,9 @@ impl EecApp {
             None => div(),
             Some(r) => {
                 let state = match &r.status {
-                    RunStatus::Running => format!("running, step {} of {} (line {})", r.next.min(r.routine.steps.len()), r.routine.steps.len(), r.current_line),
-                    RunStatus::Finished => "finished".into(),
-                    RunStatus::Aborted(why) => format!("ended early: {why}"),
+                    RunStatus::Running => format!("Step {}/{}", r.next.min(r.routine.steps.len()), r.routine.steps.len()),
+                    RunStatus::Finished => "Finished".into(),
+                    RunStatus::Aborted(why) => format!("Aborted: {why}"),
                 };
                 h_flex()
                     .gap_2()
@@ -195,7 +194,7 @@ impl EecApp {
                 let (mark, colour): (&str, Hsla) = match l.kind {
                     LogKind::Pass => ("✓", rgb(theme::LAMP_ON).into()),
                     LogKind::Fail => ("✗", rgb(theme::BP_RED).into()),
-                    LogKind::Info => ("·", muted),
+                    LogKind::Info => (" ", muted),
                     LogKind::Step => (" ", fg),
                 };
                 let line = if l.line > 0 { format!("L{}", l.line) } else { String::new() };
@@ -208,7 +207,7 @@ impl EecApp {
                         .text_size(px(theme::T_UI))
                         .whitespace_nowrap()
                         .text_color(colour)
-                        .child(format!("{:>7.2}s {:>4} {mark} {}", l.t, line, l.text)),
+                        .child(format!("{:>7.2} s {:>4} {mark} {}", l.t, line, l.text)),
                 )
             })
             .collect()
@@ -237,7 +236,7 @@ impl EecApp {
             then(self, window, cx);
             return;
         }
-        let answer = window.prompt(PromptLevel::Warning, "Discard your changes to this routine?", None, &["Discard", "Cancel"], cx);
+        let answer = window.prompt(PromptLevel::Warning, "Discard changes?", None, &["Discard", "Cancel"], cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await == Ok(0) {
                 let _ = this.update_in(cx, |this, window, cx| then(this, window, cx));
@@ -253,8 +252,9 @@ impl EecApp {
                 let was = self.routine_sel;
                 self.routine_sel = Some(i);
                 if was != Some(i) {
-                    let path = self.library.entries[i].path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
-                    self.set_banner(BannerKind::Info, format!("Saved as {path}"));
+                    let file = self.library.entries[i].path.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                    let path = self.library.entries[i].path.as_ref().map(|p| crate::app::display_path(p)).unwrap_or_default();
+                    self.set_banner_detail(BannerKind::Info, format!("Saved {file}"), path);
                 }
             }
             Err(e) => self.set_banner(BannerKind::Error, e),
@@ -266,7 +266,7 @@ impl EecApp {
     fn delete_routine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(i) = self.routine_sel else { return };
         let Some(name) = self.library.entries.get(i).filter(|e| !e.builtin()).map(|e| e.name.clone()) else { return };
-        let answer = window.prompt(PromptLevel::Warning, &format!("Delete the routine \"{name}\"?"), Some("Its file is removed."), &["Delete", "Cancel"], cx);
+        let answer = window.prompt(PromptLevel::Warning, &format!("Delete \"{name}\"?"), None, &["Delete", "Cancel"], cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await == Ok(0) {
                 let _ = this.update_in(cx, |this, window, cx| {

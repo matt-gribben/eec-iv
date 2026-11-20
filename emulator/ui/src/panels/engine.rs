@@ -5,7 +5,7 @@
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::machine::Plant;
-use crate::theme::{self, MONO};
+use crate::theme::{self, Driver, MONO, NO_VALUE};
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
@@ -15,6 +15,9 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+
+/// What an engine switch does when the user flips it.
+type SetSwitch = Box<dyn Fn(&mut EngineSim, bool)>;
 
 const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
 const GEARS: [&str; 6] = ["N", "1", "2", "3", "4", "5"];
@@ -74,67 +77,73 @@ impl EecApp {
         let s = &self.engine_sliders;
         // Gate: CONSUMERS[engine] "ui Start".
         let start_gate = self.machine.gate(Control::Start);
-        // While a routine drives the engine its sliders follow the routine and can't be moved.
+        // While a routine drives the engine its controls are the routine's: each slider is a
+        // read-only bar of the value and each switch a lamp, until the routine ends.
         let scripted = self.routine_running();
-        let row = |label: &'static str, slider: &Entity<SliderState>, value: String, enabled: bool| {
-            let enabled = enabled && !scripted;
+        let row = |label: &'static str, slider: &Entity<SliderState>, value: String, frac: f64, enabled: bool| {
             h_flex()
                 .gap_2()
                 .h(px(22.))
-                .child(div().w(px(64.)).when(!enabled, |d| d.text_color(muted)).child(label))
-                .child(div().w(px(180.)).child(Slider::new(slider).disabled(!enabled)))
+                .child(div().w(px(64.)).when(!enabled || scripted, |d| d.text_color(muted)).child(label))
+                .child(div().w(px(180.)).child(if scripted {
+                    theme::meter(SharedString::from(format!("driven-{label}")), frac as f32, Driver::Routine, cx).into_any_element()
+                } else {
+                    Slider::new(slider).disabled(!enabled).into_any_element()
+                }))
                 .child(div().w(px(80.)).font_family(MONO).text_color(muted).child(value))
         };
         let mode = e.ctl.mode;
         let hold = e.ctl.hold_rpm;
         let mode_text = match mode {
-            EngineMode::Off if e.state.stalled => "stalled".to_string(),
-            EngineMode::Off => "stopped".to_string(),
-            EngineMode::Crank => format!("cranking {:.1} s", e.state.mode_s),
-            EngineMode::Run => format!("running {:.0} s", e.state.mode_s),
+            EngineMode::Off if e.state.stalled => "Stalled".to_string(),
+            EngineMode::Off => "Off".to_string(),
+            EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
+            EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
         };
         let rate_ix = WARMUP_RATES.iter().position(|&r| r == e.ctl.warmup_rate);
         let gear = e.ctl.gear.min(5) as usize;
-        let switch = |id: &'static str, label: &'static str, on: bool, f: fn(&mut EngineSim, bool)| {
-            Switch::new(id).xsmall().label(label).checked(on).on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
-                let on = *on;
-                if let Some(e) = this.machine.engine_mut() {
-                    f(e, on);
-                }
-                this.refocus(window, cx);
-                cx.notify();
-            }))
+        // A switch the user owns, or (while a routine runs) a lamp of its state.
+        let switch = |id: ElementId, label: SharedString, on: bool, f: SetSwitch| {
+            if scripted {
+                return div().h(px(20.)).flex().items_center().child(theme::driven_lamp(id, label, on, Driver::Routine, cx)).into_any_element();
+            }
+            Switch::new(id)
+                .xsmall()
+                .label(label)
+                .checked(on)
+                .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
+                    let on = *on;
+                    if let Some(e) = this.machine.engine_mut() {
+                        f(e, on);
+                    }
+                    this.refocus(window, cx);
+                    cx.notify();
+                }))
+                .into_any_element()
         };
-        let hold_switch = switch("hold-rpm", "Hold RPM (dyno)", hold, |e, on| e.ctl.hold_rpm = on);
-        let sig_switch = switch("sig-pip", "Signature PIP", e.ctl.signature_pip, |e, on| e.ctl.signature_pip = on);
+        let hold_switch = switch("hold-rpm".into(), "Dyno".into(), hold, Box::new(|e, on| e.ctl.hold_rpm = on));
+        let sig_switch = switch("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip, Box::new(|e, on| e.ctl.signature_pip = on));
         let tfi = e.ignition.kind() == IgnitionKind::Tfi;
         let out_name = if tfi { "SPOUT disconnected" } else { "SAW disconnected" };
-        let spark_out_switch = Switch::new("spark-out-open").xsmall().label(out_name).checked(e.ctl.faults.spark_out_open).on_click(cx.listener(
-            |this: &mut EecApp, on: &bool, window, cx| {
-                if let Some(e) = this.machine.engine_mut() {
-                    e.ctl.faults.spark_out_open = *on;
-                }
-                this.refocus(window, cx);
-                cx.notify();
-            },
-        ));
+        let spark_out_switch = switch("spark-out-open".into(), out_name.into(), e.ctl.faults.spark_out_open, Box::new(|e, on| e.ctl.faults.spark_out_open = on));
         let coils = e.ignition_status().coil_fires.len();
-        let coil_switches = (0..coils as u8).map(|c| {
-            let name = format!("Coil {} open", (b'A' + c) as char);
-            Switch::new(("coil-open", c as usize)).xsmall().label(name).checked(e.ctl.faults.coil_open >> c & 1 == 1).on_click(cx.listener(
-                move |this: &mut EecApp, on: &bool, window, cx| {
-                    if let Some(e) = this.machine.engine_mut() {
-                        if *on {
+        let coil_switches: Vec<AnyElement> = (0..coils as u8)
+            .map(|c| {
+                let name = format!("Coil {} open", (b'A' + c) as char);
+                switch(
+                    ("coil-open", c as usize).into(),
+                    name.into(),
+                    e.ctl.faults.coil_open >> c & 1 == 1,
+                    Box::new(move |e, on| {
+                        if on {
                             e.ctl.faults.coil_open |= 1 << c;
                         } else {
                             e.ctl.faults.coil_open &= !(1 << c);
                         }
-                    }
-                    this.refocus(window, cx);
-                    cx.notify();
-                },
-            ))
-        });
+                    }),
+                )
+            })
+            .collect();
         let ign_ix = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);
 
         v_flex()
@@ -179,7 +188,7 @@ impl EecApp {
                     )
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(mode_text)),
             )
-            .child(row("Throttle", &s.throttle, format!("{:.0} %", e.ctl.throttle * 100.0), true))
+            .child(row("Throttle", &s.throttle, format!("{:.0} %", e.ctl.throttle * 100.0), e.ctl.throttle, true))
             .child(
                 h_flex()
                     .gap_2()
@@ -198,9 +207,9 @@ impl EecApp {
                                 cx.notify();
                             })),
                     )
-                    .child(div().font_family(MONO).text_color(muted).child(format!("clutch {:.0} %", e.state.clutch * 100.0))),
+                    .child(div().font_family(MONO).text_color(muted).child(format!("Clutch {:.0} %", e.state.clutch * 100.0))),
             )
-            .child(row("Brake", &s.brake, format!("{:.0} %", e.ctl.brake * 100.0), !hold))
+            .child(row("Brake", &s.brake, format!("{:.0} %", e.ctl.brake * 100.0), e.ctl.brake, !hold))
             .child(h_flex().gap_3().child(hold_switch).when(tfi, |d| d.child(sig_switch)))
             .child(
                 h_flex()
@@ -228,9 +237,9 @@ impl EecApp {
                     ),
             )
             .child(h_flex().flex_wrap().gap_3().child(spark_out_switch).children(coil_switches))
-            .child(row("RPM", &s.rpm, format!("{:.0}", e.ctl.rpm), hold))
-            .child(row("Rollers", &s.mph, format!("{:.0} mph", e.ctl.mph), hold))
-            .child(row("Ambient", &s.ambient, format!("{:.0} °C", e.ctl.ambient_c), true))
+            .child(row("RPM", &s.rpm, format!("{:.0} rpm", e.ctl.rpm), (e.ctl.rpm - 300.0) / 6100.0, hold))
+            .child(row("Rollers", &s.mph, format!("{:.0} mph", e.ctl.mph), e.ctl.mph / 120.0, hold))
+            .child(row("Ambient", &s.ambient, format!("{:.0} °F", f(e.ctl.ambient_c)), (e.ctl.ambient_c + 20.0) / 65.0, true))
             .child(
                 h_flex()
                     .gap_2()
@@ -250,7 +259,7 @@ impl EecApp {
                                 cx.notify();
                             })),
                     )
-                    .child(Button::new("engine-cold").xsmall().label("Cold").tooltip("Engine at ambient temperature").tab_stop(false).on_click(
+                    .child(Button::new("engine-cold").xsmall().label("Cold").tooltip("Ambient").tab_stop(false).on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 let a = e.ctl.ambient_c;
@@ -260,7 +269,7 @@ impl EecApp {
                             cx.notify();
                         }),
                     ))
-                    .child(Button::new("engine-hot").xsmall().label("Hot").tooltip("Engine at 90 °C").tab_stop(false).on_click(cx.listener(
+                    .child(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 e.state.ect_c = 90.0;
@@ -293,10 +302,10 @@ fn ignition_kind(e: &EngineSim) -> String {
 /// The module's spark output as the ignition reads it: a SAW width for an EDIS (`-` before the
 /// first read and after the crank stops), SPOUT for a TFI.
 fn spark_output(st: &eec_emu::ignition::IgnitionStatus) -> String {
-    let decoded = st.decoded_adv.map_or("-".into(), |a| format!("{a:.2}°"));
+    let decoded = st.decoded_adv.map_or(NO_VALUE.into(), |a| format!("{a:.2}°"));
     match (st.kind, st.saw_us) {
         (IgnitionKind::Edis(_), Some(w)) => format!("SAW {w:.1} µs = {decoded}"),
-        (IgnitionKind::Edis(_), None) => format!("SAW - = {decoded}"),
+        (IgnitionKind::Edis(_), None) => format!("SAW {NO_VALUE} = {decoded}"),
         (IgnitionKind::Tfi, _) => format!("SPOUT = {decoded}"),
     }
 }
@@ -318,10 +327,7 @@ fn ignition_state(st: &eec_emu::ignition::IgnitionStatus) -> String {
     if st.misses > 0 {
         v.push(format!("{} misfired (open coil)", st.misses));
     }
-    let defaults = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).count();
-    let unscoped = st.params.iter().filter(|p| p.label == eec_emu::ignition::UNSCOPED).count();
-    v.push(format!("{defaults} parameters are defaults, {unscoped} unscoped"));
-    v.join(", ")
+    if v.is_empty() { NO_VALUE.to_string() } else { v.join(", ") }
 }
 
 /// Simulated engine against the module's own readings.
@@ -329,55 +335,51 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
     let s = &e.state;
     let ign = e.ignition_status();
     let o = &e.out;
-    let opt = |v: Option<String>| v.unwrap_or_else(|| "-".into());
+    let opt = |v: Option<String>| v.unwrap_or_else(|| NO_VALUE.into());
     let r = rom;
     let flags = r.map(|r| {
         let mut v = Vec::new();
         if r.cranking {
-            v.push("cranking");
+            v.push("Cranking");
         }
         if r.underspeed {
-            v.push("underspeed");
+            v.push("Underspeed");
         }
         if r.synced {
-            v.push("synced");
+            v.push("Synced");
         }
         if r.fuel_in_sync {
-            v.push("sequential");
+            v.push("Sequential");
         }
         if r.closed_loop {
-            v.push("closed loop");
+            v.push("Closed loop");
         }
-        if v.is_empty() { "-".to_string() } else { v.join(", ") }
+        if v.is_empty() { NO_VALUE.to_string() } else { v.join(", ") }
     });
-    let lam = |l: f64| if l > 0.0 { format!("{l:.3}") } else { "-".into() };
+    let lam = |l: f64| if l > 0.0 { format!("{l:.3}") } else { NO_VALUE.into() };
     let rows: Vec<(&str, String, String)> = vec![
         ("RPM", format!("{:.0}", s.rpm), opt(r.map(|r| format!("{:.0}", r.rpm)))),
-        ("Road speed", format!("{:.1} mph", s.mph), "-".into()),
-        ("Torque", format!("{:.0} N·m", s.torque_nm), "-".into()),
-        ("Coolant", format!("{:.1} °F", f(s.ect_c)), opt(r.map(|r| format!("{:.0} °F", r.ect_f)))),
-        ("Intake air", format!("{:.1} °F", f(s.act_c)), opt(r.map(|r| format!("{:.0} °F", r.act_f)))),
-        (
-            "Airflow",
-            format!("{:.1} kg/h ({:.0} u)", s.airflow_kgh, s.airflow_kgh / e.cfg.maf_kgh_per_unit),
-            opt(r.map(|r| format!("{} u", r.maf))),
-        ),
-        ("Manifold", format!("{:.0} % of baro", s.map_ratio * 100.0), "-".into()),
-        ("Fuel", format!("{:.2} g/s", s.fuel_gps), "-".into()),
-        ("λ (banks)", s.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / "), opt(r.map(|r| format!("{:.3} wanted", r.lambse1)))),
-        ("EGO sensors", format!("{} V", s.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), "-".into()),
-        ("Ignition", ignition_kind(e), "-".into()),
-        ("Spark advance", opt(o.spark_adv.map(|a| format!("{a:.1}° fired"))), opt(r.map(|r| format!("{:.1}° commanded", r.spark_adv)))),
-        ("Spark output", spark_output(&ign), "-".into()),
-        ("Ignition state", ignition_state(&ign), "-".into()),
-        ("Coil firings", ign.coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" "), "-".into()),
-        ("Injector PW", format!("{:.2} ms (inj 1)", o.inj_pw_ms.first().copied().unwrap_or(0.0)), opt(r.map(|r| format!("{:.2} ms", r.pw_ms)))),
-        ("Idle air duty", format!("{:.0} %", o.isc_duty * 100.0), "-".into()),
-        ("EGR duty", format!("{:.0} %", o.evr_duty * 100.0), "-".into()),
+        ("Speed", format!("{:.1} mph", s.mph), NO_VALUE.into()),
+        ("Torque", format!("{:.0} N·m", s.torque_nm), NO_VALUE.into()),
+        ("ECT", format!("{:.1} °F", f(s.ect_c)), opt(r.map(|r| format!("{:.0} °F", r.ect_f)))),
+        ("ACT", format!("{:.1} °F", f(s.act_c)), opt(r.map(|r| format!("{:.0} °F", r.act_f)))),
+        ("MAF", format!("{:.1} kg/h ({:.0})", s.airflow_kgh, s.airflow_kgh / e.cfg.maf_kgh_per_unit), opt(r.map(|r| format!("{}", r.maf)))),
+        ("MAP", format!("{:.0} % baro", s.map_ratio * 100.0), NO_VALUE.into()),
+        ("Fuel", format!("{:.2} g/s", s.fuel_gps), NO_VALUE.into()),
+        ("λ L/R", s.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / "), opt(r.map(|r| format!("{:.3} target", r.lambse1)))),
+        ("EGO", format!("{} V", s.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), NO_VALUE.into()),
+        ("Ignition", ignition_kind(e), NO_VALUE.into()),
+        ("Spark", opt(o.spark_adv.map(|a| format!("{a:.1}°"))), opt(r.map(|r| format!("{:.1}°", r.spark_adv)))),
+        ("Spark output", spark_output(&ign), NO_VALUE.into()),
+        ("Ignition state", ignition_state(&ign), NO_VALUE.into()),
+        ("Coil firings", ign.coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" "), NO_VALUE.into()),
+        ("Injector PW", format!("{:.2} ms", o.inj_pw_ms.first().copied().unwrap_or(0.0)), opt(r.map(|r| format!("{:.2} ms", r.pw_ms)))),
+        ("ISC duty", format!("{:.0} %", o.isc_duty * 100.0), NO_VALUE.into()),
+        ("EGR duty", format!("{:.0} %", o.evr_duty * 100.0), NO_VALUE.into()),
         ("Battery", format!("{:.2} V", s.vbat), opt(r.map(|r| format!("{:.2} V", r.vbat)))),
-        ("Barometer", format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389), opt(r.map(|r| format!("{:.1} inHg", r.bp_inhg)))),
-        ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), "-".into()),
-        ("Module flags", "".into(), opt(flags)),
+        ("Baro", format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389), opt(r.map(|r| format!("{:.1} inHg", r.bp_inhg)))),
+        ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), NO_VALUE.into()),
+        ("Flags", NO_VALUE.into(), opt(flags)),
     ];
     let cell = |w: f32, t: String| div().w(px(w)).font_family(MONO).whitespace_nowrap().child(t);
     v_flex()
@@ -387,7 +389,7 @@ fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div
             h_flex()
                 .text_color(muted)
                 .child(div().w(px(100.)).child(""))
-                .child(cell(190., "simulated engine".into()))
+                .child(cell(190., "Engine".into()))
                 .child(cell(170., "ECU".into())),
         )
         .children(rows.into_iter().map(|(label, sim, ecu)| {
@@ -407,11 +409,11 @@ mod tests {
     fn spark_output_names_the_edis_saw_before_the_first_read() {
         let fresh = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
         assert_eq!(fresh.saw_us, None);
-        assert_eq!(spark_output(&fresh), "SAW - = -");
+        assert_eq!(spark_output(&fresh), "SAW -- = --");
         let mut read = fresh.clone();
         (read.saw_us, read.decoded_adv) = (Some(1100.0), Some(17.03));
         assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
         let tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
-        assert_eq!(spark_output(&tfi), "SPOUT = -");
+        assert_eq!(spark_output(&tfi), "SPOUT = --");
     }
 }

@@ -1,6 +1,6 @@
 name Cold start and warm-up
 about A winter morning: start at -7 °C, idle while the engine warms (warm-up sped up 10x),
-about then wait for the module to go closed loop.
+about then wait for the ECU to go closed loop.
 ambient -7
 engine-temp -7
 warmup 10

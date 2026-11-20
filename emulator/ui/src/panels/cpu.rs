@@ -58,31 +58,13 @@ impl EecApp {
                             let tip: SharedString = format!("{a:02X} {name}").into();
                             cell.bg(rgb(SFR_BG)).tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         }
-                        None if a < 2 => cell.tooltip(|window, cx| Tooltip::new("00-01 zero register").build(window, cx)),
+                        None if a < 2 => cell.tooltip(|window, cx| Tooltip::new("00-01 Zero register").build(window, cx)),
                         None if a == 0x10 || a == 0x11 => {
-                            cell.tooltip(|window, cx| Tooltip::new("10-11 stack pointer").build(window, cx))
+                            cell.tooltip(|window, cx| Tooltip::new("10-11 SP").build(window, cx))
                         }
                         None => cell,
                     }
                 }))
-        });
-
-        let sfrs = (0x02..=0x0Fusize).map(|a| {
-            let changed = regs[a] != base[a];
-            h_flex()
-                .h(px(CELL_H))
-                .gap_2()
-                .font_family(MONO)
-                .text_size(px(theme::T_NOTE))
-                .child(div().w(px(20.)).text_color(muted).child(format!("{a:02X}")))
-                .child(div().w(px(150.)).child(labels::sfr_name(a).unwrap_or("")))
-                .child(
-                    div()
-                        .w(px(22.))
-                        .when(changed, |d| d.text_color(rgb(CHANGED)).font_weight(FontWeight::BOLD))
-                        .child(format!("{:02X}", regs[a])),
-                )
-                .child(div().text_color(muted).child(format!("{:08b}", regs[a])))
         });
 
         panel
@@ -95,8 +77,8 @@ impl EecApp {
                     .child(theme::kv("PSW", format!("{:04X}", f.psw()), cx)),
             )
             .child(h_flex().gap_1().pt_1().children(flags.into_iter().map(|(n, on)| theme::chip(n, on, cx))))
-            .child(theme::kv("machine states", crate::panels::toolbar::group(cpu.states), cx).pt_1())
-            .child(theme::section("Register file 00-FF", cx))
+            .child(theme::kv("States", crate::panels::toolbar::group(cpu.states), cx).pt_1())
+            .child(theme::section("Registers", cx))
             .child(header)
             .children(grid_rows)
             .child(
@@ -108,8 +90,6 @@ impl EecApp {
                     .child(div().font_family(MONO).text_color(rgb(CHANGED)).child("XX"))
                     .child("Changed"),
             )
-            .child(theme::section("SFRs (peek)", cx))
-            .children(sfrs)
             .overflow_y_scrollbar()
             .into_any_element()
     }

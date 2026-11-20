@@ -58,7 +58,7 @@ impl Rom {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "(in memory)".into());
+            .unwrap_or_else(|| "Untitled".into());
         Rom { path, name, image }
     }
 }
@@ -89,11 +89,9 @@ pub enum StopReason {
 impl fmt::Display for StopReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            StopReason::Breakpoint(pc) => write!(f, "Breakpoint hit at {pc:04X}"),
+            StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc:04X}"),
             StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr:04X}"),
-            StopReason::WatchdogReset { at } => {
-                write!(f, "Watchdog reset after the instruction at {at:04X}; the CPU restarted at 2000")
-            }
+            StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at:04X}"),
         }
     }
 }
@@ -319,7 +317,6 @@ pub struct PeriphView {
     /// 10-bit result of the last conversion (decoded from SFR 04/05).
     pub ad_result: u16,
     pub watchdog_enabled: bool,
-    pub watchdog_kicks: u64,
     pub interrupts: [u64; 8],
 }
 
@@ -897,7 +894,6 @@ impl Machine {
             ad_channel: ad_lo & 0x0F,
             ad_result: ((ad_hi as u16) << 2) | (ad_lo >> 6) as u16,
             watchdog_enabled: p.watchdog_enabled,
-            watchdog_kicks: p.watchdog_kicks,
             interrupts: cpu.stats.interrupts,
         })
     }

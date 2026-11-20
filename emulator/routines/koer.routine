@@ -1,5 +1,5 @@
 name KOER self-test
-about Key on, engine running: a warm engine idling in neutral, STI grounded. The module raises
+about Key on, engine running: a warm engine idling in neutral, STI grounded. The ECU raises
 about idle to about 1600 RPM, checks the EGO sensors, air injection, EGR and spark, sends the
 about engine ID (40 on an 8-cylinder), then 11 (pass).
 ambient 20

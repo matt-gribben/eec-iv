@@ -7,7 +7,8 @@ use crate::app::EecApp;
 use crate::gates::Control;
 use crate::labels::Labels;
 use crate::machine::Plant;
-use crate::theme;
+use crate::theme::{self, Driver};
+use eec_emu::periph::STATES_PER_SECOND;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::slider::{Slider, SliderState};
 use gpui_kit::component::switch::Switch;
@@ -19,21 +20,72 @@ pub fn rpm_slider(cx: &mut App) -> Entity<SliderState> {
     cx.new(|_| SliderState::new().max(8000.0).min(0.0).step(50.0).default_value(0.0))
 }
 
+/// Edges within this many machine states make a pin "active"; its rate is measured over them.
+const RATE_WINDOW: u64 = STATES_PER_SECOND / 2;
+
 impl EecApp {
+    /// One HSI pin: a switch while the user owns it; while the engine, the bench or a generator
+    /// drives it, a lamp lit while edges arrive (or at its level, at rest) with the frequency and
+    /// duty from the pin's edge ring. A pin switching at crank rate is never drawn as a switch.
+    fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> Div {
+        let muted = theme::muted(cx);
+        let has_rom = self.has_rom();
+        let inputs = self.machine.inputs();
+        let owned = self.machine.owned_hsi() >> i & 1 == 1;
+        let generated = self.machine.generator_pins() >> i & 1 == 1;
+        let sti = self.machine.sti_level_pin() == i as u8 && inputs.sti_grounded;
+        let p = self.machine.cpu.as_ref().map(|c| &c.bus.periph);
+        let level = p.is_some_and(|p| p.hsi_pins() >> i & 1 == 1);
+        let rate = p.and_then(|p| p.hsi_edges[i].rate(p.states, RATE_WINDOW));
+        let driver = if owned {
+            Some(if self.machine.engine().is_some() { Driver::Engine } else { Driver::Bench })
+        } else if generated {
+            Some(if i == 0 && inputs.pip_rpm > 0.0 { Driver::Generator } else { Driver::Bench })
+        } else {
+            None
+        };
+        let control = match driver {
+            Some(by) => theme::driven_lamp(("hsi", i), "", rate.is_some() || level, by, cx).into_any_element(),
+            None if sti => theme::lamp("", level, 10.0, theme::LAMP_ON, cx).into_any_element(),
+            None => Switch::new(("hsi", i))
+                .xsmall()
+                .checked(inputs.pins[i])
+                .disabled(!has_rom)
+                .on_click(cx.listener(move |this, on: &bool, window, cx| {
+                    let on = *on;
+                    this.set_inputs(|inp| inp.pins[i] = on);
+                    this.refocus(window, cx);
+                    cx.notify();
+                }))
+                .into_any_element(),
+        };
+        let text = match rate {
+            Some((f, d)) if driver.is_some() => format!("{:.1} Hz  {:.0} %", f * STATES_PER_SECOND as f64, d * 100.0),
+            _ => String::new(),
+        };
+        h_flex()
+            .w(px(172.))
+            .h(px(22.))
+            .gap_1()
+            .text_size(px(theme::T_NOTE))
+            .child(div().w(px(28.)).flex_none().flex().items_center().child(control))
+            .child(div().w(px(42.)).flex_none().child(name))
+            .child(div().font_family(theme::MONO).text_color(muted).whitespace_nowrap().child(text))
+    }
+
     pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted(cx);
         let has_rom = self.has_rom();
         let inputs = self.machine.inputs().clone();
-        let gen_pins = self.machine.generator_pins();
-        let live = self.machine.cpu.as_ref().map(|c| c.bus.periph.hsi_pins());
+        // While a routine that grounds STI runs, STI is the routine's.
+        let sti_by_routine = self.routine.as_ref().is_some_and(|r| r.is_running() && r.routine.uses_self_test());
         let plant = self.machine.plant();
         let engine_pip = self.machine.owned_hsi() & 1 != 0;
         // Gate: CONSUMERS[self_test] "ui STI switch".
         let sti_gate = self.machine.gate(Control::StiSwitch);
-        let sti_pin = self.machine.sti_level_pin();
         // Gate: CONSUMERS[bench] "ui Vehicle: Bench", CONSUMERS[engine] "ui Vehicle: Engine".
         let plants = [
-            (Plant::None, "None", Ok(())),
+            (Plant::None, "Manual", Ok(())),
             (Plant::Bench, "Bench", self.machine.gate(Control::VehicleBench)),
             (Plant::Engine, "Engine", self.machine.gate(Control::VehicleEngine)),
         ];
@@ -42,26 +94,14 @@ impl EecApp {
             .gap_1()
             .w_full()
             .child(theme::section("HSI inputs", cx))
-            .child(h_flex().flex_wrap().gap_2().children(labels.hsi.iter().enumerate().map(|(i, name)| {
-                let driven = gen_pins >> i & 1 == 1;
-                let sti = sti_pin == i as u8 && inputs.sti_grounded;
-                let level = if driven || sti { live.is_some_and(|p| p >> i & 1 == 1) } else { inputs.pins[i] };
-                Switch::new(("hsi", i))
-                    .xsmall()
-                    .label(if driven { format!("{i} {name} ~") } else { format!("{i} {name}") })
-                    .checked(level)
-                    .disabled(!has_rom || driven || sti)
-                    .on_click(cx.listener(move |this, on: &bool, window, cx| {
-                        let on = *on;
-                        this.set_inputs(|inp| inp.pins[i] = on);
-                        this.refocus(window, cx);
-                        cx.notify();
-                    }))
-            })))
-            .child(
+            .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
+            .child(if sti_by_routine {
+                // A routine grounds and opens STI itself: an indicator while it runs.
+                div().h(px(22.)).flex().items_center().child(theme::driven_lamp("sti", "STI grounded", inputs.sti_grounded, theme::Driver::Routine, cx)).into_any_element()
+            } else {
                 Switch::new("sti")
                     .small()
-                    .label("STI grounded (self-test)")
+                    .label("STI grounded")
                     .checked(inputs.sti_grounded && sti_gate.is_ok())
                     .disabled(!has_rom || sti_gate.is_err())
                     .when_some(sti_gate.err().filter(|_| has_rom), |sw, tip| sw.tooltip(tip))
@@ -72,15 +112,16 @@ impl EecApp {
                         }
                         this.refocus(window, cx);
                         cx.notify();
-                    })),
-            )
+                    }))
+                    .into_any_element()
+            })
             .child(
                 h_flex()
                     .gap_2()
                     .w_full()
-                    .child(div().w(px(58.)).child("PIP RPM"))
+                    .child(div().w(px(58.)).child("PIP"))
                     .child(div().flex_1().child(Slider::new(&self.rpm_slider).disabled(!has_rom || engine_pip)))
-                    .child(div().w(px(44.)).font_family(theme::MONO).text_color(muted).child(format!("{:.0}", inputs.pip_rpm))),
+                    .child(div().w(px(64.)).font_family(theme::MONO).text_right().text_color(muted).child(format!("{:.0} rpm", inputs.pip_rpm))),
             )
             .child(
                 h_flex().gap_2().pt_1().child(div().w(px(58.)).child("Vehicle")).child(

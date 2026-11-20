@@ -116,7 +116,7 @@ impl SpeedMeter {
 
 /// Emulated time for a machine-state count, e.g. "12.345678 s".
 pub fn emulated_time(states: u64) -> String {
-    format!("{:.6} s", states as f64 * SECS_PER_STATE)
+    format!("{:.3} s", states as f64 * SECS_PER_STATE)
 }
 
 #[cfg(test)]
@@ -200,6 +200,8 @@ mod tests {
         assert_eq!(Speed::parse("MAX"), Some(Speed::Max));
         assert_eq!(Speed::parse("10x"), Some(Speed::X10));
         assert_eq!(Speed::parse("fast"), None);
-        assert_eq!(emulated_time(5_000_000), "1.000000 s");
+        assert_eq!(emulated_time(5_000_000), "1.000 s");
+        assert_eq!(emulated_time(5_000_000 + 2_500), "1.000 s");
+        assert_eq!(emulated_time(5_000_000 + 5_000), "1.001 s");
     }
 }

@@ -47,8 +47,9 @@ fn main() {
         // Single-key shortcuts must not fire while an Input has focus (they would swallow typing).
         cx.bind_keys([
             KeyBinding::new("space", RunPause, Some("EecUi && !Input")),
-            KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
+            // F10 after S: the last binding is the one tooltips and menus show.
             KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
+            KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
             KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
             KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
             KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
@@ -70,7 +71,7 @@ fn main() {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
             window_min_size: Some(size(px(1100.), px(640.))),
-            titlebar: Some(TitlebarOptions { title: Some("EEC-IV Emulator".into()), ..Default::default() }),
+            titlebar: Some(TitlebarOptions { title: Some(app::window_title(None).into()), ..Default::default() }),
             ..Default::default()
         };
         let args = args.clone();

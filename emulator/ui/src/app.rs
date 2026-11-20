@@ -108,7 +108,6 @@ pub struct EecApp {
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
-    pub(crate) frame_ms: f32,
     pub(crate) banner: Option<Banner>,
     pub(crate) labels: &'static Labels,
     pub(crate) rpm_slider: Entity<SliderState>,
@@ -142,8 +141,15 @@ pub struct EecApp {
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
     last_wd_toast: Option<Instant>,
+    /// The window title last set.
+    title: String,
     _subs: Vec<Subscription>,
     _run: Task<()>,
+}
+
+/// The main window's title: the ROM's file name, or "EEC-IV" with no ROM.
+pub fn window_title(rom: Option<&str>) -> String {
+    rom.unwrap_or("EEC-IV").to_string()
 }
 
 impl EecApp {
@@ -211,7 +217,7 @@ impl EecApp {
             t
         });
 
-        let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
+        let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
         subs.push(cx.subscribe_in(&goto_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 let text = input.read(cx).value();
@@ -223,7 +229,7 @@ impl EecApp {
                 cx.notify();
             }
         }));
-        let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to (hex)"));
+        let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
         subs.push(cx.subscribe_in(&mem_input, window, |this: &mut EecApp, input, ev: &InputEvent, window, cx| {
             if let InputEvent::PressEnter { .. } = ev {
                 let text = input.read(cx).value();
@@ -259,7 +265,6 @@ impl EecApp {
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
-            frame_ms: 0.0,
             banner: None,
             labels: &labels::GENERIC,
             rpm_slider,
@@ -285,6 +290,7 @@ impl EecApp {
             instruments: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
+            title: window_title(None),
             _subs: subs,
             _run: run,
         };
@@ -337,7 +343,7 @@ impl EecApp {
             self.set_banner(BannerKind::Error, format!("Can't load {name}: empty file"));
             return;
         }
-        self.cancel_routine("a ROM was opened");
+        self.cancel_routine("ROM opened");
         match self.machine.load(rom) {
             Ok(()) => {
                 self.labels = self.machine.labels;
@@ -410,7 +416,7 @@ impl EecApp {
         if !self.has_rom() {
             return;
         }
-        self.cancel_routine("the machine was reset");
+        self.cancel_routine("Reset");
         match self.machine.reset() {
             Ok(()) => {
                 // No begin_run here, even while running: the fresh CPU never stopped at its
@@ -431,7 +437,7 @@ impl EecApp {
         if !self.machine.can_key_cycle() {
             return;
         }
-        self.cancel_routine("the key was cycled");
+        self.cancel_routine("Key cycle");
         if self.machine.key_cycle().is_ok() {
             self.after_key_cycle();
         }
@@ -461,7 +467,7 @@ impl EecApp {
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1240.), px(760.)), cx))),
                 window_min_size: Some(size(px(900.), px(560.))),
-                titlebar: Some(TitlebarOptions { title: Some("EEC-IV Instruments".into()), ..Default::default() }),
+                titlebar: Some(TitlebarOptions { title: Some("Instruments".into()), ..Default::default() }),
                 ..Default::default()
             };
             let weak = app.clone();
@@ -469,7 +475,7 @@ impl EecApp {
             let _ = app.update(cx, |this, cx| {
                 match opened {
                     Ok((h, _)) => this.instruments = Some(h),
-                    Err(e) => this.set_banner(BannerKind::Error, format!("can't open the Instruments window: {e:#}")),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Instruments: {e}")),
                 }
                 cx.notify();
             });
@@ -491,7 +497,7 @@ impl EecApp {
         if !self.has_rom() || self.machine.routine_run_gate(&r).is_err() {
             return;
         }
-        self.cancel_routine("another routine started");
+        self.cancel_routine("Replaced");
         self.routine = Some(RoutineRun::new(r));
         self.routine_gen = self.machine.generation;
         if !self.running {
@@ -534,9 +540,9 @@ impl EecApp {
     fn report_routine_end(&mut self, run: &RoutineRun) {
         let name = &run.routine.name;
         let (kind, text) = match &run.status {
-            RunStatus::Finished if run.failed == 0 => (BannerKind::Info, format!("Routine \"{name}\" finished: {} check(s) passed.", run.passed)),
-            RunStatus::Finished => (BannerKind::Warning, format!("Routine \"{name}\" finished: {} passed, {} failed.", run.passed, run.failed)),
-            RunStatus::Aborted(why) => (BannerKind::Warning, format!("Routine \"{name}\" ended early: {why}")),
+            RunStatus::Finished if run.failed == 0 => (BannerKind::Info, format!("{name}: {} passed", run.passed)),
+            RunStatus::Finished => (BannerKind::Warning, format!("{name}: {} passed, {} failed", run.passed, run.failed)),
+            RunStatus::Aborted(why) => (BannerKind::Warning, format!("{name} aborted: {why}")),
             RunStatus::Running => return,
         };
         self.set_banner(kind, text);
@@ -687,7 +693,6 @@ impl EecApp {
         };
         self.pacer.consume(self.speed, out.states);
         let end = Instant::now();
-        self.frame_ms = end.duration_since(now).as_secs_f32() * 1000.0;
         if let Some(cpu) = self.machine.cpu.as_ref() {
             self.meter.record(end, cpu.states);
         }
@@ -724,11 +729,16 @@ impl EecApp {
             self.last_wd_toast = Some(Instant::now());
             struct WdToast;
             window.push_notification(
-                Notification::warning(format!("{n} watchdog reset(s); {resets} in total")).id::<WdToast>(),
+                Notification::warning(watchdog_toast(n, resets)).id::<WdToast>(),
                 cx,
             );
         }
     }
+}
+
+/// "1 watchdog reset (5 total)", "3 watchdog resets (8 total)".
+pub fn watchdog_toast(n: u64, total: u64) -> String {
+    format!("{n} watchdog reset{} ({} total)", if n == 1 { "" } else { "s" }, crate::panels::toolbar::group(total))
 }
 
 /// Usual ROM image sizes: 8K, 16K, 32K, 56K (2000-FFFF) and 64K.
@@ -782,6 +792,11 @@ pub fn parse_addr(text: &str) -> Result<u16, String> {
 
 impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
         let t = cx.theme();
         let (bg, fg, border) = (t.background, t.foreground, t.border);
 
@@ -847,7 +862,7 @@ impl Render for EecApp {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Args, BannerKind, display_path, parse_addr, rom_size_notice};
+    use super::{Args, BannerKind, display_path, parse_addr, rom_size_notice, watchdog_toast};
     use crate::run_loop::Speed;
     use std::path::{Path, PathBuf};
 
@@ -877,6 +892,12 @@ mod tests {
         assert!(kind == BannerKind::Info && text == "r.bin: 32 bytes, unmapped reads FF");
         let (kind, text) = rom_size_notice("r.bin", 0xE001).unwrap();
         assert!(kind == BannerKind::Info && text == "r.bin: 57345 bytes, first E000 mapped");
+    }
+
+    #[test]
+    fn watchdog_toasts_count_properly() {
+        assert_eq!(watchdog_toast(1, 1), "1 watchdog reset (1 total)");
+        assert_eq!(watchdog_toast(3, 1200), "3 watchdog resets (1,200 total)");
     }
 
     #[test]

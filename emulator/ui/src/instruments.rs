@@ -272,13 +272,13 @@ impl Instruments {
         let small = 168.0;
         let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: rpm, readout: fmt(rpm, &|v| format!("{v:.0}")), size: big };
         let mph = e.map(|e| e.mph);
-        let speedo = Gauge { label: "MPH", min: 0.0, max: 140.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|v| format!("{v:.0}")), size: big };
+        let speedo = Gauge { label: "mph", min: 0.0, max: 140.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|v| format!("{v:.0}")), size: big };
         let gauges = [
-            Gauge { label: "Coolant °F", min: 100.0, max: 260.0, major: 40.0, minor: 10.0, label_div: 1.0, red_from: Some(230.0), red_low: false, value: ect, readout: fmt(ect, &|v| format!("{v:.0}")), size: small },
-            Gauge { label: "Volts", min: 8.0, max: 18.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(11.0), red_low: true, value: vbat, readout: fmt(vbat, &|v| format!("{v:.1}")), size: small },
-            Gauge { label: "AFR (wideband)", min: 10.0, max: 20.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(17.0), red_low: false, value: afr, readout: fmt(afr, &|v| format!("{v:.1}")), size: small },
+            Gauge { label: "ECT °F", min: 100.0, max: 260.0, major: 40.0, minor: 10.0, label_div: 1.0, red_from: Some(230.0), red_low: false, value: ect, readout: fmt(ect, &|v| format!("{v:.0}")), size: small },
+            Gauge { label: "Battery V", min: 8.0, max: 18.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(11.0), red_low: true, value: vbat, readout: fmt(vbat, &|v| format!("{v:.1}")), size: small },
+            Gauge { label: "AFR", min: 10.0, max: 20.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(17.0), red_low: false, value: afr, readout: fmt(afr, &|v| format!("{v:.1}")), size: small },
             Gauge {
-                label: "Spark ° BTDC cmd / fired",
+                label: "Spark °BTDC",
                 min: 0.0,
                 max: 50.0,
                 major: 10.0,
@@ -294,7 +294,7 @@ impl Instruments {
                 size: small,
             },
             Gauge { label: "Load %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: r.map(|r| r.load * 100.0), readout: fmt(r.map(|r| r.load * 100.0), &|v| format!("{v:.0}")), size: small },
-            Gauge { label: "Idle air %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: e.map(|e| e.isc * 100.0), readout: fmt(e.map(|e| e.isc * 100.0), &|v| format!("{v:.0}")), size: small },
+            Gauge { label: "ISC %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: e.map(|e| e.isc * 100.0), readout: fmt(e.map(|e| e.isc * 100.0), &|v| format!("{v:.0}")), size: small },
         ];
         let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
         let lamps = h_flex()
@@ -303,7 +303,7 @@ impl Instruments {
             .gap_1()
             .child(lamp("CHECK ENGINE", s.mil == Some(true), 0xFF9F0A))
             .child(lamp("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), 0x30D158))
-            .child(lamp("FUEL SYNC", r.is_some_and(|r| r.fuel_in_sync), 0x30D158))
+            .child(lamp("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), 0x30D158))
             .child(lamp("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), 0xFFD60A))
             .child(lamp("STALLED", e.is_some_and(|e| e.stalled), 0xFF453A))
             .child(lamp("IGN LOS", e.is_some_and(|e| e.ign_los), 0xFF9F0A))
@@ -320,17 +320,17 @@ impl Instruments {
                     .items_end()
                     .child(div().text_size(px(11.)).text_color(rgb(0x8E8F96)).child("GEAR"))
                     .child(div().font_family(MONO).text_size(px(44.)).child(gear))
-                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(0xFFD60A)).child(format!("clutch {:.0} %", e.clutch * 100.0)))),
+                    .when_some(e.filter(|e| e.gear > 0 && e.clutch < 0.99), |d, e| d.child(div().text_size(px(11.)).text_color(rgb(0x8E8F96)).child(format!("Clutch {:.0} %", e.clutch * 100.0)))),
             )
             .child(
                 h_flex()
                     .flex_wrap()
                     .justify_center()
                     .gap_1()
-                    .child(readout("Inj. pulse (module)", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms"))))
-                    .child(readout("MAF (module)", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}"))))
+                    .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms"))))
+                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}"))))
                     .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}"))))
-                    .child(readout("Intake air", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")))),
+                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")))),
             );
         let _ = cx;
         v_flex()

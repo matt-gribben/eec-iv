@@ -32,6 +32,7 @@ impl EecApp {
         let codes = self.render_codes(cx);
 
         let owned = self.machine.owned_ad();
+        let driver = if self.machine.engine().is_some() { theme::Driver::Engine } else { theme::Driver::Bench };
         let live_ad = self.machine.cpu.as_ref().map(|c| c.bus.periph.ad_inputs);
         let ad_rows = (0..16usize).map(|ch| {
             let by_model = owned >> ch & 1 == 1;
@@ -45,18 +46,20 @@ impl EecApp {
                 .text_size(px(theme::T_NOTE))
                 .child(div().w(px(18.)).font_family(MONO).text_color(muted).child(format!("{ch:X}")))
                 .child(div().w(px(40.)).child(labels.ad[ch]))
+                // A channel the bench or the engine drives is a read-only bar of the live value
+                // (the slider's thumb would move by itself); the slider returns when it lets go.
                 .child(div().flex_1().child(if by_model {
-                    div().text_color(muted).child(if self.machine.engine().is_some() { "driven by the engine" } else { "driven by the bench" }).into_any_element()
+                    theme::meter(("ad-driven", ch), raw as f32 / 1023.0, driver, cx).into_any_element()
                 } else {
                     Slider::new(&self.ad_sliders[ch]).disabled(!has_rom).into_any_element()
                 }))
                 .child(div().w(px(30.)).font_family(MONO).text_right().child(format!("{raw}")))
-                .child(div().w(px(42.)).font_family(MONO).text_right().text_color(muted).child(format!("{:.3}V", raw as f32 * 5.0 / 1023.0)))
+                .child(div().w(px(48.)).font_family(MONO).text_right().text_color(muted).child(format!("{:.3} V", raw as f32 * 5.0 / 1023.0)))
         });
 
         panel
             .child(state)
-            .child(theme::section("A/D inputs (0-1023)", cx))
+            .child(theme::section("A/D inputs", cx))
             .children(ad_rows)
             .child(hsi)
             .child(codes)
@@ -71,14 +74,14 @@ impl EecApp {
         // Gate: CONSUMERS[self_test] "ui Codes": without a self-test profile the section stays,
         // every field shows NO_VALUE and the header carries the tooltip.
         let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| self.has_rom());
-        let header = theme::section("Trouble codes (STO)", cx).id("codes-header").when_some(off, |h, tip| h.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx)));
+        let header = theme::section("Trouble codes", cx).id("codes-header").when_some(off, |h, tip| h.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx)));
         let mut panel = v_flex().gap_1().w_full().child(header);
         if off.is_some() {
-            return panel.children(["slow", "fast"].map(|label| {
+            return panel.children(["Slow", "Fast"].map(|label| {
                 h_flex()
                     .gap_2()
                     .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
-                    .child(div().font_family(MONO).child(format!("on demand: {NO_VALUE}   memory: {NO_VALUE}")))
+                    .child(div().font_family(MONO).child(format!("On demand {NO_VALUE}   Memory {NO_VALUE}")))
             }));
         }
         let full_at = self.machine.sto_log_full_at();
@@ -88,7 +91,7 @@ impl EecApp {
         if fast.is_none() && slow.is_none() {
             panel = panel.child(note("None".into()));
         }
-        for (label, block) in [("slow", slow), ("fast", fast)] {
+        for (label, block) in [("Slow", slow), ("Fast", fast)] {
             if let Some(b) = block {
                 panel = panel.child(code_row(label, &b));
             }
@@ -153,7 +156,7 @@ impl EecApp {
             v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect();
 
         let cam = if v.hso_cam.is_empty() {
-            note("(empty)").into_any_element()
+            note("Empty").into_any_element()
         } else {
             v_flex()
                 .font_family(MONO)
@@ -162,7 +165,7 @@ impl EecApp {
                 .into_any_element()
         };
         let fired = if v.hso_fired >= v.hso_log_limit && v.hso_log_limit > 0 {
-            format!("{} (log full, capped at {})", group(v.hso_fired as u64), group(v.hso_log_limit as u64))
+            format!("{} (log full)", group(v.hso_fired as u64))
         } else {
             group(v.hso_fired as u64)
         };
@@ -171,39 +174,39 @@ impl EecApp {
             .gap_1()
             .w_full()
             .child(theme::section("Outputs", cx))
-            .child(theme::kv("LSO port (02)", format!("{:02X}  {:08b}  raw", v.lso, v.lso), cx))
+            .child(theme::kv("LSO (02)", format!("{:02X}  {:08b}", v.lso, v.lso), cx))
             .children(mil)
             .child(lso_lamps)
-            .child(theme::kv("BIDI port (03)", format!("latch {:02X}  reads {:02X}  raw", v.bidi_out, v.bidi), cx).pt_1())
+            .child(theme::kv("BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), cx).pt_1())
             .child(bidi_lamps)
             .child(theme::section("Timer and interrupts", cx))
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv("master timer", format!("{:04X}", v.timer), cx))
-                    .child(theme::kv("in service", v.in_service.to_string(), cx)),
+                    .child(theme::kv("Timer", format!("{:04X}", v.timer), cx))
+                    .child(theme::kv("In service", v.in_service.to_string(), cx)),
             )
-            .child(row_label("mask (08)", v.int_mask, cx))
+            .child(row_label("Mask (08)", v.int_mask, cx))
             .child(bits(INT_BITS, v.int_mask, cx))
-            .child(row_label("pending (09)", v.int_pending, cx))
+            .child(row_label("Pending (09)", v.int_pending, cx))
             .child(bits(INT_BITS, v.int_pending, cx))
             .child(row_label("I/O status (0A)", v.io_status, cx))
             .child(bits(IOS_BITS, v.io_status, cx))
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv("HSI pins (0B)", format!("{:02X}", v.hsi_pins), cx))
+                    .child(theme::kv("HSI sample (0B)", format!("{:02X}", v.hsi_pins), cx))
                     .child(theme::kv("HSI mask (0C)", format!("{:02X}", v.hsi_mask), cx)),
             )
-            .child(note_owned(if taken.is_empty() { "interrupts taken: none".into() } else { format!("taken: {}", taken.join(", ")) }, muted))
+            .child(theme::kv("Taken", if taken.is_empty() { NO_VALUE.to_string() } else { taken.join(", ") }, cx))
             .child(theme::section("HSO", cx))
             .child(theme::kv("CAM entries", format!("{} / {}", v.hso_cam.len(), v.hso_cam_depth), cx))
             .child(cam)
-            .child(theme::kv("events fired", fired, cx))
+            .child(theme::kv("Fired", fired, cx))
             .child(theme::kv("CAM overflows", group(v.hso_overflows), cx))
             .child(theme::section("A/D and watchdog", cx))
-            .child(theme::kv("last conversion", ad_text(v, labels.ad), cx))
-            .child(theme::kv("watchdog", watchdog_text(v), cx))
+            .child(theme::kv("Last A/D", ad_text(v, labels.ad), cx))
+            .child(theme::kv("Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }, cx))
     }
 }
 
@@ -215,16 +218,16 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
         demand.dedup();
         memory.dedup();
     }
-    let join = |c: &[u16]| if c.is_empty() { "-".to_string() } else { c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ") };
+    let join = |c: &[u16]| if c.is_empty() { NO_VALUE.to_string() } else { c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" ") };
     v_flex()
         .child(
             h_flex()
                 .gap_2()
                 .child(div().w(px(36.)).font_weight(FontWeight::SEMIBOLD).child(label))
-                .child(div().font_family(MONO).child(format!("on demand: {}   memory: {}", join(&demand), join(&memory)))),
+                .child(div().font_family(MONO).child(format!("On demand {}   Memory {}", join(&demand), join(&memory)))),
         )
         .child(div().pl(px(44.)).text_size(px(theme::T_NOTE)).font_family(MONO).child(format!(
-            "sent {:.1}-{:.1} s, {} pulses",
+            "Sent {:.1}-{:.1} s, {} pulses",
             b.start, b.end, b.pulses
         )))
 }
@@ -233,14 +236,6 @@ fn row_label(label: &'static str, value: u8, cx: &App) -> Div {
     theme::kv(label, format!("{value:02X}"), cx).pt_1()
 }
 
-fn note_owned(text: String, muted: Hsla) -> Div {
-    div().text_size(px(theme::T_NOTE)).text_color(muted).child(text)
-}
-
 fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
-    format!("ch {:X} {}  = {} ({:03X})", v.ad_channel, names[v.ad_channel as usize & 15], v.ad_result, v.ad_result)
-}
-
-fn watchdog_text(v: &PeriphView) -> String {
-    format!("{}  kicks {}", if v.watchdog_enabled { "enabled" } else { "disabled" }, group(v.watchdog_kicks))
+    format!("{:X} {} = {} ({:03X})", v.ad_channel, names[v.ad_channel as usize & 15], v.ad_result, v.ad_result)
 }

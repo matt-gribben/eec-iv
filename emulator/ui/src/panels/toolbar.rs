@@ -1,8 +1,8 @@
 //! Toolbar (ROM, run control, speed, break-on toggles) and the status line under it.
 
-use crate::app::EecApp;
+use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::run_loop::{Speed, emulated_time};
-use crate::theme::{self, MONO};
+use crate::theme::{self, MONO, NO_VALUE};
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
@@ -15,11 +15,8 @@ impl EecApp {
         let has_rom = self.has_rom();
         let border = theme::border(cx);
         let muted = theme::muted(cx);
-        let rom = match &self.machine.rom {
-            Some(r) if self.machine.ledger.is_some() => Some(format!("{}  ({} bytes, {})", r.name, r.image.len(), self.labels.name)),
-            Some(r) => Some(format!("{}  ({} bytes)", r.name, r.image.len())),
-            None => None,
-        };
+        // The ROM chip: name, size and strategy (when known), the full path in its tooltip.
+        let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name)));
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         let key_gate = self.machine.gate(crate::gates::Control::KeyCycle);
         let rom_path: Option<SharedString> =
@@ -42,8 +39,8 @@ impl EecApp {
             .child(
                 Button::new("open")
                     .small()
-                    .label("Open ROM...")
-                    .tooltip("Open a ROM image (Cmd-O)")
+                    .label("Open ROM")
+                    .tooltip_with_action("Open ROM", &OpenRom, Some("EecUi"))
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         refocus(this, window, cx);
@@ -56,7 +53,7 @@ impl EecApp {
                     .primary()
                     .w(px(64.))
                     .label(if self.running { "Pause" } else { "Run" })
-                    .tooltip("Run / Pause  (Space)")
+                    .tooltip_with_action(if self.running { "Pause" } else { "Run" }, &RunPause, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -68,7 +65,7 @@ impl EecApp {
                 Button::new("step")
                     .small()
                     .label("Step")
-                    .tooltip("Execute one instruction  (F10 or S)")
+                    .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -80,7 +77,7 @@ impl EecApp {
                 Button::new("reset")
                     .small()
                     .label("Reset")
-                    .tooltip("Power-on reset: reload the ROM image, Keep-Alive Memory is lost (Cmd-R)")
+                    .tooltip_with_action("Reset, clears KAM", &ResetMachine, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -92,7 +89,10 @@ impl EecApp {
                 Button::new("key-cycle")
                     .small()
                     .label("Key cycle")
-                    .tooltip(key_gate.err().filter(|_| has_rom).unwrap_or("Key off and on: RAM is lost, Keep-Alive Memory is kept (Cmd-K)"))
+                    .map(|b| match key_gate.err().filter(|_| has_rom) {
+                        Some(tip) => b.tooltip(tip),
+                        None => b.tooltip_with_action("Key cycle, keeps KAM", &KeyCycle, Some("EecUi")),
+                    })
                     .tab_stop(false)
                     .disabled(!has_rom || key_gate.is_err())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -104,7 +104,7 @@ impl EecApp {
                 Button::new("instruments")
                     .small()
                     .label("Instruments")
-                    .tooltip("Dashboard, live tables and curves in a separate window (Cmd-I)")
+                    .tooltip_with_action("Instruments", &OpenInstruments, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!has_rom)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -133,7 +133,6 @@ impl EecApp {
                 Checkbox::new("break-bp")
                     .label("Breakpoints")
                     .checked(self.machine.break_on.breakpoints)
-                    .tooltip("Stop when PC reaches a breakpoint")
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
                         this.machine.break_on.breakpoints = *on;
                         refocus(this, window, cx);
@@ -143,7 +142,6 @@ impl EecApp {
                 Checkbox::new("break-illegal")
                     .label("Illegal")
                     .checked(self.machine.break_on.illegal)
-                    .tooltip("Stop on an opcode the 8061 does not define")
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
                         this.machine.break_on.illegal = *on;
                         refocus(this, window, cx);
@@ -153,20 +151,22 @@ impl EecApp {
                 Checkbox::new("break-wd")
                     .label("Watchdog")
                     .checked(self.machine.break_on.watchdog)
-                    .tooltip("Stop when the watchdog resets the CPU")
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
                         this.machine.break_on.watchdog = *on;
                         refocus(this, window, cx);
                     })),
             )
             .child(div().flex_1())
-            .when_some(rom, |d, rom| {
+            .when_some(rom, |d, (name, size, strategy)| {
                 d.child(
-                    div()
+                    h_flex()
                         .id("rom-name")
+                        .gap_3()
                         .text_color(muted)
                         .whitespace_nowrap()
-                        .child(rom)
+                        .child(name)
+                        .child(div().font_family(MONO).child(size))
+                        .when_some(strategy, |d, s| d.child(div().font_family(MONO).child(s)))
                         .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
                 )
             })
@@ -187,11 +187,10 @@ impl EecApp {
                 .text_size(px(theme::T_NOTE))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("No ROM"));
         };
-        let state = if self.running { "running" } else { "paused" };
+        let state = if self.running { "Running" } else { "Paused" };
         let eff = match self.effective_speed() {
             Some(r) => format!("{r:.2}x"),
-            None if self.running => "measuring".into(),
-            None => "-".into(),
+            None => NO_VALUE.into(),
         };
         let interrupts: u64 = cpu.stats.interrupts.iter().sum();
         h_flex()
@@ -204,21 +203,25 @@ impl EecApp {
             .border_color(border)
             .text_size(px(theme::T_NOTE))
             .child(div().font_weight(FontWeight::SEMIBOLD).child(state))
-            .child(item("instructions", group(cpu.stats.instructions)))
-            .child(item("emulated", emulated_time(cpu.states)))
+            .child(item("Instructions", group(cpu.stats.instructions)))
+            .child(item("Time", emulated_time(cpu.states)))
             .child(
                 div()
                     .id("eff")
-                    .child(item("speed", format!("{eff} ({})", self.speed.label())))
-                    .tooltip(|window, cx| Tooltip::new("Emulated time / wall time over the last second").build(window, cx)),
+                    .child(item("Speed", format!("{eff} ({})", self.speed.label())))
+                    .tooltip(|window, cx| Tooltip::new("Emulated / wall, 1 s").build(window, cx)),
             )
             .child(item("WD kicks", group(cpu.bus.periph.watchdog_kicks)))
             .child(item("WD resets", group(cpu.stats.watchdog_resets)))
-            .child(item("illegal", group(cpu.stats.illegal)))
-            .child(item("interrupts", group(interrupts)))
-            .child(item("breakpoints", self.machine.breakpoints.len().to_string()))
-            .when(self.running, |d| d.child(item("frame", format!("{:.1} ms", self.frame_ms))))
+            .child(item("Illegal", group(cpu.stats.illegal)))
+            .child(item("Interrupts", group(interrupts)))
+            .child(item("Breakpoints", group(self.machine.breakpoints.len() as u64)))
     }
+}
+
+/// A ROM size for the chip: "32 KB", or the bytes when it is not a whole KB ("1,000 bytes").
+pub fn rom_size(n: usize) -> String {
+    if n > 0 && n.is_multiple_of(1024) { format!("{} KB", n / 1024) } else { format!("{} bytes", group(n as u64)) }
 }
 
 /// 1234567 -> "1,234,567".
@@ -242,5 +245,13 @@ mod tests {
         assert_eq!(super::group(999), "999");
         assert_eq!(super::group(1000), "1,000");
         assert_eq!(super::group(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn rom_sizes() {
+        assert_eq!(super::rom_size(0x8000), "32 KB");
+        assert_eq!(super::rom_size(0xE000), "56 KB");
+        assert_eq!(super::rom_size(1000), "1,000 bytes");
+        assert_eq!(super::rom_size(0x8001), "32,769 bytes");
     }
 }
