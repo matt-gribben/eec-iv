@@ -362,6 +362,9 @@ pub struct PidValue {
     pub at: u64,
 }
 
+/// A PID map read back with command 23: per frame number, one entry per data slot.
+pub type PidMap = Vec<(u8, Vec<Option<MapEntry>>)>;
+
 /// One entry of a PID map read back with command 23.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapEntry {
@@ -886,7 +889,7 @@ impl Dcl {
     /// (0x906/0x908) but still sets their TCR bits (`555b`), so those slots carry whatever the
     /// registers held (seen in frame 0: `a000`, which decodes as PID 00, and `ffff`, which fails
     /// parity); DZA1's command 41 skips the same two slots (`5458-5465`).
-    pub fn read_pid_map(&mut self, cpu: &mut Cpu, width: usize) -> Result<Vec<(u8, Vec<Option<MapEntry>>)>, DclError> {
+    pub fn read_pid_map(&mut self, cpu: &mut Cpu, width: usize) -> Result<PidMap, DclError> {
         let width = self.check_width(width)?;
         let t = Token::new(cmd::PID_MAP_READ.code, width as u8 + 1);
         let blocks = self.run_blocks(cpu, vec![Plan::command(t, 0), Plan::command(t, 0)])?;
