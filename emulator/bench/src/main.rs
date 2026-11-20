@@ -1,9 +1,12 @@
-//! `eec-bench [<rom.bin>] [--script <file.jsonl>]` or `eec-bench --replay <log.jsonl>`
+//! `eec-bench [--ledgers <dir>] [<rom.bin>] [--script <file.jsonl>]` or
+//! `eec-bench [--ledgers <dir>] --replay <log.jsonl>`
 //!
 //! Drives the emulator with JSON lines: one request per line on stdin (or from the script file),
 //! one response per line on stdout. With a ROM argument the image is loaded first and the load
 //! response is the first output line. `--replay` runs a saved command log in a fresh session and
-//! stops at the first command that fails. See `emulator/bench/README.md`.
+//! stops at the first command that fails. `--ledgers` loads the strategy ledgers in a directory
+//! first (as the `ledgers` request does), and its response is the first output line. See
+//! `emulator/bench/README.md`.
 //!
 //! Exit status: 0 when every request succeeded, 3 when any response had `"ok":false`, 1 when the
 //! ROM or script cannot be read or the ROM does not load, 2 for bad arguments.
@@ -13,11 +16,12 @@ use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-const USAGE: &str = "usage: eec-bench [<rom.bin>] [--script <file.jsonl>]
-       eec-bench --replay <log.jsonl>
+const USAGE: &str = "usage: eec-bench [--ledgers <dir>] [<rom.bin>] [--script <file.jsonl>]
+       eec-bench [--ledgers <dir>] --replay <log.jsonl>
   Reads one JSON request per line from stdin (or the script) and writes one JSON response per line.
   --replay runs a command log (from {\"cmd\":\"log\"}) in a fresh session, checking each load's
   image hash, and stops at the first command that fails.
+  --ledgers loads the strategy ledgers in <dir>/*/ledger.toml beside the built-in ones.
   Example: echo '{\"cmd\":\"run\",\"seconds\":2}' | eec-bench A9L.bin
   Commands: send {\"cmd\":\"help\"}. Protocol: emulator/bench/README.md";
 
@@ -32,6 +36,7 @@ fn main() {
     let mut rom: Option<PathBuf> = None;
     let mut script: Option<PathBuf> = None;
     let mut replay_file: Option<PathBuf> = None;
+    let mut ledgers: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -42,6 +47,10 @@ fn main() {
             "--replay" => match args.next() {
                 Some(p) => replay_file = Some(p.into()),
                 None => usage_error("--replay needs a file"),
+            },
+            "--ledgers" => match args.next() {
+                Some(d) => ledgers = Some(d),
+                None => usage_error("--ledgers needs a directory"),
             },
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -58,6 +67,15 @@ fn main() {
     let mut session = Session::new();
     let stdout = io::stdout();
     let mut out = stdout.lock();
+    if let Some(dir) = &ledgers {
+        let r = session.load_ledgers(Some(dir), Path::new("."));
+        let ok = r.is_ok();
+        let _ = writeln!(out, "{}", response_json(Some("ledgers"), None, &r));
+        let _ = out.flush();
+        if !ok {
+            exit(1);
+        }
+    }
     if let Some(path) = &rom {
         let image = std::fs::read(path).unwrap_or_else(|e| {
             eprintln!("error: cannot read {}: {e}", path.display());

@@ -10,10 +10,10 @@
 //!    table address, column count, the highest row read, and the fractional position. That is a
 //!    "discovered tables" view with no definition at all.
 //! 2. **Definitions, where known.** A [`Definition`] names tables and curves and gives axes and
-//!    units. [`a9l`] is built from `research/05-hardware-io/a9l-tables-and-idle.md` (FACT from
-//!    the listing and ROM bytes unless the research says otherwise). A definition applies to the
-//!    strategies (`identity::StrategyKey`: the hash of the program and the identity scheme) it
-//!    has been verified on ([`Definition::applies_to`]): for A9L, the GUFB strategy.
+//!    units. Each comes from a strategy ledger (`crate::ledger`; the built-in one is
+//!    `research/09-calibrations/GUFB/ledger.toml`, the A9L definition). A definition applies to
+//!    the strategy (`identity::StrategyKey`: the hash of the program and the identity scheme) its
+//!    ledger is keyed by ([`Definition::applies_to`]).
 //!    [`match_definition`] also reports an image close to a verified strategy (a patched copy)
 //!    as related, without applying the definition to it. A defined table is *confirmed* once
 //!    the cursor sees the strategy look it up with the same column count, which catches a
@@ -23,7 +23,8 @@
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
-use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyId, StrategyKey};
+use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey};
+use crate::ledger::{LedgerMatch, Registry};
 
 // ------------------------------------------------------------------------- lookup hooks
 
@@ -312,10 +313,6 @@ pub struct Axis {
 }
 
 impl Axis {
-    fn new(name: &str, unit: &str, labels: &[f64]) -> Axis {
-        Axis { name: name.into(), unit: unit.into(), labels: labels.to_vec() }
-    }
-
     /// Position (fractional index) of `v` on the axis, as a normaliser would give it.
     pub fn position(&self, v: f64) -> f64 {
         let l = &self.labels;
@@ -535,20 +532,21 @@ pub fn confirmed(t: &TableDef, cursor: &TableCursor) -> Option<bool> {
     cursor.get(t.addr).map(|h| h.ncols as usize == t.ncols())
 }
 
-/// The built-in definitions; the first verified for the image's strategy applies.
+/// The built-in ledgers' definitions, in registry order.
 pub fn builtin() -> Vec<Definition> {
-    vec![a9l()]
+    Registry::builtin().ledgers.iter().filter_map(|l| l.definition.clone()).collect()
 }
 
-/// The definition for the image on `bus`, if a built-in one is verified for its strategy
+/// The definition for the image on `bus`, if a built-in ledger is verified for its strategy
 /// (walks the code once).
+// Gate: CONSUMERS[definition] "tables::definition_for".
 pub fn definition_for(bus: &Bus) -> Option<Definition> {
     definition_for_identity(&identity::identify(bus))
 }
 
 /// The built-in definition verified for the strategy `id` names, if any.
 pub fn definition_for_identity(id: &Identity) -> Option<Definition> {
-    builtin().into_iter().find(|d| d.applies_to(id.key()))
+    Registry::builtin().by_key(id.key()).and_then(|l| l.definition.clone())
 }
 
 /// Least [`identity::CodeDiff::similarity`] for an unverified image to be reported as related to a
@@ -595,30 +593,28 @@ impl DefinitionMatch {
     }
 }
 
+impl DefinitionMatch {
+    /// The definition side of a ledger match: a verified or related ledger's definition, or
+    /// `None` when the ledger has none.
+    pub fn from_ledger_match(m: &LedgerMatch) -> DefinitionMatch {
+        match m {
+            LedgerMatch::Verified(l) => l.definition.clone().map_or(DefinitionMatch::None, DefinitionMatch::Verified),
+            LedgerMatch::Related { ledger, nearest, key, diff } => match &ledger.definition {
+                Some(def) => DefinitionMatch::Related { def: def.clone(), nearest: nearest.clone(), key: *key, diff: *diff },
+                None => DefinitionMatch::None,
+            },
+            LedgerMatch::None => DefinitionMatch::None,
+        }
+    }
+}
+
 /// How the built-in definitions relate to the image on `bus`, whose code map and identity the
 /// caller has already computed (one walk): verified for its strategy, related to a verified
 /// strategy (a patched copy), or neither. `diff` counts the image as side `a` and the reference
 /// as side `b`, so `only_a` are instructions the image adds and `only_b` ones it lacks.
+// Gate: CONSUMERS[definition] "tables::match_definition".
 pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMatch {
-    let defs = builtin();
-    if let Some(d) = defs.iter().find(|d| d.applies_to(id.key())) {
-        return DefinitionMatch::Verified(d.clone());
-    }
-    if !id.verdict.is_ok() {
-        return DefinitionMatch::None;
-    }
-    let mine = CodeSignature::of(bus, map, "image", id.key());
-    let mut best: Option<(f64, DefinitionMatch)> = None;
-    for d in &defs {
-        for r in d.references.iter().filter(|r| r.key.scheme == id.scheme) {
-            let diff = identity::compare_signatures(&mine, r);
-            let s = diff.similarity();
-            if s >= RELATED_SIMILARITY && best.as_ref().is_none_or(|(b, _)| s > *b) {
-                best = Some((s, DefinitionMatch::Related { def: d.clone(), nearest: r.name.clone(), key: r.key, diff }));
-            }
-        }
-    }
-    best.map_or(DefinitionMatch::None, |(_, m)| m)
+    DefinitionMatch::from_ledger_match(&Registry::builtin().match_image(bus, map, id))
 }
 
 /// The GUFB strategy, the only one the A9L definition is verified on.
@@ -630,106 +626,19 @@ pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMa
 /// are at other addresses, e.g. 955c and 9560 for A9L's 9574) and mercury64's A9L2, a patched
 /// GUFB that searches curves A9L does not and misses some A9L does (it is reported as related).
 ///
-/// The value depends on [`identity::IDENTITY_SCHEME`], the walk and the emulator that runs its
+/// The value depends on [`crate::identity::IDENTITY_SCHEME`], the walk and the emulator that runs its
 /// sandbox. If `tests/identity.rs` reports it changed, regenerate the signature
 /// `research/09-calibrations/GUFB/code.sig` with `cargo run --release --example identity_groups
 /// -- --golden --signatures` (the example prints the new key) and set `[identity] key` in the
 /// GUFB ledger beside it.
-pub const GUFB: StrategyKey = StrategyKey { scheme: 3, id: StrategyId(0x2c55_0ab8_f545_f046) };
+pub use crate::builtin::gufb::GUFB;
 
-/// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`identity::CodeSignature`]).
+/// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`CodeSignature`]).
 pub fn gufb_signature() -> CodeSignature {
     CodeSignature::from_bytes(crate::ledger::BUILTIN[0].signature).expect("research/09-calibrations/GUFB/code.sig is a code signature")
 }
 
-/// A9L (1989-93 Mustang 5.0 SFI-MA, GUFB family). Research `a9l-tables-and-idle.md`.
+/// The A9L definition (1989-93 Mustang 5.0 SFI-MA, GUFB family): the built-in GUFB ledger's.
 pub fn a9l() -> Definition {
-    let rpm = Axis::new("RPM", "rpm", &[500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0]);
-    let load = Axis::new("Load", "", &[0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75]);
-    let perload = Axis::new("Perload", "", &[0.075, 0.15, 0.275, 0.40, 0.55, 0.70, 0.80, 0.90]);
-    let ect_fuel = Axis::new("ECT", "°F", &[-30.0, 0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0]);
-    let atmr1 = Axis::new("Time since start", "s", &[0.0, 3.0, 6.0, 10.0, 15.0, 25.0, 35.0, 45.0]);
-    let ect_spark = Axis::new("ECT", "°F", &[60.0, 75.0, 91.0, 106.0, 196.0, 210.0, 230.0]);
-    let ect_accel = Axis::new("ECT", "°F", &[-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0]);
-    let tar = Axis::new("Throttle rate (Tar)", "", &[34.0, 64.0, 94.0, 124.0, 154.0, 184.0, 214.0, 244.0]);
-    let ect_isc = Axis::new("ECT", "°F", &[-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0]);
-    let atmr3 = Axis::new("Time since start", "s", &[0.0, 2.5, 5.0, 10.0, 20.0, 30.0]);
-    let mfa_rpm = Axis::new("RPM", "rpm", &[900.0, 1267.0, 1633.0, 2000.0]);
-    let mfa_load = Axis::new("Load", "", &[0.185, 0.285, 0.52]);
-    #[allow(clippy::too_many_arguments)]
-    let t = |name: &str, addr: u16, group: Group, signed: bool, scale: f64, unit: &str, decimals: usize, rows: &Axis, cols: &Axis, used_when: &str| TableDef {
-        name: name.into(),
-        addr,
-        group,
-        signed,
-        scale,
-        unit: unit.into(),
-        decimals,
-        rows: rows.clone(),
-        cols: cols.clone(),
-        used_when: used_when.into(),
-    };
-    let tables = vec![
-        t("Base part-throttle spark", 0x9574, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
-            "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."),
-        t("Load-management spark, sea level", 0x95C4, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
-            "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."),
-        t("Load-management spark, altitude", 0x9614, Group::Spark, false, 0.25, "° BTDC", 1, &load, &rpm,
-            "As the sea-level table, weighted by barometric pressure (no weight at sea level)."),
-        t("EGR spark adder", 0x9664, Group::Spark, false, 0.25, "°", 1, &load, &rpm, "Part throttle, times the EGR activity Egract (0x16E) / 64."),
-        t("Part-throttle spark vs ECT", 0x9710, Group::Spark, true, 0.25, "°", 1, &load, &ect_spark, "Part throttle, added to the base spark."),
-        t("Open-loop fuel (λ)", 0x9BF0, Group::Fuel, false, 1.0 / 128.0, "λ", 3, &perload, &ect_fuel,
-            "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment."),
-        t("Startup enrichment (Δλ)", 0x9C40, Group::Fuel, false, 1.0 / 128.0, "Δλ", 3, &atmr1, &ect_fuel,
-            "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."),
-        t("Injector timing (end of injection)", 0x9160, Group::Fuel, false, 4.0, "crank °", 0, &load, &rpm, "Running with sequential injection."),
-        t("Accel enrichment", 0x91CB, Group::Fuel, false, 1.0, "", 0, &ect_accel, &tar,
-            "Throttle opening faster than Aetar (Tar 20)."),
-        t("MFA (economy) spark adder", 0x96B4, Group::Spark, true, 0.25, "°", 1, &mfa_load, &mfa_rpm,
-            "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."),
-        t("Torque-reduction spark", 0x96C0, Group::Spark, false, 0.25, "°", 1, &load, &rpm,
-            "Subtracted when stationary or above 510 RPM per MPH."),
-        t("Idle-air multiplier vs ECT and time", 0x9366, Group::Air, false, 1.0, "", 0, &atmr3, &ect_isc,
-            "Idle logic, running: multiplies the desired idle air."),
-        t("MAF backflow correction", 0x9BA0, Group::Air, false, 1.0 / 128.0, "×", 3, &load, &rpm, "Always: multiplies the air charge measured each PIP."),
-    ];
-    #[allow(clippy::too_many_arguments)]
-    let f = |name: &str, addr: u16, group: Group, width: Width, x_signed: bool, y_signed: bool, x_scale: f64, x_name: &str, x_unit: &str, y_scale: f64, y_unit: &str, y_decimals: usize| FuncDef {
-        name: name.into(),
-        addr,
-        group,
-        width,
-        x_signed,
-        y_signed,
-        x_scale,
-        x_name: x_name.into(),
-        x_unit: x_unit.into(),
-        y_scale,
-        y_unit: y_unit.into(),
-        y_decimals,
-    };
-    use Width::{Byte, Word};
-    let functions = vec![
-        f("WOT spark vs RPM", 0x9504, Group::Spark, Word, false, false, 0.25, "RPM", "rpm", 0.25, "° BTDC", 1),
-        f("Closed-throttle spark vs RPM", 0x94AC, Group::Spark, Word, true, true, 0.25, "RPM", "rpm", 0.25, "° BTDC", 1),
-        f("WOT fuel multiplier vs RPM", 0x9B80, Group::Fuel, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 128.0, "× λ", 3),
-        f("Open-loop fuel multiplier vs ACT", 0x9B48, Group::Fuel, Byte, true, false, 2.0, "ACT", "°F", 1.0 / 64.0, "× λ", 3),
-        f("Cranking pulse width vs ECT", 0x987A, Group::Fuel, Word, true, false, 2.0, "ECT", "°F", 1000.0 / 262_144.0, "ms", 2),
-        f("Decel fuel cut vs RPM", 0x9DE8, Group::Fuel, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 128.0, "× fuel", 2),
-        f("Injector offset vs battery", 0x9B30, Group::Fuel, Byte, false, false, 1.0 / 16.0, "Battery", "V", 0.03125, "ms", 3),
-        f("Peak load vs RPM", 0x9C90, Group::Air, Word, false, false, 0.25, "RPM", "rpm", 1.0 / 32768.0, "Load", 3),
-        f("Idle-air valve flow (ISC transfer)", 0x9256, Group::Air, Word, false, false, 1.0 / 4096.0, "Bypass air", "lb/min", 100.0 / 32768.0, "% duty", 1),
-        f("MAF transfer", 0x8DE2, Group::Sensor, Word, false, false, 1.0 / 4096.0, "MAF signal", "V", 0.3168, "kg/h", 1),
-        f("ECT / ACT thermistor", 0x8DB0, Group::Sensor, Byte, false, true, 4.0, "Sensor input", "A/D counts", 2.0, "°F", 0),
-    ];
-    // The 52-byte code fingerprint used before (Update_advance at 0x56EC) also matched GUF1 and
-    // GUFA, whose tables are elsewhere; the strategy id replaces it (see `GUFB`).
-    Definition {
-        name: "A9L (GUFB family)".into(),
-        source: "built in: research/05-hardware-io/a9l-tables-and-idle.md".into(),
-        tables,
-        functions,
-        strategies: vec![GUFB],
-        references: vec![gufb_signature()],
-    }
+    crate::ledger::builtin_gufb().definition.clone().expect("the GUFB ledger declares definition")
 }

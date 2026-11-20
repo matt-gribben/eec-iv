@@ -684,7 +684,7 @@ pub struct EngineProfile {
 impl EngineProfile {
     /// Where the ignition and injectors are wired.
     pub fn io_map(&self) -> IoMap {
-        IoMap { pip_hsi: self.pip_hsi, idm_hsi: self.idm_hsi, spark_hso: self.spark_hso, inj_hso: self.inj_hso.clone(), inj_bank: self.inj_bank.clone() }
+        IoMap::from_profile(self)
     }
 
     /// A/D counts that the strategy's thermistor function reads back as `temp_f`, clamped to the
@@ -1124,6 +1124,7 @@ impl Registry {
     }
 
     /// The `cal:` views (§9): one per ledger that declares `cal`, in registry order.
+    // Gate: CONSUMERS[cal] "defs::DefSet::build through Registry::cal_ledgers".
     pub fn cal_ledgers(&'static self) -> Vec<Ledger> {
         let curves = self.cal.get_or_init(|| self.ledgers.iter().map(|l| if l.profile.has(Capability::Cal) { l.cal_curves() } else { Vec::new() }).collect());
         self.ledgers
@@ -1142,6 +1143,90 @@ impl Registry {
             0 => String::new(),
             1 => names[0].clone(),
             n => format!("{} or {}", names[..n - 1].join(", "), names[n - 1]),
+        }
+    }
+}
+
+/// The built-in GUFB (A9L) ledger. Only the functions that keep the old A9L paths for the tests
+/// (`tables::a9l`, `EngineSim::a9l`, `IoMap::a9l`, `A9lReadings::read`, `A9lBench::new`,
+/// `harness::a9l_koeo_inputs`, `EngineConfig::default` and the engine's curve helpers) read it;
+/// everything else reads the ledger the image matched.
+pub fn builtin_gufb() -> &'static StrategyLedger {
+    Registry::builtin().by_key(crate::builtin::gufb::GUFB).expect("the built-in registry holds the GUFB ledger")
+}
+
+/// A ledger that declares `engine` (and so `bench` and `dashboard`), as the engine simulator
+/// holds it. `Copy`; its `Debug` is the key only, so `EngineConfig`'s stays short.
+#[derive(Clone, Copy)]
+pub struct LedgerRef(&'static StrategyLedger);
+
+impl LedgerRef {
+    /// `None` when `l` does not declare `engine`.
+    pub fn new(l: &'static StrategyLedger) -> Option<LedgerRef> {
+        l.profile.engine.is_some().then_some(LedgerRef(l))
+    }
+
+    /// The built-in GUFB ledger (see [`builtin_gufb`]).
+    pub fn gufb() -> LedgerRef {
+        LedgerRef::new(builtin_gufb()).expect("the GUFB ledger declares engine")
+    }
+
+    pub fn ledger(self) -> &'static StrategyLedger {
+        self.0
+    }
+
+    pub fn engine(self) -> &'static EngineProfile {
+        self.0.profile.engine.as_ref().expect("a LedgerRef's ledger declares engine")
+    }
+
+    /// `engine` requires `bench`.
+    pub fn bench(self) -> &'static BenchProfile {
+        self.0.profile.bench.as_ref().expect("engine requires bench")
+    }
+
+    /// `engine` requires `dashboard`.
+    pub fn dashboard(self) -> &'static DashboardProfile {
+        self.0.profile.dashboard.as_ref().expect("engine requires dashboard")
+    }
+}
+
+impl PartialEq for LedgerRef {
+    fn eq(&self, other: &LedgerRef) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
+}
+
+impl fmt::Debug for LedgerRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LedgerRef({})", self.0.key)
+    }
+}
+
+/// The noun a refusal uses for each gated capability (§6.4): "needs a key-cycle profile".
+pub fn profile_noun(c: Capability) -> &'static str {
+    match c {
+        Capability::Engine => "an engine",
+        Capability::Bench => "a bench",
+        Capability::Dashboard => "a dashboard",
+        Capability::KeyCycle => "a key-cycle",
+        Capability::SelfTest => "a self-test",
+        Capability::Definition => "a definition",
+        Capability::Cal => "a cal",
+        Capability::Labels => "a labels",
+        Capability::Phase => "a phase",
+    }
+}
+
+impl Registry {
+    /// The refusal for a command that needs capability `c` on an image whose verified ledger
+    /// (if any) lacks it (§6.4): `{what} needs {a noun} profile, and this image's strategy is not
+    /// {list} ({describe}){hint}`, or `..., and no strategy has one (...)` when no ledger in the
+    /// registry declares `c`.
+    pub fn refusal(&self, c: Capability, what: &str, describe: &str, hint: &str) -> String {
+        let noun = profile_noun(c);
+        match self.list_with(c) {
+            list if list.is_empty() => format!("{what} needs {noun} profile, and no strategy has one ({describe}){hint}"),
+            list => format!("{what} needs {noun} profile, and this image's strategy is not {list} ({describe}){hint}"),
         }
     }
 }

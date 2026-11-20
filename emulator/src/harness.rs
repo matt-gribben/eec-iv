@@ -4,10 +4,13 @@
 //! that react to its outputs (OCC voltage follows the actuators, the fuel-pump monitor follows
 //! the pump relay).  Those reactions are strategy- and vehicle-specific, so they live here.
 //!
-//! Everything A9L-specific is labelled with its source; see
-//! `research/05-hardware-io/hsi-sti-sto.md` §4.5 for the derivation.
+//! What a strategy's bench needs (which outputs OCC follows, where the fuel-pump monitor is, the
+//! BP wave, the KOEO sensor values, the Keep-Alive Memory range) comes from its ledger's bench,
+//! self-test and key-cycle profiles (`crate::ledger`). The GUFB (A9L) values are derived in
+//! `research/05-hardware-io/hsi-sti-sto.md` §4.5.
 
 use crate::cpu::{Cpu, Event};
+use crate::ledger::{BenchProfile, LedgerRef, Pin, SelfTestProfile};
 use crate::periph::STATES_PER_SECOND;
 use crate::sto::{self, StoBlock};
 
@@ -35,22 +38,50 @@ impl InputModel for Static {
     fn update(&mut self, _cpu: &mut Cpu) {}
 }
 
-/// A9L (1989-93 Mustang 5.0) bench models.
+/// A strategy's KOEO bench models, from its ledger's bench profile: OCC follows the outputs the
+/// output-circuit check toggles, and the fuel-pump monitor follows the pump.
 #[derive(Clone, Debug)]
 pub struct A9lBench {
-    /// OCC (A/D channel 3) follows the tested actuators.  Without it KOEO posts 81/82/84/85/87.
+    /// OCC follows the tested actuators. Without it A9L's KOEO posts 81/82/84/85/87.
     pub occ: bool,
-    /// Fuel-pump monitor on external port 0x0930 bit 2 follows the pump (LSO bit 7).
-    /// Without it KOEO posts 96 (or 95).
+    /// The fuel-pump monitor follows the pump. Without it A9L's KOEO posts 96 (or 95).
     pub fpm: bool,
+    profile: &'static BenchProfile,
+    /// The profile's OCC outputs as masks: LSO bits, BIDI bits, and external port bits.
+    occ_lso: u8,
+    occ_bidi: u8,
+    occ_ports: Vec<(u16, u8)>,
 }
 
 impl A9lBench {
-    pub const PORT_0930: u16 = 0x0930;
-    pub const PORT_092F: u16 = 0x092F;
+    /// The built-in GUFB ledger's port addresses under their old paths (generated; tests only).
+    pub const PORT_0930: u16 = crate::builtin::gufb::PORT_0930;
+    pub const PORT_092F: u16 = crate::builtin::gufb::PORT_092F;
 
+    /// Both models on, as `p` describes them.
+    pub fn from_profile(p: &'static BenchProfile) -> A9lBench {
+        let (mut occ_lso, mut occ_bidi, mut occ_ports) = (0u8, 0u8, Vec::<(u16, u8)>::new());
+        for pin in &p.occ_outputs {
+            match *pin {
+                Pin::Lso(b) => occ_lso |= 1 << b,
+                Pin::Bidi(b) => occ_bidi |= 1 << b,
+                Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => match occ_ports.iter_mut().find(|(a, _)| *a == addr) {
+                    Some((_, m)) => *m |= 1 << bit,
+                    None => occ_ports.push((addr, 1 << bit)),
+                },
+                _ => {}
+            }
+        }
+        A9lBench { occ: true, fpm: true, profile: p, occ_lso, occ_bidi, occ_ports }
+    }
+
+    /// The built-in GUFB (A9L) ledger's bench.
     pub fn new() -> A9lBench {
-        A9lBench { occ: true, fpm: true }
+        A9lBench::from_profile(LedgerRef::gufb().bench())
+    }
+
+    pub fn profile(&self) -> &'static BenchProfile {
+        self.profile
     }
 }
 
@@ -62,45 +93,38 @@ impl Default for A9lBench {
 
 impl InputModel for A9lBench {
     fn update(&mut self, cpu: &mut Cpu) {
-        let lso = cpu.bus.periph.lso;
+        let p = self.profile;
+        let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
         if self.occ {
-            // INFERENCE (bench model, validated only by emulation): 0x100 + 0x30 per ON output
-            // among the circuits A9L's output-circuit check toggles: LSO b7 (FP), LSO b2 (EVR,
-            // software PWM), BIDI b1 (CANP, software PWM), off-chip 0x092F b1 (AM1) and b2 (AM2).
-            // A9L posts a code if OCC moves by less than 30 counts (limit @0x8F86+).
-            let bidi = cpu.bus.periph.bidir_out;
-            let ext = cpu.bus.peek8(Self::PORT_092F);
-            let n = ((lso >> 7) & 1) + ((lso >> 2) & 1) + ((bidi >> 1) & 1) + ((ext >> 1) & 1) + ((ext >> 2) & 1);
-            cpu.bus.periph.ad_inputs[3] = 0x100 + 0x30 * n as u16;
+            // INFERENCE (bench model, validated only by emulation): a base plus a step per ON
+            // output among the circuits the output-circuit check toggles. A9L posts a code if
+            // OCC moves by less than 30 counts (limit @0x8F86+).
+            let mut n = (lso & self.occ_lso).count_ones() + (bidi & self.occ_bidi).count_ones();
+            for &(addr, mask) in &self.occ_ports {
+                n += (cpu.bus.peek8(addr) & mask).count_ones();
+            }
+            cpu.bus.periph.ad_inputs[p.occ_ad] = p.occ_base_counts + p.occ_step_counts * n as u16;
         }
         if self.fpm {
-            // FACT (A9L @26bd): Fpm = [0x0930] bit 2.  INFERENCE: it mirrors the pump relay
-            // (LSO b7).  Other bits are held at 0, which is what the validated runs used; their
-            // real idle levels are UNKNOWN.
-            let fp = (lso >> 7) & 1;
-            cpu.bus.set_input_port(Self::PORT_0930, fp << 2);
+            // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. Other
+            // bits are held at 0, which is what the validated runs used; their real idle levels
+            // are UNKNOWN.
+            let on = p.fpm_follows.output_on(lso, bidi, &cpu.bus);
+            cpu.bus.set_input_port(p.fpm_port, (on as u8) << p.fpm_bit);
         }
     }
 
     fn owned_ad(&self) -> u16 {
-        if self.occ { 1 << 3 } else { 0 }
+        if self.occ { 1 << self.profile.occ_ad } else { 0 }
     }
 }
 
-/// A9L Keep-Alive Memory, from its listing header.
-pub const A9L_KAM: std::ops::RangeInclusive<u16> = 0x0700..=0x07FF;
-
-/// BP sensor square wave for A9L, as a half period in machine states.  An edge every
-/// 2.88-4.28 ms is in range (A9L checks 1200-1783 timer ticks between edges); 15,700 states is
-/// 3.14 ms per edge, i.e. a 159 Hz square wave.
-pub const A9L_BP_HALF_PERIOD: u64 = 15_700;
-
-/// In-range A/D values for an A9L KOEO run: (channel, counts).
-/// FACT-derived windows from the ROM (research §4.5): TP 100-250, NDS 556-951, EVP 60-138.
-pub const A9L_KOEO_AD: [(usize, u16); 3] = [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)];
+// The built-in GUFB ledger's KAM range, BP wave, KOEO A/D values and HSI levels under their old
+// paths, generated from the ledger file by build.rs. Only tests read them.
+pub use crate::builtin::gufb::{a9l_pins, A9L_BP_HALF_PERIOD, A9L_KAM, A9L_KOEO_AD};
 
 /// Power the module off and on again: RAM is lost, Keep-Alive Memory survives.
-/// `kam` is the KAM address range (A9L: 0x0700-0x07FF, from its listing header).
+/// `kam` is the KAM address range (the key-cycle profile's).
 /// INFERENCE: RAM is modelled as cleared at power-up (really indeterminate).
 pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
     let rom_start = cpu.bus.rom_start;
@@ -112,25 +136,22 @@ pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
     cpu.reset();
 }
 
-/// HSI pin levels for A9L (bit n = HSIn: 0 PIP, 1 KI, 2 BP, 3 STI, 5 CID, 6 VSS, 7 IDM).
-pub mod a9l_pins {
-    /// All inputs high: key on, STI open.
-    pub const IDLE: u8 = 0xFF;
-    /// STI grounded (self-test requested).  FACT (@3bf8-3bfe; GUFB STIFLG): Stiflg = NOT HSI3.
-    pub const STI_GROUNDED: u8 = 0xF7;
-    pub const BP: u8 = 2;
-}
-
-/// Configure A9L inputs for a KOEO run with every sensor in range.
-/// Values are FACT-derived windows from the ROM (see research §4.5); the chosen points are the
-/// ones the emulator runs used.
-pub fn a9l_koeo_inputs(cpu: &mut Cpu) {
+/// Configure the inputs for a KOEO run with every sensor in range: STI grounded (the self-test
+/// profile's pin), the bench profile's BP wave, and its KOEO A/D counts. Every other HSI input is
+/// high.
+pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut Cpu) {
     let p = &mut cpu.bus.periph;
-    p.set_hsi_pins(a9l_pins::STI_GROUNDED);
-    p.set_hsi_square_wave(a9l_pins::BP, A9L_BP_HALF_PERIOD);
-    for (ch, v) in A9L_KOEO_AD {
+    p.set_hsi_pins(!(1 << self_test.sti_hsi));
+    p.set_hsi_square_wave(bench.bp_hsi, bench.bp_half_period_states);
+    for &(ch, v) in &bench.koeo_ad {
         p.ad_inputs[ch] = v;
     }
+}
+
+/// [`koeo_inputs`] for the built-in GUFB (A9L) ledger.
+pub fn a9l_koeo_inputs(cpu: &mut Cpu) {
+    let l = crate::ledger::builtin_gufb();
+    koeo_inputs(l.profile.bench.as_ref().expect("GUFB declares bench"), l.profile.self_test.as_ref().expect("GUFB declares self_test"), cpu);
 }
 
 /// Result of [`run_seconds`].
