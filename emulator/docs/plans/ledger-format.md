@@ -124,12 +124,22 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
 `emulator/build.rs` uses std only:
 
 ```rust
-#[path = "src/toml.rs"] mod toml;
+#[allow(dead_code)] // the build script uses only part of the parser
+#[path = "src/toml.rs"]
+mod toml;
 ```
 
 It reads `../research/09-calibrations/GUFB/ledger.toml` and writes
 `$OUT_DIR/builtin_gufb.rs`. It prints `cargo:rerun-if-changed` for the ledger, for
 `src/toml.rs` and for itself.
+
+- **Float output must round-trip.**
+  - The generator evaluates scales exactly as the runtime loader does: a number as parsed, and
+    `"a/b"` as `a / b` in f64.
+  - It writes every f64 with `{:?}`, which round-trips.
+  - So `A9L_LEDGER` compares equal to the parsed view (test G1).
+- **The generated file and `build.rs` must pass `cargo clippy --workspace --all-targets`.** If
+  a lint fires on generated literals, allow that one lint on the `include!` site only.
 
 - The generated file defines one module, `gufb`, with exactly the items in §7.3. The old paths
   re-export them, for example `pub use crate::builtin::gufb::A9L_KAM;` in `harness.rs`.
@@ -213,7 +223,7 @@ four-level headers all parse.
 | Scale | number, or the string `"a/b"` with decimal `a` and `b` | `0.25`, `"1/4096"`, `"100/32768"` | Engineering value = raw × scale. `"a/b"` is evaluated once as `a / b` in f64, which is exact for every scale in the GUFB ledger. Use it when the fraction is the evidence (`1/4096` V per count). |
 | Display unit | any string, `""` allowed | `"° BTDC"`, `"λ"`, `"% duty"`, `"°F"` | What people see. Never parsed for meaning. |
 | SI unit | a unit `defs::unit_si` knows | `"V"`, `"kg/h"`, `"degF"`, `"%"`, `"ms"` | Only where a consumer converts (§4.6 `x_si`/`y_si`, and field-form `unit`). |
-| Reference | string `"<kind>.<id>"` | `"ram.rpmx4"`, `"scalar.hphidres"`, `"signal.sto"` | Must name an entry of that kind in the same file. The loader refuses a dangling reference. |
+| Reference | string `"<kind>.<id>"` | `"ram.rpmx4"`, `"scalar.hphidres"`, `"signal.sto"` | Must name an entry of that kind in the same file; the loader refuses a dangling reference. The kind is singular: `signal` resolves in `[signals]`, the others in `[<kind>.*]`. Every entry path (references, refusal fields, conflict paths) uses this form, for example `signal.am1`, `table.spark_base.scale`. |
 | Machine quantity | integer, unit in the key name | `bp_half_period_states = …`, `koeo_ad_counts = …` | Counts, machine states and HSO ticks are not SI units, so the name carries them. |
 
 ### 2.3 Three forms
@@ -482,8 +492,10 @@ Then 2 profile-only functions with `definition = false`:
   - It is the same quantity, so after SI conversion the dead time is identical within f64
     rounding.
   - `tests/defs_files.rs:101` allows 1e-15.
-- The old stub's `name` strings ("… (Pwofs)") give way to the definition names. No test reads
-  `LedgerCurve.name` except in a failure message.
+- The old stub's `name` strings ("… (Pwofs)") give way to the definition names.
+- FACT (code): `tests/defs_files.rs` and `src/defs.rs:2222-2255` read `LedgerCurve.name` only in
+  failure messages. They check the injector curve only through SI values and unit dimensions
+  (`ms` and `us` are both seconds).
 
 ```toml
 [function.maf]
@@ -920,7 +932,7 @@ it: EEC-V V4, workbench phase 5, faults, or engine-physics knock.
 | `self_test` | `[self_test] sto` and `sti`, each naming a signal on the right pin space | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel module column, relation lines (§4.10) | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with `reference` | session `plant engine`, `engine`, `ignition_status`; `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with `reference` | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
 
 Notes:
@@ -993,7 +1005,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   written `{identity.strategy} ({identity.short_name})`, in registry order, joined with ", ",
   with " or " before the last. With the built-in registry it is `GUFB (A9L)`.
 - `{a noun}`:
-  - `an engine` for `plant engine`, `engine`;
+  - `an engine` for `plant engine`;
   - `a bench` for `plant bench`;
   - `a dashboard` for `a9l_readings`;
   - `a key-cycle` for `key_cycle`;
@@ -1355,9 +1367,9 @@ The survey's references are `file:line` at `ecfc395`.
 | `routine.rs` `BenchHost` (963-992, **ungated**): readings, STI mask, `A9L_KAM`, STO bit 5 literal | reads `self.engine.cfg.ledger`; gated like the session host |
 | `routine.rs` module doc "A9L Saftot" (40) | doc |
 | `routines/*.routine` expectations | Stays: they are A9L behaviour tests. No ledger key in 4a (INFERENCE: a later phase may let a ledger list the routines that apply). |
-| `eec-run` `--sto-bit` default 5 (46-47, 72) | default from the image's `self_test` (identity walk); with no profile the flag is required, with "no self-test profile for this image's strategy; give --sto-bit" |
-| `eec-run` `--prerun` KAM literal (140) | `key_cycle` profile, else refused |
-| `eec-run` `--a9l-koeo` (149-152) | `bench` and `self_test` profiles, else refused. The flag name is kept. |
+| `eec-run` `--sto-bit` default 5 (46-47, 72) | default from the self-test profile of the image's Verified ledger (identity walk, 8061 images only; 8065 images have no ledger in 4a). With no profile and no `--sto-bit`, the run continues and the STO summary prints `STO: no self-test profile for this strategy (give --sto-bit N)` and decodes nothing, as the session does. FACT (code): no test runs the `eec-run` binary (`CARGO_BIN_EXE` appears only in `bench/tests/bench_a9l.rs`), and `tests/eec_iv_regression.rs` applies its own rules. |
+| `eec-run` `--prerun` KAM literal (140) | the `key_cycle` profile. Without one, exit 2 at argument time with "--prerun needs a key-cycle profile". The flag is only used with `--a9l-koeo`. |
+| `eec-run` `--a9l-koeo` (149-152) | the `bench` and `self_test` profiles. Without them, exit 2 with "--a9l-koeo needs a bench and a self-test profile". The flag name is kept. |
 | `eec-run` usage text (10-13) | capability wording |
 | `examples/identity_groups.rs` (213-232) | writes `research/09-calibrations/GUFB/code.sig`; prints the `identity.key` line |
 | `bench/src/lib.rs` help (101, 117, 129, 144, 181, 207-208) | capability wording, for example "key_cycle (needs a key-cycle profile)" and "auto: from the strategy's ignition selector". No A9L addresses. |
@@ -1410,7 +1422,7 @@ new conflict, or one that disappears, is noticed.
    - The engine's air injection (`engine.rs:1162`), the UI labels (`labels.rs:38`) and the
      research (`engine-sim-a9l.md:537,589,624`) put them on BIDI b3/b4.
    - The bench OCC model (`harness.rs:69-73`) and `faults.md:308` put them on port 0x092F b1/b2.
-   - Entries: `signals.am1`, `am2`, `am1_port` and `am2_port`, all INFERENCE. Today's behaviour
+   - Entries: `signal.am1`, `am2`, `am1_port` and `am2_port`, all INFERENCE. Today's behaviour
      is kept: the engine reads `am1`/`am2`, and `[bench] occ_outputs` reads the `*_port` pair.
    - Settle by a probe.
 2. **`Fmem_flags` (0x00C5) bit names.**
@@ -1452,11 +1464,11 @@ pattern) and `tests/ledger_format.rs` (no corpus).
 | S1 | `signature_matches_ledger_identity` | `code.sig` decodes; its key and name equal `identity.key` and `strategy` | edit `identity.key` |
 | M1 | `match_uses_the_registry` (corpus) | openeec A9L is Verified to the GUFB ledger; A9L2 is Related with `nearest == "GUFB"`; LA3 is None; a registry loaded from a temp copy of the GUFB folder with `short_name = "A9X"` replaces the built-in one, and `Labels.name` follows | make `load_dir` keep the built-in on a duplicate key |
 | P5 | `each_capability_gates_exactly_its_consumers` (corpus) | for each capability in {`key_cycle`, `self_test`, `dashboard`, `bench`, `engine`}, a registry made from the GUFB text with that capability (and those requiring it) removed from the list is used with openeec A9L. The consumers of that capability (`CONSUMERS`) are refused with the §6.4 template ("no strategy has one"); every consumer of the remaining capabilities still works. Session commands are checked, plus `BenchHost` hooks (`key_cycle`, `readings`, `codes`). | gate `codes` on `dashboard` instead of `self_test` |
-| P6 | `no_ledger_disables_every_gated_control` | session: LA3 (corpus) and the synthetic 0xFF image refuse every gated command with the §6.4 text, `info.capabilities == []`, `a9l_features == false`. UI (in-source test in `gates.rs`): `gate(c, true, None)` gives exactly the §6.1 tooltip for every `Control`, and `gate(c, false, _)` gives `Unknown strategy`. | change one tooltip string, or let `StiSwitch` through with no profile |
+| P6 | `no_ledger_disables_every_gated_control` | session: LA3 (corpus) and the synthetic 0xFF image refuse every gated command (`key_cycle`, `a9l_readings`, `codes`, `plant engine`, `plant bench`) with the §6.4 text, `info.capabilities == []`, `a9l_features == false`. UI (in-source test in `gates.rs`): `gate(c, true, None)` gives exactly the §6.1 tooltip for every `Control`, and `gate(c, false, _)` gives `Unknown strategy`. | change one tooltip string, or let `StiSwitch` through with no profile |
 | J1 | `ledger_command_returns_the_file` | the `ledger` response's `file` has every top-level section and entry of the parsed file, in file order, with addresses as written; `null`s for LA3 | drop `[relation.*]` from the JSON mapping |
 | D1 | `cal_resolves_through_the_registry` | `set().build("a9l-stock", &refs(cal_ledgers()))` equals the build with `&A9L_LEDGER`; `strategy = "GUFX/A9L"` is refused on `strategy` | remove the strategy-name check |
-| C1 | `gufb_conflicts_are_the_known_three` | `conflicts` paths are exactly `signals.am1`, `signals.am2`, `signals.am1_port`, `signals.am2_port`, `ram.fmem` and `ram.ectcnt` | delete one `conflict` line |
-| N1 | `no_hard_coded_a9l_in_production` | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src` | put `harness::A9L_KAM` back into `session.rs` |
+| C1 | `gufb_conflicts_are_the_known_three` | `conflicts` paths are exactly `signal.am1`, `signal.am2`, `signal.am1_port`, `signal.am2_port`, `ram.fmem` and `ram.ectcnt` | delete one `conflict` line |
+| N1 | `no_hard_coded_a9l_in_production` | a source scan of `src/**/*.rs` (except `builtin.rs` and the re-export and wrapper lines), `bench/src` and `ui/src` up to each file's `#[cfg(test)]` line finds none of: `A9L_KAM`, `a9l_pins::`, `a9l_cal::`, `MAF_CURVE`, `THERMISTOR`, `INJ_OFFSET`, `A9L_KOEO_AD`, `A9L_BP_HALF_PERIOD`, `engine::pins::`, `pins::` inside `engine.rs` outside the wrapper, `A9L_LEDGER`, `tables::GUFB`, `IoMap::a9l(`, `EngineSim::a9l(`, `A9lBench::new(`, `A9lReadings::read(`, `tables::a9l(`, `a9l_koeo_inputs(`; and no string literal containing `A9L` in `ui/src`, except the developer default ROM path in `app.rs` (§10.7) | put `harness::A9L_KAM` back into `session.rs` |
 | U1 | `labels_from_the_ledger` (UI, in-source) | `for_strategy(GUFB)` gives `name == "A9L"` and the §4.11 display names on their pins; a no-ledger key gives `"generic"` | swap two signals' pins |
 
 ### 12.3 Unchanged
