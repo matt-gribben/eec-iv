@@ -1,0 +1,295 @@
+//! The CART model and the host-side DCL client on the two handshake designs: X1L (1991 Ranger,
+//! 81C62 group, CART at 19200) and CBAZA ZA0 (81C65 group, CART at 9600).
+//!
+//! The oracle for the wire is `carthost` (research/06-diagnostics/dcl-research/runs/): a synthetic
+//! host with a minimal frame model, run before the CART existed in the emulator. These tests
+//! drive the same host script through the real CART model (`cart.rs`) and the client
+//! (`dcl.rs`) and require every frame of every block in its logs to come out the same: the
+//! frame-ID words, the command echoes, the status bytes, every PID value and the fault code.
+mod dcl_common;
+
+use dcl_common::*;
+use eec_emu::cpu::Cpu;
+use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, Dtc, Plan, Token};
+
+const X1L: &str = "eec-iv/openeec-X1L/X1L.bin";
+const ZA0: &str = "eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
+
+/// Where each strategy keeps its PID table (3 bytes per PID: RAM address low, high, flags) and
+/// the RAM byte holding the command it is executing (research §7, carthost arguments).
+struct Strategy {
+    path: &'static str,
+    baud: u32,
+    pid_table: u16,
+    log: &'static str,
+}
+
+const X1L_S: Strategy = Strategy { path: X1L, baud: 19200, pid_table: 0x459A, log: "carthost-X1L.txt" };
+const ZA0_S: Strategy = Strategy { path: ZA0, baud: 9600, pid_table: 0x5DDC, log: "carthost-ZA0.txt" };
+
+/// Boot to 2 s, Echo Module ID, Go CART.
+fn connected(s: &Strategy) -> Option<(Cpu, Dcl)> {
+    let mut cpu = machine(s.path)?;
+    let mut d = Dcl::new();
+    boot(&mut cpu, &mut d, 2.0);
+    assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}: Echo Module ID answer", s.path);
+    assert!(cpu.bus.cart().unwrap().uart_mode(), "still in UART mode before Go CART");
+    assert_eq!(d.go_cart(&mut cpu), Ok(s.baud), "{}: CART rate after Go CART", s.path);
+    let c = cpu.bus.cart().unwrap();
+    assert!(!c.uart_mode());
+    assert_eq!(c.baud(), s.baud);
+    Some((cpu, d))
+}
+
+/// Run the carthost script and compare every frame with its log (blocks 0 onwards).
+fn matches_carthost(s: &Strategy, log: &str, map4: bool) {
+    let Some((mut cpu, mut d)) = connected(s) else { return };
+    let theirs = carthost_log(log);
+    let last_block = theirs.iter().map(|(b, _)| *b).max().unwrap();
+    // A baud change (command 81 in block 2) is followed by the host at the first garbled word.
+    d.host.expect_baud = Some(2400);
+    let blocks = d.run_blocks(&mut cpu, carthost_plans(last_block as usize + 1, map4)).unwrap();
+    let mine: Vec<(i64, String)> = blocks
+        .iter()
+        .enumerate()
+        .flat_map(|(i, b)| b.frames.iter().map(move |f| (i as i64, f.carthost_line(i as i64))))
+        .map(|(i, l)| (i, l.split_whitespace().collect::<Vec<_>>().join(" ")))
+        .collect();
+    let theirs: Vec<(i64, String)> = theirs.into_iter().filter(|(b, _)| *b >= 0).collect();
+    assert!(theirs.len() > 300, "{log}: {} frame lines", theirs.len());
+    // The log ends part way through its last block; every frame it has must be in the run, in order.
+    let mut differ = Vec::new();
+    for (k, (b, line)) in theirs.iter().enumerate() {
+        match mine.get(k) {
+            Some((mb, ml)) if mb == b && ml == line => {}
+            other => differ.push(format!("carthost: {line}\nmodel:    {other:?}")),
+        }
+    }
+    assert!(differ.is_empty(), "{log}: {} of {} frames differ:\n{}", differ.len(), theirs.len(), differ[..differ.len().min(5)].join("\n"));
+
+    // The frame-ID words: with the engine stopped the data byte is 0, so IW0 is the parity
+    // nibble and the frame number (research §6; babroval's capture).
+    let ids: Vec<u8> = blocks[0].frames.iter().map(|f| (f.ecu(0).unwrap() >> 8) as u8).collect();
+    assert_eq!(ids, [0xA0, 0xB1, 0x82, 0x93, 0xE4, 0xF5, 0xC6, 0xD7, 0x28, 0x39, 0x0A, 0x1B, 0x6C, 0x7D, 0x4E, 0x5F]);
+    assert!(blocks[0].frames.iter().all(|f| f.ecu(0).unwrap() & 0xFF == 0));
+}
+
+#[test]
+fn x1l_link_matches_carthost_frame_for_frame() {
+    matches_carthost(&X1L_S, X1L_S.log, false);
+}
+
+#[test]
+fn x1l_link_with_four_map_words_matches_carthost() {
+    matches_carthost(&X1L_S, "carthost-X1L-map4.txt", true);
+}
+
+#[test]
+fn za0_link_matches_carthost_frame_for_frame() {
+    matches_carthost(&ZA0_S, ZA0_S.log, false);
+}
+
+/// The first frame after Go CART: the software reset leaves FLR 0x0F and TCR 0x8000, so it is
+/// 15 receive slots and no ECU word (HWREF Table 16-6); the first interrupt comes at its end.
+#[test]
+fn first_frame_after_go_cart_is_the_reset_frame() {
+    for s in [&X1L_S, &ZA0_S] {
+        let Some((_, d)) = connected(s) else { return };
+        let f = d.host.preamble.first().expect("a frame before frame 0");
+        assert_eq!(f.flr, Some(15));
+        assert_eq!(f.tcr, Some(0x8000));
+        assert_eq!(f.slots.len(), 15);
+        assert!(f.slots.iter().all(|s| *s == dcl::Slot::Silent), "{:?}", f.slots);
+    }
+}
+
+/// The status command: the echo of the command received (frame 5 of the block that sent it) and
+/// executed (frame 4 of the next block), the error word Go CART sets (0xBC1F), and ROM bytes
+/// 0x200A/0x200B in frames A/B.
+#[test]
+fn command_echoes_and_status_bytes() {
+    for s in [&X1L_S, &ZA0_S] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let mut words = Vec::new();
+        for t in [cmd::STATUS, cmd::CLEAR_ERRORS] {
+            let r = d.command(&mut cpu, t, 0).unwrap();
+            assert_eq!(r.received_echo(), Some(t.code), "{} {t:?}", s.path);
+            assert_eq!(r.executing_echo(), Some(t.code), "{} {t:?}", s.path);
+            let st = r.run.status();
+            assert_eq!(st.rom_200a, Some([cpu.bus.peek8(0x200A), cpu.bus.peek8(0x200B)]), "{}", s.path);
+            words.push(st.error_word.unwrap());
+        }
+        // Go CART sets the error word to 0xBC1F (X1L 40f2); bit 12 (command-word parity, set by
+        // the silent blocks before) is cleared at the end of a block with valid command words
+        // (X1L 412e-4138); command 01 ANDs the word with 0x1000 (X1L 4348).
+        assert_eq!(words[0], 0xBC1F & !0x1000, "{}: {:04x}", s.path, words[0]);
+        assert_eq!(words[1] & !0x1000, 0, "{}: {:04x}", s.path, words[1]);
+    }
+}
+
+/// Every PID value read over the link equals the RAM its PID table entry names, read when the
+/// frame that carried it ended (the moment carthost checked; research §11).
+#[test]
+fn pid_values_equal_the_ram_their_table_entries_name() {
+    for s in [&X1L_S, &ZA0_S] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let words = |p: u8| Some(vp(p, 8));
+        let rows: Vec<Vec<Option<u16>>> = CARTHOST_ROWS.iter().map(|r| r.iter().map(|&p| words(p)).collect()).collect();
+        let t21 = Token::new(0x21, 6);
+        for p in [Plan::command(Token::new(0x41, 6), 0), Plan::command(t21, 0).with_rows(rows), Plan::command(t21, 0), Plan::command(t21, 0), Plan::silent()] {
+            d.host.queue(p);
+        }
+        let mut checked = 0;
+        let mut nonzero = std::collections::BTreeSet::new();
+        let mut seen = d.host.frames_closed;
+        let end = cpu.states + 20 * eec_emu::periph::STATES_PER_SECOND;
+        while d.host.queued() > 0 || d.host.current.as_ref().is_some_and(|b| b.plan.is_some()) {
+            assert!(cpu.states < end, "{}: blocks did not complete", s.path);
+            cpu.step();
+            d.service(&mut cpu);
+            if d.host.frames_closed == seen {
+                continue;
+            }
+            seen = d.host.frames_closed;
+            let Some(b) = d.host.current.as_ref() else { continue };
+            // The blocks of plans 2-4 run command 21 (sent in plans 1-3); 41 ran in plan 1's block.
+            let Some(plan) = b.plan else { continue };
+            if plan < 2 {
+                continue;
+            }
+            let f = d.host.last_frame().unwrap().clone();
+            let Some(id) = f.id else { continue };
+            let row = &CARTHOST_ROWS[id as usize % 4];
+            for slot in 2..f.slots.len() {
+                let Some(w) = f.ecu(slot) else { continue };
+                assert!(parity_ok(w), "{}: F{id:X} slot {slot} word {w:04x}", s.path);
+                let pid = row[slot - 2];
+                let e = s.pid_table + 3 * (pid as u16 - 1);
+                // Bytewise: entries start at odd addresses, where a word read toggles A0.
+                let addr = cpu.bus.peek8(e) as u16 | (cpu.bus.peek8(e + 1) as u16) << 8;
+                let flags = cpu.bus.peek8(e + 2);
+                let raw = if addr == 0 {
+                    0
+                } else if flags & 0x80 != 0 {
+                    cpu.bus.peek16(addr)
+                } else {
+                    cpu.bus.peek8(addr) as u16
+                };
+                let expect = (raw >> (flags & 0x0F)) & 0x0FFF;
+                assert_eq!(value12(w), expect, "{}: F{id:X} slot {slot} PID {pid:02X} -> [{addr:04x}]", s.path);
+                checked += 1;
+                if expect != 0 {
+                    nonzero.insert(expect);
+                }
+            }
+        }
+        // Two blocks of 16 frames, five slots (X1L) or fewer (PIDs with no RAM are still sent).
+        assert!(checked >= 120, "{}: {checked} values checked", s.path);
+        assert!(nonzero.len() >= 3, "{}: values {nonzero:?}", s.path);
+    }
+}
+
+/// X1L's command 23 sends its PID map back: one byte per slot, the PID numbers sent with 41.
+#[test]
+fn x1l_pid_map_reads_back() {
+    let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
+    let rows: Vec<Vec<u8>> = CARTHOST_ROWS.iter().map(|r| r.to_vec()).collect();
+    let values = d.read_pid_values(&mut cpu, &rows).unwrap();
+    assert_eq!(values.len(), 16 * 5, "{values:?}");
+    let map = d.read_pid_map(&mut cpu, 5).unwrap();
+    assert_eq!(map.len(), 16);
+    for (f, words) in map {
+        let want: Vec<u16> = CARTHOST_ROWS[f as usize % 4].iter().map(|&p| vp(p, 0)).collect();
+        assert_eq!(words, want, "F{f:X}");
+    }
+}
+
+/// The fault code read over DCL equals the one in the RAM the strategy keeps its codes in.
+///
+/// There is no STO harness for X1L or ZA0 (`harness.rs` is A9L only), so the comparison is with
+/// RAM: X1L's code list at 0x396 (bytes, zero-terminated; `446b-451a`), and for ZA0 what its
+/// fetch routine `2e06` computes from RAM: 512 if Rde bit 6 is set, else the codes of the set bits
+/// of the bitmap at 0x863 from the ROM table at 0x2AE8, else 111.
+#[test]
+fn fault_code_over_dcl_equals_the_ram_path() {
+    for s in [&X1L_S, &ZA0_S] {
+        let Some((mut cpu, mut d)) = connected(s) else { return };
+        let mut over_dcl = d.read_faults(&mut cpu).unwrap();
+        over_dcl.sort();
+        over_dcl.dedup();
+        let mut ram: Vec<Dtc> = if s.path == X1L {
+            (0x396..0x3B6).map(|a| cpu.bus.peek8(a)).take_while(|&b| b != 0).map(|b| Dtc(b as u16)).collect()
+        } else if cpu.bus.peek8(0xDE) & 0x40 != 0 {
+            vec![Dtc(0x512)]
+        } else {
+            let v: Vec<Dtc> = (0..0x3Eu16)
+                .filter(|i| cpu.bus.peek8(0x863 + (i >> 3)) >> (i & 7) & 1 != 0)
+                .map(|i| Dtc(cpu.bus.peek16(0x2AE8 + 2 * i)))
+                .collect();
+            if v.is_empty() {
+                vec![Dtc(0x111)]
+            } else {
+                v
+            }
+        };
+        ram.sort();
+        assert!(!ram.is_empty(), "{}", s.path);
+        assert_eq!(over_dcl, ram, "{}", s.path);
+    }
+    // What the runs show (carthost): X1L code 15, ZA0 code 512.
+}
+
+/// KOEO over DCL (command 25). ZA0 runs it and, sent in every block, returns its code list at
+/// 0x72A over the link. X1L accepts it, fills its list at 0x382, then re-initialises itself
+/// (`3906-3915`), which puts the CART back into UART mode: the frames stop, and the handshake
+/// works again afterwards.
+#[test]
+fn self_test_over_dcl() {
+    let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
+    let r = d.trigger_self_test(&mut cpu, 60).unwrap();
+    assert!(r.accepted);
+    let list: Vec<Dtc> = (0..24u16).map(|i| cpu.bus.peek16(0x72A + 2 * i)).take_while(|&w| w != 0).map(Dtc).collect();
+    assert!(list.len() >= 4, "{list:?}");
+    assert_eq!(r.codes, list, "ZA0 codes over DCL after {} blocks", r.blocks);
+    let digits: Vec<u16> = r.codes.iter().map(|c| c.number().unwrap()).collect();
+    assert_eq!(digits[..4], [159, 121, 334, 539]);
+
+    let Some((mut cpu, mut d)) = connected(&X1L_S) else { return };
+    let resets = cpu.bus.cart().unwrap().stats.soft_resets;
+    assert!(d.trigger_self_test(&mut cpu, 10).is_err(), "X1L: the frames stop");
+    let c = cpu.bus.cart().unwrap();
+    assert!(c.uart_mode() && c.stats.soft_resets > resets, "X1L: CART back in UART mode");
+    let mut d = Dcl::new();
+    d.run_for(&mut cpu, eec_emu::periph::STATES_PER_SECOND);
+    assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01));
+    assert_eq!(d.go_cart(&mut cpu), Ok(19200));
+}
+
+/// The same session twice gives the same words, the same RAM and the same CART state; and a
+/// snapshot (`Clone`) taken mid-frame runs on identically.
+#[test]
+fn the_same_session_twice_gives_the_same_words() {
+    let run = || -> Option<(Vec<BlockRec>, Vec<u8>, eec_emu::cart::CartStats, u64)> {
+        let (mut cpu, mut d) = connected(&X1L_S)?;
+        d.host.expect_baud = Some(2400);
+        let b = d.run_blocks(&mut cpu, carthost_plans(12, false)).unwrap();
+        let ram = (0..0x2000u16).map(|a| cpu.bus.peek8(a)).collect();
+        Some((b, ram, cpu.bus.cart().unwrap().stats.clone(), cpu.states))
+    };
+    let Some(a) = run() else { return };
+    let b = run().unwrap();
+    assert_eq!(a.0, b.0, "words");
+    assert_eq!(a.1, b.1, "RAM");
+    assert_eq!(a.2, b.2, "CART counters");
+    assert_eq!(a.3, b.3, "states");
+
+    let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
+    d.run_for(&mut cpu, 123_457);
+    let (mut cpu2, mut d2) = (cpu.clone(), d.clone());
+    let plans = || vec![Plan::command(cmd::STATUS, 0), Plan::command(Token::new(0x26, 4), 0), Plan::silent()];
+    let x = d.run_blocks(&mut cpu, plans()).unwrap();
+    let y = d2.run_blocks(&mut cpu2, plans()).unwrap();
+    assert_eq!(x, y);
+    assert_eq!(cpu.states, cpu2.states);
+    assert_eq!((0..0x2000u16).map(|a| cpu.bus.peek8(a)).collect::<Vec<_>>(), (0..0x2000u16).map(|a| cpu2.bus.peek8(a)).collect::<Vec<_>>());
+}
