@@ -734,7 +734,10 @@ fn file_value_is_the_tree() {
     let keys: Vec<&str> = top.iter().map(|(k, _)| k.as_str()).collect();
     assert_eq!(
         keys,
-        ["schema", "identity", "members", "axis", "table", "function", "scalar", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase"]
+        [
+            "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "ram", "relation", "signals", "profile", "readings", "self_test",
+            "bench", "plant", "phase"
+        ]
     );
     let table = v.get("table").unwrap();
     let Value::Map(tables) = table else { panic!() };
@@ -1211,4 +1214,57 @@ fn cal_views_need_the_cal_capability() {
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let r = defs_set().build("a9l-stock", &refs).unwrap_err();
     assert!(r.to_string().contains("no ledger for A9L"), "{r}");
+}
+
+/// E4 (ledger-format.md §14.9): `strategies` and `strategy` answer with no image, from the
+/// session's registry: the built-in GUFB alone, then a directory's stub and EEC-V group (the
+/// group listed last). `strategy` gives the full detail by key or group id and refuses an unknown
+/// key. They are queries: loading an image and asking again logs nothing.
+#[test]
+fn strategy_commands_answer_without_an_image() {
+    let mut s = Session::new();
+    let v = s.strategies_value().unwrap();
+    let list = v.get("strategies").and_then(Value::as_list).unwrap();
+    assert_eq!(list.len(), 1);
+    let g = &list[0];
+    assert_eq!(g.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
+    assert_eq!((g.get("form"), g.get("strategy"), g.get("short_name")), (Some(&Value::Str("ledger".into())), Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
+    assert_eq!(g.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(9));
+    assert_eq!(g.get("members"), Some(&Value::Int(10)));
+    assert_eq!(g.get("family"), Some(&Value::Str("EEC-IV".into())));
+    assert_eq!(g.get("summary"), Some(&Value::Str("Mustang 5.0 Fox, MAF, manual".into())));
+    assert_eq!(g.get("years").and_then(|f| f.get("label")), Some(&Value::Str("CONFLICT".into())));
+    assert_eq!(g.get("cylinders").and_then(|f| f.get("v")), Some(&Value::Str("8".into())));
+    let d = s.strategy_value("v3-2c550ab8f545f046").unwrap();
+    assert_eq!(d.get("name"), Some(&Value::Str("A9L (GUFB family)".into())));
+    assert_eq!(d.get("reference"), Some(&Value::Str("openeec-a9l".into())));
+    let app = &d.get("applications").and_then(Value::as_list).unwrap()[0];
+    assert_eq!(app.get("members").and_then(Value::as_list).map(|m| m.len()), Some(10), "no members key: every member");
+    assert_eq!(app.get("facts").and_then(|f| f.get("engine")).and_then(|e| e.get("v")), Some(&Value::Str("ford-302-ho-1989".into())));
+    assert_eq!(d.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(6), "entry conflicts only; CONFLICT facts are labels");
+    assert_eq!(s.strategy_value("v3-0000000000000000").unwrap_err(), "no strategy v3-0000000000000000 in the session's ledgers");
+    assert!(s.strategy_value("eecv-CCAQA").is_err());
+
+    // A directory: GUFB from the built-in list, then the stub, then the group.
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    s.load_ledgers(Some("tests/data/ledgers"), &base).unwrap();
+    let v = s.strategies_value().unwrap();
+    let list = v.get("strategies").and_then(Value::as_list).unwrap();
+    let keys: Vec<&str> = list.iter().filter_map(|x| x.get("key").and_then(Value::as_str)).collect();
+    assert_eq!(keys, ["v3-2c550ab8f545f046", "v3-55916edcdf4a3345", "eecv-CCAQA"]);
+    assert_eq!(list[1].get("capabilities"), Some(&Value::List(Vec::new())));
+    assert_eq!(list[2].get("form"), Some(&Value::Str("group".into())));
+    assert_eq!(list[2].get("family"), Some(&Value::Str("EEC-V".into())));
+    let grp = s.strategy_value("eecv-CCAQA").unwrap();
+    assert_eq!((grp.get("reference"), grp.get("name")), (Some(&Value::Null), Some(&Value::Null)));
+    let m = &grp.get("members").and_then(Value::as_list).unwrap()[0];
+    assert_eq!((m.get("calibration"), m.get("sha256").and_then(Value::as_str).map(str::len)), (Some(&Value::Null), Some(64)));
+
+    // With an image loaded they still answer, and nothing is logged by them.
+    let Some(rom) = common::required(A9L) else { return };
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    let before = s.log().len();
+    assert_eq!(s.strategies_value().unwrap(), v);
+    s.strategy_value("v3-55916edcdf4a3345").unwrap();
+    assert_eq!(s.log().len(), before);
 }

@@ -1,0 +1,148 @@
+schema = "ledger/1"
+
+# Strategy ledger for GSALI: '92-93 Thunderbird 3.8 / 5.0.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-11d333f802d69ea9"
+strategy   = "GSALI"
+short_name = "GSALI"
+reference  = "eecanalyzer-m2y"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 47-50, 100-102"
+
+[members.eecanalyzer-m2y]
+catch              = "M2Y"
+image              = "public/eec-iv/eecanalyzer/GSALI/M2Y.BIN"
+size               = 57344
+sha256             = "e6124227b11c33ad047a374ae8d46583d4d2c3f392da8cf169f60a51c516d937"
+calibration        = "cd0d3c1c5076c7d8"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 47; roms/public/catalog.tsv row 45 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-x1a2]
+catch              = "X1A2"
+image              = "public/eec-iv/eecanalyzer/GSALI/X1A2.BIN"
+size               = 57344
+sha256             = "0aeec2d18c309f8cd08cb0e991451fa98a4b7962846c8ca2e6af0672027361ed"
+calibration        = "683d0350e397e515"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 48; roms/public/catalog.tsv row 46 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-x2p]
+catch              = "X2P"
+image              = "public/eec-iv/eecanalyzer/GSALI/X2P.bin"
+size               = 57360
+sha256             = "70adce006dbce2f3bcb6052e9aa6982197da737bddae009322a884170172908f"
+calibration        = "c5c3ec7fcaa75b14"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 49; roms/public/catalog.tsv row 47 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-z1z2]
+catch              = "Z1Z2"
+image              = "public/eec-iv/eecanalyzer/GSALI/Z1Z2.bin"
+size               = 57344
+sha256             = "d47a1a4f72bff3c7423b1695574a628d04a989242ca8df6eff9a2d384b6645a0"
+calibration        = "4cec80bc501812d4"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 50; roms/public/catalog.tsv row 48 (size, sha256); catch code from the file name"
+
+[members.mercury64-gsali-m2y]
+image              = "public/eec-iv/mercury64/KID2/GSALI_M2Y.BIN"
+size               = 57344
+sha256             = "da86f705982624bba4b570a1a41f7e3b9c3d5cb77891503fd810ed2577a61e95"
+calibration        = "cd0d3c1c5076c7d8"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 100; roms/public/catalog.tsv row 98 (size, sha256)"
+
+[members.mercury64-gsali-x2p]
+image              = "public/eec-iv/mercury64/KID2/GSALI_X2P.bin"
+size               = 57344
+sha256             = "c468f723ed20f23bfda84b4cc710ac9921657a57cd5c6b4fd3acf964318525eb"
+calibration        = "c5c3ec7fcaa75b14"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 101; roms/public/catalog.tsv row 99 (size, sha256)"
+
+[members.mercury64-gsali-z1z2]
+image              = "public/eec-iv/mercury64/KID2/GSALI_Z1Z2.bin"
+size               = 57344
+sha256             = "0424d8a0673d607e2a8050673f676c53a3b4541543a3ff6aab85717569214a5b"
+calibration        = "4cec80bc501812d4"
+fingerprint        = "ck@3cec-resetd6022817f67fa4c5"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 102; roms/public/catalog.tsv row 100 (size, sha256)"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+
+[application.all]
+summary = "'92-93 Thunderbird 3.8 / 5.0"
+vehicle = { v = "Ford Thunderbird 3.8 (M2Y, X1A2, Z1Z2 'T-Bird SC 3.8L' [MC]) and 5.0 (X2P); X2P model in conflict: 'T_Bird, 5.0L' [CT] vs 'Cougar XR7' [MC]", label = "FACT", src = "S-MS, S-CT, S-MC" }
+years = { v = "1992-93", label = "FACT", src = "S-MS" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "3.8; X2P 5.0", label = "FACT", src = "S-CT, S-MC" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "3.8 calibrations supercharged (SC); X2P naturally aspirated", label = "INFERENCE", src = "S-MC, S-GK" }
+transmission = { label = "UNKNOWN", src = "S-CT, S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB x6, 56 KB+16 B x1 image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-dffe @3cec sums to zero in 7 of 7", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "6; X2P 8", label = "FACT", src = "S-IGN" }
+ignition = { v = "SPOUT on HSO ch8; type byte [0xc862] = 3 (X2P 1); SAW path gated at 0x604c", label = "FACT", src = "S-IGN" }
+fuel_metering = { v = "MAF: MAF-shaped curve 0xBA60 changes a run when scaled; bench injectors: 6 ch once per cycle, X2P 8 ch", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "19200 group: DCL on; Go CART CCR 0x93 at 54ce", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 20
+section = "tbird"
+strategy_name = { v = "GSALI", label = "FACT", src = "S-MS, S-CT, S-MC" }
+catch_codes = { v = "M2Y, X1A2, X2P, Z1Z2 (mercury64/KID2/GSALI_* equal the eecanalyzer M2Y, X2P and Z1Z2 except the last word at 0xDFFE-0xDFFF, where KID2 has a value (90 1E; X2P A4 13) and eecanalyzer has FF FF; eecanalyzer X2P.bin also has 16 extra trailing bytes [ROM])", label = "FACT", src = "S-CT, S-MC, S-ID, S-ROM" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "GSALI/X1A2 is 16 bytes longer than 56 KB (catalogue flag 'nonstandard-size') [CAT].",
+]
+
+[profile]
+capabilities = []

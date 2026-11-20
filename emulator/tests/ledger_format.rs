@@ -766,3 +766,187 @@ fn profile_fields_are_read_only_in_scanned_forms() {
     }
     assert!(bad.is_empty(), "profile reads K2 cannot see:\n{}", bad.join("\n"));
 }
+
+// ------------------------------------------------- strategy description, stubs and groups (§14)
+
+const STUB: &str = include_str!("data/ledgers/CBAZA/ledger.toml");
+const STUB_SOURCE: &str = "tests/data/ledgers/CBAZA/ledger.toml";
+const GROUP: &str = include_str!("data/ledgers/CCAQA/group.toml");
+const GROUP_SOURCE: &str = "tests/data/ledgers/CCAQA/group.toml";
+
+fn parse_stub(text: &str) -> Result<StrategyLedger, Refusal> {
+    StrategyLedger::parse(text, STUB_SOURCE, &[], false)
+}
+
+fn parse_group(text: &str) -> Result<eec_emu::ledger::StrategyGroup, Refusal> {
+    eec_emu::ledger::StrategyGroup::parse(text, GROUP_SOURCE)
+}
+
+/// E1: a stub ledger (identity, members, vehicles, features, catalogue, `capabilities = []`, no
+/// signature) parses with no capability, profile, definition or signature, and its description
+/// holds the file's facts with their labels; a group file parses into a group. Both load from a
+/// directory, the group apart from the ledgers.
+#[test]
+fn stub_and_group_forms_parse() {
+    use eec_emu::ledger::{FactLabel, Registry};
+    let l = parse_stub(STUB).unwrap_or_else(|r| panic!("{r}"));
+    let p = &l.profile;
+    assert!(p.capabilities.is_empty());
+    assert!(p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none());
+    assert!(l.definition.is_none() && l.signature.is_none() && l.conflicts.is_empty());
+    assert_eq!((l.strategy.as_str(), l.short_name.as_str(), l.members.len()), ("CBAZA", "CBAZA", 9));
+    assert_eq!(l.reference_member().id, "eecanalyzer-fcl0");
+    assert_eq!(l.reference_member().catch.as_deref(), Some("FCL0"));
+    assert_eq!(l.reference_member().meta.label_of("catch"), eec_emu::defs::Label::Inference);
+    let d = &l.description;
+    assert_eq!(d.applications.len(), 1);
+    let a = &d.applications[0];
+    assert_eq!((a.id.as_str(), a.members.as_ref(), a.summary.as_str()), ("all", None, "'94-95 Mustang 5.0 (SN95)"));
+    assert_eq!(a.facts.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["vehicle", "years", "market", "engine_code", "displacement", "valves", "aspiration", "transmission"]);
+    let years = a.fact("years").unwrap();
+    assert_eq!((years.v.as_deref(), years.label, years.src.as_deref()), (Some("1994-95"), FactLabel::Fact, Some("S-MS, S-CT")));
+    let engine_code = a.fact("engine_code").unwrap();
+    assert_eq!((engine_code.v.as_deref(), engine_code.label), (None, FactLabel::Unknown));
+    assert_eq!(a.engine(), None);
+    assert_eq!(d.feature("cylinders").and_then(|f| f.v.as_deref()), Some("8"));
+    assert_eq!(d.feature("pats").map(|f| (f.label, f.note.as_deref())), Some((FactLabel::Unknown, Some("UNKNOWN: no VID block in the image and no PATS routine identified"))));
+    assert!(d.feature("injection").is_none() && d.feature("transmission_control").is_none(), "the catalogue records neither");
+    let c = d.catalogue.as_ref().unwrap();
+    assert_eq!((c.family.as_str(), c.row, c.section.as_str(), c.notes.len()), ("EEC-IV", 8, "sn95", 2));
+    assert_eq!(c.strategy_name.v.as_deref(), Some("CBAZA"));
+
+    let g = parse_group(GROUP).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((g.group.as_str(), g.strategy.as_str(), g.members.len()), ("eecv-CCAQA", "CCAQA", 2));
+    assert_eq!(g.description.catalogue.as_ref().map(|c| c.family.as_str()), Some("EEC-V"));
+    let checksum = g.description.feature("checksum").unwrap();
+    assert_eq!(checksum.label, FactLabel::Conflict);
+    assert!(checksum.v.as_deref().unwrap().contains(" | "));
+
+    // From a directory: the stub joins the ledgers, the group is held apart.
+    let reg = Registry::load_dir(std::path::Path::new("tests/data/ledgers")).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 1);
+    assert_eq!(reg.groups.len(), 1);
+    assert_eq!(reg.ledgers[1].source, STUB_SOURCE);
+    assert_eq!(reg.groups[0].source, GROUP_SOURCE);
+    for c in Capability::ALL {
+        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+    }
+    assert!(reg.strategy("eecv-CCAQA").is_some() && reg.strategy("v3-55916edcdf4a3345").is_some() && reg.strategy("eecv-NOPE").is_none());
+}
+
+/// `text` with the line `from` (unique) followed by `line`.
+#[track_caller]
+fn insert_after(text: &str, from: &str, line: &str) -> String {
+    edit(text, from, &format!("{from}\n{line}"))
+}
+
+/// E2: the description's refusals, one case each, each naming the entry path and the line.
+#[test]
+fn description_refusals_name_the_line_and_field() {
+    let t = STUB;
+    let market = "market = { v = \"US\", label = \"INFERENCE\", src = \"S-CT\" }";
+    let years = "years = { v = \"1994-95\", label = \"FACT\", src = \"S-MS, S-CT\" }";
+    let summary = "summary = \"'94-95 Mustang 5.0 (SN95)\"";
+    let cases: Vec<(String, &str, &str)> = vec![
+        (edit(t, market, "market = { v = \"US\", label = \"MAYBE\", src = \"S-CT\" }"), "application.all.market.label", "FACT, INFERENCE, UNKNOWN or CONFLICT"),
+        (edit(t, years, "years = { label = \"FACT\", src = \"S-MS, S-CT\" }"), "application.all.years", "needs a v"),
+        (edit(t, years, "years = { v = \"1994-95\", label = \"FACT\" }"), "application.all.years.src", "needs a src"),
+        (edit(t, years, "years = { v = \"1994-95\", label = \"FACT\", src = \"S-NOPE\" }"), "application.all.years.src", "not in [sources]"),
+        (edit(t, "engine_code = { label = \"UNKNOWN\"", "engine_code = { v = \"Windsor\", label = \"UNKNOWN\""), "application.all.engine_code", "has no v"),
+        (edit(t, market, "market = { v = \"US\", label = \"CONFLICT\", src = \"S-CT\" }"), "application.all.market.v", "'A [src] | B [src]'"),
+        (edit(t, market, "market = { v = \"US\", label = \"INFERENCE\", src = \"S-CT\", unit = \"L\" }"), "application.all.market.unit", "unknown key"),
+        (edit(t, market, "market = \"US\""), "application.all.market", "inline table"),
+        (remove_key(t, "application.all", "vehicle"), "application.all.vehicle", "missing"),
+        (remove_key(t, "application.all", "summary"), "application.all.summary", "missing"),
+        (edit(t, market, "colour = { v = \"red\", label = \"FACT\", src = \"S-CT\" }"), "application.all.colour", "unknown key"),
+        (insert_after(t, summary, "members = [\"eecanalyzer-nope\"]"), "application.all.members", "no member 'eecanalyzer-nope'"),
+        (insert_after(t, summary, "members = [\"eecanalyzer-fcl0\", \"eecanalyzer-fcl0\"]"), "application.all.members", "listed twice"),
+        (insert_after(t, summary, "members = []"), "application.all.members", "covers nothing"),
+        (insert_after(t, summary, "engine = { v = \"Ford 302\", label = \"INFERENCE\", src = \"S-CT\" }"), "application.all.engine", "not an engine definition id"),
+        (edit(t, "[features]", "[features]\nturbo = { v = \"no\", label = \"FACT\", src = \"S-CT\" }"), "features.turbo", "unknown key"),
+        (edit(t, "family = \"EEC-IV\"", "family = \"EEC-VI\""), "catalogue.family", "\"EEC-IV\" or \"EEC-V\""),
+        (edit(t, "row = 8", "row = 0"), "catalogue.row", "at least 1"),
+        (edit(t, "section = \"sn95\"", "section = \"SN 95\""), "catalogue.section", "[a-z0-9]+"),
+        (remove_key(t, "catalogue", "strategy_name"), "catalogue.strategy_name", "missing"),
+        (edit(t, "capabilities = []", "capabilities = [\"phase\"]"), "identity.signature", "needs its code signature"),
+        (edit(t, "catch              = \"FCL0\"", "catch              = \"FCL 0\""), "members.eecanalyzer-fcl0.catch", "ASCII letters and digits"),
+    ];
+    for (text, field, reason) in cases {
+        let r = parse_stub(&text).expect_err(field);
+        let p = r.problems.iter().find(|p| p.field == field).unwrap_or_else(|| panic!("{field}: {r}"));
+        assert!(p.reason.starts_with("line ") && p.reason.contains(reason), "{field}: {}", p.reason);
+    }
+    // The catch code may be left out (a file name that is not a catch code).
+    let no_catch = remove_key(&remove_key(t, "members.eecanalyzer-fcl0", "catch"), "members.eecanalyzer-fcl0", "field_labels");
+    assert_eq!(parse_stub(&no_catch).unwrap_or_else(|r| panic!("{r}")).reference_member().catch, None);
+
+    // Group files: no profile, no key, no identity calibration on a member.
+    let g = GROUP;
+    let group_cases: Vec<(String, &str, &str)> = vec![
+        (format!("{g}\n[profile]\ncapabilities = []\n"), "profile", "EEC-V group file holds identity, members"),
+        (format!("{g}\n[table.x]\naddr = \"0x9000\"\n"), "table", "EEC-V group file holds identity, members"),
+        (edit(g, "group      = \"eecv-CCAQA\"", "key        = \"v3-55916edcdf4a3345\""), "identity.key", "unknown key"),
+        (edit(g, "group      = \"eecv-CCAQA\"", "group      = \"eecv-CCAQB\""), "identity.group", "eecv-CCAQA"),
+        (insert_after(g, "image  = \"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN\"", "calibration = \"0123456789abcdef\""), "members.eecanalyzer-a4x2.calibration", "EEC-V V3"),
+        (remove_key(g, "members.eecanalyzer-a4x2", "sha256"), "members.eecanalyzer-a4x2.sha256", "missing"),
+    ];
+    for (text, field, reason) in group_cases {
+        let r = parse_group(&text).expect_err(field);
+        let p = r.problems.iter().find(|p| p.field == field).unwrap_or_else(|| panic!("{field}: {r}"));
+        assert!(p.reason.starts_with("line ") && p.reason.contains(reason), "{field}: {}", p.reason);
+    }
+    // A strategy ledger refuses the group form, and a group folder must be named after it.
+    assert!(parse_stub(&edit(t, "key        = \"v3-55916edcdf4a3345\"", "group      = \"eecv-CBAZA\"")).unwrap_err().names("identity.group"));
+    assert!(eec_emu::ledger::StrategyGroup::parse(GROUP, "x/CCAQB/group.toml").unwrap_err().names("identity.strategy"));
+}
+
+/// A folder holding both a ledger and a group file, and two groups with one id, are refused by
+/// `load_dir`, naming the files.
+#[test]
+fn load_dir_refuses_a_ledger_and_a_group_in_one_folder() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-groups-{}", std::process::id()));
+    let dir = root.join("CCAQA");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("group.toml"), GROUP).unwrap();
+    assert_eq!(Registry::load_dir(&root).unwrap_or_else(|e| panic!("{e:?}")).groups.len(), 1);
+    std::fs::write(dir.join("ledger.toml"), STUB).unwrap();
+    let e = Registry::load_dir(&root).unwrap_err();
+    assert!(e.iter().any(|r| r.what.contains("CCAQA/group.toml") && r.names("file") && r.to_string().contains("not both")), "{e:?}");
+    std::fs::remove_file(dir.join("ledger.toml")).unwrap();
+    let other = root.join("CCAQB");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("group.toml"), GROUP.replace("CCAQA", "CCAQB").replace("eecv-CCAQB", "eecv-CCAQA")).unwrap();
+    let e = Registry::load_dir(&root).unwrap_err();
+    assert!(e.iter().any(|r| r.names("identity.group")), "{e:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// Flattens a response into `path = value` lines, for a golden file a diff can read.
+fn flatten(prefix: &str, v: &eec_emu::session::Value, out: &mut Vec<String>) {
+    use eec_emu::session::Value as V;
+    match v {
+        V::Map(m) if !m.is_empty() => m.iter().for_each(|(k, x)| flatten(&if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") }, x, out)),
+        V::List(l) if !l.is_empty() => l.iter().enumerate().for_each(|(i, x)| flatten(&format!("{prefix}[{i}]"), x, out)),
+        v => out.push(format!("{prefix} = {v:?}")),
+    }
+}
+
+/// E3: the session `strategy` response for the stub fixture equals `tests/data/strategy-cbaza.txt`
+/// (one `path = value` line per leaf). `EEC_WRITE_GOLDEN=1` rewrites it, for a deliberate change of
+/// the response only.
+#[test]
+fn stub_ledger_matches_the_golden() {
+    let reg = eec_emu::ledger::Registry::load_dir(std::path::Path::new("tests/data/ledgers")).unwrap_or_else(|e| panic!("{e:?}"));
+    let s = eec_emu::session::Session::with_registry(reg);
+    let v = s.strategy_value("v3-55916edcdf4a3345").unwrap();
+    let mut lines = Vec::new();
+    flatten("", &v, &mut lines);
+    let text = lines.join("\n") + "\n";
+    let path = std::path::Path::new("tests/data/strategy-cbaza.txt");
+    if std::env::var_os("EEC_WRITE_GOLDEN").is_some() {
+        std::fs::write(path, &text).unwrap();
+    }
+    let want = std::fs::read_to_string(path).expect("tests/data/strategy-cbaza.txt (EEC_WRITE_GOLDEN=1 writes it)");
+    assert_eq!(text, want);
+}

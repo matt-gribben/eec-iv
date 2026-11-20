@@ -1,0 +1,105 @@
+schema = "ledger/1"
+
+# Strategy ledger for e4b612dc: EB/ED Falcon, auto.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-e4b612dc7e7c56d2"
+strategy   = "e4b612dc"
+short_name = "1DCD"
+reference  = "dantob-1dcd-56k"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 9-10, 12"
+
+[members.dantob-1dcd-56k]
+catch              = "1DCD"
+image              = "public/eec-iv/dantob/91DA/1DCD.56k.bin"
+size               = 57344
+sha256             = "ffcaf8ee75ba0176622d5ee8cd7eb3d2ec9bc97769e64a1db6e8f3ed57ebaec9"
+calibration        = "8362c52e70d34fa3"
+fingerprint        = "ck@none-reset1e3bc620b5db86a0"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 9; roms/public/catalog.tsv row 7 (size, sha256); catch code from the file name"
+
+[members.dantob-1dkd-56k]
+image              = "public/eec-iv/dantob/91DA/1DKD.56k.bin"
+size               = 57344
+sha256             = "51be6581d6d1f56b6ea316682cc50775cfc9b7fedc4ea4bce952439570dd07a6"
+calibration        = "acb35cba0b1086be"
+fingerprint        = "ck@7e38-reset1e3bc620b5db86a0"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 10; roms/public/catalog.tsv row 8 (size, sha256)"
+
+[members.dantob-3dbc-56k]
+catch              = "3DBC"
+image              = "public/eec-iv/dantob/93DA/3DBC.56k.bin"
+size               = 57344
+sha256             = "0801b956b9e052360ee7551d186d4d4c0e9e3706eeca33119a4acf32c987e6fd"
+calibration        = "b770010bbb2e6538"
+fingerprint        = "ck@none-reset1e3bc620b5db86a0"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 12; roms/public/catalog.tsv row 10 (size, sha256); catch code from the file name"
+
+[sources]
+S-FM = "fordmods Falcon catch codes: https://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-500.html"
+S-TI = "TI Performance tuning files: https://www.tiperformance.com.au/library/tuning-files"
+S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "EB/ED Falcon, auto"
+vehicle = { v = "Ford Falcon EB/ED (1DCD: EB 4-speed auto; 3DBC: ED GLi/Fairmont sedan; 1DKD UNKNOWN)", label = "FACT", src = "S-FM, S-TI" }
+years = { label = "UNKNOWN", src = "S-FM" }
+market = { v = "Australia", label = "FACT", src = "S-DT, S-TI" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "4.0", label = "INFERENCE", src = "S-GK" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { label = "UNKNOWN", src = "S-FM" }
+transmission = { v = "automatic (1DCD, 3DBC)", label = "FACT", src = "S-FM, S-TI" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found in dantob/91DA/1DCD.56k.bin, dantob/93DA/3DBC.56k.bin; 2000-9ffe @7e38 sums to zero in 1 of 3", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-FM" }
+cylinders = { v = "6 (3DBC: '6 Cyl Auto' [TI]; 1DCD and 1DKD by INFERENCE from the shared strategy)", label = "FACT", src = "S-TI" }
+ignition = { label = "UNKNOWN", src = "S-IGN", note = "UNKNOWN: HSI0 is enabled but there is no PIP processing and no spark or injector output on the bench" }
+fuel_metering = { v = "speed density: dantob's 3DBC directives name Volumetric_Efficiency_Table at 0x90A0 and Scaler_for_MAP at 0x89E8; no MAF-shaped curve in the ROM", label = "FACT", src = "S-DT, S-SCAN" }
+dcl = { v = "none: no CART code; only the 092F/0930 ports and a 0C80 read", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 52
+section = "falcon"
+strategy_name = { v = "91DA (dantob folder name)", label = "INFERENCE", src = "S-DT" }
+catch_codes = { v = "1DCD, 3DBC (filed under 93DA but runs this strategy [ID]); 1DKD (file name only)", label = "FACT", src = "S-FM, S-TI, S-ID" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN)", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "The static PIPsC read gives an invalid 0x6c [IGN].",
+  "[TI] 'EB-ED Falcon': 6 Cyl Auto, definition 3DBC.",
+]
+
+[profile]
+capabilities = []

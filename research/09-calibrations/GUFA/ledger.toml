@@ -1,0 +1,90 @@
+schema = "ledger/1"
+
+# Strategy ledger for GUFA: Mustang 5.0 Fox, MAF, California.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-deefb6378bb5f0a9"
+strategy   = "GUFA"
+short_name = "GUFA"
+reference  = "eecanalyzer-8ld"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 55-56"
+
+[members.eecanalyzer-8ld]
+catch              = "8LD"
+image              = "public/eec-iv/eecanalyzer/GUFA/8LD.BIN"
+size               = 57344
+sha256             = "652eaeaba3093097fa10eb37b8bc8a9b5803194ca98d8b4332156b33b76ea917"
+calibration        = "4e36c1d9f921be08"
+fingerprint        = "ck@none-resete15f86ff41b9fc5a"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 55; roms/public/catalog.tsv row 53 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-a9s]
+catch              = "A9S"
+image              = "public/eec-iv/eecanalyzer/GUFA/A9S.BIN"
+size               = 57344
+sha256             = "ebd3f4054731c543a24c81797ac713390631d0e10106fb1cd016cac2e084f197"
+calibration        = "7f6e5cb911fea3ba"
+fingerprint        = "ck@7858-resete15f86ff41b9fc5a"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 56; roms/public/catalog.tsv row 54 (size, sha256); catch code from the file name"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "Mustang 5.0 Fox, MAF, California"
+vehicle = { v = "Ford Mustang GT 5.0 (Fox body), MAF, California emissions", label = "FACT", src = "S-MS, S-MC" }
+years = { v = "88-93 [MC][XA] | 1989-93 [CT]", label = "CONFLICT", src = "S-MC, S-XA, S-CT" }
+market = { v = "US (California)", label = "FACT", src = "S-MC" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "5.0", label = "FACT", src = "S-CT, S-MC" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "A9S manual; 8LD UNKNOWN", label = "FACT", src = "S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found in GUFA/8LD.BIN; 2000-9ffe @7858 sums to zero in 1 of 2", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { v = "8LD = E8ZF-12A650-D2B; A9S = E9ZF-12A650-D2A", label = "FACT", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch5; SAW code present, off by calibration ([0x9435] = 0)", label = "FACT", src = "S-IGN" }
+fuel_metering = { v = "MAF (stated); MAF-shaped curve 0x8DE2 changes a run when scaled; bench: 8 ch once per cycle", label = "FACT", src = "S-MS, S-SCAN, S-SW" }
+dcl = { v = "none: no CART code; only the 092F/0930 ports and a 0C80 read", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 5
+section = "fox"
+strategy_name = { v = "GUFA", label = "FACT", src = "S-MS, S-CT, S-MC, S-XA" }
+catch_codes = { v = "8LD, A9S", label = "FACT", src = "S-MC, S-XA" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; the A9L definition does not apply (tables 0x14 lower)", label = "FACT", src = "S-EMU, S-ID" }
+
+[profile]
+capabilities = []

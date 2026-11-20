@@ -1,0 +1,140 @@
+schema = "ledger/1"
+
+# Strategy ledger for T23A-410aa15c: Mustang SVO / Merkur 2.3 turbo.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-410aa15cbc36b89a"
+strategy   = "T23A-410aa15c"
+short_name = "T23A"
+reference  = "eecanalyzer-pc1"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 81, 83, 85-88"
+
+[members.eecanalyzer-pc1]
+catch              = "PC1"
+image              = "public/eec-iv/eecanalyzer/PE/PC1.BIN"
+size               = 57344
+sha256             = "d1897d30d84fee6580ba985d9cad31e2878b7927d0e9482890cd8a20ffffb040"
+calibration        = "1b256630a46fcd41"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 81; roms/public/catalog.tsv row 79 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-pe]
+catch              = "PE"
+image              = "public/eec-iv/eecanalyzer/PE/PE.BIN"
+size               = 57344
+sha256             = "9c63d76c4a426a812923dff1576a03c7051cbf22d8443306aca997c07ab6f6fc"
+calibration        = "84803c060d3d530a"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 83; roms/public/catalog.tsv row 81 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-pf2]
+catch              = "PF2"
+image              = "public/eec-iv/eecanalyzer/PE/PF2.BIN"
+size               = 57344
+sha256             = "8e8d929c453f0d5971f3b47c2268f065baf7e8080cd7f341f1b2e213a3e938ef"
+calibration        = "2d392753ccaef80e"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 85; roms/public/catalog.tsv row 83 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-pf3]
+catch              = "PF3"
+image              = "public/eec-iv/eecanalyzer/PE/PF3.BIN"
+size               = 57344
+sha256             = "c3c4d102952f9e70cbb5744f3d7155316ce14236ef6759402f5eb4939c85fa9d"
+calibration        = "3c8bbf319a004613"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 86; roms/public/catalog.tsv row 84 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-pk]
+catch              = "PK"
+image              = "public/eec-iv/eecanalyzer/PE/PK.BIN"
+size               = 57344
+sha256             = "7412f21ba7f66457c7cc0ca30697b1640f107bbef2baa9791d3444bc6fc360de"
+calibration        = "3024cf6219fadebe"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 87; roms/public/catalog.tsv row 85 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-pk1]
+catch              = "PK1"
+image              = "public/eec-iv/eecanalyzer/PE/PK1.BIN"
+size               = 57344
+sha256             = "e5e7ac5564dc56c2e902b39fe864302666b381fc3319bb754658ea0b0870eb2d"
+calibration        = "eed16215922031e8"
+fingerprint        = "ck@none-resetc350ea0efbae303c"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 88; roms/public/catalog.tsv row 86 (size, sha256); catch code from the file name"
+
+[sources]
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "Mustang SVO / Merkur 2.3 turbo"
+vehicle = { v = "Ford Mustang SVO (PC1, PE, PK, PK1) and Merkur (PF2, PF3) 2.3 turbo", label = "FACT", src = "S-MC, S-XA" }
+years = { v = "1984-86 (Mustang SVO codes)", label = "FACT", src = "S-XA" }
+market = { v = "US", label = "INFERENCE", src = "S-MC" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "2.3", label = "FACT", src = "S-MC, S-XA" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "turbocharged", label = "FACT", src = "S-MC, S-XA" }
+transmission = { label = "UNKNOWN", src = "S-MC, S-XA" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "table not found in PE/PC1.BIN, PE/PE.BIN, PE/PF2.BIN, PE/PF3.BIN, PE/PK.BIN, PE/PK1.BIN", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) | 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table", label = "CONFLICT", src = "S-MC, S-XA, S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch5; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "air meter of UNKNOWN type: an airflow-type curve at 0x2ED6 changes a run when scaled; bench injectors at 4/rev: ch6 4x, ch7 5-6x per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "none: no CART code and no window access", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 31
+section = "i4"
+strategy_name = { v = "T23A [MC]; [MS] 'PE (? check)'", label = "FACT", src = "S-MC, S-MS" }
+catch_codes = { v = "PC1, PE, PF2, PF3, PK, PK1", label = "FACT", src = "S-MC, S-XA" }
+emulator_support = { v = "load and run: health check passes; 2-D table discovery only (no 1-D cursor); no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "The bench sweep ran this family at 4 PIPs/rev (the 8-cylinder reading); if it is a 4-cylinder strategy, the injector reading was taken at the wrong PIP rate.",
+]
+
+[profile]
+capabilities = []

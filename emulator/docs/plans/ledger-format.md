@@ -69,13 +69,17 @@ Labels in this document:
 ### 1.1 Location and naming
 
 - **Path:** `research/09-calibrations/<STRATEGY>/ledger.toml`.
-  - `<STRATEGY>` is the strategy's folder name in the public corpus (`GUFB`, `CBAZA`, `LA3`).
-    If a strategy has no name, use the first 8 hex digits of its id (`2c550ab8`).
+  - `<STRATEGY>` is the strategy's name (`GUFB`, `CBAZA`). If a strategy has no name, use the
+    first 8 hex digits of its id (`2c550ab8`). §14.7 gives the full rule, for labelled and shared
+    names. It is not the corpus folder: the images of the corpus folder `LA3` are members of
+    `T23B/` and `179893db/`.
   - The folder name must equal `[identity] strategy`. The loader refuses a mismatch.
 - **One file per strategy.** A related strategy is a different strategy and gets its own
   folder. For example, A9L2 is a patched GUFB with a different key.
 - **The code signature** sits next to the file as `research/09-calibrations/<STRATEGY>/code.sig`.
   - The ledger names it in `[identity] signature = "code.sig"`.
+  - A ledger that declares no capability (a stub, §14.7) may have no signature and no
+    `code.sig`.
   - For GUFB, `git mv emulator/src/signatures/gufb.sig research/09-calibrations/GUFB/code.sig`.
     It is the same bytes.
 - No other file in the folder is read by the core. The folder may also hold research notes, as
@@ -112,6 +116,8 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
   4. Two directory ledgers with the same key are refused, naming both paths.
   5. Refusals are collected per file. One bad file refuses the whole call, and every problem
      in every file is listed.
+  6. (ledger-ext, §14.8) Read every `root/*/group.toml` into `Registry::groups`, apart from the
+     ledgers. A folder may hold one of the two files, not both.
 - The result is leaked (`Box::leak`) so that sessions, engines and the UI can hold
   `&'static Registry` and `&'static StrategyLedger`. These are `Copy`, so snapshots stay cheap.
   A registry is loaded at most once per command, so the leak is bounded.
@@ -240,7 +246,7 @@ four-level headers all parse.
 | Reference | string `"<kind>.<id>"` | `"ram.rpmx4"`, `"scalar.hphidres"`, `"signal.sto"` | Must name an entry of that kind in the same file; the loader refuses a dangling reference. The kind is singular: `signal` resolves in `[signals]`, the others in `[<kind>.*]`. Every entry path (references, refusal fields, conflict paths) uses this form, for example `signal.am1`, `table.spark_base.scale`. |
 | Machine quantity | integer, unit in the key name | `bp_half_period_states = …`, `koeo_ad_counts = …` | Counts, machine states and HSO ticks are not SI units, so the name carries them. |
 
-### 2.3 Three forms
+### 2.3 Four forms
 
 **Form A: entry.** A sub-table `[<kind>.<id>]` used for identity, members, axes, tables,
 functions, scalars, flags, RAM variables and relations. It has plain keys, plus:
@@ -261,6 +267,9 @@ sections. It is the engine-definition field form of `defs.rs`:
 - UNKNOWN has no `v`, and FACT or INFERENCE must have one;
 - `unit` is optional, and when present it must be a `unit_si` unit;
 - the allowed keys are `v`, `unit`, `label`, `src`, `note` and `conflict`.
+
+**Form D: catalogue fact.** An inline table `{ v, label, src, note }` with four labels (FACT,
+INFERENCE, UNKNOWN, CONFLICT), used in `[application.*]`, `[features]` and `[catalogue]` (§14.2).
 
 **Form C: signal.** An inline table in `[signals]`:
 `{ pin, display, aliases, label, src, conflict, note }`. `pin` and `label` are required.
@@ -311,6 +320,8 @@ and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with
 
 A ledger has these sections, in this order. Only `[identity]`, one `[members.*]` and
 `[profile]` are required. Anything else is required only by a declared capability (§6).
+`[application.*]`, `[features]` and `[catalogue]` (ledger-ext, §14) follow `[sources]`; they
+describe the strategy and its vehicles and are never required.
 
 ```
 schema = "ledger/1"
@@ -329,7 +340,7 @@ The examples are GUFB content. They show the form; the builder fills in every en
 | `strategy` | string | yes | `"GUFB"` | folder-name check; `Definition` "nearest" text (through the signature name); `cal:` build strategy check (§9); refusal lists (§6.4) |
 | `name` | string | with `definition` | `"A9L (GUFB family)"` | `Definition.name` (test-pinned: `tests/tables_a9l.rs:30`) |
 | `short_name` | string | yes | `"A9L"` | UI `Labels.name` (test-pinned: `ui/src/labels.rs` tests, `machine.rs` tests); refusal lists |
-| `signature` | file name, relative to the ledger | yes | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
+| `signature` | file name, relative to the ledger | yes, unless `[profile] capabilities` is empty (§14.7) | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
 | `reference` | member id | yes | `"openeec-a9l"` | the image whose bytes the `reference` values are |
 | `label`, `src` | | yes | `FACT`, `"tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; strategy-identity.md:136"` | |
 
@@ -351,7 +362,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 
 | Key | Type | Required | Notes |
 |---|---|---|---|
-| `catch` | string, ASCII alphanumeric | yes | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). |
+| `catch` | string, ASCII alphanumeric | no (§14.7); `cal` needs it on the reference member | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). Left out when the file name is not a catch code. |
 | `image` | string | yes | Path relative to `research/09-calibrations/roms/`, as `tests/common::rom` takes it. |
 | `size` | integer | yes | Bytes. |
 | `sha256` | string, 64 lowercase hex | yes for the reference member, else optional | |
@@ -925,8 +936,14 @@ need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00
 1. **Verified:** a ledger whose `identity.key` equals `id.key()`, with the same scheme and id.
 2. **None:** the identity verdict is not ok.
 3. **Related:** the image's code signature, compared with each ledger signature of the same
-   scheme, reaches `RELATED_SIMILARITY` (0.9). The highest similarity wins.
+   scheme, reaches `RELATED_SIMILARITY` (0.9). The highest similarity wins. A ledger with no
+   signature (a stub, §14.7) is skipped, so it is never Related.
 4. **None** otherwise.
+
+- **A Verified stub (§14.7).** When the Verified ledger has no `definition`, the session
+  computes the definition side as if that ledger were absent: `Registry::related`, the step-3
+  search over the other ledgers. So A9L2, verified to its stub, still reads "nearest verified:
+  GUFB …". `info.ledger` names the stub.
 
 - **Only a Verified match gives a profile.** A Related ledger is reported (`nearest` = the
   signature name, which is `identity.strategy`) and nothing else. A9L2 stays refused, as
@@ -1174,14 +1191,24 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 pub struct StrategyLedger {
     pub source: String, pub builtin: bool,
     pub key: StrategyKey, pub strategy: String, pub name: Option<String>, pub short_name: String,
-    pub signature: CodeSignature, pub members: Vec<Member>, pub reference: usize,
+    pub signature: Option<CodeSignature>,         // None only with no capability (§14.7)
+    pub members: Vec<Member>, pub reference: usize,
+    pub identity: Meta, pub sources: Vec<(String, String)>,
     pub definition: Option<Definition>,           // Some iff `definition` declared
+    pub axes: Vec<AxisEntry>, pub tables: Vec<TableEntry>,
     pub functions: Vec<FunctionEntry>,            // all, incl. definition = false, with role/axes/reference
     pub scalars: Vec<ScalarEntry>, pub flags: Vec<FlagEntry>, pub ram: Vec<RamEntry>,
     pub relations: Vec<Relation>, pub signals: Vec<Signal>,
     pub profile: Profile,
     pub conflicts: Vec<(String, String)>,         // (entry path, text), file order
+    pub description: Description,                 // vehicles, features, catalogue (§14)
     pub tree: toml::Table,                        // the parsed file, for JSON (§8)
+}
+
+pub struct Registry {
+    pub ledgers: Vec<StrategyLedger>,
+    pub groups: Vec<StrategyGroup>,               // EEC-V group files (§14.8); never matched
+    /* private: the cal: curve cache */
 }
 ```
 
@@ -1265,6 +1292,9 @@ in-source tests). Each one is generated from the named ledger key.
 
   - With no Verified ledger, every field is `null` except `match`, and `capabilities` is `[]`.
   - With a Related ledger, `key` is still `null`, and `related` gives that ledger's key.
+  - ledger-ext (§14.7): when the Verified ledger has no `definition` (a stub), `match` and
+    `related` describe the related search over the other ledgers, so `key` and `related` can both
+    be set (A9L2 with the research ledgers loaded: its stub's key, and GUFB's).
   - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
     keys are the same in every response.
 - **Tree mapping** (lossless, file order):
@@ -1282,8 +1312,11 @@ in-source tests). Each one is generated from the named ledger key.
   - The tree is the file, not the interpreted ledger. The typed views are `definition` (as
     today) and the profile-backed commands.
 - **`info`** gains `ledger` and `capabilities` (§6.5).
+- **`strategies`** and **`strategy {key}`** (ledger-ext): the registry's strategies with their
+  vehicles and features, for the strategy browser (§14.9).
 - **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "builtin" }, …] }`
-  or the refusal list.
+  or the refusal list. ledger-ext: it also gives `"groups": [{ "group", "strategy", "source" }, …]`,
+  the EEC-V group files (§14.8), `[]` when there are none.
 - **Writing a ledger from JSON** (`define`, `export definition`) is phases 4b and 6. 4a defines
   the mapping so those phases write the same tree. A canonical TOML writer is not part of 4a.
 
@@ -1605,3 +1638,378 @@ pattern) and `tests/ledger_format.rs` (no corpus).
   defined or reserved here so those plans read the same file.
 - **No move of `EngineConfig`'s engine, hardware and vehicle values.** That is engine-physics EP1.
 - **No canonical TOML writer.**
+
+---
+
+## 14. Strategy description: vehicles, features and the catalogue (ledger-ext)
+
+**Status:** implemented 2026-11-21 on branch `ledger-ext` from main `5287289`, with branch
+`strategy-catalog` merged, in four steps: this specification, the core and session support, the
+import of the catalogue into the ledgers with the generator reading them, and the test over the
+research tree (§14.11). The text below is what was built.
+
+**Decision (owner).** The strategy ledger is the single source of what is known about a strategy
+and the vehicles it runs: its identity, its member images, the vehicles, the engine and the ECU
+features. The strategy catalogue (`research/09-calibrations/strategy-catalog.md` and `.tsv`) is
+generated from the ledgers. Its old input, `tools/strategy-catalog/data.py`, was the import
+source for the stub ledgers and is read by nothing else afterwards.
+
+The strategy browser (a later UI phase: pick a strategy from a list, see engine information, ECU
+features and vehicles) reads the ledgers through the session (§14.9). This section builds what it
+needs on the core side only.
+
+### 14.1 What is added
+
+| Item | Where | Gives a capability? |
+|---|---|---|
+| Form D (catalogue fact) | `{ v, label, src, note }`, four labels (§14.2) | no |
+| `[application.<id>]` | vehicles the strategy runs in, with an optional member list (§14.3) | no |
+| `[features]` | the ECU features of the strategy (§14.4) | no |
+| `engine` in an application | a plain reference to an engine definition id (§14.5) | no |
+| `[catalogue]` | what the catalogue page needs that is not a vehicle or ECU fact (§14.6) | no |
+| Stub ledgers | identity, members and the sections above, `capabilities = []`, no `code.sig` (§14.7) | no |
+| EEC-V group files | `<NAME>/group.toml`, held apart from the ledgers until EEC-V V3 (§14.8) | no |
+| Session `strategies`, `strategy` | the list and the detail the browser reads (§14.9) | no |
+
+The new sections are optional in every ledger. In the file they come after `[sources]` and before
+`[axis.*]`:
+
+```
+schema = "ledger/1"
+[identity]  [members.*]  [sources]  [application.*]  [features]  [catalogue]
+[axis.*]  …  (as §4)
+```
+
+No consumer of §6 reads them. A ledger's capabilities, profile, definition and `cal:` view do not
+depend on them, and none of the §6.1 requirements names them.
+
+### 14.2 Form D: a catalogue fact
+
+An inline table `{ v, label, src, note }`, used for every value of `[application.*]`,
+`[features]` and the labelled keys of `[catalogue]`.
+
+| Key | Rule |
+|---|---|
+| `label` | Required. `"FACT"`, `"INFERENCE"`, `"UNKNOWN"` or `"CONFLICT"`, as the research corpus and the catalogue use them. |
+| `v` | A string. Required for FACT, INFERENCE and CONFLICT. An UNKNOWN fact has no `v`. |
+| `src` | Required unless the label is UNKNOWN. For UNKNOWN it names the places searched. `S-…` tokens must be `[sources]` keys, as for every `src`. |
+| `note` | Optional free text. For an UNKNOWN fact it holds what was searched or why the value is not known, as the catalogue cell gives it. |
+
+- **CONFLICT.** The sources disagree. `v` gives each side as `A [src] | B [src]`, so it must
+  contain `" | "`. The loader refuses a CONFLICT `v` without it.
+- **Not the entry `conflict` key.** A CONFLICT fact is a labelled value. It is not added to
+  `StrategyLedger.conflicts`, which keeps listing only the Form A `conflict` keys (test C1 is
+  unchanged). The session reports each fact with its label.
+- **Why not Form B.** Form B has three labels, and its UNKNOWN field carries no text. The
+  catalogue's CONFLICT cells hold both sides, and its UNKNOWN cells say what was searched.
+  Dropping either would lose a labelled claim.
+- **Values are text as the sources give them.** A cell such as `"E1X 8; W1M 6"` (cylinders per
+  catch code) is kept as written. It is not parsed into per-member numbers. Splitting a strategy
+  into one application per member group (§14.3) is a later research edit, made by hand.
+- Any other key is refused. No `unit`: the values are text.
+
+### 14.3 `[application.<id>]`: the vehicles a strategy runs in
+
+**Decision: a new section, not keys on `[members.<id>]`.** A member is an image, evidence for the
+identity, with its own hashes. An application is a vehicle. The relation between them is many to
+many:
+- the ten GUFB images share one vehicle text;
+- one strategy covers several vehicles (CDAN4: Mustang, Thunderbird and Cougar; 3.8 V6, 4.6 2V and
+  4.6 4V);
+- a vehicle may be known for a catch code that has no image in the corpus (the ANTI siblings CARD,
+  QUIK, COSY, TCA5).
+
+Keys on the members would copy one labelled text into every image row, and a vehicle with no image
+would have nowhere to go. An application names the members it covers instead.
+
+| Key | Form | Required | Notes |
+|---|---|---|---|
+| `members` | array of member ids | no | The members this application covers. Absent means every member. Each id must name a `[members.<id>]` of the file, once; an empty array is refused. |
+| `summary` | string | yes | A short vehicle text for lists (the catalogue's "Vehicle (short)" column). It is a shortened `vehicle` and has that fact's label. |
+| `vehicle` | fact | yes | Make and model; per-member differences in the text. |
+| `years` | fact | no | Model years. |
+| `market` | fact | no | Country or region. |
+| `engine_code` | fact | no | Ford engine code or family. |
+| `displacement` | fact | no | Litres, as text (`"5.0"`, `"5.0/5.8"`, `"3.8 or 4.6, per catch code"`). |
+| `valves` | fact | no | Valves per cylinder. |
+| `aspiration` | fact | no | Naturally aspirated, turbocharged or supercharged. |
+| `transmission` | fact | no | The vehicle's gearbox: manual or automatic, type where known. |
+| `engine` | fact, `v` = an engine definition id | no | §14.5. |
+| `note` | string | no | Free text. |
+
+- **An application has no entry `label` or `src`.** Its claims are its facts, each labelled, as
+  the fields of `[plant]` are. `members` and `summary` are unlabelled, like mapping lines (§2.3):
+  `members` only says which images the facts are about, and `summary` carries `vehicle`'s label.
+- The import (§14.10) writes one application per strategy, `[application.all]`, with no `members`
+  key, because the catalogue grades each row as a whole and gives per-image differences inside the
+  cell.
+
+### 14.4 `[features]`: what the ECU does
+
+Facts only (Form D). Every key is optional.
+
+| Key | What | Catalogue column |
+|---|---|---|
+| `processor` | 8061 or 8065 | `processor` |
+| `banks` | memory banks, image size or file bank order | `banks` |
+| `checksum` | the checksum result (range at table address, or whole-bank sum) | `checksum` |
+| `box_code` | the Ford 12A650 part number and module (hardware) type | `box_code` |
+| `cylinders` | cylinder count, from PIPsC where the ROM has it | `cylinders` |
+| `ignition` | TFI (SPOUT) or EDIS (SAW), the HSO channel and the calibration byte | `ignition` |
+| `fuel_metering` | air metering (MAF, speed density, vane, Alpha-N, LPG) and the bench injector pattern | `fuel_metering` |
+| `injection` | injection timing (sequential, bank fire, …) as a claim of its own | none |
+| `dcl` | DCL/CART code: absent, present but off, or on (9600 or 19200 design, Go CART CCR) | `dcl` |
+| `duce` | DUCE or HLOS window use | `duce` |
+| `pats` | immobiliser evidence | `pats` |
+| `transmission_control` | whether and how the ECU controls the gearbox | none |
+
+- `injection` and `transmission_control` have no catalogue column. The catalogue's
+  `fuel_metering` cell holds the bench injector pattern, and its `transmission` column is the
+  vehicle's gearbox (§14.3). So the import writes neither key, and a later survey fills them. An
+  absent key means "not recorded", which is not a claim; an UNKNOWN fact means "searched, not
+  found".
+- These are the strategy's claims about itself and its module. What the emulator can do with the
+  strategy is its capabilities (§6), not a feature.
+
+### 14.5 The engine link
+
+`engine` in an application is a fact whose `v` is the id of an engine definition,
+`emulator/definitions/engines/<id>.toml` (engine-physics §6.1).
+
+- **It is a plain reference.** The loader checks only its form, `[a-z0-9][a-z0-9.-]*`
+  (`ford-302-ho-1989`, `ford-cosworth-boa-2.9-24v`). It does not check that the file exists: the
+  core does not read `definitions/` when it loads ledgers. Engine-physics will resolve the id when
+  it builds from it.
+- **Per application, not per strategy,** because one strategy runs several engines (CDAN4).
+- **Not `[engine]`.** That name stays reserved (§4.18) for engine-physics EP1, where it holds what
+  the strategy's calibration believes about its engine. The link names the physical engine the
+  vehicle is fitted with.
+- The import writes one link, on GUFB:
+  `engine = { v = "ford-302-ho-1989", label = "INFERENCE", src = "S-BLD" }`. The build file
+  `a9l-stock.toml` pairs GUFB/A9L with that engine. No source names the engine code (the
+  catalogue's `engine_code` cell for GUFB is UNKNOWN), so the link is INFERENCE.
+
+### 14.6 `[catalogue]`: the strategy's place on the catalogue page
+
+| Key | Form | Required | Notes |
+|---|---|---|---|
+| `family` | `"EEC-IV"` or `"EEC-V"` | yes | The catalogue's family column. P3M is 8065 code in an EEC-IV row, so this is not derived from `processor`. |
+| `row` | integer ≥ 1 | yes | The strategy's position in the catalogue's tables. The generator refuses two equal rows. |
+| `section` | string `[a-z0-9]+` | yes | The catalogue section the strategy is listed under (`fox`, `truck`, `eecv`, …); the generator holds the section titles. |
+| `strategy_name` | fact | yes | The Ford strategy name as the sources give it. `identity.strategy` is only the folder id (§14.7), so the labelled name lives here. |
+| `catch_codes` | fact | yes | The catch codes of the images, with the catalogue's label (FACT when a list names them, INFERENCE when only a file stem gives them). |
+| `emulator_support` | fact | yes | What eec-emu did with the strategy when the catalogue was surveyed. The capabilities say what it does now. |
+| `census` | string | no | EEC-V census grouping text (free text with inline labels and source tags, as the catalogue writes it). |
+| `notes` | array of strings | no | The catalogue's notes under the strategy, one string each, with inline source tags. |
+| `per_catch` | array of strings | no | The catalogue's per-catch-code table, one markdown line per string (the TOML subset has no multi-line strings). |
+
+- `family`, `row`, `section`, `census`, `notes` and `per_catch` are unlabelled. `census`, `notes`
+  and `per_catch` are free text, like `note`, and carry their labels inline as the catalogue
+  writes them.
+- **The source table stays in the generator.** `[sources]` holds `S-<ID> = "<title>: <where>"`
+  for every source id the ledger names, in a `src`, in an inline tag (`[MC]`) or in a note. The
+  catalogue's four-column source table (kind, title, where, what it gives) describes the survey as a
+  whole, not one strategy, so it stays in `tools/strategy-catalog/sources.py`. The generator
+  refuses a ledger whose `S-<ID>` citation differs from that table's title and location.
+
+### 14.7 Stub ledgers
+
+A stub ledger is `[identity]`, `[members.*]`, `[sources]`, `[application.*]`, `[features]`,
+`[catalogue]` and `[profile] capabilities = []`. The import writes one for every EEC-IV key of the
+catalogue except GUFB, whose existing ledger gains the new sections instead.
+
+**Behaviour.** A stub gives zero capabilities, so every gate stays as it is for a strategy with no
+ledger:
+- Every gated command is refused with the §6.4 text, word for word as without the stub:
+  - `{list}` names the ledgers declaring the capability, and a stub declares none;
+  - `{describe}` is the definition match. For an image whose verified ledger has no `definition`,
+    the session computes it as if that ledger were absent: the related search runs over the
+    other ledgers. So the patched A9L2 still reads "nearest verified: GUFB …".
+- `Registry::list_with`, `cal_ledgers` and `LedgerRef::new` never see a stub, because it declares
+  nothing.
+- **What changes:** with the directory loaded, the session names the strategy and shows its
+  vehicle data. `info.ledger` is the stub's key, `ledger` returns its strategy, member and file,
+  and `strategies` / `strategy` list it (§14.9). `info.capabilities` stays `[]` and
+  `a9l_features` stays `false`.
+- The UI uses the built-in registry only (§1.3), and `BUILTIN` stays GUFB alone, so the UI is
+  unchanged.
+
+**Matching.** A stub is verified by key, as every ledger is (§5.1). That includes an image whose
+identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an EEC-IV row).
+
+**Rules that change for stubs (and for any ledger declaring no capability):**
+- **`identity.signature` may be left out when `capabilities` is empty.** Such a ledger has no
+  `code.sig` and is never reported as Related. Every ledger that declares a capability still
+  needs its signature.
+  - Reason: a signature lets an image of another strategy be reported as related to the stub,
+    which has nothing to offer it. It would also add 52 generated files of about 80 KB each, all to
+    be rewritten on every identity scheme bump.
+- **`catch` is optional on every member** (§4.2 changes). It is written only when the file name is
+  a catch code. The corpus has file names that are not catch codes (`A9L2_220405`, `PE MAF`,
+  `LA3_MAF`, `BERTHA`, `KID2`, `MPON_200601b3b2`), and the catalogue says so. A file name is never
+  rewritten into a catch code. The `cal` capability still needs the reference member's `catch`
+  (§6.1).
+  - The import takes the catch code from the file name up to its first `.`, when that is ASCII
+    letters and digits, is not one of the file names above, and the strategy's `catch_codes` cell
+    lists it as a code, case for case. The cell's codes are its comma- and semicolon-separated
+    items, with the text in parentheses and brackets left out, up to the first `:` outside them;
+    an item whose own note says it is a file name (`1DKD (file name only)`, `BERTHA (a file
+    name, not a catch code)`) is not a code. So these give no catch code:
+    - a stem named only in a note: CBAZA's `T4M02.bin` ("a further T4M0-named file"), ALT0's
+      `LHBL0.bin` ("a second image");
+    - a stem the cell gives as a file name only: `1DKD.56k.bin` under 91DA;
+    - a lowercase stem of an uppercase code: `aa.bin` (AA), openeec `la3.bin` (LA3);
+    - a stem that is not the cell's code: RZAU1's `CBR2.bin` (the cell reads its VID as MRA0
+      and says CBR2's listed calibration is not this image).
+
+    An INFERENCE cell that gives the stem as the code (`VET1 (file name)`) does list it. The
+    import labels the catch code `field_labels = { catch = "INFERENCE" }` ("from the file
+    name"). The catalogue's own `catch_codes` fact keeps its label. `gen.py` refuses a member
+    `catch` that its cell does not list, so a hand edit keeps the rule (`tools/strategy-catalog/
+    codes.py` holds it for both scripts).
+- **Member ids** are `<collection>-<file stem>`, lowercased, with every run of characters other
+  than `a-z0-9` written `-` (`dantob-0ddb-56k`, `eecanalyzer-a9p`). Where two images of one
+  strategy would get the same id, both take every folder of their path instead
+  (`eecanalyzer-dc-de`, `eecanalyzer-lux0-de`). GUFB keeps its own ids.
+
+**Folder name (= `identity.strategy`).** §1.1 asks for the strategy's name, or the first 8 hex
+digits of its key when it has none. The catalogue's names are labelled claims and some are shared,
+so the rule is:
+1. The short name is the catalogue's `strategy_name` up to the first ` (`, ` [`, ` |` or `;`.
+2. If that cell is FACT, the short name is letters and digits only, and the cell does not
+   describe a changed copy (it does not say "patched code", "changed code" or "different code"):
+   - the folder is the short name when no other catalogue row has the same short name (`GHAJ0`,
+     `CBAZA`, `P3MA`);
+   - otherwise it is `<short name>-<8 hex>` (`CBAZ0-0435285a`, `AHACA-2ae6734f`). Every row
+     counts here, whatever its label (`T23A-410aa15c`, because the INFERENCE rows `0fc4cf1a`
+     and `48fad049` also start "T23A").
+3. Otherwise (CONFLICT, INFERENCE, UNKNOWN, not a plain name, or a changed copy) the folder is
+   the first 8 hex digits of the key (`d444a58c` for GUF1 | GUFC).
+   - A changed copy is a different strategy from the one it was changed from (§1.1), so it does
+     not take that strategy's name: the patched copies are `e449c592` ("GUFB with patched code
+     (…)") and `b6cca376` ("AHACB (HOG0) with patched code; …"), whatever the punctuation of the
+     cell.
+
+A CONFLICT or INFERENCE name is thus never promoted into `[identity]`. The labelled name is
+`[catalogue] strategy_name`.
+- `identity.short_name` is the short name of rule 1 when rule 2 accepts it (so both CBAZ0 keys
+  show `CBAZ0`), else the reference member's catch code, else the folder name (so AHACB, key
+  `c5684ca9` with a CONFLICT name, shows its catch code `HOG0`, and its patched copy shows
+  `b6cca376`, not `AHACB`). It is a display name only; the labelled name is `[catalogue] strategy_name`.
+- `identity.reference` is the member whose image comes first, by path, in
+  `identity-golden.tsv`.
+- `identity.label` is FACT, with `src` naming the golden rows.
+
+**Identity scheme bump (§1.5).** The loader refuses every stub whose key has the old scheme,
+naming each file. Each stub's members list its images, so its new key is the
+`identity-golden.tsv` row of its reference member. Edit each `[identity] key` from the
+regenerated golden file. The folders are not renamed.
+
+### 14.8 EEC-V groups (interim, until EEC-V V3)
+
+8065 code has no scheme-3 identity yet, so the 8 EEC-V groups of the catalogue have no key.
+**Decision: an interim file the loader accepts but never matches to an image.**
+
+- **File:** `research/09-calibrations/<NAME>/group.toml`, beside where the ledger will go. `<NAME>`
+  is the group's strategy name (`CDAN4`, `NGICA`, `RZASA`, …), and it must equal
+  `identity.strategy`. A folder with both `ledger.toml` and `group.toml` is refused.
+- **Form:** `schema = "ledger/1"` and the ledger syntax, with these differences:
+  - `[identity]` has `group = "eecv-<NAME>"` in place of `key`, plus `strategy`, `short_name`,
+    `label` and `src`. It has no `name`, `signature` or `reference`.
+  - A group has no key to fall back on, so its folder, `strategy` and `short_name` are the
+    group's name even when `[catalogue] strategy_name` is INFERENCE (NGICA: the VID text
+    `NGICA2Z.HEX` read as strategy NGICA plus calibration 2Z). The identity then takes that
+    label: `label` is the `strategy_name` label (FACT or INFERENCE). The `src` names the census
+    for the grouping (S-EVC, `emulator/docs/plans/evidence/eec-v/scan-all.txt`) and the VID text
+    for the name (S-ROM), never the generated catalogue page.
+  - `[members.<id>]` has `catch` (optional), `image`, `size`, `sha256` (required), `label` and
+    `src`. `calibration`, `fingerprint` and `definition_checked` are refused, because identity on
+    8065 code is EEC-V V3.
+  - `[sources]`, `[application.*]`, `[features]` and `[catalogue]` are as in a ledger.
+  - Every other section is refused, `[profile]` included, with "an EEC-V group file holds
+    identity, members, sources, application, features and catalogue only (EEC-V V3 gives it a
+    key)".
+- **Held apart.** `Registry::load_dir` reads `<root>/*/group.toml` into `Registry::groups`, a
+  separate list. `by_key`, `match_image`, `list_with`, `cal_ledgers` and the refusal texts read
+  `ledgers` only, so a group cannot be matched or gate anything, by construction. Two groups with
+  one `group` id are refused, naming both files. The built-in registry has no groups.
+- **When V3 gives keys:** rename the file to `ledger.toml`, replace `group` with `key`, add
+  `reference`, add `calibration`, `fingerprint` and `definition_checked` to the members, and add
+  `[profile] capabilities = []`.
+
+### 14.9 Session commands: `strategies` and `strategy`
+
+They are queries: they need no image, they are allowed before and after `load`, and they are not
+logged.
+- They are not `session::Command` variants, for the reason in §1.3 step 2.
+- `eec-bench` answers them from a third table, `STRATEGY_COMMANDS`, which `help` lists under
+  `strategy_commands`. `ledger_commands` stays `["ledgers", "ledger"]`.
+- Both read the session's registry: the built-in one, or the one `ledgers {dir}` loaded.
+
+**Fact JSON.** Every Form D fact is written `{ "v", "label", "src", "note" }`, with `null` for an
+absent key.
+
+**`strategies`** takes no fields. It responds with `{ "strategies": [ … ] }`: the ledgers in
+registry order, then the groups. Each item:
+
+| Field | Value |
+|---|---|
+| `key` | the strategy key (`"v3-…"`), or the group id (`"eecv-…"`) |
+| `form` | `"ledger"` or `"group"` |
+| `strategy`, `short_name` | `identity` |
+| `family` | `[catalogue] family`, or `null` |
+| `source`, `builtin` | as in `ledgers` |
+| `capabilities` | names in `Capability::ALL` order (`[]` for a stub or a group) |
+| `members` | the number of members |
+| `summary` | the first application's `summary`, or `null` |
+| `vehicle`, `years` | the first application's facts, or `null` |
+| `cylinders`, `ignition` | `[features]` facts, or `null` |
+
+**`strategy`** takes `key` (required: a strategy key or a group id). It refuses an unknown one with
+"no strategy <key> in the session's ledgers". It responds with:
+
+| Field | Value |
+|---|---|
+| `key`, `form`, `strategy`, `short_name`, `source`, `builtin`, `capabilities` | as in `strategies` |
+| `name` | `identity.name`, or `null` |
+| `identity` | `{ "label", "src" }` |
+| `reference` | the reference member's id, or `null` for a group |
+| `members` | `[{ "id", "catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "label", "src", "field_labels" }]`, file order; absent keys `null` |
+| `applications` | `[{ "id", "members", "summary", "note", "facts": { "<key>": fact, … } }]`, file order. `members` is the list as written, or every member id when the key is absent. `facts` holds the keys of §14.3 present in the file, in file order, `engine` included. |
+| `features` | `{ "<key>": fact }`, file order |
+| `catalogue` | `{ "family", "row", "section", "strategy_name", "catch_codes", "emulator_support", "census", "notes", "per_catch" }` (facts as fact JSON, absent keys `null`) |
+| `sources` | `[["S-ID", "citation"]]`, file order |
+| `conflicts` | as in `ledger` |
+
+### 14.10 Import and generation (`research/09-calibrations/tools/strategy-catalog/`)
+
+- `import.py` reads `data.py`, `sources.py`, `identity-golden.tsv` and `roms/public/catalog.tsv`.
+  It writes:
+  - a stub ledger for each EEC-IV key except GUFB;
+  - the new sections into the GUFB ledger, between two marker comments, leaving the rest of the
+    file as it was;
+  - a group file for each EEC-V group.
+
+  It refuses to overwrite an existing stub, group file or GUFB block unless given `--force`. After
+  the import the ledgers are the source, so `--force` is only for redoing the import itself.
+- `gen.py` reads only the ledgers, the group files, `sources.py` (the source table), `codes.py`
+  (the catch-code rule of §14.7) and `tail.md` (the closing sections). It writes
+  `strategy-catalog.md` and `strategy-catalog.tsv`. The TSV is kept, with the same columns. It
+  refuses a member `catch` that the strategy's `catch_codes` cell does not list.
+- `gen.py <repo> --check` writes nothing. It exits 1, naming each file, when the committed
+  `strategy-catalog.md` or `.tsv` differs from what the ledgers give. Test E8 runs it, so a ledger
+  edit without regeneration fails `cargo test`.
+- `check_tsv.py` is unchanged.
+
+### 14.11 Tests
+
+| Id | Test | What it proves | Mutation that must fail it |
+|---|---|---|---|
+| E1 | `stub_and_group_forms_parse` (`tests/ledger_format.rs`) | a hand-written stub parses with zero capabilities, every profile `Option` `None`, no definition and no signature; a group file parses into a group | make the walker require `signature` again |
+| E2 | `description_refusals_name_the_line_and_field`, `load_dir_refuses_a_ledger_and_a_group_in_one_folder` (`tests/ledger_format.rs`) | one case each: bad fact label; FACT fact without `v` or `src`; a `src` naming no `[sources]` key; UNKNOWN fact with `v`; CONFLICT `v` without `" \| "`; unknown fact key; a bare value for a fact; application without `vehicle` or `summary`; unknown application key; application `members` naming no member, naming one twice, or empty; bad `engine` id; unknown `[features]` key; `[catalogue]` bad `family`, `row` or `section`, or no `strategy_name`; a capability declared with no `signature`; a catch code that is not letters and digits; a group file with `[profile]`, a definition section, `key`, a wrong `group` id, a member `calibration` or no member `sha256`; a ledger with `group`; a folder holding both files; two groups with one id | drop one rule |
+| E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for the stub fixture `tests/data/ledgers/CBAZA/ledger.toml` (a frozen copy of the imported CBAZA stub; `CCAQA/group.toml` beside it is the group fixture) equals `tests/data/strategy-cbaza.txt`, one `path = value` line per leaf | change one fact in the fixture |
+| E4 | `strategy_commands_answer_without_an_image` (`tests/ledger_gufb.rs`) | `strategies` lists GUFB with its built-in registry, and the directory's stubs and groups when loaded; `strategy` gives the detail and refuses an unknown key | drop the groups from `strategies` |
+| E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability | add a capability to one stub |
+| E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub | let a verified stub suppress the related search |
+| E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
+| E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |

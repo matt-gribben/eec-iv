@@ -1,0 +1,84 @@
+schema = "ledger/1"
+
+# Strategy ledger for GHAJ0: Escort RS Cosworth 2.0 turbo.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-39262206ff495d80"
+strategy   = "GHAJ0"
+short_name = "GHAJ0"
+reference  = "eecanalyzer-anti"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 44"
+
+[members.eecanalyzer-anti]
+catch              = "ANTI"
+image              = "public/eec-iv/eecanalyzer/GHAJ0/ANTI.bin"
+size               = 57344
+sha256             = "196bcc1795047dec49ebedbc84a77abd11549ebe358d9c42a319fe7a29763e28"
+calibration        = "9023af6ce0b5d16e"
+fingerprint        = "ck@4322-reset9f53f940909d5213"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 44; roms/public/catalog.tsv row 42 (size, sha256); catch code from the file name"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-PF1 = "passionford: tuning the EEC-IV ECU: https://passionford.com/forum/ford-escort-rs-cosworth/314517-tuning-the-eec-iv-ecu.html"
+S-WP-ESC = "Wikipedia: Ford Escort RS Cosworth: https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-PF3 = "passionford: ECU gurus question: https://passionford.com/forum/technical-help-q-and-a/403573-ecu-gurus-question.html"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-PF2 = "passionford post 4421081: https://passionford.com/forum/4421081-post3.html"
+
+[application.all]
+summary = "Escort RS Cosworth 2.0 turbo"
+vehicle = { v = "Ford Escort RS Cosworth, small-turbo (T25) car", label = "FACT", src = "S-MS, S-XA, S-PF1, S-WP-ESC" }
+years = { v = "1994-96 (EEC IV replaced the Weber-Marelli system from June 1994; production ended January 1996)", label = "INFERENCE", src = "S-WP-ESC" }
+market = { v = "Europe", label = "INFERENCE", src = "S-WP-ESC" }
+engine_code = { v = "YBP [WP-ESC] | YPT [WP-ESC] (the article gives both)", label = "CONFLICT", src = "S-WP-ESC" }
+displacement = { v = "2.0", label = "FACT", src = "S-MS, S-WP-ESC" }
+valves = { label = "UNKNOWN", src = "S-WP-ESC" }
+aspiration = { v = "turbocharged (Garrett T25)", label = "FACT", src = "S-XA, S-WP-ESC" }
+transmission = { v = "5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units)", label = "FACT", src = "S-WP-ESC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-dffe @4322 sums to zero in 1 of 1", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { v = "ANTI = V95AB-12A650-AB, SMD-490 (COSY V95AB-12A650-AA; CARD V93AB-12A650-CA, SMD-190; QUIK SMD-190)", label = "FACT", src = "S-XA" }
+cylinders = { v = "4", label = "FACT", src = "S-IGN" }
+ignition = { v = "EDIS-4: SAW on HSO ch8, type byte 0xcf36 = 4 [IGN] | 'single coil per cylinder' [WP-ESC]", label = "CONFLICT", src = "S-IGN, S-WP-ESC" }
+fuel_metering = { label = "UNKNOWN", src = "S-SCAN, S-IGN, S-SW", note = "UNKNOWN: a MAF-shaped curve at 0xC020 is read in a run but scaling it moved only 16 RAM bytes and no output [SCAN]; [IGN] says ANTI may need a MAP frequency input; no injector pulses on the bare bench [SW]" }
+dcl = { v = "9600 group: DCL on; Go CART CCR 0x92 at 5a2c", label = "FACT", src = "S-DCL" }
+duce = { v = "used (0940-096E)", label = "FACT", src = "S-DCL" }
+pats = { v = "list note 'PATS' on the ANTI row (the list says it 'can contain some errors'); no PATS routine identified in the ROM", label = "FACT", src = "S-XA, S-SCAN" }
+
+[catalogue]
+family = "EEC-IV"
+row = 1
+section = "eu"
+strategy_name = { v = "GHAJ0", label = "FACT", src = "S-MS, S-XA, S-PF1" }
+catch_codes = { v = "ANTI (siblings CARD, QUIK, COSY, TCA5 are not in the corpus)", label = "FACT", src = "S-XA, S-PF1, S-PF3" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-4 strategy with no plant profile; on the bench no fuel and spark held at 19° above 2500 RPM", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "[PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.",
+  "[PF1]: sailorbob published a GHAJ0 definition with the ANTI code.",
+  "[IGN] 'ANTI caveats': it needs its own input model before its fuel and spark can be judged.",
+]
+
+[profile]
+capabilities = []

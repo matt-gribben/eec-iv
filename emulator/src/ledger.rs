@@ -307,7 +307,8 @@ impl Meta {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
     pub id: String,
-    pub catch: String,
+    /// `None` when the file name is not a catch code (§14.7).
+    pub catch: Option<String>,
     pub image: String,
     pub size: u64,
     pub sha256: Option<String>,
@@ -849,6 +850,156 @@ impl Profile {
     }
 }
 
+// ------------------------------------------------------------------- strategy description
+
+/// The label of a catalogue fact (Form D, §14.2): the three entry labels plus CONFLICT, as the
+/// research corpus and the strategy catalogue use them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FactLabel {
+    Fact,
+    Inference,
+    Unknown,
+    /// The sources disagree; `v` gives each side as `A [src] | B [src]`.
+    Conflict,
+}
+
+impl FactLabel {
+    pub fn parse(s: &str) -> Option<FactLabel> {
+        match s {
+            "FACT" => Some(FactLabel::Fact),
+            "INFERENCE" => Some(FactLabel::Inference),
+            "UNKNOWN" => Some(FactLabel::Unknown),
+            "CONFLICT" => Some(FactLabel::Conflict),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FactLabel::Fact => "FACT",
+            FactLabel::Inference => "INFERENCE",
+            FactLabel::Unknown => "UNKNOWN",
+            FactLabel::Conflict => "CONFLICT",
+        }
+    }
+}
+
+/// A catalogue fact `{ v, label, src, note }` (Form D, §14.2). `v` is text as the sources give
+/// it; an UNKNOWN fact has none.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fact {
+    pub v: Option<String>,
+    pub label: FactLabel,
+    pub src: Option<String>,
+    pub note: Option<String>,
+}
+
+/// The facts of an `[application.<id>]` (§14.3), in this order of keys.
+pub const APPLICATION_FACTS: [&str; 9] = ["vehicle", "years", "market", "engine_code", "displacement", "valves", "aspiration", "transmission", "engine"];
+/// The keys of `[features]` (§14.4).
+pub const FEATURE_KEYS: [&str; 12] = ["processor", "banks", "checksum", "box_code", "cylinders", "ignition", "fuel_metering", "injection", "dcl", "duce", "pats", "transmission_control"];
+
+/// A vehicle the strategy runs in (`[application.<id>]`, §14.3).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Application {
+    pub id: String,
+    /// The members it covers, as written; `None` is every member.
+    pub members: Option<Vec<String>>,
+    /// A short vehicle text for lists; it carries the `vehicle` fact's label.
+    pub summary: String,
+    pub note: Option<String>,
+    /// The facts present, in file order (keys from [`APPLICATION_FACTS`]; `vehicle` always).
+    pub facts: Vec<(String, Fact)>,
+}
+
+impl Application {
+    pub fn fact(&self, key: &str) -> Option<&Fact> {
+        self.facts.iter().find(|(k, _)| k == key).map(|(_, f)| f)
+    }
+
+    /// The engine definition id this application links to (§14.5), when it has one.
+    pub fn engine(&self) -> Option<&str> {
+        self.fact("engine").and_then(|f| f.v.as_deref())
+    }
+}
+
+/// The strategy's place on the catalogue page (`[catalogue]`, §14.6).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Catalogue {
+    /// `"EEC-IV"` or `"EEC-V"`.
+    pub family: String,
+    pub row: u32,
+    pub section: String,
+    pub strategy_name: Fact,
+    pub catch_codes: Fact,
+    pub emulator_support: Fact,
+    pub census: Option<String>,
+    pub notes: Vec<String>,
+    /// Markdown lines of the per-catch-code table.
+    pub per_catch: Vec<String>,
+}
+
+/// What a ledger or a group file says about the strategy and its vehicles (§14). No consumer of
+/// a capability reads it.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Description {
+    pub applications: Vec<Application>,
+    /// `[features]` facts, file order (keys from [`FEATURE_KEYS`]).
+    pub features: Vec<(String, Fact)>,
+    pub catalogue: Option<Catalogue>,
+}
+
+impl Description {
+    pub fn feature(&self, key: &str) -> Option<&Fact> {
+        self.features.iter().find(|(k, _)| k == key).map(|(_, f)| f)
+    }
+}
+
+/// An image of an EEC-V group (§14.8): no identity calibration or fingerprint until EEC-V V3.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupMember {
+    pub id: String,
+    pub catch: Option<String>,
+    pub image: String,
+    pub size: u64,
+    pub sha256: String,
+    pub meta: Meta,
+}
+
+/// An interim EEC-V group file (`<NAME>/group.toml`, §14.8): identity by group id, members and
+/// the description. Never matched to an image and never gives a capability.
+#[derive(Clone, Debug)]
+pub struct StrategyGroup {
+    pub source: String,
+    /// `eecv-<NAME>`.
+    pub group: String,
+    pub strategy: String,
+    pub short_name: String,
+    pub identity: Meta,
+    pub members: Vec<GroupMember>,
+    pub sources: Vec<(String, String)>,
+    pub description: Description,
+    pub tree: Table,
+}
+
+impl StrategyGroup {
+    /// Parses and checks a group file. `source` is the path it was read from (its folder must be
+    /// named after `[identity] strategy` when the file is `group.toml`).
+    pub fn parse(text: &str, source: &str) -> Result<StrategyGroup, Refusal> {
+        let what = format!("group {source}");
+        let tree = parse_toml(text).map_err(|e| Refusal {
+            what: what.clone(),
+            problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
+        })?;
+        let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
+        let out = w.group_file(source);
+        match out {
+            Some(g) if w.pr.is_empty() => Ok(g),
+            _ => Err(Refusal { what, problems: w.pr }),
+        }
+    }
+}
+
 // ----------------------------------------------------------------------------------- ledger
 
 /// One strategy's ledger, parsed and checked.
@@ -861,7 +1012,8 @@ pub struct StrategyLedger {
     pub strategy: String,
     pub name: Option<String>,
     pub short_name: String,
-    pub signature: CodeSignature,
+    /// `None` only for a ledger that declares no capability (§14.7); it is never Related.
+    pub signature: Option<CodeSignature>,
     pub members: Vec<Member>,
     /// Index of the reference member in `members`.
     pub reference: usize,
@@ -881,6 +1033,8 @@ pub struct StrategyLedger {
     pub profile: Profile,
     /// (entry path, text), file order.
     pub conflicts: Vec<(String, String)>,
+    /// Vehicles, features and the catalogue entry (§14).
+    pub description: Description,
     /// The parsed file, for JSON.
     pub tree: Table,
 }
@@ -1048,12 +1202,15 @@ impl LedgerMatch {
 #[derive(Debug)]
 pub struct Registry {
     pub ledgers: Vec<StrategyLedger>,
+    /// Interim EEC-V group files (§14.8), in folder order. Kept apart from `ledgers`, so nothing
+    /// that matches images or gates a feature can see them.
+    pub groups: Vec<StrategyGroup>,
     cal: OnceLock<Vec<Vec<LedgerCurve>>>,
 }
 
 impl Registry {
     fn new(ledgers: Vec<StrategyLedger>) -> Registry {
-        Registry { ledgers, cal: OnceLock::new() }
+        Registry { ledgers, groups: Vec::new(), cal: OnceLock::new() }
     }
 
     /// The built-in ledgers ([`BUILTIN`]), parsed once. A built-in ledger that does not load is
@@ -1089,21 +1246,49 @@ impl Registry {
     }
 
     /// The built-in ledgers plus every `root/*/ledger.toml` (folders in name order, each with
-    /// its `code.sig`). A directory ledger with a built-in one's key replaces it; two directory
-    /// ledgers with one key are refused. One bad file refuses the call, listing every problem.
+    /// its `code.sig` when it has one), and every `root/*/group.toml` as an EEC-V group (§14.8).
+    /// A directory ledger with a built-in one's key replaces it; two directory ledgers with one
+    /// key, two groups with one id, and a folder holding both files are refused. One bad file
+    /// refuses the call, listing every problem.
     pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
         let what = |p: &Path| format!("ledger {}", p.display());
         let refusal = |p: &Path, field: &str, reason: String| Refusal { what: what(p), problems: vec![Problem { layer: "ledger".into(), field: field.into(), reason }] };
         let mut dirs: Vec<_> = match std::fs::read_dir(root) {
-            Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("ledger.toml").is_file()).collect(),
+            Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("ledger.toml").is_file() || p.join("group.toml").is_file()).collect(),
             Err(e) => return Err(vec![refusal(root, "dir", e.to_string())]),
         };
         dirs.sort();
         let mut base = Registry::parse_builtin()?.ledgers;
         let mut added: Vec<StrategyLedger> = Vec::new();
+        let mut groups: Vec<StrategyGroup> = Vec::new();
         let mut bad = Vec::new();
         for d in dirs {
             let path = d.join("ledger.toml");
+            let gpath = d.join("group.toml");
+            if gpath.is_file() {
+                if path.is_file() {
+                    bad.push(refusal(&gpath, "file", format!("{} is a strategy ledger too; a folder holds a ledger or an EEC-V group file, not both", path.display())));
+                    continue;
+                }
+                let text = match std::fs::read_to_string(&gpath) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        bad.push(refusal(&gpath, "file", e.to_string()));
+                        continue;
+                    }
+                };
+                match StrategyGroup::parse(&text, &gpath.display().to_string()) {
+                    Ok(g) => {
+                        if let Some(other) = groups.iter().find(|o| o.group == g.group) {
+                            bad.push(refusal(&gpath, "identity.group", format!("{} is also the group of {}", g.group, other.source)));
+                        } else {
+                            groups.push(g);
+                        }
+                    }
+                    Err(r) => bad.push(r),
+                }
+                continue;
+            }
             let text = match std::fs::read_to_string(&path) {
                 Ok(t) => t,
                 Err(e) => {
@@ -1132,7 +1317,9 @@ impl Registry {
                 None => base.push(l),
             }
         }
-        Ok(Registry::from_ledgers(base))
+        let mut reg = Registry::new(base);
+        reg.groups = groups;
+        Ok(Box::leak(Box::new(reg)))
     }
 
     pub fn by_key(&self, key: StrategyKey) -> Option<&StrategyLedger> {
@@ -1145,19 +1332,42 @@ impl Registry {
         if let Some(l) = self.by_key(id.key()) {
             return LedgerMatch::Verified(l);
         }
+        self.related(bus, map, id)
+    }
+
+    /// The related half of [`Registry::match_image`]: the ledger of another key whose code
+    /// signature is nearest the image's, at [`RELATED_SIMILARITY`] or above; `None` when the
+    /// identity verdict is not ok or no ledger is that close. Ledgers with no signature (stubs,
+    /// §14.7) are never related. The session uses it alone for an image whose verified ledger
+    /// has no definition, so a stub leaves the definition match as it was without it.
+    pub fn related(&'static self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
         if !id.verdict.is_ok() {
             return LedgerMatch::None;
         }
         let mine = CodeSignature::of(bus, map, "image", id.key());
         let mut best: Option<(f64, LedgerMatch)> = None;
-        for l in self.ledgers.iter().filter(|l| l.signature.key.scheme == id.scheme) {
-            let diff = identity::compare_signatures(&mine, &l.signature);
+        for l in self.ledgers.iter().filter(|l| l.key != id.key()) {
+            let Some(sig) = l.signature.as_ref().filter(|s| s.key.scheme == id.scheme) else { continue };
+            let diff = identity::compare_signatures(&mine, sig);
             let s = diff.similarity();
             if s >= RELATED_SIMILARITY && best.as_ref().is_none_or(|(b, _)| s > *b) {
-                best = Some((s, LedgerMatch::Related { ledger: l, nearest: l.signature.name.clone(), key: l.signature.key, diff }));
+                best = Some((s, LedgerMatch::Related { ledger: l, nearest: sig.name.clone(), key: sig.key, diff }));
             }
         }
         best.map_or(LedgerMatch::None, |(_, m)| m)
+    }
+
+    /// A strategy of this registry by key: a ledger's `v3-…` key or a group's `eecv-…` id.
+    pub fn strategy(&self, key: &str) -> Option<StrategyRef<'_>> {
+        if let Some(l) = key.parse::<StrategyKey>().ok().and_then(|k| self.by_key(k)) {
+            return Some(StrategyRef::Ledger(l));
+        }
+        self.groups.iter().find(|g| g.group == key).map(StrategyRef::Group)
+    }
+
+    /// Every strategy: the ledgers in registry order, then the groups.
+    pub fn strategies(&self) -> impl Iterator<Item = StrategyRef<'_>> {
+        self.ledgers.iter().map(StrategyRef::Ledger).chain(self.groups.iter().map(StrategyRef::Group))
     }
 
     /// The `cal:` views (§9): one per ledger that declares `cal`, in registry order.
@@ -1168,7 +1378,7 @@ impl Registry {
             .iter()
             .zip(curves)
             .filter(|(l, _)| l.profile.has(Capability::Cal))
-            .map(|(l, c)| Ledger { catch: l.reference_member().catch.as_str(), strategy: l.strategy.as_str(), curves: c.as_slice() })
+            .map(|(l, c)| Ledger { catch: l.reference_member().catch.as_deref().unwrap_or(""), strategy: l.strategy.as_str(), curves: c.as_slice() })
             .collect()
     }
 
@@ -1181,6 +1391,236 @@ impl Registry {
             1 => names[0].clone(),
             n => format!("{} or {}", names[..n - 1].join(", "), names[n - 1]),
         }
+    }
+}
+
+/// A strategy of a registry (§14.9): a ledger, or an interim EEC-V group file.
+#[derive(Clone, Copy, Debug)]
+pub enum StrategyRef<'a> {
+    Ledger(&'a StrategyLedger),
+    Group(&'a StrategyGroup),
+}
+
+/// A catalogue fact as a response value: `{ v, label, src, note }`, `null` for an absent key;
+/// `null` for no fact.
+pub fn fact_value(f: Option<&Fact>) -> session::Value {
+    use session::Value as V;
+    match f {
+        None => V::Null,
+        Some(f) => V::Map(vec![
+            ("v".into(), f.v.clone().into()),
+            ("label".into(), V::Str(f.label.as_str().into())),
+            ("src".into(), f.src.clone().into()),
+            ("note".into(), f.note.clone().into()),
+        ]),
+    }
+}
+
+fn facts_value(facts: &[(String, Fact)]) -> session::Value {
+    session::Value::Map(facts.iter().map(|(k, f)| (k.clone(), fact_value(Some(f)))).collect())
+}
+
+fn meta_pairs(m: &Meta) -> Vec<(String, session::Value)> {
+    use session::Value as V;
+    vec![
+        ("label".into(), V::Str(m.label.as_str().into())),
+        ("src".into(), m.src.clone().into()),
+        ("field_labels".into(), V::Map(m.field_labels.iter().map(|(k, l)| (k.clone(), V::Str(l.as_str().into()))).collect())),
+    ]
+}
+
+impl<'a> StrategyRef<'a> {
+    /// The ledger's strategy key, or the group's id (`eecv-…`).
+    pub fn key(self) -> String {
+        match self {
+            StrategyRef::Ledger(l) => l.key.to_string(),
+            StrategyRef::Group(g) => g.group.clone(),
+        }
+    }
+
+    /// `"ledger"` or `"group"`.
+    pub fn form(self) -> &'static str {
+        match self {
+            StrategyRef::Ledger(_) => "ledger",
+            StrategyRef::Group(_) => "group",
+        }
+    }
+
+    pub fn strategy(self) -> &'a str {
+        match self {
+            StrategyRef::Ledger(l) => &l.strategy,
+            StrategyRef::Group(g) => &g.strategy,
+        }
+    }
+
+    pub fn short_name(self) -> &'a str {
+        match self {
+            StrategyRef::Ledger(l) => &l.short_name,
+            StrategyRef::Group(g) => &g.short_name,
+        }
+    }
+
+    pub fn source(self) -> &'a str {
+        match self {
+            StrategyRef::Ledger(l) => &l.source,
+            StrategyRef::Group(g) => &g.source,
+        }
+    }
+
+    pub fn builtin(self) -> bool {
+        matches!(self, StrategyRef::Ledger(l) if l.builtin)
+    }
+
+    pub fn description(self) -> &'a Description {
+        match self {
+            StrategyRef::Ledger(l) => &l.description,
+            StrategyRef::Group(g) => &g.description,
+        }
+    }
+
+    /// Declared capabilities, in [`Capability::ALL`] order; none for a group.
+    pub fn capabilities(self) -> Vec<Capability> {
+        match self {
+            StrategyRef::Ledger(l) => Capability::ALL.into_iter().filter(|c| l.profile.has(*c)).collect(),
+            StrategyRef::Group(_) => Vec::new(),
+        }
+    }
+
+    pub fn member_ids(self) -> Vec<&'a str> {
+        match self {
+            StrategyRef::Ledger(l) => l.members.iter().map(|m| m.id.as_str()).collect(),
+            StrategyRef::Group(g) => g.members.iter().map(|m| m.id.as_str()).collect(),
+        }
+    }
+
+    fn caps_value(self) -> session::Value {
+        session::Value::List(self.capabilities().into_iter().map(|c| session::Value::Str(c.name().into())).collect())
+    }
+
+    /// One row of the session `strategies` response (§14.9).
+    pub fn list_value(self) -> session::Value {
+        use session::Value as V;
+        let d = self.description();
+        let app = d.applications.first();
+        V::Map(vec![
+            ("key".into(), V::Str(self.key())),
+            ("form".into(), V::Str(self.form().into())),
+            ("strategy".into(), V::Str(self.strategy().into())),
+            ("short_name".into(), V::Str(self.short_name().into())),
+            ("family".into(), d.catalogue.as_ref().map(|c| c.family.clone()).into()),
+            ("source".into(), V::Str(self.source().into())),
+            ("builtin".into(), V::Bool(self.builtin())),
+            ("capabilities".into(), self.caps_value()),
+            ("members".into(), self.member_ids().len().into()),
+            ("summary".into(), app.map(|a| a.summary.clone()).into()),
+            ("vehicle".into(), fact_value(app.and_then(|a| a.fact("vehicle")))),
+            ("years".into(), fact_value(app.and_then(|a| a.fact("years")))),
+            ("cylinders".into(), fact_value(d.feature("cylinders"))),
+            ("ignition".into(), fact_value(d.feature("ignition"))),
+        ])
+    }
+
+    /// The session `strategy` response (§14.9): identity, members, applications, features,
+    /// catalogue entry, sources and conflicts.
+    pub fn detail_value(self) -> session::Value {
+        use session::Value as V;
+        let d = self.description();
+        let (name, identity, reference, members, sources, conflicts) = match self {
+            StrategyRef::Ledger(l) => (
+                l.name.clone(),
+                &l.identity,
+                Some(l.reference_member().id.clone()),
+                l.members
+                    .iter()
+                    .map(|m| {
+                        let mut v = vec![
+                            ("id".to_string(), V::Str(m.id.clone())),
+                            ("catch".into(), m.catch.clone().into()),
+                            ("image".into(), V::Str(m.image.clone())),
+                            ("size".into(), m.size.into()),
+                            ("sha256".into(), m.sha256.clone().into()),
+                            ("calibration".into(), V::Str(m.calibration.clone())),
+                            ("fingerprint".into(), V::Str(m.fingerprint.clone())),
+                            ("definition_checked".into(), V::Bool(m.definition_checked)),
+                        ];
+                        v.extend(meta_pairs(&m.meta));
+                        V::Map(v)
+                    })
+                    .collect(),
+                &l.sources,
+                V::List(l.conflicts.iter().map(|(p, t)| V::List(vec![V::Str(p.clone()), V::Str(t.clone())])).collect()),
+            ),
+            StrategyRef::Group(g) => (
+                None,
+                &g.identity,
+                None,
+                g.members
+                    .iter()
+                    .map(|m| {
+                        let mut v = vec![
+                            ("id".to_string(), V::Str(m.id.clone())),
+                            ("catch".into(), m.catch.clone().into()),
+                            ("image".into(), V::Str(m.image.clone())),
+                            ("size".into(), m.size.into()),
+                            ("sha256".into(), V::Str(m.sha256.clone())),
+                            ("calibration".into(), V::Null),
+                            ("fingerprint".into(), V::Null),
+                            ("definition_checked".into(), V::Null),
+                        ];
+                        v.extend(meta_pairs(&m.meta));
+                        V::Map(v)
+                    })
+                    .collect(),
+                &g.sources,
+                V::List(Vec::new()),
+            ),
+        };
+        let all: Vec<V> = self.member_ids().into_iter().map(|m| V::Str(m.into())).collect();
+        let applications = d
+            .applications
+            .iter()
+            .map(|a| {
+                V::Map(vec![
+                    ("id".into(), V::Str(a.id.clone())),
+                    ("members".into(), a.members.as_ref().map_or_else(|| V::List(all.clone()), |m| m.clone().into())),
+                    ("summary".into(), V::Str(a.summary.clone())),
+                    ("note".into(), a.note.clone().into()),
+                    ("facts".into(), facts_value(&a.facts)),
+                ])
+            })
+            .collect();
+        let catalogue = match &d.catalogue {
+            None => V::Null,
+            Some(c) => V::Map(vec![
+                ("family".into(), V::Str(c.family.clone())),
+                ("row".into(), c.row.into()),
+                ("section".into(), V::Str(c.section.clone())),
+                ("strategy_name".into(), fact_value(Some(&c.strategy_name))),
+                ("catch_codes".into(), fact_value(Some(&c.catch_codes))),
+                ("emulator_support".into(), fact_value(Some(&c.emulator_support))),
+                ("census".into(), c.census.clone().into()),
+                ("notes".into(), c.notes.clone().into()),
+                ("per_catch".into(), c.per_catch.clone().into()),
+            ]),
+        };
+        V::Map(vec![
+            ("key".into(), V::Str(self.key())),
+            ("form".into(), V::Str(self.form().into())),
+            ("strategy".into(), V::Str(self.strategy().into())),
+            ("short_name".into(), V::Str(self.short_name().into())),
+            ("name".into(), name.into()),
+            ("source".into(), V::Str(self.source().into())),
+            ("builtin".into(), V::Bool(self.builtin())),
+            ("capabilities".into(), self.caps_value()),
+            ("identity".into(), V::Map(vec![("label".into(), V::Str(identity.label.as_str().into())), ("src".into(), identity.src.clone().into())])),
+            ("reference".into(), reference.into()),
+            ("members".into(), V::List(members)),
+            ("applications".into(), V::List(applications)),
+            ("features".into(), facts_value(&d.features)),
+            ("catalogue".into(), catalogue),
+            ("sources".into(), V::List(sources.iter().map(|(k, c)| V::List(vec![V::Str(k.clone()), V::Str(c.clone())])).collect())),
+            ("conflicts".into(), conflicts),
+        ])
     }
 }
 
@@ -1273,9 +1713,13 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 18] = [
-    "schema", "identity", "members", "sources", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase",
+const TOP_SECTIONS: [&str; 21] = [
+    "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
+    "plant", "phase",
 ];
+/// The sections of an EEC-V group file (§14.8).
+const GROUP_SECTIONS: [&str; 7] = ["schema", "identity", "members", "sources", "application", "features", "catalogue"];
+const FACT_KEYS: [&str; 4] = ["v", "label", "src", "note"];
 
 /// A summed RAM entry waiting for its terms: (index in the RAM list, `[id, k]` terms, line).
 type PendingSum = (usize, Vec<(String, i64)>, usize);
@@ -1604,7 +2048,9 @@ impl<'t> Walker<'t> {
 
     // ---------------------------------------------------------------------- the walk itself
 
-    fn ledger(&mut self, source: &str, sig_bytes: &[u8], builtin: bool) -> Option<StrategyLedger> {
+    /// The schema line, the top-level sections (`allowed`; others are refused, a reserved one
+    /// naming its plan) and `[sources]`, which every `src` is checked against.
+    fn head(&mut self, allowed: &[&str], group: bool) {
         let root = self.tree;
         // Schema first.
         match root.entries.first() {
@@ -1619,7 +2065,9 @@ impl<'t> Walker<'t> {
             let k = e.key.as_str();
             if let Some((_, plan)) = RESERVED_SECTIONS.iter().find(|(n, _)| *n == k) {
                 self.add(k, e.line, format!("'{k}' is reserved ({plan})"));
-            } else if !TOP_SECTIONS.contains(&k) {
+            } else if group && TOP_SECTIONS.contains(&k) && !allowed.contains(&k) {
+                self.add(k, e.line, "an EEC-V group file holds identity, members, sources, application, features and catalogue only (EEC-V V3 gives it a key)");
+            } else if !allowed.contains(&k) {
                 self.add(k, e.line, format!("unknown section '{k}'"));
             } else if k != "schema" && !matches!(e.value, Value::Table(ref t) if !t.is_inline()) {
                 self.add(k, e.line, format!("'{k}' is a [section]"));
@@ -1634,6 +2082,260 @@ impl<'t> Walker<'t> {
                 }
             }
         }
+    }
+
+    /// A Form D fact `{ v, label, src, note }` (§14.2) under `t.key`.
+    fn fact(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<Fact> {
+        let p = format!("{path}.{key}");
+        let l = line_of(t, key).unwrap_or(line);
+        let ft = match t.get(key) {
+            Some(Value::Table(ft)) if ft.is_inline() => ft,
+            Some(v) => {
+                self.add(&p, l, format!("a fact is an inline table {{ v, label, src, note }}, not a bare {}", v.kind()));
+                return None;
+            }
+            None => {
+                if req {
+                    self.add(&p, line, "missing");
+                }
+                return None;
+            }
+        };
+        self.keys(&p, ft, &FACT_KEYS, false);
+        let label = match self.str_(&p, ft, l, "label", true) {
+            Some(s) => {
+                let x = FactLabel::parse(&s);
+                if x.is_none() {
+                    self.add(format!("{p}.label"), l, format!("a fact's label is FACT, INFERENCE, UNKNOWN or CONFLICT, not {s:?}"));
+                }
+                x
+            }
+            None => None,
+        };
+        let v = self.str_(&p, ft, l, "v", false);
+        match (label, &v) {
+            (Some(FactLabel::Unknown), Some(_)) => self.add(&p, l, "an UNKNOWN fact has no v (its text goes in note)"),
+            (Some(FactLabel::Fact | FactLabel::Inference | FactLabel::Conflict), None) => self.add(&p, l, "a FACT, INFERENCE or CONFLICT fact needs a v"),
+            (Some(FactLabel::Conflict), Some(s)) if !s.contains(" | ") => self.add(format!("{p}.v"), l, "a CONFLICT fact gives each side as 'A [src] | B [src]'"),
+            _ => {}
+        }
+        let src = self.str_(&p, ft, l, "src", false);
+        if src.is_none() && matches!(label, Some(FactLabel::Fact | FactLabel::Inference | FactLabel::Conflict)) {
+            self.add(format!("{p}.src"), l, "a FACT, INFERENCE or CONFLICT fact needs a src");
+        }
+        if let Some(s) = &src {
+            self.check_src(&p, l, s);
+        }
+        let note = self.str_(&p, ft, l, "note", false);
+        Some(Fact { v, label: label?, src, note })
+    }
+
+    /// An array of strings under `t.key`, or `None` when absent.
+    fn strings(&mut self, path: &str, t: &Table, line: usize, key: &str) -> Option<Vec<String>> {
+        let v = t.get(key)?;
+        let l = line_of(t, key).unwrap_or(line);
+        match v {
+            Value::Array(a) if a.iter().all(|x| x.as_str().is_some()) => Some(a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+            v => {
+                self.add(format!("{path}.{key}"), l, format!("expected an array of strings, found {}", v.kind()));
+                None
+            }
+        }
+    }
+
+    /// `[application.*]`, `[features]` and `[catalogue]` (§14.3-§14.6). `member_ids` are the
+    /// file's members, which an application's `members` must name.
+    fn description(&mut self, member_ids: &[String]) -> Description {
+        let mut applications = Vec::new();
+        for (id, t, line) in self.entries("application", false) {
+            let path = format!("application.{id}");
+            let allowed: Vec<&str> = ["members", "summary", "note"].into_iter().chain(APPLICATION_FACTS).collect();
+            self.keys(&path, t, &allowed, false);
+            let members = match t.get("members") {
+                None => None,
+                Some(_) => {
+                    let l = line_of(t, "members").unwrap_or(line);
+                    let list = self.strings(&path, t, line, "members");
+                    if let Some(ms) = &list {
+                        if ms.is_empty() {
+                            self.add(format!("{path}.members"), l, "an empty member list covers nothing (leave the key out to cover every member)");
+                        }
+                        for (i, m) in ms.iter().enumerate() {
+                            if !member_ids.contains(m) {
+                                self.add(format!("{path}.members"), l, format!("no member '{m}'"));
+                            } else if ms[..i].contains(m) {
+                                self.add(format!("{path}.members"), l, format!("'{m}' is listed twice"));
+                            }
+                        }
+                    }
+                    list
+                }
+            };
+            let summary = self.str_(&path, t, line, "summary", true).unwrap_or_default();
+            let note = self.str_(&path, t, line, "note", false);
+            if t.get("vehicle").is_none() {
+                self.add(format!("{path}.vehicle"), line, "missing");
+            }
+            let mut facts = Vec::new();
+            for e in &t.entries {
+                if !APPLICATION_FACTS.contains(&e.key.as_str()) {
+                    continue;
+                }
+                if let Some(f) = self.fact(&path, t, line, &e.key, false) {
+                    if e.key == "engine" {
+                        if let Some(v) = &f.v {
+                            let mut c = v.chars();
+                            let ok = matches!(c.next(), Some('a'..='z' | '0'..='9')) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
+                            if !ok {
+                                self.add(format!("{path}.engine"), e.line, format!("{v:?} is not an engine definition id ([a-z0-9][a-z0-9.-]*)"));
+                            }
+                        }
+                    }
+                    facts.push((e.key.clone(), f));
+                }
+            }
+            applications.push(Application { id, members, summary, note, facts });
+        }
+        let mut features = Vec::new();
+        if let Some((ft, fline)) = self.section("features") {
+            self.keys("features", ft, &FEATURE_KEYS, false);
+            for e in &ft.entries {
+                if FEATURE_KEYS.contains(&e.key.as_str()) {
+                    if let Some(f) = self.fact("features", ft, fline, &e.key, false) {
+                        features.push((e.key.clone(), f));
+                    }
+                }
+            }
+        }
+        let catalogue = match self.section("catalogue") {
+            None => None,
+            Some((ct, cline)) => {
+                let p = "catalogue";
+                self.keys(p, ct, &["family", "row", "section", "strategy_name", "catch_codes", "emulator_support", "census", "notes", "per_catch"], false);
+                let family = self.str_(p, ct, cline, "family", true).unwrap_or_default();
+                if !family.is_empty() && family != "EEC-IV" && family != "EEC-V" {
+                    self.add("catalogue.family", line_of(ct, "family").unwrap_or(cline), format!("family is \"EEC-IV\" or \"EEC-V\", not {family:?}"));
+                }
+                let row = match self.int(p, ct, cline, "row", true) {
+                    Some(r) if (1..=i64::from(u32::MAX)).contains(&r) => r as u32,
+                    Some(_) => {
+                        self.add("catalogue.row", line_of(ct, "row").unwrap_or(cline), "row is at least 1");
+                        0
+                    }
+                    None => 0,
+                };
+                let section = self.str_(p, ct, cline, "section", true).unwrap_or_default();
+                if !section.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) || (section.is_empty() && ct.get("section").is_some()) {
+                    self.add("catalogue.section", line_of(ct, "section").unwrap_or(cline), "a section id is [a-z0-9]+");
+                }
+                let strategy_name = self.fact(p, ct, cline, "strategy_name", true);
+                let catch_codes = self.fact(p, ct, cline, "catch_codes", true);
+                let emulator_support = self.fact(p, ct, cline, "emulator_support", true);
+                let census = self.str_(p, ct, cline, "census", false);
+                let notes = self.strings(p, ct, cline, "notes").unwrap_or_default();
+                let per_catch = self.strings(p, ct, cline, "per_catch").unwrap_or_default();
+                match (strategy_name, catch_codes, emulator_support) {
+                    (Some(strategy_name), Some(catch_codes), Some(emulator_support)) => Some(Catalogue { family, row, section, strategy_name, catch_codes, emulator_support, census, notes, per_catch }),
+                    _ => None,
+                }
+            }
+        };
+        Description { applications, features, catalogue }
+    }
+
+    /// The members of an EEC-V group file (§14.8).
+    fn group_members(&mut self) -> Vec<GroupMember> {
+        let mut members = Vec::new();
+        for (id, t, line) in self.entries("members", true) {
+            let path = format!("members.{id}");
+            for k in ["calibration", "fingerprint", "definition_checked"] {
+                if let Some(l) = line_of(t, k) {
+                    self.add(format!("{path}.{k}"), l, format!("'{k}' needs an identity on 8065 code (EEC-V V3)"));
+                }
+            }
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
+            let catch = self.catch(&path, t, line);
+            let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
+            let size = self.size(&path, t, line);
+            let sha256 = self.sha256(&path, t, line, true).unwrap_or_default();
+            let meta = self.meta(&path, t, line);
+            members.push(GroupMember { id, catch, image, size, sha256, meta });
+        }
+        members
+    }
+
+    fn catch(&mut self, path: &str, t: &Table, line: usize) -> Option<String> {
+        let catch = self.str_(path, t, line, "catch", false);
+        if let Some(c) = &catch {
+            if c.is_empty() || !c.chars().all(|c| c.is_ascii_alphanumeric()) {
+                self.add(format!("{path}.catch"), line_of(t, "catch").unwrap_or(line), "a catch code is ASCII letters and digits (leave the key out when the file name is not a catch code)");
+            }
+        }
+        catch
+    }
+
+    fn size(&mut self, path: &str, t: &Table, line: usize) -> u64 {
+        match self.int(path, t, line, "size", true) {
+            Some(n) if n >= 1 => n as u64,
+            Some(_) => {
+                self.add(format!("{path}.size"), line_of(t, "size").unwrap_or(line), "size is at least 1 (bytes)");
+                0
+            }
+            None => 0,
+        }
+    }
+
+    fn sha256(&mut self, path: &str, t: &Table, line: usize, req: bool) -> Option<String> {
+        let sha256 = self.str_(path, t, line, "sha256", req);
+        if let Some(h) = &sha256 {
+            if h.len() != 64 || !h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
+                self.add(format!("{path}.sha256"), line, "sha256 is 64 lowercase hex digits");
+            }
+        }
+        sha256
+    }
+
+    /// An EEC-V group file (§14.8).
+    fn group_file(&mut self, source: &str) -> Option<StrategyGroup> {
+        self.head(&GROUP_SECTIONS, true);
+        let (it, iline) = match self.section("identity") {
+            Some(x) => x,
+            None => {
+                self.add("identity", 1, "missing");
+                (&EMPTY_TABLE, 1)
+            }
+        };
+        self.keys("identity", it, &["group", "strategy", "short_name"], true);
+        let group = self.str_("identity", it, iline, "group", true).unwrap_or_default();
+        let strategy = self.str_("identity", it, iline, "strategy", true).unwrap_or_default();
+        let short_name = self.str_("identity", it, iline, "short_name", true).unwrap_or_default();
+        if !group.is_empty() && group != format!("eecv-{strategy}") {
+            self.add("identity.group", line_of(it, "group").unwrap_or(iline), format!("the group id is \"eecv-<strategy>\" (\"eecv-{strategy}\"), not {group:?}"));
+        }
+        let identity = self.meta("identity", it, iline);
+        self.folder_check(source, "group.toml", &strategy, it, iline);
+        let members = self.group_members();
+        if members.is_empty() {
+            self.add("members", iline, "at least one [members.<id>] is required");
+        }
+        let ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
+        let description = self.description(&ids);
+        Some(StrategyGroup { source: source.to_string(), group, strategy, short_name, identity, members, sources: self.sources.clone(), description, tree: self.tree.clone() })
+    }
+
+    /// The folder of a `<file>` must be named after the strategy.
+    fn folder_check(&mut self, source: &str, file: &str, strategy: &str, it: &Table, iline: usize) {
+        let p = Path::new(source);
+        if p.file_name().is_some_and(|f| f == file) {
+            let folder = p.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            if folder != strategy {
+                self.add("identity.strategy", line_of(it, "strategy").unwrap_or(iline), format!("the folder is {folder:?} but the strategy is {strategy:?}; they must be equal"));
+            }
+        }
+    }
+
+    fn ledger(&mut self, source: &str, sig_bytes: &[u8], builtin: bool) -> Option<StrategyLedger> {
+        self.head(&TOP_SECTIONS, false);
 
         // Identity.
         let (it, iline) = match self.section("identity") {
@@ -1648,7 +2350,7 @@ impl<'t> Walker<'t> {
         let strategy = self.str_("identity", it, iline, "strategy", true).unwrap_or_default();
         let name = self.str_("identity", it, iline, "name", false);
         let short_name = self.str_("identity", it, iline, "short_name", true).unwrap_or_default();
-        let sig_name = self.str_("identity", it, iline, "signature", true);
+        let sig_name = self.str_("identity", it, iline, "signature", false);
         let reference_id = self.str_("identity", it, iline, "reference", true);
         let identity_meta = self.meta("identity", it, iline);
         let key_line = line_of(it, "key").unwrap_or(iline);
@@ -1665,14 +2367,10 @@ impl<'t> Walker<'t> {
             }
             None => None,
         };
-        let p = Path::new(source);
-        if p.file_name().is_some_and(|f| f == "ledger.toml") {
-            let folder = p.parent().and_then(|d| d.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-            if folder != strategy {
-                self.add("identity.strategy", line_of(it, "strategy").unwrap_or(iline), format!("the folder is {folder:?} but the strategy is {strategy:?}; they must be equal"));
-            }
-        }
-        let signature = match CodeSignature::from_bytes(sig_bytes) {
+        self.folder_check(source, "ledger.toml", &strategy, it, iline);
+        // A ledger declaring no capability may have no signature (§14.7); checked below, once
+        // the capabilities are known.
+        let signature = if sig_name.is_none() { None } else { match CodeSignature::from_bytes(sig_bytes) {
             Some(s) => {
                 if key.is_some_and(|k| k != s.key) || s.name != strategy {
                     self.add(
@@ -1687,32 +2385,17 @@ impl<'t> Walker<'t> {
                 self.add("identity.signature", line_of(it, "signature").unwrap_or(iline), format!("{} is not a code signature", sig_name.as_deref().unwrap_or("the signature")));
                 None
             }
-        };
+        } };
 
         // Members.
         let mut members = Vec::new();
         for (id, t, line) in self.entries("members", true) {
             let path = format!("members.{id}");
             self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
-            let catch = self.str_(&path, t, line, "catch", true).unwrap_or_default();
-            if !catch.chars().all(|c| c.is_ascii_alphanumeric()) {
-                self.add(format!("{path}.catch"), line, "a catch code is ASCII letters and digits");
-            }
+            let catch = self.catch(&path, t, line);
             let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
-            let size = match self.int(&path, t, line, "size", true) {
-                Some(n) if n >= 1 => n as u64,
-                Some(_) => {
-                    self.add(format!("{path}.size"), line_of(t, "size").unwrap_or(line), "size is at least 1 (bytes)");
-                    0
-                }
-                None => 0,
-            };
-            let sha256 = self.str_(&path, t, line, "sha256", false);
-            if let Some(h) = &sha256 {
-                if h.len() != 64 || !h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)) {
-                    self.add(format!("{path}.sha256"), line, "sha256 is 64 lowercase hex digits");
-                }
-            }
+            let size = self.size(&path, t, line);
+            let sha256 = self.sha256(&path, t, line, false);
             let calibration = self.str_(&path, t, line, "calibration", true).unwrap_or_default();
             if calibration.parse::<identity::CalibrationId>().is_err() && !calibration.is_empty() {
                 self.add(format!("{path}.calibration"), line, "calibration is 16 hex digits");
@@ -1740,6 +2423,10 @@ impl<'t> Walker<'t> {
             },
             None => 0,
         };
+
+        // Vehicles, features and the catalogue entry (§14).
+        let member_ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
+        let description = self.description(&member_ids);
 
         // Ids of every kind, for references.
         let ids = |w: &Walker, kind: &str| -> Vec<String> { w.section(kind).map(|(t, _)| t.entries.iter().map(|e| e.key.clone()).collect()).unwrap_or_default() };
@@ -2221,6 +2908,9 @@ impl<'t> Walker<'t> {
             Some(v) => self.add("profile.capabilities", cl, format!("expected an array, found {}", v.kind())),
             None => self.add("profile.capabilities", pline, "missing"),
         }
+        if sig_name.is_none() && !capabilities.is_empty() {
+            self.add("identity.signature", iline, "missing: a ledger that declares a capability needs its code signature");
+        }
         let kam = match self.field("profile", pt, pline, "kam", false) {
             None => None,
             Some(f) => {
@@ -2465,7 +3155,7 @@ impl<'t> Walker<'t> {
         };
         // cal
         if has(Capability::Cal) {
-            let catch = members.get(reference).map(|m| m.catch.as_str()).unwrap_or("");
+            let catch = members.get(reference).and_then(|m| m.catch.as_deref()).unwrap_or("");
             need(self, Capability::Cal, !catch.is_empty(), "a catch code on the reference member".into());
             need(self, Capability::Cal, functions.iter().any(|f| f.role.is_some() && f.axes.is_some() && f.reference.is_some()), "at least one function with role, axes and reference".into());
         }
@@ -2779,7 +3469,7 @@ impl<'t> Walker<'t> {
             strategy,
             name,
             short_name,
-            signature: signature?,
+            signature,
             members,
             reference,
             identity: identity_meta,
@@ -2795,6 +3485,7 @@ impl<'t> Walker<'t> {
             signals,
             profile,
             conflicts: conflicts.into_iter().map(|(_, p, t)| (p, t)).collect(),
+            description,
             tree: self.tree.clone(),
         })
     }

@@ -1,0 +1,94 @@
+schema = "ledger/1"
+
+# Strategy ledger for ab468791: EA Falcon 3.9 MPFI.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-ab46879191442a0f"
+strategy   = "ab468791"
+short_name = "7DAC"
+reference  = "dantob-7dac-56k"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 6-7"
+
+[members.dantob-7dac-56k]
+catch              = "7DAC"
+image              = "public/eec-iv/dantob/87DA/7DAC.56k.bin"
+size               = 57344
+sha256             = "5a47e37bd6d820f4c1c88212618cc76c25bd41aa52662d382626a326081645ad"
+calibration        = "3d30c98950842f5a"
+fingerprint        = "ck@60e8-reset17c5a0a98f60839e"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 6; roms/public/catalog.tsv row 4 (size, sha256); catch code from the file name"
+
+[members.dantob-7dbc-56k]
+catch              = "7DBC"
+image              = "public/eec-iv/dantob/87DA/7DBC.56k.bin"
+size               = 57344
+sha256             = "aeaf5b6f0e36f6d6f0e560097e66cfb667b6f0487637820bd7b11b8dcd676759"
+calibration        = "ec7ef448796ab84a"
+fingerprint        = "ck@60e8-reset17c5a0a98f60839e"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 7; roms/public/catalog.tsv row 5 (size, sha256); catch code from the file name"
+
+[sources]
+S-FM = "fordmods Falcon catch codes: https://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-500.html"
+S-TI = "TI Performance tuning files: https://www.tiperformance.com.au/library/tuning-files"
+S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "EA Falcon 3.9 MPFI"
+vehicle = { v = "Ford Falcon EA (7DAC: EA wagon 'S Pack'; 7DBC: EA)", label = "FACT", src = "S-FM, S-TI" }
+years = { label = "UNKNOWN", src = "S-FM, S-TI" }
+market = { v = "Australia", label = "FACT", src = "S-DT, S-TI" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "3.9", label = "FACT", src = "S-FM" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { label = "UNKNOWN", src = "S-FM" }
+transmission = { v = "7DAC manual; 7DBC automatic", label = "FACT", src = "S-FM, S-TI" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-9ffe @60e8 sums to zero in 2 of 2", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-FM, S-TI" }
+cylinders = { v = "6", label = "FACT", src = "S-TI" }
+ignition = { v = "TFI: SPOUT on HSO ch5; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "MPFI, speed density: dantob names Volumetric_Efficiency_Table at 0x7234 and Scaler_for_MAP at 0x71BE, rows = MAP; no MAF-shaped curve in the ROM", label = "FACT", src = "S-FM, S-DT, S-SCAN" }
+dcl = { v = "none: no CART code; only the 092F/0930 ports and a 0C80 read", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 50
+section = "falcon"
+strategy_name = { v = "87DA (dantob folder name)", label = "INFERENCE", src = "S-DT" }
+catch_codes = { v = "7DAC, 7DBC", label = "FACT", src = "S-FM, S-TI" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "7DAC.56k.bin was rebuilt from the 256k file because the 56k file is truncated [RD].",
+  "[TI] 'EA Falcon': 6 Cyl Auto uses definition 7DBC with binary 7DBC; 6 Cyl Manual uses definition 7DBC with binary 7DAC. One shared definition agrees with one key.",
+]
+
+[profile]
+capabilities = []

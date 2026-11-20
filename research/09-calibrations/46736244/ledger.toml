@@ -1,0 +1,81 @@
+schema = "ledger/1"
+
+# Strategy ledger for 46736244: 1991 F-150 5.0, E4OD.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-46736244e581e1d4"
+strategy   = "46736244"
+short_name = "A1C"
+reference  = "mercury64-a1c"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 96"
+
+[members.mercury64-a1c]
+catch              = "A1C"
+image              = "public/eec-iv/mercury64/KID2/A1C.bin"
+size               = 57344
+sha256             = "b33a31ecf91f85fa870fecd66cbbaafe613018a7d635522b81f434a9acdfc0f7"
+calibration        = "7e3b015e57ab30f8"
+fingerprint        = "ck@937e-resetdb187914c3bfaa25"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 96; roms/public/catalog.tsv row 94 (size, sha256); catch code from the file name"
+
+[sources]
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "1991 F-150 5.0, E4OD"
+vehicle = { v = "Ford F-150 5.0", label = "FACT", src = "S-MC" }
+years = { v = "1991", label = "FACT", src = "S-MC" }
+market = { v = "US", label = "INFERENCE", src = "S-MC" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "5.0", label = "FACT", src = "S-MC" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "automatic (E4OD)", label = "FACT", src = "S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-bffe @937e sums to zero in 1 of 1", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch5 (50 % duty); no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "speed density by absence: no MAF-shaped curve (the 12-point curve at 0xB342 that passes the shape test is searched with an RPM-type input); bench injectors: ch6 once per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "19200 group: DCL on; Go CART CCR 0x93 at 23bd", label = "FACT", src = "S-DCL" }
+duce = { v = "none", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 44
+section = "truck"
+strategy_name = { label = "UNKNOWN", src = "S-MC", note = "UNKNOWN ([MC] 'Unknown')" }
+catch_codes = { v = "A1C", label = "FACT", src = "S-MC" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "mercury64 KID2 image.",
+]
+
+[profile]
+capabilities = []

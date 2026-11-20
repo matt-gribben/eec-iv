@@ -36,6 +36,10 @@
 //! they apply to. A feature whose capability the image's ledger lacks is refused with one text
 //! (`Registry::refusal`). An image whose code is close to a ledger's strategy (a patched copy such
 //! as A9L2) is reported as related by `info` and `definition`, and gets none of them.
+//! A stub ledger (identity, members, vehicles and features, no capability) names the image's
+//! strategy and gates nothing; the definition match is computed as if it were absent. The
+//! queries [`Session::strategies_value`] and [`Session::strategy_value`] list and describe every
+//! strategy of the registry, with or without an image.
 
 use crate::cpu::{Cpu, Event};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
@@ -777,7 +781,8 @@ struct Image {
     offset: usize,
     /// The image's identity, computed once at load (`identity::identify`).
     identity: identity::Identity,
-    /// How the session's ledgers relate to it (`Registry::match_image`).
+    /// How the session's ledgers relate to it on the definition side: `Registry::match_image`,
+    /// or `Registry::related` when the verified ledger has no definition (a stub).
     ledger_match: LedgerMatch,
     /// The definition side of that match.
     matched: DefinitionMatch,
@@ -854,7 +859,7 @@ impl Session {
     /// The `ledgers` request: the built-in ledgers plus every `<dir>/*/ledger.toml` (`dir`
     /// relative to `base`), or the built-in ones alone with `None`. Only before the first `load`;
     /// every later `load` logs it first, so a replay loads the same set. Responds with the
-    /// ledgers, or every refusal.
+    /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
         check(self.image.is_none(), || "load ledgers before the image".into())?;
         let registry = match dir {
@@ -868,7 +873,8 @@ impl Session {
             .iter()
             .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("builtin", l.builtin.into())]))
             .collect();
-        Ok(map([("ledgers", Value::List(list))]))
+        let groups = registry.groups.iter().map(|g| map([("group", g.group.clone().into()), ("strategy", g.strategy.clone().into()), ("source", g.source.clone().into())])).collect();
+        Ok(map([("ledgers", Value::List(list)), ("groups", Value::List(groups))]))
     }
 
     /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,
@@ -912,6 +918,21 @@ impl Session {
             ("conflicts", get("conflicts")),
             ("file", get("file")),
         ]))
+    }
+
+    /// The `strategies` response (ledger-format.md §14.9): every strategy of the session's
+    /// registry, ledgers then EEC-V groups, with the fields a strategy list shows. Needs no image.
+    pub fn strategies_value(&self) -> Response {
+        Ok(map([("strategies", Value::List(self.registry().strategies().map(|s| s.list_value()).collect()))]))
+    }
+
+    /// The `strategy` response (§14.9): one strategy of the session's registry, by strategy key
+    /// or EEC-V group id, with its members, vehicles, features and catalogue entry. Needs no image.
+    pub fn strategy_value(&self, key: &str) -> Response {
+        match self.registry().strategy(key) {
+            Some(s) => Ok(s.detail_value()),
+            None => Err(format!("no strategy {key} in the session's ledgers")),
+        }
     }
 
     /// The verified ledger's profile when it declares `c`; otherwise the refusal (§6.4) for
@@ -1068,10 +1089,18 @@ impl Session {
         // the definition match.
         let map = identity::code_map(&cpu.bus);
         let id = identity::identify_with(&cpu.bus, &map);
-        let ledger_match = self.registry().match_image(&cpu.bus, &map, &id);
+        let registry = self.registry();
+        let verified = registry.match_image(&cpu.bus, &map, &id);
+        let ledger = verified.verified();
+        // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
+        // definition side as it is without it: related to the nearest other ledger, or none
+        // (ledger-format.md §14.7).
+        let ledger_match = match ledger {
+            Some(l) if l.definition.is_none() => registry.related(&cpu.bus, &map, &id),
+            _ => verified,
+        };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
-        let ledger = ledger_match.verified();
         let cursor = TableCursor::for_image(&cpu.bus);
         self.image = Some(Image {
             name,

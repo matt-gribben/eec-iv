@@ -1,0 +1,310 @@
+schema = "ledger/1"
+
+# EEC-V group CDAN4: '96-97 Mustang 3.8/4.6, T-Bird/Cougar.
+# An interim file (emulator/docs/plans/ledger-format.md section 14.8) that the loader holds apart
+# from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
+# Imported on 2026-11-21 from the strategy catalogue by tools/strategy-catalog/import.py; edit this
+# file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+group      = "eecv-CDAN4"
+strategy   = "CDAN4"
+short_name = "CDAN4"
+label      = "FACT"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
+
+[members.eecanalyzer-bbs4]
+catch  = "BBS4"
+image  = "public/eec-v/eecanalyzer/CDAN4/BBS4.BIN"
+size   = 114688
+sha256 = "bbb2fbd4e6db93802142ebcb7cbe7524a9fc4a763cde4e00f450b9c5e3d636fe"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 127 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-cca1]
+catch  = "CCA1"
+image  = "public/eec-v/eecanalyzer/CDAN4/CCA1.BIN"
+size   = 114688
+sha256 = "13f7c628f81080c21b3d74ad297819522d024c22a316350ae6ab2a0b700d35f5"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 128 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-ddx3]
+catch  = "DDX3"
+image  = "public/eec-v/eecanalyzer/CDAN4/DDX3.BIN"
+size   = 114688
+sha256 = "2a9e95a689d95cb4f7b94b164f4f4241fecec7469cb73302a89cf4c5414a92e0"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 129 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-ddx4]
+catch  = "DDX4"
+image  = "public/eec-v/eecanalyzer/CDAN4/DDX4.BIN"
+size   = 114688
+sha256 = "b1cb759be9841c4511066325dd1460af3d5d596370d90f670d8d617856ee20ea"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 130 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-fte1]
+catch  = "FTE1"
+image  = "public/eec-v/eecanalyzer/CDAN4/FTE1.BIN"
+size   = 114688
+sha256 = "80125270d482d997d9e56509bc8094387e31e8781fe324b989c4c3af05ae9082"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 131 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-ggl4]
+catch  = "GGL4"
+image  = "public/eec-v/eecanalyzer/CDAN4/GGL4.BIN"
+size   = 114688
+sha256 = "489cd7c22333d01f6fe84ba2571ffa7e234bf08a730f25192abc5b3752f59162"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 132 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-gls0]
+catch  = "GLS0"
+image  = "public/eec-v/eecanalyzer/CDAN4/GLS0.BIN"
+size   = 114688
+sha256 = "267e0514dc0e9ad0c70db7aa717282634d5e13544a8bccaf364c18a83fe57c08"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 133 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-hdd0]
+catch  = "HDD0"
+image  = "public/eec-v/eecanalyzer/CDAN4/HDD0.BIN"
+size   = 114688
+sha256 = "48c89d17b12ff8692ac7e033e49229293f11579bd18a31b1424a181d385f5853"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 134 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-hpp4]
+catch  = "HPP4"
+image  = "public/eec-v/eecanalyzer/CDAN4/HPP4.BIN"
+size   = 114688
+sha256 = "ac0b28f5f5a0759576e7bc88b0924f7f9492ed6ef6573a10a7d6f2d8acc733a5"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 135 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-hyy1]
+catch  = "HYY1"
+image  = "public/eec-v/eecanalyzer/CDAN4/HYY1.BIN"
+size   = 114688
+sha256 = "a9b535174a44c0e72828e8f58172e80b9f984e8a15bb422eda0d3756e7b8b276"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 136 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-jjt0]
+catch  = "JJT0"
+image  = "public/eec-v/eecanalyzer/CDAN4/JJT0.BIN"
+size   = 114688
+sha256 = "b15d5c0e5f311b218f6f4fdfff1d75a5689760b9d23f91a6acf0cf0c88fdb6ca"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 137 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-jpa1]
+catch  = "JPA1"
+image  = "public/eec-v/eecanalyzer/CDAN4/JPA1.BIN"
+size   = 114688
+sha256 = "e8bde9e831eb25d348b0b4c44c468d5d73bec4a02bdba55cfeaa34f601b210fb"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 138 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-jzp4]
+catch  = "JZP4"
+image  = "public/eec-v/eecanalyzer/CDAN4/JZP4.BIN"
+size   = 114688
+sha256 = "596561527a83746a2fc09c8d634c4f21f4b536f6708d1416e01550a7c0f1f8bb"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 139 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-kff4]
+catch  = "KFF4"
+image  = "public/eec-v/eecanalyzer/CDAN4/KFF4.BIN"
+size   = 114688
+sha256 = "3b0655f01852e2bb46a2c132510d0d4137330043482e1556cd6718accbf9773f"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 140 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-kza1]
+catch  = "KZA1"
+image  = "public/eec-v/eecanalyzer/CDAN4/KZA1.BIN"
+size   = 114688
+sha256 = "8db6f01b0ff7d6407973176482f91b305adc9345a8aabfce7f44984277799c90"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 141 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-ljc1]
+catch  = "LJC1"
+image  = "public/eec-v/eecanalyzer/CDAN4/LJC1.BIN"
+size   = 114688
+sha256 = "3d80d8d633ee2eb3f3d3d6d9df1c47a450b48ad7401bcc5b29689208a2852f96"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 142 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-llx4]
+catch  = "LLX4"
+image  = "public/eec-v/eecanalyzer/CDAN4/LLX4.BIN"
+size   = 114688
+sha256 = "5207ce410a47a26c0a6e0384f4b7b67e666eef83b024357f1b310df9cebd8253"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 143 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-nnc1]
+catch  = "NNC1"
+image  = "public/eec-v/eecanalyzer/CDAN4/NNC1.BIN"
+size   = 114688
+sha256 = "6572c4df86e33e5a1ce61383bf49e8dd76b8dfcabd57bfd3d723402aacf401db"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 144 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-nyc0]
+catch  = "NYC0"
+image  = "public/eec-v/eecanalyzer/CDAN4/NYC0.BIN"
+size   = 114688
+sha256 = "255233d146089e41d0fb97b56ecc7aef259c2d0bcc15b472253cd16246df1881"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 145 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-pcl4]
+catch  = "PCL4"
+image  = "public/eec-v/eecanalyzer/CDAN4/PCL4.BIN"
+size   = 114688
+sha256 = "4ece3caeb62c2ce4517141ebfd10e80ffac95dcad14999393ed7ff9453a29c82"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 146 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-rcx5]
+catch  = "RCX5"
+image  = "public/eec-v/eecanalyzer/CDAN4/RCX5.BIN"
+size   = 114688
+sha256 = "40ffe58e40e99c80e4a4b2b72785d1a5791d45e2d22c6126d3eaa443367ac963"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 147 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-spp5]
+catch  = "SPP5"
+image  = "public/eec-v/eecanalyzer/CDAN4/SPP5.BIN"
+size   = 114688
+sha256 = "132e9f4c5015e381e3ea17fdaa3ddc36735cddfa7ad463d5e32ea401599748d5"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 148 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-zxa4]
+catch  = "ZXA4"
+image  = "public/eec-v/eecanalyzer/CDAN4/ZXA4.BIN"
+size   = 114688
+sha256 = "552a93bcfd85b6d05aefb6009e8e37c02ec15ea5daa385657cc2e25bd74b2311"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 149 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[sources]
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MCD = "Moates CDAN4 page: https://shop.moates.net/pages/96-97-mustang-3-8l-4-6l-2v-gt-4-6l-4v-cobra-town-car-thunderbird-etc-cdan4-strategy"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-CDX = "CDAN4 definition workbook: https://www.eecanalyzer.net/index.php/free-strategies-calibrations (file 'CDAN4', 61.52 KB)"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-TP = "TunerPro bin definitions: https://tunerpro.net/downloadBinDefs.htm"
+S-WP-MUS = "Wikipedia: Ford Mustang (fourth generation): https://en.wikipedia.org/wiki/Ford_Mustang_(fourth_generation)"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+
+[application.all]
+summary = "'96-97 Mustang 3.8/4.6, T-Bird/Cougar"
+vehicle = { v = "Ford Mustang (3.8 V6, GT 4.6 2V, Cobra 4.6 4V) and Ford Thunderbird / Mercury Cougar (4.6, 3.8), per catch code; the strategy also covers Crown Victoria, Grand Marquis and Town Car", label = "FACT", src = "S-FS1, S-CT, S-MX, S-MS, S-MCD" }
+years = { v = "1996-97", label = "FACT", src = "S-MS, S-MC, S-FS1" }
+market = { v = "US (Federal and California emissions variants)", label = "INFERENCE", src = "S-FS1" }
+engine_code = { label = "UNKNOWN", src = "S-FS1, S-MCD" }
+displacement = { v = "3.8 or 4.6, per catch code", label = "FACT", src = "S-FS1, S-CT" }
+valves = { v = "4.6 GT 2 per cylinder; 4.6 Cobra 4 per cylinder; 3.8 UNKNOWN", label = "FACT", src = "S-MCD" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "manual or automatic, per catch code; '4R70W 4 speed automatic transmission or Tremec 5 speed manual'", label = "FACT", src = "S-FS1, S-MCD" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "2 (112 KB, file order bank 1 then bank 8)", label = "FACT", src = "S-EV" }
+checksum = { v = "sums to zero under the real bank order (bank 8 2000-FFFF plus bank 1 2000-FEFF) [EV][CDX] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CDX, S-CAT" }
+box_code = { v = "part numbers F6ZF-, F6PF-, F6SF-, F7ZF-, F7SF-12A650-xx; hardware ML2-334/334A (automatic GT, Cobra, 4.6 Thunderbird/Cougar), ML2-335 (manual GT), ML2-304/304A and ML2-309/309A (3.8)", label = "FACT", src = "S-FS1" }
+cylinders = { v = "6 (3.8 V6) or 8 (4.6 V8)", label = "FACT", src = "S-MCD, S-FS1" }
+ignition = { v = "vendor text: 'EDIS coil packs backed by a 36-1 crank trigger wheel'; not yet confirmed in the ROM (open question 13)", label = "FACT", src = "S-MCD, S-EV" }
+fuel_metering = { v = "MAF and sequential injection ('sequential injection for up to 8 injectors, MAF air metering', vendor text); the definition has MAF_HI_ER/MAF_LO_ER scalars", label = "FACT", src = "S-MCD, S-CDX" }
+dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
+pats = { label = "UNKNOWN", src = "S-SCAN, S-EV", note = "UNKNOWN: VID block present; no PATS byte identified for 112 KB images" }
+
+[catalogue]
+family = "EEC-V"
+row = 54
+section = "eecv"
+strategy_name = { v = "CDAN4 (VID text CDAN4xx.HEX in all 23)", label = "FACT", src = "S-EA, S-ROM, S-MS, S-MX" }
+catch_codes = { v = "BBS4, CCA1, DDX3, DDX4, FTE1, GGL4, GLS0, HDD0, HPP4, HYY1, JJT0, JPA1, JZP4, KFF4, KZA1, LJC1, LLX4, NNC1, NYC0, PCL4, RCX5, SPP5, ZXA4 (file names; the DDX3 file's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration: see the per-catch-code table)", label = "FACT", src = "S-EA, S-MC, S-ROM" }
+emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; BBS4 boots through banking to the I/O-expander poll", label = "FACT", src = "S-EV" }
+census = "6828 instructions: bank 1 3052, bank 8 3776; ROMBANK 1:31, 8:12, 15:3 (identical in all 23)"
+notes = [
+  "The second VID field starts F6ZF, F7ZF, F6PF, F7SF or F6SF; copyright 1996 or 1997 [ROM].",
+  "The CDAN4 definition (eecanalyzer xlsx) names two-bank HEGO, IMRC tables and automatic-transmission tables [CDX], so one strategy carries all of them.",
+  "The TunerPro CDAN4 XDF is for 256 KB '0189' files, not these 112 KB files (search summary) [TP].",
+  "The manual gearbox is 'Tremec' in [MCD] and 'Borg-Warner T-45' in [WP-MUS] (search summary); whether these are one unit under two names is UNKNOWN.",
+]
+per_catch = [
+  "| Image | FS1 [FS1]: year, model, engine, transmission, emissions, part number, hardware | CoreTuning [CT] | Other sources | Bank 1 cluster [ROM] | Verdict |",
+  "|---|---|---|---|---|---|",
+  "| BBS4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-NE, ML2-334 & 334A | Mustang 4.6L | chart: BBS0 (CDANA), BBS1/BBS2 (CDAN3) = 1996 Mustang GT 4.6L 2V [MC] | 100 % DDX4; 99.8 % DDX3 | FACT: Mustang 4.6 auto, CA emissions. GT 2V INFERENCE |",
+  "| DDX3 | 1996 Mustang 4.6, automatic, Federal, F6ZF-12A650-MD, ML2-334 & 334A | Mustang 4.6L; DDX3 = CDAN4C2, DDX4 = CDAN4C5 | chart: DDX0-2 = 1996 Mustang GT 4.6L 2V [MC] | 99.8 % BBS4/DDX4 | CONFLICT: file name DDX3 (CDAN4C2, F6ZF-12A650-MD [CT][FS1]) \\| the image's own VID at file offset 0xDF06 reads CDAN4C5 / F6ZFME, DDX4's calibration [ROM]. It differs from DDX4 in 104 bytes, so it is not the same image. Mustang 4.6 auto either way |",
+  "| DDX4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-ME, ML2-334 & 334A | Mustang 4.6L | as DDX3 | 100 % BBS4 | FACT: Mustang 4.6 auto, Federal |",
+  "| JZP4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-GE, ML2-334 & 334A | Mustang 4.6L | chart: JZP0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % KFF4 | FACT: Mustang 4.6 auto, Federal |",
+  "| KFF4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-HE, ML2-334 & 334A | Mustang 4.6L | chart: KFF0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % JZP4 | FACT: Mustang 4.6 auto, CA emissions |",
+  "| GGL4 | 1996-97 Mustang 4.6, manual, Federal, F6ZF-12A650-EE, ML2-335 | Mustang 4.6L | chart: GGL0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % HPP4; 99.9 % ZXA4/PCL4 | FACT: Mustang 4.6 manual, Federal |",
+  "| HPP4 | 1996-97 Mustang 4.6, manual, California/Mass/NY, F6ZF-12A650-FE, ML2-335 | Mustang 4.6L | chart: HPP0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % GGL4 | FACT: Mustang 4.6 manual, CA emissions |",
+  "| PCL4 | 1996-97 Mustang 4.6, manual, California/Mass/NY, F6ZF-12A650-LE, ML2-335 | Mustang 4.6L | chart: PCL0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % ZXA4 | FACT: Mustang 4.6 manual, CA emissions |",
+  "| ZXA4 | 1996-97 Mustang 4.6, manual, Federal, F6ZF-12A650-KE, ML2-335 | Mustang 4.6L | chart: ZXA0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % PCL4 | FACT: Mustang 4.6 manual, Federal |",
+  "| CCA1 | 1996-97 Mustang 'Cobra; Convertible', 4.6, no transmission field, F6ZF-12A650-VB, ML2-334 & 334A | Mustang 4.6L | strategy text: '4.6L 4V in Mustang Cobra' [MCD] | 100 % LLX4; 91.1 % manual GT | FACT: Mustang Cobra convertible 4.6 (4V at strategy level). Manual INFERENCE (cluster; T-45 listed for 1996-99 Cobra [WP-MUS], search summary) |",
+  "| LLX4 | 1996-97 Mustang 'Cobra; Coupe', 4.6, F6ZF-12A650-JE, ML2-334 & 334A | Mustang 4.6L | 'LLX4 = CDAN4 (96-97 Cobra 4.6L 32v)' [MX]; chart: LLX0-3 = Mustang GT 4.6L [MC] | 100 % CCA1 | CONFLICT: Cobra [FS1][MX] \\| GT lineage [MC]. The ROM supports Cobra (91 % to the GT images) |",
+  "| FTE1 | 1996-97 Thunderbird and Mercury Cougar, 4.6, F7SF-12A650-AB, ML2-334 & 334A | Cougar/T-Bird 4.6L | | 100 % LJC1; 90.7 % automatic GT | FACT: Thunderbird/Cougar 4.6. Automatic INFERENCE (cluster) |",
+  "| LJC1 | 1996-97 Thunderbird and Cougar, 4.6, F7SF-12A650-BB, ML2-334 & 334A | Cougar/T-Bird 4.6L | | 100 % FTE1 | FACT: Thunderbird/Cougar 4.6 |",
+  "| HYY1 | 1997 Mustang 3.8, manual, Federal, F7ZF-12A650-BB, ML2-304 & 304A | Mustang 3.8L | | 100 % JJT0/KZA1 | FACT: 1997 Mustang 3.8 manual, Federal |",
+  "| KZA1 | 1997 Mustang 3.8, manual, California, F7ZF-12A650-DB, ML2-304 & 304A | Mustang 3.8L | | 100 % NYC0/HYY1 | FACT: 1997 Mustang 3.8 manual, California |",
+  "| JJT0 | 1996 Mustang 3.8, F6PF-12A650-XA, ML2-304 & 304A | Mustang 3.8L | | 100 % HYY1/NYC0 | FACT: 1996 Mustang 3.8 |",
+  "| NYC0 | 1996 Mustang 3.8, F6PF-12A650-YA, ML2-304 & 304A | Mustang 3.8L | | 100 % KZA1/JJT0 | FACT: 1996 Mustang 3.8 |",
+  "| GLS0 | 1996 Mustang 3.8, F6PF-12A650-VA, ML2-309 & 309A | Mustang 3.8L | | 100 % HDD0/JPA1; 99.3 % JJT0 | FACT: 1996 Mustang 3.8 |",
+  "| HDD0 | 1996 Mustang 3.8, F6PF-12A650-WA, ML2-309 & 309A | Mustang 3.8L | | 100 % GLS0/NNC1; 99.3 % NYC0 | FACT: 1996 Mustang 3.8 |",
+  "| JPA1 | 1997 Mustang 3.8, automatic, Federal, F7ZF-12A650-CB, ML2-309 & 309A | Mustang 3.8L | | 100 % NNC1/GLS0; 99.3 % HYY1 | FACT: 1997 Mustang 3.8 auto, Federal |",
+  "| NNC1 | 1997 Mustang 3.8, automatic, California, F7ZF-12A650-EB, ML2-309 & 309A | Mustang 3.8L | | 100 % JPA1/HDD0; 99.3 % KZA1 | FACT: 1997 Mustang 3.8 auto, California |",
+  "| RCX5 | 1996-97 Thunderbird and Cougar 3.8, Federal, F6SF-12A650-AF, ML2-309 & 309A | 'T_BIRD, 3.8L, 1996' and 'COUGAR, 3.8L, 1997', both CDAN4FZ | 'RCX5 = CDAN4 (97 Tbird 3.8L v6)' [MX] | 100 % SPP5; 90.8 % GLS0/JPA1/NNC1 | FACT: 1996-97 Thunderbird and Cougar 3.8, Federal |",
+  "| SPP5 | 1996-97 Thunderbird and Cougar 3.8, California/Mass/NY, F6SF-12A650-BF, ML2-309 & 309A | Cougar/T-Bird 3.8L | | 100 % RCX5 | FACT: 1996-97 Thunderbird and Cougar 3.8, CA emissions |",
+  "",
+  "- Bank 1 cluster: equal bytes at equal offsets over bank 1 (0xE000 bytes) against the nearest images; 100 % means at least 99.95 %. No two images are byte-identical [ROM].",
+  "- The VID part field of each of the other 22 images (for example F6PFVA, F7ZFCB, F6SFAF) is the FS1 part number for its catch code; DDX3's is F6ZFME, DDX4's part number [ROM][FS1].",
+  "- Every one of the 23 codes is under CDAN4 in the Moates chart with '1996-1997 \\| Crown Vic, Mustang, T-Bird', except the LLX row [MC].",
+]

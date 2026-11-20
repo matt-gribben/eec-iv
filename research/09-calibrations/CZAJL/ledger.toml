@@ -1,0 +1,81 @@
+schema = "ledger/1"
+
+# Strategy ledger for CZAJL: Lincoln Mark VIII 4.6.
+# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
+# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
+# tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-ca4773389794ee78"
+strategy   = "CZAJL"
+short_name = "CZAJL"
+reference  = "eecanalyzer-dza1"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 38"
+
+[members.eecanalyzer-dza1]
+catch              = "DZA1"
+image              = "public/eec-iv/eecanalyzer/CZAJL/DZA1.bin"
+size               = 57344
+sha256             = "166e76725f36cba09faf85d796a087415282ea12da100fb7e275f976b58e5de7"
+calibration        = "35a18b3ee86f8851"
+fingerprint        = "ck@3a2a-reset0f97c398b366fd47"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 38; roms/public/catalog.tsv row 36 (size, sha256); catch code from the file name"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "Lincoln Mark VIII 4.6"
+vehicle = { v = "Lincoln Mark VIII", label = "FACT", src = "S-MS, S-CT" }
+years = { v = "1994", label = "FACT", src = "S-CT" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "4.6", label = "FACT", src = "S-CT" }
+valves = { v = "4 per cylinder (DOHC)", label = "INFERENCE", src = "S-GK" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { label = "UNKNOWN", src = "S-CT, S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-fffc @3a2a sums to zero in 1 of 1", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { label = "UNKNOWN", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "EDIS-8: SAW on HSO ch8, +2048 µs adder on ([0xe886] = 1); built for a 2.0 µs tick", label = "FACT", src = "S-IGN" }
+fuel_metering = { v = "MAF: MAF-shaped curve 0xD814 changes a run when scaled; bench injectors: 8 ch once per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "on; starts in CART mode (CCR 0x90 at 2152; cal byte 0xE61D = 0x03); Go CART 0x9292 at 5202; the only DCL image with no 2400-baud handshake first", label = "FACT", src = "S-DCL" }
+duce = { v = "used (0940+)", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 13
+section = "tbird"
+strategy_name = { v = "CZAJL", label = "FACT", src = "S-MS, S-CT, S-MC" }
+catch_codes = { v = "DZA1", label = "FACT", src = "S-CT, S-MC" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-8 with no plant profile; built for a 2.0 µs tick, the emulator runs a fixed 2.4 µs tick, so its timing reads x1.2", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS] and [CT] name it.",
+]
+
+[profile]
+capabilities = []

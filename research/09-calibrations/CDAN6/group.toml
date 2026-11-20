@@ -1,0 +1,75 @@
+schema = "ledger/1"
+
+# EEC-V group CDAN6: '96-97 Panther 4.6 (Crown Vic or Town Car).
+# An interim file (emulator/docs/plans/ledger-format.md section 14.8) that the loader holds apart
+# from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
+# Imported on 2026-11-21 from the strategy catalogue by tools/strategy-catalog/import.py; edit this
+# file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+group      = "eecv-CDAN6"
+strategy   = "CDAN6"
+short_name = "CDAN6"
+label      = "FACT"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
+
+[members.eecanalyzer-jje1]
+catch  = "JJE1"
+image  = "public/eec-v/eecanalyzer/CDAN6/JJE1.BIN"
+size   = 114688
+sha256 = "1dce71a3d79d07b93bc10e28824829e7e749ba48ccc3acb696bb40ac6250bcc7"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 150 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[sources]
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-VIN = "Wikibooks: Ford VIN codes: https://en.wikibooks.org/wiki/Vehicle_Identification_Numbers_(VIN_codes)/Ford/VIN_Codes"
+S-GK = "General knowledge: no fetched source"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+
+[application.all]
+summary = "'96-97 Panther 4.6 (Crown Vic or Town Car)"
+vehicle = { v = "Ford Crown Victoria 4.6 [CT] | 1996 Lincoln Town Car 4.6 [FS1] (its part number F6PF-12A650-DFB matches the VID field F6PFDFB); the strategy covers Grand Marquis, Crown Victoria and Town Car [MS]", label = "CONFLICT", src = "S-CT, S-FS1, S-ROM, S-MS" }
+years = { v = "'96/97 [MS]; 1996 [CT] | VID copyright 1998 [ROM]", label = "CONFLICT", src = "S-MS, S-CT, S-ROM" }
+market = { v = "US", label = "INFERENCE", src = "S-MS" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "4.6", label = "FACT", src = "S-MS, S-CT, S-FS1" }
+valves = { v = "2 per cylinder (SOHC; the VIN table gives the Panther 4.6 as SOHC 2V)", label = "INFERENCE", src = "S-VIN" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { label = "UNKNOWN", src = "S-MC, S-FS1", note = "UNKNOWN (the FS1 JJE1 page has no transmission field)" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "2 (112 KB, [1, 8])", label = "FACT", src = "S-EV" }
+checksum = { v = "sums to zero under the real bank order [EV] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CAT" }
+box_code = { v = "F6PF-12A650-DFB (other part number F6PZ-12A650-DFB), HW ML2-333, module 'FD-F11/FD-F12 (EEC-V)'; the VID field F6PFDFB is the same part number", label = "FACT", src = "S-FS1, S-ROM" }
+cylinders = { v = "8", label = "INFERENCE", src = "S-GK" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { label = "UNKNOWN", src = "S-MS, S-CT" }
+dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
+pats = { label = "UNKNOWN", src = "S-SCAN, S-EV", note = "UNKNOWN: VID block present; no PATS byte identified for 112 KB images" }
+
+[catalogue]
+family = "EEC-V"
+row = 55
+section = "eecv"
+strategy_name = { v = "CDAN6 (VID text CDAN6E5.HEX)", label = "FACT", src = "S-EA, S-ROM, S-MS" }
+catch_codes = { v = "JJE1", label = "FACT", src = "S-MC, S-EA" }
+emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV" }
+census = "6847 instructions, bank 8 3795 (differs from CDAN4)"
+notes = [
+  "Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].",
+  "[CT] gives JJE1 as CDAN6E5, which matches the VID text, with 'Crown Vic, 4.6L, 1996'. [FS1] gives the same catch code to the 1996 Lincoln Town Car 4.6. [MC] lists JJE1 under CDAN6 with no vehicle data.",
+]

@@ -1,0 +1,212 @@
+//! The strategy ledgers of the research tree (`research/09-calibrations/*/ledger.toml` and the
+//! EEC-V `group.toml` files) as `Registry::load_dir` reads them: every EEC-IV key of the identity
+//! golden file has its ledger, GUFB's profile is the built-in one, no stub declares a capability,
+//! and loading them changes no gate (`docs/plans/ledger-format.md` §14.7, tests E5 and E6).
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::process::Command as Process;
+
+use eec_emu::ledger::{Capability, Registry, StrategyLedger};
+use eec_emu::session::{Command, PlantKind, Session, Value};
+use eec_emu::tables::GUFB;
+
+fn research() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations")
+}
+
+fn catalogue() -> &'static Registry {
+    Registry::load_dir(&research()).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()))
+}
+
+/// (path, key, calibration, fingerprint) of every row of `tests/data/identity-golden.tsv`.
+fn golden() -> Vec<(String, String, String, String)> {
+    let text = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/identity-golden.tsv")).unwrap();
+    text.lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|l| {
+            let c: Vec<&str> = l.split('\t').collect();
+            (c[0].to_string(), format!("v3-{}", c[2]), c[3].to_string(), c[5].to_string())
+        })
+        .collect()
+}
+
+/// Everything of a ledger but its description and where it was read from.
+fn profile_side(l: &StrategyLedger) -> String {
+    format!(
+        "{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        l.key,
+        l.strategy,
+        l.name,
+        l.short_name,
+        l.signature,
+        l.members,
+        l.reference,
+        l.identity,
+        l.definition.as_ref().map(|d| (&d.name, &d.tables, &d.functions, &d.strategies)),
+        l.axes,
+        l.tables,
+        l.functions,
+        l.scalars,
+        l.flags,
+        l.ram,
+        l.relations,
+        l.signals,
+        (&l.profile, &l.conflicts)
+    )
+}
+
+/// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
+/// golden file, with exactly its images as members, and the 8 EEC-V groups; GUFB's capabilities
+/// and every part of its ledger that a consumer reads equal the built-in ledger's; no other ledger
+/// declares a capability, has a profile, a definition or a signature.
+#[test]
+fn catalogue_ledgers_load() {
+    let reg = catalogue();
+    let gold = golden();
+    let keys: BTreeSet<String> = gold.iter().map(|g| g.1.clone()).collect();
+    assert_eq!(keys.len(), 53);
+    assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
+    assert_eq!(reg.ledgers.len(), 53, "one ledger per key");
+    assert_eq!(reg.groups.len(), 8);
+    assert_eq!(
+        reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
+        ["eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-NGIC9", "eecv-NGICA", "eecv-RZASA", "eecv-RZAU1"].into_iter().collect()
+    );
+
+    // GUFB: the directory copy replaces the built-in one and differs only in its description.
+    let gufb = reg.by_key(GUFB).unwrap();
+    let builtin = Registry::builtin().by_key(GUFB).unwrap();
+    assert!(!gufb.builtin);
+    assert_eq!(
+        Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
+        Capability::ALL.to_vec(),
+        "GUFB declares every capability"
+    );
+    assert_eq!(gufb.profile.capabilities, builtin.profile.capabilities);
+    assert_eq!(profile_side(gufb), profile_side(builtin));
+    assert_eq!(gufb.description, builtin.description, "the built-in file is the same file");
+    assert!(gufb.description.catalogue.is_some());
+    assert_eq!(gufb.description.applications[0].engine(), Some("ford-302-ho-1989"));
+
+    // Every other ledger is a stub.
+    for l in reg.ledgers.iter().filter(|l| l.key != GUFB) {
+        let p = &l.profile;
+        assert!(p.capabilities.is_empty(), "{} declares {:?}", l.source, p.capabilities);
+        assert!(
+            p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none(),
+            "{}",
+            l.source
+        );
+        assert!(l.definition.is_none() && l.signature.is_none(), "{}", l.source);
+        assert!(l.description.catalogue.is_some() && !l.description.applications.is_empty(), "{}", l.source);
+    }
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L)");
+    for c in Capability::ALL {
+        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+    }
+    assert_eq!(reg.cal_ledgers().len(), 1);
+
+    // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
+    // and sha256 checked against the image when the corpus is present.
+    for l in &reg.ledgers {
+        let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (format!("public/{}", g.0), g.2.clone(), g.3.clone())).collect();
+        let mut have: Vec<_> = l.members.iter().map(|m| (m.image.clone(), m.calibration.clone(), m.fingerprint.clone())).collect();
+        want.sort();
+        have.sort();
+        assert_eq!(have, want, "{}", l.source);
+    }
+    if common::corpus().is_dir() {
+        for l in &reg.ledgers {
+            for m in &l.members {
+                let rom = common::required(&m.image).unwrap();
+                assert_eq!(rom.len() as u64, m.size, "{} {}", l.source, m.id);
+                if let Some(h) = &m.sha256 {
+                    assert_eq!(&eec_emu::sha256::hex(&rom), h, "{} {}", l.source, m.id);
+                }
+            }
+        }
+        for g in &reg.groups {
+            for m in &g.members {
+                let rom = common::required(&m.image).unwrap();
+                assert_eq!((rom.len() as u64, eec_emu::sha256::hex(&rom)), (m.size, m.sha256.clone()), "{} {}", g.source, m.id);
+            }
+        }
+    }
+}
+
+/// The responses that a stub could change: the definition match, the capability report and every
+/// gated command's refusal.
+fn gate_view(s: &mut Session) -> Vec<String> {
+    let info = s.execute(Command::Info).unwrap();
+    let mut out = vec![
+        format!("{:?}", info.get("definition_match")),
+        format!("{:?}", info.get("definition")),
+        format!("{:?}", info.get("capabilities")),
+        format!("{:?}", info.get("a9l_features")),
+        format!("{:?}", s.execute(Command::Definition).map(|d| d.get("match").cloned())),
+    ];
+    for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
+        out.push(format!("{:?}", s.execute(c)));
+    }
+    out
+}
+
+/// E6: for a patched GUFB (A9L2), a strategy with tables elsewhere (A9P, GUF1), an unrelated one
+/// (LA3) and an image whose verdict is not ok (P3M), the definition match, the capability report
+/// and every gated refusal are the same with the research ledgers loaded as with the built-in
+/// ones; only `info.ledger` changes, naming the stub. A9L2 is still reported related to GUFB.
+#[test]
+fn stubs_change_no_gate() {
+    let images = [
+        ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "v3-e449c592a23508e6"),
+        ("public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "v3-d444a58c98536afc"),
+        ("public/eec-iv/openeec-LA3/la3.bin", "v3-a6b72125109aee48"),
+        ("public/eec-iv/mercury64/KID2/P3M.bin", "v3-f2952ea2fa7fa1cd"),
+    ];
+    let reg = catalogue();
+    for (path, key) in images {
+        let Some(rom) = common::required(path) else { return };
+        let mut builtin = Session::new();
+        let mut dir = Session::with_registry(reg);
+        let a = builtin.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
+        let b = dir.execute(Command::Load { path: path.into(), image: rom }).unwrap();
+        assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
+        assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
+        assert_eq!(gate_view(&mut builtin), gate_view(&mut dir), "{path}");
+        let l = dir.ledger_value().unwrap();
+        assert_eq!(l.get("key"), Some(&Value::Str(key.into())), "{path}");
+        assert_eq!(l.get("capabilities"), Some(&Value::List(Vec::new())), "{path}");
+        assert!(l.get("member").is_some_and(|m| m.as_str().is_some()), "{path}: the image is a member of its stub");
+    }
+    // A9L2 keeps its related report.
+    let Some(rom) = common::required(images[0].0) else { return };
+    let mut dir = Session::with_registry(reg);
+    let info = dir.execute(Command::Load { path: "A9L2.bin".into(), image: rom }).unwrap();
+    let m = info.get("definition_match").unwrap();
+    assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
+    assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
+    assert!(dir.execute(Command::KeyCycle).unwrap_err().contains("not GUFB (A9L) (nearest verified: GUFB"));
+    // `ledger` names the stub and, from the related search, GUFB.
+    let l = dir.ledger_value().unwrap();
+    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(GUFB.to_string()))));
+}
+
+/// The committed catalogue (`research/09-calibrations/strategy-catalog.md` and `.tsv`) is what
+/// `gen.py` makes from the ledgers (§14.10, E8), so a ledger edit without regeneration fails here.
+/// `gen.py --check` also refuses a member `catch` its `catch_codes` cell does not list (§14.7).
+/// It needs python3 3.11 or later (for tomllib); without it the test fails, it is not skipped.
+#[test]
+fn catalogue_is_generated_from_the_ledgers() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let gen = repo.join("research/09-calibrations/tools/strategy-catalog/gen.py");
+    let out = Process::new("python3")
+        .arg(&gen)
+        .arg(&repo)
+        .arg("--check")
+        .output()
+        .unwrap_or_else(|e| panic!("python3 (3.11 or later) runs gen.py --check: {e}"));
+    assert!(out.status.success(), "gen.py --check:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}

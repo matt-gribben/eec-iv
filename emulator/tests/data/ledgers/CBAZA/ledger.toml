@@ -1,0 +1,175 @@
+schema = "ledger/1"
+
+# Test fixture: a frozen copy of research/09-calibrations/CBAZA/ledger.toml as imported on
+# 2026-11-21, read by tests/ledger_format.rs and tests/ledger_gufb.rs (ledger-format.md section 14.11).
+# The research file is the source and may change; this copy changes only with the format.
+
+[identity]
+key        = "v3-55916edcdf4a3345"
+strategy   = "CBAZA"
+short_name = "CBAZA"
+reference  = "eecanalyzer-fcl0"
+label      = "FACT"
+src        = "emulator/tests/data/identity-golden.tsv rows 30-37, 108"
+
+[members.eecanalyzer-fcl0]
+catch              = "FCL0"
+image              = "public/eec-iv/eecanalyzer/CBAZA/FCL0.BIN"
+size               = 57344
+sha256             = "96b16b3a9edb083badc47861d7b443b30c8e9148aa6ba35741fa12f425119125"
+calibration        = "0a5fdca129ac61f0"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 30; roms/public/catalog.tsv row 28 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-j4j1]
+catch              = "J4J1"
+image              = "public/eec-iv/eecanalyzer/CBAZA/J4J1.BIN"
+size               = 57344
+sha256             = "2867272a291a035ac875d0fe31bad0f624ea66bcc39c32ff8a9b6637d06cfa93"
+calibration        = "33cca049018744ac"
+fingerprint        = "ck@none-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 31; roms/public/catalog.tsv row 29 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-l4c1]
+catch              = "L4C1"
+image              = "public/eec-iv/eecanalyzer/CBAZA/L4C1.BIN"
+size               = 57344
+sha256             = "16f267df23c395d70a700b7bfcd91f14634a9b8e421e8838da00a5f027e27d6e"
+calibration        = "f964ee74b30c7b51"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 32; roms/public/catalog.tsv row 30 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-s4m1]
+catch              = "S4M1"
+image              = "public/eec-iv/eecanalyzer/CBAZA/S4M1.BIN"
+size               = 57344
+sha256             = "9721cc86814d252549d3abb2dde5b59a4c38035de11edfbe65d7ac6254316d25"
+calibration        = "e57fdd79be4925c9"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 33; roms/public/catalog.tsv row 31 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-t4m0]
+catch              = "T4M0"
+image              = "public/eec-iv/eecanalyzer/CBAZA/T4M0.BIN"
+size               = 57344
+sha256             = "b08b47308eb571ba46c2dcbcd28b174a44fd858bbe8017f0926129d64c935032"
+calibration        = "42474092e7d7073e"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 34; roms/public/catalog.tsv row 32 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-u4p0]
+catch              = "U4P0"
+image              = "public/eec-iv/eecanalyzer/CBAZA/U4P0.BIN"
+size               = 57344
+sha256             = "c9bd5eeefc35915453e182ef26d7000b954b7e534daa5123d719227a29c4c67c"
+calibration        = "4d96880a00dd0f5b"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 35; roms/public/catalog.tsv row 33 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-w4h0]
+catch              = "W4H0"
+image              = "public/eec-iv/eecanalyzer/CBAZA/W4H0.BIN"
+size               = 57344
+sha256             = "0622890117a9bd2f55e97c676bffc1b0e96c7c4ab1ee5f752bcd668c157ad91e"
+calibration        = "c040df1bbda7a2e4"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 36; roms/public/catalog.tsv row 34 (size, sha256); catch code from the file name"
+
+[members.eecanalyzer-za0]
+catch              = "ZA0"
+image              = "public/eec-iv/eecanalyzer/CBAZA/ZA0.BIN"
+size               = 57344
+sha256             = "1b8c7aef81e10712b2bcc188fd40a40990a725ec094204fcb90de407bbcfe855"
+calibration        = "8ddb2cf8998b3eca"
+fingerprint        = "ck@4194-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+field_labels       = { catch = "INFERENCE" }
+src                = "identity-golden.tsv row 37; roms/public/catalog.tsv row 35 (size, sha256); catch code from the file name"
+
+[members.mercury64-t4m02]
+image              = "public/eec-iv/mercury64/KID2/T4M02.bin"
+size               = 57344
+sha256             = "f8092c674cf51b1bb5e2619bc0442baee3cfb17f22b1103041240cafe169eef3"
+calibration        = "4a489f9b6fcc47d4"
+fingerprint        = "ck@none-resetf22fa74a4823d2c4"
+definition_checked = false
+label              = "FACT"
+src                = "identity-golden.tsv row 108; roms/public/catalog.tsv row 106 (size, sha256)"
+
+[sources]
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
+S-EMU = "Emulator README: emulator/README.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+
+[application.all]
+summary = "'94-95 Mustang 5.0 (SN95)"
+vehicle = { v = "Ford Mustang 5.0 (SN95), including the 1995 Cobra (J4J1); per CoreTuning FCL0 is a truck 5.0 and ZA0 a Mustang 5.8", label = "FACT", src = "S-MS, S-MX, S-CT, S-XA, S-MC" }
+years = { v = "1994-95", label = "FACT", src = "S-MS, S-CT" }
+market = { v = "US", label = "INFERENCE", src = "S-CT" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "5.0; ZA0 5.8", label = "FACT", src = "S-CT" }
+valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "T4M0 'Automatic (EOD)' (one source); others UNKNOWN", label = "FACT", src = "S-MC" }
+
+[features]
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
+banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
+checksum = { v = "2000-fffc @4194 sums to zero in 7 of 9; table not found in CBAZA/J4J1.BIN, mercury64/KID2/T4M02.bin", label = "FACT", src = "S-CAT, S-RD" }
+box_code = { v = "J4J1 = F4ZF-12A650-JB, SMD-333", label = "FACT", src = "S-XA" }
+cylinders = { v = "8", label = "FACT", src = "S-IGN" }
+ignition = { v = "TFI: SPOUT on HSO ch8; no SAW code", label = "INFERENCE", src = "S-IGN" }
+fuel_metering = { v = "MAF: MAF-shaped curve 0xD8FE changes a run when scaled; bench injectors: 8 ch once per cycle", label = "INFERENCE", src = "S-SCAN, S-SW" }
+dcl = { v = "9600 group: DCL on; Go CART CCR 0x92 at 58a1; config byte [Rf6+e3] (ZA0 0xE757 = 0x06)", label = "FACT", src = "S-DCL" }
+duce = { v = "used (0940-096E)", label = "FACT", src = "S-DCL" }
+pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+
+[catalogue]
+family = "EEC-IV"
+row = 8
+section = "sn95"
+strategy_name = { v = "CBAZA", label = "FACT", src = "S-MS, S-MX, S-CT" }
+catch_codes = { v = "FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0 (mercury64/KID2/T4M02.bin is a further T4M0-named file)", label = "FACT", src = "S-CT" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "ZA0 at 5.8 L is the 1995 Cobra R (INFERENCE, general knowledge) [GK].",
+  "[MC] years for U4P0 and W4H0 (1994-1996, 1994-1997) look like spreadsheet fill.",
+]
+
+[profile]
+capabilities = []
