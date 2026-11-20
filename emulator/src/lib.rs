@@ -31,6 +31,7 @@ pub mod routine;
 pub mod session;
 pub mod sto;
 pub mod tables;
+pub mod toml;
 
 pub use bus::Bus;
 pub use cpu::{Cpu, CpuKind, Event};

@@ -1,0 +1,440 @@
+//! The TOML subset shared by the engine definitions (`defs`) and the strategy ledgers
+//! (`ledger`): `[a.b]` headers, bare and basic-string keys, basic strings with the escapes
+//! `\" \\ \n \t \r \uXXXX`, decimal integers and floats, booleans, arrays (which may span lines
+//! and nest), single-line inline tables, and `#` comments. Dates, multi-line and literal strings,
+//! hex/octal/binary integers, dotted keys and arrays of tables are refused with the line named.
+//!
+//! This module uses only `std`: the build script includes it (`#[path = "src/toml.rs"]`) to read
+//! the built-in ledger at compile time.
+
+use std::fmt;
+
+/// A parsed TOML value.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Str(String),
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Array(Vec<Value>),
+    Table(Table),
+}
+
+impl Value {
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Int(i) => Some(*i as f64),
+            Value::Float(f) => Some(*f),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Value::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    /// A flat numeric array.
+    pub fn as_f64_vec(&self) -> Option<Vec<f64>> {
+        match self {
+            Value::Array(a) => a.iter().map(Value::as_f64).collect(),
+            _ => None,
+        }
+    }
+
+    /// The value's type, as refusals name it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Value::Str(_) => "string",
+            Value::Int(_) => "integer",
+            Value::Float(_) => "float",
+            Value::Bool(_) => "boolean",
+            Value::Array(_) => "array",
+            Value::Table(_) => "table",
+        }
+    }
+}
+
+/// One `key = value` (or sub-table) with where it was written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub key: String,
+    /// Written as a quoted key.
+    pub quoted: bool,
+    pub value: Value,
+    /// 1-based source line.
+    pub line: usize,
+}
+
+/// A table in file order. Keys are unique.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Table {
+    pub entries: Vec<Entry>,
+    /// Defined by its own `[header]` (a second header for it is an error).
+    explicit: bool,
+    /// Written as an inline `{ … }` table.
+    inline: bool,
+}
+
+impl Table {
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.entries.iter().find(|e| e.key == key).map(|e| &e.value)
+    }
+
+    fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
+        self.entries.iter_mut().find(|e| e.key == key).map(|e| &mut e.value)
+    }
+
+    pub fn is_inline(&self) -> bool {
+        self.inline
+    }
+}
+
+/// A syntax error, with the 1-based line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParseError {
+    pub line: usize,
+    pub msg: String,
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "line {}: {}", self.line, self.msg)
+    }
+}
+
+struct Parser<'a> {
+    s: &'a [u8],
+    i: usize,
+    line: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn err<T>(&self, msg: impl Into<String>) -> Result<T, ParseError> {
+        Err(ParseError { line: self.line, msg: msg.into() })
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.i).copied()
+    }
+
+    fn peek_at(&self, k: usize) -> Option<u8> {
+        self.s.get(self.i + k).copied()
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(c) = self.peek() {
+            if c == b' ' || c == b'\t' || c == b'\r' {
+                self.i += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn skip_comment(&mut self) {
+        if self.peek() == Some(b'#') {
+            while let Some(c) = self.peek() {
+                if c == b'\n' {
+                    break;
+                }
+                self.i += 1;
+            }
+        }
+    }
+
+    /// Whitespace, comments and newlines (inside arrays and between statements).
+    fn skip_ws_nl(&mut self) {
+        loop {
+            self.skip_ws();
+            self.skip_comment();
+            if self.peek() == Some(b'\n') {
+                self.i += 1;
+                self.line += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// After a statement: optional whitespace and comment, then a newline or the end.
+    fn end_of_line(&mut self) -> Result<(), ParseError> {
+        self.skip_ws();
+        self.skip_comment();
+        match self.peek() {
+            None => Ok(()),
+            Some(b'\n') => {
+                self.i += 1;
+                self.line += 1;
+                Ok(())
+            }
+            Some(c) => self.err(format!("unexpected '{}' after the value", c as char)),
+        }
+    }
+
+    fn bare_key_char(c: u8) -> bool {
+        c.is_ascii_alphanumeric() || c == b'_' || c == b'-'
+    }
+
+    /// One key segment: bare or a basic string.
+    fn key(&mut self) -> Result<(String, bool), ParseError> {
+        match self.peek() {
+            Some(b'"') => Ok((self.basic_string()?, true)),
+            Some(b'\'') => self.err("literal (single-quoted) strings are not supported"),
+            Some(c) if Self::bare_key_char(c) => {
+                let start = self.i;
+                while matches!(self.peek(), Some(c) if Self::bare_key_char(c)) {
+                    self.i += 1;
+                }
+                Ok((String::from_utf8_lossy(&self.s[start..self.i]).into_owned(), false))
+            }
+            _ => self.err("expected a key"),
+        }
+    }
+
+    fn basic_string(&mut self) -> Result<String, ParseError> {
+        if self.peek_at(1) == Some(b'"') && self.peek_at(2) == Some(b'"') {
+            return self.err("multi-line strings are not supported");
+        }
+        self.i += 1;
+        let mut out: Vec<u8> = Vec::new();
+        loop {
+            match self.peek() {
+                None | Some(b'\n') => return self.err("unterminated string"),
+                Some(b'"') => {
+                    self.i += 1;
+                    break;
+                }
+                Some(b'\\') => {
+                    let e = self.peek_at(1);
+                    self.i += 2;
+                    match e {
+                        Some(b'"') => out.push(b'"'),
+                        Some(b'\\') => out.push(b'\\'),
+                        Some(b'n') => out.push(b'\n'),
+                        Some(b't') => out.push(b'\t'),
+                        Some(b'r') => out.push(b'\r'),
+                        Some(b'u') => {
+                            let hex = self.s.get(self.i..self.i + 4).unwrap_or(&[]);
+                            let code = std::str::from_utf8(hex).ok().and_then(|h| u32::from_str_radix(h, 16).ok());
+                            match code.and_then(char::from_u32) {
+                                Some(ch) => {
+                                    let mut buf = [0u8; 4];
+                                    out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                                    self.i += 4;
+                                }
+                                None => return self.err("bad \\u escape"),
+                            }
+                        }
+                        _ => return self.err("unsupported escape in string"),
+                    }
+                }
+                Some(c) => {
+                    out.push(c);
+                    self.i += 1;
+                }
+            }
+        }
+        String::from_utf8(out).or_else(|_| self.err("string is not UTF-8"))
+    }
+
+    fn value(&mut self) -> Result<Value, ParseError> {
+        match self.peek() {
+            Some(b'"') => Ok(Value::Str(self.basic_string()?)),
+            Some(b'\'') => self.err("literal (single-quoted) strings are not supported"),
+            Some(b'{') => self.inline_table(),
+            Some(b'[') => self.array(),
+            Some(b't') | Some(b'f') => {
+                let start = self.i;
+                while matches!(self.peek(), Some(c) if c.is_ascii_alphabetic()) {
+                    self.i += 1;
+                }
+                match &self.s[start..self.i] {
+                    b"true" => Ok(Value::Bool(true)),
+                    b"false" => Ok(Value::Bool(false)),
+                    _ => self.err("expected a value"),
+                }
+            }
+            Some(c) if c.is_ascii_digit() || c == b'+' || c == b'-' || c == b'.' => self.number(),
+            _ => self.err("expected a value"),
+        }
+    }
+
+    fn number(&mut self) -> Result<Value, ParseError> {
+        let start = self.i;
+        while matches!(self.peek(), Some(c) if c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.' | b'_' | b':')) {
+            self.i += 1;
+        }
+        let tok: String = String::from_utf8_lossy(&self.s[start..self.i]).replace('_', "");
+        let digits = tok.trim_start_matches(['+', '-']);
+        let date_like = digits.len() > 4 && digits.as_bytes()[..4].iter().all(u8::is_ascii_digit) && digits.as_bytes()[4] == b'-';
+        if tok.contains(':') || date_like {
+            return self.err(format!("dates and times are not supported ('{tok}')"));
+        }
+        if digits.starts_with("0x") || digits.starts_with("0o") || digits.starts_with("0b") {
+            return self.err(format!("only decimal numbers are supported ('{tok}')"));
+        }
+        if !digits.starts_with(|c: char| c.is_ascii_digit()) {
+            return self.err(format!("not a number: '{tok}'"));
+        }
+        if !tok.contains(['.', 'e', 'E']) {
+            if let Ok(i) = tok.parse::<i64>() {
+                return Ok(Value::Int(i));
+            }
+        }
+        match tok.parse::<f64>() {
+            Ok(f) if f.is_finite() => Ok(Value::Float(f)),
+            _ => self.err(format!("not a number: '{tok}'")),
+        }
+    }
+
+    fn array(&mut self) -> Result<Value, ParseError> {
+        self.i += 1;
+        let mut out = Vec::new();
+        loop {
+            self.skip_ws_nl();
+            if self.peek() == Some(b']') {
+                self.i += 1;
+                return Ok(Value::Array(out));
+            }
+            out.push(self.value()?);
+            self.skip_ws_nl();
+            match self.peek() {
+                Some(b',') => self.i += 1,
+                Some(b']') => {}
+                _ => return self.err("expected ',' or ']' in array"),
+            }
+        }
+    }
+
+    fn inline_table(&mut self) -> Result<Value, ParseError> {
+        self.i += 1;
+        let mut t = Table { inline: true, ..Table::default() };
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.i += 1;
+            return Ok(Value::Table(t));
+        }
+        loop {
+            self.skip_ws();
+            if matches!(self.peek(), Some(b'\n') | None) {
+                return self.err("inline tables must be on one line");
+            }
+            let line = self.line;
+            let (key, quoted) = self.key()?;
+            self.skip_ws();
+            if self.peek() == Some(b'.') {
+                return self.err("dotted keys inside inline tables are not supported");
+            }
+            if self.peek() != Some(b'=') {
+                return self.err(format!("expected '=' after '{key}'"));
+            }
+            self.i += 1;
+            self.skip_ws();
+            if self.peek() == Some(b'\n') {
+                return self.err("inline tables must be on one line");
+            }
+            let value = self.value()?;
+            if t.get(&key).is_some() {
+                return self.err(format!("duplicate key '{key}'"));
+            }
+            t.entries.push(Entry { key, quoted, value, line });
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.i += 1,
+                Some(b'}') => {
+                    self.i += 1;
+                    return Ok(Value::Table(t));
+                }
+                Some(b'\n') | None => return self.err("inline tables must be on one line"),
+                _ => return self.err("expected ',' or '}' in inline table"),
+            }
+        }
+    }
+
+    fn header(&mut self) -> Result<Vec<String>, ParseError> {
+        self.i += 1;
+        if self.peek() == Some(b'[') {
+            return self.err("arrays of tables ([[…]]) are not supported");
+        }
+        let mut path = Vec::new();
+        loop {
+            self.skip_ws();
+            path.push(self.key()?.0);
+            self.skip_ws();
+            match self.peek() {
+                Some(b'.') => self.i += 1,
+                Some(b']') => {
+                    self.i += 1;
+                    return Ok(path);
+                }
+                _ => return self.err("expected '.' or ']' in table header"),
+            }
+        }
+    }
+}
+
+/// Walk to (creating) the table at `path` under `root`.
+fn table_at<'t>(root: &'t mut Table, path: &[String], line: usize) -> Result<&'t mut Table, ParseError> {
+    let mut cur = root;
+    for seg in path {
+        if cur.get(seg).is_none() {
+            cur.entries.push(Entry { key: seg.clone(), quoted: false, value: Value::Table(Table::default()), line });
+        }
+        cur = match cur.get_mut(seg) {
+            Some(Value::Table(t)) if !t.inline => t,
+            _ => return Err(ParseError { line, msg: format!("'{seg}' is already a value, not a table") }),
+        };
+    }
+    Ok(cur)
+}
+
+/// Parse the TOML subset. The first syntax error ends the parse.
+pub fn parse_toml(src: &str) -> Result<Table, ParseError> {
+    let mut p = Parser { s: src.as_bytes(), i: 0, line: 1 };
+    let mut root = Table { explicit: true, ..Table::default() };
+    let mut current: Vec<String> = Vec::new();
+    loop {
+        p.skip_ws_nl();
+        let Some(c) = p.peek() else { break };
+        let line = p.line;
+        if c == b'[' {
+            let path = p.header()?;
+            p.end_of_line()?;
+            let t = table_at(&mut root, &path, line)?;
+            if t.explicit {
+                return Err(ParseError { line, msg: format!("table [{}] defined twice", path.join(".")) });
+            }
+            t.explicit = true;
+            current = path;
+            continue;
+        }
+        let (key, quoted) = p.key()?;
+        p.skip_ws();
+        if p.peek() == Some(b'.') {
+            return p.err("dotted keys are not supported; use a [table] header or a quoted key");
+        }
+        if p.peek() != Some(b'=') {
+            return p.err(format!("expected '=' after '{key}'"));
+        }
+        p.i += 1;
+        p.skip_ws();
+        let value = p.value()?;
+        p.end_of_line()?;
+        let t = table_at(&mut root, &current, line)?;
+        if t.get(&key).is_some() {
+            return Err(ParseError { line, msg: format!("duplicate key '{key}'") });
+        }
+        t.entries.push(Entry { key, quoted, value, line });
+    }
+    Ok(root)
+}
