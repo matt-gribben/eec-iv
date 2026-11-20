@@ -1,6 +1,17 @@
 # Generates the draft ledger fragments for the native EDIS strategies.
 import os, sys
 OUT = sys.argv[1]
+# ad8 and ad9 both feed the thermistor curve (FACT, vary runs); which is coolant and which is air
+# comes from A9L's layout (ECT ch8, ACT ch9), so the role split is INFERENCE.
+ECT = ("ect", "ad:8", "INFERENCE", "ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout")
+ACT = ("act", "ad:9", "INFERENCE", "ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout")
+# GUFB (A9L) runs its CID handler on HSI5 and its VSS handler on HSI6. These strategies dispatch the
+# CID-shaped handler on HSI bit 6 and the VSS-shaped one on bit 5 (FACT, listings).
+HSI_NOTE = {
+ "vss": "Reverse of GUFB (A9L), which has vss on hsi:6 and cid on hsi:5. Here the VSS-shaped handler is called on HSI bit 5 and the CID-shaped one on bit 6 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape.",
+ "cid": "Reverse of GUFB (A9L), which has cid on hsi:5 and vss on hsi:6. Here the CID-shaped handler is called on HSI bit 6 and the VSS-shaped one on bit 5 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape.",
+}
+SAW_ALIAS_NOTE = "Alias spout: with the type byte at 0-3 the same pin carries a TFI-like output instead of the SAW (FACT, poke runs); what that output drives, and whether a TFI decode reads it as SPOUT, is UNKNOWN."
 THERM = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]
 
 S = {
@@ -12,9 +23,9 @@ S = {
    dead=("0xCB78", "call 0x6853, inline 0x46B2; input 0x0366 = Vbat x 16; x 0x0D06 at 0x6863", [[255, 21], [224, 21], [208, 24], [192, 29], [176, 35], [160, 42], [128, 70], [120, 82], [112, 157], [96, 181], [0, 181]]),
    inj=["hso:6", "hso:7"], inj_src="two channels, each one pulse per revolution, set together (bank fire, INFERENCE)",
    banks=[0, 0], cyls=[3, 3],
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x531C"),("bp","hsi:2","INFERENCE","period handler 0x4951-0x4967, A9L's BP shape; base mask 0x85"),("vss","hsi:5","INFERENCE","rising-edge timestamp pairs 0x492B-0x4951; enabled by 0xC2EE = 1"),("cid","hsi:6","INFERENCE","handler 0x576B; disabled (0xD715 = 0)"),("idm","hsi:7","INFERENCE","handler 0x44CA measures edges when R4F.4 (EDIS) is set")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x531C"),("bp","hsi:2","INFERENCE","period handler 0x4951-0x4967, A9L's BP shape; base mask 0x85"),("vss","hsi:5","INFERENCE","rising-edge count and timestamp pairs 0x492B-0x4951, run on HSI bit 5; enabled by 0xC2EE = 1"),("cid","hsi:6","INFERENCE","handler 0x576B, called on HSI bit 6 (0x490A), tests PIPsC = 4 and the sync bits; disabled (0xD715 = 0)"),("idm","hsi:7","INFERENCE","handler 0x44CA measures edges when R4F.4 (EDIS) is set")],
    driven_hsi=["pip","bp","vss","idm"],
-   ad=[("vcal","ad:1","INFERENCE","A9L layout; moves the MAF and Vbat results"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0366: 0x6F at 0x100 counts, 0xDF at 0x200"),("maf","ad:6","FACT","Vmaf = ad6 x 0x2800 / VCAL at 0x5D23"),("tp","ad:7","INFERENCE","A9L layout; moves the load-axis lookups"),("ect","ad:8","FACT","feeds the thermistor curve"),("act","ad:9","FACT","feeds the thermistor curve"),("ego1","ad:11","INFERENCE","A9L layout")],
+   ad=[("vcal","ad:1","INFERENCE","A9L layout; moves the MAF and Vbat results"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0366: 0x6F at 0x100 counts, 0xDF at 0x200"),("maf","ad:6","FACT","Vmaf = ad6 x 0x2800 / VCAL at 0x5D23"),("tp","ad:7","INFERENCE","A9L layout; moves the load-axis lookups"),ECT, ACT,("ego1","ad:11","INFERENCE","A9L layout")],
    no_ad="ad0 (TAR) and ad5 (EGO2) are not converted (FACT); ad3, ad4, ad10, ad12 and ad15 are converted, roles UNKNOWN"),
  "GHAJ0": dict(key="v3-39262206", note="GHAJ0-ANTI.md", image="eecanalyzer/GHAJ0/ANTI.bin", tick=None,
    sel=("0xCF36", 4, "0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW"),
@@ -24,9 +35,9 @@ S = {
    dead=("0xCD6C", "call 0x889F, inline 0x45CE; input 0x0337 = Vbat x 16; x 0x0D06 at 0x88AF", [[255, 16], [240, 16], [224, 20], [208, 23], [160, 39], [128, 59], [112, 88], [0, 88]]),
    inj=["hso:0", "hso:1", "hso:2", "hso:3"], inj_src="sequential, set in the order 0, 2, 3, 1 (INFERENCE: channel n is cylinder n + 1, firing order 1-3-4-2)",
    banks=[0, 0, 0, 0], cyls=None,
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x5FF8"),("bp","hsi:2","INFERENCE","period handler 0x65BA, A9L's BP shape; enabled by 0xC1E4 = 1; FACT: without edges here ANTI does not fuel"),("vss","hsi:5","INFERENCE","filtered period 0x654F; enabled by 0xC1C6 = 1"),("cid","hsi:6","INFERENCE","0x64EB counts against PIPsC x 32; enabled by 0xCF3A = 1"),("idm","hsi:7","INFERENCE","0x5170 measures the edge when the type byte is 4")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x5FF8"),("bp","hsi:2","INFERENCE","period handler 0x65BA, A9L's BP shape; enabled by 0xC1E4 = 1; FACT: without edges here ANTI does not fuel"),("vss","hsi:5","INFERENCE","filtered period 0x654F, called on HSI bit 5 (0x5671); enabled by 0xC1C6 = 1"),("cid","hsi:6","INFERENCE","0x64EB, called on HSI bit 6 (0x566B), counts against PIPsC x 32; enabled by 0xCF3A = 1"),("idm","hsi:7","INFERENCE","0x5170 measures the edge when the type byte is 4")],
    driven_hsi=["pip","bp","vss","idm"],
-   ad=[("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0337"),("maf","ad:6","FACT","Vmaf code 0x6D73"),("tp","ad:7","INFERENCE","A9L layout"),("ect","ad:8","FACT","thermistor input"),("act","ad:9","FACT","thermistor input"),("ego1","ad:11","INFERENCE","A9L layout")],
+   ad=[("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0337"),("maf","ad:6","FACT","Vmaf code 0x6D73"),("tp","ad:7","INFERENCE","A9L layout"),ECT, ACT,("ego1","ad:11","INFERENCE","A9L layout")],
    no_ad="ad0 and ad5 are not converted (FACT); ad3, ad4, ad10, ad12 and ad15 are converted, roles UNKNOWN"),
  "VET1": dict(key="v3-50a1cbf8", note="VET1.md", image="eecanalyzer/VET1/VET1.BIN", tick=None,
    sel=("0xC9FE", 4, "0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW"),
@@ -36,9 +47,9 @@ S = {
    dead=("0xC892", "call 0x80DF, inline 0x452A; input 0x0329 = Vbat x 16; x 0x0D06 at 0x80EF", [[255, 16], [208, 16], [192, 22], [176, 27], [160, 36], [144, 48], [128, 66], [120, 82], [112, 104], [96, 133], [0, 133]]),
    inj=["hso:0","hso:1","hso:2","hso:3","hso:4","hso:5"], inj_src="sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)",
    banks=[0]*6, cyls=None,
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6003"),("vss","hsi:5","INFERENCE","0x6543, A9L's VSS shape; enabled by 0xC0F6 = 1"),("cid","hsi:6","INFERENCE","0x64DF; enabled by 0xCA02 = 1"),("idm","hsi:7","INFERENCE","0x51F0, ANTI's IDM shape")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6003"),("vss","hsi:5","INFERENCE","0x6543, called on HSI bit 5 (0x56DF): rising-edge count and timestamps, the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1"),("cid","hsi:6","INFERENCE","0x64DF, called on HSI bit 6 (0x56D9), counts against PIPsC x 32 as ANTI's; enabled by 0xCA02 = 1"),("idm","hsi:7","INFERENCE","0x51F0, ANTI's IDM shape")],
    driven_hsi=["pip","vss","idm"],
-   ad=[("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0329"),("maf","ad:6","FACT","Vmaf code 0x6BBB"),("tp","ad:7","INFERENCE","A9L layout"),("ect","ad:8","FACT","thermistor input"),("act","ad:9","FACT","thermistor input"),("ego1","ad:11","INFERENCE","A9L layout")],
+   ad=[("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x0329"),("maf","ad:6","FACT","Vmaf code 0x6BBB"),("tp","ad:7","INFERENCE","A9L layout"),ECT, ACT,("ego1","ad:11","INFERENCE","A9L layout")],
    no_ad="ad0 and ad5 are not converted (FACT); no BP input: the HSI2 handler 0x6562 is disabled (0xC100 = 0)"),
  "CZAW0-T4J1": dict(key="v3-e708e5b1", note="CZAW0.md", image="eecanalyzer/CZAW0/T4J1.BIN", tick=None,
    sel=None, pipsc=("0xE6F6", 6), ppr=3, saw="hso:8",
@@ -47,9 +58,9 @@ S = {
    dead=("0xE548", "call 0x7C07, inline 0x47C0; input 0x032E = Vbat x 16; x 0x0D06 at 0x7C17", [[255, 26], [208, 35], [192, 40], [176, 46], [160, 54], [128, 83], [96, 240], [0, 240]]),
    inj=["hso:0","hso:1","hso:2","hso:3","hso:4","hso:5"], inj_src="sequential, set in the order 0, 3, 1, 4, 2, 5 (INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6)",
    banks=[0]*6, cyls=None,
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6312"),("ki","hsi:1","INFERENCE","flag only; enabled by 0xEA6F = 1"),("bp","hsi:2","INFERENCE","period handler 0x66CA, A9L's BP shape; base mask 0x8D"),("sti","hsi:3","INFERENCE","0x570A, run only when R9C.2; base mask"),("vss","hsi:5","INFERENCE","0x66A8, A9L's VSS shape; enabled by 0xDBBC"),("cid","hsi:6","INFERENCE","0x665F counts against PIPsC x 16; always enabled"),("idm","hsi:7","INFERENCE","0x51F6, the EDIS IDM shape")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x6312"),("ki","hsi:1","INFERENCE","flag only; enabled by 0xEA6F = 1"),("bp","hsi:2","INFERENCE","period handler 0x66CA, A9L's BP shape; base mask 0x8D"),("sti","hsi:3","INFERENCE","0x570A, run only when R9C.2; base mask"),("vss","hsi:5","INFERENCE","0x66A8, called on HSI bit 5 (0x56AC), the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xDBBC"),("cid","hsi:6","INFERENCE","0x665F, called on HSI bit 6 (0x56B2), counts against PIPsC x 16, the shape of A9L's HSI5 (CID) handler 0x29CE; always enabled"),("idm","hsi:7","INFERENCE","0x51F6, the EDIS IDM shape")],
    driven_hsi=["pip","bp","vss","idm"],
-   ad=[("tar","ad:0","INFERENCE","A9L layout; converted"),("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x032E"),("sccs","ad:4","INFERENCE","A9L layout"),("ego2","ad:5","INFERENCE","A9L layout"),("maf","ad:6","FACT","Vmaf code 0x68FF"),("tp","ad:7","INFERENCE","A9L layout"),("ect","ad:8","FACT","thermistor input"),("act","ad:9","FACT","thermistor input"),("nds","ad:10","INFERENCE","A9L layout"),("ego1","ad:11","INFERENCE","A9L layout"),("evp","ad:12","INFERENCE","A9L layout")],
+   ad=[("tar","ad:0","INFERENCE","A9L layout; converted"),("vcal","ad:1","INFERENCE","A9L layout"),("vpwr","ad:2","FACT","Vbat x 16 byte 0x032E"),("sccs","ad:4","INFERENCE","A9L layout"),("ego2","ad:5","INFERENCE","A9L layout"),("maf","ad:6","FACT","Vmaf code 0x68FF"),("tp","ad:7","INFERENCE","A9L layout"),ECT, ACT,("nds","ad:10","INFERENCE","A9L layout"),("ego1","ad:11","INFERENCE","A9L layout"),("evp","ad:12","INFERENCE","A9L layout")],
    no_ad="every channel 0-12 is converted (FACT); ad3 role UNKNOWN"),
 }
 S["CZAW0-W4D2"] = dict(S["CZAW0-T4J1"], key="v3-8c36ca25", image="eecanalyzer/CZAW0/W4D2.bin",
@@ -64,7 +75,7 @@ S["CZAJL"] = dict(key="v3-ca477338", note="CZAJL-DZA1.md", image="eecanalyzer/CZ
    dead=("0xE3B4", "call 0x7160, inline 0x47C2; input 0x032A; x 0x0FA0 at 0x7170", [[255, 19], [240, 19], [208, 25], [176, 33], [160, 39], [128, 57], [96, 105], [0, 105]]),
    inj=["hso:%d" % i for i in range(8)], inj_src="sequential, set in the order 0, 2, 6, 1, 5, 4, 3, 7 (INFERENCE: channel n is cylinder n + 1, firing order 1-3-7-2-6-5-4-8)",
    banks=[0] * 8, cyls=None,
-   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x5AE5"),("ki","hsi:1","INFERENCE","flag only; enabled by 0xE8B7 = 1"),("bp","hsi:2","INFERENCE","period handler 0x5E80; base mask 0x8D"),("sti","hsi:3","INFERENCE","0x4E00; base mask"),("vss","hsi:5","INFERENCE","0x5E5E; enabled by 0xDA12 = 1"),("cid","hsi:6","INFERENCE","0x5E15; always enabled"),("idm","hsi:7","INFERENCE","0x48FC, the EDIS IDM shape")],
+   hsi=[("pip","hsi:0","FACT","dispatch bit 0 -> 0x5AE5"),("ki","hsi:1","INFERENCE","flag only; enabled by 0xE8B7 = 1"),("bp","hsi:2","INFERENCE","period handler 0x5E80; base mask 0x8D"),("sti","hsi:3","INFERENCE","0x4E00; base mask"),("vss","hsi:5","INFERENCE","0x5E5E, called on HSI bit 5 (0x4DB6), the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xDA12 = 1"),("cid","hsi:6","INFERENCE","0x5E15, called on HSI bit 6 (0x4DBC), the shape of A9L's HSI5 (CID) handler 0x29CE; always enabled"),("idm","hsi:7","INFERENCE","0x48FC, the EDIS IDM shape")],
    driven_hsi=["pip","bp","vss","idm"],
    ad=S["CZAW0-T4J1"]["ad"][:2] + [("vpwr","ad:2","FACT","ad2 moves byte 0x032A, the dead-time input")] + S["CZAW0-T4J1"]["ad"][3:],
    no_ad="every channel 0-12 is converted (FACT); ad3 role UNKNOWN")
@@ -97,9 +108,11 @@ for name, d in S.items():
     L += ["[function.injector_offset]", 'addr       = "%s"' % a, 'name       = "Injector offset vs battery"', 'group      = "fuel"', 'width      = "byte"', "x_signed   = false", "y_signed   = false", 'x_name     = "Battery"', 'x_scale    = "1/16"', 'x_unit     = "V"', "y_scale    = 0.03125", 'y_unit     = "ms"', "y_decimals = 3", 'role       = "injectors.dead_time"', 'axes       = "as_role"', "reference  = " + arr(ref), 'label        = "FACT"', 'field_labels = { x_scale = "INFERENCE" }', "src          = " + src("section 5: " + why + "; 31.25 us per count by that constant"), 'note         = "That this is the injector dead time is INFERENCE (A9L\'s injector offset has the same input, scale and shape)."', ""]
     L.append("[signals]")
     for (s_, p, l, w) in d["hsi"]:
-        L.append("%-6s = { pin = %s, display = %s, label = %s, src = %s }" % (s_, q(p), q(s_.upper()), q(l), src("pin map: " + w)))
+        nt = ", note = %s" % q(HSI_NOTE[s_]) if s_ in HSI_NOTE else ""
+        L.append("%-6s = { pin = %s, display = %s, label = %s, src = %s%s }" % (s_, q(p), q(s_.upper()), q(l), src("pin map: " + w), nt))
     sa = ', aliases = ["spout"]' if d["sel"] else ""
-    L.append("%-6s = { pin = %s%s, label = %s, src = %s }" % ("saw", q(d["saw"]), sa, q("FACT"), src("section 3: SAW command table and runs")))
+    sn = ", note = %s" % q(SAW_ALIAS_NOTE) if d["sel"] else ""
+    L.append("%-6s = { pin = %s%s, label = %s, src = %s%s }" % ("saw", q(d["saw"]), sa, q("FACT"), src("section 3: SAW command table and runs"), sn))
     for i, p in enumerate(d["inj"]):
         L.append("%-6s = { pin = %s, label = %s, src = %s }" % ("inj%d" % (i + 1), q(p), q("FACT"), src("pin map: " + d["inj_src"])))
     for (s_, p, l, w) in d["ad"]:
@@ -112,7 +125,7 @@ for name, d in S.items():
         L.append("injector_cylinders = { v = %s, label = %s, src = %s }  # proposed" % (d["cyls"], q("INFERENCE"), src("two channels for six cylinders, each one pulse per revolution (FACT); three cylinders each")))
     L.append("driven_hsi     = { v = %s, label = %s, src = %s }" % (str(d["driven_hsi"]).replace("'", '"'), q("INFERENCE"), src("HSI mask (FACT); line roles from handler shapes")))
     dad = [x[0] for x in d["ad"]]
-    L.append("driven_ad      = { v = %s, label = %s, src = %s }" % (str(dad).replace("'", '"'), q("INFERENCE"), src("A/D channels converted (FACT); roles beyond maf, ect, act and vpwr from A9L's layout")))
+    L.append("driven_ad      = { v = %s, label = %s, src = %s }" % (str(dad).replace("'", '"'), q("INFERENCE"), src("A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT")))
     L.append("pips_per_rev   = { v = %d, label = %s, src = %s }" % (d["ppr"], q("FACT"), src("section 2: PIPsC %d" % d["pipsc"][1])))
     if d["tick"]:
         t, why = d["tick"]

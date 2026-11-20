@@ -61,8 +61,8 @@ clean. The E4 DZA1 proof should check this on a 2.0 µs machine before trusting 
 | `ki` | hsi:1 | INFERENCE; enabled by 0xE8B7 = 1 |
 | `bp` | hsi:2 | INFERENCE: period handler 0x5E80; in the base mask 0x8D |
 | `sti` | hsi:3 | INFERENCE: 0x4E00; in the base mask |
-| `vss` | hsi:5 | INFERENCE: 0x5E5E; enabled by 0xDA12 = 1 |
-| `cid` | hsi:6 | INFERENCE: 0x5E15; always enabled |
+| `vss` | hsi:5 | INFERENCE: 0x5E5E, called on HSI bit 5 at 0x4DB6 (FACT, listing), the same shape as CZAW0's 0x66A8 and A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xDA12 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `cid` | hsi:6 | INFERENCE: 0x5E15, called on HSI bit 6 at 0x4DBC (FACT, listing), the same shape as CZAW0's 0x665F and A9L's HSI5 (CID) handler 0x29CE; always enabled. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `idm` | hsi:7 | INFERENCE: 0x48FC, the EDIS IDM shape |
 | HSI mask | 0xEF | FACT |
 | `saw` | hso:8 | FACT |
@@ -70,7 +70,7 @@ clean. The E4 DZA1 proof should check this on a 2.0 µs machine before trusting 
 | HSO 9 | one short pulse per PIP (144-151 emulator µs) | FACT that it runs; function UNKNOWN |
 | A/D converted | all of 0-12, and 15 | FACT |
 | `maf` | ad:6 | FACT (Vmaf code 0x60B4-0x60C5) |
-| `ect`, `act` | ad:8, ad:9 | FACT |
+| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§5). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
 | `vpwr` | ad:2 | FACT that ad2 moves byte 0x032A (0xC2 at 0x100 counts, 0xDF at 0x200: not linear in a 2 s run, UNKNOWN why) |
 | other A/D | as CZAW0 | INFERENCE (A9L layout) |
 | `isc`, `evr`, `fp`, `am1`, `am2` | | UNKNOWN. LSO bits 1, 4, 5, 6 and 7 and BIDI bit 5 toggle on the bench |

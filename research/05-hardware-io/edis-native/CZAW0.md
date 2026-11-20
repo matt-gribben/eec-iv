@@ -57,8 +57,8 @@ a 2.0 µs build on the emulator's 2.4 µs tick).
 | `ki` | hsi:1 | INFERENCE (flag only, as A9L's KI); enabled by 0xEA6F = 1 |
 | `bp` | hsi:2 | INFERENCE: period handler 0x66CA, A9L's BP shape; in the base mask 0x8D |
 | `sti` | hsi:3 | INFERENCE: handler 0x570A, run only when R9C.2; in the base mask |
-| `vss` | hsi:5 | INFERENCE: 0x66A8, rising-edge count and timestamps; enabled by 0xDBBC (T4J1 = 2, W4D2 = 1) |
-| `cid` | hsi:6 | INFERENCE: 0x665F, counts against PIPsC × 16; always enabled (0x21B4) |
+| `vss` | hsi:5 | INFERENCE: 0x66A8, called on HSI bit 5 at 0x56AC (FACT, listing): rising-edge count, timer reset and timestamps, nearly instruction for instruction A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xDBBC (T4J1 = 2, W4D2 = 1). Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `cid` | hsi:6 | INFERENCE: 0x665F, called on HSI bit 6 at 0x56B2 (FACT, listing), counts against PIPsC × 16, nearly instruction for instruction A9L's HSI5 (CID) handler 0x29CE with bit 6 for bit 5; always enabled (0x21B4). Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `idm` | hsi:7 | INFERENCE: 0x51F6, ANY1's EDIS IDM shape (edge times, falling-edge down-counter) |
 | HSI mask | 0xEF (0, 1, 2, 3, 5, 6, 7) | FACT |
 | `saw` | hso:8 | FACT |
@@ -66,7 +66,7 @@ a 2.0 µs build on the emulator's 2.4 µs tick).
 | HSO 9 | one short pulse per PIP (276-300 µs on T4J1); table 0x544A (0x59 / 0xC9) | FACT that it runs; function UNKNOWN (a tachometer output, INFERENCE weak) |
 | A/D converted | all of 0-12, and 15 | FACT |
 | `maf` | ad:6 | FACT (Vmaf code 0x68FF-0x6910) |
-| `ect`, `act` | ad:8, ad:9 | FACT |
+| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§5). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
 | `vpwr` | ad:2 | FACT (byte 0x032E) |
 | `tar`, `vcal`, `sccs`, `ego2`, `tp`, `nds`, `ego1`, `evp` | ad:0, 1, 4, 5, 7, 10, 11, 12 | INFERENCE (A9L layout; every channel is converted) |
 | `isc`, `evr`, `fp`, `am1`, `am2` | | UNKNOWN. LSO bits 4-7 toggle at a bench idle; no BIDI bit |

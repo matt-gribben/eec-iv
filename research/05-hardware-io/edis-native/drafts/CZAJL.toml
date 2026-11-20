@@ -81,8 +81,8 @@ pip    = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/05-ha
 ki     = { pin = "hsi:1", display = "KI", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: flag only; enabled by 0xE8B7 = 1" }
 bp     = { pin = "hsi:2", display = "BP", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: period handler 0x5E80; base mask 0x8D" }
 sti    = { pin = "hsi:3", display = "STI", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x4E00; base mask" }
-vss    = { pin = "hsi:5", display = "VSS", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x5E5E; enabled by 0xDA12 = 1" }
-cid    = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x5E15; always enabled" }
+vss    = { pin = "hsi:5", display = "VSS", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x5E5E, called on HSI bit 5 (0x4DB6), the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xDA12 = 1", note = "Reverse of GUFB (A9L), which has vss on hsi:6 and cid on hsi:5. Here the VSS-shaped handler is called on HSI bit 5 and the CID-shaped one on bit 6 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape." }
+cid    = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x5E15, called on HSI bit 6 (0x4DBC), the shape of A9L's HSI5 (CID) handler 0x29CE; always enabled", note = "Reverse of GUFB (A9L), which has cid on hsi:5 and vss on hsi:6. Here the CID-shaped handler is called on HSI bit 6 and the VSS-shaped one on bit 5 (FACT, listing; the same dispatch sends bit 0 to PIP and bit 7 to IDM). The role is INFERENCE from the handler's shape." }
 idm    = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: 0x48FC, the EDIS IDM shape" }
 saw    = { pin = "hso:8", label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: section 3: SAW command table and runs" }
 inj1   = { pin = "hso:0", label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: sequential, set in the order 0, 2, 6, 1, 5, 4, 3, 7 (INFERENCE: channel n is cylinder n + 1, firing order 1-3-7-2-6-5-4-8)" }
@@ -100,8 +100,8 @@ sccs   = { pin = "ad:4", display = "SCCS", label = "INFERENCE", src = "research/
 ego2   = { pin = "ad:5", display = "EGO2", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: A9L layout" }
 maf    = { pin = "ad:6", display = "MAF", label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: Vmaf code 0x60B4" }
 tp     = { pin = "ad:7", display = "TP", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: A9L layout" }
-ect    = { pin = "ad:8", display = "ECT", label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: thermistor input" }
-act    = { pin = "ad:9", display = "ACT", label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: thermistor input" }
+ect    = { pin = "ad:8", display = "ECT", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout" }
+act    = { pin = "ad:9", display = "ACT", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: ad8 and ad9 both feed the thermistor curve (FACT); ad8 as ECT and ad9 as ACT is A9L's layout" }
 nds    = { pin = "ad:10", display = "NDS", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: A9L layout" }
 ego1   = { pin = "ad:11", display = "EGO1", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: A9L layout" }
 evp    = { pin = "ad:12", display = "EVP", label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: pin map: A9L layout" }
@@ -110,7 +110,7 @@ evp    = { pin = "ad:12", display = "EVP", label = "INFERENCE", src = "research/
 [plant]
 injector_banks = { v = [0, 0, 0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: fuel-side banks: ego1 and ego2 are converted, but which injectors feed which sensor is UNKNOWN, so one bank" }
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: HSI mask (FACT); line roles from handler shapes" }
-driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: A/D channels converted (FACT); roles beyond maf, ect, act and vpwr from A9L's layout" }
+driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT" }
 pips_per_rev   = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: section 2: PIPsC 8" }
 hso_tick_us    = { v = 2.0, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: x0x8000 at 0x5FC4 and x0x0FA0 at 0x7170" }  # proposed
 

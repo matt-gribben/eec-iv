@@ -203,7 +203,7 @@ impl Ignition {
 *LOS.*
 - Five cylinder events without a valid SAW puts the EDIS in LOS, firing at 10° BTDC. FACT (DAI): "MUST receive a SAW signal from the ECU within 5 cylinder events or the EDIS will default to LOS mode and 10° BTDC".
 - The EDIS starts in LOS.
-- FACT (listing 28cf-28d6): GUFB sends no SAW while Undsp = 1. Knock_chk, which runs the spark and SAW schedule at 2a4c-2b4b, is skipped. So EDIS cars crank on LOS timing.
+- FACT (listing 28cf-28d6): GUFB sends no SAW while Undsp = 1. Knock_chk, which runs the spark and SAW schedule at 2a4c-2b4b, is skipped. So A9L-based EDIS cars crank on LOS timing (the native EDIS strategies send a SAW while cranking: `../edis-native/README.md` §1.5, 2026-11-21).
 - Hence auto-start (engine.rs:597) must count EDIS coil fires, not HSO5 sets.
 
 *Coil events and wasted spark.*

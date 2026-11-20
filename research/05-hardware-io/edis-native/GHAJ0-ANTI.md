@@ -63,8 +63,8 @@ HSI2 it fuels:
 | `pip` | hsi:0 | FACT (dispatch bit 0 → 0x5FF8) |
 | `idm` | hsi:7 | INFERENCE: handler 0x5170 measures `[R6e+0x32]` to the edge when the type byte is 4 |
 | `bp` | hsi:2 | INFERENCE (§4); enabled by 0xC1E4 = 1 |
-| `vss` | hsi:5 | INFERENCE: filtered rising-edge period (0x654F); enabled by 0xC1C6 = 1 |
-| `cid` | hsi:6 | INFERENCE: handler 0x64EB counts against PIPsC × 32; enabled by 0xCF3A = 1. Not driven in these runs; injection was sequential regardless |
+| `vss` | hsi:5 | INFERENCE (weak): filtered rising-edge period (0x654F), called on HSI bit 5 at 0x5671 (FACT, listing); not A9L's VSS shape; enabled by 0xC1C6 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `cid` | hsi:6 | INFERENCE: handler 0x64EB, called on HSI bit 6 at 0x566B (FACT, listing), counts against PIPsC × 32; enabled by 0xCF3A = 1. Not driven in these runs; injection was sequential regardless. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `ki` | hsi:1 | off (enable 0xD35F = 0) |
 | HSI mask | 0xE5 (0, 2, 5, 6, 7) | FACT |
 | `saw` | hso:8 | FACT |
@@ -72,7 +72,7 @@ HSI2 it fuels:
 | other HSO | ch6 at 40 Hz, 51 % duty, in some runs; ch4 and ch7 commanded low only | FACT that they run; function UNKNOWN (ch6: boost or idle control, INFERENCE weak) |
 | A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; not 0 or 5 | FACT |
 | `maf` | ad:6 | FACT (Vmaf code 0x6D73-0x6D84; fuel and spark follow it) |
-| `ect`, `act` | ad:8, ad:9 | FACT (thermistor lookup) |
+| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§6). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
 | `vpwr` | ad:2 | FACT (byte 0x0337: 0x6F at 0x100 counts, 0xDF at 0x200) |
 | `vcal`, `tp`, `ego1` | ad:1, ad:7, ad:11 | INFERENCE (A9L layout) |
 | `isc`, `evr`, `fp`, `am1`, `am2` | | UNKNOWN. LSO bits 5, 6 and 7 and BIDI bit 5 toggle in bench runs |

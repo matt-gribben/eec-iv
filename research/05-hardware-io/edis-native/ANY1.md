@@ -51,8 +51,8 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | `pip` | hsi:0 | FACT (dispatch bit 0 → 0x531C; runs) |
 | `idm` | hsi:7 | INFERENCE: handler 0x44CA measures edge times only when R4F.4 (EDIS) is set |
 | `bp` | hsi:2 | INFERENCE: period handler at 0x4951-0x4967 has A9L's BP shape (A9L 0x3590); enabled by the base mask 0x85 |
-| `vss` | hsi:5 | INFERENCE (weak): rising-edge timestamp pairs (0x492B-0x4951); enabled by 0xC2EE = 1 |
-| `cid` | hsi:6 | INFERENCE: handler 0x576B tests PIPsC = 4 and `[Rfe+6]`; off (enable 0xD715 = 0) |
+| `vss` | hsi:5 | INFERENCE (weak): rising-edge count and timestamp pairs (0x492B-0x4951), run on HSI bit 5 (FACT, listing); enabled by 0xC2EE = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `cid` | hsi:6 | INFERENCE: handler 0x576B, called on HSI bit 6 at 0x490A (FACT, listing), tests PIPsC = 4, `[Rfe+6]` and the sync bits; off (enable 0xD715 = 0). Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `ki` | hsi:1 | INFERENCE: flag only; off (enable 0xCEC8 = 0) |
 | HSI mask | 0xA5 (lines 0, 2, 5, 7) | FACT (run) |
 | `saw` | hso:5 | FACT |
@@ -60,7 +60,7 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | other HSO | ch2 (about 1 ms pulses in bursts) and ch8 (160 Hz, 57-66 % duty) | FACT that they run; function UNKNOWN (ch8 is a candidate for ISC, INFERENCE weak) |
 | A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; **not 0 (TAR) or 5 (EGO2)** | FACT (run) |
 | `maf` | ad:6 | FACT (Vmaf = ad6 × 0x2800 / `[R72+0x8E]`, 0x5D23-0x5D2B; ad6 0x100/0x300 gives 0x4000/0xC000) |
-| `ect`, `act` | ad:8, ad:9 | FACT (both feed the thermistor function, §5) |
+| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§5). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
 | `vpwr` | ad:2 | FACT (Vbat × 16 byte at 0x0366: 0x6F at 0x100 counts, 0xDF at 0x200) |
 | `vcal` | ad:1 | INFERENCE (A9L layout; varying ad1 moves the MAF and Vbat results) |
 | `tp`, `ego1` | ad:7, ad:11 | INFERENCE (A9L layout; ad7 moves the load-axis lookups) |
@@ -85,8 +85,9 @@ the same scale constant and the same shape). Each list has X falling strictly, a
 - A `selector` with A9L's meaning: the byte exists but non-zero is the wrong test (§1).
 - Signals `tar` and `ego2`: ad0 and ad5 are not converted (FACT). §6.1 requires all twelve A/D
   names, and `[plant.inputs] tar_counts` with them.
-- Signal `spout`: the output is a SAW; the GUFB form (`spout` with alias `saw`) would work, but
-  says nothing true about a TFI output.
+- Signal `spout`: the reference calibration's output is a SAW. The draft names the pin `saw` with
+  alias `spout`, because types 0-3 put a TFI-like output on the same pin (FACT, §1); what that
+  output drives, and whether a TFI decode reads it as SPOUT, is UNKNOWN.
 - `isc`, `evr`, `am1`, `am2`: not traced (UNKNOWN). §6.1 needs them on `lso` and `bidi` pins.
 - Injector mapping: two channels, each (INFERENCE) driving three cylinders and firing once per revolution (FACT).
   The plant takes one injector per signal and one pulse per cycle (`engine.rs` fuel step), so it

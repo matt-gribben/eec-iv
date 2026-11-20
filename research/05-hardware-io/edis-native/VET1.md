@@ -40,15 +40,15 @@ PIPsC byte **0xCA12** (`[Rf6+0x16]`) = 6: 3 PIPs per rev, 6 cylinders. FACT.
 |---|---|---|
 | `pip` | hsi:0 | FACT (dispatch bit 0 → 0x6003) |
 | `idm` | hsi:7 | INFERENCE: handler 0x51F0 has ANTI's shape (tests the type byte for 2 and 4) |
-| `vss` | hsi:5 | INFERENCE: rising-edge count and timestamps (0x6543), A9L's VSS shape; enabled by 0xC0F6 = 1 |
-| `cid` | hsi:6 | INFERENCE: 0x64DF, ANTI's CID shape; enabled by 0xCA02 = 1 |
+| `vss` | hsi:5 | INFERENCE: 0x6543, called on HSI bit 5 at 0x56DF (FACT, listing): rising-edge count and timestamps, the shape of A9L's HSI6 (VSS) handler 0x2A15; enabled by 0xC0F6 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
+| `cid` | hsi:6 | INFERENCE: 0x64DF, called on HSI bit 6 at 0x56D9 (FACT, listing), counts against PIPsC × 32 as ANTI's does; enabled by 0xCA02 = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `bp` | **none**: the HSI2 handler 0x6562 exists but its enable byte 0xC100 = 0, so the mask is 0xE1 (0, 5, 6, 7) | FACT (byte, run) |
 | `ki` | none: the mask code (0x82D9-0x82F7) has no KI enable | FACT (listing) |
 | `saw` | hso:8 | FACT |
 | `inj1`…`inj6` | hso:0 … hso:5, set in the order 0, 3, 1, 4, 2, 5 | FACT (run). INFERENCE: channel n is cylinder n + 1, firing order 1-4-2-5-3-6 |
 | A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; not 0 or 5 | FACT |
 | `maf` | ad:6 | FACT (Vmaf code 0x6BBB-0x6BCC) |
-| `ect`, `act` | ad:8, ad:9 | FACT |
+| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§5). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
 | `vpwr` | ad:2 | FACT (byte 0x0329) |
 | `vcal`, `tp`, `ego1` | ad:1, ad:7, ad:11 | INFERENCE (A9L layout) |
 | `isc`, `evr`, `fp`, `am1`, `am2` | | UNKNOWN. Only LSO bits 6 and 7 toggle on the bench; no BIDI bit, no periodic HSO beyond the injectors and SAW |

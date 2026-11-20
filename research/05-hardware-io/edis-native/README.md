@@ -52,7 +52,9 @@ reference image's bytes (FACT, checked 2026-11-21).
    behaviour, not theirs.
 6. **Air metering: MAF on all five** (FACT): A/D 6, through A9L's Vmaf = MAF × 0x2800 / VCAL
    code, into a word curve with X falling from 0xFFFF. ANTI is MAF too: fuel and spark follow ad6.
-7. **Thermistor:** one byte curve for ECT and ACT in each, with A9L's exact bytes (FACT).
+7. **Thermistor:** one byte curve, with A9L's exact bytes, fed by both ad8 and ad9 in each (FACT).
+   Which of the two is coolant and which is air cannot be told from the shared curve; ad8 = ECT
+   and ad9 = ACT is A9L's layout (INFERENCE).
 8. **Injector dead time:** a byte curve against Vbat × 16, its Y scaled by 0x0D06 (2.4 µs builds)
    or 0x0FA0 (2.0 µs builds), i.e. 31.25 µs per count in both (FACT for the arithmetic;
    INFERENCE that it is the dead time, from A9L's identical injector offset).
@@ -82,6 +84,7 @@ reference image's bytes (FACT, checked 2026-11-21).
 | `bp` | hsi:2 | hsi:2 (needed to fuel) | **none** | hsi:2 | hsi:2 |
 | `vss` | hsi:5 | hsi:5 | hsi:5 | hsi:5 | hsi:5 |
 | `cid` | hsi:6, off | hsi:6 | hsi:6 | hsi:6 | hsi:6 |
+| `ect`, `act` | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 |
 | A/D not converted | 0, 5 | 0, 5 | 0, 5 | none | none |
 | `isc`, `evr`, `am1`, `am2` | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
 
@@ -92,9 +95,31 @@ floor in every group is the multi-spark mode's: its bit is the one set when the 
 applied (FACT).
 
 Labels per cell are in the strategy notes. In short: selector, PIPsC, SAW channel and encoding,
-tick, the three curves and their inputs are FACT. `idm`, `bp`, `vss` and `cid` are INFERENCE from
+tick, the three curves and the A/D channels that feed them are FACT. Which thermistor channel is
+ECT and which ACT is INFERENCE (A9L's layout). `idm`, `bp`, `vss` and `cid` are INFERENCE from
 handler shapes against A9L (the PIP line is FACT). Injector channels and their order are FACT;
 which cylinder each feeds is INFERENCE.
+
+**VSS and CID are on the reverse lines from A9L.** GUFB's ledger has `cid` on hsi:5 and `vss` on
+hsi:6, from A9L's code: Cid_inth 0x29CE tests HSI bit 5 and Vss_inth 0x2A15 tests bit 6
+(`../engine-sim-a9l.md` §2 and §4). In all five groups here the dispatch that sends bit 0 to the
+PIP handler and bit 7 to the IDM handler sends bit 5 to a handler that times rising edges, and
+bit 6 to one that reads PIPsC and sets or clears the sync bits in R2E, as A9L's CID handler
+does (FACT, listings; bit 5 / bit 6 sites: ANY1 0x492B / 0x490A, ANTI 0x5671 / 0x566B, VET1
+0x56DF / 0x56D9, T4J1 0x56AC / 0x56B2, DZA1 0x4DB6 / 0x4DBC). The roles follow the handlers, not A9L's line
+numbers: VSS on hsi:5 and CID on hsi:6 (INFERENCE). The strength differs by group:
+
+- T4J1 and DZA1: the bit-5 and bit-6 handlers are A9L's VSS and CID handlers nearly instruction
+  for instruction, with the two bit numbers exchanged.
+- VET1: the bit-5 handler has A9L's VSS shape; the bit-6 handler counts against PIPsC × 32 and
+  sets R2E bits 4 and 6 as A9L's CID handler does.
+- ANTI: the bit-6 handler is VET1's; the bit-5 handler measures a filtered period, not A9L's VSS
+  shape (weaker).
+- ANY1: the bit-5 code counts rising edges and stores timestamp pairs (weak); the bit-6 handler
+  tests PIPsC = 4 and the sync bits, and is disabled.
+
+Which connector pin each HSI line reaches on these modules is UNKNOWN; the engine plant drives
+lines, so only the line roles matter to it.
 
 ## 3. What §6.1's `engine` row asks for that these strategies cannot give as written
 
@@ -102,7 +127,7 @@ which cylinder each feeds is INFERENCE.
 |---|---|---|
 | `[plant.ignition] selector` naming a byte | CZAW0, CZAJL | no such byte (FACT) |
 | the selector meaning "non-zero" | ANY1, ANTI, VET1 | their byte means "≥ 4" (FACT) |
-| signal `spout` | all five | the output is a SAW (GUFB's alias form works, but names a TFI output these never drive) |
+| signal `spout` | all five | the reference output is a SAW. CZAW0 and CZAJL drive no TFI output at all (FACT, §1.2), so `spout` would name nothing. ANY1, ANTI and VET1 put a TFI-like output on the same pin for types 0-3 (FACT, poke runs), so their drafts name the pin `saw` with alias `spout`; what that output drives, and whether a TFI decode reads it as SPOUT, is UNKNOWN |
 | all twelve A/D signals, and `tar_counts` | ANY1, ANTI, VET1 | ad0 (TAR) and ad5 (EGO2) not converted (FACT) |
 | signal `bp` (engine and bench) | VET1 | BP input disabled (FACT) |
 | signals `isc`, `evr`, `am1`, `am2` | all five | not traced (UNKNOWN); no LSO/BIDI activity matches A9L's |
@@ -131,6 +156,8 @@ which cylinder each feeds is INFERENCE.
   thermistor curve to ad8/ad9 and the dead-time curve to ad2.
 - `tools/fdump.rs` prints the curves' pairs from the ROM.
 - `tools/tomlcheck.rs` parses the drafts with the emulator's `toml.rs`; `tools/check_drafts.py`
-  compares every draft `reference` with the reference image's bytes.
+  compares every draft `reference` with the reference image's bytes (a function's whole list, read
+  from the ROM up to its X = 0 pair) and checks the selector's `reference` against `output` and
+  `edis_from` as the proposal's loader check would.
 - Emulator runs use the 2.4 µs tick for every image; DZA1 and W4D2 values are converted where
   given.

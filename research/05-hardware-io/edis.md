@@ -119,7 +119,7 @@ Under acceleration the fraction is timed with the previous tooth period, so a sm
   | [DAI] | No SAW within 5 cylinder events |
   | [MM] | About half a second |
 
-- **FACT [GUFB], [A9L] 0x28CF:** the EEC sends no SAW during crank and underspeed. EDIS cars therefore crank on LOS timing.
+- **FACT [GUFB], [A9L] 0x28CF:** A9L, and the HESC system the GUFB book describes, send no SAW during crank and underspeed. A9L-based EDIS conversions therefore crank on LOS timing. The native EDIS strategies do not: they send a SAW while cranking (FACT, runs; §4 and [`edis-native/README.md`](./edis-native/README.md) §1.5).
 - **FACT [MM]:** with no SAW below about 400 rpm, timing moves from near TDC up to 10°. Single source.
 
 ## 4. Multi-spark (repetitive spark)
