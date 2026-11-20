@@ -321,7 +321,7 @@ CARGO_TARGET_DIR=<scratch>/target cargo build --release
 
 ## 14. What a CART model in the emulator would need
 
-This section lists what the emulator would have to model so that a strategy's own DCL code runs against a host, and what is still UNKNOWN. It describes the emulator as of main `ecfc395`; `emulator/src` is being changed on another branch, so file references may move. Nothing here has been built.
+This section lists what the emulator would have to model so that a strategy's own DCL code runs against a host, and what is still UNKNOWN. §14.1-§14.6 describe the emulator as of main `ecfc395`, before the model existed. The model built from them (branch `dcl-model`, `emulator/src/cart.rs` and `emulator/src/dcl.rs`) and the choice it makes for each UNKNOWN are in §14.7.
 
 ### 14.1 What the emulator does today (FACT, `ecfc395`)
 
@@ -387,3 +387,44 @@ The page has to come from the image, not be fixed at 09. The scan's `mask_option
 - Which byte lane the CCR is on. The strategies store equal bytes, so a model that copies the high byte of a word store at nn28 to the CCR works with every image in the corpus either way.
 - Which 81C62 design level a given module carries, so whether the FLR minimum of 8 applies.
 - The electrical side (RS-485-class transceiver, bias, termination) and which modules have the transceiver and pins fitted.
+
+### 14.7 What the model chose (branch `dcl-model`, 2026-11-20)
+
+The model is `emulator/src/cart.rs` (the CART) and `emulator/src/dcl.rs` (the host end of the wire and a DCL client). It is off the bus unless a caller attaches it (`Bus::attach_cart(0x0900)`), so every run without it is unchanged. The proofs are `emulator/tests/dcl_*.rs`.
+
+Two points this section listed as UNKNOWN are settled by HWREF text read for the model:
+- **Slot timing (§14.3).** FACT (HWREF §16-3.3.1): the CART copies the IW register to its transceiver in the second bit-cycle clock of the slot's dead bit, so a transmit word is taken at the start of its own slot. FACT (§16-3.3.2): a received word goes to the IW register at the end of the slot, and a slot with no start bit in slot bits 2-5 sets its RESR bit and loads 0xFFFF. The model does exactly this. `carthost` instead read and wrote every slot at the end of the frame; with the strategies' handlers, which load every IW during the idle and sync slots, both give the same words (below).
+- **Byte lane of the CCR (§14.6).** FACT (HWREF Figure 16-7 note 2): even address = bits 0-7, odd address = bits 8-15, and Table 16-2 puts the CCR at the odd address nn29. The model routes byte writes: a word store to nn28 drops its low byte (CSR, "not stored") and its high byte sets the CCR.
+
+The choices for what stays UNKNOWN:
+
+| UNKNOWN | Model's choice | Why |
+|---|---|---|
+| CSR bits in CART mode; TVESR, RESR, SCR | As HWREF Tables 16-5, Figures 16-7/16-8: bits 0-1 read 0; bit 2 echoes CCR bit 3; bit 5 and the RESR bit set for a receive slot with no start bit; bit 4 and the TVESR bit set when the host drives a transmit slot; bit 3 never set; all cleared at the end of the next frame's sync slot. SCR reads the slot counter (0x0F between frames) | HWREF text; no strategy examined reads them |
+| UART CSR bit 3 ("indeterminate") | Reads 0 | No strategy reads it |
+| What a software reset clears (CCR bit 7) | FLR 0x0F, SC 0, TCR 0x8000, TVESR and RESR 0, CSR error bits 0, test mode off and TMCR 0, both UART buffers empty (transmit-empty set), characters in flight dropped. IW registers keep their contents. The frame cycle restarts with the idle slot, and the first interrupt comes at the end of that first frame (Figure 16-10) | HWREF Table 16-6 for the registers; IWs are "indeterminate", so they are left alone |
+| INT when a reset into UART mode sets transmit-empty | No pulse; INT only when receive-full or transmit-empty changes to 1 later | HWREF Table 16-8 ties the interrupt to the setting of those bits |
+| CPU read of nn29 (CCR), nn2A, nn2B | 0xFF; test status nn3A-3D read 0 | HWREF: "an unpredictable value will be read"; no strategy reads them |
+| Edge or level at the 8061 | Each INT pulse sets the external-interrupt pending bit once | Simplest; the pending bit latches |
+| Which 81C62 design level (FLR minimum of 8) | Not enforced by default; `Cart::flr_bit3_fixed` turns on the first-level rule, and TMCR 0xA2 with CCR bit 5 then lifts it (§9) | Later levels accept every frame length the strategies write |
+| A CPU or watchdog reset | Resets the CART as its hardware reset does (CCR 0x00: CART mode, 2400, interrupt off, free-running 17-slot all-receive frames) | Every DCL strategy writes the CCR with the reset bit at start-up anyway |
+| Oscillator start-up (~100 ms after power-up, HWREF §16-3.2.3) | Not modelled | How ENA is driven is UNKNOWN |
+| A CCR bit-3 change without the reset bit | The mode stays as it is | HWREF §16-4.2.2 (mode changes only with a reset); the only such write in the corpus (0x40, command 80) also pauses the port |
+| When a new baud takes effect | At the next slot or character boundary | Not stated |
+| An FLR written below the slot already reached | The frame ends after slot E | The comparator never matches; not stated |
+| Pause (CCR bit 6) | Checked at the end of the idle slot, the sync slot, each IW slot and each UART character; clearing the bit resumes with the next slot | A simplification of the dead-bit rules of HWREF §16-3.3.5 |
+| TMCR bits 0, 2, 3 (76,800 baud, 12-bit words, test node write) | Stored, no effect | No strategy sets them (X1L writes 0xA2) |
+| Electrical side, RS-485 timing | An ideal wire. The host never starts a UART character while the CART sends one; a host at another baud is not received (a receive slot counts as silent) and sees garbled data | Half-duplex host behaviour; real adapters need direction control (§14.5) |
+| How the link recovers from command 80 | Not modelled beyond the pause itself | Not traced |
+| 8065 images (page 0F) | The page is a parameter, but the 8065 bus path does not route to the CART | The 8065 core takes no interrupts |
+
+What the model's runs show (FACT, emulated runs, engine stopped, default inputs; `emulator/tests/dcl_link.rs`, `dcl_strategies.rs`, `dcl_catalogue.rs`):
+- With carthost's host script driven through the CART model and the client, every frame line of `runs/carthost-X1L.txt` (blocks 0-22), `runs/carthost-X1L-map4.txt` and `runs/carthost-ZA0.txt` (blocks 0-22) comes out the same: baud, FLR, TCR, frame number and every slot word, including the PID values and the fault codes 15 (X1L) and 512 (ZA0). DC with 0x95C6 = 1 gives the frames of `runs/carthost-DC.txt` from its second block on.
+- All 57 DCL-on images of `scan.tsv` talk to the model: the 56 handshake images answer Echo Module ID with 0x01 and send frames 0-F at 19200 (34 images) or 9600 (22 images) after Go CART; DZA1 sends frames at 2400 from start-up and takes no UART characters. The six DC/LUX0 images never write the CCR. A9L never accesses a CART register: its instruction trace, RAM and outputs are the same with and without the model.
+- Status bytes (IW1 of frames 4-B) and data slots go out only in a block that follows a block with valid command words (X1L `41b1-41bb`). So the first command after silence shows no echo; the client sends each command in two blocks.
+- The first frame after Go CART is the reset frame: 15 receive slots (FLR 0x0F, TCR 0x8000), 21.25 ms at 19200; the strategy's first interrupt comes at its end.
+- KOEO over DCL (command 25 sent in every block): ZA0 sends the words of its list at 0x72A (159 121 334 539 552 553 556 564 563) after about 5 s. X1L fills its list at 0x382 (22 26 23 79 in this run) and then runs its own re-initialisation (`3906-3915`: `di`, SP = 0x08C6, `call 2032`), which clears RAM and writes CCR 0x98: the CART is back in UART mode and the handshake works again. INFERENCE: this is how X1L ends a self-test; UNKNOWN whether a module does the same with real inputs, and how a host is meant to read X1L's KOEO codes.
+- During X1L's self-test the strategy services the CART late enough that one frame goes out with the reset TCR (all receive), the host's frame-1 word is lost and the next block falls back to the default block. A host has to resend.
+- The same session run twice gives the same words, RAM and counters; a machine cloned mid-frame runs on identically.
+
+Still UNKNOWN after the model: everything in §14.6 marked as a choice above; the meaning of most error-word bits; why X1L restarts after command 25 and how its KOEO codes reach a host; nothing here has been compared with a module on a bench.
