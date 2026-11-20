@@ -14,7 +14,10 @@ use gpui_kit::*;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-const HEIGHT: f32 = 210.0;
+/// The bottom tabs, in order. The labels never change (counts and state go in each tab's own
+/// header row and the status bar), so the tabs never move.
+pub const TABS: [(&str, BottomTab); 5] =
+    [("Memory", BottomTab::Memory), ("HSO log", BottomTab::HsoLog), ("Trace", BottomTab::Trace), ("Engine", BottomTab::Engine), ("Routines", BottomTab::Routines)];
 
 impl EecApp {
     /// Shows a bottom tab; logs open at their newest entries.
@@ -40,40 +43,24 @@ impl EecApp {
             .xsmall()
             .selected_index(self.tab as usize)
             .on_click(cx.listener(|this, ix: &usize, window, cx| {
-                this.select_tab(match ix {
-                    1 => BottomTab::HsoLog,
-                    2 => BottomTab::Trace,
-                    3 => BottomTab::Engine,
-                    4 => BottomTab::Routines,
-                    _ => BottomTab::Memory,
-                });
+                if let Some(&(_, tab)) = TABS.get(*ix) {
+                    this.select_tab(tab);
+                }
                 this.refocus(window, cx);
                 cx.notify();
             }))
-            .child(Tab::new().label("Memory"))
-            .child(Tab::new().label("HSO log"))
-            .child(Tab::new().label("Trace"))
-            .child(Tab::new().label("Engine"))
-            .child(Tab::new().label("Routines"));
+            .children(TABS.map(|(label, _)| Tab::new().label(label)));
 
         // With no ROM every tab is empty.
         if !has_rom {
             return v_flex()
-                .h(px(HEIGHT))
-                .flex_none()
-                .w_full()
+                .size_full()
                 .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)), "bottom-tabs"));
         }
         if matches!(self.tab, BottomTab::Engine | BottomTab::Routines) {
-            let (height, body) = if self.tab == BottomTab::Engine {
-                (HEIGHT, self.render_engine(cx))
-            } else {
-                (super::routines::HEIGHT, self.render_routines(window, cx))
-            };
+            let body = if self.tab == BottomTab::Engine { self.render_engine(cx) } else { self.render_routines(window, cx) };
             return v_flex()
-                .h(px(height))
-                .flex_none()
-                .w_full()
+                .size_full()
                 .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)), "bottom-tabs"))
                 .child(body);
         }
@@ -124,9 +111,7 @@ impl EecApp {
         };
 
         v_flex()
-            .h(px(HEIGHT))
-            .flex_none()
-            .w_full()
+            .size_full()
             .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).child(extra), "bottom-tabs"))
             .child(div().px_2().h(px(theme::tok().row)).font_family(theme::mono()).text_size(px(theme::tok().t_ui)).text_color(muted).whitespace_nowrap().child(header))
             .child(
@@ -198,5 +183,19 @@ impl EecApp {
                 Some(Self::mono_row(i, "trace", text))
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TABS;
+
+    /// Each tab sits at its index (`selected_index(tab as usize)`), with a fixed label.
+    #[test]
+    fn tabs_are_fixed_and_in_order() {
+        for (i, (label, tab)) in TABS.iter().enumerate() {
+            assert_eq!(*tab as usize, i, "{label}");
+            assert!(!label.chars().any(|c| c.is_ascii_digit()), "{label}: no counts in a tab label");
+        }
     }
 }

@@ -10,7 +10,9 @@ use crate::listing::Listing;
 use crate::machine::{Command, Machine, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
+use crate::settings::{self, Settings};
 use gpui_kit::component::alert::Alert;
+use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt as _;
@@ -177,6 +179,10 @@ pub struct EecApp {
     /// Toasts shown so far (the screenshot harness checks the count).
     pub(crate) toasts_shown: u64,
     pub(crate) labels: &'static Labels,
+    /// The settings remembered across launches; saved whole when one changes.
+    pub(crate) settings: Settings,
+    /// The split between the columns and the bottom panel.
+    split: Entity<ResizableState>,
     pub(crate) rpm_slider: Entity<SliderState>,
     pub(crate) ad_sliders: Vec<Entity<SliderState>>,
     pub(crate) engine_sliders: EngineSliders,
@@ -331,6 +337,9 @@ impl EecApp {
             toasts: Vec::new(),
             toasts_shown: 0,
             labels: &labels::GENERIC,
+            // The theme is the one installed (the harness applies its own).
+            settings: Settings { theme: theme::kind(), ..settings::load() },
+            split: cx.new(|_| ResizableState::default()),
             rpm_slider,
             ad_sliders,
             engine_sliders,
@@ -889,6 +898,17 @@ pub fn watchdog_toast(n: u64, total: u64) -> String {
     format!("{n} watchdog reset{} ({} total)", if n == 1 { "" } else { "s" }, crate::panels::toolbar::group(total))
 }
 
+/// Least height of the bottom panel, px.
+pub const BOTTOM_MIN: f32 = 180.0;
+/// Least height left to the columns above the bottom panel, px.
+const COLUMNS_MIN: f32 = 200.0;
+
+/// The bottom panel's height range in a window `window_h` high: at least [`BOTTOM_MIN`], at
+/// most 60 % of the window.
+pub fn bottom_range(window_h: f32) -> std::ops::Range<f32> {
+    BOTTOM_MIN..(window_h * 0.6).floor().max(BOTTOM_MIN)
+}
+
 /// Usual ROM image sizes: 8K, 16K, 32K, 56K (2000-FFFF) and 64K.
 const USUAL_ROM_SIZES: [usize; 5] = [0x2000, 0x4000, 0x8000, 0xE000, 0x10000];
 
@@ -946,7 +966,7 @@ impl Render for EecApp {
             self.title = title;
         }
         let c = theme::tok().c;
-        let (bg, fg, border) = (c.bg, c.text, c.border);
+        let (bg, fg) = (c.bg, c.text);
 
         let banner = self.banner.as_ref().map(|b| {
             let alert = match b.kind {
@@ -973,11 +993,31 @@ impl Render for EecApp {
         let main = div()
             .flex()
             .flex_row()
-            .flex_1()
-            .min_h_0()
+            .size_full()
             .child(self.render_cpu(cx))
             .child(self.render_disasm(cx))
             .child(self.render_periph(cx));
+
+        // One bottom-panel height for every tab, dragged by the user (kept in the settings).
+        let range = bottom_range(f32::from(window.viewport_size().height));
+        let app = cx.entity().downgrade();
+        let split = v_resizable("split")
+            .with_state(&self.split)
+            .on_resize(move |state, _, cx| {
+                let Some(&h) = state.read(cx).sizes().get(1) else { return };
+                let _ = app.update(cx, |this, _| {
+                    this.settings.bottom = f32::from(h).round();
+                    settings::save(&this.settings);
+                });
+            })
+            .child(resizable_panel().size_range(px(COLUMNS_MIN)..Pixels::MAX).child(main))
+            .child(
+                resizable_panel()
+                    .size(px(self.settings.bottom.clamp(range.start, range.end)))
+                    .size_range(px(range.start)..px(range.end))
+                    .fixed()
+                    .child(theme::probe(self.render_bottom(window, cx), "bottom")),
+            );
 
         div()
             .id("root")
@@ -1008,25 +1048,15 @@ impl Render for EecApp {
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
             .child(self.render_toolbar(cx))
-            .child(self.render_status(cx))
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .child(main)
-                    .child(theme::probe(div().border_t_1().border_color(border).child(self.render_bottom(window, cx)), "bottom"))
-                    .children(banner),
-            )
+            .child(div().relative().flex_1().min_h_0().child(split).children(banner))
+            .child(self.render_status(f32::from(window.viewport_size().width), cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Args, BannerKind, Toast, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, watchdog_toast};
+    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, watchdog_toast};
     use crate::machine::StopReason;
     use crate::theme::Role;
     use eec_emu::routine::{RoutineRun, RunStatus};
@@ -1089,6 +1119,14 @@ mod tests {
         assert_eq!(routine_toast(&run, false), Some(Toast { kind: BannerKind::Warning, text: "Check: 3 passed, 1 failed".into() }));
         run.status = RunStatus::Aborted("Reset".into());
         assert_eq!(routine_toast(&run, false), Some(Toast { kind: BannerKind::Warning, text: "Check aborted: Reset".into() }));
+    }
+
+    /// L1: the bottom panel is at least 180 px and at most 60 % of the window.
+    #[test]
+    fn bottom_panel_range() {
+        assert_eq!(bottom_range(820.0), 180.0..492.0);
+        assert_eq!(bottom_range(1000.0), 180.0..600.0);
+        assert_eq!(bottom_range(250.0), 180.0..180.0, "a short window keeps the minimum");
     }
 
     #[test]

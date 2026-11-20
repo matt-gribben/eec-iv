@@ -3,9 +3,11 @@
 //! toggle a breakpoint; "Follow PC" keeps the current instruction in view.
 
 use crate::app::EecApp;
+use crate::machine::BreakOn;
 use crate::theme;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -35,6 +37,7 @@ impl EecApp {
                     })),
             )
             .child(div().flex_1())
+            .child(theme::probe(div().flex_none().child(self.render_break_on(cx)), "@break-on"))
             .child(
                 Button::new("clear-bps")
                     .xsmall()
@@ -72,6 +75,36 @@ impl EecApp {
         };
 
         theme::probe(v_flex().flex_1().min_w_0().h_full().child(header).child(body), "disasm")
+    }
+
+    /// `Break on` with the number of events that stop a run; its menu checks Breakpoints, Illegal
+    /// and Watchdog.
+    fn render_break_on(&self, cx: &mut Context<Self>) -> AnyElement {
+        let app = cx.entity().downgrade();
+        let menu_button = Button::new("break-on")
+            .xsmall()
+            .tab_stop(false)
+            .child(h_flex().gap_1().child("Break on").child(div().font_family(theme::mono()).child(break_on_count(self.machine.break_on).to_string())))
+            .dropdown_menu(move |menu, _, cx| {
+                let Some(on) = app.upgrade().map(|a| a.read(cx).machine.break_on) else { return menu };
+                let item = |label: &'static str, checked: bool, set: fn(&mut BreakOn, bool)| {
+                    let app = app.clone();
+                    PopupMenuItem::new(label).checked(checked).on_click(move |_, window, cx| {
+                        let _ = app.update(cx, |this, cx| {
+                            set(&mut this.machine.break_on, !checked);
+                            this.refocus(window, cx);
+                            cx.notify();
+                        });
+                    })
+                };
+                menu.item(item("Breakpoints", on.breakpoints, |b, v| b.breakpoints = v))
+                    .item(item("Illegal", on.illegal, |b, v| b.illegal = v))
+                    .item(item("Watchdog", on.watchdog, |b, v| b.watchdog = v))
+            });
+        match theme::bevel(theme::Frame::Raised) {
+            Some(frame) => div().relative().flex_none().child(menu_button).child(frame).into_any_element(),
+            None => menu_button.into_any_element(),
+        }
     }
 
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
@@ -143,5 +176,23 @@ impl EecApp {
         if let Some(r) = row {
             self.disasm_scroll.scroll_to_item_strict(r, ScrollStrategy::Center);
         }
+    }
+}
+
+/// How many kinds of event stop a run.
+pub fn break_on_count(b: BreakOn) -> usize {
+    [b.breakpoints, b.illegal, b.watchdog].into_iter().filter(|on| *on).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::break_on_count;
+    use crate::machine::BreakOn;
+
+    #[test]
+    fn break_on_counts_the_checked_events() {
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: true, watchdog: true }), 3);
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: false, watchdog: true }), 2);
+        assert_eq!(break_on_count(BreakOn { breakpoints: false, illegal: false, watchdog: false }), 0);
     }
 }

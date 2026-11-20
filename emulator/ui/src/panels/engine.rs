@@ -31,7 +31,7 @@ impl EecApp {
                 .p_2()
                 .gap_2()
                 .child(
-                    h_flex().child(
+                    h_flex().child(theme::probe(div().flex_none().child(
                         theme::main_action(Button::new("use-engine")
                             .xsmall()
                             .label("Use Engine")
@@ -42,7 +42,7 @@ impl EecApp {
                                 this.refocus(window, cx);
                                 cx.notify();
                             })), gate.is_ok())
-                    ),
+                    ), "@use-engine")),
                 )
                 .into_any_element();
         };

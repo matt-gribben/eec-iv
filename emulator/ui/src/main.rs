@@ -3,10 +3,11 @@
 //! `eec-ui [rom.bin] [--run] [--speed 1x|10x|max]`. With no ROM argument it opens the openEEC
 //! A9L image from the research corpus if it is there, otherwise it starts empty.
 //!
-//! Layout: toolbar and status line; CPU and register file (left, `panels/cpu.rs`); disassembly
+//! Layout: toolbar; CPU and register file (left, `panels/cpu.rs`); disassembly
 //! (centre, `panels/disasm.rs`); peripherals and harness inputs (right, `panels/periph.rs`,
 //! `hsi_inputs.rs`); Memory / HSO log / Trace / Engine / Routines tabs (bottom, `panels/bottom.rs`,
-//! `panels/engine.rs`, `panels/routines.rs`). Saved routines: `routines.rs`.
+//! `panels/engine.rs`, `panels/routines.rs`), below a split the user drags; the status bar at the
+//! bottom edge (`panels/toolbar.rs`). Saved routines: `routines.rs`.
 //!
 //! Keys: Space run/pause, S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM
 //! kept), Cmd-O open, Cmd-I Instruments

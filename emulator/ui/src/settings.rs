@@ -1,4 +1,5 @@
-//! The UI settings remembered across launches (the theme), in a small `key = value` file:
+//! The UI settings remembered across launches (the theme, the bottom panel's height), in a small
+//! `key = value` file:
 //! `EEC_UI_SETTINGS` if set, else `ui-settings` in the app's folder beside the routines
 //! (`~/Library/Application Support/eec-emu` on macOS, `$XDG_DATA_HOME/eec-emu` elsewhere).
 
@@ -6,9 +7,20 @@ use crate::theme::ThemeKind;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub theme: ThemeKind,
+    /// The bottom panel's height, px (clamped to the window when it is laid out).
+    pub bottom: f32,
+}
+
+/// The bottom panel's height before the user drags the split.
+pub const BOTTOM_DEFAULT: f32 = 300.0;
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { theme: ThemeKind::default(), bottom: BOTTOM_DEFAULT }
+    }
 }
 
 /// The settings file, or `None` without a home folder.
@@ -61,15 +73,21 @@ pub fn parse(text: &str) -> Settings {
     let mut s = Settings::default();
     for line in text.lines() {
         let Some((k, v)) = line.split_once('=') else { continue };
-        if k.trim() == "theme" {
-            s.theme = ThemeKind::from_key(v.trim()).unwrap_or_default();
+        match k.trim() {
+            "theme" => s.theme = ThemeKind::from_key(v.trim()).unwrap_or_default(),
+            "bottom" => {
+                if let Some(h) = v.trim().parse::<f32>().ok().filter(|h| h.is_finite() && *h > 0.0) {
+                    s.bottom = h;
+                }
+            }
+            _ => {}
         }
     }
     s
 }
 
 pub fn format(s: &Settings) -> String {
-    format!("theme = {}\n", s.theme.key())
+    format!("theme = {}\nbottom = {}\n", s.theme.key(), s.bottom.round())
 }
 
 #[cfg(test)]
@@ -82,7 +100,7 @@ mod tests {
     #[test]
     fn theme_round_trips_and_unknown_values_fall_back() {
         for theme in ThemeKind::ALL {
-            assert_eq!(parse(&format(&Settings { theme })).theme, theme);
+            assert_eq!(parse(&format(&Settings { theme, ..Settings::default() })).theme, theme);
         }
         assert_eq!(parse("theme = retro\n").theme, ThemeKind::Retro);
         assert_eq!(parse("  theme=retro  \nother = 1\n").theme, ThemeKind::Retro);
@@ -90,13 +108,24 @@ mod tests {
         assert_eq!(parse("").theme, ThemeKind::Modern);
     }
 
+    /// The bottom panel's height is kept with the theme, and a bad value falls back.
+    #[test]
+    fn bottom_height_round_trips() {
+        let s = Settings { theme: ThemeKind::Retro, bottom: 412.0 };
+        assert_eq!(parse(&format(&s)), s);
+        assert_eq!(parse("theme = retro\n").bottom, super::BOTTOM_DEFAULT, "an older file keeps the default");
+        for bad in ["bottom = x", "bottom = -5", "bottom = NaN", "bottom = inf"] {
+            assert_eq!(parse(bad).bottom, super::BOTTOM_DEFAULT, "{bad}");
+        }
+    }
+
     #[test]
     fn saved_settings_are_read_back() {
         let dir = std::env::temp_dir().join(format!("eec-ui-settings-{}", std::process::id()));
         let p = dir.join("nested").join("ui-settings");
-        write(&p, &Settings { theme: ThemeKind::Retro }).unwrap();
+        write(&p, &Settings { theme: ThemeKind::Retro, ..Settings::default() }).unwrap();
         assert_eq!(parse(&std::fs::read_to_string(&p).unwrap()).theme, ThemeKind::Retro);
-        write(&p, &Settings { theme: ThemeKind::Modern }).unwrap();
+        write(&p, &Settings { theme: ThemeKind::Modern, ..Settings::default() }).unwrap();
         assert_eq!(parse(&std::fs::read_to_string(&p).unwrap()).theme, ThemeKind::Modern);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -117,10 +146,10 @@ mod tests {
         assert_eq!(path_in(env(vec![])), None);
 
         assert_eq!(load_from(p.as_deref()).theme, ThemeKind::Modern, "no file yet: the defaults");
-        save_to(p.as_deref(), &Settings { theme: ThemeKind::Retro });
+        save_to(p.as_deref(), &Settings { theme: ThemeKind::Retro, ..Settings::default() });
         assert!(file.is_file(), "save wrote the named file");
         assert_eq!(load_from(p.as_deref()).theme, ThemeKind::Retro);
-        save_to(p.as_deref(), &Settings { theme: ThemeKind::Modern });
+        save_to(p.as_deref(), &Settings { theme: ThemeKind::Modern, ..Settings::default() });
         assert_eq!(load_from(p.as_deref()).theme, ThemeKind::Modern);
         let _ = std::fs::remove_dir_all(dir);
     }

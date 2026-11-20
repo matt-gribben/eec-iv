@@ -1,0 +1,12 @@
+@break-on 722 37 69 20
+@tb-key-cycle 255 6 59 20
+@tb-open 8 6 68 20
+bottom 0 378 1280 420
+bottom-tabs 0 378 1280 26
+cpu 0 33 371 345
+disasm 372 33 548 345
+periph 921 33 359 345
+run-chip 8 801 232 18
+status 0 799 1280 21
+status-counters 619 801 653 18
+toolbar 0 0 1280 32

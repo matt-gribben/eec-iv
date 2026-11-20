@@ -63,7 +63,16 @@ struct Session {
 }
 
 impl Session {
+    /// A launch with no settings file, so every launch starts at the default split.
     fn launch(kind: ThemeKind, rom: &Path) -> Session {
+        if let Some(p) = crate::settings::path() {
+            let _ = std::fs::remove_file(p);
+        }
+        Session::relaunch(kind, rom)
+    }
+
+    /// A launch that reads the settings the last one saved.
+    fn relaunch(kind: ThemeKind, rom: &Path) -> Session {
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(gpui_headless_apple::AppleTextSystem::new()),
             Arc::new(gpui_kit::assets::Assets),
@@ -143,6 +152,56 @@ impl Session {
             })
             .expect("main window");
         self.cx.run_until_parked();
+    }
+
+    /// The centre of the probed box `name` in the main window.
+    fn centre(&mut self, name: &'static str) -> (f32, f32) {
+        let b = self.draw(self.main);
+        let [x, y, w, h] = *b.get(name).unwrap_or_else(|| panic!("no probe {name}"));
+        (x as f32 + w as f32 / 2., y as f32 + h as f32 / 2.)
+    }
+
+    /// Presses the left button at `from`, drags to `to` in steps and releases it, drawing between
+    /// events as frames would.
+    fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let p = |(x, y): (f32, f32)| point(px(x), px(y));
+        let main = self.main;
+        let send = |s: &mut Session, ev: PlatformInput| {
+            s.draw(main);
+            s.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            s.cx.run_until_parked();
+        };
+        send(self, MouseMoveEvent { position: p(from), pressed_button: None, modifiers: Modifiers::default() }.to_platform_input());
+        send(self, MouseDownEvent { button: MouseButton::Left, position: p(from), modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input());
+        for i in 1..=8 {
+            let f = i as f32 / 8.;
+            let at = (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+            send(self, MouseMoveEvent { position: p(at), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input());
+        }
+        send(self, MouseUpEvent { button: MouseButton::Left, position: p(to), modifiers: Modifiers::default(), click_count: 1 }.to_platform_input());
+        self.draw(main);
+    }
+
+    /// A left click at `at`, drawing before each event.
+    fn click(&mut self, at: (f32, f32)) {
+        let p = point(px(at.0), px(at.1));
+        let main = self.main;
+        for ev in [
+            MouseMoveEvent { position: p, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(),
+            MouseDownEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input(),
+            MouseUpEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+        ] {
+            self.draw(main);
+            self.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            self.cx.run_until_parked();
+        }
+        self.draw(main);
     }
 
     /// Moves the mouse off the window, so no hover state shows in a shot.
@@ -258,10 +317,13 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.app(|a, _, _| a.start_run());
     s.run(12.0); // the HSO log fills, so count-bearing tab labels stop moving
     s.shot_main(out, "02-main-running-memory");
+    let memory_tab = s.draw(s.main);
     s.tab(BottomTab::HsoLog);
     s.shot_main(out, "03-tab-hso-log");
+    let hso_tab = s.draw(s.main);
     s.tab(BottomTab::Trace);
     s.shot_main(out, "04-tab-trace");
+    let trace_tab = s.draw(s.main);
     s.tab(BottomTab::Engine);
     s.shot_main(out, "05-tab-engine-off");
     s.scroll("periph", 0., -3.);
@@ -294,9 +356,25 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.scroll("bottom", 60., 20.);
     s.tab(BottomTab::Routines);
     s.shot_main(out, "14-tab-routines");
+    let routines_tab = s.draw(s.main);
     run_routine(&mut s, "Cold start and warm-up");
     s.run(6.0);
     s.shot_main(out, "15-routine-running");
+    let running = s.draw(s.main);
+    // L1, L2: every tab, running or not, has the same panel heights and the same tab bar.
+    for (name, b) in [("HSO log", &hso_tab), ("Trace", &trace_tab), ("Routines", &routines_tab), ("Routines, running", &running)] {
+        for panel in ["bottom", "bottom-tabs", "disasm", "status"] {
+            assert_eq!(b.get(panel), memory_tab.get(panel), "{panel} moved on the {name} tab");
+        }
+    }
+    // L3 with every segment (the Engine vehicle, the MIL and a running routine): the status bar
+    // is one row at the bottom edge, and the counters sit inside the window, clear of the routine.
+    let [_, sy, _, sh] = running["status"];
+    // (The probe sits inside the bar's 1 px top rule.)
+    assert_eq!((sy + sh, sh + 1), (MAIN_SIZE.1 as i32, crate::panels::toolbar::STATUS_H as i32), "the status bar is the bottom 22 px");
+    let [cx_, _, cw, _] = running["status-counters"];
+    let [rx, _, rw, _] = running["status-routine"];
+    assert!(cx_ >= rx + rw && cx_ + cw <= MAIN_SIZE.0 as i32, "counters {cx_}+{cw} against the routine {rx}+{rw}");
     // The engine's controls while the routine drives them (indicators in place of the switches
     // and sliders, in the same footprint).
     s.tab(BottomTab::Engine);
@@ -370,7 +448,8 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.cx.run_until_parked();
     assert!(s.app(|a, _, _| a.instruments_window().is_none() && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
     // Tooltips that show the real key binding.
-    s.hover((40., 16.)); // Open ROM
+    let at = s.centre("@tb-open");
+    s.hover(at); // Open ROM
     let main = s.main;
     s.snap(out, "26-open-rom-tooltip", main);
     drop(s);
@@ -385,13 +464,66 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         // Paused, so the timer the tooltip delay wakes runs nothing and the shots repeat.
         s.app(|a, _, _| a.pause());
         let main = s.main;
-        s.hover((286., 16.)); // Key cycle
+        let at = s.centre("@tb-key-cycle");
+        s.hover(at);
         s.snap(out, "28-other-strategy-key-cycle-tooltip", main);
-        s.hover((43., 655.)); // Use Engine
+        let at = s.centre("@use-engine");
+        s.hover(at);
         s.snap(out, "29-other-strategy-use-engine-tooltip", main);
     }
 
     messages(kind, rom, out);
+    split(kind, rom, out);
+    break_on(kind, rom, out);
+}
+
+/// L7: the Break on menu in the disassembly header opens on a click, and its first item turns
+/// breaking on breakpoints off (the count follows).
+fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    let on = s.app(|a, _, _| a.machine.break_on);
+    assert!(on.breakpoints && on.illegal && on.watchdog, "all three on at launch");
+    let (x, y) = s.centre("@break-on");
+    s.click((x, y));
+    let main = s.main;
+    s.snap(out, "35-break-on-menu", main);
+    // The menu opens under the button; its first row is Breakpoints.
+    let b = s.draw(s.main)["@break-on"];
+    s.click((x, (b[1] + b[3]) as f32 + 16.));
+    let after = s.app(|a, _, _| a.machine.break_on);
+    assert!(!after.breakpoints && after.illegal && after.watchdog, "the first item turned breakpoints off: {after:?}");
+    assert_eq!(crate::panels::disasm::break_on_count(after), 2);
+}
+
+/// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
+/// and the next launch opens with it.
+fn split(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    let before = s.draw(s.main)["bottom"];
+    assert_eq!(before[3], crate::settings::BOTTOM_DEFAULT as i32, "the default height");
+    let x = MAIN_SIZE.0 / 2.;
+    s.drag((x, before[1] as f32), (x, before[1] as f32 - 120.));
+    let dragged = s.draw(s.main)["bottom"];
+    assert!((dragged[3] - before[3] - 120).abs() <= 2, "dragged 120 px up: {before:?} to {dragged:?}");
+    for (_, tab) in crate::panels::bottom::TABS {
+        s.tab(tab);
+        assert_eq!(s.draw(s.main)["bottom"], dragged, "the height held on another tab");
+    }
+    s.tab(BottomTab::Memory);
+    s.shot_main(out, "34-split-dragged");
+    // At most 60 % of the window, whatever the drag.
+    let top = s.draw(s.main)["bottom"][1] as f32;
+    s.drag((x, top), (x, 40.));
+    let max = s.draw(s.main)["bottom"];
+    let cap = crate::app::bottom_range(MAIN_SIZE.1).end;
+    assert!(max[3] as f32 <= cap + 1.0 && max[3] as f32 >= cap - 1.0, "dragged to the top: {max:?}, cap {cap}");
+    s.drag((x, max[1] as f32), (x, dragged[1] as f32));
+    let back = s.draw(s.main)["bottom"];
+    let saved = s.app(|a, _, _| a.settings.bottom);
+    assert_eq!(saved as i32, back[3], "the settings hold the dragged height");
+    drop(s);
+    let mut s = Session::relaunch(kind, rom);
+    assert_eq!(s.draw(s.main)["bottom"][3], back[3], "the next launch opens with the dragged height");
 }
 
 /// §3.1 message channels, in a launch of their own (a stop, a bad address and a toast change
@@ -494,7 +626,13 @@ fn shots() {
         sets.push((kind, out));
     }
 
-    // Same window size, same panel bounds: the themes differ in paint only.
+    // Same window size, same panel bounds: the themes differ in paint only. Probes named `@...`
+    // are hover targets (a button sized by its label in the theme's face), not panels.
+    for (_, out) in &mut sets {
+        for b in out.bounds.values_mut() {
+            b.retain(|name, _| !name.starts_with('@'));
+        }
+    }
     if let [(_, modern), (_, retro)] = sets.as_slice() {
         // A part of a set updates its shots' entries and keeps the others.
         let file = retro.dir.join("bounds-compare.txt");

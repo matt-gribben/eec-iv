@@ -46,7 +46,10 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   every frame gets its full budget at the selected speed. Both themes see the same machine state
   at every shot, and two runs give the same PNGs but for the overlay scrollbars, which fade on the
   wall clock.
-- Tooltip shots (26, 28, 29) rest the mouse on a control, advance the test clock past the
+- Every launch but one deletes the scratch settings file first, so each starts at the default
+  split (the split launch's second half reads back what its first half saved).
+- Tooltip shots (26, 28, 29) rest the mouse on the centre of the control's probe (`@tb-open`,
+  `@tb-key-cycle`, `@use-engine`), advance the test clock past the
   tooltip delay and wait 0.5 s for the fade. The clock also wakes the app's timer task, so they
   are taken last in their launch, with the emulator paused. The harness binds the app's keys
   (`app::bind_keys`), so tooltips show the bindings.
@@ -58,9 +61,20 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
   field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
   clears the mark); a routine that ends with its log out of view raises one toast and no banner.
+- Layout checks (03, 04, 14, 15): every tab, and a running routine, leave the bottom panel, the
+  tab bar, the disassembly and the status bar where they were on the Memory tab; in 15 (the
+  Engine vehicle, the MIL and a running routine) the status bar is the window's bottom 22 px and
+  its counters sit inside the window, clear of the routine segment.
+- Split checks (34): a 120 px drag of the split moves it 120 px; every tab keeps that height; a
+  drag to the top stops at 60 % of the window; the settings hold the height, and the next launch
+  opens with it.
+- Break on check (35): a click opens the menu, and a click on its first row turns breaking on
+  breakpoints off (the count drops to 2).
 - A run of part of a set (`SHOTS`) updates only those shots' entries in `bounds-compare.txt`.
-- Each draw records the bounds of every probed panel (`theme::probe`: toolbar, status, cpu,
-  disasm, periph, bottom, bottom-tabs; Instruments: ins-tabs, ins-body). `bounds/NAME.txt`
+- Each draw records the bounds of every probed box (`theme::probe`: toolbar, status, run-chip,
+  status-counters, status-routine, cpu, disasm, periph, bottom, bottom-tabs; Instruments:
+  ins-tabs, ins-body; and the `@` hover targets, which are left out of the theme comparison
+  because a button's width follows its label in the theme's face). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
   the harness writes `ui-retro/shots/bounds-compare.txt` and fails if any shot's panels differ.
 
@@ -95,6 +109,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
 | 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
 | 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
+| 34 | A fresh launch, paused, the split between the columns and the bottom panel dragged 120 px up |
+| 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

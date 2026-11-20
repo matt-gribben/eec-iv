@@ -13,9 +13,6 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::ops::Range;
 
-/// Height of the bottom panel on this tab (the editor needs more room than the logs).
-pub const HEIGHT: f32 = 360.0;
-
 impl EecApp {
     pub(crate) fn render_routines(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let text = self.routine_editor.read(cx).value().to_string();
