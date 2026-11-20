@@ -1,0 +1,234 @@
+//! The ledger walker's refusals (`docs/plans/ledger-format.md` §2, §6, §12: L2 and L3), on
+//! edits of the built-in GUFB ledger text. Needs no ROM.
+
+use eec_emu::defs::Refusal;
+use eec_emu::ledger::{Capability, StrategyLedger, BUILTIN, PHASE_ROLES};
+
+const SOURCE: &str = "research/09-calibrations/GUFB/ledger.toml";
+
+fn text() -> &'static str {
+    BUILTIN[0].text
+}
+
+fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
+    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature, false)
+}
+
+/// `text` with `from` replaced (exactly once) by `to`.
+#[track_caller]
+fn edit(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from:?} is not unique in the ledger");
+    text.replacen(from, to, 1)
+}
+
+/// The 1-based line of the first line containing `needle`.
+#[track_caller]
+fn line_of(text: &str, needle: &str) -> usize {
+    text.lines().position(|l| l.contains(needle)).unwrap_or_else(|| panic!("{needle:?} not in the text")) + 1
+}
+
+/// `text` without the line `key = …` of section `[section]`.
+#[track_caller]
+fn remove_key(text: &str, section: &str, key: &str) -> String {
+    let header = format!("[{section}]");
+    let mut out = Vec::new();
+    let (mut inside, mut done) = (false, false);
+    for l in text.lines() {
+        if l.starts_with('[') {
+            inside = l.trim() == header;
+        }
+        let is_key = l.split('=').next().is_some_and(|k| k.trim() == key) && l.contains('=');
+        if inside && !done && is_key && !l.starts_with('[') {
+            done = true;
+            continue;
+        }
+        out.push(l);
+    }
+    assert!(done, "no {key} in [{section}]");
+    out.join("\n") + "\n"
+}
+
+/// A signal line without its `display = "…"`.
+fn strip_display(l: &str) -> String {
+    match l.find(", display = \"") {
+        Some(i) => {
+            let rest = &l[i + ", display = \"".len()..];
+            let end = rest.find('"').unwrap() + 1;
+            format!("{}{}", &l[..i], &rest[end..])
+        }
+        None => l.to_string(),
+    }
+}
+
+#[track_caller]
+fn refused(text: &str, field: &str, reason: &str) -> Refusal {
+    let r = match parse(text) {
+        Ok(_) => panic!("{field}: loaded"),
+        Err(r) => r,
+    };
+    assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(reason)), "{field} / {reason}:\n{r}");
+    r
+}
+
+#[test]
+fn the_unedited_text_loads() {
+    parse(text()).unwrap_or_else(|r| panic!("{r}"));
+}
+
+/// L2: one case per rule; each refusal names the field path and the line.
+#[test]
+fn refusals_name_the_line_and_field() {
+    let t = text();
+    let egr_label = "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"FACT\"\n";
+    let egr_src = "src       = \"a9l-tables-and-idle.md:55\"\n";
+    // (edited text, field, reason, the text on the line it must name)
+    let cases: Vec<(String, &str, &str, &str)> = vec![
+        // Unknown key, unknown section.
+        (edit(t, "[table.spark_base]\n", "[table.spark_base]\ncolour = \"red\"\n"), "table.spark_base.colour", "unknown key", "colour = \"red\""),
+        (format!("{t}\n[gizmo]\nx = 1\n"), "gizmo", "unknown section", "[gizmo]"),
+        // Labels and sources.
+        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\n"), "table.spark_egr.label", "missing", "[table.spark_egr]"),
+        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"PROBABLE\"\n"), "table.spark_egr.label", "FACT, INFERENCE or UNKNOWN", "\"PROBABLE\""),
+        (edit(t, egr_src, ""), "table.spark_egr.src", "FACT needs a src", "[table.spark_egr]"),
+        (edit(t, "occ_base_counts       = { v = 256, label = \"INFERENCE\"", "occ_base_counts       = { v = 256, label = \"UNKNOWN\""), "bench.occ_base_counts", "an UNKNOWN field has no v", "occ_base_counts"),
+        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:64", "field_labels = { colour = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:64"), "table.accel_enrichment.field_labels.colour", "not a key of the entry", "colour = \"INFERENCE\""),
+        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:64", "field_labels = { scale = \"UNKNOWN\" }\nsrc          = \"a9l-tables-and-idle.md:64"), "table.accel_enrichment.field_labels.scale", "FACT or INFERENCE", "scale = \"UNKNOWN\""),
+        // Syntax and value forms.
+        (edit(t, "full   = 32", "full   = 0x20"), "file", "only decimal numbers", "full   = 0x20"),
+        (edit(t, "addr       = \"0x9B30\"", "addr       = \"0x9b30\""), "function.injector_offset.addr", "not written 0xHHHH", "\"0x9b30\""),
+        (edit(t, "addr      = \"0x9664\"", "addr      = \"8:0x9664\""), "table.spark_egr.addr", "banked addresses need EEC-V T1", "8:0x9664"),
+        (edit(t, "pip      = { pin = \"hsi:0\"", "pip      = { pin = \"hsi:9\""), "signal.pip.pin", "hsi takes 0-7", "hsi:9"),
+        // References.
+        (edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.rpmx5\""), "readings.rpm", "names no entry", "ram.rpmx5"),
+        (edit(t, "cols      = \"ect_spark\"", "cols      = \"ect_sparks\""), "table.spark_ect.cols", "no axis 'ect_sparks'", "\"ect_sparks\""),
+        (edit(t, "addr      = \"0x9664\"", "addr      = \"0x9574\""), "table.spark_egr.addr", "table.spark_base is also at 0x9574", "addr      = \"0x9574\"\nname      = \"EGR"),
+        (edit(t, "inj8     = ", "inj9     = "), "signals", "no gaps", "[signals]"),
+        // Schema, folder, key scheme, reserved names.
+        (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
+        (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
+        (format!("{t}\n[machine]\nstates_per_second = 5000000\n"), "machine", "is reserved (EEC-V V4)", "[machine]"),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
+    ];
+    for (text, field, reason, on_line) in cases {
+        let r = refused(&text, field, reason);
+        let p = r.problems.iter().find(|p| p.field == field && p.reason.contains(reason)).unwrap();
+        // A needle spanning lines names its first line.
+        let first = on_line.split('\n').collect::<Vec<_>>();
+        let want = if first.len() > 1 {
+            text.find(on_line).map(|i| text[..i].matches('\n').count() + 1).unwrap()
+        } else {
+            line_of(&text, on_line)
+        };
+        assert!(p.reason.starts_with(&format!("line {want}: ")), "{field}: {} (want line {want})", p.reason);
+    }
+    // The folder must be named after the strategy.
+    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
+    // The signature must be the ledger's.
+    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature, false).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
+}
+
+/// L3: every capability refuses, by name, each required entry that is missing.
+#[test]
+fn declared_capability_needs_its_fields() {
+    let t = text();
+    let mut cases: Vec<(String, Capability, String)> = vec![
+        (remove_key(t, "identity", "name"), Capability::Definition, "identity.name".into()),
+        (remove_key(t, "profile", "kam"), Capability::KeyCycle, "profile.kam".into()),
+        (remove_key(t, "self_test", "sto"), Capability::SelfTest, "self_test.sto".into()),
+        (remove_key(t, "self_test", "sti"), Capability::SelfTest, "self_test.sti".into()),
+        (t.lines().map(strip_display).collect::<Vec<_>>().join("\n"), Capability::Labels, "at least one signal with a display name".into()),
+    ];
+    // cal: no function keeps a role.
+    let mut no_roles = t.to_string();
+    for f in ["injector_offset", "isc_flow", "maf", "thermistor", "bp_transfer"] {
+        no_roles = remove_key(&remove_key(&no_roles, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
+    }
+    cases.push((no_roles, Capability::Cal, "at least one function with role, axes and reference".into()));
+    for role in ["rpm", "cranking", "underspeed", "synced", "fuel_in_sync", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
+        cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
+    }
+    // A reading of the wrong kind or unit.
+    cases.push((edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.putmr\""), Capability::Dashboard, "readings.rpm to name a number with unit \"rpm\"".into()));
+    cases.push((edit(t, "cranking     = \"ram.cranking\"", "cranking     = \"ram.rpmx4\""), Capability::Dashboard, "readings.cranking to name a bit or flag entry".into()));
+    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, format!("bench.{key}")));
+    }
+    for key in ["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev"] {
+        cases.push((remove_key(t, "plant", key), Capability::Engine, format!("plant.{key}")));
+    }
+    for key in ["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
+        cases.push((remove_key(t, "plant.inputs", key), Capability::Engine, format!("plant.inputs.{key}")));
+    }
+    for key in ["output", "selector", "pips_per_cycle"] {
+        cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
+    }
+    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
+        cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
+    }
+    for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
+        let no_role = remove_key(&remove_key(t, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
+        cases.push((no_role, Capability::Engine, format!("a function with role {role}")));
+    }
+    for (role, kind) in PHASE_ROLES {
+        cases.push((remove_key(t, "phase", role), Capability::Phase, format!("phase.{role} naming a {kind} entry")));
+    }
+    // A phase role naming the wrong kind of entry.
+    cases.push((edit(t, "tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"ram.putmr\""), Capability::Phase, "phase.tkyon2 naming a scalar entry".into()));
+    for (text, c, what) in &cases {
+        refused(text, &format!("capability.{}", c.name()), what);
+    }
+    // engine needs bench and dashboard.
+    let no_bench = edit(t, "\"dashboard\", \"bench\", \"engine\"", "\"dashboard\", \"engine\"");
+    refused(&no_bench, "capability.engine", "the bench capability");
+    let no_dash = edit(t, "\"self_test\", \"dashboard\", \"bench\"", "\"self_test\", \"bench\"");
+    refused(&no_dash, "capability.engine", "the dashboard capability");
+    // An undeclared capability is absent even with its sections present, and missing entries are
+    // then not refused.
+    let partial = remove_key(&edit(t, "\"engine\", \"phase\"]", "\"engine\"]"), "phase", "fn018");
+    let l = parse(&partial).unwrap_or_else(|r| panic!("{r}"));
+    assert!(!l.profile.has(Capability::Phase) && l.profile.phase.is_none());
+    assert!(l.profile.engine.is_some());
+}
+
+/// Each profile `Option` is `Some` exactly when its capability is declared.
+#[test]
+fn profile_options_follow_the_capability_list() {
+    let t = text();
+    let full = parse(t).unwrap();
+    let p = &full.profile;
+    assert!(p.key_cycle.is_some() && p.self_test.is_some() && p.dashboard.is_some() && p.bench.is_some() && p.engine.is_some() && p.phase.is_some() && p.labels.is_some());
+    assert!(full.definition.is_some());
+    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
+    let p = &none.profile;
+    assert!(p.capabilities.is_empty());
+    assert!(p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none());
+    assert!(none.definition.is_none());
+    for c in Capability::ALL {
+        assert!(!p.has(c));
+    }
+}
+
+/// A directory ledger with a built-in one's key replaces it; a bad file refuses the whole load.
+#[test]
+fn load_dir_replaces_and_refuses() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-{}", std::process::id()));
+    let dir = root.join("GUFB");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+    std::fs::write(dir.join("ledger.toml"), edit(text(), "short_name = \"A9L\"", "short_name = \"A9X\"")).unwrap();
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    assert_eq!(reg.ledgers.len(), BUILTIN.len());
+    let l = reg.by_key(eec_emu::tables::GUFB).unwrap();
+    assert_eq!(l.short_name, "A9X");
+    assert!(!l.builtin);
+    assert_eq!(l.source, dir.join("ledger.toml").display().to_string());
+    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9X)");
+    // A bad file refuses the call, naming the file.
+    std::fs::write(dir.join("ledger.toml"), edit(text(), "full   = 32", "full   = \"32\"")).unwrap();
+    let e = Registry::load_dir(&root).unwrap_err();
+    assert!(e.iter().any(|r| r.what.contains("GUFB/ledger.toml") && r.names("relation.lom_blend.full")), "{e:?}");
+    std::fs::remove_dir_all(&root).unwrap();
+}

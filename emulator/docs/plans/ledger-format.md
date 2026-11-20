@@ -202,7 +202,8 @@ four-level headers all parse.
 **The ledger's own key rules:**
 
 - **Entry ids** (the last header segment, for example `spark_base` in `[table.spark_base]`)
-  match `[a-z][a-z0-9_]*`.
+  match `[a-z][a-z0-9_]*`. Member ids (`[members.<id>]`) may also contain `-`, because the
+  member ids of §4.2 (`openeec-a9l`) do; they are never named in a `<kind>.<id>` reference.
   - Ids are stable: renaming one is a breaking change, because references use them.
   - A tool-discovered entry with no name yet uses its kind initial and address, for example
     `t_9574` or `f_8de2`.
@@ -218,7 +219,7 @@ four-level headers all parse.
 | Address | string `"0x" + 4 uppercase hex digits`, or `"<bank>:0x…"` | `"0x9574"`, `"8:0x2155"` | Canonical form only, so one address has one spelling and diffs stay clean. The bank form is parsed into `Addr { bank: Some(8), addr }`. In 4a every consumer takes a 16-bit address, so the loader refuses a banked address with "banked addresses need EEC-V T1". |
 | Address range | string `"<addr>..<addr>"`, inclusive | `"0x0700..0x07FF"` | |
 | Bit | integer 0-7 in a `bit` key | `bit = 7` | |
-| Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7. The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
+| Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7; a port address is in the external I/O range 0x0900-0x09FF (`bus::EXT_IO`). The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
 | Width | `"byte"` or `"word"` | | One enum (§7.1). |
 | Scale | number, or the string `"a/b"` with decimal `a` and `b` | `0.25`, `"1/4096"`, `"100/32768"` | Engineering value = raw × scale. `"a/b"` is evaluated once as `a / b` in f64, which is exact for every scale in the GUFB ledger. Use it when the fraction is the evidence (`1/4096` V per count). |
 | Display unit | any string, `""` allowed | `"° BTDC"`, `"λ"`, `"% duty"`, `"°F"` | What people see. Never parsed for meaning. |
@@ -315,7 +316,7 @@ The examples are GUFB content. They show the form; the builder fills in every en
 | `strategy` | string | yes | `"GUFB"` | folder-name check; `Definition` "nearest" text (through the signature name); `cal:` build strategy check (§9); refusal lists (§6.4) |
 | `name` | string | with `definition` | `"A9L (GUFB family)"` | `Definition.name` (test-pinned: `tests/tables_a9l.rs:30`) |
 | `short_name` | string | yes | `"A9L"` | UI `Labels.name` (test-pinned: `ui/src/labels.rs` tests, `machine.rs` tests); refusal lists |
-| `signature` | file name, relative to the ledger | yes | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` |
+| `signature` | file name, relative to the ledger | yes | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
 | `reference` | member id | yes | `"openeec-a9l"` | the image whose bytes the `reference` values are |
 | `label`, `src` | | yes | `FACT`, `"tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; strategy-identity.md:136"` | |
 
@@ -1228,6 +1229,7 @@ in-source tests). Each one is generated from the named ledger key.
   - the last segment picks the view by catch, as today (`defs.rs:1976-1981`);
   - the first segment must equal that view's `strategy`. Otherwise the build is refused on field
     `strategy` with "the ledger for A9L is strategy GUFB, not GUFX".
+  - A `strategy` with no `/` names only the catch, and is not checked against a strategy.
 - **`defs::A9L_LEDGER`** is the generated static (§7.3). The test G1 (§12) asserts it equals
   `Registry::builtin().cal_ledgers()[0]`.
 - **Bank form (EEC-V T1):** `cal:<catch>@8:0x2155`. `Origin::Cal.addr` becomes `Addr` then; not
@@ -1261,6 +1263,14 @@ The survey's references are `file:line` at `ecfc395`.
 1. Move `toml.rs`, merge `Width`, write `ledger.rs` (walker and refusals) and its unit tests.
 2. Write `research/09-calibrations/GUFB/ledger.toml` and `git mv` the signature.
 3. Add `build.rs` and the generated items. Delete the hand-written constants they replace.
+   - 4a is built in two steps. Step 1 generates every §7.3 item but switches only
+     `defs::A9L_LEDGER` to the generated static (the Rust stub is deleted). The other
+     hand-written constants stay until step 2, so step 1's equivalence tests
+     (`tests/ledger_gufb.rs`) compare the ledger with Rust that was not generated from it.
+     Step 2 re-exports the generated items over the old paths and deletes the hand-written
+     ones.
+   - The old stub is frozen as a test-only copy in `tests/ledger_gufb.rs` (`old_stub`), so the
+     `cal:` curves stay compared with it after the stub is deleted.
 4. Rewire the consumers, one capability at a time: definition, cal, labels, key_cycle,
    self_test, dashboard, bench, engine.
 5. Change the UI gates and text.
@@ -1443,9 +1453,12 @@ Existing test files only gain tests.
 
 ### 12.1 Goldens written before the migration (from the step-0 commit)
 
+`EEC_WRITE_GOLDEN=1 cargo test --test ledger_gufb` rewrites them; that is for a deliberate change
+of behaviour only, never to make the migration pass.
+
 | File | Content | Test | Mutation that must fail it |
 |---|---|---|---|
-| `tests/data/a9l-definition.json` | the session `definition` response for openeec A9L, with `match` and `confirmed` removed | **G2** `definition_from_the_ledger_matches_the_golden` | change one table `scale`, one axis value or one `used_when` in `ledger.toml` |
+| `tests/data/a9l-definition.txt` | the session `definition` response for openeec A9L, with `match`, `confirmed` and `source` removed, one `{:?}` line per table and function (the core has no JSON writer; `source` becomes the ledger path in §5.3) | **G2** `definition_from_the_ledger_matches_the_golden` | change one table `scale`, one axis value or one `used_when` in `ledger.toml` |
 | `tests/data/a9l-readings.txt` | `format!("{:?}", A9lReadings::read(&cpu))` after a fixed 12 s engine run (crank, 1500 RPM held, 0.2 throttle), plus `{:?}` of the outputs of the `ecfc395` `thermistor_counts`, `maf_counts` and `injector_dead_time` over a fixed input grid | **G3** `plant_and_readings_match_the_golden` | change a RAM `scale`, a `sum` term, or one `reference` pair |
 | `tests/data/a9l-config.txt` | `format!("{:?}", EngineConfig::default())` and `{:?}` of `IoMap::a9l()` | **G4** `engine_config_matches_the_golden`: compare after deleting the substring `ledger: LedgerRef(…), ` | change `injector_banks` or a `driven_ad` signal |
 

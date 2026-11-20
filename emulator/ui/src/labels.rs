@@ -106,4 +106,27 @@ mod tests {
         assert_eq!(sfr_name(0x10), None);
         assert_eq!(sfr_name(0x00), None);
     }
+
+    /// The GUFB ledger's pin names, MIL line and KAM range are the A9L preset's (its
+    /// placeholders "spare", "-" and "?" are pins the ledger leaves unnamed).
+    #[test]
+    fn ledger_names_match_the_a9l_preset() {
+        let l = eec_emu::ledger::Registry::builtin().by_key(tables::GUFB).unwrap();
+        let n = l.profile.labels.as_ref().unwrap();
+        let same = |what: &str, preset: &[&str], got: &[Option<String>]| {
+            assert_eq!(preset.len(), got.len(), "{what}");
+            for (i, (p, g)) in preset.iter().zip(got).enumerate() {
+                let want = if matches!(*p, "spare" | "-" | "?") { None } else { Some(*p) };
+                assert_eq!(g.as_deref(), want, "{what}{i}");
+            }
+        };
+        same("AD", &A9L.ad, &n.ad);
+        same("HSI", &A9L.hsi, &n.hsi);
+        same("LSO", &A9L.lso, &n.lso);
+        same("BIDI", &A9L.bidi, &n.bidi);
+        assert_eq!(l.short_name, A9L.name);
+        assert_eq!(l.profile.self_test.as_ref().unwrap().mil_bit, A9L.mil_bit);
+        assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), A9L.kam);
+        assert!(A9L.a9l_bench && l.profile.bench.is_some());
+    }
 }

@@ -224,6 +224,16 @@ fn plant_curves_equal_the_rust_constants() {
     assert_eq!(e.maf.raw, engine::MAF_CURVE.to_vec());
     assert_eq!(e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect::<Vec<_>>(), engine::THERMISTOR.to_vec());
     assert_eq!(e.dead_time.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), engine::INJ_OFFSET.to_vec());
+    // Read as the Rust reads them: the definition's widths, signs and scales at those addresses.
+    let def = eec_emu::tables::a9l();
+    for c in [&e.maf, &e.thermistor, &e.dead_time] {
+        let f = def.function_at(c.addr).unwrap();
+        assert_eq!((c.width, c.x_signed, c.y_signed), (f.width, f.x_signed, f.y_signed), "0x{:04X}", c.addr);
+        assert_eq!((c.x_scale.to_bits(), c.y_scale.to_bits()), (f.x_scale.to_bits(), f.y_scale.to_bits()), "0x{:04X}", c.addr);
+    }
+    // THERMISTOR's Y is signed (0xEC is -20); the dead time is in ms (0.03125 ms = 31.25 µs).
+    assert!(e.thermistor.y_signed);
+    assert_eq!(e.dead_time.y_scale * e.dead_time.y_si_factor, 31.25e-6);
 }
 
 /// The curve helpers over the profile give exactly what engine.rs gives, over dense grids.
@@ -716,5 +726,36 @@ fn ledger_reference_data_matches_the_rom() {
         assert_eq!(id.key(), l.key, "members.{}", m.id);
         assert_eq!(id.calibration.to_string(), m.calibration, "members.{}", m.id);
         assert_eq!(id.fingerprint.to_string(), m.fingerprint, "members.{}", m.id);
+    }
+}
+
+/// Matching through the registry agrees with `tables::match_definition`: openeec A9L is
+/// Verified to the GUFB ledger, A9L2 (a patched GUFB) is Related with nearest "GUFB", LA3 is
+/// None.
+#[test]
+fn match_uses_the_registry() {
+    use eec_emu::ledger::LedgerMatch;
+    use eec_emu::tables::DefinitionMatch;
+    let cases = [("public/eec-iv/openeec-A9L/A9L.bin", "verified"), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "related"), ("public/eec-iv/openeec-LA3/la3.bin", "none")];
+    for (rel, want) in cases {
+        let Some(rom) = common::required(rel) else { return };
+        let cpu = machine_with_rom(&rom).unwrap();
+        let map = eec_emu::identity::code_map(&cpu.bus);
+        let id = eec_emu::identity::identify_with(&cpu.bus, &map);
+        let got = Registry::builtin().match_image(&cpu.bus, &map, &id);
+        let old = eec_emu::tables::match_definition(&cpu.bus, &map, &id);
+        match (want, &got, &old) {
+            ("verified", LedgerMatch::Verified(l), DefinitionMatch::Verified(d)) => {
+                assert_eq!(l.key, eec_emu::tables::GUFB);
+                assert_eq!(l.definition.as_ref().unwrap().name, d.name);
+            }
+            ("related", LedgerMatch::Related { ledger, nearest, key, diff }, DefinitionMatch::Related { nearest: n2, key: k2, diff: d2, .. }) => {
+                assert_eq!((ledger.strategy.as_str(), nearest.as_str(), key), ("GUFB", n2.as_str(), k2));
+                assert_eq!(nearest, "GUFB");
+                assert_eq!(format!("{diff:?}"), format!("{d2:?}"));
+            }
+            ("none", LedgerMatch::None, DefinitionMatch::None) => {}
+            _ => panic!("{rel}: want {want}, got {got:?} / {}", old.describe()),
+        }
     }
 }

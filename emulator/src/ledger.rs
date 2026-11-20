@@ -1155,6 +1155,9 @@ const TOP_SECTIONS: [&str; 18] = [
     "schema", "identity", "members", "sources", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase",
 ];
 
+/// A summed RAM entry waiting for its terms: (index in the RAM list, `[id, k]` terms, line).
+type PendingSum = (usize, Vec<(String, i64)>, usize);
+
 /// A Form B field `{ v, unit, label, src }`.
 #[derive(Clone, Debug)]
 struct FieldB {
@@ -1859,7 +1862,8 @@ impl<'t> Walker<'t> {
         // RAM (two passes: sums refer to other entries).
         let mut ram: Vec<RamEntry> = Vec::new();
         let ram_tables = self.entries("ram", false);
-        let mut sums: Vec<(usize, Vec<(String, i64)>, usize)> = Vec::new();
+        // (index in `ram`, the [id, k] terms, line)
+        let mut sums: Vec<PendingSum> = Vec::new();
         for (id, t, line) in ram_tables {
             let path = format!("ram.{id}");
             self.keys(&path, t, &["name", "addr", "bit", "width", "signed", "count", "flag", "scale", "unit", "sum"], true);
@@ -2198,9 +2202,7 @@ impl<'t> Walker<'t> {
         let i_ndsn = counts(self, "nds_neutral_counts");
         let i_ndsg = counts(self, "nds_in_gear_counts");
         let num_field = |w: &mut Walker, key: &str| -> Option<f64> {
-            if pit.get(key).is_none() {
-                return None;
-            }
+            pit.get(key)?;
             let f = w.field("plant.inputs", pit, piline, key, true)?;
             match f.v.as_ref().and_then(Value::as_f64) {
                 Some(v) if v > 0.0 => Some(v),
