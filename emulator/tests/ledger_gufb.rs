@@ -759,3 +759,34 @@ fn match_uses_the_registry() {
         }
     }
 }
+
+/// The plant inputs from the ledger are what `EngineSim` drives today: the resting A/D counts
+/// (TAR, VCAL, SCCS, NDS in neutral and in gear), VPWR through its volts per count, the BP wave,
+/// and the pins it owns.
+#[test]
+fn plant_inputs_equal_what_the_engine_drives() {
+    use eec_emu::harness::InputModel;
+    let Some(mut cpu) = a9l_cpu() else { return };
+    let p = engine_profile();
+    let b = gufb().profile.bench.as_ref().unwrap();
+    let mut e = EngineSim::a9l();
+    harness::run_seconds(&mut cpu, &mut e, 3.0);
+    let ad = cpu.bus.periph.ad_inputs;
+    let i = &p.inputs;
+    assert_eq!((ad[p.ad.tar], ad[p.ad.vcal], ad[p.ad.sccs], ad[p.ad.nds]), (i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts));
+    assert_eq!(ad[p.ad.vpwr], (e.state.vbat / i.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
+    assert_eq!(cpu.bus.periph.hsi_square_wave(p.bp_hsi), b.bp_half_period_states);
+    assert_eq!(e.owned_ad(), p.driven_ad | 1 << b.occ_ad);
+    assert_eq!(e.owned_hsi(), p.driven_hsi | 1 << p.pip_hsi | 1 << p.idm_hsi);
+    e.ctl.gear = 1;
+    e.ctl.hold_rpm = true;
+    harness::run_seconds(&mut cpu, &mut e, 0.05);
+    assert_eq!(cpu.bus.periph.ad_inputs[p.ad.nds], i.nds_in_gear_counts);
+    // VPWR over a range of battery voltages, so the volts per count is pinned.
+    for k in 0..24 {
+        e.cfg.vbat_rest = 8.0 + k as f64 * 0.31;
+        harness::run_seconds(&mut cpu, &mut e, 1.5);
+        let got = cpu.bus.periph.ad_inputs[p.ad.vpwr];
+        assert_eq!(got, (e.state.vbat / i.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16, "vbat {}", e.state.vbat);
+    }
+}

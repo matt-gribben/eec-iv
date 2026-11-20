@@ -178,42 +178,42 @@ name   = "ECT"
 unit   = "°F"
 values = [-50, 0, 50, 100, 150, 200, 250]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:65 (normaliser fn8CA8); tables.rs:652 at ecfc395"
+src    = "a9l-tables-and-idle.md:66 (normaliser fn8CA8); tables.rs:652 at ecfc395"
 
 [axis.tar]
 name   = "Throttle rate (Tar)"
 unit   = ""
 values = [34, 64, 94, 124, 154, 184, 214, 244]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:65 (normaliser fn8C9E); tables.rs:653 at ecfc395"
+src    = "a9l-tables-and-idle.md:66 (normaliser fn8C9E); tables.rs:653 at ecfc395"
 
 [axis.ect_isc]
 name   = "ECT"
 unit   = "°F"
 values = [-50, 0, 50, 100, 150, 200, 250]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:67 (normaliser fn924C); tables.rs:654 at ecfc395"
+src    = "a9l-tables-and-idle.md:68 (normaliser fn924C); tables.rs:654 at ecfc395"
 
 [axis.atmr3]
 name   = "Time since start"
 unit   = "s"
 values = [0, 2.5, 5, 10, 20, 30]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:67 (Atmr3 through fn9AFC); tables.rs:655 at ecfc395"
+src    = "a9l-tables-and-idle.md:68 (Atmr3 through fn9AFC); tables.rs:655 at ecfc395"
 
 [axis.mfa_rpm]
 name   = "RPM"
 unit   = "rpm"
 values = [900, 1267, 1633, 2000]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:57 (normaliser fn8D46); tables.rs:656 at ecfc395"
+src    = "a9l-tables-and-idle.md:58 (normaliser fn8D46); tables.rs:656 at ecfc395"
 
 [axis.mfa_load]
 name   = "Load"
 unit   = ""
 values = [0.185, 0.285, 0.52]
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:57 (normaliser fn8D32); tables.rs:657 at ecfc395"
+src    = "a9l-tables-and-idle.md:58 (normaliser fn8D32); tables.rs:657 at ecfc395"
 
 # -------------------------------------------------------------------------------------- tables
 # Cell layout (address, rows x cols) is FACT: the lookups are seen with the defined column count
@@ -231,7 +231,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:52 and section 2.2; lookups seen with 10 columns (emulator/tests/tables_a9l.rs)"
+src       = "a9l-tables-and-idle.md:54 and section 2.2; lookups seen with 10 columns (emulator/tests/tables_a9l.rs)"
 
 [table.spark_lom_sea]
 addr      = "0x95C4"
@@ -245,7 +245,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:53 and section 2.2"
+src       = "a9l-tables-and-idle.md:55 and section 2.2"
 
 [table.spark_lom_alt]
 addr      = "0x9614"
@@ -259,7 +259,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "As the sea-level table, weighted by barometric pressure (no weight at sea level)."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:54 and section 2.2"
+src       = "a9l-tables-and-idle.md:56 and section 2.2"
 
 [table.spark_egr]
 addr      = "0x9664"
@@ -273,7 +273,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Part throttle, times the EGR activity Egract (0x16E) / 64."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:55"
+src       = "a9l-tables-and-idle.md:57"
 
 [table.spark_ect]
 addr      = "0x9710"
@@ -287,7 +287,7 @@ rows      = "load"
 cols      = "ect_spark"
 used_when = "Part throttle, added to the base spark."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:58"
+src       = "a9l-tables-and-idle.md:60"
 
 [table.ol_lambda]
 addr      = "0x9BF0"
@@ -301,7 +301,7 @@ rows      = "perload"
 cols      = "ect_fuel"
 used_when = "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:59 and section 3.1"
+src       = "a9l-tables-and-idle.md:61 and section 3.1"
 
 [table.startup_enrichment]
 addr      = "0x9C40"
@@ -315,7 +315,7 @@ rows      = "atmr1"
 cols      = "ect_fuel"
 used_when = "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:60; emulator/docs/plans/ignition-switch.md:87"
+src       = "a9l-tables-and-idle.md:62; emulator/docs/plans/ignition-switch.md:87"
 
 [table.inj_timing]
 addr      = "0x9160"
@@ -329,7 +329,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Running with sequential injection."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:61"
+src       = "a9l-tables-and-idle.md:63"
 
 [table.accel_enrichment]
 addr         = "0x91CB"
@@ -344,7 +344,7 @@ cols         = "tar"
 used_when    = "Throttle opening faster than Aetar (Tar 20)."
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
-src          = "a9l-tables-and-idle.md:64: relative units; the absolute scale is not traced"
+src          = "a9l-tables-and-idle.md:66: relative units; the absolute scale is not traced"
 
 [table.spark_mfa]
 addr      = "0x96B4"
@@ -358,7 +358,7 @@ rows      = "mfa_load"
 cols      = "mfa_rpm"
 used_when = "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:56"
+src       = "a9l-tables-and-idle.md:58"
 
 [table.spark_torque_reduction]
 addr      = "0x96C0"
@@ -372,7 +372,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Subtracted when stationary or above 510 RPM per MPH."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:57: all zero in A9L"
+src       = "a9l-tables-and-idle.md:59: all zero in A9L"
 
 [table.isc_multiplier]
 addr      = "0x9366"
@@ -386,7 +386,7 @@ rows      = "atmr3"
 cols      = "ect_isc"
 used_when = "Idle logic, running: multiplies the desired idle air."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:67: raw multiplier (section 6.2)"
+src       = "a9l-tables-and-idle.md:68: raw multiplier (section 6.2)"
 
 [table.maf_backflow]
 addr      = "0x9BA0"
@@ -400,7 +400,7 @@ rows      = "load"
 cols      = "rpm"
 used_when = "Always: multiplies the air charge measured each PIP."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:62"
+src       = "a9l-tables-and-idle.md:64"
 
 # ----------------------------------------------------------------------------------- functions
 # (X, Y) pair lists, X descending in the ROM. `reference` holds the raw stored pairs of the
@@ -581,7 +581,7 @@ reference  = [
 ]
 label        = "FACT"
 field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "engine-sim-a9l.md:341,347 (Cloud table 54 = ROM 0x8DE2 x 0.3168 kg/h); a9l-tables-and-idle.md:36,90 (FACT chain, physical unit INFERENCE)"
+src          = "engine-sim-a9l.md:332,367-374 (Cloud MAF 0x6DE2 = ROM 0x8DE2; 0.3168 Y kg/h); a9l-tables-and-idle.md:38,90 (FACT chain, physical unit INFERENCE)"
 
 [function.thermistor]
 addr       = "0x8DB0"
@@ -641,7 +641,7 @@ definition = false
 reference  = [[255, 112], [45, 112], [15, 64], [10, 48], [6, 32], [0, 0]]
 label        = "FACT"
 field_labels = { x_signed = "INFERENCE", y_signed = "INFERENCE" }
-src          = "ignition-switch.md:87,355 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); signs not traced"
+src          = "ignition-switch.md:87,352 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); signs not traced"
 
 # ------------------------------------------------------------------------------------- scalars
 
@@ -787,14 +787,14 @@ name  = "Cranking"
 addr  = "0x00A1"
 bit   = 7
 label = "FACT"
-src   = "engine-sim-a9l.md:98 (Ra1.7); ignition-switch.md:338"
+src   = "engine-sim-a9l.md:98 (Ra1.7); ignition-switch.md:80,340"
 
 [ram.underspeed]
 name  = "Undsp"
 addr  = "0x00A1"
 bit   = 2
 label = "FACT"
-src   = "ignition-switch.md:91 (Ra1.2: below 200 RPM until above 300)"
+src   = "ignition-switch.md:85,340 (Ra1.2: below 200 RPM until above 300)"
 
 [ram.synced]
 name  = "Signature PIP sync"
@@ -860,7 +860,7 @@ scale        = 0.3168
 unit         = "kg/h"
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src          = "engine-sim-a9l.md:341 (ROM airflow units x 0.3168 kg/h); engine.rs:1399 at ecfc395"
+src          = "engine-sim-a9l.md:367-374 (Maf 0x250 from 0x8DE2; 0.3168 Y kg/h); engine.rs:1399 at ecfc395"
 
 [ram.saftot]
 name   = "Saftot"
@@ -880,7 +880,7 @@ signed = false
 scale  = 0.0048
 unit   = "ms"
 label  = "FACT"
-src    = "engine-sim-a9l.md section 5.3 (4.8 us units); ignition-switch.md:82"
+src    = "engine-sim-a9l.md section 5.3; ignition-switch.md:81 (fpw1 0x206 in 4.8 us units)"
 
 [ram.pwoff]
 name   = "Pwoff"
@@ -917,7 +917,7 @@ width  = "byte"
 signed = false
 flag   = true
 label  = "FACT"
-src    = "engine-sim-a9l.md section 7.2 (Clflg 0x210 = 1 in closed loop); ignition-switch.md:347"
+src    = "engine-sim-a9l.md section 7.2 (Clflg 0x210 = 1 in closed loop); ignition-switch.md:90,348"
 
 [ram.load]
 name   = "Load"
@@ -937,7 +937,7 @@ signed = false
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "a9l-tables-and-idle.md:37 (blend weight 0-32); engine.rs:1405 at ecfc395"
+src    = "a9l-tables-and-idle.md:42,177 (blend weight 0-32); engine.rs:1405 at ecfc395"
 
 [ram.putmr]
 name   = "Putmr"
@@ -974,7 +974,7 @@ signed = true
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "ignition-switch.md:93,346 (-1 closed throttle, 0 part, 1 WOT; GUFB 5894; probe)"
+src    = "ignition-switch.md:95,346 (-1 closed throttle, 0 part, 1 WOT; GUFB 5894; probe)"
 
 [ram.wot]
 name  = "Wot"
@@ -991,7 +991,7 @@ signed = false
 scale  = 1
 unit   = "s"
 label  = "FACT"
-src    = "ignition-switch.md:85,347 (seconds since Cranking cleared; header 361)"
+src    = "ignition-switch.md:86,347 (seconds since Cranking cleared; header 361)"
 
 [ram.atmr2]
 name   = "Atmr2"
@@ -1001,7 +1001,7 @@ signed = false
 scale  = 1
 unit   = "s"
 label  = "FACT"
-src    = "ignition-switch.md:85,347 (header 362)"
+src    = "ignition-switch.md:86,347 (header 362)"
 
 [ram.tcstrt]
 name   = "Tcstrt"
@@ -1081,7 +1081,7 @@ signed = true
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "ignition-switch.md:92,353 (signed; probe values 0, 1, 2, -1)"
+src    = "ignition-switch.md:94,353 (signed; probe values 0, 1, 2, -1)"
 
 [ram.vip]
 name   = "VIP_flags"
@@ -1091,7 +1091,7 @@ signed = false
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "ignition-switch.md:95,353 (b6 No_start = KOEO, b5 Self_test = KOER; header 149-155)"
+src    = "ignition-switch.md:97,353 (b6 No_start = KOEO, b5 Self_test = KOER; header 149-155)"
 
 [ram.fmem]
 name         = "Fmem_flags"
@@ -1101,7 +1101,7 @@ signed       = false
 scale        = 1
 unit         = ""
 label        = "INFERENCE"
-src          = "ignition-switch.md:96,353 (header 351-359); faults.md:29 (measured ECT open sets 0x80)"
+src          = "ignition-switch.md:98,353 (header 351-359); faults.md:29 (measured ECT open sets 0x80)"
 conflict     = "ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; faults.md section 1.2 names b6 Efm (EGR) and b7 Cfm (ECT), with a measurement (ECT open gives 0x80). No bit names in 4a."
 
 [ram.warm_up]
@@ -1109,14 +1109,14 @@ name  = "Warm_up"
 addr  = "0x0025"
 bit   = 1
 label = "FACT"
-src   = "ignition-switch.md:94,354 (R25.1; listing 76bc)"
+src   = "ignition-switch.md:96,354 (R25.1; listing 76bc)"
 
 [ram.kam_error]
 name  = "Kam_error"
 addr  = "0x0028"
 bit   = 7
 label = "FACT"
-src   = "ignition-switch.md:97,354 (R28.7; header 136)"
+src   = "ignition-switch.md:99,354 (R28.7; header 136)"
 
 [ram.ectcnt]
 name     = "Ectcnt"
@@ -1150,10 +1150,10 @@ b      = "spark_lom_sea"
 weight = "ram.lugtmr"
 full   = 32
 label  = "FACT"
-src    = "a9l-tables-and-idle.md:37 (9574 + (95C4 BPsea + 9614 BPalt - 9574) Lugtmr/32); ui/src/instruments.rs:475-486 at ecfc395"
+src    = "a9l-tables-and-idle.md:42 (9574 + (95C4 BPsea + 9614 BPalt - 9574) Lugtmr/32); ui/src/instruments.rs:475-486 at ecfc395"
 
 # -------------------------------------------------------------------------------------- signals
-# Pin names from emulator/ui/src/labels.rs:34-43, engine.rs pins, harness.rs and faults.md:285-308
+# Pin names from emulator/ui/src/labels.rs:34-43, engine.rs pins, harness.rs and faults.md:303-306
 # at ecfc395.
 
 [signals]
@@ -1169,7 +1169,7 @@ ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "engine-sim-a9
 act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "engine-sim-a9l.md section 6.1 (ch9); engine.rs pins::ACT" }
 nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "engine-sim-a9l.md section 6.7 (chA); engine.rs pins::NDS" }
 ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "engine-sim-a9l.md section 6.6 (chB); engine.rs pins::EGO1" }
-evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "faults.md:303 (evp ad12); engine.rs pins::EVP" }
+evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "faults.md:305 (evp ad12); engine.rs pins::EVP" }
 pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "listing header; engine-sim-a9l.md section 1" }
 ki       = { pin = "hsi:1", display = "KI", label = "FACT", src = "ui/src/labels.rs:36 at ecfc395; engine-sim-a9l.md:121 (Kihp = 0 drops it from the HSI mask)", note = "unused on A9L" }
 bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "engine-sim-a9l.md section 6.5; HSI mask 0xC5 (engine-sim-a9l.md:53)" }
@@ -1189,15 +1189,15 @@ inj8     = { pin = "hso:8", label = "FACT", src = "engine-sim-a9l.md section 5.2
 scvac    = { pin = "lso:0", display = "SCVAC", label = "FACT", src = "ui/src/labels.rs:37 at ecfc395 (openEEC A9L disassembly comments)" }
 dol      = { pin = "lso:1", display = "DOL", label = "FACT", src = "ui/src/labels.rs:37 at ecfc395 (openEEC A9L disassembly comments)" }
 evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "engine-sim-a9l.md:589,624 (LSO b2); engine.rs pins::LSO_EVR" }
-isc      = { pin = "lso:3", display = "ISC", label = "FACT", src = "engine.rs pins::LSO_ISC; faults.md:304" }
+isc      = { pin = "lso:3", display = "ISC", label = "FACT", src = "engine.rs pins::LSO_ISC; faults.md:306" }
 scvnt    = { pin = "lso:4", display = "SCVNT", label = "FACT", src = "ui/src/labels.rs:37 at ecfc395 (openEEC A9L disassembly comments)" }
 sto      = { pin = "lso:5", display = "MIL", aliases = ["mil"], label = "FACT", src = "listing @3521 orb R46,20 and port write @25fe; sto.rs", note = "Lamp polarity UNKNOWN." }
 acc_wd   = { pin = "lso:6", display = "ACC/WD", label = "FACT", src = "ui/src/labels.rs:37 at ecfc395 (openEEC A9L disassembly comments)" }
 fp       = { pin = "lso:7", display = "FP", label = "FACT", src = "engine-sim-a9l.md:589 (pump LSO b7); ignition-switch.md:79" }
 canp     = { pin = "bidi:1", display = "CANP", label = "FACT", src = "engine-sim-a9l.md:589,624 (LIO b1)" }
 shift    = { pin = "bidi:2", display = "SHIFT", label = "FACT", src = "ui/src/labels.rs:38 at ecfc395 (openEEC A9L disassembly comments)" }
-am1      = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b3); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:166,308 put AM1 on port 0x092F bit 1 (signal am1_port)" }
-am2      = { pin = "bidi:4", display = "AM2", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b4); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:167,308 put AM2 on port 0x092F bit 2 (signal am2_port)" }
+am1      = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b3); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:166,306 put AM1 on port 0x092F bit 1 (signal am1_port)" }
+am2      = { pin = "bidi:4", display = "AM2", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b4); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:167,306 put AM2 on port 0x092F bit 2 (signal am2_port)" }
 fan      = { pin = "bidi:5", display = "FAN", label = "FACT", src = "ui/src/labels.rs:38 at ecfc395 (openEEC A9L disassembly comments)" }
 fanhi    = { pin = "bidi:6", display = "FANHI", label = "FACT", src = "ui/src/labels.rs:38 at ecfc395 (openEEC A9L disassembly comments)" }
 fpm      = { pin = "port_in:0x0930.2", label = "FACT", src = "listing @26bd: Fpm = [0x0930] bit 2; harness.rs A9lBench" }

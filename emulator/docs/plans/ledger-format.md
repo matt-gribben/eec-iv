@@ -1,7 +1,10 @@
 # Strategy ledger format (definition workbench phase 4a)
 
-**Status:** specification, 2026-11-20. Branch `ledger-4a` from main `ecfc395`. Nothing here is
-implemented yet.
+**Status:** specification, 2026-11-20. Branch `ledger-4a` from main `ecfc395`. Step 1 of 2 is
+implemented: `src/toml.rs`, `src/ledger.rs`, `build.rs`, the GUFB ledger and its tests
+(`tests/ledger_gufb.rs`, `tests/ledger_format.rs`), with `defs::A9L_LEDGER` generated from the
+file. Step 2 rewires the consumers (§10.4-§10.7), the session commands (§8) and the UI gates
+(§6.6), and adds P5, P6, N1, U1 and the session half of J1.
 **Parent plan:** [definition-workbench.md](./definition-workbench.md), the 4a row of the Phases table,
 component 4 and open decisions 1 and 3.
 **Readers:** the people (and agents) building 4a. Follow this document exactly. Where it leaves
@@ -521,7 +524,7 @@ reference  = [
 ]
 label        = "FACT"
 field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src          = "engine-sim-a9l.md:341,347 (Cloud table 54 = ROM 0x8DE2 × 0.3168 kg/h)"
+src          = "engine-sim-a9l.md:332,367-374 (Cloud MAF 0x6DE2 = ROM 0x8DE2; 0.3168 Y kg/h)"
 ```
 
 ### 4.7 `[scalar.<id>]` (Form A): single calibration values, and constants in code
@@ -613,7 +616,7 @@ scale  = 0.3168
 unit   = "kg/h"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src    = "engine-sim-a9l.md:341 (ROM airflow units × 0.3168 kg/h)"
+src    = "engine-sim-a9l.md:367-374 (Maf 0x250 from 0x8DE2; 0.3168 Y kg/h)"
 ```
 
 ### 4.10 `[relation.<id>]` (Form A): how entries combine
