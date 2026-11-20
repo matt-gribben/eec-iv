@@ -52,7 +52,7 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
   - Bit 0: its use is UNKNOWN.
 
 **European: one late European image, and it has DCL. The corpus cannot say more (FACT for the images, see §3).**
-- Only two images in the corpus are European:
+- Only two images in the corpus are European (by their vehicle; INFERENCE for the market, no source states it):
   - GHAJ0/ANTI (Escort RS Cosworth): **yes, enabled**. Start-up `212e stw R30,[R0+928]` = 0x9898. Go CART `5a1e ldw R34,9292` / `5a2c stw R34,[R0+928]` (9600 baud). The host gets 0x01 from `59f2`. DUCE yes, 092F no. Its DCL design is the same as CBAZA's.
   - openeec-AA/aa.bin (1985 Granada 2.8 V6, 8 KB): **no**. It touches no window at all.
 - There is no Scorpio, Sierra, Mondeo, other Escort or BOA image.
@@ -61,9 +61,9 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
 
 | Year (source) | Strategy | State |
 |---|---|---|
-| 87–88 Mustang 5.0 SD (Moates, LUX0) | LUX0 DA1/DB1, and DC (LUX0/DE is the DC image) | Code present, **switched off** |
+| 87–88 Mustang 5.0 SD (Moates, LUX0; for DC this is INFERENCE, because LUX0/DE is the DC image) | LUX0 DA1/DB1, and DC | Code present, **switched off** |
 | 1988 Thunderbird 2.3T, 1988 Ranger 2.3 SD (OpenEEC README) | LA3, SD8A | none |
-| 89–93 Mustang 5.0 (GUFB.xdf, kvitek) | GUFB/A9L, GUF1, GUFA | none |
+| A9L Mustang 5.0: 'Mustang 89-93' (kvitek) vs '88–92' (07-tools tables.md §5), CONFLICT. GUF1 and GUFA: Fox MAF, year not stated (Moates) | GUFB/A9L, GUF1, GUFA | none |
 | **1990 Ranger** (OpenEEC README) | M0M2 | **enabled**, 19200 group |
 | **1991 Ranger 3.0** (OpenEEC README) | X1L | **enabled**, 19200 group |
 | '93/94 Explorer/Ranger 4.0 (Moates) | ANY1 | enabled, 19200 group |
@@ -74,7 +74,7 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
 
 - FACT: the 1990 and 1991 Ranger strategies answer the DCL handshake.
 - FACT: the 1987-88 speed-density Mustang strategy already carries CART code, switched off by calibration.
-- FACT: the 1989-93 Mustang MAF strategies have none.
+- FACT: the Fox Mustang MAF strategies (GUFB/A9L, about 1988-93 by the two sources above; GUF1 and GUFA undated) have none.
 - INFERENCE: DCL follows the strategy family and the module hardware, not the model year. "94–95" is true of the 1994-95 images we have, but it is not the boundary.
 
 ### Two module designs
@@ -92,7 +92,7 @@ INFERENCE from the Go CART constant, the DUCE use and the 092F use, which all ag
 Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 keys, 113 images, classes 29/1/23 strategies and 63/1/49 images).
 
 **Columns:**
-- **Images:** the catalog paths without the `eec-iv/` prefix and with `eecanalyzer/` dropped. INFERENCE: each file stem is the catch code. Some stems are clearly not catch codes, for example BERTHA, KID2/diff/KID2, ANY1, LA3, PE, DC and LUX0/DE.
+- **Images:** the catalog paths without the `eec-iv/` prefix and with `eecanalyzer/` dropped. INFERENCE: each file stem is the catch code. The repo shows two that are not: BERTHA (HOG0 with patched code) and KID2/diff/KID2. For the others it is UNKNOWN whether the stem is a catch code or a strategy name.
 - **Folder names are not strategies.** mercury64/KID2 holds 15 images of 11 strategies. LUX0/DE is the DC strategy. The LHBL0 folder holds two strategies.
 - **Vehicle / engine:** only what the repo says, with the file named.
   - The cylinder counts are FACT from [`ignition-by-strategy.md`](../../09-calibrations/ignition-by-strategy.md).
@@ -111,7 +111,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 | `v3-0435285a9faae0be` | 1: CBAZ0/HUG2.BIN | eecanalyzer; not stated by the source | UNKNOWN; 8 cyl (ignition-by-strategy.md); 2.0 µs-tick build | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 216a = 0x9898; Go CART CCR 0x92 at 5897; host run: 0x01 written to 0901 at 5846; ISRs extINT+HSO1+HSI0; DUCE 0940+; no 092F |
 | `v3-11d333f802d69ea9` | 7: GSALI/M2Y.BIN, GSALI/X1A2.BIN, GSALI/X2P.bin, GSALI/Z1Z2.bin, mercury64/KID2/GSALI_M2Y.BIN, mercury64/KID2/GSALI_X2P.bin, mercury64/KID2/GSALI_Z1Z2.bin | eecanalyzer, mercury64; not stated by the source | UNKNOWN; 6 cyl, X2P 8 (ignition-by-strategy.md) | **yes** | 7/7 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 216b = 0x9898; Go CART CCR 0x93 at 54ce; host run: 0x01 written to 0901 at 547d; ISRs extINT+HSO1; no DUCE; 092F used |
 | `v3-2ae6734fa0f25481` | 2: AHACA/BIO0.bin, AHACA/MOB1.BIN | eecanalyzer; not stated by the source | UNKNOWN; 8 cyl (ignition-by-strategy.md) | **yes** | 2/2 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 2171 = 0x9898; Go CART CCR 0x92 at 4ca5; host run: 0x01 written to 0901 at 4c6b; ISRs extINT+HSO1+HSI0; DUCE 0940+; no 092F |
-| `v3-39262206ff495d80` | 1: GHAJ0/ANTI.bin | eecanalyzer; Europe (FACT, see vehicle) | Escort RS Cosworth 2.0 turbo I4. FACT: Moates lists 'GHAJ0 – 2.0L Escort Cosworth' (roms/MANIFEST.md); late car (about 1994-96) is INFERENCE (ignition-by-strategy.md); 4 cyl, EDIS-4 | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 212e = 0x9898; Go CART CCR 0x92 at 5a2c; host run: 0x01 written to 0901 at 59f2; ISRs extINT; DUCE 0940+; no 092F |
+| `v3-39262206ff495d80` | 1: GHAJ0/ANTI.bin | eecanalyzer; Europe (INFERENCE from the vehicle) | Escort RS Cosworth 2.0 turbo I4. FACT: Moates lists 'GHAJ0 – 2.0L Escort Cosworth' (roms/MANIFEST.md); late car (about 1994-96) is INFERENCE (ignition-by-strategy.md); 4 cyl, EDIS-4 | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 212e = 0x9898; Go CART CCR 0x92 at 5a2c; host run: 0x01 written to 0901 at 59f2; ISRs extINT; DUCE 0940+; no 092F |
 | `v3-3d849aa6486cfac6` | 2: mercury64/KID2/BAN1.bin, mercury64/KID2/diff/KID2.bin | mercury64; not stated by the source | UNKNOWN; 8 cyl (ignition-by-strategy.md) | **yes** | 2/2 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 20f9 = 0x9898; Go CART CCR 0x93 at 241f; host run: 0x01 written to 0901 at 23e5; ISRs extINT+HSO1; no DUCE; 092F used |
 | `v3-3f861e08d444d8b5` | 3: DC/DC.BIN, DC/DE.bin, LUX0/DE.BIN | eecanalyzer; US model (INFERENCE from the vehicle name) | UNKNOWN for DC. LUX0/DE is the same image, and Moates gives LUX0 as '87–88 Mustang 5.0 SD' (Moates, 07-tools-and-community/tables.md); 8 cyl | **yes** | 3/3 code present, switched off by calibration (byte at 0x95C6 = 0) | byte store CCR 0x10 to 0929 at 21ca, skipped by `cmpb R0,[Rf4+2]`/`je` at 21be; ISRs extINT+HSO1; no DUCE; 092F used |
 | `v3-46736244e581e1d4` | 1: mercury64/KID2/A1C.bin | mercury64; not stated by the source | UNKNOWN; 8 cyl (ignition-by-strategy.md) | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 20f9 = 0x9898; Go CART CCR 0x93 at 23bd; host run: 0x01 written to 0901 at 2383; ISRs extINT+HSO1; no DUCE; 092F used |
@@ -137,7 +137,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 | `v3-e708e5b1cf7b8d36` | 1: CZAW0/T4J1.BIN | eecanalyzer; US model (INFERENCE from the vehicle name) | 'CZAW0 – '94/95 3.8L Thunderbird' (Moates, quoted in strategy-on-foreign-engine.md; ignition-by-strategy.md still says UNKNOWN); 6 cyl, EDIS-6 | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 2159 = 0x9898; Go CART CCR 0x92 at 5bb0; host run: 0x01 written to 0901 at 5b5f; ISRs extINT+HSO1+HSI0; DUCE 0940+; no 092F |
 | `v3-ec0c42cf39c51f50` | 1: openeec-M0M2/M0M2.bin | openeec-M0M2; US model (INFERENCE from the vehicle name) | 1990 Ranger (roms/public/README.md, from the OpenEEC repo); 4 cyl | **yes** | 1/1 enabled: start-up CCR 0x98, answers Echo Module ID with 0x01, switches baud on Go CART | start-up `stw [0928]` at 213b = 0x9898; Go CART CCR 0x93 at 4194; host run: 0x01 written to 0901 at 415a; ISRs extINT+HSO1; no DUCE; 092F used |
 | `v3-ee58d488cb77e8e7` | 3: LUX0/DA1.BIN, LUX0/DB1.BIN, mercury64/KID2/DA1.bin | eecanalyzer, mercury64; US model (INFERENCE from the vehicle name) | '87–88 speed density Mustang' (DA1, DB1 under LUX0, Moates, 07-tools-and-community/tables.md); 8 cyl | **yes** | 3/3 code present, switched off by calibration (byte at 0x95C6 = 0) | byte store CCR 0x10 to 0929 at 21ca, skipped by `cmpb R0,[Rf4+2]`/`je` at 21be; ISRs extINT+HSO1; no DUCE; 092F used |
-| `v3-f2952ea2fa7fa1cd` | 1: mercury64/KID2/P3M.bin | mercury64; not stated by the source | UNKNOWN; 8065 code in a 56 KB image | **unclear** | 1/1 unclear (8065 image; CCR 0x98 at 0F28, handler never ran) | `stw [0f28]` 0x9898 at 21b2; EER 0F1F; 0900-09FF swept as RAM; no 8065 interrupts in the emulator |
+| `v3-f2952ea2fa7fa1cd` | 1: mercury64/KID2/P3M.bin | mercury64; not stated by the source | UNKNOWN; 8065 code in a 56 KB image | **unclear** | 1/1 unclear (8065 image; CCR 0x98 at 0F28, handler never ran) | `ldw R38,9898` at 21ae, `stw R38,[R0+f28]` at 21b2; EER 0F1F; 0900-09FF swept as RAM; no 8065 interrupts in the emulator |
 | `v3-0fc4cf1af89a0b99` | 1: PE/PE MAF.BIN | eecanalyzer; not stated by the source | Modified PE (strategy-identity.md); UNKNOWN | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
 | `v3-179893db39600a5f` | 1: mercury64/LA3_SD/LA3_SD.bin | mercury64; not stated by the source | LA3 family, different code (strategy-identity.md); 4 cyl | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
 | `v3-2604f6ff6d7d381a` | 1: LA/LA.BIN | eecanalyzer; not stated by the source | UNKNOWN | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
@@ -151,7 +151,7 @@ Generated from `scan.tsv` (script kept outside the repo, totals asserted: 53 key
 | `v3-7d3a056cd07a0da0` | 2: mercury64/KID2/300M.bin, mercury64/KID2/E290.bin | mercury64; not stated by the source | UNKNOWN; 8 cyl (ignition-by-strategy.md) | **no** | 2/2 no CART code | window addresses: 092f-0930,0c80; no CCR/EER write |
 | `v3-961446d3e547ee7a` | 1: mercury64/KID2/L2L.bin | mercury64; not stated by the source | UNKNOWN | **no** | 1/1 no CART code | window addresses: 092f-0930,0c80; no CCR/EER write |
 | `v3-9fd45e71408d98a8` | 1: LB2/LB2.BIN | eecanalyzer; not stated by the source | UNKNOWN | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
-| `v3-a32e7c74e0f01d4c` | 1: openeec-AA/aa.bin | openeec-AA; Europe (FACT, see vehicle) | 1985 Granada 2.8 V6, 8 KB early strategy (roms/public/README.md); 6 cyl | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
+| `v3-a32e7c74e0f01d4c` | 1: openeec-AA/aa.bin | openeec-AA; Europe (INFERENCE from the vehicle name) | 1985 Granada 2.8 V6, 8 KB early strategy (roms/public/README.md); 6 cyl | **no** | 1/1 no CART code | touches no window; no CCR/EER write |
 | `v3-a6b72125109aee48` | 4: LA3/8UA.BIN, LA3/LA3.BIN, LA3/LB3.BIN, openeec-LA3/la3.bin | eecanalyzer, openeec-LA3; US model (INFERENCE from the vehicle name) | 1988 Thunderbird 2.3 turbo (la3.bin, roms/public/README.md); 4 cyl | **no** | 4/4 no CART code | touches no window; no CCR/EER write |
 | `v3-ab46879191442a0f` | 2: dantob/87DA/7DAC.56k.bin, dantob/87DA/7DBC.56k.bin | dantob; Australia (FACT, source repo) | Australian Falcon (roms/public/README.md); model UNKNOWN | **no** | 2/2 no CART code | window addresses: 092f-0930,0c80; no CCR/EER write |
 | `v3-c50e18b93ebbafe5` | 1: dantob/0000/0DDB.56k.bin | dantob; Australia (FACT, source repo) | Australian Falcon (dantob repo description, roms/public/README.md); model UNKNOWN | **no** | 1/1 no CART code | window addresses: 092f-0930,0c80; no CCR/EER write |
@@ -231,7 +231,7 @@ FACT from `accesses.tsv`, `scan-8065.tsv` and the scan README, unless labelled.
 | Image(s) | Window use | Why it is not a serial chip |
 |---|---|---|
 | mercury64/A9L2/A9L2_220405 (`v3-e449c592a23508e6`), mercury64/BIGBERTHA/BERTHA (`v3-b6cca376fa4a1c2e`) | 0E00-15FF, including 0F06-0FBC, written in the runs | Code added at 0xD000+ (A9L2 `d4f3-d507`, BERTHA `d2c1`) walks an address list and copies each RAM word to address + 0x0D00 (`stw R38,[R36+d00]`). INFERENCE: a RAM mirror into the calibration-console space (HWREF Table 2-4: 0C00-0FFF). Neither writes 0F1F or 0F29. Their `mask_option` "A(09)+D(0F)" in `scan.tsv` comes from this mirror, not from an option D CART. BERTHA's real CART is at page 09 |
-| mercury64/KID2/P3M (8065, `v3-f2952ea2fa7fa1cd`) | 0900-09FF cleared and tested with AA/55 | RAM sweep. Its peripherals are at page 0F (EER 0F1F, CCR via `stw [0f28]` 0x9898 at 21b2, DUCE 0F40+), so 0900-09FF is RAM on this module. Classed unclear because no 8065 interrupt runs its handler |
+| mercury64/KID2/P3M (8065, `v3-f2952ea2fa7fa1cd`) | 0900-09FF cleared and tested with AA/55 | RAM sweep. Its peripherals are at page 0F (EER 0F1F, CCR 0x98 via `ldw R38,9898` at 21ae and `stw R38,[R0+f28]` at 21b2, DUCE 0F40+), so 0900-09FF is RAM on this module. Classed unclear because no 8065 interrupt runs its handler |
 | EEC-V CDAN4 (23), CDAN6, CQAB1, RZASA (2) | 0900-09FF swept as RAM where touched; 0C00-0C5D and 0C80-0C96 written and read by start-up code, part of it swept | RAM sweeps; what the 0C00-0C96 device is remains UNKNOWN. DUCE/HLOS at 0F40-0F6E. Class no |
 | EEC-V NGIC9 (10) | 0900-09FF and most of 0C00-0C7F swept as RAM; a single access at 0923 inside the sweep | RAM. HLOS registers at 0F62-0F6E. Class no |
 | EEC-V CCAQA (2) | 0900-09FF and 1200-12FF used as RAM, including 121F | RAM. The 121F write is what makes the rule call it unclear (it looks like an EER). Its 0F00/0F01 accesses (`stw 0x80C2`, `stb 0x54`, `ldb [0f01]`, bank 1 813a-8147) may be the CART or the EBC (UNKNOWN) |
