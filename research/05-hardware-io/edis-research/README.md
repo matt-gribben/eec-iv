@@ -11,7 +11,7 @@ These files sit behind [`../edis.md`](../edis.md) and [`../../09-calibrations/ig
 | `cyl.tsv`, `bases.tsv` | Cylinder index (PIPsC) read at run time; the base registers used to find the ignition-type bytes |
 | `tools/` | Copies of the scan tools: a small Rust crate that depends on `emulator/` by path (`lib.rs`, then one `bin/` per tool such as `pipsim.rs` and `sweep.rs`), and Python classifiers |
 
-The strategy ids in the reports and in the first column of the TSVs are identity scheme 3 keys (`v3-...`), looked up by image path in `emulator/tests/data/identity-golden.tsv`; the scan itself printed ids of an earlier scheme. `emulator/tests/identity.rs` checks the TSV column against the golden file.
+The strategy ids in the reports and in the first column of the TSVs are identity scheme 3 keys (`v3-...`), looked up by image path in `emulator/tests/data/identity-golden.tsv`; the scan itself printed ids of an earlier scheme. `emulator/tests/identity.rs` checks the TSV column against the golden file. FACT (2026-11-20): `tools/bases.rs`, rerun on the same tree, prints `bases.tsv` byte for byte.
 
 The reports refer to the scratch area they ran in (`/private/tmp/...` or `S/`). The tools in `tools/` are the same code. Rebuild them as a crate with `[dependencies] eec-emu = { path = "../../../emulator" }`.
 
