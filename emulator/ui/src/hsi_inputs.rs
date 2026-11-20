@@ -28,7 +28,6 @@ impl EecApp {
         let live = self.machine.cpu.as_ref().map(|c| c.bus.periph.hsi_pins());
         let plant = self.machine.plant();
         let engine_pip = self.machine.owned_hsi() & 1 != 0;
-        let note = |text: String| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
         // Gate: CONSUMERS[self_test] "ui STI switch".
         let sti_gate = self.machine.gate(Control::StiSwitch);
         let sti_pin = self.machine.sti_level_pin();
@@ -43,7 +42,6 @@ impl EecApp {
             .gap_1()
             .w_full()
             .child(theme::section("HSI inputs", cx))
-            .child(note("Switch on = pin high. A pin a generator drives shows its live level.".into()))
             .child(h_flex().flex_wrap().gap_2().children(labels.hsi.iter().enumerate().map(|(i, name)| {
                 let driven = gen_pins >> i & 1 == 1;
                 let sti = sti_pin == i as u8 && inputs.sti_grounded;

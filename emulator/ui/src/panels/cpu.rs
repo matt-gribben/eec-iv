@@ -105,10 +105,8 @@ impl EecApp {
                     .pt_1()
                     .text_size(px(theme::T_NOTE))
                     .text_color(muted)
-                    .child(div().size(px(9.)).bg(rgb(SFR_BG)))
-                    .child("SFR")
-                    .child(div().text_color(rgb(CHANGED)).child("XX"))
-                    .child("changed since the last run / step"),
+                    .child(div().font_family(MONO).text_color(rgb(CHANGED)).child("XX"))
+                    .child("Changed"),
             )
             .child(theme::section("SFRs (peek)", cx))
             .children(sfrs)

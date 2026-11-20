@@ -68,7 +68,7 @@ impl EecApp {
         }
         if builtins == self.library.entries.len() {
             list = list.child(theme::section("Saved", cx)).child(
-                div().text_size(px(theme::T_NOTE)).text_color(theme::muted(cx)).child("none yet: edit a routine and Save"),
+                div().text_size(px(theme::T_NOTE)).text_color(theme::muted(cx)).child("None"),
             );
         }
         list
@@ -154,7 +154,7 @@ impl EecApp {
         let muted = theme::muted(cx);
         let n = self.routine.as_ref().map_or(0, |r| r.log.len());
         let header = match &self.routine {
-            None => div().text_color(muted).child("Run a routine to see its steps and checks here."),
+            None => div(),
             Some(r) => {
                 let state = match &r.status {
                     RunStatus::Running => format!("running, step {} of {} (line {})", r.next.min(r.routine.steps.len()), r.routine.steps.len(), r.current_line),

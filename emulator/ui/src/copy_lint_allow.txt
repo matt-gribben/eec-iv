@@ -15,9 +15,7 @@ instruments.rs:Inj. pulse (module) | S1e: Injector PW
 instruments.rs:MAF (module) | S1e: MAF
 instruments.rs:A/F | S1d: AFR
 instruments.rs:the scale is not known | S1d: cut
-panels/engine.rs:Free running: the module | S1c: cut
 panels/engine.rs:Module flags | S1e: Flags
-panels/routines.rs:none yet | S1c: None
 panels/routines.rs:drives the engine simulator | S1e: {n} steps, Engine
 panels/toolbar.rs:Open ROM... | S1e: Open ROM
 panels/toolbar.rs:(Cmd-O) | S1e: tooltip_with_action

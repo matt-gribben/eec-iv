@@ -24,7 +24,6 @@ impl EecApp {
         let muted = theme::muted(cx);
         let labels = self.labels;
         let has_rom = self.has_rom();
-        let note = |text: &'static str| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
 
         let panel = v_flex().id("periph-panel").w(px(360.)).flex_none().h_full().px_2().pb_2().gap_1().border_l_1().border_color(border);
         // Live peripheral state; with no ROM the panel is empty.
@@ -60,7 +59,6 @@ impl EecApp {
         panel
             .child(state)
             .child(theme::section("A/D inputs (0-1023)", cx))
-            .child(note("Volts assume a 5 V reference: value * 5 / 1023"))
             .children(ad_rows)
             .child(hsi)
             .child(codes)
@@ -102,7 +100,7 @@ impl EecApp {
                 div()
                     .text_size(px(theme::T_NOTE))
                     .text_color(rgb(theme::WARN))
-                    .child(format!("LSO log full at {t:.1} s: later codes are not decoded. Key cycle to start again.")),
+                    .child(format!("Log full at {t:.1} s")),
             );
         }
         panel
@@ -110,7 +108,6 @@ impl EecApp {
 
     /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
     fn render_periph_state(&self, v: &PeriphView, cx: &mut Context<Self>) -> Div {
-        let border = theme::border(cx);
         let muted = theme::muted(cx);
         let labels = self.labels;
         let note = |text: &'static str| div().text_size(px(theme::T_NOTE)).text_color(muted).child(text);
@@ -123,12 +120,13 @@ impl EecApp {
         let mil = match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 let on = v.lso >> b & 1 == 1;
+                let tip: SharedString = format!("LSO {b}").into();
                 Some(
-                    h_flex()
-                        .gap_2()
+                    div()
+                        .id("mil")
                         .py_1()
-                        .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(if on { MIL_ON } else { theme::LAMP_OFF })))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  LSO bit {b} = {}", on as u8)))
+                        .child(theme::lamp("MIL", on, 10.0, MIL_ON, cx))
+                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                         .into_any_element(),
                 )
             }
@@ -138,8 +136,8 @@ impl EecApp {
                     .id("mil-off")
                     .gap_2()
                     .py_1()
-                    .child(div().size(px(26.)).flex_none().rounded_full().border_2().border_color(border).bg(rgb(theme::LAMP_OFF)))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("MIL  {NO_VALUE}")))
+                    .child(theme::lamp("MIL", false, 10.0, MIL_ON, cx))
+                    .child(div().font_family(MONO).text_color(muted).child(NO_VALUE))
                     .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
                     .into_any_element(),
             ),
@@ -180,7 +178,6 @@ impl EecApp {
             .child(lso_lamps)
             .child(theme::kv("BIDI port (03)", format!("latch {:02X}  reads {:02X}  raw", v.bidi_out, v.bidi), cx).pt_1())
             .child(bidi_lamps)
-            .child(note("Lamps show the output latch. The core models only b0-1 as pins (b2-7 read as 1)."))
             .child(theme::section("Timer and interrupts", cx))
             .child(
                 h_flex()
@@ -209,7 +206,6 @@ impl EecApp {
             .child(theme::section("A/D and watchdog", cx))
             .child(theme::kv("last conversion", ad_text(v, labels.ad), cx))
             .child(theme::kv("watchdog", watchdog_text(v), cx))
-            .child(theme::kv("watchdog age", "n/a (no core getter)", cx))
     }
 }
 

@@ -4,6 +4,8 @@
 use crate::app::{BottomTab, EecApp};
 use crate::run_loop::SECS_PER_STATE;
 use crate::theme::{self, MONO, ROW_H};
+use crate::panels::toolbar::group;
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -73,18 +75,25 @@ impl EecApp {
                 .child(body);
         }
 
+        let count_label = |text: String| div().font_family(MONO).text_color(muted).whitespace_nowrap().child(text);
         let extra = match self.tab {
             BottomTab::Engine | BottomTab::Routines => unreachable!("rendered above"),
-            BottomTab::Memory => h_flex()
-                .gap_2()
-                .child(div().text_color(muted).child("peek reads"))
-                .child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).small().font_family(MONO))),
-            BottomTab::HsoLog => h_flex().text_color(muted).child("HSO commands as they fire (periph.hso_log)"),
-            BottomTab::Trace => h_flex().text_color(muted).child(if self.machine.trace_on {
-                "recording the last 1000 instructions"
-            } else {
-                "switch Trace on in the toolbar to record"
-            }),
+            BottomTab::Memory => h_flex().child(div().w(px(130.)).flex_none().child(Input::new(&self.mem_input).small().font_family(MONO))),
+            BottomTab::HsoLog => h_flex().child(count_label(format!("{} events", group(hso_len as u64)))),
+            BottomTab::Trace => h_flex()
+                .gap_3()
+                .child(
+                    Checkbox::new("trace-record")
+                        .label("Record")
+                        .checked(self.machine.trace_on)
+                        .tooltip("Last 1,000 instructions")
+                        .on_click(cx.listener(|this, on: &bool, window, cx| {
+                            this.machine.trace_on = *on;
+                            this.refocus(window, cx);
+                            cx.notify();
+                        })),
+                )
+                .child(count_label(format!("{} instructions", group(trace_len as u64)))),
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
@@ -121,7 +130,10 @@ impl EecApp {
                     .flex_1()
                     .min_h_0()
                     .px_2()
-                    .when(count == 0, |d| d.child(div().text_color(muted).child("(empty)")))
+                    .when(count == 0, |d| {
+                        let empty = if self.tab == BottomTab::Trace && !self.machine.trace_on { "Trace off" } else { "(empty)" };
+                        d.child(div().text_color(muted).child(empty))
+                    })
                     .child(list.track_scroll(&scroll).size_full())
                     .vertical_scrollbar(&scroll),
             )

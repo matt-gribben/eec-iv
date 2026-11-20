@@ -271,11 +271,6 @@ impl EecApp {
                         },
                     ))),
             )
-            .child(div().text_size(px(theme::T_NOTE)).text_color(muted).child(if hold {
-                "Dyno: RPM and road speed are held at the sliders; the engine ignores idle air and spark."
-            } else {
-                "Free running: the module's idle air, spark and fuel set the torque; the gear and clutch couple it to a 1,550 kg car."
-            }))
     }
 }
 

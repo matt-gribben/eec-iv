@@ -5,7 +5,6 @@ use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, MONO};
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -157,17 +156,6 @@ impl EecApp {
                     .tooltip("Stop when the watchdog resets the CPU")
                     .on_click(cx.listener(move |this, on: &bool, window, cx| {
                         this.machine.break_on.watchdog = *on;
-                        refocus(this, window, cx);
-                    })),
-            )
-            .child(
-                Switch::new("trace")
-                    .small()
-                    .label("Trace")
-                    .checked(self.machine.trace_on)
-                    .tooltip("Record the last 1000 instructions (slows Max)")
-                    .on_click(cx.listener(move |this, on: &bool, window, cx| {
-                        this.machine.trace_on = *on;
                         refocus(this, window, cx);
                     })),
             )
