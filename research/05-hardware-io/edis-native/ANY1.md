@@ -373,10 +373,32 @@ The closed-loop chain is 0x7323-0x7386 (A9L's Olflg chain). R98.2 (open loop) is
 | Ppctr ≥ Pipnum | Rae vs [0xC56B] = 1 at 0x735D | FACT |
 | other | Re7.0, Re1.5, Rdd.7; 0x015C against [0xC4FC], [0xC4FD], [0xC506]; 0x0152, 0x0275 and 0x0154 against [0xC507] = 255 | FACT (code), names UNKNOWN |
 
-Other phase roles found (A9L's names through the alignment): Putmr 0x0140, Tslpip 0x0146 (pump
-test 0x827D; reset at 0xA93A), Atmr1 Rc0, Atmr2 Rc1, Tcstrt Raa, APT Rd0, Warm_up R25.1,
-Kam_error R28.7, Iscflg 0x0177, Fmem_flags Re0. Not found: Tkyon2, Vpiptm, Egosss, Egocl1,
-Qtpclol, the Hltmr pair, fn018, the startup table and Ectcnt. The draft does not declare `phase`.
+Every role of GUFB's `[phase]`, with ANY1's counterpart (names are A9L's, through the alignment
+or the same code shape):
+
+| Role | ANY1 | Label and evidence |
+|---|---|---|
+| cranking, underspeed, rpmx4 | Re2.7, Re2.2, Ra6 | FACT (§8.7, §9.2) |
+| putmr, tslpip | 0x0140, 0x0146 | FACT (Tslpip: pump test 0x827D, reset 0xA93A); Putmr INFERENCE (aligned 0x23BB, 0x2423) |
+| tkyon2 | 0xD4AA = 113 (word) | FACT: 0x6518-0x6520 compares Putmr with it before the start-temperature averaging, A9L's 0x3910-0x3929 shape and A9L's value 0x71 |
+| ectcnt | 0x0269 | FACT: 0x650F-0x653D counts the averaging samples to 8 |
+| pump_timeout, pump | immediate 0x0400 at 0x8282; R46.7 | FACT (§8.3) |
+| vpiptm | 0xD7D4 = 875 (0.85 s) | INFERENCE: the IDM handler compares Tslpip with it (0x4561-0x456C), where A9L compares Tslpip with Vpiptm (A9L 0x763D) |
+| apt, wot | Rd0, R24.0 | FACT (0x6448-0x645E) |
+| atmr1, atmr2, tcstrt | Rc0, Rc1, Raa | FACT (Atmr1, Tcstrt by run `closed_loop`); Atmr2 INFERENCE |
+| olflg, wrmego | R98.2, Ref.2 | FACT |
+| clflg | absent | FACT: no closed-loop flag; R98.2 is the only one (its inverse) |
+| egosss, egocl1 | absent | FACT: Wrmego is set straight after Check_Timers (0x7210-0x7215) with no EGO-switch count, unlike A9L 0x41EF-0x41F9 |
+| qclol, qtpclol, hltmr, hltmr_off, ol_time | absent | FACT: the chain 0x7323-0x7386 (every test listed above) has no load window, TP threshold or high-load timer, unlike A9L 0x41FF-0x42A0. In their place ANY1 tests Fofflg Re7.0 (speed limiter, aligned A9L 0x418F), Re1.5 (0x89A7-0x89DB: counters 0x0262-0x0265 against [0xD6FF], as many as PIPsC asks), Ecadq2 Rdd.7 (aligned A9L 0x62D9), Ctntmr 0x0152 against [0xCC59] when Re8.2, 0x015C against [0xC4FC], [0xC4FD], [0xC506] under Re5.7, .6, .5, Mfamul 0x0275 with the table 0xCA48 result (0x7318-0x7377), and 0x0154 against [0xC507] |
+| chkair, hspflg, ldflg | R25.6, Re7.2, Re9.1 | INFERENCE (names, aligned); FACT that the chain tests them |
+| ppctr, pipnum | Rae, [0xC56B] = 1 | FACT |
+| cthigh, ctlow, cl_timers | [0xD713] = 75, [0xD714] = 30, 0xC4EC × 5 | FACT |
+| fn018, startup_table | fn 0xC1F4 (Atmr1 to rows), table 0xC908 | FACT (§9.6; A9L's Fn018 is the Atmr1 normaliser of its startup table) |
+| iscflg, vip, fmem, warm_up, kam_error | 0x0177, R2A, Re0, R25.1, R28.7 | VIP FACT (§9.4); the others INFERENCE (aligned names) |
+
+The draft does not declare `phase`: GUFB's phase logic needs the eight absent roles, so the
+capability needs a format change (those roles optional, ANY1's own chain items as new roles) and
+an emulator change (a phase model that follows ANY1's chain).
 
 ### 9.6 Definition entries
 
@@ -397,10 +419,24 @@ Qtpclol, the Hltmr pair, fn018, the startup table and Ectcnt. The draft does not
 - **Functions drafted:** 0xC238 and 0xC268 (normalisers), 0xC02A MAF, 0xC2D8 thermistor,
   0xCB78 injector offset, 0xCCFC ISC flow (desired air 0x034A to duty Rb2, 0x96C8), 0xCF8C
   altitude weight. All references equal the bytes (`tools/check_drafts.py`).
-- **Found, not drafted:** transient fuel tables 0xCAE8 and 0xCA98 (A9L's ECT_fuel 0x9D38 and
-  0x9CE8, read through UTabLu16 0x62EE at 0x8018 and 0x8034, with Ra0 = fn 0xC22C of the
-  ECT/ACT blend at 0x76CF); ISC multiplier tables 0xC6F2 and 0xC70B (5 columns). Their second
-  axis needs one more normaliser traced.
+- **Fuel tables** (each 8 × 10, read through UTabLu16 0x62EE; the column is fn 0xC22C of an
+  ECT/ACT blend 0x76CF whose ACT weight is 0 in all three uses, so ECT):
+
+| Table | Read at | Rows | Use | Proof |
+|---|---|---|---|---|
+| 0xC958 open-loop λ | 0x744C | fn 0xC284 of Perload 0x0348 | base open-loop λ, cell / 128 (A9L's Sub13 shape, A9L 0x4552 table 0x9BF0) | FACT, run `fuel_poke_C958`: +8 counts raise Lambse1 by 2048 (8/128) |
+| 0xC908 startup enrichment | 0x7489 | fn 0xC1F4 of Atmr1 | subtracted from the open-loop λ at 0x748C | FACT, run `fuel_poke_C908`: +8 counts lower Lambse1 by 2048 |
+| 0xCAE8 | 0x8018 | fn 0xC268 of Load / 16 | × fn 0xCB38 byte (0x801B); A9L's ECT_fuel 0x9D38 | FACT (routing); role and units INFERENCE |
+| 0xCA98 | 0x8034 | fn 0xC268 of Load / 16 | × [0xC543] / 2 into Aisf 0x0250; A9L's 0x9CE8 | FACT (routing); role and units INFERENCE |
+
+- **Idle table** 0xC6F2, 5 × 5, UTabLookUp at 0x7122: columns fn 0xC6A6 of Atmr3 0x015D, rows
+  fn 0xC68E of air mass R9E; it multiplies the result of table 0xC70B (0x7125) into 0x0310
+  (FACT, routing; aligned with A9L's ECT_AM_Mult call, whose inputs differ). 0xC70B (5 columns,
+  0x70FC: rows and columns from fn 0xC672 of R3E and of the blended temperature 0x031A) and the
+  other spark tables are not drafted.
+- Axes from these normalisers: Perload [0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.95]; ECT
+  [−30, 0, 30, 60, 75, 90, 127, 163, 200, 254] °F; Atmr1 [0, 3, 6, 15, 25, 35, 60, 120] s; AM
+  [1024, 4096, 7168, 8704, 10240]; Atmr3 [50, 100, 150, 200, 250] (INFERENCE by the format's rule).
 
 ### 9.7 Members against the draft
 
@@ -419,6 +455,9 @@ the members that differ (FACT, bytes):
 | bp_alt_mult 0xCF8C | KIP0 (0 to 128 between Bp 240 and 144) |
 | spark_base, spark_lom_sea, spark_lom_alt | HAG0, KIP0, LAG0, M3Y, RAT1 |
 | spark_egr | none |
+| tkyon2, vpiptm | none |
+| perload_norm, ect_fuel_norm, atmr1_norm, tf_ect_1, tf_ect_2 | KIP0, LAG0, M3Y, RAT1 |
+| am_isc_norm, atmr3_isc_norm, ol_lambda, startup_enrichment, isc_multiplier | every member but NAP2 |
 
 The four automatic members' RPM and Load normalisers differ, so the axis breakpoints the draft
 gives are wrong for them: a definition for those images needs per-member axes, which the format
@@ -431,7 +470,7 @@ every value labelled and sourced. `Registry::load_dir` and `gen.py` read only
 `<folder>/ledger.toml` and `<folder>/group.toml`, so the stub `ledger.toml`
 (`capabilities = []`) is still what loads.
 
-**Validation** (FACT, logs in the session scratchpad: `capcheck_1.txt`, `capcheck_2.txt`): a copy
+**Validation** (FACT, logs in the session scratchpad: `capcheck_final.txt`): a copy
 with the `# proposed` lines removed, in a folder with a `code.sig` made by `tools/mksig.rs`, was
 loaded by the emulator's own `Registry::load_dir` (scratch `ledgercheck`), declaring one
 capability at a time. With the draft in the worktree, `cargo test --test ledger_catalogue --test
@@ -445,7 +484,7 @@ nothing picks the draft up.
 | self_test | "self_test needs self_test.sto naming a signal on an lso pin" | needs a format change (STO on an hso or port_out pin) and an emulator change (decode from HSO 9; fast-block digit order) |
 | dashboard | "dashboard needs readings.fuel_in_sync", "dashboard needs readings.closed_loop" | needs a format change (fuel_in_sync optional; an inverted flag for closed_loop) |
 | engine | needs bench and dashboard; "signal.spout on an hso pin" (the E4 proposal's rule, the signal named by `output`, covers it); "signal.isc on an lso pin"; "signal.am1/am2 on an bidi pin"; "signal.tar/sccs on an ad pin"; "plant.inputs.tar_counts/sccs_counts" | needs format and emulator changes |
-| phase | not declared | needs research (§9.5) |
+| phase | not declared | needs a format change (eight GUFB roles absent, ANY1's own chain items as roles) and an emulator change (a phase model for ANY1's chain), §9.5 |
 
 **Format changes** (each marked `# proposed` in the draft):
 
@@ -459,6 +498,8 @@ nothing picks the draft up.
 6. `[bench] koeo_hsi_low` (HSI lines held low on the bench) and `koeo_idm_half_period_states`
    (the KOEO IDM heartbeat).
 7. Per-member axes, or a per-member definition, for the four automatic images (§9.7).
+8. `[phase]`: clflg, egosss, egocl1, qclol, qtpclol, hltmr, hltmr_off and ol_time optional, and
+   roles for ANY1's own chain items (§9.5).
 
 **Emulator changes for E4 with ANY1** (the build list):
 
@@ -475,3 +516,4 @@ nothing picks the draft up.
 8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM.
 9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L.
 10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
+11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's.

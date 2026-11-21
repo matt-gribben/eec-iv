@@ -23,15 +23,17 @@ Sources for the BOA and BOB side:
 
 ## 1. BOB is not an EEC-IV engine
 
-- **CONFLICT with the request's framing.** [FS] says the BOB engine of the 1995 Scorpio came with
-  "the new extended EEC V engine management system with sequential multipoint fuel injection",
-  and that the PCM controls the A4LDE gearbox's line pressure. [WP-V6] dates BOB to the restyled
-  1995 Scorpio with a fully electronic A4LDE. [BABY] §4 already lists the BOB ECU (EXIT) as a
-  different, later family. So the BOB runs an EEC-V (8065) strategy (FACT by [FS]; no image to
-  confirm).
-- Consequence: ANY1 is an EEC-IV 8061 strategy and E4 is EEC-IV work. ANY1 can stand in for BOA
-  (EEC-IV EMA-100, GTAS4 by [1GAA]); for BOB it can only stand in for the engine and the EDIS-6
-  side, not for the strategy (INFERENCE).
+- **CONFLICT with the request's framing** ("BOA/BOB, EEC-IV EMA-100"). The corpus already says
+  BOB is EEC-V: `../../09-calibrations/strategy-catalog.md`, section "Scorpio Cosworth 2.9 24V BOB
+  (EEC-V)", and `../../../emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md` §1 ("BOB
+  is EEC-V, and it still uses an external EDIS-6"), both quoting [FS]: "The new extended EEC V
+  engine management system with sequential multipoint fuel injection was fitted". The BOB
+  catch codes are EXIT and TACK from one owner's post (INFERENCE there), and the one traced BOB
+  strategy is ABAR0/ABAT0 (strategy catalogue). [WP-V6] dates BOB to the restyled 1995 Scorpio
+  with a fully electronic A4LDE.
+- Consequence: ANY1 is an EEC-IV 8061 strategy and E4 is EEC-IV work. ANY1 can stand in for the
+  BOA (EEC-IV EMA-100, GTAS4 by [1GAA]). For the BOB it can stand in for the engine and the
+  external EDIS-6, which BOB keeps, but not for the strategy (INFERENCE).
 
 ## 2. Axis by axis
 

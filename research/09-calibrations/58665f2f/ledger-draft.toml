@@ -193,6 +193,46 @@ source = "function.load_norm"
 label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC268 (Load x 32768 to row x 256): 3277 -> 0, 8192 -> 2, 24576 -> 7"
 
+
+[axis.perload]
+name   = "Perload"
+unit   = ""
+values = [0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.95]
+source = "function.perload_norm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC284 (Perload x 32768 to row x 16): 3277 -> 0, 13107 -> 3, 19661 -> 4, 26214 -> 6, 31130 -> 7"
+
+[axis.ect_fuel]
+name   = "ECT"
+unit   = "°F"
+values = [-30, 0, 30, 60, 75, 90, 127, 163, 200, 254]
+source = "function.ect_fuel_norm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC22C (ECT in 2 deg F units, signed, to column x 16): -15 -> 0, 30 -> 3, 45 -> 5, 100 -> 8, 127 -> 9"
+
+[axis.atmr1]
+name   = "Time since start"
+unit   = "s"
+values = [0, 3, 6, 15, 25, 35, 60, 120]
+source = "function.atmr1_norm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC1F4 (Atmr1 to row x 16): 6 -> 2, 15 -> 3, 35 -> 5, 60 -> 6, 120 -> 7"
+
+[axis.am_isc]
+name   = "Air mass (AM)"
+unit   = ""
+values = [1024, 4096, 7168, 8704, 10240]
+source = "function.am_isc_norm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC68E (AM R9E to row x 256): 1024 -> 0, 7168 -> 2, 10240 -> 4"
+
+[axis.atmr3_isc]
+name   = "Atmr3"
+unit   = ""
+values = [50, 100, 150, 200, 250]
+source = "function.atmr3_isc_norm"
+label  = "INFERENCE"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC6A6 (Atmr3 0x015D to column x 256): 50 -> 0, 250 -> 4"
 # -------------------------------------------------------------------------------------- tables
 # The four part-throttle spark tables: one call site 0x8D4B-0x8D5A (10 columns, Ra0 = fn 0xC238 of
 # RPM x 4, Ra2 = fn 0xC268 of Load, set at 0x8A80-0x8A91), 80 bytes apart (FACT, listing and the
@@ -257,6 +297,79 @@ label     = "FACT"
 field_labels = { scale = "INFERENCE", name = "INFERENCE" }
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8CB5, unsigned, times [0x0228] / 64 (0x8CB7-0x8CBE), A9L's 0x9664 code (Egract); the per-percent unit is INFERENCE"
 
+
+[table.ol_lambda]
+addr      = "0xC958"
+name      = "Open-loop fuel (λ)"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "λ"
+decimals  = 3
+rows      = "perload"
+cols      = "ect_fuel"
+used_when = "Open loop: the base lambda, less the startup enrichment."
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x744C (Rf4 + 0x492), column fn 0xC22C of the ECT/ACT blend with weight [0xC50C] = 0 (ECT), row fn 0xC284 of Perload 0x0348 (A9L's Sub13 at 0x452C has the same shape); run fuel_poke_C958: +8 counts on every cell raise Lambse1 by 2048 (8/128 λ)"
+
+[table.startup_enrichment]
+addr      = "0xC908"
+name      = "Startup enrichment (Δλ)"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "Δλ"
+decimals  = 3
+rows      = "atmr1"
+cols      = "ect_fuel"
+used_when = "Open loop; subtracted from the open-loop λ (0x748C), fading with the time since the start."
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x7489 (Rf4 + 0x442), row fn 0xC1F4 of Atmr1 (Rc0); run fuel_poke_C908: +8 counts on every cell lower Lambse1 by 2048"
+
+[table.tf_ect_1]
+addr         = "0xCAE8"
+name         = "Transient fuel vs ECT and load (A9L ECT_fuel)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "load"
+cols         = "ect_fuel"
+used_when    = "Running, after the time [0xC545] since the start: times the byte from fn 0xCB38 (0x801B)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x8018 (Rf4 + 0x622), aligned with A9L 0x4FD9 (table 0x9D38 ECT_fuel); column fn 0xC22C (0x7FF3), row fn 0xC268 of Load / 16 (0x7FFD-0x8004); raw units, not traced"
+
+[table.tf_ect_2]
+addr         = "0xCA98"
+name         = "Transient fuel vs ECT and load (A9L 0x9CE8)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "load"
+cols         = "ect_fuel"
+used_when    = "Running: times [0xC543], halved, into Aisf (0x0250)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x8034 (Rf4 + 0x5D2), aligned with A9L 0x4FEF (table 0x9CE8) and A9L's Aisf store (0x8063); raw units, not traced"
+
+[table.isc_multiplier]
+addr         = "0xC6F2"
+name         = "Idle-air multiplier vs air mass and Atmr3"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = ""
+decimals     = 0
+rows         = "am_isc"
+cols         = "atmr3_isc"
+used_when    = "Idle logic: multiplies the byte from table 0xC70B (0x7125), into 0x0310."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLookUp at 0x7122 (Rf4 + 0x22C, 5 columns), aligned with A9L 0x5AA5 (A9L's ECT_AM_Mult 0x9366, whose inputs differ); column fn 0xC6A6 of Atmr3 0x015D, row fn 0xC68E of AM (R9E, A9L's AM)"
 # ----------------------------------------------------------------------------------- functions
 
 [function.rpm_norm]
@@ -393,6 +506,92 @@ label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
 src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x8C7E with input 0x070F (Bp); its result weights table 0xD13E"
 
+
+[function.perload_norm]
+addr       = "0xC284"
+name       = "Perload normaliser (open-loop fuel rows)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Perload"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = 0.0625
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 112], [31130, 112], [26214, 96], [19661, 64], [13107, 48], [3277, 0], [0, 0]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x743A with input 0x0348 (A9L's Perload, aligned)"
+
+[function.ect_fuel_norm]
+addr       = "0xC22C"
+name       = "ECT normaliser (fuel columns)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.0625
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 144], [100, 128], [45, 80], [30, 48], [241, 0], [128, 0]]
+label      = "FACT"
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline calls at 0x7430, 0x746D and 0x7FF3 (byte, X signed) on R30 from the blend 0x76CF: (w x ACT + (128 - w) x ECT) / 128 with w = [0xC50C], [0xC50D], [0xC53F], all 0"
+
+[function.atmr1_norm]
+addr       = "0xC1F4"
+name       = "Atmr1 normaliser (startup rows)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr1"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = 0.0625
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 112], [120, 112], [60, 96], [35, 80], [15, 48], [6, 32], [0, 0]]
+label      = "FACT"
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7477 with input Rc0 (A9L's Atmr1)"
+
+[function.am_isc_norm]
+addr       = "0xC68E"
+name       = "Air-mass normaliser (idle multiplier rows)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "AM"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1024], [10240, 1024], [7168, 512], [1024, 0], [0, 0]]
+label      = "FACT"
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7110 with input R9E (A9L's AM, aligned 0x6E46)"
+
+[function.atmr3_isc_norm]
+addr       = "0xC6A6"
+name       = "Atmr3 normaliser (idle multiplier columns)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr3"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 1024], [250, 1024], [50, 0], [0, 0]]
+label      = "FACT"
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7106 with input 0x015D (A9L's Atmr3, aligned 0x92C1)"
 # ------------------------------------------------------------------------------------- scalars
 
 [scalar.ign_type]
@@ -520,6 +719,29 @@ reference = 54
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 8.4: compared at 0x4543 (routine 0x46E5) with tolerance [0xD7D2] = 53 ticks; a match sets R2B.0, which KOEO tests for code 226 (0x395C) when [0xD7EB] = 1"
 
+
+[scalar.tkyon2]
+name      = "TKYON2"
+addr      = "0xD4AA"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x6518-0x6520 compares Putmr (0x0140) with [0xD4AA] before the start-temperature averaging counted by Ectcnt, the shape of A9L 0x3910-0x3929 (TKYON2, the same value 0x71 at A9L 0x9482)"
+
+[scalar.vpiptm]
+name      = "Vpiptm"
+addr      = "0xD7D4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 875
+label     = "INFERENCE"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: the IDM handler compares Tslpip with [0xD7D4] at 0x4561-0x456C (sets R4E.2), where A9L compares Tslpip with Vpiptm (A9L 0x763D); the role is INFERENCE, the value 875 (0.85 s) is not A9L's 90 ms"
 # ----------------------------------------------------------------------------------------- RAM
 # Addresses of short-indexed operands are sign-extended (ANY1.md section 8).
 
@@ -872,6 +1094,17 @@ unit   = ""
 label  = "FACT"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.3: one bit per entry of the 75-code table 0x231A (bits set at 0x36EA-0x36FF, read at 0x268D)"
 
+
+[ram.ectcnt]
+name   = "Ectcnt"
+addr   = "0x0269"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x650F-0x653D counts the start-temperature samples to 8 (A9L's Ectcnt loop at 0x391A-0x3929)"
 # ------------------------------------------------------------------------------------ relations
 
 [relation.lom_blend]
@@ -998,8 +1231,11 @@ selector       = "scalar.ign_type"
 edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 1: poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
 pips_per_cycle = "scalar.pipsc"
 
-# [phase] is not declared. Roles traced (entries above): cranking, underspeed, rpmx4, putmr,
-# tslpip, pump_timeout, pump, apt, wot, atmr1, atmr2, tcstrt, olflg, wrmego, chkair, hspflg, ldflg,
-# ppctr, pipnum, cthigh, ctlow, cl_timers, iscflg, vip, fmem, warm_up, kam_error. Not traced:
-# tkyon2, vpiptm, egosss, egocl1, qclol, qtpclol, hltmr, hltmr_off, ol_time, fn018, startup_table,
-# ectcnt, and clflg (ANY1 has the inverted olflg instead).
+# [phase] is not declared (ANY1.md section 9.5). Roles with an ANY1 entry above: cranking,
+# underspeed, rpmx4, putmr, tkyon2, tslpip, pump_timeout, pump, vpiptm (INFERENCE), apt, wot,
+# atmr1, atmr2, tcstrt, olflg, wrmego, chkair, hspflg, ldflg, ppctr, pipnum, cthigh, ctlow,
+# cl_timers, fn018 = function.atmr1_norm, startup_table = table.startup_enrichment, iscflg, vip,
+# fmem, warm_up, kam_error, ectcnt. Absent from ANY1's code (FACT, listing): clflg (only the
+# open-loop flag R98.2 exists), egosss and egocl1 (Wrmego is set straight after Check_Timers,
+# 0x7210-0x7215), qclol, qtpclol, hltmr, hltmr_off and ol_time (the closed-loop chain
+# 0x7323-0x7386 has no load window, TP threshold or high-load timer).

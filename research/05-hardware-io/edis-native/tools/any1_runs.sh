@@ -72,4 +72,9 @@ run spark_ref $A/ANY1.bin 30 $SPK
 run spark_poke_D09E $A/ANY1.bin 30 $SPK $(pokes D09E 80 4)
 run spark_poke_D0EE $A/ANY1.bin 30 $SPK $(pokes D0EE 80 4)
 run spark_poke_D13E $A/ANY1.bin 30 $SPK $(pokes D13E 80 4)
+# fuel tables: +8 counts on every cell of the open-loop and startup tables, open loop at 1500 rpm
+FUEL="rpm=0.3:200,1.5:1500 $KAD ad=6:a0 ad=7:c0 $RUNHSI freq=7:300 samp=0360:w samp=00c0:b samp=0348:w every=4"
+run fuel_ref $A/ANY1.bin 12 $FUEL
+run fuel_poke_C958 $A/ANY1.bin 12 $FUEL $(pokes C958 80 8)
+run fuel_poke_C908 $A/ANY1.bin 12 $FUEL $(pokes C908 80 8)
 echo "logs in $O"

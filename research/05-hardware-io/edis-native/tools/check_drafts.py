@@ -77,17 +77,23 @@ for f in sorted(glob.glob('05-hardware-io/edis-native/drafts/*.toml')):
 
 import tomllib
 LEDGER_DRAFTS = ['09-calibrations/58665f2f/ledger-draft.toml']
-PAIRS_ROM = lambda rd, addr, w: _pairs(rd, addr, w)
 
 
-def _pairs(rd, addr, w):
+def _pairs(rd, addr, w, x_signed=False):
+    # Raw pairs up to the X minimum: 0 unsigned, -128 / -32768 signed (as tables::read_function).
+    end = (0x80 if w == 1 else 0x8000) if x_signed else 0
     out = []
     while len(out) < MAX_PAIRS:
         a = addr + len(out) * 2 * w
         out.append([rd(a, w), rd(a + w, w)])
-        if out[-1][0] == 0:
+        if out[-1][0] == end:
             break
     return out
+
+
+def _falls(v, w, x_signed):
+    xs = [p[0] - ((0x100 if w == 1 else 0x10000) if x_signed and p[0] >= (0x80 if w == 1 else 0x8000) else 0) for p in v]
+    return all(xs[i] > xs[i + 1] for i in range(len(xs) - 1))
 
 
 def _reader(path):
@@ -115,7 +121,7 @@ for f in LEDGER_DRAFTS:
         addr = int(e['addr'], 16)
         w = 2 if e.get('width') == 'word' else 1
         if kind == 'function':
-            return _pairs(rd, addr, w)
+            return _pairs(rd, addr, w, e.get('x_signed', False))
         n = e.get('count')
         if n is None:
             return rd(addr, w, e.get('signed', False))
@@ -128,7 +134,7 @@ for f in LEDGER_DRAFTS:
             v = value(rd0, e, kind)
             if v != e['reference']:
                 bad.append('%s.%s: reference %s, ROM %s' % (kind, name, e['reference'], v))
-            if kind == 'function' and any(v[i][0] <= v[i + 1][0] for i in range(len(v) - 1)):
+            if kind == 'function' and not _falls(v, 2 if e.get('width') == 'word' else 1, e.get('x_signed', False)):
                 bad.append('function.%s: X does not fall strictly' % name)
             diff = []
             for k in members:
