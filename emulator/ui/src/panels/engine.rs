@@ -383,8 +383,11 @@ impl EecApp {
     }
 }
 
-/// The ECU's state lamps in the Vehicle header: label, the reading that lights it, and its role.
-pub const ECU_LAMPS: [(&str, fn(&A9lReadings) -> bool, theme::Role); 5] = [
+/// One ECU state lamp: its label, the reading that lights it, and its role.
+pub type EcuLamp = (&'static str, fn(&A9lReadings) -> bool, theme::Role);
+
+/// The ECU's state lamps in the Vehicle header.
+pub const ECU_LAMPS: [EcuLamp; 5] = [
     ("Cranking", |r| r.cranking, theme::Role::Warn),
     ("Underspeed", |r| r.underspeed, theme::Role::Warn),
     ("Synced", |r| r.synced, theme::Role::Ok),
