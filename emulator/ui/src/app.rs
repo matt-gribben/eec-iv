@@ -1010,6 +1010,8 @@ impl EecApp {
             }
         }
         if !self.running || !self.has_rom() {
+            // A control used while paused (a refused engine command) still shows its toast now.
+            self.show_toasts(window, cx);
             return;
         }
         let budget = self.pacer.budget(self.speed, dt);

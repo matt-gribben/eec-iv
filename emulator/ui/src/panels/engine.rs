@@ -13,6 +13,7 @@ use crate::units;
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use eec_emu::session::EngineSettings;
+use eec_emu::Cpu;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -269,7 +270,11 @@ impl EecApp {
                     .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
                         let on = *on;
                         let free = !this.routine_drives_engine();
-                        if let Some(s) = this.machine.engine().filter(|_| free).map(|e| switch_settings(e, &id, on)) {
+                        let s = match (this.machine.engine(), this.machine.cpu.as_ref()) {
+                            (Some(e), Some(cpu)) if free => Some(switch_settings(e, cpu, &id, on)),
+                            _ => None,
+                        };
+                        if let Some(s) = s {
                             this.engine_ui(s);
                         }
                         this.refocus(window, cx);
@@ -402,9 +407,9 @@ pub fn switch_key(label: &str) -> String {
 
 /// The engine command that flipping the engine switch `id` sends. A coil switch sends the whole
 /// open-coil mask with its bit changed, limited to the coils of the ignition the engine command
-/// checks against (the one the engine fits at its next step): bits left set by a module with
-/// more coils are dropped, since the command would refuse them.
-fn switch_settings(e: &EngineSim, id: &str, on: bool) -> EngineSettings {
+/// checks against (`ignition_kind_on` with the calibration in `cpu` now, as the command does):
+/// bits left set by a module with more coils are dropped, since the command would refuse them.
+fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettings {
     let mut s = EngineSettings::default();
     match id {
         "hold-rpm" => s.hold = Some(on),
@@ -412,7 +417,7 @@ fn switch_settings(e: &EngineSim, id: &str, on: bool) -> EngineSettings {
         "spark-out-open" => s.spark_out_open = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
-                let coils = e.ignition_kind_for(e.ctl.ignition).coils();
+                let coils = e.ignition_kind_on(e.ctl.ignition, cpu).coils();
                 let mask = e.ctl.faults.coil_open & ((1u16 << coils) - 1) as u8;
                 s.coil_open = Some(if on { mask | 1 << c } else { mask & !(1 << c) });
             }
@@ -636,13 +641,13 @@ mod tests {
     fn switches_and_hot_send_engine_commands() {
         let mut m = a9l_engine();
         m.engine_mut().expect("the engine").ctl.faults.coil_open = 0x80; // coil H, from an EDIS-8
-        let e = m.engine().expect("the engine");
-        let s = switch_settings(e, "coil-open-0", true);
+        let (e, cpu) = (m.engine().expect("the engine"), m.cpu.as_ref().unwrap());
+        let s = switch_settings(e, cpu, "coil-open-0", true);
         assert_eq!(s.coil_open, Some(1));
         m.engine_command(s, Origin::Ui).expect("accepted on a TFI");
-        let s = switch_settings(m.engine().unwrap(), "sig-pip", false);
+        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "sig-pip", false);
         m.engine_command(s, Origin::Ui).unwrap();
-        let s = switch_settings(m.engine().unwrap(), "hold-rpm", true);
+        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "hold-rpm", true);
         m.engine_command(s, Origin::Ui).unwrap();
         let s = hot_settings(m.engine().unwrap());
         m.engine_command(s, Origin::Ui).unwrap();
