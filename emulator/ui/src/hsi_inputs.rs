@@ -34,7 +34,11 @@ impl EecApp {
         let c = controls::hsi_pin(&self.machine, i, self.routine_drives_sti());
         let about = glossary::pin(Port::Hsi, i, name);
         let control = match c.kind {
-            Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, h, &about).into_any_element(),
+            Kind::Pulse(a) => {
+                let row = theme::pulse(("hsi", i), name, a, c.by, h, &about);
+                // The tooltip shots rest on HSI pin 0 while the engine drives it.
+                return if i == 0 { theme::probe(row, "@hsi-0") } else { row }.into_any_element();
+            }
             Kind::Lamp { on } => {
                 let lamp = theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element();
                 return theme::pin(("hsi", i), lamp, name, h, glossary::join(&about, c.by.map_or("", |by| by.tooltip()))).into_any_element();
