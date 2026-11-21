@@ -452,7 +452,7 @@ Bit *k* within each half of a word maps to the corresponding priority in that gr
 - Secondary HSI functions and expander pins change board netlists
 
 **FACT (BeagleBone PRU discussion, C. Grey / eectuning admin):**  
-8061/8065 clocks **12–24 MHz**; MBus runs at **1/3 processor clock**; goal of PRU project was real-time ROM substitution on MBus — same physical problem for both CPUs, but 8065 adds bank-select lines and different pinout.
+8061/8065 clocks **12–24 MHz** (community figure; Ford: 8061 5-18 MHz, 8065 7.5-20 MHz; the 8065 images on disk are 18 MHz where two ROM features agree: CONFLICT C21 in [`io-timing.md`](../../05-hardware-io/io-timing.md) §1.3.1, §10); MBus runs at **1/3 processor clock**; goal of PRU project was real-time ROM substitution on MBus — same physical problem for both CPUs, but 8065 adds bank-select lines and different pinout.
 
 **UNKNOWN:** Full authoritative 8065 pin table transcribed here — present in Hardware Reference §6-4; OCR available but needs clean re-key into [tables.md](tables.md).
 

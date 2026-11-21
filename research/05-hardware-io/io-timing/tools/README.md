@@ -31,6 +31,16 @@ iotiming <image> [--xtal MHZ] [--warm S] [--secs S] [--pip PIN:RPM:PPR] [--wave 
 Stimulus frequencies are real-world values, converted to machine states with the image's crystal
 (`--xtal`, default 15), so the code sees the edge spacing it would see on its own board.
 
+## kickpc (8065 helpers)
+
+`kickpc/` is a second small crate over `eec-emu` (same relative path and build rule as `iotiming`):
+
+- `kickpc <image> <steps>`: runs the image headless and counts, per PC, the instructions during which
+  the watchdog-reference counter rose (made `runs/p3m-kick-pcs.txt`);
+- `regpeek <image> <steps> <reg-hex>...`: runs an 8065 image with the expander echo responder (as
+  `eec-run --lsi-echo`) and prints register words (the calibration pointers quoted in
+  `runs/eecv-crystal.txt`).
+
 ## scripts
 
 | Script | Use |
@@ -43,6 +53,10 @@ Stimulus frequencies are real-world values, converted to machine states with the
 | `around.sh` | listing lines around a PC, using the dcl-research `listing` tool (`CARGO_TARGET_DIR` = that tool's build) |
 | `sfrscan.py` | byte-pattern scan of 8065 images for 0x1A/0x1B/0x1E accesses (raw matches, check each with a listing) |
 | `pg.sh`, `page.sh` | find a phrase's PDF page in a `pdftotext -layout` extract; print PDF pages |
+| `disall.sh` | linear 8065 disassembly of every bank present (`EECDIS` = the `eec-dis` binary); the input of the 8065 scans |
+| `tps.py`, `divk.py` | over `disall.sh` output: ticks-per-second constants per crystal; 32-bit immediate dividends before a division |
+| `o2a.py` | 8065 file offset to `bank:address` |
+| `xls_dump.py`, `xls_seq.py` | the sfr-0x100 module logs (`.xls`, needs `xlrd`) |
 | `mutate.sh` | one-constant-at-a-time mutation of a **copy** of `emulator/`. Set up `$OUT/mut/emulator` (a pristine copy: the originals of `periph.rs`, `cpu.rs`, `bus65.rs` are taken from it) and one working copy per worker `$OUT/mut/w<N>/emulator`; then `OUT=<work dir> mutate.sh <N> [M1 ...]`. Logs and diffs go to `$OUT/mutlogs/` |
 
 The scripts take every path from `OUT`, `CARGO_TARGET_DIR` and (optionally) `REPO`; none points at a

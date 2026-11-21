@@ -1,0 +1,97 @@
+# Scans of the 40 8065 images for three ROM questions (C24 b5, C4, C3).
+# Method: linear 8065 disassembly of every bank present (tools/scripts/disall.sh over eec-dis), then a filter.
+# A linear decode also decodes data, so a match is only a candidate; how each was checked is given per question.
+
+## C24: does any image read the HSO time/count register (0x1C) as a word (and then test IOS b5)?
+# Every word instruction with R1c as a source (69 candidates). Last column: lines with !INV! or skip in the 9 lines around it.
+mercury64_KID2_P3M.bin.dis        8:85c0: c2,80,1c            stw   R1c,[R80]                  data-marks-in-9-lines=0
+mercury64_KID2_P3M.bin.dis        8:9780: c3,f2,02,1c         stw   R1c,[Rf2+2]                data-marks-in-9-lines=0
+dantob_NGIC9_12AF_NGIC9A5.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=3
+dantob_NGIC9_12AF_NGIC9A5.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12BE_NGIC9B3.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_12BE_NGIC9B3.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12BF_NGIC9BE.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_12BF_NGIC9BE.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12CD_NGIC9CF.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=3
+dantob_NGIC9_12CD_NGIC9CF.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12FD_NGIC9F9.256k.bin 1:673c: 84,1c,28            xrw   R28,R1c                    data-marks-in-9-lines=5
+dantob_NGIC9_12FD_NGIC9F9.256k.bin 1:6850: 84,1c,78            xrw   R78,R1c                    data-marks-in-9-lines=3
+dantob_NGIC9_12FD_NGIC9F9.256k.bin 1:7380: 84,1c,78            xrw   R78,R1c                    data-marks-in-9-lines=3
+dantob_NGIC9_12FD_NGIC9F9.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_12FD_NGIC9F9.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12VC_NGIC9V7.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_12VC_NGIC9V7.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12WD_NGIC9WG.256k.bin 1:76df: 64,1c,88            ad2w  R88,R1c                    data-marks-in-9-lines=1
+dantob_NGIC9_12WD_NGIC9WG.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_12ZE_NGIC9Z4.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_12ZE_NGIC9Z4.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_22AB_NGIC9AJ.256k.bin 1:76df: 64,1c,88            ad2w  R88,R1c                    data-marks-in-9-lines=1
+dantob_NGIC9_22AB_NGIC9AJ.256k.bin 8:de18: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=0
+dantob_NGIC9_22VA_NGICA2Z.256k.bin 1:7380: 84,1c,78            xrw   R78,R1c                    data-marks-in-9-lines=3
+dantob_NGIC9_22VA_NGICA2Z.256k.bin 1:76df: 88,1c,62            cmpw  R62,R1c                    data-marks-in-9-lines=4
+dantob_NGIC9_22VA_NGICA2Z.256k.bin 8:de24: 40,20,1c,ef         an3w  Ref,R1c,R20                data-marks-in-9-lines=1
+eecanalyzer_CDAN4_BBS4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_DDX3.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_DDX4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_GGL4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_HPP4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_JZP4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_KFF4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_PCL4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+eecanalyzer_CDAN4_RCX5.BIN.dis     1:2114: 80,1c,4b            orw   R4b,R1c                    data-marks-in-9-lines=6
+eecanalyzer_CDAN4_SPP5.BIN.dis     1:2114: 80,1c,4b            orw   R4b,R1c                    data-marks-in-9-lines=6
+eecanalyzer_CDAN4_ZXA4.BIN.dis     1:4043: 40,01,1c,ff         an3w  Rff,R1c,R1                 data-marks-in-9-lines=1
+mercury64_RZASA_CBR2.bin.dis       1:3a0a: 40,06,1c,00         an3w  R0,R1c,R6                  data-marks-in-9-lines=1
+mercury64_RZASA_CBR2.bin.dis       1:4538: 4b,46,13,1c,24      sb3w  R24,R1c,[R46+13]           data-marks-in-9-lines=0
+mercury64_RZASA_CBR2.bin.dis       1:609f: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_CBR2.bin.dis       1:60a3: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_CBR2.bin.dis       1:60a7: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_CBR2.bin.dis       1:60ab: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_CBR2.bin.dis       1:60af: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_CBR2.bin.dis       1:60b3: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_CBR2.bin.dis       1:60b7: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_CBR2.bin.dis       1:8764: 40,1c,04,22         an3w  R22,R4,R1c                 data-marks-in-9-lines=2
+mercury64_RZASA_CBR2.bin.dis       1:9831: 88,01,1c            cmpw  R1c,R1                     data-marks-in-9-lines=0
+mercury64_RZASA_CBR2.bin.dis       1:a54f: 48,1c,3a,09         sb3w  R9,R3a,R1c                 data-marks-in-9-lines=1
+mercury64_RZASA_CBR2.bin.dis       1:ab6e: 4c,fc,1c,31         ml3w  R31,R1c,Rfc                data-marks-in-9-lines=0
+mercury64_RZASA_CBR2.bin.dis       1:ab72: 46,fc,1c,31         ad3w  R31,R1c,[Rfc]              data-marks-in-9-lines=0
+mercury64_RZASA_CBR2.bin.dis       1:ab7a: 44,fa,1c,31         ad3w  R31,R1c,Rfa                data-marks-in-9-lines=1
+mercury64_RZASA_CBR2.bin.dis       1:ab9c: 42,fd,1c,31         an3w  R31,R1c,[Rfc++]            data-marks-in-9-lines=3
+mercury64_RZASA_MPON_200601b3b2.bi 1:3a0a: 40,06,1c,00         an3w  R0,R1c,R6                  data-marks-in-9-lines=0
+mercury64_RZASA_MPON_200601b3b2.bi 1:4538: 4b,46,13,1c,24      sb3w  R24,R1c,[R46+13]           data-marks-in-9-lines=0
+mercury64_RZASA_MPON_200601b3b2.bi 1:609f: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_MPON_200601b3b2.bi 1:60a3: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_MPON_200601b3b2.bi 1:60a7: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_MPON_200601b3b2.bi 1:60ab: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_MPON_200601b3b2.bi 1:60af: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=4
+mercury64_RZASA_MPON_200601b3b2.bi 1:60b3: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_MPON_200601b3b2.bi 1:60b7: 80,1c,00            orw   R0,R1c                     data-marks-in-9-lines=3
+mercury64_RZASA_MPON_200601b3b2.bi 1:98bb: 88,01,1c            cmpw  R1c,R1                     data-marks-in-9-lines=0
+mercury64_RZASA_MPON_200601b3b2.bi 1:a01b: 48,1c,3a,48         sb3w  R48,R3a,R1c                data-marks-in-9-lines=1
+mercury64_RZASA_MPON_200601b3b2.bi 1:a5df: 48,1c,3a,09         sb3w  R9,R3a,R1c                 data-marks-in-9-lines=1
+mercury64_RZASA_MPON_200601b3b2.bi 1:abfe: 4c,fc,1c,31         ml3w  R31,R1c,Rfc                data-marks-in-9-lines=0
+mercury64_RZASA_MPON_200601b3b2.bi 1:ac02: 46,fc,1c,31         ad3w  R31,R1c,[Rfc]              data-marks-in-9-lines=0
+mercury64_RZASA_MPON_200601b3b2.bi 1:ac0a: 44,fa,1c,31         ad3w  R31,R1c,Rfa                data-marks-in-9-lines=1
+mercury64_RZASA_MPON_200601b3b2.bi 1:ac2c: 42,fd,1c,31         an3w  R31,R1c,[Rfc++]            data-marks-in-9-lines=3
+# The 20 candidates with no data mark were opened: P3M 8:85c0 and 8:9780 are inline arguments after 'call 5b53';
+# NGIC9 8:de18 is an inline argument after 'call 46fd'; the RZASA matches are in bank 1 (calibration data).
+# Result: no image reads 0x1C in code, so no ROM on disk shows what IOS b5 does after a manual-load read.
+# CDAN4 'ldb R1f,#5x' (bit 6 set, bit 7 clear; e.g. BBS4 1:7316, 1:7373) are manual-load writes: 'orb R1f,80' follows.
+
+## C4: does any image enable HSO interrupts for codes 0x10-0x15 (HSO mask #2, 0x16, bits 0-5)?
+# immediate loads of R16 (count, value):
+  29 R16,8040
+  22 R16,40
+  11 R16,c0
+  10 R16,1c0
+# 0x0040 / 0x00C0 / 0x01C0 / 0x8040 = codes 0x16, 0x17, 0x18, 0x1F. NGIC9 also restores saved copies ([R68+ee], [R68+f2],
+# [R68+f6]) of masks it loaded by immediate. Result: no image sets bits 0-5.
+
+## C3: does any image write LSU (0x1E) bit 6 (HSI3 reset) or bit 7 (HSI2 clock)?
+   5   an2b R1e,R17
+   4   stw R1e,R12
+   3   orb R1e,R1
+   1   xorb R1e,R20
+   1   ldw R1e,[R6a++]
+# All five forms are in data (odd operands, next to !INV!). Result: no image writes LSU in code; sfrscan-8065.txt agrees for
+# immediates. The alternate timer's pin assignment is not exercised by any ROM on disk.

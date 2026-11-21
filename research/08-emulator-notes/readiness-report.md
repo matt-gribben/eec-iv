@@ -63,7 +63,7 @@ Related: [technical-notes.md](./technical-notes.md), [open-questions.md](./open-
 | Watchdog exact period / kick pattern | Partial (`write 0x05`) | Configurable period; disable in unit tests |
 | IRQ push order / latency in states | Partial docs | Document assumptions; RE ISR prologues when dump available |
 | HSO command bit encoding + CAM behavior | Partial / transcribed in places | Log CAM matches; expand with ROM RE |
-| HSI FIFO depth / edge modes | Documented with verify tags | Scripted PIP edges |
+| HSI FIFO depth / edge modes | FIFO 11 + holding register = 12 events (FACT, HWREF 5-3.7.5); 8061 edge: either direction, CONFLICT C27 ([`io-timing.md`](../05-hardware-io/io-timing.md) §2.3, §4.1) | Scripted PIP edges |
 | ADC conversion time | Conflicting secondary numbers | Fixed delay + host-fed channels |
 | Module-dependent KAM/RAM windows | A9L-centric maps dominant | Parameterize per profile (see CF-KAM) |
 | 8065 ROMBANK + multi-bank image maps | Spec transcribed; unvalidated on multi-bank BIN | After 8061 solid |

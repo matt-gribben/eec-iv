@@ -1,0 +1,11 @@
+# kickpc <repo>/research/09-calibrations/roms/public/eec-iv/mercury64/KID2/P3M.bin 1617693
+# Same step count as runs/sw-P3M_eec-run_2s.txt (eec-run --seconds 2). Counts, per PC, the instructions during which
+# the emulator's watchdog-reference counter rose (the 8065 model counts every byte reference to 0x05, read or write).
+image P3M.bin  steps 1617693  watchdog references counted 86634
+bank:pc   instructions  references
+8:2084       42960       85920
+8:3e3f         157         314
+8:3f6a         400         400
+# 8:2084 incb R5  RAM-clear loop (read + write = 2 references each)
+# 8:3e3f incb R5  RAM test at start-up, with HLOS keys and count 0x15B3 to 0x0F61 (3e41-3e53)
+# 8:3f6a ldb R3d,R5  background A/D scan: read of the immediate A/D result high byte (table 0x3F7E)

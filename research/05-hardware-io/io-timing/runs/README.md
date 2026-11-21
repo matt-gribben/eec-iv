@@ -17,4 +17,8 @@ instead, and were made with the sweep command plus `--trap <pc>`.
 | `sw-P3M_eec-run_2s.txt` | `eec-run --seconds 2` on P3M (8065) |
 | `p3m-intmask-listing.txt`, `p3m-hsi-listing.txt` | P3M vector table, interrupt mask set-up, HSI handler, HSO slot reservations |
 | `sfrscan-8065.txt` | `../tools/scripts/sfrscan.py` over 40 8065 images |
+| `eecv-crystal.txt` | crystal features of the 8065 images: tick re-arm listings (`eec-dis`), ticks-per-second constants (`tps.py`), HLOS counts, calibration pointers (`regpeek`) |
+| `p3m-kick-pcs.txt` | `kickpc` on P3M, same steps as `sw-P3M_eec-run_2s.txt`: watchdog references by PC |
+| `scan-8065-c24-c4-c3.txt` | `disall.sh` scans of the 40 8065 images for 0x1C reads, HSO mask #2 values and LSU writes, with how each match was checked |
+| `sfr100-xls-columns.txt` | the sfr-0x100 v002 module logs read with `xls_dump.py` / `xls_seq.py` |
 | `mutation/` | emulator constant mutations: `M*.diff` (the change), `summary-w1..3.txt` (failing tests per mutation), `baseline-test.log`, `ledger-unmutated.log`, `M2-ledger-rerun.log` (environmental failures). The full per-mutation test logs were not kept |
