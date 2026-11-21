@@ -211,10 +211,12 @@ this timer set.
 
 ## 9. Alternator control: 0x93E8
 
-Listing (FACT): Upd_HiFan 62B5-6334 (see `scalar.ecad_timers`). ECADHP [93E1] is 0 in every
-member. With Thrmhp = 1 the timer set is checked only while Usaflg (Rca.7) is set. The delays
-decide R47.6 only when the ECADI input bit (Rdf.2) is set; no plant drives it, so there is no
-effect probe.
+Listing (FACT): Upd_HiFan 62B5-6334. ECADHP [93E1] is 0 in every member. 6305 reloads R42
+with Thrmhp [9E65]. With Thrmhp = 1 and Usaflg (Rca.7) clear the timers are skipped and the quals
+at 6320 decide. Otherwise Check_Timers(0x93E8) runs: elapsed sets R47.6; not elapsed sets it too
+unless Thrmhp = 0 (631B), when the quals decide (R47.6 cleared only with ECADI Rdf.2 and Ecadq1-3
+all set). So the delays change the output only with Thrmhp = 0 (S0Z; the other nine have 1) and
+ECADI set; no plant drives ECADI, so there is no effect probe.
 
 Run p18 (census build, cruise at 52 mph): with ECADHP = 1 the census record holds
 `3 93E8 6319 ... 2177` (Check_Timers with R30 = 0x93E8, return 6319, 2177 calls); the stock run
@@ -223,7 +225,8 @@ has no 0x93E8 row.
 ## 10. Minimum PIP period: 0x8C12
 
 Listing (FACT): 3E55-3E6A copies the word at 0x8C12 + (PIPsC - 4) to Min_pip_dly (0x3C0);
-Pip_inth 27D0 loads it. 2.4 us per count: PIPHi_ETime is 3125 at 2000 rpm with 4 PIPs per
+Pip_inth 27D0 loads it; 291D-2928 ignore a PIP low edge that comes sooner than Min_pip_dly/4
+after the PIP edge (not probed). 2.4 us per count: PIPHi_ETime is 3125 at 2000 rpm with 4 PIPs per
 revolution (7.5 ms, run p20).
 
 Runs p24 (poke, reset, warm start): Min_pip_dly 961 stock; [8C16] = 3125 gives 3125; [8C12] or
@@ -271,7 +274,7 @@ Read from the ROM bytes of every `[members]` image (`openeec-a9l`, `dantob-a9l`,
 | Speed limiter B [9A88]/[9A89] | 255/255 | **190/170** | 0x980D, 0x981B above 190 on Mph_FiltH |
 | Ldel/Ldeh [97B2]/[97B3] | 127/110 | 127/110 | 0x982A, 0x9846 (empty ECT window in all) |
 | LDLTM [97B5] vs LUGTIM [943F] | 40 vs 32 | 8 vs 10 | second Ldflg block in nine members |
-| MFA window (Mfanlo/Mfanhi, Mfall, Vsmpg, Mfasn) | 24000/7400, 32768, 254, 400 | 6000/28000, 23593, 0, 28000 | MFA mode (0x9A4E); blocked in nine members |
+| MFA window (Mfanlo/Mfanhi, Mfall, Vsmpg, Mfasn) | 24000/7400, 32768, 254, 400 | 6000/28000, 23593, 0, 28000 | MFA mode (0x9A4E); blocked in nine members; X3Z's bytes are open, but MFA did not start in a 100 s X3Z road run (Rec.0 and Mfamul 0) |
 | Mfasw [8FDD] | 1 | **0** | 0x9069 also needs it |
 | Cintsw [8FDE], Cintv [8FDF] | 0, 116 | **1, 0** | 0x9ABD (X3Z reads it, run p17b) |
 | ECADHP [93E1] | 0 | 0 | 0x93E8 |

@@ -759,7 +759,7 @@ rows      = "perload"
 cols      = "rpm"
 used_when = "MFA mode. 1 + cell × baro × Mfamul"
 xdf_title = "MFA Fuel Multiplier Table"
-note      = "MFA (economy) mode with Mfasw [0x8FDD] set: the open-loop λ multiplier is 128 + ((cell × Mult_bp311 >> 8) × Mfamul × 4 >> 8) in 1/128 (clamped at 255), that is 1 + cell/128 × Mult_bp311/128 × Mfamul/128, in place of 1.0. A9L cells are all 128, so at full Mfamul the multiplier is the 255/128 clamp. MFA cannot start with the stock calibration in nine members (a9l-definition/trace-1.md section 4.3); X3Z opens the MFA window (Mfanlo 6000 < Mfanhi 28000, Mfall 23593, Vsmpg 0) but has Mfasw = 0, which skips this table."
+note      = "MFA (economy) mode with Mfasw [0x8FDD] set: the open-loop λ multiplier is 128 + ((cell × Mult_bp311 >> 8) × Mfamul × 4 >> 8) in 1/128 (clamped at 255), that is 1 + cell/128 × Mult_bp311/128 × Mfamul/128, in place of 1.0. A9L cells are all 128, so at full Mfamul the multiplier is the 255/128 clamp. MFA cannot start with the stock calibration in nine members (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (Mfanlo 6000 < Mfanhi 28000, Mfall 23593, Vsmpg 0), though MFA was not seen to start in a 100 s X3Z road run, and X3Z has Mfasw = 0, which skips this table."
 label     = "FACT"
 conflict  = "GUFB.xdf FN1328 gives the cell as a multiplier (X/128); the code adds cell/128 to 1.0 (run p16: cells 0 give x 1.0, cells 32 give x 1.25)"
 src       = "A9L_lst.txt 4628-4676 (Mfa_on Rec.0 and Mfasw [8FDD] != 0; rows fn8D16 (Perload) << 4, columns fn8CDE (Rpmx4), 10 columns, UTabLookUp 36EA; x Mult_bp311 0x200, x Mfamul 0x272, + 0x80), 4690 (Lambse x multiplier); a9l-definition/trace-4.md section 5"
@@ -780,7 +780,7 @@ rows      = "mfa_load"
 cols      = "mfa_rpm"
 used_when = "MFA mode. EGR × (1 - cell × baro × Mfamul)"
 xdf_title = "MFA EGR Multiplier"
-note      = "MFA (economy) mode (Mfa_on Rec.0; no Mfasw test): Egrate x (0x2000 - (cell x Mult_bp311 >> 8) x Mfamul) / 0x2000, that is x (1 - cell/128 x Mult_bp311/128 x Mfamul/128), floored at 0, before the Egrate adder. Row 0 (lowest load) is 128 in A9L, which removes all EGR at full Mfamul. Reached only in MFA mode, which the stock calibration of nine members blocks (a9l-definition/trace-1.md section 4.3); X3Z opens the MFA window, and its cells are all 0 (no reduction)."
+note      = "MFA (economy) mode (Mfa_on Rec.0; no Mfasw test): Egrate x (0x2000 - (cell x Mult_bp311 >> 8) x Mfamul) / 0x2000, that is x (1 - cell/128 x Mult_bp311/128 x Mfamul/128), floored at 0, before the Egrate adder. Row 0 (lowest load) is 128 in A9L, which removes all EGR at full Mfamul. Reached only in MFA mode, which the stock calibration of nine members blocks (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (MFA not seen to start in a 100 s road run), and its cells are all 0 (no reduction)."
 label     = "FACT"
 conflict  = "GUFB.xdf FN1223 gives the cell as an EGR multiplier (X/128); the code removes cell/128 of the EGR rate (run p16: cells 0 leave Egrate 17, cells 64 give 8)"
 src       = "A9L_lst.txt 534E-539B (Mfa_on; columns fn8D46 (Rpmx4), rows fn8D32 (Load), 4 columns, UTabLookUp 36EA; x Mult_bp311, x Mfamul, subtracted from 0x2000, x Egrate x 8 >> 16); a9l-definition/trace-4.md section 5"
@@ -2822,7 +2822,7 @@ y_decimals = 2
 reference  = [[255, 0], [0, 0]]
 xdf_title  = "High Speed Spark Retard"
 label        = "FACT"
-field_labels = { x_unit = "INFERENCE" }
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
 conflict     = "GUFB.xdf FN179A scales X as X/2 mph; the code reads Mph_FiltH, the high byte of the 8.8 speed (ram.mph_filt), whose mph unit is INFERENCE"
 src        = "A9L_lst.txt 57F9-5808 (Hspflg Re7.2: X = Mph_FiltH 0x2BD, entry 35B7; Saf -= Y); Hspflg set at 4196 from Slq2 (Mph_FiltH above speed limiter B on [9A88], off below [9A89]) with Vstype [8EA1] != 0 (4156-4196); a9l-definition/trace-4.md section 4"
 note       = "Above speed limiter B. Nine members have limiter B 255/255, which a byte never exceeds; X3Z has 190/170, so X3Z reads this curve (and function.hs_fuel_mult) above 190 on Mph_FiltH."
@@ -2846,7 +2846,7 @@ y_decimals = 3
 reference  = [[255, 255], [0, 255]]
 xdf_title  = "High Speed Fuel Multiplier"
 label        = "FACT"
-field_labels = { x_unit = "INFERENCE" }
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
 conflict     = "GUFB.xdf FN396A scales X as X/2 mph; the code reads Mph_FiltH, the high byte of the 8.8 speed (ram.mph_filt), whose mph unit is INFERENCE"
 src        = "A9L_lst.txt 46C0-46E3 (Hspflg: X = Mph_FiltH, entry 35B7; Lambse1 = Lambse x (Y << 8) >> 16); a9l-definition/trace-4.md section 4"
 note       = "Above speed limiter B (see function.hs_spark_retard; X3Z has limiter B 190/170). Y = 256 would be 1.0; A9L's 255 is x 0.996."
@@ -3779,8 +3779,8 @@ unit         = "s"
 reference    = [0, 0, 0, 0, 0]
 xdf_title    = "Alternator Control Hot Start Delay / Alternator Control Warm Start Delay #1 / Alternator Control Warm Start Delay #2 / Alternator Control Cold Start Delay #1 / Alternator Control Cold Start Delay #2"
 label        = "FACT"
-src          = "A9L_lst.txt 62B5-6331 (Upd_HiFan: ECADHP [93E1] != 0 and no failure flag (Fmem_flags & 0xB8 = 0); with Thrmhp = 1 only while Usaflg Rca.7 is set: R30 = 0x93E8, Check_Timers 374F at 6316; elapsed (CY = 0) sets R47.6; before that R47.6 is cleared only when ECADI (Rdf.2), Ecadq1 (ECT < ECADECT [93E2]), Ecadq2 (N_byte > ECADN [93E3]) and Ecadq3 (Mph_FiltH > ECADVS [93E4]) are all set); 374F-3785 (bands as scalar.cl_timers); a9l-definition/trace-4.md section 9"
-note         = "Alternator control output (ECAD). Every member has ECADHP = 0, so none reads these bytes. R47.6 is also written by the fan logic (6551-6562). The delays decide the output only when the ECADI input bit is set, which no plant drives, so there is no effect probe; the read and the band layout are traced and run."
+src          = "A9L_lst.txt 62B5-6334 (Upd_HiFan: ECADHP [93E1] != 0 and no failure flag (Fmem_flags & 0xB8 = 0); R42 = Thrmhp [9E65] at 6305; with Thrmhp = 1 and Usaflg Rca.7 clear the timers are skipped (6320); otherwise R30 = 0x93E8, Check_Timers 374F at 6316: elapsed (CY = 0) sets R47.6; not elapsed with Thrmhp != 0 also sets it (631B); only not elapsed with Thrmhp = 0 goes to 6320, where R47.6 is cleared when ECADI (Rdf.2), Ecadq1 (ECT < ECADECT [93E2]), Ecadq2 (N_byte > ECADN [93E3]) and Ecadq3 (Mph_FiltH > ECADVS [93E4]) are all set, and set otherwise); 374F-3785 (bands as scalar.cl_timers); a9l-definition/trace-4.md section 9"
+note         = "Alternator control output (ECAD). Every member has ECADHP = 0, so none reads these bytes. The delays change the output only with Thrmhp = 0 (S0Z's value; the other nine have 1, where the read happens but both outcomes set R47.6) and the ECADI input bit set, which no plant drives, so there is no effect probe; the read and the band layout are traced and run. R47.6 is also written by the fan logic (6551-6562)."
 evidence     = [
   { kind = "lookup", src = "a9l-definition/trace-4.md section 9 (census build, cruise at 52 mph)", log = "research/05-hardware-io/a9l-definition/probes/p18_ecad_census.jsonl", label = "FACT", result = "ECADHP = 1: Check_Timers(0x93E8) from 6316, 2177 calls; stock: none" },
 ]
@@ -3796,8 +3796,8 @@ unit         = "ms"
 reference    = [1923, 1282, 961]
 xdf_title    = "Min PIP Period RPM (4 cyl) / Min PIP Period RPM (6 cyl) / Min PIP Period RPM (8 cyl)"
 label        = "FACT"
-src          = "A9L_lst.txt 3E55-3E6A (index PIPsC [9E61] - 4 bytes: 4, 6 and 8 cylinders read 0x8C12, 0x8C14 and 0x8C16 into Min_pip_dly 0x3C0), 27D0 (Pip_inth loads Min_pip_dly); 2.4 us per count from the PIP period timer (PIPHi_ETime 3125 at 2000 rpm, 4 PIPs per revolution, run p20); a9l-definition/trace-4.md section 10"
-note         = "The shortest PIP period the PIP interrupt takes (961 = 2.31 ms, 6500 rpm on a V8; GUFB.xdf writes it as 6250000/X rpm). Same in every member."
+src          = "A9L_lst.txt 3E55-3E6A (index PIPsC [9E61] - 4 bytes: 4, 6 and 8 cylinders read 0x8C12, 0x8C14 and 0x8C16 into Min_pip_dly 0x3C0), 27D0 and 291D-2928 (Pip_inth: a PIP low edge sooner than Min_pip_dly / 4 after the PIP edge sets Last_HSI bit 0 and returns without updating the PIP times); 2.4 us per count from the PIP period timer (PIPHi_ETime 3125 at 2000 rpm, 4 PIPs per revolution, run p20); a9l-definition/trace-4.md section 10"
+note         = "A PIP noise limit: the PIP interrupt ignores a low edge that comes sooner than a quarter of this period after the PIP (961 = 2.31 ms, 6500 rpm on a V8; GUFB.xdf writes it as 6250000/X rpm). The rejection itself has no probe; the copy into Min_pip_dly has. Same in every member."
 evidence     = [
   { kind = "probe", src = "a9l-definition/trace-4.md section 10 (poke, reset, warm start)", log = "research/05-hardware-io/a9l-definition/probes/p24_min_pip.jsonl", label = "FACT", result = "Min_pip_dly 961 stock; [8C16] = 3125: 3125; [8C12] or [8C14] poked: 961 (PIPsC 8); PIPsC 6 with [8C14] = 3125: 3125" },
 ]

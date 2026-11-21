@@ -77,7 +77,8 @@ calibration gate is open, and each was run with its gate opened by a poke. Which
 gate with their own calibration (trace-4.md section 13):
 
 - X3Z: Cintsw = 1 (0x9ABD is read, run p17b unpoked) and speed limiter B 190/170 (0x980D and
-  0x981B above 190 on Mph_FiltH); it also opens the MFA window but has Mfasw = 0.
+  0x981B above 190 on Mph_FiltH); its MFA window bytes are open, though MFA did not start in a
+  100 s X3Z road run, and it has Mfasw = 0.
 - The other nine members open none: TRLOAD 3, Tstrat 0, ECADHP 0, Kihp 0 with RPMMIN 8000 rpm,
   Ldel 127 above Ldeh 110 and the MFA window closed, in every one of them.
 
