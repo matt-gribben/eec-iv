@@ -47,6 +47,22 @@ fn without(v: &Value, drop: &[&str]) -> Value {
     }
 }
 
+/// Each table map in `tables` with its `notes` in place of `used_when` (and no `notes` key).
+fn notes_as_used_when(tables: &Value) -> Value {
+    let Value::List(l) = tables else { panic!("{tables:?}") };
+    Value::List(
+        l.iter()
+            .map(|t| {
+                let Value::Map(m) = t else { panic!("{t:?}") };
+                let notes = m.iter().find(|(k, _)| k == "notes").map(|(_, v)| v.clone()).expect("a table with notes");
+                let short = m.iter().find(|(k, _)| k == "used_when").and_then(|(_, v)| v.as_str()).expect("a used_when");
+                assert!(!short.is_empty() && short.len() < notes.as_str().map_or(0, str::len), "{t:?}");
+                Value::Map(m.iter().filter(|(k, _)| k != "notes").map(|(k, v)| if k == "used_when" { (k.clone(), notes.clone()) } else { (k.clone(), v.clone()) }).collect())
+            })
+            .collect(),
+    )
+}
+
 // ------------------------------------------------------------------------------------ goldens
 
 /// G2: the session `definition` response for openeec A9L. `match` and `confirmed` depend on the
@@ -60,6 +76,9 @@ fn definition_from_the_ledger_matches_the_golden() {
     // One line per entry, so a change shows as one line.
     let mut out = String::new();
     let Value::Map(m) = without(&d, &["match", "confirmed", "source"]) else { panic!("{d:?}") };
+    // Each table's long `used_when` text moved verbatim to `notes` (the UI shows a short line);
+    // the golden is compared with the notes in `used_when`'s place.
+    let m: Vec<(String, Value)> = m.into_iter().map(|(k, v)| if k == "tables" { (k, notes_as_used_when(&v)) } else { (k, v) }).collect();
     for (k, v) in m {
         match v {
             Value::List(l) => l.iter().for_each(|e| out += &format!("{k} {e:?}\n")),
@@ -253,16 +272,32 @@ mod frozen {
 
 /// The definition from the ledger, one `{:?}` line per table and function plus its name,
 /// strategies and reference names, equals the golden written from the hand-written
-/// `tables::a9l()` (every field, scales bit for bit through `{:?}`), apart from `source`.
+/// `tables::a9l()` (every field, scales bit for bit through `{:?}`), apart from `source`. Each
+/// table's `used_when` is now a short line for the UI; the hand-written text moved verbatim to
+/// its `notes`, so the golden is compared with the notes in `used_when`'s place.
 #[test]
 fn definition_equals_the_frozen_rust() {
     let got = gufb().definition.clone().unwrap();
     assert_eq!(got.source, "research/09-calibrations/GUFB/ledger.toml");
     let mut out = format!("name {:?}\nstrategies {:?}\nreferences {:?}\n", got.name, got.strategies, got.references.iter().map(|r| (&r.name, r.key)).collect::<Vec<_>>());
-    got.tables.iter().for_each(|t| out += &format!("table {t:?}\n"));
+    for t in &got.tables {
+        assert!(!t.notes.is_empty() && t.used_when.len() < t.notes.len(), "{}: a short used_when, the long text in notes", t.name);
+        let frozen = eec_emu::tables::TableDef { used_when: t.notes.clone(), notes: String::new(), ..t.clone() };
+        let line = format!("table {frozen:?}\n");
+        out += &line.replacen(", notes: \"\"", "", 1);
+    }
     got.functions.iter().for_each(|f| out += &format!("function {f:?}\n"));
     golden("a9l-definition-rust.txt", &out);
     assert_eq!(got.references, vec![eec_emu::tables::gufb_signature()]);
+}
+
+/// The short `used_when` line of each table, which the UI shows under the table's title, is
+/// pinned as written (the long text is pinned through `notes` above).
+#[test]
+fn used_when_lines_are_pinned() {
+    let got = gufb().definition.clone().unwrap();
+    let out: String = got.tables.iter().map(|t| format!("{} | {}\n", t.name, t.used_when)).collect();
+    golden("a9l-used-when.txt", &out);
 }
 
 /// Pins, I/O map, ignition scalars, KAM range, bench values and the self-test lines from the

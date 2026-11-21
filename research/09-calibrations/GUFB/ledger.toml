@@ -291,7 +291,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."
+used_when = "Part throttle. Weight 1 - Lugtmr/32"
+note      = "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:54 and section 2.2; lookups seen with 10 columns (emulator/tests/tables_a9l.rs)"
 
@@ -305,7 +306,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."
+used_when = "Part throttle. Weight Lugtmr/32"
+note      = "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:55 and section 2.2"
 
@@ -319,7 +321,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "As the sea-level table, weighted by barometric pressure (no weight at sea level)."
+used_when = "Part throttle. Weighted by baro"
+note      = "As the sea-level table, weighted by barometric pressure (no weight at sea level)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:56 and section 2.2"
 
@@ -333,7 +336,8 @@ unit      = "°"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle, times the EGR activity Egract (0x16E) / 64."
+used_when = "Part throttle. × Egract/64"
+note      = "Part throttle, times the EGR activity Egract (0x16E) / 64."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:57"
 
@@ -347,7 +351,8 @@ unit      = "°"
 decimals  = 1
 rows      = "load"
 cols      = "ect_spark"
-used_when = "Part throttle, added to the base spark."
+used_when = "Part throttle. Added to base spark"
+note      = "Part throttle, added to the base spark."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:60"
 
@@ -361,7 +366,8 @@ unit      = "λ"
 decimals  = 3
 rows      = "perload"
 cols      = "ect_fuel"
-used_when = "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment."
+used_when = "Open loop. × ACT and WOT multipliers, minus startup enrichment"
+note      = "Open loop only. λ = cell/128 (A/F = 14.64 × λ), times the ACT and WOT multipliers, less the startup enrichment."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:61 and section 3.1"
 
@@ -375,7 +381,8 @@ unit      = "Δλ"
 decimals  = 3
 rows      = "atmr1"
 cols      = "ect_fuel"
-used_when = "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."
+used_when = "Open loop. Subtracted from λ, decays over 45 s (Atmr1)"
+note      = "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:62; emulator/docs/plans/ignition-switch.md:87"
 
@@ -389,7 +396,8 @@ unit      = "crank °"
 decimals  = 0
 rows      = "load"
 cols      = "rpm"
-used_when = "Running with sequential injection."
+used_when = "Running with sequential injection"
+note      = "Running with sequential injection."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:63"
 
@@ -403,7 +411,8 @@ unit         = ""
 decimals     = 0
 rows         = "ect_accel"
 cols         = "tar"
-used_when    = "Throttle opening faster than Aetar (Tar 20)."
+used_when    = "Throttle rate above Aetar"
+note         = "Throttle opening faster than Aetar (Tar 20)."
 label        = "FACT"
 field_labels = { scale = "INFERENCE" }
 src          = "a9l-tables-and-idle.md:66: relative units; the absolute scale is not traced"
@@ -418,7 +427,8 @@ unit      = "°"
 decimals  = 1
 rows      = "mfa_load"
 cols      = "mfa_rpm"
-used_when = "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."
+used_when = "MFA mode. × baro, Mfamul"
+note      = "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:58"
 
@@ -432,7 +442,8 @@ unit      = "°"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Subtracted when stationary or above 510 RPM per MPH."
+used_when = "Subtracted when stationary or above 510 rpm/mph"
+note      = "Subtracted when stationary or above 510 RPM per MPH."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:59: all zero in A9L"
 
@@ -446,7 +457,8 @@ unit      = ""
 decimals  = 0
 rows      = "atmr3"
 cols      = "ect_isc"
-used_when = "Idle logic, running: multiplies the desired idle air."
+used_when = "Idle, running. × desired ISC"
+note      = "Idle logic, running: multiplies the desired idle air."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:68: raw multiplier (section 6.2)"
 
@@ -460,7 +472,8 @@ unit      = "×"
 decimals  = 3
 rows      = "load"
 cols      = "rpm"
-used_when = "Always: multiplies the air charge measured each PIP."
+used_when = "Always. × air charge each PIP"
+note      = "Always: multiplies the air charge measured each PIP."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:64"
 

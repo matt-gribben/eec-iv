@@ -1,12 +1,12 @@
 //! The routine library: the built-ins shipped in the binary (`eec_emu::routine::BUILTIN`) and the
 //! user's own, saved as `.routine` files in the app's data folder. GPUI-free and unit-tested.
 
+use crate::machine::io_cause;
 use eec_emu::routine::BUILTIN;
 use std::path::{Path, PathBuf};
 
 /// What a new routine starts as.
-pub const TEMPLATE: &str = "name My routine
-about What it does.
+pub const TEMPLATE: &str = "name Untitled
 ambient 20
 warmup 1
 engine-temp 88
@@ -74,6 +74,12 @@ fn slug(name: &str) -> String {
     if s.is_empty() { "routine".into() } else { s }
 }
 
+/// The built-in routine shipped as `file` (`koeo.routine`): its index in a [`Library`] (built-ins
+/// come first, in this order) and its text.
+pub fn builtin_file(file: &str) -> Option<(usize, &'static str)> {
+    BUILTIN.iter().position(|(f, _)| *f == file).map(|i| (i, BUILTIN[i].1))
+}
+
 impl Library {
     pub fn load(dir: Option<PathBuf>) -> Library {
         let mut entries: Vec<Entry> = BUILTIN
@@ -108,8 +114,8 @@ impl Library {
             e.name = name;
             return Ok(i);
         }
-        let dir = self.dir.clone().ok_or("no folder for saved routines (HOME is not set)")?;
-        std::fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+        let dir = self.dir.clone().ok_or("Can't save: no home folder")?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create folder: {}", io_cause(&e)))?;
         let base = slug(&name);
         let path = (1..)
             .map(|n| dir.join(if n == 1 { format!("{base}.routine") } else { format!("{base}-{n}.routine") }))
@@ -122,15 +128,19 @@ impl Library {
 
     /// Deletes the user's routine `index` (built-ins cannot be deleted).
     pub fn delete(&mut self, index: usize) -> Result<(), String> {
-        let path = self.entries.get(index).and_then(|e| e.path.clone()).ok_or("built-in routines can't be deleted")?;
-        std::fs::remove_file(&path).map_err(|e| format!("can't delete {}: {e}", path.display()))?;
+        let path = self.entries.get(index).and_then(|e| e.path.clone()).ok_or("Can't delete a built-in routine")?;
+        std::fs::remove_file(&path).map_err(|e| format!("Can't delete {}: {}", file_name(&path), io_cause(&e)))?;
         self.entries.remove(index);
         Ok(())
     }
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
-    std::fs::write(path, text).map_err(|e| format!("can't save {}: {e}", path.display()))
+    std::fs::write(path, text).map_err(|e| format!("Can't save {}: {}", file_name(path), io_cause(&e)))
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name().map_or_else(|| p.display().to_string(), |f| f.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -149,6 +159,23 @@ mod tests {
         assert_eq!(name_of("start", "file"), "file");
         assert_eq!(slug("My WOT pull (2nd)!"), "my-wot-pull-2nd");
         assert_eq!(slug("  ***  "), "routine");
+    }
+
+    /// The built-ins' descriptions, shown in the editor, follow the UI text rules (§8): one
+    /// short line, no hedge, no strategy name, no `0x` hex, no trailing period.
+    #[test]
+    fn builtin_descriptions_follow_the_text_rules() {
+        for (file, text) in BUILTIN {
+            let r = eec_emu::routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            let a = r.about.as_str();
+            assert_eq!(text.lines().filter(|l| l.starts_with("about")).count(), 1, "{file}: one line");
+            assert!(!a.is_empty() && a.len() <= 100, "{file}: {a}");
+            let words: Vec<&str> = a.split(|c: char| !c.is_alphanumeric()).collect();
+            for bad in ["about", "A9L", "GUFB", "TFI", "EDIS", "bench"] {
+                assert!(!words.contains(&bad), "{file}: {bad:?} in {a:?}");
+            }
+            assert!(!words.iter().any(|w| w.starts_with("0x")) && !a.ends_with('.'), "{file}: {a:?}");
+        }
     }
 
     #[test]

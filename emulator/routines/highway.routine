@@ -1,5 +1,5 @@
 name Highway cruise
-about Accelerate through the gears onto the highway and cruise in fifth. Starts warm.
+about Through the gears to a cruise in fifth; starts warm
 ambient 20
 warmup 1
 engine-temp 88

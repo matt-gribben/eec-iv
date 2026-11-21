@@ -1,0 +1,12 @@
+# Copy lint allowlist (see copy_lint.rs): one `file:needle | reason` per line. `file` is a path
+# under ui/src, or `value` for the rendered core values; `needle` is a substring of the string
+# allowed. An entry that allows nothing fails the lint.
+
+# ---- Permanent
+
+app.rs:/../../research/09-calibrations/roms/public | the default ROM path, opened when no ROM is given; never displayed
+shots.rs:../docs/plans/evidence | the screenshot harness's output folder (test-only, never displayed)
+menus.rs:Open ROM… | a native menu item that opens a dialog takes the ellipsis (macOS HIG, spec §3.1)
+
+# ---- Pending: copy fixed by a later polish step (spec §7). Each step deletes its entries.
+

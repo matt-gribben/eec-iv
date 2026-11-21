@@ -1,0 +1,193 @@
+//! The native menu bar (spec L10): the app menu, File, Run, View and Window. Every item runs an
+//! action, so an item shows the action's key binding and does what the key does. The bar is set
+//! again whenever a check mark or an enabled state in it changes ([`MenuState`]).
+
+use crate::app::*;
+use crate::machine::BreakOn;
+use crate::run_loop::Speed;
+use crate::theme::ThemeKind;
+use gpui_kit::*;
+
+/// What the menus show besides their fixed items.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MenuState {
+    pub has_rom: bool,
+    pub can_key_cycle: bool,
+    pub speed: Speed,
+    pub break_on: BreakOn,
+    pub trace: bool,
+    pub theme: ThemeKind,
+}
+
+/// The menu bar for `s`. The first menu is the application menu.
+pub fn menus(s: &MenuState) -> Vec<Menu> {
+    fn item(name: &'static str, action: impl Action) -> MenuItem {
+        MenuItem::action(name, action)
+    }
+    let speed = |label: &'static str, action: Box<dyn Action>, v: Speed| MenuItem::Action { name: label.into(), action, os_action: None, checked: s.speed == v, disabled: false };
+    vec![
+        Menu::new("EEC-IV").items([item("Quit", Quit)]),
+        Menu::new("File").items([item("Open ROM…", OpenRom), MenuItem::separator(), item("Close window", CloseWindow)]),
+        Menu::new("Run").items([
+            item("Run/Pause", RunPause).disabled(!s.has_rom),
+            item("Step", StepOnce).disabled(!s.has_rom),
+            item("Reset", ResetMachine).disabled(!s.has_rom),
+            item("Key cycle", KeyCycle).disabled(!s.can_key_cycle),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Speed").items([
+                speed(Speed::X1.label(), Box::new(SpeedX1), Speed::X1),
+                speed(Speed::X10.label(), Box::new(SpeedX10), Speed::X10),
+                speed(Speed::Max.label(), Box::new(SpeedMax), Speed::Max),
+            ])),
+            MenuItem::submenu(Menu::new("Break on").items([
+                item("Breakpoints", BreakOnBreakpoints).checked(s.break_on.breakpoints),
+                item("Illegal", BreakOnIllegal).checked(s.break_on.illegal),
+                item("Watchdog", BreakOnWatchdog).checked(s.break_on.watchdog),
+            ])),
+            item("Record trace", ToggleTrace).checked(s.trace),
+        ]),
+        Menu::new("View").items([
+            item("Memory", ShowMemory),
+            item("HSO log", ShowHsoLog),
+            item("Trace", ShowTrace),
+            item("Vehicle", ShowVehicle),
+            item("Routines", ShowRoutines),
+            MenuItem::separator(),
+            item("State", ShowState),
+            item("Inputs", ShowInputs),
+            item("Codes", ShowCodes),
+            MenuItem::separator(),
+            item("Go to address", GoToAddress).disabled(!s.has_rom),
+            item("Toggle breakpoint", ToggleBreakpoint).disabled(!s.has_rom),
+            MenuItem::separator(),
+            item("Instruments", OpenInstruments).disabled(!s.has_rom),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Theme").items([
+                item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
+                item("Retro", ThemeRetro).checked(s.theme == ThemeKind::Retro),
+            ])),
+        ]),
+        Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)]),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MenuState, menus};
+    use crate::app::key_bindings;
+    use crate::machine::BreakOn;
+    use crate::run_loop::Speed;
+    use crate::theme::ThemeKind;
+    use gpui_kit::{Keymap, Keystroke, Menu, MenuItem};
+
+    /// Every action item of `menu` (submenus included) as (path, item).
+    fn items<'a>(menu: &'a Menu, path: &str, out: &mut Vec<(String, &'a MenuItem)>) {
+        for it in &menu.items {
+            match it {
+                MenuItem::Action { name, .. } => out.push((format!("{path} > {name}"), it)),
+                MenuItem::Submenu(m) => items(m, &format!("{path} > {}", m.name), out),
+                _ => {}
+            }
+        }
+    }
+
+    fn state() -> MenuState {
+        MenuState { has_rom: true, can_key_cycle: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro }
+    }
+
+    /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
+    /// shows an action's first binding in the menu (no `EecUi` context matches there) and the
+    /// tooltips its last: both are checked.
+    #[test]
+    fn every_menu_item_shows_its_binding() {
+        let want: &[(&str, Option<&str>)] = &[
+            ("EEC-IV > Quit", Some("cmd-q")),
+            ("File > Open ROM…", Some("cmd-o")),
+            ("File > Close window", Some("cmd-w")),
+            ("Run > Run/Pause", Some("space")),
+            ("Run > Step", Some("f10")),
+            ("Run > Reset", Some("cmd-r")),
+            ("Run > Key cycle", Some("cmd-k")),
+            ("Run > Speed > 1x", Some("ctrl-1")),
+            ("Run > Speed > 10x", Some("ctrl-2")),
+            ("Run > Speed > Max", Some("ctrl-3")),
+            ("Run > Break on > Breakpoints", None),
+            ("Run > Break on > Illegal", None),
+            ("Run > Break on > Watchdog", None),
+            ("Run > Record trace", None),
+            ("View > Memory", Some("cmd-1")),
+            ("View > HSO log", Some("cmd-2")),
+            ("View > Trace", Some("cmd-3")),
+            ("View > Vehicle", Some("cmd-4")),
+            ("View > Routines", Some("cmd-5")),
+            ("View > State", Some("alt-cmd-1")),
+            ("View > Inputs", Some("alt-cmd-2")),
+            ("View > Codes", Some("alt-cmd-3")),
+            ("View > Go to address", Some("cmd-l")),
+            ("View > Toggle breakpoint", Some("f9")),
+            ("View > Instruments", Some("cmd-i")),
+            ("View > Theme > Modern", None),
+            ("View > Theme > Retro", None),
+            ("Window > Minimize", Some("cmd-m")),
+            ("Window > Zoom", None),
+        ];
+        let keymap = Keymap::new(key_bindings());
+        let bar = menus(&state());
+        assert_eq!(bar.iter().map(|m| m.name.to_string()).collect::<Vec<_>>(), ["EEC-IV", "File", "Run", "View", "Window"]);
+        let mut all = Vec::new();
+        for m in &bar {
+            items(m, &m.name, &mut all);
+        }
+        assert_eq!(all.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), want.iter().map(|(p, _)| *p).collect::<Vec<_>>());
+        for ((path, it), (_, key)) in all.iter().zip(want) {
+            let MenuItem::Action { action, .. } = it else { unreachable!() };
+            let bindings: Vec<_> = keymap.bindings_for_action(action.as_ref()).collect();
+            let first = bindings.first().map(|b| b.keystrokes()[0].inner().clone());
+            let last = bindings.last().map(|b| b.keystrokes()[0].inner().clone());
+            let want_key = key.map(|k| Keystroke::parse(k).expect("keystroke"));
+            assert_eq!(first, want_key, "{path}: the menu's binding");
+            assert_eq!(last, want_key, "{path}: the tooltip's binding");
+        }
+    }
+
+    /// The check marks and enabled states follow the state.
+    #[test]
+    fn menus_follow_the_state() {
+        let marks = |s: &MenuState| {
+            let bar = menus(s);
+            let mut all = Vec::new();
+            for m in &bar {
+                items(m, &m.name, &mut all);
+            }
+            all.iter()
+                .filter_map(|(p, it)| match it {
+                    MenuItem::Action { checked, disabled, .. } => Some((p.clone(), *checked, *disabled)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let find = |v: &[(String, bool, bool)], p: &str| v.iter().find(|(q, _, _)| q == p).map(|(_, c, d)| (*c, *d)).unwrap_or_else(|| panic!("no item {p}"));
+        let on = marks(&state());
+        assert_eq!(find(&on, "Run > Speed > 10x"), (true, false));
+        assert_eq!(find(&on, "Run > Speed > 1x"), (false, false));
+        assert_eq!(find(&on, "Run > Break on > Illegal"), (false, false));
+        assert_eq!(find(&on, "Run > Break on > Watchdog"), (true, false));
+        assert_eq!(find(&on, "Run > Record trace"), (true, false));
+        assert_eq!(find(&on, "View > Theme > Retro"), (true, false));
+        assert_eq!(find(&on, "View > Theme > Modern"), (false, false));
+        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, ..state() });
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
+            assert!(find(&off, p).1, "{p} is disabled with no ROM");
+        }
+        assert_eq!(find(&off, "File > Open ROM…"), (false, false));
+        // A ROM whose strategy has no key-cycle profile: only Key cycle is disabled.
+        let no_kam = marks(&MenuState { can_key_cycle: false, ..state() });
+        assert!(find(&no_kam, "Run > Key cycle").1, "Key cycle follows its own gate");
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "View > Instruments"] {
+            assert!(!find(&no_kam, p).1, "{p} stays enabled with a ROM");
+        }
+        assert_eq!(find(&off, "Run > Speed > Max"), (true, false));
+        assert_eq!(find(&off, "Run > Record trace"), (false, false));
+        assert_eq!(find(&off, "View > Theme > Modern"), (true, false));
+    }
+}
