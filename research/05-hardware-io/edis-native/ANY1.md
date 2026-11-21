@@ -273,7 +273,8 @@ are electronic.
 
 ## 9. Everything else GUFB's ledger has (branch `any1-e4`)
 
-Same method and run script as §8.  Code meanings are quoted from
+Same method and run script as §8. The draft ledger that carries these values is
+`research/09-calibrations/58665f2f/ledger-draft.toml` (§10). Code meanings are quoted from
 `research/06-diagnostics/tables.md` §9.
 
 ### 9.1 Key cycle and KAM
@@ -423,3 +424,54 @@ The four automatic members' RPM and Load normalisers differ, so the axis breakpo
 gives are wrong for them: a definition for those images needs per-member axes, which the format
 does not have (ledger-format.md: reference data are FACT for one image only).
 
+## 10. The draft ledger and what E4 needs
+
+`research/09-calibrations/58665f2f/ledger-draft.toml` is a complete draft in the house style,
+every value labelled and sourced. `Registry::load_dir` and `gen.py` read only
+`<folder>/ledger.toml` and `<folder>/group.toml`, so the stub `ledger.toml`
+(`capabilities = []`) is still what loads.
+
+**Validation** (FACT, logs in the session scratchpad: `capcheck_1.txt`, `capcheck_2.txt`): a copy
+with the `# proposed` lines removed, in a folder with a `code.sig` made by `tools/mksig.rs`, was
+loaded by the emulator's own `Registry::load_dir` (scratch `ledgercheck`), declaring one
+capability at a time. With the draft in the worktree, `cargo test --test ledger_catalogue --test
+ledger_format` passes (3 and 19 tests) and `gen.py . --check` reports the catalogue unchanged, so
+nothing picks the draft up.
+
+| Capability | Loader | Status |
+|---|---|---|
+| definition, cal, labels, key_cycle | accepted | ready |
+| bench | accepted | needs an emulator change: the session bench (`harness.rs` `A9lBench::update`) drives only OCC and FPM and starts from every HSI line high, so KOEO would post 226 (no IDM) and 539 (A/C high) |
+| self_test | "self_test needs self_test.sto naming a signal on an lso pin" | needs a format change (STO on an hso or port_out pin) and an emulator change (decode from HSO 9; fast-block digit order) |
+| dashboard | "dashboard needs readings.fuel_in_sync", "dashboard needs readings.closed_loop" | needs a format change (fuel_in_sync optional; an inverted flag for closed_loop) |
+| engine | needs bench and dashboard; "signal.spout on an hso pin" (the E4 proposal's rule, the signal named by `output`, covers it); "signal.isc on an lso pin"; "signal.am1/am2 on an bidi pin"; "signal.tar/sccs on an ad pin"; "plant.inputs.tar_counts/sccs_counts" | needs format and emulator changes |
+| phase | not declared | needs research (§9.5) |
+
+**Format changes** (each marked `# proposed` in the draft):
+
+1. `[plant.ignition] edis_from` and the selector rule `byte ≥ edis_from` (the E4 proposal).
+2. `self_test.sto` (and a `mil`) on an `hso` or `port_out` pin.
+3. `readings.fuel_in_sync` optional; `readings.open_loop`, or an `invert` on a flag reading, for
+   closed_loop.
+4. `engine` row: `isc` on an `hso` pin (a duty on HSO 8), `am1`/`am2` on any output pin (LSO 0 and
+   port 0x092F.4 here), `tar` and `sccs` optional with their `plant.inputs` counts.
+5. `[plant] injector_cylinders` (cylinders per injector channel: [3, 3]).
+6. `[bench] koeo_hsi_low` (HSI lines held low on the bench) and `koeo_idm_half_period_states`
+   (the KOEO IDM heartbeat).
+7. Per-member axes, or a per-member definition, for the four automatic images (§9.7).
+
+**Emulator changes for E4 with ANY1** (the build list):
+
+1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal).
+2. Bank-fire fuel accounting: each pulse on a channel fuels `injector_cylinders` cylinders, and
+   every pulse counts (ANY1 fires each channel once per revolution; `engine.rs` takes the latest
+   pulse of each channel as one cylinder's fuel per cycle).
+3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty).
+4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member.
+5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile.
+6. STO decode from HSO 9 (or port 0x092F.5) and the second-third-first fast-block order.
+7. Dashboard: open-loop flag inverted; no fuel_in_sync; `synced` is not meaningful (R2E.6 is
+   never set on an EDIS PIP).
+8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM.
+9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L.
+10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
