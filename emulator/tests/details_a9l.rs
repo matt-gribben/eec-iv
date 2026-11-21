@@ -12,6 +12,7 @@ use eec_emu::identity;
 use eec_emu::ledger::Registry;
 use eec_emu::machine_with_rom;
 use eec_emu::tables::TableCursor;
+use eec_emu::toml;
 
 fn run(cpu: &mut Cpu, model: &mut dyn InputModel, cursor: &mut TableCursor, secs: f64) {
     let end = cpu.states + (secs * 5e6) as u64;
@@ -141,4 +142,56 @@ fn a_strategy_with_no_ledger() {
     }
     let (kind, addr) = undefined[0];
     eprintln!("{}", details::details(&s, addr, Some(kind)).unwrap().text());
+}
+
+/// Two parsed TOML values are the same, keys in order, ignoring the lines they were written on.
+fn same(a: &toml::Value, b: &toml::Value) -> bool {
+    match (a, b) {
+        (toml::Value::Table(x), toml::Value::Table(y)) => {
+            x.entries.len() == y.entries.len() && x.entries.iter().zip(&y.entries).all(|(p, q)| p.key == q.key && p.quoted == q.quoted && same(&p.value, &q.value))
+        }
+        (toml::Value::Array(x), toml::Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same(p, q)),
+        _ => a == b,
+    }
+}
+
+/// The `[section.id]` entry of a parsed file.
+fn entry_of<'a>(root: &'a toml::Table, section: &str, id: &str) -> &'a toml::Value {
+    let Some(toml::Value::Table(s)) = root.get(section) else { panic!("no [{section}]") };
+    s.get(id).unwrap_or_else(|| panic!("no [{section}.{id}]"))
+}
+
+/// Right after load, before any read, every table and curve the GUFB ledger defines has a
+/// template that is the ledger's entry: every key of the file, as written (role curves keep their
+/// axes and reference pairs, field labels stay), and nothing the file does not have.
+#[test]
+fn a_defined_lookup_template_is_the_ledgers_entry() {
+    let Some(rom) = common::a9l_image() else { return };
+    let cpu = machine_with_rom(&rom).unwrap();
+    let cursor = TableCursor::for_image(&cpu.bus);
+    let map = identity::code_map(&cpu.bus);
+    let id = identity::identify_with(&cpu.bus, &map);
+    let ledger = Registry::builtin().by_key(id.key()).expect("the GUFB ledger is verified for A9L");
+    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: Some(ledger), image: "A9L.bin" };
+    let entries = ledger.tables.iter().map(|t| (LookupKind::Table, t.def.addr, t.id.as_str())).chain(ledger.functions.iter().map(|f| (LookupKind::Function, f.def.addr, f.id.as_str())));
+    let mut n = 0;
+    for (kind, addr, eid) in entries {
+        let d = details::details(&s, addr, Some(kind)).unwrap_or_else(|e| panic!("{eid}: {e}"));
+        assert_eq!(d.count, 0, "{eid}: nothing read yet");
+        let parsed = toml::parse_toml(&d.template).unwrap_or_else(|e| panic!("{eid}: {e}\n{}", d.template));
+        let (got, want) = (entry_of(&parsed, kind.name(), eid), entry_of(&ledger.tree, kind.name(), eid));
+        assert!(same(got, want), "{eid}: the template is not the ledger's entry\n{}", d.template);
+        assert!(!d.template.contains("lookup record:"), "{eid}: no run evidence is added to the ledger's entry");
+        n += 1;
+    }
+    assert!(n > 100, "{n} entries");
+
+    // The MAF curve keeps its role's axes, its reference pairs and its field labels.
+    let maf = details::details(&s, 0x8DE2, Some(LookupKind::Function)).unwrap().template;
+    for want in ["role       = \"maf.curve\"", "axes       = \"as_role\"", "[0, 43]", "field_labels = { y_scale = \"INFERENCE\", y_unit = \"INFERENCE\" }", "x_scale    = \"1/4096\""] {
+        assert!(maf.contains(want), "{want} missing:\n{maf}");
+    }
+    // Acceleration enrichment keeps its field labels.
+    let accel = details::details(&s, 0x91CB, None).unwrap().template;
+    assert!(accel.contains("field_labels = { scale = \"INFERENCE\", unit = \"INFERENCE\" }"), "{accel}");
 }

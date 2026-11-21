@@ -14,9 +14,9 @@
 //! - the lookup routine's entry (the short code from the call target to the hooked routine,
 //!   where the sign flags are set);
 //! - the stores after each call, with the other instructions that read the stored address;
-//! - a ledger entry template in the ledger format: the layout pre-filled, the rest left as
-//!   commented lines for the author (an unknown value is never written as a guess, ledger-format
-//!   §2.3).
+//! - a ledger entry template in the ledger format: the ledger's own entry, every key as the file
+//!   has it, when there is one; otherwise the layout pre-filled, the rest left as commented lines
+//!   for the author (an unknown value is never written as a guess, ledger-format §2.3).
 //!
 //! Labels: the layout and the call sites are FACT (the run's lookup record and the ROM bytes).
 //! The argument sources and the stores are INFERENCE: the nearest write before the call in the
@@ -32,7 +32,8 @@ use crate::identity::{CodeMap, Identity};
 use crate::ledger::{FunctionEntry, RamEntry, RamLoc, StrategyLedger, TableEntry};
 use crate::periph::STATES_PER_SECOND;
 use crate::session::{hex, Value};
-use crate::tables::{self, Definition, Group, TableCursor, Width};
+use crate::tables::{self, Definition, TableCursor, Width};
+use crate::toml::{Entry as TomlEntry, Value as TomlValue};
 use std::fmt::Write as _;
 
 /// A table (2-D byte cells) or a curve (1-D function of (X, Y) pairs).
@@ -665,15 +666,6 @@ fn reads_addr(cpu: &Cpu, i: &Instr, addr: u16) -> bool {
 
 // ------------------------------------------------------------------------------ template
 
-fn group_key(g: Group) -> &'static str {
-    match g {
-        Group::Spark => "spark",
-        Group::Fuel => "fuel",
-        Group::Air => "air",
-        Group::Sensor => "sensor",
-    }
-}
-
 /// A TOML string.
 fn q(s: &str) -> String {
     let mut o = String::from("\"");
@@ -682,11 +674,72 @@ fn q(s: &str) -> String {
             '"' => o.push_str("\\\""),
             '\\' => o.push_str("\\\\"),
             '\n' => o.push_str("\\n"),
+            '\t' => o.push_str("\\t"),
+            '\r' => o.push_str("\\r"),
+            c if c.is_control() => {
+                let _ = write!(o, "\\u{:04X}", c as u32);
+            }
             c => o.push(c),
         }
     }
     o.push('"');
     o
+}
+
+/// A parsed TOML value written back as TOML: floats keep a decimal point, tables are inline, and
+/// an array of arrays longer than a line wraps, one indented line per group of items.
+fn toml_value(v: &TomlValue) -> String {
+    match v {
+        TomlValue::Str(s) => q(s),
+        TomlValue::Int(i) => i.to_string(),
+        TomlValue::Float(f) => {
+            let s = f.to_string();
+            if s.contains('.') || !f.is_finite() { s } else { s + ".0" }
+        }
+        TomlValue::Bool(b) => b.to_string(),
+        TomlValue::Array(a) => {
+            let items: Vec<String> = a.iter().map(toml_value).collect();
+            let one = format!("[{}]", items.join(", "));
+            if one.len() <= 100 || !a.iter().all(|x| matches!(x, TomlValue::Array(_))) {
+                return one;
+            }
+            let mut o = String::from("[\n");
+            let mut row = String::new();
+            for it in items {
+                if !row.is_empty() && row.len() + it.len() + 2 > 100 {
+                    let _ = writeln!(o, "  {}", row.trim_end());
+                    row.clear();
+                }
+                row.push_str(&it);
+                row.push_str(", ");
+            }
+            if !row.is_empty() {
+                let _ = writeln!(o, "  {}", row.trim_end());
+            }
+            o.push(']');
+            o
+        }
+        TomlValue::Table(t) if t.entries.is_empty() => "{}".into(),
+        TomlValue::Table(t) => {
+            let kv: Vec<String> = t.entries.iter().map(|e| format!("{} = {}", toml_key(e), toml_value(&e.value))).collect();
+            format!("{{ {} }}", kv.join(", "))
+        }
+    }
+}
+
+fn toml_key(e: &TomlEntry) -> String {
+    if e.quoted { q(&e.key) } else { e.key.clone() }
+}
+
+/// The ledger's own entry `[section.id]`, every key as the file has it, from the parsed file.
+fn ledger_entry(s: &Scope, section: &str, id: &str) -> Option<String> {
+    let TomlValue::Table(sec) = s.ledger?.tree.get(section)? else { return None };
+    let TomlValue::Table(e) = sec.get(id)? else { return None };
+    let mut t = format!("# The ledger's entry, as loaded.\n[{section}.{id}]\n");
+    for x in &e.entries {
+        let _ = writeln!(t, "{:<10} = {}", toml_key(x), toml_value(&x.value));
+    }
+    Some(t)
 }
 
 fn addr_str(a: u16) -> String {
@@ -716,13 +769,24 @@ fn axis_curve(d: &Details, what: &str) -> Option<(u16, u16)> {
     })
 }
 
+/// The ledger entry template: for a defined lookup, the ledger's own entry; otherwise the address
+/// and the layout the lookup record gives, with the evidence, and the rest commented for the
+/// author.
 fn template(s: &Scope, d: &Details) -> String {
+    let own = match d.kind {
+        LookupKind::Table => table_entry(s, d.addr).map(|e| ("table", e.id.as_str())),
+        LookupKind::Function => function_entry(s, d.addr).map(|e| ("function", e.id.as_str())),
+    };
+    if let Some((section, id)) = own {
+        let src = s.ledger.map_or("", |l| l.source.as_str());
+        return ledger_entry(s, section, id).unwrap_or_else(|| format!("# The ledger's entry is [{section}.{id}] in {src}.\n"));
+    }
     let mut t = String::new();
     let evidence = match d.kind {
         LookupKind::Table => format!(
-            "lookup record: {} columns, rows 0-{} read, {} reads; called from {}; image {}, calibration {}",
+            "lookup record: {} columns, {}, {} reads; called from {}; image {}, calibration {}",
             d.cols.map_or("?".into(), |c| c.to_string()),
-            d.rows_seen.map_or(0, |r| r.saturating_sub(1)),
+            d.rows_seen.map_or_else(|| "no rows read".into(), |r| format!("rows 0-{} read", r.saturating_sub(1))),
             d.count,
             call_list(d),
             d.image,
@@ -749,115 +813,63 @@ fn template(s: &Scope, d: &Details) -> String {
     let todo = |t: &mut String, k: &str, why: &str| {
         let _ = writeln!(t, "# {k:<8} =            # author: {why}");
     };
-    let meta = |t: &mut String, m: &crate::ledger::Meta| {
-        line(t, "label", q(m.label.as_str()));
-        if let Some(src) = &m.src {
-            line(t, "src", q(src));
-        }
-        if let Some(n) = &m.note {
-            line(t, "note", q(n));
-        }
-    };
     match d.kind {
-        LookupKind::Table => match table_entry(s, d.addr) {
-            Some(e) => {
-                let _ = writeln!(t, "# The ledger's entry, as loaded.\n[table.{}]", e.id);
-                line(&mut t, "addr", addr_str(e.def.addr));
-                line(&mut t, "name", q(&e.def.name));
-                line(&mut t, "group", q(group_key(e.def.group)));
-                line(&mut t, "signed", e.def.signed.to_string());
-                line(&mut t, "scale", e.def.scale.to_string());
-                line(&mut t, "unit", q(&e.def.unit));
-                line(&mut t, "decimals", e.def.decimals.to_string());
-                line(&mut t, "rows", q(&e.rows));
-                line(&mut t, "cols", q(&e.cols));
-                line(&mut t, "used_when", q(&e.def.used_when));
-                if let Some(x) = &e.xdf_title {
-                    line(&mut t, "xdf_title", q(x));
-                }
-                meta(&mut t, &e.meta);
-            }
-            None => {
-                let id = format!("t{:04x}", d.addr);
-                let _ = writeln!(t, "# Pre-filled from the lookup record; commented keys are for the author. Rename the ids.");
-                let rows = d.rows_seen.map_or("the rows the strategy reads".into(), |r| format!("at least {r} breakpoint{} (rows 0-{} read so far)", if r == 1 { "" } else { "s" }, r - 1));
-                let cols = d.cols.map_or("one breakpoint per column".into(), |c| format!("{c} breakpoints (the column count the strategy passes)"));
-                for (axis, what, n) in [(format!("{id}_rows"), "row", rows), (format!("{id}_cols"), "column", cols)] {
-                    let _ = writeln!(t, "[axis.{axis}]");
-                    todo(&mut t, "name", &format!("the {what} input's name"));
-                    todo(&mut t, "unit", "display unit");
-                    todo(&mut t, "values", &format!("{n}, ascending"));
-                    match (axis_source(d, what), axis_curve(d, what)) {
-                        (Some(src), _) => line(&mut t, "source", q(&src)),
-                        (None, Some((f, at))) => todo(&mut t, "source", &format!("the {what} position is the output of the curve at 0x{f:04X} (call at {at:04x}); define it and name it here")),
-                        (None, None) => todo(&mut t, "source", &format!("the normaliser or RAM variable that gives the {what} position")),
-                    }
-                    todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN");
-                    todo(&mut t, "src", "evidence for the breakpoints");
-                    t.push('\n');
-                }
-                let _ = writeln!(t, "[table.{id}]");
-                line(&mut t, "addr", addr_str(d.addr));
-                todo(&mut t, "name", "what the strategy uses it for");
-                todo(&mut t, "group", "\"spark\", \"fuel\", \"air\" or \"sensor\"");
-                todo(&mut t, "signed", "true when the strategy's lookup is signed (see the routine entry)");
-                todo(&mut t, "scale", "engineering value = cell x scale");
+        LookupKind::Table => {
+            let id = format!("t{:04x}", d.addr);
+            let _ = writeln!(t, "# Pre-filled from the lookup record; commented keys are for the author. Rename the ids.");
+            let rows = d.rows_seen.map_or("the rows the strategy reads".into(), |r| format!("at least {r} breakpoint{} (rows 0-{} read so far)", if r == 1 { "" } else { "s" }, r - 1));
+            let cols = d.cols.map_or("one breakpoint per column".into(), |c| format!("{c} breakpoints (the column count the strategy passes)"));
+            for (axis, what, n) in [(format!("{id}_rows"), "row", rows), (format!("{id}_cols"), "column", cols)] {
+                let _ = writeln!(t, "[axis.{axis}]");
+                todo(&mut t, "name", &format!("the {what} input's name"));
                 todo(&mut t, "unit", "display unit");
-                todo(&mut t, "decimals", "0-6");
-                line(&mut t, "rows", q(&format!("{id}_rows")));
-                line(&mut t, "cols", q(&format!("{id}_cols")));
-                todo(&mut t, "used_when", "the condition only, one short line");
-                todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN for the whole entry");
-                line(&mut t, "src", q(&evidence));
-            }
-        },
-        LookupKind::Function => match function_entry(s, d.addr) {
-            Some(e) => {
-                let _ = writeln!(t, "# The ledger's entry, as loaded.\n[function.{}]", e.id);
-                line(&mut t, "addr", addr_str(e.def.addr));
-                line(&mut t, "name", q(&e.def.name));
-                line(&mut t, "group", q(group_key(e.def.group)));
-                line(&mut t, "width", q(if e.def.width == Width::Word { "word" } else { "byte" }));
-                line(&mut t, "x_signed", e.def.x_signed.to_string());
-                line(&mut t, "y_signed", e.def.y_signed.to_string());
-                line(&mut t, "x_name", q(&e.def.x_name));
-                line(&mut t, "x_scale", e.def.x_scale.to_string());
-                line(&mut t, "x_unit", q(&e.def.x_unit));
-                line(&mut t, "y_scale", e.def.y_scale.to_string());
-                line(&mut t, "y_unit", q(&e.def.y_unit));
-                line(&mut t, "y_decimals", e.def.y_decimals.to_string());
-                if let Some(r) = &e.role {
-                    line(&mut t, "role", q(r));
+                todo(&mut t, "values", &format!("{n}, ascending"));
+                match (axis_source(d, what), axis_curve(d, what)) {
+                    (Some(src), _) => line(&mut t, "source", q(&src)),
+                    (None, Some((f, at))) => todo(&mut t, "source", &format!("the {what} position is the output of the curve at 0x{f:04X} (call at {at:04x}); define it and name it here")),
+                    (None, None) => todo(&mut t, "source", &format!("the normaliser or RAM variable that gives the {what} position")),
                 }
-                if let Some(x) = &e.xdf_title {
-                    line(&mut t, "xdf_title", q(x));
-                }
-                meta(&mut t, &e.meta);
+                todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN");
+                todo(&mut t, "src", "evidence for the breakpoints");
+                t.push('\n');
             }
-            None => {
-                let _ = writeln!(t, "# Pre-filled from the lookup record and the ROM; commented keys are for the author. Rename the id.");
-                let _ = writeln!(t, "[function.f{:04x}]", d.addr);
-                line(&mut t, "addr", addr_str(d.addr));
-                todo(&mut t, "name", "what the strategy uses it for");
-                todo(&mut t, "group", "\"spark\", \"fuel\", \"air\" or \"sensor\"");
-                line(&mut t, "width", q(if d.word == Some(true) { "word" } else { "byte" }));
-                line(&mut t, "x_signed", d.x_signed.unwrap_or(false).to_string());
-                match d.y_signed {
-                    Some(y) => line(&mut t, "y_signed", y.to_string()),
-                    None => todo(&mut t, "y_signed", "the search did not show the output sign"),
-                }
-                todo(&mut t, "x_name", "the input's name");
-                todo(&mut t, "x_scale", "input value = raw X x scale");
-                todo(&mut t, "x_unit", "display unit");
-                todo(&mut t, "y_scale", "output value = raw Y x scale");
-                todo(&mut t, "y_unit", "display unit");
-                todo(&mut t, "y_decimals", "0-6");
-                let pairs: Vec<String> = d.cells.iter().map(|p| format!("[{}, {}]", p[0], p[1])).collect();
-                line(&mut t, "reference", format!("[{}]", pairs.join(", ")));
-                todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN for the whole entry");
-                line(&mut t, "src", q(&evidence));
+            let _ = writeln!(t, "[table.{id}]");
+            line(&mut t, "addr", addr_str(d.addr));
+            todo(&mut t, "name", "what the strategy uses it for");
+            todo(&mut t, "group", "\"spark\", \"fuel\", \"air\" or \"sensor\"");
+            todo(&mut t, "signed", "true when the strategy's lookup is signed (see the routine entry)");
+            todo(&mut t, "scale", "engineering value = cell x scale");
+            todo(&mut t, "unit", "display unit");
+            todo(&mut t, "decimals", "0-6");
+            line(&mut t, "rows", q(&format!("{id}_rows")));
+            line(&mut t, "cols", q(&format!("{id}_cols")));
+            todo(&mut t, "used_when", "the condition only, one short line");
+            todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN for the whole entry");
+            line(&mut t, "src", q(&evidence));
+        }
+        LookupKind::Function => {
+            let _ = writeln!(t, "# Pre-filled from the lookup record and the ROM; commented keys are for the author. Rename the id.");
+            let _ = writeln!(t, "[function.f{:04x}]", d.addr);
+            line(&mut t, "addr", addr_str(d.addr));
+            todo(&mut t, "name", "what the strategy uses it for");
+            todo(&mut t, "group", "\"spark\", \"fuel\", \"air\" or \"sensor\"");
+            line(&mut t, "width", q(if d.word == Some(true) { "word" } else { "byte" }));
+            line(&mut t, "x_signed", d.x_signed.unwrap_or(false).to_string());
+            match d.y_signed {
+                Some(y) => line(&mut t, "y_signed", y.to_string()),
+                None => todo(&mut t, "y_signed", "the search did not show the output sign"),
             }
-        },
+            todo(&mut t, "x_name", "the input's name");
+            todo(&mut t, "x_scale", "input value = raw X x scale");
+            todo(&mut t, "x_unit", "display unit");
+            todo(&mut t, "y_scale", "output value = raw Y x scale");
+            todo(&mut t, "y_unit", "display unit");
+            todo(&mut t, "y_decimals", "0-6");
+            let pairs: Vec<String> = d.cells.iter().map(|p| format!("[{}, {}]", p[0], p[1])).collect();
+            line(&mut t, "reference", format!("[{}]", pairs.join(", ")));
+            todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN for the whole entry");
+            line(&mut t, "src", q(&evidence));
+        }
     }
     line(&mut t, "evidence", format!("[{{ kind = \"lookup\", src = {}, label = \"FACT\" }}]", q(&evidence)));
     t
