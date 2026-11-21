@@ -608,3 +608,24 @@ fn dcl_commands_record_lookups() {
     ok(&mut s, Command::DclFaults);
     assert!(total(&mut s) > a, "lookups during the code read");
 }
+
+/// ram_list reads the self-test list only up to the profile's koeo_end (the bound of the
+/// strategy's sending loop): with the end moved to 4 bytes after the start, X1L's list of six
+/// codes shows its first four in RAM.
+#[test]
+fn ram_list_stops_at_koeo_end() {
+    let text = include_str!("../../research/09-calibrations/b35a6967/ledger.toml");
+    let from = "koeo_end      = { v = \"0x0396\",";
+    assert_eq!(text.matches(from).count(), 1);
+    let text = text.replacen(from, "koeo_end      = { v = \"0x0386\",", 1);
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[], false).unwrap_or_else(|r| panic!("{r}"));
+    let Some(rom) = common::required(X1L) else { return };
+    let mut s = Session::with_registry(Registry::from_ledgers(vec![l]));
+    s.execute(Command::Load { path: X1L.into(), image: rom }).unwrap();
+    ok(&mut s, Command::DclAttach);
+    ok(&mut s, Command::DclHandshake);
+    ok(&mut s, Command::DclBaud { baud: 2400 });
+    let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(40) });
+    assert_eq!(codes(&r, "codes"), [22, 26, 23, 79, 85, 87]);
+    assert_eq!(codes(&r, "ram_list"), [22, 26, 23, 79]);
+}
