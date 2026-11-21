@@ -2131,7 +2131,7 @@ fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Result<bool, (
     };
     let (bit, name) = if koer { (3, "KOER") } else { (4, "KOEO") };
     if t >> bit & 1 == 1 {
-        let also = if koer { ", or when a check before KOER starts fails" } else { "" };
+        let also = if koer { "; some strategies also set it when a check before KOER starts fails, ZA0 at 2c2f" } else { "" };
         let why = format!("{by} starts no self-test: test flags 0x{tf:04X} = 0x{t:02X}, bit {bit} set ({name} blocked until a power-on; the strategy sets it when a self-test ends or is aborted{also})");
         return Some(Err((why, true)));
     }
@@ -2143,7 +2143,8 @@ fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Result<bool, (
 /// or KOER runs, the strategy re-initialises (X1L `22e3-22f7`, `22fa-2300`, `390c`; ZA0
 /// `2b87-2b9e`, `2ba1-2ba7`, `50ca`). So it is named only while a request would start one
 /// ([`self_test_start`]); KOER starts only once its entry conditions hold (X1L `233d-2347`, ZA0
-/// `2bde-2bf1`: R2a bit 2 and a timer, about 6 s after power-on at 1500 rpm in the model's runs),
+/// `2bde-2bf1`: R2a bit 2 and timers; in the model's runs, PIP at 1500 rpm from power-on, KOER
+/// started 5.75-6 s after power-on),
 /// so the line must be held until KOER runs. Otherwise, and after a KOEO or KOER has ended, only a
 /// power-on.
 fn pause_text(p: &DclProfile, cpu: &Cpu) -> String {

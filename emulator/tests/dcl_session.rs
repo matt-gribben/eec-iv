@@ -645,7 +645,7 @@ fn za0_koer_refused_above_its_speed_limit() {
     let t = k.get("self_test").unwrap();
     assert_eq!((t.get("koer_blocked"), t.get("koer_running")), (Some(&Value::Bool(true)), Some(&Value::Bool(false))));
     let e = refused(&mut s, koeo(None));
-    assert!(e.ends_with(", bit 3 set (KOER blocked until a power-on; the strategy sets it when a self-test ends or is aborted, or when a check before KOER starts fails); send reset"), "{e}");
+    assert!(e.ends_with(", bit 3 set (KOER blocked until a power-on; the strategy sets it when a self-test ends or is aborted; some strategies also set it when a check before KOER starts fails, ZA0 at 2c2f); send reset"), "{e}");
 }
 
 /// With the self-test line requested the module does not re-initialise once command 25 stops: the
@@ -871,8 +871,8 @@ fn pause_after_koeo_needs_a_power_on() {
 }
 
 /// With the engine running the line starts KOER only once the strategy's entry conditions hold
-/// (X1L `233d-2347`, ZA0 `2bde-2bf1`: R2a bit 2 and a timer; in these runs about 6 s after
-/// power-on), so the paused message says to hold it until KOER runs. Paused 3 s after power-on, a
+/// (X1L `233d-2347`, ZA0 `2bde-2bf1`: R2a bit 2 and timers; with PIP at 1500 rpm from power-on,
+/// KOER starts 5.75-6 s after power-on), so the paused message says to hold it until KOER runs. Paused 3 s after power-on, a
 /// 1 s cycle leaves the link paused, a 4 s hold brings it back (KOER runs, the release
 /// re-initialises). Between the KOEO and KOER speeds the line starts nothing: a power-on only.
 #[test]

@@ -946,7 +946,7 @@ each command, word and bit. The evidence is
 | `faults` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which a code read (command 26) has a run behind it. Reference: the session reads codes at any rate (the handlers read no rate) |
 | `koeo` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which KOEO over DCL (command 25, engine stopped) has a run behind it; as `faults` |
 | `koer` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | the same for KOER (command 25 with the engine running) |
-| `koeo_release` | field, `"restart"` or `"none"` | no | `"restart"` | what the module does once command 25 stops after the self-test started: re-initialise (the CART back in UART mode; the test then blocked until a power-on), or keep the link |
+| `koeo_release` | field, `"restart"` or `"none"` | no | `"restart"` | what the module does once command 25 stops after the self-test started, with the self-test line open: re-initialise (the CART back in UART mode; the test then blocked until a power-on), or keep the link. A requested line holds the request, and the session then reports `held` |
 | `sti` | field, `v` = `"hsi"` or `"ad"`, with `pin` 0-7 and `active` (`"low"`/`"high"`), or `channel` 0-12, `result` (address), `request_below` 1-1023 and `open` (counts, at least `request_below`) | no | `{ v = "hsi", pin = 3, active = "low" }` | the self-test input line command 25 stands in for. `dcl_attach` opens it (pin at its inactive level, channel at `open`) unless the user set that input |
 | `test_flags`, `engine_flags` | field, address | together | `"0x002A"`, `"0x00E2"` | the self-test flags byte (bit 3 KOER blocked, 4 KOEO blocked, 5 KOER running, 6 KOEO running) and the engine flags byte (bit 7 stopped, bit 2 below the KOER speed), from which `dcl_koeo` tells KOEO, KOER, nothing or blocked before it sends |
 | `test_index`, `koeo_steps`, `koer_steps`, `code_output` | field, address | together | `"0x01C7"`, `"0x2576"`, `"0x2588"`, `"0x239E"` | the self-test step byte, the two step tables (words indexed by the step) and the code-output routine: KOER output is taken as whole only once the step's routine is `code_output` |
@@ -959,7 +959,7 @@ each command, word and bit. The evidence is
 | `override_silent_blocks` | field, integer 1-255 | no | (CBAZA 15) | reference: silent blocks after which the arm byte is cleared |
 | `uart_commands` | field, array of hex bytes | no | `["0x82", "0x80", "0x04"]` | reference: UART-phase messages the strategy accepts |
 | `uart05` | field, two addresses | no | (CBAZA `["0x08B9", "0x08BA"]`) | reference: the Keep-Alive Memory pair UART command 05 writes |
-| `pause` | field, array of `"power-on"`, `"sti"` | no | `["power-on", "sti"]` | how a link paused by command 80 comes back; `"sti"` needs `sti` |
+| `pause` | field, array of `"power-on"`, `"sti"` | no | `["power-on", "sti"]` | how a link paused by command 80 comes back; `"sti"` needs `sti`, and works only through the self-test a request starts (the session names it only while one would start) |
 | `frame1_enable` | field, hex string up to 0xFFF | no | `"0x0FFF"` | reference: the frame-1 word that enables the data slots |
 | `koeo_list` | field, address | no | `"0x0382"` | where the self-test list is in RAM |
 | `koeo_end` | field, address | with `koeo_list` | `"0x0396"` | the end (exclusive) the strategy's sending loop bounds the list with (X1L `44ad`, ZA0 `5c88`); after `koeo_list`, a whole number of entries |

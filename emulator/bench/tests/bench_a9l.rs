@@ -635,7 +635,7 @@ fn dcl_requests_through_json_and_replay() {
     let koeo: Vec<&Json> = out.iter().filter(|r| r["cmd"] == "dcl_koeo").collect();
     assert_eq!((koeo[0]["ok"].clone(), koeo[0]["outcome"].clone(), koeo[0]["numberless"].clone()), (json!(true), json!("module_restarted"), json!("silent")));
     assert_eq!(koeo[1]["ok"], false);
-    assert!(koeo[1]["error"].as_str().unwrap().starts_with("dcl_koeo: this strategy blocks KOEO until a power-on"), "{}", koeo[1]);
+    assert!(koeo[1]["error"].as_str().unwrap().starts_with("dcl_koeo: command 25 starts no self-test: test flags 0x002A = 0x10, bit 4 set (KOEO blocked until a power-on"), "{}", koeo[1]);
     let list = |r: &Json| r["codes"].as_array().unwrap().iter().map(|c| c["number"].as_i64().unwrap()).collect::<Vec<_>>();
     for k in &koeo[2..] {
         assert_eq!((k["outcome"].clone(), k["numberless"].clone(), k["release"].clone()), (json!("ok"), json!("hold"), json!("restart")), "{k}");
