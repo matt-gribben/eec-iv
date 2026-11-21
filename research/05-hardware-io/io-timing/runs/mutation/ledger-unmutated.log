@@ -1,0 +1,136 @@
+   Compiling eec-emu v0.1.0 (<work>/mut/w1/emulator)
+    Finished `release` profile [optimized + debuginfo] target(s) in 24.87s
+     Running tests/ledger_catalogue.rs (<work>/target-w1/release/deps/ledger_catalogue-4913da4add943bcf)
+
+running 3 tests
+test catalogue_ledgers_load ... ok
+test catalogue_is_generated_from_the_ledgers ... ok
+test stubs_change_no_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.08s
+
+     Running tests/ledger_format.rs (<work>/target-w1/release/deps/ledger_format-55e8f87ab0229d05)
+
+running 19 tests
+test refusals_name_the_line_and_field ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test the_unedited_text_loads ... ok
+test stub_ledger_matches_the_golden ... ok
+test xdf_title_on_scalars_and_flags ... ok
+test profile_options_follow_the_capability_list ... ok
+test stub_and_group_forms_parse ... ok
+test member_for_breaks_calibration_ties ... ok
+test description_refusals_name_the_line_and_field ... ok
+test inference_needs_a_src_and_self_test_pins_their_space ... ok
+test load_dir_refuses_a_ledger_and_a_group_in_one_folder ... ok
+test load_dir_replaces_and_refuses ... ok
+test more_walker_rules_refuse ... ok
+test load_dir_lists_several_ledgers_and_refuses_a_shared_key ... ok
+test values_the_consumers_cannot_use_are_refused ... ok
+test declared_capability_needs_its_fields ... ok
+
+failures:
+
+---- refusals_name_the_line_and_field stdout ----
+
+thread 'refusals_name_the_line_and_field' (6837949) panicked at tests/ledger_format.rs:109:10:
+assertion `left == right` failed: "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"FACT\"\n" is not unique in the ledger
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- no_hard_coded_a9l_in_production stdout ----
+
+thread 'no_hard_coded_a9l_in_production' (6837946) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+---- every_profile_read_is_a_listed_consumer stdout ----
+
+thread 'every_profile_read_is_a_listed_consumer' (6837939) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+---- consumers_match_the_gate_sites stdout ----
+
+thread 'consumers_match_the_gate_sites' (6837936) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+---- profile_fields_are_read_only_in_scanned_forms stdout ----
+
+thread 'profile_fields_are_read_only_in_scanned_forms' (6837947) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+
+failures:
+    consumers_match_the_gate_sites
+    every_profile_read_is_a_listed_consumer
+    no_hard_coded_a9l_in_production
+    profile_fields_are_read_only_in_scanned_forms
+    refusals_name_the_line_and_field
+
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p eec-emu --test ledger_format`
+     Running tests/ledger_gufb.rs (<work>/target-w1/release/deps/ledger_gufb-744a109d47fa2bd4)
+
+running 29 tests
+test gufb_conflicts_are_the_known_three ... ok
+test generated_items_equal_the_ledger ... ok
+test engine_config_matches_the_golden ... ok
+test bench_models_equal_the_frozen_rust ... ok
+test cal_curves_equal_the_old_stub ... ok
+test builtin_ledgers_load ... ok
+test phase_flags_match_the_plan ... ok
+test pins_and_constants_equal_the_frozen_rust ... ok
+test file_value_keeps_array_order ... ok
+test definition_equals_the_frozen_rust ... FAILED
+test plant_curves_equal_the_frozen_constants ... ok
+test file_value_is_the_tree ... ok
+test signature_matches_ledger_identity ... ok
+test cal_views_need_the_cal_capability ... ok
+test cal_resolves_through_the_registry ... ok
+test plant_curve_helpers_equal_the_frozen_rust ... ok
+test readings_equal_the_frozen_rust ... ok
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test strategy_commands_answer_without_an_image ... ok
+test set_pip_rpm_defaults_to_the_engine_profile ... ok
+test a_directory_ledger_drives_the_session ... ok
+test no_ledger_disables_every_gated_control ... ok
+test match_uses_the_registry ... ok
+test ledger_command_returns_the_file ... ok
+test plant_and_readings_match_the_golden ... ok
+test each_capability_gates_exactly_its_consumers ... ok
+test ledger_reference_data_matches_the_rom ... ok
+test ledger_member_is_the_image_file ... ok
+test plant_inputs_equal_what_the_engine_drove ... ok
+
+failures:
+
+---- definition_equals_the_frozen_rust stdout ----
+
+thread 'definition_equals_the_frozen_rust' (6837975) panicked at tests/ledger_gufb.rs:264:5:
+a9l-definition-rust.txt differs from the golden at line 4:
+ want: table TableDef { name: "Base part-throttle spark", addr: 38260, group: Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: Axis { name: "Load", unit: "", labels: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75] }, cols: Axis { name: "RPM", unit: "rpm", labels: [500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0] }, used_when: "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over." }
+  got: table TableDef { name: "Base part-throttle spark", addr: 38260, group: Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: Axis { name: "Load", unit: "", labels: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75] }, cols: Axis { name: "RPM", unit: "rpm", labels: [500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0] }, used_when: "Part throttle. Weight 1 - Lugtmr/32" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- definition_from_the_ledger_matches_the_golden stdout ----
+
+thread 'definition_from_the_ledger_matches_the_golden' (6837976) panicked at tests/ledger_gufb.rs:69:5:
+a9l-definition.txt differs from the golden at line 2:
+ want: tables Map([("name", Str("Base part-throttle spark")), ("addr", Str("0x9574")), ("group", Str("Spark")), ("rows", Int(8)), ("cols", Int(10)), ("signed", Bool(false)), ("scale", Num(0.25)), ("unit", Str("° BTDC")), ("decimals", Int(1)), ("row_axis", Map([("name", Str("Load")), ("unit", Str("")), ("labels", List([Num(0.05), Num(0.1), Num(0.2), Num(0.3), Num(0.4), Num(0.5), Num(0.6), Num(0.75)]))])), ("col_axis", Map([("name", Str("RPM")), ("unit", Str("rpm")), ("labels", List([Num(500.0), Num(700.0), Num(900.0), Num(1100.0), Num(1300.0), Num(1500.0), Num(2000.0), Num(2500.0), Num(3000.0), Num(4000.0)]))])), ("used_when", Str("Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."))])
+  got: tables Map([("name", Str("Base part-throttle spark")), ("addr", Str("0x9574")), ("group", Str("Spark")), ("rows", Int(8)), ("cols", Int(10)), ("signed", Bool(false)), ("scale", Num(0.25)), ("unit", Str("° BTDC")), ("decimals", Int(1)), ("row_axis", Map([("name", Str("Load")), ("unit", Str("")), ("labels", List([Num(0.05), Num(0.1), Num(0.2), Num(0.3), Num(0.4), Num(0.5), Num(0.6), Num(0.75)]))])), ("col_axis", Map([("name", Str("RPM")), ("unit", Str("rpm")), ("labels", List([Num(500.0), Num(700.0), Num(900.0), Num(1100.0), Num(1300.0), Num(1500.0), Num(2000.0), Num(2500.0), Num(3000.0), Num(4000.0)]))])), ("used_when", Str("Part throttle. Weight 1 - Lugtmr/32"))])
+
+
+failures:
+    definition_equals_the_frozen_rust
+    definition_from_the_ledger_matches_the_golden
+
+test result: FAILED. 27 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.54s
+
+error: test failed, to rerun pass `-p eec-emu --test ledger_gufb`
+error: 2 targets failed:
+    `-p eec-emu --test ledger_format`
+    `-p eec-emu --test ledger_gufb`

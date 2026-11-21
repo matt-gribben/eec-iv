@@ -1,0 +1,12 @@
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x240","len":2}
+{"cmd":"read","addr":"0xe0","len":8}
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":3}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x240","len":2}
+{"cmd":"read","addr":"0xe0","len":8}
+{"cmd":"read","addr":"0xa8","len":2}
+{"cmd":"run","seconds":5}
+{"cmd":"read","addr":"0x240","len":2}
+{"cmd":"read","addr":"0x2a","len":2}
+{"cmd":"read","addr":"0xe0","len":8}

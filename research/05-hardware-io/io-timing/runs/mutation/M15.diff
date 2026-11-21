@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 15:15:32
+@@ -375,7 +375,7 @@
+     /// interrupt service, b5 level of the interrupt in service, b6-7 read as one.
+     pub fn io_status_value(&self) -> u8 {
+         let mut v = IOS_ALWAYS_ONE | (self.io_status & IOS_AD_READY);
+-        if self.hso_cam.len() >= HSO_CAM_DEPTH || self.hso_hold_cmd.is_some() {
++        if self.hso_cam.len() >= HSO_CAM_DEPTH {
+             v |= IOS_HSO_FULL;
+         }
+         // INFERENCE: the count is of FIFO slots only, not the holding buffer (HWREF 5-25).

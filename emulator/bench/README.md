@@ -218,6 +218,7 @@ Reports the image and the machine. It takes no fields.
 | `ledger` | the key of the ledger verified for the image's strategy, or `null` |
 | `capabilities` | that ledger's capabilities (`[]` with none) |
 | `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
+| `dcl` | the DCL link: `null` while detached, else `{"page","mode","ccr","baud","host_baud","blocks","frames","uart_bytes"}` (see the DCL commands) |
 
 A patched A9L (A9L2) is reported as related and gets none of the GUFB ledger's profile:
 
@@ -844,7 +845,7 @@ given and the image's `image_hash`. It takes no fields.
 These two are answered beside `help` (`help` lists them under `ledger_commands`).
 
 `ledgers` loads strategy ledgers: the built-in ones plus every `<dir>/*/ledger.toml` (each folder
-named after its strategy, with its `code.sig` unless the ledger declares no capability), and the
+named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
 EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. A directory ledger with a built-in one's key
 replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
@@ -917,6 +918,79 @@ citation]` pairs) and `conflicts` (as in `ledger`).
 {"cmd":"strategy","key":"eecv-CCAQA"}
 {"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
 ```
+
+### dcl_attach, dcl_detach, dcl_handshake, dcl_send, dcl_command, dcl_baud, dcl_pids, dcl_faults, dcl_koeo, dcl_frames
+
+The DCL link: the module's CART serial port with a tester on the other end of its wire
+(`docs/plans/dcl.md`). Every command needs a DCL profile, which only the research ledgers give
+(X1L, 19200 baud after Go CART; CBAZA, 9600), so load them first with `ledgers` or
+`--ledgers ../research/09-calibrations`. Without one the refusal is the usual
+"`dcl_attach needs a DCL profile, and this image's strategy is not CBAZA (CBAZA) or b35a6967
+(X1L) (...)`". All of them except `dcl_frames` run the machine (through the plant, as `run`
+does) and are logged, so a replay gives the same words.
+
+When the protocol does not go as asked after the machine ran, the response is still `ok`, with
+`outcome` saying what happened (`timeout`, `no_frames`, `module_restarted`, `paused`,
+`baud_not_changed`, `unexpected_rate`, and for `dcl_koeo` `not_finished` and `unexpected_test`)
+and `message` in words; `outcome` is `"ok"` and `message` `null` otherwise. A refusal before
+anything runs (no profile, the link not attached, the wrong mode, a paused link, a bad field, a
+self-test the strategy blocks) is an error, as for every command.
+
+What each command does on the module is in the profile (`[dcl]`, `[dcl.commands]`,
+`[dcl.error_bits]`, `[dcl.pids]`; `docs/plans/ledger-format.md` §4.19), read from the strategy's
+code and runs (`research/06-diagnostics/dcl-research/resolved/`).
+
+| Command | Fields | What it does |
+|---|---|---|
+| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then powers the module on again (a `reset`: the strategy sets the CART up only at start-up). Before that it opens the profile's self-test line (X1L HSI3 high; CBAZA A/D channel 11 at 1023 counts, where the input's power-on value, 512, reads as a request) unless `set_hsi` or `set_ad` set that input. Response `sti`: `{"input", "level", "request", "label", "opened"}`. `reset` keeps the link, and the host starts again with the module |
+| `dcl_detach` | | Removes the CART and the host. The machine runs on |
+| `dcl_handshake` | | Echo Module ID at 2400 baud (three tries, one second each), then Go CART; the host follows the frames to their rate. Refused once the link is in CART mode |
+| `dcl_send` | `bytes`, `listen_s` | UART mode: sends the bytes (1-64) at 2400 baud and listens `listen_s` seconds (default 1). Response `reply`: `[{"time_s", "byte"}]` |
+| `dcl_send` | `words`, `rows`, `blocks` | CART mode: IW1 of frames 0-3 (four 12-bit values or `null` for silent), data rows from IW2 (frame f uses row f % rows), in `blocks` consecutive blocks (1-8, default 1). The host adds the parity nibble. Response `blocks` |
+| `dcl_command` | `code`, `nibble`, `param` | CART mode: one command (`01 B0`, `FF 5F`, the token, the 12-bit parameter) in two blocks; it runs in the second. Refused when `code` is not in the strategy's command table, and for 0x81 (use `dcl_baud`). Response: `handler` (from the table); `command` (`meaning`, `args`, `reply`, `label` from the profile); `received_echo` and `executing_echo` (status frames 5 and 4 of the second block); `reply`, the second block's data slots decoded by the command's reply kind (`codes`, map `entries`, or data `values`); for code 25, `self_test` (the strategy's self-test flags after it, and `release`: `restart` when a self-test is running and the module will re-initialise once 25 stops, `held` when the self-test line still requests the test, so it keeps running, `not_started` when none started); both `blocks`. Command 80 pauses the link (CCR bit 6): outcome `paused`, with the ways back in `message`: a power-on, and the self-test line only while a request would start a self-test (held until KOER runs, with the engine running); after a self-test has ended, a power-on only |
+| `dcl_baud` | `baud` | CART mode: command 81 to 2400, 4800, 9600 or 19200, confirmed by a status command at the new rate. Response `baud` (the CART's rate now), `requested`, the confirming echoes |
+| `dcl_pids` | `pids` | CART mode: commands 41 and 21. `pids` is one row (`[1, 17, 9]`) or one row per frame (`[[1, 17], [6, 16]]`), at most the profile's row size; a PID past the strategy's PID table is refused. Response `values`: `[{"frame", "slot", "pid", "name", "name_label", "raw", "value", "unit", "scale_label", "bits", "entry"}]`: `raw` the 12-bit value, `value` it decoded with the profile's scale (and sign) in `unit`, `scale_label` that scale's label, `bits` the set bits of a bitmap PID by name, `entry` the PID table entry read from the ROM (`at`, `addr`, `width`, `shift`; `addr` `null` when the strategy sends 0) |
+| `dcl_faults` | | CART mode: command 26 in four blocks. Response `codes`: `[{"hex", "number"}]` (`"15"`, 15; `number` is `null` if a digit is not 0-9) |
+| `dcl_koeo` | `max_blocks`, `numberless` | CART mode: the self-test, command 25 in every block. The strategy's flags decide which test before anything is sent: KOEO with the engine stopped, KOER with it running; refused when the engine turns below the KOER speed (no test starts) or when the strategy blocks that test until a power-on (after a self-test ended or was aborted). It stops once two blocks carry the same codes (KOER: and the self-test is at its code-output step, with the list the one in RAM), at most `max_blocks` (1-2000; default 60 for KOEO, 1000 for KOER). `numberless` is what the host sends in a frame that comes with no frame number (the self-test's RAM test holds the CART interrupt off): `hold` (the default: the next frame's words) or `silent` (nothing: the module then restarts). Response `test` (`koeo` or `koer`), `codes` (in list order), `blocks`, `accepted` (a block echoed 25 as executing), `ram_list` (the self-test list in RAM, from the profile's `koeo_list` to its `koeo_end` or the first zero), `numberless`, `numberless_frames`, `release` (`restart`: once 25 stops the module re-initialises and blocks the test until a power-on; `held`: the self-test line still requests the test, so it keeps running), `self_test` (the flags after it) and `sti`. `outcome` is `not_finished` when the list did not come whole within `max_blocks` (its `message` says when the strategy blocked the test instead of starting it). Each call is a run of its own: the blocks between calls carry no command |
+| `dcl_frames` | `last` | The last `last` blocks the host recorded (1-16, default 1). Not logged |
+
+A block is `{"index", "frames", "status"}`. Each frame is `{"frame", "baud", "flr", "tcr", "slots"}`
+(`frame` is the number IW0 carried, `null` when it carried none), and each slot `{"from", "word",
+"wire", "parity"}` with `from` one of `ecu`, `host`, `silent` (a receive slot nobody drove),
+`both` and `none`. `status` holds the status bytes of frames 4-B (`executing`, `received`,
+`error_word`, `dmr_base`, `rom_200a`), `error_bits` (the set bits of the error word, named by the
+profile), `exec_locked` (a RAM-execute lock bit set), `overrides_gated` (command-46 overrides off)
+and `sources`, the RAM address each status byte comes from in the strategy's status table.
+
+`info` gains `dcl`: `null` while detached, else `{"page", "mode", "ccr", "baud", "host_baud",
+"blocks", "frames", "uart_bytes"}` (`mode` is `uart` or `cart`, `ccr` the CART's control register).
+
+X1L, from `eec-bench --ledgers ../research/09-calibrations X1L.bin` (lists shortened):
+
+```json
+{"cmd":"dcl_attach"}
+{"ok":true,"cmd":"dcl_attach","link":{"page":"0x0900","mode":"cart","ccr":0,"baud":2400,"host_baud":2400,"blocks":0,"frames":0,"uart_bytes":0},"sti":{"input":"HSI3","level":"high","request":false,"label":"FACT","opened":true},"time_s":0.0}
+{"cmd":"dcl_handshake"}
+{"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,"design_baud":19200,"link":{"page":"0x0900","mode":"cart","ccr":51,"baud":19200,"host_baud":19200,"blocks":0,"frames":2,"uart_bytes":1},"time_s":1.1842978}
+{"cmd":"dcl_faults"}
+{"ok":true,"cmd":"dcl_faults","outcome":"ok","message":null,"baud":19200,"codes":[{"hex":"15","number":15}],"time_s":1.7592972}
+{"cmd":"dcl_koeo"}
+{"ok":true,"cmd":"dcl_koeo","outcome":"ok","message":null,"baud":19200,"test":"koeo","codes":[{"hex":"22","number":22},{"hex":"26","number":26},...],"blocks":19,"accepted":true,"ram_list":[{"hex":"22","number":22},...],"numberless":"hold","numberless_frames":2,"release":"restart","self_test":{"test_flags":68,"koeo_running":true,"koer_running":false,"koeo_blocked":false,"koer_blocked":false,"test_index":6},"sti":{"input":"HSI3","level":"high","request":false,"label":"FACT"},"time_s":...}
+{"cmd":"dcl_command","code":3,"nibble":1}
+{"ok":true,"cmd":"dcl_command","outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","handler":"0x446A","command":{"meaning":"status only (the handler is a bare ret)","args":"none","reply":"status","label":"FACT"},"received_echo":null,"executing_echo":null,"reply":null,"self_test":null,"blocks":[],"time_s":4.797085}
+{"cmd":"dcl_handshake"}
+{"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,...}
+{"cmd":"dcl_koeo"}
+{"ok":false,"cmd":"dcl_koeo","error":"dcl_koeo: command 25 starts no self-test: test flags 0x002A = 0x10, bit 4 set (KOEO blocked until a power-on; the strategy sets it when a self-test ends or is aborted); send reset"}
+{"cmd":"dcl_pids","pids":[1,16]}
+{"ok":true,"cmd":"dcl_pids","outcome":"ok","message":null,"values":[{"frame":0,"slot":2,"pid":1,"name":"engine speed (N)","name_label":"FACT","raw":0,"value":0.0,"unit":"rpm","scale_label":"FACT","bits":null,"entry":{"at":"0x459A","addr":"0x00A8","width":"word","shift":4}},{"frame":0,"slot":3,"pid":16,"name":"engine coolant temperature (ECT)","name_label":"FACT","raw":46,"value":92.0,"unit":"degF",...},...]}
+```
+
+Frames lost their number twice during that KOEO (the self-test's RAM test at 19200), and the hold
+host kept command 25 latched. Once the list is out and 25 stops, X1L re-initialises its link
+(`22e3-22f7`, `390c`), so the next command finds the CART in UART mode, a new `dcl_handshake`
+brings the link back, and KOEO stays blocked until `reset`. With `"numberless":"silent"` the
+module restarts during the KOEO instead (`outcome` `module_restarted`).
 
 ## Command log and replay
 

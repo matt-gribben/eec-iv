@@ -547,7 +547,8 @@ fn consumers_match_the_gate_sites() {
 #[test]
 fn every_profile_read_is_a_listed_consumer() {
     // What a read of each capability looks like in code.
-    let reads: [(Capability, &[&str]); 5] = [
+    let reads: [(Capability, &[&str]); 6] = [
+        (Capability::Dcl, &[".dcl.as_ref()", "Capability::Dcl"]),
         (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle"]),
         (
             Capability::SelfTest,
@@ -573,6 +574,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
         ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
         ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
         ("src/session.rs", "info", Capability::Dashboard, "info reports the capability list (a9l_features, §6.5)"),

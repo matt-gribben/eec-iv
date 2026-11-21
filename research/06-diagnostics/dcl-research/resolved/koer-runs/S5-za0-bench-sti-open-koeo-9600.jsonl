@@ -1,0 +1,9 @@
+{"cmd":"set_ad","channel":11,"counts":1023}
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":4}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"run","seconds":6}
+{"cmd":"dcl_koeo","max_blocks":200}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"read","addr":"0x1e1","len":1}
+{"cmd":"inputs"}

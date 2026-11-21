@@ -219,7 +219,7 @@ fn string(c: &[char], mut i: usize) -> (String, usize, usize) {
 const OFF_SCREEN: &[&str] = &["expect", "panic", "unreachable", "assert", "assert_eq", "assert_ne", "debug_assert", "eprintln", "println", "todo", "unimplemented"];
 
 /// The string literals of a source file that can reach the screen, with their lines.
-fn screen_strings(src: &str) -> Vec<(String, usize)> {
+pub(crate) fn screen_strings(src: &str) -> Vec<(String, usize)> {
     let toks = lex(src);
     let mut out = Vec::new();
     // For each open parenthesis: whether it belongs to an off-screen call (or is inside one).

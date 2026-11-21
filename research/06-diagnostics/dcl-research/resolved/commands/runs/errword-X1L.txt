@@ -1,0 +1,265 @@
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  -- two silent blocks
+    W    2.2052s pc~4138 [0529] bc -> ac
+    W    2.2102s pc~435f [0529] ac -> bc
+    W    2.2852s pc~4138 [0529] bc -> ac
+    W    2.2902s pc~435f [0529] ac -> bc
+    W    2.3652s pc~4138 [0529] bc -> ac
+    block 1: exec None recv None err None dmr None
+    block 2: exec None recv None err None dmr None
+    RAM err = ac1f
+  -- 03 status x2
+    W    2.3702s pc~435f [0529] ac -> bc
+    W    2.4452s pc~4138 [0529] bc -> ac
+    block 4: exec None recv None err None dmr None
+    block 5: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+    RAM err = ac1f
+  -- 01 clear x2
+    W    2.6102s pc~435f [0529] ac -> bc
+    W    2.6852s pc~4138 [0529] bc -> ac
+    W    2.7702s pc~4350 [0528] 1f -> 00
+    W    2.7702s pc~4350 [0529] ac -> 00
+    block 7: exec None recv None err None dmr None
+    block 8: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 03 after clear
+    W    2.8502s pc~435f [0529] 00 -> 10
+    W    2.9252s pc~4138 [0529] 10 -> 00
+    block 10: exec None recv None err None dmr None
+    block 11: exec Some(03) recv Some(03) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- frame-3 word with bad parity, then 03
+    W    3.0903s pc~435f [0529] 00 -> 10
+    W    3.1652s pc~4138 [0529] 10 -> 00
+    W    3.1852s pc~435f [0529] 00 -> 10
+    W    3.2453s pc~4138 [0529] 10 -> 00
+    block 13: exec None recv None err None dmr None
+    block 14: exec None recv None err None dmr None
+    block 15: exec Some(03) recv Some(03) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 01 clear
+    W    3.4103s pc~435f [0529] 00 -> 10
+    W    3.4852s pc~4138 [0529] 10 -> 00
+    block 17: exec None recv None err None dmr None
+    block 18: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 41 with bad-parity map word
+    W    3.6502s pc~435f [0529] 00 -> 10
+    W    3.7252s pc~4138 [0529] 10 -> 00
+    W    3.8129s pc~435f [0528] 00 -> 20
+    block 20: exec None recv None err None dmr None
+    block 21: exec Some(41) recv Some(41) err Some(0020) dmr Some(0000)
+    block 22: exec Some(41) recv Some(03) err Some(0020) dmr Some(0000)
+    block 23: exec Some(03) recv Some(03) err Some(0020) dmr Some(0000)
+    RAM err = 0020
+  -- 01 clear
+    W    4.1302s pc~435f [0529] 00 -> 10
+    W    4.2052s pc~4138 [0529] 10 -> 00
+    W    4.2902s pc~4350 [0528] 20 -> 00
+    block 25: exec None recv None err None dmr None
+    block 26: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 42 with bad-parity map word
+    W    4.3702s pc~435f [0529] 00 -> 10
+    W    4.4452s pc~4138 [0529] 10 -> 00
+    W    4.5328s pc~435f [0528] 00 -> 40
+    block 28: exec None recv None err None dmr None
+    block 29: exec Some(42) recv Some(42) err Some(0040) dmr Some(0000)
+    block 30: exec Some(42) recv Some(03) err Some(0040) dmr Some(0000)
+    block 31: exec Some(03) recv Some(03) err Some(0040) dmr Some(0000)
+    RAM err = 0040
+  -- 01 clear
+    W    4.8502s pc~435f [0529] 00 -> 10
+    W    4.9252s pc~4138 [0529] 10 -> 00
+    W    5.0102s pc~4350 [0528] 40 -> 00
+    block 33: exec None recv None err None dmr None
+    block 34: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 46 with bad-parity IW2
+    W    5.0902s pc~435f [0529] 00 -> 10
+    W    5.1652s pc~4138 [0529] 10 -> 00
+    W    5.2516s pc~435f [0528] 00 -> 10
+    block 36: exec None recv None err None dmr None
+    block 37: exec Some(46) recv Some(46) err Some(0010) dmr Some(0000)
+    block 38: exec Some(46) recv Some(03) err Some(0010) dmr Some(0000)
+    block 39: exec Some(03) recv Some(03) err Some(0010) dmr Some(0000)
+    RAM err = 0010
+  -- 01 clear
+    W    5.5302s pc~435f [0529] 00 -> 10
+    W    5.6052s pc~4138 [0529] 10 -> 00
+    W    5.6902s pc~4350 [0528] 10 -> 00
+    block 41: exec None recv None err None dmr None
+    block 42: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 43 bad address-low
+    W    5.7702s pc~435f [0529] 00 -> 10
+    W    5.8452s pc~4138 [0529] 10 -> 00
+    W    5.9467s pc~435f [0528] 00 -> 01
+    W    5.9499s pc~6e81 [0528] 01 -> 0f
+    W    5.9499s pc~6e81 [0529] 00 -> 8c
+    block 44: exec None recv None err None dmr None
+    block 45: exec Some(43) recv Some(43) err Some(8c0f) dmr Some(0000)
+    block 46: exec Some(43) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 47: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W    6.6902s pc~435f [0529] 8c -> 9c
+    W    6.7652s pc~4138 [0529] 9c -> 8c
+    W    6.8502s pc~4350 [0528] 0f -> 00
+    W    6.8502s pc~4350 [0529] 8c -> 00
+    block 49: exec None recv None err None dmr None
+    block 50: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 43 bad address-high
+    W    6.9302s pc~435f [0529] 00 -> 10
+    W    7.0052s pc~4138 [0529] 10 -> 00
+    W    7.1066s pc~435f [0528] 00 -> 02
+    W    7.1112s pc~6e81 [0528] 02 -> 0f
+    W    7.1112s pc~6e81 [0529] 00 -> 8c
+    block 52: exec None recv None err None dmr None
+    block 53: exec Some(43) recv Some(43) err Some(8c0f) dmr Some(0000)
+    block 54: exec Some(43) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 55: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W    7.8502s pc~435f [0529] 8c -> 9c
+    W    7.9252s pc~4138 [0529] 9c -> 8c
+    W    8.0102s pc~4350 [0528] 0f -> 00
+    W    8.0102s pc~4350 [0529] 8c -> 00
+    block 57: exec None recv None err None dmr None
+    block 58: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 43 bad data byte
+    W    8.0902s pc~435f [0529] 00 -> 10
+    W    8.1652s pc~4138 [0529] 10 -> 00
+    W    8.2668s pc~435f [0528] 00 -> 04
+    W    8.2729s pc~6e81 [0528] 04 -> 0f
+    W    8.2729s pc~6e81 [0529] 00 -> 8c
+    block 60: exec None recv None err None dmr None
+    block 61: exec Some(43) recv Some(43) err Some(8c0f) dmr Some(0000)
+    block 62: exec Some(43) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 63: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W    9.0102s pc~435f [0529] 8c -> 9c
+    W    9.0852s pc~4138 [0529] 9c -> 8c
+    W    9.1702s pc~4350 [0528] 0f -> 00
+    W    9.1702s pc~4350 [0529] 8c -> 00
+    block 65: exec None recv None err None dmr None
+    block 66: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 43 wrong XOR
+    W    9.2502s pc~435f [0529] 00 -> 10
+    W    9.3252s pc~4138 [0529] 10 -> 00
+    W    9.4267s pc~435f [0528] 00 -> 08
+    W    9.4283s pc~6e81 [0528] 08 -> 0f
+    W    9.4283s pc~6e81 [0529] 00 -> 8c
+    block 68: exec None recv None err None dmr None
+    block 69: exec Some(43) recv Some(43) err Some(8c0f) dmr Some(0000)
+    block 70: exec Some(43) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 71: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W   10.1702s pc~435f [0529] 8c -> 9c
+    W   10.2452s pc~4138 [0529] 9c -> 8c
+    W   10.3302s pc~4350 [0528] 0f -> 00
+    W   10.3302s pc~4350 [0529] 8c -> 00
+    block 73: exec None recv None err None dmr None
+    block 74: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 43 good
+    W   10.4102s pc~435f [0529] 00 -> 10
+    W   10.4852s pc~4138 [0529] 10 -> 00
+    block 76: exec None recv None err None dmr None
+    block 77: exec Some(43) recv Some(43) err Some(0000) dmr Some(0000)
+    block 78: exec Some(43) recv Some(03) err Some(0000) dmr Some(0000)
+    block 79: exec Some(03) recv Some(03) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+    RAM [06f0] = 11
+  -- 45 bad parity
+    W   11.3302s pc~435f [0529] 00 -> 10
+    W   11.4052s pc~4138 [0529] 10 -> 00
+    W   11.4941s pc~435f [0529] 00 -> 04
+    W   11.4956s pc~6e81 [0528] 00 -> 0f
+    W   11.4956s pc~6e81 [0529] 04 -> 8c
+    block 81: exec None recv None err None dmr None
+    block 82: exec Some(45) recv Some(45) err Some(8c0f) dmr Some(0000)
+    block 83: exec Some(45) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 84: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W   11.8502s pc~435f [0529] 8c -> 9c
+    W   11.9252s pc~4138 [0529] 9c -> 8c
+    W   12.0102s pc~4350 [0528] 0f -> 00
+    W   12.0102s pc~4350 [0529] 8c -> 00
+    block 86: exec None recv None err None dmr None
+    block 87: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 45 wrong XOR
+    W   12.0902s pc~435f [0529] 00 -> 10
+    W   12.1652s pc~4138 [0529] 10 -> 00
+    W   12.2541s pc~435f [0529] 00 -> 08
+    W   12.2606s pc~6e81 [0528] 00 -> 0f
+    W   12.2606s pc~6e81 [0529] 08 -> 8c
+    block 89: exec None recv None err None dmr None
+    block 90: exec Some(45) recv Some(45) err Some(8c0f) dmr Some(0000)
+    block 91: exec Some(45) recv Some(03) err Some(8c0f) dmr Some(0000)
+    block 92: exec Some(03) recv Some(03) err Some(8c0f) dmr Some(0000)
+    RAM err = 8c0f
+  -- 01 clear
+    W   12.6102s pc~435f [0529] 8c -> 9c
+    W   12.6852s pc~4138 [0529] 9c -> 8c
+    W   12.7702s pc~4350 [0528] 0f -> 00
+    W   12.7702s pc~4350 [0529] 8c -> 00
+    block 94: exec None recv None err None dmr None
+    block 95: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    RAM err = 0000
+  -- 26 x4, then 03 x2
+    W   12.8504s pc~435f [0529] 00 -> 10
+    W   12.9252s pc~4138 [0529] 10 -> 00
+    W   13.1453s pc~435f [0529] 00 -> 40
+    block 97: exec None recv None err None dmr None
+    block 98: exec Some(26) recv Some(26) err Some(0000) dmr Some(0000)
+    block 99: exec Some(26) recv Some(26) err Some(4000) dmr Some(0000)
+    block 100: exec Some(26) recv Some(26) err Some(4000) dmr Some(0000)
+    block 101: exec Some(26) recv Some(03) err Some(4000) dmr Some(0000)
+    block 102: exec Some(03) recv Some(03) err Some(4000) dmr Some(0000)
+    RAM err = 4000
+  -- silent x2, then 03
+    W   13.6502s pc~435f [0529] 40 -> 50
+    W   13.7252s pc~4138 [0529] 50 -> 40
+    W   13.7302s pc~435f [0529] 40 -> 50
+    W   13.8052s pc~4138 [0529] 50 -> 40
+    W   13.8102s pc~435f [0529] 40 -> 50
+    W   13.8852s pc~4138 [0529] 50 -> 40
+    block 104: exec None recv None err None dmr None
+    block 105: exec None recv None err None dmr None
+    block 106: exec None recv None err None dmr None
+    block 107: exec Some(03) recv Some(03) err Some(4000) dmr Some(0000)
+    RAM err = 4000
+    W   14.0502s pc~435f [0529] 40 -> 50
+    W   14.1252s pc~4138 [0529] 50 -> 40
+    W   14.1302s pc~435f [0529] 40 -> 50
+    W   14.2052s pc~4138 [0529] 50 -> 40
+    W   14.2102s pc~435f [0529] 40 -> 50
+    W   14.2852s pc~4138 [0529] 50 -> 40
+    W   14.2902s pc~435f [0529] 40 -> 50
+    W   14.3652s pc~4138 [0529] 50 -> 40
+    W   14.3702s pc~435f [0529] 40 -> 50
+    W   14.4452s pc~4138 [0529] 50 -> 40
+    W   14.4502s pc~435f [0529] 40 -> 50
+    W   14.5252s pc~4138 [0529] 50 -> 40
+    W   14.5302s pc~435f [0529] 40 -> 50
+    W   14.6052s pc~4138 [0529] 50 -> 40
+    W   14.6102s pc~435f [0529] 40 -> 50
+    W   14.6852s pc~4138 [0529] 50 -> 40
+    W   14.6902s pc~435f [0529] 40 -> 50
+    W   14.7652s pc~4138 [0529] 50 -> 40
+    W   14.7702s pc~435f [0529] 40 -> 50
+    W   14.8452s pc~4138 [0529] 50 -> 40
+    W   14.8502s pc~435f [0529] 40 -> 50
+    W   14.9252s pc~4138 [0529] 50 -> 40
+    W   14.9302s pc~435f [0529] 40 -> 50
+    W   15.0052s pc~4138 [0529] 50 -> 40
+    W   15.0102s pc~435f [0529] 40 -> 50
+  end t=15.049s err 5000

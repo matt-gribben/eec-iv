@@ -656,12 +656,25 @@ pub fn tipped(id: impl Into<ElementId>, el: impl IntoElement, tip: impl Fn(&mut 
     div().id(id).flex_none().child(el).tooltip(tip)
 }
 
-/// `el` with the tooltip `text` when there is one ([`tipped`]).
-pub fn tipped_if(id: impl Into<ElementId>, el: AnyElement, text: Option<&'static str>) -> AnyElement {
-    match text {
-        Some(text) => tipped(id, el, tip(text)).into_any_element(),
-        None => el,
-    }
+/// `el` in a box of its own size whose tooltip is the definition `about`, then `state` (a gate)
+/// when there is one ([`tipped`]).
+pub fn tipped_about(id: impl Into<ElementId>, el: AnyElement, about: &str, state: Option<&str>) -> AnyElement {
+    tipped(id, el, tip(crate::glossary::join(about, state.unwrap_or("")))).into_any_element()
+}
+
+/// A tooltip builder for the definition of the glossary entry `key`.
+pub fn gloss(key: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    tip(crate::glossary::text(key))
+}
+
+/// A [`section`] header with the tooltip `about`.
+pub fn section_tip(title: &str, id: impl Into<ElementId>, about: impl Into<SharedString>) -> Stateful<Div> {
+    section(title).id(id).tooltip(tip(about))
+}
+
+/// A [`kv`] line with the tooltip `about`.
+pub fn kv_tip(id: impl Into<ElementId>, label: impl Into<SharedString>, value: impl Into<SharedString>, about: impl Into<SharedString>) -> Stateful<Div> {
+    kv(label, value).id(id).tooltip(tip(about))
 }
 
 /// An indicator, dot form (panels): the dot and a MUTED caption. Off is a FAINT ring, on a disc
@@ -711,14 +724,15 @@ pub fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div
         .child(div().font_family(mono()).child(value.into()))
 }
 
-/// A column's header bar: 28 px, SURFACE, a BORDER rule under it, the title in 12 px semibold.
-/// Tools go after it (`.child(..)`); a `div().flex_1()` pushes them right.
-pub fn header_bar(title: impl Into<SharedString>) -> Div {
+/// A column's header bar: 28 px, SURFACE, a BORDER rule under it, the title in 12 px semibold
+/// with the tooltip `about` (the tools after it keep their own). Tools go after it
+/// (`.child(..)`); a `div().flex_1()` pushes them right.
+pub fn header_bar_tip(title: impl Into<SharedString>, id: impl Into<ElementId>, about: impl Into<SharedString>) -> Div {
     let t = tok();
-    header_row().child(div().flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()))
+    header_row().child(div().id(id).flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()).tooltip(tip(about)))
 }
 
-/// A [`header_bar`] with no title: the column's tools (the right column's segments) fill it.
+/// A [`header_bar_tip`] with no title: the column's tools (the right column's segments) fill it.
 pub fn header_row() -> Div {
     let t = tok();
     h_flex()
@@ -758,15 +772,29 @@ pub const SLIDER_VALUE_W: f32 = 56.0;
 
 /// A control row: label (64 px, MUTED), the control (flex), the value (56 px, mono, right
 /// aligned), ROW_CTRL high. `dim`: a disabled control, drawn at 35 % with a MUTED value.
-pub fn slider_row(label: impl Into<SharedString>, control: AnyElement, value: impl Into<SharedString>, dim: bool) -> Div {
+pub fn slider_row(label: impl Into<SharedString>, control: AnyElement, value: impl Into<SharedString>, dim: bool, about: impl Into<SharedString>, value_about: impl Into<SharedString>) -> Div {
     let t = tok();
+    let label: SharedString = label.into();
+    let value_about: SharedString = value_about.into();
+    let value_id = ElementId::Name(format!("value-{label}").into());
     h_flex()
         .h(px(t.row_ctrl))
         .w_full()
         .gap_2()
-        .child(div().w(px(SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).whitespace_nowrap().child(label.into()))
+        .child(div().id(ElementId::Name(format!("label-{label}").into())).w(px(SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).whitespace_nowrap().child(label).tooltip(tip(about)))
         .child(div().flex_1().min_w_0().when(dim, |d| d.opacity(0.35)).child(control))
-        .child(div().w(px(SLIDER_VALUE_W)).flex_none().text_right().font_family(t.mono).whitespace_nowrap().text_color(if dim { t.c.muted } else { t.c.text }).child(value.into()))
+        .child(
+            div()
+                .id(value_id)
+                .w(px(SLIDER_VALUE_W))
+                .flex_none()
+                .text_right()
+                .font_family(t.mono)
+                .whitespace_nowrap()
+                .text_color(if dim { t.c.muted } else { t.c.text })
+                .child(value.into())
+                .tooltip(tip(value_about)),
+        )
 }
 
 /// One option of a [`segmented`] control.
@@ -782,11 +810,20 @@ impl Segment {
         Segment { label: label.into(), disabled: false, tooltip: None }
     }
 
-    /// Disabled with `tooltip`, when `gate` is an error.
+    /// With the tooltip `about` (its definition).
+    pub fn about(self, about: impl Into<SharedString>) -> Segment {
+        let about: SharedString = about.into();
+        Segment { tooltip: (!about.is_empty()).then_some(about), ..self }
+    }
+
+    /// Disabled when `gate` is an error, its reason on a line after the definition.
     pub fn gated(self, gate: Result<(), &'static str>) -> Segment {
         match gate {
             Ok(()) => self,
-            Err(tip) => Segment { disabled: true, tooltip: Some(tip.into()), ..self },
+            Err(why) => {
+                let text = crate::glossary::join(self.tooltip.as_deref().unwrap_or(""), why);
+                Segment { disabled: true, tooltip: Some(text.into()), ..self }
+            }
         }
     }
 }
@@ -845,7 +882,7 @@ pub fn segmented(
 
 /// A read-only box in a segmented control's footprint (`width`), standing in for a choice a
 /// source drives: an INFO dot and the value, with the source in the tooltip.
-pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, width: f32, by: Driver) -> Stateful<Div> {
+pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, width: f32, by: Driver, about: &str) -> Stateful<Div> {
     let t = tok();
     h_flex()
         .id(id)
@@ -862,11 +899,12 @@ pub fn driven_value(id: impl Into<ElementId>, text: impl Into<SharedString>, wid
         .child(driven_mark())
         .child(div().font_family(t.mono).whitespace_nowrap().child(text.into()))
         .children(bevel(Frame::Sunken))
-        .tooltip(tip(by.tooltip()))
+        .tooltip(tip(crate::glossary::join(about, by.tooltip())))
 }
 
-/// The go-to address field (disassembly and memory): mono, 130 px; an invalid address gives it
-/// an ERROR border and the tooltip `Invalid address` until the next edit.
+/// The go-to address field (disassembly and memory): mono, 130 px, its definition in the tooltip;
+/// an invalid address gives it an ERROR border and `Invalid address` under the definition until
+/// the next edit.
 pub fn goto_input(id: &'static str, state: &Entity<InputState>, invalid: bool, enabled: bool) -> Stateful<Div> {
     let t = tok();
     div()
@@ -877,7 +915,7 @@ pub fn goto_input(id: &'static str, state: &Entity<InputState>, invalid: bool, e
         // Invalid, the ERROR border stays on while the field keeps focus (no focus ring over it).
         .child(Input::new(state).xsmall().font_family(t.mono).disabled(!enabled).when(invalid, |i| i.focus_bordered(false).border_color(t.c.error)))
         .when(!invalid, |d| d.children(bevel(Frame::Sunken)))
-        .when(invalid, |d| d.tooltip(tip("Invalid address")))
+        .tooltip(tip(crate::glossary::join(crate::glossary::text("disasm.Go to"), if invalid { "Invalid address" } else { "" })))
 }
 
 /// Table cells: headers on RAISED in MUTED 11 px, numbers mono and right aligned.
@@ -921,7 +959,7 @@ pub mod table {
 
 /// A read-only bar standing in for a slider whose value a source drives: an INFO dot, then the
 /// track filled to `frac` (0-1), in the slider's footprint. The caller adds the number beside it.
-pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
+pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver, about: &str) -> Stateful<Div> {
     let c = tok().c;
     let frac = frac.clamp(0.0, 1.0);
     h_flex()
@@ -935,19 +973,19 @@ pub fn meter(id: impl Into<ElementId>, frac: f32, by: Driver) -> Stateful<Div> {
             Some(_) => sunken(div().relative().flex_1().h(px(10.)).p(px(2.)).bg(c.list).child(div().h_full().bg(c.meter_fill).w(relative(frac)))),
             None => div().flex_1().h(px(4.)).rounded(px(2.)).bg(c.border).child(div().h_full().rounded(px(2.)).bg(c.meter_fill).w(relative(frac))),
         })
-        .tooltip(tip(by.tooltip()))
+        .tooltip(tip(crate::glossary::join(about, by.tooltip())))
 }
 
 /// A lamp standing in for a switch whose state a source drives: an INFO ring, filled OK when on,
 /// the label, and the tooltip naming the source.
-pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver) -> Stateful<Div> {
+pub fn driven_lamp(id: impl Into<ElementId>, label: impl Into<SharedString>, on: bool, by: Driver, about: &str) -> Stateful<Div> {
     h_flex()
         .id(id)
         .gap_1()
         .text_size(px(tok().t_note))
         .child(lamp_dot(on, DOT, Role::Ok, true))
         .child(div().text_color(muted()).child(label.into()))
-        .tooltip(tip(by.tooltip()))
+        .tooltip(tip(crate::glossary::join(about, by.tooltip())))
 }
 
 /// Width of the switch (or lamp) column of a pin row.
@@ -978,35 +1016,44 @@ pub fn pin_row_w(t_note: f32) -> f32 {
     PIN_CONTROL_W + PIN_NAME_W + mono_w(HZ_CHARS, t_note) + mono_w(DUTY_CHARS, t_note) + 3.0 * PIN_GAP
 }
 
-/// A pin row: `control` in the control column, the name, then the frequency and duty slots
-/// (empty for a switch), [`pin_row_w`] wide and `h` high.
-fn pin_row(control: impl IntoElement, name: impl Into<SharedString>, hz: String, duty: String, h: f32) -> Div {
+/// The pin row's frame, [`pin_row_w`] wide and `h` high, columns `PIN_GAP` apart.
+fn pin_frame(h: f32) -> Div {
     let t = tok();
-    let slot = |chars: usize, text: String| div().w(px(mono_w(chars, t.t_note))).flex_none().text_right().font_family(t.mono).text_color(t.c.muted).whitespace_nowrap().child(text);
-    h_flex()
-        .w(px(pin_row_w(t.t_note)))
-        .flex_none()
-        .h(px(h))
-        .gap(px(PIN_GAP))
-        .text_size(px(t.t_note))
-        .child(div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(control))
-        .child(div().w(px(PIN_NAME_W)).flex_none().whitespace_nowrap().overflow_hidden().child(name.into()))
-        .child(slot(HZ_CHARS, hz))
-        .child(slot(DUTY_CHARS, duty))
+    h_flex().w(px(pin_row_w(t.t_note))).flex_none().h(px(h)).gap(px(PIN_GAP)).text_size(px(t.t_note))
 }
 
-/// A pin the user owns (its switch, or a level lamp): the pin row with empty slots.
-pub fn pin(id: impl Into<ElementId>, control: AnyElement, name: impl Into<SharedString>, h: f32) -> Stateful<Div> {
-    pin_row(control, name, String::new(), String::new(), h).id(id)
+/// The pin row's control column and name.
+fn pin_head(control: impl IntoElement, name: impl Into<SharedString>) -> [Div; 2] {
+    [
+        div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(control),
+        div().w(px(PIN_NAME_W)).flex_none().whitespace_nowrap().overflow_hidden().child(name.into()),
+    ]
+}
+
+/// The pin row's frequency and duty slots.
+fn pin_slots(hz: String, duty: String) -> [Div; 2] {
+    let t = tok();
+    let slot = |chars: usize, text: String| div().w(px(mono_w(chars, t.t_note))).flex_none().text_right().font_family(t.mono).text_color(t.c.muted).whitespace_nowrap().child(text);
+    [slot(HZ_CHARS, hz), slot(DUTY_CHARS, duty)]
+}
+
+/// A pin the user owns (its switch, or a level lamp): the pin row with empty slots, the tooltip
+/// `about` (the pin's definition, then any state line).
+pub fn pin(id: impl Into<ElementId>, control: AnyElement, name: impl Into<SharedString>, h: f32, about: impl Into<SharedString>) -> Stateful<Div> {
+    pin_frame(h).children(pin_head(control, name)).children(pin_slots(String::new(), String::new())).id(id).tooltip(tip(about))
 }
 
 /// A pin that switches faster than the display: lit while edges arrive, its frequency and duty
-/// in fixed slots (from the pin's edge ring), never a level sampled per frame. A pin a source
-/// drives carries the INFO ring and the source in its tooltip.
-pub fn pulse(id: impl Into<ElementId>, name: impl Into<SharedString>, a: Activity, by: Option<Driver>, h: f32) -> Stateful<Div> {
-    pin_row(lamp_dot(a.lit, DOT, Role::Ok, by.is_some()), name, a.hz_text(), a.duty_text(), h)
+/// in fixed slots (from the pin's edge ring), never a level sampled per frame. The lamp and name
+/// take the pin's definition `about` and, for a pin a source drives (the INFO ring), the source;
+/// the slots take what they show.
+pub fn pulse(id: impl Into<ElementId>, name: impl Into<SharedString>, a: Activity, by: Option<Driver>, h: f32, about: &str) -> Stateful<Div> {
+    let what = crate::glossary::join(about, by.map_or("", |b| b.tooltip()));
+    let part = || h_flex().flex_none().h_full().gap(px(PIN_GAP));
+    pin_frame(h)
         .id(id)
-        .when_some(by, |d, by| d.tooltip(tip(by.tooltip())))
+        .child(part().id("pin").children(pin_head(lamp_dot(a.lit, DOT, Role::Ok, by.is_some()), name)).tooltip(tip(what)))
+        .child(part().id("pin-rate").children(pin_slots(a.hz_text(), a.duty_text())).tooltip(gloss("inputs.pulse")))
 }
 
 #[cfg(test)]

@@ -1,0 +1,24 @@
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  81 param 001: ccr now 11 uart false baud 4800 soft resets 2 frames 187 | CCR changes 11@2.482 | [0516]/[0394]=00/01
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  81 param 004: ccr now 14 uart false baud 2400 soft resets 2 frames 124 | CCR changes 14@2.482 | [0516]/[0394]=00/04
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  81 param 008: ccr now 18 uart false baud 2400 soft resets 2 frames 124 | CCR changes 18@2.482 | [0516]/[0394]=00/08
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+    !! blocks timed out at 18.161s (ccr 50, uart false)
+  81 param 040: ccr now 50 uart false baud 2400 soft resets 2 frames 34 | CCR changes 50@2.482 | [0516]/[0394]=00/40
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+    !! blocks timed out at 18.161s (ccr 10, uart false)
+  81 param 080: ccr now 10 uart false baud 2400 soft resets 907 frames 938 | CCR changes 90@2.482 | [0516]/[0394]=00/80
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+    !! blocks timed out at 18.161s (ccr 53, uart false)
+  81 param 0c3: ccr now 53 uart false baud 19200 soft resets 3 frames 34 | CCR changes d3@2.482 | [0516]/[0394]=00/c3
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  81 param 103: ccr now 13 uart false baud 19200 soft resets 2 frames 649 | CCR changes 13@2.482 | [0516]/[0394]=00/03

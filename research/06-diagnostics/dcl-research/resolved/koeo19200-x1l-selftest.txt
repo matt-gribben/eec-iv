@@ -1,0 +1,227 @@
+=== 2d80-2e10
+2d80:~19 72 14           shlb R14,R72
+2d83:~19 c6 14           shlb R14,Rc6
+2d86:~19 f0 3f           shlb R3f,Rf0
+2d89:~ef 25 ef           call 1cb1
+2d8c:~84 ff ef           xrw Ref,Rff
+2d8f:~ce 09              pop [R8++]
+2d91: ef d6 f6           call 246a
+2d94: 34 2a 05           jnb B4,R2a,2d9c
+2d97: ef 70 ff           call 2d0a
+2d9a: 27 fb              sjmp 2d97
+2d9c: ef 20 00           call 2dbf
+2d9f: 11 38              clrb R38
+2da1: 38 30 0c           jb B0,R30,2db0
+2da4: 91 10 2c           orb R2c,10
+2da7: ad 05 da           ldzbw Rda,5
+2daa: ef e5 f5           call 2392
+2dad:?71 ef 2c           an2b R2c,ef
+2db0: 91 80 ef           orb Ref,80
+2db3: 91 40 2a           orb R2a,40
+2db6: 3f 46 05           jb B7,R46,2dbe
+2db9: 32 2a 02           jnb B2,R2a,2dbe
+2dbc: 20 90              sjmp 2e4e
+2dbe: f0                 ret
+2dbf: 01 30              clrw R30
+2dc1: 01 3c              clrw R3c
+2dc3: a1 e6 2d 42        ldw R42,2de6
+2dc7: 46 43 00 3a        ad3w R3a,R0,[R42++]
+2dcb: df 0d              je 2dda
+2dcd: a2 43 3e           ldw R3e,[R42++]
+2dd0: 66 3b 3c           ad2w R3c,[R3a++]
+2dd3: 88 3e 3a           cmpw R3a,R3e
+2dd6: d1 f8              jleu 2dd0
+2dd8: 27 ed              sjmp 2dc7
+2dda: 88 3c 00           cmpw R0,R3c
+2ddd: df 04              je 2de3
+2ddf: ef 15 03           call 30f7
+2de2:?15 20              decb R20
+2de4:~69 ff 00 20        sb2w R20,ff
+2de8:?fe bf 00 00 28     ldsbw R28,[R0+0]
+2ded:~fb                 ei
+2dee:?6a f0 10           sb2w R10,[Rf0]
+2df1:?01 61              clrw R61
+2df3: 39 4f 13           jb B1,R4f,2e09
+2df6: 28 f1              scall 2ee9
+2df8:?10                 !INV! 10
+2df9:?01 6c              clrw R6c
+2dfb:?f0                 ret
+2dfc:?51 39 4f 09        an3b R9,R4f,39
+2e00: 2b 07              scall 3109
+2e02:?10                 !INV! 10
+2e03:?01 ec              clrw Rec
+2e05:?f0                 ret
+2e06:?ea                 !INV! ea
+2e07:?f0                 ret
+2e08:?21 9b              sjmp 2fa5
+2e0a:~f8                 clc
+2e0b:~66 00 df           ad2w Rdf,[R0]
+2e0e:~19 b3 72           shlb R72,Rb3
+=== 22c0-2310
+22c0:~df 29              je 22eb
+22c2:~ed                 !INV! ed
+22c3: 34 49 0b           jnb B4,R49,22d1
+22c6: 3a 49 08           jb B2,R49,22d1
+22c9: 2a 5d              scall 2528
+22cb: 71 ef 49           an2b R49,ef
+22ce: 91 04 49           orb R49,4
+22d1: 71 f7 2c           an2b R2c,f7
+22d4: 3a 2a 0c           jb B2,R2a,22e3
+22d7: a3 72 c0 42        ldw R42,[R72+c0]
+22db: 99 10 43           cmpb R43,10
+22de: d3 03              jnc 22e3
+22e0: 91 04 2a           orb R2a,4
+22e3: 36 2a 14           jnb B6,R2a,22fa
+22e6: 31 e7 05           jnb B1,Re7,22ee
+22e9: 37 e2 0b           jnb B7,Re2,22f7
+22ec: 20 6e              sjmp 235c
+22ee: 3b dc 03           jb B3,Rdc,22f4
+22f1: 32 2b 03           jnb B2,R2b,22f7
+22f4: ef 07 0a           call 2cfe
+22f7: e7 12 16           jump 390c
+22fa: 35 2a 2c           jnb B5,R2a,2329
+22fd: 3d e9 03           jb B5,Re9,2303
+2300: 31 e7 f4           jnb B1,Re7,22f7
+2303: b3 fe 0d 42        ldb R42,[Rfe+d]
+2307: 99 03 42           cmpb R42,3
+230a: d3 03              jnc 230f
+230c: 3f e7 e8           jb B7,Re7,22f7
+230f: 9b f2 02 00        cmpb R0,[Rf2+2]
+=== 375f-3790
+375f: fa                 di
+3760: ff                 nop
+3761: ff                 nop
+3762: c3 74 fe 10        stw R10,[R74+fe]
+3766: a1 58 00 10        ldw R10,58
+376a: a1 7c a1 3c        ldw R3c,a17c
+376e: a1 7c a1 3a        ldw R3a,a17c
+3772: 05 3a              decw R3a
+3774: 88 3a 3c           cmpw R3c,R3a
+3777: ff                 nop
+3778: db 03              jc 377d
+377a: 20 d9              sjmp 3855
+377c:?f8                 clc
+377d: d3 fb              jnc 377a
+377f: 65 63 75 3c        ad2w R3c,7563
+3783: db 04              jc 3789
+3785: 27 f3              sjmp 377a
+3787:?ff                 nop
+3788:?f8                 clc
+3789: d3 ef              jnc 377a
+378b: f9                 stc
+378c: 00                 skip
+378d:?f8                 clc
+378e: d3 ea              jnc 377a
+3790: a1 e5 4b 3a        ldw R3a,4be5
+=== 3890-38b0
+3890:~36 d7 19           jnb B6,Rd7,38ac
+3893: c2 42 32           stw R32,[R42]
+3896: a2 42 36           ldw R36,[R42]
+3899: 88 32 36           cmpw R36,R32
+389c: d7 0e              jne 38ac
+389e: c2 43 34           stw R34,[R42++]
+38a1: 88 3a 42           cmpw R42,R3a
+38a4: d3 d7              jnc 387d
+38a6: a3 74 fe 10        ldw R10,[R74+fe]
+38aa: fb                 ei
+38ab: f0                 ret
+38ac: e7 a6 ff           jump 3855
+38af: 31 e7 05           jnb B1,Re7,38b7
+=== 3900-3920
+3900:~10                 !INV! 10
+3901:~f4                 !INV! f4
+3902: 2f ea              scall 38ee
+3904: 27 ac              sjmp 38b2
+3906: 3b dc 27           jb B3,Rdc,3930
+3909: 3a 2b 24           jb B2,R2b,3930
+390c: fa                 di
+390d: ff                 nop
+390e: a1 c6 08 10        ldw R10,8c6
+3912: ef 78 f7           call 308d
+3915: ef 1a e7           call 2032
+3918: 35 2a 06           jnb B5,R2a,3921
+391b: 71 db 2a           an2b R2a,db
+391e: 91 18 2a           orb R2a,18
+=== 5a00-5a30
+5a00:~00                 skip
+5a01: df 06              je 5a09
+5a03: 35 c9 03           jnb B5,Rc9,5a09
+5a06: 91 04 e5           orb Re5,4
+5a09: 71 fd ea           an2b Rea,fd
+5a0c: 9b f6 03 00        cmpb R0,[Rf6+3]
+5a10: df 06              je 5a18
+5a12: 36 c9 03           jnb B6,Rc9,5a18
+5a15: 91 02 ea           orb Rea,2
+5a18: 91 02 e7           orb Re7,2
+5a1b: 3b 49 06           jb B3,R49,5a24
+5a1e: 3b c8 03           jb B3,Rc8,5a24
+5a21: 71 fd e7           an2b Re7,fd
+5a24: a3 f6 06 36        ldw R36,[Rf6+6]
+5a28: 01 34              clrw R34
+5a2a: a3 72 8e 32        ldw R32,[R72+8e]
+5a2e: 88 32 00           cmpw R0,R32
+=== 4470-4530
+4470:?91 08 49           orb R49,8
+4473:?a3 7a 84 38        ldw R38,[R7a+84]
+4477:?a3 7a 86 30        ldw R30,[R7a+86]
+447b:?32 49 1c           jnb B2,R49,449a
+447e:?3a ed 38           jb B2,Red,44b9
+4481:?98 00 9d           cmpb R9d,R0
+4484:?d7 14              jne 449a
+4486:?b3 7a a4 42        ldb R42,[R7a+a4]
+448a:?99 25 42           cmpb R42,25
+448d:?df 1a              je 44a9
+448f:?a1 96 03 38        ldw R38,396
+4493:?45 20 00 38 30     ad3w R30,R38,20
+4498:?20 17              sjmp 44b1
+449a:?71 fb ed           an2b Red,fb
+449d:?b1 bf 42           ldb R42,bf
+44a0:?73 7a a9 42        an2b R42,[R7a+a9]
+44a4:?c7 7a a9 42        stb R42,[R7a+a9]
+44a8:?f0                 ret
+44a9:?a1 82 03 38        ldw R38,382
+44ad:?a1 96 03 30        ldw R30,396
+44b1:?b1 0e 35           ldb R35,e
+44b4:?2e 9f              scall 4355
+44b6:?91 04 ed           orb Red,4
+44b9:?af 7a a5 42        ldzbw R42,[R7a+a5]
+44bd:?a1 01 00 40        ldw R40,1
+44c1:?09 42 40           shlw R40,R42
+44c4:?09 01 42           shlw R42,1
+44c7:?45 00 09 42 36     ad3w R36,R42,900  ; #0900
+44cc:?ae 39 3a           ldzbw R3a,[R38++]
+44cf:?88 00 3a           cmpw R3a,R0
+44d2:?df 2a              je 44fe
+44d4:?2e 3b              scall 4311
+44d6:?80 40 3c           orw R3c,R40
+44d9:?c2 36 3a           stw R3a,[R36]
+44dc:?45 0f 00 38 42     ad3w R42,R38,f
+44e1:?88 42 30           cmpw R30,R42
+44e4:?d1 18              jleu 44fe
+44e6:?af 38 0f 3a        ldzbw R3a,[R38+f]
+44ea:?88 00 3a           cmpw R3a,R0
+44ed:?df 0f              je 44fe
+44ef:?2e 20              scall 4311
+44f1:?08 01 40           shrw R40,1
+44f4:?80 40 3c           orw R3c,R40
+44f7:?09 01 40           shlw R40,1
+44fa:?c3 36 fe 3a        stw R3a,[R36+fe]
+44fe:?c3 7a 84 38        stw R38,[R7a+84]
+4502:?c3 7a 86 30        stw R30,[R7a+86]
+4506:?99 0f 9d           cmpb R9d,f
+4509:?d7 0f              jne 451a
+450b:?71 fb ed           an2b Red,fb
+450e:?b3 7a 9c 42        ldb R42,[R7a+9c]
+4512:?99 26 42           cmpb R42,26
+4515:?d7 03              jne 451a
+4517:?71 fb 49           an2b R49,fb
+451a:?f0                 ret
+451b:?b3 7a a6 3a        ldb R3a,[R7a+a6]
+451f:?c7 7a 96 3a        stb R3a,[R7a+96]
+4523:?cc 00              pop R0
+4525:?f0                 ret
+4526:?ef 57 fe           call 4380
+4529:?ef 15 fd           call 4241
+452c:?f0                 ret
+452d:?01 48              clrw R48
+452f:?43 02 30 43 03     an3w R3,R43,[R2+30]

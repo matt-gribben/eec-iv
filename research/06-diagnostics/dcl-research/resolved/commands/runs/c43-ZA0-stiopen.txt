@@ -1,0 +1,35 @@
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  RAM 06e0 before: [00, 00, 00, 00, 00, 00, 00, 00, 00]  [06f8]=00
+    43: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+  RAM 06e0 after: [b1, 5a, 30, c7, 01, f8, 06, 30, f0]
+    W    3.9940s pc~5b3f [03cf] ac -> bc
+    W    4.1440s pc~5901 [03cf] bc -> ac
+    W    4.3218s pc~5c3d [03d0] 00 -> e0
+    W    4.3218s pc~5c3d [03d1] 00 -> 06
+    W    4.3310s pc~8c88 [03d0] e0 -> 00
+    W    4.3310s pc~8c88 [03d1] 06 -> 00
+    45 before 01: exec Some(45) recv Some(03) err Some(ac1f) dmr Some(0000)
+    W    4.8741s pc~5b3f [03cf] ac -> bc
+    W    5.0240s pc~5901 [03cf] bc -> ac
+    W    5.0340s pc~5b3f [03cf] ac -> bc
+  [06f8]=00 exec=0000
+    W    5.1840s pc~5901 [03cf] bc -> ac
+    W    5.3540s pc~5b30 [03ce] 1f -> 00
+    W    5.3540s pc~5b30 [03cf] ac -> 00
+    01: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    W    5.5141s pc~5b3f [03cf] 00 -> 10
+    W    5.6640s pc~5901 [03cf] 10 -> 00
+    W    5.8418s pc~5c3d [03d0] 00 -> e0
+    W    5.8418s pc~5c3d [03d1] 00 -> 06
+    W    5.8429s pc~06e3 [06f8] 00 -> 5a
+    W    6.1216s pc~5b3f [03cf] 00 -> 04
+    W    6.1216s pc~5c3d [03d0] e0 -> 00
+    W    6.1216s pc~5c3d [03d1] 06 -> 00
+    W    6.1306s pc~8c90 [03ce] 00 -> 0f
+    W    6.1306s pc~8c90 [03cf] 04 -> 8c
+    45 after 01: exec Some(45) recv Some(03) err Some(8c0f) dmr Some(0000)
+    W    6.3941s pc~5b3f [03cf] 8c -> 9c
+    W    6.5440s pc~5901 [03cf] 9c -> 8c
+    W    6.5540s pc~5b3f [03cf] 8c -> 9c
+  [06f8]=5a exec=0000 EER-writes see watch; err 9c0f

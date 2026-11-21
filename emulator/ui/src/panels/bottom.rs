@@ -2,6 +2,7 @@
 //! the vehicle (`panels/engine.rs`) and routines (`panels/routines.rs`).
 
 use crate::app::{BottomTab, EecApp};
+use crate::glossary;
 use crate::run_loop::SECS_PER_STATE;
 use crate::theme;
 use crate::panels::toolbar::group;
@@ -49,7 +50,7 @@ impl EecApp {
                 this.refocus(window, cx);
                 cx.notify();
             }))
-            .children(TABS.map(|(label, _)| Tab::new().label(label)));
+            .children(TABS.map(|(label, _)| Tab::new().label(label).tooltip(theme::gloss(&format!("tab.{label}")))));
 
         // With no ROM every tab is empty.
         if !has_rom {
@@ -65,11 +66,11 @@ impl EecApp {
                 .child(body);
         }
 
-        let count_label = |text: String| div().font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text);
+        let count_label = |key: &'static str, text: String| div().id(key).font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text).tooltip(theme::gloss(key));
         let extra = match self.tab {
             BottomTab::Vehicle | BottomTab::Routines => unreachable!("rendered above"),
             BottomTab::Memory => h_flex().child(theme::goto_input("mem-goto", &self.mem_input, self.mem_invalid, true)),
-            BottomTab::HsoLog => h_flex().child(count_label(format!("{} events", group(hso_len as u64)))),
+            BottomTab::HsoLog => h_flex().child(count_label("log.events", format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
                 .gap_3()
                 .child(theme::tipped(
@@ -84,9 +85,9 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         })),
-                    theme::tip("Last 1,000 instructions"),
+                    theme::tip(glossary::with("trace.Record", "Last 1,000 instructions")),
                 ))
-                .child(count_label(format!("{} instructions", group(trace_len as u64)))),
+                .child(count_label("trace.count", format!("{} instructions", group(trace_len as u64)))),
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
@@ -99,17 +100,43 @@ impl EecApp {
             BottomTab::HsoLog => uniform_list(id, count, cx.processor(Self::hso_rows)),
             BottomTab::Trace => uniform_list(id, count, cx.processor(Self::trace_rows)),
         };
-        let header = match self.tab {
+        // The column headers, one span per column with its definition.
+        let header: Vec<(String, &'static str)> = match self.tab {
             BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines => {
-                let mut h = String::from("Addr  ");
+                let mut h = String::new();
                 for i in 0..16 {
                     let _ = write!(h, " {i:X} ");
                 }
-                h
+                vec![("Addr  ".to_string(), "mem.Addr"), (h, "mem.cols")]
             }
-            BottomTab::HsoLog => format!("{:>6}  {:>14}  {:>12}  {:>4}  {:>3}  {:>8}", "#", "States", "t ms", "Time", "Cmd", "Bits"),
-            BottomTab::Trace => format!("{:>12}  {:>4}  {:<28} {:>4}  {:>4}  {:>14}", "#", "PC", "Instruction", "SP", "PSW", "States"),
+            BottomTab::HsoLog => vec![
+                (format!("{:>6}", "#"), "log.#"),
+                (format!("  {:>14}", "States"), "log.States"),
+                (format!("  {:>12}", "t ms"), "log.t ms"),
+                (format!("  {:>4}", "Time"), "log.Time"),
+                (format!("  {:>3}", "Cmd"), "log.Cmd"),
+                (format!("  {:>8}", "Bits"), "log.Bits"),
+            ],
+            BottomTab::Trace => vec![
+                (format!("{:>12}", "#"), "trace.#"),
+                (format!("  {:>4}", "PC"), "trace.PC"),
+                (format!("  {:<28}", "Instruction"), "trace.Instruction"),
+                (format!(" {:>4}", "SP"), "trace.SP"),
+                (format!("  {:>4}", "PSW"), "trace.PSW"),
+                (format!("  {:>14}", "States"), "trace.States"),
+            ],
         };
+        // The header is drawn as one string (so it lines up with the rows); each column's tooltip
+        // is an invisible box over its span, placed by character count.
+        let advance = theme::tok().t_ui * theme::MONO_ADVANCE;
+        let mut at = 0usize;
+        let mut boxes = Vec::new();
+        for (text, key) in &header {
+            let n = text.chars().count();
+            boxes.push(div().id(*key).absolute().top_0().h_full().left(px(at as f32 * advance)).w(px(n as f32 * advance)).tooltip(theme::gloss(key)));
+            at += n;
+        }
+        let header = div().relative().h_full().child(header.into_iter().map(|(text, _)| text).collect::<String>()).children(boxes);
 
         v_flex()
             .size_full()

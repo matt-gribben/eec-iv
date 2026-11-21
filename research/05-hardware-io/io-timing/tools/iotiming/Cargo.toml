@@ -1,0 +1,13 @@
+[package]
+name = "iotiming"
+version = "0.1.0"
+edition = "2021"
+description = "Per-strategy software timing profiler over the eec-emu core (research tool)"
+
+[dependencies]
+eec-emu = { path = "../../../../../emulator" }
+
+[workspace]
+
+[profile.release]
+debug = false

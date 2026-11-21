@@ -1,0 +1,13 @@
+{"cmd":"set_ad","channel":11,"counts":1023}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_koeo","max_blocks":60}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"dcl_command","code":3,"nibble":4}
+{"cmd":"run","seconds":3}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_koeo","max_blocks":40}

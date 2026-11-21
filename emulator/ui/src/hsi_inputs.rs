@@ -5,13 +5,13 @@
 
 use crate::app::EecApp;
 use crate::gates::Control;
+use crate::glossary::{self, Port};
 use crate::labels::Labels;
 use crate::controls::{self, Driver, Kind};
 use crate::theme;
 use gpui_kit::component::slider::SliderState;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub fn rpm_slider(cx: &mut App) -> Entity<SliderState> {
@@ -32,11 +32,16 @@ impl EecApp {
     fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let h = theme::tok().row_ctrl;
         let c = controls::hsi_pin(&self.machine, i, self.routine_drives_sti());
+        let about = glossary::pin(Port::Hsi, i, name);
         let control = match c.kind {
-            Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, h).into_any_element(),
+            Kind::Pulse(a) => {
+                let row = theme::pulse(("hsi", i), name, a, c.by, h, &about);
+                // The tooltip shots rest on HSI pin 0 while the engine drives it.
+                return if i == 0 { theme::probe(row, "@hsi-0") } else { row }.into_any_element();
+            }
             Kind::Lamp { on } => {
-                let lamp = theme::pin(("hsi", i), theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element(), name, h);
-                return lamp.when_some(c.by, |d, by| d.tooltip(theme::tip(by.tooltip()))).into_any_element();
+                let lamp = theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element();
+                return theme::pin(("hsi", i), lamp, name, h, glossary::join(&about, c.by.map_or("", |by| by.tooltip()))).into_any_element();
             }
             Kind::Switch { on, enabled } => Switch::new(("hsi-switch", i))
                 .xsmall()
@@ -55,7 +60,7 @@ impl EecApp {
                 .into_any_element(),
             _ => div().into_any_element(),
         };
-        theme::pin(("hsi", i), control, name, h).into_any_element()
+        theme::pin(("hsi", i), control, name, h, about).into_any_element()
     }
 
     pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
@@ -65,7 +70,7 @@ impl EecApp {
         let sti_gate = self.machine.gate(Control::StiSwitch);
         let sti = match controls::sti(&self.machine, self.routine_drives_sti()).kind {
             // A routine grounds and opens STI itself: an indicator while it runs.
-            Kind::Lamp { on } => theme::driven_lamp("sti", "STI grounded", on, Driver::Routine).into_any_element(),
+            Kind::Lamp { on } => theme::driven_lamp("sti", "STI grounded", on, Driver::Routine, glossary::text("inputs.STI grounded")).into_any_element(),
             Kind::Switch { on, enabled } => {
                 let sw = Switch::new("sti")
                     .xsmall()
@@ -82,14 +87,14 @@ impl EecApp {
                         cx.notify();
                     }))
                     .into_any_element();
-                theme::tipped_if("sti-tip", sw, sti_gate.err().filter(|_| has_rom))
+                theme::tipped_about("sti-tip", sw, glossary::text("inputs.STI grounded"), sti_gate.err().filter(|_| has_rom))
             }
             _ => div().into_any_element(),
         };
         v_flex()
             .gap_1()
             .w_full()
-            .child(theme::section("HSI inputs"))
+            .child(theme::section_tip("HSI inputs", "hsi-section", glossary::text("inputs.HSI inputs")))
             .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
             .child(div().h(px(t.row_ctrl)).flex().items_center().child(sti))
     }

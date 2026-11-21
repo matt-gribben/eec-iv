@@ -1,0 +1,7 @@
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":3}
+{"cmd":"set_ad","channel":9,"counts":564}
+{"cmd":"set_ad","channel":8,"counts":136}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"run","seconds":4}
+{"cmd":"dcl_pids","pids":[[1,5,6,15,16,37]]}

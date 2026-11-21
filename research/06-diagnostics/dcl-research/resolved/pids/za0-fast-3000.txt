@@ -1,0 +1,64 @@
+; PIP on HSI0: 3000 rpm x 4 per rev, half period 12500 states
+; eec-iv/eecanalyzer/CBAZA/ZA0.BIN  ad = [40, 100, 160, 220, 280, 340, 400, 460, 520, 580, 640, 700, 760, 820, 880, 940]
+; ran 8.00 s, 5452941 instructions, interrupts [0, 50, 0, 0, 0, 6396, 0, 3196]
+
+# PID values at the end (raw RAM, value the handler sends = (RAM >> shift) & 0xFFF), min-max after 1 s
+PID 01: [00ac] word >>4  ram 0x2ee1 (12001)  sent 0x2ee (750)  range 11996-12001
+PID 02: entry 0000 00: no RAM (R0) -> 0
+PID 03: [085f] byte >>0  ram 0x00e0 (224)  sent 0x0e0 (224)  range 224-224
+PID 04: [046c] byte >>0  ram 0x0076 (118)  sent 0x076 (118)  range 118-118
+PID 05: [010e] word >>6  ram 0x9100 (37120)  sent 0x244 (580)  range 37120-37120
+PID 06: [010c] word >>6  ram 0x8200 (33280)  sent 0x208 (520)  range 33280-33280
+PID 07: [0110] word >>6  ram 0xbe00 (48640)  sent 0x2f8 (760)  range 48640-48640
+PID 08: [0114] word >>6  ram 0xaf00 (44800)  sent 0x2bc (700)  range 44800-44800
+PID 09: [011a] word >>6  ram 0x7300 (29440)  sent 0x1cc (460)  range 29440-29440
+PID 0a: entry 0000 86: no RAM (R0) -> 0
+PID 0b: [010a] word >>6  ram 0x1900 (6400)  sent 0x064 (100)  range 6400-6400
+PID 0c: [0328] word >>4  ram 0x0bac (2988)  sent 0x0ba (186)  range 2988-3026
+PID 0d: [032c] word >>4  ram 0x5f00 (24320)  sent 0x5f0 (1520)  range 24064-24320
+PID 0e: [00d8] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 0f: [00b0] byte >>0  ram 0x0027 (39)  sent 0x027 (39)  range 39-39
+PID 10: [00af] byte >>0  ram 0x002d (45)  sent 0x02d (45)  range 45-45
+PID 11: [0331] byte >>0  ram 0x007c (124)  sent 0x07c (124)  range 124-124
+PID 12: entry 0000 84: no RAM (R0) -> 0
+PID 13: [00d6] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 14: entry 0000 00: no RAM (R0) -> 0
+PID 15: [00be] word >>4  ram 0x7e80 (32384)  sent 0x7e8 (2024)  range 32384-32384
+PID 16: entry 0000 00: no RAM (R0) -> 0
+PID 17: [047d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 18: [047e] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 19: entry 0000 00: no RAM (R0) -> 0
+PID 1a: [052e] word >>0  ram 0x0080 (128)  sent 0x080 (128)  range 128-2176
+PID 1b: [0530] word >>0  ram 0x0064 (100)  sent 0x064 (100)  range 4-100
+PID 1c: [0116] word >>6  ram 0x4600 (17920)  sent 0x118 (280)  range 17920-17920
+PID 1d: [032a] word >>4  ram 0x0bac (2988)  sent 0x0ba (186)  range 2988-3026
+PID 1e: [053b] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 1f: [053c] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 20: [053d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 21: [053e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 22: [053f] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 23: [0540] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 24: [00a0] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 25: [00a1] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 26: [0314] word >>4  ram 0xa000 (40960)  sent 0xa00 (2560)  range 40960-40960
+PID 27: [0318] word >>4  ram 0x4698 (18072)  sent 0x469 (1129)  range 18068-18112
+PID 28: [085a] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 29: [085c] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 2a: [0620] byte >>0  ram 0x0040 (64)  sent 0x040 (64)  range 64-73
+PID 2b: [00d4] word >>4  ram 0x3c00 (15360)  sent 0x3c0 (960)  range 15360-15360
+PID 2c: [032e] word >>4  ram 0x5f00 (24320)  sent 0x5f0 (1520)  range 24064-24320
+PID 2d: [00cc] byte >>0  ram 0x0007 (7)  sent 0x007 (7)  range 0-7
+PID 2e: [0108] word >>6  ram 0x3700 (14080)  sent 0x0dc (220)  range 14080-14080
+PID 2f: [0112] word >>6  ram 0xa000 (40960)  sent 0x280 (640)  range 40960-40960
+PID 30: [026c] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 31: entry 0000 00: no RAM (R0) -> 0
+PID 32: [0239] byte >>0  ram 0x0006 (6)  sent 0x006 (6)  range 6-6
+PID 33: [02c2] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 34: [0280] word >>3  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 35: [029a] word >>4  ram 0x58fc (22780)  sent 0x58f (1423)  range 22780-22780
+PID 36: [028e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 37: [0118] word >>6  ram 0x0a00 (2560)  sent 0x028 (40)  range 2560-2560
+PID 38: [023b] byte >>0  ram 0x000e (14)  sent 0x00e (14)  range 14-14
+PID 39: entry 0000 00: no RAM (R0) -> 0
+
+# Accesses (addr pc rw count ctx values dis)

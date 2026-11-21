@@ -200,6 +200,17 @@ fn every_command_round_trips_through_json() {
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
             C::Routine { source: eec_emu::session::RoutineSource::Builtin(_), .. } => "routine builtin",
             C::Log => "log",
+            C::DclAttach => "dcl_attach",
+            C::DclDetach => "dcl_detach",
+            C::DclHandshake => "dcl_handshake",
+            C::DclSend(eec_emu::session::DclMessage::Uart { .. }) => "dcl_send bytes",
+            C::DclSend(eec_emu::session::DclMessage::Block { .. }) => "dcl_send words",
+            C::DclCommand { .. } => "dcl_command",
+            C::DclBaud { .. } => "dcl_baud",
+            C::DclPids { .. } => "dcl_pids",
+            C::DclFaults => "dcl_faults",
+            C::DclKoeo { .. } => "dcl_koeo",
+            C::DclFrames { .. } => "dcl_frames",
         }
     }
     let Some(rom) = a9l() else { return };
@@ -257,6 +268,25 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
         json!({"cmd":"routine","builtin":"koeo"}),
         json!({"cmd":"log"}),
+        json!({"cmd":"dcl_attach"}),
+        json!({"cmd":"dcl_detach"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_send","bytes":"00 00 00 00 00 01 82 00 00 00 83","listen_s":0.5}),
+        json!({"cmd":"dcl_send","bytes":[0, 0, 0, 0, 0, 1, "0x04", 0, 0, 0, 5]}),
+        json!({"cmd":"dcl_send","words":[1, 4095, "0x26", null],"rows":[[1, null, 17], []],"blocks":2}),
+        json!({"cmd":"dcl_send","words":[null, null, null, null]}),
+        json!({"cmd":"dcl_command","code":"0x26","nibble":4,"param":0}),
+        json!({"cmd":"dcl_command","code":3,"nibble":1}),
+        json!({"cmd":"dcl_baud","baud":2400}),
+        json!({"cmd":"dcl_pids","pids":[1, 17, 9]}),
+        json!({"cmd":"dcl_pids","pids":[[1, 17], [6, 16]]}),
+        json!({"cmd":"dcl_faults"}),
+        json!({"cmd":"dcl_koeo","max_blocks":40}),
+        json!({"cmd":"dcl_koeo","max_blocks":40,"numberless":"silent"}),
+        json!({"cmd":"dcl_koeo","numberless":"hold"}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"dcl_frames","last":2}),
+        json!({"cmd":"dcl_frames"}),
     ];
     let mut seen = std::collections::BTreeSet::new();
     for req in &requests {
@@ -268,7 +298,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 35, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 46, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -548,4 +578,116 @@ fn strategy_requests_through_json() {
     handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
     let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
     assert_eq!(log["count"], 1, "{log}");
+}
+
+/// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists
+/// them, each answers with its fields; dcl_koeo with the silent host restarts the module at 19200
+/// (an ok response with that outcome, logged with its numberless field), and KOEO is then refused
+/// until a power-on (an error naming why); after reset, KOEO at 19200 with the hold host and at
+/// 2400 give the list. The log holds every DCL command but the dcl_frames query, and replaying it
+/// into a fresh session gives the same responses. Through the binary, `--ledgers` and a script
+/// give the same lines twice, and A9L refuses with the one template.
+#[test]
+fn dcl_requests_through_json_and_replay() {
+    let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+    let x1l = research.join("roms/public/eec-iv/openeec-X1L/X1L.bin");
+    let Some(a9l) = a9l() else { return };
+    if !x1l.exists() {
+        return;
+    }
+    let base = Path::new(".");
+    let mut s = Session::new();
+    let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
+    let names: Vec<&str> = help["commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).filter(|n| n.starts_with("dcl_")).collect();
+    assert_eq!(names, ["dcl_attach", "dcl_detach", "dcl_handshake", "dcl_send", "dcl_command", "dcl_baud", "dcl_pids", "dcl_faults", "dcl_koeo", "dcl_frames"]);
+    let ledgers = json!({"cmd":"ledgers","dir":research.to_str().unwrap()}).to_string();
+    assert_eq!(handle_line(&mut s, &ledgers, base).unwrap()["ok"], true);
+    let script = [
+        json!({"cmd":"load","path":x1l.to_str().unwrap()}),
+        json!({"cmd":"dcl_attach"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_command","code":"0x03","nibble":1}),
+        json!({"cmd":"dcl_send","words":[1, 4095, 259, 0],"blocks":2}),
+        json!({"cmd":"dcl_pids","pids":[1, 17, 9]}),
+        json!({"cmd":"dcl_faults"}),
+        json!({"cmd":"dcl_koeo","numberless":"silent"}),
+        json!({"cmd":"run","seconds":1}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"reset"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"reset"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_baud","baud":2400}),
+        json!({"cmd":"dcl_koeo","max_blocks":40}),
+        json!({"cmd":"dcl_frames","last":1}),
+        json!({"cmd":"dcl_command","code":"0x80","nibble":1}),
+    ];
+    let out: Vec<Json> = script.iter().map(|r| handle_line(&mut s, &r.to_string(), base).unwrap()).collect();
+    let by = |cmd: &str| out.iter().find(|r| r["cmd"] == cmd).unwrap().clone();
+    assert_eq!((by("dcl_handshake")["echo"].clone(), by("dcl_handshake")["baud"].clone()), (json!(1), json!(19200)));
+    assert_eq!(by("dcl_command")["handler"], "0x446A");
+    assert_eq!(by("dcl_command")["executing_echo"], 3);
+    assert_eq!(by("dcl_send")["blocks"][1]["status"]["executing"], 3);
+    assert_eq!(by("dcl_pids")["values"][0]["entry"]["addr"], "0x00A8");
+    assert_eq!(by("dcl_faults")["codes"][0], json!({"hex":"15","number":15}));
+    let koeo: Vec<&Json> = out.iter().filter(|r| r["cmd"] == "dcl_koeo").collect();
+    assert_eq!((koeo[0]["ok"].clone(), koeo[0]["outcome"].clone(), koeo[0]["numberless"].clone()), (json!(true), json!("module_restarted"), json!("silent")));
+    assert_eq!(koeo[1]["ok"], false);
+    assert!(koeo[1]["error"].as_str().unwrap().starts_with("dcl_koeo: command 25 starts no self-test: test flags 0x002A = 0x10, bit 4 set (KOEO blocked until a power-on"), "{}", koeo[1]);
+    let list = |r: &Json| r["codes"].as_array().unwrap().iter().map(|c| c["number"].as_i64().unwrap()).collect::<Vec<_>>();
+    for k in &koeo[2..] {
+        assert_eq!((k["outcome"].clone(), k["numberless"].clone(), k["release"].clone()), (json!("ok"), json!("hold"), json!("restart")), "{k}");
+        assert_eq!(list(k), [22, 26, 23, 79, 85, 87]);
+    }
+    assert_eq!((koeo[2]["baud"].clone(), koeo[3]["baud"].clone()), (json!(19200), json!(2400)));
+    assert!(koeo[2]["numberless_frames"].as_i64().unwrap() > 0);
+    assert_eq!(by("dcl_frames")["blocks"].as_array().unwrap().len(), 1);
+    let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
+    let logged: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
+    assert_eq!(
+        logged,
+        [
+            "ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_koeo", "run", "dcl_handshake", "reset", "dcl_handshake", "dcl_koeo", "reset", "dcl_handshake", "dcl_baud",
+            "dcl_koeo", "dcl_command"
+        ]
+    );
+    assert_eq!(log["commands"].as_array().unwrap()[8]["numberless"], "silent");
+    // Command 80 (pause) straight after the KOEO blocks: command 25 has stopped, so the module
+    // re-initialises (koeo_release "restart") before the pause runs. The response is ok, with that
+    // outcome, and logged, so the replay below runs it too.
+    let pause = out.last().unwrap();
+    assert_eq!((pause["ok"].clone(), pause["outcome"].clone()), (json!(true), json!("module_restarted")));
+
+    // Replay: the same responses, command for command.
+    let mut fresh = Session::new();
+    let mut buf = Vec::new();
+    let served = replay(&mut fresh, log.to_string().as_bytes(), &mut buf, base).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&buf));
+    let again = parse_lines(&String::from_utf8(buf).unwrap());
+    let originals: Vec<&Json> = out.iter().filter(|r| r["ok"] == true && r["cmd"] != "dcl_frames").collect();
+    assert_eq!(again.len(), originals.len() + 1, "ledgers, then every logged command");
+    for (a, b) in again[1..].iter().zip(&originals) {
+        if a["cmd"] == "load" {
+            continue; // the path is as logged
+        }
+        assert_eq!(&a, b);
+    }
+
+    // The binary: --ledgers, a script, twice the same bytes; A9L refuses.
+    let dir = TempDir::new("dcl");
+    let file = dir.0.join("dcl.jsonl");
+    let lines: Vec<String> = script[1..].iter().map(|r| r.to_string()).collect();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    let run = || bench().arg("--ledgers").arg(&research).arg(&x1l).arg("--script").arg(&file).output().unwrap();
+    let (a, b) = (run(), run());
+    assert_eq!(a.status.code(), Some(3), "the refused dcl_koeo");
+    assert!(a.stdout == b.stdout, "two runs differ");
+    let lines = parse_lines(&String::from_utf8(a.stdout).unwrap());
+    assert_eq!(lines.iter().filter(|l| l["ok"] == false).count(), 1);
+    let out = bench().arg("--ledgers").arg(&research).arg(&a9l).arg("--script").arg(&file).output().unwrap();
+    let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    let attach = lines.iter().find(|l| l["cmd"] == "dcl_attach").unwrap();
+    assert_eq!(attach["error"], "dcl_attach needs a DCL profile, and this image's strategy is not CBAZA (CBAZA) or b35a6967 (X1L) (verified: A9L (GUFB family))");
 }

@@ -1,0 +1,156 @@
+# iotiming <repo>/research/09-calibrations/roms/public/eec-iv/openeec-X1L/X1L.bin --pip 0:800:3 --wave 7:40 --wave 2:159 --warm 6 --secs 8 --mark 21d0 --dcl
+image <repo>/research/09-calibrations/roms/public/eec-iv/openeec-X1L/X1L.bin  xtal 15 MHz  state 0.2000 us  timer tick 2.400 us
+recorded 8.000 s real (after 6.000 s warm-up); instructions 9078484; watchdog resets 0; illegal 0
+emu states recorded 39999976  ford-recount states 47689269  ratio ford/emu 1.192
+base-level share: emu 64.5% of states
+final: SP 0072  INT_Mask b1  HSI_Mask a5  LSO c0  BIDI 09  pending 8c
+
+## interrupts (rates per real second; durations entry..RETI inclusive of nesting)
+vector              n     rate/s   interval us min/med/max            dur emu us min/med/p99/max          dur ford us min/med/p99/max          latency us med/p99/max   ford load %
+TIMER_OVF 0x2012      51       6.4   156099.2/ 157156.8/ 158496.4     19.2/   19.2/   19.2/   19.2     22.4/   22.4/   22.4/   22.4     7.8/ 194.4/ 194.4    0.0
+EXT_INT 0x2018       711      88.9    10904.0/  11249.8/  11646.8    374.4/  396.6/  810.6/  825.4    450.6/  475.8/  957.2/  968.0     0.0/ 346.6/ 397.0    5.2
+HSO1 0x201A         7894     986.8     1004.4/   1006.0/   1502.4    217.6/  241.0/  988.6/ 1148.4    255.8/  289.8/ 1128.4/ 1320.0     0.0/ 354.8/ 495.6   32.9
+HSI0 0x201E          639      79.9    11413.6/  12500.0/  13585.8      7.6/  197.2/  603.2/  603.2      8.8/  216.2/  702.2/  702.2     0.0/1035.4/1078.8    1.8
+INT_Mask writes (pc, value, count): 4017:02x51 4030:a1x51 403a:b1x51 6e76:a1x517 6e85:b1x517
+HSI_Mask writes (pc, value, count): 21ac:a5x517
+base-level interrupt-disabled windows: 10528  longest (ford us, emu us, DI pc): 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499
+
+## background markers (interval between hits: emu us min/med/max; base-level-only ford us min/med/max)
+mark 21d0: hits 517  emu-wall 14554/15415/17430  ford-bg-only 12110/12438/13123  ford-all 17369/18370/20708
+base-level routine entries (after call/ret at depth 0), top 30: pc count med-interval-us max-interval-us
+  21b8  21065        49      3990
+  5538  18510        21      7049
+  5436  10754       254      7153
+  2f3a   9250        41     16364
+  54d1   7983       247      6610
+  54a1   6288       350      6092
+  549f   6260       350      6728
+  5529   6171       318      7663
+  5519   6170       318      7092
+  5534   6168       318      7098
+  2c1e   5136        79     15945
+  2d63   4632        21     17239
+  53b5   4628       423     11958
+  2f19   4622       100     16373
+  2f14   4616        99     16380
+  5503   4599       307      8189
+  2c20   3106        93     16373
+  2ef4   3092        93     16373
+  53c0   2884      3116     10451
+  54a8   2178      2563     15153
+  54a6   1666      1677     16272
+  6d29   1550       386     16810
+  6d4f   1549       107     17183
+  542b   1547      4530     16008
+  2ef1   1544       101     17472
+  5568   1536      4271     12639
+  6d17   1030     13785     16917
+  24b0   1028     12381     16119
+  6d47   1028     14283     17327
+  53bd   1027     14472     17284
+
+## HSO (lead = time tag - timer when the command was written, ticks; dt = interval between successive commands with the same byte, by fire time, us min/med/max)
+CAM max occupancy 5 of 12; holding-register overwrites 0; commands fired 47771
+ch 2: cmds   7894 sets    330 clears   7564 lead ticks min/med/max 2/3/3  cmd bytes 02x7564,12x330  pcs 3ea1x7894  dt 02:988/1006/2029us 12:2008/2014/74118us
+ch 5: cmds    640 sets    320 clears    320 lead ticks min/med/max 3/3/4  cmd bytes 05x320,15x320  pcs 3c2bx640  dt 05:24962/25000/25038us 15:24828/24976/25193us
+ch 6: cmds    212 sets    106 clears    106 lead ticks min/med/max 1/2/1637  cmd bytes 06x106,16x106  pcs 3c2bx212  dt 06:74638/74994/75126us 16:74860/74995/75128us
+ch 7: cmds    212 sets    106 clears    106 lead ticks min/med/max 1/2/1644  cmd bytes 07x106,17x106  pcs 3c2bx212  dt 07:74636/74994/75126us 17:74863/74995/75128us
+ch 8: cmds   2562 sets   1281 clears   1281 lead ticks min/med/max 687/1122/1637  cmd bytes 08x1281,18x1281  pcs 3c2bx2562  dt 08:6247/6250/6252us 18:6247/6250/6252us
+ch 9: cmds   7894 sets      0 clears   7894 lead ticks min/med/max 2/3/3  cmd bytes 09x7894  pcs 3e7cx7894  dt 09:990/1006/1502us
+ch a: cmds   7893 sets      0 clears      0 lead ticks min/med/max 347/354/392  cmd bytes 2ax7893  pcs 3f2ex7893  dt 2a:1003/1006/1501us
+
+## HSI
+FIFO+holding max occupancy 3  lost 0  captures 6691  pops 3824
+age at pop (emu, from time tag): min 7.2 med 307.2 p99 976.8 max 1015.2 us
+pop pcs: 3ccex3824
+
+## A/D starts per channel (interval emu us min/med/max; writer pcs)
+ch  1: starts    543 rate     67.9/s  interval 242/15321/17430  pcs 3ac0x543
+ch  2: starts    558 rate     69.8/s  interval 207/15294/17624  pcs 3ac0x558
+ch  3: starts    553 rate     69.1/s  interval 227/15303/17624  pcs 3ac0x553
+ch  4: starts    559 rate     69.9/s  interval 207/15294/17678  pcs 3ac0x559
+ch  6: starts   8534 rate   1066.8/s  interval 94/1006/1022  pcs 3d4bx7894,460cx640
+ch  7: starts    554 rate     69.2/s  interval 227/15303/17678  pcs 3ac0x554
+ch  8: starts    549 rate     68.6/s  interval 227/15295/17678  pcs 3ac0x549
+ch  9: starts    571 rate     71.4/s  interval 227/15282/17678  pcs 3ac0x571
+ch 10: starts    557 rate     69.6/s  interval 207/15301/17678  pcs 3ac0x557
+ch 11: starts    563 rate     70.4/s  interval 227/15298/17670  pcs 3ac0x563
+ch 12: starts    550 rate     68.8/s  interval 227/15321/17374  pcs 3ac0x550
+ch 15: starts    517 rate     64.6/s  interval 14541/15407/17374  pcs 3ac0x517
+first starts in order: 6 6 6 1 2 3 4 7 6 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 6 4 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 7 8 9 10 11 6 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 6 1
+
+## watchdog
+kicks 3946  interval us min 1231.8 med 2012.4 max 2929.2  pcs 400fx3946
+
+## ports
+LSO 0x02: writes 15785  write interval us min/med/max 3/872/1455  writer pcs 3f3bx7893,4009x3946,4011x3946
+   bit 6: changes   7892  interval us min/med/max 3/3/2927  changing pcs 4009,4011
+BIDI 0x03: writes 7893  write interval us min/med/max 902/1006/1501  writer pcs 3f41x7893
+EXT 0900: writes 711  write interval us min/med/max 10882/11250/11673  writer pcs 419bx711
+   bit 0: changes    213  interval us min/med/max 11205/44645/67556  changing pcs 419b
+EXT 0901: writes 711  write interval us min/med/max 10882/11250/11673  writer pcs 419bx711
+   bit 0: changes    711  interval us min/med/max 10882/11250/11673  changing pcs 419b
+   bit 1: changes    356  interval us min/med/max 22084/22500/22763  changing pcs 419b
+   bit 2: changes    178  interval us min/med/max 44581/44997/45423  changing pcs 419b
+   bit 3: changes     89  interval us min/med/max 89577/89976/90420  changing pcs 419b
+   bit 4: changes    498  interval us min/med/max 10882/11262/34027  changing pcs 419b
+   bit 5: changes    356  interval us min/med/max 22084/22500/22763  changing pcs 419b
+   bit 6: changes    178  interval us min/med/max 44581/44997/45423  changing pcs 419b
+   bit 7: changes     89  interval us min/med/max 89577/89976/90420  changing pcs 419b
+EXT 0902: writes 357  write interval us min/med/max 10882/11249/101651  writer pcs 4462x357
+   bit 0: changes     90  interval us min/med/max 33318/33968/146683  changing pcs 4462
+   bit 1: changes    134  interval us min/med/max 11007/45000/124006  changing pcs 4462
+   bit 2: changes     90  interval us min/med/max 22461/22922/157756  changing pcs 4462
+   bit 3: changes     90  interval us min/med/max 22461/22922/157756  changing pcs 4462
+   bit 4: changes    178  interval us min/med/max 11005/11313/124006  changing pcs 4462
+   bit 5: changes    224  interval us min/med/max 11007/22258/112913  changing pcs 4462
+   bit 6: changes     44  interval us min/med/max 179742/180005/180259  changing pcs 4462
+   bit 7: changes    134  interval us min/med/max 11196/33525/135279  changing pcs 4462
+EXT 0903: writes 357  write interval us min/med/max 10882/11249/101651  writer pcs 4462x357
+   bit 4: changes    178  interval us min/med/max 11005/22697/101651  changing pcs 4462
+   bit 5: changes    178  interval us min/med/max 11005/44581/101651  changing pcs 4462
+   bit 6: changes    134  interval us min/med/max 22131/22634/135257  changing pcs 4462
+   bit 7: changes    134  interval us min/med/max 11007/45000/124006  changing pcs 4462
+EXT 0904: writes 711  write interval us min/med/max 10882/11250/11673  writer pcs 4278x711
+   bit 0: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 1: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 2: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 3: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+EXT 0905: writes 711  write interval us min/med/max 10882/11250/11673  writer pcs 4278x711
+   bit 4: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 5: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 6: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+   bit 7: changes    213  interval us min/med/max 11186/44645/67556  changing pcs 4278
+EXT 0906: writes 711  write interval us min/med/max 10882/11249/11679  writer pcs 4278x711
+EXT 0907: writes 711  write interval us min/med/max 10882/11249/11679  writer pcs 4278x711
+EXT 0908: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+   bit 0: changes     14  interval us min/med/max 371424/528758/832215  changing pcs 4278
+   bit 1: changes      7  interval us min/med/max 753727/1080001/1473865  changing pcs 4278
+   bit 2: changes      4  interval us min/med/max 1608757/2024972/2711556  changing pcs 4278
+   bit 3: changes      2  interval us min/med/max 3633729/3633729/3633729  changing pcs 4278
+   bit 4: changes      1  interval us min/med/max -  changing pcs 4278
+   bit 5: changes      1  interval us min/med/max -  changing pcs 4278
+EXT 0909: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+   bit 4: changes     13  interval us min/med/max 371424/528758/1136242  changing pcs 4278
+   bit 5: changes      6  interval us min/med/max 753727/944971/2317692  changing pcs 4278
+   bit 6: changes      4  interval us min/med/max 1608757/2024972/2711556  changing pcs 4278
+   bit 7: changes      2  interval us min/med/max 3633729/3633729/3633729  changing pcs 4278
+EXT 090a: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+EXT 090b: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+EXT 090c: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+EXT 090d: writes 711  write interval us min/med/max 10882/11249/11687  writer pcs 4278x711
+EXT 091f: writes 517  write interval us min/med/max 14303/15394/17591  writer pcs 6e8ax517
+EXT 0920: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41ecx711
+   bit 0: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+   bit 1: changes    357  interval us min/med/max 10882/11249/101651  changing pcs 41ec
+   bit 2: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+   bit 3: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+   bit 4: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+   bit 5: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+   bit 6: changes    711  interval us min/med/max 10882/11247/11687  changing pcs 41ec
+EXT 0921: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41ecx711
+EXT 0927: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41e2x711
+EXT 0928: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41ddx711
+EXT 0929: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41ddx711
+EXT 092a: writes 711  write interval us min/med/max 10882/11247/11687  writer pcs 41e7x711
+EXT 092f: writes 7893  write interval us min/med/max 902/1006/1501  writer pcs 3f47x7893

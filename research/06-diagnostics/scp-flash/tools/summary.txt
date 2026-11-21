@@ -1,0 +1,468 @@
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 37 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12BE_NGIC9B3.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12BF_NGIC9BE.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12CD_NGIC9CF.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 39 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12FD_NGIC9F9.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12VC_NGIC9V7.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 36 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12WD_NGIC9WG.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/12ZE_NGIC9Z4.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/22AB_NGIC9AJ.256k.bin  banks [0, 1, 8, 9]  reached 13480 insns, 17.8% of bytes, 37 illegal stops, 1 branches to <0x2000, tables 45
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 197 sites over 80 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 5
+  D. copy loops: 27
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 14 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (1 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 6
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin  banks [0, 1, 8, 9]  reached 13530 insns, 17.9% of bytes, 37 illegal stops, 2 branches to <0x2000, tables 43
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 190 sites over 73 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 7
+  D. copy loops: 28
+  E. push <non-imm>; ret (indirect transfers): 6
+  G. raw ROMBANK-prefixed stores: 40 (3 reached)
+  H. raw push Rx/[Rx+d]; ret: 13 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 38 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 5
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CCAQA/A4X2.BIN  banks [1, 8]  reached 44562 insns, 66.7% of bytes, 157 illegal stops, 5 branches to <0x2000, tables 78
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 57 sites over 23 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 2
+  D. copy loops: 78
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 9 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 9 (1 reached)
+  I. raw call/jump (16-bit) to <0x2000: 25 (4 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 7
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 0
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CCAQA/VML0.BIN  banks [1, 8]  reached 44689 insns, 66.9% of bytes, 148 illegal stops, 5 branches to <0x2000, tables 78
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 57 sites over 23 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 2
+  D. copy loops: 78
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 9 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 8 (1 reached)
+  I. raw call/jump (16-bit) to <0x2000: 26 (4 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 7
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 0
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/BBS4.BIN  banks [1, 8]  reached 35038 insns, 82.8% of bytes, 493 illegal stops, 4 branches to <0x2000, tables 176
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 133 sites over 69 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 27 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 22
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/CCA1.BIN  banks [1, 8]  reached 34549 insns, 80.5% of bytes, 429 illegal stops, 6 branches to <0x2000, tables 166
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 134 sites over 70 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 4
+  D. copy loops: 109
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (2 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 29 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 20
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/DDX3.BIN  banks [1, 8]  reached 35342 insns, 83.4% of bytes, 513 illegal stops, 5 branches to <0x2000, tables 177
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 133 sites over 69 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 27 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 27
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/DDX4.BIN  banks [1, 8]  reached 35184 insns, 83.1% of bytes, 500 illegal stops, 4 branches to <0x2000, tables 175
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 133 sites over 69 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 27 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 22
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/FTE1.BIN  banks [1, 8]  reached 34007 insns, 80.7% of bytes, 461 illegal stops, 4 branches to <0x2000, tables 164
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 132 sites over 68 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 4
+  D. copy loops: 114
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 104 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 20
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/GGL4.BIN  banks [1, 8]  reached 35302 insns, 82.8% of bytes, 464 illegal stops, 4 branches to <0x2000, tables 180
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 136 sites over 72 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 21
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/GLS0.BIN  banks [1, 8]  reached 33556 insns, 79.9% of bytes, 447 illegal stops, 4 branches to <0x2000, tables 167
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 128 sites over 64 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 106
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/HDD0.BIN  banks [1, 8]  reached 33714 insns, 80.1% of bytes, 452 illegal stops, 4 branches to <0x2000, tables 168
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 128 sites over 64 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 106
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/HPP4.BIN  banks [1, 8]  reached 35420 insns, 83.1% of bytes, 463 illegal stops, 5 branches to <0x2000, tables 180
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 136 sites over 72 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (4 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 21
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/HYY1.BIN  banks [1, 8]  reached 32802 insns, 78.5% of bytes, 442 illegal stops, 4 branches to <0x2000, tables 159
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 129 sites over 65 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 104
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 33 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/JJT0.BIN  banks [1, 8]  reached 32809 insns, 78.5% of bytes, 443 illegal stops, 4 branches to <0x2000, tables 160
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 129 sites over 65 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 104
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 33 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/JPA1.BIN  banks [1, 8]  reached 33553 insns, 79.9% of bytes, 447 illegal stops, 4 branches to <0x2000, tables 167
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 128 sites over 64 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 106
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/JZP4.BIN  banks [1, 8]  reached 34742 insns, 82.3% of bytes, 485 illegal stops, 3 branches to <0x2000, tables 172
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 133 sites over 69 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 27 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 21
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/KFF4.BIN  banks [1, 8]  reached 34892 insns, 82.6% of bytes, 489 illegal stops, 4 branches to <0x2000, tables 173
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 133 sites over 69 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 119
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 27 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 21
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/KZA1.BIN  banks [1, 8]  reached 32752 insns, 78.4% of bytes, 436 illegal stops, 4 branches to <0x2000, tables 159
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 129 sites over 65 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 104
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 33 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/LJC1.BIN  banks [1, 8]  reached 33630 insns, 80.2% of bytes, 455 illegal stops, 4 branches to <0x2000, tables 162
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 132 sites over 68 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 4
+  D. copy loops: 114
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 104 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 20
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/LLX4.BIN  banks [1, 8]  reached 34297 insns, 80.2% of bytes, 426 illegal stops, 6 branches to <0x2000, tables 165
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 134 sites over 70 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 4
+  D. copy loops: 109
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (2 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 29 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 20
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/NNC1.BIN  banks [1, 8]  reached 33714 insns, 80.1% of bytes, 452 illegal stops, 4 branches to <0x2000, tables 168
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 128 sites over 64 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 106
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/NYC0.BIN  banks [1, 8]  reached 32755 insns, 78.4% of bytes, 436 illegal stops, 4 branches to <0x2000, tables 159
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 129 sites over 65 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 104
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 33 (2 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 24
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/PCL4.BIN  banks [1, 8]  reached 35202 insns, 82.6% of bytes, 455 illegal stops, 5 branches to <0x2000, tables 175
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 135 sites over 71 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 110
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (4 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 22
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/RCX5.BIN  banks [1, 8]  reached 30710 insns, 73.4% of bytes, 388 illegal stops, 4 branches to <0x2000, tables 125
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 104 sites over 61 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 101
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 28 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 17
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/SPP5.BIN  banks [1, 8]  reached 30735 insns, 73.4% of bytes, 388 illegal stops, 4 branches to <0x2000, tables 125
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 104 sites over 61 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 101
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 11 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 28 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 17
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4/ZXA4.BIN  banks [1, 8]  reached 35165 insns, 82.5% of bytes, 454 illegal stops, 6 branches to <0x2000, tables 174
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 135 sites over 71 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 3
+  D. copy loops: 110
+  E. push <non-imm>; ret (indirect transfers): 1
+  G. raw ROMBANK-prefixed stores: 40 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 31 (4 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 22
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN6/JJE1.BIN  banks [1, 8]  reached 29697 insns, 71.0% of bytes, 381 illegal stops, 4 branches to <0x2000, tables 123
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 104 sites over 63 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 2
+  D. copy loops: 105
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 41 (1 reached)
+  H. raw push Rx/[Rx+d]; ret: 12 (3 reached)
+  I. raw call/jump (16-bit) to <0x2000: 30 (3 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 28
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1
+=== research/09-calibrations/roms/public/eec-v/eecanalyzer/CQAB1/XDT2.BIN  banks [8, 1]  reached 33100 insns, 79.3% of bytes, 440 illegal stops, 16 branches to <0x2000, tables 139
+  A. stores resolved into 0x2000-0xFFFF: 2
+  B. stores resolved into 0x0400-0x1FFF: 113 sites over 67 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 4
+  D. copy loops: 110
+  E. push <non-imm>; ret (indirect transfers): 3
+  G. raw ROMBANK-prefixed stores: 42 (2 reached)
+  H. raw push Rx/[Rx+d]; ret: 10 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 48 (13 reached)
+  J. raw ldw #AMD-unlock-address: 2
+  K. reached writes to SFR 0x11 (bank select): 21
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 2
+=== research/09-calibrations/roms/public/eec-v/mercury64/RZASA/CBR2.bin  banks [0, 1, 8, 9]  reached 66884 insns, 76.8% of bytes, 505 illegal stops, 7 branches to <0x2000, tables 658
+  A. stores resolved into 0x2000-0xFFFF: 689
+  B. stores resolved into 0x0400-0x1FFF: 671 sites over 311 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 20
+  D. copy loops: 160
+  E. push <non-imm>; ret (indirect transfers): 2
+  G. raw ROMBANK-prefixed stores: 95 (8 reached)
+  H. raw push Rx/[Rx+d]; ret: 20 (4 reached)
+  I. raw call/jump (16-bit) to <0x2000: 55 (4 reached)
+  J. raw ldw #AMD-unlock-address: 3
+  K. reached writes to SFR 0x11 (bank select): 38
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1009
+=== research/09-calibrations/roms/public/eec-v/mercury64/RZASA/MPON_200601b3b2.bin  banks [0, 1, 8, 9]  reached 61979 insns, 72.6% of bytes, 375 illegal stops, 9 branches to <0x2000, tables 670
+  A. stores resolved into 0x2000-0xFFFF: 704
+  B. stores resolved into 0x0400-0x1FFF: 656 sites over 310 addresses
+  C. flash-command constants stored via pointer (EA unresolved or >=0x2000): 19
+  D. copy loops: 167
+  E. push <non-imm>; ret (indirect transfers): 3
+  G. raw ROMBANK-prefixed stores: 95 (7 reached)
+  H. raw push Rx/[Rx+d]; ret: 19 (5 reached)
+  I. raw call/jump (16-bit) to <0x2000: 53 (4 reached)
+  J. raw ldw #AMD-unlock-address: 3
+  K. reached writes to SFR 0x11 (bank select): 33
+  F. raw sweep, st/stb [R0+abs>=2000] at any offset: 1009

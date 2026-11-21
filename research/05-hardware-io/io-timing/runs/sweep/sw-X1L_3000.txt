@@ -1,0 +1,89 @@
+# iotiming <repo>/research/09-calibrations/roms/public/eec-iv/openeec-X1L/X1L.bin --pip 0:3000:3 --wave 7:150 --wave 2:159 --wave 5:130 --ad 6:900 --ad 7:800 --warm 4 --secs 4 --mark 21d0
+image <repo>/research/09-calibrations/roms/public/eec-iv/openeec-X1L/X1L.bin  xtal 15 MHz  state 0.2000 us  timer tick 2.400 us
+recorded 4.000 s real (after 4.000 s warm-up); instructions 5496334; watchdog resets 0; illegal 0
+emu states recorded 19999995  ford-recount states 23678340  ratio ford/emu 1.184
+base-level share: emu 58.0% of states
+final: SP 08c2  INT_Mask b1  HSI_Mask a5  LSO 80  BIDI 09  pending 0c
+
+## interrupts (rates per real second; durations entry..RETI inclusive of nesting)
+vector              n     rate/s   interval us min/med/max            dur emu us min/med/p99/max          dur ford us min/med/p99/max          latency us med/p99/max   ford load %
+TIMER_OVF 0x2012      25       6.2   156217.0/ 157236.6/ 158698.0     19.2/   19.2/   19.2/   19.2     22.4/   22.4/   22.4/   22.4     7.8/  15.0/  15.0    0.0
+HSO1 0x201A         3601     900.2     1004.4/   1006.4/   2070.4    217.6/  257.4/  655.6/  921.8    255.8/  302.6/  744.0/ 1060.6     0.0/ 984.8/1067.8   32.6
+HSI0 0x201E         1200     300.0     2415.4/   3333.4/   4255.2      7.6/  262.4/ 1037.6/ 1076.2      8.8/  290.4/ 1191.0/ 1236.2     0.0/ 300.8/ 922.8   16.5
+INT_Mask writes (pc, value, count): 4017:02x25 4030:a1x25 403a:b1x25 6e76:a1x185 6e85:b1x185
+HSI_Mask writes (pc, value, count): 21ac:a5x185
+base-level interrupt-disabled windows: 4065  longest (ford us, emu us, DI pc): 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499 17.8/13.6@7499
+
+## background markers (interval between hits: emu us min/med/max; base-level-only ford us min/med/max)
+mark 21d0: hits 185  emu-wall 20173/21645/23024  ford-bg-only 13748/14931/15636  ford-all 23792/25624/27215
+base-level routine entries (after call/ret at depth 0), top 30: pc count med-interval-us max-interval-us
+  5538   8791        21      8036
+  21b8   7522        53      3753
+  5436   5296       277      6199
+  2f3a   3624        41     21766
+  54d1   3136       245      8568
+  5519   2939       373      8079
+  5529   2937       373      9244
+  5534   2936       388      8085
+  54a1   2397       464      8551
+  549f   2383       464      8635
+  53c0   2202       804      8548
+  2c1e   2008       101     20715
+  2f19   1822        97     21775
+  2f14   1817        97     21782
+  53b5   1654       400     15495
+  5503   1652       381     12457
+  2d63   1640        21     22812
+  54a8   1101      3204     13046
+  2c20   1099        93     21775
+  2ef4   1097        93     21775
+  542b    919      3627     12944
+  54f4    735      1356     19952
+  54a6    729      1927     19830
+  2ef1    727       102     22718
+  6d4f    554       107     22686
+  5500    551      5425     21894
+  5568    551      7336     17921
+  6d29    551       534     22137
+  53bd    550      7426     22077
+  6944    546      2020     20089
+
+## HSO (lead = time tag - timer when the command was written, ticks; dt = interval between successive commands with the same byte, by fire time, us min/med/max)
+CAM max occupancy 7 of 12; holding-register overwrites 0; commands fired 28050
+ch 2: cmds   3601 sets    742 clears   2859 lead ticks min/med/max 2/2/3  cmd bytes 02x2859,12x742  pcs 3ea1x3601  dt 02:990/1009/3076us 12:1998/2033/19030us
+ch 5: cmds   1200 sets    600 clears    600 lead ticks min/med/max 784/1442/1647  cmd bytes 05x600,15x600  pcs 3c2bx1200  dt 05:6651/6667/6704us 15:6651/6667/6703us
+ch 6: cmds    400 sets    200 clears    200 lead ticks min/med/max 1/2/1638  cmd bytes 06x200,16x200  pcs 3c2bx400  dt 06:19539/20000/20115us 16:19885/20000/20116us
+ch 7: cmds    400 sets    200 clears    200 lead ticks min/med/max 1/2/1645  cmd bytes 07x200,17x200  pcs 3c2bx400  dt 07:19539/20000/20118us 17:19880/20000/20120us
+ch 8: cmds   1280 sets    640 clears    640 lead ticks min/med/max 362/1191/1668  cmd bytes 08x640,18x640  pcs 3c2bx1280  dt 08:6232/6250/6266us 18:5852/6250/6300us
+ch 9: cmds   3601 sets      0 clears   3601 lead ticks min/med/max 2/3/3  cmd bytes 09x3601  pcs 3e7cx3601  dt 09:990/1007/2068us
+ch a: cmds   3601 sets      0 clears      0 lead ticks min/med/max 347/353/392  cmd bytes 2ax3601  pcs 3f2ex3601  dt 2a:1003/1006/2071us
+
+## HSI
+FIFO+holding max occupancy 4  lost 0  captures 9417  pops 4713
+age at pop (emu, from time tag): min 7.2 med 151.2 p99 962.4 max 1020.0 us
+pop pcs: 3ccex4713
+
+## A/D starts per channel (interval emu us min/med/max; writer pcs)
+ch  1: starts    196 rate     49.0/s  interval 258/21464/23018  pcs 3ac0x196
+ch  2: starts    205 rate     51.2/s  interval 194/21432/23018  pcs 3ac0x205
+ch  3: starts    205 rate     51.2/s  interval 208/21432/23018  pcs 3ac0x205
+ch  4: starts    201 rate     50.2/s  interval 194/21501/23018  pcs 3ac0x201
+ch  6: starts   4801 rate   1200.2/s  interval 94/1005/1064  pcs 3d4bx3601,460cx1200
+ch  7: starts    198 rate     49.5/s  interval 194/21517/23018  pcs 3ac0x198
+ch  8: starts    206 rate     51.5/s  interval 194/21453/22797  pcs 3ac0x206
+ch  9: starts    205 rate     51.2/s  interval 226/21432/23277  pcs 3ac0x205
+ch 10: starts    205 rate     51.2/s  interval 217/21405/23079  pcs 3ac0x205
+ch 11: starts    205 rate     51.2/s  interval 194/21418/23079  pcs 3ac0x205
+ch 12: starts    204 rate     51.0/s  interval 194/21380/23079  pcs 3ac0x204
+ch 15: starts    185 rate     46.2/s  interval 20173/21583/23079  pcs 3ac0x185
+first starts in order: 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 3 4 7 8 9 10 11 12 15 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6
+
+## watchdog
+kicks 1800  interval us min 1934.2 med 2046.8 max 3048.4  pcs 400fx1800
+
+## ports
+LSO 0x02: writes 7201  write interval us min/med/max 3/865/2073  writer pcs 3f3bx3601,4009x1800,4011x1800
+   bit 6: changes   3601  interval us min/med/max 3/82/3046  changing pcs 3f3b,4009,4011
+BIDI 0x03: writes 3601  write interval us min/med/max 912/1007/2073  writer pcs 3f41x3601
+EXT 091f: writes 185  write interval us min/med/max 18856/21612/23011  writer pcs 6e8ax185
+EXT 092f: writes 3601  write interval us min/med/max 912/1007/2073  writer pcs 3f47x3601
