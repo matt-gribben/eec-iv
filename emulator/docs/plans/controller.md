@@ -1,6 +1,6 @@
 # Design: Xbox controller input for eec-ui (macOS first)
 
-**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges. Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges (merged 2026-11-19, `f8a02eb`). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
 
 Scope: drive the engine simulator, the ignition key and starter, and UI navigation from an Xbox One or Series controller, through the same command path as the UI's own controls. Claims are labelled FACT (with file:line or source), INFERENCE or UNKNOWN. Paths are relative to `emulator/`.
 

@@ -1,6 +1,6 @@
 # Emulator Readiness Report
 
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-21  
 **Scope:** Honest assessment of whether the research corpus supports starting an **8061/8065** software emulator that can eventually run **genuine** Ford EEC dumps.  
 **Not in scope:** Shipping code, cycle-perfect M-Bus electrical models, full vehicle plant.
 
@@ -12,6 +12,13 @@ Related: [technical-notes.md](./technical-notes.md), [open-questions.md](./open-
 > - M0–M4 are done. M6 smoke passes on 112/113 public EEC-IV images.
 > - M5 (HSI/HSO first model) and M7 (KOEO) are done for A9L: its self-test runs end to end and the STO codes decode (11 / 10 / 11 on a clean bench). Spec: [`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md).
 > - Findings that correct this corpus: [implementation-findings.md](./implementation-findings.md). Notably, the 8061 does **not** clear PSW.I on vectoring.
+>
+> **Update 2026-11-21:** current milestone status is the table in [`../../emulator/README.md`](../../emulator/README.md).
+> - A9L also runs with an engine simulator: KOER passes, closed loop holds λ 1.00, TFI and EDIS-4/6/8 ignition.
+> - DCL/CART on the 8061 (off by default); every rate and KOER traced ([`../06-diagnostics/dcl-research/resolved/`](../06-diagnostics/dcl-research/resolved/README.md)).
+> - Every A9L calibration lookup is defined in the GUFB ledger (137 of 139 census rows; the other two are RAM): [`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md).
+> - M8 (8065): V1 built ([`../../emulator/docs/plans/eec-v.md`](../../emulator/docs/plans/eec-v.md)): the 39 EEC-V images load and pass their code checksum; no 8065 interrupts yet (V2 planned).
+> - Timing gaps between the emulator and the documents: [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §9.2 (D1-D19).
 
 ## Executive summary
 
@@ -112,7 +119,7 @@ Aligned with [technical-notes.md](./technical-notes.md) §1.3 and expanded for c
 | Public EEC-IV reference ROMs | **113 images** (80 with verified zero-sum checksum) + SFR+0x100 CPU test programs | `09-calibrations/roms/public/README.md` |
 | Golden J3 bus traces | **2 short captures** (SD20 EEC-IV, VFA2 EEC-V; ROMs not public) | `11-j3-interface/captures/` |
 | GUFB strategy text | `10-sources/pdfs/GUFB-strategy-book.txt` | Naming / adaptive narrative, not executable |
-| GUFB XDF | `10-sources/GUFB.xdf` | Address map for A9L-class when a bin is obtained |
+| GUFB XDF | `10-sources/GUFB.xdf` | Names and scales for A9L-class images (A9L is in `roms/public/`; the GUFB ledger follows the code where they disagree) |
 | Opcode grid | `10-sources/8061_opcodes.txt` | Decode golden |
 | SAD sources | `SAD_Core.cpp` / `.h` | Cross-check decoder |
 | Pocket guide page images | `10-sources/EEC-IV_hbook/` | Human-verified encodings |

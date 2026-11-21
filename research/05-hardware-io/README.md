@@ -26,8 +26,12 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 | [hsi-sti-sto.md](./hsi-sti-sto.md) | 8061 HSI unit, STI input, LSO/STO output, HSO command rules, A9L KOEO inputs and STO code timing; implemented in the emulator. Source reports in [`hsi-koeo-research/`](./hsi-koeo-research/) |
 | [engine-sim-a9l.md](./engine-sim-a9l.md) | What an engine simulator must generate for A9L (PIP and signature PIP, IDM, VSS, BP, sensor transfer tables from the ROM) and how to measure its outputs (injector and SPOUT channels, spark-advance formula); closed-loop and KOER requirements. Implemented in `emulator/src/engine.rs` |
 | [a9l-tables-and-idle.md](./a9l-tables-and-idle.md) | A9L tuning tables (spark, open-loop fuel and their axes), where to hook a live table cursor (PC 0x36EA), the load and pulse-width equation (MAF 0.3168 kg/h per count, two-slope injector model), the idle-speed target and the idle-air (ISC) loop |
+| [a9l-definition/](./a9l-definition/README.md) | The traced A9L (GUFB) definition: a census of every calibration table, curve and timer set the strategy looks up (139 rows; 137 have a GUFB ledger entry, the other two are RAM), with the listing traces and poke runs behind each entry |
 | [edis.md](./edis.md) | EDIS-4/6/8 module behaviour (36-1 wheel, PIP per variant, SAW transfer function, read point, LOS, multi-spark, IDM, coil pairing), the EEC-side SAW code, which public strategies drive EDIS, and the scope list. Reports and tools in [`edis-research/`](./edis-research/) |
 | [j3-service-port.md](./j3-service-port.md) | J3/MBus protocol, bus modes, ROM dump procedures (8763 vs 87C66), checksum, emulation and live-data routes |
+| [edis-native/](./edis-native/README.md) | Native EDIS strategies (ANY1, GHAJ0/ANTI, VET1, CZAW0, CZAJL/DZA1): how each selects and emits the SAW, and what an engine plant needs from them; draft ledger entries |
+| [boards/eec-iv/](./boards/eec-iv/README.md) | EEC-IV (8061) boards: module families, a transcribed board schematic, the Ford custom ICs, and what each public strategy requires of its board (crystal, channels, companion chip) |
+| [boards/eec-v/](./boards/eec-v/README.md) | EEC-V and crossover (8065) boards: families, chipset, the 104-pin connector, ROM evidence, and the owner's blank module 96BP-12A650-AA ([blank-96bp/](./boards/eec-v/blank-96bp/README.md)) |
 
 ## Related folders
 
@@ -47,3 +51,5 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 ## Status
 
 Deep research pass completed 2026-08-03. Primary sources: Tom Cloud *Technical Notes on the EEC-IV MCU* (1997/1998), Intel 8061 architecture summaries, Ford service/training material mirrored online, EDIS/TFI community reverse-engineering, GUFB strategy change log cross-check. Many exact on-board driver IC part numbers and HSO channel-to-pin maps remain vehicle-specific — see open questions.
+
+Update 2026-11-21: for the public strategies the ROM side is now traced: per-strategy injector and spark channels and crystal ([boards/eec-iv/rom-demand.md](./boards/eec-iv/rom-demand.md)), port and timing rates ([io-timing.md](./io-timing.md)), and the full A9L calibration definition ([a9l-definition/](./a9l-definition/README.md)). Pin maps at a given connector still need each module's wiring.

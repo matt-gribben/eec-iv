@@ -96,7 +96,7 @@ A9L has no CID sensor (Hpcid [0x9e66] = 0). It finds cylinder 1 from a **narrow 
 | Flag / state | Condition (from opcodes) | Value | Label |
 |---|---|---|---|
 | Cranking (Ra1.7) **set** | Cranking=0 and Rpmx4 < [0x97c4] (37af-37b5) | Rpmx4 < 200 → **RPM < 50**. Also zeroes Ectcnt and Tcstrl and sets Crnk_trans | FACT |
-| Cranking **cleared** | Rpmx4 > [0x97c2], **and** Ectcnt (0x365) ≥ 8, **and** Pipcnt (0xB4) ≥ [0x97bc] (378c-37a1) | RPM > **225**, plus **8 PIP rising edges** counted while RPM stays > 225 (Pipcnt is zeroed on every pass with RPM ≤ 225, 37a6) | FACT |
+| Cranking **cleared** | Rpmx4 > [0x97c2], **and** Ectcnt (0x265; `[R74+e7]` with R74 = 0x27E. Corrected 2026-11-21: this row said 0x365) ≥ 8, **and** Pipcnt (0xB4) ≥ [0x97bc] (378c-37a1) | RPM > **225**, plus **8 PIP rising edges** counted while RPM stays > 225 (Pipcnt is zeroed on every pass with RPM ≤ 225, 37a6) | FACT |
 | Ectcnt | +1 per Update_AD pass once Putmr > TKYON2 [0x9482] = 0x71 (≈110 ms after reset), saturating at 8 (3910-392b) | Always met a few ms after 110 ms. It does not depend on time spent cranking | FACT |
 | Undsp (Ra1.2) **set** | Cranking=1, or Rpmx4 < [0x97be] (37c6-37cf) | **RPM < 200** | FACT |
 | Undsp **cleared** | Rpmx4 > [0x97be] + [0x97c0] = 1200 (37d1-37df) | **RPM > 300**. 200-300 RPM is hysteresis | FACT |
@@ -253,7 +253,7 @@ From InjTTab 22a6 (22-byte entries) and HSOTable 2284. **FACT**; matches the lis
   - Table values are 0x58-0x74, i.e. end of injection about 352°-464° after the cylinder's TDC (INFERENCE on the reference point).
 - **FACT**, without sync: Sync_up_fuel = 0 → ibeta = 0 (3036), so injection starts at the latest PIP rising edge.
   - **INFERENCE**: the engine still gets sequential, correctly sized pulses in firing order, but at an arbitrary cylinder phase. A signature PIP is needed for correct injection phasing, not for running.
-  - **UNKNOWN**: the exact unsynced bank skip pattern (302c-3031).
+  - Not traced yet: the exact unsynced bank skip pattern (302c-3031).
 
 ### 5.5 SPOUT and spark advance
 
@@ -610,7 +610,7 @@ Each code is a KAM bit, mapped through the table at 0x7143 (scanned MSB first).
 | 56 | MAF > 980 counts while RPM < 4500 | FACT (7408) |
 | 66 | MAF < 75 counts while running | FACT (741b-7430) |
 | 31 / 32 / 34 / 35 / 33 | EVP out of range, or no EVP response to EVR | FACT |
-| 41 / 91 | ≥ 240 s warm (Atmr2 > Vegotm), more than 10 closed→part→closed throttle cycles (Vptcnt), EGO crossings < Vegosw 8 (7452-74dd) | FACT. UNKNOWN: where the crossing count is reset |
+| 41 / 91 | ≥ 240 s warm (Atmr2 > Vegotm), more than 10 closed→part→closed throttle cycles (Vptcnt), EGO crossings < Vegosw 8 (7452-74dd) | FACT. Not traced yet: where the crossing count is reset |
 | 87 / 95 / 96 | Fuel-pump circuit: OCC no change; FPM on while the pump is off for > 1 s; FPM off while the pump is on | FACT |
 | 29 | Disabled (Vsssw [0x8ed3] = 0) | FACT |
 
@@ -639,13 +639,13 @@ Each code is a KAM bit, mapped through the table at 0x7143 (scanned MSB first).
 - **CID is completely unused**. Cylinder 1 comes only from the 35 %-duty signature PIP, and full sync needs two signature PIPs exactly 8 PIPs apart.
 - **No goose test, and no BOO or PSPS test, in A9L KOER**. Cylinder balance runs only after a throttle tip at the end.
 - **Cloud's calibration addresses = CPU − 0x2000** (checked: MAF 0x6DE2 → 0x8DE2, injector offset 0x7B30 → 0x9B30, idle 0x704A → 0x904A).
-- **Cloud's MAF kg/h column = (Y − 1) × 0.3168**: the same curve as the ROM, but 1.267 × the ROM's Y/4. The unit factor is UNKNOWN.
+- **Cloud's MAF kg/h column = (Y − 1) × 0.3168**: the same curve as the ROM, but 1.267 × the ROM's Y/4. Settled 2026-11-19: 0.3168·Y kg/h is right (§6.2; `a9l-tables-and-idle.md` §4.1).
 - **TAR must be held high** (≥ 654 counts). The emulator default (512) triggers accel enrichment.
 
 **Open questions**
 - Electrical polarity of PIP, SPOUT and the injector drivers at the connector. The ROM shows only the HSO set/clear sense.
 - Physical VSS pulses per mile (ROM scaling implies 4000 if Mph_Filt is 8.8 MPH).
-- MAF Y-axis unit. Load (0x25C) and Perload units were not traced.
+- (Settled 2026-11-19: the MAF Y unit, Load and Perload are traced in `a9l-tables-and-idle.md` §4.1-4.2.)
 - The unsynced injector bank skip pattern (302c-3031).
 - Where the EGO crossing counters for continuous codes 41/91 are reset.
 - The exact baseline for the cylinder-balance RPM-drop threshold.

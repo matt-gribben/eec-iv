@@ -1,6 +1,6 @@
 # Source Catalog
 
-**Last updated:** 2026-08-03 (packaging pass — inventory unchanged; dumps still absent)  
+**Last updated:** 2026-11-21 (BOA dumps still absent; public ROM images and their catalogue added 2026-11-18; manual files re-checked)  
 Unified inventory of primary/secondary sources used across the corpus. Per-topic detail remains in each folder’s `sources.md`. Reliability: **A** OEM/primary · **B** strong RE / careful secondary · **C** encyclopedia/forum · **D** anecdote.
 
 Local paths are relative to `research/` unless absolute URL.
@@ -14,16 +14,16 @@ Local paths are relative to `research/` unless absolute URL.
 | ID | Title | Type | Location | Topics | Reliability | Notes |
 |----|-------|------|----------|--------|-------------|-------|
 | **F91** | EEC-IV Custom Integrated Circuits Pocket Reference Guide (Jan 1991, 1st ed.) | OEM pocket book (scans) | `10-sources/EEC_handbook.zip`, `10-sources/EEC-IV_hbook/*.jpg` | ISA, PSW, vectors, SFR, timing, pinouts | **A** | Best public 8061/8065 ISA authority for emulator |
-| **ARCH** | EEC-IV Custom Integrated Circuits Architecture and Hardware Reference | OEM hardware manual (scan) | `10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf` (~229 MB); also `10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf` | M-Bus, 8063/8065 Ch.6, HSI/HSO, electrical | **A** | Full scan present; OCR partial. Root `EEC-IV_Custom_IC_Architecture.pdf` is **LFS stub** (~134 B) |
-| **SWMAN** | EEC-IV Software Manual | OEM software manual (scan) | `10-sources/8065/EEC-IV-Software-Manual.pdf` (~173 MB) | Opcodes, banks, dual stack, prefixes | **A** | Full scan present. Root `EEC-IV_Software_Manual.pdf` is **LFS stub** |
+| **ARCH** | EEC-IV Custom Integrated Circuits Architecture and Hardware Reference | OEM hardware manual (scan) | `10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf` (~229 MB); also `10-sources/EEC-IV-Custom-ICs-Architecture-Hardware-Reference.pdf` | M-Bus, 8063/8065 Ch.6, HSI/HSO, electrical | **A** | Full scan present; OCR partial. Root `EEC-IV_Custom_IC_Architecture.pdf` is the same file; all copies are gitignored and kept locally ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
+| **SWMAN** | EEC-IV Software Manual | OEM software manual (scan) | `10-sources/8065/EEC-IV-Software-Manual.pdf` (~173 MB) | Opcodes, banks, dual stack, prefixes | **A** | Full scan present. Root `EEC-IV_Software_Manual.pdf` is the same file; gitignored, kept locally ([`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md)) |
 | **EC98** | Tom Cloud, *Technical Notes on the EEC-IV MCU* (1998) | Community compilation | `10-sources/ford_eectch98.pdf`, `eectch98.pdf`, `pdfs/ford_eectch98_cloud_1998.pdf`, `8065/eectch98-Tom-Cloud.pdf` | Map, opcodes, J3, A9L, sensors | **B** | Disclaimer: not guaranteed; OCR risks |
 | **EC97** | Tom Cloud technical notes (1997) | Community compilation | `10-sources/ford_eectec10.pdf`, `pdfs/ford_eectec10_cloud_1997.pdf`, `8065/eectec10-…` | Shorter precursor to EC98 | **B−** | |
 | **OPDOC** | 8065 opcodes (adapted from 8096) | Opcode grid | `10-sources/8061_opcodes.txt`, `.doc` | Opcode map | **B** | Aligns with F91 |
 | **SAD413** | tvrfan SAD 4.13 (`SAD_Core.cpp` / `SAD_core.h`) | Disassembler source | `10-sources/SAD_Core.cpp`, `SAD_core.h`; github.com/tvrfan/EEC-IV-disassembler | Decoder, banks | **B** | Community decode standard |
 | **AP248** | Intel AP-248 *Using The 8096* (Horden, 1987) | App note | `10-sources/Using8096.pdf` | MCS-96 ISA shape | **A** for 8096 / **C** as 806x proxy | Not pin/SFR/bus identical |
 | **C196** | 80C196KB User’s Guide | Intel guide | `10-sources/pdfs/80C196KB_Users_Guide_270651-003.pdf` | Later MCS-96; state÷2 | **B** | Do not copy timing to 8061 |
-| **MCS96** | MCS-96 handbook material | Intel | `10-sources/MCS96.pdf` (**LFS stub** ~132 B) | Family context | **—** | Need full fetch |
-| **8096UM** | 8096 user manual | Intel | `10-sources/8096_user_manual.pdf` (**LFS stub** ~132 B) | Cousin docs | **—** | Need full fetch |
+| **MCS96** | MCS-96 handbook material | Intel | `10-sources/MCS96.pdf` (1.4 MB, 20 pp., scanned, no text layer) | Family context | **—** | Present; contents not yet catalogued |
+| **8096UM** | 8096 user manual | Intel | `10-sources/8096_user_manual.pdf` (4.0 MB, 651 pp.) | Cousin docs | **A** for 80C196 / **C** as 806x proxy | Despite the name, the Intel 8XC196Kx, 8XC196Jx, 87C196CA Microcontroller Family User's Manual |
 | **SAE820900** | Hagen & Wilkie, EEC-IV Tomorrow’s… | SAE 820900 / DOI 10.4271/820900 (1982) | **Not local** (paywall); **abstract free** on Mobilus | Design goals / intro narrative | **A** body if obtained; abstract **A** for intro claims | 2026-08-03: abstract+metadata only; Cloud never held full text either |
 | **SAE910253** | Ford races EEC-IV… | SAE 910253 (1991) | Not local | Race EEC-IV | **A** | Lower emulator priority |
 | **GUFB** | GUFB strategy book (FoMoCo / Baltusis lineage) | Strategy extract | `10-sources/pdfs/GUFB-strategy-book.txt` | KAM QA, fuel/spark naming | **A** content authenticity / copyright FoMoCo | Also referenced as GUFB.TXT upstream |
@@ -42,6 +42,8 @@ Local paths are relative to `research/` unless absolute URL.
 | **FTECODES** | steve83 FTE EEC-IV code pull (Ford Service CD excerpt) | Forum transcription | ford-trucks.com | KOEO/KOER procedures | **A/B** | Best public procedure dump |
 | **GEARS00** | Lavallee, GEARS magazine Sep 2000 | Article | atracom blob / GEARS | Continuous vs on-demand theory | **A/B** | |
 | **PROBST** | Probst Ford FI / EEC book | Trade book | Not local | Sensors/service | **B** | Cited by Cloud |
+| **PUBROM** | Public EEC-IV / EEC-V ROM images (eecanalyzer, dantob, mercury64, OpenEEC, kvitek) | ROM images | `09-calibrations/roms/public/` (113 EEC-IV, 39 EEC-V, 3 unknown-layout; `catalog.tsv` has size, sha256, validation, source URL) | Emulator test inputs, strategy RE | **A** for code (ROM bytes) / stock vs tuned not stated | Ford copyright; keep private. No BOA image. See `09-calibrations/roms/public/README.md` |
+| **CDAN2** | CDAN2 strategy book (Ford PED-PTE, 1995, EEC-V ML2) | OEM strategy book | Not in repo (OpenEEC-Project/Strategy-Documents) | SCP download/execute, DMR, flash ID block | **A** | Cited as O06 in `06-diagnostics/scp-flash-and-debug.md` |
 | **ATC / CEUK / XANTHE** | Reman / parts catalogs | Web | See `09-calibrations/*/sources.md` | 1GAA/1GAB/BABY identity | **B** for catch/part mapping | Not dumps |
 
 ---
@@ -71,14 +73,14 @@ Local paths are relative to `research/` unless absolute URL.
 | `pdfs/self_test_standard_motor_1998.pdf` | Self-test tip |
 | `pdfs/80C196KB_Users_Guide_270651-003.pdf` | MCS-96 peer |
 
-### 2.2 Stubs / incomplete (Git LFS pointers or empty)
+### 2.2 Kept out of git (local only)
 
 | Path | Size class | Action |
 |------|------------|--------|
-| `EEC-IV_Custom_IC_Architecture.pdf` | ~134 B | Prefer `8065/` full PDF or root `EEC-IV-Custom-ICs-…` |
-| `EEC-IV_Software_Manual.pdf` | ~134 B | Prefer `8065/EEC-IV-Software-Manual.pdf` |
-| `MCS96.pdf` | ~132 B | Fetch real handbook |
-| `8096_user_manual.pdf` | ~132 B | Fetch real manual |
+| `EEC-IV_Custom_IC_Architecture.pdf`, `EEC-IV-Custom-ICs-…`, `8065/EEC-IV-Custom-IC-…` | 228,696,860 B (same file) | Gitignored; restore from OpenEEC per [`10-sources/LARGE-FILES.md`](../10-sources/LARGE-FILES.md) |
+| `EEC-IV_Software_Manual.pdf`, `8065/EEC-IV-Software-Manual.pdf` | 173,317,856 B (same file) | Gitignored; restore per `LARGE-FILES.md` |
+
+`MCS96.pdf` and `8096_user_manual.pdf` are full files in git (checked 2026-11-21), not stubs.
 
 ### 2.3 Not obtained (wanted)
 

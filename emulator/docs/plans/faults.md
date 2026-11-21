@@ -1,6 +1,6 @@
 # Fault-injection layer: design report
 
-**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges. Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges (merged 2026-11-19, `f8a02eb`). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
 
 Scope: the fault layer only (core, session/API, routines, UI). The ignition switch and the Xbox controller come in only as interface notes (§2.8). Paths are relative to `/Users/matthew/Development/Personal/EEC-IV-Stuff`. Labels: **FACT** (with a file:line, a ROM/listing address, or a measured run), **INFERENCE**, **UNKNOWN**.
 

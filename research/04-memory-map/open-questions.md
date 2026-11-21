@@ -15,12 +15,15 @@ Items to resolve with silicon, full factory manuals, or binary RE. Labeled by ty
 
 2. **Base fuel A9L address:** Prose once says `76F0`; table listings and decimal `31728` → **`7BF0`**.  
    - *Prefer `7BF0`.* Confirm on A9L.bin.
+   - **Settled (FACT, 2026-11-19):** `7BF0` is Cloud's file offset; the table is at CPU `0x9BF0` (open-loop λ) in A9L.bin ([`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §7).
 
 3. **WOT fuel multiplier address:** Summary table `7B80` vs one prose `7680` vs `func:31616` → **`7B80`**.  
    - *Prefer `7B80`.* Confirm.
+   - **Settled (FACT, 2026-11-19):** CPU `0x9B80`, applied only at WOT (same §7).
 
 4. **Load scaling:** `6C62` vs `6CB2` (function base vs row pointer label).  
    - *Next:* Open GUFB def / disassemble FN load scaling.
+   - **Settled (FACT, 2026-11-19):** CPU `0x8C62` is inside the shift-light function; the load normalisers are `0x8CB2` and `0x8CFA` (same §7; GUFB ledger `function.adapt_load_scale`, `function.load_scale`).
 
 5. **External RAM “future use” `0400–09FF`:** Used on any production module? Open bus? Mirror?  
    - *UNKNOWN.* Probe with emulator logging + hardware bus traces if available.
@@ -38,7 +41,8 @@ Items to resolve with silicon, full factory manuals, or binary RE. Labeled by ty
 | U2 | Exact open-bus read value on unmapped regions | Not in public docs | Medium |
 | U3 | Behavior of writes to R/O SFRs (timer, zero, HSI sample) | Not documented | Medium |
 | U4 | Full flash control register map on late EEC-IV | Cloud TOC only | Low (classic EEC-IV) |
-| U5 | Complete A9L **KAM adaptive fuel cell** absolute addresses (LTMTB base) | GUFB names + QA only; not cell base | Medium |
+| U4b | EEC-V flash control registers + the flash write routine | CDAN2 points at an external "SBDS Flash procedure" but omits it. A static scan of the 39 public EEC-V images found no flash erase/program routine in them (INFERENCE, static; `../06-diagnostics/scp-flash-and-debug.md` §6 A-RESULT, `../06-diagnostics/scp-flash/tools/README.md`), which points to the writer being supplied by the tool; the live route (scp-flash-and-debug.md §6-B) remains. ID block address FACT: FF00h (112K) / 9F00h (88K), format byte at +13h | Medium (EEC-V reflash/emu) |
+| U5 | Complete A9L **KAM adaptive fuel cell** absolute addresses (LTMTB base) | **Settled 2026-11-21 (FACT, listing and runs):** cells start at `0x0704` (bank 1) and `0x075A` (bank 2), selected through the cell map `0x9E00` (GUFB ledger `table.adaptive_cells`; [`../05-hardware-io/a9l-definition/trace-2.md`](../05-hardware-io/a9l-definition/trace-2.md) B12) | Medium |
 | U6 | CBAZA RAM/KAM absolute map | Forum claims only | High for SN95 |
 | U13 | Truck strategy KAM cell map (absolute) vs GUFB | Architecture 2K class only; no truck strategy book in corpus | High for truck emu |
 | U14 | A9L PCB: 81C61 mask option A/B/C confirmation | Architecture tables; no board photo RE this pass | Medium |

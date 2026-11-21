@@ -13,7 +13,7 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 | Path | Contents |
 |---|---|
 | `eec-iv/<source>/…` | **113 unique EEC-IV (8061, single-bank) images** (~100 distinct catch-code names). 56 KB (file offset 0 = 0x2000) unless noted. 32 KB = 0x2000–0x9FFF. 8 KB = early strategy. |
-| `eec-v/<source>/…` | 39 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not validated. |
+| `eec-v/<source>/…` | 39 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). |
 | `unknown-layout/` | 3× 90,112 B (HWAD 6DBD/6DNB, NVMG8 6DFD): FF fill, `FF FA` first at 0x8000. Unclassified. |
 | `catalog.tsv` | One row per file: family, path, size, **sha256**, validation result, flags, **exact source URL** |
 | `skipped.tsv` | Files deliberately not imported, with the reason (layout duplicates, modified working copies, corrupt) |

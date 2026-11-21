@@ -8,7 +8,7 @@
 
 **WARNING:** These addresses are **not** valid for CBAZA, DA1, truck strategies, etc. Always pair strategy definition with catch code.
 
-**Dump base note:** Addresses below are **CPU addresses** as used in strategy (typically within `0x2000–0x9FFF` program image for A9L). If your `.bin` is a raw chip dump starting at file offset 0 = CPU `0x2000`, subtract `0x2000` for file offsets. If file offset 0 = CPU `0x0000`, use addresses as-is for the high half. **Verify** against a known A9L binary.
+**Dump base note:** Addresses below are **CPU addresses** as used in strategy (typically within `0x2000–0x9FFF` program image for A9L). If your `.bin` is a raw chip dump starting at file offset 0 = CPU `0x2000`, subtract `0x2000` for file offsets. If file offset 0 = CPU `0x0000`, use addresses as-is for the high half. **Verify** against a known A9L binary. **Checked (FACT, 2026-11-19):** Cloud's addresses are file offsets into A9L.bin; CPU = address + `0x2000` (e.g. accel enrichment `0x71CB` → `0x91CB`, base fuel `0x7BF0` → `0x9BF0`), [`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §7.
 
 ---
 
@@ -31,6 +31,7 @@
 ### Table storage notes (FACT — Lawrance/Anderson)
 
 - Rows of multi-row tables may be stored **last row first** in ROM.
+  - **CONFLICT (A9L code):** the table routine UTabLookUp (0x36EA) stores rows lowest breakpoint first, row-major, with no header ([`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §0.1). The code wins for A9L. Accel enrichment `0x91CB` is 7 rows (ECT) × 8 columns (Tar), not 8×7 ÷4 lb/min (ledger `table.accel_enrichment`).
 - Values are typically unsigned unless format tag says signed.
 - Example raw accel enrich first bytes at `0x71C0` region (Cloud hex dump fragment).
 

@@ -94,7 +94,7 @@ Image arguments are substrings of the catalog path (`research/09-calibrations/ro
 
 ## Limits that apply to every report
 
-- No CART is modelled in the emulator: the window is RAM and the CART interrupt never fires on its own. The `ext`, `host` and `carthost` runs drive the handlers with a synthetic host, so their results are facts about the code under that model, not about a vehicle.
+- At the time of the scan no CART was modelled in the emulator: the window was RAM and the CART interrupt never fired on its own. The `ext`, `host` and `carthost` runs drive the handlers with a synthetic host, so their results are facts about the code under that model, not about a vehicle. The emulator's CART model and DCL client came later ([cart-register-map.md](cart-register-map.md) §14.7, [`emulator/docs/plans/dcl.md`](../../../emulator/docs/plans/dcl.md)).
 - The identity code walk does not follow the DCL command dispatch (a pushed address and `ret`), so static counts for IW2 and above are lower bounds ([window-scan.md](window-scan.md), Limits).
 - 8065 images have no static pass and no interrupts.
 - The HWREF (`research/10-sources/EEC-IV_Custom_IC_Architecture.pdf`) is a gitignored local file; page numbers are given in the reports.

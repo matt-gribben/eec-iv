@@ -473,7 +473,7 @@ A real 19 lb/h injector at 39 psi is close to the high slope.
 | Offset | Pwofs = 29 (0.906 ms) |
 | Total | **PW ≈ 3.74 ms** |
 
-Cranking (4AD9-4B2C): Bgful = fn987A(ECT) × Bp/239 × fn9862(Crktmr)/16384, then the same conversion. **FACT** (4ADC): cranking with WOT set skips the lookup and leaves Bgful = 0 (clear-flood). UNKNOWN: whether an offset-only pulse is still sent.
+Cranking (4AD9-4B2C): Bgful = fn987A(ECT) × Bp/239 × fn9862(Crktmr)/16384, then the same conversion. **FACT** (4ADC): cranking with WOT set skips the lookup and leaves Bgful = 0 (clear-flood). Not traced yet: whether an offset-only pulse is still sent.
 
 ---
 
@@ -604,7 +604,7 @@ When Iscflg > 0 (5CE9-5DED):
   - At the target RPM: **0.123 counts (3·10⁻⁵ lb/min) per RPM of error per update**. For example, 100 RPM low gives +12 counts.
   - There is no proportional air term.
 - **KAM learning** (5E4E-5EBE): in mode 1 only, with Isctmr ≥ Updisc (1 s), Hcamfg = 0 (no temporary adders) and Ibgpsi ≥ Updatm (3). Each such pass moves KAM_isc[Isflag] one count toward Ipsibr and Ipsibr one count toward 0. Limits: Psibrn/Psibrm.
-- **UNKNOWN**: the background-loop period. The integrator and dashpot decay step per pass, not per unit time (filters use Bg_timer, but these do not). The emulator can measure it as the interval between successive executions of 0x58B0.
+- **Background-loop period** (measured 2026-11-21, [io-timing.md §8.3](./io-timing.md#83-background-pass-against-rpm)): the emulator's median pass is 20.7 ms at idle, 27.9 ms at 2000 RPM and 53.8 ms at 5000 RPM (FACT, runs); recounted with the Software Manual's instruction times it is about 27 ms at idle (INFERENCE). The integrator and dashpot decay step per pass, not per unit time (filters use Bg_timer, but these do not). The period on a real module rests on silicon instruction times (UNKNOWN; io-timing.md §12.1).
 
 ### 6.6 Dashpot / throttle follower
 
@@ -664,7 +664,7 @@ When Iscflg > 0 (5CE9-5DED):
 - **Built-in throttle-air model**: the strategy contains a full TP × RPM air model (T9102), used if the MAF fails.
 
 **Open questions (UNKNOWN)**
-- Background-loop period, which sets the ISC integral and dashpot-decay rates per second.
+- Background-loop period on a real module, which sets the ISC integral and dashpot-decay rates per second (the emulator's and the recounted figures are in §6.5 and io-timing.md §8.3).
 - The lb/min and lb units of accel enrichment and surface fuel rest on Fuelflow = 1/8192 lb/min (INFERENCE, §4.2); the code chains themselves are traced (§3.2).
 - Tar's physical meaning (it sets the accel-enrichment columns).
 - Real ISC valve and throttle flow, as opposed to the calibration's assumptions.

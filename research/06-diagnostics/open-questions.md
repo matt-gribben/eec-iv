@@ -1,6 +1,6 @@
 # EEC-IV Diagnostics — Open Questions
 
-**Last updated:** 2026-11-20 (DCL: §2 item 4 and §8 updated from [dcl-research/](./dcl-research/README.md))  
+**Last updated:** 2026-11-21 (§2, §3 and §8 updated from DCL part 2, [dcl-research/resolved/](./dcl-research/resolved/README.md), and the A9L self-test trace, [`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md)); 2026-11-20 (DCL: §2 item 4 and §8 updated from [dcl-research/](./dcl-research/README.md))  
 Items to verify next for emulator fidelity and corpus accuracy.
 
 ---
@@ -20,8 +20,8 @@ Items to verify next for emulator fidelity and corpus accuracy.
 ## 2. Hardware / protocol unknowns
 
 1. **Exact STO electrical stack** — open-collector vs push-pull; pull-up location (PCM vs cluster); voltage when “flash on” for all platforms.  
-2. **Fast-code bit timing** — service says ~100× slow; need measured pulse widths for Super STAR II compatibility.  
-3. **STI debounce / sample rate** — how long must STI be low before self-test arms? Edge vs level?  
+2. **Fast-code bit timing** — service says ~100× slow. **FACT for A9L from the ROM:** 5 ms fast cell, 0.5 s slow ([`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) §4.6); other strategies not traced yet. A scope capture on a module is still missing.  
+3. **STI debounce / sample rate** — how long must STI be low before self-test arms? Edge vs level? **FACT for A9L:** level, read through 0x0B bit 3; no debounce for KOEO; KOER needs Tsstil ≥ 8 (1 s) ([`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) §4.2). Other strategies not traced yet.  
 4. **DCL / serial PID path** on late EEC-IV — **partially resolved 2026-08-03** (see [technical-notes.md §14](./technical-notes.md), [tables.md](./tables.md) §13–16). Still open:  
    - Confirm PCM **pins 18/19** vs Cloud **DATA+/SCP** labels on US harness drawings.  
    - ~~Catch-code list of DCL-capable bins (A9L typically no; which CBAZ\*/European/94–95 yes).~~ **Answered 2026-11-20 for the public corpus** ([dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md), [tables.md §17.4](./tables.md)):
@@ -31,9 +31,9 @@ Items to verify next for emulator fidelity and corpus accuracy.
      - FACT: 94-95: yes where the year is known (CBAZA, CZAW0, VEX1, ANY1), but the 1990 and 1991 Rangers (M0M2, X1L) are already switched on and the 87-88 Mustang SD (LUX0/DC) has the code switched off. INFERENCE: DCL follows the strategy family and module hardware, not the year.
      - FACT: overall 63 images (29 strategies) by the scan rule, 64 (30) counting P3M; 57 images (27 strategies) switched on.
      - Still UNKNOWN: whether a given module has the CART chip, transceiver and DCL pins fitted (the scan sees only ROM and calibration).
-   - OEM ICD / full PID dictionary beyond FDS/WDS RE map. **2026-11-20:** the 17 command codes and the PID table layout (3 bytes per PID: RAM address, flags) are now read from the ROMs ([dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §7); the PID-to-RAM mapping can be read per strategy, but the names of most PIDs still come from FDS/WDS RE. No OEM ICD.  
+   - OEM ICD / full PID dictionary beyond FDS/WDS RE map. **2026-11-20:** the 17 command codes and the PID table layout (3 bytes per PID: RAM address, flags) are now read from the ROMs ([dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §7); the PID-to-RAM mapping can be read per strategy, but the names of most PIDs still come from FDS/WDS RE. No OEM ICD. **2026-11-21:** X1L's 36 and ZA0's 57 PIDs have what each one is, with units and scales, from the code ([dcl-research/resolved/pids.md](./dcl-research/resolved/pids.md)); Ford's names stay INFERENCE.  
    - Electrical deviations from RS-485 (bias/termination) — unanswered on babroval issue #1.  
-   - **New 2026-11-20 (INFERENCE, not measured):** the CART INT pin drives the 8061 external interrupt; a word store to 0928 puts its high byte on the CCR at 0929.  
+   - **New 2026-11-20 (INFERENCE, not measured):** the CART INT pin drives the 8061 external interrupt. The CCR byte lane (a word store to 0928 puts its high byte on the CCR at 0929) is FACT from HWREF Figure 16-7 note 2 ([cart-register-map.md](./dcl-research/cart-register-map.md) §14.7), not measured.  
 5. **Knock threshold modulation on STO** (Cloud note) — which calibrations, pulse encoding?  
 6. **VIP vs Self-Test connector** naming across F-series years — pin maps per chassis.
 
@@ -41,7 +41,7 @@ Items to verify next for emulator fidelity and corpus accuracy.
 
 ## 3. Strategy / ROM unknowns (emulator-critical)
 
-1. **Self-test state machine entry points** in published strategies (GUFB, A9L, CBAZA, etc.).  
+1. **Self-test state machine entry points** in published strategies (GUFB, A9L, CBAZA, etc.). **Traced:** A9L ([`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) §4); X1L and CBAZA ZA0 step tables, test flags and code lists ([`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md) §4). Others not traced yet.  
 2. **DTC storage bitmap** layout in KAM (addresses, bit packing, freeze data if any).  
 3. **ROM checksum algorithm** used for KOEO code 15/511 (community knows symptoms; need formal algorithm per strategy family).  
 4. **Calibration scalars** for:  
@@ -130,7 +130,7 @@ Web queries included (non-exhaustive): KOEO/KOER/STI/STO/STAR; Continuous Memory
 
 **Still UNKNOWN:**
 - OEM DCL ICD; definitive US pinout for the DATA pair; electrical deviations from RS-485.
-- Names of most PIDs (the ROM gives the RAM address per PID, not the name).
-- Most bits of the DCL error word; command 46; why the frame-1 enable value is 0x0FFF; how the link recovers after command 0x80; bit 0 of the DCL calibration byte.
+- Ford's names for most PIDs (the ROM gives the RAM address per PID, not the name; X1L and ZA0 PIDs are identified from the code in [dcl-research/resolved/pids.md](./dcl-research/resolved/pids.md)).
+- ~~Most bits of the DCL error word; command 46; why the frame-1 enable value is 0x0FFF; how the link recovers after command 0x80.~~ Settled 2026-11-21 by DCL part 2 ([dcl-research/resolved/commands.md](./dcl-research/resolved/commands.md)). Bit 0 of the DCL calibration byte: decided by the ROM, not traced yet.
 - DCL in the BOA (1GAA/1GAB/BABY) and the Mondeo: no image.
-- Hardware: whether the CART INT pin drives the 8061 external interrupt and which byte lane the CCR is on (both INFERENCE); a scope capture of a real module.
+- Hardware: whether the CART INT pin drives the 8061 external interrupt (INFERENCE; the CCR byte lane is FACT from HWREF, not measured); a scope capture of a real module.

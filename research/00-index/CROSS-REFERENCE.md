@@ -1,6 +1,6 @@
 # Cross-Reference
 
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-21  
 **Role:** Topic map, chip/calibration matrices, emulator dependency graph, and conflict index for the research corpus.
 
 ---
@@ -67,6 +67,8 @@ Paths are relative to `research/`.
 | TFI PIP/SPOUT / EDIS SAW | `05-hardware-io/` | `01-eec-iv-system/` ignition section |
 | Injectors / ISC / EGR / FP | `05-hardware-io/` | LOS tables in `01-eec-iv-system/tables.md` |
 | 60-pin harness examples | `01-eec-iv-system/tables.md` §9 | `05-hardware-io/tables.md` |
+| Board-level hardware (module families, custom ICs, crystals, connectors, ROM demand) | `05-hardware-io/boards/eec-iv/README.md`, `05-hardware-io/boards/eec-v/README.md` | owner's blank module 96BP-12A650-AA: `05-hardware-io/boards/eec-v/blank-96bp/` |
+| Native EDIS strategies (ANY1, CZAJL/DZA1, CZAW0, GHAJ0/ANTI, VET1) | `05-hardware-io/edis-native/README.md` | `edis-native/ANY1.md`, `ANY1-vs-BOA.md`; draft ledger `09-calibrations/58665f2f/ledger-draft.toml` |
 
 ### Diagnostics
 
@@ -76,7 +78,8 @@ Paths are relative to `research/`.
 | STI / STO / MIL / STAR | `06-diagnostics/` | `05-hardware-io/` pins 17/46/48 |
 | FMEM / HLOS / hardware LOS | `06-diagnostics/technical-notes.md` | `01-eec-iv-system/` LOS |
 | DTC code lists (2-/3-digit) | `06-diagnostics/tables.md` | sources |
-| DCL streaming / CART / PIDs | `06-diagnostics/technical-notes.md` §14 | `06-diagnostics/tables.md` §13–16; local `10-sources/pdfs/DCL_communication_map.pdf`; babroval + doncreat0r tools |
+| DCL streaming / CART / PIDs | `06-diagnostics/technical-notes.md` §14; `06-diagnostics/dcl-research/README.md` (ROM scan, register map); `dcl-research/resolved/README.md` (part 2: every rate, KOER, commands, PIDs, error bits) | `06-diagnostics/tables.md` §13–16; `emulator/docs/plans/dcl.md`; local `10-sources/pdfs/DCL_communication_map.pdf`; babroval + doncreat0r tools |
+| EEC-V reflash / SCP download-execute / DMR | `06-diagnostics/scp-flash-and-debug.md` | `06-diagnostics/scp-flash/tools/` (static scan of the 39 EEC-V images: no flash erase/program routine in the strategy images) |
 
 ### Tools & community
 
@@ -91,6 +94,7 @@ Paths are relative to `research/`.
 
 | Concept | Primary notes | Supporting |
 |---------|---------------|------------|
+| Emulator source and status | `../emulator/README.md` | `../emulator/docs/plans/` |
 | Emulator architecture | `08-emulator-notes/technical-notes.md` | milestones M0–M9 |
 | Emulator readiness assessment | `08-emulator-notes/readiness-report.md` | `00-index/READING-ORDER.md` Path B |
 | ROM load / bin layout | `08-emulator-notes/rom-load-and-bin-format.md` | `09-calibrations/rom-format.md` |
@@ -104,7 +108,10 @@ Paths are relative to `research/`.
 | 1GAA / GTAS4 | `09-calibrations/1GAA/` | `comparison.md` |
 | 1GAB | `09-calibrations/1GAB/` | `comparison.md` |
 | BABY | `09-calibrations/BABY/` | `comparison.md` |
-| ROM manifest (empty) | `09-calibrations/roms/MANIFEST.md` | — |
+| Every public strategy (catalogue, ledgers) | `09-calibrations/strategy-catalog.md` | `09-calibrations/<STRATEGY>/ledger.toml`; format `emulator/docs/plans/ledger-format.md`; `strategy-identity.md` |
+| A9L (GUFB) definition: every calibration lookup | `05-hardware-io/a9l-definition/README.md` | `09-calibrations/GUFB/ledger.toml`; `05-hardware-io/a9l-tables-and-idle.md` |
+| Hardware each strategy uses; strategy/module compatibility | `09-calibrations/hw-requirements/README.md` | `hw-requirements.md`, `compatibility.md`, `strategies.md` |
+| ROM manifest (113 EEC-IV + 39 EEC-V + 3 unknown-layout public images; no BOA image) | `09-calibrations/roms/MANIFEST.md` | `09-calibrations/roms/public/README.md`, `public/catalog.tsv` |
 
 ### Sources archive
 
@@ -210,7 +217,8 @@ What corpus areas **block** which emulator layers. Arrows mean “depends on / b
 │  ROM image load · ext RAM · KAM · SFR side effects · 8065 banks*    │
 │  Docs: 04-memory-map, 08 rom-load-and-bin-format, 09 rom-format     │
 └─────────────────────────────────────────────────────────────────────┘
-  * 8065 multi-bank path: Table 6-6 + 40-vector map transcribed (2026-08-03); implement next
+  * 8065 multi-bank path: Table 6-6 + 40-vector map transcribed (2026-08-03); V1 built in the emulator
+    (`emulator/docs/plans/eec-v.md`; V2-V5 planned)
 ```
 
 ### 4.1 Blocks **CPU core** (instruction-accurate)
@@ -236,7 +244,7 @@ What corpus areas **block** which emulator layers. Arrows mean “depends on / b
 | Watchdog kick / POR SFR values | **Partial** | open questions |
 | KAM base/size per module | **LEAN resolved** — 128 B chip / 512 B window / 2K 2nd-gen | `04/kam-and-adaptive.md` §3 |
 | STI/STO self-test timing | **Good secondary** | `06/` |
-| DCL / CART streaming protocol | **Mined (RE level B)** | `06/` §14 + tables §13–16; DUCE MMIO still thin in `05/` |
+| DCL / CART streaming protocol | **Traced** (part 2: every rate and KOER on X1L and ZA0; commands, PIDs, error bits) | `06/` §14 + tables §13–16; `06-diagnostics/dcl-research/resolved/`; DUCE MMIO still thin in `05/` |
 | M-Bus electrical (J3 slave only) | **Mostly done** | See `11-j3-interface/` (state machine, measured timing, DC levels) |
 | Production ROM dumps for priority cals | **Missing** | `09/` |
 
@@ -265,8 +273,8 @@ Full narrative: [`CONFLICTS.md`](./CONFLICTS.md).
 | CF-CLK65 | 8065 clock | Ford table 20 MHz | Community 24 MHz EEC-V | **Configurable crystal**; per-image crystal ROM-decidable (`io-timing.md` C21) |
 | CF-ADC65 | 8065 A/D time | 8.7 µs table | 26.1 µs prose | **Resolved:** 174 states (`io-timing.md` §5.1) |
 | CF-PIP | PIP @ 1000 RPM | Cloud 45–55 Hz all cyl | Geometry → V8 ≈ 66.7 Hz | **Open** — measure |
-| CF-FUEL | A9L base fuel addr | Prose `76F0` | Tables `7BF0` | **Prefer `7BF0`** |
-| CF-WOT | A9L WOT fuel mult | Prose `7680` | Table `7B80` | **Prefer `7B80`** |
+| CF-FUEL | A9L base fuel addr | Prose `76F0` | Tables `7BF0` | **Resolved: `7BF0`** (CPU 0x9BF0; GUFB ledger) |
+| CF-WOT | A9L WOT fuel mult | Prose `7680` | Table `7B80` | **Resolved: `7B80`** (CPU 0x9B80; GUFB ledger) |
 | CF-CYL | Cylinder balance pass | Ford service **90** | SMP/popular **99** | **Prefer 90** |
 | CF-1GAB | 1GAB part letter | AB on VM lists | Some reman show OE AA | **Open** — photo sticker |
 | CF-DUAL | Dual 8065 modules | chipsetc claim | Unverified | **Open** |

@@ -2,7 +2,7 @@
 
 **Topic ID:** `diagnostics`  
 **Depth:** deep  
-**Last updated:** 2026-11-20  
+**Last updated:** 2026-11-21  
 **Status:** research notes populated from service literature, technician long-form articles, and community RE notes
 
 ## Purpose
@@ -28,7 +28,9 @@ Document Ford EEC-IV (OBD-I) self-diagnostics for reverse engineering, service p
 | [tables.md](./tables.md) | DLC/pinout, pulse timing, 2-/3-digit codes, DTMs, DCL link/PID/command tables, CART register map and DCL by strategy (§17) |
 | [sources.md](./sources.md) | Bibliography with URLs, access dates, reliability notes |
 | [open-questions.md](./open-questions.md) | Unknowns, conflicting claims, next verification steps |
-| [dcl-research/](./dcl-research/README.md) | DCL/CART ROM scan of 2026-11-20: which public strategies carry DCL ([dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md)), the CART register map read from the code ([cart-register-map.md](./dcl-research/cart-register-map.md)), the scan report, TSV data, run logs and the `dclscan` tools |
+| [dcl-research/](./dcl-research/README.md) | DCL/CART ROM scan of 2026-11-20: which public strategies carry DCL ([dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md)), the CART register map read from the code ([cart-register-map.md](./dcl-research/cart-register-map.md)), the scan report, TSV data, run logs and the `dclscan` tools. DCL part 2 (2026-11-21, [resolved/](./dcl-research/resolved/README.md)): every rate, KOER, every command, the error word and the PIDs of X1L and ZA0; the emulator side is [`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md) |
+| [scp-flash-and-debug.md](./scp-flash-and-debug.md) | **EEC-V / SCP (J1850):** what the CDAN2 strategy book (O06) reveals about the flash EEPROM ID block (FF00h/9F00h), the SCP diagnostic message set, the DMR memory-read and Download&Execute code-run primitives, the seed/key gate, and how to use them to investigate reflashing and on-module debugging |
+| [scp-flash/tools/](./scp-flash/tools/README.md) | `flashscan`, the static 8065 scanner behind scp-flash-and-debug.md §6-A, with its 39-image `summary.txt`: no flash erase/program routine in any public EEC-V strategy image |
 | [README.md](./README.md) | This navigation page |
 
 ## Related corpus folders
@@ -60,4 +62,4 @@ Primary synthesis relies on:
 
 ## Emulator relevance (one-line)
 
-A ROM-capable emulator must accept STI grounded to SIG RTN as self-test enter, run strategy memory/input/output checks with plausible ADC and actuator-sense feedback, pulse STO/MIL with factory slow (and optionally fast) timing including separator and Continuous Memory blocks, preserve KAPWR-backed KAM across “key-off,” and support post-test DTMs (output state, wiggle, cylinder balance) via throttle/STI state machine — or genuine dumps will hang, emit nonsense codes, or never clear Continuous Memory correctly. **Optional later:** CART/DCL half-duplex on equipped modules (pins often cited 18/19) for PID stream and serial DTC — see technical-notes §14.
+A ROM-capable emulator must accept STI grounded to SIG RTN as self-test enter, run strategy memory/input/output checks with plausible ADC and actuator-sense feedback, pulse STO/MIL with factory slow (and optionally fast) timing including separator and Continuous Memory blocks, preserve KAPWR-backed KAM across “key-off,” and support post-test DTMs (output state, wiggle, cylinder balance) via throttle/STI state machine — or genuine dumps will hang, emit nonsense codes, or never clear Continuous Memory correctly. **DCL:** CART/DCL half-duplex on equipped modules (pins often cited 18/19) for PID stream and serial DTC — see technical-notes §14. The emulator has a CART model and DCL session commands for X1L and CBAZA ([`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md)).

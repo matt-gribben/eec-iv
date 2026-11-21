@@ -1,6 +1,15 @@
 # Plan: definition workbench (discover, define, probe, remap; drivable by people and agents)
 
-**Status:** planned, 2026-11-19. Nothing below is implemented except what "Already in place" lists.
+**Status:** planned, 2026-11-19; updated 2026-11-21. Built: phase 1 (the `phase1-*` merges, last
+`8ea69fc`) and phase 4a (branch `ledger-4a`, merged `5287289`; extended by `ledger-ext`, `8f1fc90`;
+the format is [ledger-format.md](./ledger-format.md)). For A9L the work of phases 2 and 3 was done by
+hand, with a patched census build of `eec-bench` rather than tool commands: every calibration
+lookup traced, run and defined in the GUFB ledger (`f11f35f`;
+`research/05-hardware-io/a9l-definition/`, census rows 137 of 139, the other two RAM). Not built:
+phases 2, 3, 4b, 5 and 6 as tool features. Queued, not built: a "copy details" action for a lookup
+with no definition (ledger-format.md §4.20) with the phase 2 discovery, and the same census and
+definition for other strategies, ANY1 next. Nothing else below is implemented except what
+"Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), a new front-end crate for the agent interface, `eec-ui`.
 
 ## Goal
@@ -21,8 +30,9 @@ another agent) can rerun the evidence rather than trust the author.
   instruction pattern in all 113 public EEC-IV images, the 1-D function routines in 96. Every
   lookup is recorded with the table address, column count, rows read, live position, and (for
   functions) the input and the signs the caller asked for.
-- **Built-in A9L definition** (13 tables, 11 curves); tables marked confirmed when the module reads
-  them with the defined column count.
+- **Built-in A9L definition** (13 tables, 11 curves on 2026-11-19; since 4a it is the GUFB ledger,
+  and since `f11f35f` 24 tables and 99 curves, every calibration lookup A9L makes); tables marked
+  confirmed when the module reads them with the defined column count.
 - **Strategy identity** (phase 1, `src/identity.rs`, scheme 3): strategy id = hash of the program a
   static walk reaches (instructions, vectors, call arguments), calibration id = hash of the rest
   (jump-table cells included); ids carry the scheme (`v3-...`), and a verdict
@@ -80,7 +90,9 @@ addresses have not been checked.
 ### 2. Discovery
 
 **Static (no running needed):**
-- Every call site of the lookup routines (A9L: 25 table sites, 112 function sites), with the
+- Every call site of the lookup routines (A9L: 25 table sites, 114 function sites; FACT, the
+  `call`/`scall` instructions to the seven function entries in `emulator/testdata/A9L_lst.txt`,
+  53 byte and 61 word; the 2026-11-19 text said 112), with the
   arguments set up before the call traced back: table address as a base register plus offset
   (A9L: `ad3w R38,Rf8,194` with Rf8 = 0x9430), column count, and where the row and column
   positions come from (a RAM variable, or a normaliser's output).
@@ -108,7 +120,7 @@ addresses have not been checked.
 ### 3. Experiments (probes)
 
 - **Snapshot and restore** the whole machine (CPU, bus, peripherals, plant). This needs `Cpu`,
-  `Bus`, `Periph` and `EngineSim` to be `Clone`; they are not yet.
+  `Bus`, `Periph` and `EngineSim` to be `Clone` (done in phase 1, `58b7585`; `tests/snapshot.rs`).
 - **Sensitivity:** run from a snapshot twice, once with a cell, scalar or input changed, and
   report which RAM variables and outputs moved and by how much. For example: add 1 to a cell of
   0x9574 and Saftot moves by 0.25° at that operating point. That makes the table "spark advance,
@@ -131,7 +143,8 @@ addresses have not been checked.
   the research.
 - **Export to TunerPro XDF** so the definitions are usable elsewhere. XDF import stays a
   cross-check only (GUFB.xdf against our A9L), never a source.
-- The built-in A9L definition moves into this format and becomes the first ledger.
+- The built-in A9L definition moves into this format and becomes the first ledger (done in 4a:
+  `research/09-calibrations/GUFB/ledger.toml`).
 
 ### 5. Remap
 
@@ -192,4 +205,5 @@ the repo. The blind test (phase 6) is on a strategy with no notes.
 
 ## Next step
 
-Phase 1, then the phase 2 discovery report on A9L.
+Phase 1 and 4a are built, and A9L is defined by hand (Status). Next: the phase 2 discovery report
+with the "copy details" action for undefined lookups, and the census and definition of ANY1.

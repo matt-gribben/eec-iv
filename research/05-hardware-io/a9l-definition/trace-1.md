@@ -1,6 +1,6 @@
 # trace-1: A9L census batch A (spark), traced and probed
 
-Ledger entries: `trace-1.toml` (same folder). Listing: `emulator/testdata/A9L_lst.txt` (cited by
+Ledger entries: merged into `research/09-calibrations/GUFB/ledger.toml` (the batch file `trace-1.toml` was not kept). Listing: `emulator/testdata/A9L_lst.txt` (cited by
 CPU address). ROM: openeec `A9L.bin`. Probe scripts and raw responses:
 `probes/<name>.jsonl` (kept; the `.out` responses were not kept), driver `a9ldef/t1/probe.py`, one script per probe
 (`t1/p1.py` … `t1/p9.py`).

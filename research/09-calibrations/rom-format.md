@@ -148,10 +148,12 @@ Relevant for EEC-V and late banked modules (**not** the default assumption for 1
 
 - 8065: `ROMBANK`, `BANK0`–`BANK3`; up to ~1 MB class designs.
 - Community dumps may concatenate banks; **order is tool-dependent** (**UNKNOWN** universal standard).
+- The 39 public EEC-V images (2026-11-20): 112 KB = 2 × 56 KB, banks 1 and 8, file order [1, 8] (CDAN4/6, CCAQA) or [8, 1] (CQAB1, XDT2); 256 KB = 4 × 64 KB in order [0, 1, 8, 9]. FACT for 112 KB (only that order makes the code checksum sum to zero); the 256 KB order rests on four clues together ([`../../emulator/docs/plans/eec-v.md`](../../emulator/docs/plans/eec-v.md) M4, conflict K7).
 
 ### Loader
 
 - Require explicit YAML/JSON bank map (see proposal in [`../08-emulator-notes/rom-load-and-bin-format.md`](../08-emulator-notes/rom-load-and-bin-format.md)).
+- The emulator detects the image class and bank order from the content; an explicit bank map overrides detection (`emulator/src/image.rs`; eec-v.md M4).
 
 ---
 

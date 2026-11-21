@@ -73,9 +73,9 @@ Reliability scale used here: **A** = OEM / OEM-adjacent primary; **B** = experie
 | Full Ford PCED / service CD Self-Test section PDF | Authoritative flowcharts, app-specific special notes | Only community transcriptions (S1) |
 | SAE 820900 full text | Design-era diagnostic goals | Paywalled; cited in Cloud |
 | Charles O. Probst *How to Understand, Service, and Modify Ford Fuel Injection…* | Classic technician book | Referenced in Cloud; not digitized in corpus this pass |
-| Named strategy self-test disassembly (A9L/GUFB) | Exact DTC bitfields, STO timing | Partial RE mentions only |
+| Named strategy self-test disassembly (A9L/GUFB) | Exact DTC bitfields, STO timing | Done in the corpus for A9L (2026-11-21): [`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) §4 |
 | Rotunda Super STAR II official manual | Fast-code / DTM key sequences | Not archived here |
-| Ford OEM DCL/CART ICD or CART silicon datasheet | Authoritative framing, pin mux, full PID dictionary | **Not found** public; RE only (S18/S19) |
+| Ford OEM DCL/CART ICD or CART silicon datasheet | Authoritative framing, pin mux, full PID dictionary | OEM DCL ICD **not found**; RE only (S18/S19). CART silicon: Ford HWREF chapter 16 (local, gitignored), used in [dcl-research/](./dcl-research/README.md) |
 | Logic-analyzer capture of known US 94–95 PCM | Confirm pins 18/19 + baud vs European Mondeo | Not in corpus |
 
 ---

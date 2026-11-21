@@ -10,11 +10,13 @@ Do not treat guesses below as facts in emulator code without verification.
 1. **Official 8061 datasheet** — No public marketing datasheet located; **Ford Architecture Hardware Reference** is the primary silicon doc in-tree. Remaining electrical Vih/Vil and some HSI edge-programming details still thin outside Architecture chapters.  
    *Next:* compare electricals to 8096 AP-248 carefully; Toshiba 6127 if found.
 
-2. **A/D channel count** — Cloud states 13 channels; Wikipedia says “more than 8096.” Confirm package bonding (68-pin vs 40-pin reduced I/O).
+2. **A/D channel count** — Cloud states 13 channels; Wikipedia says “more than 8096.” Confirm package bonding (68-pin vs 40-pin reduced I/O).  
+   *Update 2026-11-21:* 13 channels, 176 states per conversion (FACT, HWREF; [io-timing.md §2.6](./io-timing.md)); the 40-pin part has A/D A7-A12 only ([boards/eec-iv/custom-ics.md](./boards/eec-iv/custom-ics.md)).
 
 3. **Master timer tick vs crystal** — **RESOLVED formula:** tick = 12 machine states = 36/f_xtal → **2.4 µs @ 15 MHz**, **2.0 µs @ 18 MHz** (Architecture Table 5-4). Fleet modules at other crystals still worth cataloguing.
 
-4. **8065 HSI/HSO/DUCE/DARC** — Cloud quotes a claim of DUCE (8 PWM) and DARC (6 capture) companion chips; author questions whether that is EEC-V. Map which late EEC-IV boxes use 8065 + external PWM vs pure 8061 HSO.
+4. **8065 HSI/HSO/DUCE/DARC** — Cloud quotes a claim of DUCE (8 PWM) and DARC (6 capture) companion chips; author questions whether that is EEC-V. Map which late EEC-IV boxes use 8065 + external PWM vs pure 8061 HSO.  
+   *Update 2026-11-21:* the DUCE is on the 81C65, an EEC-IV companion: EEC-IV strategies such as CBAZA (ZA0), CZAJL (DZA1) and GHAJ0 (ANTI) write the DUCE window at 0x0940 (FACT, ROM; [boards/eec-iv/README.md](./boards/eec-iv/README.md), [io-timing.md §2.10](./io-timing.md)). DARC is not settled.
 
 5. **HSO CAM exact semantics** — **Largely RESOLVED 2026-08-03** from Architecture §5-3.8 (see `../02-processors/8061/tables.md` §7): 12-slot carousel, hold overwrite when full, pin batch after full scan, IRQ uncancellable, time-tag one tick early, ≥2-tick lead time. **Still open:** same-channel multi-match last-wins?, channels `0xA`–`0xE` with T=0, pre–level-E status-bit population.
 
@@ -22,9 +24,11 @@ Do not treat guesses below as facts in emulator code without verification.
 
 ## Vehicle pin maps
 
-6. **Canonical HSO channel → injector mapping** — Not universal; differs bank-fire vs SEFI vs I4. Need per-strategy or per-hardware-code tables from disassembly (e.g., A9L, GUFB, BABY).
+6. **Canonical HSO channel → injector mapping** — Not universal; differs bank-fire vs SEFI vs I4. Need per-strategy or per-hardware-code tables from disassembly (e.g., A9L, GUFB, BABY).  
+   *Update 2026-11-21:* A9L's HSO map is traced ([engine-sim-a9l.md §5.2](./engine-sim-a9l.md)); the injector and spark channels of every public EEC-IV strategy are in [boards/eec-iv/rom-demand.md](./boards/eec-iv/rom-demand.md). BABY has no public image.
 
-7. **Canonical A/D channel → sensor mapping** — Same issue. Cloud CPU pin labels (TP analog, MAP f-v) are incomplete for full 13 channels.
+7. **Canonical A/D channel → sensor mapping** — Same issue. Cloud CPU pin labels (TP analog, MAP f-v) are incomplete for full 13 channels.  
+   *Update 2026-11-21:* A9L's A/D channels are traced ([engine-sim-a9l.md §6](./engine-sim-a9l.md)), and the A/D schedule of seven strategies is in [io-timing.md §5.3](./io-timing.md).
 
 8. **60-pin vs early connectors** — Document earliest EEC-IV pinouts (Escort 1.6 1983) vs late 60-pin; note any 40-pin modules.
 
@@ -58,11 +62,14 @@ Do not treat guesses below as facts in emulator code without verification.
 
 ## Strategy / software interface
 
-18. **PIP noise filter algorithm** — GUFB change log references documentation of PIP noise filter; extract algorithm from GUFB body or disassembly.
+18. **PIP noise filter algorithm** — GUFB change log references documentation of PIP noise filter; extract algorithm from GUFB body or disassembly.  
+   *Update 2026-11-21:* traced for A9L: a rising edge sooner than Min_pip_dly (961 ticks) and a high time shorter than a quarter of it are ignored ([engine-sim-a9l.md §1.3](./engine-sim-a9l.md); the 0x8C12 table by cylinder count in [a9l-definition/trace-4.md §10](./a9l-definition/trace-4.md)).
 
-19. **Injector output algorithm** — GUFB “Revise injector output algorithm”; recover HSO scheduling rules (EOIT vs SOIT, bank pairing).
+19. **Injector output algorithm** — GUFB “Revise injector output algorithm”; recover HSO scheduling rules (EOIT vs SOIT, bank pairing).  
+   *Update 2026-11-21:* traced for A9L: end-of-injection timing from table 0x9160, firing order and port map ([engine-sim-a9l.md §5.3-5.4](./engine-sim-a9l.md)).
 
-20. **STI/STO on HSI/HSO** — Cloud notes investigation that STI→HSI and STO→HSO for scan-tool style echo. Confirm in production code paths.
+20. **STI/STO on HSI/HSO** — Cloud notes investigation that STI→HSI and STO→HSO for scan-tool style echo. Confirm in production code paths.  
+   *Update 2026-11-21:* settled for A9L: STI is HSI3 and STO is LSO bit 5 (SFR 0x02), not an HSO channel (FACT; [hsi-sti-sto.md](./hsi-sti-sto.md) C9, §4.2-4.3).
 
 ---
 
@@ -73,13 +80,13 @@ Do not treat guesses below as facts in emulator code without verification.
 | MAP is voltage vs frequency | Generic MAP lore vs Ford service | **Frequency** for classic EEC-IV Ford MAP |
 | TPS 0.99 V mandatory | Magazines / parts sites vs eectuning | **Not mandatory**; self-learn |
 | PIP Hz @ 1000 | Cloud 45–55 vs geometry | **Unresolved** |
-| DUCE/DARC on EEC-IV | Cloud quote vs author doubt | **Likely EEC-V / late**; verify |
+| DUCE/DARC on EEC-IV | Cloud quote vs author doubt | **DUCE: EEC-IV 81C65 boards** (FACT, ROM, 2026-11-21; item 4); DARC not settled |
 
 ---
 
 ## Suggested next research actions
 
-1. Disassemble one SEFI strategy (e.g., A9L or GUFB-linked) for A/D mux table and HSO channel constants → add `channel-map-A9L.md`.
+1. Disassemble one SEFI strategy (e.g., A9L or GUFB-linked) for A/D mux table and HSO channel constants → add `channel-map-A9L.md`. **Done** in other pages (noted 2026-11-21): [engine-sim-a9l.md](./engine-sim-a9l.md) §5.2 and §6.
 2. Scope capture: PIP/SPOUT/IDM on TFI car; PIP/SAW/IDM on EDIS car; MAP frequency vs vacuum; store waveforms under `../10-sources/`.
 3. Obtain SAE 820900 and Probst chapter scans legally; extract OEM block diagrams.
 4. Read MCS-96 AP-248 A/D and HSO sections; annotate differences for 8061 emulator.

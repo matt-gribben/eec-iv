@@ -357,6 +357,8 @@ Highlights (**FACT** from EECTCH98; decimal ↔ hex consistent with `table:ddddd
 
 Full list: [a9l-calibration-addresses.md](a9l-calibration-addresses.md) and [tables.md](tables.md).
 
+**Traced (FACT):** these are Cloud's addresses, which are file offsets into A9L.bin (CPU = address + `0x2000`, [`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §7). The traced A9L definition is the GUFB ledger ([`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md)); where they differ, the ledger wins.
+
 **CONFLICT:** One prose line says base fuel at `76F0`; table listings and `table:31728` decimal (= `0x7BF0`) agree on **`7BF0`**. Prefer `7BF0`. Accel enrichment once printed as `01CB` (typo); binary explanation uses **`71CB`**.
 
 **DA1** (speed-density Mustang) example: fuel table `7ABE`; WOT ign `7CC0`; part-throttle tables `7CE0`, `7D30`, `7F08` — **different strategy/layout than A9L**.

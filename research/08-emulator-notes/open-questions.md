@@ -12,7 +12,8 @@ Legend: **BLOCKER** must resolve before claiming correctness · **HIGH** major f
 **Issue:** Public sources give average times and a few examples (add 0.8 µs, mul 5.2 µs @ 15 MHz) but not a full state-time table for every opcode × addressing mode × bus width.  
 **Impact:** Fuel/spark HSO scheduling and interrupt jitter will drift vs hardware if wrong.  
 **What to do:** Extract 8096 timing from Intel handbook (S8); instrument real ECU M-Bus with logic analyzer; compare to any recovered historical simulator (S17).  
-**Interim:** Instruction-accurate + **timer-accurate** (advance I/O timer by fixed state count per instruction class) without claiming perfect cycles.
+**Interim:** Instruction-accurate + **timer-accurate** (advance I/O timer by fixed state count per instruction class) without claiming perfect cycles.  
+**Status 2026-11-21:** still open. The emulator's coarse costs against the manuals: [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §9.2 (D2 and the other gaps D1-D19).
 
 ## B2. 8061 vs 8096 semantic deltas beyond opcode map (BLOCKER)
 
@@ -23,7 +24,8 @@ Legend: **BLOCKER** must resolve before claiming correctness · **HIGH** major f
 ## B3. 8065 interrupt vector map (40 channels) (BLOCKER for 8065)
 
 **Issue:** Wikipedia (S9) states 40 channels; S1 documents only classic 8-vector 8061 table. No complete public 8065 vector address list found in this research pass.  
-**What to do:** Mine EEC-V bins + Software Manual (S4) + Custom IC doc (S3); SAD symbols for vector tables.
+**What to do:** Mine EEC-V bins + Software Manual (S4) + Custom IC doc (S3); SAD symbols for vector tables.  
+**Status 2026-11-21:** transcribed from HWREF Table 6-20 in `../02-processors/8065/tables.md` §5b. The emulator's 8065 core (V1) does not take interrupts yet (`../../emulator/docs/plans/eec-v.md`, V2).
 
 ## B4. Register banking mechanics on 8065 (BLOCKER for multi-bank dumps)
 
@@ -47,24 +49,28 @@ Legend: **BLOCKER** must resolve before claiming correctness · **HIGH** major f
 
 **Issue:** Write to 0x05 kicks watchdog (S1). Period is “every 64K state times” class claim exists in MCS-96 literature but **exact 8061 overflow behavior and required kick pattern** not fully specified in S1.  
 **Impact:** Emulator resets in loops if too aggressive; hangs if too loose.  
-**Interim:** Configurable period; log kicks; option to disable for unit tests.
+**Interim:** Configurable period; log kicks; option to disable for unit tests.  
+**Status 2026-11-21:** period settled from Ford: 46,080-49,152 states on the 8061, 122,880-131,072 on the 8065, serviced by a reference to 0x05 ([`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.8). Whether a read services the 8061 watchdog: CONFLICT C26 there.
 
 ## B7. Interrupt entry/exit micro-sequence (HIGH)
 
 **Issue:** S1 describes pending register, mask, priority encoder, vectors, software stack for PC/PSW — but not exact push order, whether interrupts are edge/level, nesting depth limits, or latency in state times.  
 **8065 RETEI vs 8061 RETI** semantics need precise definition.  
-**What to do:** Software Manual (S4); compare with MCS-96 interrupt chapter carefully for deltas; RE ISR prologues in A9L.
+**What to do:** Software Manual (S4); compare with MCS-96 interrupt chapter carefully for deltas; RE ISR prologues in A9L.  
+**Status 2026-11-21:** mostly settled for the 8061: PC-only frame, vectoring keeps I, A9L ISRs are `pushp … di; popp; reti`, RETI runs one more instruction before the next interrupt ([implementation-findings.md](./implementation-findings.md) F1, F18). State-time latency is still coarse (21 states in the emulator).
 
 ## B8. HSO command encoding (HIGH)
 
 **Issue:** 8-bit HSO command field selects channel and action; **bit-level command encoding table** not fully reproduced in S1 text extracts used here.  
 **Impact:** Cannot correctly fire injectors/spark without command decode.  
-**What to do:** Full eectch98 figures + Custom IC doc + RE of HSO setup routines in ROMs.
+**What to do:** Full eectch98 figures + Custom IC doc + RE of HSO setup routines in ROMs.  
+**Status 2026-11-21:** 8061 command bits, interrupt rules and the 12-deep command file are FACT ([implementation-findings.md](./implementation-findings.md) F17; [`../05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) §4.4); 8065 HSO in [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.2, §3. Open: channels A-E written without bit 5 (hsi-sti-sto.md C19).
 
 ## B9. ADC conversion time and channel mux (MED)
 
 **Issue:** 13-channel 10-bit successive approximation (S1). MCS-96 often ~88 state times; 8061 exact **UNKNOWN**. Non-sampling (S9) vs sample/hold on later parts.  
-**Interim:** Fixed conversion delay + completion interrupt; return scripted sensor values.
+**Interim:** Fixed conversion delay + completion interrupt; return scripted sensor values.  
+**Status 2026-11-21:** 176 states on the 8061, 174 on the 8065 (FACT, [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.6); A9L's register format in [implementation-findings.md](./implementation-findings.md) F3.
 
 ## B10. Signed multiply/divide prefix FE (MED)
 
@@ -84,7 +90,8 @@ Legend: **BLOCKER** must resolve before claiming correctness · **HIGH** major f
 ## B13. Golden traces / prior simulator artifacts (HIGH for validation)
 
 **Issue:** EECTuning “Simulation of the EEC” (S17, 2007) claimed a solid 8061 core. Source/binaries not recovered this pass. No public logic-analyzer golden traces found.  
-**What to do:** Archive recovery; build own traces from J3; use KOEO self-test pass as functional golden.
+**What to do:** Archive recovery; build own traces from J3; use KOEO self-test pass as functional golden.  
+**Status 2026-11-21:** two short J3 captures (SD20 EEC-IV, VFA2 EEC-V) are in `../11-j3-interface/captures/`; A9L's KOEO runs end to end in the emulator (F16). No golden trace has been compared yet (M9).
 
 ## B14. Vendor timing differences (LOW–MED)
 
@@ -104,12 +111,14 @@ Legend: **BLOCKER** must resolve before claiming correctness · **HIGH** major f
 ## B17. Plant coupling requirements (MED — scope)
 
 **Issue:** How much engine model is required before closed-loop fuel code is meaningful?  
-**INFERENCE:** For strategy bring-up: scripted PIP + fixed TPS/ECT/MAF + HSO event log is enough. Full thermodynamics not required for CPU correctness.
+**INFERENCE:** For strategy bring-up: scripted PIP + fixed TPS/ECT/MAF + HSO event log is enough. Full thermodynamics not required for CPU correctness.  
+**Status 2026-11-21:** the emulator has an A9L engine and vehicle model; with it closed loop holds λ 1.00 and KOER passes (`../05-hardware-io/engine-sim-a9l.md`; `../../emulator/README.md`).
 
 ## B18. Endianness of multi-byte values (LOW — believed settled)
 
 **Issue:** MCS-96 is little-endian for words.  
-**FACT/INFERENCE:** Community dumps and SAD treat 806x as little-endian; verify on vector table words in known bins.
+**FACT/INFERENCE:** Community dumps and SAD treat 806x as little-endian; verify on vector table words in known bins.  
+**Status 2026-11-21:** settled: FACT, little-endian, including long-index and immediate words ([implementation-findings.md](./implementation-findings.md) F5).
 
 ---
 

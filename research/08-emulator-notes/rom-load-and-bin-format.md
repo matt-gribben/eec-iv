@@ -66,7 +66,8 @@ else:
 | 64 KB (`0x10000`) | Full address space image | May zero-fill unused low memory |
 | 128–256+ KB | Multi-bank 8065 | Concatenated banks |
 
-**UNKNOWN:** Single canonical multi-bank file layout across all tools. Moates/BE, Tweecer, and DIY dumpers may differ (bank order, gaps, headers).
+**UNKNOWN:** Single canonical multi-bank file layout across all tools. Moates/BE, Tweecer, and DIY dumpers may differ (bank order, gaps, headers).  
+**FACT (2026-11-20, the 39 public EEC-V images):** 112 KB = banks 1 and 8 in file order [1, 8] or [8, 1]; 256 KB = banks [0, 1, 8, 9]. The emulator finds the order from the content (code checksum) ([`../09-calibrations/rom-format.md`](../09-calibrations/rom-format.md) §7; `../../emulator/docs/plans/eec-v.md` M4).
 
 ---
 
@@ -103,7 +104,8 @@ struct BankedMemory {
 };
 ```
 
-Exact window size per bank and which CPU addresses are banked vs fixed **UNKNOWN** without S3/S4.
+Exact window size per bank and which CPU addresses are banked vs fixed **UNKNOWN** without S3/S4.  
+**Status 2026-11-21:** from S3/S4: Table 6-6 and the bank rules are transcribed in `../02-processors/8065/tables.md` §5a-5c, and implemented in the emulator's 8065 core (`../../emulator/docs/plans/eec-v.md` C4, M4).
 
 ### Recommended load map file (proposal, not a standard)
 
@@ -203,7 +205,7 @@ SAD and definition files help locate tables; emulator only needs correct bytes a
 
 - Bank concatenation order for multi-bank DIY dumps.  
 - Whether some tools store banks at `0x0000` or `0x2000` relative offsets.  
-- Flash sector layout for rewritable EEC-V (programming code in extra bank — community notes).  
+- Flash sector layout for rewritable EEC-V (programming code in extra bank — community notes). A static scan of the 39 public EEC-V images found no flash erase/program routine in the strategy images (INFERENCE, static; [`../06-diagnostics/scp-flash/tools/`](../06-diagnostics/scp-flash/tools/README.md), [`../06-diagnostics/scp-flash-and-debug.md`](../06-diagnostics/scp-flash-and-debug.md)).  
 - Exact A9L file size variants in the wild.
 
 Track resolved layouts under `../09-calibrations/<id>/`.

@@ -1,6 +1,6 @@
 # DCL part 2: the DCL link from the session and eec-bench
 
-**Status:** 2026-11-21, branch `dcl-2` from main `8f1fc90` (main `fb7120a` merged in), with the
+**Status:** built 2026-11-21, branch `dcl-2` from main `8f1fc90` (main `fb7120a` merged in), merged to main `28cc065`, with the
 part-2 research that settled what the first profile left open (§3). Part 1 (branch `dcl-model`, merged) built
 the CART model (`src/cart.rs`) and the host end of the wire with a blocking client (`src/dcl.rs`),
 proved against the `carthost` runs (`tests/dcl_*.rs`). Part 2 makes that client usable from

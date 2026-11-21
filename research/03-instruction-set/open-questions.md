@@ -103,6 +103,7 @@ Evidence:
 
 **Have:** Representative Ford summary numbers.  
 **Want:** Complete internal/external ST matrix digitized from C4–C10 for cycle-accurate core.
+**Update 2026-11-21:** the Software Manual ch. 3 state times (internal/external operand, internal/external stack, taken branches, shift counts, SIGND + 4) are encoded in the io-timing profiler (`../05-hardware-io/io-timing/tools/iotiming`), which recounts emulator runs with them. The emulator itself still uses one cost per instruction form (gap D2, [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §9.2).
 
 ### Q14. Pipeline / prefetch queue depth on 8061
 

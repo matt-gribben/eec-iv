@@ -1,12 +1,12 @@
 # Glossary
 
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-21  
 Terms drawn from notes across `research/01`–`09`. Prefer corpus technical notes over this table for full definitions.
 
 | Term | Definition | See also |
 |------|------------|----------|
 | **12A650** | Ford engineering part number family for the EEC/PCM module assembly; letter suffix tracks engineering revision (e.g. 91GB-12A650-AA). | Catch code; `09-calibrations/` |
-| **1GAA / 1GAB / BABY** | European Cosworth **BOA** 2.9 24V EMA-100 catch codes (priority corpus targets). Dumps not in repo. | `09-calibrations/comparison.md` |
+| **1GAA / 1GAB / BABY** | European Cosworth **BOA** 2.9 24V EMA-100 catch codes (priority corpus targets). Dumps not in repo (public EEC-IV/EEC-V images are, under `09-calibrations/roms/public/`). | `09-calibrations/comparison.md` |
 | **8061** | Intel (Ford-custom) 16-bit MCU for classic EEC-IV; M-Bus, 64 KiB, 8 IRQ sources. Second-sourced Toshiba 6126/6127, Motorola. | `02-processors/8061/` |
 | **8063** | Documented CMOS derivative of 8061; never high-volume production. Same chapter as 8065 in Ford hardware manual. | `02-processors/8065/` |
 | **8065** | CMOS enhanced EEC-IV/EEC-V core: banked memory, dual stack, ~40 IRQs, larger HSI/HSO/ADC. | `02-processors/8065/` |
@@ -64,6 +64,7 @@ Terms drawn from notes across `research/01`–`09`. Prefer corpus technical note
 | **KAVDD** | 8065 keep-alive supply domain for on-chip RAM retention. | `02-processors/8065/` |
 | **KE-memory** | **UNKNOWN** formal Ford term in English sources searched; treat as possible KAM/KAPWR shorthand until primary doc found. | `01-eec-iv-system/open-questions.md` Q9 |
 | **KOEO / KOER** | Key On Engine Off / Key On Engine Running on-demand self-tests. | `06-diagnostics/` |
+| **Ledger (strategy ledger)** | Per-strategy TOML file (`09-calibrations/<STRATEGY>/ledger.toml`) holding identity, member images, vehicles, ECU features, table/curve definitions and the emulator profile, each entry labelled and sourced. | `emulator/docs/plans/ledger-format.md`; `09-calibrations/strategy-catalog.md` |
 | **LOS** | Limited Output Strategy — hardware limp if CPU/watchdog fails (fixed injector PW from PIP, etc.). | `01-eec-iv-system/` |
 | **LSO** | Low-Speed Output port bits (relays, slow solenoids). | SFR `0002` class |
 | **M-Bus / MBUS** | 806x multiplexed 8-bit burst memory bus with **slave PC** in companion ROM/RAM chips. | `02-processors/8061/` |

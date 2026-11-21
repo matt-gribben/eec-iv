@@ -1,6 +1,6 @@
 # Design: ignition switch (OFF / I / II / START) and engine start-phase indicator
 
-**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges. Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges (merged 2026-11-19, `f8a02eb`). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
 
 Scope: the ignition key, module power, the starter, and a phase readout taken from the strategy's own RAM. Faults and the Xbox controller are covered only as interfaces this design exposes for them (§3.9).
 
@@ -357,7 +357,7 @@ pub struct PhaseProfile {
 | iscflg / vip / fmem | 0x157 / 0x2A / 0xC5 | header |
 | warm_up / kam_error | 0x25 b1 / 0x28 b7 | 76bc; header 136 |
 
-`PhaseProfile::a9l()` is a const for now. It sits beside the `[plant]` profile planned in `ignition-edis.md` E4 (KAM range, I/O map), so `phase` becomes a field of that profile rather than a parallel structure. A9L's selection is the existing guard: `Image::a9l()` (`session.rs:731`) and `labels.a9l_bench`.
+Since definition-workbench phase 4a these addresses are the GUFB ledger's `[phase]` section (`ledger-format.md` §4.17, capability `phase`), so the phase code reads them from the ledger, not from a Rust const; the text below is the 2026-11-19 design. `PhaseProfile::a9l()` is a const for now. It sits beside the `[plant]` profile planned in `ignition-edis.md` E4 (KAM range, I/O map), so `phase` becomes a field of that profile rather than a parallel structure. A9L's selection is the existing guard: `Image::a9l()` (`session.rs:731`) and `labels.a9l_bench`.
 
 **After-start end (derived from calibration).** Find the smallest Atmr1 at which `Fn018` (pairs of bytes, x descending) gives a row index (y/16) whose 10 cells in `startup_table` are all zero. A9L gives 45 s. If none is all zero, report `None` and skip the AfterStart phase (strategies without such a table).
 

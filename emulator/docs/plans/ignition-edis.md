@@ -1,6 +1,6 @@
 # Plan: ignition models for TFI and EDIS-4/6/8, with any cylinder count
 
-**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`); E4-E6 planned. What was proved:
+**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`, merged `f8a02eb`); E4-E6 planned. For E4, the native-strategy research and ledger proposal (`edis-native`, `f69cc15`) and the ANY1 groundwork with its draft ledger (`any1-e4`, `ce48d12`) are merged; the E4 build, ANY1 first, is not started. What was proved:
 - **E1:** the dyno PIP, IDM and SPOUT edge trace of stock A9L is identical to main's (`tests/tfi_golden.rs` pins the counts and hashes recorded at 4b52fdb); every existing test passes unchanged; the TFI decode is exact for N = 4, 6 and 8 on a synthetic SPOUT; with SPOUT pulled the TFI fires at 10° and A9L idles on (`tests/engine_a9l.rs`).
 - **E2:** the EDIS-4/6/8 model passes every unit test listed in the phase table, without a ROM (`src/ignition.rs`).
 - **E3:** A9L with Hphidres = 1 on EDIS-8: its sparks land at Saftot within 0.19° from 800 to 6000 RPM (0.4° allowed), measured on the crank at each spark's machine state, not taken from the module's decision; it cranks on LOS and starts by itself; with the SAW pulled it goes to LOS at the fifth missing read and idles on at 10° with IDM pulsing; PIPsC 6 and 4 give 3 and 2 PIPs per rev with the sparks landing at Saftot within 0.16°; A9L's SAW is the same with and without a signature PIP; stock A9L stays TFI; `edis-los.routine` passes on both; snapshots and a replayed command log reproduce an EDIS run (`tests/edis_a9l.rs`, `tests/routines_a9l.rs`, `bench/tests/bench_a9l.rs`).
@@ -112,7 +112,7 @@ The pin assignments become data, not Rust consts:
 
 A profile also gives the ignition kind, geometry and firing order, and the strategy's HSO tick: 2.4 µs, or 2.0 µs in builds such as W4D2 and DZA1. The emulator currently assumes 2.4 µs, so those builds see 1.2× RPM and report SAW widths 1.2× too long.
 
-Profiles live in the strategy's definition ledger as a `[plant]` section, with evidence labels like every other entry ([definition workbench](./definition-workbench.md), component 4). Until phase 4 of that plan, a Rust-side profile for A9L, and later ANY1, stands in. `set_plant` then checks "has a plant profile" instead of "is A9L".
+Profiles live in the strategy's definition ledger as a `[plant]` section, with evidence labels like every other entry ([definition workbench](./definition-workbench.md), component 4). Until phase 4 of that plan, a Rust-side profile for A9L, and later ANY1, stands in (phase 4a is built: A9L's profile is the GUFB ledger's `[plant]`, `ledger-format.md` §4.16). `set_plant` then checks "has a plant profile" instead of "is A9L".
 
 How the workbench fills a profile for a new strategy:
 - **Static:** find the SAW routine by its code shape: `ad2w …,0x604`, the clamps 0x44/0x704, `ml2w …,0x6AAB`. Follow the HSO command table to the channel.
@@ -170,7 +170,7 @@ and probes (phases 2-3), so E4 follows those or uses hand-made provisional profi
 
 ## Proposal for E4: ignition in the ledger for native EDIS strategies
 
-**Status:** proposal, 2026-11-21 (branch `edis-native`, from main `5287289`). Nothing is
+**Status:** proposal, 2026-11-21 (branch `edis-native`, from main `5287289`, merged `f69cc15`). Nothing is
 implemented. The research behind it, one note per strategy group with addresses, runs and labels,
 is in [`research/05-hardware-io/edis-native/`](../../../research/05-hardware-io/edis-native/README.md).
 

@@ -22,7 +22,7 @@ Extracted and normalized for emulator implementers.
 | HSO channels | 10 | Enhanced | Fewer / shared |
 | ADC | 13×10-bit, non-sampling | Enhanced | Fewer channels typical |
 | Extra opcodes | RETI (F1), signed prefix FE | + BANK0–3, ROMBANK, RETEI | BR (E3), RST (FF), unsigned mul/div as base |
-| State time vs XTAL | **÷3** (S1) | UNKNOWN exact; higher clocks | Classic 8096 ÷3; 80C196 ÷2 |
+| State time vs XTAL | **÷3** (S1) | **÷3** (Ford; `../00-index/CROSS-REFERENCE.md` §2, `../05-hardware-io/io-timing.md` §1); higher clocks | Classic 8096 ÷3; 80C196 ÷2 |
 
 Sources: S1, S9, S10, S11.
 
@@ -117,7 +117,7 @@ From S1 Table 14 (register map). Byte addresses; some are word pairs.
 
 **Reset:** PC ← `0x2000` (S1: “in Memory Bank #8” — banking language also used on single-bank 8061 documentation; treat as physical 0x2000 for 8061).
 
-**8065:** Wikipedia (S9) claims **40 channels**, 32 tied into HSI/HSO event system. Full vector table = **UNKNOWN** (see open-questions).
+**8065:** Wikipedia (S9) claims **40 channels**, 32 tied into HSI/HSO event system. Full vector table: transcribed from Ford HWREF Table 6-20 in `../02-processors/8065/tables.md` §5b (40 vectors `n2010–n205F`).
 
 ---
 

@@ -114,6 +114,8 @@ Sources: Ford service; Ranger Station; GEARS.
 
 **UNKNOWN.** Exact subroutine entry points, state-machine labels, and DTC bitmaps are strategy-family specific (e.g. GUFB vs later) and were **not** extracted from a named BIN in this research pass. See [open-questions.md](./open-questions.md).
 
+**FACT (since traced from the ROMs).** A9L's KOEO entry, step index, STO encoder and STO timing: [../05-hardware-io/hsi-sti-sto.md](../05-hardware-io/hsi-sti-sto.md) §4. X1L's and ZA0's KOEO/KOER step tables, test flags and code lists: [`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md) §4 and [dcl-research/resolved/](./dcl-research/resolved/README.md). Other strategies: not traced yet.
+
 ---
 
 ## 3. Hardware interface: STI, STO, DLC
@@ -561,7 +563,7 @@ Cross-link: [../08-emulator-notes/](../08-emulator-notes/).
 
 ### 10.2 Cycle timing / undefined behavior
 
-**UNKNOWN** exact HSO schedule of STO bit toggles per strategy.  
+**FACT (A9L).** STO is LSO bit 5, changed only at @25fe inside the 1 ms HSO-1 interrupt; cells are 0.5 s (slow), 5 ms (fast) and 2 ms (hyper) from the encoder constants @34e8-34ff (../05-hardware-io/hsi-sti-sto.md §4.3, §4.6). Other strategies: not traced yet.  
 **INFERENCE.** STO edges are strategy-timed from the I/O timer / tasker, not a dedicated UART; cycle-accurate HSO is the honest path for perfect Super STAR fast-code decode.
 
 **FACT (Cloud RE).** Self-test was observed as non-trivial; HSO slot exhaustion led to creative scheduling in some strategies — emulator HSO depth matters.
@@ -640,6 +642,8 @@ Cross-link: [../08-emulator-notes/](../08-emulator-notes/).
 Mined 2026-08-03 from local `../10-sources/pdfs/DCL_communication_map.pdf`, open-source adapters, and dealer-tool notes. Complements STO flash codes; does **not** replace STI/STO Self-Test.
 
 **2026-11-20:** checked against the strategy code of the 113 public EEC-IV images and against Ford's *EEC-IV Custom ICs Architecture and Hardware Reference* (HWREF, chapter 16, the CART). Reports, data and tools: [dcl-research/](./dcl-research/README.md). The register map and the DCL-by-strategy summary are in [tables.md §17](./tables.md).
+
+**2026-11-21 (DCL part 2):** every rate, KOER, every command code, the error word and the PIDs of X1L and ZA0 traced: [dcl-research/resolved/](./dcl-research/resolved/README.md). The emulator has a CART model and DCL session commands for those two strategies: [`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md).
 
 ### 14.1 What DCL is
 
@@ -755,7 +759,7 @@ Babroval map handshake echoes also show recurring `A0 01 B0`, `B1 FF 5F`, `82 81
 - F `00 5E`: command 00 is not in the table. The PID map read-back is command 23.
 - Q `41 1E` is command 41 (transmit PID map) with length nibble E, not a separate stop command (INFERENCE).
 - R `FF 5F` is the frame-1 enable word: unless the host sends 0x0FFF with valid parity in IW1 of frame 1, the strategy sends no data slots (INFERENCE for its purpose; FACT for the code).
-- Codes not in doncreat0r's list: 23 (PID map read-back), 43 (memory write), 45 (set an address in RAM to call, with the Execute Enable Register set to 0xAA around the call), 46 (purpose UNKNOWN), 80 (pause).
+- Codes not in doncreat0r's list: 23 (PID map read-back), 43 (memory write), 45 (set an address in RAM to call, with the Execute Enable Register set to 0xAA around the call), 46 (an A/D input override, [dcl-research/resolved/commands.md](./dcl-research/resolved/commands.md) §3), 80 (pause).
 
 ### 14.6 Default PID list (FDS/WDS-style)
 
@@ -835,7 +839,7 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | KOEO/KOER via DCL command D | Medium | Hands-free self-test automation |
 | DMR read K | Low for first emulator | Memory peek useful for RE, not service fidelity |
 | Baud switch M | Medium | Multi-baud modules |
-| CART register model | Needed for any of the above | What a model must provide (registers, timing, interrupt path, host interface, UNKNOWNs): [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §14 |
+| CART register model | Needed for any of the above | Built: `emulator/src/cart.rs` and `emulator/src/dcl.rs`, with DCL session commands for X1L and CBAZA ([dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) §14.7, [`emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md)) |
 
 **INFERENCE for plant model.** Streaming PIDs let an emulator host assert “ROM thinks RPM=800, ECT=90°C, TP=0.9 V” without parsing STO — valuable for automated regression once a DCL-capable dump is in the harness.
 
@@ -847,8 +851,8 @@ Full PID code map table: [tables.md](./tables.md) §14.
 4. **Full PID set** beyond FDS/WDS default ~0x01–0x6A experimental list; many codes reserved/app-specific.  
 5. **RS-485 electrical deviations** (bias, termination, common-mode) — GitHub issue #1 on babroval asks this; no authoritative answer archived.  
 6. **Relationship of DCL to SBDS “cart mode”** J3 instructions (eectuning speculation only).
-7. **Hardware checks still missing (2026-11-20):** that the CART INT pin drives the 8061 external interrupt, and that a word store to 0928 puts its high byte on the CCR at 0929 (both INFERENCE, supported by Ford text, not measured).
-8. **Not settled in the code (2026-11-20):** most bits of the DCL error word, command 46, the purpose of the frame-1 enable value 0x0FFF, how the link recovers after command 0x80, bit 0 of the DCL calibration byte.
+7. **Hardware checks still missing (2026-11-20):** that the CART INT pin drives the 8061 external interrupt (INFERENCE, not measured), and that a word store to 0928 puts its high byte on the CCR at 0929 (FACT from HWREF Figure 16-7 note 2, [cart-register-map.md](./dcl-research/cart-register-map.md) §14.7; not measured).
+8. ~~**Not settled in the code (2026-11-20):** most bits of the DCL error word, command 46, the purpose of the frame-1 enable value 0x0FFF, how the link recovers after command 0x80.~~ **Settled 2026-11-21** by DCL part 2 ([dcl-research/resolved/commands.md](./dcl-research/resolved/commands.md) §1, §3, §5, §7). Bit 0 of the DCL calibration byte is decided by the ROM and not traced yet.
 
 ### 14.10 Sources for this section
 
@@ -878,11 +882,11 @@ Full PID code map table: [tables.md](./tables.md) §14.
 | KAM = 128 bytes always | EARLY FACT only | Cloud early description = **6303** device; map window 512 B; 2nd-gen **2K** 81C61-class — see `04-memory-map/kam-and-adaptive.md` §3 |
 | VSN monitors actuator voltage in KOEO | FACT | GEARS / Hickok-associated article |
 | Fast codes 100× slow | FACT | Ford service |
-| Exact STO bit timing in µs | UNKNOWN | Need scope + strategy RE |
-| Self-test subroutine addresses in A9L | UNKNOWN | Not extracted this pass |
+| Exact STO bit timing | FACT (A9L ROM); other strategies not traced yet | A9L encoder constants @34e8-34ff, ../05-hardware-io/hsi-sti-sto.md §4.6; no scope capture |
+| Self-test subroutine addresses in A9L | FACT | Traced: ../05-hardware-io/hsi-sti-sto.md §4 (KOEO entry @6ec0-6f12, step table @7168) |
 | DCL uses CART half-duplex + VP words | FACT | doncreat0r + babroval agree on structure; HWREF §16-3 (frames, slots), §16-7 (parity rule); the strategies' own code |
 | Which public images carry DCL code | FACT (corpus) | ROM scan 2026-11-20: 63 by rule + P3M; 57 switched on; A9L none |
-| CCR written by a word store to 0928 (high byte to 0929) | INFERENCE | 57 strategies' code; HWREF byte-lane and MBus text; not measured |
+| CCR written by a word store to 0928 (high byte to 0929) | FACT (HWREF) | 57 strategies' code; HWREF Figure 16-7 note 2 (cart-register-map.md §14.7); not measured |
 | CART serviced from the 8061 external interrupt | FACT (code) / INFERENCE (wiring) | Every DCL strategy examined; pin wiring not seen |
 | DCL on PCM pins 18/19 always | B / VERIFY | babroval; confirm per harness |
 | Default PID map matches all DCL cars | INFERENCE / weak | FDS/WDS-oriented RE map |

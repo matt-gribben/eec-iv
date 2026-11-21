@@ -10,10 +10,9 @@ The Retro set of the same views, from the same run, is `../ui-retro/shots/`.
   same machine state in every shot (only the overlay scrollbars, which fade on the wall clock, can
   differ between two runs).
 
-All 37 views come from one run of the harness after the review fixes (both themes, identical
-panel bounds; see `../ui-retro/shots/bounds-compare.txt`), but 36, which a second run took: in
-the first, the KOEO launch of the two themes ended at different emulated times (64.10 s and
-63.65 s), so the PC row sat elsewhere in one of them. Two later runs of 36 matched.
+All 45 views come from one run of the harness on 2026-11-21, after the definition tooltips
+(ce3dc26) and the A9L definition (f11f35f) merged (both themes, identical panel bounds; see
+`../ui-retro/shots/bounds-compare.txt`).
 
 | Shot | What it checks (spec §7) |
 |---|---|
@@ -28,12 +27,13 @@ the first, the KOEO launch of the two themes ended at different emulated times (
 | 19 | S7: the plot on round steps with every grid line labelled; the sentinel end X values muted |
 | 20-22 | S7: the axis titles above the grid, `used_when` on one line under the title; λ and AFR |
 | 23 | A routine run to its end at 10x; the user's sliders back afterwards |
-| 24, 26 | S1a: the no-ROM empty state; S1e: the Open ROM tooltip with its binding |
-| 27-29 | S1b: another strategy (GUF1 `A9P.BIN`, no ledger): the gated controls disabled with the profile tooltips |
+| 24, 26 | S1a: the no-ROM empty state; S1e: the Open ROM tooltip with its definition and binding |
+| 27-29 | S1b: another strategy (GUF1 `A9P.BIN`, no ledger): the gated controls disabled; their tooltips give the definition, then the profile note |
 | 31-33 | S3: the stop reason in the run chip, the inline go-to error, a routine result as a toast; no banner |
 | 34 | S4: the split dragged; S6: the register grid scrolls under the pinned block |
 | 35, 37 | S4: the Break on menu; S6: a selected disassembly row and F9 |
 | 36 | S5: Run KOEO from Codes, finished with codes on the STO line |
+| 38-45 | Definition tooltips from `ui/src/glossary.rs`: a register (38), a pin (39), a Vehicle readout (40), an A/D meter the engine drives (41), a dashboard lamp (42), a status counter at the window's corner (43), a driven pin and its rate (44, 45) |
 
 The menu bar (S8) is native and is not in any shot; the harness checks it through the platform's
 menu list and the keys it binds.

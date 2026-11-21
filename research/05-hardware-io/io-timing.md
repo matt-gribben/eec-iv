@@ -1249,7 +1249,8 @@ Fixed or marked in this commit (each points here):
 | `00-index/CONFLICTS.md` CF-CLK65; `02-processors/8065/technical-notes.md` (clock note), `emulator-deltas.md` #19, `open-questions.md` C5, `sources.md` item 5, `tables.md` (clock rows); `01-eec-iv-system/technical-notes.md` (crystal UNKNOWN) | EEC-V crystal "not yet done" / "20 vs 24 MHz" / UNKNOWN for every family | the per-strategy result of §1.3.1 |
 
 Not edited from this branch (the first three arrived on main with merge `a7afb11`, after the base
-commit; fix after merging):
+commit; fix after merging). The first three were fixed on main in `268460b` (2026-11-21); the
+fourth is still open:
 - `05-hardware-io/boards/eec-iv/rom-demand.md` §1 quotes A9L's tick as `ad3w Re,R54,1a1`; the A9L
   listing has `ad3w Re,R6,1a1` at 0x25BD (FACT, A9L).
 - `05-hardware-io/boards/eec-iv/README.md` row 4 says whether the DCL baud rate scales with the
