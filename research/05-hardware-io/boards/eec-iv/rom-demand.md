@@ -77,7 +77,7 @@ they show which tick the code was built for, whatever the emulator's tick.
   - At 0x3D1F, `cmpb R0,[Rf0+13]` picks the 12 MHz table when calibration byte +0x13 is 0, and
     the 15 MHz table otherwise. The same test at 0x21EE picks a block of timer constants copied
     to RAM 0x0324-0x034C: 0x220A holds the 12 MHz set (1 ms tick 0x14D), 0x2234 the 15 MHz set
-    (0x1A1). The ratio of every pair of entries is 1.25. Further tests of the byte are at 0x2272,
+    (0x1A1). Most timing pairs scale by 1.25 (0x14D→0x1A1, 0x190→0x1F4, 0x683→0x823); others do not (0x3255→0x2844 is ×0.8), so the block mixes periods with rates and other constants. Further tests of the byte are at 0x2272,
     0x3DC6 and 0x3DDB.
   - `Rf0` is loaded at 0x2122 from the calibration-pointer table, indexed from the 0x0930 port.
     Byte 0x2021 is 1 in all five images, so the index is forced to 0 for every port level and
@@ -107,7 +107,7 @@ they show which tick the code was built for, whatever the emulator's tick.
 | Bank fire, 2 channels | ANY1 (6), X1L (6), C1A1/D1L1 (4), M0M2 (4), 8SD (4), AA (6), JOY0 (8), ELK1 (8), 300M/E290 (8), L2L, 87DA/90DA (6) | **6 and 7**. 87DA/90DA also pulse ch2 at twice that rate; INFERENCE: another output | ch5 (SAW on ANY1) |
 | Bank fire; one bank pulses in the bench runs | LHBL0, LHBL1, LHBL2, BAN1, A1C, SUB2 | **6 and 7** in the code (static, below). In the runs only one pulses: ch6 or ch7, depending on the image and the PIP rate (e.g. LHBL1 ch7 at 2 and 3 PIPs/rev, ch6 at 4). The cause is the fire-pattern word the strategy picks for its operating mode, not the bank select (below) | ch5 |
 | Single simultaneous channel | T23A PE family, T23B LA3 family, LA, LB2 | **ch6**, one pulse per PIP. Correction: the sweep classifier put LA and PE ch6 under "spark" because of its rate. ch9 is not an injector (about 250 ms pulses) | SPOUT ch5 |
-| Bank fire; no fuel or spark on the bench | 91DA, 93DA (1DCD, 1DKD, 3DAC, 3DBC) | **6 and 7** in the code (static, below). No injector or spark command in the runs: they do not respond to PIP on the bench ([ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)). `hsowriters` at 3 PIPs/rev finds only ch8 (0x2589) and two ch2 commands | ch5 (descriptor commands 0x55/0xC5) |
+| Bank fire; no fuel or spark on the bench | 91DA, 93DA (1DCD, 1DKD, 3DAC, 3DBC) | **6 and 7** in the code (static, below). No injector or spark command in the runs: they do not respond to PIP on the bench ([ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md) §D). `hsowriters` at 3 PIPs/rev finds only ch8 (0x2589) and two ch2 commands. The HSI0 handler (0x289A in 1DCD) has the same form as A9L's (0x272B); why PIP is not processed is a partial trace, not settled here | ch5 (descriptor commands 0x55/0xC5) |
 | Bank fire with a 12 MHz build | 0DDB | **6 and 7** (static, below), each at twice per PIP with a 2.9 ms high time, plus ch2. All of ch2, ch5, ch6, ch7 and ch8 are queued by the one routine at 0x2478 | ch5 |
 
 - **How the bank-fire strategies pick a bank.** FACT (listing; `pcwatch`, `writewatch` runs):
@@ -134,10 +134,11 @@ they show which tick the code was built for, whatever the emulator's tick.
     are read; each one equal to 2 sets one of Ra3 bits 5, 7 and 6. The same block, at other
     offsets, is in LHBL1, BAN1, A1C, SUB2, JOY0, ELK1 and 300M. LHBL0 C3P1 and ELK1 both have
     the flip and the reset bits set.
-  - **Why one bank in the runs.** ELK1 and LHBL0 C3P1 run the same select code with the same
-    mode bits. In both, the first event of a cycle goes to bank 0, the flip makes the next one
-    bank 1, and a cycle has 4 PIPs. The difference is a 16-bit fire-pattern word, shifted once
-    per event; an event is scheduled only when the bit shifted out is 1:
+  - **Why one bank in the runs.** Traced in LHBL0 C3P1 only; FACT for that image. ELK1 and
+    LHBL0 C3P1 run the same select code with the same mode bits. In both, the first event of a
+    cycle goes to bank 0, the flip makes the next one bank 1, and a cycle has 4 PIPs. The
+    difference is a 16-bit fire-pattern word, shifted once per event; an event is scheduled only
+    when the bit shifted out is 1:
     - ELK1 keeps 0xFFFF, so both slots fire: R4d reads 0xC0 then 0x41 at the select, and ch6
       and ch7 pulse 25 times each.
     - LHBL0 C3P1 stores 0x5555 to RAM 0x03CE at 0x53FB. Every bank-1 slot is skipped, so only
@@ -146,12 +147,21 @@ they show which tick the code was built for, whatever the emulator's tick.
       pattern from the calibration table at `[Rf4+0x4C]`, which holds 0x5555, 0x0F0F, 0x5AFF,
       0x5555 and 0x5F5F in C3P1. Which entry depends on R4a and on 2 × `[Rf4+0x46]` /
       `[Rf6+5]`. On the bench R4a was 0x15, which picked 0x5555.
+    - R4a is set at 0x5370-0x53BD by comparing RAM word 0x0430 with calibration thresholds at
+      0xC020 and 0xC022 (both 6400) and 0xC024 (800), through the helper at 0x5574 (R42 counts
+      the thresholds passed). 0x0430 is written at 0x5829 (a clipped signed quotient) and at
+      0x8977 (a table result). It stays 0 in every bench run from 800 to 3000 RPM, so it does
+      not follow RPM. Bit 4 of R4a is flipped at 0x9367 on a timer (`[Re8+0xE6]` against
+      `[Rfc+0xAE]`).
 
-  So both bank channels are in the code of every image in this group, and both fire when the
-  pattern is 0xFFFF. The one-bank result is an operating mode the bench inputs put the strategy
-  in, not a missing channel. Not traced here: what the R4a bits stand for (set at 0x53A7-0x53BD
-  from R42 and Ra6 bit 0). INFERENCE: a reduced-fuel or warm-up pattern, given the 0x5555 and
-  0x0F0F values.
+    So in C3P1 both bank channels are in the code, and both fire when the pattern is 0xFFFF.
+    The one-bank result is the pattern the strategy picks while RAM 0x0430 is 0, not a missing
+    channel.
+  - **The other one-bank images** (LHBL1, LHBL2, A1C, SUB2, BAN1 and the other LHBL0 builds).
+    The same select, flip and pattern code is present. A1C, LHBL1 and SUB2 have the reset bit
+    clear, and the pulsing channel changes with the PIP rate. INFERENCE: the same pattern
+    mechanism. What would make it FACT: find each image's pattern-store site
+    (`stw R32,[Re8+..]`) and run `writewatch` on that word.
 - **Channels, not drivers.** A strategy decides which HSO pins pulse and when. How many driver
   stages hang on each pin is the board's business: two bank drivers can feed 4, 6 or 8 injectors.
 - **The SEFI channel maps are not interchangeable.** On a GUFB-map board, ch5 is wired to the

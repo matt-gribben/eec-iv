@@ -6,8 +6,11 @@
 - **UNKNOWN**: not settled; each comes with what would settle it;
 - **CONFLICT**: sources disagree.
 
-Anything the ROM decides was traced or run. Only board facts stay UNKNOWN: population, part
-numbers, wiring.
+Anything the ROM decides about the board was traced or run. Only board facts stay UNKNOWN:
+population, part numbers, wiring. Two strategy-internal points are partial traces, stated in
+[rom-demand.md §2](./rom-demand.md#2-injector-and-spark-channels): what RAM word 0x0430 measures
+in LHBL0 (it picks the bench fire pattern), and why 91DA/93DA ignore PIP on the bench. Neither
+changes what the board must have.
 
 ## Files
 
@@ -104,7 +107,7 @@ Each limit pairs what the strategy needs (FACT from the ROM) with what the board
 | 3 | **Bank-fire board, sequential strategy** | SEFI strategies pulse ch0-5 or ch0-8 | EFI boards wire only ch6/ch7 to injector stages, each feeding a bank (FACT, E7) | INFERENCE: only the injectors on ch6/ch7 ever fire. The reverse (a bank-fire strategy on an SFI board) fires only the two injectors behind ch6/ch7 |
 | 4 | **Crystal** | images are built for 3.0, 2.4 or 2.0 µs ticks; the same strategy can exist in two builds (CBAZ0, CZAW0); DC/LUX0 pick the tick from a calibration byte | 12 MHz and 15 MHz boards photographed; 81C65 boards take a 15-20 MHz EOSC (HWREF) | INFERENCE: a mismatched image scales every CPU-timed quantity by 1.25 or 1.2: RPM, pulse widths, dwell, spark angle, the 1 ms tick. Whether the DCL baud rate scales too depends on the CART's clock source, which is UNKNOWN |
 | 5 | **Companion chip** | DUCE strategies write 0x0940-0x096E; OCP strategies write 0x092F | 81C61/62 has the OCP and no DUCE; 81C65 has the DUCE and no OCP (HWREF) | INFERENCE: outputs on the missing port never reach a pin. An OCP strategy on an 81C65 board never feeds the HLOS count, so the board drops into HLOS within at most 196.6 ms (HWREF §17) |
-| 6 | **Ignition interface** | Only in strategies that have a SAW path: SAW when the ignition-type byte is ≥ 4 (ANY1, ANTI, VET1, GSAL) or a guard byte is non-zero (GUFB/GUF1 Hphidres, GURE), else SPOUT, on the same HSO channel (FACT, [ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)). TFI strategies with no SAW code (CBAZA, AHACA/B, LHBL, LA3, PE and others) need a different image for EDIS | the same pin-36 stage (E7: hybrid, 390 Ω, 24 V zener) | INFERENCE: for strategies with a SAW path, a TFI/EDIS swap is a calibration change, not a board change. The 1992 F-250 I6 report: a module from a 4.0 V6 with EDIS ran the I6 badly ("missing 2 cylinders really confused the V8 ECU") and its ignition failed "when SPOUT back in" (S4). That is a cylinder-count and ignition-type mismatch together, so it supports limits 1 and 6, not limit 3 |
+| 6 | **Ignition interface** | Only in strategies that have a SAW path: SAW when the ignition-type byte is ≥ 4 (ANY1, ANTI, VET1, GSAL) or a guard byte is non-zero (GUFB/GUF1 Hphidres, GURE), else SPOUT, on the same HSO channel (FACT, [ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)). TFI strategies with no SAW code (CBAZA, AHACA/B, LHBL, LA3, PE and others) need a different image for EDIS | the same pin-36 stage (E7: hybrid, 390 Ω, 24 V zener) | INFERENCE: for strategies with a SAW path, a TFI/EDIS swap is a calibration change, not a board change. The 1992 F-250 I6 report: a module from a 4.0 V6 with EDIS ran the I6 badly ("missing 2 cylinders really confused the V8 ECU") and its ignition failed "when SPOUT back in" (S4). That is a cylinder-count calibration mismatch on the same kind of two-stage bank board, plus an ignition-type mismatch: it bears on limit 6, not on limits 1 or 3 |
 | 7 | **Input routing** | GHAJ0 reads CID on HSI 6. A9L reads CID on HSI 5 and VSS on HSI 6 ([edis-native README §2](../../edis-native/README.md)) | E7 board: VSS differential receiver → HSI 5, BOO → HSI 6 (FACT) | INFERENCE: a strategy expecting CID or VSS on a different HSI pin gets the wrong signal. Sequential timing then runs unsynchronised (A9L still runs without sync, [engine-sim-a9l.md §5.4](../../engine-sim-a9l.md)) |
 | 8 | **Program store and calibration straps** | checksum ranges up to 56 KB; VP1 holds 8 calibrations picked by ROM-port straps | 32 KB 8763 boards; RP pins wired as inputs or straps | INFERENCE: an image larger than the board's store needs a J3 emulator. A multi-calibration image picks whichever calibration the board's RP levels select |
 
@@ -131,7 +134,6 @@ Each limit pairs what the strategy needs (FACT from the ROM) with what the board
 | Do injector stages peak-and-hold or saturate? | a scope trace of an injector pin with a 14 Ω injector, and the MC3484 datasheet's full text |
 | Which vehicle and part number is schematic XSK-E7RF-3458-A1? | the original document's cover sheet, or a matching board's PCB number |
 | Is the 81C62A on the 1992 EFI-SD47B board what enables DCL on 1992+ trucks? | a DCL session with that module, or its ROM |
-| ROM, not yet traced: what operating mode the LHBL-group R4a bits stand for. They choose the fire pattern that, on the bench, skips every bank-1 slot (both bank channels are in the code and fire with pattern 0xFFFF; [rom-demand.md §2](./rom-demand.md#2-injector-and-spark-channels)) | a trace of 0x53A7-0x53BD in LHBL0 C3P1 back to R42 and Ra6 bit 0, then a run with inputs that clear R4a bits 1-3. It does not change the board requirement: two bank stages on ch6 and ch7 |
 | What is the SOIC-8 "190502" on the EFI-SD24A board (an EEPROM or not)? | a datasheet match for the marking, or reading the part on a desoldered board |
 | Does the 81C62 CART take its baud clock from the CPU crystal, so that DCL baud scales with a crystal mismatch? | HWREF chapter on the 81C62 CART clock input, or a DCL capture from a 12 MHz board |
 | Is there a 104-pin 8061 module? | a label or connector photo of a 1994-95 Mark VIII (CZAJL) module |
