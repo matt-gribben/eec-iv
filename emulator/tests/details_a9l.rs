@@ -76,6 +76,11 @@ fn a_table_and_its_row_curve() {
     assert_eq!(arg("column").writer.as_ref().map(|l| l.addr), Some(0x4D3E));
     assert!(matches!(&arg("column").via, Some(Source::Call { at: 0x4D38, lookup: Some((LookupKind::Function, 0x8CDE)), .. })), "{:?}", arg("column"));
     assert_eq!(t.entry_code.iter().map(|e| e.0).collect::<Vec<_>>(), vec![0x36DB]);
+    // The 36db path jumps to the routine at 36ea past the signed entry's `orb R2d,80` at 36e7:
+    // its listing ends at the jump.
+    let entry = &t.entry_code[0].1;
+    assert_eq!(entry.last().map(|l| l.addr), Some(0x36E5), "{entry:?}");
+    assert!(entry.iter().all(|l| l.addr < 0x36E7), "{entry:?}");
     assert!(text.contains("[table.inj_timing]") && text.contains("addr       = \"0x9160\""), "the template is the ledger's entry");
     assert!(text.contains("4d58: ef 80 e9") && text.contains("<- call"), "the call is listed with its bytes");
 

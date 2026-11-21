@@ -12,7 +12,7 @@
 //!   value comes from: a RAM variable with its value now, a constant, or the output of an earlier
 //!   lookup call;
 //! - the lookup routine's entry (the short code from the call target to the hooked routine,
-//!   where the sign flags are set);
+//!   where a signed lookup sets the sign flags), up to the first unconditional jump;
 //! - the stores after each call, with the other instructions that read the stored address;
 //! - a ledger entry template in the ledger format: the ledger's own entry, every key as the file
 //!   has it, when there is one; otherwise the layout pre-filled, the rest left as commented lines
@@ -370,13 +370,17 @@ fn forward_lines(s: &Scope, pc: u16, n: usize) -> Vec<Line> {
     v
 }
 
-/// The instructions from `from` up to (not including) `to`.
+/// The instructions from `from` up to (not including) `to`, stopping after a return or an
+/// unconditional jump (the code after it is not on this path).
 fn range_lines(s: &Scope, from: u16, to: u16) -> Vec<Line> {
     let mut v = Vec::new();
     let mut a = from;
     while a < to && v.len() < 16 {
         let i = s.cpu.decode_at(a);
         v.push(line(s.cpu, &i));
+        if matches!(i.kind, Kind::Ret | Kind::Reti | Kind::Jump { .. } | Kind::Sjmp { .. } | Kind::Illegal(_)) {
+            break;
+        }
         a = a.wrapping_add((i.len as u16).max(1));
     }
     v
@@ -1037,7 +1041,7 @@ impl Details {
             }
         }
         if !self.entry_code.is_empty() {
-            let _ = writeln!(t, "## Lookup routine entry (from the call target to the lookup routine; sign flags are set here)\n");
+            let _ = writeln!(t, "## Lookup routine entry (the path from the call target to the lookup routine, where a signed lookup sets its sign flags)\n");
             for (at, lines) in &self.entry_code {
                 let _ = writeln!(t, "Entry {at:04x}:\n\n```");
                 listing(&mut t, lines, None);
