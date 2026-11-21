@@ -29,7 +29,7 @@ PIPsC byte **0xE560** (`[Rf6+0x12]`) = 8: 4 PIPs per rev, 8 cylinders. FACT. RPM
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x4B60: 0x58 set, next entry 0xC8 clear | FACT |
-| Spark word | RAM 0x0568 (`[R78+0xE8]`, R78 = 0x0480), quarter-degrees, stored at 0x5F4D, after the min/max clamp (0x5F1B-0x5F32) | FACT |
+| Spark word | RAM 0x0468 (`[R78+0xE8]`, R78 = 0x0480, short-indexed so 0xE8 is −0x18; first given as 0x0568, which is another variable written at 0x909F: run `sparkword_dza1`, ANY1.md §8.8), quarter-degrees, stored at 0x5F4D, after the min/max clamp (0x5F1B-0x5F32) | FACT |
 | Formula | 0x5F5A-0x5F62: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Re1.2 at 0x5F51 | FACT |
 | Clamps | floor 0x104 when Re1.3 (set at 0x5FAD when the +0x800 adder is applied), else 0x44; ceiling 0x704 | FACT |

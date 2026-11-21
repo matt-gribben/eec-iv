@@ -39,7 +39,7 @@ a 2.0 µs build on the emulator's 2.4 µs tick).
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x545A: 0x58 set, next entry 0x5462 0xC8 clear | FACT |
-| Spark word | RAM 0x0654 (`[R7a+0xD4]`, R7a = 0x0580), quarter-degrees, stored at 0x6798, after the min/max clamp (0x6766-0x677D) | FACT |
+| Spark word | RAM 0x0554 (`[R7a+0xD4]`, R7a = 0x0580, short-indexed so 0xD4 is −0x2C; first given as 0x0654: runs `sparkword_t4j1`, `sparkword_w4d2`, ANY1.md §8.8), quarter-degrees, stored at 0x6798, after the min/max clamp (0x6766-0x677D) | FACT |
 | Formula | 0x67A5-0x67AD: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Re1.2: 0x504 at 0x679F | FACT |
 | Clamps | floor 0x104 when Re1.3 (set at 0x67F8 when the +0x800 adder is applied), else 0x44; ceiling 0x704 | FACT |

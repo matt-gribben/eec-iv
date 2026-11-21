@@ -28,7 +28,7 @@ index 4 at 0x8CB6 in `../edis-research/cyl.tsv`; Ra4 = 8000 at 2000 rpm with 2 P
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 8**; table 0x5412 holds 0x58 (set ch8), the next entry 0xC8 (clear); `ldw R8e,5412` at 0x671F | FACT |
-| Spark word | RAM 0x0338 (`[R6c+0xB8]`, R6c = 0x0280), quarter-degrees, stored at 0x6660, **before** the min/max clamp at 0x6664-0x667B | FACT (`watch=6660`, listing) |
+| Spark word | RAM 0x0238 (`[R6c+0xB8]`, R6c = 0x0280, short-indexed so 0xB8 is −0x48; first given as 0x0338: run `sparkword_anti`, ANY1.md §8.8), quarter-degrees, stored at 0x6660, **before** the min/max clamp at 0x6664-0x667B | FACT (`watch=6660`, listing) |
 | Formula | 0x668C-0x6694, the same as ANY1's: 1540 − 25.6 µs per degree | FACT |
 | Fixed 10° | Rda.2: 0x504 at 0x6683 | FACT |
 | Clamps | floor 0x104 when R2d.1, else 0x44; ceiling 0x704 (0x6698-0x66B9). R2d.1 is set at 0x66DF when the +0x800 adder is applied: the floor is the multi-spark mode's | FACT |
