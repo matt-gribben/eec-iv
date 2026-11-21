@@ -2,7 +2,7 @@
 //! - the interval, in master-timer ticks, between successive events on each HSO software
 //!   channel (0xA-0xF); a 1 ms background tick of 0x1A1/0x14D/0x1F4 ticks means a
 //!   2.4/3.0/2.0 us timer (15/12/18 MHz crystal, tick = 36 / f_xtal);
-//! - the HSO pin channels (0-9) that change level;
+//! - the HSO pin channels (0-9): set/clear counts and the median timer interval between sets;
 //! - the LSO (SFR 0x02) bits that change and their final value, and the BIDI (0x03) byte;
 //! - writes into program space (0x2000-0xFFFF), which the bus counts and drops.
 //! Usage: demand <pips_per_rev> <rpm> <seconds> [path-filter]
@@ -32,6 +32,8 @@ fn run(bus: Bus, pips: f64, rpm: f64, secs: f64) -> String {
     let mut sw: BTreeMap<u8, Vec<u16>> = BTreeMap::new();
     let mut pins: BTreeMap<u8, (u64, u64)> = BTreeMap::new();
     let mut last: BTreeMap<u8, u16> = BTreeMap::new();
+    let mut set_last: BTreeMap<u8, u16> = BTreeMap::new();
+    let mut set_dt: BTreeMap<u8, Vec<u16>> = BTreeMap::new();
     for e in &cpu.bus.periph.hso_log {
         if e.state < from { continue; }
         let ch = e.cmd & 0xF;
@@ -39,7 +41,10 @@ fn run(bus: Bus, pips: f64, rpm: f64, secs: f64) -> String {
             if let Some(p) = last.insert(ch, e.time) { sw.entry(ch).or_default().push(e.time.wrapping_sub(p)); }
         } else {
             let r = pins.entry(ch).or_default();
-            if e.cmd & 0x10 != 0 { r.0 += 1 } else { r.1 += 1 }
+            if e.cmd & 0x10 != 0 {
+                r.0 += 1;
+                if let Some(p) = set_last.insert(ch, e.time) { set_dt.entry(ch).or_default().push(e.time.wrapping_sub(p)); }
+            } else { r.1 += 1 }
         }
     }
     let mut out = Vec::new();
@@ -48,7 +53,10 @@ fn run(bus: Bus, pips: f64, rpm: f64, secs: f64) -> String {
         format!("{ch:X}:{:#x}x{}", v[v.len() / 2], v.len())
     }).collect();
     out.push(format!("sw[{}]", sws.join(" ")));
-    let ps: Vec<String> = pins.iter().map(|(ch, (s, c))| format!("{ch}:{s}/{c}")).collect();
+    let ps: Vec<String> = pins.iter().map(|(ch, (s, c))| {
+        let per = set_dt.get(ch).map(|v| { let mut v = v.clone(); v.sort(); format!("@{:#x}", v[v.len() / 2]) }).unwrap_or_default();
+        format!("{ch}:{s}/{c}{per}")
+    }).collect();
     out.push(format!("pins[{}]", ps.join(" ")));
     let mut changed = 0u8; let mut prev: Option<u8> = None;
     for c in &cpu.bus.periph.lso_log { if c.state < from { prev = Some(c.value); continue; }

@@ -27,8 +27,8 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
 
 | Family | Hardware codes | Era, vehicles | Construction | CPU / store / RAM | Crystal | Injector stages | Evidence |
 |---|---|---|---|---|---|---|---|
-| A. First generation | EFI-TC, EFI-TC5, EFI-VM100-120, EFI-SD8A, EFI-SD10, EFI-SD1xx (Europe) | 1983-89: 2.3 turbo (SVO, Merkur, T-bird), Granada/Sierra, 1988-89 2.3 Ranger/Mustang | "two board design with through hole soldered components" (Cloud, S9) | INFERENCE: 8061 + two 8361 + 6303, or 8762 + 81C61-B (RAM pages only; §A) | 12 MHz for 8SD (ROM); the rest not settled | 1 channel (2.3 turbo) or 2 banks (AA, 8SD), ROM | ROM only; no board photo |
-| B. Second-generation SD, two-board | EFI-SD (US 1986-88), the DA1 module | 1986-88 Mustang 5.0 SD (DA1/E7SF-12A650-A1B) | "mother/daughter board" (Cloud); a daughter PCB holds the LOS logic and joins through J2 (Cloud) | P8061BH-3, D8763-1, 81C61-A (Cloud parts list) | 12 MHz (ROM: DC/LUX0) | 8 SEFI channels (ROM) | S9, ROM |
+| A. First generation | EFI-TC, EFI-TC5, EFI-VM100-120, EFI-SD8A, EFI-SD10, EFI-SD1xx (Europe) | 1983-89: 2.3 turbo (SVO, Merkur, T-bird), Granada/Sierra, 1988-89 2.3 Ranger/Mustang | "two board design with through hole soldered components" (Cloud, S9) | INFERENCE: 8061 + two 8361 + 6303, or 8762 + 81C61-B (RAM pages only; §A) | ROM: 12 MHz for 8SD, T23B (LA3 family), LA, LB2; 15 MHz for T23A (PE family), AA | 1 channel (2.3 turbo) or 2 banks (AA, 8SD), ROM | ROM only; no board photo |
+| B. Second-generation SD, two-board | EFI-SD (US 1986-88), the DA1 module | 1986-88 Mustang 5.0 SD (DA1/E7SF-12A650-A1B) | "mother/daughter board" (Cloud); a daughter PCB holds the LOS logic and joins through J2 (Cloud) | P8061BH-3, D8763-1, 81C61-A (Cloud parts list) | 12 MHz (ROM: DC/LUX0, set by calibration byte 0x8E13) | 8 SEFI channels (ROM) | S9, ROM |
 | C. E7 schematic board | UNKNOWN code | 1987-type truck/automatic (INFERENCE) | one board + option connectors J8-J10 | 8061, 32K ROM/EPROM, RAM-I/O | 12 MHz (drawing) | **2** "V4" bank drivers | S1-S3 |
 | D. SFI-MA (Fox Mustang / T-bird SC / Falcon) | SFI-MA12, -12A, -13, -15 | 1988-93 Mustang 5.0 (GUFB family), 1989-90 T-bird SC (GURE), Falcon (1DDB/1DHA) | one board, PCB 84D04346M02 (also 84D43110T03); ten TO-220 parts on two clamp rails (A9P photo) | 68-lead 8061, labelled EPROM, RAM (S5) | 15 MHz (ROM) | 8 (SFI-MA12/12A); **6** (SFI-MA13, S7) | S5, S7, ROM |
 | E. EFI truck / van | EFI-SD20, -24, -30, -34 (one PCB), EFI-SD42, EFI-SD47B | 1990-96 F-series, Bronco, E-series, 4.9/5.0/5.8 | one board on clamp rails; mixed through-hole and SMT | Toshiba / Motorola / Intel 8061, 81C61-A then 81C62A | 12 MHz (1990), 15 MHz (1992, 1995) (photos) | 2 banks (ROM: JOY0 = EFI-SD42) | S1, S4, ROM |
@@ -49,6 +49,13 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
     KAM in 0800-0BFF), or its 8762 + 81C61-B alternate.
   - **AA** (1985 Granada 2.8) is an 8 KB file: one 8361's worth. FACT (catalogue size).
   - **8SD** checksums 2000-5FFE (16 KB). FACT.
+- **Crystal, from the ROM.** FACT (RPM division in the listing, checked by a run;
+  [rom-demand.md §1](./rom-demand.md#1-crystal-the-master-timer-tick-each-image-is-built-for)):
+  - 12 MHz: T23B (LA3 family), LA, LB2, 8SD;
+  - 15 MHz: T23A (PE family), AA.
+
+  So first-generation boards came with both crystals. INFERENCE: the two 2.3 turbo strategies
+  were built for different boards.
 - **Injector stages, ROM.**
   - The 2.3 turbo strategies (T23A, T23B) pulse one channel, ch6, once per PIP.
   - AA and 8SD pulse ch6 and ch7 as banks.
@@ -85,8 +92,11 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
 - **LOS outputs.** FACT (Cloud): injector banks 1 and 2 get "fixed pulse width, triggered by PIP";
   the fuel pump relay is ON and STO is ON; EGR, ISC, AM1/AM2 and other solenoids are OFF.
   "pin # 53, not populated". **Pin 53 is a connector position this module leaves empty.**
-- **Clock.** The DC/LUX0 ROM runs a 12 MHz (3.0 µs) timebase and also carries a 15 MHz K table.
-  FACT (rom-demand.md §1).
+- **Clock.** The DC/LUX0 code holds both 12 MHz and 15 MHz timer constants and picks them with
+  calibration byte +0x13. All five DC/LUX0 images have one calibration, with that byte 0, so they
+  run at 12 MHz (3.0 µs) whatever the ROM-port straps read. FACT
+  ([rom-demand.md §1](./rom-demand.md#1-crystal-the-master-timer-tick-each-image-is-built-for)).
+  It agrees with a 12 MHz crystal on the DA1 board. INFERENCE; no photo shows it.
 - **J3.** FACT: present. Cloud's Table 15 is from this unit.
 - **KAM.** FACT: the 81C61 has a KAPWR pin (Cloud Table 6: pin 7 "KAPWR").
 
@@ -310,8 +320,9 @@ from the drawing:
   (mask option D). FACT (scan).
 - **CCAQA** (1994-95 Mustang 3.8, Thunderbird/Cougar) is 8065, hardware ML1-1xx. FACT
   (catalogue).
-- **Connector size.** FACT, every board photographed here: 60 pins. No 8061 module with a 104-pin
-  connector was found.
+- **Connector size.** FACT for the E7 drawing and Cloud's DA1 tables: 60 pins. The photographed
+  boards show one harness header of the same form; its pins were not counted on the photos.
+  INFERENCE: 60 pins. No 8061 module with a 104-pin connector was found.
   - A forum reply quoted by a search engine says "All EEC-IVs are 60 pin" and "The Mark VIII was
     EEC-IV thru '95" (lincolnsonline t=42242; the page returned 403, so this is unverified, S11).
   - A reseller lists a 104-terminal module for 1994-95 Thunderbird/Cougar (S11). INFERENCE: that is
