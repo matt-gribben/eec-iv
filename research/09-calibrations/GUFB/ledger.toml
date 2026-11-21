@@ -4,6 +4,11 @@ schema = "ledger/1"
 # emulator/docs/plans/ledger-format.md. Every entry carries a FACT / INFERENCE / UNKNOWN label;
 # `src` says where the claim comes from. Raw `reference` values are bytes of the reference member
 # (openeec A9L.bin), checked against the image by tests/ledger_gufb.rs.
+#
+# Entries citing `a9l-definition/trace-N.md` come from the A9L lookup census and its traces
+# (research/05-hardware-io/a9l-definition/): listing lines plus A/B poke runs on the emulator.
+# Run logs named in `log` are under research/05-hardware-io/a9l-definition/probes/. Every
+# calibration lookup in the census has an entry; the two census rows without one are RAM.
 
 [identity]
 key        = "v3-2c550ab8f545f046"
@@ -197,29 +202,34 @@ notes = [
 name   = "RPM"
 unit   = "rpm"
 values = [500, 700, 900, 1100, 1300, 1500, 2000, 2500, 3000, 4000]
+source = "function.rpm_scale"
 label  = "INFERENCE"
-src    = "research/05-hardware-io/a9l-tables-and-idle.md:33 (normaliser fn8CDE); emulator/src/tables.rs:646 at ecfc395"
+src    = "a9l-tables-and-idle.md:33 (normaliser fn8CDE); emulator/src/tables.rs:646 at ecfc395; a9l-definition/trace-1.md §2.1 (probe p1: fn8CDE Y = 0 moves the column of 0x9574/0x95C4/0x9614 to 0.0)"
 
 [axis.load]
 name   = "Load"
 unit   = ""
 values = [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75]
+source = "function.load_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:34 (normaliser fn8CFA); tables.rs:647 at ecfc395"
+src    = "a9l-tables-and-idle.md:34 (normaliser fn8CFA); tables.rs:647 at ecfc395; a9l-definition/trace-1.md §2.1 (probe p1: fn8CFA Y = 0x300 moves the row of 0x9574/0x95C4/0x9614/0x9710 to 3.0)"
+note   = "fn8CFA feeds the spark tables, 0x9710, the EGR tables (52C3) and the HEGO tables (437D); 0x9BA0 takes its rows from fn8CB2 and 0x9160 from fn9148 (same breakpoints in A9L, other normalisers: batch B)."
 
 [axis.perload]
 name   = "Perload"
 unit   = ""
 values = [0.075, 0.15, 0.275, 0.40, 0.55, 0.70, 0.80, 0.90]
+source = "function.perload_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:61 (normaliser fn8D16); tables.rs:648 at ecfc395"
+src    = "a9l-tables-and-idle.md:61 (normaliser fn8D16); tables.rs:648 at ecfc395; listing 4540-454c; run cold/perrow (a9l-definition/trace-2.md B2)"
 
 [axis.ect_fuel]
 name   = "ECT"
 unit   = "°F"
 values = [-30, 0, 30, 60, 90, 120, 150, 180, 210, 240]
+source = "function.ect_fuel_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:61 (normaliser fn8CD2); tables.rs:649 at ecfc395"
+src    = "a9l-tables-and-idle.md:61 (normaliser fn8CD2); tables.rs:649 at ecfc395; listing 452c-453d, 4fa4-4fb6; run cold/ectcol (a9l-definition/trace-2.md B1)"
 
 [axis.atmr1]
 name   = "Time since start"
@@ -232,50 +242,108 @@ src    = "a9l-tables-and-idle.md:62 (Atmr1 through fn8C90); tables.rs:650 at ecf
 name   = "ECT"
 unit   = "°F"
 values = [60, 75, 91, 106, 196, 210, 230]
+source = "function.ect_spark_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:60 (normaliser fn9488); tables.rs:651 at ecfc395"
+src    = "a9l-tables-and-idle.md:60 (normaliser fn9488); tables.rs:651 at ecfc395; a9l-definition/trace-1.md §2.1 (probe p1: fn9488 Y = 0 moves the column of 0x9710 to 0.0)"
 
 [axis.ect_accel]
 name   = "ECT"
 unit   = "°F"
 values = [-50, 0, 50, 100, 150, 200, 250]
+source = "function.ect_accel_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:66 (normaliser fn8CA8); tables.rs:652 at ecfc395"
+src    = "a9l-tables-and-idle.md:66 (normaliser fn8CA8); tables.rs:652 at ecfc395; run accel/ectrow (a9l-definition/trace-2.md B7)"
 
 [axis.tar]
 name   = "Throttle rate (Tar)"
 unit   = ""
 values = [34, 64, 94, 124, 154, 184, 214, 244]
+source = "function.tar_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:66 (normaliser fn8C9E); tables.rs:653 at ecfc395"
+src    = "a9l-tables-and-idle.md:66 (normaliser fn8C9E); tables.rs:653 at ecfc395; run accel/tarcol (a9l-definition/trace-2.md B7)"
+note   = "Tar (0x029E) = ((0xA3AE - TAR_Raw) x 0xBCAE x 2) >> 24 (listing 3968-397f), 0.3685 per A/D count of channel 0 below 654.7; its physical unit is UNKNOWN (the code fixes only the counts)."
 
 [axis.ect_isc]
-name   = "ECT"
-unit   = "°F"
-values = [-50, 0, 50, 100, 150, 200, 250]
-label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:68 (normaliser fn924C); tables.rs:654 at ecfc395"
+name     = "ECT"
+unit     = "°F"
+values   = [-50, 0, 50, 100, 150, 200, 250]
+source   = "function.isc_col_ect"
+label    = "INFERENCE"
+src      = "a9l-tables-and-idle.md:68 (normaliser fn924C); tables.rs:654 at ecfc395; fn924C pairs (-25, 0) and (125, 96): column = Y/16, so column k sits at X = -25 + 25k (2 °F per X count)"
+evidence = [
+  { kind = "listing", src = "A9L_lst.txt 5A7D-5A8B: R32 = 0x924C, R34 = ECT, call 35AC; R30 = Y << 4 is the column of the 0x9366 lookup at 5AA5", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 924C_lk (idle, hot start, 70 s): fn924C Y = 32 flat", result = "0x9366 cursor column 4.875 -> 2.000; Desmaf - 2*(Ipsibr asr 1) 3296 -> 4274 as predicted (cell [5][2] = 83)", label = "FACT" },
+]
 
 [axis.atmr3]
-name   = "Time since start"
-unit   = "s"
-values = [0, 2.5, 5, 10, 20, 30]
-label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:68 (Atmr3 through fn9AFC); tables.rs:655 at ecfc395"
+name     = "Time since start"
+unit     = "s"
+values   = [0, 2.5, 5, 10, 20, 30]
+source   = "function.isc_row_atmr3"
+label    = "INFERENCE"
+src      = "a9l-tables-and-idle.md:68 (Atmr3 through fn9AFC); tables.rs:655 at ecfc395; fn9AFC pairs (0, 0), (5, 512), (10, 768), (30, 1280): row = Y/256"
+evidence = [
+  { kind = "listing", src = "A9L_lst.txt 5A8E-5A9A: R32 = 0x9AFC, R34 = Atmr3 (0x14D, s), call 360C; R32 = Y is the row of the 0x9366 lookup at 5AA5", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9AFC_lk (idle, 70 s): fn9AFC Y = 512 above 30 s", result = "0x9366 cursor row 5.0 -> 2.0; Desmaf - 2*(Ipsibr asr 1) 3296 -> 3708 as predicted; no change before 30 s", label = "FACT" },
+]
 
 [axis.mfa_rpm]
 name   = "RPM"
 unit   = "rpm"
 values = [900, 1267, 1633, 2000]
+source = "function.mfa_rpm_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:58 (normaliser fn8D46); tables.rs:656 at ecfc395"
+src    = "a9l-tables-and-idle.md:58 (normaliser fn8D46); tables.rs:656 at ecfc395; a9l-definition/trace-1.md §2.1 (probe p1: fn8D46 Y = 0x200 moves the column of 0x96B4 to 2.0)"
 
 [axis.mfa_load]
 name   = "Load"
 unit   = ""
 values = [0.185, 0.285, 0.52]
+source = "function.mfa_load_scale"
 label  = "INFERENCE"
-src    = "a9l-tables-and-idle.md:58 (normaliser fn8D32); tables.rs:657 at ecfc395"
+src    = "a9l-tables-and-idle.md:58 (normaliser fn8D32); tables.rs:657 at ecfc395; a9l-definition/trace-1.md §2.1 (probe p1: fn8D32 Y = 0x100 moves the row of 0x96B4 to 1.0)"
+
+[axis.load_adaptive]
+name   = "Load"
+unit   = ""
+values = [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75]
+source = "function.adapt_load_scale"
+label  = "INFERENCE"
+src    = "fn8CB2 breakpoints 1638->0, 3277->1, 19661->6, 24576->7 rows (ROM bytes; listing 3eb5-3ebe, 4769-4772, 4979-4982); a9l-definition/trace-2.md B3"
+note   = "Same breakpoints as fn8CFA in this calibration, but a separate normaliser in the code: the rows of the MAF backflow table and of the adaptive cells."
+
+[axis.load_inj]
+name   = "Load"
+unit   = ""
+values = [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.75]
+source = "function.inj_load_scale"
+label  = "INFERENCE"
+src    = "fn9148 breakpoints 1638->0, 3277->1, 19661->6, 24576->7 rows (4.4; ROM bytes; listing 4d41-4d4d); a9l-definition/trace-2.md B4"
+note   = "Rows of the injector-timing table. Same breakpoints as fn8CFA in this calibration; a separate normaliser in the code."
+
+[axis.hego_rpm]
+name   = "RPM"
+unit   = "rpm"
+values = [700, 900, 1950, 3000]
+source = "function.hego_rpm_scale"
+label  = "INFERENCE"
+src    = "fn9B10 breakpoints Rpmx4 2800->0, 3600->1, 12000->3 columns (8.8; ROM bytes; listing 4366-4371); column 2 interpolated at Rpmx4 7800; a9l-definition/trace-2.md B5"
+
+[axis.tp_maf]
+name   = "TP above closed"
+unit   = "A/D counts"
+values = [0, 50, 100, 200, 300, 400, 500]
+source = "function.tp_maf_scale"
+label  = "INFERENCE"
+src    = "fn90C6 breakpoints (TPS_Raw - TPS_Min) 0->0, 6400->2, 32000->6 rows, input in counts x 64 (ROM bytes; listing 3a9d-3ab1); a9l-definition/trace-2.md B14"
+
+[axis.adapt_row]
+name   = "Adaptive row"
+unit   = ""
+values = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+label  = "INFERENCE"
+src    = "listing 47ac-47bb, 4769-4783, 4956-495d, 4a87-4a9d: index = row x 10 + column; rows 0-7 from fn8CB2 (Load), row 8 holds the idle cells; a9l-definition/trace-2.md B12"
+note   = "An index axis: rows 0-7 are the Load rows of axis load_adaptive (0.05 to 0.75); row 8 is the idle row, whose columns 0-3 are Isflag (bit 0 A/C, bit 1 neutral). Columns 4-9 of row 8 are never addressed."
 
 # -------------------------------------------------------------------------------------- tables
 # Cell layout (address, rows x cols) is FACT: the lookups are seen with the defined column count
@@ -394,28 +462,28 @@ signed    = false
 scale     = 4
 unit      = "crank °"
 decimals  = 0
-rows      = "load"
+rows      = "load_inj"
 cols      = "rpm"
 used_when = "Running with sequential injection"
 note      = "Running with sequential injection."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:63"
+src       = "a9l-tables-and-idle.md:63 (rows Load through fn9148, 4.4); listing 4d41-4d58; run warm/injrow (a9l-definition/trace-2.md B4). Rows were axis load (fn8CFA) until the trace: same breakpoints in A9L, other normaliser"
 
 [table.accel_enrichment]
 addr         = "0x91CB"
 name         = "Accel enrichment"
 group        = "fuel"
 signed       = false
-scale        = 1
-unit         = ""
-decimals     = 0
+scale        = "546/131072"
+unit         = "lb/min"
+decimals     = 4
 rows         = "ect_accel"
 cols         = "tar"
-used_when    = "Throttle rate above Aetar"
-note         = "Throttle opening faster than Aetar (Tar 20)."
+used_when    = "Throttle rate above Aetar. × TP and BP multipliers and Gaclmult/128"
+note         = "Throttle opening faster than Aetar (Tar 20), not while cranking. Aefuel (0x018C, 1/512 lb/min of fuel) = ((cell x fn91C1(TP) x fn8DA6(Bp) x 8) >> 16) x Gaclmult x 0x222 >> 16, added as Aefuel/2 to the fuel word; one cell count is 546/131072 lb/min with the three multipliers at 1.0 (Gaclmult is 51 in A9L)."
 label        = "FACT"
-field_labels = { scale = "INFERENCE" }
-src          = "a9l-tables-and-idle.md:66: relative units; the absolute scale is not traced"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "a9l-tables-and-idle.md:66; Do_accelpump listing 4ef4-4f8c and Sub29 50ca-50e9 (Aefuel in 1/512 lb/min through Fuelflow = 1/8192 lb/min, a9l-tables-and-idle.md section 4.2, INFERENCE); run accel/base: cell 6 -> Aefuel 5 (a9l-definition/trace-2.md B7, B8). Until the trace this table was in relative units (scale 1)"
 
 [table.spark_mfa]
 addr      = "0x96B4"
@@ -470,12 +538,256 @@ signed    = false
 scale     = "1/128"
 unit      = "×"
 decimals  = 3
-rows      = "load"
+rows      = "load_adaptive"
 cols      = "rpm"
 used_when = "Always. × air charge each PIP"
 note      = "Always: multiplies the air charge measured each PIP."
 label     = "FACT"
-src       = "a9l-tables-and-idle.md:64"
+src       = "a9l-tables-and-idle.md:64 (rows Load through fn8CB2); listing 3eb5-3ed2; run warm/ldrow (a9l-definition/trace-2.md B3). Rows were axis load (fn8CFA) until the trace: same breakpoints in A9L, other normaliser"
+
+[table.maf_fail_air]
+addr      = "0x9102"
+name      = "Failed-MAF air charge (TP x RPM)"
+group     = "air"
+signed    = false
+scale     = "453.59237/131072"
+unit      = "g/cyl"
+decimals  = 3
+rows      = "tp_maf"
+cols      = "rpm"
+used_when = "MAF failed, TP good. × Bp/239, plus bypass air"
+xdf_title = "Failed MAF Sensor"
+note      = "Archg = (cell + Debyma_fm x 256 / Rpmx4 / PIPsC) x 128 x Bp / 239, written to Archg and Archfg each background pass while Imfmflg (R26.0) is set and Tfmflag (Rc5.4) is clear. Cell unit 2^-17 lb per cylinder event at Bp 239."
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "listing 3a8c-3af7 (rows fn90C6, columns fn8CDE, 10 columns); run maf/cell10: Archg 9768 -> 11054 (+1286), predicted +1285 (10 x 128 x 240/239); base value 9768 recomputed exactly from the cells; a9l-definition/trace-2.md B14. g/cyl from Archg = 2^-24 lb (a9l-tables-and-idle.md section 4.1, INFERENCE)"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 3a8c-3af7", result = "UTabLookUp 10 columns; result + bypass term, x Bp x 128 / 239 -> Archg, Archfg" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run maf, arm cell10 (CENSUS_AD=6:0, dyno 1000 rpm)", result = "Archg +1286, predicted +1285" },
+  { kind = "xdf", src = "GUFB.xdf FN1358", label = "INFERENCE", result = "X/131072 lb agrees with 2^-17 lb at sea level" },
+]
+
+[table.tf_surface_fuel]
+addr      = "0x9CE8"
+name      = "Equilibrium intake surface fuel"
+group     = "fuel"
+signed    = false
+scale     = "453.59237/4096"
+unit      = "g"
+decimals  = 2
+rows      = "load"
+cols      = "ect_fuel"
+used_when = "Running, Atmr1 above Tfctm. × Mteisf/32"
+xdf_title = "Equilibrium Intake Surface Fuel"
+note      = "Target for Aisf (0x0294): target = cell x Mteisf / 2 counts of 2^-16 lb. Aisf moves toward it at Eftr (0x009E) = 2 Kft (target - Aisf) / (T9D38 x Mteftc) counts per second; the fuel added each pass is Eftr x Meftra (or Meftrd) / 128 in the same mass per second, plus Aefuel / 2. With Mteisf = 2 a cell is 6.9 mg."
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "listing 4fe1-4ff7, 5029-5049, 50a0-50e9 (rows fn8CFA >> 4, columns fn8CD2, UTabLu16, 10 columns); runs tf/isf40 (Aisf 5 -> 39 of a 45 target, Eftr 7-8 first, predicted 8) and tfcruise/isf40 (Eftr 8, Eftrff 4, Aeftrff 2, Fuelflow1 +72, predicted +72); a9l-definition/trace-2.md B10. Mass unit through Fuelflow = 1/8192 lb/min (a9l-tables-and-idle.md section 4.2, INFERENCE)"
+conflict     = "GUFB.xdf FN1321 gives lb/min; the code uses the cell as a mass (lb), X/4096 at Mteisf = 32"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 4fea-4ff7, 50a0-50e9", result = "target = cell x Mteisf / 2; Eftr = Kft x 2 x (target - Aisf) / R40" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run tf, arm isf40 (warm idle)", result = "Aisf follows the raised target with time constant about 5.4 s (predicted 4.99 s, integer Eftr)" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run tfcruise, arm isf40 (dyno 2000 rpm)", result = "Fuelflow1 2008 -> 2080, predicted +72" },
+  { kind = "xdf", src = "GUFB.xdf FN1321", label = "INFERENCE", result = "X/4096 agrees with the code at Mteisf = 32; the XDF unit lb/min is a mass, not a flow" },
+]
+
+[table.tf_time_constant]
+addr      = "0x9D38"
+name      = "Surface-fuel time constant"
+group     = "fuel"
+signed    = false
+scale     = 0.125
+unit      = "s"
+decimals  = 2
+rows      = "load"
+cols      = "ect_fuel"
+used_when = "Running, Atmr1 above Tfctm. × (Mteftc/32) ÷ (Kft/128)"
+xdf_title = "Equilibrium Fuel Time Constant"
+note      = "Time constant of Aisf toward the surface-fuel target: tau = cell x Mteftc / (2 Kft) s, which is cell/8 s when Mteftc/32 and Kft/128 are 1. In A9L (Mteftc 16, Kft 77) tau = cell x 0.104 s."
+label        = "FACT"
+src          = "listing 4fd4-4fdc, 5029-5049, 50ac-50c7 (same lookup as 0x9CE8); run tf/isf40_tau2: cells doubled, first Eftr 8 -> 4, the approach about twice as slow; a9l-definition/trace-2.md B10"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 4fd4-4fdc, 50ac-50c7", result = "R40 = cell x Mteftc; Eftr = Kft x 2 x diff / R40; Aisf += Eftr x dt (dt in 1/65536 s via x 0x2844)" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run tf, arm isf40_tau2", result = "Eftr 4 (predicted 4) and slower approach" },
+  { kind = "xdf", src = "GUFB.xdf FN1322", label = "INFERENCE", result = "X/8 s confirmed by the arithmetic; its 'X/32, to be determined' is not" },
+]
+
+[table.hego_delay]
+addr      = "0x9D88"
+name      = "HEGO transport delay"
+group     = "fuel"
+signed    = false
+scale     = 0.25
+unit      = "rev"
+decimals  = 2
+rows      = "load"
+cols      = "hego_rpm"
+used_when = "Closed loop"
+xdf_title = "HEGO Delay"
+note      = "Expected PIPs from a fuel change to the HEGO seeing it: Enpip = cell x fn8D90 / 16 x PIPsC / 8, i.e. cell/4 crank revolutions. Also divides the ramp: rate = (4 x amplitude - |bias|) x fn8D6E / (cell x 960 / Rpmx4) counts of Lambse per second, so the ramp crosses 8 x (4 x amplitude - |bias|) counts in one delay."
+label        = "FACT"
+src          = "listing 43b8-43c9, 4415-441c, 44cd-44f3 (rows fn8CFA, columns fn9B10, 4 columns); run hego/delay80: Enpip1 40 -> 80 (predicted 80), ramp 585 -> 229-271 counts/s (predicted half); a9l-definition/trace-2.md B6"
+conflict     = "GUFB.xdf FN1351 gives revolutions per second; the code uses cell/4 revolutions"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 43c1-43c9, 4415-441c, 44cd-44f3", result = "R1d = cell; delay divisor cell x 960 / Rpmx4; Enpip1 = high byte of 2 cell x fn346 x PIPsC" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run hego, arm delay80", result = "Enpip1 80, ramp halved" },
+  { kind = "xdf", src = "GUFB.xdf FN1351", label = "INFERENCE", result = "X/4 confirmed; the unit is revolutions, not revolutions per second" },
+]
+
+[table.hego_amplitude]
+addr      = "0x9DA8"
+name      = "HEGO limit-cycle amplitude (peak to peak)"
+group     = "fuel"
+signed    = false
+scale     = "1/512"
+unit      = "λ"
+decimals  = 3
+rows      = "load"
+cols      = "hego_rpm"
+used_when = "Closed loop"
+note      = "Jumpback at a HEGO switch = 32 x cell x fn8D78 (or fn8D86) / 128 x min(Anpip, Enpip) / Enpip counts of Lambse (1/32768); the ramp over one expected delay is 32 x cell - 8 x |bias| counts. Jump plus ramp = 64 x cell counts = cell/512 λ when the switch comes on time; switches that come early give a smaller swing."
+xdf_title = "HEGO Amplitude"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 43a4-43b5, 43ea-4412, 445b-44c3; run hego/amp34: ramp 585 -> 1204 counts/s (predicted 1243), jumps 136-217 -> 353-462 up and 285-435 -> 870-1088 down; a9l-definition/trace-2.md B6"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 43ad-43b5, 43ea-43f6, 445b-4484", result = "ramp term 4 x cell - |bias|; jump term 4 x cell (+ |bias| on the bias side) x fn / 16" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run hego, arm amp34", result = "ramp and jumps about doubled" },
+  { kind = "xdf", src = "GUFB.xdf FN1352", label = "INFERENCE", result = "X/512 x 14.64 A/F agrees with cell/512 λ peak to peak" },
+]
+
+[table.hego_bias]
+addr      = "0x9DC8"
+name      = "HEGO bias"
+group     = "fuel"
+signed    = true
+scale     = "1/2048"
+unit      = "λ"
+decimals  = 4
+rows      = "load"
+cols      = "hego_rpm"
+used_when = "Closed loop. Positive leans"
+xdf_title = "HEGO Bias"
+note      = "Stored in Bias (0x0194). Shortens the ramp (4 x amplitude - |bias|), adds |bias| to the jumpback on one side, and sets the input of fn8D6E, fn8D78, fn8D86 and fn8D90 (128 x |bias| / amplitude, at most 230)."
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 4383-43a2 (STabLookup, 4 columns, signed); run hego/bias20: Bias 0 -> 20, mean Lambse1 31933 -> 32244 (+0.0095 λ; 20/2048 = 0.0098), function input 150 (= 128 x 20 / 17); run hego/rpmcol3: Bias 2 (predicted 2); a9l-definition/trace-2.md B6"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 4383-43a2", result = "STabLookup -> Bias; sign kept in R18 bit 0" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run hego, arm bias20", result = "Bias 20; Lambse1 mean +0.0095 λ" },
+  { kind = "xdf", src = "GUFB.xdf FN1353", label = "INFERENCE", result = "X/2048 x 14.64 A/F; positive leans: both confirmed by the run" },
+]
+
+[table.adaptive_cells]
+addr      = "0x9E00"
+name      = "Adaptive cell map"
+group     = "fuel"
+signed    = true
+scale     = 1
+unit      = ""
+decimals  = 0
+rows      = "adapt_row"
+cols      = "rpm"
+used_when = "Running. Row 8 by Isflag at idle"
+xdf_title = "Adaptive Control Learning Table"
+note      = "Indexed directly (row x 10 + column), never interpolated. Positive or zero: the KAM cell of that index is read and learned; it steps one count after more than 2 x value qualifying passes. Negative: not learned, and the KAM cell -value is read instead. KAM cells at 0x0704 (bank 1) and 0x075A (bank 2); Kamrf = cell + 128 (256 = 1.0), bilinear over the four cells around Load (fn8CB2) and RPM (fn8CDE), or the row 8 cell alone when Refflg (Rec.3) is set."
+label        = "FACT"
+src          = "listing 47ac-47e9, 48ac-48c9, 48f7-4914, 4956-4a08, 4a87-4a9d; runs warm/kam_own (Kamrf1 278 = 150 + 128, Kamrf2 268) and warm/kam_borrow (0x9E52 = -5, KAM 0x0709 = 160: Kamrf1 288, predicted 288); a9l-definition/trace-2.md B12"
+evidence  = [
+  { kind = "listing", src = "A9L_lst.txt 4a87-4a9d", result = "negative cell -> index -cell" },
+  { kind = "listing", src = "A9L_lst.txt 47b3-47c1, 48b8-48c9", result = "negative cells skip learning; positive cell x 2 is the pass count before a step" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run warm, arms kam_own and kam_borrow", result = "Kamrf1 278 and 288 as predicted" },
+  { kind = "xdf", src = "GUFB.xdf FN1325", label = "INFERENCE", result = "description agrees (count halved, negative = use another cell, idle row by A/C and gear)" },
+]
+
+[table.egr_sea]
+addr      = "0x99AE"
+name      = "Desired EGR, sea level"
+group     = "air"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+decimals  = 2
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle with EGR enabled. × BP weight, ECT and ACT multipliers"
+xdf_title = "EGR Sea Level Table"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+conflict     = "The listing comment at 524C/5250 gives EGRACT = 100*EM/AMPEM (%); the code computes Em × 3200 / Ampem, and Egrate shares Egract's unit, so with GUFB.xdf's Em unit (1/128 lb/min) the cell is 1/4 %, not 1 %. Only the shared unit is FACT"
+src       = "A9L_lst.txt 52AC-52E4 (reached from Calc_EVP 5284/5287): rows Nrmrld from fn8CFA (Load), columns Nrmces from fn8CDE (Rpmx4), 10 columns, UTabLookUp 36EA; result × Mult_bp212A (0x201, fn98EE(Bp)) / 128. Egrate (0x16F) = Egr_mult/256 × (sum × ECT mult × ACT mult × 8 >> 16), ramped by Tsegre/egrmpt after a cold start. Unit: Egrate and Egract (0x16E = Em × 3200 / Ampem) share one unit (a9l-definition/trace-3.md section 4.2); 1/4 % follows if Ampem is 1/1024 lb/min and Em 1/128 lb/min (GUFB.xdf FN908A 'X/4 EGR%')"
+note      = "Egrate = cell × ECT mult/128 × ACT mult/128 at sea level. EGR is off at closed throttle and WOT (Apt bit 0, 5116), while cranking, with a failure flag (Fmem_flags & 0xFA), within the EGR timer set (scalar.egr_timers) and when the EVP reading is below its closed value minus EGRDB."
+evidence  = [
+  { kind = "lookup", src = "census: read at 52D7 in 15 conditions, never at closed throttle (idle, long_idle) or while cranking", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 99AE (dyno 2000 rpm, 15 % throttle): all 80 cells = 40", result = "Egrate 26 -> 39 at 68, 118 and 178 s (predicted 39); Delopt and EVP follow", label = "FACT" },
+]
+
+[table.egr_alt]
+addr      = "0x99FE"
+name      = "Desired EGR, altitude"
+group     = "air"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+decimals  = 2
+rows      = "load"
+cols      = "rpm"
+used_when = "Part throttle with EGR enabled. × altitude weight vs BP"
+xdf_title = "EGR Altitude Table"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+conflict     = "The listing comment at 524C/5250 gives EGRACT = 100*EM/AMPEM (%); the code computes Em × 3200 / Ampem, and Egrate shares Egract's unit, so with GUFB.xdf's Em unit (1/128 lb/min) the cell is 1/4 %, not 1 %. Only the shared unit is FACT"
+src       = "A9L_lst.txt 52E7-530C: same indices as 0x99AE (Nrmces, Nrmrld, 10 columns); result × fn98F8(Bp)/128 and added to the sea-level term before the ECT and ACT multipliers. Unit as table.egr_sea"
+note      = "Part throttle with EGR enabled: cell × fn98F8(BP)/128, added to the sea-level term before the ECT and ACT multipliers. No effect at sea level (fn98F8 is 0 above Bp 222); at Bp 190 the sea-level weight fn98EE is 0 and this table alone sets Egrate."
+evidence  = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 99FE_sea: all cells = 40 at Bp 240", result = "no change (control)", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 99FE_alt (CENSUS_BP_HALF 17800, Bp 190): all cells = 40", result = "Egrate 22 -> 39 (predicted 39); Mult_bp212A reads 0, so the altitude table alone sets Egrate", label = "FACT" },
+]
+
+# Gated tables (a9l-definition/trace-4.md): read only in MFA mode, which no member's stock
+# calibration reaches; proved with the MFA window pokes of trace-1.md section 4.3.
+
+[table.fuel_mfa]
+addr      = "0x9069"
+name      = "MFA (economy) λ multiplier adder"
+group     = "fuel"
+signed    = false
+scale     = "1/128"
+unit      = "× λ"
+decimals  = 3
+rows      = "perload"
+cols      = "rpm"
+used_when = "MFA mode. 1 + cell × baro × Mfamul"
+xdf_title = "MFA Fuel Multiplier Table"
+note      = "MFA (economy) mode with Mfasw [0x8FDD] set: the open-loop λ multiplier is 128 + ((cell × Mult_bp311 >> 8) × Mfamul × 4 >> 8) in 1/128 (clamped at 255), that is 1 + cell/128 × Mult_bp311/128 × Mfamul/128, in place of 1.0. A9L cells are all 128, so at full Mfamul the multiplier is the 255/128 clamp. MFA cannot start with the stock calibration in nine members (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (Mfanlo 6000 < Mfanhi 28000, Mfall 23593, Vsmpg 0), though MFA was not seen to start in a 100 s X3Z road run, and X3Z has Mfasw = 0, which skips this table."
+label     = "FACT"
+conflict  = "GUFB.xdf FN1328 gives the cell as a multiplier (X/128); the code adds cell/128 to 1.0 (run p16: cells 0 give x 1.0, cells 32 give x 1.25)"
+src       = "A9L_lst.txt 4628-4676 (Mfa_on Rec.0 and Mfasw [8FDD] != 0; rows fn8D16 (Perload) << 4, columns fn8CDE (Rpmx4), 10 columns, UTabLookUp 36EA; x Mult_bp311 0x200, x Mfamul 0x272, + 0x80), 4690 (Lambse x multiplier); a9l-definition/trace-4.md section 5"
+evidence  = [
+  { kind = "lookup", src = "a9l-definition/trace-4.md section 5 (MFA window pokes)", label = "FACT", result = "read at 4659 with 10 columns; rows from fn8D16 (6 of 8 seen)" },
+  { kind = "probe", src = "a9l-definition/trace-4.md section 5", log = "research/05-hardware-io/a9l-definition/probes/p16_mfa_tables.jsonl", label = "FACT", result = "Mfamul 128, Mult_bp311 128: all cells 0 give Lambse1 31365 (x 1.0); all cells 32 give 39206 (predicted 31365 x 160/128 = 39206); stock cells 128 give about x 2 (63500, the 255/128 clamp)" },
+]
+
+[table.egr_mfa]
+addr      = "0x9A4E"
+name      = "MFA (economy) EGR reduction"
+group     = "air"
+signed    = false
+scale     = "1/128"
+unit      = "of EGR removed"
+decimals  = 3
+rows      = "mfa_load"
+cols      = "mfa_rpm"
+used_when = "MFA mode. EGR × (1 - cell × baro × Mfamul)"
+xdf_title = "MFA EGR Multiplier"
+note      = "MFA (economy) mode (Mfa_on Rec.0; no Mfasw test): Egrate x (0x2000 - (cell x Mult_bp311 >> 8) x Mfamul) / 0x2000, that is x (1 - cell/128 x Mult_bp311/128 x Mfamul/128), floored at 0, before the Egrate adder. Row 0 (lowest load) is 128 in A9L, which removes all EGR at full Mfamul. Reached only in MFA mode, which the stock calibration of nine members blocks (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (MFA not seen to start in a 100 s road run), and its cells are all 0 (no reduction)."
+label     = "FACT"
+conflict  = "GUFB.xdf FN1223 gives the cell as an EGR multiplier (X/128); the code removes cell/128 of the EGR rate (run p16: cells 0 leave Egrate 17, cells 64 give 8)"
+src       = "A9L_lst.txt 534E-539B (Mfa_on; columns fn8D46 (Rpmx4), rows fn8D32 (Load), 4 columns, UTabLookUp 36EA; x Mult_bp311, x Mfamul, subtracted from 0x2000, x Egrate x 8 >> 16); a9l-definition/trace-4.md section 5"
+evidence  = [
+  { kind = "lookup", src = "a9l-definition/trace-4.md section 5 (MFA window pokes)", label = "FACT", result = "read at 5379 with 4 columns, 3 rows" },
+  { kind = "probe", src = "a9l-definition/trace-4.md section 5", log = "research/05-hardware-io/a9l-definition/probes/p16_mfa_tables.jsonl", label = "FACT", result = "Mfamul 128, Mult_bp311 128, same engine state: all cells 0 give Egrate 17 (no reduction); all cells 64 give 8 (predicted 17 x 0.5 = 8.5)" },
+]
 
 # ----------------------------------------------------------------------------------- functions
 # (X, Y) pair lists, X descending in the ROM. `reference` holds the raw stored pairs of the
@@ -691,13 +1003,14 @@ x_unit     = "Hz"
 y_scale    = "1/2048"
 y_unit     = "inHg"
 y_decimals = 2
-definition = false
 role       = "bp.curve"
 axes       = "inverse"
 reference  = [[65535, 63441], [41537, 63441], [35414, 47221], [29912, 30883], [0, 30883]]
+xdf_title  = "BAP Transfer"
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE" }
-src          = "engine-sim-a9l.md section 6.5 (frequency to Bp); emulator/src/defs.rs:1866 at ecfc395: the 1/8 inHg per Bp count unit is INFERENCE (engine-physics.md section 6.5)"
+src          = "engine-sim-a9l.md section 6.5 (frequency to Bp); emulator/src/defs.rs:1866 at ecfc395: the 1/8 inHg per Bp count unit is INFERENCE (engine-physics.md section 6.5); A9L_lst.txt 39EE-39F3 (R32 = 0x8C78, call 360C UUWordLu: X and Y unsigned)"
+note         = "Every BP period measurement: the BP sensor frequency to Bp. Also the plant's BP curve."
 
 [function.fn018]
 addr       = "0x8C90"
@@ -712,11 +1025,1901 @@ x_unit     = "s"
 y_scale    = "1/16"
 y_unit     = "row"
 y_decimals = 2
-definition = false
 reference  = [[255, 112], [45, 112], [15, 64], [10, 48], [6, 32], [0, 0]]
+xdf_title  = "Fuel Startup Scaler for Time"
+label      = "FACT"
+src        = "ignition-switch.md:87,352 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); A9L_lst.txt 457D-4585: R32 = 0x8C90, R34 = Atmr1, call 35B7 UUbyteLu (X and Y unsigned); R38 is the row of UTabLu16 0x9C40 at 4588-4593"
+note       = "Every fuel pass: the row (time since start) of table.startup_enrichment."
+
+# Normalisers (Y = fractional row or column, 8.8)
+[function.rpm_scale]
+addr       = "0x8CDE"
+name       = "RPM to column (spark, injector timing, backflow)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2304], [16000, 2304], [12000, 2048], [6000, 1280], [2000, 0], [0, 0]]
+xdf_title  = "Spark, Injector Timing, MAF Backflow Scaler for RPM"
+label      = "FACT"
+src        = "A9L_lst.txt 55D3-55ED (Rpmx4 -> UUWordLu -> Nrmces, column of 0x9574/0x95C4/0x9614/0x9664/0x96C0); a9l-definition/trace-1.md §2.1 probe p1"
+note       = "Column normaliser for 0x9574, 0x95C4, 0x9614, 0x9664, 0x96C0 (55DB), 0x9BA0 (3EAF), 0x9102 (3A97), 0x99AE/0x99FE (52B4), 0x9069 (4639), 0x9160 (4D38, >> 4 to 4.4) and the adaptive cells (4792, 4973). Always: every background pass."
+evidence   = [
+  { kind = "listing", src = "A9L_lst.txt 55D3-55DE, 56EC-5769 (R30 = Nrmces for the four 8x10 spark tables)", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.1", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "2000 rpm hold: col 6.0 stock; all Y = 0 gives col 0.0 on 0x9574/0x95C4/0x9614 and Saf 147 -> 105 (= T95C4 at col 0)" },
+]
+
+[function.load_scale]
+addr       = "0x8CFA"
+name       = "Load to row (spark, EGR, HEGO)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1792], [24576, 1792], [19661, 1536], [3277, 256], [1638, 0], [0, 0]]
+xdf_title  = "Emissions & Spark Scaler for Load"
+label      = "FACT"
+src        = "A9L_lst.txt 55E1-55ED (Load 0x25C -> UUWordLu -> Nrmrld, row of the spark tables); a9l-definition/trace-1.md §2.1 probe p1"
+note       = "Row normaliser for 0x9574, 0x95C4, 0x9614, 0x9664, 0x96C0, 0x9710 (55EA), the EGR tables (52C3), the HEGO tables (437D) and the transient-fuel tables (4FC2, >> 4 to 4.4). Always."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.1", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "Load 8614: row 2.625 stock; all Y = 0x300 gives row 3.0 on 0x9574/0x95C4/0x9614/0x9710 and Saf 147 -> 144 (= T95C4 row 3)" },
+]
+
+[function.ect_spark_scale]
+addr       = "0x9488"
+name       = "ECT to column (part-throttle spark vs ECT)"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[32767, 1536], [115, 1536], [105, 1280], [98, 1024], [53, 768], [30, 0], [32768, 0]]
+xdf_title  = "PT Spark Scaler for ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 57B8-57D1 (ldsbw ECT -> SUWordLU -> R30 for STabLookup 0x9710, 7 columns); a9l-definition/trace-1.md §2.1 probe p1"
+note       = "Column normaliser of 0x9710 only. Part throttle."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.1", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "ECT 99 (198 °F): col 4.14 stock; all Y = 0 gives col 0.0 and Saf 147 -> 155 (+T9710 col 0 at row 2.625 = +7.5 counts)" },
+]
+
+[function.mfa_load_scale]
+addr       = "0x8D32"
+name       = "Load to row (MFA spark, MFA EGR)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 512], [17039, 512], [9339, 256], [6062, 0], [0, 0]]
+xdf_title  = "MFA EGR and PT Spark Scaler for Load "
+label      = "FACT"
+src        = "A9L_lst.txt 578C-57A3 (Load -> UUWordLu -> R32 for 0x96B4, 4 columns); 5362-5379 (0x9A4E); a9l-definition/trace-1.md §2.1 probe p1"
+note       = "Row normaliser of 0x96B4 (every part-throttle pass) and 0x9A4E (only with Mfa_on)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.1", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "all Y = 0x100 moves the row of 0x96B4 from 0.777 to 1.0; nothing else moves" },
+]
+
+[function.mfa_rpm_scale]
+addr       = "0x8D46"
+name       = "RPM to column (MFA spark, MFA EGR)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 768], [8000, 768], [3600, 0], [0, 0]]
+xdf_title  = "Fuel and Spark Scaler for RPM"
+label      = "FACT"
+src        = "A9L_lst.txt 577E-5789 (Rpmx4 -> UUWordLu -> R30 for 0x96B4); 5354-535F (0x9A4E); a9l-definition/trace-1.md §2.1 probe p1"
+note       = "Column normaliser of 0x96B4 (every part-throttle pass) and 0x9A4E (only with Mfa_on)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.1", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "all Y = 0x200 moves the column of 0x96B4 from 3.0 to 2.0" },
+]
+
+# Barometric multipliers (Y/128 = weight)
+[function.bp_mult_sea]
+addr         = "0x98EE"
+name         = "Sea-level weight vs BP (Mult_bp212A)"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[255, 128], [222, 128], [212, 0], [0, 0]]
+xdf_title    = "Sea Level Multiplier vs BP"
 label        = "FACT"
-field_labels = { x_signed = "INFERENCE", y_signed = "INFERENCE" }
-src          = "ignition-switch.md:87,352 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); signs not traced"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 3CBE-3CCA (Bp -> UUbyteLu -> Mult_bp212A 0x201, every Update_AD pass); users 5700 (x T95C4), 45AA (sea-level lugging fuel), 52DD (sea-level EGR); a9l-definition/trace-1.md §2.2 probes p1, p7"
+note         = "Always computed. Weights the sea-level load-management spark table 0x95C4, the sea-level lugging open-loop fuel multiplier 0x982A and the sea-level EGR table 0x99AE. Bp unit 1/8 inHg as ram.bp (INFERENCE)."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "Bp 240: 0x201 = 128 stock; all Y = 64 gives 0x201 = 64 and Saf 147 -> 73 (T95C4 x 64/128)" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p7_altitude_pt.jsonl", label = "FACT", result = "Bp 190: 0x201 = 0, Saf 148 = T9614 alone; all Y = 128 gives Saf 298 = T95C4 + T9614" },
+]
+
+[function.bp_mult_alt]
+addr         = "0x94F8"
+name         = "Altitude weight vs BP"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[255, 0], [222, 0], [212, 128], [188, 128], [96, 154], [0, 154]]
+xdf_title    = "Altitude Multiplier vs BP"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 571D-572D (Bp -> UUbyteLu, x T9614 via Scale_R3c, added to the LOM spark); 45BC-45D6 (x altitude lugging fuel 0x9846); a9l-definition/trace-1.md §2.2 probes p1, p7"
+note         = "Part throttle (spark) and lugging open loop (fuel, Ldflg). 0 at sea level, so 0x9614 has no weight at Bp >= 222."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "Bp 240: all Y = 128 gives Saf 147 -> 287 (+T9614 = 140)" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p7_altitude_pt.jsonl", label = "FACT", result = "Bp 190 (Y 128): Saf 148; all Y = 0 gives Saf 0" },
+]
+
+[function.bp_mult_mfa]
+addr         = "0x90B9"
+name         = "MFA weight vs BP (Mult_bp311)"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[255, 128], [224, 128], [176, 0], [0, 0]]
+xdf_title    = "MFA Altitude Multiplier vs BP"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 3CAE-3CBA (Bp -> UUbyteLu -> Mult_bp311 0x200, every Update_AD pass); users 57A9 (MFA spark 0x96B4), 465C (MFA fuel 0x9069), 537C (MFA EGR 0x9A4E), each also x Mfamul; a9l-definition/trace-1.md §2.2 probes p1, p7"
+note         = "Always computed, but every user also multiplies by Mfamul (0x272), which is 0 unless MFA is active; MFA cannot start with the stock calibration (Mfanlo 6000 rpm > Mfanhi 1850 rpm, a9l-definition/trace-1.md §4.3). 4AAA and 4CDA load the immediate 0x0200, not this RAM byte."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "all Y = 64 gives 0x200 = 64 (128 stock); Saf unchanged (Mfamul 0)" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.2", log = "research/05-hardware-io/a9l-definition/probes/p7_altitude_pt.jsonl", label = "FACT", result = "Bp 190 gives 0x200 = 37, as interpolated from (176, 0)-(224, 128)" },
+]
+
+# Closed-throttle spark
+[function.ct_spark_ect]
+addr       = "0x94C0"
+name       = "Closed-throttle spark adder vs ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[127, 0], [18, 0], [0, 12], [128, 12]]
+xdf_title  = "CT Spark Adder for ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 561E-5629 (ECT -> SSByteLU, added to fn94AC); 5692-569C (x Spkmul/128 -> Saf); a9l-definition/trace-1.md §3.1 probe p3"
+note       = "Closed throttle (Cl_thrtl Rd0.7). Saf = (fn94C0 + fn94AC + [9432] - kicker or neutral terms - T96C0) x Spkmul/128."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.1", log = "research/05-hardware-io/a9l-definition/probes/p3_ct_idle_hold700.jsonl", label = "FACT", result = "700 rpm hold, Spkmul 96: Saf 93 = 124 x 96/128; all Y = -8 gives Saf 87 = 116 x 96/128" },
+]
+
+[function.ct_spark_bp]
+addr         = "0x94CE"
+name         = "Closed-throttle start-up spark subtractor vs BP"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "BP"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 0.25
+y_unit       = "°"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+xdf_title    = "CT Spark Subtractor for BP"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 5656-567A (Hcsdq and Atmr1 < fn9568(Tcstrt): Bp -> USByteLU, sexb, subtracted); a9l-definition/trace-1.md §3.2 probe p4"
+note         = "Closed throttle above the kicker RPM (Hcsdq: Rpmx4 > [9436], cleared below [9436]-[9438]) while Atmr1 < fn9568(Tcstrt). Subtracted; replaces the neutral terms on that pass. All zero in A9L."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.2", log = "research/05-hardware-io/a9l-definition/probes/p4_kicker.jsonl", label = "FACT", result = "start at 77 °F, 1200 rpm hold, Spkmul 106: Saf 102; all Y = 40 gives 69 = (124-40) x 106/128; all Y = -8 gives 109" },
+]
+
+[function.kicker_time]
+addr       = "0x9568"
+name       = "Start-up kicker time vs start ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT at start (Tcstrt)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = "s"
+y_decimals = 0
+reference  = [[127, 0], [51, 0], [45, 30], [35, 30], [30, 0], [128, 0]]
+xdf_title  = "Startup Kicker Time Delay"
+label      = "FACT"
+src        = "A9L_lst.txt 5659-5667 (Tcstrt -> subyteLU, compared with Atmr1 0xC8 in s; fn94CE applies while Atmr1 < Y); a9l-definition/trace-1.md §3.2 probe p4"
+note       = "Closed throttle with Hcsdq. 30 s for a start at 70-90 °F, 0 otherwise."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.2", log = "research/05-hardware-io/a9l-definition/probes/p4_kicker.jsonl", label = "FACT", result = "Tcstrt 39, Atmr1 6 (< 30): fn94CE applied; all Y = 0 or 4 (<= Atmr1) stops the 0x94CE lookups and restores Saf 102" },
+]
+
+[function.ct_spark_neutral]
+addr       = "0x954E"
+name       = "Closed-throttle neutral spark subtractor vs Ctntmr"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Closed-throttle neutral time (Ctntmr)"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[255, 0], [0, 0]]
+xdf_title  = "CT Spark Subtractor for Neutral"
+label      = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 567C-568F (Nflg R26.2: + NSADD [9442], - fn954E(Ctntmr 0x144)); a9l-definition/trace-1.md §3.1 probe p3"
+note       = "Closed throttle in neutral (Nflg = Cl_thrtl and not Ndsflg, 67D4-67DD), when the start-up kicker is not applied. Subtracted. All zero in A9L. Ctntmr counted 41 at Atmr1 41 in probe p3, so 1 s per count (INFERENCE)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.1", log = "research/05-hardware-io/a9l-definition/probes/p3_ct_idle_hold700.jsonl", label = "FACT", result = "Nflg = 1, Spkmul 96: all Y = 32 gives Saf 93 -> 69 = (124-32) x 96/128" },
+]
+
+[function.spkmul_dashpot]
+addr         = "0x92CE"
+name         = "Closed-throttle spark multiplier vs dashpot air"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Dashpot air (Daspot / 64)"
+x_scale      = "1/64"
+x_unit       = "lb/min"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[255, 127], [6, 127], [0, 83]]
+xdf_title    = "Idle Spark Multiplier vs Dashpot"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 5C28-5C36 (Daspot 0x15C >> 6 -> UUbyteLu -> Spkmul 0x156); 5692-569C (Spkmul/128 on closed-throttle spark); a9l-definition/trace-1.md §3.3 probe p3b"
+note         = "Closed throttle with Iscflg = -1 (dashpot decaying, moving, in gear, or within Isctm of an RPM jump). Daspot unit 1/4096 lb/min is INFERENCE (a9l-tables-and-idle.md §6.1)."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.3", log = "research/05-hardware-io/a9l-definition/probes/p3b_dashpot.jsonl", label = "FACT", result = "throttle closed at 2000 rpm: Iscflg -1, input 26 = 1719 >> 6, Spkmul 127; all Y = 100 gives Spkmul 100 and Saf 123 -> 96" },
+]
+
+[function.spkmul_neutral]
+addr       = "0x92F2"
+name       = "Idle spark multiplier vs RPM error, neutral"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "Desired minus actual RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[32767, 124], [440, 124], [0, 83], [65296, 62], [32768, 62]]
+xdf_title  = "Idle RPM Error Spark Multiplier Neutral"
+label      = "FACT"
+src        = "A9L_lst.txt 5CFA-5D17 (R14 = R40 - Rpmx4; Dndsup = 0 -> 0x92F2; SUWordLU -> Spkmul 0x156); a9l-definition/trace-1.md §3.1 probe p3"
+note       = "Idle RPM control (Iscflg > 0), not in drive (Dndsup R26.6 = 0). R40 = desired RPM x 4: probe input 148 = 4 x 736 - 2796, with Dsdrpm 46 (x 16 = 736 rpm)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §3.1", log = "research/05-hardware-io/a9l-definition/probes/p3_ct_idle_hold700.jsonl", label = "FACT", result = "Iscflg 1, error 148 (+37 rpm): Spkmul 96 = fn92F2(148); all Y = 100 gives Spkmul 100 and Saf 93 -> 96; in Iscflg -1 (p3b) it has no effect" },
+]
+
+# Part-throttle and WOT spark
+[function.lom_load]
+addr       = "0x94DA"
+name       = "Load-management (lugging timer) load threshold vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "Load"
+y_decimals = 3
+reference  = [[65535, 655], [6400, 655], [6000, 4260], [4400, 4260], [0, 11469]]
+xdf_title  = "LOM Table"
+label      = "FACT"
+src        = "A9L_lst.txt 5824-5846 (not at WOT: Rpmx4 -> UUWordLu; Load <= Y clears Lugtmr 0x145 when LUGSW [9440] bit 0, and counts it down); 5748-575C (blend weight Lugtmr/LUGTIM); a9l-definition/trace-1.md §2.3 probes p1, p9a"
+note       = "Every running pass except WOT. Load above the threshold counts Lugtmr up (1/8 s) to LUGTIM; at or below, Lugtmr is cleared (LUGSW = 1) or counts down."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.3", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "Load 8614 > 655: Lugtmr 32; all Y = 0xFFFF gives Lugtmr 0 and Saf 147 -> 152 (= T9574 alone)" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.3", log = "research/05-hardware-io/a9l-definition/probes/p9a_pt_scalars.jsonl", label = "FACT", result = "with LUGSW = 0 Lugtmr counts down 32 -> 17 in 2 s; Saf 149" },
+]
+
+[function.pt_spark_act]
+addr       = "0x94EE"
+name       = "Part-throttle spark adder vs ACT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[127, 248], [95, 248], [80, 0], [128, 0]]
+xdf_title  = "PT Spark Adder for ACT"
+label      = "FACT"
+src        = "A9L_lst.txt 57DA-57F4 (ACT -> SSByteLU, sexb, added before x [943E]/128 + [9434]); a9l-definition/trace-1.md §2.4 probe p1"
+note       = "Part throttle."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.4", log = "research/05-hardware-io/a9l-definition/probes/p1_part_throttle.jsonl", label = "FACT", result = "ACT 79 (158 °F, Y 0): all Y = -8 gives Saf 147 -> 139 (-2°)" },
+]
+
+[function.wot_spark_bp]
+addr         = "0x9528"
+name         = "WOT spark adder vs BP"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "BP"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = 0.25
+y_unit       = "°"
+y_decimals   = 1
+reference    = [[255, 0], [222, 0], [212, 16], [188, 16], [0, 48]]
+xdf_title    = "WOT Spark Advance vs BP"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "A9L_lst.txt 56B2-56C0 (Bp -> USByteLU, sexb, added to fn9504); a9l-definition/trace-1.md §2.5 probes p2, p7b"
+note         = "WOT (Apt bit 0)."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.5", log = "research/05-hardware-io/a9l-definition/probes/p2_wot.jsonl", label = "FACT", result = "3000 rpm WOT, Bp 240: Saf 85; all Y = -8 gives 77, all Y = 16 gives 101" },
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.5", log = "research/05-hardware-io/a9l-definition/probes/p7b_altitude_wot.jsonl", label = "FACT", result = "Bp 190: Saf 101 (+16 counts = fn9528(190)); all Y = 0 gives 85" },
+]
+
+[function.wot_spark_ect]
+addr       = "0x9532"
+name       = "WOT spark adder vs ECT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[127, 240], [123, 240], [118, 248], [100, 0], [60, 0], [43, 12], [128, 12]]
+xdf_title  = "WOT Spark Advance vs ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 56C3-56D0 (ECT -> SSByteLU, sexb, added); a9l-definition/trace-1.md §2.5 probe p2"
+note       = "WOT."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.5", log = "research/05-hardware-io/a9l-definition/probes/p2_wot.jsonl", label = "FACT", result = "ECT 102 (Y 0): all Y = -8 gives Saf 85 -> 77" },
+]
+
+[function.wot_spark_act]
+addr       = "0x9540"
+name       = "WOT spark adder vs ACT"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[127, 232], [120, 232], [75, 0], [128, 0]]
+xdf_title  = "WOT Spark Advance vs ACT"
+label      = "FACT"
+src        = "A9L_lst.txt 56D3-56E0 (ACT -> SSByteLU, sexb, added); a9l-definition/trace-1.md §2.5 probe p2"
+note       = "WOT."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.5", log = "research/05-hardware-io/a9l-definition/probes/p2_wot.jsonl", label = "FACT", result = "ACT 85 (170 °F): fn9540 = -5 (Saf 85 = 90 + 0 + 0 - 5); all Y = -8 gives 82" },
+]
+
+# Dwell (only with Tfi_dwell [944A] non-zero; 0 in A9L)
+[function.dwell_low_temp]
+addr         = "0x9748"
+name         = "Dwell vs battery, cool coil"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Battery"
+x_scale      = "1/16"
+x_unit       = "V"
+y_scale      = "1000/524288"
+y_unit       = "ms"
+y_decimals   = 2
+reference    = [[65535, 1468], [240, 1468], [224, 1573], [192, 2097], [160, 2359], [0, 2359]]
+xdf_title    = "Dwell Time Low Temperature"
+label        = "FACT"
+src          = "A9L_lst.txt 5852-5881 (Tfi_dwell != 0; Sub14 46E8 blend <= DWLTBP [945B] keeps 0x9748; Vbat -> UUWordLu -> Dwlbse 0x23E; x 0xCB73 >> 16 -> Dwlbst 0x23A); 2CD0-2CE5 (Dwlbst subtracted from a time in PIP-period units); a9l-definition/trace-1.md §5 probes p6, p6c"
+conflict     = "GUFB.xdf YEq X/512 ms (1.953 us per count); the code gives 2^-19 s (1.907 us): Dwlbst = Dwlbse x 0xCB73/65536 is in Rba units, and Rba = 3125 at 2000 rpm (7.5 ms PIP period / 2.4 us). The XDF description's own 'X/524288' agrees with the code."
+note         = "Computer-controlled dwell only ([944A] != 0; A9L uses TFI dwell, so not used). Chosen when (DWLWF x ACT + (128 - DWLWF) x ECT)/128 <= DWLTBP."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §5", log = "research/05-hardware-io/a9l-definition/probes/p6c_dwell_weight.jsonl", label = "FACT", result = "944A = 1, DWLTBP 0x58: blend 88 selects 0x9748 (all Y = 1000 -> Dwlbse 1000); DWLTBP 0x57 selects 0x9760" },
+]
+
+[function.dwell_high_temp]
+addr         = "0x9760"
+name         = "Dwell vs battery, hot coil"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Battery"
+x_scale      = "1/16"
+x_unit       = "V"
+y_scale      = "1000/524288"
+y_unit       = "ms"
+y_decimals   = 2
+reference    = [[65535, 1573], [240, 1573], [208, 1756], [192, 1940], [160, 2621], [0, 2621]]
+xdf_title    = "Dwell Time High Temperature"
+label        = "FACT"
+src          = "A9L_lst.txt 5862-5881 (blend > DWLTBP [945B] selects 0x9760); a9l-definition/trace-1.md §5 probe p6"
+conflict     = "GUFB.xdf YEq X/512 ms; the code gives 2^-19 s per count (see function.dwell_low_temp)."
+note         = "Computer-controlled dwell only ([944A] != 0; not used in A9L). Chosen when the ECT/ACT blend is above DWLTBP."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §5", log = "research/05-hardware-io/a9l-definition/probes/p6_dwell.jsonl", label = "FACT", result = "944A = 1, Vbat 227: Dwlbse 1648 = fn9760(227), Dwlbst 1309 = 1648 x 0xCB73 >> 16; all Y = 2000 gives 2000 / 1589" },
+]
+
+# Knock (lookups run on every new PIP; the result acts only with Knock_enabled)
+[function.knock_retard_step]
+addr         = "0x9778"
+name         = "Knock retard step vs RPM"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 32
+x_unit       = "rpm"
+y_scale      = 0.25
+y_unit       = "° per knock"
+y_decimals   = 2
+reference    = [[255, 4], [156, 4], [94, 12], [31, 16], [0, 20]]
+xdf_title    = "Knock Retard Increment vs RPM"
+label        = "FACT"
+src          = "A9L_lst.txt 6D51-6D5F (Rpmx4 >> 7 -> UUbyteLu -> Retinc 0xE2); 2A4F-2A6E (Knock_enabled and Knock_occurred and Tipret = 0: Spkadv[cyl] -= Retinc, floor Retlim; Saftot = Spkadv + Saf at 2AB7-2AC8); a9l-definition/trace-1.md §6 probe p5"
+conflict     = "GUFB.xdf YUnits 'sec/degrees'; the code subtracts Y from the per-cylinder advance (0.25° units, added to Saf) once per knocking PIP: degrees per knock event."
+note         = "Knock control only (Knock_enabled R4F.6; knock sensor flag Kihp [947A] = 0 in A9L). The listing's '/ 80 = RPM/128' at 6D24 is Rpmx4/128 = RPM/32."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §6", log = "research/05-hardware-io/a9l-definition/probes/p5_knock.jsonl", label = "FACT", result = "2000 rpm (X 62): Retinc 15 = fn9778(62); all Y = 8 gives Retinc 8; 4000 rpm (X 124): Retinc 9" },
+]
+
+[function.knock_window_length]
+addr       = "0x9784"
+name       = "Knock window length vs RPM"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = "1/1024"
+y_unit     = "× PIP period"
+y_decimals = 4
+reference  = [[255, 25], [156, 25], [94, 22], [78, 19], [63, 4], [47, 3], [0, 3]]
+xdf_title  = "Knock Threshold Window Time"
+label      = "FACT"
+src        = "A9L_lst.txt 6D35-6D4D (Rpmx4 >> 7 -> UUbyteLu; x Rba (PIP period, 2.4 us) x 64 >> 16, + WINLEN [9472] -> Htime_delta 0x228); 6D11 (KTS HSO time += Htime_delta); a9l-definition/trace-1.md §6 probe p5"
+note       = "Every new PIP. Htime_delta = Y x PIP period / 1024 + WINLEN, in 2.4 us ticks."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §6", log = "research/05-hardware-io/a9l-definition/probes/p5_knock.jsonl", label = "FACT", result = "Rba 3125: Htime_delta 9 = 3 x 3125/1024; all Y = 10 gives 30; WINLEN 100 gives 109; 4000 rpm: 35 = 23 x 1563/1024" },
+]
+
+[function.knock_window_position]
+addr         = "0x9792"
+name         = "Knock window position vs RPM"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM"
+x_scale      = 32
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "× PIP period"
+y_decimals   = 3
+reference    = [[255, 0], [0, 0]]
+xdf_title    = "Knock Threshold Window Position"
+label        = "FACT"
+src          = "A9L_lst.txt 6D1C-6D31 (Rpmx4 >> 7 -> UUbyteLu; x 128 + WOPEN [9470] -> Htime_beta 0x226); Sub39 6CE5-6D08: KTS on time = Prev_PIP_time + ((PIPH_PW x Mkay) >> 14) x Htime_beta >> 15, saturating; PIPH_PW is the PIP high time and Mkay (0x8000 = 1.0, 6BD5-6C0F) its ratio to half the period, so (PIPH_PW x Mkay) >> 14 is the PIP period and the window opens Htime_beta/32768 periods after the PIP; a9l-definition/trace-1.md §6 probe p5; a9l-definition/trace-4.md section 3"
+note         = "Htime_beta = Y x 128 + WOPEN, computed every new PIP, so the knock window opens (Y/256 + WOPEN/32768) PIP periods after the PIP; the window (HSO 9) is scheduled only while knock control is enabled (run p20: none without it). All zero in A9L."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §6", log = "research/05-hardware-io/a9l-definition/probes/p5_knock.jsonl", label = "FACT", result = "Htime_beta 32768 stock; all Y = 2 gives 33024; WOPEN 0 gives 0" },
+  { kind = "probe", src = "a9l-definition/trace-4.md section 3 (knock enabled: Kihp 1, RPMMIN 4000; 2000 rpm hold, PIP period 3125 ticks; 2 x PIPH_PW x Mkay / 32768 = 3124)", log = "research/05-hardware-io/a9l-definition/probes/p20_kts_window.jsonl", label = "FACT", result = "KTS on (HSO 9) at phase 2600 of the 3125-tick PIP period stock (1.0 period); all Y = 64 (Htime_beta 40960): phase 256 at every window (predicted 2600 + 781 - 3125); WOPEN 24576: 1819 (predicted 2600 - 781)" },
+]
+
+# Same call site as spkmul_neutral (5D14); read only with TRLOAD >= 4 (a9l-definition/trace-4.md).
+[function.spkmul_drive]
+addr       = "0x92D6"
+name       = "Idle spark multiplier vs RPM error, drive"
+group      = "spark"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "Desired minus actual RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[32767, 127], [100, 127], [40, 113], [0, 96], [65456, 70], [32768, 70]]
+xdf_title  = "Idle RPM Error Spark Multiplier Drive"
+label      = "FACT"
+src        = "A9L_lst.txt 5D02-5D17 (Dndsup R26.6 = 1 selects 0x92D6 instead of 0x92F2 at the same SUWordLU call); 5BDA-5BE3 (with TRLOAD [9E5C] = 3, Dndsup = 1 jumps to the dashpot branch 5C28, so Iscflg is never positive in drive); a9l-definition/trace-4.md section 1"
+note       = "Idle RPM control (Iscflg > 0) in drive (Dndsup), which needs TRLOAD != 3: every member has TRLOAD = 3, so with the stock calibration a manual car in gear is in dashpot mode and never reads this curve. Same input and output as function.spkmul_neutral."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 1 (stock calibration, gear 1 at a 700 rpm dyno hold)", log = "research/05-hardware-io/a9l-definition/probes/p12b_manual_in_gear.jsonl", label = "FACT", result = "Dndsup 1 but Iscflg -1 (dashpot); 0x92D6 not read" },
+  { kind = "probe", src = "a9l-definition/trace-4.md section 1 (TRLOAD = 4, drive, 650 rpm hold)", log = "research/05-hardware-io/a9l-definition/probes/p12_trload4.jsonl", label = "FACT", result = "Iscflg 1, read at 5D14 (X 344 = 86 rpm error), Spkmul 127; all Y = 64: Spkmul 64" },
+]
+
+[function.ect_fuel_scale]
+addr       = "0x8CD2"
+name       = "Fuel ECT column scaler"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (ACT-weighted)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+xdf_title  = "Fuel Scaler for ACT to ECT"
+reference  = [[127, 144], [120, 144], [241, 0], [128, 0]]
+label      = "FACT"
+src        = "listing 452c-453d, 4569-457a, 4fa4-4fb6 (input (w x ACT + (128 - w) x ECT) / 128, w = [9AB3], [9AB4] or Alpha, all 0 in A9L, so ECT); columns of 0x9BF0, 0x9C40, 0x9CE8, 0x9D38; run cold/ectcol: Y at -30 °F 0 -> 32, column 3.4375 -> 4.6875, predicted 4.6875; a9l-definition/trace-2.md B1"
+evidence   = [
+  { kind = "listing", src = "A9L_lst.txt 46e8-46ff (Sub14 blend), 453a, 4577, 4fb3", result = "4.4 column for UTabLu16" },
+  { kind = "probe", src = "a9l-definition/trace-2.md run cold, arm ectcol", result = "column of 0x9BF0, 0x9C40, 0x9CE8, 0x9D38 4.6875 as predicted" },
+]
+
+[function.perload_scale]
+addr       = "0x8D16"
+name       = "Base fuel Perload row scaler"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Perload"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+xdf_title  = "Fuel Scaler for Load%"
+reference  = [[65535, 112], [29491, 112], [22938, 80], [13107, 48], [4915, 16], [2458, 0], [0, 0]]
+label      = "FACT"
+src        = "listing 4540-454c (rows of 0x9BF0, 4.4) and 463f-464e (rows of 0x9069, shifted to 8.8); run cold/perrow: Y at Perload 0.15 16 -> 32, row 1.875 -> 2.4375, predicted 2.454 (39/16 after truncation); a9l-definition/trace-2.md B2"
+
+[function.adapt_load_scale]
+addr       = "0x8CB2"
+name       = "Adaptive and backflow Load row scaler"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+xdf_title  = "Adaptive & MAF Backflow Scaler for Load"
+reference  = [[65535, 1792], [24576, 1792], [19661, 1536], [3277, 256], [1638, 0], [0, 0]]
+label      = "FACT"
+src        = "listing 3eb5-3ec1 (rows of 0x9BA0), 4769-4775 and 4979-4985 (rows of the adaptive cells); run warm/ldrow: Y at Load 0.60 1536 -> 512, 0x9BA0 row 1.574 -> 1.113, predicted 1.115; a9l-definition/trace-2.md B3"
+
+[function.inj_load_scale]
+addr       = "0x9148"
+name       = "Injector timing Load row scaler"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+xdf_title  = "Injector Timing Scaler for Load"
+reference  = [[65535, 112], [24576, 112], [19661, 96], [3277, 16], [1638, 0], [0, 0]]
+label      = "FACT"
+src        = "listing 4d41-4d58 (low byte as the 4.4 row of 0x9160, UTabLu16); run warm/injrow: Y at Load 0.60 96 -> 32, 0x9160 row 1.5625 -> 1.0625, predicted 1.0625; a9l-definition/trace-2.md B4"
+
+[function.hego_rpm_scale]
+addr       = "0x9B10"
+name       = "HEGO RPM column scaler"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+xdf_title  = "Emission Scaler for RPM"
+reference  = [[65535, 768], [12000, 768], [3600, 256], [2800, 0], [0, 0]]
+label      = "FACT"
+src        = "listing 4366-4371 (Nrmces for 0x9DC8, 0x9DA8, 0x9D88, 4 columns); run hego/rpmcol3: all Y 768, column 0 -> 3.0, Bias 0 -> 2 (predicted 2); a9l-definition/trace-2.md B5"
+
+[function.tar_scale]
+addr       = "0x8C9E"
+name       = "Accel enrichment Tar column scaler"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Tar"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+xdf_title  = "Accel Enrichment Fuel Scaler for Throttle Rate"
+reference  = [[255, 112], [244, 112], [34, 0], [0, 0]]
+label      = "FACT"
+src        = "listing 4f18-4f24 (columns of 0x91CB); Tar (0x029E) = ((0xA3AE - TAR_Raw) x 0xBCAE x 2) >> 24, about 0.3685 per A/D count below 654.7 (listing 3968-397f), cleared at 3c7f when the throttle closes by more than Tpdlta; run accel/tarcol (CENSUS_AD=0:512, Tar 53): Y at 34 0 -> 16, column 0.625 -> 1.5, predicted 1.5; a9l-definition/trace-2.md B7"
+conflict   = "GUFB.xdf FN019B gives X as deg/s (X/2); the code feeds Tar, 0.3685 per A/D count of channel 0 below 654.7"
+note       = "Tar is an A/D channel 0 quantity; its physical unit is not established (the XDF's degrees per second at X/2 is not confirmed by the code)."
+
+[function.ect_accel_scale]
+addr       = "0x8CA8"
+name       = "Accel enrichment ECT row scaler"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (ACT-weighted)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+xdf_title  = "Accel Enrichment Fuel Scaler for ACT to ECT"
+reference  = [[127, 96], [125, 96], [231, 0], [128, 0]]
+label      = "FACT"
+src        = "listing 4f27-4f39 (Sub14 blend with Frctae [900B] = 0, so ECT; rows of 0x91CB); run accel/ectrow: Y at -50 °F 0 -> 16, row 4.875 -> 5.0625, predicted 5.0625; a9l-definition/trace-2.md B7"
+
+[function.accel_tp]
+addr       = "0x91C1"
+name       = "Accel enrichment multiplier vs TP"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "Accel Enrichment Multiplier for TP"
+reference  = [[255, 0], [213, 0], [113, 38], [50, 122], [0, 128]]
+label      = "FACT"
+src        = "listing 4f4a-4f5e (input (TP - TPS_Min) >> 8, counts / 4); Aefuel (0x018C) = ((cell x fnTP x fnBP x 8) >> 16) x Gaclmult x 0x222 >> 16; run accel/tp_half: Y halved, Aefuel 5 -> 2 (predicted 2); a9l-definition/trace-2.md B7"
+conflict   = "GUFB.xdf FN331B gives X in volts (X/50); the code feeds (TP - TPS_Min) >> 8, A/D counts / 4"
+
+[function.accel_bp]
+addr       = "0x8DA6"
+name       = "Accel enrichment multiplier vs BP"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "Accel Enrichment Multiplier for BP"
+reference  = [[255, 128], [240, 128], [224, 112], [160, 80], [0, 64]]
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", x_scale = "INFERENCE" }
+src          = "listing 4f61-4f6f (input Bp 0x01FE); run accel/bp64: all Y 64, Aefuel 5 -> 2 (predicted 2); a9l-definition/trace-2.md B7. Bp unit as ram.bp"
+
+[function.lammul_step_time]
+addr       = "0x8C18"
+name       = "Lammul recovery step period vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/1024"
+y_unit     = "s"
+y_decimals = 3
+xdf_title  = "Cold Engine Fuel Multiplier Update Time"
+reference  = [[127, 25], [35, 25], [30, 45], [128, 45]]
+label      = "FACT"
+src        = "listing 4a32-4a59: when Multmr (0x0147, byte, 1/1024 s, timer list 6a35) reaches Y, Lammul (0x0168) steps one count toward 0x0100 and Multmr restarts; run warm/lammul (Lammul written 320): back to 256 in about 2.8 s, one step per 2 passes (Y 25 ms); arm lammul_y50: one step per 3 passes; a9l-definition/trace-2.md B11"
+conflict   = "GUFB.xdf FN393F gives Y in seconds; the code compares it with Multmr in 1/1024 s"
+note       = "Lammul is set away from 1.0 only by function.drive_engage_fuel (fn9CC8) at drive engagement, which needs TRLOAD >= 4 (listing 4a5d-4a82); every member has TRLOAD [9E5C] = 3, so with the stock calibration Lammul stays at 1.0. The XDF unit 'secs' is 1/1024 s in the code."
+
+[function.hego_ramp_mult]
+addr       = "0x8D6E"
+name       = "HEGO ramp-rate multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "HEGO Ramp Rate Multiplier"
+reference  = [[255, 255], [205, 200], [154, 162], [88, 128], [0, 128]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "listing 43fa-4412: input min(230, 128 x |Bias cell| / amplitude cell) (FACT); Y multiplies the ramp going the bias's way (lean-going when the bias is zero or lean), 256 - Y the other way; run hego/ramp192 (Y 192 at the input 0): ramp 585 -> 900 up (predicted 932) and 589 -> 292 down (predicted 311); a9l-definition/trace-2.md B6"
+
+[function.hego_jump_mult]
+addr       = "0x8D78"
+name       = "HEGO jumpback multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "HEGO Jumpback Multiplier without Bias"
+reference  = [[255, 0], [88, 0], [51, 34], [26, 64], [10, 89], [5, 101], [0, 128]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "listing 445b-447e: used for the jump when the HEGO reads lean and the bias is zero or lean, or rich with a rich bias; run hego/jump342half (Y 64 at 0): rich-going jumps 285-435 -> 122-217, the other side unchanged; a9l-definition/trace-2.md B6"
+
+[function.hego_jump_mult_bias]
+addr       = "0x8D86"
+name       = "HEGO jumpback multiplier, bias side"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "HEGO Jumpback Multiplier with Bias"
+reference  = [[255, 91], [230, 91], [154, 110], [88, 128], [0, 128]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "listing 4469-447e: used (with |bias| added to the jump) when the HEGO reads rich and the bias is zero or lean, or lean with a rich bias; run hego/jump344half (Y 64 at 0): lean-going jumps 136-217 -> 68-102; a9l-definition/trace-2.md B6"
+
+[function.hego_delay_mult]
+addr       = "0x8D90"
+name       = "HEGO delay PIP multiplier"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "|Bias| ÷ amplitude"
+x_scale    = "1/512"
+x_unit     = "λ/λ"
+y_scale    = "1/16"
+y_unit     = "×"
+y_decimals = 2
+xdf_title  = "HEGO Delay PIP Multiplier"
+reference  = [[255, 243], [230, 243], [205, 122], [179, 82], [154, 62], [128, 50], [87, 39], [26, 25], [5, 20], [0, 16]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "listing 44cd-44f3: Enpip = (2 x delay cell x Y x PIPsC) >> 8 after a jump with fn8D78; after a jump with fn8D86 Y is replaced by 16; run hego/fn346x2: Enpip1 40 -> 80 after rich-going jumps (predicted 80); hego/bias20 Enpip1 150 (Y 60 at input 150) and hego/rpmcol3 55 (Y 22 at input 15), both as predicted; a9l-definition/trace-2.md B6"
+
+[function.tp_maf_scale]
+addr       = "0x90C6"
+name       = "Failed-MAF TP row scaler"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+xdf_title  = "TP Scaler for MAF Failure"
+reference  = [[65535, 1536], [32000, 1536], [6400, 512], [0, 0]]
+label      = "FACT"
+src        = "listing 3a9d-3ab1 (input TPS_Raw 0x0122 - TPS_Min 0x0126, floor 0; A/D counts x 64); run maf/tprow (X of the last pair 0 -> 128): 0x9102 row 0.8398 -> 0.8164, predicted 0.818; a9l-definition/trace-2.md B14"
+conflict   = "GUFB.xdf FN098 gives X in volts (X/12800); the code feeds TPS_Raw - TPS_Min, A/D counts x 64"
+
+[function.air_charge_max]
+addr       = "0x9204"
+name       = "Air charge maximum vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "453.59237/16777216"
+y_unit     = "g/cyl"
+y_decimals = 3
+xdf_title  = "Air Charge Maximum"
+reference  = [[65535, 43621], [0, 43621]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "listing 3ed9-3ee4 (Air37, 0x03A6), Archi clipped to it each PIP (2d56-2d70); run air37/clip4000: Y 4000, Archi 4429 -> 4000 and Load 5185 -> 4691 (4000 x 8192 / 6986 = 4691); a9l-definition/trace-2.md B13. g/cyl from Archi = 2^-24 lb (a9l-tables-and-idle.md section 4.1, INFERENCE)"
+
+[function.inj_breakpoint]
+addr       = "0x922C"
+name       = "Injector slope breakpoint vs battery"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Battery"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = "453592.37/1073741824"
+y_unit     = "mg"
+y_decimals = 3
+xdf_title  = "Injector Breakpoint"
+reference  = [[65535, 8160], [0, 8160]]
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src          = "listing 4bd4-4c07 (input Vbat 0x0211, byte, V x 16; breakpoint = Y x Rpmx4 / 2 against the bank fuel flow; low slope below, both slopes above); run warm/bp0: Y 0, Bgful1 800 -> 891, predicted +90 (3.447 mg x (1/19.64 - 1/26.10 lb/h)); a9l-definition/trace-2.md B15. 2^-30 lb per injection from a9l-tables-and-idle.md section 4.2"
+conflict     = "GUFB.xdf FN389 gives X as X/4096 V (a word); the code feeds the byte Vbat, V x 16"
+note         = "The XDF's X/4096 V reads the input as a word; the code feeds the byte Vbat (V x 16)."
+
+[function.crank_pw_time]
+addr       = "0x9862"
+name       = "Cranking pulse-width multiplier vs crank time"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Time cranking"
+x_scale    = 0.125
+x_unit     = "s"
+y_scale    = "1/16384"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "Cranking Fuel PW Multiply vs Time"
+reference  = [[65535, 16384], [0, 16384]]
+label      = "FACT"
+src        = "listing 4afd-4b0d (input Crktmr 0x014F, byte, 1/8 s, timer list 6a59; (fn987A x Bp/239 x Y) >> 14 via Sub26); run crank/half: Y 8192, Bgful1 1487 -> 743 while cranking; a9l-definition/trace-2.md B16"
+
+[function.undsp_fuel]
+addr       = "0x989E"
+name       = "Underspeed fuel multiplier vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "×"
+y_decimals = 3
+xdf_title  = "Underspeed Fuel Multiplier"
+reference  = [[127, 64], [128, 64]]
+label      = "FACT"
+src        = "listing 4b88-4b99 (R14 = R40 x Y, nominal 0x80 x 0x40); Undsp set below Rpmx4 800 (200 rpm) when not cranking, cleared above 1200 (37c6-37ee); run undsp/half (dyno 180 rpm): Y 32, Fuelflow1 440 -> 220; a9l-definition/trace-2.md B17"
+
+[function.ct_drive_fuel]
+addr       = "0x9B54"
+name       = "Closed-throttle drive fuel multiplier vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "× λ"
+y_decimals = 3
+xdf_title  = "CT Drive Fuel Multiplier vs RPM"
+reference  = [[65535, 128], [0, 128]]
+label      = "FACT"
+src        = "listing 45e9-45f7, 468a-4693 (open loop, Dndsup R26.6, Cl_thrtl Rd0.7, Wrmego Ref.2 clear); run ctdrive/m96 (CENSUS_NDS=450): Y 96, Lambse1 27922 -> 20941 (x 0.750); a9l-definition/trace-2.md B18"
+
+[function.ct_neutral_fuel]
+addr       = "0x9B6C"
+name       = "Closed-throttle neutral fuel multiplier vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "× λ"
+y_decimals = 3
+xdf_title  = "CT Neutral Fuel Multiplier vs RPM"
+reference  = [[65535, 128], [0, 128]]
+label      = "FACT"
+src        = "listing 45f9-4626 (x Numpr/128 while Tcstrt is above CtLow and below Cthin and Atmr1 below Olmtd1) and 4678-4693 (Nflg R26.2); run cold/ctneu96: Y 96, Lambse1 25096 -> 18591 (x 0.741; predicted 92/123 = 0.748); a9l-definition/trace-2.md B18"
+
+[function.hl_perload]
+addr       = "0x9CAC"
+name       = "High-load Perload threshold vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "Perload"
+y_decimals = 3
+xdf_title  = "Load% Min for O/L vs ECT"
+reference  = [[32767, 22938], [105, 22938], [100, 25559], [32768, 25559]]
+label      = "FACT"
+src        = "listing 421d-4245: Perload below Y sets Hltmr_Off (R29.0); above Y + HLODH clears it; while clear Hltmr counts and above Ol_time forces open loop (4295-42b3); run warm/hl1000: all Y 1000, Hltmr_Off 1 -> 0, Hltmr counts, Clflg 1 -> 0 after 2 s; a9l-definition/trace-2.md B9"
+
+[function.isc_col_ect]
+addr       = "0x924C"
+name       = "Idle-air multiplier column vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[127, 96], [125, 96], [231, 0], [128, 0]]
+xdf_title  = "ISC Startup Scaler for ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 5A7D-5A8B (Update_Idle): X = ECT (0xB0), entry 35AC (signed X); Y << 4 = 8.8 column of table.isc_multiplier"
+note       = "Every Update_Idle pass while running. Normaliser of axis.ect_isc."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 924C and 924C_lk: Y = 32 flat", result = "cursor column 2.000; feed-forward air 3296 -> 4274 (predicted 4274)", label = "FACT" },
+  { kind = "xdf", src = "GUFB.xdf FN020C: X*2 °F, Y/16 column", result = "agrees", label = "INFERENCE" },
+]
+
+[function.isc_row_atmr3]
+addr       = "0x9AFC"
+name       = "Idle-air multiplier row vs time since start"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Atmr3"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1280], [30, 1280], [10, 768], [5, 512], [0, 0]]
+xdf_title  = "ISC Time Scaler for Time"
+label      = "FACT"
+src        = "A9L_lst.txt 5A8E-5A9A: X = Atmr3 (0x14D, seconds since Undsp cleared, timer struct 69BE), entry 360C; Y = 8.8 row of table.isc_multiplier"
+conflict   = "GUFB.xdf FN018B calls Y a column; the code uses it as the row (R32 at 5A9A)"
+note       = "Every Update_Idle pass while running. Normaliser of axis.atmr3."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9AFC and 9AFC_lk: Y = 512 from 30 s", result = "cursor row 2.0; feed-forward air 3296 -> 3708 (predicted 3708); unchanged at 3 and 10 s", label = "FACT" },
+]
+
+[function.idle_rpm_ect]
+addr       = "0x8DC4"
+name       = "Desired idle RPM adder vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 6], [110, 6], [103, 0], [90, 0], [80, 9], [55, 9], [243, 41], [128, 41]]
+xdf_title  = "Idle Adder for ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 593F-594A (Update_Idle): X = ECT, entry 35AC; Y into R40 (RPM/8), Dsdrpm (0x166) = (R40 + Nubase)/2 = desired RPM/16 (a9l-tables-and-idle.md section 5.1)"
+note       = "Every Update_Idle pass while running (not in self-test or MAF+TP failure)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 8DC4: Y = 20 at ECT 180-206 °F", result = "Dsdrpm 46 -> 56 (predicted 56, +160 rpm); engine 725 -> 902 rpm at 70 s", label = "FACT" },
+  { kind = "xdf", src = "GUFB.xdf FN825A: X*2 °F, Y*8 rpm", result = "agrees", label = "INFERENCE" },
+]
+
+[function.idle_rpm_act]
+addr       = "0x8DD4"
+name       = "Desired idle RPM adder vs ACT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 9], [113, 9], [100, 6], [88, 0], [128, 0]]
+xdf_title  = "Idle Adder for ACT"
+label      = "FACT"
+src        = "A9L_lst.txt 594D-5958: X = ACT (0xB1), entry 35AC; Y added to R40 (RPM/8) as fn8DC4"
+note       = "Every Update_Idle pass while running."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 8DD4: Y = 20 below 176 °F", result = "Dsdrpm 46 -> 56 (predicted 56); engine 725 -> 892 rpm", label = "FACT" },
+  { kind = "xdf", src = "GUFB.xdf FN825B: X*2 °F, Y*8 rpm", result = "agrees", label = "INFERENCE" },
+]
+
+[function.idle_rpm_ctn]
+addr       = "0x955A"
+name       = "Closed-throttle neutral RPM adder vs Ctntmr"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Ctntmr"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[255, 9], [220, 0], [5, 0], [0, 8]]
+xdf_title  = "CT Neutral Timer RPM Adder"
+label      = "FACT"
+src        = "A9L_lst.txt 595B-596A (Update_Idle, when Ctnflg Re8.2): Y added to R40 (RPM/8); 6666-668C (Set_Timers): Y << 5 + INLRPM [0x93DA] compared with Rpmx4 sets Ctnq (R24.1), cleared above that + [0x93DC]. Both sites: Y in 8 rpm. X = Ctntmr (0x144, s, up/down timer 6A14/6A19)"
+note       = "Idle adder while Ctnflg is set (ECT above CThigh, closed throttle, Ndsflg clear, Ctnq); the second use sets the Ctnq RPM threshold every pass."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 955A: Y = 20 for Ctntmr 5-220 s", result = "Dsdrpm 46 -> 56 (predicted 56)", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 955A_ctnq (held 1100 rpm, closed throttle): Y = 40 flat", result = "Ctnq 0 -> 1 and Ctnflg 0 -> 1 (threshold 3400 -> 4680 Rpmx4)", label = "FACT" },
+]
+
+[function.idle_rpm_start]
+addr       = "0x92C0"
+name       = "Startup idle RPM adder vs start ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "Start ECT (Tcstrt)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[127, 0], [50, 6], [38, 54], [25, 6], [10, 6], [0, 19], [128, 19]]
+xdf_title  = "Idle Startup Adder"
+label      = "FACT"
+src        = "A9L_lst.txt 597D-598F: added while Atmr1 < Tkdtm [0x9066] = 25 s (jc at 5982 skips at or above); X = Tcstrt (0xAD), entry 35AC; Y into R40 (RPM/8)"
+note       = "First 25 s after crank exit (scalar.tkdtm)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 92C0: Y = 30 for Tcstrt 100-254 °F", result = "Dsdrpm 48 -> 61 at 10 s (predicted 61), 46 -> 46 at 70 s; engine 770 -> 998 rpm at 10 s", label = "FACT" },
+]
+
+[function.isc_air_neutral]
+addr       = "0x939C"
+name       = "Idle air vs desired RPM, neutral"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[255, 255], [122, 250], [42, 96], [0, 0]]
+xdf_title  = "Idle Airflow Neutral"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5A5A-5A7A, 5AA8-5AAB, 5CAC-5CBF: X = R40/2 (desired RPM/16, = Dsdrpm), entry 35B7; Desmaf (0x158) = 2·((Y·M) >> 2) + Daspot + Ipsibr + KAM cell, M = table.isc_multiplier cell (64 when warm). So Y/128 lb/min at M = 64 with Desmaf in 1/4096 lb/min (a9l-tables-and-idle.md section 6.1, INFERENCE unit)"
+note       = "Closed-throttle idle air feed-forward in neutral (Isf_neut). With TRLOAD = 3 (manual, every member) the strategy always takes this branch; function.isc_air_drive (0x9390) is the drive curve. Only the product with table.isc_multiplier is fixed by the code."
+evidence   = [
+  { kind = "listing", src = "A9L_lst.txt 59FA-5A0D: Isf_neut set when Dndsup = 0 or TRLOAD <= 3; 5A5A selects 0x939C (Neu_aflw) on Isf_neut", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 939C: Y = 150 at X 42-122", result = "Desmaf - 2*(Ipsibr asr 1) 3296 -> 4800 at 70 s (predicted 2·((150·64) >> 2) = 4800); Ipsibr saturates at Psibrn -1638", label = "FACT" },
+]
+
+[function.isc_air_rpm]
+addr       = "0x9286"
+name       = "ISC air adder vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/4096"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 0], [2400, 0], [1800, 942], [1400, 2048], [0, 2048]]
+xdf_title  = "ISC Adder vs RPM"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5CCE-5CE7: X = Rpmx4, entry 360C; bypass = max(0, Desmaf) + Y - Ithbma [0x902E]; Debyma_fm (0x262) = max(bypass, Debycp)"
+note       = "Every Update_Idle pass while running: extra ISC air at low RPM (0 above 600 rpm)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9286: Y = 1000 above 600 rpm", result = "Debyma_fm = Desmaf + 1000 - 2253 at every read (405 at 70 s; base 401 = Desmaf - 2253); Ipsibr absorbs the air", label = "FACT" },
+]
+
+[function.isc_duty_load]
+addr       = "0x929A"
+name       = "ISC duty multiplier vs Load"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[65535, 128], [0, 128]]
+xdf_title  = "ISC Dutycycle Multiplier vs Load"
+label      = "FACT"
+src        = "A9L_lst.txt 5E23-5E4B: X = Load (0x25C), entry 360C; Iscdty (0xB8) = min(0x8000, fn9256(X') × Y / 128); self-test uses [0x9EA0] instead"
+conflict   = "The listing comment at 5E2E ('Crank Pulse Width Multiplier vs time') is wrong (a9l-tables-and-idle.md section 6.2)"
+note       = "Every Update_Idle pass while running, outside self-test. 1.0 at every load in A9L."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 929A: Y = 64", result = "Iscdty = fn9256(Debyma_fm × 239/Bp)/2 at all four reads (8428 at 70 s, predicted 8428)", label = "FACT" },
+]
+
+[function.isc_gain_rpm]
+addr       = "0x92B2"
+name       = "ISC integral gain vs RPM"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/64"
+y_unit     = "×"
+y_decimals = 2
+reference  = [[255, 192], [56, 192], [43, 64], [41, 64], [31, 255], [0, 255]]
+xdf_title  = "ISC Gain vs RPM Error"
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "A9L_lst.txt 5D6B-5DED: X = N_byte (0x29F, RPM/16), entry 35B7; Ipsibr (0x154) += sign(e) × Kpsi [0x9022-0x9028] × Y × |e| / 2^18, clamped to Psibrn..Psibrm (a9l-tables-and-idle.md section 6.5); y_scale 1/64 normalises Y = 64 to 1.0"
+conflict   = "GUFB.xdf calls X the RPM error; the code loads N_byte (engine RPM / 16) at 5D6B, and the error enters separately as R14"
+note       = "ISC closed loop (Iscflg > 0), when |error| > Rpmded and an update is due (function.isc_update_passes); self-test uses 0x4000."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 92B2: Y = 0", result = "Ipsibr stays 0 at 3, 10, 30 and 70 s (base -672 to -912); engine idles 854 rpm against 736 desired", label = "FACT" },
+]
+
+[function.isc_update_passes]
+addr       = "0x930E"
+name       = "ISC integral update interval vs RPM error"
+group      = "air"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "RPM error"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 1
+y_unit     = "passes"
+y_decimals = 0
+reference  = [[32767, 5], [32768, 5]]
+xdf_title  = "ISC C/L RPM Correction Rate"
+label      = "FACT"
+src        = "A9L_lst.txt 5CFA-5D47: X = R14 = desired - Rpmx4 (Rpmx4 units), entry 3601 (signed X); the integral updates when Ibgpsi (0x160, +1 per pass at 5CEE) >= Y, then Ibgpsi = 0; self-test uses [0x9E9E]"
+conflict   = "GUFB.xdf calls Y a rate; it is a count of background passes between integral updates"
+note       = "ISC closed loop, |error| > Rpmded, outside self-test. 5 passes at every error in A9L. A pass is one run of task list A (Update_Idle, vector 21CC): about 48 per second at idle in the runs."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 930E_max: Y = 65535 (Ibgpsi cannot reach it in the run)", result = "Ipsibr exactly 0 at 3, 10, 30, 70 s (base -672, -912, -683, -642); Ibgpsi 172, 506, 1443, 3316", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 930E: Y = 200", result = "Ipsibr -51 at 10 s (base -912), -269 at 70 s (base -642); Ibgpsi read 172, 105, 45, 149 (below 200 at every read)", label = "FACT" },
+]
+
+[function.dashpot_decay]
+addr       = "0x932A"
+name       = "Dashpot decay per pass vs dashpot air"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Daspot"
+x_scale    = "1/4096"
+x_unit     = "lb/min"
+y_scale    = "1/4096"
+y_unit     = "lb/min per pass"
+y_decimals = 4
+reference  = [[65535, 256], [3072, 256], [2662, 184], [1843, 29], [1434, 8], [254, 12], [0, 14]]
+xdf_title  = "Dashpot Decrement Rate"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5B4F-5B74: closed throttle (Cl_thrtl), X = Daspot (0x15C), entry 360C; Daspot -= Y each Update_Idle pass, floor 0 (Dasmin 384 when Flg_dasmnq)"
+note       = "Closed throttle: bleeds the dashpot air down."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md runs 932A and 932A_lk (held 1500 rpm, throttle 25 % then closed): Y = 1", result = "Daspot 4096 -> 4076 -> 4035 -> 3911 at 0.3, 1.3, 4.3 s; from 0.3 s the drop equals the 0x932A lookup count (41 and 124); base 4088 -> 1951 -> 1318 -> 0", label = "FACT" },
+]
+
+[function.dashpot_clip]
+addr       = "0x9346"
+name       = "Dashpot maximum vs RPM"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/4096"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 6554], [8000, 6554], [6000, 4096], [2000, 492], [0, 492]]
+xdf_title  = "Dashpot Max Clip"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5B76-5BB0: throttle open, Daspot = min((Dstpbr - TPS_Min - Delhys) × Dasptk × 4 / 65536 + Daspto, Y); X = Rpmx4, entry 360C"
+note       = "Throttle open: caps the throttle-follower air."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9346 (held 1500 rpm, throttle 25 %): Y = 1000", result = "Daspot 4088 -> 1000 while open (predicted 1000)", label = "FACT" },
+]
+
+[function.isc_crank_duty]
+addr       = "0x935A"
+name       = "ISC duty while cranking vs start ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "Start ECT (Tcstrt)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "100/128"
+y_unit     = "% duty"
+y_decimals = 1
+reference  = [[127, 77], [90, 77], [80, 127], [128, 127]]
+xdf_title  = "ISC Dutycycle During Crank"
+label      = "FACT"
+src        = "A9L_lst.txt 58D6-58FB: while Cranking (Ra1.7) and Tslpip < 0x800 (2 s; jc at 58EB skips the lookup at or above), Iscdty = Y << 8 (0x8000 = 100 %, a9l-tables-and-idle.md section 6.3); X = Tcstrt, entry 35AC"
+note       = "Cranking, with a PIP in the last 2 s (0 otherwise)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 935A (engine mode crank, 88 °C): Y = 100", result = "Iscdty 19712 -> 25600 at 0.3 and 0.8 s (predicted 25600)", label = "FACT" },
+]
+
+[function.ac_wot_cutout]
+addr       = "0x8D56"
+name       = "A/C cut-out time at WOT vs TP"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = 1
+y_unit     = "s"
+y_decimals = 0
+reference  = [[65535, 255], [35840, 255], [35840, 0], [0, 0]]
+xdf_title  = "A/C WOT Cutout Time vs TP"
+label      = "FACT"
+src        = "A9L_lst.txt 686A-68B5 (Sub35): X = TP - TPS_Min (counts × 64, engine-sim-a9l.md:411), entry 360C; while Y > Acwtmr (0x214, s at TP > TPS_Min + [0x9408]) Wcotmr (0x215, 1/8 s) is held at 0; Update_AC 6433-644E keeps the A/C relay off (WOT_AC, R46.6) until Wcotmr >= [0x93FD]"
+conflict   = "The listing comment at 68A7 says 'Table 9056'; R32 = Rf0 (0x8C00) + 0x156 = 0x8D56"
+note       = "Every pass; acts while A/C is requested. 255 means the A/C stays off for the whole WOT period; it comes back [0x93FD]/8 s after."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 8D56 (CENSUS_NDS 450, dyno 3000 rpm, WOT 12 s): Y = 3", result = "Wcotmr 0 -> 31 at 6 s and 79 at 12 s (base held near 0); WOT_AC 1 -> 0 at 6 and 12 s", label = "FACT" },
+]
+
+[function.egr_bp_alt]
+addr       = "0x98F8"
+name       = "EGR altitude-table weight vs BP"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 0], [222, 0], [212, 128], [188, 128], [178, 13], [0, 13]]
+xdf_title  = "EGR Altitude Multiplier for BP"
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 52FB-530C: X = Bp (0x1FE, raw counts FACT; 1/8 inHg per count INFERENCE as ram.bp), entry 35B7; Scale_R3c (584A): table.egr_alt cell × Y >> 7, added to the sea-level term"
+note       = "With table.egr_alt, part throttle with EGR enabled."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 98F8 (both runs 0x99AE = 40, 0x99FE = 20): Y = 128 at Bp 222-255", result = "Egrate 39 -> 59 (predicted 59)", label = "FACT" },
+]
+
+[function.egr_ect]
+addr       = "0x98E2"
+name       = "EGR multiplier vs ECT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 32], [120, 32], [115, 127], [65, 127], [50, 0], [128, 0]]
+xdf_title  = "EGR Multiplier for ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 530F-5331: X = ECT, entry 35B1 (signed X and Y); Egrate term × Y × ACT mult (ml2b 5328)"
+note       = "Part throttle with EGR enabled. No EGR below 100 °F."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 98E2 (both runs 0x99AE = 40): Y = 64 at 130-230 °F", result = "Egrate 39 -> 20 (predicted 20)", label = "FACT" },
+]
+
+[function.egr_act]
+addr       = "0x991C"
+name       = "EGR multiplier vs ACT"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[127, 128], [28, 128], [0, 102], [128, 102]]
+xdf_title  = "EGR Multiplier for ACT"
+label      = "FACT"
+src        = "A9L_lst.txt 531D-5328: X = ACT, entry 35AC; multiplies the ECT multiplier into the Egrate term"
+note       = "Part throttle with EGR enabled."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 991C (both runs 0x99AE = 40): Y = 64 above 56 °F", result = "Egrate 39 -> 19 (predicted 19)", label = "FACT" },
+]
+
+[function.egr_valve_pos]
+addr       = "0x9926"
+name       = "EGR valve position vs desired flow"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired EGR flow (sea level)"
+x_scale    = "1/128"
+x_unit     = "lb/min"
+y_scale    = 4
+y_unit     = "A/D counts"
+y_decimals = 0
+reference  = [[65535, 255], [138, 255], [128, 236], [90, 162], [66, 113], [32, 50], [0, 0]]
+xdf_title  = "EGR Valve Position vs Desired Flow"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 53C0-5413 (sonic, Pfehp_flg = 0): X = Egrate × 164 × Ampem >> 21, × 956 / Bp; target = Y << 8 + EVP_Def (EVP counts × 64, so Y in 4 counts above closed); Delopt (0x20E) filtered towards it, clamp 0xE680. The inverse of function.egr_flow_evp (same pairs, X and Y swapped)"
+note       = "Sonic EGR (Egr_type 0), part throttle with EGR enabled: the commanded EVP position."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9926: Y = 100 flat", result = "Delopt 18432 -> 31744 at 68, 118, 178 s (predicted 100·256 + 6144 = 31744)", label = "FACT" },
+]
+
+[function.egr_duty_step]
+addr       = "0x9942"
+name       = "EGR duty step vs position error"
+group      = "air"
+width      = "word"
+x_signed   = true
+y_signed   = true
+x_name     = "EGR error"
+x_scale    = "1/32"
+x_unit     = "A/D counts"
+y_scale    = "100/32768"
+y_unit     = "% duty per pass"
+y_decimals = 2
+reference  = [[32767, 1966], [22912, 1966], [42624, 63570], [32768, 63570]]
+xdf_title  = "EGR Dutycycle Adder vs EGR Error"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5504-5539 (Calc_EGR, sonic): X = Egrerr (0x172) = Delopt/2 - Evp/2, entry 3606 (signed X and Y); Egrdc (0xD2) += Y each pass, clamp 0..0x7333, set to EGRDCOFF [0x97CE] when the valve reads closed. 5553-5584 (PFE): X = Preser (0x17A) = EPT_Filt/2 - Conpr/2, same Y use. Egrdc 0x8000 = 100 % is INFERENCE (0x7333 = 90 % clamp)"
+note       = "EGR on (Delopt > 0 sonic, Desem > 0 PFE): integral EGR vacuum-regulator duty. The X input is a position error on sonic EGR and a pressure error on PFE."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9942: Y = 0 (sonic)", result = "Egrdc held at EGRDCOFF 11469 at all reads; EVP and Egract fall", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9942p: Y = 500", result = "Egrdc at the 29491 clamp by 68 s", label = "FACT" },
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9942_pfe (0x97D9 = 1 in both): Y = 0", result = "Egrdc 29491 -> 11469 (EGRDCOFF)", label = "FACT" },
+]
+
+[function.egr_flow_evp]
+addr       = "0x9904"
+name       = "EGR flow vs valve position (sonic)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "EVP above closed"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = "1/128"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 138], [255, 138], [162, 90], [113, 66], [50, 32], [0, 0]]
+xdf_title  = "EGR Mass Flow vs EGR Valve Position"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 51F4-522E (Calc_EVP, sonic): X = (Evp - EVP_Def) >> 8, entry 360C; Em (0x288) = Y × Bp / 239; Egract (0x16E) = Em × 3200 / Ampem (5232-5250)"
+note       = "Sonic EGR (Egr_type 0): measured EGR flow from the EVP sensor (when Iscflg < 1 or Delopt > 0)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9904: Y = 100 flat", result = "Em 30 -> 100 (predicted 100); Egract = 320000/Ampem (68, 66, 65 at the three reads, all as predicted)", label = "FACT" },
+]
+
+[function.egr_bp_corr]
+addr       = "0x98B0"
+name       = "Exhaust back-pressure BP correction (PFE)"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP"
+x_scale    = 0.125
+x_unit     = "inHg"
+y_scale    = 0.125
+y_unit     = "inHg"
+y_decimals = 2
+reference  = [[255, 255], [196, 213], [162, 185], [0, 64]]
+xdf_title  = "Exhaust Back Pressure Correction"
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 515B-5167 (Calc_EVP, Pfehp_flg = 1): X = Bp (raw counts FACT; 1/8 inHg per count INFERENCE as ram.bp), entry 35B7; Bpcor (0x1FF) = Y, the divisor of the upstream pressure at 5186-5193"
+note       = "PFE EGR only (Egr_type 1; A9L has 0, so it is not read on the stock calibration)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 98B0 (0x97D9 = 1 in both): Y = 200", result = "Bpcor 244 -> 200 (predicted 200)", label = "FACT" },
+]
+
+[function.egr_upstream_p]
+addr       = "0x98BA"
+name       = "EGR upstream pressure vs air mass (PFE)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Air mass × KAMRF1"
+x_scale    = "1/2048"
+x_unit     = "lb/min"
+y_scale    = "1/128"
+y_unit     = "inH2O"
+y_decimals = 2
+reference  = [[65535, 22784], [32768, 22784], [22528, 10752], [14336, 4352], [10240, 3072], [8192, 2304], [3072, 0], [0, 0]]
+xdf_title  = "EGR Valve Upstream Pressure"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 516B-519B: X = Kamrf1 (0x7B4) × AM >> 7, entry 360C; R40 = Y × 0xEF00 / (Bpcor × 128); Delpr (0x176) = R40 - EPT term (51BA-51CC)"
+note       = "PFE EGR only (Egr_type 1)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 98BA (0x97D9 = 1 in both): Y = 30000 flat", result = "Delpr 0 -> 58770 (predicted 30000 × 61184 / 31232 = 58770 with the EPT term 0)", label = "FACT" },
+]
+
+[function.egr_flow_dp]
+addr       = "0x995E"
+name       = "EGR flow vs pressure drop (PFE)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Delpr"
+x_scale    = "1/256"
+x_unit     = "inH2O"
+y_scale    = "1/32768"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[65535, 32768], [32512, 32768], [15360, 28836], [12800, 26214], [10240, 22938], [5120, 15729], [2560, 10486], [1280, 7209], [512, 0], [0, 0]]
+xdf_title  = "EGR Mass Flow as a Function of DELPR"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 51D0-51EE: X = Delpr, entry 360C; Em (0x288) = high byte of 2 × (Y × (Bp × 75 + 0x3A75) >> 16)"
+note       = "PFE EGR only (Egr_type 1): measured EGR flow."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 995E (0x97D9 = 1 in both): Y = 8192 flat", result = "Em 0 -> 32 (predicted 32 at Bp 240)", label = "FACT" },
+]
+
+[function.egr_desired_dp]
+addr       = "0x9986"
+name       = "EGR desired pressure drop vs desired flow (PFE)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired EGR flow"
+x_scale    = "1/32768"
+x_unit     = "lb/min"
+y_scale    = "1/256"
+y_unit     = "inH2O"
+y_decimals = 2
+reference  = [[65535, 32512], [32768, 32512], [28836, 15360], [26214, 12800], [22938, 10240], [15729, 5120], [10486, 2560], [7209, 1280], [0, 512]]
+xdf_title  = "EGR Desired Drop vs Desired Flow"
+label        = "FACT"
+field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 5418-548F: X = Egrate × 164 × Ampem >> 11 (high word), entry 360C when Egren and Egonflg; R38 = Y × 0xEF00 / (Bp << 8); Desdp (0x174) filtered towards clamp(R40/4 - R38/4) × 4"
+note       = "PFE EGR only (Egr_type 1): the commanded pressure drop."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9986 (0x97D9 = 1 in both): Y = 0", result = "Desdp = (R40 >> 2) × 4 at each read: 4096, 4284, 4412 against R40 = 4098, 4286, 4415", label = "FACT" },
+]
+
+[function.purge_timer]
+addr       = "0x9A5A"
+name       = "Purge multiplier vs purge time"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Prgtmr"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 128], [0, 128]]
+xdf_title  = "Canister Purge Dutycycle Multiplier #1"
+label      = "FACT"
+src        = "A9L_lst.txt 638C-6398 (Upd_canpTm): X = Prgtmr (0x149, s while Prgflg, struct 6A5C), entry 35B7; Purgdc (0x12C) = (fn9A66 × ((2 × fn9A72 × Y) >> 8)) >> 7"
+note       = "Purging (scalar.purge_timers expired, ECT below 230 °F, off closed throttle 1 s, closed loop). 1.0 throughout in A9L."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9A5A (dyno 2000 rpm, 178 s): Y = 64", result = "Purgdc 48 -> 24 (predicted 24)", label = "FACT" },
+]
+
+[function.purge_ramp]
+addr       = "0x9A66"
+name       = "Purge ramp multiplier vs purge-on time"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Cprgtmr"
+x_scale    = 0.125
+x_unit     = "s"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+reference  = [[255, 128], [8, 128], [0, 0]]
+xdf_title  = "Canister Purge Dutycycle Multiplier #2"
+label      = "FACT"
+src        = "A9L_lst.txt 639E-63AD: X = Cprgtmr (0x14A, 1/8 s while Prgflg, struct 6A61; zeroed when purge stops), entry 35B7; last factor of Purgdc"
+note       = "Purging: ramps purge in over the first second."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9A66: Y = 64 from 1 s", result = "Purgdc 48 -> 24 (predicted 24)", label = "FACT" },
+]
+
+[function.purge_duty_am]
+addr       = "0x9A72"
+name       = "Purge duty vs air mass"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "AM"
+x_scale    = 0.125
+x_unit     = "lb/min"
+y_scale    = "100/128"
+y_unit     = "% duty"
+y_decimals = 1
+reference  = [[255, 128], [80, 128], [40, 51], [20, 45], [12, 0], [0, 0]]
+xdf_title  = "Canister Purge Dutycycle vs Airmass"
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 636E-6387: X = high byte of AM × 2 (AM/128, FACT; 0.125 lb/min per X count only if AM is 1/1024 lb/min, INFERENCE), entry 35B7; Purgdc = Y with both multipliers at 128; Upd_canP 63CA-63D8: on-time = Purgdc × 0xA3 × 2 >> 8 of period 0xA3, so duty = Purgdc/128"
+conflict   = "GUFB.xdf FN605A gives the X unit as lb; X is air mass flow (AM)"
+note       = "Purging (see function.purge_timer). No purge below 1.5 lb/min."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 9A72: Y = 100 flat", result = "Purgdc 48 -> 100 (predicted 100)", label = "FACT" },
+]
+
+# Gated curves (a9l-definition/trace-4.md). Each is read only when a calibration gate is open:
+# TRLOAD [0x9E5C] >= 4 (automatic), Tstrat [0x9E5D] = 1 (shift light), speed limiter B
+# [0x9A88] below the road speed (Hspflg), the lugging window Ldel < ECT < Ldeh (Ldflg), the
+# knock enable (Kihp [0x947A] != 0 and RPMMIN [0x9468]), or MAF and TP failed together. The
+# probes open each gate by a poke; notes name the members whose own calibration opens one.
+
+[function.trans_engage_delay]
+addr       = "0x8C26"
+name       = "Drive engagement delay vs ECT"
+group      = "sensor"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.125
+y_unit     = "s"
+y_decimals = 3
+reference  = [[127, 3], [128, 3]]
+xdf_title  = "Transmission Time Delay"
+label      = "FACT"
+src        = "A9L_lst.txt 3B65-3B97 (TRLOAD [9E5C] > 3 and Ndsflg Re7.7 (drive): R32 = 0x8C26, R34 = ECT, call 35AC subyteLU (X signed, Y unsigned); Dndsup R26.6 set once Nddtim (Rcc, 1/8 s, timer list 6A38) >= Y); a9l-definition/trace-4.md section 1"
+note       = "Automatic transmissions only (TRLOAD >= 4; every member has TRLOAD = 3). After the selector enters drive, Dndsup (the drive state used by idle air, idle spark and fuel) waits Y/8 s. With TRLOAD <= 3 Dndsup follows Ndsflg at once."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 1 (TRLOAD = 4, gear 1 at a 650 rpm dyno hold)", log = "research/05-hardware-io/a9l-definition/probes/p12_trload4.jsonl", label = "FACT", result = "Nddtim 1, 3, 7, 15, 31, 55 at 0.2, 0.5, 1, 2, 4, 7 s (8 per s); stock Y 3: Dndsup set between 0.2 and 0.5 s; all Y = 40: still clear at 4 s, set by 7 s" },
+]
+
+[function.drive_engage_fuel]
+addr       = "0x9CC8"
+name       = "Drive engagement fuel multiplier vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "× λ"
+y_decimals = 3
+reference  = [[32767, 256], [32768, 256]]
+xdf_title  = "Drive Engagement Fuel Multiplier vs ECT"
+label      = "FACT"
+conflict   = "GUFB.xdf FN371 scales X as X/128 °F; the code loads the sign-extended ECT byte (ldsbw at 4A7C), 2 °F per count"
+src        = "A9L_lst.txt 4A5D-4A82 (TRLOAD >= 4, open loop Olflg Ree.2, Dndsup rising while Neuflg Rec.1 is set: R34 = (int)ECT, call 3601 SUWordLU; Lammul 0x168 = Y); 469E-46AC (Lambse x Lammul >> 8); Lammul then steps back to 256 (function.lammul_step_time); a9l-definition/trace-4.md section 1"
+note       = "Once at each engagement of drive, automatic transmissions only (TRLOAD >= 4; every member has TRLOAD = 3), in open loop. Lammul = Y, 256 = 1.0."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 1", log = "research/05-hardware-io/a9l-definition/probes/p12_trload4.jsonl", label = "FACT", result = "one read at engagement (stock Y 256: Lammul stays 256); all Y = 320: Lammul 318 at 0.5 s, 305 at 1 s, 280 at 2 s, back to 256 by 4 s" },
+]
+
+[function.isc_air_drive]
+addr       = "0x9390"
+name       = "Idle air vs desired RPM, drive"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "lb/min"
+y_decimals = 3
+reference  = [[255, 255], [122, 255], [94, 202], [63, 141], [42, 96], [0, 0]]
+xdf_title  = "Idle Airflow Drive"
+label        = "FACT"
+field_labels = { y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 59FA-5A0F (Isf_neut clear only with Dndsup = 1 and TRLOAD > 3), 5A5A-5A7A (Drv_aflw 0x9390 instead of Neu_aflw 0x939C; X = R40/2, entry 35B7); same product with table.isc_multiplier as function.isc_air_neutral; a9l-definition/trace-4.md section 1"
+note       = "Closed-throttle idle air feed-forward in drive, automatic transmissions only (TRLOAD >= 4; every member has TRLOAD = 3). Desmaf = 2·((Y·M) >> 2) + Daspot + 2·(Ipsibr asr 1) + KAM cell, M = table.isc_multiplier cell."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 1 (TRLOAD = 4, drive, 650 rpm dyno hold, Dsdrpm 46)", log = "research/05-hardware-io/a9l-definition/probes/p12_trload4.jsonl", label = "FACT", result = "stock: Desmaf 4966 = 2·((104·64) >> 2) + 1638 (Ipsibr at its clamp); all Y = 150: Desmaf 6438 (predicted 2·((150·64) >> 2) + 1638 = 6438)" },
+]
+
+[function.shift_rpm_ect]
+addr       = "0x8C34"
+name       = "Shift light RPM adder vs ECT"
+group      = "sensor"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[32767, 0], [85, 0], [65, 4000], [32768, 4000]]
+xdf_title  = "Shift Indicator Light RPM vs ECT"
+label      = "FACT"
+src        = "A9L_lst.txt 6A7B-6AB4 (Upd_ShiftL, Tstrat [9E5D] = 1, not Apt.0: R34 = (int)ECT, call 3601 SUWordLU; shift RPM R14 = Y + fn8C50(Load), compared with Rpmx4); a9l-definition/trace-4.md section 2"
+note       = "Shift indicator light, only with Tstrat = 1 (every member has 0). Sltmr (1/8 s) runs while Rpmx4 is above Y + fn8C50(Load) or SPTRPM [8C0C]; the light (R47.2) is on while Sltmr is between 12 and 32, and always above [8C0E]."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 2 (Tstrat = 1, 2000 rpm dyno hold, Rpmx4 8000)", log = "research/05-hardware-io/a9l-definition/probes/p13_shift_light.jsonl", label = "FACT", result = "with fn8C50 Y = 4000: Y = 3900 (sum 7900) lights it, Y = 4100 (sum 8100) does not" },
+]
+
+[function.shift_rpm_load]
+addr       = "0x8C50"
+name       = "Shift light RPM vs load"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = 0.25
+y_unit     = "rpm"
+y_decimals = 0
+reference  = [[65535, 16000], [22938, 16000], [13107, 10000], [6554, 7680], [0, 7680]]
+xdf_title  = "Shift Indicator Light RPM vs Load"
+label      = "FACT"
+src        = "A9L_lst.txt 6A95-6AA1 (R34 = Load 0x25C, call 360C UUWordLu, added to fn8C34); a9l-definition/trace-4.md section 2"
+note       = "Shift indicator light, only with Tstrat = 1 (every member has 0). See function.shift_rpm_ect."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 2 (Tstrat = 1, Rpmx4 8000, Load 8930)", log = "research/05-hardware-io/a9l-definition/probes/p13_shift_light.jsonl", label = "FACT", result = "stock sum 8521 > 8000: light off; all Y = 7900: Sltmr counts (1/8 s) and R47.2 sets at 4 s; all Y = 8100: off" },
+]
+
+[function.knock_advance_rate]
+addr       = "0x979C"
+name       = "Knock advance recovery period vs RPM"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 32
+x_unit     = "rpm"
+y_scale    = 0.016
+y_unit     = "s per step"
+y_decimals = 3
+reference  = [[255, 16], [125, 16], [94, 24], [31, 32], [0, 32]]
+xdf_title  = "Knock Advance Rate vs RPM"
+label      = "FACT"
+conflict   = "GUFB.xdf FN146B gives Y as X/16 ms; the code compares Y x 16 with Tsladv in ms (run p19)"
+src        = "A9L_lst.txt 6D62-6D8F (Knock_enabled R4F.6: X = Rpmx4 >> 7, entry 35B7; when Tsladv (0x21E, ms, timer list 6A2D) >= Y x 16 it is reduced by Y x 16 and Spkadv of every cylinder gains one count); Knock_enabled set at 6E10-6E2F only with ECT > [946C], Rpmx4 > RPMMIN [9468], Load > LODNOK [946A] and Kihp [947A] != 0; a9l-definition/trace-4.md section 3"
+note       = "Knock control only: every member has Kihp = 0 and RPMMIN 32000 (8000 rpm), so none enables it (this is why the census Kihp poke alone reached nothing). One recovery step is one Spkadv count, the unit of function.knock_retard_step (the listing comment's '1 degree' is that count)."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 3 (Kihp = 1, RPMMIN 4000, 2000 rpm dyno hold)", log = "research/05-hardware-io/a9l-definition/probes/p19_knock_rate.jsonl", label = "FACT", result = "Kihp alone: Knock_enabled clear, no read; enabled: Tsladv saw-tooth below about 448 ms (stock Y 28 at X 62); all Y = 255: rises to 4038 then wraps (Y x 16 = 4080); all Y = 8: wraps every pass, peak 150 (one background pass past 128)" },
+]
+
+[function.hs_spark_retard]
+addr       = "0x980D"
+name       = "High-speed spark retard vs speed"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = 1
+x_unit     = "mph"
+y_scale    = 0.25
+y_unit     = "° retard"
+y_decimals = 2
+reference  = [[255, 0], [0, 0]]
+xdf_title  = "High Speed Spark Retard"
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+conflict     = "GUFB.xdf FN179A scales X as X/2 mph; the code reads Mph_FiltH, the high byte of the 8.8 speed (ram.mph_filt), whose mph unit is INFERENCE"
+src        = "A9L_lst.txt 57F9-5808 (Hspflg Re7.2: X = Mph_FiltH 0x2BD, entry 35B7; Saf -= Y); Hspflg set at 4196 from Slq2 (Mph_FiltH above speed limiter B on [9A88], off below [9A89]) with Vstype [8EA1] != 0 (4156-4196); a9l-definition/trace-4.md section 4"
+note       = "Above speed limiter B. Nine members have limiter B 255/255, which a byte never exceeds; X3Z has 190/170, so X3Z reads this curve (and function.hs_fuel_mult) above 190 on Mph_FiltH."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 4 (limiter B 40/35, 4th gear at 52 mph)", log = "research/05-hardware-io/a9l-definition/probes/p14_hspflg.jsonl", label = "FACT", result = "stock: no read; limiter poked: Hspflg set, read at 5805 (X 53); all Y = 40: Saf 164 -> 124" },
+]
+
+[function.hs_fuel_mult]
+addr       = "0x981B"
+name       = "High-speed fuel multiplier vs speed"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed"
+x_scale    = 1
+x_unit     = "mph"
+y_scale    = "1/256"
+y_unit     = "× λ"
+y_decimals = 3
+reference  = [[255, 255], [0, 255]]
+xdf_title  = "High Speed Fuel Multiplier"
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+conflict     = "GUFB.xdf FN396A scales X as X/2 mph; the code reads Mph_FiltH, the high byte of the 8.8 speed (ram.mph_filt), whose mph unit is INFERENCE"
+src        = "A9L_lst.txt 46C0-46E3 (Hspflg: X = Mph_FiltH, entry 35B7; Lambse1 = Lambse x (Y << 8) >> 16); a9l-definition/trace-4.md section 4"
+note       = "Above speed limiter B (see function.hs_spark_retard; X3Z has limiter B 190/170). Y = 256 would be 1.0; A9L's 255 is x 0.996."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 4 (limiter B 40/35)", log = "research/05-hardware-io/a9l-definition/probes/p14_hspflg.jsonl", label = "FACT", result = "Lambse1 32640 stock; with Hspflg and stock Y 255: 32512 (= 32640 x 255/256); all Y = 128: 16320 (x 0.5)" },
+]
+
+[function.lug_fuel_sea]
+addr       = "0x982A"
+name       = "Lugging fuel multiplier vs RPM, sea level"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "× λ"
+y_decimals = 3
+reference  = [[65535, 128], [6000, 128], [4800, 154], [3000, 154], [2600, 128], [0, 128]]
+xdf_title  = "Fuel Lugging Sea Level Multiplier"
+label      = "FACT"
+src        = "A9L_lst.txt 45A7-45E7 (Ldflg Re9.1: X = Rpmx4, entry 360C; multiplier = (Y x Mult_bp212A + fn9846 x fn94F8(Bp)) >> 7 in 1/128, using the low byte of each Y; replaces the open-loop 1.0 at 4690); Ldflg at 41A1-41E5 (Perload >= LDMH + LDMHH [97B6, 97B8], not Apt.0, Ldel [97B2] < ECT < Ldeh [97B3] signed, Lugtmr >= LDLTM [97B5], Wmegol Ref.1); a9l-definition/trace-4.md section 6"
+note       = "Lugging (high load at low RPM), blended with function.lug_fuel_alt by the spark weights Mult_bp212A and fn94F8(Bp). Every member has Ldel 127 (254 °F) above Ldeh 110 (220 °F), an empty ECT window; in nine members LDLTM 40 is also above the Lugtmr ceiling LUGTIM 32. X3Z's curve is 64 (x 0.5) throughout."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 6 (Ldel 50, LDLTM 20, LDMH 20000; 4th gear, 1000 rpm dyno hold, 60 % throttle)", log = "research/05-hardware-io/a9l-definition/probes/p15_ldflg.jsonl", label = "FACT", result = "Ldflg set, read at 45B6 (X 4000); Lambse1 27540 -> 33134 (x 154/128); all Y = 64: 13770 (x 64/128)" },
+]
+
+[function.lug_fuel_alt]
+addr       = "0x9846"
+name       = "Lugging fuel multiplier vs RPM, altitude"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "× λ"
+y_decimals = 3
+reference  = [[65535, 128], [0, 128]]
+xdf_title  = "Fuel Lugging Altitude Multiplier"
+label      = "FACT"
+src        = "A9L_lst.txt 45CB-45D9 (Ldflg: X = Rpmx4, entry 360C; Y x fn94F8(Bp), added to the sea-level term); a9l-definition/trace-4.md section 6"
+note       = "Lugging; weighted by fn94F8(Bp), which is 0 at sea level (Bp above 222). See function.lug_fuel_sea."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 6 (Ldflg pokes as function.lug_fuel_sea)", log = "research/05-hardware-io/a9l-definition/probes/p15_ldflg.jsonl", label = "FACT", result = "all Y = 64 at sea level: no change (33134); with fn94F8 Y = 128 (weight 1.0) as well: 46904 (predicted 27540 x (154 + 64)/128 = 46904)" },
+]
+
+[function.maf_tp_fail_air]
+addr       = "0x90E2"
+name       = "Air charge vs RPM, MAF and TP failed"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "453.59237/16777216"
+y_unit     = "g/cyl"
+y_decimals = 3
+reference  = [[65535, 6711], [16000, 6711], [10000, 5872], [8000, 5033], [6000, 3691], [4400, 2517], [3600, 1678], [0, 3574]]
+xdf_title  = "Failed MAF Sensor Alternative"
+label        = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 3A8C-3A8F, 3AF9-3B05 (MAF failed (Imfmflg) and Tfmflag Rc5.4 (TP failed): X = Rpmx4, entry 360C; Archg = Archfg = Y, with no Bp term); a9l-definition/trace-4.md section 7. Unit from Archg = 2^-24 lb (a9l-tables-and-idle.md section 4.1, INFERENCE; GUFB.xdf FN040 agrees, X/16777216 lb)"
+note       = "Limp-home air charge when the MAF and the TP have both failed (with only the MAF failed, table.maf_fail_air is used). Below 900 rpm (X 3600) it interpolates towards the last pair, Y 3574 at 0 rpm."
+evidence   = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 7 (plant none: inputs as a warm 1200 rpm run, MAF and TP channels 0, PIP 1200 rpm)", log = "research/05-hardware-io/a9l-definition/probes/p21_maf_tp_fail.jsonl", label = "FACT", result = "MAF failed alone: table.maf_fail_air read, not 0x90E2; MAF and TP failed (Rc5 = 0x18): read at 3AFE (X 4800), Archg 2810 = fn90E2(4800); all Y = 3000: Archg 3000; all Y = 1000: 1000" },
+]
 
 # ------------------------------------------------------------------------------------- scalars
 
@@ -866,6 +3069,797 @@ unit      = "s"
 reference = [60, 100, 0, 0, 3]
 label     = "FACT"
 src       = "ignition-switch.md:89 (ROM 0x9A8C-0x9A90: hot Atmr1, mid Atmr1 and Atmr2, cold Atmr1 and Atmr2)"
+
+[scalar.mfa_timers]
+name         = "MFA start delays (Check_Timers bands)"
+addr         = "0x8FD8"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = "s"
+reference    = [75, 189, 0, 0, 189]
+xdf_title    = "MFA Hot Start Delay / MFA Warm Start Delay #1 / MFA Warm Start Delay #2 / MFA Cold Start Delay #1 / MFA Cold Start Delay #2"
+label        = "FACT"
+src          = "A9L_lst.txt 66F5-66FD (R30 = 0x8FD8, Check_Timers; CY set skips MFA entry); a9l-definition/trace-1.md §4.3 probe p11c; 374F-3785 (hot: Atmr1 >= [0]; mid: Atmr1 >= [1] and Atmr2 >= [2]; cold: Atmr1 >= [3] and Atmr2 >= [4]); census: read at 66FA in every running condition"
+note         = "Gates MFA entry after a start (MFA cannot start at all with the stock calibration: a9l-definition/trace-1.md §4.3)."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §4.3", log = "research/05-hardware-io/a9l-definition/probes/p11c_mfa.jsonl", label = "FACT", result = "hot start, MFA window poked open (Mfanlo, Mfanhi, Mfasn, Mfall, Vstype), 100 s from Atmr1 23: [8FD8] = 75 or 0 lets Swtflg set and 0x9069/0x9A4E be read; [8FD8] = 200 (> Atmr1 123) blocks entry: no Swtflg, no MFA lookups, RAM as stock" },
+]
+
+[scalar.ct_spark_add]
+name         = "Closed-throttle spark adder"
+addr         = "0x9432"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 0
+xdf_title    = "CT Spark Adder"
+label        = "FACT"
+field_labels = { signed = "INFERENCE" }
+src          = "A9L_lst.txt 563A (R42 += [Rf8+2]); a9l-definition/trace-1.md §3.1 probe p9b (16 gives Saf 93 -> 105 = 140 x 96/128). ROM 0x9432 = 0; the listing's data line '9431: 97,00' is misaligned"
+
+[scalar.pt_spark_add]
+name         = "Part-throttle spark adder"
+addr         = "0x9434"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 0
+xdf_title    = "PT Spark Adder"
+label        = "FACT"
+field_labels = { signed = "INFERENCE" }
+src          = "A9L_lst.txt 57F4 (Saf = R3c + [Rf8+4], after x [943E]/128); a9l-definition/trace-1.md §2.6 probe p9a (8 gives Saf 147 -> 155)"
+
+[scalar.kicker_rpm]
+name      = "Start-up kicker RPM (Hcsdq on)"
+addr      = "0x9436"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4200
+xdf_title = "Startup Kicker Min RPM"
+label     = "FACT"
+src       = "A9L_lst.txt 563E-5647 (Rpmx4 > [9436] sets Hcsdq Red.4); probes p3 (700 rpm: Red.4 = 0) and p4 (1200 rpm: Red.4 = 1)"
+
+[scalar.kicker_rpm_hyst]
+name      = "Start-up kicker RPM hysteresis"
+addr      = "0x9438"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1000
+xdf_title = "Startup Kicker Min RPM Hysteresis"
+label     = "FACT"
+src       = "A9L_lst.txt 564A-5653 (Rpmx4 below [9436] - [9438] clears Hcsdq: 800 rpm)"
+
+[scalar.wot_spark_add]
+name         = "WOT spark adder"
+addr         = "0x943A"
+width        = "word"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 0
+xdf_title    = "WOT Spark Adder"
+label        = "FACT"
+field_labels = { signed = "INFERENCE" }
+src          = "A9L_lst.txt 56E3 (R42 += [Rf8+a]); a9l-definition/trace-1.md §2.5 probe p9c (16 gives Saf 85 -> 101)"
+
+[scalar.pt_spark_mult]
+name      = "Part-throttle spark multiplier"
+addr      = "0x943E"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+xdf_title = "PT Spark Multiplier"
+label     = "FACT"
+src       = "A9L_lst.txt 57EE-57F2 (Scale_R3c: x [943E]/128 on the part-throttle sum); a9l-definition/trace-1.md §2.6 probe p9a (64 gives Saf 147 -> 73)"
+
+[scalar.lugtim]
+name      = "Lugging timer full count (LUGTIM)"
+addr      = "0x943F"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+xdf_title = "Spark/Fuel Lug Time Limit"
+label     = "FACT"
+src       = "A9L_lst.txt 5750-5757 (blend weight = Lugtmr/[943F]); 5817-5821 (Lugtmr stops at [943F]); a9l-definition/trace-1.md §2.3 probe p9a (64: Lugtmr 47 after 2 s, Saf 148 = blend 47/64)"
+
+[scalar.nsadd]
+name      = "Closed-throttle neutral spark adder (NSADD)"
+addr      = "0x9442"
+width     = "word"
+signed    = true
+scale     = 0.25
+unit      = "°"
+reference = 0
+xdf_title = "Spark Adder for Neutral"
+label     = "FACT"
+field_labels = { signed = "INFERENCE" }
+src       = "A9L_lst.txt 567F (Nflg: R42 += [Rf8+12]); a9l-definition/trace-1.md §3.1 probe p3 (16 gives Saf 93 -> 105)"
+
+[scalar.ttnov]
+name         = "Torque-reduction RPM/MPH ratio (TTNOV)"
+addr         = "0x9448"
+width        = "byte"
+signed       = false
+scale        = 2
+unit         = "rpm/mph"
+reference    = 255
+xdf_title    = "RPM to MPH Ratio for First Gear"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "A9L_lst.txt 55F2-5616 (Mph_FiltH 0x2BD x [9448] < Rpmx4/8 = RPM/2 -> T96C0 looked up and subtracted: RPM > 2 x TTNOV x Mph_FiltH); a9l-definition/trace-1.md §2.7 probe p10"
+conflict     = "GUFB.xdf scales TTNOV as X*4 rpm/mph ('Multiplier needs to be confirmed'); the comparison at 5600 and probe p10 give 2 rpm per Mph_FiltH count per TTNOV count."
+note         = "Mph_FiltH is the integer byte of the 8.8 speed at 0x2BC; its mph unit is INFERENCE (it read 33 in 3rd gear after the routine passed 25 mph)."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-1.md §2.7", log = "research/05-hardware-io/a9l-definition/probes/p10_ttnov.jsonl", label = "FACT", result = "1664 rpm, Mph_FiltH 33: TTNOV 255 or 26 (2 x 26 x 33 = 1716 > 1664): no 0x96C0 lookups; 24 (1584) or 10: 0x96C0 looked up (39 lookups in 1 s)" },
+]
+
+[scalar.tfi_dwell]
+name      = "Computer-controlled dwell present"
+addr      = "0x944A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+xdf_title = "Computer Controlled Dwell Present"
+label     = "FACT"
+src       = "A9L_lst.txt 5852-5856 (cmpb R0,[Rf8+1a]: non-zero runs Update_dwell); 2C91-2C97 (Calc_dwell); a9l-definition/trace-1.md §5 probe p6 (1 gives Dwlbse 0 -> 1648)"
+note      = "Tested as zero / non-zero, not bit by bit."
+
+[scalar.dwlwf]
+name      = "Coil temperature ACT weight (DWLWF)"
+addr      = "0x945A"
+width     = "byte"
+signed    = true
+scale     = "1/128"
+unit      = "×"
+reference = 112
+xdf_title = "ACT Fraction for Base Dwell"
+label     = "FACT"
+src       = "A9L_lst.txt 46E8-46FF (Sub14: (w x ACT + (127 - w) x ECT + ECT), signed byte multiplies) and 5858-585F (>> 7); a9l-definition/trace-1.md §5 probe p6c (w 0x7F selects the cool table at ECT 97/ACT 87 with DWLTBP 90, w 0 the hot one)"
+note      = "Signed multiply: 0x80 is -128, not 1.0 (probe p6b)."
+
+[scalar.dwltbp]
+name      = "Dwell table select temperature (DWLTBP)"
+addr      = "0x945B"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 38
+xdf_title = "Dwell Time Table Select Temperature"
+label     = "FACT"
+src       = "A9L_lst.txt 5862-586D (blend > [945B], signed jle, selects 0x9760); a9l-definition/trace-1.md §5 probe p6c (blend 88: 0x57 -> 0x9760, 0x58 -> 0x9748)"
+
+[scalar.retlim]
+name         = "Knock retard limit (RETLIM)"
+addr         = "0x9460"
+width        = "byte"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 0
+xdf_title    = "Knock Maximum Retard"
+label        = "FACT"
+src          = "A9L_lst.txt 2A5F-2A6E (Spkadv[cyl] - Retinc floored at [Rf8+30], signed compare); Spkadv is added to Saf (2AB7-2AC4), so 0.25° units"
+
+[scalar.advlim]
+name         = "Knock advance limit (ADVLIM)"
+addr         = "0x9461"
+width        = "byte"
+signed       = true
+scale        = 0.25
+unit         = "°"
+reference    = 0
+xdf_title    = "Knock Advance Limit"
+label        = "FACT"
+src          = "A9L_lst.txt 6D87-6DA1 (Spkadv[cyl] + 1 capped at [Rf8+31] while Knock_enabled; the listing's '1 degree' is 0.25°)"
+
+[scalar.wopen]
+name         = "Knock window opening offset (WOPEN)"
+addr         = "0x9470"
+width        = "word"
+signed       = false
+scale        = "1/32768"
+unit         = "× PIP period"
+reference    = 32768
+xdf_title    = "Knock Threshold Window Position Delay"
+label        = "FACT"
+src          = "A9L_lst.txt 6D2D-6D31 (Htime_beta = fn9792 x 128 + [Rf8+40]); Sub39 6CE5-6D08 (the window opens Htime_beta/32768 PIP periods after the PIP, function.knock_window_position); a9l-definition/trace-1.md §6 probe p5 (0 gives Htime_beta 0)"
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 3 (knock enabled, 2000 rpm, PIP period 3125 ticks)", log = "research/05-hardware-io/a9l-definition/probes/p20_kts_window.jsonl", label = "FACT", result = "KTS on at phase 2600 stock (WOPEN 32768); WOPEN 24576: 1819 at every window (predicted 2600 - 781); WOPEN 16384: 1038 at the first window (predicted 1037), later windows 1349 and 1377, a delay this arm alone shows (not traced further; the stock, 24576 and Y = 64 arms are exact at every window)" },
+]
+
+[scalar.winlen]
+name      = "Knock window minimum length (WINLEN)"
+addr      = "0x9472"
+width     = "word"
+signed    = false
+scale     = 0.0024
+unit      = "ms"
+reference = 0
+xdf_title = "Knock Threshold Window Time Min"
+label     = "FACT"
+src       = "A9L_lst.txt 6D49-6D4D (added to fn9784 x PIP period, in Rba's 2.4 us ticks -> Htime_delta); a9l-definition/trace-1.md §6 probe p5 (100 gives Htime_delta 9 -> 109)"
+
+[scalar.inj_firing_order]
+name      = "Injector firing order"
+addr      = "0x91B9"
+width     = "byte"
+signed    = false
+count     = 8
+scale     = 1
+unit      = "cylinder"
+reference = [1, 3, 7, 2, 6, 5, 4, 8]
+xdf_title = "Injector Firing Order"
+label     = "FACT"
+src       = "listing 2fff-301b (Inj_bank sequence 0 to Cyl_wrap - 1 indexes this list for the cylinder to inject), 30c8-30d0 (self-test cylinder cut-out); run inj/order ([1,3,3,2,2,1,4,4]): plant bank-2 λ 0.86 -> 3.5-4.0, bank 1 unchanged, engine stalls in 0.5 s; a9l-definition/trace-2.md B19"
+
+[scalar.inj_output_port]
+name      = "Injector output port by cylinder"
+addr      = "0x91B1"
+width     = "byte"
+signed    = false
+count     = 8
+scale     = 1
+unit      = ""
+reference = [0, 0, 0, 0, 2, 2, 2, 2]
+xdf_title = "Injector Output Port"
+label     = "FACT"
+src       = "listing 301e-3031, 319e-31ae, 32d3-32db, 336d-337f (base 0x91B0 + cylinder 1-8; 0 = Fuelpw1 0x0206, 2 = Fuelpw2 0x0208); run inj/kam vs kam_swap (KAM bank 1 = 160): plant λ [0.833, 0.934] -> [0.939, 0.828] when cylinders 1-4 are given port 2 and 5-8 port 0; a9l-definition/trace-2.md B19"
+note      = "The code's base is 0x91B0 and the index is the cylinder number 1-8, so the eight bytes start at 0x91B1."
+
+[scalar.fuel_act_frac]
+name      = "ACT fraction for base fuel column"
+addr      = "0x9AB3"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+xdf_title = "ACT Fraction for Fuel Base Table"
+label     = "FACT"
+src       = "listing 4531-453a, 46e8-46ff: input of fn8CD2 = (w x ACT + (128 - w) x ECT) / 128"
+
+[scalar.startup_act_frac]
+name      = "ACT fraction for startup fuel column"
+addr      = "0x9AB4"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+xdf_title = "ACT Fraction for Fuel Startup Table"
+label     = "FACT"
+src       = "listing 456e-4577, 46e8-46ff"
+
+[scalar.alpha]
+name      = "Alpha (ACT fraction for transient fuel)"
+addr      = "0x9000"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+xdf_title = "ACT Fraction for Transient Fuel"
+label     = "FACT"
+src       = "listing 4fa9-4fb3, 46e8-46ff"
+
+[scalar.frctae]
+name      = "Frctae (ACT fraction for accel enrichment)"
+addr      = "0x900B"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = ""
+reference = 0
+xdf_title = "ACT Fraction for Accel Enrichment"
+label     = "FACT"
+src       = "listing 4f2c-4f36, 46e8-46ff"
+
+[scalar.aetar]
+name      = "Aetar"
+addr      = "0x900A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 20
+xdf_title = "Accel Enrichment Min Throttle Rate"
+label     = "FACT"
+src       = "listing 4efb-4f03: Tar at or below Aetar gives Aefuel 0"
+
+[scalar.gaclmult]
+name         = "Gaclmult"
+addr         = "0x9002"
+width        = "word"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 51
+xdf_title    = "Accel Enrichment Global Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 4f75-4f88 (ldw: a word; Aefuel = R3e x Gaclmult x 0x222 >> 16); run accel/base Aefuel 5 recomputed from it; scale from GUFB.xdf (8-bit there)"
+
+[scalar.mteisf]
+name         = "Mteisf"
+addr         = "0x9011"
+width        = "byte"
+signed       = false
+scale        = "1/32"
+unit         = "×"
+reference    = 2
+xdf_title    = "Equilibrium Intake Surface Fuel Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 4ff2-4ff7: surface-fuel target = T9CE8 x Mteisf / 2; scale from GUFB.xdf"
+
+[scalar.mteftc]
+name         = "Mteftc"
+addr         = "0x9012"
+width        = "byte"
+signed       = false
+scale        = "1/32"
+unit         = "×"
+reference    = 16
+xdf_title    = "Equilibrium Fuel Transfer Constant Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 4fdc: R40 = T9D38 x Mteftc; scale from GUFB.xdf"
+
+[scalar.kft]
+name         = "Kft"
+addr         = "0x900C"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 77
+xdf_title    = "Transient Fuel Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 50ac-50b6: Eftr = Kft x 2 x (target - Aisf) / R40; scale from GUFB.xdf"
+
+[scalar.meftra]
+name         = "Meftra"
+addr         = "0x9014"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 154
+xdf_title    = "Transient Fuel Acceleration Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 508c-509c, 50ca-50e9: fuel added = Eftr x Meftra x 120 / 65536 per pass (1/256 lb/min); run tfcruise/isf40 Eftrff 4 and Aeftrff 2 recomputed from it"
+
+[scalar.meftrd]
+name         = "Meftrd"
+addr         = "0x9015"
+width        = "byte"
+signed       = false
+scale        = "1/128"
+unit         = "×"
+reference    = 128
+xdf_title    = "Transient Fuel Deceleration Multiplier"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "listing 5096-509c (used when the target is below Aisf)"
+
+[scalar.tfctm]
+name      = "Tfctm"
+addr      = "0x9010"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 3
+xdf_title = "Transient Fuel Compensation Start Delay"
+label     = "FACT"
+src       = "listing 4f97-4fa2: transient fuel off (Eftr 0) until Atmr1 is above Tfctm"
+
+[scalar.numpr]
+name      = "Numpr"
+addr      = "0x8FE1"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 123
+xdf_title = "Startup Fuel Multiplier"
+label     = "FACT"
+src       = "listing 4616-4623 (x Numpr >> 7 on fn9B6C)"
+
+[scalar.olmtd1]
+name      = "Olmtd1"
+addr      = "0x8FE2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 38
+xdf_title = "Startup Fuel Multiplier Time Delay"
+label     = "FACT"
+src       = "listing 4608-460c: Numpr applies while Atmr1 is below Olmtd1"
+
+[scalar.cthin]
+name      = "Cthin"
+addr      = "0x8FE0"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 127
+xdf_title = "Startup Fuel Multiplier Max ECT"
+label     = "FACT"
+src       = "listing 4602-4606: Numpr applies while Tcstrt is below Cthin"
+
+[scalar.hlodh]
+name      = "HLODH"
+addr      = "0x9A9E"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = "Perload"
+reference = 1966
+xdf_title = "Load% Min for O/L Hysteresis"
+label     = "FACT"
+src       = "listing 4233-4242: Hltmr_Off clears when Perload is above fn9CAC + HLODH"
+
+# Timer sets: Check_Timers (374F-3785) reads [hot Atmr1, warm Atmr1, warm Atmr2, cold Atmr1,
+# cold Atmr2]; hot when Tcstrt >= CThigh, cold when Tcstrt <= CtLow; returns carry set (still in
+# the delay) while Atmr1 (s since crank exit) or, warm and cold, Atmr2 (s since ECT first rose
+# above [0x9E60] = 136 °F) is below its byte. Same layout as scalar.cl_timers.
+[scalar.egr_timers]
+name      = "EGR start delays"
+addr      = "0x97C7"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [30, 90, 0, 0, 240]
+xdf_title = "EGR Hot Start Delay"
+label     = "FACT"
+src       = "A9L_lst.txt 510C-512E (Sub30, called from Calc_EVP 5262): R30 = Rfa + 0x1F = 0x97C7, call 374F; carry set -> Egren (R28.0) = 0"
+evidence  = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 97C7 (hot start, dyno cruise): byte 0 = 200", result = "Egren 1 -> 0 and Egrate 26 -> 0 at 68, 118, 178 s", label = "FACT" },
+  { kind = "xdf", src = "GUFB.xdf EGRTD3, EGRTD2, EGRTD5, EGRTD1, EGRTD4 at 0x97C7-0x97CB", result = "agrees", label = "INFERENCE" },
+]
+
+[scalar.purge_timers]
+name      = "Canister purge start delays"
+addr      = "0x93F6"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [165, 220, 0, 0, 220]
+xdf_title = "Purge Hot Start Delay"
+label     = "FACT"
+src       = "A9L_lst.txt 6350-635A (Upd_canpTm): R30 = Rf6 + 0x4E = 0x93F6, call 374F; carry set -> Purgdc = 0, Prgflg = 0"
+evidence  = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 93F6 (hot start, dyno cruise): byte 0 = 100", result = "Purgdc 0 -> 48 and Prgflg 0 -> 1 at 118 s (base starts after 165 s)", label = "FACT" },
+]
+
+[scalar.air_bypass_timers]
+name      = "Thermactor air timer set 1 (bypass)"
+addr      = "0x93B6"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [0, 0, 0, 0, 1]
+xdf_title = "Thermactor Bypass Hot Start Delay"
+label     = "FACT"
+src       = "A9L_lst.txt 623C-6252 (Upd_air_mgt, Thrmhp [0x9E65] = 1, Chkair_flag, not cranking): R30 = 0x93B6, call 374F; carry set (or Hspflg) -> Chkair = 0, Iac (R47.4) = 0, Sbs1 (R47.3) = 0. That the two outputs bypass the air is INFERENCE from the flag names and GUFB.xdf; the code shows only the solenoid bits"
+evidence  = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 93B6 (idle, hot start): byte 0 = 40", result = "R47 bits 3-4 0x18 -> 0 and Usaflg 1 -> 0 at 3, 10, 30 s; same as base at 70 s", label = "FACT" },
+]
+
+[scalar.air_upstream_timers]
+name      = "Thermactor air timer set 2 (upstream)"
+addr      = "0x93CE"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [56, 95, 0, 0, 0]
+xdf_title = "Thermactor Upstream Air Hot Start Delay"
+label     = "FACT"
+src       = "A9L_lst.txt 6254-62B1: R30 = 0x93CE, call 374F after the bypass set expires; carry set -> Usaflg (Rca.7) = 1, Iac = 1, Sbs1 = 1; after it Iac = 0, Sbs1 = 1 (62A3). Upstream and downstream air are INFERENCE from Usaflg and GUFB.xdf; the code shows only the solenoid bits"
+evidence  = [
+  { kind = "probe", src = "a9l-definition/trace-3.md run 93CE (idle, hot start): byte 0 = 10", result = "Iac 1 -> 0 and Usaflg 1 -> 0 at 10 and 30 s (base switches between 30 and 70 s, at 56 s)", label = "FACT" },
+]
+
+# Scalars read beside the entries above (widths from the instructions; values are the reference bytes).
+[scalar.nubase]
+name      = "Nubase"
+addr      = "0x904A"
+width     = "word"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 84
+label     = "FACT"
+src       = "A9L_lst.txt 5A09 (ad2w R40,[Rf4+74]): base desired idle in neutral, R40 units (RPM/8); a9l-definition/trace-3.md runs: Dsdrpm = (adders + 84)/2 in every idle read"
+
+[scalar.tkdtm]
+name      = "Tkdtm"
+addr      = "0x9066"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 25
+label     = "FACT"
+src       = "A9L_lst.txt 597D-5982 (cmpb Rc8 = Atmr1): function.idle_rpm_start applies while Atmr1 < Tkdtm; a9l-definition/trace-3.md run 92C0: adder present at 10 s, gone at 30 s"
+
+[scalar.inlrpm]
+name      = "INLRPM"
+addr      = "0x93DA"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 3400
+label     = "FACT"
+src       = "A9L_lst.txt 6672-668C: Ctnq set below Rpmx4 = fn955A × 32 + INLRPM, cleared above that + [0x93DC] (800, 200 rpm); a9l-definition/trace-3.md run 955A_ctnq"
+
+[scalar.ithbma]
+name         = "Ithbma"
+addr         = "0x902E"
+width        = "word"
+signed       = false
+scale        = "1/4096"
+unit         = "lb/min"
+reference    = 2253
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "A9L_lst.txt 5CE1 (sb2w R3e,[Rf4+58]): subtracted from the desired air to give the ISC bypass air; a9l-definition/trace-3.md run 9286: Debyma_fm = Desmaf + fn9286 - 2253 at every read"
+
+[scalar.psibrn]
+name         = "Psibrn"
+addr         = "0x902C"
+width        = "word"
+signed       = true
+scale        = "1/4096"
+unit         = "lb/min"
+reference    = 63898
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "A9L_lst.txt 5DBD-5DEA: lower clamp of Ipsibr (-1638); a9l-definition/trace-3.md runs 939C, 924C, 9286: Ipsibr held at -1638"
+
+[scalar.psibrm]
+name         = "Psibrm"
+addr         = "0x902A"
+width        = "word"
+signed       = true
+scale        = "1/4096"
+unit         = "lb/min"
+reference    = 1638
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "A9L_lst.txt 5DB9-5DE2: upper clamp of Ipsibr (+1638)"
+
+[scalar.egr_mult]
+name      = "Egr_mult"
+addr      = "0x97CD"
+width     = "byte"
+signed    = false
+scale     = "1/128"
+unit      = "×"
+reference = 128
+label     = "FACT"
+src       = "A9L_lst.txt 5333-5337: Egrate term × Egr_mult / 256 after a × 8 >> 16 step, so 128 passes the table cell through × ECT and ACT multipliers; a9l-definition/trace-3.md run 99AE: cell 40 -> Egrate 39"
+
+[scalar.egr_offset]
+name      = "Egrate adder"
+addr      = "0x97CC"
+width     = "byte"
+signed    = false
+scale     = 0.25
+unit      = "% EGR"
+reference = 0
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "A9L_lst.txt 539F-53AE: added to Egrate with carry clamp to 255, so it is in Egrate counts (FACT); the 1/4 % per count is table.egr_sea's scale, which rests on GUFB.xdf FN908A (INFERENCE)"
+
+[scalar.egrmpt]
+name      = "EGRMPT"
+addr      = "0x97D2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "A9L_lst.txt 5267-5280 and 533A-534B: after a start with Tcstrt <= CtLow, Egrate × Tsegre/EGRMPT until Tsegre (0x264, s with EGR enabled) reaches it; on a warmer start Tsegre is set to EGRMPT at once"
+
+[scalar.egrdcoff]
+name         = "EGRDCOFF"
+addr         = "0x97CE"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "% duty"
+reference    = 11469
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "A9L_lst.txt 54F8 and 5548: Egrdc start value when EGR switches on; a9l-definition/trace-3.md run 9942: Egrdc held at 11469 with function.egr_duty_step at 0"
+
+[scalar.egr_type]
+name      = "Egr_type"
+addr      = "0x97D9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "A9L_lst.txt 5136-514E: bit 0 sets Pfehp_flg (PFE EGR), bit 1 means no EGR; 0 is sonic EGR. a9l-definition/trace-3.md PFE runs poke it to 1"
+
+[scalar.ac_wot_tp]
+name      = "A/C WOT TP threshold"
+addr      = "0x9408"
+width     = "word"
+signed    = false
+scale     = "1/64"
+unit      = "A/D counts"
+reference = 34560
+label     = "FACT"
+src       = "A9L_lst.txt 686A-6884: Acwflg set when TP > TPS_Min + this (540 counts), cleared below that - [0x940A] (1280, 20 counts); Acwtmr counts while Acwflg"
+
+[scalar.ac_wot_delay]
+name      = "A/C re-engage delay after WOT"
+addr      = "0x93FD"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 24
+label     = "FACT"
+src       = "A9L_lst.txt 6433-643F: the A/C stays off while Wcotmr (0x215, 1/8 s) < this; a9l-definition/trace-3.md run 8D56: WOT_AC cleared once Wcotmr passed 24"
+
+[scalar.thrmhp]
+name      = "Thrmhp"
+addr      = "0x9E65"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "A9L_lst.txt 61EF-6201: 1 = thermactor air present; any other value skips the air-management timers"
+
+# Gated timer sets and indexed calibration arrays (a9l-definition/trace-4.md).
+
+[scalar.cint_timers]
+name         = "Fixed injector timing start delays (Check_Timers bands)"
+addr         = "0x9ABD"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = "s"
+reference    = [75, 189, 0, 0, 189]
+xdf_title    = "Fixed Injector Timing Hot Start Delay / Fixed Injector Timing Warm Start Delay #1 / Fixed Injector Timing Warm Start Delay #2 / Fixed Injector Timing Cold Start Delay #1 / Fixed Injector Timing Cold Start Delay #2"
+label        = "FACT"
+src          = "A9L_lst.txt 4CFD-4D16 (Sub27, not in drive (Dndsup = 0) and Cintsw [8FDE] != 0: R30 = 0x9ABD, Check_Timers 374F; once elapsed (CY = 0) R3F = Cintv [8FDF] and Injdly (0x180) is filtered towards Cintv x 256 at 4D7C-4D85 instead of the table.inj_timing value); 374F-3785 (bands as scalar.cl_timers); a9l-definition/trace-4.md section 8"
+note         = "Fixed end-of-injection angle in neutral (Cintv x 4 crank degrees). Nine members have Cintsw = 0. X3Z has Cintsw = 1, Cintv = 0 and these five bytes all 0, so in neutral X3Z holds Injdly at 0 from the start of running."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 8 (A9L, hot start, neutral idle)", log = "research/05-hardware-io/a9l-definition/probes/p17_cintsw.jsonl", label = "FACT", result = "stock Injdly 22528 throughout; Cintsw = 1: 22528 to Atmr1 70, 29696 (= 116 x 256) from Atmr1 85 (hot byte 75); hot byte 30: switches between Atmr1 25 and 55; Cintv 60: 15360" },
+  { kind = "probe", src = "a9l-definition/trace-4.md section 8 (X3Z, unpoked)", log = "research/05-hardware-io/a9l-definition/probes/p17b_cintsw_x3z.jsonl", label = "FACT", result = "X3Z stock: Injdly 0 from Atmr1 25; Cintsw = 0: 19200 (table); hot byte 50: 19200 at Atmr1 25, 0 from 55" },
+]
+
+[scalar.ecad_timers]
+name         = "Alternator control start delays (Check_Timers bands)"
+addr         = "0x93E8"
+width        = "byte"
+signed       = false
+count        = 5
+scale        = 1
+unit         = "s"
+reference    = [0, 0, 0, 0, 0]
+xdf_title    = "Alternator Control Hot Start Delay / Alternator Control Warm Start Delay #1 / Alternator Control Warm Start Delay #2 / Alternator Control Cold Start Delay #1 / Alternator Control Cold Start Delay #2"
+label        = "FACT"
+src          = "A9L_lst.txt 62B5-6334 (Upd_HiFan: ECADHP [93E1] != 0 and no failure flag (Fmem_flags & 0xB8 = 0); R42 = Thrmhp [9E65] at 6305; with Thrmhp = 1 and Usaflg Rca.7 clear the timers are skipped (6320); otherwise R30 = 0x93E8, Check_Timers 374F at 6316: elapsed (CY = 0) sets R47.6; not elapsed with Thrmhp != 0 also sets it (631B); only not elapsed with Thrmhp = 0 goes to 6320, where R47.6 is cleared when ECADI (Rdf.2), Ecadq1 (ECT < ECADECT [93E2]), Ecadq2 (N_byte > ECADN [93E3]) and Ecadq3 (Mph_FiltH > ECADVS [93E4]) are all set, and set otherwise); 374F-3785 (bands as scalar.cl_timers); a9l-definition/trace-4.md section 9"
+note         = "Alternator control output (ECAD). Every member has ECADHP = 0, so none reads these bytes. The delays change the output only with Thrmhp = 0 (S0Z's value; the other nine have 1, where the read happens but both outcomes set R47.6) and the ECADI input bit set, which no plant drives, so there is no effect probe; the read and the band layout are traced and run. R47.6 is also written by the fan logic (6551-6562)."
+evidence     = [
+  { kind = "lookup", src = "a9l-definition/trace-4.md section 9 (census build, cruise at 52 mph)", log = "research/05-hardware-io/a9l-definition/probes/p18_ecad_census.jsonl", label = "FACT", result = "ECADHP = 1: Check_Timers(0x93E8) from 6316, 2177 calls; stock: none" },
+]
+
+[scalar.min_pip_period]
+name         = "Minimum PIP period by cylinder count"
+addr         = "0x8C12"
+width        = "word"
+signed       = false
+count        = 3
+scale        = "2.4/1000"
+unit         = "ms"
+reference    = [1923, 1282, 961]
+xdf_title    = "Min PIP Period RPM (4 cyl) / Min PIP Period RPM (6 cyl) / Min PIP Period RPM (8 cyl)"
+label        = "FACT"
+src          = "A9L_lst.txt 3E55-3E6A (index PIPsC [9E61] - 4 bytes: 4, 6 and 8 cylinders read 0x8C12, 0x8C14 and 0x8C16 into Min_pip_dly 0x3C0), 27D0 and 291D-2928 (Pip_inth: a PIP low edge sooner than Min_pip_dly / 4 after the PIP edge sets Last_HSI bit 0 and returns without updating the PIP times); 2.4 us per count from the PIP period timer (PIPHi_ETime 3125 at 2000 rpm, 4 PIPs per revolution, run p20); a9l-definition/trace-4.md section 10"
+note         = "A PIP noise limit: the PIP interrupt ignores a low edge that comes sooner than a quarter of this period after the PIP (961 = 2.31 ms, 6500 rpm on a V8; GUFB.xdf writes it as 6250000/X rpm). The rejection itself has no probe; the copy into Min_pip_dly has. Same in every member."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 10 (poke, reset, warm start)", log = "research/05-hardware-io/a9l-definition/probes/p24_min_pip.jsonl", label = "FACT", result = "Min_pip_dly 961 stock; [8C16] = 3125: 3125; [8C12] or [8C14] poked: 961 (PIPsC 8); PIPsC 6 with [8C14] = 3125: 3125" },
+]
+
+[scalar.fault_thresholds]
+name         = "Fault filter thresholds by monitor"
+addr         = "0x8F1B"
+width        = "byte"
+signed       = false
+count        = 22
+scale        = 1
+unit         = ""
+reference    = [200, 200, 254, 200, 254, 200, 254, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+label        = "FACT"
+src          = "A9L_lst.txt 76E0-779F (updTCodes: index i = third argument byte at its 22 call sites, 0-21; threshold [0x8F1B + i], up count [0x8F31 + i]; the filter C14FIL[i] (0x1AA + i) gains the up count on each pass that sees the fault, clamped at 255, and loses 1 otherwise; the fault bit in Fmem_monitor (0x382) and the KAM code are set once the filter reaches the threshold); a9l-definition/trace-4.md section 11"
+note         = "Continuous self-test, from 4 s after power-up (Vip_enable). GUFB.xdf names each byte by its code, for example 0x8F1B 'Error 14 Threshold (PIP fault)' and 0x8F24 'Error 51 Threshold (ECT open circuit)'. Members A3M, A3M1, A3M2, D3D, S0Z and X3Z differ from A9L in some bytes."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 11 (plant none, ECT input 1023: monitor index 9)", log = "research/05-hardware-io/a9l-definition/probes/p22_fault_filter.jsonl", label = "FACT", result = "with up count [8F3A] = 1: filter 8, 18, 27, 46, 93, 186 and no fault bit below 200; threshold [8F24] = 50 as well: Fmem_monitor bit 3 set between filter 46 and 94" },
+]
+
+[scalar.fault_up_counts]
+name         = "Fault filter up counts by monitor"
+addr         = "0x8F31"
+width        = "byte"
+signed       = false
+count        = 22
+scale        = 1
+unit         = ""
+reference    = [100, 100, 10, 100, 20, 10, 20, 100, 100, 100, 100, 100, 20, 100, 100, 100, 20, 255, 100, 100, 100, 50]
+label        = "FACT"
+src          = "A9L_lst.txt 76E0-779F (see scalar.fault_thresholds); a9l-definition/trace-4.md section 11"
+note         = "Added to the monitor's filter on each pass that sees the fault. GUFB.xdf names each byte by its code, for example 0x8F3A 'Error 51 Up Count (ECT open circuit)'."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 11 (plant none, ECT input 1023: monitor index 9)", log = "research/05-hardware-io/a9l-definition/probes/p22_fault_filter.jsonl", label = "FACT", result = "stock up count 100: filter 255 within 0.2 s of Vip_enable and Fmem_monitor bit 3 set; up count 1: about 46 per s (one per pass)" },
+]
+
+[scalar.occ_limits]
+name         = "Output circuit check limits"
+addr         = "0x8F7C"
+width        = "word"
+signed       = false
+count        = 7
+scale        = "1/64"
+unit         = "A/D counts"
+reference    = [1920, 1920, 0, 1920, 1920, 1920, 0]
+label        = "FACT"
+src          = "A9L_lst.txt 7AA1-7AD3 (Sub71/Sub72: limit word at 0x8F86 + the signed second argument; the output passes when the OCC reading changes by at least the limit, else its code is stored); call sites 7A00 (-10, code 81), 7A06 (-8, 82), 7A60 (-6, 83, only with Hedfhp [941D] = 1), 7A34 (-4, 84, only with Vegrbp clear), 7A13 (-2, 85), 7A19 and 7378 (0, 87), 7A48 (+2, 88, only with Fan_enble [941C] = 1); a9l-definition/trace-4.md section 12"
+note         = "Key-on self-test output checks (and the continuous fuel-pump check). In order: codes 81, 82, 83, 84, 85, 87, 88. A limit of 0 always passes. S0Z has 0 for codes 81, 82, 85 and 87. GUFB.xdf titles agree (AM2, AM1, high-speed fan, EVR, canister purge, fuel pump) except 0x8F88, which it calls the low-speed fan; its volts (X/12800) are INFERENCE."
+evidence     = [
+  { kind = "probe", src = "a9l-definition/trace-4.md section 12 (bench plant, KOEO self-test)", log = "research/05-hardware-io/a9l-definition/probes/p23_occ_limits.jsonl", label = "FACT", result = "stock codes 11; each limit poked to 0xFFFF: 0x8F7C gives 81, 0x8F7E 82, 0x8F82 84, 0x8F84 85, 0x8F86 87; 0x8F80 and 0x8F88 give none (their tests are off: Hedfhp 0, Fan_enble 0); every poked run also gives 15 (the ROM checksum)" },
+]
+
+# --------------------------------------------------------------------------------------- flags
+
+[flag.lugsw]
+name      = "Lugging timer reset switch (LUGSW)"
+addr      = "0x9440"
+bit       = 0
+reference = 1
+xdf_title = "Lugging Timer Reset Switch"
+label     = "FACT"
+src       = "A9L_lst.txt 5838-583F (jnb B0 of [Rf8+10]: set clears Lugtmr when Load <= fn94DA); a9l-definition/trace-1.md §2.3 probe p9a (0: Lugtmr counts down 32 -> 17 in 2 s instead of clearing)"
 
 # ----------------------------------------------------------------------------------------- RAM
 
@@ -1263,6 +4257,177 @@ scale  = 1
 unit   = ""
 label  = "FACT"
 src    = "faults.md:29 (KAM 0x7C4-0x7C8)"
+
+[ram.saf]
+name   = "Saf"
+addr   = "0x00C2"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "A9L_lst.txt 55C9, 580B (Update_advance result); probes p1-p9 (Saftot = Saf + Spkadv + Tipret, equal with Spkadv 0)"
+
+[ram.spkmul]
+name   = "Spkmul"
+addr   = "0x0156"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = "×"
+label  = "FACT"
+src    = "A9L_lst.txt 5696-569C (closed-throttle spark x Spkmul/128); writes 591D, 5BC7 (127), 5C36 (fn92CE), 5D17 (fn92F2/fn92D6); probes p3, p3b"
+
+[ram.mult_bp311]
+name   = "Mult_bp311"
+addr   = "0x0200"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = "×"
+label  = "FACT"
+src    = "A9L_lst.txt 3CBA (fn90B9(Bp)); probes p1, p7"
+
+[ram.mult_bp212a]
+name   = "Mult_bp212A"
+addr   = "0x0201"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = "×"
+label  = "FACT"
+src    = "A9L_lst.txt 3CCA (fn98EE(Bp)); probes p1, p7"
+
+[ram.mfamul]
+name   = "Mfamul"
+addr   = "0x0272"
+width  = "byte"
+signed = false
+scale  = "1/128"
+unit   = "×"
+label  = "FACT"
+src    = "A9L_lst.txt 67E0-67F7 (ramps by Mfarmp to 0x80 while Mfa_on, else 0); 57AF, 4663, 5383 (users); probes p1, p8 (always 0)"
+
+[ram.mfa_on]
+name  = "Mfa_on"
+addr  = "0x00EC"
+bit   = 0
+label = "FACT"
+src   = "A9L_lst.txt 6773 (set), 67D1 (cleared); header 481"
+
+[ram.cl_thrtl]
+name  = "Cl_thrtl"
+addr  = "0x00D0"
+bit   = 7
+label = "FACT"
+src   = "A9L_lst.txt 5619 (jb B7,Rd0: closed-throttle spark); probe p3 (Rd0 = 0xFF at closed throttle)"
+
+[ram.nflg]
+name  = "Nflg"
+addr  = "0x0026"
+bit   = 2
+label = "FACT"
+src   = "A9L_lst.txt 67D4-67DD (Cl_thrtl and not Ndsflg); 567C (neutral spark terms); probe p3 (R26 = 0x86)"
+
+[ram.hcsdq]
+name  = "Hcsdq"
+addr  = "0x00ED"
+bit   = 4
+label = "FACT"
+src   = "A9L_lst.txt 5642-5653 (set above [9436], cleared below [9436] - [9438]); probes p3, p4"
+
+[ram.ctntmr]
+name         = "Ctntmr"
+addr         = "0x0144"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "s"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "A9L_lst.txt header 562 (closed-throttle neutral timer); 5683 (fn954E input); probe p3 (41 at Atmr1 41)"
+
+[ram.daspot]
+name         = "Daspot"
+addr         = "0x015C"
+width        = "word"
+signed       = false
+scale        = "1/4096"
+unit         = "lb/min"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "a9l-tables-and-idle.md §6.1 (1/4096 lb/min, INFERENCE); A9L_lst.txt 5BB0, 5C28 (>> 6 into fn92CE); probe p3b"
+
+[ram.retinc]
+name   = "Retinc"
+addr   = "0x00E2"
+width  = "byte"
+signed = false
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "A9L_lst.txt 6D5F (fn9778), 2A5F (subtracted from Spkadv); probe p5"
+
+[ram.htime_beta]
+name   = "Htime_beta"
+addr   = "0x0226"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "A9L_lst.txt 6D31 (fn9792 x 128 + WOPEN), 6CF4 (use); probe p5"
+
+[ram.htime_delta]
+name   = "Htime_delta"
+addr   = "0x0228"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "A9L_lst.txt 6D4D (fn9784 x PIP period / 1024 + WINLEN), 6D11 (use); probe p5"
+
+[ram.mph_filt]
+name         = "Mph_Filt (8.8)"
+addr         = "0x02BC"
+width        = "word"
+signed       = false
+scale        = "1/256"
+unit         = "mph"
+label        = "FACT"
+field_labels = { unit = "INFERENCE" }
+src          = "A9L_lst.txt 55F2 ([R74+3f] = 0x2BD, R74 = 0x27E, the high byte); probe p10 (8517 = 33.3 in 3rd gear after the routine passed 25 mph)"
+
+[ram.pip_period]
+name   = "PIP period (PIPHi_ETime)"
+addr   = "0x00BA"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "probe p5: 3125 at 2000 rpm and 1563 at 4000 rpm (60/(RPM x 4) s / 2.4 us); A9L_lst.txt 6D43, 2CDB"
+
+[ram.dwlbse]
+name   = "Dwlbse"
+addr   = "0x023E"
+width  = "word"
+signed = false
+scale  = "1000/524288"
+unit   = "ms"
+label  = "FACT"
+src    = "A9L_lst.txt 5879 (fn9748/fn9760); 587D-5881 (x 0xCB73 >> 16 -> Dwlbst in 2.4 us ticks); probe p6"
+
+[ram.dwlbst]
+name   = "Dwlbst"
+addr   = "0x023A"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "A9L_lst.txt 5881; 2CE1 (subtracted from a PIP-period time in Rba ticks); probe p6"
 
 # ------------------------------------------------------------------------------------ relations
 

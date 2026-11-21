@@ -1,0 +1,34 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\ngear 1\nthrottle 20 over 1\nwait until mph >= 12 timeout 15\ngear 2\nthrottle 25\nwait until mph >= 25 timeout 20\ngear 3\nthrottle 12\nwait 10\n", "max_seconds": 600}
+{"cmd": "snapshot", "name": "base"}
+{"cmd": "restore", "name": "base"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "read", "addr": "0x02BD"}
+{"cmd": "read_word", "addr": "0x02BC"}
+{"cmd": "read_word", "addr": "0x00C2"}
+{"cmd": "lookups"}
+{"cmd": "restore", "name": "base"}
+{"cmd": "poke_cal", "addr": "0x9448", "bytes": [24]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "read", "addr": "0x02BD"}
+{"cmd": "read_word", "addr": "0x02BC"}
+{"cmd": "read_word", "addr": "0x00C2"}
+{"cmd": "lookups"}
+{"cmd": "restore", "name": "base"}
+{"cmd": "poke_cal", "addr": "0x9448", "bytes": [26]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "read", "addr": "0x02BD"}
+{"cmd": "read_word", "addr": "0x02BC"}
+{"cmd": "read_word", "addr": "0x00C2"}
+{"cmd": "lookups"}
+{"cmd": "restore", "name": "base"}
+{"cmd": "poke_cal", "addr": "0x9448", "bytes": [10]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "read", "addr": "0x02BD"}
+{"cmd": "read_word", "addr": "0x02BC"}
+{"cmd": "read_word", "addr": "0x00C2"}
+{"cmd": "lookups"}

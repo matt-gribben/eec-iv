@@ -6,8 +6,19 @@ Part-throttle spark vs ECT | Part throttle. Added to base spark
 Open-loop fuel (λ) | Open loop. × ACT and WOT multipliers, minus startup enrichment
 Startup enrichment (Δλ) | Open loop. Subtracted from λ, decays over 45 s (Atmr1)
 Injector timing (end of injection) | Running with sequential injection
-Accel enrichment | Throttle rate above Aetar
+Accel enrichment | Throttle rate above Aetar. × TP and BP multipliers and Gaclmult/128
 MFA (economy) spark adder | MFA mode. × baro, Mfamul
 Torque-reduction spark | Subtracted when stationary or above 510 rpm/mph
 Idle-air multiplier vs ECT and time | Idle, running. × desired ISC
 MAF backflow correction | Always. × air charge each PIP
+Failed-MAF air charge (TP x RPM) | MAF failed, TP good. × Bp/239, plus bypass air
+Equilibrium intake surface fuel | Running, Atmr1 above Tfctm. × Mteisf/32
+Surface-fuel time constant | Running, Atmr1 above Tfctm. × (Mteftc/32) ÷ (Kft/128)
+HEGO transport delay | Closed loop
+HEGO limit-cycle amplitude (peak to peak) | Closed loop
+HEGO bias | Closed loop. Positive leans
+Adaptive cell map | Running. Row 8 by Isflag at idle
+Desired EGR, sea level | Part throttle with EGR enabled. × BP weight, ECT and ACT multipliers
+Desired EGR, altitude | Part throttle with EGR enabled. × altitude weight vs BP
+MFA (economy) λ multiplier adder | MFA mode. 1 + cell × baro × Mfamul
+MFA (economy) EGR reduction | MFA mode. EGR × (1 - cell × baro × Mfamul)

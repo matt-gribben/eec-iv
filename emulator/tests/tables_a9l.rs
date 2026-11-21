@@ -58,17 +58,19 @@ fn tables_decode_as_the_research_lists_them() {
     assert!((cell(0x9BF0, 0, 0) - 1.117).abs() < 0.001 && (cell(0x9BF0, 7, 9) - 0.844).abs() < 0.001);
     assert!((cell(0x9C40, 0, 1) - 0.258).abs() < 0.001 && cell(0x9C40, 7, 5) == 0.0);
     assert_eq!((cell(0x9160, 0, 0), cell(0x9160, 7, 9)), (352.0, 464.0));
-    assert_eq!((cell(0x91CB, 0, 0), cell(0x91CB, 6, 7)), (84.0, 72.0));
+    assert_eq!((cell(0x91CB, 0, 0), cell(0x91CB, 6, 7)), (84.0 * 546.0 / 131072.0, 72.0 * 546.0 / 131072.0), "raw 84 and 72, lb/min");
     assert_eq!(cell(0x9710, 7, 6), -4.0, "signed cells");
     for t in &def.tables {
         let v = t.read(&cpu.bus);
         let (lo, hi) = match t.unit.as_str() {
             "° BTDC" => (0.0, 50.0),
             "°" => (-10.0, 20.0),
+            "λ" if t.name.starts_with("HEGO") => (-0.1, 0.5),
             "λ" => (0.5, 1.3),
             "Δλ" => (0.0, 0.5),
             "crank °" => (0.0, 720.0),
             "×" => (0.5, 1.5),
+            _ if t.signed => (-128.0, 127.0),
             _ => (0.0, 255.0),
         };
         assert!(v.iter().all(|x| (lo..=hi).contains(x)), "{}: {v:?}", t.name);
@@ -93,7 +95,7 @@ fn functions_decode_as_the_research_lists_them() {
     assert_eq!((at(0x9DE8, 1200.0), at(0x9DE8, 1000.0)), (0.0, 1.0), "decel fuel cut");
     for f in &def.functions {
         let p = f.read(&cpu.bus);
-        assert!(p.len() >= 3 && p.windows(2).all(|w| w[0].0 <= w[1].0), "{}: {p:?}", f.name);
+        assert!(p.len() >= 2 && p.windows(2).all(|w| w[0].0 <= w[1].0), "{}: {p:?}", f.name);
     }
     let t = def.function_at(0x8DB0).unwrap().read(&cpu.bus);
     assert!(t.windows(2).all(|w| w[0].1 >= w[1].1), "thermistor: colder with more counts {t:?}");

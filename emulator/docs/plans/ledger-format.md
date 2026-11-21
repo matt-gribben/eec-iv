@@ -483,7 +483,7 @@ src       = "a9l-tables-and-idle.md §…; lookups seen with 10 columns (tests/t
 | `x_scale`, `y_scale` | scale | yes | `FuncDef`; `LedgerCurve` |
 | `x_unit`, `y_unit` | display unit | yes | `FuncDef` |
 | `y_decimals` | integer | yes | `FuncDef.y_decimals` |
-| `definition` | bool, default `true` | optional | `false` keeps the entry out of `Definition.functions` (profile-only curves: BP 0x8C78, fn018 0x8C90). This keeps today's `Definition` byte for byte, which unchanged tests iterate. |
+| `definition` | bool, default `true` | optional | `false` keeps the entry out of `Definition.functions` (a profile-only curve). In 4a BP 0x8C78 and fn018 0x8C90 used it, to keep the `Definition` of the time byte for byte; since the A9L definition traces (2026-11) both are in the definition and no GUFB entry sets it. |
 | `role` | a `defs::CURVE_ROLES` path | optional | `LedgerCurve.role` (`cal:` resolution, §9) |
 | `axes` | `"as_role"`, `"inverse"` or `"through_input_network"` | with `role` | `LedgerCurve.axes` |
 | `x_si`, `y_si` | `unit_si` unit | with `role`, when the display unit is not a `unit_si` unit | `LedgerCurve.x_unit`/`y_unit`. They name the same scaled value in a unit the loader knows (`"°F"` → `"degF"`, `"% duty"` → `"%"`). |
@@ -496,7 +496,9 @@ src       = "a9l-tables-and-idle.md §…; lookups seen with 10 columns (tests/t
 0x9504, 0x94AC, 0x9B80, 0x9B48, 0x987A, 0x9DE8, 0x9B30, 0x9C90, 0x9256, 0x8DE2, 0x8DB0
 ```
 
-Then 2 profile-only functions with `definition = false`:
+Then 2 functions that 4a kept out of the definition with `definition = false` (both are in the
+definition since the A9L definition traces, 2026-11: a running strategy reads them on every pass,
+so the UI must not list them as undefined):
 - `bp_transfer` 0x8C78, from `A9L_CURVES`;
 - `fn018` 0x8C90 (phase, §4.17). The builder takes its width and signs from `ignition-switch.md`
   §1.2 and the listing at 4582-458e, and labels it accordingly.
@@ -888,7 +890,7 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 | `pipnum` | scalar | 0x9AD1, byte, reference 4 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
-| `fn018` | function (`definition = false`) | 0x8C90 |
+| `fn018` | function | 0x8C90 |
 | `startup_table` | table | 0x9C40 (`table.startup_enrichment`, already in the definition) |
 | `iscflg` | ram | 0x0157, byte signed |
 | `vip` | ram | 0x002A |
@@ -1000,6 +1002,27 @@ names the bits of a bitmap PID: `{ b5 = "<name>", … }`, b0-b11.
   stub does (§14.7). The signature serves the related search; the DCL gate reads only the verified
   ledger, and a signature would make the profiled stub a related candidate for other strategies'
   images, changing their definition match.
+
+### 4.20 Lookups with no entry: not a ledger section (decision, 2026-11)
+
+A ledger holds definitions only. There is no section for a calibration lookup the strategy makes
+but the ledger does not define, and none will be added: the loader refuses unknown sections
+(§2.1), and an entry with no layout would be a guess in the file the UI trusts.
+
+- **The target is an empty list.** The strategy decides every lookup's layout and inputs, so a
+  lookup with no entry is work to do, not a state to record: trace it in the listing, run it with
+  its gate opened, and write the entry. For GUFB every calibration lookup has an entry
+  (`research/05-hardware-io/a9l-definition/`: census rows 137 of 139; the other two are RAM,
+  which the lookup record skips).
+- **While one is open, its research lives in the strategy's census**, not the ledger: for GUFB
+  `research/05-hardware-io/a9l-definition/census.tsv`, one row per lookup target with the call
+  site, routine, signs, input, XDF title, gate and `undefined_reason`.
+- **What the running emulator knows comes from the lookup record**, which needs no ledger:
+  `lookups` gives each address with `definition` unset, its width, signs and last input (curves)
+  or column count, rows seen and cursor (tables), its read count and last time. A "copy for
+  analysis" action in the UI or session builds its text from that record plus the image's
+  strategy key, calibration id and the listing lines that load the address (the record has no
+  call site); it reads nothing new from the ledger. That action is UI and session code (§6.6, §8), outside this format.
 
 ---
 
@@ -1499,7 +1522,7 @@ The survey's references are `file:line` at `ecfc395`.
 | `Width` (1726) | `pub use tables::Width` |
 | `Axes`, `LedgerCurve`, `Ledger` (1731-1799) | Stays (M), as the per-catch `cal` view |
 | `A9L_LEDGER`, `A9L_CURVES` (1805-1881) | generated from the functions with roles (§7.3); hand-written data deleted |
-| the curve that only the stub had: BP 0x8C78 | ledger `function.bp_transfer`, `definition = false` |
+| the curve that only the stub had: BP 0x8C78 | ledger `function.bp_transfer` (`definition = false` in 4a; in the definition since 2026-11) |
 | `Fuel::default()` stoich 14.64 (1645-1649) | Stays (EHV): the environment's real fuel. The strategy's belief is `scalar.stoich`. |
 | `DefSet::build` strategy split (1976-1981) | adds the strategy-name check (§9) |
 | `definitions/builds/a9l-stock.toml`, `hardware/mustang-50-sefi-maf-1989.toml` `cal:A9L@…` | unchanged files; they resolve through the generated `A9L_LEDGER` in tests and `cal_ledgers()` in production |
@@ -1644,6 +1667,15 @@ new conflict, or one that disappears, is noticed.
      no bits in 4a.
 3. **Ectcnt.** Entry `ram.ectcnt` at 0x0265, FACT (probe, `ignition-switch.md:36`).
    `engine-sim-a9l.md` §1.5 says 0x0365. The conflict text names the research line to correct.
+4. **A9L definition traces (2026-11).** The traced definition entries
+   (`research/05-hardware-io/a9l-definition/`) record where the code disagrees with the
+   community XDF (`GUFB.xdf`) or with a listing comment. In every case the code and a poke run
+   decide the entry's values; the `conflict` string names the other source. Entries:
+   `table.tf_surface_fuel`, `hego_delay`, `egr_sea`, `egr_alt`, `fuel_mfa`, `egr_mfa`;
+   `function.dwell_low_temp`, `dwell_high_temp`, `knock_retard_step`, `tar_scale`, `accel_tp`,
+   `lammul_step_time`, `tp_maf_scale`, `inj_breakpoint`, `isc_row_atmr3`, `isc_duty_load`,
+   `isc_gain_rpm`, `isc_update_passes`, `ac_wot_cutout`, `purge_duty_am`, `drive_engage_fuel`,
+   `knock_advance_rate`, `hs_spark_retard`, `hs_fuel_mult`; `scalar.ttnov`.
 
 ---
 

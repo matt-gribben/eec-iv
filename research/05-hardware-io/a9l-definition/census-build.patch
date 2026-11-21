@@ -1,0 +1,151 @@
+--- a/emulator/src/engine.rs
++++ b/emulator/src/engine.rs
+@@ -403,7 +403,7 @@
+             thermostat_open_c: 89.0,
+             thermostat_full_c: 100.0,
+             vss_mph_per_hz: 0.9,
+-            baro_kpa: 101.3,
++            baro_kpa: std::env::var("CENSUS_BARO_KPA").ok().and_then(|v| v.parse().ok()).unwrap_or(101.3),
+             vbat_rest: 12.4,
+             vbat_crank: 10.5,
+             vbat_charging: 14.2,
+@@ -779,8 +779,9 @@
+             p.set_hsi_square_wave(pin, 0);
+         }
+         p.clear_hsi_schedule(prof.driven_hsi);
+-        if p.hsi_square_wave(prof.bp_hsi) != bench.bp_half_period_states {
+-            p.set_hsi_square_wave(prof.bp_hsi, bench.bp_half_period_states);
++        let bph: u64 = std::env::var("CENSUS_BP_HALF").ok().and_then(|v| v.parse().ok()).unwrap_or(bench.bp_half_period_states);
++        if p.hsi_square_wave(prof.bp_hsi) != bph {
++            p.set_hsi_square_wave(prof.bp_hsi, bph);
+         }
+         self.vss_half = 0;
+         self.last_state = now;
+@@ -1232,6 +1233,8 @@
+         // NDS: neutral or clutch pressed, or in gear.
+         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
+         ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
++        if let Some(v) = std::env::var("CENSUS_NDS").ok().and_then(|v| v.parse::<u16>().ok()) { ad[ch.nds] = v; }
++        if let Ok(v) = std::env::var("CENSUS_AD") { for kv in v.split(',') { if let Some((c, n)) = kv.split_once(':') { if let (Ok(c), Ok(n)) = (c.parse::<usize>(), n.parse::<u16>()) { ad[c] = n; } } } }
+         ad[ch.ego1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+         ad[ch.ego2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
+--- a/emulator/src/tables.rs
++++ b/emulator/src/tables.rs
+@@ -26,6 +26,30 @@
+ use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey};
+ use crate::ledger::{LedgerMatch, Registry};
+ 
++// ------------------------------------------------------------------------- census (scratch probe)
++use std::sync::Mutex;
++#[derive(Clone, Copy, Debug, Default)]
++pub struct CStat { pub count: u64, pub ncols: u8, pub a_min: f64, pub a_max: f64, pub b_min: f64, pub b_max: f64, pub xs: bool, pub ys: i8, pub first_t: f64, pub last_t: f64 }
++pub static CENSUS: Mutex<Vec<((u8, u16, u16, u16), CStat)>> = Mutex::new(Vec::new());
++fn census_add(kind: u8, addr: u16, ret: u16, ret2: u16, ncols: u8, a: f64, b: f64, xs: bool, ys: i8, t: f64) {
++    let mut g = CENSUS.lock().unwrap();
++    let k = (kind, addr, ret, ret2);
++    if let Some((_, st)) = g.iter_mut().find(|(kk, _)| *kk == k) {
++        st.count += 1; st.ncols = ncols; st.a_min = st.a_min.min(a); st.a_max = st.a_max.max(a); st.b_min = st.b_min.min(b); st.b_max = st.b_max.max(b); st.last_t = t;
++    } else {
++        g.push((k, CStat { count: 1, ncols, a_min: a, a_max: a, b_min: b, b_max: b, xs, ys, first_t: t, last_t: t }));
++    }
++}
++/// Writes the census as TSV: kind addr ret ret2 count ncols a_min a_max b_min b_max xs ys first_t last_t
++pub fn census_dump(path: &str) {
++    use std::io::Write;
++    let g = CENSUS.lock().unwrap();
++    let mut f = std::fs::File::create(path).unwrap();
++    for ((k, a, r, r2), s) in g.iter() {
++        writeln!(f, "{}\t{:04X}\t{:04X}\t{:04X}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{:.3}", k, a, r, r2, s.count, s.ncols, s.a_min, s.a_max, s.b_min, s.b_max, s.xs as u8, s.ys, s.first_t, s.last_t).unwrap();
++    }
++}
++
+ // ------------------------------------------------------------------------- lookup hooks
+ 
+ /// UTabLookUp: `ml3b Rt,Rn,Rr; ad2b Rt,Rc; jnc +2; incb Rt+1; ad2w Rb,Rt` with the table base in
+@@ -148,6 +172,7 @@
+     /// returns, so the search keeps its start instead of taking the advanced pointer as a new
+     /// one. An interrupt handler's own search runs at a lower stack pointer and has its own entry.
+     active: Vec<(u16, u16)>,
++    callers: Vec<(u16, u16, u16)>,
+     last_pc: u16,
+ }
+ 
+@@ -174,6 +199,20 @@
+     #[inline]
+     pub fn observe(&mut self, cpu: &Cpu) {
+         let pc = cpu.pc;
++        if let Some(a) = match pc { 0x3013 => Some(0x91B9u16), 0x301E | 0x319E | 0x32D3 | 0x336D => Some(0x91B0), 0x48B8 | 0x4903 | 0x4A8A => Some(0x9E00), _ => None } {
++            let t = cpu.bus.periph.states as f64 / 5_000_000.0;
++            census_add(5, a, pc, 0, 0, 0.0, 0.0, false, 0, t);
++        }
++        if pc == 0x374F || pc == 0x2DDC {
++            let b = &cpu.bus;
++            let sp = cpu.sp();
++            let t = b.periph.states as f64 / 5_000_000.0;
++            if pc == 0x374F {
++                census_add(3, b.peek16(0x30), b.peek16(sp), b.peek16(sp.wrapping_add(2)), 0, b.peek8(0xC8) as f64, b.peek8(0xAD) as i8 as f64, false, 0, t);
++            } else {
++                census_add(4, 0x8DE2, b.peek16(sp), 0, 0, b.peek16(0x50) as f64, b.peek16(0x50) as f64, false, 0, t);
++            }
++        }
+         if let Some(h) = self.hooks.table {
+             if pc == h.pc {
+                 self.record_table(cpu, h);
+@@ -208,12 +247,20 @@
+             self.active.swap_remove(i);
+         }
+         self.active.push((sp, ptr));
++        self.callers.retain(|&(s, _, _)| s != sp);
++        self.callers.push((sp, cpu.bus.peek16(sp), cpu.bus.peek16(sp.wrapping_add(2))));
+     }
+ 
+     #[cold]
+     fn record_table(&mut self, cpu: &Cpu, h: TableHook) {
+         let b = &cpu.bus;
+         let table = b.peek16(h.base as u16);
++        {
++            let sp = cpu.sp();
++            let posx = |int: u8| b.peek8(int as u16) as f64 + b.peek8(int.wrapping_sub(1) as u16) as f64 / 256.0;
++            let t = b.periph.states as f64 / 5_000_000.0;
++            census_add(0, table, b.peek16(sp), b.peek16(sp.wrapping_add(2)), b.peek8(h.ncols as u16), posx(h.row), posx(h.col), b.peek8(0x2d) & 0x80 != 0, 0, t);
++        }
+         if table < self.rom_start {
+             return; // e.g. A9L's adaptive fuel points the routine at register pairs
+         }
+@@ -236,6 +283,17 @@
+             return; // the search started before the cursor was watching
+         };
+         let (_, start) = self.active.swap_remove(i);
++        {
++            let b = &cpu.bus;
++            let (r, r2) = self.callers.iter().find(|&&(s, _, _)| s == sp).map(|&(_, r, r2)| (r, r2)).unwrap_or((0, 0));
++            let input = if h.word { b.peek16(h.input as u16) } else { b.peek8(h.input as u16) as u16 };
++            let f = b.peek8(h.flags as u16);
++            let xs = f >> h.x_signed_bit & 1 == 1;
++            let ys = h.y_signed_bit.map(|k| (f >> k & 1) as i8).unwrap_or(-1);
++            let inp = if xs { if h.word { input as i16 as f64 } else { input as u8 as i8 as f64 } } else { input as f64 };
++            let t = b.periph.states as f64 / 5_000_000.0;
++            census_add(if h.word { 2 } else { 1 }, start, r, r2, 0, inp, inp, xs, ys, t);
++        }
+         if start < self.rom_start {
+             return;
+         }
+@@ -279,6 +337,7 @@
+         self.hits.clear();
+         self.fn_hits.clear();
+         self.active.clear();
++        self.callers.clear();
+         self.last_pc = 0;
+     }
+ }
+--- a/emulator/bench/src/main.rs
++++ b/emulator/bench/src/main.rs
+@@ -106,6 +106,7 @@
+             exit(1);
+         }
+     };
++    if let Ok(p) = std::env::var("CENSUS_OUT") { eec_emu::tables::census_dump(&p); }
+     exit(if failed { 3 } else { 0 });
+ }
+ 

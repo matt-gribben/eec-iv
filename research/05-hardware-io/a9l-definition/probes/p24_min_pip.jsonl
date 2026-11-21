@@ -1,0 +1,40 @@
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "reset"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 1800}
+{"cmd": "read_word", "addr": "0x03C0"}
+{"cmd": "read_word", "addr": "0x03BE"}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x8C16", "bytes": [53, 12]}
+{"cmd": "reset"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 1800}
+{"cmd": "read_word", "addr": "0x03C0"}
+{"cmd": "read_word", "addr": "0x03BE"}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x8C14", "bytes": [53, 12]}
+{"cmd": "reset"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 1800}
+{"cmd": "read_word", "addr": "0x03C0"}
+{"cmd": "read_word", "addr": "0x03BE"}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x8C12", "bytes": [53, 12]}
+{"cmd": "reset"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 1800}
+{"cmd": "read_word", "addr": "0x03C0"}
+{"cmd": "read_word", "addr": "0x03BE"}
+{"cmd": "read_word", "addr": "0x00AE"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x9E61", "bytes": [6]}
+{"cmd": "poke_cal", "addr": "0x8C14", "bytes": [53, 12]}
+{"cmd": "reset"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n", "max_seconds": 1800}
+{"cmd": "read_word", "addr": "0x03C0"}
+{"cmd": "read_word", "addr": "0x03BE"}
+{"cmd": "read_word", "addr": "0x00AE"}

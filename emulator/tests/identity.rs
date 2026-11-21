@@ -532,7 +532,7 @@ fn a9l_definition_bytes_do_not_move_the_strategy_id() {
     // The definition itself, not looked up by the key, so this test does not depend on the pin.
     let def = tables::a9l();
     let ranges = defined_ranges(&def, &bus);
-    assert_eq!(ranges.len(), 24);
+    assert_eq!(ranges.len(), 123, "24 tables and 99 curves");
     let mut edits: Vec<(u16, u8)> = vec![(0x91D7, 0xE7)];
     for (_, lo, hi) in &ranges {
         for a in *lo..=*hi {
@@ -622,7 +622,8 @@ fn randomise_region(rel: &str, lo: Option<u16>, seeds: std::ops::Range<u64>) -> 
     RegionRun { bytes: region.len(), moved: moved.iter().map(|m| m.0).collect(), hash_only: moved.iter().filter(|m| m.1).map(|m| m.0).collect() }
 }
 
-/// Whole calibration regions randomised: A9L from its first defined table or curve (0x8DB0)
+/// Whole calibration regions randomised: A9L from its first defined table or curve (0x8C18; 0x8DB0
+/// before the traced A9L definition)
 /// and from 8 bytes after its last reached instruction (0x8628, so from 0x8630), and GUF1 A9P,
 /// CBAZA T4M0 and the 56 KB ANY1 from 8 bytes after their last reached instruction, each to the
 /// checksum end. FACT (2026-11-19): 0 of 200 seeds moved any of them. With the walk before
@@ -633,7 +634,7 @@ fn whole_region_randomisation_does_not_move_the_strategy_id() {
     let a9l = image("openeec-A9L/A9L.bin");
     let def = tables::a9l();
     let first = defined_ranges(&def, &bus_of(&a9l)).iter().map(|r| r.1).min().unwrap();
-    assert_eq!(first, 0x8DB0);
+    assert_eq!(first, 0x8C18);
     assert_eq!(identity::code_map(&bus_of(&a9l)).starts().last(), Some(0x8628));
     for (rel, lo) in [("openeec-A9L/A9L.bin", Some(first)), ("openeec-A9L/A9L.bin", None), ("eecanalyzer/GUF1/A9P.BIN", None), ("eecanalyzer/CBAZA/T4M0.BIN", None), ("eecanalyzer/ANY1/ANY1.bin", None)] {
         let RegionRun { bytes: n, moved, .. } = randomise_region(rel, lo, 0..seeds());
