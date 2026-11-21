@@ -1,0 +1,26 @@
+image	eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin	instructions=3778895	watchdog_resets=57
+layout	ImageInfo { kind: I8065, size: 262144, bank_map: [0, 1, 8, 9], slot_size: 65536, detected_by: "boot stub, bank-1 header and VID in bank 9", checksum: Some(0) }
+bidi	
+lso_expander_A	48 49 4b 65 68 69 6e 6f 70 e5 e8 e9 ee ef f0
+lso_expander_B	00 01 17 1e 24 3f 49 be
+lso_expander_C	00 35 5d
+lso_expander_D	00 01 02 03 04 05 06 0a 0b 0d 0e 10 e5
+hsi_masks	00 fb
+hso_cmd	00	57	8:2858
+hso_cmd	01	57	8:2858
+hso_cmd	02	57	8:2858
+hso_cmd	03	57	8:2858
+hso_cmd	04	57	8:2858
+hso_cmd	05	57	8:2858
+hso_cmd	0c	57	8:4c4d
+hso_cmd	16	57	8:3237
+hso_cmd	17	57	8:4e4b
+hso_cmd	18	57	8:77f8
+hso_cmd	20	57	8:2858
+hso_cmd	21	57	8:2858
+hso_cmd	22	57	8:2858
+hso_cmd	23	57	8:2858
+hso_cmd	24	57	8:2858
+hso_cmd	25	57	8:2858
+hso_pins_changed	0111000000
+ad_channels_selected	0 1 2 3 5 8 9 10 11 12 13 15

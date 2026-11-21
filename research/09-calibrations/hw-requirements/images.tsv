@@ -1,0 +1,113 @@
+key	image	role	pips_per_rev_run	injector_channels	injector_mode	injector_set_order	ignition_run	pip_sync_narrow	drivers_inj/ign/pwm/onoff	differs_from_reference_in
+v3-39262206ff495d80	eec-iv/eecanalyzer/GHAJ0/ANTI.bin	reference	2	0,1,2,3	sequential: 4 channels, one per cylinder, each once per cycle	0,2,3,1	SAW ch8		4/1/1/5	reference
+v3-2c550ab8f545f046	eec-iv/dantob/0A9L/A9L.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/12	-
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/A3M.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/8	LSO; BIDI
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/A3M1.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/8	LSO; BIDI
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/A3M2.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/8	LSO; BIDI
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/A9M.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/7	BIDI
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/D3D.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/10	BIDI
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/S0Z.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	LSO; BIDI; 092F bits
+v3-2c550ab8f545f046	eec-iv/eecanalyzer/GUFB/X3Z.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/12	-
+v3-2c550ab8f545f046	eec-iv/kvitek/A9L.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/1/12	LSO; BIDI; 092F bits
+v3-2c550ab8f545f046	eec-iv/openeec-A9L/A9L.bin	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/12	reference
+v3-e449c592a23508e6	eec-iv/mercury64/A9L2/A9L2_220405.bin	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	reference
+v3-d444a58c98536afc	eec-iv/eecanalyzer/GUF1/A9P.BIN	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	reference
+v3-d444a58c98536afc	eec-iv/eecanalyzer/GUF1/A9T.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	-
+v3-d444a58c98536afc	eec-iv/eecanalyzer/GUF1/C3W.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	-
+v3-d444a58c98536afc	eec-iv/eecanalyzer/GUF1/C3W1.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/13	LSO; BIDI
+v3-deefb6378bb5f0a9	eec-iv/eecanalyzer/GUFA/8LD.BIN	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/12	reference
+v3-deefb6378bb5f0a9	eec-iv/eecanalyzer/GUFA/A9S.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/7	LSO; BIDI
+v3-3f861e08d444d8b5	eec-iv/eecanalyzer/DC/DC.BIN	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/3	reference
+v3-3f861e08d444d8b5	eec-iv/eecanalyzer/DC/DE.bin	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/3	-
+v3-3f861e08d444d8b5	eec-iv/eecanalyzer/LUX0/DE.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/3	-
+v3-ee58d488cb77e8e7	eec-iv/eecanalyzer/LUX0/DA1.BIN	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/3/3	reference
+v3-ee58d488cb77e8e7	eec-iv/eecanalyzer/LUX0/DB1.BIN	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/3/3	-
+v3-ee58d488cb77e8e7	eec-iv/mercury64/KID2/DA1.bin	member	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/3/3	-
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/FCL0.BIN	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/7	reference
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/J4J1.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/1/7	LSO; HSI mask
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/L4C1.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/1/4	LSO; DUCE outputs; HSI mask
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/S4M1.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/5	LSO; DUCE outputs
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/T4M0.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/1/6	LSO; HSI mask
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/U4P0.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/7	-
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/W4H0.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/7	-
+v3-55916edcdf4a3345	eec-iv/eecanalyzer/CBAZA/ZA0.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/1/7	LSO; HSI mask
+v3-55916edcdf4a3345	eec-iv/mercury64/KID2/T4M02.bin	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/1/6	LSO; HSI mask
+v3-0435285a9faae0be	eec-iv/eecanalyzer/CBAZ0/HUG2.BIN	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8	9	8/1/3/7	reference
+v3-a8fe93d3d6716fab	eec-iv/eecanalyzer/CBAZ0/P5X0.bin	reference	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8		6/1/2/6	reference
+v3-e708e5b1cf7b8d36	eec-iv/eecanalyzer/CZAW0/T4J1.BIN	reference	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SAW ch8	9	6/1/2/6	reference
+v3-8c36ca25459ce942	eec-iv/eecanalyzer/CZAW0/W4D2.bin	reference	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SAW ch8	9	6/1/3/7	reference
+v3-ca4773389794ee78	eec-iv/eecanalyzer/CZAJL/DZA1.bin	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SAW ch8	9	8/1/3/7	reference
+v3-c5684ca947e5b3b6	eec-iv/eecanalyzer/AHACB/HOG0.bin	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8	9	8/1/4/6	reference
+v3-c5684ca947e5b3b6	eec-iv/eecanalyzer/AHACB/VEX1.bin	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8	9	8/1/4/7	LSO
+v3-c5684ca947e5b3b6	eec-iv/eecanalyzer/VEX1/WAY1.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8	9	8/1/4/7	LSO
+v3-b6cca376fa4a1c2e	eec-iv/mercury64/BIGBERTHA/BERTHA.bin	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8	9	8/1/4/6	reference
+v3-2ae6734fa0f25481	eec-iv/eecanalyzer/AHACA/BIO0.bin	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/3/8	reference
+v3-2ae6734fa0f25481	eec-iv/eecanalyzer/AHACA/MOB1.BIN	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/3/8	LSO
+v3-89c72f58c763c89a	eec-iv/eecanalyzer/AHACA/AKC0.BIN	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/3/7	reference
+v3-33f9f62467cc28fe	eec-iv/eecanalyzer/GURE/C0S.BIN	reference	3	0,1,2,4,6,7	sequential: 6 channels, one per cylinder, each once per cycle	0,2,6,1,7,4	SPOUT ch5	9	6/1/3/6	reference
+v3-33f9f62467cc28fe	eec-iv/eecanalyzer/GURE/L0E1.BIN	member	3	0,1,2,4,6,7	sequential: 6 channels, one per cylinder, each once per cycle	0,2,6,1,7,4	SPOUT ch5	9	6/1/3/6	-
+v3-9ea98c2db532ca13	eec-iv/eecanalyzer/GSALC/E1X.bin	reference	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/4	reference
+v3-9ea98c2db532ca13	eec-iv/eecanalyzer/GSALC/W1M.BIN	member	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	injector channels; injector mode; injector order; other HSO channels; LSO; BIDI; 092F bits; HSI mask
+v3-11d333f802d69ea9	eec-iv/eecanalyzer/GSALI/M2Y.BIN	reference	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	reference
+v3-11d333f802d69ea9	eec-iv/eecanalyzer/GSALI/X1A2.BIN	member	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	-
+v3-11d333f802d69ea9	eec-iv/eecanalyzer/GSALI/X2P.bin	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/4	injector channels; injector mode; injector order; other HSO channels; LSO; BIDI; 092F bits; HSI mask
+v3-11d333f802d69ea9	eec-iv/eecanalyzer/GSALI/Z1Z2.bin	member	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	-
+v3-11d333f802d69ea9	eec-iv/mercury64/KID2/GSALI_M2Y.BIN	member	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	-
+v3-11d333f802d69ea9	eec-iv/mercury64/KID2/GSALI_X2P.bin	member	4	0,1,2,3,4,5,6,7	sequential: 8 channels, one per cylinder, each once per cycle	0,2,6,1,5,4,3,7	SPOUT ch8		8/1/2/4	injector channels; injector mode; injector order; other HSO channels; LSO; BIDI; 092F bits; HSI mask
+v3-11d333f802d69ea9	eec-iv/mercury64/KID2/GSALI_Z1Z2.bin	member	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SPOUT ch8	9	6/1/2/6	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/ANY1.bin	reference	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/2/3	reference
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/GUM0.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/2/3	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/HAG0.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/2/3	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/KIP0.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/1/4	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/LAG0.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/1/4	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/M3Y.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/2/3	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/NAP2.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/2/3	-
+v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/RAT1.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/1/4	-
+v3-b35a69675b64be0f	eec-iv/openeec-X1L/X1L.bin	reference	3	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/2/3	reference
+v3-ec0c42cf39c51f50	eec-iv/openeec-M0M2/M0M2.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/2/4	reference
+v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/C1A1.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/3/5	reference
+v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/D1L1.bin	member	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/3/5	-
+v3-ecd7f4b6e1648050	eec-iv/openeec-SD8A/8SD.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5	4	2/1/2/4	reference
+v3-a6b72125109aee48	eec-iv/eecanalyzer/LA3/8UA.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	reference
+v3-a6b72125109aee48	eec-iv/eecanalyzer/LA3/LA3.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	-
+v3-a6b72125109aee48	eec-iv/eecanalyzer/LA3/LB3.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	-
+v3-a6b72125109aee48	eec-iv/openeec-LA3/la3.bin	member	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	-
+v3-76248ade5032fa86	eec-iv/eecanalyzer/LA3/LA3_MAF.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/4/8	reference
+v3-179893db39600a5f	eec-iv/mercury64/LA3_SD/LA3_SD.bin	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/4/5	reference
+v3-2604f6ff6d7d381a	eec-iv/eecanalyzer/LA/LA.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	reference
+v3-9fd45e71408d98a8	eec-iv/eecanalyzer/LB2/LB2.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	reference
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PC1.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	reference
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PE.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	-
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PF2.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	-
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PF3.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	-
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PK.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	-
+v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PK1.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	-
+v3-0fc4cf1af89a0b99	eec-iv/eecanalyzer/PE/PE MAF.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	reference
+v3-48fad04982ccf9a2	eec-iv/eecanalyzer/PE/PE_MAF.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5		1/1/3/3	reference
+v3-a32e7c74e0f01d4c	eec-iv/openeec-AA/aa.bin	reference	3	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/1/2	reference
+v3-9b7813e54acc8c1d	eec-iv/eecanalyzer/LHBL0/C3P1.BIN	reference	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/10	reference
+v3-cac645bb8152953a	eec-iv/eecanalyzer/LHBL0/C3P2.bin	reference	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/10	reference
+v3-cac645bb8152953a	eec-iv/eecanalyzer/LHBL0/C3P3.bin	member	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/10	-
+v3-cac645bb8152953a	eec-iv/eecanalyzer/LHBL0/ICY1.bin	member	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/10	-
+v3-720e24152db9fbc4	eec-iv/eecanalyzer/LHBL1/P2Y0.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5		2/1/1/9	reference
+v3-d9f7c296a88b958c	eec-iv/eecanalyzer/LHBL2/ALT0.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5		2/1/1/9	reference
+v3-d9f7c296a88b958c	eec-iv/mercury64/KID2/LHBL0.bin	member	4	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/0/10	injector mode; BIDI
+v3-d94354c3d014a7d4	eec-iv/eecanalyzer/ELK1/U2L1.BIN	reference	4	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/0/11	reference
+v3-50a1cbf89b0f2180	eec-iv/eecanalyzer/VET1/VET1.BIN	reference	3	0,1,2,3,4,5	sequential: 6 channels, one per cylinder, each once per cycle	0,3,1,4,2,5	SAW ch8		6/1/1/3	reference
+v3-528b2196c5c96d8c	eec-iv/eecanalyzer/VP1/VP1.bin	reference	4	0,1,2,3,4,6,7,8	sequential: 8 channels, one per cylinder, each once per cycle	0,3,7,2,4,1,8,6	SPOUT ch5		8/1/2/4	reference
+v3-961446d3e547ee7a	eec-iv/mercury64/KID2/L2L.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/2/7	reference
+v3-7d3a056cd07a0da0	eec-iv/mercury64/KID2/300M.bin	reference	4	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5	4	2/1/2/4	reference
+v3-7d3a056cd07a0da0	eec-iv/mercury64/KID2/E290.bin	member	4	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5	4	2/1/2/4	-
+v3-46736244e581e1d4	eec-iv/mercury64/KID2/A1C.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/1/11	reference
+v3-3d849aa6486cfac6	eec-iv/mercury64/KID2/BAN1.bin	reference	4	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/1/9	reference
+v3-3d849aa6486cfac6	eec-iv/mercury64/KID2/diff/KID2.bin	member	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/11	injector channels; injector mode; injector order; other HSO channels; LSO; BIDI
+v3-6c2c1f41dfb491a4	eec-iv/mercury64/KID2/JOY0.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/1/6	reference
+v3-75ea42562a29174f	eec-iv/mercury64/KID2/SUB2.bin	reference	3	6,7	grouped: 2 channels for 6 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/1/8	reference
+v3-c50e18b93ebbafe5	eec-iv/dantob/0000/0DDB.56k.bin	reference	3	6,7	2 channels, a pulse every PIP	6,7	SPOUT ch5		2/1/2/2	reference
+v3-ab46879191442a0f	eec-iv/dantob/87DA/7DAC.56k.bin	reference	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,7,6	SPOUT ch5		3/1/2/1	reference
+v3-ab46879191442a0f	eec-iv/dantob/87DA/7DBC.56k.bin	member	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,6,7	SPOUT ch5		3/1/2/1	injector order
+v3-e03e313fd374ed16	eec-iv/dantob/90DA/0DBF.56k.bin	reference	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,7,6	SPOUT ch5		3/1/2/1	reference
+v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DCD.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	reference
+v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DKD.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	-
+v3-e4b612dc7e7c56d2	eec-iv/dantob/93DA/3DBC.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	-
+v3-775a72c473e8b2c1	eec-iv/dantob/93DA/3DAC.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/4	reference

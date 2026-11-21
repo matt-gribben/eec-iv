@@ -1,0 +1,14 @@
+[package]
+name = "hwscan"
+version = "0.1.0"
+edition = "2021"
+description = "Hardware census of the public EEC-IV images: HSO, LSO/BIDI, HSI, A/D and off-chip window use under a scripted drive"
+
+[dependencies]
+eec-emu = { path = "../../../../emulator" }
+
+# Stand-alone crate: not a member of the emulator workspace.
+[workspace]
+
+[profile.release]
+debug = false

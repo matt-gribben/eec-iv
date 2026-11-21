@@ -1,0 +1,187 @@
+image	v3-410aa15cbc36b89a	eec-iv/eecanalyzer/PE/PE.BIN	pips_per_rev=2	tick=1	matrix=full
+## run base
+events	wd_resets=0	illegal=0	ints=[0, 69, 0, 4566, 0, 3274, 0, 1102]
+cov	2006
+hso_cmd	05	551	370d
+hso_cmd	06	276	36fd
+hso_cmd	07	368	36fd
+hso_cmd	09	7	36fd,370d
+hso_cmd	15	551	370d
+hso_cmd	16	276	370d
+hso_cmd	17	368	370d
+hso_cmd	18	3277	36fd,370d
+hso_cmd	19	13	36fd,370d
+hso_cmd	28	3277	36fd,370d
+hsi_mask	07	207a
+hsi_mask	55	56d9
+hsi_mask	aa	56e3
+hsi_sample_reads	207d
+lso_writers	2069,3179,317f,319a,319f,31cf,31d4	or=11000000	and=00000000	n=37175
+bidi_writers	206c,31a5,31aa,361a,361f	or=11111111	and=00000100	n=73261
+ext_page	0100	reads=179002	writes=85333	addrs=256	lo=0100	hi=01ff
+ext_page	0b00	reads=164033	writes=2166	addrs=104	lo=0b80	hi=0bfb
+ext_page	0d00	reads=2954	writes=0	addrs=2	lo=0d00	hi=0d01
+win	0b80	r=1480	w=3	rpcs=2057,2315	wpcs=205d	vals=aa
+win	0b81	r=69	w=69	rpcs=20ab	wpcs=20b2	vals=01,02,03,04,05,06,07,08,09,0a,0b,0c
+win	0b82	r=2954	w=0	rpcs=2346,2386	wpcs=	vals=
+win	0b83	r=2954	w=0	rpcs=234b,238b	wpcs=	vals=
+win	0b91	r=0	w=8	rpcs=	wpcs=565e	vals=00
+win	0b99	r=8	w=8	rpcs=5652	wpcs=565a	vals=01
+win	0b9a	r=2954	w=259	rpcs=2337,3a0f	wpcs=3a12	vals=00
+win	0b9b	r=2954	w=259	rpcs=233a,3a0f	wpcs=3a12	vals=00
+win	0b9c	r=2954	w=259	rpcs=2337,3a0f	wpcs=3a12	vals=00
+win	0b9d	r=2954	w=259	rpcs=233a,3a0f	wpcs=3a12	vals=00
+win	0b9e	r=2954	w=259	rpcs=2337,3a0f	wpcs=3a12	vals=00
+win	0b9f	r=2954	w=259	rpcs=233a,3a0f	wpcs=3a12	vals=00
+win	0ba0	r=2954	w=259	rpcs=2337,3a0f	wpcs=3a12	vals=00
+win	0ba1	r=2954	w=259	rpcs=233a,3a0f	wpcs=3a12	vals=00
+win	0ba2	r=1480	w=3	rpcs=2057,231f	wpcs=205d	vals=c6
+win	0ba3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0ba9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0baa	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bab	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bac	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bad	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bae	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0baf	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb0	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb1	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb2	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bb9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bba	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bbb	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bbc	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bbd	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bbe	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bbf	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc0	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc1	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc2	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bc9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bca	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bcb	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bcc	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bcd	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bce	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bcf	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd0	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd1	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd2	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bd9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bda	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bdb	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bdc	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bdd	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bde	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bdf	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be0	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be1	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be2	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0be9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bea	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0beb	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bec	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bed	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bee	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bef	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf0	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf1	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf2	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf3	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf4	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf5	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf6	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf7	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf8	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bf9	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bfa	r=1477	w=0	rpcs=236d	wpcs=	vals=
+win	0bfb	r=1480	w=3	rpcs=2057,2329	wpcs=205d	vals=75
+win	0d00	r=1477	w=0	rpcs=5321	wpcs=	vals=
+win	0d01	r=1477	w=0	rpcs=5321	wpcs=	vals=
+# window keyon_early	pips=0	secs=0.8
+hso	8	sets=36	per_s=45.0	per_pip=0.000	duty=0.144	width_us=3126/3127/3128	period_us=3280/3342/3655
+hso_seq	8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8
+lso	end=01000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:946:0.96 7:1:0.35
+bidi	end=11111100	0:0:0.00 1:0:0.00 2:0:1.00 3:0:1.00 4:0:1.00 5:0:1.00 6:0:1.00 7:0:1.00
+ad	7:106.2 8:106.2 9:106.2 10:106.2 11:106.2 12:106.2
+winw	0b81:5:06:02/03/04/05/06 0b9a:85:00:00 0b9b:85:00:00 0b9c:85:00:00 0b9d:85:00:00 0b9e:85:00:00 0b9f:85:00:00 0ba0:85:00:00 0ba1:85:00:00
+# window keyon_late	pips=0	secs=0.6
+hso_seq	
+lso	end=00000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:600:0.00 7:0:0.00
+bidi	end=11111100	0:0:0.00 1:0:0.00 2:0:1.00 3:0:1.00 4:0:1.00 5:0:1.00 6:0:1.00 7:0:1.00
+ad	7:160.0 8:160.0 9:160.0 10:160.0 11:160.0 12:160.0
+winw	0b81:4:13:10/11/12/13
+# window crank	pips=4	secs=0.6
+hso	5	sets=4	per_s=6.7	per_pip=1.000	duty=0.500	width_us=74568/75096/75307	period_us=149873/150006/150314
+hso	6	sets=3	per_s=5.0	per_pip=0.750	duty=0.038	width_us=7545/7546/7546	period_us=149877/300319/300319
+hso	7	sets=8	per_s=13.3	per_pip=2.000	duty=0.007	width_us=500/502/502	period_us=1153/1244/458221
+hso	8	sets=173	per_s=288.3	per_pip=43.250	duty=0.899	width_us=3122/3127/3129	period_us=3277/3360/15564
+hso	9	sets=1	per_s=1.7	per_pip=0.250	duty=0.003	width_us=1500/1500/1500	period_us=-
+hso_seq	8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 6 5 8 8 8 8 8 8 7 7 8 7 7 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8
+hso_phase	6@0.00 5@0.00 8@0.01 8@0.03 8@0.06 8@0.08 8@0.10 8@0.12 7@0.14 7@0.15 8@0.15 7@0.15 7@0.16 8@0.17 8@0.19 8@0.21 8@0.24 8@0.26 8@0.28 8@0.31 8@0.33 8@0.35 8@0.37 8@0.40 8@0.42 8@0.44 8@0.47 8@0.49 8@0.51 8@0.53 8@0.56 8@0.58 8@0.60 8@0.63 8@0.65 8@0.67 8@0.69 8@0.72 8@0.74 8@0.76
+lso	end=11000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:619:0.37 7:2:1.00
+bidi	end=11111100	0:2:0.00 1:2:0.02 2:0:1.00 3:2:1.00 4:2:1.00 5:2:1.00 6:2:1.00 7:2:1.00
+ad	7:136.7 8:136.7 9:136.7 10:136.7 11:136.7 12:136.7
+winw	0b80:1:aa:aa 0b81:4:19:16/17/18/19 0b9a:24:00:00 0b9b:24:00:00 0b9c:24:00:00 0b9d:24:00:00 0b9e:24:00:00 0b9f:24:00:00 0ba0:24:00:00 0ba1:24:00:00 0ba2:1:c6:c6 0bfb:1:75:75
+# window idle	pips=40	secs=1.5
+hso	5	sets=40	per_s=26.7	per_pip=1.000	duty=0.499	width_us=18268/18735/19081	period_us=37003/37461/37941
+hso	6	sets=20	per_s=13.3	per_pip=0.500	duty=0.038	width_us=2830/2884/2917	period_us=74568/74957/75360
+hso	7	sets=31	per_s=20.7	per_pip=0.775	duty=0.010	width_us=498/502/503	period_us=1147/73669/75375
+hso	8	sets=437	per_s=291.3	per_pip=10.925	duty=0.912	width_us=3122/3127/3131	period_us=3273/3396/3972
+hso_seq	8 8 8 6 5 8 7 8 8 8 8 8 8 8 8 8 8 8 5 8 8 8 8 8 8 8 8 8 8 6 5 8 7 7 8 8 8 8 8 8 8 8 8 8 5 8 8 8 8 8 8 8 8 8 8 8 6 5 7 8
+hso_phase	6@0.01 5@0.01 8@0.01 7@0.02 8@0.10 8@0.19 8@0.28 8@0.38 8@0.47 8@0.56 8@0.65 8@0.73 8@0.83 8@0.92 8@1.00 5@1.01 8@1.09 8@1.19 8@1.28 8@1.38 8@1.47 8@1.56 8@1.65 8@1.74 8@1.83 8@1.92 6@2.02 5@2.02 8@2.02 7@2.03 7@2.06 8@2.12 8@2.21 8@2.30 8@2.38 8@2.48 8@2.57 8@2.66 8@2.74 8@2.84
+lso	end=11000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:1500:1.00 7:0:1.00
+bidi	end=11111110	0:0:0.00 1:236:0.90 2:0:1.00 3:0:1.00 4:0:1.00 5:0:1.00 6:0:1.00 7:0:1.00
+ad	7:143.3 8:143.3 9:143.3 10:143.3 11:143.3 12:143.3
+winw	0b81:10:2c:23/24/25/26/27/28
+# window mid	pips=83	secs=1
+hso	5	sets=83	per_s=83.0	per_pip=1.000	duty=0.496	width_us=5583/5959/6406	period_us=11518/12040/12494
+hso	6	sets=41	per_s=41.0	per_pip=0.494	duty=0.123	width_us=2957/2990/3027	period_us=23681/23995/24358
+hso	7	sets=68	per_s=68.0	per_pip=0.819	duty=0.034	width_us=499/502/503	period_us=1139/22586/24374
+hso	8	sets=294	per_s=294.0	per_pip=3.542	duty=0.918	width_us=3121/3127/3130	period_us=3272/3358/3804
+hso_seq	8 8 8 5 8 8 8 6 5 8 7 7 8 8 8 5 8 8 8 6 5 7 8 7 8 8 8 5 8 8 8 6 5 7 8 8 8 8 5 8 8 8 6 5 7 8 7 8 8 8 5 8 8 8 6 5 7 8 7 8
+hso_phase	5@0.03 8@0.16 8@0.45 8@0.75 6@1.02 5@1.03 8@1.04 7@1.05 7@1.15 8@1.34 8@1.62 8@1.93 5@2.02 8@2.21 8@2.53 8@2.81 6@3.02 5@3.03 7@3.04 8@3.09 7@3.16 8@3.38 8@3.68 8@3.98 5@4.02 8@4.26 8@4.55 8@4.82 6@5.03 5@5.04 7@5.04 8@5.10 8@5.39 8@5.67 8@5.95 5@6.02 8@6.22 8@6.50 8@6.80 6@7.03
+lso	end=11000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:1000:1.00 7:0:1.00
+bidi	end=11111101	0:1:0.14 1:159:0.90 2:0:1.00 3:0:1.00 4:0:1.00 5:0:1.00 6:0:1.00 7:0:1.00
+ad	7:138.0 8:138.0 9:138.0 10:138.0 11:138.0 12:138.0
+winw	0b81:7:39:33/34/35/36/37/38
+# window high	pips=150	secs=1
+hso	5	sets=150	per_s=150.0	per_pip=1.000	duty=0.493	width_us=2858/3283/3689	period_us=6117/6678/7221
+hso	6	sets=75	per_s=75.0	per_pip=0.500	duty=0.150	width_us=1662/2150/2156	period_us=12903/13344/13764
+hso	7	sets=78	per_s=78.0	per_pip=0.520	duty=0.039	width_us=499/502/505	period_us=1135/13286/27009
+hso	8	sets=293	per_s=293.0	per_pip=1.953	duty=0.914	width_us=3123/3127/3129	period_us=3275/3372/3835
+hso_seq	8 6 5 8 8 5 8 8 6 5 7 8 8 5 8 8 6 5 7 8 8 5 8 8 6 5 7 8 8 5 8 8 6 5 7 8 8 5 8 8 6 5 7 8 8 5 8 6 5 8 8 5 8 8 6 5 8 7 8 5
+hso_phase	6@0.06 5@0.08 8@0.09 8@0.63 5@1.04 8@1.16 8@1.71 6@2.05 5@2.06 7@2.08 8@2.23 8@2.74 5@3.04 8@3.24 8@3.76 6@4.05 5@4.07 7@4.08 8@4.25 8@4.75 5@5.04 8@5.25 8@5.77 6@6.05 5@6.06 7@6.07 8@6.27 8@6.82 5@7.03 8@7.33 8@7.83 6@8.04 5@8.05 7@8.06 8@8.38 8@8.91 5@9.06 8@9.48 8@9.99 6@10.04
+lso	end=11000000	0:0:0.00 1:0:0.00 2:0:0.00 3:0:0.00 4:0:0.00 5:0:0.00 6:1000:1.00 7:0:1.00
+bidi	end=11111100	0:1:0.31 1:158:0.90 2:0:1.00 3:0:1.00 4:0:1.00 5:0:1.00 6:0:1.00 7:0:1.00
+ad	7:136.0 8:136.0 9:136.0 10:136.0 11:136.0 12:136.0
+winw	0b81:6:45:40/41/42/43/44/45

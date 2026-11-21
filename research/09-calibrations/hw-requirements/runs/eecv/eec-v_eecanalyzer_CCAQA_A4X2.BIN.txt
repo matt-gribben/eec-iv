@@ -1,0 +1,35 @@
+image	eec-v/eecanalyzer/CCAQA/A4X2.BIN	instructions=3408721	watchdog_resets=0
+layout	ImageInfo { kind: I8065, size: 114688, bank_map: [1, 8], slot_size: 57344, detected_by: "boot stub and bank-1 header", checksum: Some(0) }
+bidi	
+lso_expander_A	
+lso_expander_B	
+lso_expander_C	
+lso_expander_D	
+hsi_masks	e1
+hso_cmd	00	1	8:2145
+hso_cmd	01	1	8:2145
+hso_cmd	02	1	8:2145
+hso_cmd	03	1	8:2145
+hso_cmd	04	1	8:2145
+hso_cmd	05	1	8:2145
+hso_cmd	06	1	8:2145
+hso_cmd	07	1	8:2145
+hso_cmd	08	264	8:2145,8:5593
+hso_cmd	09	1	8:2145
+hso_cmd	0a	1	8:2145
+hso_cmd	0b	1	8:2145
+hso_cmd	0c	1	8:2145
+hso_cmd	0d	1	8:2145
+hso_cmd	0e	1	8:2145
+hso_cmd	0f	1	8:2145
+hso_cmd	11	1	8:2145
+hso_cmd	13	1	8:2145
+hso_cmd	15	1	8:2145
+hso_cmd	16	1	8:2277
+hso_cmd	17	1	8:2145
+hso_cmd	27	263	8:36cb
+hso_cmd	2b	264	8:2233,8:36cb
+hso_cmd	2d	263	8:36cb
+hso_cmd	2f	264	8:2240,8:36cb
+hso_pins_changed	0011101010
+ad_channels_selected	0 1 2 3 4 7 8 9 10 11 12 14 15

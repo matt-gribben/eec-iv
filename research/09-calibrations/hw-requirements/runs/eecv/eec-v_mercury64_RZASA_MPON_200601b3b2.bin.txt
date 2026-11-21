@@ -1,0 +1,25 @@
+image	eec-v/mercury64/RZASA/MPON_200601b3b2.bin	instructions=3928585	watchdog_resets=7
+layout	ImageInfo { kind: I8065, size: 262144, bank_map: [0, 1, 8, 9], slot_size: 65536, detected_by: "boot stub, bank-1 header and VID in bank 9", checksum: Some(0) }
+bidi	
+lso_expander_A	44 45 48 49 4d 4f 51 65 68 69 6e e5 e8 e9 ee
+lso_expander_B	01 24 41 ac
+lso_expander_C	02 fe
+lso_expander_D	03 b5 e5
+hsi_masks	00 cb
+hso_cmd	00	8	8:21c2
+hso_cmd	02	8	8:21c2
+hso_cmd	04	8	8:21c2
+hso_cmd	06	8	8:21c2
+hso_cmd	08	8	8:21c2
+hso_cmd	0a	176	0:22f7,0:24b3,8:21c2
+hso_cmd	0c	8	8:21c2
+hso_cmd	0e	8	8:21c2
+hso_cmd	11	8	8:21c2
+hso_cmd	13	8	8:21c2
+hso_cmd	15	8	8:21c2
+hso_cmd	16	8	8:235b
+hso_cmd	17	8	8:21c2
+hso_cmd	1f	8	8:3117
+hso_cmd	2a	339	0:2203,0:2462,0:249b,1:c9e4
+hso_pins_changed	0011101010
+ad_channels_selected	0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
