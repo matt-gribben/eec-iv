@@ -1,0 +1,44 @@
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F86", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F7C", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F88", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F80", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F82", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F84", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F7E", "bytes": [255, 255]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}
+{"cmd": "load", "path": "../../../09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"}
+{"cmd": "plant", "plant": "bench"}
+{"cmd": "poke_cal", "addr": "0x8F86", "bytes": [128, 23]}
+{"cmd": "routine", "builtin": "koeo", "max_seconds": 120}
+{"cmd": "codes"}

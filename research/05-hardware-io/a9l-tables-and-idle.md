@@ -64,7 +64,7 @@ Notation:
 | MAF backflow correction | 0x9BA0 | 8×10, u8 | multiplier = cell/128 | Rpmx4 → fn8CDE | Load → fn8CB2 | 3ED2 | Always (per-PIP air charge) |
 | Failed-MAF air (TP OK) | 0x9102 | 7×10, u8 | air/cylinder = cell × 2⁻¹⁷ lb (3.46 mg) | Rpmx4 → fn8CDE | TP − TPS_Min → fn90C6 | 3ABC | MAF failed only |
 | Accel enrichment | 0x91CB | 7×8, u8 | cell × 546/131072 lb/min of fuel at multipliers 1.0 (code chain FACT; the lb/min unit INFERENCE, see §3.2) | Tar (0x29E) → fn8C9E (4.4) | ECT → fn8CA8 (4.4) | 4F44 | Tar > Aetar (20) |
-| MFA fuel | 0x9069 | 8×10, u8 | multiplier, all 128 | Rpmx4 → fn8CDE | Perload → fn8D16 <<4 | 4659 | MFA mode only |
+| MFA fuel | 0x9069 | 8×10, u8 | λ multiplier = 1 + cell/128 × Mult_bp311/128 × Mfamul/128 (FACT, trace-4.md §5); all 128 | Rpmx4 → fn8CDE | Perload → fn8D16 <<4 | 4659 | MFA mode only |
 | ISC air multiplier vs ECT/time | 0x9366 | 6×7, u8 | multiplier (see §6.2) | ECT → fn924C <<4 | Atmr3 (0x14D, s) → fn9AFC | 5AA5 | Running, idle logic |
 | Transient-fuel tables | 0x9D38, 0x9CE8 | 8×10, u8 | 9D38: time constant, cell × Mteftc / (2 Kft) s (FACT, arithmetic and run); 9CE8: surface-fuel mass, cell × Mteisf / 2 counts of 2⁻¹⁶ lb (code chain FACT; the lb unit INFERENCE). See §3.2 | ECT → fn8CD2 | Load → fn8CFA >> 4 | 4FD9, 4FEF | Running |
 | HEGO bias / amplitude / delay | 0x9DC8 / 0x9DA8 / 0x9D88 | ×4 cols | closed-loop parameters | Rpmx4 → fn9B10 (emission RPM scale) | Load → fn8CFA | 4391 / 43B2 / 43C6 | Closed loop |
@@ -336,7 +336,9 @@ Lambse1 = Lambse2 (0x20A/0x20C), 32768 = λ 1.0
 |---|---|
 | OL mult vs ACT 0x9B48 (64 = 1.0) | ACT ≥ 76 °F 1.0; 0 °F 0.81; ≤ −40 °F 0.64 (richer). (Corrected 2026-11-19: the middle breakpoint is raw X = 0, i.e. 0 °F at 2 °F per count, not 32 °F; checked by `emulator/tests/tables_a9l.rs`.) |
 | WOT mult 0x9B80 (128 = 1.0, multiplies λ) | ≤ 0 RPM 1.0; 1600 RPM 0.906; 2400 0.969; 3200 0.945; 3800 0.977; 4400 0.953; ≥ 6000 0.945 |
-| Neutral CT mult 0x9B6C, CT O/L 0x9B54, lugging 0x982A/0x9846, MFA 0x9069 | all 1.0 (128) in A9L |
+| Neutral CT mult 0x9B6C, CT O/L 0x9B54, lugging altitude 0x9846 | all 1.0 (128) in A9L |
+| Lugging sea level 0x982A (128 = 1.0) | 1.0, except 1.20 (154) from 750 to 1200 RPM (Rpmx4 3000-4800); used only with Ldflg, whose ECT window (Ldel 127 > Ldeh 110) is empty in every GUFB member (FACT, `a9l-definition/trace-4.md` section 6) |
+| MFA 0x9069 | all 128, which the code adds to 1.0 (×2 at full Mfamul, clamped at 255/128): MFA mode only, which the stock calibration blocks (FACT, `a9l-definition/trace-4.md` section 5) |
 | Decel fuel-cut 0x9DE8 | 0 (cut) above 1100 RPM, 128 below 1075 RPM. Used only when Declflg's conditions hold (4E6C-4EE7) |
 | Cranking PW vs ECT 0x987A (word, 2⁻¹⁸ s) | ≥ 180 °F 2.00 ms; 150 °F 2.30; 70 °F 5.70; 40 °F 10.5; 20 °F 14.1; 0 °F 21.9; ≤ −20 °F 38.8 ms (before Pwoff). Times Bp/239 and fn9862(Crktmr)/16384 (= 1.0) |
 | Under-RPM mult 0x989E | 64 = 1.0 at every ECT |

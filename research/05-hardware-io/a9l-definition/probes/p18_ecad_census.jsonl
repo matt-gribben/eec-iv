@@ -1,0 +1,3 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x93E1", "bytes": [1]}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\ngear 1\nthrottle 25 over 1\nwait until mph >= 15 timeout 15\ngear 2\nthrottle 30\nwait until mph >= 30 timeout 20\ngear 3\nthrottle 30\nwait until mph >= 45 timeout 30\ngear 4\nthrottle 18\nwait 15\n", "max_seconds": 1800}

@@ -926,6 +926,27 @@ it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 
 engine-physics knock. A port pin outside 0x0900-0x09FF is refused with "per-image I/O windows
 need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00-0x0F7F).
 
+### 4.19 Lookups with no entry: not a ledger section (decision, 2026-11)
+
+A ledger holds definitions only. There is no section for a calibration lookup the strategy makes
+but the ledger does not define, and none will be added: the loader refuses unknown sections
+(§2.1), and an entry with no layout would be a guess in the file the UI trusts.
+
+- **The target is an empty list.** The strategy decides every lookup's layout and inputs, so a
+  lookup with no entry is work to do, not a state to record: trace it in the listing, run it with
+  its gate opened, and write the entry. For GUFB every calibration lookup has an entry
+  (`research/05-hardware-io/a9l-definition/`: census rows 137 of 139; the other two are RAM,
+  which the lookup record skips).
+- **While one is open, its research lives in the strategy's census**, not the ledger: for GUFB
+  `research/05-hardware-io/a9l-definition/census.tsv`, one row per lookup target with the call
+  site, routine, signs, input, XDF title, gate and `undefined_reason`.
+- **What the running emulator knows comes from the lookup record**, which needs no ledger:
+  `lookups` gives each address with `definition` unset, its width, signs and last input (curves)
+  or column count, rows seen and cursor (tables), its read count and last time. A "copy for
+  analysis" action in the UI or session builds its text from that record plus the image's
+  strategy key, calibration id and the listing lines that load the address (the record has no
+  call site); it reads nothing new from the ledger. That action is UI and session code (§6.6, §8), outside this format.
+
 ---
 
 ## 5. Identity and matching
@@ -1570,10 +1591,11 @@ new conflict, or one that disappears, is noticed.
    (`research/05-hardware-io/a9l-definition/`) record where the code disagrees with the
    community XDF (`GUFB.xdf`) or with a listing comment. In every case the code and a poke run
    decide the entry's values; the `conflict` string names the other source. Entries:
-   `table.tf_surface_fuel`, `hego_delay`, `egr_sea`, `egr_alt`; `function.dwell_low_temp`,
-   `dwell_high_temp`, `knock_retard_step`, `tar_scale`, `accel_tp`, `lammul_step_time`,
-   `tp_maf_scale`, `inj_breakpoint`, `isc_row_atmr3`, `isc_duty_load`, `isc_gain_rpm`,
-   `isc_update_passes`, `ac_wot_cutout`, `purge_duty_am`; `scalar.ttnov`.
+   `table.tf_surface_fuel`, `hego_delay`, `egr_sea`, `egr_alt`, `fuel_mfa`, `egr_mfa`;
+   `function.dwell_low_temp`, `dwell_high_temp`, `knock_retard_step`, `tar_scale`, `accel_tp`,
+   `lammul_step_time`, `tp_maf_scale`, `inj_breakpoint`, `isc_row_atmr3`, `isc_duty_load`,
+   `isc_gain_rpm`, `isc_update_passes`, `ac_wot_cutout`, `purge_duty_am`, `drive_engage_fuel`,
+   `knock_advance_rate`, `hs_spark_retard`, `hs_fuel_mult`; `scalar.ttnov`.
 
 ---
 

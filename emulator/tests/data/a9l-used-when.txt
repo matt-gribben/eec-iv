@@ -20,3 +20,5 @@ HEGO bias | Closed loop. Positive leans
 Adaptive cell map | Running. Row 8 by Isflag at idle
 Desired EGR, sea level | Part throttle with EGR enabled. × BP weight, ECT and ACT multipliers
 Desired EGR, altitude | Part throttle with EGR enabled. × altitude weight vs BP
+MFA (economy) λ multiplier adder | MFA mode. 1 + cell × baro × Mfamul
+MFA (economy) EGR reduction | MFA mode. EGR × (1 - cell × baro × Mfamul)

@@ -750,10 +750,11 @@ fn gufb_conflicts_are_the_known_three() {
     assert_eq!(
         paths,
         [
-            "function.ac_wot_cutout", "function.accel_tp", "function.dwell_high_temp", "function.dwell_low_temp", "function.inj_breakpoint", "function.isc_duty_load",
-            "function.isc_gain_rpm", "function.isc_row_atmr3", "function.isc_update_passes", "function.knock_retard_step", "function.lammul_step_time", "function.purge_duty_am",
-            "function.tar_scale", "function.tp_maf_scale", "ram.ectcnt", "ram.fmem", "scalar.ttnov", "signal.am1", "signal.am1_port", "signal.am2", "signal.am2_port", "table.egr_alt",
-            "table.egr_sea", "table.hego_delay", "table.tf_surface_fuel"
+            "function.ac_wot_cutout", "function.accel_tp", "function.drive_engage_fuel", "function.dwell_high_temp", "function.dwell_low_temp", "function.hs_fuel_mult",
+            "function.hs_spark_retard", "function.inj_breakpoint", "function.isc_duty_load", "function.isc_gain_rpm", "function.isc_row_atmr3", "function.isc_update_passes",
+            "function.knock_advance_rate", "function.knock_retard_step", "function.lammul_step_time", "function.purge_duty_am", "function.tar_scale", "function.tp_maf_scale",
+            "ram.ectcnt", "ram.fmem", "scalar.ttnov", "signal.am1", "signal.am1_port", "signal.am2", "signal.am2_port", "table.egr_alt", "table.egr_mfa", "table.egr_sea",
+            "table.fuel_mfa", "table.hego_delay", "table.tf_surface_fuel"
         ]
     );
 }
@@ -1285,7 +1286,7 @@ fn strategy_commands_answer_without_an_image() {
     let app = &d.get("applications").and_then(Value::as_list).unwrap()[0];
     assert_eq!(app.get("members").and_then(Value::as_list).map(|m| m.len()), Some(10), "no members key: every member");
     assert_eq!(app.get("facts").and_then(|f| f.get("engine")).and_then(|e| e.get("v")), Some(&Value::Str("ford-302-ho-1989".into())));
-    assert_eq!(d.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(25), "entry conflicts only; CONFLICT facts are labels");
+    assert_eq!(d.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(31), "entry conflicts only; CONFLICT facts are labels");
     assert_eq!(s.strategy_value("v3-0000000000000000").unwrap_err(), "no strategy v3-0000000000000000 in the session's ledgers");
     assert!(s.strategy_value("eecv-CCAQA").is_err());
 

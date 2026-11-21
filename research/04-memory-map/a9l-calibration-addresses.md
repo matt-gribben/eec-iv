@@ -4,7 +4,7 @@
 **Strategy:** GUFB (SFI-MA class)  
 **Primary compilation:** Tom Cloud *Technical Notes* (EECTCH98), from Mike Wesley calibrator demo + Gary Anderson binary table extracts + Bill Lawrance format notes.
 
-**Traced definition (FACT):** the addresses, layouts, inputs and scales the A9L code actually uses are in the GUFB ledger (`research/09-calibrations/GUFB/ledger.toml`: 22 tables, 88 functions, 66 scalars). The evidence (lookup census of every table and curve the strategy reads, listing traces and poke runs) is in [`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md). Where this page and that folder disagree, the folder's traced entries win.
+**Traced definition (FACT):** the addresses, layouts, inputs and scales the A9L code actually uses are in the GUFB ledger (`research/09-calibrations/GUFB/ledger.toml`: 24 tables, 99 functions, 72 scalars; every calibration lookup the strategy makes has an entry). The evidence (lookup census of every table and curve the strategy reads, listing traces and poke runs) is in [`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md). Where this page and that folder disagree, the folder's traced entries win.
 
 **WARNING:** These addresses are **not** valid for CBAZA, DA1, truck strategies, etc. Always pair strategy definition with catch code.
 

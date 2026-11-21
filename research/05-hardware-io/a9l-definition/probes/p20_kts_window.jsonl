@@ -1,0 +1,29 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "poke_cal", "addr": "0x947A", "bytes": [1]}
+{"cmd": "poke_cal", "addr": "0x9468", "bytes": [160, 15]}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\ngear 3\nhold 2000\nthrottle 25\nwait 5\n", "max_seconds": 1800}
+{"cmd": "snapshot", "name": "b"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x0226"}
+{"cmd": "read_word", "addr": "0x00BA"}
+{"cmd": "outputs", "last": 300}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0x9470", "bytes": [0, 64]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x0226"}
+{"cmd": "read_word", "addr": "0x00BA"}
+{"cmd": "outputs", "last": 300}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0x9793", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0x9795", "bytes": [64]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x0226"}
+{"cmd": "read_word", "addr": "0x00BA"}
+{"cmd": "outputs", "last": 300}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0x9470", "bytes": [0, 96]}
+{"cmd": "run", "seconds": 1.0}
+{"cmd": "read_word", "addr": "0x0226"}
+{"cmd": "read_word", "addr": "0x00BA"}
+{"cmd": "outputs", "last": 300}
