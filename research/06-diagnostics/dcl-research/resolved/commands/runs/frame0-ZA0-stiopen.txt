@@ -1,0 +1,8 @@
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  frame-0 0x001: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+  frame-0 0x000: exec None recv None err None dmr None
+  frame-0 0x003: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+  frame-0 0xFFF: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+  frame-0 0x002: exec None recv None err None dmr None
+  frame-0 0x101: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)

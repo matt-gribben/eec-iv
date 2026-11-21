@@ -1,0 +1,15 @@
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_faults"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_koeo","max_blocks":200}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"read","addr":"0x382","len":12}
+{"cmd":"dcl_command","code":3}
+{"cmd":"run","seconds":3}
+{"cmd":"dcl_handshake"}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_koeo","max_blocks":60}
+{"cmd":"read","addr":"0x2a","len":1}

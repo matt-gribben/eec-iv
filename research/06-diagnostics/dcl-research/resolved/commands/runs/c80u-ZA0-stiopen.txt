@@ -1,0 +1,14 @@
+  boot with A/D channel 11 = 1023 counts
+      CCR <- 98 at 0.0106s
+  before 80: t=2.000s ccr 18 uart true ints 0 frames 0 words 0 bytes 0 ext-pending 0
+  UART 80 message [00, 00, 00, 00, 00, 01, 80, 00, 00, 00, 81]
+      CCR <- 18 at 2.0046s
+      CCR <- 40 at 2.0505s
+  after 80: t=2.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  +5 s: t=7.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  after UART Echo Module ID + Go CART at 2400: replies 0 t=9.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  after CART words at every rate: t=11.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  HSI pins now ff
+  STI grounded 1 s then released: t=12.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  after the self-test: t=42.550s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0
+  handshake again: echo Err(Timeout("the Echo Module ID reply")) go_cart Err(NoFrames) t=46.430s ccr 40 uart true ints 11 frames 0 words 0 bytes 0 ext-pending 0

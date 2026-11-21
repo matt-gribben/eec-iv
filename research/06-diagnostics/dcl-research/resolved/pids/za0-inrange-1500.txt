@@ -1,0 +1,75 @@
+; PIP on HSI0: 1500 rpm x 4 per rev, half period 25000 states
+; eec-iv/eecanalyzer/CBAZA/ZA0.BIN  ad = [600, 512, 500, 300, 600, 340, 120, 180, 136, 564, 300, 600, 120, 820, 880, 940]
+; ran 6.00 s, 4073942 instructions, interrupts [0, 38, 0, 0, 0, 5477, 0, 1198]
+
+# PID values at the end (raw RAM, value the handler sends = (RAM >> shift) & 0xFFF), min-max after 1 s
+PID 01: [00ac] word >>4  ram 0x176f (5999)  sent 0x176 (374)  range 5999-6000
+PID 02: entry 0000 00: no RAM (R0) -> 0
+PID 03: [085f] byte >>0  ram 0x00e0 (224)  sent 0x0e0 (224)  range 224-224
+PID 04: [046c] byte >>0  ram 0x0028 (40)  sent 0x028 (40)  range 40-40
+PID 05: [010e] word >>6  ram 0x8d00 (36096)  sent 0x234 (564)  range 36096-36096
+PID 06: [010c] word >>6  ram 0x2200 (8704)  sent 0x088 (136)  range 8704-8704
+PID 07: [0110] word >>6  ram 0x1e00 (7680)  sent 0x078 (120)  range 7680-7680
+PID 08: [0114] word >>6  ram 0x9600 (38400)  sent 0x258 (600)  range 38400-38400
+PID 09: [011a] word >>6  ram 0x2d00 (11520)  sent 0x0b4 (180)  range 11520-11520
+PID 0a: entry 0000 86: no RAM (R0) -> 0
+PID 0b: [010a] word >>6  ram 0x8000 (32768)  sent 0x200 (512)  range 32768-32768
+PID 0c: [0328] word >>4  ram 0x0123 (291)  sent 0x012 (18)  range 291-291
+PID 0d: [032c] word >>4  ram 0x7200 (29184)  sent 0x720 (1824)  range 29184-29696
+PID 0e: [00d8] byte >>0  ram 0x00ff (255)  sent 0x0ff (255)  range 255-255
+PID 0f: [00b0] byte >>0  ram 0x0029 (41)  sent 0x029 (41)  range 41-41
+PID 10: [00af] byte >>0  ram 0x005e (94)  sent 0x05e (94)  range 94-94
+PID 11: [0331] byte >>0  ram 0x00da (218)  sent 0x0da (218)  range 218-218
+PID 12: entry 0000 84: no RAM (R0) -> 0
+PID 13: [00d6] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 14: entry 0000 00: no RAM (R0) -> 0
+PID 15: [00be] word >>4  ram 0x4200 (16896)  sent 0x420 (1056)  range 16896-18048
+PID 16: entry 0000 00: no RAM (R0) -> 0
+PID 17: [047d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 18: [047e] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 19: entry 0000 00: no RAM (R0) -> 0
+PID 1a: [052e] word >>0  ram 0x0080 (128)  sent 0x080 (128)  range 128-2176
+PID 1b: [0530] word >>0  ram 0x0064 (100)  sent 0x064 (100)  range 4-100
+PID 1c: [0116] word >>6  ram 0x9600 (38400)  sent 0x258 (600)  range 38400-38400
+PID 1d: [032a] word >>4  ram 0x0123 (291)  sent 0x012 (18)  range 291-291
+PID 1e: [053b] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 1f: [053c] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 20: [053d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 21: [053e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 22: [053f] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 23: [0540] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 24: [00a0] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 25: [00a1] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 26: [0314] word >>4  ram 0x0960 (2400)  sent 0x096 (150)  range 2400-2400
+PID 27: [0318] word >>4  ram 0x0475 (1141)  sent 0x047 (71)  range 1141-1141
+PID 28: [085a] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 29: [085c] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 2a: [0620] byte >>0  ram 0x0035 (53)  sent 0x035 (53)  range 53-59
+PID 2b: [00d4] word >>4  ram 0x2d00 (11520)  sent 0x2d0 (720)  range 11520-11746
+PID 2c: [032e] word >>4  ram 0x7200 (29184)  sent 0x720 (1824)  range 29184-29696
+PID 2d: [00cc] byte >>0  ram 0x0005 (5)  sent 0x005 (5)  range 0-5
+PID 2e: [0108] word >>6  ram 0x4b00 (19200)  sent 0x12c (300)  range 19200-19200
+PID 2f: [0112] word >>6  ram 0x4b00 (19200)  sent 0x12c (300)  range 19200-19200
+PID 30: [026c] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 31: entry 0000 00: no RAM (R0) -> 0
+PID 32: [0239] byte >>0  ram 0x0006 (6)  sent 0x006 (6)  range 6-6
+PID 33: [02c2] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 34: [0280] word >>3  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 35: [029a] word >>4  ram 0x5500 (21760)  sent 0x550 (1360)  range 21760-21760
+PID 36: [028e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 37: [0118] word >>6  ram 0x9600 (38400)  sent 0x258 (600)  range 38400-38400
+PID 38: [023b] byte >>0  ram 0x000e (14)  sent 0x00e (14)  range 14-14
+PID 39: entry 0000 00: no RAM (R0) -> 0
+; SPOUT ch8: 32 edges, advance at the last rises (deg BTDC, PIP rise at 10 BTDC): 10.01 10.05 10.02 10.01 10.05 10.02
+; HSO ch0: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch1: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch2: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch3: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch4: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch5: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch6: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch7: 32 edges, last high widths (us): 1958.4 1958.4 1958.4 1958.4
+; HSO ch8: 32 edges, last high widths (us): 4490.4 4492.8 4492.8 4490.4
+; HSO ch9: 0 edges, last high widths (us): 
+
+# Accesses (addr pc rw count ctx values dis)

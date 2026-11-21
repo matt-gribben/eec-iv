@@ -1,0 +1,7 @@
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_command","code":37,"nibble":4,"param":0}
+{"cmd":"run","seconds":3}
+{"cmd":"info"}

@@ -1,0 +1,175 @@
+57d7: 3c 4e 01           jb B4,R4e,57db
+57da: f1                 reti
+57db: f2                 pushp
+57dc: c8 42              push R42
+57de: c8 30              push R30
+57e0: c8 32              push R32
+57e2: c8 34              push R34
+57e4: 33 4e 02           jnb B3,R4e,57e9
+57e7: 20 bf              sjmp 58a8
+57e9: a1 18 18 34        ldw R34,1818
+57ed: b3 01 28 09 30     ldb R30,[R0+928]  ; R 0928 CART-CSR
+57f2: 38 30 02           jb B0,R30,57f7
+57f5: 20 a0              sjmp 5897
+57f7: b3 01 03 09 42     ldb R42,[R0+903]  ; R 0903 CART-IW1hi
+57fc: 35 30 02           jnb B5,R30,5801
+57ff: 20 96              sjmp 5897
+5801: af 76 3b 30        ldzbw R30,[R76+3b]
+5805: 99 05 30           cmpb R30,5
+5808: d9 14              jgtu 581e
+580a: df 0b              je 5817
+580c: 17 30              incb R30
+580e: 98 00 42           cmpb R42,R0
+5811: df 02              je 5815
+5813: 20 82              sjmp 5897
+5815: 20 82              sjmp 5899
+5817: 98 00 42           cmpb R42,R0
+581a: d7 02              jne 581e
+581c: 20 7f              sjmp 589d
+581e: 49 05 00 30 32     sb3w R32,R30,5
+5823: 17 30              incb R30
+5825: c7 33 48 06 42     stb R42,[R32+648]
+582a: b3 76 3c 31        ldb R31,[R76+3c]
+582e: 99 0b 30           cmpb R30,b
+5831: db 05              jc 5838
+5833: 94 42 31           xorb R31,R42
+5836: 20 61              sjmp 5899
+5838: 9b 7c cd 31        cmpb R31,[R7c+cd]
+583c: d7 59              jne 5897
+583e: b3 7c c8 32        ldb R32,[R7c+c8]
+5842: 99 01 32           cmpb R32,1
+5845: d7 50              jne 5897
+5847: b3 7c c9 33        ldb R33,[R7c+c9]
+584b: 99 82 33           cmpb R33,82
+584e: d7 07              jne 5857
+5850: c7 01 01 09 32     stb R32,[R0+901]  ; W 0901 CART-IW0hi
+5855: 20 40              sjmp 5897
+5857: 99 80 33           cmpb R33,80
+585a: d7 06              jne 5862
+585c: a1 40 40 34        ldw R34,4040
+5860: 20 35              sjmp 5897
+5862: 99 05 33           cmpb R33,5
+5865: d7 12              jne 5879
+5867: b3 7c ca 32        ldb R32,[R7c+ca]
+586b: c7 7e eb 32        stb R32,[R7e+eb]
+586f: b3 7c cb 32        ldb R32,[R7c+cb]
+5873: c7 7e ec 32        stb R32,[R7e+ec]
+5877: 20 1e              sjmp 5897
+5879: 99 04 33           cmpb R33,4
+587c: d7 19              jne 5897
+587e: 91 08 4e           orb R4e,8
+5881: b1 02 32           ldb R32,2
+5884: c7 76 54 32        stb R32,[R76+54]
+5888: b1 0f 4f           ldb R4f,f
+588b: a1 1f bc 32        ldw R32,bc1f
+588f: c3 76 4e 32        stw R32,[R76+4e]
+5893: a1 92 92 34        ldw R34,9292
+5897: 01 30              clrw R30
+5899: c7 76 3b 30        stb R30,[R76+3b]
+589d: c7 76 3c 31        stb R31,[R76+3c]
+58a1: c3 01 28 09 34     stw R34,[R0+928]  ; W 0928 CART-CSR
+58a6: 21 2f              sjmp 59d7
+58a8: c8 36              push R36
+58aa: c8 38              push R38
+58ac: c8 3a              push R3a
+58ae: c8 3c              push R3c
+58b0: c8 3e              push R3e
+58b2: c8 40              push R40
+58b4: b0 4f 34           ldb R34,R4f
+58b7: 17 4f              incb R4f
+58b9: 71 0f 4f           an2b R4f,f
+58bc: d7 73              jne 5931
+58be: a1 04 00 42        ldw R42,4
+58c2: a1 be 03 30        ldw R30,3be
+58c6: a2 31 3a           ldw R3a,[R30++]
+58c9: 89 ff 0f 3a        cmpw R3a,fff  ; #0fff
+58cd: df 03              je 58d2
+58cf: b1 01 43           ldb R43,1
+58d2: e0 42 f1           djnz R42,58c6
+58d5: 38 43 08           jb B0,R43,58e0
+58d8: b3 7c cf 42        ldb R42,[R7c+cf]
+58dc: 17 42              incb R42
+58de: db 0a              jc 58ea
+58e0: c7 7c cf 42        stb R42,[R7c+cf]
+58e4: 9b fe 21 42        cmpb R42,[Rfe+21]
+58e8: d3 04              jnc 58ee
+58ea: c7 7c ce 00        stb R0,[R7c+ce]
+58ee: b3 76 4a 42        ldb R42,[R76+4a]
+58f2: 36 42 02           jnb B6,R42,58f7
+58f5: 28 ec              scall 59e3
+58f7: b3 76 4f 42        ldb R42,[R76+4f]
+58fb: 34 42 1f           jnb B4,R42,591d
+58fe: 71 ef 42           an2b R42,ef
+5901: c7 76 4f 42        stb R42,[R76+4f]
+5905: a1 be 03 42        ldw R42,3be
+5909: c2 43 00           stw R0,[R42++]
+590c: c2 43 00           stw R0,[R42++]
+590f: c6 43 00           stb R0,[R42++]
+5912: b3 f7 e4 00 30     ldb R30,[Rf6+e4]
+5917: c6 43 30           stb R30,[R42++]
+591a: c2 42 00           stw R0,[R42]
+591d: b1 04 42           ldb R42,4
+5920: a1 be 03 30        ldw R30,3be
+5924: a1 c6 03 32        ldw R32,3c6
+5928: a2 31 3a           ldw R3a,[R30++]
+592b: c2 33 3a           stw R3a,[R32++]
+592e: e0 42 f7           djnz R42,5928
+5931: 99 03 34           cmpb R34,3
+5934: d9 3b              jgtu 5971
+5936: 5d 02 34 38        ml3b R38,R34,2
+593a: 65 be 03 38        ad2w R38,3be
+593e: b1 0c 35           ldb R35,c
+5941: a3 01 02 09 3a     ldw R3a,[R0+902]  ; R 0902 CART-IW1lo
+5946: 29 8e              scall 5ad6
+5948: 71 0f 3b           an2b R3b,f
+594b: c2 38 3a           stw R3a,[R38]
+594e: b1 26 42           ldb R42,26
+5951: 9b 76 42 42        cmpb R42,[R76+42]
+5955: d7 1a              jne 5971
+5957: 9b 76 4a 42        cmpb R42,[R76+4a]
+595b: df 14              je 5971
+595d: 01 42              clrw R42
+595f: ef a4 d4           call 2e06
+5962: c3 7a b6 3a        stw R3a,[R7a+b6]
+5966: ef 9d d4           call 2e06
+5969: c3 7a b8 3a        stw R3a,[R7a+b8]
+596d: c7 7a ba 42        stb R42,[R7a+ba]
+5971: ad 01 3c           ldzbw R3c,1
+5974: a0 ac 3a           ldw R3a,Rac
+5977: 08 07 3a           shrw R3a,7
+597a: 89 fa 00 3a        cmpw R3a,fa
+597e: d1 03              jleu 5983
+5980: ad fa 3a           ldzbw R3a,fa
+5983: 90 4f 3b           orb R3b,R4f
+5986: 29 69              scall 5af1
+5988: c3 01 00 09 3a     stw R3a,[R0+900]  ; W 0900 CART-IW0lo
+598d: 71 fd 4e           an2b R4e,fd
+5990: b3 76 4a 42        ldb R42,[R76+4a]
+5994: 3d 42 05           jb B5,R42,599c
+5997: 98 00 4f           cmpb R4f,R0
+599a: df 02              je 599e
+599c: 28 45              scall 59e3
+599e: a3 76 48 42        ldw R42,[R76+48]
+59a2: 85 ff 0f 42        xrw R42,fff  ; #0fff
+59a6: df 03              je 59ab
+59a8: 71 03 3c           an2b R3c,3
+59ab: b3 76 54 3e        ldb R3e,[R76+54]
+59af: b0 3e 3f           ldb R3f,R3e
+59b2: 81 10 10 3e        orw R3e,1010
+59b6: b3 76 4b 42        ldb R42,[R76+4b]
+59ba: 17 42              incb R42
+59bc: c3 01 28 09 3e     stw R3e,[R0+928]  ; W 0928 CART-CSR
+59c1: c7 01 27 09 42     stb R42,[R0+927]  ; W 0927 CART-FLR
+59c6: c3 01 20 09 3c     stw R3c,[R0+920]  ; W 0920 CART-TCRlo
+59cb: cc 40              pop R40
+59cd: cc 3e              pop R3e
+59cf: cc 3c              pop R3c
+59d1: cc 3a              pop R3a
+59d3: cc 38              pop R38
+59d5: cc 36              pop R36
+59d7: cc 34              pop R34
+59d9: cc 32              pop R32
+59db: cc 30              pop R30
+59dd: cc 42              pop R42
+59df: fa                 di
+59e0: ff                 nop
