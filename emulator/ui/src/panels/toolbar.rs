@@ -4,9 +4,8 @@
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
-use crate::theme::{self, NO_VALUE, ThemeKind};
+use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -30,7 +29,6 @@ impl EecApp {
             cx.notify();
         };
 
-        let retro = theme::kind() == ThemeKind::Retro;
         let toolbar = h_flex()
             .w_full()
             .flex_wrap()
@@ -112,28 +110,12 @@ impl EecApp {
                 36.0,
                 cx.listener(move |this, ix: &usize, window, cx| {
                     if let Some(&s) = Speed::ALL.get(*ix) {
-                        this.speed = s;
-                        this.rebase_clock(); // re-anchor the pacer: no catch-up burst
+                        this.set_speed(s);
                     }
                     refocus(this, window, cx);
                 }),
             ))
             .child(div().flex_1())
-            .child(
-                Checkbox::new("theme-retro")
-                    .xsmall()
-                    .tab_stop(false)
-                    .label("Retro")
-                    .checked(retro)
-                    .on_click(cx.listener(move |this, on: &bool, window, cx| {
-                        let theme = if *on { ThemeKind::Retro } else { ThemeKind::Modern };
-                        theme::apply(theme, cx);
-                        this.settings.theme = theme;
-                        crate::settings::save(&this.settings);
-                        refocus(this, window, cx);
-                    })),
-            )
-            .child(theme::vsep())
             .child(
                 theme::button(Button::new("instruments")
                     .xsmall()

@@ -326,7 +326,8 @@ impl Render for Instruments {
                 // This window is Instruments: bring it to the front.
                 window.activate_window();
                 window.focus(&this.focus, cx);
-            }));
+            }))
+            .on_action(cx.listener(|this, _: &app::Blur, window, cx| window.focus(&this.focus, cx)));
         app::forward_app_actions(root, &self.app)
             .size_full()
             .bg(bg)

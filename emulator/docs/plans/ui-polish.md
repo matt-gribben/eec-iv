@@ -1,7 +1,7 @@
 # eec-ui polish spec
 
 
-**Status:** spec, 2026-11-19; not implemented. Lands after the EDIS and identity branches merge (they edit the same UI files). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/).
+**Status:** S0 to S8 implemented on branch `ui-polish` (2026-11-21): copy, tokens and the Retro theme, message routing, layout L0 to L13, the native menu bar (L10) and the §5.4 shortcuts. Not built: the L14 identity chip popover (no §7 step names it), S9 (each §6 home lands with its feature) and S10 (L15 workspaces). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/); after: [`evidence/ui-after/`](./evidence/ui-after/) (Modern) and [`evidence/ui-retro/shots/`](./evidence/ui-retro/shots/) (Retro), taken by the headless harness ([`evidence/ui-shots/`](./evidence/ui-shots/)).
 **Basis:**
 - Repo `/Users/matthew/Development/Personal/EEC-IV-Stuff`, main at `6b0f05f`, crate `emulator/ui` (eec-ui, gpui-kit / gpui-component 0.8.1).
 - Merges four audits: copy, visual (24 screenshots in `evidence/ui-before/`), design system, and workflow/IA.

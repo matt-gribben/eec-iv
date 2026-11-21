@@ -9,9 +9,11 @@
 //! `panels/engine.rs`, `panels/routines.rs`), below a split the user drags; the status bar at the
 //! bottom edge (`panels/toolbar.rs`). Saved routines: `routines.rs`.
 //!
-//! Keys: Space run/pause, S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM
-//! kept), Cmd-O open, Cmd-I Instruments
-//! window (dashboard, tables and curves: `instruments.rs`), Cmd-Q quit.
+//! Keys and the native menu bar (`menus.rs`, bindings in `app::key_bindings`): Space run/pause,
+//! S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM kept), Cmd-O open, Cmd-I
+//! Instruments window (dashboard, tables and curves: `instruments.rs`), Ctrl-1/2/3 speed,
+//! Cmd-1..5 bottom tabs, Alt-Cmd-1..3 State / Inputs / Codes, Cmd-L go to, F9 breakpoint, Esc
+//! back to the window, Cmd-W close, Cmd-Q quit.
 //! The emulator session and its stepping logic (`machine.rs`, `run_loop.rs`, `listing.rs`) are
 //! GPUI-free and unit-tested.
 
@@ -26,6 +28,7 @@ mod hsi_inputs;
 mod labels;
 mod listing;
 mod machine;
+mod menus;
 mod panels;
 mod routines;
 mod run_loop;

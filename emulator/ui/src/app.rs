@@ -28,6 +28,12 @@ use eec_emu::periph::STATES_PER_SECOND;
 actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
 // The selection keys of the lists (Tables, Curves, Routines).
 actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
+// The menu bar's commands (`menus.rs`).
+actions!(eec_ui, [
+    CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
+    ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
+    ThemeRetro, Blur,
+]);
 
 /// The key context of a focusable list (Tables, Curves, Routines).
 pub const LIST_CONTEXT: &str = "EecList";
@@ -47,6 +53,22 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
+        KeyBinding::new("cmd-w", CloseWindow, Some("EecUi")),
+        KeyBinding::new("cmd-m", Minimize, Some("EecUi")),
+        KeyBinding::new("ctrl-1", SpeedX1, Some("EecUi")),
+        KeyBinding::new("ctrl-2", SpeedX10, Some("EecUi")),
+        KeyBinding::new("ctrl-3", SpeedMax, Some("EecUi")),
+        KeyBinding::new("cmd-1", ShowMemory, Some("EecUi")),
+        KeyBinding::new("cmd-2", ShowHsoLog, Some("EecUi")),
+        KeyBinding::new("cmd-3", ShowTrace, Some("EecUi")),
+        KeyBinding::new("cmd-4", ShowVehicle, Some("EecUi")),
+        KeyBinding::new("cmd-5", ShowRoutines, Some("EecUi")),
+        KeyBinding::new("alt-cmd-1", ShowState, Some("EecUi")),
+        KeyBinding::new("alt-cmd-2", ShowInputs, Some("EecUi")),
+        KeyBinding::new("alt-cmd-3", ShowCodes, Some("EecUi")),
+        KeyBinding::new("cmd-l", GoToAddress, Some("EecUi")),
+        // An input's own Escape goes first and hands it on when it has nothing to close.
+        KeyBinding::new("escape", Blur, Some("EecUi")),
         KeyBinding::new("up", ListPrev, Some(LIST_CONTEXT)),
         KeyBinding::new("down", ListNext, Some(LIST_CONTEXT)),
         KeyBinding::new("home", ListFirst, Some(LIST_CONTEXT)),
@@ -83,8 +105,9 @@ pub fn move_sel<T: Copy + PartialEq>(order: &[T], current: Option<T>, nav: Nav) 
     order.get(to).copied()
 }
 
-/// Hooks the app's own actions (the transport, Open ROM) on the root of a window other than the
-/// main one, run on the app: its keys then work there as in the main window.
+/// Hooks the app-wide actions (the transport, Open ROM, speed, Break on, trace, theme) and the
+/// window's own (close, minimize, zoom) on a window's root, run on the app: the keys and menu
+/// items then work in either window.
 pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> Stateful<Div> {
     fn on<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
         let app = app.clone();
@@ -100,6 +123,18 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<ResetMachine>(app, |a, _| a.reset()))
         .on_action(on::<KeyCycle>(app, |a, _| a.key_cycle()))
         .on_action(on::<OpenRom>(app, |a, cx| a.open_rom_dialog(cx)))
+        .on_action(on::<SpeedX1>(app, |a, _| a.set_speed(Speed::X1)))
+        .on_action(on::<SpeedX10>(app, |a, _| a.set_speed(Speed::X10)))
+        .on_action(on::<SpeedMax>(app, |a, _| a.set_speed(Speed::Max)))
+        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on.breakpoints ^= true))
+        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on.illegal ^= true))
+        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on.watchdog ^= true))
+        .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
+        .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
+        .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
+        .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
+        .on_action(|_: &Minimize, window: &mut Window, _: &mut App| window.minimize_window())
+        .on_action(|_: &Zoom, window: &mut Window, _: &mut App| window.zoom_window())
 }
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
@@ -311,6 +346,8 @@ pub struct EecApp {
     last_wd_toast: Option<Instant>,
     /// The window title last set.
     title: String,
+    /// What the menu bar was last set with.
+    menu_state: Option<crate::menus::MenuState>,
     _subs: Vec<Subscription>,
     _run: Task<()>,
 }
@@ -464,6 +501,7 @@ impl EecApp {
             seen_wd_resets: 0,
             last_wd_toast: None,
             title: window_title(None),
+            menu_state: None,
             _subs: subs,
             _run: run,
         };
@@ -587,6 +625,42 @@ impl EecApp {
 
     pub(crate) fn toggle_run(&mut self) {
         if self.running { self.pause() } else { self.start_run() }
+    }
+
+    pub(crate) fn set_speed(&mut self, s: Speed) {
+        self.speed = s;
+        self.rebase_clock(); // re-anchor the pacer: no catch-up burst
+    }
+
+    /// Makes `kind` the theme of both windows and remembers it.
+    pub(crate) fn set_theme(&mut self, kind: theme::ThemeKind, cx: &mut App) {
+        theme::apply(kind, cx);
+        self.settings.theme = kind;
+        settings::save(&self.settings);
+        cx.refresh_windows();
+    }
+
+    /// Cmd-L: puts the keys in the disassembly's go-to field, its text selected.
+    pub(crate) fn focus_goto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_rom() {
+            return;
+        }
+        self.goto_input.update(cx, |st, cx| {
+            st.focus(window, cx);
+            st.select_all(window, cx);
+        });
+    }
+
+    /// What the menu bar shows now.
+    fn menu_state(&self) -> crate::menus::MenuState {
+        crate::menus::MenuState {
+            has_rom: self.has_rom(),
+            can_key_cycle: self.machine.enabled(Command::KeyCycle),
+            speed: self.speed,
+            break_on: self.machine.break_on,
+            trace: self.machine.trace_on,
+            theme: theme::kind(),
+        }
     }
 
     pub(crate) fn step_once(&mut self) {
@@ -1142,11 +1216,39 @@ impl Render for EecApp {
                     .child(theme::probe(self.render_bottom(window, cx), "bottom")),
             );
 
+        // The menu bar, set again when one of its marks or enabled states changes.
+        let menu_state = self.menu_state();
+        if self.menu_state != Some(menu_state) {
+            cx.set_menus(crate::menus::menus(&menu_state));
+            self.menu_state = Some(menu_state);
+        }
+        let tab = |t: BottomTab| move |this: &mut EecApp, window: &mut Window, cx: &mut Context<EecApp>| {
+            this.select_tab(t);
+            this.refocus(window, cx);
+            cx.notify();
+        };
+        let pane = |p: RightPane| move |this: &mut EecApp, _: &mut Window, cx: &mut Context<EecApp>| {
+            this.right = p;
+            cx.notify();
+        };
         let root = div().id("root").key_context("EecUi").track_focus(&self.focus);
         forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
+                cx.notify();
+            }))
+            .on_action(cx.listener(move |this, _: &ShowMemory, w, cx| tab(BottomTab::Memory)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowHsoLog, w, cx| tab(BottomTab::HsoLog)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowTrace, w, cx| tab(BottomTab::Trace)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowVehicle, w, cx| tab(BottomTab::Vehicle)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowRoutines, w, cx| tab(BottomTab::Routines)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowState, w, cx| pane(RightPane::State)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowInputs, w, cx| pane(RightPane::Inputs)(this, w, cx)))
+            .on_action(cx.listener(move |this, _: &ShowCodes, w, cx| pane(RightPane::Codes)(this, w, cx)))
+            .on_action(cx.listener(|this, _: &GoToAddress, window, cx| this.focus_goto(window, cx)))
+            .on_action(cx.listener(|this, _: &Blur, window, cx| {
+                this.refocus(window, cx);
                 cx.notify();
             }))
             .size_full()

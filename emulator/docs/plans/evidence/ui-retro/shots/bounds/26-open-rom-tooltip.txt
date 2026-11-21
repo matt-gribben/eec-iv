@@ -6,6 +6,7 @@ bottom-tabs 0 498 1280 26
 cpu 0 33 371 465
 disasm 372 33 548 465
 periph 921 33 359 465
+right-select 929 37 194 20
 run-chip 8 801 232 18
 status 0 799 1280 21
 toolbar 0 0 1280 32

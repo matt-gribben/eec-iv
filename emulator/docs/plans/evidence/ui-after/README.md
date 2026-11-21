@@ -1,4 +1,4 @@
-# eec-ui after S1 and S2 (Modern theme)
+# eec-ui after S0 to S8 (Modern theme)
 
 The views of `../ui-before-5287289/` and the extra checks, taken headlessly by the harness in
 `ui/src/shots.rs` (`../ui-shots/shoot.sh`; how each view is reached is in `../ui-shots/README.md`).
@@ -10,21 +10,31 @@ The Retro set of the same views, from the same run, is `../ui-retro/shots/`.
   same machine state in every shot (only the overlay scrollbars, which fade on the wall clock, can
   differ between two runs).
 
+All 37 views come from one run of the harness after S8 (both themes, identical panel bounds; see
+`../ui-retro/shots/bounds-compare.txt`).
+
 | Shot | What it checks (spec §7) |
 |---|---|
-| 01 | S2a: Run, the selected speed segment and the checked boxes in the accent. S2b: no SFR tint, a BORDER_STRONG rule under register row 00. S2c: 12 px toolbar, status values in fixed mono slots. S2d: one header bar over each column |
-| 02 | S2c: the status line while running, values in fixed right-aligned slots |
-| 01, 06-08, 12-14 | S1c: none of the cut strings |
-| 12 | S2d: Speed, Gear and Ignition as segmented controls; Engine/ECU readouts right aligned with `--` muted. The engine switches in fixed cells, two to a row |
-| 14 | The routine editor's text at T_UI (12 px) in the mono font |
-| 13 | S2d: disabled sliders (RPM and Rollers without the dyno) dim, not white |
-| 16 | S2b: off lamps are FAINT rings with readable MUTED text; needles and major ticks white |
-| 17-22 | S1d: no research path, no "RPM (rpm)", no "·" badge |
-| 24 | S1a, S2d: the no-ROM empty state (one title, one button), panes empty under their header bars. The disabled Run is drawn as the other disabled buttons (border, muted label), not as a faded accent |
-| 25 | §5.3: while the routine drives the engine, sliders are meters, switches lamps in the switches' cells (the controls column has the same bounds as in 12; the harness asserts it), Gear and Ignition show their value; Start and Stop disabled |
-| 26 | S1e: the Open ROM tooltip shows the binding |
-| 27-29 | S1b: another strategy (GUF1 `A9P.BIN`, no ledger): Use Engine and Key cycle disabled with the profile tooltips, MIL `--` |
-| 30 | §5.3: the HSI pins the engine drives are lamps with their frequency and duty in fixed mono slots, one pin to a row; values clear of the scrollbar |
+| 01 | S2a-S2d: accent on Run and the selected speed, no SFR tint, 12 px toolbar, one header bar per column. S4: the toolbar groups, the status bar at the bottom edge. S8: no theme control in the toolbar (View > Theme) |
+| 02 | S2c: the status line while running in fixed slots. S6: under 20 % of register bytes lit, the PC row at 40 % accent clear of the gutter |
+| 03, 04 | S4: fixed tab labels, counts in the tab header, the Record checkbox on Trace |
+| 05, 10-13, 25, 30 | S5: one Vehicle selector, the PIP control in Manual only, the Engine controls and readouts inside the panel, ECU against Engine in WARN; §5.3 indicators while a routine drives (25) or the engine drives the pins (30) |
+| 06-09 | S5: State, Inputs and Codes, each one click; S6: the pinned CPU block |
+| 14, 15 | S4: the panel height does not change with the tab or a running routine; S7: the routine list keys |
+| 16 | S7: one lamp row, dials sized from the window, the caption above the hub and the readout below it clear of the numerals, ECT from -40 °F; the run chip, Run and Step in the tab bar |
+| 17, 18 | S7: each group heads the list once, `section()` headers, then Undefined |
+| 19 | S7: the plot on round steps with every grid line labelled; the sentinel end X values muted |
+| 20-22 | S7: the axis titles above the grid, `used_when` on one line under the title; λ and AFR |
+| 23 | A routine run to its end at 10x; the user's sliders back afterwards |
+| 24, 26 | S1a: the no-ROM empty state; S1e: the Open ROM tooltip with its binding |
+| 27-29 | S1b: another strategy (GUF1 `A9P.BIN`, no ledger): the gated controls disabled with the profile tooltips |
+| 31-33 | S3: the stop reason in the run chip, the inline go-to error, a routine result as a toast; no banner |
+| 34 | S4: the split dragged; S6: the register grid scrolls under the pinned block |
+| 35, 37 | S4: the Break on menu; S6: a selected disassembly row and F9 |
+| 36 | S5: Run KOEO from Codes, finished with codes on the STO line |
+
+The menu bar (S8) is native and is not in any shot; the harness checks it through the platform's
+menu list and the keys it binds.
 
 Notes:
 - 11: the engine leaves cranking within a fraction of a second at 1x, so the shot shows it

@@ -5,9 +5,13 @@
 bottom 0 498 1280 300
 bottom-tabs 0 498 1280 26
 cpu 0 33 371 465
+cpu-pinned 0 61 371 77
+cpu-registers 8 138 355 30
 disasm 372 33 548 465
 engine-controls 8 557 330 230
 engine-switches 350 557 156 48
+pc-fill 392 271 528 18
+pc-gutter 372 271 20 18
 periph 921 33 359 465
 right-select 929 37 194 20
 rpm-row 8 661 330 22

@@ -71,6 +71,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   across the top; the tab bar has the run chip; Space pauses and runs, S and F10 step, and Cmd-I
   opens no second window, all pressed in the Instruments window; a click on the Tables list gives
   it the keys, and Down, End, Up and Home move its selection.
+- Shortcut checks (a launch of their own, no shot): the menu bar is set with the app menu, File,
+  Run, View and Window; Cmd-1 to Cmd-5 select the bottom tabs, Alt-Cmd-1 to 3 the right column's
+  segments, Ctrl-1 to 3 the speed; Cmd-L puts the keys in go-to (Space there does not run), Esc
+  gives them back to the window (Space runs again); View > Theme switches the theme and the menu
+  marks it.
 - Routine list check (14): a click on the selected routine gives the list the keys; Down, End and
   Home move the selection.
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.

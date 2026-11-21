@@ -564,6 +564,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         s.snap(out, "29-other-strategy-engine-tooltip", main);
     }
 
+    shortcuts(kind, rom);
     messages(kind, rom, out);
     koeo(kind, rom, out);
     split(kind, rom, out);
@@ -609,6 +610,52 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     assert_eq!(row(s), Some(rows - 2), "Up selects the one above");
     s.key(win, "home");
     assert_eq!(row(s), Some(0), "Home selects the first");
+}
+
+/// L10 and §5.4: the menu bar is set with every menu and its check marks, and the new keys act
+/// (tabs, right column, speed, go-to focus, Esc, theme).
+fn shortcuts(kind: ThemeKind, rom: &Path) {
+    let mut s = Session::launch(kind, rom);
+    let main = s.main;
+    let names = s.cx.update(|cx| cx.get_menus()).expect("the menu bar is set").iter().map(|m| m.name.to_string()).collect::<Vec<_>>();
+    assert_eq!(names, ["EEC-IV", "File", "Run", "View", "Window"]);
+    for (keys, tab) in [("cmd-2", BottomTab::HsoLog), ("cmd-3", BottomTab::Trace), ("cmd-4", BottomTab::Vehicle), ("cmd-5", BottomTab::Routines), ("cmd-1", BottomTab::Memory)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.tab), tab, "{keys}");
+    }
+    for (keys, pane) in [("alt-cmd-2", RightPane::Inputs), ("alt-cmd-3", RightPane::Codes), ("alt-cmd-1", RightPane::State)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.right), pane, "{keys}");
+    }
+    for (keys, speed) in [("ctrl-2", Speed::X10), ("ctrl-3", Speed::Max), ("ctrl-1", Speed::X1)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.speed), speed, "{keys}");
+    }
+    // Cmd-L puts the keys in go-to (Space then types, and does not run); Esc gives them back.
+    s.key(main, "cmd-l");
+    assert!(s.app(|a, window, cx| a.goto_input.read(cx).focus_handle(cx).is_focused(window)), "Cmd-L focuses go-to");
+    s.key(main, "space");
+    assert!(s.app(|a, _, _| !a.running), "Space in go-to does not run");
+    s.key(main, "escape");
+    assert!(s.app(|a, window, _| a.focus.is_focused(window)), "Esc returns the keys to the window");
+    s.key(main, "space");
+    assert!(s.app(|a, _, _| a.running), "and Space runs again");
+    // View > Theme: the theme changes and its check mark follows.
+    let other = if kind == ThemeKind::Modern { ThemeKind::Retro } else { ThemeKind::Modern };
+    let action: Box<dyn Action> = if other == ThemeKind::Retro { Box::new(crate::app::ThemeRetro) } else { Box::new(crate::app::ThemeModern) };
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+    s.cx.run_until_parked();
+    s.draw(main);
+    assert_eq!(theme::kind(), other, "View > Theme");
+    let checked = |s: &mut Session, name: &str| {
+        let menus = s.cx.update(|cx| cx.get_menus()).expect("menus");
+        let view = menus.iter().find(|m| m.name.as_ref() == "View").expect("View");
+        let theme = view.items.iter().find_map(|i| match i { OwnedMenuItem::Submenu(m) if m.name.as_ref() == "Theme" => Some(m), _ => None }).expect("Theme");
+        theme.items.iter().any(|i| matches!(i, OwnedMenuItem::Action { name: n, checked: true, .. } if n.as_str() == name))
+    };
+    assert!(checked(&mut s, if other == ThemeKind::Retro { "Retro" } else { "Modern" }), "the menu marks the new theme");
+    // The next launches draw in this run's theme again.
+    s.cx.update(|cx| theme::apply(kind, cx));
 }
 
 /// L5: Run KOEO in the Codes segment runs the built-in self-test, shows its log, and the codes
