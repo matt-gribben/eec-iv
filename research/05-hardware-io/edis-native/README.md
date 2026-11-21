@@ -74,21 +74,21 @@ reference image's bytes (FACT, checked 2026-11-21).
 | SAW | hso:5 | hso:8 | hso:8 | hso:8 | hso:8 |
 | Timer tick | 2.4 µs | 2.4 µs | 2.4 µs | 2.4 / **2.0** µs | **2.0** µs |
 | Multi-spark flag | 0xCE96 = 0 | 0xD324 = 0 | 0xCF7E = 0 | 0xEA50 = 0 | 0xE886 = 1 |
-| Spark word (RAM) | 0x0358, before the clamp | 0x0338, before the clamp | 0x033C, after it | 0x0654, after it | 0x0568, after it |
+| Spark word (RAM) | **0x0258**, before the clamp | 0x0338, before the clamp | 0x033C, after it | 0x0654, after it | 0x0568, after it |
 | RPM × 4 (RAM) | Ra6 | Ra4 | Ra4 | Raa | Raa |
 | `maf.curve` | 0xC02A | 0xC020 | 0xBE22 | 0xD9A6 | 0xD814 |
 | `thermistor.curve` | 0xC2D8 | 0xC1B0 | 0xC0E0 | 0xDBA6 | 0xD9FC |
 | `injectors.dead_time` | 0xCB78 | 0xCD6C | 0xC892 | 0xE548 | 0xE3B4 |
 | Injectors | hso 6, 7: set together once per revolution, 2 for 6 cylinders | hso 0-3 | hso 0-5 | hso 0-5 | hso 0-7 |
 | `idm` | hsi:7 | hsi:7 | hsi:7 | hsi:7 | hsi:7 |
-| `bp` | hsi:2 | hsi:2 (needed to fuel) | **none** | hsi:2 | hsi:2 |
+| `bp` | hsi:2 handler, unused: BP inferred ([0xC2FA] = 0) | hsi:2 (needed to fuel) | **none** | hsi:2 | hsi:2 |
 | `vss` | hsi:5 | hsi:5 | hsi:5 | hsi:5 | hsi:5 |
 | `cid` | hsi:6, off | hsi:6 | hsi:6 | hsi:6 | hsi:6 |
 | `ect`, `act` | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 | ad:8, ad:9 |
 | A/D not converted | 0, 5 | 0, 5 | 0, 5 | none | none |
-| `isc`, `evr`, `am1`, `am2` | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+| `isc`, `evr`, `am1`, `am2` | hso:8, lso:2, lso:0, port_out:0x092F.4 ([ANY1.md §8.3](./ANY1.md#83-outputs)) | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
 
-The spark word is the strategy's commanded spark in quarter-degrees. On ANY1 and ANTI it is
+The spark word is the strategy's commanded spark in quarter-degrees. CONFLICT (2026-11-21, `any1-e4`): ANY1's was first given as 0x0358, adding the short-indexed offset 0xD8 unsigned; the CPU sign-extends it, so it is 0x0258 (FACT, run). The ANTI, VET1, CZAW0 and DZA1 addresses in this row are unchecked against that rule. On ANY1 and ANTI it is
 stored before the min/max clamp, so the SAW can differ from it where the clamp acts (FACT,
 listings); E4's "fired advance equals commanded" check must clamp it the same way. The 260 µs SAW
 floor in every group is the multi-spark mode's: its bit is the one set when the +0x800 adder is

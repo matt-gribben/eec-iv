@@ -35,7 +35,7 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 | Item | Value | Label |
 |---|---|---|
 | Channel | **HSO 5**; command table entry 0x4762 holds 0x55 (set ch5) and the next entry, 0x476A, holds 0xC5 (clear ch5); loaded at 0x596D `ldw R96,4762` | FACT (listing, ROM bytes, run) |
-| Spark word | RAM 0x0358 (`[R74+0xD8]`, R74 = 0x0280), signed, quarter-degrees; stored at 0x58AE, **before** the min/max clamp at 0x58B2-0x58C9, so the SAW can differ from it when the clamp acts | FACT (`watch=58ae`: 0x6B = 26.75° at 2500 rpm with SAW 854 µs) |
+| Spark word | RAM **0x0258** (`[R74+0xD8]`, R74 = 0x0280; `c3,74,d8,54` is short-indexed, so 0xD8 is −0x28), signed, quarter-degrees; stored at 0x58AE, **before** the min/max clamp at 0x58B2-0x58C9, so the SAW can differ from it when the clamp acts | FACT (run `spark_word`: 0x0258 = 0x6B = 26.75° at 2500 rpm with SAW 854 µs; 0x0358 reads −5632). CONFLICT corrected 2026-11-21: this row first gave 0x0358, adding the offset unsigned (§8.10) |
 | Formula | 0x58DA-0x58E2: µs = 0x604 + (q × 0xF999) >> 8, q in quarter-degrees: 1540 − 25.6 µs per degree | FACT (listing; run) |
 | Fixed 10° | Re2.2 set: 0x504 (1284 µs), 0x58D1 | FACT (listing) |
 | Clamps | floor 0x104 (260 µs) when Re3.6, else 0x44 (68 µs); ceiling 0x704 (1796 µs); 0x58E6-0x5907. Re3.6 is the bit set at 0x592D when the +0x800 adder is applied, so the 260 µs floor is the multi-spark mode's | FACT (listing) |
@@ -50,22 +50,22 @@ EDIS for types 1-3 too. FACT (code on 5287289).
 |---|---|---|
 | `pip` | hsi:0 | FACT (dispatch bit 0 → 0x531C; runs) |
 | `idm` | hsi:7 | INFERENCE: handler 0x44CA measures edge times only when R4F.4 (EDIS) is set |
-| `bp` | hsi:2 | INFERENCE: period handler at 0x4951-0x4967 has A9L's BP shape (A9L 0x3590); enabled by the base mask 0x85 |
+| `bp` | hsi:2 | FACT that the handler 0x4951-0x4967 stores the edge-to-edge period at 0x012C (run `bp_159`/`bp_120`: 1311 and 1736 ticks). FACT that ANY1.bin does not use it: `[0xC2FA]` = 0 in all 8 images selects the inferred barometer at 0x6975 (§8.4) |
 | `vss` | hsi:5 | INFERENCE (weak): rising-edge count and timestamp pairs (0x492B-0x4951), run on HSI bit 5 (FACT, listing); enabled by 0xC2EE = 1. Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `cid` | hsi:6 | INFERENCE: handler 0x576B, called on HSI bit 6 at 0x490A (FACT, listing), tests PIPsC = 4, `[Rfe+6]` and the sync bits; off (enable 0xD715 = 0). Reverse of GUFB (A9L), which has CID on hsi:5 and VSS on hsi:6: see [README §2](./README.md#2-summary-table). |
 | `ki` | hsi:1 | INFERENCE: flag only; off (enable 0xCEC8 = 0) |
 | HSI mask | 0xA5 (lines 0, 2, 5, 7) | FACT (run) |
 | `saw` | hso:5 | FACT |
 | injectors | hso:6, hso:7, two channels for six cylinders, each one pulse per revolution, set together (ch6 then ch7, back to back) | FACT (run: 0.33 sets per PIP at 3 PIPs/rev; set order). Bank fire, three cylinders each: INFERENCE. Which three: UNKNOWN |
-| other HSO | ch2 (about 1 ms pulses in bursts) and ch8 (160 Hz, 57-66 % duty) | FACT that they run; function UNKNOWN (ch8 is a candidate for ISC, INFERENCE weak) |
-| A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; **not 0 (TAR) or 5 (EGO2)** | FACT (run) |
+| other HSO | ch2 is the data output link (DOL), ch8 the idle-air (ISC) duty at 160 Hz, ch9 a copy of STO, ch10 the 1 ms software timer; ch1 is the torque-converter clutch on the four automatic members | FACT (§8.3) |
+| A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12; **not 0, 5, 13, 14 or 15** | FACT (listing: the scan table 0x4724 lists 1, 2, 3, 4, 7, 8, 9, 10, 11, 12; channel 6 is converted at 0x3892, 0x497C and 0x531C; no other write to the A/D command). The 15 first reported here was a probe artefact (§8.10) |
 | `maf` | ad:6 | FACT (Vmaf = ad6 × 0x2800 / `[R72+0x8E]`, 0x5D23-0x5D2B; ad6 0x100/0x300 gives 0x4000/0xC000) |
-| `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§5). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |
+| `ect`, `act` | ad:8, ad:9 | FACT (§8.2): Rab follows ad8 and Rac follows ad9; cranking fuel follows ad8 alone; KOEO codes 117/118 test ad8 and 112/113 test ad9 |
 | `vpwr` | ad:2 | FACT (Vbat × 16 byte at 0x0366: 0x6F at 0x100 counts, 0xDF at 0x200) |
 | `vcal` | ad:1 | INFERENCE (A9L layout; varying ad1 moves the MAF and Vbat results) |
 | `tp`, `ego1` | ad:7, ad:11 | INFERENCE (A9L layout; ad7 moves the load-axis lookups) |
 | ad 3, 4, 10, 12, 15 | | UNKNOWN roles (A9L has OCC, SCCS, NDS, EVP on 3, 4, 10, 12) |
-| `isc`, `evr`, `fp`, `am1`, `am2` | | UNKNOWN. Bench runs toggle LSO bits 6 and 7 and BIDI bits 0, 3 and 7 only |
+| `isc`, `evr`, `fp`, `am1`, `am2` | hso:8, lso:2, lso:7, lso:0, bidi:6 (port 0x092F.4) | FACT for the code; role names INFERENCE (§8.3) |
 
 ## 5. Air metering and the curves the plant inverts
 
@@ -93,13 +93,174 @@ the same scale constant and the same shape). Each list has X falling strictly, a
   The plant takes one injector per signal and one pulse per cycle (`engine.rs` fuel step), so it
   would under-fuel by the bank-fire factor. `[plant]` has no key for it.
 - `bench` and `dashboard` prerequisites (readings RAM, OCC/FPM bench model): not traced, except
-  RPM × 4 in Ra6 and the spark word at 0x0358.
+  RPM × 4 in Ra6 and the spark word at 0x0258.
+
+Section 8 closes these points; the draft ledger is
+[`../../09-calibrations/58665f2f/ledger-draft.toml`](../../09-calibrations/58665f2f/ledger-draft.toml).
 
 ## 7. Reproduce
 
 ```
 probe eec-iv/eecanalyzer/ANY1/ANY1.bin 3 2500 3 poke=d712:01        # selector test
-probe eec-iv/eecanalyzer/ANY1/ANY1.bin 3 2500 2 watch=590b:f8 watch=58ae:74 watch=58ae:54
+probe eec-iv/eecanalyzer/ANY1/ANY1.bin 3 2500 2 watch=590b:f8        # (watch=58ae:74 printed R74, not the spark word)
 probe eec-iv/eecanalyzer/ANY1/ANY1.bin 3 1500 3 fn=61db fn=6251 vary=8:100:300
 fdump eec-iv/eecanalyzer/ANY1/ANY1.bin c02a w ; fdump ... c2d8 sb ; fdump ... cb78 b
 ```
+
+## 8. Gaps closed for E4 (branch `any1-e4`, 2026-11-21)
+
+The owner chose ANY1 as the first strategy to get a full engine profile in E4. This section closes
+what §4 and §6 left open. Method: the walked listing, an alignment of it against the annotated
+A9L listing (`tools/align.py`: 2831 of 9826 ANY1 instructions fall in runs of six or more that
+have A9L's instruction shapes, which carries A9L's names to ANY1's RAM and routines), and
+headless runs with `tools/any1run.rs`. Every run named below is regenerated by
+`tools/any1_runs.sh BIN OUT`; the log name is the run name. Short-indexed operands are
+sign-extended: `[R72+98]` is 0x0180 − 0x68 = 0x0118 (FACT, CPU rule; §8.10 has the error this
+caused before).
+
+RAM base registers (FACT, listing 0x2167-0x217B): R72 = 0x0180, R74 = 0x0280, R76 = 0x0380,
+R78 = 0x0480, R7A = 0x0580, R7C = 0x0780.
+
+### 8.1 Members
+
+| Item | Value | Label |
+|---|---|---|
+| Code | the eight walked listings are identical (9826 instructions); the images differ only at 0x2004-0x200B (header words) and from 0xC016 up (calibration) | FACT (`cmp` of the listings; byte compare) |
+| Transmission switch 0xD71E | 0 in ANY1, GUM0, HAG0, NAP2; **2** in KIP0, LAG0, M3Y, RAT1 | FACT (bytes). The value 2 enables the converter-clutch and 3-4 shift outputs and their KOEO tests (§8.5) |
+| MAF curve 0xC02A-0xC0A9 | ANY1 = GUM0 = HAG0 = NAP2; LAG0 = M3Y = RAT1; KIP0 its own | FACT (bytes) |
+| 0xCBED (port 0x0930 bit 4 input enable) | 1 on the four automatic members, 0 on the others | FACT (bytes) |
+| Same in all 8 | 0xD712 = 4 (SAW), 0xD71F = 6 (PIPsC), 0xD715 = 0 (CID off), 0xC2EE = 1 (VSS on), 0xCEC8 = 0 (knock off), 0xC2FA = 0 (BP sensor off), 0xD720 = 2 (two HEGOs), 0xD72F = 0 (no thermactor test), 0xCCA9 = 0, 0xCCAE = 0 (no fan tests), 0xCC28 = 1 (purge test), 0xCE96 = 0 (no multi-spark) | FACT (bytes) |
+
+So ANY1.bin is one of the four members with no electronic gearbox control. INFERENCE: those four
+are the manual-gearbox calibrations and the other four the A4LD ones (the outputs below are the
+A4LD's converter clutch and 3-4 shift solenoid; the catalogue does not say which catch code is
+which gearbox).
+
+### 8.2 A/D channels
+
+The background scan table at 0x4724 lists channel and result address (FACT, bytes): 1 → 0x010E,
+2 → 0x010A, 3 → 0x010C, 4 → 0x011A, 7 → 0x011E, 8 → 0x0110, 9 → 0x0112, 10 → 0x0116,
+11 → 0x0118, 12 → 0x0114. Channel 6 is converted alone at 0x3892 (KOEO), 0x497C and 0x531C
+(PIP) into 0x0120. Results are left-justified (counts × 64).
+
+| Ch | Role | Evidence | Label |
+|---|---|---|---|
+| 0 | none | not in the table; no other conversion | FACT |
+| 1 | VCAL | Vmaf = MAF × 0x2800 / [0x010E] at 0x5D23-0x5D2B; the battery scale divides by it at 0x6803 | FACT (use); the name is A9L's (aligned at 0x6803 with A9L 0x3C07) |
+| 2 | VPWR | Vbat × 16 at 0x0366 follows it (§4); KOEO 513 when below [0xD74A] = 400 counts (0x3964) | FACT |
+| 3 | OCC | the KOEO output-circuit check reads the change of [0x010C] while it toggles each output (0x3B1F-0x3B36; §9.4) | FACT |
+| 4 | **EGO2** | [0x011A] is compared with 0xD5C0 (855 counts) and sets Rea.6 at 0x675C-0x6777, the second copy of the EGO1 code; [0xD720] = 2 HEGOs | FACT |
+| 5 | none | not converted | FACT |
+| 6 | MAF | §5 | FACT |
+| 7 | TP | KOEO 122 below [0xD772] = 80 counts, 123 above [0xD770] = 990 counts (0x38BF-0x38D5) | FACT (codes per `research/06-diagnostics/tables.md`) |
+| 8 | **ECT** | Rab (signed, 2 °F) follows ad8 (runs `ectact_swap_a/b`); cranking fuel follows ad8 alone: 129.6 ms cold (0x300) against 31.3 ms hot (0x100), whatever ad9 is (runs `crank_pw_*`); KOEO 117 below [0xD778] = 40 counts and 118 above [0xD77A] = 935 counts (0x384E-0x3864) | FACT |
+| 9 | **ACT** | Rac follows ad9; KOEO 112 below [0xD76A] = 40 counts, 113 above [0xD76C] = 935 counts (0x38DF-0x38F5) | FACT |
+| 10 | NDS | KOEO 522 ("not in park or neutral") with 512 counts, none with 256 (runs `koeo_ad10_200`, `koeo_pass`); read at 0x66E3, A9L's Dndsup code | FACT |
+| 11 | EGO1 | [0x0118] against 0xD5C0 sets Rea.7 (0x6739-0x6757) | FACT |
+| 12 | EVP | the KOEO EGR check passes [0x0114] with code pair 328/334 or with 335, chosen by Rdc.6 and Re6.6 (0x38FF-0x3914) | FACT (codes); EVP against PFE by calibration is INFERENCE from the two code sets |
+| 13-15 | none | not converted | FACT |
+
+The earlier INFERENCE "ad8 ECT, ad9 ACT from A9L's layout" is now FACT from coolant-only
+consumers. Note that the raw slots are not A9L's: A9L puts ECT at 0x0112 and ACT at 0x0114
+(A9L scan table 0x225F), ANY1 puts ECT at 0x0110 and ACT at 0x0112.
+
+### 8.3 Outputs
+
+LSO (SFR 0x02) is written from R46 and BIDI (SFR 0x03) from R47 at 0x4BA5-0x4BB8, as on A9L, with
+two differences (FACT, listing): ANY1 masks R47 with 0xEB before writing BIDI and port 0x092F (bits
+2 and 4 never leave), and it sets R47 bits 0 and 3 on every pass (`orb R47,9` at 0x4BA2). Port
+0x092F receives (R47 & 0xEB) >> 2. Only BIDI bits 0 and 1 are pins (8061 SM, `periph.rs`); R47
+bits 3, 6 and 7 reach the outside through 0x092F bits 1, 4 and 5. The write sites of every R46
+and R47 bit are listed in the run-free check `grep -E '(orb|an2b|xrw|orw|an2w|clrw) +R4[67]'` on
+the listing; the roles:
+
+| Pin | Image bit | What drives it | Role | Label |
+|---|---|---|---|---|
+| lso:0 | R46.0 | thermactor air logic 0x9C4F-0x9CFC, the shape of A9L's (A9L Sbs1, aligned 0x9C5B ↔ A9L 0x6210); OCC code 564 when [0xCCA9] = 1 (0x3A7B-0x3A93) | AM1 (air bypass), or the fan relay when 0xCCA9 = 1 | FACT (code); INFERENCE (names, A9L's and the code meanings). [0xD72F] = 0: no thermactor test on any member |
+| lso:1, lso:3, lso:5 | R46.1, .3, .5 | no write site | not driven | FACT. A9L's DOL, ISC and STO moved to HSO 2, HSO 8 and R47.7 |
+| lso:2 | R46.2 | duty from the EGR loop 0x49A3-0x49D9; OCC 558 (0x3A61) | EVR | FACT (code); INFERENCE (name from code 558) |
+| lso:4 | R46.4 | 0x9B40-0x9B98 (RPM, timers, flags Rcb); OCC 566 only when [0xD71E] = 2 (0x3AB5) | 3-4 shift solenoid on the four automatic members | FACT (code); INFERENCE (name from code 566) |
+| lso:6 | R46.6 | 0x9EE0-0x9F3E: set at WOT (Rd0.7) while [0x036A] < [0xCC98], and under other flags; the port bit is also toggled directly as the watchdog (`xorb R2,40` at 0x43ED, 0x43F5, 0x4C84, 0x4C8C) | WOT A/C cut-out | FACT (code); INFERENCE (name: A9L's LSO 6 is ACC/WD) |
+| lso:7 | R46.7 | on while Tslpip (0x0146) < 0x0400 (1/1024 s) at 0x827A-0x828E; forced on in the KOEO pump test (0x39EB); OCC 556 | fuel-pump relay | FACT (code; run `keyon_outputs`: on 0-1.005 s; run `start_outputs`: on again 1.053 s, 53 ms after PIP starts) |
+| bidi:0 | R47.0 | set on every pass | held on | FACT |
+| bidi:1 | R47.1 | on-time [0x0128] and period [0x0129] at 0x4B78-0x4B90 (set at 0x9E15/0x9E20, A9L's Purg_on_time and Purge_period); OCC 565 through [0x0128] = 0x80 (0x3A3D) | canister purge | FACT |
+| port_out:0x092F.1 | R47.3 | set on every pass | held on | FACT |
+| port_out:0x092F.4 | R47.6 | thermactor logic (A9L Iac, aligned 0x9C58 ↔ A9L 0x620D); OCC 553 when [0xD72F] = 1, 563 when [0xCCAE] = 1 | AM2 (air diverter), or the high fan when 0xCCAE = 1 | FACT (code); INFERENCE (names) |
+| port_out:0x092F.5 and hso:9 | R47.7 | the STO/MIL bit; 0x4AC3-0x4AD1 loads HSO command 0x19 or 0x09 from it on every 1 ms pass | STO / MIL | FACT (code; run `koeo_sto_hso9`: HSO 9 carries the seven 5.03 ms cells of 111-10-111). Which of the two sinks is the module's STO pin and which drives the lamp is harness, INFERENCE (§9.2) |
+| hso:1 | (Rcb.3) | 0x4B56-0x4B6F: command 0x11 or 0x01; OCC 629 through a direct HSO test of channel 1 when [0xD71E] = 2 (0x3A68-0x3A75) | torque-converter clutch, automatic members only | FACT (code; run `hso_loaders_lag0` loads ch1 on LAG0, `hso_loaders_any1` never does on ANY1); INFERENCE (name from 629) |
+| hso:2 | (Re4.4) | 0x4AE8-0x4AF6, the DOL toggle that A9L has on LSO 1 (aligned 0x4ADF ↔ A9L 0x3437 `Dol ^= 1`) | data output link | FACT |
+| hso:4 | | entries 0x4752/0x475A (commands 0x54/0xC4), scheduled at 0xA7AB, A9L's knock-sensor charging pulse (aligned 0xA7BC ↔ A9L Kts_pending); gated by [0xCEC8] = 0 | knock-sensor pulse, off on all 8 | FACT |
+| hso:5 | | §3 | SAW | FACT |
+| hso:6, hso:7 | | §8.6 | injectors, one per bank | FACT |
+| hso:8 | (Rb2) | 160 Hz (period 0xA2C ticks = 6250 µs), high time = Rb2 × 0x1458 / 65536 at 0x9790; Rb2 is A9L's Iscdty (same code: `cmpw Rb2,7d70` 0x95B5 ↔ A9L 0x5D52; crank duty 0x90FF ↔ 0x58FB; default [0xCCBC] 0x910D ↔ 0x590E); 0x8000 = 100 % | idle-air (ISC) duty | FACT |
+| hso:9 | | STO copy (above) | | FACT |
+| hso:10 | | `ldb Rd,2a` (0x4B9F, 0x2162, 0x4A21): the 1 ms software interrupt, as A9L | timer | FACT |
+
+ISC transfer: the duty is fn 0xCCFC of the desired air [0x034A], times fn 0xCD2C of load / 256
+(or [0xD85A]), times [0xC58E] / 32768, plus [0xC590], clamped at 0x8000 (0x96C4-0x970A). 0xCCFC
+has A9L's 0x9256 shape: 32768 (100 %) above X = 9074, zero at X = 0 (FACT, bytes; the X unit
+1/4096 lb/min is A9L's, INFERENCE).
+
+### 8.4 HSI lines and input ports
+
+| Line | Role | Evidence | Label |
+|---|---|---|---|
+| hsi:0 | PIP | §4 | FACT |
+| hsi:1 | KI | mask bit 1 only when [0xCEC8] ≠ 0 (0x2197); 0 in all 8 | FACT: off |
+| hsi:2 | BP sensor input, unused | the handler stores the edge-to-edge period at 0x012C (1311 ticks at 159 Hz, 1736 at 120 Hz: runs `bp_159`, `bp_120`). 0x6975 tests [0xC2FA]: non-zero converts that period (fn 0xC1DC) into Bp; zero (all 8) infers Bp at 0x6981-0x69D5 from load at wide-open throttle (RPM, TP and ECT windows from 0xC2FC-0xC30A). Bp is the KAM byte 0x070F (A9L's Bp, 3 aligned reads), reset to [0xCCC4] = 224 on a KAM fault (0x4807) | FACT |
+| hsi:3 | STI | not in the mask; the level sample Rb is XORed with 0x08 at 0x4C50 (grounded = 1), debounced into Rc6.3, and Re7.1 = Rc6.3 or R49.3 (0x67F1-0x67FA) | FACT |
+| hsi:4 | A/C request | KOEO sends 539 ("A/C on") with HSI4 high and not with it low (runs `koeo_ac_on`, `koeo_pass`) | FACT (behaviour); name from code 539 |
+| hsi:5 | VSS | 0x0288 is proportional to the frequency: 4608, 9215, 18433 at 20, 40, 80 Hz (runs `vss_*`); handler 0x492B | FACT |
+| hsi:6 | CID | handler 0x576B; [0xD715] = 0 keeps it out of the mask | FACT: off |
+| hsi:7 | IDM | handler 0x44CA, only with R4F.4 (type ≥ 4). It measures each pulse and compares it (tolerance [0xD7D2] = 53 ticks, 127 µs) with the table 0xD7BE: 511 µs (normal firing, 0x452F), then 1536, 511, 768, 511, 511, 1025 µs (index into a diagnostic table, 0x4535-0x4540), then 130 µs (0xD7CC: sets R2B.0, 0x4547-0x4551) | FACT. That 511 µs is the per-firing pulse agrees with `../edis.md` §7 (512 µs); the other widths are the module's diagnostic codes that `../edis.md` §7 calls UNKNOWN: now FACT as the ROM decodes them, their meanings UNKNOWN |
+| port_in:0x0930.1 | octane adjust | KOEO 341 with the bit set (run `koeo_port930_02`) | FACT (behaviour); name from code 341 |
+| port_in:0x0930.3 | fuel-pump monitor | debounced into Rc7.5; KOEO 543 when it stays low with the pump on, 542 when it stays high with the pump off (0x39EB-0x3A04) | FACT |
+| port_in:0x0930.4 | brake on/off | Rea.1 = Rc7.6 when [0xCBED] ≠ 0 (0x67E2-0x67EE), A9L's Biflg code; set only on the automatic members | FACT (code); INFERENCE (name) |
+| BIDI pin 0 input | power-steering pressure switch | R27.4 = Rc7.0 (0x672D-0x6733), A9L's Powsfg code | FACT (code); INFERENCE (name) |
+
+Since BP is inferred on all 8 images, `bp` is not a line the plant has to drive; the KOEO pass
+does not need it either (run `koeo_bp_wave` gives the same 111 as `koeo_pass`).
+
+### 8.5 Gearbox
+
+FACT: with [0xD71E] = 2 the strategy drives the converter clutch on HSO 1 and the 3-4 shift
+solenoid on LSO 4, and KOEO tests them (629 and 566); with 0 it does neither. ANY1, GUM0, HAG0 and
+NAP2 have 0, KIP0, LAG0, M3Y and RAT1 have 2 (§8.1). No shift-solenoid 1 or 2 output and no EPC
+output exist in the code (FACT: no other HSO/LSO/BIDI write site; the CM code table has no 6xx
+code). INFERENCE: the A4LD's 1-2-3 shifts are hydraulic, which is why only 3-4 and the clutch
+are electronic.
+
+### 8.6 Injectors
+
+| Item | Value | Label |
+|---|---|---|
+| Channels | hso:6 and hso:7, one HSO entry each (0x4772, 0x478A) | FACT |
+| Running | each fires once per revolution, ch6 then ch7 back to back (runs `pw_*`: 25 sets per second at 1500 rpm) | FACT |
+| Cranking | both together once per engine cycle, every 6 PIPs (run `crank_200`: every 0.60 s at 200 rpm), 24.9 ms at ECT 0x8C counts | FACT |
+| Pulse width | (2 × [0x035C] + [0x030E]) × 2.4 µs for ch6, [0x035E] for ch7; [0x030E] is A9L's Pwoff (aligned 0x6867 ↔ A9L 0x3C6C). Steady state: 3211 µs at 1500 rpm ((2 × 526 + 286) × 2.4 = 3211.2), 2179 at 2500, 1930 at 3000 (runs `pw_1500/2500/3000`) | FACT |
+| Per-bank fuel | 0x035C/0x035E are written per bank from [R52 + 0x35C] (0x5DF7); lambda per bank at 0x0360/0x0362 (A9L's Lambse1/Lambse2, 6 and 4 aligned sites) | FACT |
+| Bank and EGO | two HEGOs (ad11, ad4) and two injector channels with per-bank fuel and lambda | INFERENCE: ch6 is the bank of EGO1 and ch7 the bank of EGO2, three cylinders each. The draft gives `injector_banks = [0, 1]`, not the edis-native draft's `[0, 0]` |
+| Injection timing | start = PIP edge time + PIP period × [0x0272] / 8192 (0x5F5B-0x5F6B, A9L's Ibeta code) | FACT (code) |
+
+### 8.7 Cranking and loss of spark
+
+- Cranking flag Re2.7 and underspeed Re2.2 (A9L Cranking and Undsp, 11 aligned sites; run
+  `crank_200`: Re2 = 0x84 at 200 rpm). FACT.
+- The SAW is the fixed 1284 µs (10°) on every PIP while cranking (Re2.2, 0x58D1). FACT.
+- ISC duty while cranking is 99 % (HSO 8 high 6199 of 6250 µs at 200 rpm). FACT (run `crank_200`).
+- Loss of spark is the EDIS module's behaviour (10° on its own timing when the SAW is missing,
+  `../edis.md`); the ROM has no LOS branch of its own. What the ROM does see is IDM: a missing
+  normal 511 µs pulse feeds its IDM fault logic (0x44CA onward). FACT for the code paths named;
+  the continuous codes are in the CM table (§9.3).
+
+### 8.8 Corrections (this pass)
+
+- Spark word 0x0258, not 0x0358 (§3 row corrected). The README's spark-word addresses for ANTI,
+  VET1, CZAW0 and DZA1 were computed the same way and are unchecked.
+- A/D channel 15 is not converted; the probe's count read the A/D result register after the
+  write and took its low nibble as a channel.
+- HSO 8 is the ISC duty and HSO 2 the DOL (previously UNKNOWN).
+- EGO2 is ad4 (previously "ad5 not converted, so one EGO"); the draft's `injector_banks = [0, 0]`
+  reasoning no longer holds.
+- BP is inferred on all 8 images; `bp` leaves `driven_hsi`.
+- `cid` and `ki`: FACT off (calibration bytes), no longer INFERENCE.

@@ -309,7 +309,7 @@ These are E4 plant work, not part of the ignition change. Each is FACT for the s
 | (e) The input ANTI needs | ANTI | Edges on HSI2 (INFERENCE: BP). Without them it sends no fuel. The plant drives `bp` already; only the ledger has to name it |
 | (f) Cranking SAW | all | Each sends a 1284 µs (10°) SAW while cranking, and DZA1 sends the bare 2048 µs multi-spark code. A9L sends none. The E2 model handles both. E4's DZA1 proof needs (g) first |
 | (g) 2.0 µs tick | W4D2, DZA1 | `hso_tick_us` above, then a machine that runs it |
-| (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 0x0358, ANTI 0x0338, VET1 0x033C, CZAW0 0x0654, DZA1 0x0568). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
+| (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 **0x0258**, ANTI 0x0338, VET1 0x033C, CZAW0 0x0654, DZA1 0x0568; ANY1's was first written 0x0358, which adds a short-indexed offset unsigned, and the other four are unchecked against that: `research/05-hardware-io/edis-native/README.md` §2). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
 
 ### Draft blocks per strategy
 
@@ -324,6 +324,11 @@ Keys marked `# proposed` need the change above. The `[signals]` blocks leave out
 are settled.
 
 #### ANY1 (`v3-58665f2f`, ANY1.bin), EDIS-6
+
+Superseded for ANY1 by the full draft ledger
+`research/09-calibrations/58665f2f/ledger-draft.toml` (branch `any1-e4`), which traces `isc`, `evr`,
+`fp`, `am1` and `am2`, takes `bp` out (BP is inferred on all eight images) and puts EGO2 on ad4. The
+block below is kept as the survey wrote it.
 
 Full draft: [`drafts/ANY1.toml`](../../../research/05-hardware-io/edis-native/drafts/ANY1.toml).
 

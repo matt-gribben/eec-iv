@@ -14,3 +14,12 @@ and `edisscan::load`): put them under that crate's `src/bin/` with
 | `gen_drafts.py` | Writes `../drafts/*.toml` from the values in the strategy notes (`python3 gen_drafts.py ../drafts`) |
 | `tomlcheck.rs` | Parses files with the emulator's `toml.rs` (`tomlcheck ../drafts/*.toml`) |
 | `check_drafts.py` | Compares every draft `reference` with its image's bytes, a function's whole list up to the ROM's X = 0 pair, and checks the selector's `reference` against `output` and `edis_from`; exits 1 on any mismatch (run from `research/`) |
+
+Added for the ANY1 profile (branch `any1-e4`, [`../ANY1.md`](../ANY1.md) §8-§9):
+
+| File | What it does |
+|---|---|
+| `any1run.rs` | Headless run of one image with a scripted plant: PIP speed schedule, A/D values and changes in time, static HSI levels, BIDI pin inputs, HSI square waves, input ports, a key cycle that keeps 0x0700-0x07FF, an OCC model (an A/D channel follows a count of LSO/BIDI outputs), a fuel-pump-monitor mirror, RAM sampling, write watches, STO decoding from an LSO bit or a BIDI latch bit, the LSO/BIDI change log, an HSO summary, the code that loads each HSO command (`cam`), and table/function lookups with their callers (`lookups`). Options in its header. A bin of the same crate as `probe.rs` |
+| `any1_runs.sh` | Regenerates every run `../ANY1.md` §8-§9 cites (`any1_runs.sh BIN_DIR OUT_DIR`), one log per run with its command on the first line |
+| `align.py` | Aligns a walked listing with the annotated A9L listing (`emulator/testdata/A9L_lst.txt`) by instruction shape (anchored 6-instruction runs, extended both ways) and writes the listing with each aligned A9L address and comment, the effective address of every indexed operand (short offsets sign-extended), and the operand correspondences (`align.py A9L_lst.txt ANY1.lst OUT`). The base registers in it are ANY1's |
+| `inlinefn.py` | Lists ANY1's inline-argument function lookups (the calls to 0x61AF-0x61BA and 0x6225-0x6230 followed by a table word and an input address): caller, function address, width, signs, input (`inlinefn.py ANY1.bin ANY1.lst`) |
