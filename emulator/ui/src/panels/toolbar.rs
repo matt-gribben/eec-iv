@@ -2,6 +2,7 @@
 //! edge.
 
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
+use crate::glossary;
 use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
@@ -46,7 +47,7 @@ impl EecApp {
                         refocus(this, window, cx);
                         this.open_rom_dialog(cx);
                     })), false),
-                theme::tip_action("Open ROM", Box::new(OpenRom)),
+                theme::tip_action(glossary::text("tb.Open ROM"), Box::new(OpenRom)),
             ), "@tb-open"))
             .child(theme::vsep())
             .child(theme::tipped(
@@ -60,7 +61,7 @@ impl EecApp {
                         this.toggle_run();
                         refocus(this, window, cx);
                     })), self.machine.enabled(Command::RunPause)),
-                theme::tip_action(if self.running { "Pause" } else { "Run" }, Box::new(RunPause)),
+                theme::tip_action(glossary::text(if self.running { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
             ))
             .child(theme::tipped(
                 "step-tip",
@@ -73,7 +74,7 @@ impl EecApp {
                         this.step_once();
                         refocus(this, window, cx);
                     })), false),
-                theme::tip_action("Step", Box::new(StepOnce)),
+                theme::tip_action(glossary::text("tb.Step"), Box::new(StepOnce)),
             ))
             .child(theme::tipped(
                 "reset-tip",
@@ -86,7 +87,7 @@ impl EecApp {
                         this.reset();
                         refocus(this, window, cx);
                     })), false),
-                theme::tip_action("Reset, clears KAM", Box::new(ResetMachine)),
+                theme::tip_action(glossary::text("tb.Reset"), Box::new(ResetMachine)),
             ))
             .child(theme::probe(
                 div().id("key-cycle-tip").flex_none().child(
@@ -100,15 +101,15 @@ impl EecApp {
                             refocus(this, window, cx);
                         })), false),
                 ).map(|d| match key_gate.err().filter(|_| has_rom) {
-                    Some(tip) => d.tooltip(theme::tip(tip)),
-                    None => d.tooltip(theme::tip_action("Key cycle, keeps KAM", Box::new(KeyCycle))),
+                    Some(tip) => d.tooltip(theme::tip(glossary::with("tb.Key cycle", tip))),
+                    None => d.tooltip(theme::tip_action(glossary::text("tb.Key cycle"), Box::new(KeyCycle))),
                 }),
                 "@tb-key-cycle",
             ))
             .child(theme::vsep())
             .child(theme::segmented(
                 "speed",
-                Speed::ALL.iter().map(|s| theme::Segment::new(s.label())).collect(),
+                Speed::ALL.iter().map(|s| theme::Segment::new(s.label()).about(glossary::text(&format!("speed.{}", s.label())))).collect(),
                 Speed::ALL.iter().position(|s| *s == self.speed),
                 true,
                 36.0,
@@ -131,7 +132,7 @@ impl EecApp {
                         this.open_instruments(cx);
                         refocus(this, window, cx);
                     })), false),
-                theme::tip_action("Instruments", Box::new(OpenInstruments)),
+                theme::tip_action(glossary::text("tb.Instruments"), Box::new(OpenInstruments)),
             ))
             .when_some(rom, |d, (name, size, strategy)| {
                 d.child(
@@ -143,7 +144,7 @@ impl EecApp {
                         .child(name)
                         .child(div().font_family(theme::mono()).child(size))
                         .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
-                        .when_some(rom_path, |d, p| d.tooltip(theme::tip(p))),
+                        .tooltip(theme::tip(glossary::with("tb.rom", rom_path.as_deref().unwrap_or("")))),
                 )
             });
         theme::probe(toolbar, "toolbar")
@@ -159,15 +160,8 @@ impl EecApp {
     /// that do not fit `window_w` are left out, the least used first.
     pub(crate) fn render_status(&mut self, window_w: f32, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
-        let muted = theme::muted();
-        let slot = move |chars: usize| (chars as f32 * t.t_note * MONO_ADVANCE).ceil();
-        let item = move |label: &'static str, value: String, chars: usize| {
-            h_flex()
-                .flex_none()
-                .gap_1()
-                .when(!label.is_empty(), |d| d.child(div().w(px(label_width(label, t.t_note))).flex_none().text_color(muted).whitespace_nowrap().child(label)))
-                .child(div().w(px(slot(chars))).flex_none().text_right().font_family(t.mono).whitespace_nowrap().child(value))
-        };
+        // A status item with the definition of `key` in its tooltip.
+        let item = move |key: &'static str, label: &'static str, value: String, chars: usize| status_item(t.t_note, label, value, chars).id(key).tooltip(theme::gloss(key));
         let bar = h_flex()
             .h(px(STATUS_H))
             .flex_none()
@@ -191,12 +185,12 @@ impl EecApp {
         // What sits left of the counters (they give way to it).
         let (mut vehicle, mut mil, mut routine) = (false, false, false);
         let mut bar = bar
-            .child(item("Time", emulated_time(cpu.states), 11))
+            .child(item("status.Time", "Time", emulated_time(cpu.states), 11))
             .child(
                 div()
                     .id("eff")
-                    .child(item("Speed", format!("{eff} ({})", self.speed.label()), 13))
-                    .tooltip(theme::tip("Emulated / wall, 1 s")),
+                    .child(status_item(t.t_note, "Speed", format!("{eff} ({})", self.speed.label()), 13))
+                    .tooltip(theme::tip(glossary::with("status.Speed", "Emulated / wall, 1 s"))),
             );
 
         // The vehicle strip: the engine's RPM and λ, the ECU's target, spark, load and loop.
@@ -210,11 +204,11 @@ impl EecApp {
                     .id("vehicle-strip")
                     .flex_none()
                     .gap(px(STATUS_GAP))
-                    .child(item("", format!("{:.0} rpm", e.state.rpm), 8))
-                    .child(item("λ", format!("{lam}/{target}"), 9))
-                    .child(item("Spark", ecu(&|r| format!("{:.1}°", r.spark_adv)), 6))
-                    .child(item("Load", ecu(&|r| format!("{:.0} %", r.load * 100.0)), 5))
-                    .child(item("", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
+                    .child(item("status.rpm", "", format!("{:.0} rpm", e.state.rpm), 8))
+                    .child(item("status.λ", "λ", format!("{lam}/{target}"), 9))
+                    .child(item("status.Spark", "Spark", ecu(&|r| format!("{:.1}°", r.spark_adv)), 6))
+                    .child(item("status.Load", "Load", ecu(&|r| format!("{:.0} %", r.load * 100.0)), 5))
+                    .child(item("status.loop", "", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
             );
             vehicle = true;
         }
@@ -224,11 +218,12 @@ impl EecApp {
         let lso = cpu.bus.periph.lso;
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
-                bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", lso >> b & 1 == 1, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(format!("LSO {b}"))));
+                let about = glossary::with("status.MIL", &glossary::identity(glossary::Port::Lso, b as usize));
+                bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", lso >> b & 1 == 1, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(about)));
                 mil = true;
             }
             (None, Err(tip)) => {
-                bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(tip)));
+                bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(glossary::with("status.MIL", tip))));
                 mil = true;
             }
             (None, Ok(())) => {}
@@ -246,6 +241,7 @@ impl EecApp {
                     .cursor_pointer()
                     .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(r.routine.name.clone()))
                     .child(div().flex_none().font_family(t.mono).whitespace_nowrap().child(format!("Step {}/{n}", r.next.min(n))))
+                    .tooltip(theme::gloss("status.routine"))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.select_tab(crate::app::BottomTab::Routines);
                         this.refocus(window, cx);
@@ -268,7 +264,9 @@ impl EecApp {
         ];
         let shown = status_counters_shown(window_w, t.t_note, vehicle, mil, routine);
         let counters = h_flex().id("status-counters").flex_none().gap(px(STATUS_GAP)).children(
-            COUNTERS.iter().zip(values).zip(shown).filter(|(_, on)| *on).map(|(((label, chars, _), v), _)| item(label, v, *chars)),
+            COUNTERS.iter().zip(values).zip(shown).filter(|(_, on)| *on).map(|(((label, chars, _), v), _)| {
+                status_item(t.t_note, label, v, *chars).id(*label).tooltip(theme::tip(glossary::text(&format!("counter.{label}"))))
+            }),
         );
         theme::probe(bar.child(div().flex_1()).child(theme::probe(counters, "status-counters")), "status")
     }
@@ -292,9 +290,11 @@ pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine:
         Some((s, r)) => (s.to_string(), Some(r.to_string())),
         None => (text, None),
     };
+    let about = glossary::text(&format!("run.{state}"));
     theme::probe(
         h_flex()
             .id(probe)
+            .tooltip(theme::tip(about))
             .w(px(RUN_CHIP_W))
             .flex_none()
             .gap_2()
@@ -305,6 +305,16 @@ pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine:
             .children(reason.map(|r| div().font_family(t.mono).child(r))),
         probe,
     )
+}
+
+/// A status item: its label in a fixed box, then the value in a fixed mono slot of `chars`.
+fn status_item(size: f32, label: &'static str, value: String, chars: usize) -> Div {
+    let t = theme::tok();
+    h_flex()
+        .flex_none()
+        .gap_1()
+        .when(!label.is_empty(), |d| d.child(div().w(px(label_width(label, size))).flex_none().text_color(t.c.muted).whitespace_nowrap().child(label)))
+        .child(div().w(px((chars as f32 * size * MONO_ADVANCE).ceil())).flex_none().text_right().font_family(t.mono).whitespace_nowrap().child(value))
 }
 
 /// Height of the status bar, px.

@@ -51,12 +51,12 @@ impl EecApp {
             .h_full()
             .overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
-        list = list.child(theme::section("Built-in"));
+        list = list.child(theme::section_tip("Built-in", "routines-builtin", crate::glossary::text("routine.Built-in")));
         let mut n = 1usize;
         let mut sel_child = None;
         for (i, e) in self.library.entries.iter().enumerate() {
             if i == builtins {
-                list = list.child(theme::section("Saved"));
+                list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved")));
                 n += 1;
             }
             let selected = self.routine_sel == Some(i);
@@ -87,7 +87,7 @@ impl EecApp {
             n += 1;
         }
         if builtins == self.library.entries.len() {
-            list = list.child(theme::section("Saved")).child(
+            list = list.child(theme::section_tip("Saved", "routines-saved", crate::glossary::text("routine.Saved"))).child(
                 div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None"),
             );
         }
@@ -123,10 +123,12 @@ impl EecApp {
         };
         let status = match parsed {
             Ok(r) => div()
+                .id("routine-status")
+                .tooltip(theme::gloss("routine.status"))
                 .font_family(theme::mono())
                 .text_color(muted)
                 .child(format!("{} steps{}", r.steps.len(), if r.needs_engine() { ", Engine" } else { "" })),
-            Err(e) => div().text_color(theme::tok().c.error).child(e.to_string()),
+            Err(e) => div().id("routine-status").text_color(theme::tok().c.error).child(e.to_string()),
         };
         let button = |id: &'static str, label: &'static str| Button::new(id).xsmall().label(label).tab_stop(false);
         v_flex()
@@ -139,11 +141,12 @@ impl EecApp {
                     .gap_2()
                     .child(div().flex_1().whitespace_nowrap().overflow_hidden().font_weight(FontWeight::SEMIBOLD).child(title))
                     .child(if busy {
-                        theme::button(button("routine-stop", "Stop").danger().on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        let stop = theme::button(button("routine-stop", "Stop").danger().on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.cancel_routine("Stopped");
                             this.refocus(window, cx);
                             cx.notify();
-                        })), false)
+                        })), false);
+                        theme::tipped("routine-stop-tip", stop, theme::gloss("routine.Stop")).into_any_element()
                     } else {
                         // The strategy's profile must allow the routine's steps, and the vehicle
                         // must be Engine for one that drives it.
@@ -157,29 +160,31 @@ impl EecApp {
                                 this.refocus(window, cx);
                                 cx.notify();
                             })), parsed.is_ok() && self.has_rom() && gate.is_ok());
-                        theme::tipped_if("routine-run-tip", run, gate.err())
+                        theme::tipped_about("routine-run-tip", run, crate::glossary::text("routine.Run"), gate.err())
                     })
-                    .child(
+                    .child(theme::tipped(
+                        "routine-save-tip",
                         theme::button(button("routine-save", if builtin { "Save as" } else { "Save" })
                             .disabled(!dirty && !builtin)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save_routine(window, cx))), false)
-                    )
-                    .child(theme::button(button("routine-new", "New").disabled(busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.save_routine(window, cx))), false),
+                        theme::gloss(if builtin { "routine.Save as" } else { "routine.Save" }),
+                    ))
+                    .child(theme::tipped("routine-new-tip", theme::button(button("routine-new", "New").disabled(busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.confirm_discard(window, cx, |this, window, cx| {
                             this.routine_sel = None;
                             this.routine_editor.update(cx, |t, cx| t.set_value(TEMPLATE, window, cx));
                             cx.notify();
                         });
-                    })), false))
-                    .child(theme::button(button("routine-revert", "Revert").disabled(!dirty || busy || sel.is_none()).on_click(cx.listener(
+                    })), false), theme::gloss("routine.New")))
+                    .child(theme::tipped("routine-revert-tip", theme::button(button("routine-revert", "Revert").disabled(!dirty || busy || sel.is_none()).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             let sel = this.routine_sel;
                             this.select_routine(sel, window, cx);
                         },
-                    )), false))
-                    .child(theme::button(button("routine-delete", "Delete").disabled(builtin || busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    )), false), theme::gloss("routine.Revert")))
+                    .child(theme::tipped("routine-delete-tip", theme::button(button("routine-delete", "Delete").disabled(builtin || busy).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.delete_routine(window, cx);
-                    })), false)),
+                    })), false), theme::gloss("routine.Delete"))),
             )
             // The kit's input sets its own text size, so the size and font go on the Textarea
             // itself (its style is applied last).
@@ -192,7 +197,7 @@ impl EecApp {
         let c = theme::tok().c;
         let n = self.routine.as_ref().map_or(0, |r| r.log.len());
         let header = match &self.routine {
-            None => div(),
+            None => div().id("routine-result"),
             Some(r) => {
                 let state = match &r.status {
                     RunStatus::Running => format!("Step {}/{}", r.next.min(r.routine.steps.len()), r.routine.steps.len()),
@@ -200,6 +205,8 @@ impl EecApp {
                     RunStatus::Aborted(why) => format!("Aborted: {why}"),
                 };
                 h_flex()
+                    .id("routine-result")
+                    .tooltip(theme::gloss("routine.result"))
                     .gap_2()
                     .child(div().font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(r.routine.name.clone()))
                     .child(div().font_family(theme::mono()).text_color(c.ok).child(format!("{} passed", r.passed)))
@@ -249,7 +256,8 @@ impl EecApp {
                         .text_size(px(theme::tok().t_ui))
                         .whitespace_nowrap()
                         .text_color(colour)
-                        .child(format!("{:>7.2} s {:>4} {mark} {}", l.t, line, l.text)),
+                        .child(format!("{:>7.2} s {:>4} {mark} {}", l.t, line, l.text))
+                        .tooltip(theme::gloss("routine.log")),
                 )
             })
             .collect()
