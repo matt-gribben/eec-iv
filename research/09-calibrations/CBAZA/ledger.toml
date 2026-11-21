@@ -2,9 +2,10 @@ schema = "ledger/1"
 
 # Strategy ledger for CBAZA: '94-95 Mustang 5.0 (SN95).
 # A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
-# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# ECU features. Imported on 2026-11-21 from the strategy catalogue by
 # tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
-# tools/strategy-catalog/gen.py.
+# tools/strategy-catalog/gen.py. The DCL profile at the end ([dcl], section 4.19, capability dcl)
+# was added by hand on 2026-11-21 (dcl part 2).
 
 [identity]
 key        = "v3-55916edcdf4a3345"
@@ -174,4 +175,26 @@ notes = [
 ]
 
 [profile]
-capabilities = []
+capabilities = ["dcl"]
+
+# The DCL link (emulator/docs/plans/ledger-format.md section 4.19; emulator/docs/plans/dcl.md).
+# Read from eecanalyzer/CBAZA/ZA0.BIN, the image the research decoded. The command table is at the
+# same address in every CBAZA image (research/06-diagnostics/dcl-research/runs/cmdtable.txt); emulator/tests/dcl_session.rs checks that the
+# command, status and PID tables are the same bytes in every member.
+[dcl]
+page          = { v = "0x0900", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 1 (every CART access of ZA0 is on page 09, mask option A)" }
+uart_baud     = { v = 2400, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md sections 4-5: start-up CCR 0x98 at 216a (UART, 2400)" }
+cart_baud     = { v = 9600, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 4: Go CART stores CCR 0x92 at 58a1 (run: 2205 ms CCR <- 92)" }
+go_cart_ccr   = { v = 146, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 4: ZA0 5893/58a1", note = "0x92: reset, interrupt, CART mode, 9600" }
+row_limit     = { v = 6, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 41: ZA0 5a81 stores 6 map words per frame row" }
+command_table = { v = "0x5D6E", label = "FACT", src = "research/06-diagnostics/dcl-research/runs/cmdtable.txt (ZA0 and every CBAZA image: table at 5d6e)" }
+status_table  = { v = "0x5DA2", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 6: ZA0's table at 0x5DA2 (16 entries, 200A/200B in frames A/B)", note = "That ZA0's entries for frames 4-9 mean what X1L's do is INFERENCE (cart-register-map.md section 6)" }
+pid_table     = { v = "0x5DDC", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, PID table (ZA0 0x5DDC); every value read over the model equals its RAM (emulator/tests/dcl_link.rs)" }
+faults        = { v = [9600, 2400], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md sections 7, 11: command 26, ZA0 5ce7-5d5b; runs/carthost-ZA0.txt (code 512 at 2400); emulator/tests/dcl_link.rs fault_code_over_dcl_equals_the_ram_path (9600)" }
+koeo          = { v = [9600], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 14.7: command 25 (ZA0 5c5f) at 9600 sends the list at 0x72A after about 5 s; emulator/tests/dcl_link.rs self_test_over_dcl" }
+koeo_list     = { v = "0x072A", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 25: ZA0 5c84-5cd6 sends 16-bit words from 0x72A" }
+koeo_width    = { v = "word", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 25: 16-bit words (ZA0 5c84-5cd6)" }
+
+# PID names: INFERENCE only.
+[dcl.pids]
+p01 = { v = "N (engine speed)", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 6: ZA0's IW0 and PID 01 both read Rac; doncreat0r's name N" }

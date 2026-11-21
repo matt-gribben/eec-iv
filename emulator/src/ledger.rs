@@ -63,10 +63,12 @@ pub enum Capability {
     Bench,
     Engine,
     Phase,
+    /// The DCL link (dcl part 2): the session's `dcl_*` commands.
+    Dcl,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 9] = [
+    pub const ALL: [Capability; 10] = [
         Capability::Definition,
         Capability::Cal,
         Capability::Labels,
@@ -76,6 +78,7 @@ impl Capability {
         Capability::Bench,
         Capability::Engine,
         Capability::Phase,
+        Capability::Dcl,
     ];
 
     pub fn name(self) -> &'static str {
@@ -89,6 +92,7 @@ impl Capability {
             Capability::Bench => "bench",
             Capability::Engine => "engine",
             Capability::Phase => "phase",
+            Capability::Dcl => "dcl",
         }
     }
 
@@ -123,6 +127,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
     (Capability::Phase, &[]),
+    (Capability::Dcl, &[]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
@@ -829,6 +834,89 @@ pub struct PinNames {
     pub bidi: [Option<String>; 8],
 }
 
+/// The CART rates (HWREF Table 16-4), the only values a `[dcl]` rate may take.
+pub const DCL_RATES: [u32; 4] = [2400, 4800, 9600, 19200];
+
+/// A PID name from `[dcl.pids]` (§4.19).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DclPid {
+    pub pid: u8,
+    pub name: String,
+    pub label: Label,
+}
+
+/// One entry of a strategy's PID table, read from the ROM (3 bytes per PID from PID 1: RAM
+/// address low, high, flags; flag bit 7 = word, bits 0-3 = right shift; research §7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PidEntry {
+    /// Where the entry is in the ROM.
+    pub at: u16,
+    /// The RAM address the value comes from; 0 = none (the strategy sends 0).
+    pub addr: u16,
+    pub word: bool,
+    pub shift: u8,
+}
+
+/// The DCL link profile (`[dcl]`, §4.19): what the session's `dcl_*` commands need to talk to the
+/// strategy over its CART.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DclProfile {
+    /// The CART page (0x0900 for every 8061 image in the corpus).
+    pub page: u16,
+    pub uart_baud: u32,
+    /// The rate Go CART selects.
+    pub cart_baud: u32,
+    pub go_cart_ccr: u8,
+    /// PIDs per frame row the strategy stores with command 41.
+    pub row_limit: usize,
+    pub command_table: u16,
+    pub status_table: u16,
+    pub pid_table: u16,
+    /// Rates at which a code read (command 26) has a run behind it; empty when UNKNOWN.
+    pub faults: Vec<u32>,
+    /// Rates at which KOEO over DCL (command 25) has a run behind it; empty when UNKNOWN.
+    pub koeo: Vec<u32>,
+    /// Where the self-test list is in RAM, and its width.
+    pub koeo_list: Option<(u16, Width)>,
+    pub pids: Vec<DclPid>,
+}
+
+/// Entries in the DCL command table. FACT (research §7, `runs/cmdtable.txt`): 17 in every
+/// handshake image.
+pub const DCL_COMMANDS: u16 = 17;
+
+impl DclProfile {
+    /// The name `[dcl.pids]` gives PID `pid`.
+    pub fn pid(&self, pid: u8) -> Option<&DclPid> {
+        self.pids.iter().find(|p| p.pid == pid)
+    }
+
+    /// PID `pid`'s entry of the strategy's PID table, read from `bus` (bytewise: entries start at
+    /// odd addresses). `None` for PID 0, which the strategies skip.
+    pub fn pid_entry(&self, bus: &Bus, pid: u8) -> Option<PidEntry> {
+        if pid == 0 {
+            return None;
+        }
+        let at = self.pid_table.wrapping_add(3 * (pid as u16 - 1));
+        let addr = bus.peek8(at) as u16 | (bus.peek8(at.wrapping_add(1)) as u16) << 8;
+        let flags = bus.peek8(at.wrapping_add(2));
+        Some(PidEntry { at, addr, word: flags & 0x80 != 0, shift: flags & 0x0F })
+    }
+
+    /// The handler of command `code` in the strategy's command table (3 bytes per entry: code,
+    /// handler low, high), read from `bus`; `None` when the table has no such code.
+    pub fn command_handler(&self, bus: &Bus, code: u8) -> Option<u16> {
+        (0..DCL_COMMANDS).map(|i| self.command_table.wrapping_add(3 * i)).find(|&e| bus.peek8(e) == code).map(|e| bus.peek8(e.wrapping_add(1)) as u16 | (bus.peek8(e.wrapping_add(2)) as u16) << 8)
+    }
+
+    /// The RAM address the status byte of frame `frame` (0-F) is sent from, from the strategy's
+    /// status table; `None` for a zero entry (frames 0-3 and C-F, which carry no status byte).
+    pub fn status_source(&self, bus: &Bus, frame: u8) -> Option<u16> {
+        let e = self.status_table.wrapping_add(2 * (frame as u16 & 0xF));
+        Some(bus.peek8(e) as u16 | (bus.peek8(e.wrapping_add(1)) as u16) << 8).filter(|&a| a != 0)
+    }
+}
+
 /// What a ledger lets the emulator do. Each `Option` is `Some` exactly when its capability is
 /// declared.
 #[derive(Clone, Debug, PartialEq)]
@@ -842,6 +930,7 @@ pub struct Profile {
     pub engine: Option<EngineProfile>,
     pub phase: Option<PhaseMap>,
     pub labels: Option<PinNames>,
+    pub dcl: Option<DclProfile>,
 }
 
 impl Profile {
@@ -1691,6 +1780,7 @@ pub fn profile_noun(c: Capability) -> &'static str {
         Capability::Cal => "a cal",
         Capability::Labels => "a labels",
         Capability::Phase => "a phase",
+        Capability::Dcl => "a DCL",
     }
 }
 
@@ -1713,10 +1803,13 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 21] = [
+const TOP_SECTIONS: [&str; 22] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase",
+    "plant", "phase", "dcl",
 ];
+/// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
+const DCL_REQUIRED: [&str; 8] = ["page", "uart_baud", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
+const DCL_KEYS: [&str; 13] = ["page", "uart_baud", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table", "faults", "koeo", "koeo_list", "koeo_width", "pids"];
 /// The sections of an EEC-V group file (§14.8).
 const GROUP_SECTIONS: [&str; 7] = ["schema", "identity", "members", "sources", "application", "features", "catalogue"];
 const FACT_KEYS: [&str; 4] = ["v", "label", "src", "note"];
@@ -1728,6 +1821,61 @@ type PendingSum = (usize, Vec<(String, i64)>, usize);
 #[derive(Clone, Debug)]
 struct FieldB {
     v: Option<Value>,
+    label: Option<Label>,
+}
+
+/// The `[dcl]` section as read (§4.19), before the capability decides whether it is used: each
+/// field's value when it is FACT or INFERENCE and valid, with the lines for messages.
+struct DclFields {
+    line: usize,
+    lines: Vec<(&'static str, usize)>,
+    page: Option<u16>,
+    uart_baud: Option<u32>,
+    cart_baud: Option<u32>,
+    go_cart_ccr: Option<u8>,
+    row_limit: Option<usize>,
+    command_table: Option<u16>,
+    status_table: Option<u16>,
+    pid_table: Option<u16>,
+    faults: Vec<u32>,
+    koeo: Vec<u32>,
+    koeo_list: Option<(u16, Width)>,
+    pids: Vec<DclPid>,
+}
+
+impl DclFields {
+    fn line_of(&self, key: &str) -> usize {
+        self.lines.iter().find(|(k, _)| *k == key).map_or(self.line, |(_, l)| *l)
+    }
+
+    /// The profile, or the required keys that have no value.
+    fn profile(&self, missing: &mut Vec<&'static str>) -> Option<DclProfile> {
+        let present = [
+            self.page.is_some(),
+            self.uart_baud.is_some(),
+            self.cart_baud.is_some(),
+            self.go_cart_ccr.is_some(),
+            self.row_limit.is_some(),
+            self.command_table.is_some(),
+            self.status_table.is_some(),
+            self.pid_table.is_some(),
+        ];
+        missing.extend(DCL_REQUIRED.iter().zip(present).filter(|(_, p)| !p).map(|(k, _)| *k));
+        Some(DclProfile {
+            page: self.page?,
+            uart_baud: self.uart_baud?,
+            cart_baud: self.cart_baud?,
+            go_cart_ccr: self.go_cart_ccr?,
+            row_limit: self.row_limit?,
+            command_table: self.command_table?,
+            status_table: self.status_table?,
+            pid_table: self.pid_table?,
+            faults: self.faults.clone(),
+            koeo: self.koeo.clone(),
+            koeo_list: self.koeo_list,
+            pids: self.pids.clone(),
+        })
+    }
 }
 
 struct Walker<'t> {
@@ -2025,7 +2173,7 @@ impl<'t> Walker<'t> {
         }
         self.str_(&p, ft, l, "note", false);
         self.str_(&p, ft, l, "conflict", false);
-        Some(FieldB { v })
+        Some(FieldB { v, label })
     }
 
     /// An integer field's `v`.
@@ -2908,8 +3056,10 @@ impl<'t> Walker<'t> {
             Some(v) => self.add("profile.capabilities", cl, format!("expected an array, found {}", v.kind())),
             None => self.add("profile.capabilities", pline, "missing"),
         }
-        if sig_name.is_none() && !capabilities.is_empty() {
-            self.add("identity.signature", iline, "missing: a ledger that declares a capability needs its code signature");
+        // A ledger whose only capability is dcl needs no signature either (§4.19): the DCL gate
+        // reads only the verified ledger, and a signature would make it a related candidate.
+        if sig_name.is_none() && capabilities.iter().any(|c| *c != Capability::Dcl) {
+            self.add("identity.signature", iline, "missing: a ledger that declares a capability other than dcl needs its code signature");
         }
         let kam = match self.field("profile", pt, pline, "kam", false) {
             None => None,
@@ -3126,6 +3276,9 @@ impl<'t> Walker<'t> {
         if let Some(v) = &pl_dad {
             check_names(self, "plant.driven_ad", line_of(plt, "driven_ad").unwrap_or(plline), v);
         }
+
+        // [dcl], checked whether or not the capability is declared.
+        let dcl_fields = self.dcl_section();
 
         // ------------------------------------------------------------- capabilities and profile
         let caps = capabilities.clone();
@@ -3461,7 +3614,24 @@ impl<'t> Walker<'t> {
         signals.iter().for_each(|e| push("signal", &e.name, &e.meta));
         conflicts.sort_by_key(|c| c.0);
 
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels };
+        // dcl
+        let dcl = if has(Capability::Dcl) {
+            let mut missing = Vec::new();
+            let p = dcl_fields.as_ref().and_then(|f| f.profile(&mut missing));
+            for k in missing {
+                need(self, Capability::Dcl, false, format!("dcl.{k} (FACT or INFERENCE)"));
+            }
+            if let (Some(p), Some(f)) = (&p, &dcl_fields) {
+                if p.go_cart_ccr & 0x08 != 0 || crate::cart::baud_of(p.go_cart_ccr) != p.cart_baud {
+                    self.add("dcl.go_cart_ccr", f.line_of("go_cart_ccr"), format!("CCR {} (0x{:02X}) does not select CART mode at {} baud", p.go_cart_ccr, p.go_cart_ccr, p.cart_baud));
+                }
+            }
+            p
+        } else {
+            None
+        };
+
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl };
         Some(StrategyLedger {
             source: source.to_string(),
             builtin,
@@ -3488,6 +3658,153 @@ impl<'t> Walker<'t> {
             description,
             tree: self.tree.clone(),
         })
+    }
+
+    /// A Form B field's `v` (absent, or an UNKNOWN field: `None`).
+    fn field_v(&mut self, path: &str, t: &Table, line: usize, key: &str) -> Option<Value> {
+        self.field(path, t, line, key, false).and_then(|f| f.v)
+    }
+
+    /// `[dcl]` and `[dcl.pids]` (§4.19).
+    fn dcl_section(&mut self) -> Option<DclFields> {
+        let (t, line) = self.section("dcl")?;
+        let p = "dcl";
+        self.keys(p, t, &DCL_KEYS, false);
+        let lines = DCL_KEYS.iter().filter_map(|k| line_of(t, k).map(|l| (*k, l))).collect();
+        let mut f = DclFields {
+            line,
+            lines,
+            page: None,
+            uart_baud: None,
+            cart_baud: None,
+            go_cart_ccr: None,
+            row_limit: None,
+            command_table: None,
+            status_table: None,
+            pid_table: None,
+            faults: Vec::new(),
+            koeo: Vec::new(),
+            koeo_list: None,
+            pids: Vec::new(),
+        };
+        let lk = |k: &str| line_of(t, k).unwrap_or(line);
+        // An address field.
+        let addr = |w: &mut Walker, key: &str| -> Option<u16> {
+            match w.field_v(p, t, line, key)? {
+                Value::Str(s) => match Addr::parse(&s) {
+                    Ok(Addr { bank: None, addr }) => Some(addr),
+                    Ok(_) => {
+                        w.add(format!("{p}.{key}"), lk(key), "banked addresses need EEC-V T1");
+                        None
+                    }
+                    Err(e) => {
+                        w.add(format!("{p}.{key}"), lk(key), e);
+                        None
+                    }
+                },
+                v => {
+                    w.add(format!("{p}.{key}"), lk(key), format!("v is an address string, not a {}", v.kind()));
+                    None
+                }
+            }
+        };
+        // An integer field in lo..=hi.
+        let int = |w: &mut Walker, key: &str, lo: i64, hi: i64| -> Option<i64> {
+            match w.field_v(p, t, line, key)? {
+                Value::Int(i) if (lo..=hi).contains(&i) => Some(i),
+                Value::Int(i) => {
+                    w.add(format!("{p}.{key}"), lk(key), format!("{i} is outside {lo}-{hi}"));
+                    None
+                }
+                v => {
+                    w.add(format!("{p}.{key}"), lk(key), format!("v is an integer, not a {}", v.kind()));
+                    None
+                }
+            }
+        };
+        let rate = |w: &mut Walker, key: &str| -> Option<u32> {
+            let r = int(w, key, 0, 1 << 20)? as u32;
+            if DCL_RATES.contains(&r) {
+                Some(r)
+            } else {
+                w.add(format!("{p}.{key}"), lk(key), format!("{r} is not a CART rate (2400, 4800, 9600 or 19200)"));
+                None
+            }
+        };
+        // A rate list (UNKNOWN: empty).
+        let rates = |w: &mut Walker, key: &str| -> Vec<u32> {
+            let mut out = Vec::new();
+            match w.field_v(p, t, line, key) {
+                None => {}
+                Some(Value::Array(a)) => {
+                    for v in a {
+                        match v {
+                            Value::Int(i) if DCL_RATES.contains(&(i as u32)) && i >= 0 && !out.contains(&(i as u32)) => out.push(i as u32),
+                            Value::Int(i) if out.contains(&(i as u32)) => w.add(format!("{p}.{key}"), lk(key), format!("{i} is listed twice")),
+                            v => w.add(format!("{p}.{key}"), lk(key), format!("{v:?} is not a CART rate (2400, 4800, 9600 or 19200)")),
+                        }
+                    }
+                    if out.is_empty() {
+                        w.add(format!("{p}.{key}"), lk(key), "an empty rate list: write the field UNKNOWN (no v) instead");
+                    }
+                }
+                Some(v) => w.add(format!("{p}.{key}"), lk(key), format!("v is an array of rates, not a {}", v.kind())),
+            }
+            out
+        };
+        f.page = addr(self, "page");
+        if let Some(a) = f.page {
+            if a & 0xFF != 0 || !(0x0900..=0x0F00).contains(&a) {
+                self.add("dcl.page", lk("page"), format!("0x{a:04X} is not a page from 0x0900 to 0x0F00"));
+                f.page = None;
+            }
+        }
+        f.uart_baud = int(self, "uart_baud", 2400, 2400).map(|v| v as u32);
+        f.cart_baud = rate(self, "cart_baud");
+        f.go_cart_ccr = int(self, "go_cart_ccr", 0, 255).map(|v| v as u8);
+        f.row_limit = int(self, "row_limit", 1, 14).map(|v| v as usize);
+        f.command_table = addr(self, "command_table");
+        f.status_table = addr(self, "status_table");
+        f.pid_table = addr(self, "pid_table");
+        f.faults = rates(self, "faults");
+        f.koeo = rates(self, "koeo");
+        let list = addr(self, "koeo_list");
+        let width = match self.field_v(p, t, line, "koeo_width") {
+            None => None,
+            Some(Value::Str(s)) if s == "byte" => Some(Width::Byte),
+            Some(Value::Str(s)) if s == "word" => Some(Width::Word),
+            Some(v) => {
+                self.add("dcl.koeo_width", lk("koeo_width"), format!("width is \"byte\" or \"word\", not {v:?}"));
+                None
+            }
+        };
+        match (list, width) {
+            (Some(a), Some(w)) => f.koeo_list = Some((a, w)),
+            (Some(_), None) if t.get("koeo_width").is_none() => self.add("dcl.koeo_width", lk("koeo_list"), "missing: koeo_list needs koeo_width"),
+            (None, Some(_)) if t.get("koeo_list").is_none() => self.add("dcl.koeo_list", lk("koeo_width"), "missing: koeo_width needs koeo_list"),
+            _ => {}
+        }
+        match t.get("pids") {
+            None => {}
+            Some(Value::Table(pt)) if !pt.is_inline() => {
+                for e in &pt.entries {
+                    let path = format!("dcl.pids.{}", e.key);
+                    let pid = e.key.strip_prefix('p').filter(|h| h.len() == 2 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))).and_then(|h| u8::from_str_radix(h, 16).ok());
+                    let Some(pid) = pid.filter(|&n| n != 0) else {
+                        self.add(&path, e.line, "a PID key is p and two lowercase hex digits, p01 to pff");
+                        continue;
+                    };
+                    let Some(fb) = self.field("dcl.pids", pt, e.line, &e.key, true) else { continue };
+                    match (fb.v, fb.label) {
+                        (Some(Value::Str(name)), Some(label)) => f.pids.push(DclPid { pid, name, label }),
+                        (Some(v), _) => self.add(&path, e.line, format!("v is the PID's name, not a {}", v.kind())),
+                        _ => {}
+                    }
+                }
+            }
+            Some(_) => self.add("dcl.pids", lk("pids"), "pids is a [dcl.pids] section"),
+        }
+        Some(f)
     }
 
     fn group(&mut self, path: &str, t: &Table, line: usize) -> Group {

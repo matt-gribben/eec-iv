@@ -2,9 +2,10 @@ schema = "ledger/1"
 
 # Strategy ledger for b35a6967: 1991 Ranger 3.0.
 # A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
-# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
+# ECU features. Imported on 2026-11-21 from the strategy catalogue by
 # tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
-# tools/strategy-catalog/gen.py.
+# tools/strategy-catalog/gen.py. The DCL profile at the end ([dcl], section 4.19, capability dcl)
+# was added by hand on 2026-11-21 (dcl part 2).
 
 [identity]
 key        = "v3-b35a69675b64be0f"
@@ -75,4 +76,32 @@ catch_codes = { v = "X1L (the OpenEEC repository name)", label = "INFERENCE", sr
 emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition", label = "FACT", src = "S-EMU, S-ID" }
 
 [profile]
-capabilities = []
+capabilities = ["dcl"]
+
+# The DCL link (emulator/docs/plans/ledger-format.md section 4.19; emulator/docs/plans/dcl.md).
+# Read from openeec-X1L/X1L.bin, the only member.
+[dcl]
+page          = { v = "0x0900", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 1 (every CART access of X1L is on page 09, mask option A)" }
+uart_baud     = { v = 2400, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md sections 4-5: start-up CCR 0x98 at 2152 (UART, 2400)" }
+cart_baud     = { v = 19200, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 4: Go CART stores CCR 0x93 at 4108 (run: 2205 ms CCR <- 93)" }
+go_cart_ccr   = { v = 147, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 4: X1L 40fa/4108", note = "0x93: reset, interrupt, CART mode, 19200" }
+row_limit     = { v = 13, label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 41: X1L 42a8-42c6 stores 13 map bytes per frame row" }
+command_table = { v = "0x452D", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7 (X1L 4209-4231); research/06-diagnostics/dcl-research/runs/cmdtable.txt" }
+status_table  = { v = "0x4560", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 6: X1L 444d-4467, status byte of frames 4-B from the RAM address of each entry" }
+pid_table     = { v = "0x459A", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, PID table: 3 bytes per PID (address low, high, flags); every value read over the model equals its RAM (emulator/tests/dcl_link.rs)" }
+faults        = { v = [19200, 2400], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md sections 7, 11: command 26, X1L 446b-451a; runs/carthost-X1L.txt (code 15 at 2400); emulator/tests/dcl_link.rs fault_code_over_dcl_equals_the_ram_path (19200)" }
+koeo          = { v = [2400], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 14.7: command 25 (X1L 4470) at 2400 after command 81 sends the list (22 26 23 79 85 87); emulator/tests/dcl_link.rs self_test_over_dcl", note = "At 19200 straight after Go CART the outcome depends on what the host sends in a frame that arrives with no frame number; what a real tester sends there is UNKNOWN (cart-register-map.md section 14.7)" }
+koeo_list     = { v = "0x0382", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 25: X1L uses the list at 0x382 by the code path of command 26" }
+koeo_width    = { v = "byte", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: one code byte per frame slot (X1L 446b-451a)" }
+
+# PID names: INFERENCE only. 01 from the frame-ID word (cart-register-map.md section 6); 05-0B are
+# the A/D results 0x010E-0x011E, which fits doncreat0r's I-prefixed raw-input names
+# (cart-register-map.md section 7; research/06-diagnostics/technical-notes.md section 14.6).
+[dcl.pids]
+p01 = { v = "N (engine speed)", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 6: PID 01 reads Ra8, the word IW0 carries as a coarse engine speed; doncreat0r's name N" }
+p05 = { v = "IACT", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [0112] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
+p06 = { v = "IECT", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [0110] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
+p07 = { v = "IEGR", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [0114] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
+p08 = { v = "IEGO1", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [0118] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
+p09 = { v = "ITP", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [011e] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
+p0b = { v = "IVCAL", label = "INFERENCE", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: [010e] >> 6, an A/D result; research/06-diagnostics/technical-notes.md section 14.6 (doncreat0r's list)" }
