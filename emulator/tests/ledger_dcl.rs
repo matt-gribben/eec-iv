@@ -187,6 +187,17 @@ fn uart_baud_optional_and_word_list_end() {
     let line = X1L.lines().find(|l| l.starts_with("uart_baud ")).unwrap();
     assert_eq!(x(&edit(X1L, line, "")).uart_baud, None);
     assert_eq!(x(&edit(X1L, "uart_baud     = { v = 2400, label = \"FACT\",", "uart_baud     = { label = \"UNKNOWN\",")).uart_baud, None);
+    // An "ad" line whose open level would request the self-test, and an A/D channel that is not
+    // converted.
+    let za = |from: &str, to: &str, field: &str, reason: &str| match StrategyLedger::parse(&edit(CBAZA, from, to), CBAZA_SOURCE, &[], false) {
+        Ok(_) => panic!("{field}: loaded"),
+        Err(r) => assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(reason)), "{field} / {reason}:\n{r}"),
+    };
+    za("request_below = 559, open = 1023", "request_below = 559, open = 558", "dcl.sti.open", "open 558 is below request_below 559: it would request the self-test");
+    za("channel = 11, result", "channel = 13, result", "dcl.sti.channel", "13 is outside 0-12");
+    za("channel = 11, result = \"0x0114\",", "channel = 11, result = 276,", "dcl.sti.result", "result is an address string");
+    za("override_arm_value = { v = \"0xB2\",", "# override_arm_value = { v = \"0xB2\",", "dcl.override_arm_value", "missing: override_arm and override_arm_value go together");
+    za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\"],", "dcl.uart05", "uart05 is the pair of KAM bytes (A, B), not 1 addresses");
     let z = edit(CBAZA, "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
     match StrategyLedger::parse(&z, CBAZA_SOURCE, &[], false) {
         Ok(_) => panic!("loaded"),
