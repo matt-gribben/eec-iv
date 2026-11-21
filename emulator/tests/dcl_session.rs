@@ -750,6 +750,9 @@ fn command_80_pauses_and_the_ways_back() {
         assert!(e.starts_with("dcl_faults: the module paused its CART (CCR 0x40)"), "{e}");
         let e = refused(&mut s, Command::DclSend(DclMessage::Block { words: [Some(1), Some(0xFFF), Some(0x103), Some(0)], rows: Vec::new(), blocks: 1 }));
         assert!(e.starts_with("dcl_send: the module paused its CART"), "{e}");
+        let e = refused(&mut s, Command::DclSend(DclMessage::Uart { bytes: ECHO_MODULE_ID.to_vec(), listen_s: 0.5 }));
+        assert!(e.starts_with("dcl_send: the module paused its CART"), "{e}");
+        assert!(refused(&mut s, Command::DclHandshake).starts_with("dcl_handshake: the module paused its CART"));
         // The self-test line, requested and released.
         if st.path == X1L {
             ok(&mut s, Command::SetHsi { pins: 0xF7 });

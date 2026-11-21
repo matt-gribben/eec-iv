@@ -29,9 +29,10 @@ What `verify.md` changes in the others:
 
 ## Files
 
-The report files keep their names; their run logs keep the folder layout the reports cite. Paths
-in the reports are relative to the original evidence folder (a scratchpad directory, now gone).
-Read them as relative to this folder.
+The report files keep their names; their run logs keep the folder layout the reports cite. The
+reports named their evidence by absolute paths into a scratchpad folder that is now gone; the
+copies have that prefix removed (other scratch locations read `<scratchpad>/`), so read the paths
+as relative to this folder.
 
 | Folder or file | What |
 |---|---|

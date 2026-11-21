@@ -2410,6 +2410,7 @@ impl Session {
         // CART mode with a CCR the strategy wrote (not the hardware-reset 0x00, which start-up
         // replaces with UART mode within milliseconds): the module takes no UART message now
         // (the model drops UART characters in CART mode; Go CART is a UART-phase message).
+        check(!dcl::is_paused(c), || format!("dcl_handshake: {}", pause_text(p)))?;
         check(c.uart_mode() || c.ccr() == 0, || format!("dcl_handshake: the link is in CART mode at {} baud; the handshake is a UART-phase exchange", c.baud()))?;
         let (echo, baud, err) = self.with_dcl(|d, m| {
             let echo = match d.echo_module_id(m) {
@@ -2447,6 +2448,7 @@ impl Session {
         let c = self.dcl_cart("dcl_send")?;
         match msg {
             DclMessage::Uart { bytes, listen_s } => {
+                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p)))?;
                 check(c.uart_mode(), || "dcl_send: bytes go out in UART mode, and the link is in CART mode (send words)".into())?;
                 check(!bytes.is_empty() && bytes.len() <= MAX_DCL_BYTES, || format!("dcl_send: 1 to {MAX_DCL_BYTES} bytes"))?;
                 check(listen_s.is_finite() && (0.0..=MAX_DCL_LISTEN_S).contains(&listen_s), || format!("dcl_send: listen_s must be 0 to {MAX_DCL_LISTEN_S}"))?;

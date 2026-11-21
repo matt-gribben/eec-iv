@@ -7,7 +7,7 @@ Key: `verify`. I worked from branch `dcl-2` at `86a6ead`, in a detached worktree
 - INFERENCE, UNKNOWN, CONFLICT.
 - "Model": a choice the emulator makes, not the ROM. Two such choices matter here: every A/D channel defaults to 0x200 counts (`periph.rs:300`), and the CART timing.
 
-**Evidence** is under `/private/tmp/claude-501/-Users-matthew-Development-Personal/2885fd0b-b2a1-44ca-bb0d-be4f7d167239/scratchpad/dcl-resolve/verify/`:
+**Evidence** is under `verify/`:
 - `x1l-raw.lst`, `za0-raw.lst`: my own `dclscan listing <img> 2000 ffff raw`.
 - `harness/`: koeo19200's probe with one change, an `AD=ch:counts,...` environment variable applied at power-on.
 - `harness-pip/`: the same probe, plus `PIP=rpm/ppr` (a square wave on HSI0).

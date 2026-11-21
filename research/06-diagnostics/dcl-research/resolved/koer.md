@@ -5,7 +5,7 @@ Nothing in the repo was changed.
 
 Labels: **FACT** (listing line, ROM byte or a saved run log), **INFERENCE**, **UNKNOWN**, **CONFLICT**.
 
-Evidence paths (all under `/private/tmp/claude-501/-Users-matthew-Development-Personal/2885fd0b-b2a1-44ca-bb0d-be4f7d167239/scratchpad/dcl-resolve/`):
+Evidence paths (all under ``):
 
 - `koer-logs/x1l-full-raw.txt`, `koer-logs/za0-full-raw.txt`: `dclscan listing <img> 2000 ffff raw`.
   Lines marked `?` were not reached by the code walk. Short-indexed offsets of 0x80 and above are
