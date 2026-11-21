@@ -23,6 +23,7 @@ mod controls;
 mod copy_lint;
 mod gates;
 mod gauge;
+mod glossary;
 mod instruments;
 mod hsi_inputs;
 mod labels;

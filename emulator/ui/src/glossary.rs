@@ -1,0 +1,806 @@
+//! Tooltip definitions: every term, abbreviation, register, bit, pin name and readout field on
+//! screen has one, keyed by where it shows (`flag.Z`, `int.HSO2`, `sig.PIP`). Each text is the
+//! expansion, then what the thing is or does, in one or two lines. The comment over each entry
+//! names the corpus file it rests on (paths under `research/`); where the corpus only infers a
+//! meaning the text says no more than the inference, and where nothing is known the entry is left
+//! out and the screen shows the factual identity alone.
+//!
+//! Pin and signal names are looked up by name (`sig.NAME`), so another strategy's pins get the
+//! definition wherever the name matches; a name with no entry gets its port and bit only
+//! ([`pin`]). Panels combine a definition with a state line (a gate, `Driven by ...`, a
+//! shortcut) through [`with`]: the definition first, then the state.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// (key, text), one entry per key.
+pub const TERMS: &[(&str, &str)] = &[
+    // ------------------------------------------------------------------------------ CPU
+    // 02-processors/8061/technical-notes.md (CPU core); 03-instruction-set/technical-notes.md
+    ("cpu.CPU", "Central processing unit\nThe 8061's program counter, stack pointer, status word and registers."),
+    // 03-instruction-set/technical-notes.md (PC-relative jumps and calls)
+    ("cpu.PC", "Program counter\nAddress of the next instruction to run."),
+    // 04-memory-map/tables.md §2 (10-11 STACK POINTER); 02-processors/8061/tables.md §2
+    ("cpu.SP", "Stack pointer\nRegisters 10-11: the top of the stack that calls, pushes and interrupts use."),
+    // 03-instruction-set/technical-notes.md §3.1 (8061 PSW)
+    ("cpu.PSW", "Program status word\nThe flags Z N V VT C ST in the low byte, the interrupt enable I in bit 15."),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("flag.Z", "Zero\nSet when a result is zero."),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("flag.N", "Negative\nThe sign of a result."),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("flag.V", "Overflow\nSet when a signed result does not fit."),
+    // 03-instruction-set/technical-notes.md §3.1 (sticky; cleared by CLRVT)
+    ("flag.VT", "Overflow trap\nSet with V and held until cleared (CLRVT)."),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("flag.C", "Carry\nCarry out of an add, or borrow from a subtract."),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("flag.ST", "Sticky bit\nSet by a right shift when the carry was set."),
+    // 03-instruction-set/technical-notes.md §3.1; 00-index/GLOSSARY.md (EI / DI)
+    ("flag.I", "Interrupt enable\nPSW bit 15: interrupts are taken while it is set."),
+    // 02-processors/8061/tables.md §1 (one state = 3 / f_XTAL); 00-index/GLOSSARY.md (State time)
+    ("cpu.States", "Machine states\nOne state is three crystal periods; instruction times are counted in states."),
+    // 04-memory-map/tables.md §2
+    ("cpu.Registers", "Register file 00-FF\nSpecial function registers at 02-0F, the stack pointer at 10-11, general registers above."),
+    // 04-memory-map/tables.md §2
+    ("cpu.col", "Register address, low digit"),
+    // 04-memory-map/tables.md §2
+    ("cpu.row", "Register address, high digit"),
+    // 00-index/GLOSSARY.md (Zero register); 04-memory-map/tables.md §2
+    ("cpu.zero", "Zero register\nAddresses 00-01 always read 0."),
+    // The register grid's own highlight (panels/cpu.rs)
+    ("cpu.Changed", "Changed bytes\nPaused: changed by the last run or step. Running: changed in the last 250 ms."),
+    // -------------------------------------------------------------------- SFRs 02-0F
+    // 05-hardware-io/technical-notes.md (LSO / low-speed ports); 00-index/GLOSSARY.md (LSO)
+    ("sfr.LSO", "Low-speed output port\nEight on/off outputs: relays, solenoids and the self-test output."),
+    // 02-processors/8061/tables.md §2 (bidirectional I/O); §3 (reset value FC)
+    ("sfr.BIDI", "Bidirectional I/O port\nPort bits that are outputs or inputs."),
+    // 02-processors/8061/tables.md §2 (0004)
+    ("sfr.A/D lo / cmd", "A/D result, low byte (read); A/D command, the channel to convert (write)"),
+    // 02-processors/8061/tables.md §2 (0005); technical-notes.md §4.4
+    ("sfr.A/D hi / WD", "A/D result, high byte (read); watchdog service (write)\nA write here restarts the watchdog."),
+    // 02-processors/8061/tables.md §1-2 (master I/O timer, 1 count = 36 states)
+    ("sfr.Timer lo", "Master I/O timer, low byte\nRead only; counts once every 36 machine states."),
+    // 02-processors/8061/tables.md §1-2
+    ("sfr.Timer hi", "Master I/O timer, high byte\nRead only; counts once every 36 machine states."),
+    // 02-processors/8061/tables.md §2, §6
+    ("sfr.Int mask", "Interrupt mask\nOne enable bit per interrupt source."),
+    // 02-processors/8061/tables.md §2, §6
+    ("sfr.Int pending", "Interrupt pending\nOne bit per interrupt source waiting to be serviced."),
+    // 02-processors/8061/tables.md §5
+    ("sfr.I/O status", "I/O status\nHSO, HSI and A/D status, and the interrupt service state."),
+    // 02-processors/8061/technical-notes.md §6.3 (sample register shows live levels)
+    ("sfr.HSI sample", "HSI sample\nThe levels of the eight HSI pins, read only."),
+    // 02-processors/8061/technical-notes.md §6.3 (transition mask enables per-pin capture)
+    ("sfr.HSI mask", "HSI transition mask\nThe HSI pins whose edges are captured."),
+    // 02-processors/8061/tables.md §2, §7
+    ("sfr.HSI data / HSO cmd", "HSI data hold (read); HSO command (write)"),
+    // 02-processors/8061/tables.md §2, §7.3
+    ("sfr.HSI/HSO time lo", "HSI time hold (read); HSO time (write), low byte"),
+    // 02-processors/8061/tables.md §2, §7.3
+    ("sfr.HSI/HSO time hi", "HSI time hold (read); HSO time (write), high byte"),
+    // ------------------------------------------------------------------ disassembly
+    // 03-instruction-set/README.md (the 8061 instruction set)
+    ("disasm.Disassembly", "Disassembly\nThe program as 8061 instructions: address, bytes, mnemonic and operands."),
+    // The go-to field (theme::goto_input)
+    ("disasm.Go to", "Go to address\nA hex address to show; Enter goes there."),
+    // panels/disasm.rs
+    ("disasm.Follow PC", "Follow PC\nKeeps the instruction at the program counter in view."),
+    // panels/disasm.rs; 02-processors/8061/technical-notes.md §4.4 (watchdog reset)
+    ("disasm.Break on", "Break on\nWhat stops a run; the number is how many are on."),
+    // panels/disasm.rs
+    ("disasm.Clear breakpoints", "Clear breakpoints\nRemoves every breakpoint; the number is how many are set."),
+    // panels/disasm.rs
+    ("break.Breakpoints", "Stop at a breakpoint"),
+    // 03-instruction-set/tables.md (the opcode map)
+    ("break.Illegal", "Stop on an opcode the 8061 does not define"),
+    // 02-processors/8061/technical-notes.md §4.4
+    ("break.Watchdog", "Stop when the watchdog resets the CPU"),
+    // --------------------------------------------------------------------- toolbar
+    // 09-calibrations (program images)
+    ("tb.Open ROM", "Open ROM\nLoads an EEC-IV program image."),
+    // run_loop.rs
+    ("tb.Run", "Run\nRuns the emulator at the selected speed."),
+    // run_loop.rs
+    ("tb.Pause", "Pause\nStops the emulator."),
+    // run_loop.rs
+    ("tb.Step", "Step\nRuns one instruction."),
+    // 00-index/GLOSSARY.md (KAM); 04-memory-map/kam-and-adaptive.md
+    ("tb.Reset", "Reset\nRestarts the CPU and clears KAM, the keep-alive memory of learned values and stored codes."),
+    // 00-index/GLOSSARY.md (KAM, KAPWR)
+    ("tb.Key cycle", "Key cycle\nIgnition off and on: restarts the CPU and keeps KAM, the keep-alive memory."),
+    // run_loop.rs (Speed)
+    ("speed.1x", "Real time\nOne emulated second per second."),
+    // run_loop.rs (Speed)
+    ("speed.10x", "Ten times real time"),
+    // run_loop.rs (Speed)
+    ("speed.Max", "As fast as the host runs"),
+    // instruments.rs
+    ("tb.Instruments", "Instruments\nThe dashboard, tables and curves, in a window of their own."),
+    // 00-index/GLOSSARY.md (Strategy, Catch code)
+    ("tb.rom", "Loaded ROM\nFile name, image size and strategy."),
+    // ------------------------------------------------------------------- status bar
+    // app.rs (run_chip)
+    ("run.No ROM", "No program image loaded"),
+    // app.rs (run_chip)
+    ("run.Running", "Running\nThe emulator runs at the selected speed."),
+    // app.rs (run_chip)
+    ("run.Paused", "Paused\nThe emulator is stopped; Run or Step goes on."),
+    // app.rs (run_chip); 02-processors/8061/technical-notes.md §4.4
+    ("run.Stopped", "Stopped\nA breakpoint, an illegal opcode or a watchdog reset ended the run."),
+    // 02-processors/8061/tables.md §1 (machine states and crystal)
+    ("status.Time", "Emulated time\nTime on the emulated clock."),
+    // run_loop.rs (effective speed)
+    ("status.Speed", "Emulation speed\nEmulated time over wall time; the selected speed in brackets."),
+    // 05-hardware-io/engine-sim-a9l.md §1 (PIP and RPM)
+    ("status.rpm", "Engine speed\nRevolutions per minute of the emulated engine."),
+    // 09-calibrations/GUFB/ledger.toml (ram.lambse1); 00-index/GLOSSARY.md (Closed loop)
+    ("status.λ", "Lambda: engine / ECU target\nAir-fuel ratio over stoichiometric: the engine's, then the ECU's target."),
+    // 09-calibrations/GUFB/ledger.toml (ram.saftot)
+    ("status.Spark", "Spark advance\nThe ECU's spark advance, degrees before top dead centre."),
+    // 09-calibrations/GUFB/ledger.toml (ram.load)
+    ("status.Load", "Engine load\nThe ECU's load value, as a percentage."),
+    // 00-index/GLOSSARY.md (Closed loop, Open loop)
+    ("status.loop", "Fuel loop: CL closed, OL open\nClosed loop trims fuel by the exhaust oxygen sensors; open loop does not."),
+    // 00-index/GLOSSARY.md (MIL); 06-diagnostics/technical-notes.md
+    ("status.MIL", "Malfunction indicator lamp (check engine)\nDriven with the self-test output."),
+    // panels/routines.rs
+    ("status.routine", "Running routine\nIts name and step; a click shows the Routines tab."),
+    // cpu.rs (instruction count)
+    ("counter.Instructions", "Instructions executed"),
+    // 02-processors/8061/technical-notes.md §4.4 (serviced by a write to 0005)
+    ("counter.WD kicks", "Watchdog kicks\nWrites to the watchdog (05) that restart its timer."),
+    // 02-processors/8061/technical-notes.md §4.4
+    ("counter.WD resets", "Watchdog resets\nTimes the watchdog ran out and reset the CPU."),
+    // 03-instruction-set/tables.md (the opcode map)
+    ("counter.Illegal", "Illegal opcodes\nInstructions the 8061 does not define."),
+    // 02-processors/8061/tables.md §6
+    ("counter.Interrupts", "Interrupts taken, all sources"),
+    // panels/disasm.rs
+    ("counter.Breakpoints", "Breakpoints set"),
+    // ---------------------------------------------------------------- right column
+    // panels/periph.rs
+    ("pane.State", "Peripheral state\nPorts, timer, interrupts, HSO and A/D."),
+    // panels/periph.rs
+    ("pane.Inputs", "Inputs\nA/D channels, HSI pins and the self-test input."),
+    // 06-diagnostics/technical-notes.md
+    ("pane.Codes", "Trouble codes\nThe self-tests and the codes sent on the self-test output."),
+    // 05-hardware-io/technical-notes.md (LSO / low-speed ports)
+    ("state.Outputs", "Output ports\nLSO and BIDI, bit by bit."),
+    // 02-processors/8061/tables.md §2 (0003 read and write)
+    ("state.latch", "Latch: the levels the CPU wrote. Pins: the levels read back."),
+    // 02-processors/8061/tables.md §1, §6
+    ("state.Timer and interrupts", "Master I/O timer and interrupt controller"),
+    // 02-processors/8061/tables.md §1 (1 count = 36 states)
+    ("state.Timer", "Master I/O timer (06-07)\nCounts once every 36 machine states; HSI and HSO times are in its counts."),
+    // 02-processors/8061/technical-notes.md §6.x (interrupt controller); tables.md §5 bit 4
+    ("state.In service", "Interrupts in service\nHandlers entered and not returned from, nested."),
+    // 02-processors/8061/tables.md §6
+    ("state.Taken", "Interrupts taken\nCount per source; sources with none are left out."),
+    // 00-index/GLOSSARY.md (HSO); 02-processors/8061/technical-notes.md §6.4
+    ("state.HSO", "High-speed output\nPin changes at set timer values, from the event stack (CAM)."),
+    // 02-processors/8061/tables.md §7.4 (12 x 24-bit stack); 00-index/GLOSSARY.md (CAM)
+    ("state.CAM entries", "HSO event stack (CAM)\nPending events, of the stack's depth."),
+    // 02-processors/8061/tables.md §7.1-7.3
+    ("state.cam", "Pending HSO event\nTimer value it runs at; command: channel bits 0-3, level bit 4, interrupt bit 5."),
+    // 02-processors/8061/tables.md §7.6 (match clears the slot)
+    ("state.Fired", "HSO events fired\nEvents that reached their time, as the HSO log lists them."),
+    // 02-processors/8061/tables.md §7.5 (a write to a full hold overwrites it)
+    ("state.CAM overflows", "HSO overflows\nCommands written while the holding register was full, overwriting the one waiting."),
+    // 02-processors/8061/technical-notes.md §6.4 (HSO0-HSO9)
+    ("state.hso", "High-speed output pin, set and cleared by timed events"),
+    // 02-processors/8061/technical-notes.md §4.4-4.5
+    ("state.A/D and watchdog", "A/D converter and watchdog timer"),
+    // 00-index/GLOSSARY.md (ADC); 02-processors/8061/technical-notes.md §4.5
+    ("state.Last A/D", "Last A/D conversion\nChannel, its name, and the 10-bit result in decimal and hex."),
+    // 02-processors/8061/technical-notes.md §4.4; 00-index/GLOSSARY.md (Watchdog)
+    ("state.Watchdog", "Watchdog timer\nResets the CPU unless serviced in time."),
+    // ---------------------------------------- interrupt sources (mask 08 / pending 09)
+    // 02-processors/8061/tables.md §6
+    ("int.HSO2", "HSO interrupt 2\nBit 0, lowest priority: an HSO command on channel F. Vector 2010."),
+    // 02-processors/8061/tables.md §6
+    ("int.TMR", "Timer overflow\nBit 1: the master I/O timer wrapped. Vector 2012."),
+    // 02-processors/8061/tables.md §6
+    ("int.A/D", "A/D complete\nBit 2: a conversion ended. Vector 2014."),
+    // 02-processors/8061/tables.md §6
+    ("int.HSI DAT", "HSI data available\nBit 3: an HSI event is in the holding register. Vector 2016."),
+    // 02-processors/8061/tables.md §6
+    ("int.EXT", "External interrupt\nBit 4. Vector 2018."),
+    // 02-processors/8061/tables.md §6-7 (T bit)
+    ("int.HSO1", "HSO interrupt 1\nBit 5, high priority: an HSO command with its interrupt bit. Vector 201A."),
+    // 02-processors/8061/tables.md §6
+    ("int.HSI1", "HSI pin 1 interrupt\nBit 6, high priority. Vector 201C."),
+    // 02-processors/8061/tables.md §6
+    ("int.HSI0", "HSI pin 0 interrupt\nBit 7, highest priority. Vector 201E."),
+    // ------------------------------------------------------------ I/O status (0A)
+    // 02-processors/8061/tables.md §5
+    ("ios.HSO full", "HSO full\nBit 0: the HSO holding register or event stack is full."),
+    // 02-processors/8061/tables.md §5
+    ("ios.HSI ovf", "HSI overflow\nBit 1: the HSI FIFO may overflow."),
+    // 02-processors/8061/tables.md §5
+    ("ios.HSI rdy", "HSI data ready\nBit 2: HSI data is waiting."),
+    // 02-processors/8061/tables.md §5
+    ("ios.A/D rdy", "A/D done\nBit 3: the conversion has ended."),
+    // 02-processors/8061/tables.md §5
+    ("ios.In svc", "In service\nBit 4: set while an interrupt is serviced, clear at base level."),
+    // 02-processors/8061/tables.md §5
+    ("ios.Svc hi", "High priority\nBit 5: the interrupt in service is high priority."),
+    // 02-processors/8061/tables.md §5 (6-7 read as ones)
+    ("ios.b6", "I/O status bit 6\nReads as one."),
+    // 02-processors/8061/tables.md §5
+    ("ios.b7", "I/O status bit 7\nReads as one."),
+    // ------------------------------------------------------------------ inputs pane
+    // 00-index/GLOSSARY.md (ADC / A/D); 02-processors/8061/technical-notes.md §4.5
+    ("inputs.A/D inputs", "Analog inputs\nA/D channels, 0-1023 counts for 0-5 V."),
+    // 00-index/GLOSSARY.md (ADC / A/D, 10-bit)
+    ("inputs.counts", "A/D counts (0-1023) and volts"),
+    // 02-processors/8061/technical-notes.md §6.3; 00-index/GLOSSARY.md (HSI)
+    ("inputs.HSI inputs", "High-speed inputs\nEight pins whose edges are time-stamped by the master I/O timer."),
+    // 00-index/GLOSSARY.md (STI, SIG RTN); 06-diagnostics/technical-notes.md
+    ("inputs.STI grounded", "Self-test input grounded\nSTI held to signal return, as for a self-test."),
+    // 05-hardware-io/engine-sim-a9l.md §3 (pulse rows: activity, frequency and duty)
+    ("inputs.pulse", "Lit while it switches: frequency and duty"),
+    // ------------------------------------------------------------------- codes pane
+    // 06-diagnostics/technical-notes.md §2.3
+    ("codes.Run KOEO", "Key on, engine off self-test\nRuns the on-demand test with the engine stopped."),
+    // 06-diagnostics/technical-notes.md §2.4
+    ("codes.Run KOER", "Key on, engine running self-test\nRuns the on-demand test with the engine running."),
+    // 06-diagnostics/technical-notes.md; 00-index/GLOSSARY.md (DTC)
+    ("codes.Trouble codes", "Diagnostic trouble codes\nDecoded from the self-test output since load, reset or key cycle."),
+    // 05-hardware-io/hsi-sti-sto.md (fast block); 06-diagnostics/technical-notes.md §3
+    ("codes.Fast", "Fast codes\nThe codes sent with short pulses, for scan tools."),
+    // 06-diagnostics/technical-notes.md §3.5 (slow codes); 05-hardware-io/hsi-sti-sto.md
+    ("codes.Slow", "Slow codes\nThe codes sent as countable pulses, each code twice."),
+    // 06-diagnostics/technical-notes.md §2.1-2.3
+    ("codes.codes", "On demand: faults found by this test. Memory: faults stored in KAM while running."),
+    // 06-diagnostics/technical-notes.md §3.5 (code pulse format)
+    ("codes.Sent", "When the block was sent, and its pulse count"),
+    // sto.rs (the STO log)
+    ("codes.Log full", "Self-test output log full\nPulses after this time are not recorded."),
+    // ---------------------------------------------------------------- bottom tabs
+    // panels/bottom.rs
+    ("tab.Memory", "Memory\nThe 64 KB address space in hex and ASCII."),
+    // 02-processors/8061/technical-notes.md §6.4
+    ("tab.HSO log", "HSO log\nEvery high-speed output event as it fired."),
+    // panels/bottom.rs
+    ("tab.Trace", "Trace\nThe last instructions run."),
+    // panels/engine.rs
+    ("tab.Vehicle", "Vehicle\nWhat drives the ECU's inputs, the engine's controls and its readouts."),
+    // routines.rs
+    ("tab.Routines", "Routines\nScripts that drive the vehicle and check the ECU."),
+    // panels/bottom.rs
+    ("mem.Addr", "Address of the row's first byte"),
+    // panels/bottom.rs
+    ("mem.cols", "Byte offset within the row; ASCII on the right"),
+    // panels/bottom.rs
+    ("log.#", "Event number"),
+    // 02-processors/8061/tables.md §1
+    ("log.States", "Machine state count when it ran"),
+    // 02-processors/8061/tables.md §1
+    ("log.t ms", "Emulated time, ms"),
+    // 02-processors/8061/tables.md §7.3 (time tag)
+    ("log.Time", "Time tag: the master I/O timer value it ran at"),
+    // 02-processors/8061/tables.md §7.1
+    ("log.Cmd", "Command byte, hex"),
+    // 02-processors/8061/tables.md §7.1-7.2
+    ("log.Bits", "Command byte, binary: channel bits 0-3, level bit 4, interrupt bit 5"),
+    // panels/bottom.rs
+    ("log.events", "HSO events logged"),
+    // panels/bottom.rs
+    ("trace.#", "Instruction number"),
+    // 03-instruction-set/technical-notes.md
+    ("trace.PC", "Program counter: the instruction's address"),
+    // 03-instruction-set/README.md
+    ("trace.Instruction", "Mnemonic and operands"),
+    // 04-memory-map/tables.md §2
+    ("trace.SP", "Stack pointer"),
+    // 03-instruction-set/technical-notes.md §3.1
+    ("trace.PSW", "Program status word"),
+    // 02-processors/8061/tables.md §1
+    ("trace.States", "Machine state count"),
+    // machine.rs (trace ring)
+    ("trace.Record", "Record trace\nKeeps the instructions as they run."),
+    // panels/bottom.rs
+    ("trace.count", "Instructions recorded"),
+    // ---------------------------------------------------------------- vehicle tab
+    // panels/engine.rs
+    ("veh.Vehicle", "Vehicle\nWhat drives the ECU's inputs."),
+    // panels/engine.rs; hsi_inputs.rs
+    ("plant.Manual", "Manual\nYou set the inputs: A/D sliders, HSI switches and the PIP generator."),
+    // 05-hardware-io/hsi-sti-sto.md §4.5 (KOEO windows); 09-calibrations/GUFB/ledger.toml [bench]
+    ("plant.Bench", "Bench\nSteady sensor values and barometer signal, as on a test bench."),
+    // 05-hardware-io/engine-sim-a9l.md
+    ("plant.Engine", "Engine\nAn emulated engine and car drive the inputs and answer the outputs."),
+    // panels/engine.rs
+    ("veh.Start", "Start\nCranks the engine until it runs."),
+    // panels/engine.rs
+    ("veh.Stop", "Stop\nTurns the engine off."),
+    // panels/engine.rs
+    ("veh.mode", "Engine state\nOff, Stalled, Cranking or Running, and for how long."),
+    // 10-sources GUFB strategy book ch.4 (CRANK / UNDERSPEED / RUN)
+    ("ecu.Cranking", "Cranking\nThe ECU's crank mode: the engine turns on the starter."),
+    // 10-sources GUFB strategy book ch.4
+    ("ecu.Underspeed", "Underspeed\nThe ECU's underspeed mode, between crank and run."),
+    // 05-hardware-io/engine-sim-a9l.md §2 (cylinder 1 from the PIP)
+    ("ecu.Synced", "Synced\nThe ECU has found cylinder 1 and knows the engine's position."),
+    // 00-index/GLOSSARY.md (SEFI / SFI); 09-calibrations/GUFB/ledger.toml (ram.fuel_in_sync)
+    ("ecu.Sequential", "Sequential fuel\nThe ECU fires each injector in turn, timed to its cylinder."),
+    // 00-index/GLOSSARY.md (Closed loop)
+    ("ecu.Closed loop", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
+    // 00-index/GLOSSARY.md (PIP); 05-hardware-io/engine-sim-a9l.md §1
+    ("veh.PIP", "Profile ignition pickup\nThe crank position pulse; here a generator at this engine speed."),
+    // panels/engine.rs
+    ("veh.Throttle", "Throttle\nPedal position."),
+    // panels/engine.rs
+    ("veh.Gear", "Gear\nN neutral, 1-5."),
+    // panels/engine.rs
+    ("veh.Clutch", "Clutch engagement"),
+    // panels/engine.rs; 00-index/GLOSSARY.md (BOO)
+    ("veh.Brake", "Brake\nPedal pressure."),
+    // panels/engine.rs
+    ("switch.Dyno", "Dyno\nHolds the engine at the RPM and the rollers at the speed set below."),
+    // 05-hardware-io/engine-sim-a9l.md §2 (narrow signature PIP marks cylinder 1)
+    ("switch.Signature PIP", "Signature PIP\nOne narrow PIP pulse per engine cycle marks cylinder 1."),
+    // panels/engine.rs
+    ("veh.RPM", "Engine speed the dyno holds"),
+    // panels/engine.rs
+    ("veh.Rollers", "Roller speed\nRoad speed the dyno holds."),
+    // panels/engine.rs
+    ("veh.Ambient", "Ambient temperature\nOutside air; the engine warms from it."),
+    // panels/engine.rs
+    ("veh.Warm-up", "Warm-up rate\nHow many times faster than real time the engine warms."),
+    // panels/engine.rs
+    ("veh.Cold", "Cold\nPuts coolant and intake air back to ambient."),
+    // panels/engine.rs
+    ("veh.Hot", "Hot\nCoolant to running temperature, intake air above ambient."),
+    // 05-hardware-io/edis.md; 00-index/GLOSSARY.md (TFI, EDIS)
+    ("veh.Ignition", "Ignition system\nThe ignition the engine has."),
+    // 05-hardware-io/edis.md (the ignition by strategy)
+    ("ign.Auto", "Auto\nThe ignition the strategy is built for."),
+    // 00-index/GLOSSARY.md (TFI / TFI-IV)
+    ("ign.TFI", "Thick film ignition\nDistributor ignition: PIP to the ECU, SPOUT back."),
+    // 00-index/GLOSSARY.md (EDIS); 05-hardware-io/edis.md
+    ("ign.EDIS-4", "Electronic distributorless ignition, 4 cylinders\nWasted spark coil packs, timed by SAW."),
+    // 00-index/GLOSSARY.md (EDIS); 05-hardware-io/edis.md
+    ("ign.EDIS-6", "Electronic distributorless ignition, 6 cylinders\nWasted spark coil packs, timed by SAW."),
+    // 00-index/GLOSSARY.md (EDIS); 05-hardware-io/edis.md
+    ("ign.EDIS-8", "Electronic distributorless ignition, 8 cylinders\nWasted spark coil packs, timed by SAW."),
+    // 00-index/GLOSSARY.md (SPOUT); 05-hardware-io/tables.md §4.1
+    ("switch.SPOUT disconnected", "Spark output open\nThe SPOUT line from the ECU to the TFI is cut."),
+    // 00-index/GLOSSARY.md (SAW); 05-hardware-io/edis.md §3.4 (missing SAW)
+    ("switch.SAW disconnected", "Spark angle word open\nThe SAW line from the ECU to the EDIS is cut."),
+    // 05-hardware-io/edis.md (coil packs)
+    ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
+    // panels/engine.rs
+    ("veh.Engine", "The emulated engine's own values"),
+    // 00-index/GLOSSARY.md (ECA / EEC / ECU / PCM)
+    ("veh.ECU", "Engine control unit\nThe values in the ECU's RAM."),
+    // 05-hardware-io/engine-sim-a9l.md §1
+    ("readout.RPM", "Engine speed\nRevolutions per minute."),
+    // 00-index/GLOSSARY.md (VSS)
+    ("readout.Speed", "Road speed"),
+    // 00-index/GLOSSARY.md (ECT)
+    ("readout.ECT", "Engine coolant temperature"),
+    // 00-index/GLOSSARY.md (ACT / IAT)
+    ("readout.ACT", "Air charge temperature\nIntake air temperature."),
+    // 00-index/GLOSSARY.md (MAF); 05-hardware-io/engine-sim-a9l.md §6.2
+    ("readout.MAF", "Mass air flow\nAir into the engine; the ECU's value in its own counts."),
+    // 00-index/GLOSSARY.md (MAP)
+    ("readout.MAP", "Manifold absolute pressure\nAs a share of barometric pressure."),
+    // 09-calibrations/GUFB/ledger.toml (ram.lambse1, table.ol_lambda)
+    ("readout.λ L/R", "Lambda, left / right bank\nAir-fuel ratio over stoichiometric; the ECU column is its target."),
+    // 09-calibrations/GUFB/ledger.toml (ram.saftot)
+    ("readout.Spark", "Spark advance\nDegrees before top dead centre."),
+    // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
+    ("readout.Injector PW", "Injector pulse width\nHow long each injector is held open."),
+    // 05-hardware-io/engine-sim-a9l.md §6.4 (VPWR, battery)
+    ("readout.Battery", "Battery voltage"),
+    // 05-hardware-io/engine-sim-a9l.md §6.5 (BP)
+    ("readout.Baro", "Barometric pressure"),
+    // 05-hardware-io/engine-sim-a9l.md
+    ("readout.Torque", "Engine torque"),
+    // 05-hardware-io/engine-sim-a9l.md
+    ("readout.Fuel", "Fuel flow"),
+    // 00-index/GLOSSARY.md (HEGO / HO2S)
+    ("readout.EGO", "Exhaust gas oxygen sensors\nEach bank's sensor voltage."),
+    // 10-sources GUFB strategy book ch.3 (ISC-BPA, 160 Hz duty)
+    ("readout.ISC duty", "Idle speed control duty\nThe bypass air valve's duty cycle."),
+    // 10-sources GUFB strategy book ch.3 (EVR)
+    ("readout.EGR duty", "EGR vacuum regulator duty\nThe duty on the EVR solenoid that opens the EGR valve."),
+    // 05-hardware-io/engine-sim-a9l.md
+    ("readout.Thermostat", "Thermostat opening"),
+    // 00-index/GLOSSARY.md (TFI, EDIS)
+    ("readout.Ignition", "Ignition system in use"),
+    // 05-hardware-io/edis.md §3 (SAW width to advance); 00-index/GLOSSARY.md (SPOUT)
+    ("readout.Spark output", "Spark command the ignition reads\nSAW width and its advance for EDIS; SPOUT for TFI."),
+    // 05-hardware-io/edis.md §3.4 (LOS: 10° timing)
+    ("readout.Ignition state", "Ignition faults\nNo sync, LOS (limp-home timing, 10° BTDC), bad SAW reads, multi-spark, misfires."),
+    // 05-hardware-io/edis.md
+    ("readout.Coil firings", "Sparks fired, per coil"),
+    // ------------------------------------------------------------------ routines
+    // routines.rs
+    ("routine.Built-in", "Built-in routines\nThey come with the emulator; Save as keeps an edited copy."),
+    // routines.rs
+    ("routine.Saved", "Saved routines\nYour own."),
+    // routines.rs
+    ("routine.Run", "Run\nRuns the routine in the editor."),
+    // routines.rs
+    ("routine.Stop", "Stop\nEnds the routine now."),
+    // routines.rs
+    ("routine.Save", "Save\nSaves the routine."),
+    // routines.rs
+    ("routine.Save as", "Save as\nSaves a copy under the name in the editor."),
+    // routines.rs
+    ("routine.New", "New\nA new routine from the template."),
+    // routines.rs
+    ("routine.Revert", "Revert\nDiscards the edits."),
+    // routines.rs
+    ("routine.Delete", "Delete\nDeletes the saved routine."),
+    // routines.rs
+    ("routine.status", "Steps, and Engine when it drives the engine"),
+    // routines.rs
+    ("routine.result", "Checks passed and failed, and the step"),
+    // routines.rs
+    ("routine.log", "Time, script line, result and message"),
+    // ---------------------------------------------------------------- instruments
+    // instruments.rs
+    ("ins.Dashboard", "Dashboard\nDials and lamps from the engine and the ECU."),
+    // 00-index/GLOSSARY.md (Table (cal))
+    ("ins.Tables", "Tables\nThe calibration's 2-D maps, with the cell in use."),
+    // 00-index/GLOSSARY.md (Function (cal))
+    ("ins.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
+    // 00-index/GLOSSARY.md (MIL)
+    ("lamp.CHECK ENGINE", "Check engine\nThe malfunction indicator lamp, driven with the self-test output."),
+    // 00-index/GLOSSARY.md (Closed loop)
+    ("lamp.CLOSED LOOP", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
+    // 00-index/GLOSSARY.md (SEFI / SFI)
+    ("lamp.SEQUENTIAL", "Sequential fuel\nEach injector fired in turn, timed to its cylinder."),
+    // 10-sources GUFB strategy book ch.4
+    ("lamp.CRANKING", "Cranking\nThe ECU's crank mode."),
+    // 10-sources GUFB strategy book ch.4
+    ("lamp.UNDERSPEED", "Underspeed\nThe ECU's underspeed mode, between crank and run."),
+    // 10-sources GUFB strategy book ch.4
+    ("lamp.RUN", "Run\nThe ECU's run mode."),
+    // 05-hardware-io/engine-sim-a9l.md
+    ("lamp.STALLED", "Stalled\nThe emulated engine stopped by itself."),
+    // 05-hardware-io/edis.md §3.4 (LOS); 10-sources GUFB strategy book ch.3 (SPOUT, LOS)
+    ("lamp.IGN LOS", "Ignition limp-home (LOS)\nNo valid spark command: the ignition fires at 10° BTDC."),
+    // 00-index/GLOSSARY.md (STI / STO)
+    ("lamp.SELF-TEST", "Self-test\nThe self-test input is grounded."),
+    // panels/engine.rs
+    ("lamp.DYNO", "Dyno\nThe dyno holds RPM and road speed."),
+    // panels/engine.rs
+    ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
+    // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
+    ("dash.Injector PW", "Injector pulse width\nThe ECU's injector on-time."),
+    // 00-index/GLOSSARY.md (MAF); 09-calibrations/GUFB/ledger.toml (ram.maf)
+    ("dash.MAF", "Mass air flow\nThe ECU's air flow value."),
+    // 09-calibrations/GUFB/ledger.toml (ram.lambse1, scalar.stoich)
+    ("dash.Target AFR", "Target air-fuel ratio\nThe ECU's lambda target times stoichiometric."),
+    // 00-index/GLOSSARY.md (ACT / IAT)
+    ("dash.ACT", "Air charge temperature\nThe ECU's intake air temperature."),
+    // instruments.rs (the tachometer)
+    ("dial.RPM × 1000", "Tachometer\nEngine speed, thousands of revolutions per minute."),
+    // instruments.rs (the speedometer)
+    ("dial.mph", "Speedometer\nRoad speed, miles per hour."),
+    // instruments.rs (the speedometer)
+    ("dial.km/h", "Speedometer\nRoad speed, kilometres per hour."),
+    // 00-index/GLOSSARY.md (ECT)
+    ("dial.ECT °F", "Engine coolant temperature"),
+    // 00-index/GLOSSARY.md (ECT)
+    ("dial.ECT °C", "Engine coolant temperature"),
+    // 05-hardware-io/engine-sim-a9l.md §6.4
+    ("dial.Battery V", "Battery voltage"),
+    // 09-calibrations/GUFB/ledger.toml (table.ol_lambda: A/F = 14.64 x λ)
+    ("dial.AFR", "Air-fuel ratio\nThe engine's, by mass."),
+    // 09-calibrations/GUFB/ledger.toml (ram.saftot)
+    ("dial.Spark °BTDC", "Spark advance\nDegrees before top dead centre: the ECU's, then the one fired."),
+    // 09-calibrations/GUFB/ledger.toml (ram.load)
+    ("dial.Load %", "Engine load\nThe ECU's load value."),
+    // 10-sources GUFB strategy book ch.3 (ISC-BPA)
+    ("dial.ISC %", "Idle speed control\nThe bypass air valve's duty."),
+    // 00-index/GLOSSARY.md (Function (cal), Table (cal))
+    ("ins.Undefined", "Undefined\nLooked up by the strategy but not in the definition: address and size as read."),
+    // 03-instruction-set (the table lookup routines)
+    ("ins.No lookup routine", "No lookup routine\nThe strategy's lookup routine is not found, so nothing is read."),
+    // instruments.rs
+    ("ins.None read", "None read\nNo lookup since reset."),
+    // instruments.rs; 00-index/GLOSSARY.md (Table (cal))
+    ("ins.found table", "Table not in the definition\nAddress, rows read so far × columns."),
+    // instruments.rs; 00-index/GLOSSARY.md (Function (cal))
+    ("ins.found curve", "Curve not in the definition\nAddress, and whether it is looked up by byte or word."),
+    // instruments.rs
+    ("ins.Live", "Live: read in the last second. Idle: not since."),
+    // instruments.rs
+    ("ins.reads", "How long since the last read, and how many reads"),
+    // instruments.rs
+    ("ins.addr", "Address in the image"),
+    // 00-index/GLOSSARY.md (Table (cal))
+    ("ins.size", "Rows × columns"),
+    // instruments.rs
+    ("ins.unit", "Unit of the cells"),
+    // 09-calibrations/GUFB/ledger.toml (table.ol_lambda)
+    ("ins.λ", "Lambda\nAir-fuel ratio over stoichiometric."),
+    // 09-calibrations/GUFB/ledger.toml (table.ol_lambda)
+    ("ins.AFR", "Air-fuel ratio\nLambda times stoichiometric."),
+    // instruments.rs
+    ("ins.Read with defined size", "Read with the size the definition gives"),
+    // instruments.rs
+    ("ins.Read with other size", "Read with another column count than the definition gives"),
+    // instruments.rs
+    ("ins.Read", "Read since reset"),
+    // instruments.rs; 00-index/GLOSSARY.md (Function (cal): X to Y)
+    ("ins.x axis", "Input: the X the strategy looks up"),
+    // instruments.rs; 00-index/GLOSSARY.md (Function (cal))
+    ("ins.y axis", "Output: the curve's Y in its unit"),
+    // instruments.rs
+    ("ins.points", "Breakpoints in the curve"),
+    // instruments.rs (the definition's used_when)
+    ("ins.used when", "When the strategy uses this table"),
+    // instruments.rs
+    ("ins.X raw", "Input as read, raw"),
+    // instruments.rs
+    ("ins.Y raw", "Output, raw"),
+    // instruments.rs
+    ("ins.row axis", "Row axis"),
+    // instruments.rs
+    ("ins.col axis", "Column axis"),
+    // instruments.rs
+    ("ins.Not read since reset", "Not read since reset\nThe strategy has not looked it up."),
+    // 09-calibrations/GUFB/ledger.toml (relation.lom_blend)
+    ("ins.blend", "How this table is blended with another"),
+    // 00-index/GLOSSARY.md (Table (cal), Function (cal))
+    ("group.Spark", "Spark: advance tables and curves"),
+    // 00-index/GLOSSARY.md
+    ("group.Fuel", "Fuel: lambda, enrichment and injector tables and curves"),
+    // 00-index/GLOSSARY.md (ISC)
+    ("group.Air and idle", "Air and idle: air flow and idle speed control"),
+    // 00-index/GLOSSARY.md
+    ("group.Sensors", "Sensors: transfer curves from counts to units"),
+    // ------------------------------------------------------- signals by name (sig.NAME)
+    // 05-hardware-io/engine-sim-a9l.md §6.7; 10-sources GUFB strategy book (TAR)
+    ("sig.TAR", "Throttle angle rate\nHow fast the throttle opens; arms acceleration enrichment."),
+    // 05-hardware-io/engine-sim-a9l.md §6.7; 10-sources GUFB strategy book (VCAL)
+    ("sig.VCAL", "Calibration voltage\nThe reference the MAF and VPWR readings are scaled by."),
+    // 00-index/GLOSSARY.md (VPWR); 05-hardware-io/engine-sim-a9l.md §6.4
+    ("sig.VPWR", "Vehicle power\nSwitched battery voltage."),
+    // 10-sources GUFB strategy book (OUTPUT CIRCUIT CHECK); 05-hardware-io/engine-sim-a9l.md §9
+    ("sig.OCC", "Output circuit check\nSenses the outputs as they switch, for the self-test."),
+    // 10-sources GUFB strategy book (VSCCS); 05-hardware-io/boards/eec-iv/schematic-xsk-e7rf-3458.md
+    ("sig.SCCS", "Speed control command switches\nThe cruise control buttons, as one voltage."),
+    // 00-index/GLOSSARY.md (HEGO); 05-hardware-io/engine-sim-a9l.md §6.6
+    ("sig.EGO1", "Exhaust gas oxygen sensor 1\nRich or lean, for closed loop fuel."),
+    // 00-index/GLOSSARY.md (HEGO); 05-hardware-io/engine-sim-a9l.md §6.6
+    ("sig.EGO2", "Exhaust gas oxygen sensor 2\nRich or lean, for closed loop fuel."),
+    // 00-index/GLOSSARY.md (HEGO / HO2S)
+    ("sig.EGO", "Exhaust gas oxygen sensor\nRich or lean, for closed loop fuel."),
+    // 00-index/GLOSSARY.md (HEGO / HO2S)
+    ("sig.HEGO", "Heated exhaust gas oxygen sensor\nRich or lean, for closed loop fuel."),
+    // 00-index/GLOSSARY.md (MAF); 05-hardware-io/engine-sim-a9l.md §6.2
+    ("sig.MAF", "Mass air flow sensor\nVoltage for the air into the engine."),
+    // 00-index/GLOSSARY.md (MAP)
+    ("sig.MAP", "Manifold absolute pressure sensor"),
+    // 00-index/GLOSSARY.md (TPS); 05-hardware-io/engine-sim-a9l.md §6.3
+    ("sig.TP", "Throttle position sensor"),
+    // 00-index/GLOSSARY.md (TPS)
+    ("sig.TPS", "Throttle position sensor"),
+    // 00-index/GLOSSARY.md (ECT)
+    ("sig.ECT", "Engine coolant temperature sensor"),
+    // 00-index/GLOSSARY.md (ACT / IAT)
+    ("sig.ACT", "Air charge temperature sensor\nIntake air temperature."),
+    // 00-index/GLOSSARY.md (NDS / CES); 05-hardware-io/engine-sim-a9l.md §6.7
+    ("sig.NDS", "Neutral drive switch\nNeutral or in gear, with the A/C request, as one voltage."),
+    // 00-index/GLOSSARY.md (EVR / EVP / PFE)
+    ("sig.EVP", "EGR valve position sensor"),
+    // 00-index/GLOSSARY.md (PIP)
+    ("sig.PIP", "Profile ignition pickup\nCrank position pulse from the ignition; engine speed and timing."),
+    // 10-sources GUFB strategy book (KI = knock indicated)
+    ("sig.KI", "Knock input\nSet when knock is above the noise level."),
+    // 00-index/GLOSSARY.md (MAF / MAP: often frequency); 05-hardware-io/engine-sim-a9l.md §6.5
+    ("sig.BP", "Barometric pressure sensor\nA frequency signal; about 159 Hz at sea level."),
+    // 00-index/GLOSSARY.md (STI / STO)
+    ("sig.STI", "Self-test input\nGrounded to start the self-test."),
+    // 10-sources GUFB strategy book (CID); 05-hardware-io/engine-sim-a9l.md §2
+    ("sig.CID", "Cylinder identification\nCamshaft signal that marks cylinder 1."),
+    // 00-index/GLOSSARY.md (VSS)
+    ("sig.VSS", "Vehicle speed sensor"),
+    // 00-index/GLOSSARY.md (IDM)
+    ("sig.IDM", "Ignition diagnostic monitor\nCoil primary feedback from the ignition."),
+    // 10-sources GUFB strategy book ch.3 (SCVAC)
+    ("sig.SCVAC", "Speed control vacuum\nSolenoid that applies vacuum to the speed control servo."),
+    // 10-sources GUFB strategy book ch.3 (DOL)
+    ("sig.DOL", "Data output link\nDigital signal to a trip computer or economy display."),
+    // 10-sources GUFB strategy book ch.3 (EVR)
+    ("sig.EVR", "EGR vacuum regulator\nSolenoid that sets the vacuum on the EGR valve by its duty."),
+    // 10-sources GUFB strategy book ch.3 (ISC-BPA)
+    ("sig.ISC", "Idle speed control\nBypass air valve around the throttle, set by duty."),
+    // 10-sources GUFB strategy book ch.3 (SCVNT)
+    ("sig.SCVNT", "Speed control vent\nSolenoid that traps or vents the speed control servo's vacuum."),
+    // 00-index/GLOSSARY.md (MIL, STO); 09-calibrations/GUFB/ledger.toml (signal sto)
+    ("sig.MIL", "Malfunction indicator lamp (check engine)\nOften driven with the self-test output (STO)."),
+    // 00-index/GLOSSARY.md (STI / STO)
+    ("sig.STO", "Self-test output\nSends the trouble codes as pulses; drives the lamp."),
+    // 05-hardware-io/tables.md §4.1 (ACC: A/C clutch); 10-sources GUFB strategy book ch.3 (WAC)
+    ("sig.ACC/WD", "A/C clutch output\nNamed for the A/C clutch and its cutoff at wide open throttle."),
+    // 05-hardware-io/tables.md §4.1 (ACC / ACCS)
+    ("sig.ACC", "A/C compressor clutch"),
+    // 10-sources GUFB strategy book ch.3 (WAC)
+    ("sig.WAC", "Wide open throttle A/C cutoff\nTurns the A/C off for a while at full throttle."),
+    // 10-sources GUFB strategy book ch.3 (FP)
+    ("sig.FP", "Fuel pump\nRelay that powers the electric fuel pump."),
+    // 00-index/GLOSSARY.md (FPM)
+    ("sig.FPM", "Fuel pump monitor"),
+    // 10-sources GUFB strategy book ch.3 (CANP)
+    ("sig.CANP", "Canister purge\nSolenoid that purges fuel vapour from the carbon canister."),
+    // 10-sources GUFB strategy book ch.3 (SIL); 05-hardware-io/hsi-koeo-research/ports-sto-path.md
+    ("sig.SHIFT", "Shift indicator light\nLamp that tells the driver to change up."),
+    // 10-sources GUFB strategy book ch.3 (SIL)
+    ("sig.SIL", "Shift indicator light\nLamp that tells the driver to change up."),
+    // 10-sources GUFB strategy book ch.3 (AM1); 05-hardware-io/tables.md §4.1 (thermactor air)
+    ("sig.AM1", "Air management 1\nThermactor air bypass solenoid: off dumps the air, on sends it on."),
+    // 10-sources GUFB strategy book ch.3 (AM2)
+    ("sig.AM2", "Air management 2\nThermactor air diverter solenoid: upstream or downstream, with AM1 on."),
+    // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Fan); 10-sources GUFB strategy book (EDF)
+    ("sig.FAN", "Cooling fan\nEngine cooling fan output."),
+    // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Hi_fan); 10-sources GUFB strategy book (HEDF)
+    ("sig.FANHI", "High-speed cooling fan\nThe fan's second speed."),
+    // 10-sources GUFB strategy book ch.3 (EDF)
+    ("sig.EDF", "Electro-drive fan\nEngine cooling fan."),
+    // 10-sources GUFB strategy book ch.3 (HEDF)
+    ("sig.HEDF", "High-speed electro-drive fan\nThe cooling fan's second speed."),
+    // 10-sources GUFB strategy book ch.3 (LUS)
+    ("sig.LUS", "Lock-up solenoid\nLocks the transmission's torque converter."),
+    // 10-sources GUFB strategy book ch.3 (SBS)
+    ("sig.SBS", "Supercharger boost solenoid"),
+    // 10-sources GUFB strategy book ch.3 (IAC)
+    ("sig.IAC", "Inlet air control\nValve upstream of the intake that adds air at high RPM."),
+    // 10-sources GUFB strategy book ch.3 (SPOUT)
+    ("sig.SPOUT", "Spark output\nThe spark timing signal to the TFI ignition."),
+    // 00-index/GLOSSARY.md (SAW)
+    ("sig.SAW", "Spark angle word\nThe advance command to the EDIS ignition, as a pulse width."),
+    // 00-index/GLOSSARY.md (BOO)
+    ("sig.BOO", "Brake on/off switch"),
+    // 00-index/GLOSSARY.md (TCC)
+    ("sig.TCC", "Torque converter clutch"),
+    // 05-hardware-io/tables.md §4.1 (KS)
+    ("sig.KS", "Knock sensor"),
+];
+
+fn map() -> &'static HashMap<&'static str, &'static str> {
+    static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    MAP.get_or_init(|| TERMS.iter().copied().collect())
+}
+
+/// The definition of `key`, when there is one.
+pub fn def(key: &str) -> Option<&'static str> {
+    map().get(key).copied()
+}
+
+/// The definition of `key` (empty when there is none; the tests require one for every key the
+/// panels name).
+pub fn text(key: &str) -> &'static str {
+    def(key).unwrap_or("")
+}
+
+/// The definition of `key`, then `state` (a gate, `Driven by ...`, an identity) on a line of its
+/// own; either may be empty.
+pub fn with(key: &str, state: &str) -> String {
+    join(text(key), state)
+}
+
+/// `a`, then `b` on a line of its own; either may be empty.
+pub fn join(a: &str, b: &str) -> String {
+    match (a.is_empty(), b.is_empty()) {
+        (true, _) => b.to_string(),
+        (_, true) => a.to_string(),
+        _ => format!("{a}\n{b}"),
+    }
+}
+
+/// The definition of a signal or reading named `name` (an axis or a curve input: "RPM",
+/// "ECT"), when the glossary has one.
+pub fn term(name: &str) -> Option<&'static str> {
+    def(&format!("sig.{name}")).or_else(|| def(&format!("readout.{name}")))
+}
+
+/// A port a pin belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Port {
+    /// Low-speed output port, SFR 02.
+    Lso,
+    /// Bidirectional port, SFR 03.
+    Bidi,
+    /// High-speed input pins.
+    Hsi,
+    /// A/D channels.
+    Ad,
+    /// High-speed output channels.
+    Hso,
+}
+
+/// The port and bit of a pin: `LSO bit 5 (02)`, `A/D channel C`.
+pub fn identity(port: Port, bit: usize) -> String {
+    match port {
+        Port::Lso => format!("LSO bit {bit} (SFR 02)"),
+        Port::Bidi => format!("BIDI bit {bit} (SFR 03)"),
+        Port::Hsi => format!("HSI pin {bit}"),
+        Port::Ad => format!("A/D channel {bit:X}"),
+        Port::Hso => format!("HSO channel {bit}"),
+    }
+}
+
+/// A pin's tooltip: the definition of the signal named `name` (by name, so it follows the
+/// strategy's own names), then the pin's port and bit. A name with no entry gets the port and bit
+/// only.
+pub fn pin(port: Port, bit: usize, name: &str) -> String {
+    join(def(&format!("sig.{name}")).unwrap_or(""), &identity(port, bit))
+}
+
+/// An SFR's tooltip: its definition, then its address.
+pub fn sfr(addr: usize) -> String {
+    let def = crate::labels::sfr_name(addr).and_then(|n| def(&format!("sfr.{n}"))).unwrap_or("");
+    join(def, &format!("SFR {addr:02X}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    /// One entry per key, none empty, each one or two lines (three for a list of states), no
+    /// line too long to read at a glance.
+    #[test]
+    fn entries_are_unique_and_short() {
+        let mut seen = BTreeSet::new();
+        for (k, t) in TERMS {
+            assert!(seen.insert(*k), "duplicate key {k}");
+            assert!(!k.is_empty() && !t.trim().is_empty(), "empty entry {k:?}");
+            assert_eq!(t.trim(), *t, "{k}: stray whitespace");
+            assert!(t.lines().count() <= 2, "{k}: more than two lines");
+            for line in t.lines() {
+                assert!(!line.trim().is_empty(), "{k}: an empty line");
+                assert!(line.chars().count() <= 100, "{k}: a line of {} chars", line.chars().count());
+            }
+        }
+        assert!(TERMS.len() >= 250, "{} entries", TERMS.len());
+    }
+
+    /// No strategy, catch code or calibration name in any tooltip (nothing on screen is labelled by
+    /// strategy), and no word the copy rules ban (copy_lint checks these literals too; this names
+    /// the entry).
+    #[test]
+    fn no_strategy_names() {
+        let mut names = BTreeSet::new();
+        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+            names.insert(l.strategy.clone());
+            names.insert(l.short_name.clone());
+            names.extend(l.name.clone());
+            for m in &l.members {
+                names.extend(m.catch.clone());
+            }
+        }
+        names.retain(|n| !n.trim().is_empty());
+        assert!(names.contains("GUFB") && names.contains("A9L"), "{names:?}");
+        for (k, t) in TERMS {
+            for n in &names {
+                let hit = t.split(|c: char| !c.is_alphanumeric()).any(|w| w == n);
+                assert!(!hit, "{k}: names the strategy {n}");
+            }
+            for w in ["strategy book", "listing", "ledger", "corpus", "research", "inference", "unknown"] {
+                assert!(!t.to_lowercase().contains(w), "{k}: {w:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn pins_compose_the_definition_and_the_identity() {
+        assert_eq!(pin(Port::Bidi, 3, "AM1"), format!("{}\nBIDI bit 3 (SFR 03)", text("sig.AM1")));
+        // A name with no entry (a generic name, or a strategy's own) gets the identity only.
+        assert_eq!(pin(Port::Lso, 3, "LSO3"), "LSO bit 3 (SFR 02)");
+        assert_eq!(pin(Port::Ad, 0xC, "XYZ"), "A/D channel C");
+        assert_eq!(sfr(0x08), format!("{}\nSFR 08", text("sfr.Int mask")));
+        assert_eq!(with("flag.Z", ""), text("flag.Z"));
+        assert_eq!(with("no.such", "Driven by Engine"), "Driven by Engine");
+        assert_eq!(join("a", "b"), "a\nb");
+    }
+}
