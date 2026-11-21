@@ -74,6 +74,12 @@ fn slug(name: &str) -> String {
     if s.is_empty() { "routine".into() } else { s }
 }
 
+/// The built-in routine shipped as `file` (`koeo.routine`): its index in a [`Library`] (built-ins
+/// come first, in this order) and its text.
+pub fn builtin_file(file: &str) -> Option<(usize, &'static str)> {
+    BUILTIN.iter().position(|(f, _)| *f == file).map(|i| (i, BUILTIN[i].1))
+}
+
 impl Library {
     pub fn load(dir: Option<PathBuf>) -> Library {
         let mut entries: Vec<Entry> = BUILTIN

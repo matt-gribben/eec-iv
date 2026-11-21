@@ -1,8 +1,8 @@
-//! Right panel: peripheral state (outputs, timer, interrupts, HSO, A/D, watchdog) and the harness
-//! inputs (A/D sliders, HSI controls) and the trouble codes decoded from the STO line. Data comes
-//! from `Machine::periph_view` and `Machine::sto_blocks`.
+//! Right column, in three segments: State (outputs, timer, interrupts, HSO, A/D, watchdog), Inputs
+//! (A/D sliders, HSI switches, STI) and Codes (Run KOEO / KOER, the MIL and the trouble codes
+//! decoded from the STO line). Data comes from `Machine::periph_view` and `Machine::sto_blocks`.
 
-use crate::app::EecApp;
+use crate::app::{EecApp, RightPane};
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
@@ -10,15 +10,18 @@ use crate::controls::{self, Driver, Kind};
 use crate::theme::{self, NO_VALUE};
 use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 
 /// Width of the peripherals column.
 pub const PERIPH_W: f32 = 360.0;
+/// Width of a State / Inputs / Codes segment.
+pub const PANE_SEG_W: f32 = 64.0;
 
 /// The width inside the peripherals column for content: less its left border, the padding and
 /// the scrollbar gutter (pin rows must fit it).
@@ -30,20 +33,42 @@ pub fn periph_content_w(t: &theme::Tokens) -> f32 {
 impl EecApp {
     pub(crate) fn render_periph(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let border = theme::border();
-        let muted = theme::muted();
-        let labels = self.labels;
-
-        let column = theme::probe(v_flex().w(px(PERIPH_W)).flex_none().h_full().border_l_1().border_color(border).child(theme::header_bar("Peripherals")), "periph");
+        let t = theme::tok();
+        // The segments, remembered for the session; one click reaches each.
+        let segments = RightPane::ALL.iter().map(|(label, _)| theme::Segment::new(*label)).collect();
+        let select = theme::segmented(
+            "right-pane",
+            segments,
+            Some(self.right as usize),
+            true,
+            PANE_SEG_W,
+            cx.listener(|this: &mut EecApp, ix: &usize, window, cx| {
+                if let Some(&(_, pane)) = RightPane::ALL.get(*ix) {
+                    this.right = pane;
+                }
+                this.refocus(window, cx);
+                cx.notify();
+            }),
+        );
+        let header = theme::header_row().child(theme::probe(div().flex_none().child(select), "right-select"));
+        let column = theme::probe(v_flex().w(px(PERIPH_W)).flex_none().h_full().border_l_1().border_color(border).child(header), "periph");
         // Clear of the overlay scrollbar on the right, so no value sits under it.
-        let panel = v_flex().id("periph-panel").flex_1().min_h_0().pl(px(theme::tok().pad_pane)).pr(px(theme::tok().pad_pane + theme::SCROLL_GUTTER)).pb_2().gap_1();
+        let panel = v_flex().id(("periph-panel", self.right as usize)).flex_1().min_h_0().pl(px(t.pad_pane)).pr(px(t.pad_pane + theme::SCROLL_GUTTER)).pb_2().gap_1();
         // Live peripheral state; with no ROM the pane is empty.
         let Some(view) = self.machine.periph_view() else { return column.into_any_element() };
-        let state = self.render_periph_state(&view);
+        let body = match self.right {
+            RightPane::State => panel.child(self.render_periph_state(&view)),
+            RightPane::Inputs => panel.child(self.render_inputs(cx)),
+            RightPane::Codes => panel.child(self.render_codes(&view, cx)),
+        };
+        column.child(body.overflow_y_scrollbar()).into_any_element()
+    }
 
-        let hsi = self.render_hsi(labels, cx);
-        let codes = self.render_codes();
-
+    /// The A/D sliders, the HSI switches and STI.
+    fn render_inputs(&mut self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
+        let muted = theme::muted();
+        let labels = self.labels;
         // A channel the bench or the engine drives is a read-only bar of the live value (the
         // slider's thumb would move by itself); the slider returns when it lets go.
         let ad_rows = (0..16usize).map(|ch| {
@@ -57,28 +82,49 @@ impl EecApp {
                 .text_size(px(t.t_note))
                 .child(div().w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)))
         });
-
-        let body = panel
-            .child(state)
-            .child(theme::section("A/D inputs"))
-            .children(ad_rows)
-            .child(hsi)
-            .child(codes)
-            .overflow_y_scrollbar();
-        column.child(body).into_any_element()
+        let ad = v_flex().gap_1().w_full().child(theme::section("A/D inputs")).children(ad_rows);
+        let hsi = self.render_hsi(labels, cx);
+        v_flex().gap_1().w_full().child(ad).child(hsi)
     }
 
-    /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
-    fn render_codes(&mut self) -> Div {
+    /// Run KOEO and Run KOER, the MIL, then the trouble codes decoded from the STO line since the
+    /// last load, reset or key cycle.
+    fn render_codes(&mut self, v: &PeriphView, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted();
+        let has_rom = self.has_rom();
+        let busy = self.routine_running();
         let note = |text: String| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
+        // Each button runs its built-in routine; the routine's own gate gives the tooltip (no
+        // self-test profile, or KOER with a vehicle that is not Engine).
+        let run = |id: &'static str, label: &'static str, file: &'static str, this: &EecApp, cx: &mut Context<EecApp>| {
+            let gate = builtin_gate(&this.machine, file);
+            theme::probe(
+                div().flex_none().child(theme::button(
+                    Button::new(id)
+                        .xsmall()
+                        .label(label)
+                        .tab_stop(false)
+                        .disabled(!has_rom || busy || gate.is_err())
+                        .when_some(gate.err().filter(|t| has_rom && !t.is_empty()), |b, tip| b.tooltip(tip))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.run_builtin(file, window, cx);
+                            this.refocus(window, cx);
+                            cx.notify();
+                        })),
+                    false,
+                )),
+                if id == "run-koeo" { "@run-koeo" } else { "@run-koer" },
+            )
+        };
+        let buttons = h_flex().gap_2().pt_2().child(run("run-koeo", "Run KOEO", "koeo.routine", self, cx)).child(run("run-koer", "Run KOER", "koer.routine", self, cx));
+
         // Gate: CONSUMERS[self_test] "ui Codes": without a self-test profile the section stays,
         // every field shows NO_VALUE and the header carries the tooltip.
-        let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| self.has_rom());
+        let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| has_rom);
         let header = theme::section("Trouble codes").id("codes-header").when_some(off, |h, tip| h.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx)));
-        let mut panel = v_flex().gap_1().w_full().child(header);
+        let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil(v)).child(header);
         if off.is_some() {
-            return panel.children(["Slow", "Fast"].map(|label| {
+            return panel.children(["Fast", "Slow"].map(|label| {
                 h_flex()
                     .gap_2()
                     .child(div().w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label))
@@ -92,7 +138,7 @@ impl EecApp {
         if fast.is_none() && slow.is_none() {
             panel = panel.child(note("None".into()));
         }
-        for (label, block) in [("Slow", slow), ("Fast", fast)] {
+        for (label, block) in [("Fast", fast), ("Slow", slow)] {
             if let Some(b) = block {
                 panel = panel.child(code_row(label, &b));
             }
@@ -108,18 +154,11 @@ impl EecApp {
         panel
     }
 
-    /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
-    fn render_periph_state(&self, v: &PeriphView) -> Div {
+    /// The MIL row, where the self-test profile names its bit (gated: off, `--`, with the reason).
+    fn render_mil(&self, v: &PeriphView) -> Option<AnyElement> {
         let muted = theme::muted();
-        let labels = self.labels;
-        let note = |text: &'static str| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
-        let bits = |names: [&'static str; 8], value: u8| {
-            h_flex().flex_wrap().gap_1().children(names.into_iter().enumerate().map(|(b, n)| theme::chip(n, value >> b & 1 == 1)))
-        };
-
-        // Outputs
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        let mil = match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
+        match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 let on = v.lso >> b & 1 == 1;
                 let tip: SharedString = format!("LSO {b}").into();
@@ -145,7 +184,18 @@ impl EecApp {
             ),
             // A self-test profile that names no lamp.
             (None, Ok(())) => None,
+        }
+    }
+
+    /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
+    fn render_periph_state(&self, v: &PeriphView) -> Div {
+        let muted = theme::muted();
+        let labels = self.labels;
+        let note = |text: &'static str| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
+        let bits = |names: [&'static str; 8], value: u8| {
+            h_flex().flex_wrap().gap_1().children(names.into_iter().enumerate().map(|(b, n)| theme::chip(n, value >> b & 1 == 1)))
         };
+
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, theme::Role::Ok)),
         );
@@ -176,7 +226,6 @@ impl EecApp {
             .w_full()
             .child(theme::section("Outputs"))
             .child(theme::kv("LSO (02)", format!("{:02X}  {:08b}", v.lso, v.lso)))
-            .children(mil)
             .child(lso_lamps)
             .child(theme::kv("BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi)).pt_1())
             .child(bidi_lamps)
@@ -218,6 +267,12 @@ impl EecApp {
     }
 }
 
+/// Whether Run may start the built-in routine `file` (Run KOEO, Run KOER): its gate's tooltip
+/// otherwise (empty for a routine that is not there).
+pub fn builtin_gate(m: &crate::machine::Machine, file: &str) -> Result<(), &'static str> {
+    crate::routines::builtin_file(file).and_then(|(_, text)| eec_emu::routine::parse(text).ok()).map_or(Err(""), |r| m.routine_run_gate(&r))
+}
+
 /// Width of the Slow / Fast label of a code row (its second line is indented past it and the gap).
 const CODE_LABEL_W: f32 = 36.0;
 
@@ -253,8 +308,31 @@ fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::periph_content_w;
+    use super::{builtin_gate, periph_content_w};
+    use crate::machine::{Machine, Plant, REQUIRES_ENGINE, Rom};
     use crate::theme::{self, THEMES};
+    use std::path::PathBuf;
+
+    /// L5: Run KOEO runs with any vehicle (the bench, or none); Run KOER needs the Engine vehicle;
+    /// a strategy with no self-test profile disables both with the profile's tooltip.
+    #[test]
+    fn koeo_runs_on_any_vehicle_and_koer_needs_the_engine() {
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let mut m = Machine::default();
+        m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
+        for plant in [Plant::None, Plant::Bench] {
+            m.set_inputs(|i| i.plant = plant);
+            assert_eq!(builtin_gate(&m, "koeo.routine"), Ok(()), "{plant:?}");
+            assert_eq!(builtin_gate(&m, "koer.routine"), Err(REQUIRES_ENGINE), "{plant:?}");
+        }
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        assert_eq!(builtin_gate(&m, "koeo.routine"), Ok(()));
+        assert_eq!(builtin_gate(&m, "koer.routine"), Ok(()));
+        assert_eq!(builtin_gate(&m, "missing.routine"), Err(""));
+        let mut other = Machine::default();
+        other.load(crate::machine::tests::spin_rom()).expect("a synthetic image loads");
+        assert_eq!(builtin_gate(&other, "koeo.routine"), Err("Unknown strategy"));
+    }
 
     /// A pin row (control, name, frequency and duty slots) fits the peripherals column clear of
     /// the scrollbar, in every theme.

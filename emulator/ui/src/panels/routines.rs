@@ -226,16 +226,35 @@ impl EecApp {
         });
     }
 
+    /// Whether the editor holds edits that are not saved.
+    fn editor_unsaved(&self, cx: &App) -> bool {
+        let text = self.routine_editor.read(cx).value().to_string();
+        match self.routine_sel.and_then(|i| self.library.entries.get(i)).map(|e| e.text.as_str()) {
+            Some(s) => s != text,
+            None => text != TEMPLATE && !text.trim().is_empty(),
+        }
+    }
+
+    /// Runs the built-in routine `file` (Run KOEO, Run KOER) and shows its log; the editor shows
+    /// it too, unless it holds unsaved edits (they are kept, with no prompt). Does nothing while a
+    /// routine runs or while Run is disabled for it.
+    pub(crate) fn run_builtin(&mut self, file: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((i, text)) = crate::routines::builtin_file(file) else { return };
+        let Ok(r) = routine::parse(text) else { return };
+        if self.routine_running() || !self.start_routine(r) {
+            return;
+        }
+        if !self.editor_unsaved(cx) {
+            self.routine_sel = Some(i);
+            self.routine_editor.update(cx, |t, cx| t.set_value(text, window, cx));
+        }
+        self.select_tab(crate::app::BottomTab::Routines);
+    }
+
     /// Runs `then` now if the editor has no unsaved edits, otherwise after the user agrees to
     /// discard them.
     fn confirm_discard(&mut self, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static) {
-        let text = self.routine_editor.read(cx).value().to_string();
-        let saved = self.routine_sel.and_then(|i| self.library.entries.get(i)).map(|e| e.text.as_str());
-        let unsaved = match saved {
-            Some(s) => s != text,
-            None => text != TEMPLATE && !text.trim().is_empty(),
-        };
-        if !unsaved {
+        if !self.editor_unsaved(cx) {
             then(self, window, cx);
             return;
         }

@@ -984,7 +984,7 @@ need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00
 | `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
 
 Notes:
@@ -1035,7 +1035,7 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
   - Each gate site's code carries a comment naming its row.
   - Step 2: one name per gate site (the UI rows are split: `ui Codes`, `ui Run KOEO`, `ui Run
     KOER`, `ui STI switch`, `ui CHECK ENGINE lamp`, `ui Dashboard`, `ui Vehicle: Engine`, `ui
-    Engine tab`, `ui Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
+    Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
     (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
     "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
     those comments in production code to equal the table.
@@ -1100,7 +1100,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - `ui/src/gates.rs` (new) holds a pure function:
 
   ```rust
-  pub enum Control { VehicleBench, VehicleEngine, EngineTab, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch }
+  pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch }
   pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 

@@ -144,16 +144,29 @@ pub enum Goto {
     Memory,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BottomTab {
     Memory = 0,
     HsoLog = 1,
     Trace = 2,
-    Engine = 3,
+    Vehicle = 3,
     Routines = 4,
 }
 
-/// Sliders of the Engine tab.
+/// The right column's segments.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RightPane {
+    #[default]
+    State = 0,
+    Inputs = 1,
+    Codes = 2,
+}
+
+impl RightPane {
+    pub const ALL: [(&'static str, RightPane); 3] = [("State", RightPane::State), ("Inputs", RightPane::Inputs), ("Codes", RightPane::Codes)];
+}
+
+/// Sliders of the Vehicle tab.
 pub struct EngineSliders {
     pub rpm: Entity<SliderState>,
     pub throttle: Entity<SliderState>,
@@ -188,7 +201,7 @@ pub struct EecApp {
     pub(crate) engine_sliders: EngineSliders,
     /// `machine.ad_values` changed without the sliders (bench presets); synced on the next tick.
     ad_sliders_stale: bool,
-    /// The plant may have changed: copy the Engine tab's slider positions into the engine.
+    /// The plant may have changed: copy the Vehicle tab's slider positions into the engine.
     engine_from_sliders_pending: bool,
     /// The user's Engine slider values while a routine drives the engine.
     held_sliders: HeldSliders,
@@ -205,6 +218,8 @@ pub struct EecApp {
     pub(crate) hso_scroll: UniformListScrollHandle,
     pub(crate) trace_scroll: UniformListScrollHandle,
     pub(crate) tab: BottomTab,
+    /// The right column's segment (kept for the session).
+    pub(crate) right: RightPane,
     /// The routine running or last run (its log stays until the next one starts).
     pub(crate) routine: Option<RoutineRun>,
     /// Machine generation the routine last saw: a change it did not make (Reset, Open) ends it.
@@ -264,7 +279,7 @@ impl EecApp {
             cx.notify();
         }));
 
-        // Engine tab sliders: each writes one engine control. `max` is set before `min`, because
+        // Vehicle tab sliders: each writes one engine control. `max` is set before `min`, because
         // SliderState::min clamps against the current max (default 100).
         let mut engine_slider = |min: f32, max: f32, step: f32, v: f32, set: fn(&mut eec_emu::engine::EngineControls, f64)| {
             let s = cx.new(|_| SliderState::new().max(max).min(min).step(step).default_value(v));
@@ -357,6 +372,7 @@ impl EecApp {
             hso_scroll: UniformListScrollHandle::new(),
             trace_scroll: UniformListScrollHandle::new(),
             tab: BottomTab::Memory,
+            right: RightPane::State,
             routine: None,
             routine_gen: 0,
             library,
@@ -584,8 +600,14 @@ impl EecApp {
     pub(crate) fn run_routine(&mut self, cx: &mut Context<Self>) {
         let text = self.routine_editor.read(cx).value().to_string();
         let Ok(r) = routine_core::parse(&text) else { return };
+        self.start_routine(r);
+    }
+
+    /// Runs `r` (the editor's routine, or a built-in such as KOEO); does nothing while Run is
+    /// disabled for it. Returns whether it started.
+    pub(crate) fn start_routine(&mut self, r: routine_core::Routine) -> bool {
         if !self.has_rom() || self.machine.routine_run_gate(&r).is_err() {
-            return;
+            return false;
         }
         self.cancel_routine("Replaced");
         self.routine = Some(RoutineRun::new(r));
@@ -593,10 +615,11 @@ impl EecApp {
         if !self.running {
             self.start_run();
         }
+        true
     }
 
     /// Stops the running routine, if any. The vehicle stays where the routine left it; the
-    /// Engine tab's sliders, and with them the engine's controls, return to the user's values
+    /// Vehicle tab's sliders, and with them the engine's controls, return to the user's values
     /// on the next frame (`HeldSliders`).
     pub(crate) fn cancel_routine(&mut self, why: &str) {
         if let Some(run) = self.routine.as_mut().filter(|r| r.is_running()) {
@@ -635,7 +658,7 @@ impl EecApp {
         }
     }
 
-    /// While a routine drives the engine, the Engine tab's sliders follow its controls.
+    /// While a routine drives the engine, the Vehicle tab's sliders follow its controls.
     fn sync_engine_sliders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.machine.engine() else { return };
         let c = &e.ctl;
@@ -651,7 +674,7 @@ impl EecApp {
     }
 
     /// Changes the harness inputs (HSI switches, STI, PIP, plant) in the machine. A new engine
-    /// simulator picks up the Engine tab's slider positions.
+    /// simulator picks up the Vehicle tab's slider positions.
     pub(crate) fn set_inputs(&mut self, f: impl FnOnce(&mut Inputs)) {
         self.machine.set_inputs(f);
         self.ad_sliders_stale = true;

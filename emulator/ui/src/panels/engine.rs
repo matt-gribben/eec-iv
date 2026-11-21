@@ -1,6 +1,7 @@
-//! Engine tab: drive the simulated engine and vehicle (start, stop, throttle, gear, brake, or a
-//! dyno with RPM held) and compare it with what the module computes from it (its own RAM, through
-//! the strategy's dashboard profile).
+//! Vehicle tab: what drives the ECU's inputs (Manual, Bench or Engine), the controls of that
+//! source (the PIP generator in Manual; start, stop, throttle, gear, brake, a dyno with RPM held
+//! and the rest in Engine) and the engine's readouts beside the ECU's own (its RAM, through the
+//! strategy's dashboard profile).
 
 use crate::app::EecApp;
 use crate::gates::Control;
@@ -21,48 +22,170 @@ fn f(c: f64) -> f64 {
     c * 1.8 + 32.0
 }
 
+/// Width of the controls column (sliders and choices).
+const CONTROLS_W: f32 = 330.0;
+/// Width of one switch cell in the controls column: two to a row.
+const SWITCH_CELL_W: f32 = CONTROLS_W / 2.0;
+/// Width of the fault switches column, one to a row.
+const FAULTS_W: f32 = 156.0;
+/// Height of the tab's header row.
+const HEADER_H: f32 = 28.0;
+/// Width of a Vehicle segment.
+pub const PLANT_SEG_W: f32 = 64.0;
+/// The engine's mode text slot, in mono glyphs ("Cranking 10.0 s").
+const MODE_CHARS: usize = 16;
+/// Readout columns: (label, Engine, ECU) of the first group, (label, Engine) of the second.
+const READOUT_1: (f32, f32, f32) = (72.0, 132.0, 104.0);
+const READOUT_2: (f32, f32) = (96.0, 300.0);
+
+/// The plants in the Vehicle choice, in order.
+pub const PLANTS: [(Plant, &str); 3] = [(Plant::None, "Manual"), (Plant::Bench, "Bench"), (Plant::Engine, "Engine")];
+
 impl EecApp {
-    pub(crate) fn render_engine(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = theme::muted();
-        let Some(e) = self.machine.engine() else {
-            // Gate: CONSUMERS[engine] "ui Engine tab".
-            let gate = if self.has_rom() { self.machine.gate(Control::EngineTab) } else { Err("") };
-            return v_flex()
-                .p_2()
-                .gap_2()
-                .child(
-                    h_flex().child(theme::probe(div().flex_none().child(
-                        theme::main_action(Button::new("use-engine")
-                            .xsmall()
-                            .label("Use Engine")
-                            .tab_stop(false)
-                            .when_some(gate.err().filter(|t| !t.is_empty()), |b, tip| b.tooltip(tip))
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.set_inputs(|i| i.plant = Plant::Engine);
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })), gate.is_ok())
-                    ), "@use-engine")),
-                )
-                .into_any_element();
+    pub(crate) fn render_vehicle(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let plant = self.machine.plant();
+        let engine = self.machine.engine().filter(|_| plant == Plant::Engine);
+        // Gate: CONSUMERS[dashboard] "ui Dashboard" (the ECU column and lamps).
+        let ecu = self.machine.readings();
+        let header = self.render_vehicle_header(cx);
+        let left = match engine {
+            Some(e) => self.render_engine_controls(e, cx).into_any_element(),
+            None if plant == Plant::None => self.render_pip(cx).into_any_element(),
+            None => h_flex().w(px(CONTROLS_W + FAULTS_W + 12.0)).flex_none().into_any_element(),
         };
-        // Gate: CONSUMERS[dashboard] "ui Dashboard" (the module column).
-        let rom = self.machine.readings();
-        let controls = self.render_engine_controls(e, cx);
-        let readouts = render_readouts(e, rom.as_ref(), muted);
-        h_flex()
-            .id("engine-tab")
+        let body = h_flex()
+            .id("vehicle-body")
             .flex_1()
             .min_h_0()
             .w_full()
             .items_start()
-            .gap_4()
+            .gap_3()
             .px_2()
-            .py_1()
-            .child(controls)
-            .child(readouts)
-            .overflow_y_scrollbar()
-            .into_any_element()
+            .pt_1()
+            .child(left)
+            .child(theme::probe(render_readouts(engine, ecu.as_ref()), "vehicle-readouts"))
+            .overflow_y_scrollbar();
+        v_flex().flex_1().min_h_0().w_full().child(header).child(body).into_any_element()
+    }
+
+    /// `Vehicle` with its choice, Start, Stop and the engine's mode, then the ECU's state lamps.
+    fn render_vehicle_header(&self, cx: &mut Context<Self>) -> Div {
+        let t = theme::tok();
+        let has_rom = self.has_rom();
+        let plant = self.machine.plant();
+        let scripted = self.routine_drives_engine();
+        // Gate: CONSUMERS[bench] "ui Vehicle: Bench", CONSUMERS[engine] "ui Vehicle: Engine".
+        let gates = [Ok(()), self.machine.gate(Control::VehicleBench), self.machine.gate(Control::VehicleEngine)];
+        let segments = PLANTS.iter().zip(gates).map(|((_, label), gate)| theme::Segment::new(*label).gated(if has_rom { gate } else { Ok(()) })).collect();
+        let selected = PLANTS.iter().position(|(p, _)| *p == plant);
+        // A routine that drives the engine holds the vehicle at Engine while it runs.
+        let select = theme::segmented(
+            "plant",
+            segments,
+            selected,
+            has_rom && !scripted,
+            PLANT_SEG_W,
+            cx.listener(move |this: &mut EecApp, ix: &usize, window, cx| {
+                let Some(&(p, _)) = PLANTS.get(*ix) else { return };
+                let gate = match p {
+                    Plant::None => Ok(()),
+                    // Gate: CONSUMERS[bench] "ui Vehicle: Bench".
+                    Plant::Bench => this.machine.gate(Control::VehicleBench),
+                    // Gate: CONSUMERS[engine] "ui Vehicle: Engine".
+                    Plant::Engine => this.machine.gate(Control::VehicleEngine),
+                };
+                if gate.is_ok() && !this.routine_drives_engine() {
+                    this.set_inputs(|inp| inp.plant = p);
+                }
+                this.refocus(window, cx);
+                cx.notify();
+            }),
+        );
+        // Gate: CONSUMERS[engine] "ui Start".
+        let start_gate = self.machine.gate(Control::Start);
+        let engine = self.machine.engine().filter(|_| plant == Plant::Engine);
+        let mode = engine.map(|e| e.ctl.mode);
+        let mode_text = engine.map_or(String::new(), |e| match e.ctl.mode {
+            EngineMode::Off if e.state.stalled => "Stalled".to_string(),
+            EngineMode::Off => "Off".to_string(),
+            EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
+            EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
+        });
+        let start = theme::main_action(
+            Button::new("engine-start")
+                .xsmall()
+                .label("Start")
+                .when_some(start_gate.err().filter(|_| has_rom), |b, tip| b.tooltip(tip))
+                .tab_stop(false)
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if this.machine.plant() == Plant::Engine && !this.routine_drives_engine() {
+                        this.start_engine();
+                    }
+                    this.refocus(window, cx);
+                    cx.notify();
+                })),
+            mode == Some(EngineMode::Off) && has_rom && start_gate.is_ok() && !scripted,
+        );
+        let stop = theme::button(
+            Button::new("engine-stop")
+                .xsmall()
+                .label("Stop")
+                .tab_stop(false)
+                .disabled(mode.is_none_or(|m| m == EngineMode::Off) || !has_rom || scripted)
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    if let Some(e) = this.machine.engine_mut() {
+                        e.ctl.mode = EngineMode::Off;
+                    }
+                    this.refocus(window, cx);
+                    cx.notify();
+                })),
+            false,
+        );
+        // The ECU's own state bits, driven by the strategy: lamps (off without a dashboard profile).
+        // Gate: CONSUMERS[dashboard] "ui Dashboard" (the ECU column and lamps).
+        let r = self.machine.readings();
+        let lamp = |label: &'static str, on: fn(&A9lReadings) -> bool, role: theme::Role| theme::indicator(label, r.as_ref().is_some_and(on), role);
+        h_flex()
+            .h(px(HEADER_H))
+            .flex_none()
+            .w_full()
+            .gap_2()
+            .px_2()
+            .border_b_1()
+            .border_color(t.c.border)
+            .child(div().w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle"))
+            .child(theme::probe(div().flex_none().child(select), "vehicle-select"))
+            .child(div().w_2())
+            .child(start)
+            .child(stop)
+            .child(div().w(px(theme::mono_w(MODE_CHARS, t.t_ui))).flex_none().font_family(t.mono).whitespace_nowrap().child(mode_text))
+            .child(div().flex_1())
+            .child(
+                h_flex()
+                    .flex_none()
+                    .gap_3()
+                    .child(lamp("Cranking", |r| r.cranking, theme::Role::Warn))
+                    .child(lamp("Underspeed", |r| r.underspeed, theme::Role::Warn))
+                    .child(lamp("Synced", |r| r.synced, theme::Role::Ok))
+                    .child(lamp("Sequential", |r| r.fuel_in_sync, theme::Role::Ok))
+                    .child(lamp("Closed loop", |r| r.closed_loop, theme::Role::Ok)),
+            )
+    }
+
+    /// Manual: the PIP generator's rate (the one RPM control of this vehicle).
+    fn render_pip(&self, _cx: &mut Context<Self>) -> Div {
+        let t = theme::tok();
+        let pip = controls::pip(&self.machine);
+        let row = match pip.kind {
+            Kind::Meter { value, frac } => theme::slider_row("PIP", theme::meter("pip-driven", frac, pip.by.unwrap_or(Driver::Engine)).into_any_element(), format!("{value:.0} rpm"), false),
+            Kind::Slider { value, enabled } => theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled),
+            _ => div(),
+        };
+        h_flex()
+            .w(px(CONTROLS_W + FAULTS_W + 12.0))
+            .flex_none()
+            .items_start()
+            .child(theme::probe(div().w(px(CONTROLS_W)).flex_none().child(row.text_size(px(t.t_note))), "pip-row"))
     }
 
     /// Cranks the engine, running the emulator if it was paused.
@@ -82,13 +205,11 @@ impl EecApp {
 
     /// The engine's controls as [`controls::engine`] draws them: sliders, switches and choices the
     /// user owns; while a routine drives the engine, a read-only meter, lamp or value for each.
+    /// The sliders and choices take one column, the fault switches a second.
     fn render_engine_controls(&self, e: &EngineSim, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let muted = theme::muted();
         let sl = &self.engine_sliders;
-        let has_rom = self.has_rom();
-        // Gate: CONSUMERS[engine] "ui Start".
-        let start_gate = self.machine.gate(Control::Start);
         let scripted = self.routine_drives_engine();
         let slider_entity = |s: EngineSlider| match s {
             EngineSlider::Throttle => &sl.throttle,
@@ -105,17 +226,10 @@ impl EecApp {
                 _ => div(),
             }
         };
-        let mode = e.ctl.mode;
-        let mode_text = match mode {
-            EngineMode::Off if e.state.stalled => "Stalled".to_string(),
-            EngineMode::Off => "Off".to_string(),
-            EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
-            EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
-        };
-        // A switch the user owns, or (while a routine runs) a lamp of its state.
-        let switches: Vec<AnyElement> = controls::engine_switches(e)
-            .into_iter()
-            .map(|(id, label, on)| match controls::engine_switch(id.clone(), on, scripted).kind {
+        // A switch the user owns, or (while a routine runs) a lamp of its state, in a fixed cell
+        // `w` wide, so the switches and the lamps that stand in for them take the same rows.
+        let switch = |id: String, label: String, on: bool, w: f32| -> AnyElement {
+            let el = match controls::engine_switch(id.clone(), on, scripted).kind {
                 Kind::Switch { on, .. } => Switch::new(SharedString::from(id.clone()))
                     .xsmall()
                     .tab_stop(false)
@@ -132,11 +246,18 @@ impl EecApp {
                     }))
                     .into_any_element(),
                 _ => theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine).into_any_element(),
-            })
-            // A fixed cell each, so the switches and the lamps that stand in for them take the
-            // same rows (rows below never move when a routine takes the engine).
-            .map(|el| div().w(px(SWITCH_CELL_W)).h(px(t.row_ctrl)).flex_none().flex().items_center().overflow_hidden().child(el).into_any_element())
-            .collect();
+            };
+            div().w(px(w)).h(px(t.row_ctrl)).flex_none().flex().items_center().overflow_hidden().child(el).into_any_element()
+        };
+        // Dyno and Signature PIP sit with the controls; the fault switches have a column.
+        let (mut main_switches, mut faults) = (Vec::new(), Vec::new());
+        for (id, label, on) in controls::engine_switches(e) {
+            if id == "hold-rpm" || id == "sig-pip" {
+                main_switches.push(switch(id, label, on, SWITCH_CELL_W));
+            } else {
+                faults.push(switch(id, label, on, FAULTS_W));
+            }
+        }
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
         let choice = |id: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
             let n = labels.len();
@@ -172,44 +293,11 @@ impl EecApp {
             .gap_1()
             .flex_none()
             .w(px(CONTROLS_W))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .h(px(t.row_ctrl))
-                    .child(
-                        theme::main_action(Button::new("engine-start")
-                            .xsmall()
-                            .label("Start")
-                            .when_some(start_gate.err(), |b, tip| b.tooltip(tip))
-                            .tab_stop(false)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.start_engine();
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })), mode == EngineMode::Off && has_rom && start_gate.is_ok() && !scripted)
-                    )
-                    .child(
-                        theme::button(Button::new("engine-stop")
-                            .xsmall()
-                            .label("Stop")
-                            .tab_stop(false)
-                            .disabled(mode == EngineMode::Off || !has_rom || scripted)
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                if let Some(e) = this.machine.engine_mut() {
-                                    e.ctl.mode = EngineMode::Off;
-                                }
-                                this.refocus(window, cx);
-                                cx.notify();
-                            })), false)
-                    )
-                    .child(div().font_family(t.mono).child(mode_text)),
-            )
             .child(row(EngineSlider::Throttle, "Throttle", &|v| format!("{v:.0} %")))
             .child(labelled("Gear", gear).child(div().font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0))))
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
-            .child(theme::probe(h_flex().w_full().flex_wrap().children(switches), "engine-switches"))
-            .child(labelled("Ignition", ignition))
-            .child(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")))
+            .child(h_flex().w_full().children(main_switches))
+            .child(theme::probe(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")), "rpm-row"))
             .child(row(EngineSlider::Rollers, "Rollers", &|v| format!("{v:.0} mph")))
             .child(row(EngineSlider::Ambient, "Ambient", &|v| format!("{:.0} °F", f(v))))
             .child(
@@ -224,7 +312,7 @@ impl EecApp {
                             cx.notify();
                         },
                     )), false))
-                    .child(theme::button(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).disabled(scripted).on_click(cx.listener(
+                    .child(theme::probe(div().flex_none().child(theme::button(Button::new("engine-hot").xsmall().label("Hot").tooltip("194 °F").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
                                 e.state.ect_c = 90.0;
@@ -233,16 +321,17 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    )), false)),
-            );
-        theme::probe(column, "engine-controls")
+                    )), false)), "@engine-hot")),
+            )
+            .child(labelled("Ignition", ignition));
+        h_flex()
+            .flex_none()
+            .items_start()
+            .gap_3()
+            .child(theme::probe(column, "engine-controls"))
+            .child(theme::probe(v_flex().gap_1().w(px(FAULTS_W)).flex_none().children(faults), "engine-switches"))
     }
 }
-
-/// Width of the Engine tab's controls column.
-const CONTROLS_W: f32 = 350.0;
-/// Width of one engine switch cell: two to a row.
-const SWITCH_CELL_W: f32 = CONTROLS_W / 2.0;
 
 /// What flipping the engine switch `id` does.
 fn set_switch(e: &mut EngineSim, id: &str, on: bool) {
@@ -309,75 +398,135 @@ fn ignition_state(st: &eec_emu::ignition::IgnitionStatus) -> String {
     if v.is_empty() { NO_VALUE.to_string() } else { v.join(", ") }
 }
 
-/// Simulated engine against the module's own readings.
-fn render_readouts(e: &EngineSim, rom: Option<&A9lReadings>, muted: Hsla) -> Div {
-    let s = &e.state;
-    let ign = e.ignition_status();
-    let o = &e.out;
-    let opt = |v: Option<String>| v.unwrap_or_else(|| NO_VALUE.into());
-    let r = rom;
-    let flags = r.map(|r| {
-        let mut v = Vec::new();
-        if r.cranking {
-            v.push("Cranking");
-        }
-        if r.underspeed {
-            v.push("Underspeed");
-        }
-        if r.synced {
-            v.push("Synced");
-        }
-        if r.fuel_in_sync {
-            v.push("Sequential");
-        }
-        if r.closed_loop {
-            v.push("Closed loop");
-        }
-        if v.is_empty() { NO_VALUE.to_string() } else { v.join(", ") }
+/// How far an ECU value may sit from the engine's before it is drawn in WARN.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tolerance {
+    /// In the row's unit.
+    Abs(f64),
+    /// As a fraction of the engine's value.
+    Rel(f64),
+}
+
+/// Whether the ECU's value `ecu` disagrees with the engine's `engine` beyond `tol`.
+pub fn disagrees(engine: f64, ecu: f64, tol: Tolerance) -> bool {
+    let d = (ecu - engine).abs();
+    match tol {
+        Tolerance::Abs(t) => d > t + 1e-9,
+        Tolerance::Rel(t) => d > t * engine.abs() + 1e-9,
+    }
+}
+
+/// One readout row: the engine's value and the ECU's (`NO_VALUE` where there is none), and
+/// whether the ECU's disagrees with the engine's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Readout {
+    pub label: &'static str,
+    pub engine: String,
+    pub ecu: String,
+    pub warn: bool,
+}
+
+/// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
+/// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
+/// values are `NO_VALUE`; with no dashboard profile, the ECU's.
+pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>, Vec<Readout>) {
+    let none = || NO_VALUE.to_string();
+    let eng = |v: &dyn Fn(&EngineSim) -> String| e.map_or_else(none, v);
+    let ecu = |v: &dyn Fn(&A9lReadings) -> String| r.map_or_else(none, v);
+    // Both values, compared with `tol` where both exist.
+    let cmp = |ev: Option<f64>, rv: Option<f64>, tol: Tolerance| match (ev, rv) {
+        (Some(a), Some(b)) => disagrees(a, b, tol),
+        _ => false,
+    };
+    let row = |label: &'static str, engine: String, ecu: String, warn: bool| Readout { label, engine, ecu, warn };
+    let lam = |l: f64| if l > 0.0 { format!("{l:.3}") } else { none() };
+    let lam_mean = e.and_then(|e| {
+        let v: Vec<f64> = e.state.lambda.iter().copied().filter(|l| *l > 0.0).collect();
+        (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
     });
-    let lam = |l: f64| if l > 0.0 { format!("{l:.3}") } else { NO_VALUE.into() };
-    let rows: Vec<(&str, String, String)> = vec![
-        ("RPM", format!("{:.0}", s.rpm), opt(r.map(|r| format!("{:.0}", r.rpm)))),
-        ("Speed", format!("{:.1} mph", s.mph), NO_VALUE.into()),
-        ("Torque", format!("{:.0} N·m", s.torque_nm), NO_VALUE.into()),
-        ("ECT", format!("{:.1} °F", f(s.ect_c)), opt(r.map(|r| format!("{:.0} °F", r.ect_f)))),
-        ("ACT", format!("{:.1} °F", f(s.act_c)), opt(r.map(|r| format!("{:.0} °F", r.act_f)))),
-        ("MAF", format!("{:.1} kg/h ({:.0})", s.airflow_kgh, s.airflow_kgh / e.cfg.maf_kgh_per_unit), opt(r.map(|r| format!("{}", r.maf)))),
-        ("MAP", format!("{:.0} % baro", s.map_ratio * 100.0), NO_VALUE.into()),
-        ("Fuel", format!("{:.2} g/s", s.fuel_gps), NO_VALUE.into()),
-        ("λ L/R", s.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / "), opt(r.map(|r| format!("{:.3} target", r.lambse1)))),
-        ("EGO", format!("{} V", s.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), NO_VALUE.into()),
-        ("Ignition", ignition_kind(e), NO_VALUE.into()),
-        ("Spark", opt(o.spark_adv.map(|a| format!("{a:.1}°"))), opt(r.map(|r| format!("{:.1}°", r.spark_adv)))),
-        ("Spark output", spark_output(&ign), NO_VALUE.into()),
-        ("Ignition state", ignition_state(&ign), NO_VALUE.into()),
-        ("Coil firings", ign.coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" "), NO_VALUE.into()),
-        ("Injector PW", format!("{:.2} ms", o.inj_pw_ms.first().copied().unwrap_or(0.0)), opt(r.map(|r| format!("{:.2} ms", r.pw_ms)))),
-        ("ISC duty", format!("{:.0} %", o.isc_duty * 100.0), NO_VALUE.into()),
-        ("EGR duty", format!("{:.0} %", o.evr_duty * 100.0), NO_VALUE.into()),
-        ("Battery", format!("{:.2} V", s.vbat), opt(r.map(|r| format!("{:.2} V", r.vbat)))),
-        ("Baro", format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389), opt(r.map(|r| format!("{:.1} inHg", r.bp_inhg)))),
-        ("Thermostat", format!("{:.0} % open", s.thermostat * 100.0), NO_VALUE.into()),
-        ("Flags", NO_VALUE.into(), opt(flags)),
+    let maf_counts = e.map(|e| e.state.airflow_kgh / e.cfg.maf_kgh_per_unit);
+    let first = vec![
+        row("RPM", eng(&|e| format!("{:.0}", e.state.rpm)), ecu(&|r| format!("{:.0}", r.rpm)), cmp(e.map(|e| e.state.rpm), r.map(|r| r.rpm), Tolerance::Abs(50.0))),
+        row("Speed", eng(&|e| format!("{:.1} mph", e.state.mph)), none(), false),
+        row("ECT", eng(&|e| format!("{:.1} °F", f(e.state.ect_c))), ecu(&|r| format!("{:.0} °F", r.ect_f)), cmp(e.map(|e| f(e.state.ect_c)), r.map(|r| r.ect_f), Tolerance::Abs(3.0))),
+        row("ACT", eng(&|e| format!("{:.1} °F", f(e.state.act_c))), ecu(&|r| format!("{:.0} °F", r.act_f)), false),
+        row(
+            "MAF",
+            eng(&|e| format!("{:.1} kg/h ({:.0})", e.state.airflow_kgh, e.state.airflow_kgh / e.cfg.maf_kgh_per_unit)),
+            ecu(&|r| format!("{}", r.maf)),
+            cmp(maf_counts, r.map(|r| r.maf as f64), Tolerance::Rel(0.05)),
+        ),
+        row("MAP", eng(&|e| format!("{:.0} % baro", e.state.map_ratio * 100.0)), none(), false),
+        row(
+            "λ L/R",
+            eng(&|e| e.state.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / ")),
+            ecu(&|r| format!("{:.3} target", r.lambse1)),
+            cmp(lam_mean, r.map(|r| r.lambse1), Tolerance::Abs(0.03)),
+        ),
+        row(
+            "Spark",
+            e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("{a:.1}°")),
+            ecu(&|r| format!("{:.1}°", r.spark_adv)),
+            cmp(e.and_then(|e| e.out.spark_adv), r.map(|r| r.spark_adv), Tolerance::Abs(2.0)),
+        ),
+        row("Injector PW", eng(&|e| format!("{:.2} ms", e.out.inj_pw_ms.first().copied().unwrap_or(0.0))), ecu(&|r| format!("{:.2} ms", r.pw_ms)), false),
+        row("Battery", eng(&|e| format!("{:.2} V", e.state.vbat)), ecu(&|r| format!("{:.2} V", r.vbat)), false),
+        row("Baro", eng(&|e| format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389)), ecu(&|r| format!("{:.1} inHg", r.bp_inhg)), false),
     ];
-    v_flex()
-        .flex_1()
-        .min_w_0()
-        .child(table::row().child(table::header_cell("", 100., false)).child(table::header_cell("Engine", 190., true)).child(table::header_cell("ECU", 170., true)))
-        .children(rows.into_iter().map(|(label, sim, ecu)| {
-            let none = |v: &str| v == NO_VALUE;
+    let own = |label: &'static str, v: &dyn Fn(&EngineSim) -> String| row(label, eng(v), none(), false);
+    let second = vec![
+        own("Torque", &|e| format!("{:.0} N·m", e.state.torque_nm)),
+        own("Fuel", &|e| format!("{:.2} g/s", e.state.fuel_gps)),
+        own("EGO", &|e| format!("{} V", e.state.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / "))),
+        own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
+        own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
+        own("Thermostat", &|e| format!("{:.0} % open", e.state.thermostat * 100.0)),
+        own("Ignition", &ignition_kind),
+        own("Spark output", &|e| spark_output(&e.ignition_status())),
+        own("Ignition state", &|e| ignition_state(&e.ignition_status())),
+        own("Coil firings", &|e| e.ignition_status().coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" ")),
+    ];
+    (first, second)
+}
+
+/// The readouts: the first group with Engine and ECU columns (an ECU value that disagrees with
+/// the engine's in WARN), the second with the engine's own values.
+fn render_readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> Div {
+    let c = theme::tok().c;
+    let (first, second) = readouts(e, r);
+    let none = |v: &str| v == NO_VALUE;
+    let engine_head = if e.is_some() { "Engine" } else { NO_VALUE };
+    let (l1, e1, r1) = READOUT_1;
+    let (l2, e2) = READOUT_2;
+    let group1 = v_flex()
+        .flex_none()
+        .child(table::row().child(table::header_cell("", l1, false)).child(table::header_cell(engine_head, e1, true)).child(table::header_cell("ECU", r1, true)))
+        .children(first.into_iter().map(|row| {
             table::row()
-                .child(table::label_cell(label, 100.))
-                .child(table::num_cell(sim.clone(), 190.).when(none(&sim), |d| d.text_color(muted)))
-                .child(table::num_cell(ecu.clone(), 170.).when(none(&ecu), |d| d.text_color(muted)))
-        }))
+                .child(table::label_cell(row.label, l1))
+                .child(table::num_cell(row.engine.clone(), e1).when(none(&row.engine), |d| d.text_color(c.muted)))
+                .child(table::num_cell(row.ecu.clone(), r1).map(|d| if none(&row.ecu) { d.text_color(c.muted) } else if row.warn { d.text_color(c.warn) } else { d }))
+        }));
+    let group2 = v_flex()
+        .flex_none()
+        .child(table::row().child(table::header_cell("", l2, false)).child(table::header_cell(engine_head, e2, true)))
+        .children(second.into_iter().map(|row| {
+            table::row()
+                .child(table::label_cell(row.label, l2))
+                .child(table::num_cell(row.engine.clone(), e2).when(none(&row.engine), |d| d.text_color(c.muted)))
+        }));
+    h_flex().flex_none().items_start().gap_3().child(group1).child(group2)
 }
 
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::spark_output;
+    use super::{Tolerance, disagrees, readouts, spark_output};
+    use crate::machine::{Machine, Plant, Rom};
+    use crate::theme::NO_VALUE;
+    use eec_emu::engine::A9lReadings;
     use eec_emu::ignition::{EdisModel, EdisParams, EdisVariant, Ignition, IgnitionKind, TfiParams};
+    use std::path::PathBuf;
 
     /// An EDIS reads "SAW" whether or not it has read one yet (at key-on, while cranking before
     /// the first read, after a stall); a TFI reads "SPOUT".
@@ -391,5 +540,63 @@ mod tests {
         assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
         let tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
         assert_eq!(spark_output(&tfi), "SPOUT = --");
+    }
+
+    /// L4: an ECU value disagrees once it is beyond its row's tolerance, not at it.
+    #[test]
+    fn disagreement_starts_beyond_the_tolerance() {
+        assert!(!disagrees(1000.0, 1050.0, Tolerance::Abs(50.0)));
+        assert!(disagrees(1000.0, 1051.0, Tolerance::Abs(50.0)));
+        assert!(disagrees(1000.0, 949.0, Tolerance::Abs(50.0)), "either side");
+        assert!(!disagrees(0.95, 0.98, Tolerance::Abs(0.03)));
+        assert!(disagrees(0.95, 0.99, Tolerance::Abs(0.03)));
+        assert!(!disagrees(200.0, 210.0, Tolerance::Rel(0.05)));
+        assert!(disagrees(200.0, 211.0, Tolerance::Rel(0.05)));
+    }
+
+    fn a9l_engine() -> Machine {
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let mut m = Machine::default();
+        m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        // Running, so spark and λ have values.
+        m.engine_mut().expect("the engine").ctl.mode = eec_emu::engine::EngineMode::Crank;
+        m.run(4 * eec_emu::periph::STATES_PER_SECOND, u64::MAX, || false);
+        m
+    }
+
+    /// L4: with no engine every Engine value is NO_VALUE and nothing is in WARN; with the engine,
+    /// an ECU value off by more than its tolerance (RPM 50, ECT 3 °F, MAF 5 %, spark 2°, λ 0.03)
+    /// is flagged on its own row only.
+    #[test]
+    fn readouts_flag_the_rows_that_disagree() {
+        let (a, b) = readouts(None, Some(&A9lReadings::default()));
+        assert!(a.iter().chain(&b).all(|r| r.engine == NO_VALUE && !r.warn), "{a:?}");
+        assert!(a.iter().any(|r| r.ecu != NO_VALUE), "the ECU still reads without an engine");
+        assert!(readouts(None, None).0.iter().all(|r| r.ecu == NO_VALUE));
+
+        let m = a9l_engine();
+        let e = m.engine().expect("the engine");
+        // The ECU reading exactly what the engine shows.
+        let lam = e.state.lambda.iter().copied().filter(|l| *l > 0.0).collect::<Vec<_>>();
+        let same = A9lReadings {
+            rpm: e.state.rpm,
+            ect_f: e.state.ect_c * 1.8 + 32.0,
+            maf: (e.state.airflow_kgh / e.cfg.maf_kgh_per_unit).round() as u16,
+            spark_adv: e.out.spark_adv.unwrap_or(0.0),
+            lambse1: if lam.is_empty() { 1.0 } else { lam.iter().sum::<f64>() / lam.len() as f64 },
+            ..A9lReadings::default()
+        };
+        let warned = |r: &A9lReadings| readouts(Some(e), Some(r)).0.into_iter().filter(|x| x.warn).map(|x| x.label).collect::<Vec<_>>();
+        assert_eq!(warned(&same), Vec::<&str>::new());
+        assert_eq!(warned(&A9lReadings { rpm: same.rpm + 51.0, ..same.clone() }), ["RPM"]);
+        assert_eq!(warned(&A9lReadings { rpm: same.rpm + 49.0, ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&A9lReadings { ect_f: same.ect_f - 3.5, ..same.clone() }), ["ECT"]);
+        assert_eq!(warned(&A9lReadings { maf: same.maf + 200, ..same.clone() }), ["MAF"]);
+        assert!(e.out.spark_adv.is_some() && !lam.is_empty() && e.state.rpm > 300.0, "the engine runs");
+        assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv + 2.5, ..same.clone() }), ["Spark"]);
+        assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv - 1.5, ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.05, ..same.clone() }), ["λ L/R"]);
+        assert_eq!(warned(&A9lReadings { maf: (same.maf as f64 * 1.03).round() as u16, ..same.clone() }), Vec::<&str>::new());
     }
 }

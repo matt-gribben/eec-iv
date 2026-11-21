@@ -649,6 +649,12 @@ pub fn kv(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Div
 /// Tools go after it (`.child(..)`); a `div().flex_1()` pushes them right.
 pub fn header_bar(title: impl Into<SharedString>) -> Div {
     let t = tok();
+    header_row().child(div().flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()))
+}
+
+/// A [`header_bar`] with no title: the column's tools (the right column's segments) fill it.
+pub fn header_row() -> Div {
+    let t = tok();
     h_flex()
         .h(px(28.))
         .flex_none()
@@ -660,7 +666,6 @@ pub fn header_bar(title: impl Into<SharedString>) -> Div {
         .border_b_1()
         .border_color(t.c.border)
         .children(bevel(Frame::Raised))
-        .child(div().flex_none().text_size(px(t.t_ui)).font_weight(FontWeight::SEMIBOLD).whitespace_nowrap().child(title.into()))
 }
 
 /// The empty state of a pane: a MUTED title and one optional action, centred.

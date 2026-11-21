@@ -19,7 +19,9 @@
 //!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
 
-use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, run_chip};
+use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, run_chip};
+use crate::panels::engine::PLANT_SEG_W;
+use crate::panels::periph::PANE_SEG_W;
 use crate::machine::StopReason;
 use crate::instruments::{Instruments, Pick};
 use crate::machine::Plant;
@@ -204,6 +206,19 @@ impl Session {
         self.draw(main);
     }
 
+    /// The centre of segment `i` (each `seg_w` wide) of the segmented control probed as `probe`.
+    fn segment_centre(&mut self, probe: &'static str, i: usize, seg_w: f32) -> (f32, f32) {
+        let b = self.draw(self.main);
+        let [x, y, _, h] = *b.get(probe).unwrap_or_else(|| panic!("no probe {probe}"));
+        (x as f32 + seg_w * i as f32 + seg_w / 2., y as f32 + h as f32 / 2.)
+    }
+
+    /// A click on segment `i` of a segmented control.
+    fn click_segment(&mut self, probe: &'static str, i: usize, seg_w: f32) {
+        let at = self.segment_centre(probe, i, seg_w);
+        self.click(at);
+    }
+
     /// Moves the mouse off the window, so no hover state shows in a shot.
     fn mouse_away(&mut self, win: AnyWindowHandle) {
         self.cx
@@ -324,36 +339,68 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.tab(BottomTab::Trace);
     s.shot_main(out, "04-tab-trace");
     let trace_tab = s.draw(s.main);
-    s.tab(BottomTab::Engine);
-    s.shot_main(out, "05-tab-engine-off");
-    s.scroll("periph", 0., -3.);
-    s.shot_main(out, "06-right-panel-scrolled-1");
-    s.scroll("periph", 0., -3.);
-    s.shot_main(out, "07-right-panel-scrolled-2");
+    // L4: the Vehicle tab in Manual, the PIP generator its one RPM control.
+    s.tab(BottomTab::Vehicle);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "the bench at launch");
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "Manual, by a click");
+    s.run(1.0);
+    s.shot_main(out, "05-tab-vehicle-manual");
+    let manual = s.draw(s.main);
+    assert!(manual.contains_key("pip-row") && !manual.contains_key("rpm-row"), "Manual: the PIP control only");
+    // L5: the right column's segments, each one click away.
     s.scroll("periph", 0., -100.);
-    s.shot_main(out, "08-right-panel-scrolled-3");
+    s.shot_main(out, "06-right-state");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Inputs);
+    s.shot_main(out, "07-right-inputs");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Codes, "Codes in one click");
+    s.shot_main(out, "08-right-codes");
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
     s.scroll("periph", 0., 120.);
     s.scroll("cpu", 0., -30.);
     s.shot_main(out, "09-left-panel-scrolled");
     s.scroll("cpu", 0., 40.);
-    s.app(|a, _, cx| {
-        a.set_inputs(|i| i.plant = Plant::Engine);
-        cx.notify();
-    });
+    // Engine, chosen with a click in the Vehicle tab's own selector (the only one).
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine);
     s.run(1.0);
-    s.shot_main(out, "10-tab-engine-stopped");
+    s.shot_main(out, "10-vehicle-engine-stopped");
     s.app(|a, _, _| a.start_engine());
     s.shot_main(out, "11-engine-cranking");
     s.run(8.0);
     s.shot_main(out, "12-engine-running");
     let owned = s.draw(s.main);
+    assert!(owned.contains_key("rpm-row") && !owned.contains_key("pip-row"), "Engine: the RPM control only");
+    // At the default height the controls (Ambient to Hot) and every readout row are inside the
+    // bottom panel: nothing hides below the fold.
+    let [_, by, _, bh] = owned["bottom"];
+    for probe in ["engine-controls", "engine-switches", "@engine-hot", "vehicle-readouts"] {
+        let [_, y, _, h] = owned[probe];
+        assert!(y + h <= by + bh, "{probe} ends at {} below the bottom panel's {}", y + h, by + bh);
+    }
     // The engine drives the HSI pins: indicators with their edge rates in place of the switches.
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
     s.scroll("periph", 0., -100.);
     s.shot_main(out, "30-engine-running-inputs");
     s.scroll("periph", 0., 120.);
-    s.scroll("bottom", 60., -10.);
-    s.shot_main(out, "13-engine-running-scrolled");
-    s.scroll("bottom", 60., 20.);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    // The dyno holds the RPM: the RPM and Rollers sliders take over from Brake.
+    s.app(|a, _, cx| {
+        if let Some(e) = a.machine.engine_mut() {
+            e.ctl.hold_rpm = true;
+        }
+        cx.notify();
+    });
+    s.run(1.0);
+    s.shot_main(out, "13-vehicle-dyno");
+    s.app(|a, _, cx| {
+        if let Some(e) = a.machine.engine_mut() {
+            e.ctl.hold_rpm = false;
+        }
+        cx.notify();
+    });
     s.tab(BottomTab::Routines);
     s.shot_main(out, "14-tab-routines");
     let routines_tab = s.draw(s.main);
@@ -377,7 +424,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     assert!(cx_ >= rx + rw && cx_ + cw <= MAIN_SIZE.0 as i32, "counters {cx_}+{cw} against the routine {rx}+{rw}");
     // The engine's controls while the routine drives them (indicators in place of the switches
     // and sliders, in the same footprint).
-    s.tab(BottomTab::Engine);
+    s.tab(BottomTab::Vehicle);
     s.shot_main(out, "25-engine-during-routine");
     // §5.3: the indicators standing in for the switches take the switches' place.
     let driven = s.draw(s.main);
@@ -409,7 +456,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
     s.app(|a, _, _| a.start_run());
     s.run(12.0);
-    s.tab(BottomTab::Engine);
+    s.tab(BottomTab::Vehicle);
     s.app(|a, _, cx| {
         a.set_inputs(|i| i.plant = Plant::Engine);
         cx.notify();
@@ -459,7 +506,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         let mut s = Session::launch(kind, other);
         s.app(|a, _, _| a.start_run());
         s.run(3.0);
-        s.tab(BottomTab::Engine);
+        s.tab(BottomTab::Vehicle);
         s.shot_main(out, "27-other-strategy");
         // Paused, so the timer the tooltip delay wakes runs nothing and the shots repeat.
         s.app(|a, _, _| a.pause());
@@ -467,14 +514,48 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         let at = s.centre("@tb-key-cycle");
         s.hover(at);
         s.snap(out, "28-other-strategy-key-cycle-tooltip", main);
-        let at = s.centre("@use-engine");
+        // The Engine segment of the Vehicle choice, disabled with the profile's tooltip.
+        let at = s.segment_centre("vehicle-select", 2, PLANT_SEG_W);
         s.hover(at);
-        s.snap(out, "29-other-strategy-use-engine-tooltip", main);
+        s.snap(out, "29-other-strategy-engine-tooltip", main);
     }
 
     messages(kind, rom, out);
+    koeo(kind, rom, out);
     split(kind, rom, out);
     break_on(kind, rom, out);
+}
+
+/// L5: Run KOEO in the Codes segment runs the built-in self-test, shows its log, and the codes
+/// it reads show in the Codes segment.
+fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Codes);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "Run KOEO runs the self-test and shows its log");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..30 {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    let (status, failed) = s.app(|a, _, _| a.routine.as_ref().map(|r| (r.status.clone(), r.failed)).expect("the KOEO run"));
+    assert_eq!((status, failed), (eec_emu::routine::RunStatus::Finished, 0), "KOEO passed");
+    let codes = s.app(|a, _, _| a.machine.sto_blocks().iter().filter(|b| !b.codes.is_empty()).count());
+    assert!(codes > 0, "the Codes segment has codes to show");
+    s.app(|a, _, _| a.pause());
+    s.shot_main(out, "36-koeo-codes");
 }
 
 /// L7: the Break on menu in the disassembly header opens on a click, and its first item turns

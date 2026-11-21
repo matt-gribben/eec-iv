@@ -557,7 +557,7 @@ fn every_profile_read_is_a_listed_consumer() {
         (Capability::Bench, &[".bench.as_ref()", ".ledger.bench()", "Capability::Bench", "Control::VehicleBench"]),
         (
             Capability::Engine,
-            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::EngineTab", "Control::Start", "Control::RoutineRunEngine"],
+            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::Start", "Control::RoutineRunEngine"],
         ),
     ];
     // (file, function, capability, reason): readers that are not consumers of their own.

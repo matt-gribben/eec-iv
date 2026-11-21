@@ -49,14 +49,21 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - Every launch but one deletes the scratch settings file first, so each starts at the default
   split (the split launch's second half reads back what its first half saved).
 - Tooltip shots (26, 28, 29) rest the mouse on the centre of the control's probe (`@tb-open`,
-  `@tb-key-cycle`, `@use-engine`), advance the test clock past the
+  `@tb-key-cycle`, the Engine segment of `vehicle-select`), advance the test clock past the
   tooltip delay and wait 0.5 s for the fade. The clock also wakes the app's timer task, so they
   are taken last in their launch, with the emulator paused. The harness binds the app's keys
   (`app::bind_keys`), so tooltips show the bindings.
-- Checks the run makes (it fails otherwise): the Engine tab's controls column and switch grid have
-  the same bounds with the user's controls (12) and with the routine's indicators (25); after
+- Checks the run makes (it fails otherwise): the Vehicle tab's controls column and fault switches
+  have the same bounds with the user's controls (12) and with the routine's indicators (25); after
   "Stall and restart" the Engine sliders hold the values set before it (brake 5 %, rollers 3 mph)
   and the engine follows them; with no ROM, Cmd-I and Cmd-R do nothing.
+- Vehicle checks (05, 10, 12): Manual shows the PIP control and no RPM slider, Engine the RPM
+  slider and no PIP control; Engine is chosen by a click in the Vehicle tab's selector; at the
+  default height the controls (down to Hot), the fault switches and every readout row end inside
+  the bottom panel.
+- Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
+- KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
+  shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
 - Message checks (31-33): a banner moves no panel; a breakpoint stop shows as
   `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
   field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
@@ -72,7 +79,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   breakpoints off (the count drops to 2).
 - A run of part of a set (`SHOTS`) updates only those shots' entries in `bounds-compare.txt`.
 - Each draw records the bounds of every probed box (`theme::probe`: toolbar, status, run-chip,
-  status-counters, status-routine, cpu, disasm, periph, bottom, bottom-tabs; Instruments:
+  status-counters, status-routine, cpu, disasm, periph, right-select, bottom, bottom-tabs,
+  vehicle-select, vehicle-readouts, engine-controls, engine-switches, pip-row, rpm-row; Instruments:
   ins-tabs, ins-body; and the `@` hover targets, which are left out of the theme comparison
   because a button's width follows its label in the theme's face). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
@@ -85,17 +93,19 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 01 | Launch with the A9L ROM, paused, Memory tab |
 | 02 | Run at 1x, 12 s later (the HSO log is full) |
 | 03, 04 | HSO log tab, Trace tab (1 s each) |
-| 05 | Engine tab, vehicle not Engine |
-| 06-08 | Right panel scrolled down 3 wheel lines, 3 more, then to the end |
-| 09 | Right panel back to the top, left panel scrolled to the end |
-| 10 | Vehicle set to Engine, 1 s, engine stopped |
+| 05 | Vehicle tab, Manual chosen by a click (from the Bench at launch), 1 s |
+| 06 | Right column, State, scrolled to the end |
+| 07 | Right column, Inputs (a click on its segment) |
+| 08 | Right column, Codes (a click on its segment) |
+| 09 | Right column back on State, left panel scrolled to the end |
+| 10 | Engine chosen with a click in the Vehicle tab, 1 s, engine stopped |
 | 11 | Start, captured at once |
 | 12 | 8 s later, running |
-| 30 | 12 with the right panel scrolled to the end (the HSI inputs the engine drives) |
-| 13 | 12 with the Engine tab scrolled to the end |
+| 30 | 12 with Inputs selected, scrolled to the end (the HSI inputs the engine drives) |
+| 13 | 12 with the dyno on (RPM and Rollers in place of Brake) |
 | 14 | Routines tab |
 | 15 | "Cold start and warm-up" run, 6 s later |
-| 25 | The Engine tab during 15 (the routine drives the engine) |
+| 25 | The Vehicle tab during 15 (the routine drives the engine) |
 | 16-18 | Instruments while that routine runs: Dashboard, Tables, Curves |
 | 19 | Curves: "Closed-throttle spark vs RPM" (live cursor) |
 | 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
@@ -104,13 +114,14 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
-| 27 | Launch with the other ROM, Run 3 s, Engine tab (gated controls disabled) |
-| 28, 29 | 27 paused, with the mouse on Key cycle, then on Use Engine (the profile tooltips) |
+| 27 | Launch with the other ROM, Run 3 s, Vehicle tab (gated controls disabled) |
+| 28, 29 | 27 paused, with the mouse on Key cycle, then on the Engine segment (the profile tooltips) |
 | 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
 | 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
 | 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
 | 34 | A fresh launch, paused, the split between the columns and the bottom panel dragged 120 px up |
 | 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
+| 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
