@@ -12,7 +12,7 @@ use crate::gates::Control;
 use crate::machine::{Command, StopReason};
 use crate::gauge::Gauge;
 use crate::theme::{self, NO_VALUE, Tokens};
-use eec_emu::engine::{A9lReadings, EngineMode};
+use eec_emu::engine::A9lReadings;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -87,7 +87,6 @@ struct EngineSnap {
     lambda: f64,
     isc: f64,
     gear: u8,
-    mode: EngineMode,
     stalled: bool,
     hold: bool,
     clutch: f64,
@@ -195,7 +194,6 @@ impl Instruments {
             lambda: e.state.lambda.mean(),
             isc: e.out.isc_duty,
             gear: e.ctl.gear,
-            mode: e.ctl.mode,
             stalled: e.state.stalled,
             hold: e.ctl.hold_rpm,
             clutch: e.state.clutch,
@@ -385,6 +383,30 @@ const DASH_ROW_GAP: f32 = 12.0;
 /// The Instruments tab bar's height, px (the dashboard body is the window less it).
 pub(crate) const INS_TABS_H: f32 = 30.0;
 
+/// The strategy's own crank / underspeed / run state, from its flags (not the engine model's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EcuMode {
+    Crank,
+    Underspeed,
+    Run,
+}
+
+/// The ECU's mode from its readings: Crank while its cranking flag is set, Underspeed while only
+/// its underspeed flag is set, Run when neither is set and it sees the engine turning. `None`
+/// with no dashboard profile, or with the engine stopped.
+fn ecu_mode(r: Option<&A9lReadings>) -> Option<EcuMode> {
+    let r = r?;
+    if r.cranking {
+        Some(EcuMode::Crank)
+    } else if r.underspeed {
+        Some(EcuMode::Underspeed)
+    } else if r.rpm > 0.0 {
+        Some(EcuMode::Run)
+    } else {
+        None
+    }
+}
+
 /// The dial diameters for a dashboard body `w` x `h` px: the tachometer and speedometer, and the
 /// six small dials. The small dials share the width; the large ones take what is left of the
 /// height, at most 1.8 times a small one.
@@ -468,7 +490,9 @@ impl Instruments {
             .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), theme::Role::Warn))
             .child(theme::indicator_pill("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), theme::Role::Ok))
             .child(theme::indicator_pill("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), theme::Role::Ok))
-            .child(theme::indicator_pill("CRANKING", e.is_some_and(|e| e.mode == EngineMode::Crank), theme::Role::Warn))
+            .child(theme::indicator_pill("CRANKING", ecu_mode(r) == Some(EcuMode::Crank), theme::Role::Warn))
+            .child(theme::indicator_pill("UNDERSPEED", ecu_mode(r) == Some(EcuMode::Underspeed), theme::Role::Warn))
+            .child(theme::indicator_pill("RUN", ecu_mode(r) == Some(EcuMode::Run), theme::Role::Ok))
             .child(theme::indicator_pill("STALLED", e.is_some_and(|e| e.stalled), theme::Role::Error))
             .child(theme::indicator_pill("IGN LOS", e.is_some_and(|e| e.ign_los), theme::Role::Error))
             .child(theme::indicator_pill("SELF-TEST", s.sti, theme::Role::Info))
@@ -1118,11 +1142,24 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
     const WINDOWS: [(f32, f32); 5] = [(900., 560.), (1000., 600.), (1240., 760.), (1440., 900.), (1920., 1080.)];
+
+    /// The dashboard's mode lamps follow the strategy's flags: exactly one of Crank, Underspeed
+    /// and Run, or none with no readings or a stopped engine.
+    #[test]
+    fn ecu_mode_follows_the_strategy_flags() {
+        use eec_emu::engine::A9lReadings;
+        let r = |cranking, underspeed, rpm| A9lReadings { cranking, underspeed, rpm, ..Default::default() };
+        assert_eq!(ecu_mode(None), None);
+        assert_eq!(ecu_mode(Some(&r(true, true, 180.0))), Some(EcuMode::Crank));
+        assert_eq!(ecu_mode(Some(&r(false, true, 250.0))), Some(EcuMode::Underspeed));
+        assert_eq!(ecu_mode(Some(&r(false, false, 800.0))), Some(EcuMode::Run));
+        assert_eq!(ecu_mode(Some(&r(false, false, 0.0))), None);
+    }
 
     /// L11: the dials are sized from the window, and the lamp row, the large dials with the
     /// centre column and the six small dials fit its width and height.
