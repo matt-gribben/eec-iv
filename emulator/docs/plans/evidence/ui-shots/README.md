@@ -67,6 +67,12 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   over the CPU column moves the register grid and leaves PC, SP, PSW, the flags and the states
   where they were; a click selects a row, F9 sets and clears a breakpoint there, and with no row
   selected F9 acts at the PC.
+- Instruments checks (after 22, with the routine running): the dashboard's lamps are one row
+  across the top; the tab bar has the run chip; Space pauses and runs, S and F10 step, and Cmd-I
+  opens no second window, all pressed in the Instruments window; a click on the Tables list gives
+  it the keys, and Down, End, Up and Home move its selection.
+- Routine list check (14): a click on the selected routine gives the list the keys; Down, End and
+  Home move the selection.
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
 - KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
   shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
@@ -88,7 +94,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   status-counters, status-routine, cpu, disasm, periph, right-select, bottom, bottom-tabs,
   vehicle-select, vehicle-readouts, engine-controls, engine-switches, pip-row, rpm-row, cpu-pinned,
   cpu-registers, pc-gutter, pc-fill; Instruments:
-  ins-tabs, ins-body; and the `@` hover targets, which are left out of the theme comparison
+  ins-tabs, ins-body, ins-run-chip, dash-lamps; and the `@` hover targets, which are left out of the theme comparison
   because a button's width follows its label in the theme's face). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
   the harness writes `ui-retro/shots/bounds-compare.txt` and fails if any shot's panels differ.

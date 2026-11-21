@@ -158,9 +158,23 @@ impl Session {
 
     /// The centre of the probed box `name` in the main window.
     fn centre(&mut self, name: &'static str) -> (f32, f32) {
-        let b = self.draw(self.main);
+        let main = self.main;
+        self.centre_in(main, name)
+    }
+
+    /// The centre of the probed box `name` in window `win`.
+    fn centre_in(&mut self, win: AnyWindowHandle, name: &'static str) -> (f32, f32) {
+        let b = self.draw(win);
         let [x, y, w, h] = *b.get(name).unwrap_or_else(|| panic!("no probe {name}"));
         (x as f32 + w as f32 / 2., y as f32 + h as f32 / 2.)
+    }
+
+    /// Presses `keys` (one keystroke, as `Keystroke::parse` reads it) in window `win`.
+    fn key(&mut self, win: AnyWindowHandle, keys: &'static str) {
+        self.draw(win);
+        let k = Keystroke::parse(keys).expect("keystroke");
+        self.cx.update_window(win, move |_, w, cx| w.dispatch_keystroke(k, cx)).expect("window");
+        self.cx.run_until_parked();
     }
 
     /// Presses the left button at `from`, drags to `to` in steps and releases it, drawing between
@@ -189,8 +203,14 @@ impl Session {
 
     /// A left click at `at`, drawing before each event.
     fn click(&mut self, at: (f32, f32)) {
-        let p = point(px(at.0), px(at.1));
         let main = self.main;
+        self.click_in(main, at);
+    }
+
+    /// A left click at `at` in window `win`.
+    fn click_in(&mut self, win: AnyWindowHandle, at: (f32, f32)) {
+        let p = point(px(at.0), px(at.1));
+        let main = win;
         for ev in [
             MouseMoveEvent { position: p, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(),
             MouseDownEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input(),
@@ -415,6 +435,18 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.tab(BottomTab::Routines);
     s.shot_main(out, "14-tab-routines");
     let routines_tab = s.draw(s.main);
+    // L13: a click on the routine list gives it the keys; Down and Up move the selection.
+    let first = s.app(|a, _, _| a.routine_sel).expect("a routine selected at launch");
+    let at = s.centre("@routine-sel");
+    s.click(at);
+    let main = s.main;
+    s.key(main, "down");
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(first + 1), "Down selects the next routine");
+    s.key(main, "end");
+    let last = s.app(|a, _, _| a.library.entries.len() - 1);
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(last), "End selects the last");
+    s.key(main, "home");
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(0), "Home selects the first");
     run_routine(&mut s, "Cold start and warm-up");
     s.run(6.0);
     s.shot_main(out, "15-routine-running");
@@ -461,6 +493,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.shot(out, "21-tables-live-afr", win);
     s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "22-tables-found", win);
+    instruments_checks(&mut s, win, &ins);
     drop(s);
 
     // A short routine to its end ("Stall and restart", about 15 s emulated, at 10x).
@@ -535,6 +568,47 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     koeo(kind, rom, out);
     split(kind, rom, out);
     break_on(kind, rom, out);
+}
+
+/// L9, L11, L13 in the Instruments window (with the emulator running a routine).
+fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instruments>) {
+    // L11: the dashboard's lamps are one row across the top.
+    s.show(win, ins, 0, Pick::Default, Pick::Default, false);
+    let b = s.draw(win);
+    let ([_, ly, lw, lh], [_, by, bw, _]) = (b["dash-lamps"], b["ins-body"]);
+    assert_eq!(lh, crate::instruments::DASH_LAMPS_H as i32, "one lamp row");
+    assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
+    // L9: the transport and the app's keys work in Instruments.
+    assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
+    assert!(s.app(|a, _, _| a.running), "running at the start");
+    s.key(win, "space");
+    assert!(s.app(|a, _, _| !a.running), "Space in Instruments pauses");
+    let n = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions);
+    s.key(win, "s");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 1, "S in Instruments steps");
+    s.key(win, "f10");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 2, "F10 in Instruments steps");
+    s.key(win, "space");
+    assert!(s.app(|a, _, _| a.running), "Space in Instruments runs");
+    let windows = s.cx.update(|cx| cx.windows().len());
+    s.key(win, "cmd-i");
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
+    // L13: a click on the Tables list gives it the keys; the arrows, Home and End move the
+    // selection.
+    s.show(win, ins, 1, Pick::Default, Pick::Default, false);
+    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| ins.read(cx).table_row(cx)).expect("Instruments");
+    let rows = s.cx.update_window(win, |_, _, cx| ins.read(cx).table_rows(cx)).expect("Instruments");
+    assert_eq!(row(s), Some(0), "the top row by default");
+    let at = s.centre_in(win, "@list-sel");
+    s.click_in(win, at);
+    s.key(win, "down");
+    assert_eq!(row(s), Some(1), "Down selects the next table");
+    s.key(win, "end");
+    assert_eq!(row(s), Some(rows - 1), "End selects the last");
+    s.key(win, "up");
+    assert_eq!(row(s), Some(rows - 2), "Up selects the one above");
+    s.key(win, "home");
+    assert_eq!(row(s), Some(0), "Home selects the first");
 }
 
 /// L5: Run KOEO in the Codes segment runs the built-in self-test, shows its log, and the codes

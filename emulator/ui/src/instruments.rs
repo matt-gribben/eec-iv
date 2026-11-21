@@ -7,16 +7,18 @@
 //! ledger verified for the image's strategy adds names, axes and units. The module readouts, the
 //! CHECK ENGINE lamp and the stoichiometric ratio come from that ledger's profile.
 
-use crate::app::EecApp;
+use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, move_sel};
 use crate::gates::Control;
+use crate::machine::{Command, StopReason};
 use crate::gauge::Gauge;
 use crate::theme::{self, NO_VALUE, Tokens};
 use eec_emu::engine::{A9lReadings, EngineMode};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::time::Duration;
@@ -31,9 +33,18 @@ enum Sel {
 
 pub struct Instruments {
     app: WeakEntity<EecApp>,
+    /// The window root's focus: the app's keys (`EecUi`) work here while it has focus.
+    focus: FocusHandle,
     tab: usize,
     table: Option<Sel>,
     func: Option<Sel>,
+    /// The Tables and Curves lists: focusable, so the arrow keys move their selection.
+    tables_focus: FocusHandle,
+    funcs_focus: FocusHandle,
+    tables_scroll: ScrollHandle,
+    funcs_scroll: ScrollHandle,
+    /// A key moved a list's selection: scroll it into view on the next draw.
+    reveal: bool,
     /// Show λ tables as air/fuel ratio.
     afr: bool,
     _refresh: Task<()>,
@@ -42,6 +53,11 @@ pub struct Instruments {
 /// What a frame needs from the machine, copied out so rendering does not hold the app borrowed.
 struct Snap {
     has_rom: bool,
+    /// The run state for the chip and the transport buttons.
+    running: bool,
+    stop: Option<StopReason>,
+    can_run: bool,
+    can_step: bool,
     states: u64,
     definition: Option<Definition>,
     cursor: TableCursor,
@@ -93,7 +109,44 @@ impl Instruments {
                 }
             }
         });
-        Instruments { app, tab: 0, table: None, func: None, afr: false, _refresh: refresh }
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Instruments {
+            app,
+            focus,
+            tab: 0,
+            table: None,
+            func: None,
+            tables_focus: cx.focus_handle(),
+            funcs_focus: cx.focus_handle(),
+            tables_scroll: ScrollHandle::new(),
+            funcs_scroll: ScrollHandle::new(),
+            reveal: false,
+            afr: false,
+            _refresh: refresh,
+        }
+    }
+
+    /// Runs `f` on the app (the transport buttons and keys act on the main window's machine),
+    /// then redraws this window at once rather than on its next refresh.
+    fn on_app(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut EecApp, &mut Context<EecApp>)) {
+        let _ = self.app.update(cx, |a, cx| {
+            f(a, cx);
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    /// Moves the selection of the list on show (Tables or Curves) with an arrow key, Home or End.
+    fn nav(&mut self, nav: Nav, cx: &mut Context<Self>) {
+        let Some(s) = self.snap(cx) else { return };
+        if self.tab == 1 {
+            self.table = move_sel(&table_order(&s), self.table, nav);
+        } else if self.tab == 2 {
+            self.func = move_sel(&func_order(&s), self.func, nav);
+        }
+        self.reveal = true;
+        cx.notify();
     }
 
     fn snap(&self, cx: &App) -> Option<Snap> {
@@ -161,6 +214,10 @@ impl Instruments {
         let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
         Some(Snap {
             has_rom: cpu.is_some(),
+            running: app.running,
+            stop: app.stop,
+            can_run: m.enabled(Command::RunPause),
+            can_step: m.enabled(Command::Step),
             states: cpu.map_or(0, |c| c.bus.periph.states),
             definition,
             cursor: m.cursor.clone(),
@@ -191,7 +248,7 @@ fn ago(snap: &Snap, state: u64) -> String {
 }
 
 impl Render for Instruments {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = theme::tok().c;
         let (bg, fg) = (c.bg, c.text);
         let border = theme::border();
@@ -207,29 +264,78 @@ impl Render for Instruments {
             .underline()
             .xsmall()
             .selected_index(self.tab)
-            .on_click(cx.listener(|this, ix: &usize, _, cx| {
+            .on_click(cx.listener(|this, ix: &usize, window, cx| {
                 this.tab = *ix;
+                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))))
             .child(Tab::new().label("Tables"))
             .child(Tab::new().label("Curves"));
+        // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
+        let transport = snap.as_ref().map(|s| {
+            h_flex()
+                .flex_none()
+                .gap_2()
+                .child(crate::panels::toolbar::run_chip_view(s.has_rom, s.running, s.stop.as_ref(), "ins-run-chip"))
+                .child(theme::main_action(
+                    Button::new("ins-run")
+                        .xsmall()
+                        .w(px(64.))
+                        .label(if s.running { "Pause" } else { "Run" })
+                        .tooltip_with_action(if s.running { "Pause" } else { "Run" }, &RunPause, Some("EecUi"))
+                        .tab_stop(false)
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.on_app(cx, |a, _| a.toggle_run());
+                            window.focus(&this.focus, cx);
+                        })),
+                    s.can_run,
+                ))
+                .child(theme::button(
+                    Button::new("ins-step")
+                        .xsmall()
+                        // Fixed, as Run is: the chip keeps its place in either theme's face.
+                        .w(px(52.))
+                        .label("Step")
+                        .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
+                        .tab_stop(false)
+                        .disabled(!s.can_step)
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.on_app(cx, |a, _| a.step_once());
+                            window.focus(&this.focus, cx);
+                        })),
+                    false,
+                ))
+        });
         // Instruments opens only with a ROM loaded, and closes with the emulator window.
         let body = match snap {
             None => div().into_any_element(),
             Some(s) if !s.has_rom => div().into_any_element(),
             Some(s) => match self.tab {
-                0 => self.render_dash(&s, cx).into_any_element(),
+                0 => self.render_dash(&s, window).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
                 _ => self.render_curves(&s, cx).into_any_element(),
             },
         };
-        v_flex()
+        self.reveal = false;
+        let root = v_flex()
+            .id("instruments")
+            .key_context("EecUi")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &OpenInstruments, window, cx| {
+                // This window is Instruments: bring it to the front.
+                window.activate_window();
+                window.focus(&this.focus, cx);
+            }));
+        app::forward_app_actions(root, &self.app)
             .size_full()
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
-            .child(theme::probe(h_flex().px_2().bg(c.surface).border_b_1().border_color(border).child(tabs), "ins-tabs"))
+            .child(theme::probe(
+                h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).children(transport),
+                "ins-tabs",
+            ))
             .child(theme::probe(div().flex_1().min_h_0().child(body), "ins-body"))
     }
 }
@@ -248,48 +354,109 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
         .children(theme::bevel(theme::Frame::Sunken))
 }
 
+/// What the dials show, from the engine (when it is the vehicle) or the ECU.
+pub(crate) struct DashValues {
+    pub rpm: Option<f64>,
+    pub mph: Option<f64>,
+    pub ect: Option<f64>,
+    pub vbat: Option<f64>,
+    pub afr: Option<f64>,
+    pub spark: Option<f64>,
+    /// The ECU's commanded advance, and the advance fired when the engine reports it.
+    pub spark_readout: String,
+    pub load: Option<f64>,
+    pub isc: Option<f64>,
+}
+
+/// The dashboard body's padding, the centre column's width, the lamp row's height and the gaps
+/// between the rows and the dials, px.
+const DASH_PAD: f32 = 12.0;
+const DASH_CENTRE_W: f32 = 250.0;
+pub(crate) const DASH_LAMPS_H: f32 = 24.0;
+const DASH_GAP_BIG: f32 = 16.0;
+const DASH_GAP_SMALL: f32 = 12.0;
+const DASH_ROW_GAP: f32 = 12.0;
+/// The Instruments tab bar's height, px (the dashboard body is the window less it).
+pub(crate) const INS_TABS_H: f32 = 30.0;
+
+/// The dial diameters for a dashboard body `w` x `h` px: the tachometer and speedometer, and the
+/// six small dials. The small dials share the width; the large ones take what is left of the
+/// height, at most 1.8 times a small one.
+pub(crate) fn dial_sizes(w: f32, h: f32) -> (f32, f32) {
+    let inner = w - 2.0 * DASH_PAD;
+    let small_w = (inner - 5.0 * DASH_GAP_SMALL) / 6.0;
+    let big_w = (inner - DASH_CENTRE_W - 2.0 * DASH_GAP_BIG) / 2.0;
+    let avail_h = h - 2.0 * DASH_PAD - DASH_LAMPS_H - 2.0 * DASH_ROW_GAP;
+    let small = small_w.min(avail_h * 0.38).clamp(110.0, 200.0).floor();
+    let big = big_w.min(avail_h - small).min(small * 1.8).clamp(180.0, 360.0).floor();
+    (big, small)
+}
+
+/// The dashboard's dials: the tachometer and speedometer (`big`), then ECT, battery, AFR,
+/// spark, load and ISC (`small`).
+pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge, [Gauge; 6]) {
+    let fmt = |x: Option<f64>, f: &dyn Fn(f64) -> String| x.map_or(NO_VALUE.to_string(), f);
+    let dial = |label: &'static str, (min, max, major, minor): (f64, f64, f64, f64), red_from: Option<f64>, red_low: bool, value: Option<f64>, readout: String| Gauge {
+        label,
+        min,
+        max,
+        major,
+        minor,
+        label_div: 1.0,
+        red_from,
+        red_low,
+        value,
+        readout,
+        size: small,
+        large: false,
+    };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| format!("{x:.0}")), size: big, large: true };
+    let speedo = Gauge { label: "mph", min: 0.0, max: 140.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: v.mph, readout: fmt(v.mph, &|x| format!("{x:.0}")), size: big, large: true };
+    let small_dials = [
+        // A cold start reads inside the scale: -40 °F up.
+        dial("ECT °F", ECT_SCALE, Some(230.0), false, v.ect, fmt(v.ect, &|x| format!("{x:.0}"))),
+        dial("Battery V", (8.0, 18.0, 2.0, 0.5), Some(11.0), true, v.vbat, fmt(v.vbat, &|x| format!("{x:.1}"))),
+        dial("AFR", (10.0, 20.0, 2.0, 0.5), Some(17.0), false, v.afr, fmt(v.afr, &|x| format!("{x:.1}"))),
+        dial("Spark °BTDC", (0.0, 50.0, 10.0, 2.0), None, false, v.spark, v.spark_readout.clone()),
+        dial("Load %", (0.0, 100.0, 20.0, 5.0), None, false, v.load, fmt(v.load, &|x| format!("{x:.0}"))),
+        dial("ISC %", (0.0, 100.0, 20.0, 5.0), None, false, v.isc, fmt(v.isc, &|x| format!("{x:.0}"))),
+    ];
+    (tach, speedo, small_dials)
+}
+
+/// The ECT dial: min, max, major and minor step, °F.
+pub(crate) const ECT_SCALE: (f64, f64, f64, f64) = (-40.0, 260.0, 60.0, 20.0);
+
 impl Instruments {
-    fn render_dash(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_dash(&self, s: &Snap, window: &Window) -> Stateful<Div> {
         let t = theme::tok();
         let c = t.c;
         let e = s.engine.as_ref();
         let r = s.module.as_ref();
-        let rpm = e.map(|e| e.rpm).or(r.map(|r| r.rpm));
-        let ect = e.map(|e| e.ect_f).or(r.map(|r| r.ect_f));
-        let vbat = e.map(|e| e.vbat).or(r.map(|r| r.vbat));
-        let afr = e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * e.stoich);
         let fmt = |v: Option<f64>, f: &dyn Fn(f64) -> String| v.map_or(NO_VALUE.to_string(), f);
-        let big = 290.0;
-        let small = 168.0;
-        let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: rpm, readout: fmt(rpm, &|v| format!("{v:.0}")), size: big };
-        let mph = e.map(|e| e.mph);
-        let speedo = Gauge { label: "mph", min: 0.0, max: 140.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|v| format!("{v:.0}")), size: big };
-        let gauges = [
-            Gauge { label: "ECT °F", min: 100.0, max: 260.0, major: 40.0, minor: 10.0, label_div: 1.0, red_from: Some(230.0), red_low: false, value: ect, readout: fmt(ect, &|v| format!("{v:.0}")), size: small },
-            Gauge { label: "Battery V", min: 8.0, max: 18.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(11.0), red_low: true, value: vbat, readout: fmt(vbat, &|v| format!("{v:.1}")), size: small },
-            Gauge { label: "AFR", min: 10.0, max: 20.0, major: 2.0, minor: 0.5, label_div: 1.0, red_from: Some(17.0), red_low: false, value: afr, readout: fmt(afr, &|v| format!("{v:.1}")), size: small },
-            Gauge {
-                label: "Spark °BTDC",
-                min: 0.0,
-                max: 50.0,
-                major: 10.0,
-                minor: 2.0,
-                label_div: 1.0,
-                red_from: None,
-                red_low: false,
-                value: r.map(|r| r.spark_adv),
-                readout: match (r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)) {
-                    (Some(c), Some(f)) => format!("{c:.1} / {f:.1}"),
-                    (c, _) => fmt(c, &|v| format!("{v:.1}")),
-                },
-                size: small,
+        let values = DashValues {
+            rpm: e.map(|e| e.rpm).or(r.map(|r| r.rpm)),
+            mph: e.map(|e| e.mph),
+            ect: e.map(|e| e.ect_f).or(r.map(|r| r.ect_f)),
+            vbat: e.map(|e| e.vbat).or(r.map(|r| r.vbat)),
+            afr: e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * e.stoich),
+            spark: r.map(|r| r.spark_adv),
+            spark_readout: match (r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)) {
+                (Some(c), Some(f)) => format!("{c:.1} / {f:.1}"),
+                (c, _) => fmt(c, &|v| format!("{v:.1}")),
             },
-            Gauge { label: "Load %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: r.map(|r| r.load * 100.0), readout: fmt(r.map(|r| r.load * 100.0), &|v| format!("{v:.0}")), size: small },
-            Gauge { label: "ISC %", min: 0.0, max: 100.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: e.map(|e| e.isc * 100.0), readout: fmt(e.map(|e| e.isc * 100.0), &|v| format!("{v:.0}")), size: small },
-        ];
+            load: r.map(|r| r.load * 100.0),
+            isc: e.map(|e| e.isc * 100.0),
+        };
+        let vp = window.viewport_size();
+        let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
+        let (tach, speedo, gauges) = dash_gauges(&values, big, small);
         let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
+        // One lamp row across the top.
         let lamps = h_flex()
-            .flex_wrap()
+            .w_full()
+            .h(px(DASH_LAMPS_H))
+            .flex_none()
             .justify_center()
             .gap_1()
             .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), theme::Role::Warn))
@@ -301,10 +468,10 @@ impl Instruments {
             .child(theme::indicator_pill("SELF-TEST", s.sti, theme::Role::Info))
             .child(theme::indicator_pill("DYNO", e.is_some_and(|e| e.hold), theme::Role::Info));
         let centre = v_flex()
-            .w(px(250.))
+            .w(px(DASH_CENTRE_W))
+            .flex_none()
             .items_center()
             .gap_2()
-            .child(lamps)
             .child(
                 h_flex()
                     .gap_2()
@@ -323,17 +490,17 @@ impl Instruments {
                     .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}")), t))
                     .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")), t)),
             );
-        let _ = cx;
         v_flex()
             .id("dash")
             .size_full()
             .overflow_y_scroll()
-            .p(px(t.pad_pane_ins))
-            .gap_3()
+            .p(px(DASH_PAD))
+            .gap(px(DASH_ROW_GAP))
             .items_center()
             .bg(c.bg)
-            .child(h_flex().gap_4().items_center().child(tach.render(t)).child(centre).child(speedo.render(t)))
-            .child(h_flex().gap_3().children(gauges.into_iter().map(|g| g.render(t))))
+            .child(theme::probe(lamps, "dash-lamps"))
+            .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(tach.render(t)).child(centre).child(speedo.render(t)))
+            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().map(|g| g.render(t))))
     }
 }
 
@@ -351,7 +518,7 @@ fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<
         .cursor_pointer()
         .hover(|s| s.bg(hover_bg))
         .active(|s| s.bg(sel_bg))
-        .when(selected, |d| d.bg(sel_bg).text_color(sel_fg))
+        .when(selected, |d| theme::probe(d.bg(sel_bg).text_color(sel_fg), "@list-sel"))
         .child(
             h_flex()
                 .gap_1()
@@ -370,56 +537,127 @@ fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<
         )
 }
 
+/// The entries of a definition in list order: grouped, the groups in the order they first
+/// appear, each group's entries in definition order (so a group heads the list once).
+pub(crate) fn grouped<G: PartialEq + Copy>(groups: &[G]) -> Vec<usize> {
+    let mut order: Vec<G> = Vec::new();
+    for g in groups {
+        if !order.contains(g) {
+            order.push(*g);
+        }
+    }
+    order.iter().flat_map(|g| groups.iter().enumerate().filter(move |(_, x)| *x == g).map(|(i, _)| i)).collect()
+}
+
+/// The Tables list top to bottom: the defined tables by group, then the undefined ones read.
+fn table_order(s: &Snap) -> Vec<Sel> {
+    let defined = s.definition.as_ref().map_or(Vec::new(), |d| grouped(&d.tables.iter().map(|t| t.group).collect::<Vec<_>>()));
+    defined.into_iter().map(Sel::Defined).chain(found_tables(s).into_iter().map(|(a, _)| Sel::Found(a))).collect()
+}
+
+/// The Curves list top to bottom.
+fn func_order(s: &Snap) -> Vec<Sel> {
+    let defined = s.definition.as_ref().map_or(Vec::new(), |d| grouped(&d.functions.iter().map(|f| f.group).collect::<Vec<_>>()));
+    defined.into_iter().map(Sel::Defined).chain(found_funcs(s).into_iter().map(|(a, _)| Sel::Found(a))).collect()
+}
+
+/// Tables read that the definition does not have.
+fn found_tables(s: &Snap) -> Vec<(u16, Hit)> {
+    s.cursor.tables().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.table_at(*a).is_none())).collect()
+}
+
+/// Curves read that the definition does not have.
+fn found_funcs(s: &Snap) -> Vec<(u16, FuncHit)> {
+    s.cursor.functions().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.function_at(*a).is_none())).collect()
+}
+
+/// A list pane of the Tables or Curves tab: focusable, the arrow keys, Home and End move its
+/// selection.
+fn list_pane(id: &'static str, focus: &FocusHandle, scroll: &ScrollHandle, cx: &mut Context<Instruments>) -> Stateful<Div> {
+    v_flex()
+        .id(id)
+        .key_context(app::LIST_CONTEXT)
+        .track_focus(focus)
+        .track_scroll(scroll)
+        .on_action(cx.listener(|this, _: &app::ListPrev, _, cx| this.nav(Nav::Prev, cx)))
+        .on_action(cx.listener(|this, _: &app::ListNext, _, cx| this.nav(Nav::Next, cx)))
+        .on_action(cx.listener(|this, _: &app::ListFirst, _, cx| this.nav(Nav::First, cx)))
+        .on_action(cx.listener(|this, _: &app::ListLast, _, cx| this.nav(Nav::Last, cx)))
+        .w(px(260.))
+        .flex_none()
+        .h_full()
+        .overflow_y_scroll()
+        .p_2()
+        .gap(px(1.))
+        .bg(theme::tok().c.list)
+}
+
 impl Instruments {
     fn render_tables(&mut self, s: &Snap, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted();
         let (ok, err) = (theme::tok().c.ok, theme::tok().c.error);
-        // Default selection: the first defined table, else the first one found.
+        // Default selection: the top of the list.
         if self.table.is_none() {
-            self.table = if s.definition.as_ref().is_some_and(|d| !d.tables.is_empty()) {
-                Some(Sel::Defined(0))
-            } else {
-                s.cursor.tables().first().map(|&(a, _)| Sel::Found(a))
-            };
+            self.table = table_order(s).first().copied();
         }
-        let mut list = v_flex().id("table-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.)).bg(theme::tok().c.list);
+        let mut list = list_pane("table-list", &self.tables_focus, &self.tables_scroll, cx);
+        // The child index of the selected row, to scroll it into view after a key.
+        let mut n = 0usize;
+        let mut sel_child = None;
         if let Some(d) = &s.definition {
             list = list.child(definition_header(&d.name));
+            n += 1;
             let mut group = None;
-            for (i, t) in d.tables.iter().enumerate() {
+            for i in grouped(&d.tables.iter().map(|t| t.group).collect::<Vec<_>>()) {
+                let t = &d.tables[i];
                 if group != Some(t.group) {
                     group = Some(t.group);
-                    list = list.child(div().pt_1().text_size(px(theme::tok().t_note)).text_color(muted).child(t.group.name()));
+                    list = list.child(theme::section(t.group.name()));
+                    n += 1;
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
                     Some(true) => ("✓", ok, Some("Read with defined size".into())),
                     Some(false) => ("✗", err, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
                     None => ("", ok, None),
                 };
-                list = list.child(list_item(("def-table", i), t.name.clone(), false, Some(badge), self.table == Some(Sel::Defined(i))).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.table = Some(Sel::Defined(i));
-                        cx.notify();
-                    },
-                )));
+                let selected = self.table == Some(Sel::Defined(i));
+                if selected {
+                    sel_child = Some(n);
+                }
+                list = list.child(list_item(("def-table", i), t.name.clone(), false, Some(badge), selected).on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.table = Some(Sel::Defined(i));
+                    window.focus(&this.tables_focus, cx);
+                    cx.notify();
+                })));
+                n += 1;
             }
         }
-        let found: Vec<_> = s.cursor.tables().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.table_at(*a).is_none())).collect();
+        let found = found_tables(s);
         list = list.child(theme::section("Undefined"));
+        n += 1;
         if s.cursor.hooks().table.is_none() {
             list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
+            n += 1;
         } else if found.is_empty() {
             list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
+            n += 1;
         }
         for (k, &(a, h)) in found.iter().enumerate() {
-            list = list.child(
-                list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, self.table == Some(Sel::Found(a))).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.table = Some(Sel::Found(a));
-                        cx.notify();
-                    },
-                )),
-            );
+            let selected = self.table == Some(Sel::Found(a));
+            if selected {
+                sel_child = Some(n);
+            }
+            list = list.child(list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, selected).on_click(cx.listener(
+                move |this, _: &ClickEvent, window, cx| {
+                    this.table = Some(Sel::Found(a));
+                    window.focus(&this.tables_focus, cx);
+                    cx.notify();
+                },
+            )));
+            n += 1;
+        }
+        if let Some(ix) = sel_child.filter(|_| self.reveal) {
+            self.tables_scroll.scroll_to_item(ix);
         }
         h_flex().size_full().items_start().child(list).child(self.render_table_grid(s, cx))
     }
@@ -492,6 +730,10 @@ impl Instruments {
             ));
         }
         out = out.child(head);
+        // What the definition says the table is for: one line under the title.
+        if !used_when.is_empty() {
+            out = out.child(div().w_full().text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(used_when.clone()));
+        }
         // Live line.
         let live = match hit {
             Some(h) => {
@@ -525,12 +767,18 @@ impl Instruments {
         let cw = 58.0;
         let ch = tk.cell;
         let cell_box = |text: String| div().w(px(cw)).h(px(ch)).flex_none().flex().items_center().justify_center().font_family(theme::mono()).child(text);
-        let mut grid = v_flex().gap(px(1.)).child(
-            h_flex()
-                .gap(px(1.))
-                .child(cell_box(String::new()).w(px(cw + 20.0)).text_size(px(tk.t_note)).text_color(muted).child(format!("{row_name} \\ {col_name}")))
-                .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised).relative().children(theme::bevel(theme::Frame::Raised)))),
-        );
+        // The axis titles above the grid: the row axis over the row labels, the column axis over
+        // the column headers.
+        let axis_title_cell = |w: f32, text: String| div().w(px(w)).flex_none().px_1().text_size(px(tk.t_note)).text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(text);
+        let mut grid = v_flex()
+            .gap(px(1.))
+            .child(h_flex().gap(px(1.)).child(axis_title_cell(cw + 20.0, row_name.clone())).child(axis_title_cell((cw + 1.0) * ncols as f32 - 1.0, col_name.clone())))
+            .child(
+                h_flex()
+                    .gap(px(1.))
+                    .child(cell_box(String::new()).w(px(cw + 20.0)))
+                    .children(col_labels.iter().map(|l| cell_box(l.clone()).text_color(muted).bg(tk.c.raised).relative().children(theme::bevel(theme::Frame::Raised)))),
+            );
         let near = hit.map(|h| (h.row.round() as usize, h.col.round() as usize));
         let used = hit.map(|h| (h.row.floor() as usize, h.col.floor() as usize));
         for r in 0..nrows {
@@ -550,7 +798,7 @@ impl Instruments {
             }
             grid = grid.child(row);
         }
-        out.child(grid).when(!used_when.is_empty(), |d| d.child(div().max_w(px(760.)).text_size(px(theme::tok().t_note)).text_color(muted).child(used_when)))
+        out.child(grid)
     }
 }
 
@@ -591,6 +839,33 @@ fn fmt_num(v: f64) -> String {
     }
 }
 
+/// A plot axis over `lo..hi`: the bounds widened to whole multiples of a round step (1, 2, 2.5
+/// or 5 times a power of ten), the smallest such step giving at most `max` intervals.
+pub(crate) fn nice_ticks(lo: f64, hi: f64, max: usize) -> (f64, f64, f64) {
+    let (lo, hi) = if hi > lo { (lo, hi) } else { (lo - 1.0, lo + 1.0) };
+    let max = max.max(1) as f64;
+    // Steps are m × 10^e, computed as a division for negative e so 0.1 × 6 is 0.6, not
+    // 0.6000000000000001.
+    let times = |v: f64, e: i32| if e < 0 { v / 10f64.powi(-e) } else { v * 10f64.powi(e) };
+    let mut e = ((hi - lo) / max).log10().floor() as i32;
+    loop {
+        for m in [1.0, 2.0, 2.5, 5.0] {
+            let step = times(m, e);
+            let (a, b) = ((lo / step).floor(), (hi / step).ceil());
+            if b - a <= max {
+                return (times(a * m, e), times(b * m, e), step);
+            }
+        }
+        e += 1;
+    }
+}
+
+/// The grid lines from `lo` to `hi` every `step` (as [`nice_ticks`] gives them).
+pub(crate) fn tick_values(lo: f64, hi: f64, step: f64) -> Vec<f64> {
+    let n = ((hi - lo) / step).round() as i64;
+    (0..=n).map(|i| lo + step * i as f64).map(|v| if v.abs() < step * 1e-9 { 0.0 } else { v }).collect()
+}
+
 // ----------------------------------------------------------------------------- curves
 
 impl Instruments {
@@ -598,47 +873,62 @@ impl Instruments {
         let muted = theme::muted();
         let ok = theme::tok().c.ok;
         if self.func.is_none() {
-            self.func = if s.definition.as_ref().is_some_and(|d| !d.functions.is_empty()) {
-                Some(Sel::Defined(0))
-            } else {
-                s.cursor.functions().first().map(|&(a, _)| Sel::Found(a))
-            };
+            self.func = func_order(s).first().copied();
         }
-        let mut list = v_flex().id("func-list").w(px(260.)).flex_none().h_full().overflow_y_scroll().p_2().gap(px(1.)).bg(theme::tok().c.list);
+        let mut list = list_pane("func-list", &self.funcs_focus, &self.funcs_scroll, cx);
+        let mut n = 0usize;
+        let mut sel_child = None;
         if let Some(d) = &s.definition {
             list = list.child(definition_header(&d.name));
+            n += 1;
             let mut group = None;
-            for (i, f) in d.functions.iter().enumerate() {
+            for i in grouped(&d.functions.iter().map(|f| f.group).collect::<Vec<_>>()) {
+                let f = &d.functions[i];
                 if group != Some(f.group) {
                     group = Some(f.group);
-                    list = list.child(div().pt_1().text_size(px(theme::tok().t_note)).text_color(muted).child(f.group.name()));
+                    list = list.child(theme::section(f.group.name()));
+                    n += 1;
                 }
                 let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", ok, Some("Read".into())) } else { ("", ok, None) };
-                list = list.child(list_item(("def-func", i), f.name.clone(), false, Some(badge), self.func == Some(Sel::Defined(i))).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.func = Some(Sel::Defined(i));
-                        cx.notify();
-                    },
-                )));
+                let selected = self.func == Some(Sel::Defined(i));
+                if selected {
+                    sel_child = Some(n);
+                }
+                list = list.child(list_item(("def-func", i), f.name.clone(), false, Some(badge), selected).on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.func = Some(Sel::Defined(i));
+                    window.focus(&this.funcs_focus, cx);
+                    cx.notify();
+                })));
+                n += 1;
             }
         }
-        let found: Vec<_> = s.cursor.functions().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.function_at(*a).is_none())).collect();
+        let found = found_funcs(s);
         list = list.child(theme::section("Undefined"));
+        n += 1;
         let h = s.cursor.hooks();
         if h.byte_fn.is_none() && h.word_fn.is_none() {
             list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
+            n += 1;
         } else if found.is_empty() {
             list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
+            n += 1;
         }
         for (k, &(a, fh)) in found.iter().enumerate() {
-            list = list.child(
-                list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, self.func == Some(Sel::Found(a))).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.func = Some(Sel::Found(a));
-                        cx.notify();
-                    },
-                )),
-            );
+            let selected = self.func == Some(Sel::Found(a));
+            if selected {
+                sel_child = Some(n);
+            }
+            list = list.child(list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, selected).on_click(cx.listener(
+                move |this, _: &ClickEvent, window, cx| {
+                    this.func = Some(Sel::Found(a));
+                    window.focus(&this.funcs_focus, cx);
+                    cx.notify();
+                },
+            )));
+            n += 1;
+        }
+        if let Some(ix) = sel_child.filter(|_| self.reveal) {
+            self.funcs_scroll.scroll_to_item(ix);
         }
         h_flex().size_full().items_start().child(list).child(self.render_curve(s))
     }
@@ -680,8 +970,13 @@ impl Instruments {
             vx0 = vx0.min(x - span * 0.05).max(x0);
             vx1 = vx1.max(x + span * 0.05).min(x1);
         }
-        let (vy0, vy1) = if y1 > y0 { (y0 - (y1 - y0) * 0.05, y1 + (y1 - y0) * 0.05) } else { (y0 - 1.0, y1 + 1.0) };
+        // Snap both axes to round steps; every grid line gets its label.
+        let (vx0, vx1, x_step) = nice_ticks(vx0, vx1, 8);
+        let (vy0, vy1, y_step) = nice_ticks(y0, y1, 5);
         let (w, h) = (640.0f32, 280.0f32);
+        let x_ticks = tick_values(vx0, vx1, x_step);
+        let y_ticks = tick_values(vy0, vy1, y_step);
+        let (grid_x, grid_y) = (x_ticks.clone(), y_ticks.clone());
         let chart_pts = pts.clone();
         let cursor = input.zip(y_at);
         let chart = canvas(
@@ -701,10 +996,11 @@ impl Instruments {
                         window.paint_path(path, c);
                     }
                 };
-                for i in 0..=4 {
-                    let f = i as f64 / 4.0;
-                    stroke(window, &[map(vx0, vy0 + (vy1 - vy0) * f), map(vx1, vy0 + (vy1 - vy0) * f)], 1.0, grid);
-                    stroke(window, &[map(vx0 + (vx1 - vx0) * f, vy0), map(vx0 + (vx1 - vx0) * f, vy1)], 1.0, grid);
+                for &y in &grid_y {
+                    stroke(window, &[map(vx0, y), map(vx1, y)], 1.0, grid);
+                }
+                for &x in &grid_x {
+                    stroke(window, &[map(x, vy0), map(x, vy1)], 1.0, grid);
                 }
                 // Clip the sentinel ends to the view.
                 let line: Vec<_> = chart_pts.iter().map(|&(x, y)| map(x.clamp(vx0, vx1), y)).collect();
@@ -726,17 +1022,26 @@ impl Instruments {
         .w(px(w))
         .h(px(h));
         let tk = theme::tok();
-        let axis = |v: f64| div().font_family(tk.mono).text_size(px(tk.t_micro)).text_color(muted).child(fmt_num(v));
-        let chart_box = h_flex()
+        let tick = |v: f64| div().absolute().font_family(tk.mono).text_size(px(tk.t_micro)).text_color(muted).whitespace_nowrap().child(fmt_num(v));
+        let label_h = tk.t_micro * 1.3;
+        let fy = |y: f64| ((1.0 - (y - vy0) / (vy1 - vy0)) as f32) * h;
+        let fx = |x: f64| (((x - vx0) / (vx1 - vx0)) as f32) * w;
+        // Y labels right aligned beside their lines; X labels centred under theirs.
+        let y_axis = div().relative().w(px(48.)).h(px(h)).flex_none().children(y_ticks.iter().map(|&y| tick(y).right_0().top(px(fy(y) - label_h / 2.0))));
+        let x_axis = div().relative().w(px(w)).h(px(label_h)).children(x_ticks.iter().map(|&x| tick(x).left(px(fx(x) - 30.0)).w(px(60.)).flex().justify_center()));
+        let chart_box = v_flex()
             .gap_1()
-            .items_start()
-            .child(v_flex().h(px(h)).justify_between().items_end().w(px(48.)).child(axis(vy1)).child(div().text_size(px(tk.t_note)).text_color(muted).child(y_label.clone())).child(axis(vy0)))
+            .child(h_flex().child(div().w(px(52.)).flex_none()).child(div().text_size(px(tk.t_note)).text_color(muted).child(y_label.clone())))
             .child(
-                v_flex()
+                h_flex()
+                    .gap_1()
+                    .items_start()
+                    .child(y_axis)
                     // The plot area: SURFACE, or a white graph inside a sunken frame with bevels.
-                    .child(div().relative().border_1().border_color(theme::border()).bg(if tk.bevel.is_some() { c.list } else { c.surface }).child(chart).children(theme::bevel(theme::Frame::Sunken)))
-                    .child(h_flex().w(px(w)).justify_between().child(axis(vx0)).child(div().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone())).child(axis(vx1))),
-            );
+                    .child(div().relative().border_1().border_color(theme::border()).bg(if tk.bevel.is_some() { c.list } else { c.surface }).child(chart).children(theme::bevel(theme::Frame::Sunken))),
+            )
+            .child(h_flex().gap_1().child(div().w(px(48.)).flex_none()).child(x_axis))
+            .child(h_flex().gap_1().child(div().w(px(48.)).flex_none()).child(div().w(px(w)).flex().justify_center().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone())));
         let live = match (input, y_at, s.func_hit) {
             (Some(x), Some(y), Some(hh)) => h_flex()
                 .gap_3()
@@ -747,14 +1052,17 @@ impl Instruments {
         };
         // The breakpoints as a 1-D table.
         let cellw = 64.0;
-        let row = |label: String, vals: Vec<String>| {
+        let row = |label: String, vals: Vec<(String, bool)>| {
             h_flex()
                 .gap(px(1.))
                 .child(theme::table::label_cell(label, 90.).h(px(tk.cell)).flex().items_center().text_size(px(tk.t_note)))
-                .children(vals.into_iter().map(move |v| theme::table::num_cell(v, cellw).h(px(tk.cell)).flex().items_center().justify_end().bg(c.raised)))
+                .children(vals.into_iter().map(move |(v, dim)| theme::table::num_cell(v, cellw).h(px(tk.cell)).flex().items_center().justify_end().bg(c.raised).when(dim, |d| d.text_color(muted))))
         };
-        let xs = pts.iter().map(|p| fmt_num(p.0)).collect();
-        let ys = pts.iter().map(|p| format!("{:.prec$}", p.1, prec = y_dec)).collect();
+        // The end points' X is the sentinel of the full input range: shown muted.
+        let n_pts = pts.len();
+        let sentinel = |i: usize| n_pts > 3 && (i == 0 || i == n_pts - 1);
+        let xs = pts.iter().enumerate().map(|(i, p)| (fmt_num(p.0), sentinel(i))).collect();
+        let ys = pts.iter().map(|p| (format!("{:.prec$}", p.1, prec = y_dec), false)).collect();
         let span = |t: String| div().font_family(theme::mono()).text_color(muted).child(t);
         out.child(
             h_flex()
@@ -772,7 +1080,126 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::name_and_unit;
+    use super::{DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, dash_gauges, dial_sizes, grouped, name_and_unit, nice_ticks, tick_values};
+    use crate::theme::THEMES;
+
+    /// The Instruments window's minimum and default sizes, and some between and beyond.
+    const WINDOWS: [(f32, f32); 5] = [(900., 560.), (1000., 600.), (1240., 760.), (1440., 900.), (1920., 1080.)];
+
+    /// L11: the dials are sized from the window, and the lamp row, the large dials with the
+    /// centre column and the six small dials fit its width and height.
+    #[test]
+    fn dials_fit_the_window() {
+        for (w, h) in WINDOWS {
+            let body_h = h - INS_TABS_H;
+            let (big, small) = dial_sizes(w, body_h);
+            let inner = w - 2.0 * DASH_PAD;
+            assert!(2.0 * big + DASH_CENTRE_W + 2.0 * DASH_GAP_BIG <= inner, "{w}x{h}: large row {big}");
+            assert!(6.0 * small + 5.0 * DASH_GAP_SMALL <= inner, "{w}x{h}: small row {small}");
+            assert!(DASH_LAMPS_H + big + small + 2.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: {big} + {small} too tall");
+            assert!(big > small, "{w}x{h}: the tachometer is the larger dial");
+        }
+        // Not fixed: a wider window gets larger dials.
+        assert!(dial_sizes(1240., 730.).1 > dial_sizes(900., 530.).1);
+    }
+
+    fn worst_case() -> DashValues {
+        DashValues {
+            rpm: Some(6999.0),
+            mph: Some(139.0),
+            ect: Some(-40.0),
+            vbat: Some(14.4),
+            afr: Some(14.7),
+            spark: Some(34.5),
+            spark_readout: "34.5 / 30.1".into(),
+            load: Some(100.0),
+            isc: Some(100.0),
+        }
+    }
+
+    /// L11: on every dial, at every window size and in both themes, the caption above the hub
+    /// and the readout below it collide with no numeral (the min and max ticks included), nor
+    /// with the hub, and stay inside the dial.
+    #[test]
+    fn dial_text_clears_the_numerals() {
+        for t in THEMES {
+            for (w, h) in WINDOWS {
+                let (big, small) = dial_sizes(w, h - INS_TABS_H);
+                let (tach, speedo, small_dials) = dash_gauges(&worst_case(), big, small);
+                for g in [tach, speedo].into_iter().chain(small_dials) {
+                    let lay = g.layout(t);
+                    for (text, b) in &lay.numerals {
+                        assert!(!lay.caption.overlaps(b), "{w}x{h} {}: caption over numeral {text}", g.label);
+                        assert!(!lay.readout.overlaps(b), "{w}x{h} {}: readout over numeral {text}", g.label);
+                    }
+                    assert!(!lay.caption.overlaps(&lay.hub) && !lay.readout.overlaps(&lay.hub), "{w}x{h} {}: text over the hub", g.label);
+                    assert!(lay.readout.y + lay.readout.h <= g.size && lay.readout.w <= g.size * 0.9, "{w}x{h} {}: readout outside the dial", g.label);
+                    assert!(lay.caption.y >= 0.0 && lay.caption.w <= g.size * 0.9, "{w}x{h} {}: caption outside the dial", g.label);
+                }
+            }
+        }
+    }
+
+    /// Every dial's scale is a whole number of major and minor steps (the ticks and numerals
+    /// land on their values), and a cold engine reads inside the ECT scale.
+    #[test]
+    fn scales_are_whole_steps() {
+        let (tach, speedo, small_dials) = dash_gauges(&worst_case(), 300., 150.);
+        for g in [tach, speedo].into_iter().chain(small_dials) {
+            for step in [g.major, g.minor] {
+                let n = (g.max - g.min) / step;
+                assert!((n - n.round()).abs() < 1e-9, "{}: {} to {} by {step}", g.label, g.min, g.max);
+            }
+        }
+        let (min, max, _, _) = ECT_SCALE;
+        assert!(min <= -40.0 && max >= 260.0, "ECT {min} to {max}");
+    }
+
+    /// L12: each group heads the list once, whatever order the definition gives its entries in.
+    #[test]
+    fn a_group_heads_the_list_once() {
+        assert_eq!(grouped(&['s', 'f', 's', 'a', 'f']), vec![0, 2, 1, 4, 3]);
+        assert_eq!(grouped::<u8>(&[]), Vec::<usize>::new());
+        let reg = eec_emu::ledger::Registry::builtin();
+        for d in reg.ledgers.iter().filter_map(|l| l.definition.as_ref()) {
+            let lists = [d.tables.iter().map(|t| t.group).collect::<Vec<_>>(), d.functions.iter().map(|f| f.group).collect()];
+            for groups in lists {
+                let order = grouped(&groups);
+                let mut sorted = order.clone();
+                sorted.sort_unstable();
+                assert_eq!(sorted, (0..groups.len()).collect::<Vec<_>>(), "every entry once");
+                let runs: Vec<_> = order.iter().map(|&i| groups[i]).collect::<Vec<_>>().windows(2).filter(|w| w[0] != w[1]).count().checked_add(1).into_iter().collect();
+                let mut distinct = Vec::new();
+                for g in &groups {
+                    if !distinct.contains(g) {
+                        distinct.push(*g);
+                    }
+                }
+                assert_eq!(runs, vec![distinct.len()], "{}: one header per group", d.name);
+            }
+        }
+    }
+
+    /// L12: the curve plot's bounds snap out to round steps, with at most the asked number of
+    /// grid lines, and each line is a whole step.
+    #[test]
+    fn plot_axes_snap_to_round_steps() {
+        assert_eq!(nice_ticks(0.0, 7000.0, 8), (0.0, 7000.0, 1000.0));
+        assert_eq!(nice_ticks(-3.2, 47.1, 6), (-10.0, 50.0, 10.0));
+        assert_eq!(nice_ticks(0.62, 1.04, 5), (0.6, 1.1, 0.1));
+        for (lo, hi, max) in [(-8192.0, 8191.8, 8), (0.0, 0.0, 5), (512.0, 3968.0, 8), (-0.31, 0.27, 5), (12.0, 13.0, 4)] {
+            let (a, b, step) = nice_ticks(lo, hi, max);
+            assert!(a <= lo && b >= hi, "{lo}..{hi}: {a}..{b}");
+            let n = (b - a) / step;
+            assert!(n <= max as f64 + 1e-9 && (n - n.round()).abs() < 1e-6, "{lo}..{hi}: {n} intervals of {step}");
+            let mant = step / 10f64.powf(step.log10().floor());
+            assert!([1.0, 2.0, 2.5, 5.0].iter().any(|m| (m - mant).abs() < 1e-9), "{lo}..{hi}: step {step}");
+            let ticks = tick_values(a, b, step);
+            assert_eq!(ticks.len() as f64, n.round() + 1.0);
+            assert!((ticks[ticks.len() - 1] - b).abs() < step * 1e-6);
+        }
+        assert_eq!(tick_values(-0.2, 0.2, 0.1)[2], 0.0, "zero is zero, not -0");
+    }
 
     /// An axis or curve input is named once: "RPM", not "RPM (rpm)"; a unit that says more is kept.
     #[test]
@@ -823,5 +1250,16 @@ impl Instruments {
             Pick::FirstUndefined => m.cursor.functions().into_iter().find(|(a, _)| d.is_none_or(|d| d.function_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
         };
         cx.notify();
+    }
+
+    /// Harness: the row of the Tables list selected, counted from the top of the list.
+    pub(crate) fn table_row(&self, cx: &App) -> Option<usize> {
+        let s = self.snap(cx)?;
+        table_order(&s).iter().position(|x| Some(*x) == self.table)
+    }
+
+    /// Harness: the rows of the Tables list.
+    pub(crate) fn table_rows(&self, cx: &App) -> usize {
+        self.snap(cx).map_or(0, |s| table_order(&s).len())
     }
 }

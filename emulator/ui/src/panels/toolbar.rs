@@ -162,36 +162,8 @@ impl EecApp {
         theme::probe(toolbar, "toolbar")
     }
 
-    /// The run chip: `No ROM`, `Running`, `Paused`, or `Stopped` and the reason (ERROR for a
-    /// breakpoint or an illegal opcode, WARN for a watchdog reset), in a fixed-width slot.
     fn render_run_chip(&self) -> Stateful<Div> {
-        let t = theme::tok();
-        let (text, role) = crate::app::run_chip(self.has_rom(), self.running, self.stop.as_ref());
-        let colour: Hsla = match role {
-            Some(theme::Role::Error) => t.c.error.into(),
-            Some(theme::Role::Warn) => t.c.warn.into(),
-            Some(theme::Role::Ok) => t.c.ok.into(),
-            Some(theme::Role::Info) => t.c.info.into(),
-            None => t.c.text.into(),
-        };
-        // "Stopped" in the UI face, the reason (with its hex) in mono.
-        let (state, reason) = match text.split_once("  ") {
-            Some((s, r)) => (s.to_string(), Some(r.to_string())),
-            None => (text, None),
-        };
-        theme::probe(
-            h_flex()
-                .id("run-chip")
-                .w(px(RUN_CHIP_W))
-                .flex_none()
-                .gap_2()
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .text_color(colour)
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(state))
-                .children(reason.map(|r| div().font_family(t.mono).child(r))),
-            "run-chip",
-        )
+        run_chip_view(self.has_rom(), self.running, self.stop.as_ref(), "run-chip")
     }
 
     /// The status bar at the bottom edge, one 22 px row of fixed slots: the run chip, Time and
@@ -316,6 +288,39 @@ impl EecApp {
         );
         theme::probe(bar.child(div().flex_1()).child(theme::probe(counters, "status-counters")), "status")
     }
+}
+
+/// The run chip: `No ROM`, `Running`, `Paused`, or `Stopped` and the reason (ERROR for a
+/// breakpoint or an illegal opcode, WARN for a watchdog reset), in a fixed-width slot. The status
+/// bar and the Instruments tab bar show it, probed as `probe`.
+pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine::StopReason>, probe: &'static str) -> Stateful<Div> {
+    let t = theme::tok();
+    let (text, role) = crate::app::run_chip(has_rom, running, stop);
+    let colour: Hsla = match role {
+        Some(theme::Role::Error) => t.c.error.into(),
+        Some(theme::Role::Warn) => t.c.warn.into(),
+        Some(theme::Role::Ok) => t.c.ok.into(),
+        Some(theme::Role::Info) => t.c.info.into(),
+        None => t.c.text.into(),
+    };
+    // "Stopped" in the UI face, the reason (with its hex) in mono.
+    let (state, reason) = match text.split_once("  ") {
+        Some((s, r)) => (s.to_string(), Some(r.to_string())),
+        None => (text, None),
+    };
+    theme::probe(
+        h_flex()
+            .id(probe)
+            .w(px(RUN_CHIP_W))
+            .flex_none()
+            .gap_2()
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .text_color(colour)
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(state))
+            .children(reason.map(|r| div().font_family(t.mono).child(r))),
+        probe,
+    )
 }
 
 /// Height of the status bar, px.

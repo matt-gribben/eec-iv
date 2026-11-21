@@ -26,13 +26,20 @@ use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 
 actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
+// The selection keys of the lists (Tables, Curves, Routines).
+actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 
-/// The app's key bindings (the screenshot harness binds the same, so tooltips show them).
-pub fn bind_keys(cx: &mut App) {
-    // Single-key shortcuts must not fire while an Input has focus (they would swallow typing).
-    cx.bind_keys([
+/// The key context of a focusable list (Tables, Curves, Routines).
+pub const LIST_CONTEXT: &str = "EecList";
+
+/// The app's key bindings.
+pub fn key_bindings() -> Vec<KeyBinding> {
+    vec![
+        // Single-key shortcuts must not fire while an Input has focus (they would swallow typing).
         KeyBinding::new("space", RunPause, Some("EecUi && !Input")),
-        // F10 after S: the last binding is the one tooltips and menus show.
+        // Tooltips show an action's last binding and menus its first, so F10 comes both before
+        // and after S: both show F10.
+        KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
         KeyBinding::new("s", StepOnce, Some("EecUi && !Input")),
         KeyBinding::new("f10", StepOnce, Some("EecUi && !Input")),
         KeyBinding::new("cmd-r", ResetMachine, Some("EecUi")),
@@ -40,8 +47,59 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
+        KeyBinding::new("up", ListPrev, Some(LIST_CONTEXT)),
+        KeyBinding::new("down", ListNext, Some(LIST_CONTEXT)),
+        KeyBinding::new("home", ListFirst, Some(LIST_CONTEXT)),
+        KeyBinding::new("end", ListLast, Some(LIST_CONTEXT)),
         KeyBinding::new("cmd-q", Quit, None),
-    ]);
+    ]
+}
+
+/// Binds [`key_bindings`] (the screenshot harness binds the same, so tooltips show them).
+pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(key_bindings());
+}
+
+/// A list selection key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Nav {
+    Prev,
+    Next,
+    First,
+    Last,
+}
+
+/// The selection after `nav` in a list of `order` (top to bottom): it stops at either end, and
+/// with nothing selected Up and End pick the last row, Down and Home the first.
+pub fn move_sel<T: Copy + PartialEq>(order: &[T], current: Option<T>, nav: Nav) -> Option<T> {
+    let last = order.len().checked_sub(1)?;
+    let at = current.and_then(|c| order.iter().position(|x| *x == c));
+    let to = match (nav, at) {
+        (Nav::First, _) | (Nav::Next, None) => 0,
+        (Nav::Last, _) | (Nav::Prev, None) => last,
+        (Nav::Prev, Some(i)) => i.saturating_sub(1),
+        (Nav::Next, Some(i)) => (i + 1).min(last),
+    };
+    order.get(to).copied()
+}
+
+/// Hooks the app's own actions (the transport, Open ROM) on the root of a window other than the
+/// main one, run on the app: its keys then work there as in the main window.
+pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> Stateful<Div> {
+    fn on<A: Action>(app: &WeakEntity<EecApp>, f: fn(&mut EecApp, &mut Context<EecApp>)) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+        let app = app.clone();
+        move |_, _, cx| {
+            let _ = app.update(cx, |a, cx| {
+                f(a, cx);
+                cx.notify();
+            });
+        }
+    }
+    el.on_action(on::<RunPause>(app, |a, _| a.toggle_run()))
+        .on_action(on::<StepOnce>(app, |a, _| a.step_once()))
+        .on_action(on::<ResetMachine>(app, |a, _| a.reset()))
+        .on_action(on::<KeyCycle>(app, |a, _| a.key_cycle()))
+        .on_action(on::<OpenRom>(app, |a, cx| a.open_rom_dialog(cx)))
 }
 
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
@@ -240,6 +298,11 @@ pub struct EecApp {
     pub(crate) routine_sel: Option<usize>,
     pub(crate) routine_editor: Entity<TextareaState>,
     pub(crate) routine_log_scroll: UniformListScrollHandle,
+    /// The routine list: focusable, so the arrow keys move its selection.
+    pub(crate) routine_list_focus: FocusHandle,
+    pub(crate) routine_list_scroll: ScrollHandle,
+    /// A key moved the routine selection: scroll it into view on the next draw.
+    pub(crate) routine_reveal: bool,
     /// The Instruments window, while open.
     instruments: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
@@ -394,6 +457,9 @@ impl EecApp {
             routine_sel: Some(0),
             routine_editor,
             routine_log_scroll: UniformListScrollHandle::new(),
+            routine_list_focus: cx.focus_handle(),
+            routine_list_scroll: ScrollHandle::new(),
+            routine_reveal: false,
             instruments: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
@@ -1076,27 +1142,8 @@ impl Render for EecApp {
                     .child(theme::probe(self.render_bottom(window, cx), "bottom")),
             );
 
-        div()
-            .id("root")
-            .key_context("EecUi")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &RunPause, _, cx| {
-                this.toggle_run();
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &StepOnce, _, cx| {
-                this.step_once();
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &ResetMachine, _, cx| {
-                this.reset();
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &KeyCycle, _, cx| {
-                this.key_cycle();
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &OpenRom, _, cx| this.open_rom_dialog(cx)))
+        let root = div().id("root").key_context("EecUi").track_focus(&self.focus);
+        forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
@@ -1123,6 +1170,23 @@ mod tests {
     use eec_emu::routine::{RoutineRun, RunStatus};
     use crate::run_loop::Speed;
     use std::path::{Path, PathBuf};
+
+    /// L13: the list keys move the selection one row, or to either end, and stop there.
+    #[test]
+    fn list_keys_move_the_selection() {
+        use super::{Nav, move_sel};
+        let rows = ['a', 'b', 'c'];
+        assert_eq!(move_sel(&rows, Some('b'), Nav::Next), Some('c'));
+        assert_eq!(move_sel(&rows, Some('c'), Nav::Next), Some('c'), "stops at the end");
+        assert_eq!(move_sel(&rows, Some('b'), Nav::Prev), Some('a'));
+        assert_eq!(move_sel(&rows, Some('a'), Nav::Prev), Some('a'), "stops at the top");
+        assert_eq!(move_sel(&rows, Some('b'), Nav::First), Some('a'));
+        assert_eq!(move_sel(&rows, Some('b'), Nav::Last), Some('c'));
+        assert_eq!(move_sel(&rows, None, Nav::Next), Some('a'));
+        assert_eq!(move_sel(&rows, None, Nav::Prev), Some('c'));
+        assert_eq!(move_sel(&rows, Some('z'), Nav::Next), Some('a'), "a selection no longer listed");
+        assert_eq!(move_sel::<char>(&[], None, Nav::Next), None);
+    }
 
     fn args(v: &[&str]) -> Result<Args, String> {
         Args::parse(v.iter().map(|s| s.to_string()))

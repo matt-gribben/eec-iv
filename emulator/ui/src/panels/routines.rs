@@ -1,7 +1,7 @@
 //! Routines tab: the routine library (built-ins and the user's own), an editor, Run / Stop, and
 //! the running routine's log with a pass or fail for each check (`eec_emu::routine`).
 
-use crate::app::{BannerKind, EecApp};
+use crate::app::{BannerKind, EecApp, Nav, move_sel};
 use crate::routines::TEMPLATE;
 use crate::theme;
 use eec_emu::routine::{self, LogKind, RunStatus};
@@ -32,44 +32,82 @@ impl EecApp {
             .into_any_element()
     }
 
-    fn render_routine_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn render_routine_list(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = theme::tok();
         let (fg, sel_fg, sel_bg, hover_bg) = (t.c.text, t.c.on_selected, t.c.selected, t.c.hover);
+        // While a routine runs the list is muted and does not take clicks or keys.
         let busy = self.routine_running();
-        let mut list = v_flex().id("routine-list").w(px(190.)).flex_none().h_full().overflow_y_scroll();
+        let mut list = v_flex()
+            .id("routine-list")
+            .key_context(crate::app::LIST_CONTEXT)
+            .track_focus(&self.routine_list_focus)
+            .track_scroll(&self.routine_list_scroll)
+            .on_action(cx.listener(|this, _: &crate::app::ListPrev, window, cx| this.routine_nav(Nav::Prev, window, cx)))
+            .on_action(cx.listener(|this, _: &crate::app::ListNext, window, cx| this.routine_nav(Nav::Next, window, cx)))
+            .on_action(cx.listener(|this, _: &crate::app::ListFirst, window, cx| this.routine_nav(Nav::First, window, cx)))
+            .on_action(cx.listener(|this, _: &crate::app::ListLast, window, cx| this.routine_nav(Nav::Last, window, cx)))
+            .w(px(190.))
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll();
         let builtins = self.library.entries.iter().filter(|e| e.builtin()).count();
         list = list.child(theme::section("Built-in"));
+        let mut n = 1usize;
+        let mut sel_child = None;
         for (i, e) in self.library.entries.iter().enumerate() {
             if i == builtins {
                 list = list.child(theme::section("Saved"));
+                n += 1;
             }
             let selected = self.routine_sel == Some(i);
+            if selected {
+                sel_child = Some(n);
+            }
             list = list.child(
                 div()
                     .id(("routine", i))
                     .px_1()
                     .h(px(theme::tok().row_ctrl))
                     .rounded(px(t.r))
-                    .text_color(fg)
+                    .text_color(if busy { theme::muted() } else { fg.into() })
                     .whitespace_nowrap()
                     .overflow_hidden()
-                    .when(selected, |d| d.bg(sel_bg).text_color(sel_fg))
+                    .when(selected, |d| theme::probe(d.bg(sel_bg).when(!busy, |d| d.text_color(sel_fg)), "@routine-sel"))
                     .when(!busy, |d| d.active(|s| s.bg(sel_bg)))
                     .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(hover_bg)))
                     .child(e.name.clone())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         if !this.routine_running() {
+                            window.focus(&this.routine_list_focus, cx);
                             this.select_routine(Some(i), window, cx);
                         }
                     })),
             );
+            n += 1;
         }
         if builtins == self.library.entries.len() {
             list = list.child(theme::section("Saved")).child(
                 div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None"),
             );
         }
+        if let Some(ix) = sel_child.filter(|_| self.routine_reveal) {
+            self.routine_list_scroll.scroll_to_item(ix);
+        }
+        self.routine_reveal = false;
         list
+    }
+
+    /// Moves the routine selection with an arrow key, Home or End (not while a routine runs).
+    pub(crate) fn routine_nav(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
+        if self.routine_running() {
+            return;
+        }
+        let order: Vec<usize> = (0..self.library.entries.len()).collect();
+        let to = move_sel(&order, self.routine_sel, nav);
+        if to != self.routine_sel {
+            self.routine_reveal = true;
+            self.select_routine(to, window, cx);
+        }
     }
 
     fn render_routine_editor(&self, parsed: &Result<routine::Routine, routine::ParseError>, dirty: bool, _window: &mut Window, cx: &mut Context<Self>) -> Div {
