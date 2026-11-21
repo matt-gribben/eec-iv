@@ -13,7 +13,7 @@
 //! [`to_json`] and [`COMMANDS`].
 
 use eec_emu::engine::{EngineMode, IgnitionChoice};
-use eec_emu::session::{image_hash, Command, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
+use eec_emu::session::{image_hash, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -216,6 +216,46 @@ pub const COMMANDS: &[CommandSpec] = &[
         ],
     },
     CommandSpec { name: "log", about: "The command log: every state-changing command since the load, as requests (replay it with --replay).", fields: &[] },
+    CommandSpec {
+        name: "dcl_attach",
+        about: "Fits the CART at the DCL profile's page and plugs in the host, then powers the module on again (needs a DCL profile).",
+        fields: &[],
+    },
+    CommandSpec { name: "dcl_detach", about: "Removes the CART and the host; the machine runs on.", fields: &[] },
+    CommandSpec { name: "dcl_handshake", about: "Echo Module ID, then Go CART at 2400 baud; the host follows the frames to their rate.", fields: &[] },
+    CommandSpec {
+        name: "dcl_send",
+        about: "A raw message: UART bytes (UART mode), or a block plan of 12-bit words (CART mode; the host adds the parity nibble).",
+        fields: &[
+            f("bytes", BYTES, OneOf, "UART mode: the bytes, 1-64"),
+            f("words", "array of 4: integer 0-4095 or null", OneOf, "CART mode: IW1 of frames 0-3 (null = silent)"),
+            f("listen_s", "number 0-5", Optional, "UART mode: seconds to listen after sending; default 1"),
+            f("rows", "array of arrays of integer 0-4095 or null", Optional, "CART mode: data words from IW2, frame f uses row f % rows"),
+            f("blocks", "integer 1-8", Optional, "CART mode: consecutive blocks carrying the plan; default 1"),
+        ],
+    },
+    CommandSpec {
+        name: "dcl_command",
+        about: "One DCL command in two blocks (CART mode); refused if the code is not in the strategy's command table.",
+        fields: &[
+            f("code", "integer 0-255", Required, "command code (0x26 read codes, 0x03 status, ...)"),
+            f("nibble", "integer 0-15", Required, "length nibble: frame length - 1 while it runs"),
+            f("param", "integer 0-4095", Optional, "the frame-3 parameter; default 0"),
+        ],
+    },
+    CommandSpec { name: "dcl_baud", about: "Command 81: changes the CART rate and confirms it.", fields: &[f("baud", "2400, 4800, 9600 or 19200", Required, "the new rate")] },
+    CommandSpec {
+        name: "dcl_pids",
+        about: "PID values (commands 41 then 21), decoded through the DCL profile: name, raw 12-bit value, PID table entry.",
+        fields: &[f("pids", "array of integer 1-255, or array of such arrays", Required, "one row of PIDs, or one row per frame (frame f uses row f % rows)")],
+    },
+    CommandSpec { name: "dcl_faults", about: "Trouble codes over DCL (command 26); refused at a rate the profile has no code read for.", fields: &[] },
+    CommandSpec {
+        name: "dcl_koeo",
+        about: "KOEO over DCL (command 25 in every block) until the code list repeats; refused at a rate the profile has no run for.",
+        fields: &[f("max_blocks", "integer 1-200", Optional, "default 60")],
+    },
+    CommandSpec { name: "dcl_frames", about: "The last blocks the DCL host recorded, decoded (not logged).", fields: &[f("last", "integer 1-16", Optional, "default 1")] },
 ];
 
 /// The strategy-ledger requests. They are answered by the session outside [`Command`] (like
@@ -481,6 +521,22 @@ fn bytes(v: &Json) -> Result<Vec<u8>, String> {
     }
 }
 
+/// 12-bit words or nulls (silent slots).
+fn dcl_words(v: &Json) -> Result<Vec<Option<u16>>, String> {
+    let a = v.as_array().ok_or_else(|| format!("must be an array of integer 0-4095 or null, not {v}"))?;
+    a.iter().map(|w| if w.is_null() { Ok(None) } else { ranged(w, 0, 0x0FFF).map(Some) }).collect()
+}
+
+/// PIDs: one row (`[1, 17]`) or rows (`[[1, 17], [6, 16]]`).
+fn pid_rows(v: &Json) -> Result<Vec<Vec<u8>>, String> {
+    let a = v.as_array().ok_or_else(|| format!("must be an array of PIDs or of arrays of PIDs, not {v}"))?;
+    if a.iter().all(Json::is_array) && !a.is_empty() {
+        a.iter().map(|r| r.as_array().expect("checked").iter().map(|p| ranged(p, 1, 255)).collect()).collect()
+    } else {
+        Ok(vec![a.iter().map(|p| ranged(p, 1, 255)).collect::<Result<Vec<u8>, String>>()?])
+    }
+}
+
 fn mode(v: &Json) -> Result<EngineMode, String> {
     match v.as_str() {
         Some("off") => Ok(EngineMode::Off),
@@ -597,6 +653,36 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             Command::Routine { source, max_seconds: a.opt("max_seconds", num)? }
         }
         "log" => Command::Log,
+        "dcl_attach" => Command::DclAttach,
+        "dcl_detach" => Command::DclDetach,
+        "dcl_handshake" => Command::DclHandshake,
+        "dcl_send" => {
+            a.one_of("bytes", "words")?;
+            match a.opt("bytes", bytes)? {
+                Some(b) => {
+                    let listen_s = a.opt("listen_s", num)?.unwrap_or(1.0);
+                    if a.opt("rows", |_| Ok(()))?.is_some() || a.opt("blocks", |_| Ok(()))?.is_some() {
+                        return Err("dcl_send: 'rows' and 'blocks' go with 'words' (CART mode), not 'bytes'".into());
+                    }
+                    Command::DclSend(DclMessage::Uart { bytes: b, listen_s })
+                }
+                None => {
+                    if a.opt("listen_s", |_| Ok(()))?.is_some() {
+                        return Err("dcl_send: 'listen_s' goes with 'bytes' (UART mode), not 'words'".into());
+                    }
+                    let words = a.req("words", dcl_words)?;
+                    let words: [Option<u16>; 4] = words.try_into().map_err(|w: Vec<Option<u16>>| format!("dcl_send: 'words' has {} entries, not 4 (IW1 of frames 0-3)", w.len()))?;
+                    let rows = a.opt("rows", |v| v.as_array().ok_or_else(|| format!("must be an array of arrays, not {v}"))?.iter().map(dcl_words).collect::<Result<Vec<_>, _>>())?.unwrap_or_default();
+                    Command::DclSend(DclMessage::Block { words, rows, blocks: a.opt("blocks", |v| ranged(v, 1, 8))?.unwrap_or(1) })
+                }
+            }
+        }
+        "dcl_command" => Command::DclCommand { code: a.req("code", byte)?, nibble: a.req("nibble", |v| ranged(v, 0, 15))?, param: a.opt("param", |v| ranged(v, 0, 0x0FFF))?.unwrap_or(0) },
+        "dcl_baud" => Command::DclBaud { baud: a.req("baud", |v| ranged(v, 0, u32::MAX as i64))? },
+        "dcl_pids" => Command::DclPids { rows: a.req("pids", pid_rows)? },
+        "dcl_faults" => Command::DclFaults,
+        "dcl_koeo" => Command::DclKoeo { max_blocks: a.opt("max_blocks", usizev)? },
+        "dcl_frames" => Command::DclFrames { last: a.opt("last", usizev)? },
         other => unreachable!("'{other}' is in COMMANDS but has no parser"),
     };
     a.finish()?;

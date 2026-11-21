@@ -918,6 +918,60 @@ citation]` pairs) and `conflicts` (as in `ledger`).
 {"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
 ```
 
+### dcl_attach, dcl_detach, dcl_handshake, dcl_send, dcl_command, dcl_baud, dcl_pids, dcl_faults, dcl_koeo, dcl_frames
+
+The DCL link: the module's CART serial port with a tester on the other end of its wire
+(`docs/plans/dcl.md`). Every command needs a DCL profile, which only the research ledgers give
+(X1L, 19200 baud after Go CART; CBAZA, 9600), so load them first with `ledgers` or
+`--ledgers ../research/09-calibrations`. Without one the refusal is the usual
+"`dcl_attach needs a DCL profile, and this image's strategy is not CBAZA (CBAZA) or b35a6967
+(X1L) (...)`". All of them except `dcl_frames` run the machine (through the plant, as `run`
+does) and are logged, so a replay gives the same words.
+
+When the protocol does not go as asked after the machine ran, the response is still `ok`, with
+`outcome` saying what happened (`timeout`, `no_frames`, `module_restarted`, `baud_not_changed`,
+`unexpected_rate`) and `message` in words; `outcome` is `"ok"` and `message` `null` otherwise. A
+refusal before anything runs (no profile, the link not attached, the wrong mode, a bad field) is
+an error, as for every command.
+
+| Command | Fields | What it does |
+|---|---|---|
+| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then powers the module on again (a `reset`: the strategy sets the CART up only at start-up). `reset` and `key_cycle` keep the link; the host starts again with the module |
+| `dcl_detach` | | Removes the CART and the host. The machine runs on |
+| `dcl_handshake` | | Echo Module ID at 2400 baud (three tries, one second each), then Go CART; the host follows the frames to their rate. Refused once the link is in CART mode |
+| `dcl_send` | `bytes`, `listen_s` | UART mode: sends the bytes (1-64) at 2400 baud and listens `listen_s` seconds (default 1). Response `reply`: `[{"time_s", "byte"}]` |
+| `dcl_send` | `words`, `rows`, `blocks` | CART mode: IW1 of frames 0-3 (four 12-bit values or `null` for silent), data rows from IW2 (frame f uses row f % rows), in `blocks` consecutive blocks (1-8, default 1). The host adds the parity nibble. Response `blocks` |
+| `dcl_command` | `code`, `nibble`, `param` | CART mode: one command (`01 B0`, `FF 5F`, the token, the 12-bit parameter) in two blocks; it runs in the second. Refused when `code` is not in the strategy's command table, and for 0x81 (use `dcl_baud`). Response: `handler` (from the table), `received_echo` and `executing_echo` (status frames 5 and 4 of the second block) and both `blocks` |
+| `dcl_baud` | `baud` | CART mode: command 81 to 2400, 4800, 9600 or 19200, confirmed by a status command at the new rate. Response `baud` (the CART's rate now), `requested`, the confirming echoes |
+| `dcl_pids` | `pids` | CART mode: commands 41 and 21. `pids` is one row (`[1, 17, 9]`) or one row per frame (`[[1, 17], [6, 16]]`), at most the profile's row size. Response `values`: `[{"frame", "slot", "pid", "name", "name_label", "raw", "entry"}]`, `raw` the 12-bit value, `entry` the PID table entry read from the ROM (`at`, `addr`, `width`, `shift`; `addr` `null` when the strategy sends 0). Names come from the profile and are INFERENCE; there are no units |
+| `dcl_faults` | | CART mode: command 26 in four blocks. Response `codes`: `[{"hex", "number"}]` (`"15"`, 15; `number` is `null` if a digit is not 0-9). Refused at a rate where the profile has no code read (it names the rates it has) |
+| `dcl_koeo` | `max_blocks` | CART mode: command 25 in every block until two blocks carry the same codes (at most `max_blocks`, 1-200, default 60). Response `codes` (in list order), `blocks`, `accepted` (a block echoed 25 as executing), `ram_list` (the self-test list in RAM, through the profile). Refused at a rate the profile has no run for: X1L only at 2400 (what it sends at 19200 straight after Go CART depends on what a tester sends in a frame with no frame number, which is not known), CBAZA only at 9600 |
+| `dcl_frames` | `last` | The last `last` blocks the host recorded (1-16, default 1). Not logged |
+
+A block is `{"index", "frames", "status"}`. Each frame is `{"frame", "baud", "flr", "tcr", "slots"}`
+(`frame` is the number IW0 carried, `null` when it carried none), and each slot `{"from", "word",
+"wire", "parity"}` with `from` one of `ecu`, `host`, `silent` (a receive slot nobody drove),
+`both` and `none`. `status` holds the status bytes of frames 4-B (`executing`, `received`,
+`error_word`, `dmr_base`, `rom_200a`) and `sources`, the RAM address each comes from in the
+strategy's status table.
+
+`info` gains `dcl`: `null` while detached, else `{"page", "mode", "ccr", "baud", "host_baud",
+"blocks", "frames", "uart_bytes"}` (`mode` is `uart` or `cart`, `ccr` the CART's control register).
+
+```json
+{"cmd":"dcl_attach"}
+{"ok":true,"cmd":"dcl_attach","link":{"page":"0x0900","mode":"cart","ccr":0,"baud":2400,"host_baud":2400,"blocks":0,"frames":0,"uart_bytes":0},"time_s":0.0}
+{"cmd":"dcl_handshake"}
+{"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,"design_baud":19200,"link":{...,"mode":"cart","baud":19200,...},"time_s":1.21}
+{"cmd":"dcl_faults"}
+{"ok":true,"cmd":"dcl_faults","outcome":"ok","message":null,"baud":19200,"codes":[{"hex":"15","number":15}],"time_s":3.57}
+{"cmd":"dcl_koeo"}
+{"ok":false,"cmd":"dcl_koeo","error":"dcl_koeo: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_koeo"}
+{"ok":true,"cmd":"dcl_koeo","outcome":"ok","message":null,"baud":2400,"codes":[{"hex":"22","number":22},{"hex":"26","number":26},...],"blocks":4,"accepted":true,"ram_list":[...],"time_s":11.9}
+```
+
 ## Command log and replay
 
 An experiment is its command log. Save the `log` response, or its `commands` one per line, to a

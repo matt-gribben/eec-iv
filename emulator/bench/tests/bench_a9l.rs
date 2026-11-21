@@ -200,6 +200,17 @@ fn every_command_round_trips_through_json() {
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
             C::Routine { source: eec_emu::session::RoutineSource::Builtin(_), .. } => "routine builtin",
             C::Log => "log",
+            C::DclAttach => "dcl_attach",
+            C::DclDetach => "dcl_detach",
+            C::DclHandshake => "dcl_handshake",
+            C::DclSend(eec_emu::session::DclMessage::Uart { .. }) => "dcl_send bytes",
+            C::DclSend(eec_emu::session::DclMessage::Block { .. }) => "dcl_send words",
+            C::DclCommand { .. } => "dcl_command",
+            C::DclBaud { .. } => "dcl_baud",
+            C::DclPids { .. } => "dcl_pids",
+            C::DclFaults => "dcl_faults",
+            C::DclKoeo { .. } => "dcl_koeo",
+            C::DclFrames { .. } => "dcl_frames",
         }
     }
     let Some(rom) = a9l() else { return };
@@ -257,6 +268,23 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
         json!({"cmd":"routine","builtin":"koeo"}),
         json!({"cmd":"log"}),
+        json!({"cmd":"dcl_attach"}),
+        json!({"cmd":"dcl_detach"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_send","bytes":"00 00 00 00 00 01 82 00 00 00 83","listen_s":0.5}),
+        json!({"cmd":"dcl_send","bytes":[0, 0, 0, 0, 0, 1, "0x04", 0, 0, 0, 5]}),
+        json!({"cmd":"dcl_send","words":[1, 4095, "0x26", null],"rows":[[1, null, 17], []],"blocks":2}),
+        json!({"cmd":"dcl_send","words":[null, null, null, null]}),
+        json!({"cmd":"dcl_command","code":"0x26","nibble":4,"param":0}),
+        json!({"cmd":"dcl_command","code":3,"nibble":1}),
+        json!({"cmd":"dcl_baud","baud":2400}),
+        json!({"cmd":"dcl_pids","pids":[1, 17, 9]}),
+        json!({"cmd":"dcl_pids","pids":[[1, 17], [6, 16]]}),
+        json!({"cmd":"dcl_faults"}),
+        json!({"cmd":"dcl_koeo","max_blocks":40}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"dcl_frames","last":2}),
+        json!({"cmd":"dcl_frames"}),
     ];
     let mut seen = std::collections::BTreeSet::new();
     for req in &requests {
@@ -268,7 +296,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 35, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 46, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

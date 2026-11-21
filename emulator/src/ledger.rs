@@ -127,7 +127,21 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
     (Capability::Phase, &[]),
-    (Capability::Dcl, &[]),
+    (
+        Capability::Dcl,
+        &[
+            "session dcl_attach",
+            "session dcl_detach",
+            "session dcl_handshake",
+            "session dcl_send",
+            "session dcl_command",
+            "session dcl_baud",
+            "session dcl_pids",
+            "session dcl_faults",
+            "session dcl_koeo",
+            "session dcl_frames",
+        ],
+    ),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
