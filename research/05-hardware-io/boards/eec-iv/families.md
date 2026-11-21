@@ -28,15 +28,15 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
 | Family | Hardware codes | Era, vehicles | Construction | CPU / store / RAM | Crystal | Injector stages | Evidence |
 |---|---|---|---|---|---|---|---|
 | A. First generation | EFI-TC, EFI-TC5, EFI-VM100-120, EFI-SD8A, EFI-SD10, EFI-SD1xx (Europe) | 1983-89: 2.3 turbo (SVO, Merkur, T-bird), Granada/Sierra, 1988-89 2.3 Ranger/Mustang | "two board design with through hole soldered components" (Cloud, S9) | INFERENCE: 8061 + two 8361 + 6303, or 8762 + 81C61-B (RAM pages only; §A) | ROM: 12 MHz for 8SD, T23B (LA3 family), LA, LB2; 15 MHz for T23A (PE family), AA | 1 channel (2.3 turbo) or 2 banks (AA, 8SD), ROM | ROM only; no board photo |
-| B. Second-generation SD, two-board | EFI-SD (US 1986-88), the DA1 module | 1986-88 Mustang 5.0 SD (DA1/E7SF-12A650-A1B) | "mother/daughter board" (Cloud); a daughter PCB holds the LOS logic and joins through J2 (Cloud) | P8061BH-3, D8763-1, 81C61-A (Cloud parts list) | 12 MHz (ROM: DC/LUX0, set by calibration byte 0x8E13) | 8 SEFI channels (ROM) | S9, ROM |
+| B. Second-generation SD, two-board | EFI-SD (US 1986-88), the DA1 module | 1986-88 Mustang 5.0 SD (DA1/E7SF-12A650-A1B) | Cloud describes "a variety of mother/daughter board" designs and an LOS circuit "on the daughter PCB" via J2, module not named (FACT); that DA1 is one is INFERENCE | P8061BH-3, D8763-1, 81C61-A (Cloud parts list, module not named; DA1 by INFERENCE) | 12 MHz (ROM: DC/LUX0, set by calibration byte 0x8E13) | 8 SEFI channels (ROM) | S9, ROM |
 | C. E7 schematic board | UNKNOWN code | 1987-type truck/automatic (INFERENCE) | one board + option connectors J8-J10 | 8061, 32K ROM/EPROM, RAM-I/O | 12 MHz (drawing) | **2** "V4" bank drivers | S1-S3 |
-| D. SFI-MA (Fox Mustang / T-bird SC / Falcon) | SFI-MA12, -12A, -13, -15 | 1988-93 Mustang 5.0 (GUFB family), 1989-90 T-bird SC (GURE), Falcon (1DDB/1DHA) | one board, PCB 84D04346M02 (also 84D43110T03); ten TO-220 parts on two clamp rails (A9P photo) | 68-lead 8061, labelled EPROM, RAM (S5) | 15 MHz (ROM) | 8 (SFI-MA12/12A); **6** (SFI-MA13, S7) | S5, S7, ROM |
+| D. SFI-MA (Fox Mustang / T-bird SC / Falcon) | SFI-MA12, -12A, -13, -15 | 1988-93 Mustang 5.0 (GUFB family), 1989-90 T-bird SC (GURE), Falcon (1DDB/1DHA) | one board, PCB 84D04346M02 (also 84D43110T03); ten clamp positions on two rails (A9P photo; that each holds a TO-220 is INFERENCE) | 68-lead 8061, labelled EPROM, RAM (S5) | 15 MHz (ROM) | 8 (SFI-MA12/12A, INFERENCE from the A9L ROM and the photo); **6** (SFI-MA13, S7) | S5, S7, ROM |
 | E. EFI truck / van | EFI-SD20, -24, -30, -34 (one PCB), EFI-SD42, EFI-SD47B | 1990-96 F-series, Bronco, E-series, 4.9/5.0/5.8 | one board on clamp rails; mixed through-hole and SMT | Toshiba / Motorola / Intel 8061, 81C61-A then 81C62A | 12 MHz (1990), 15 MHz (1992, 1995) (photos) | 2 banks (ROM: JOY0 = EFI-SD42) | S1, S4, ROM |
 | F. EFI-MA 2.3/3.0 | EFI-MA35C, EFI-MA35G, EFI-MA39C | 1990-93 Ranger 2.3 (M0M2) and 3.0 (X1L), 1992-93 Mustang 2.3 (C1A1/D1L1) | UNKNOWN | UNKNOWN | 15 MHz (ROM) | 2 banks (ROM) | S7, ROM |
 | G. Late US SMT, OCP type | SMO-101, SMO-104, SMD-112 | 1991-92 T-bird 5.0/3.8 (GSALC, GSALI), 1992 Crown Victoria 4.6 | UNKNOWN (no photo) | ROM: 81C61/81C62 (writes 0x092F) | 15 MHz (ROM) | 8 or 6 SEFI channels (ROM) | S7, ROM |
 | H. Late US SMT, DUCE type | SMD-331, SMD-333 (and the CBAZ0/AHAC truck, CZAW0, CZAJL boxes, codes UNKNOWN) | 1994-95 Mustang (CBAZA), Explorer 4.0 (VET1), trucks, T-bird SC (CZAW0), Mark VIII (CZAJL) | UNKNOWN | ROM: 81C65 RAM/CART/DUCE | 15 or 18 MHz (ROM) | 8, 6 SEFI channels on the 0-7 map (ROM) | S7, S8, ROM |
 | I. European late | CSD-201, SMO-270, SME-1xx/4xx/5xx, SMD-190, SMD-286, SMD-357/457/490/586, ESD-402, EMA-100 | 1991-99 Escort, Fiesta, Mondeo, Sierra, Scorpio Cosworth (EMA-100), Escort RS Cosworth (SMD-190/490) | UNKNOWN | ROM (GHAJ0 only): 81C65 DUCE | 15 MHz (GHAJ0) | 4 SEFI channels (GHAJ0) | S8, ROM |
-| J. 1996 F-350 (late EEC-IV truck) | UNKNOWN code | 1996 | mostly SMT | Intel P8061BH "56EA", SOIC 81C62A, 74HC157N | 15 MHz | UNKNOWN | S4 |
+| J. 1996 F-350 (late EEC-IV truck) | UNKNOWN code | 1996 | SMT logic ICs, through-hole passives, DIP EPROM | Intel P8061BH "56EA", SOIC 81C62A, 74HC157N | 15 MHz | UNKNOWN | S4 |
 
 ## A. First generation (1983-89)
 
@@ -70,7 +70,9 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
 
 - **Identity.** Cloud's J3 and parts tables are "derived from the J3 Test Port on a SD unit for an
   '87 Mustang (DA1 / E7SF-12A650-A1B)". FACT (S9). DA1 is in the corpus as LUX0/DA1 (v3-ee58d488).
-- **Parts list.** FACT, Cloud eectec10 "MCU PARTS LIST":
+- **Parts list.** FACT that Cloud eectec10 prints this "MCU PARTS LIST"; it names no module.
+  INFERENCE that it is the DA1's: its IC4 = 74001MC agrees with the DA1 J3 table's "IC4-74001
+  pin 13".
 
   | Ref | Part | Description | Package |
   |---|---|---|---|
@@ -83,7 +85,11 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
   | IC13 | 7007FB | — | TO-92 |
 
 - **Daughter board.** Cloud's LOS text: "The CPU's watchdog timer provides pulses on pin 18
-  (J2-15) which periodically retrigger multivibrator IC7 (74001MC) on the daughter PCB". FACT (S9).
+  (J2-15) which periodically retrigger multivibrator IC7 (74001MC) on the daughter PCB". FACT (S9)
+  that Cloud describes a daughter-PCB LOS circuit. The LOS section names no module; Cloud's
+  overview says only that "there appears to be a variety of mother/daughter board and other
+  designs". **INFERENCE** that the DA1 is a mother/daughter module with LOS on the daughter PCB.
+  What would settle it: a photo of an opened DA1 (E7SF-12A650-A1B) module.
 - **CONFLICT on designators.** The parts list has IC7 = 81C61-A and IC4 = 74001MC. The J3 table
   says J3-4 goes to "IC4-74001 pin 13". The LOS text puts the 74001MC at "IC7 … on the daughter
   PCB" and names IC1 70002BB and IC3/IC6 71001FB.
@@ -91,7 +97,8 @@ companion chip) are in [rom-demand.md](./rom-demand.md). Hardware codes are list
   - What would settle it: a photo of both boards of a DA1 module.
 - **LOS outputs.** FACT (Cloud): injector banks 1 and 2 get "fixed pulse width, triggered by PIP";
   the fuel pump relay is ON and STO is ON; EGR, ISC, AM1/AM2 and other solenoids are OFF.
-  "pin # 53, not populated". **Pin 53 is a connector position this module leaves empty.**
+  "pin # 53, not populated". INFERENCE: pin 53 is a connector position the module Cloud describes
+  leaves empty; that this is the DA1 is INFERENCE as above.
 - **Clock.** The DC/LUX0 code holds both 12 MHz and 15 MHz timer constants and picks them with
   calibration byte +0x13. All five DC/LUX0 images have one calibration, with that byte 0, so they
   run at 12 MHz (3.0 µs) whatever the ROM-port straps read. FACT
@@ -147,13 +154,13 @@ from the drawing:
   - What would settle it: a close photo of an SFI-MA13 board's driver rail. A copy may survive in
     eectuning attachment 31 ("pic of his L0E1"), which needs a forum login (403 here).
 - **Board view.** FACT, the A9P photo (S5, 568×426, read by me):
-  - two clamp bars, top and bottom, each holding five TO-220 power devices against the housing
-    (ten in all);
+  - two clamp bars, top and bottom, with five clamp positions on each (ten in all). The device
+    bodies are hidden under the clips. INFERENCE: each holds a TO-220 power device;
   - a 68-lead square CPU in the centre right;
   - a crystal can;
   - two DIPs at the lower right, the upper with a Ford label "… © Ford Motor Co 1989";
   - the J3 card edge on the right (marked by the photographer).
-  - INFERENCE: eight of the ten TO-220s are the injector drivers. The other two are UNKNOWN (fuel
+  - INFERENCE: eight of the ten positions hold the injector drivers. The other two are UNKNOWN (fuel
     pump, ISC and SPOUT are candidates).
 - **Outputs, from the ROM (A9L).** FACT ([engine-sim-a9l.md](../../engine-sim-a9l.md),
   [ports-sto-path.md](../../hsi-koeo-research/ports-sto-path.md)):
@@ -178,7 +185,9 @@ from the drawing:
     - a brown ceramic 24-pin program store under a "© Ford Motor Co 1989" label;
     - crystal **"12.00"** (12 MHz);
     - Ford-numbered DIPs "70159FB", "90501 C" and "90501 0";
-    - SOIC-8 "190502".
+    - at least two identical 8-pin parts marked "190502 / KKDV / 185 8946", side by side
+      (package DIP-8 or SOIC-8, not certain from the photo). INFERENCE: several copies make a lone
+      configuration EEPROM unlikely; a comparator or op-amp is more likely.
   - **Power devices:**
     - a four-position clamp bar along the connector-side edge;
     - TO-220 devices on the opposite edge, including Motorola "C4S47 K 9002" (removed and held
@@ -202,7 +211,8 @@ from the drawing:
     the photo.
   - The board carries a "TEST PATTERN" area at its lower right.
 - **1996 F-350** (S4, photo read by me). FACT:
-  - mostly SMT;
+  - surface-mount logic ICs (CPU flatpack, SOIC 81C62A and logic), with through-hole passives
+    (axial resistors and diodes, radial electrolytics) and a ceramic DIP EPROM;
   - **Intel** P8061BH "56EA" (date 9519);
   - SOIC **P81C62A**;
   - **74HC157N**;
@@ -210,10 +220,18 @@ from the drawing:
   - Ford-numbered SOICs;
   - large clamp-mounted power devices along one side.
   - J3 location: an opening in the housing at the board edge. INFERENCE: J3 window.
-- **Cross-module experience.** FACT (S4, poster, 2019, a 1992 F-250 with the I6): "I put in a ECU I had
-  laying around for a 5.8L V8 engine. The I6 engine did run but not good (missing 2 cylinders
-  really confused the V8 ECU) … I found out that ECU was for a 4.0L V6 with EDIS ignition hence
-  reason the ignition failed when SPOUT back in."
+- **Cross-module experience.** FACT that it was reported (S4, page 5, poster Eddiec1564, May 2024,
+  a 1992 F-250 with the I6; quote as re-fetched by the verifier, the page returns 403 to this
+  session): "I put in a ECU I had laying around for a 5.8L V8 engine. The I6 engine did run but
+  not good( missing 2 cylinders really confused the V8 ECU). I then tried another ECU, It ran the
+  engine fine till I put the SPOUT back in and it stalled. I found out that ECU was for a 4.0L V6
+  with EDIS ignition …"
+  - Two modules, two observations:
+    - **5.8 V8 module:** ran the I6 poorly. INFERENCE: a cylinder-count calibration mismatch
+      (8-cylinder PIP and fuel arithmetic on a 6-cylinder engine) between bank-fire truck boards.
+    - **4.0 V6 EDIS module:** ran the I6 well with SPOUT disconnected, stalled with it connected.
+      INFERENCE: a same-cylinder-count calibration fuelled the I6 adequately, and the failure was the
+      ignition type: the EDIS calibration's SAW pulse read by the I6's TFI as SPOUT.
   - INFERENCE: bank-fire truck boards are electrically close enough to start another engine. The
     strategy's cylinder count, and SPOUT vs SAW, decide whether it runs well.
 - **"Gen 2" claim.** One poster: "the 'Gen 2 EEC-IV', which came around 92 or 93 … added support

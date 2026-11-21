@@ -28,11 +28,14 @@ changes what the board must have.
 
 - **Construction.** Three generations of construction are confirmed by sources:
   - two-board through-hole (Cloud);
-  - mother/daughter: the 1987 DA1 module has its limp-home logic on a daughter PCB joined by J2
-    (Cloud);
-  - single boards that mix through-hole and SMT, ending in a mostly-SMT 1996 board.
+  - mother/daughter: Cloud says "there appears to be a variety of mother/daughter board and other
+    designs", and describes a limp-home (LOS) circuit "on the daughter PCB" reached through J2
+    without naming the module. FACT (S9). That this is the 1987 DA1 module, whose J3 Cloud does
+    name, is INFERENCE ([families.md §B](./families.md#b-second-generation-two-board-sd-the-da1-module-1986-88));
+  - single boards that mix through-hole and SMT, ending in a 1996 board with surface-mount logic
+    ICs but through-hole passives and a DIP EPROM.
 
-  FACT. The E7 drawing and Cloud's pin tables use the 60-pin harness connector and the J3 card
+  FACT except where marked. The E7 drawing and Cloud's pin tables use the 60-pin harness connector and the J3 card
   edge. The photographed boards show the same header and J3 fingers; their connector pins were
   not counted (INFERENCE: 60). No 8061 module with a 104-pin connector was found.
 - **What varies.** The parts that vary are the ones the strategy depends on most:
@@ -53,12 +56,12 @@ changes what the board must have.
 
 | Feature | Range seen | Evidence |
 |---|---|---|
-| Construction | two-board through-hole (1983-86), mother/daughter (DA1, 1987), single board on clamp rails (1988-96), mostly SMT (1996 truck; 1991+ SMO/SMD/SME codes) | FACT: Cloud S9; photos S1, S4, S5. INFERENCE: SMO/SMD = SMT, from the code letters and era |
+| Construction | two-board through-hole (1983-86), mother/daughter (module not named by Cloud; DA1 by INFERENCE), single board on clamp rails (1988-96), SMT logic ICs with through-hole passives and a DIP EPROM (1996 truck); 1991+ SMO/SMD/SME codes | FACT: Cloud S9; photos S1, S4, S5. INFERENCE: the mother/daughter module is DA1; SMO/SMD = SMT, from the code letters and era |
 | CPU maker | Toshiba (1990), Motorola (1992), Intel (1995); all 68-lead P8061BH-type, "56EA" on the 1992 and 1995 parts | FACT, photos S1, S4 |
 | Crystal | 12 MHz (1987 drawing, 1990 EFI-SD24A board; ROM: DC/LUX0, VP1, L2L, 8SD, Falcon 87DA/90DA, 0DDB, first-generation T23B/LA/LB2); 15 MHz (1992 and 1996 boards; most ROMs, including first-generation T23A and AA); 18 MHz (ROM: CBAZ0 HUG2, CZAW0 W4D2, CZAJL DZA1). In DC/LUX0 the choice is a calibration byte, not code | FACT: photos, drawing, [rom-demand.md §1](./rom-demand.md#1-crystal-the-master-timer-tick-each-image-is-built-for) |
 | RAM / KAM companion | 6303 + 8361 (first generation, ROM-inferred); 81C61-A (1987, 1990); 81C62A (1992, 1996); 81C65 (1994-95 DUCE strategies, ROM-inferred) | FACT (photos, Cloud), INFERENCE (ROM windows) |
 | Program store | 8361 mask ROM (first gen), 8763 32 KB, 87C66-class 56 KB; ROM checksum ranges 16, 32, 40, 48, 56 KB | FACT ([rom-demand.md §5](./rom-demand.md#5-program-store-size-the-image-checks)) |
-| Injector stages | 1 channel (2.3 turbo, first gen); 2 bank stages (all EFI codes); 6 (SFI-MA13); 8 (SFI-MA12); 4 SEFI channels (Escort RS Cosworth) | FACT: E7 drawing (2), S7 (6 vs 8), ROM runs (channels) |
+| Injector stages | 1 channel (2.3 turbo, first gen); 2 bank stages (all EFI codes); 6 (SFI-MA13); 8 (SFI-MA12); 4 SEFI channels (Escort RS Cosworth) | FACT: E7 drawing (2), S7 (6 on SFI-MA13), ROM runs (channels). INFERENCE: 8 on SFI-MA12, from the A9L ROM's eight injector channels and the ten clamp positions in the A9P photo; no source states the SFI-MA12 driver count |
 | Spark output | SPOUT on HSO 5 (GUFB-map boards, bank-fire boards) or HSO 8 (0-7-map boards); SAW from the same pin on EDIS calibrations | FACT ([rom-demand.md §2](./rom-demand.md#2-injector-and-spark-channels), [ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)) |
 | Low-side outputs | E7 board: TIP121 Darlingtons (fuel pump, STO, ISC), two "QDD" quad drivers (EVR, AM, CANP, speed control), transmission Darlingtons on option connectors. DUCE boards: 8 PWM outputs from the 81C65. A9L: five extra outputs on the 81C61 off-chip port. LHBL-family trucks: an 8-bit serial output expander on that port | FACT (drawing; ROM) |
 | Optional circuits | knock, two-speed fan, cruise, transmission, VSS input type: fitted or left as empty pads per hardware code | FACT (S7 statements; E7 option connectors) |
@@ -88,9 +91,11 @@ changes what the board must have.
 - **No program-store writes from the strategy.** The 8061 images write only to the calibration-
   and engineering-console addresses (0xC000, 0xE003), never in a pattern that would program an
   87F66 ([rom-demand.md §6](./rom-demand.md#6-program-space-writes)). FACT for the images.
-  - The boards are UNKNOWN: the 1990 EFI-SD24A board carries an SOIC-8 marked "190502" whose
-    function is not identified (S1). A parts list or a datasheet match for that marking would
-    settle it.
+  - The boards are UNKNOWN: the 1990 EFI-SD24A board carries at least two identical 8-pin parts
+    marked "190502" (package DIP-8 or SOIC-8, not certain from the photo) whose function is not
+    identified (S1). INFERENCE: several identical copies make a lone configuration EEPROM less
+    likely than a common analogue part (comparator or op-amp). A parts list or a datasheet match
+    for that marking would settle it.
 
 ## What limits running another cylinder count's strategy on a module
 
@@ -102,12 +107,12 @@ Each limit pairs what the strategy needs (FACT from the ROM) with what the board
 
 | # | Limit | Strategy side (FACT) | Board side | Consequence |
 |---|---|---|---|---|
-| 1 | **Injector stages fitted** | 8-cyl SEFI uses 8 HSO channels; 6-cyl uses 6; bank fire uses ch6 and ch7 | 2 stages on EFI boards (E7 drawing, FACT); 6 on SFI-MA13 vs 8 on SFI-MA12, same PCB (S7, FACT as stated) | INFERENCE: a GUFB (8-cyl) image on an SFI-MA13 (T-bird SC) module has no stage behind HSO ch3 and ch8, the two channels GURE leaves unused. Two cylinders get no fuel unless the empty pads are populated |
+| 1 | **Injector stages fitted** | 8-cyl SEFI uses 8 HSO channels; 6-cyl uses 6; bank fire uses ch6 and ch7 | 2 stages on EFI boards (E7 drawing, FACT); 6 on SFI-MA13 (S7, FACT as stated) on the same PCB as SFI-MA12 (S7, FACT); 8 on SFI-MA12 (INFERENCE: A9L ROM uses 8 channels; the A9P photo shows 10 clamp positions) | INFERENCE: a GUFB (8-cyl) image on an SFI-MA13 (T-bird SC) module has no stage behind HSO ch3 and ch8, the two channels GURE leaves unused. Two cylinders get no fuel unless the empty pads are populated |
 | 2 | **Channel-to-stage wiring** | GUFB map: injectors on 0-4 and 6-8, SPOUT on 5. 0-7 map: injectors on 0-7, spark on 8 | E7 drawing (a bank-fire board): HSO5 → SPOUT stage, HSO6/7 → bank stages (FACT). On SFI boards, ch5 → SPOUT is INFERENCE from the A9L code and the GUFB map; no SFI board has been traced | INFERENCE: a 0-7-map strategy on a GUFB-map board sends an injector pulse to the ignition module and its spark to an injector stage. The two families cannot share a board without rewiring |
 | 3 | **Bank-fire board, sequential strategy** | SEFI strategies pulse ch0-5 or ch0-8 | EFI boards wire only ch6/ch7 to injector stages, each feeding a bank (FACT, E7) | INFERENCE: only the injectors on ch6/ch7 ever fire. The reverse (a bank-fire strategy on an SFI board) fires only the two injectors behind ch6/ch7 |
 | 4 | **Crystal** | images are built for 3.0, 2.4 or 2.0 µs ticks; the same strategy can exist in two builds (CBAZ0, CZAW0); DC/LUX0 pick the tick from a calibration byte | 12 MHz and 15 MHz boards photographed; 81C65 boards take a 15-20 MHz EOSC (HWREF) | INFERENCE: a mismatched image scales every CPU-timed quantity by 1.25 or 1.2: RPM, pulse widths, dwell, spark angle, the 1 ms tick. Whether the DCL baud rate scales too depends on the CART's clock source, which is UNKNOWN |
-| 5 | **Companion chip** | DUCE strategies write 0x0940-0x096E; OCP strategies write 0x092F | 81C61/62 has the OCP and no DUCE; 81C65 has the DUCE and no OCP (HWREF) | INFERENCE: outputs on the missing port never reach a pin. An OCP strategy on an 81C65 board never feeds the HLOS count, so the board drops into HLOS within at most 196.6 ms (HWREF §17) |
-| 6 | **Ignition interface** | Only in strategies that have a SAW path: SAW when the ignition-type byte is ≥ 4 (ANY1, ANTI, VET1, GSAL) or a guard byte is non-zero (GUFB/GUF1 Hphidres, GURE), else SPOUT, on the same HSO channel (FACT, [ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)). TFI strategies with no SAW code (CBAZA, AHACA/B, LHBL, LA3, PE and others) need a different image for EDIS | the same pin-36 stage (E7: hybrid, 390 Ω, 24 V zener) | INFERENCE: for strategies with a SAW path, a TFI/EDIS swap is a calibration change, not a board change. The 1992 F-250 I6 report: a module from a 4.0 V6 with EDIS ran the I6 badly ("missing 2 cylinders really confused the V8 ECU") and its ignition failed "when SPOUT back in" (S4). That is a cylinder-count calibration mismatch on the same kind of two-stage bank board, plus an ignition-type mismatch: it bears on limit 6, not on limits 1 or 3 |
+| 5 | **Companion chip** | DUCE strategies write 0x0940-0x096E; OCP strategies write 0x092F | 81C61/62 has the OCP and no DUCE; 81C65 has the DUCE and no OCP (HWREF) | INFERENCE: outputs on the missing port never reach a pin. An OCP strategy on an 81C65 board never feeds the HLOS count, so the board drops into HLOS within at most 196.6 ms at 18 MHz, about 236 ms at 15 MHz (HWREF §17: 196.6 ms "for an EOSC crystal frequency of 18 MHz"; the timeout is a count of states, so it scales with the clock) |
+| 6 | **Ignition interface** | Only in strategies that have a SAW path: SAW when the ignition-type byte is ≥ 4 (ANY1, ANTI, VET1, GSAL) or a guard byte is non-zero (GUFB/GUF1 Hphidres, GURE), else SPOUT, on the same HSO channel (FACT, [ignition-by-strategy.md](../../../09-calibrations/ignition-by-strategy.md)). TFI strategies with no SAW code (CBAZA, AHACA/B, LHBL, LA3, PE and others) need a different image for EDIS | the same pin-36 stage (E7: hybrid, 390 Ω, 24 V zener) | INFERENCE: for strategies with a SAW path, a TFI/EDIS swap is a calibration change, not a board change. The 1992 F-250 I6 report (S4, 2024) describes two modules. (a) A 5.8 V8 module ran the I6 "but not good" ("missing 2 cylinders really confused the V8 ECU"): FACT that it was reported. INFERENCE: a cylinder-count calibration mismatch between two bank-fire truck modules; it says nothing about limits 1 or 3. (b) A module "for a 4.0L V6 with EDIS ignition" "ran the engine fine till I put the SPOUT back in and it stalled": FACT that it was reported. INFERENCE: the fuelling side of a same-cylinder-count module was good enough, and the failure was the ignition type (an EDIS SAW pulse read by a TFI as SPOUT). That bears on this limit |
 | 7 | **Input routing** | GHAJ0 reads CID on HSI 6. A9L reads CID on HSI 5 and VSS on HSI 6 ([edis-native README §2](../../edis-native/README.md)) | E7 board: VSS differential receiver → HSI 5, BOO → HSI 6 (FACT) | INFERENCE: a strategy expecting CID or VSS on a different HSI pin gets the wrong signal. Sequential timing then runs unsynchronised (A9L still runs without sync, [engine-sim-a9l.md §5.4](../../engine-sim-a9l.md)) |
 | 8 | **Program store and calibration straps** | checksum ranges up to 56 KB; VP1 holds 8 calibrations picked by ROM-port straps | 32 KB 8763 boards; RP pins wired as inputs or straps | INFERENCE: an image larger than the board's store needs a J3 emulator. A multi-calibration image picks whichever calibration the board's RP levels select |
 
@@ -134,6 +139,6 @@ Each limit pairs what the strategy needs (FACT from the ROM) with what the board
 | Do injector stages peak-and-hold or saturate? | a scope trace of an injector pin with a 14 Ω injector, and the MC3484 datasheet's full text |
 | Which vehicle and part number is schematic XSK-E7RF-3458-A1? | the original document's cover sheet, or a matching board's PCB number |
 | Is the 81C62A on the 1992 EFI-SD47B board what enables DCL on 1992+ trucks? | a DCL session with that module, or its ROM |
-| What is the SOIC-8 "190502" on the EFI-SD24A board (an EEPROM or not)? | a datasheet match for the marking, or reading the part on a desoldered board |
+| What are the 8-pin parts "190502" on the EFI-SD24A board (at least two; an EEPROM is unlikely)? | a datasheet match for the marking, or reading the part on a desoldered board |
 | Does the 81C62 CART take its baud clock from the CPU crystal, so that DCL baud scales with a crystal mismatch? | HWREF chapter on the 81C62 CART clock input, or a DCL capture from a 12 MHz board |
 | Is there a 104-pin 8061 module? | a label or connector photo of a 1994-95 Mark VIII (CZAJL) module |

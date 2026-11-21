@@ -50,9 +50,9 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
    - CCAQA: ML1-111/112 for the V6, ML1-101 for the V8.
 
    It also changes with the gearbox (304 manual / 309 automatic; 334 automatic / 335 manual).
-5. **PATS.** FACT [FSL]: the PATS BOB module puts its six injectors on pins 70, 96, 20, 95, 93 and 94 instead of 75, 101, 74, 100, 73 and 99, and moves the fuel pump relay from 80 to 54. FACT [PF-Z]: Zetec PATS and non-PATS looms differ in the injector wiring.
+5. **PATS.** FACT [FSL]: the PATS BOB module puts its six injectors on pins 70, 96, 20, 95, 93 and 94 instead of 75, 101, 74, 100, 73 and 99, and moves the fuel pump relay from 80 to 54. FACT that one poster recalls it, hedged [PF-Z]: "From the top of my head I think its got to with the injectors and a +15 feed", i.e. Zetec PATS and non-PATS looms may differ in the injector wiring (INFERENCE).
 6. **Code build per cylinder count.**
-   - FACT [RUN]: CDAN4's V6 and V8 images differ in 321 bytes of the code bank. The cylinder count is an instruction immediate at 42 sites (`ldzbw Rx,6` against `ldzbw Rx,8`), ten of which execute in a headless run.
+   - FACT [RUN]: CDAN4's V6 and V8 images (RCX5 against FTE1) differ in 5,891 bytes of bank 1 and 321 bytes of bank 8. The cylinder count is an instruction immediate at 42 sites in the two banks (27 `ldzbw`, plus `ldb`, `ad2b`, `cmpb` and `divb`, each with 6 against 8; a 43rd byte decodes as `cplw` and is probably data), ten of which execute in a headless run, in both banks.
    - FACT [RUN], executed code only: the code CCAQA's V6 and V8 images execute in a headless run is byte-identical except one operand, and their bank 8 differs in 11 bytes, none a cylinder count. Interrupt-driven code was not run.
 7. **Case and board outline.** FACT [RUS-104]: the 1997 Taurus/Sable PCM has a larger PCB with different mounting and no heatsink.
 
@@ -61,7 +61,7 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 - **One 104-pin map for every cylinder count.** FACT, six charts: injectors 1-8 sit on pins 75, 101, 74, 100, 73, 99, 72, 98 on a US I4, a US V6, US V8s and the European BOB (non-PATS).
   - KAPWR is pin 55.
   - The map is not identical pin for pin: on BOB, pin 76 is the CMP input and the grounds are 24, 51, 77 and 103, where the US charts have CMP on 85 and a ground on 76 (FACT [FSL], [connector-104.md §3](./connector-104.md#3-what-the-table-shows)).
-  - VPWR is 71 and 97.
+  - VPWR is 71 and 97. On BOB, 71 and 97 (and 40, the fuel pump monitor) "obtain voltage from the fuel pump relay (K4)" [FSL].
   - Idle air is 83, EVR 47 and the fuel pump relay 80.
 - **The connector part.** FACT [EECT-PIN]: F5SB-14A624-AA = TE 770750-1, terminals TE 776235-1.
 - **J3 on US EEC-V.** FACT [J3C][J3E][EECT-J3]: the card edge carries the same 30 signals as on EEC-IV, with BS0 and BS3 for the banks and ERASE to an 87F66.
@@ -73,7 +73,8 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 **INFERENCE: the evidence points to the board, not the code, as the limit wherever Ford built both versions.**
 
 1. **The code exists for both counts, but it is not interchangeable by calibration.**
-   - FACT [RUN]: CDAN4 bakes the cylinder count into its code. A V8 image is a different build from a V6 image of the same strategy, so a V6 image cannot be made to run eight cylinders by editing calibration.
+   - FACT [RUN]: in CDAN4 the cylinder count is an instruction immediate at 42 sites, 10 of which execute with 6 in the V6 image and 8 in the V8 image.
+   - INFERENCE (high), as in [rom-evidence.md §1](./rom-evidence.md#1-cylinder-count-is-compiled-into-cdan4s-code): a V8 image is a different build from a V6 image of the same strategy, so a V6 image cannot be made to run eight cylinders by editing calibration. Only background code ran (the V1 8065 core stops at "FAIL no-interrupts"), so that the interrupt-driven paths do not read the count from calibration is not shown by a run.
    - FACT [CAT]: Ford shipped both builds (ten V6 and thirteen V8 public images).
    - CCAQA's executed code is the same for both counts (FACT [RUN]), so there the count comes from calibration (INFERENCE; where CCAQA reads it is not traced yet).
 2. **The board build changes with the cylinder count.** FACT [CAT]: hardware codes split V6 from V8 within both strategies.

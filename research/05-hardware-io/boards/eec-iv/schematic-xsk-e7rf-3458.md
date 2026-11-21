@@ -5,7 +5,7 @@
 
 ## The drawing
 
-- **What it is.** A full board schematic of a first-generation-style EEC-IV module. The title
+- **What it is.** A full board schematic of a 1987-era (family C) EEC-IV module. The title
   block reads **"NO. XSK-E7RF-3458-A1"**. The drawing uses Ford Electronics Division conventions:
   - "NP indicates no pin, pad or hole";
   - "NU indicates not used";
