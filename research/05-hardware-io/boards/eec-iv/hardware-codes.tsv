@@ -1,0 +1,134 @@
+# EEC-IV hardware (module type) codes seen on labels and in lists. One row per code and catch code.
+# The hardware code is printed on the module label next to the 12A650 part number (e.g. "EECIV EFI-SD24A / F0TF-12A650-BHA").
+# label FACT = the source states it; the source column grades it. Sources are defined in sources.md.
+# xanthe rows are copied as published, including rows for late (1996-99) Mondeo/Escort modules, which may be EEC-V; empty cells are UNKNOWN.
+hardware_code	catch_code	part_number	vehicle	engine	years	strategy	notes	source	label
+EFI-SD24A	U0C	F0TF-12A650-BHA	Ford F-series	UNKNOWN	1990 ("1990 unit with an 87 engine")	UNKNOWN	PCB silk "84D40512M02", "EFI-SD20/24/30/34", "M.Y.90"; 12 MHz crystal	S1 (label and board photo)	FACT
+EFI-SD47B	UNKNOWN (sticker reads H2Z or HZZ)	F2TF-12A650-BMA	Ford F-series	UNKNOWN	1992	UNKNOWN	PCB marked "F0TF-14A608-AG"; 81C62A RAM/CART; 15 MHz crystal	S4 (label and board photo)	FACT
+EFI-SD42	JOY0	F4TF-12A650-AVA	Ford F-150	5.0 speed density, Mazda 5-speed, 4WD	1994	JOY0 (v3-6c2c1f41 in the corpus)	PCB "84D42512M03" (two units); label line "64ESF42R49"	S4 (poster text)	FACT
+SFI-MA12	A9L	E9ZF-12A650-AA	Ford Mustang	5.0	1989-93	GUFB	same PCB 84D04346M02 as SFI-MA12A/MA13/MA15; one A9L has PCB 84D43110T03 | xanthe gives SFI-MA12A for A9L	S7 (xd41efisc, 2010)	FACT
+SFI-MA12A	A3M1	UNKNOWN	Ford Mustang	5.0	UNKNOWN	GUFB	PCB 84D04346M02	S7 (xd41efisc, 2010)	FACT
+SFI-MA13	L0E1	UNKNOWN	Ford Thunderbird / Cougar SC	3.8 supercharged, manual	1989-90	GURE	PCB 84D04346M02 shared with GUFB boards, more parts fitted (knock, two-speed fan, cruise, ...); "only have 6 injector drivers"	S7 (xd41efisc, cgrey8, 2010)	FACT
+SFI-MA13	C0S	UNKNOWN	Ford Thunderbird / Cougar SC	3.8 supercharged, automatic	1989-90	GURE	as L0E1	S7 (xd41efisc, 2010)	FACT
+SFI-MA13	A0H0	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	label photo found by a forum member	S7 (sailorbob, 2010)	FACT
+SFI-MA15	1DDB	UNKNOWN	Ford Falcon/Fairlane (Australia)	UNKNOWN	UNKNOWN	"basically GUFB with different offsets"	fewer parts than GUFB boards (one-wire VSS on pin 3)	S7 (xd41efisc, 2010)	FACT
+SFI-MA15	1DHA	UNKNOWN	Ford Falcon/Fairlane (Australia)	UNKNOWN	UNKNOWN	as 1DDB		S7 (xd41efisc, 2010)	FACT
+EFI-SD8A	8CC	UNKNOWN	Ford Mustang	2.3, manual	1989	UNKNOWN		S7 (teal95 list)	FACT
+EFI-SD10	8JA	UNKNOWN	Ford Crown Victoria	5.0, automatic	1988	UNKNOWN		S7 (teal95 list)	FACT
+EFI-MA39C	C1A1	UNKNOWN	Ford Mustang	2.3, manual	1993	C1A1 (v3-b5616035)		S7 (teal95 list)	FACT
+EFI-MA39C	D1L1	F1ZF-12A650-BB (catalogue)	Ford Mustang	2.3	1992	C1A1 (v3-b5616035)		S7 (teal95 list)	FACT
+SMO-104	C2Z3	UNKNOWN	Ford Crown Victoria	4.6, automatic	1992	UNKNOWN	build "4-92"	S7 (teal95 list)	FACT
+SMD-112	D2Z	UNKNOWN	Ford Crown Victoria	4.6, automatic	1992	UNKNOWN		S7 (teal95 list)	FACT
+SFI-SD3	D9S	UNKNOWN	Lincoln Mark VII	5.0, automatic	1989	UNKNOWN		S7 (teal95 list)	FACT
+SMO-101	H2M1	UNKNOWN	Ford Thunderbird	5.0, automatic	1992	GSALI		S7 (teal95 list)	FACT
+SMO-104	K2Z	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN	UNKNOWN		S7 (teal95 list)	FACT
+SMO-101	L1C	UNKNOWN	Ford Thunderbird	5.0, automatic	1991	GSALC	build "4/91"	S7 (teal95 list)	FACT
+EFI-MA35C	M0M2	UNKNOWN	Ford Ranger	2.3, manual	1990	M0M2 (v3-ec0c42cf)		S7 (teal95 list); catalogue	FACT
+EFI-TC5	PK1	UNKNOWN	Mustang SVO / Merkur	2.3 turbo	UNKNOWN	T23A (PE family)		S7 (teal95 list)	FACT
+EFI-TC	TA	UNKNOWN	Ford Thunderbird	2.3 turbo	1983?	UNKNOWN		S7 (teal95 list)	FACT
+SMD-331	VET1	UNKNOWN	Ford Explorer	4.0, automatic	1994	VET1 (v3-50a1cbf8; EDIS-6, 6 SEFI channels, DUCE)	the corpus catalogue has no vehicle for VET1	S7 (teal95 list)	FACT
+SMD-333	J4J1	F4ZF-12A650-JB	Ford Mustang Cobra	5.0	1994-95	CBAZA		S8 (xanthe); catalogue	FACT
+EFI-MA35G	X1L	UNKNOWN	Ford Ranger	3.0	1991	X1L (v3-b35a6967)		catalogue (OpenEEC README)	FACT
+SFI-MA12A	A9P	E9ZF-12A650-C2A	Mustang	5.0	89-92	GUF1		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SFI-MA12A	A9L	E9ZF-12A650-AA	Mustang	5.0	89-93	GUFB		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SFI-MA12A	X3Z	F3ZF-12A650-CA-MR	Mustang Cobra	5.0	93	GUFB		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-357	GAGE	94BB-12A650-AA	Mondeo	2.5	93-96	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-457	UGLY	95BB-12A650-MA	Mondeo	2.5	95-99	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-586	LAND	95BB-12A650-XA	Mondeo	2.5	96-00	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-586	LIFE	96BB-12A650-SA	Mondeo	2.5	96-00	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM110	AA	85GB-12A650-AA	Sierra/Scorpio	2.8	86?	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+VM-110	BA	85GB-12A650-BA	Sierra/* Automatic	2.8	86?	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM110	CA	85GB-12A650-CA	Sierra/Scorpio	2.8	86?	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD102	0GBA	90GB-12A650-BA	Sierra/* Automatic	2.9	89-91	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD202	0GGA	90GB-12A650-GA	Sierra/* Automatic	2.9 F	90-	UNKNOWN	no MAF	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD202	0GHB	90GB-12A650-HB	Sierra/Scorpio	2.9	90-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EMA-100	1GAA	91GB-12A650-AA	Scorpio Cosworth	2.9	91-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EMA-100	1GAB	91GB-12A650-AB	Scorpio Cosworth	2.9	91-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EMA-100	BABY	91GB-12A650-AC	Scorpio Cosworth	2.9	91-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+CSD-201	2AEB	92AB-12A650-EB	Escort	1.3 OHV	91-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+LPE-107	WAGE	95AB-12A650-YC	Escort	1.3	94-99	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+CSD-201	2AGA	92AB-12A650-GA	Escort	1.4 CVH 71PS	90-92	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	PUNK	95AB-12A650-PA	Escort	1.4 CVH	94-99	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	PIGS	95AB-12A650-PC	Escort/Orion	1.4 CVH EFI 75PS	95-99	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	3AAB	93AB-12A650-AB	Escort/Orion	1.6 Zetec 90PS	92-	GSAZ1M4	exEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	AGED	93AB-12A650-AC	Escort/Orion	1.6 Zetec	93-	GSAZ1??		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	ENVY	94AB-12A650-EB	Escort/Orion	1.6 Zetec-E 90PS	94-	GSAZ1GD	EDIS4	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	HAWK	94AB-12A650-HB	Escort/Orion	1.6 Zetec	94-	GSBA0??		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	EDGE	95AB-12A650-HA	Escort/Orion	1.6 Zetec	94-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	NUDE	95AB-12A650-NA	Escort/Orion	1.6 Zetec	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	TART	95AB-12A650-TA	Escort/* Automatic	1.6 Zetec	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	TUNA	95AB-12A650-TB	Escort/Orion	1.6 Zetec	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	WIND	95AB-12A650-XA	Escort/Orion	1.6 Zetec/CVH?	95-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	SILK	95AB-12A650-ZA	Escort/Orion	1.6 Zetec	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	STAG	95AB-12A650-ZB	Escort/Orion	1.6 Zetec	95-98	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	HIDE	96AB-12A650-JB	Escort/Orion	1.6 Zetec	96-97	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	JEEP	96AB-12A650-KB	Escort/Orion	1.6 Zetec	96-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-505	WISH	98AB-12A650-AWA	Escort/Orion	1.6 Zetec	97-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-505	ONIS	98AB-12A650-AWB	Escort/Orion	1.6 Zetec	98-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-505	DARK	98AB-12A650-BDB	Escort/Orion	1.6 Zetec	98-	GSBC1BI	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	2FCD	92FB-12A650-CD	Escort/Orion	1.8 Zetec 105PS	92-	92ED1#		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	NEON	92FB-12A650-CE	Escort/Orion	1.8 Zetec 105PS	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	BEAU	94FB-12A650-BB	Escort/Orion	1.8 Zetec 105PS	94-96	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	BUFF	94FB-12A650-BC	Escort/Orion/Fiesta	1.8 Zetec 105PS	94-98	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	HOAX	97AB-12A650-HB	Escort/Orion	1.8 Zetec 115PS	96-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-405	JUMP	97AB-12A650-JA	Escort/Orion	1.8 Zetec 115PS	96-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-505	EXPO	98AB-12A650-BEB	Escort/Orion	1.8 Zetec 115PS	98-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	2FBC	92FB-12A650-BC	Escort/Orion	1.8 Zetec 130PS	92-	92ED1#		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	COPY	92FB-12A650-BD	Escort/Orion	1.8 Zetec 130PS	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	MONK	92FB-12A650-BE	Escort/Orion	1.8 Zetec 130PS	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	AQUA	94AB-12A650-AC	Escort GTi	1.8 Zetec 130PS	94-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD202	1AGB	91AB-12A650-GB	Escort RS2000		91-94	1WNBX6		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD202	FALL	91AB-12A650-GC	Escort RS2000		91-94	1WNBX6	?	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+ESD-402	AFAR	95AB-12A650-DA	Escort RS2000		94-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+ESD-402	DADS	95AB-12A650-DB	Escort RS2000 4x4		94-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-190	CARD	V93AB-12A650-CA	Escort RS Cosworth T25		-	GHAJ0??	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-190	QUIK	UNKNOWN	Escort RS Cosworth T25	2.0 turbo	UNKNOWN	GHAJ0?? (as listed)	PATS (as listed); no part number listed	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-490	ANTI	V95AB-12A650-AB	Escort RS Cosworth T25		-	GHAJ0??	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+CSD-201	CLUB	94FB-12A650-EA	Fiesta	1.3 OHV	93-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+CSE-202	FUND	95FB-12A650-CA	Fiesta	1.3	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD111	9AAA	89AB-12A650-AA	Fiesta	1.6	89-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD111	9AAC	89AB-12A650-AC	Fiesta	1.6	89-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD111	9ADA	89AB-12A650-DA	Fiesta	1.6	89-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	GURU	94AB-12A650-GB	Fiesta	1.6	94-	GSAZ1??		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	2FDC	92FB-12A650-DC	Fiesta RS1800	1.8 Zetec 130PS	92-	92ED16	exEDIS*	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	ALSO	92FB-12A650-DD	Fiesta RS1800	1.8 Zetec 130PS	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMO-270	LOVE	92FB-12A650-DE	Fiesta RS1800	1.8 Zetec 130PS	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-105	CULT	94FB-12A650-CC	Fiesta RS1800	1.8 Zetec 130PS	94-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM120	OFAB	V90FB-12A650-AB	Fiesta RS Turbo	1.6	91-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM120	OFAC	V90FB-12A650-AC	Fiesta RS Turbo	1.6	91-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	ABLE	93BB-12A650-AC	Mondeo	1.6 Zetec 88PS	94-96	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	ACHE	93BB-12A650-AE	Mondeo	1.6 Zetec	93-	GSBA0B9		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-401	VANE	95BB-12A650-YB	Mondeo	1.6 Zetec	95-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	BLOB	93BB-12A650-BB	Mondeo	1.8 Zetec	93-	GSBA0??		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	BLIP	93BB-12A650-BC	Mondeo	1.8 Zetec	93-	GSBA0??		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-286	COCO	93BB-12A650-CD	Mondeo Automatic	1.8 Zetec	93-	UNKNOWN	ExEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-401	SACK	95BB-12A650-JA	Mondeo	1.8 Zetec	94-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-401	SEAL	95BB-12A650-JB	Mondeo	1.8 Zetec	95-	GSBA0BA	PATS EDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-586	ELBA	96BB-12A650-MA	Mondeo Automatic	1.8 Zetec	96-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-286	CANS	93BB-12A650-CC	Mondeo Automatic	2.0 Zetec	93-	UNKNOWN	ExEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-286	ECRU	93BB-12A650-CD	Mondeo Automatic (CD4E)	2.0 Zetec	93-98	UNKNOWN	ExEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	DESK	93BB-12A650-ED	Mondeo	2.0 Zetec	93-	GSBA0M8		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-101	DEEP	93BB-12A650-EF	Mondeo 4x4	2.0 Zetec	93-97	GSBB0N8		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-286	EDAM	93BB-12A650-GC	Mondeo Automatic	2.0 Zetec	93-	UNKNOWN	ExEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-286	EARS	93BB-12A650-GD	Mondeo Automatic	2.0 Zetec	93-	UNKNOWN	ExEDIS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-401	TAXI	95BB-12A650-KA	Mondeo	2.0 Zetec	94-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SME-401	TELL	95BB-12A650-KB	Mondeo	2.0 Zetec	95-	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-586	PIPE	95BB-12A650-UA	Mondeo	2.0 Zetec	95-98	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+SMD-586	PLOT	96BB-12A650-PA	Mondeo Automatic	2.0 Zetec	96-98	UNKNOWN	PATS	S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+CSD-201	2BCA	92BB-12A650-CA	Sierra/Scorpio	1.6	91-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM100	CA	85BB-12A650-CA	Sierra/Scorpio	2.0 OHC	85-89	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM100	EA	85GB-12A650-EA	Sierra/Scorpio	2.0 OHC	86-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM100	EA	85GB-12A650-E1A	Sierra/Scorpio		86-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-VM101	6BDA	86BB-12A650-DA	Sierra/Scorpio	2.0 OHC	85-88	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD130	8BAB	88BB-12A650-AB	Sierra/Scorpio	2.0 DOHC	88-90	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD130	8BAC	88BB-12A650-AC	Sierra/Scorpio	2.0 DOHC	88-90	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD236	2BAA	92BB-12A650-AA	Sierra/Scorpio	2.0 DOHC	91-92	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD236	2BBA	92BB-12A650-BA	Sierra/* Automatic	2.0 DOHC 120PS	91-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD237	2BJA	92BB-12A650-JA	Sierra/Scorpio	2.0 DOHC	92-93	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EVM-220	2BEA	92BB-12A650-EA	Sierra	2.0 OHC	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD237	2BFA	92BB-12A650-FA	Sierra/Scorpio	2.0 DOHC	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD230	2BGA	92BB-12A650-GA	Sierra/Scorpio	2.0 DOHC 115PS	92-94	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD230	BETA	92BB-12A650-GB	Sierra/Scorpio	2.0 DOHC 115PS	92-94	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD230	2GEA	92GB-12A650-EA	Sierra/Scorpio	2.0 DOHC 115PS	92-	9WNQXC		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EFI-SD237	BIRD	92GB-12A650-KC	Sierra/* Automatic	2.0 DOHC 115PS	92-94	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
+EVM-220	ATOM	92VB-12A650-EA	Sierra/Scorpio/Transit	2.0 OHC	92-	UNKNOWN		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT

@@ -1,0 +1,14 @@
+[package]
+name = "boardscan"
+version = "0.1.0"
+edition = "2021"
+description = "ROM-side board demand of the public EEC-IV images: master-timer tick, HSO pin and software channels, LSO and BIDI bits"
+
+[dependencies]
+eec-emu = { path = "../../../../../emulator" }
+
+# Stand-alone crate: not a member of the emulator workspace.
+[workspace]
+
+[profile.release]
+debug = false
