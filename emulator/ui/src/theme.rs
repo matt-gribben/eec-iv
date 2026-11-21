@@ -381,9 +381,11 @@ pub fn fixed(v: f64, prec: usize) -> String {
     }
 }
 
-/// The theme saved in the settings. The system appearance is never followed.
+/// The theme and units saved in the settings. The system appearance is never followed.
 pub fn install(cx: &mut App) {
-    apply(crate::settings::load().theme, cx);
+    let saved = crate::settings::load();
+    crate::units::set(saved.units);
+    apply(saved.theme, cx);
 }
 
 /// Makes `kind` the active theme and pushes its tokens into the kit theme, so kit widgets use the

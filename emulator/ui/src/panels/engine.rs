@@ -8,6 +8,7 @@ use crate::gates::Control;
 use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
+use crate::units;
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use gpui_kit::component::button::Button;
@@ -20,6 +21,11 @@ use gpui_kit::*;
 
 fn f(c: f64) -> f64 {
     c * 1.8 + 32.0
+}
+
+/// `v` in the units the user chose: "71 °F", "21.7 °C" (no negative zero).
+fn shown(c: units::Conv, v: f64, prec: usize) -> String {
+    format!("{} {}", fixed(c.apply(v), prec), c.unit)
 }
 
 /// Width of the controls column (sliders and choices).
@@ -304,8 +310,8 @@ impl EecApp {
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
             .child(h_flex().w_full().children(main_switches))
             .child(theme::probe(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")), "rpm-row"))
-            .child(row(EngineSlider::Rollers, "Rollers", &|v| format!("{v:.0} mph")))
-            .child(row(EngineSlider::Ambient, "Ambient", &|v| format!("{:.0} °F", f(v))))
+            .child(row(EngineSlider::Rollers, "Rollers", &|v| shown(units::speed_mph(), v, 0)))
+            .child(row(EngineSlider::Ambient, "Ambient", &|v| shown(units::temp_c(), v, 0)))
             .child(
                 labelled("Warm-up", warmup)
                     .child(theme::tipped("engine-cold-tip", theme::button(Button::new("engine-cold").xsmall().label("Cold").tab_stop(false).disabled(scripted).on_click(cx.listener(
@@ -327,7 +333,7 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    )), false), theme::tip("194 °F")), "@engine-hot")),
+                    )), false), theme::tip(shown(units::temp_c(), 90.0, 0))), "@engine-hot")),
             )
             .child(labelled("Ignition", ignition));
         h_flex()
@@ -442,12 +448,12 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>
     let maf_counts = e.map(|e| e.state.airflow_kgh / e.cfg.maf_kgh_per_unit);
     let first = vec![
         row("RPM", eng(&|e| format!("{:.0}", e.state.rpm)), ecu(&|r| format!("{:.0}", r.rpm)), cmp(e.map(|e| e.state.rpm), r.map(|r| r.rpm), Tolerance::Abs(50.0))),
-        row("Speed", eng(&|e| format!("{:.1} mph", e.state.mph)), none(), false),
-        row("ECT", eng(&|e| format!("{} °F", fixed(f(e.state.ect_c), 1))), ecu(&|r| format!("{} °F", fixed(r.ect_f, 0))), cmp(e.map(|e| f(e.state.ect_c)), r.map(|r| r.ect_f), Tolerance::Abs(3.0))),
-        row("ACT", eng(&|e| format!("{} °F", fixed(f(e.state.act_c), 1))), ecu(&|r| format!("{} °F", fixed(r.act_f, 0))), false),
+        row("Speed", eng(&|e| shown(units::speed_mph(), e.state.mph, 1)), none(), false),
+        row("ECT", eng(&|e| shown(units::temp_c(), e.state.ect_c, 1)), ecu(&|r| shown(units::temp_f(), r.ect_f, 0)), cmp(e.map(|e| f(e.state.ect_c)), r.map(|r| r.ect_f), Tolerance::Abs(3.0))),
+        row("ACT", eng(&|e| shown(units::temp_c(), e.state.act_c, 1)), ecu(&|r| shown(units::temp_f(), r.act_f, 0)), false),
         row(
             "MAF",
-            eng(&|e| format!("{:.1} kg/h ({:.0})", e.state.airflow_kgh, e.state.airflow_kgh / e.cfg.maf_kgh_per_unit)),
+            eng(&|e| format!("{} ({:.0})", shown(units::mass_kgh(), e.state.airflow_kgh, 1), e.state.airflow_kgh / e.cfg.maf_kgh_per_unit)),
             ecu(&|r| format!("{}", r.maf)),
             cmp(maf_counts, r.map(|r| r.maf as f64), Tolerance::Rel(0.05)),
         ),
@@ -466,12 +472,12 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>
         ),
         row("Injector PW", eng(&|e| format!("{:.2} ms", e.out.inj_pw_ms.first().copied().unwrap_or(0.0))), ecu(&|r| format!("{:.2} ms", r.pw_ms)), false),
         row("Battery", eng(&|e| format!("{:.2} V", e.state.vbat)), ecu(&|r| format!("{:.2} V", r.vbat)), false),
-        row("Baro", eng(&|e| format!("{:.1} inHg", e.cfg.baro_kpa / 3.386389)), ecu(&|r| format!("{:.1} inHg", r.bp_inhg)), false),
+        row("Baro", eng(&|e| shown(units::pressure_kpa(), e.cfg.baro_kpa, 1)), ecu(&|r| shown(units::pressure_inhg(), r.bp_inhg, 1)), false),
     ];
     let own = |label: &'static str, v: &dyn Fn(&EngineSim) -> String| row(label, eng(v), none(), false);
     let second = vec![
-        own("Torque", &|e| format!("{} N·m", fixed(e.state.torque_nm, 0))),
-        own("Fuel", &|e| format!("{:.2} g/s", e.state.fuel_gps)),
+        own("Torque", &|e| shown(units::torque_nm(), e.state.torque_nm, 0)),
+        own("Fuel", &|e| shown(units::mass_gps(), e.state.fuel_gps, 2)),
         own("EGO", &|e| format!("{} V", e.state.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / "))),
         own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
@@ -546,7 +552,7 @@ mod tests {
         let e = m.engine().expect("the engine");
         let (_, own) = readouts(Some(e), None);
         let get = |label: &str| own.iter().find(|r| r.label == label).unwrap_or_else(|| panic!("{label}")).engine.clone();
-        assert_eq!(get("Torque"), "0 N·m");
+        assert_eq!(get("Torque"), format!("0 {}", crate::units::torque_nm().unit));
         assert_eq!(get("Ignition"), "TFI");
         let mut st = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
         (st.synced, st.los, st.msd, st.misses) = (false, false, true, 2);

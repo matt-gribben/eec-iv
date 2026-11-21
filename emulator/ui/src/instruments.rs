@@ -12,6 +12,7 @@ use crate::gates::Control;
 use crate::machine::{Command, StopReason};
 use crate::gauge::Gauge;
 use crate::theme::{self, NO_VALUE, Tokens};
+use crate::units;
 use eec_emu::engine::A9lReadings;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
@@ -439,10 +440,17 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         large: false,
     };
     let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| format!("{x:.0}")), size: big, large: true };
-    let speedo = Gauge { label: "mph", min: 0.0, max: 140.0, major: 20.0, minor: 5.0, label_div: 1.0, red_from: None, red_low: false, value: v.mph, readout: fmt(v.mph, &|x| format!("{x:.0}")), size: big, large: true };
+    // Speed and ECT in the user's units (View > Units); the scales follow.
+    let (sc, tc) = (units::speed_mph(), units::temp_f());
+    let metric_speed = sc.unit != "mph";
+    let mph = v.mph.map(|x| sc.apply(x));
+    let (speed_label, speed_max, speed_major, speed_minor) = if metric_speed { ("km/h", 240.0, 40.0, 10.0) } else { ("mph", 140.0, 20.0, 5.0) };
+    let speedo = Gauge { label: speed_label, min: 0.0, max: speed_max, major: speed_major, minor: speed_minor, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|x| format!("{x:.0}")), size: big, large: true };
+    let ect = v.ect.map(|x| tc.apply(x));
+    let (ect_label, ect_scale, ect_red) = if tc.unit == "°C" { ("ECT °C", ECT_SCALE_C, 110.0) } else { ("ECT °F", ECT_SCALE, 230.0) };
     let small_dials = [
-        // A cold start reads inside the scale: -40 °F up.
-        dial("ECT °F", ECT_SCALE, Some(230.0), false, v.ect, fmt(v.ect, &|x| format!("{x:.0}"))),
+        // A cold start reads inside the scale: -40 °F (-40 °C) up.
+        dial(ect_label, ect_scale, Some(ect_red), false, ect, fmt(ect, &|x| format!("{x:.0}"))),
         dial("Battery V", (8.0, 18.0, 2.0, 0.5), Some(11.0), true, v.vbat, fmt(v.vbat, &|x| format!("{x:.1}"))),
         dial("AFR", (10.0, 20.0, 2.0, 0.5), Some(17.0), false, v.afr, fmt(v.afr, &|x| format!("{x:.1}"))),
         dial("Spark °BTDC", (0.0, 50.0, 10.0, 2.0), None, false, v.spark, v.spark_readout.clone()),
@@ -454,6 +462,8 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
 
 /// The ECT dial: min, max, major and minor step, °F.
 pub(crate) const ECT_SCALE: (f64, f64, f64, f64) = (-40.0, 260.0, 60.0, 20.0);
+/// The ECT dial in °C.
+pub(crate) const ECT_SCALE_C: (f64, f64, f64, f64) = (-40.0, 140.0, 40.0, 10.0);
 
 impl Instruments {
     fn render_dash(&self, s: &Snap, window: &Window) -> Stateful<Div> {
@@ -516,9 +526,9 @@ impl Instruments {
                     .justify_center()
                     .gap_1()
                     .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), t))
-                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| format!("{v:.1} {u}")), t))
+                    .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| units::for_unit(u).show(*v, 1).trim_end().to_string()), t))
                     .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}")), t))
-                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| format!("{v:.0} °F")), t)),
+                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t)),
             );
         v_flex()
             .id("dash")
@@ -703,8 +713,11 @@ impl Instruments {
         let (title, addr, ncols, row_name, col_name, row_labels, col_labels, unit, decimals, used_when, is_lambda) = match self.table {
             Some(Sel::Defined(i)) => {
                 let Some(t) = s.definition.as_ref().and_then(|d| d.tables.get(i)) else { return out };
-                let fmt_axis = |a: &tables::Axis| a.labels.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>();
-                axes = ((t.rows.name.clone(), t.rows.unit.clone()), (t.cols.name.clone(), t.cols.unit.clone()));
+                let fmt_axis = |a: &tables::Axis| {
+                    let c = units::for_unit(&a.unit);
+                    a.labels.iter().map(|v| fmt_num(c.axis(*v))).collect::<Vec<_>>()
+                };
+                axes = ((t.rows.name.clone(), units::for_unit(&t.rows.unit).unit), (t.cols.name.clone(), units::for_unit(&t.cols.unit).unit));
                 (t.name.clone(), t.addr, t.ncols(), axis_title(&t.rows), axis_title(&t.cols), fmt_axis(&t.rows), fmt_axis(&t.cols), t.unit.clone(), t.decimals, t.used_when.clone(), t.unit == "λ")
             }
             Some(Sel::Found(a)) => {
@@ -775,7 +788,7 @@ impl Instruments {
                 let (rv, cv) = match self.table {
                     Some(Sel::Defined(i)) => {
                         let t = &s.definition.as_ref().unwrap().tables[i];
-                        (fmt_num(t.rows.value_at(h.row)), fmt_num(t.cols.value_at(h.col)))
+                        (fmt_num(units::for_unit(&t.rows.unit).axis(t.rows.value_at(h.row))), fmt_num(units::for_unit(&t.cols.unit).axis(t.cols.value_at(h.col))))
                     }
                     _ => (format!("{:.2}", h.row), format!("{:.2}", h.col)),
                 };
@@ -836,7 +849,7 @@ impl Instruments {
 }
 
 fn axis_title(a: &tables::Axis) -> String {
-    name_and_unit(&a.name, &a.unit)
+    name_and_unit(&a.name, &units::for_unit(&a.unit).unit)
 }
 
 /// "ECT (°F)", or just the name when the unit is empty or only repeats it ("RPM", not
@@ -1001,17 +1014,24 @@ impl Instruments {
         };
         // The input's name and unit and the output's unit, for the live line.
         let (x_name, x_unit, y_unit) = match def {
-            Some(f) => (f.x_name.clone(), f.x_unit.clone(), f.y_unit.clone()),
+            Some(f) => (f.x_name.clone(), units::for_unit(&f.x_unit).unit, units::for_unit(&f.y_unit).unit),
             None => ("X raw".to_string(), String::new(), String::new()),
         };
+        // The curve in the user's units (View > Units); the conversions are affine, so the
+        // converted curve evaluated at the converted input is the converted output.
+        let (xc, yc) = match def {
+            Some(f) => (units::for_unit(&f.x_unit), units::for_unit(&f.y_unit)),
+            None => (units::Conv::same(""), units::Conv::same("")),
+        };
         let (title, addr, x_label, y_label, y_dec) = match (self.func, def) {
-            (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &f.x_unit), f.y_unit.clone(), f.y_decimals),
+            (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &xc.unit), yc.unit.clone(), f.y_decimals),
             (Some(Sel::Found(a)), _) => (format!("Curve {a:04X}"), a, "X raw".to_string(), "Y raw".to_string(), 0),
             _ => return out.child(div().text_color(muted).child("No curve")),
         };
-        let pts = &s.points;
+        let conv_pts: Vec<(f64, f64)> = s.points.iter().map(|&(x, y)| (xc.apply(x), yc.apply(y))).collect();
+        let pts = &conv_pts;
         let input = s.func_hit.map(|h| match def {
-            Some(f) => f.input_value(h.input),
+            Some(f) => xc.apply(f.input_value(h.input)),
             None => match (h.word, h.x_signed) {
                 (false, true) => h.input as u8 as i8 as f64,
                 (true, true) => h.input as i16 as f64,

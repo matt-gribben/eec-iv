@@ -36,6 +36,7 @@ mod settings;
 #[cfg(all(test, feature = "shots"))]
 mod shots;
 mod theme;
+mod units;
 
 use app::{Args, EecApp, Quit};
 use gpui_kit::*;
