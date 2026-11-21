@@ -5,6 +5,7 @@
 
 use crate::app::EecApp;
 use crate::gates::Control;
+use crate::glossary;
 use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
@@ -82,7 +83,11 @@ impl EecApp {
         let scripted = self.routine_drives_engine();
         // Gate: CONSUMERS[bench] "ui Vehicle: Bench", CONSUMERS[engine] "ui Vehicle: Engine".
         let gates = [Ok(()), self.machine.gate(Control::VehicleBench), self.machine.gate(Control::VehicleEngine)];
-        let segments = PLANTS.iter().zip(gates).map(|((_, label), gate)| theme::Segment::new(*label).gated(if has_rom { gate } else { Ok(()) })).collect();
+        let segments = PLANTS
+            .iter()
+            .zip(gates)
+            .map(|((_, label), gate)| theme::Segment::new(*label).about(glossary::text(&format!("plant.{label}"))).gated(if has_rom { gate } else { Ok(()) }))
+            .collect();
         let selected = PLANTS.iter().position(|(p, _)| *p == plant);
         // A routine that drives the engine holds the vehicle at Engine while it runs.
         let select = theme::segmented(
@@ -131,7 +136,7 @@ impl EecApp {
                 })),
             mode == Some(EngineMode::Off) && has_rom && start_gate.is_ok() && !scripted,
         );
-        let start = theme::tipped_if("engine-start-tip", start, start_gate.err().filter(|_| has_rom));
+        let start = theme::tipped_about("engine-start-tip", start, glossary::text("veh.Start"), start_gate.err().filter(|_| has_rom));
         let stop = theme::button(
             Button::new("engine-stop")
                 .xsmall()
@@ -147,25 +152,23 @@ impl EecApp {
                 })),
             false,
         );
+        let stop = theme::tipped("engine-stop-tip", stop, theme::gloss("veh.Stop"));
         // The ECU's own state bits, driven by the strategy: lamps. Without a dashboard profile
-        // they are disabled, with the profile's tooltip (no state is claimed).
+        // they are disabled, with the profile's reason under each one's definition (no state is
+        // claimed).
         // Gate: CONSUMERS[dashboard] "ui Dashboard" (the ECU column and lamps).
         let dash = self.machine.gate(Control::Dashboard);
+        let off = dash.err().filter(|_| has_rom).unwrap_or("");
         let r = self.machine.readings();
-        let lamp = |label: &'static str, on: fn(&A9lReadings) -> bool, role: theme::Role| match dash {
-            Ok(()) => theme::indicator(label, r.as_ref().is_some_and(on), role),
-            Err(_) => theme::indicator_disabled(label),
-        };
-        let lamps = h_flex()
-            .id("ecu-lamps")
-            .flex_none()
-            .gap_3()
-            .child(lamp("Cranking", |r| r.cranking, theme::Role::Warn))
-            .child(lamp("Underspeed", |r| r.underspeed, theme::Role::Warn))
-            .child(lamp("Synced", |r| r.synced, theme::Role::Ok))
-            .child(lamp("Sequential", |r| r.fuel_in_sync, theme::Role::Ok))
-            .child(lamp("Closed loop", |r| r.closed_loop, theme::Role::Ok))
-            .when_some(dash.err().filter(|_| has_rom), |d, tip| d.tooltip(theme::tip(tip)));
+        let lamps = h_flex().id("ecu-lamps").flex_none().gap_3().children(ECU_LAMPS.iter().enumerate().map(|(i, &(label, on, role))| {
+            let about = glossary::with(&format!("ecu.{label}"), off);
+            match dash {
+                Ok(()) => theme::indicator(label, r.as_ref().is_some_and(on), role),
+                Err(_) => theme::indicator_disabled(label),
+            }
+            .id(("ecu-lamp", i))
+            .tooltip(theme::tip(about))
+        }));
         h_flex()
             .h(px(HEADER_H))
             .flex_none()
@@ -174,12 +177,12 @@ impl EecApp {
             .px_2()
             .border_b_1()
             .border_color(t.c.border)
-            .child(div().w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle"))
+            .child(div().id("vehicle-label").w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle").tooltip(theme::gloss("veh.Vehicle")))
             .child(theme::probe(div().flex_none().child(select), "vehicle-select"))
             .child(div().w_2())
             .child(start)
             .child(stop)
-            .child(div().w(px(theme::mono_w(MODE_CHARS, t.t_ui))).flex_none().font_family(t.mono).whitespace_nowrap().child(mode_text))
+            .child(div().id("engine-mode").w(px(theme::mono_w(MODE_CHARS, t.t_ui))).flex_none().font_family(t.mono).whitespace_nowrap().child(mode_text).tooltip(theme::gloss("veh.mode")))
             .child(div().flex_1())
             .child(lamps)
     }
@@ -189,8 +192,16 @@ impl EecApp {
         let t = theme::tok();
         let pip = controls::pip(&self.machine);
         let row = match pip.kind {
-            Kind::Meter { value, frac } => theme::slider_row("PIP", theme::meter("pip-driven", frac, pip.by.unwrap_or(Driver::Engine)).into_any_element(), format!("{value:.0} rpm"), false),
-            Kind::Slider { value, enabled } => theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled),
+            Kind::Meter { value, frac } => theme::slider_row(
+                "PIP",
+                theme::meter("pip-driven", frac, pip.by.unwrap_or(Driver::Engine), glossary::text("veh.PIP")).into_any_element(),
+                format!("{value:.0} rpm"),
+                false,
+                glossary::text("veh.PIP"),
+            ),
+            Kind::Slider { value, enabled } => {
+                theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled, glossary::text("veh.PIP"))
+            }
             _ => div(),
         };
         h_flex()
@@ -232,17 +243,23 @@ impl EecApp {
         };
         let row = |s: EngineSlider, label: &'static str, fmt: &dyn Fn(f64) -> String| {
             let c = controls::engine_slider(e, s, scripted);
+            let about = glossary::text(&format!("veh.{label}"));
             match c.kind {
-                Kind::Meter { value, frac } => theme::slider_row(label, theme::meter(SharedString::from(format!("driven-{}", s.id())), frac, Driver::Routine).into_any_element(), fmt(value), false),
-                Kind::Slider { value, enabled } => theme::slider_row(label, Slider::new(slider_entity(s)).disabled(!enabled).into_any_element(), fmt(value), !enabled),
+                Kind::Meter { value, frac } => {
+                    theme::slider_row(label, theme::meter(SharedString::from(format!("driven-{}", s.id())), frac, Driver::Routine, about).into_any_element(), fmt(value), false, about)
+                }
+                Kind::Slider { value, enabled } => theme::slider_row(label, Slider::new(slider_entity(s)).disabled(!enabled).into_any_element(), fmt(value), !enabled, about),
                 _ => div(),
             }
         };
         // A switch the user owns, or (while a routine runs) a lamp of its state, in a fixed cell
         // `w` wide, so the switches and the lamps that stand in for them take the same rows.
         let switch = |id: String, label: String, on: bool, w: f32| -> AnyElement {
-            let el = match controls::engine_switch(id.clone(), on, scripted).kind {
-                Kind::Switch { on, .. } => Switch::new(SharedString::from(id.clone()))
+            let about = glossary::text(&switch_key(&label));
+            let cell = div().id(SharedString::from(format!("{id}-cell"))).w(px(w)).h(px(t.row_ctrl)).flex_none().flex().items_center().overflow_hidden();
+            match controls::engine_switch(id.clone(), on, scripted).kind {
+                Kind::Switch { on, .. } => cell.tooltip(theme::tip(about)).child(
+                    Switch::new(SharedString::from(id.clone()))
                     .xsmall()
                     .tab_stop(false)
                     .label(label)
@@ -257,9 +274,11 @@ impl EecApp {
                         cx.notify();
                     }))
                     .into_any_element(),
-                _ => theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine).into_any_element(),
-            };
-            div().w(px(w)).h(px(t.row_ctrl)).flex_none().flex().items_center().overflow_hidden().child(el).into_any_element()
+                )
+                .into_any_element(),
+                // The lamp carries its own tooltip (the definition and the routine).
+                _ => cell.child(theme::driven_lamp(SharedString::from(id), label, on, Driver::Routine, about)).into_any_element(),
+            }
         };
         // Dyno and Signature PIP sit with the controls; the fault switches have a column.
         let (mut main_switches, mut faults) = (Vec::new(), Vec::new());
@@ -271,12 +290,16 @@ impl EecApp {
             }
         }
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
-        let choice = |id: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
+        // `prefix.LABEL` is each option's definition, `about` the choice's.
+        let choice = |id: &'static str, prefix: &'static str, about: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
             let n = labels.len();
             match c.kind {
                 Kind::Choice { index, enabled } => theme::segmented(
                     id,
-                    labels.into_iter().map(theme::Segment::new).collect(),
+                    labels.into_iter().map(|l| {
+                        let def = glossary::def(&format!("{prefix}.{l}")).unwrap_or(about);
+                        theme::Segment::new(l).about(def)
+                    }).collect(),
                     index,
                     enabled,
                     w,
@@ -290,23 +313,38 @@ impl EecApp {
                     }),
                 )
                 .into_any_element(),
-                Kind::Value { text } => theme::driven_value(SharedString::from(format!("driven-{id}")), text, w * n as f32, Driver::Routine).into_any_element(),
+                Kind::Value { text } => theme::driven_value(SharedString::from(format!("driven-{id}")), text, w * n as f32, Driver::Routine, about).into_any_element(),
                 _ => div().into_any_element(),
             }
         };
         let all = controls::engine(e, scripted);
         let find = |id: &str| all.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| controls::engine_choice(id.to_string(), None, String::new(), false, scripted));
-        let gear = choice("gear", controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |e, g| e.ctl.gear = g as u8, cx);
-        let ignition = choice("ignition", IgnitionChoice::ALL.iter().map(|&c| controls::ignition_label(c)).collect(), find("ignition"), 52.0, |e, i| e.ctl.ignition = IgnitionChoice::ALL[i], cx);
-        let warmup = choice("warmup", controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |e, i| e.ctl.warmup_rate = controls::WARMUP_RATES[i], cx);
-        let labelled = |label: &'static str, control: AnyElement| h_flex().gap_2().h(px(t.row_ctrl)).child(div().w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(muted).child(label)).child(control);
+        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |e, g| e.ctl.gear = g as u8, cx);
+        let ignition = choice(
+            "ignition",
+            "ign",
+            glossary::text("veh.Ignition"),
+            IgnitionChoice::ALL.iter().map(|&c| controls::ignition_label(c)).collect(),
+            find("ignition"),
+            52.0,
+            |e, i| e.ctl.ignition = IgnitionChoice::ALL[i],
+            cx,
+        );
+        let warmup = choice("warmup", "warmup", glossary::text("veh.Warm-up"), controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |e, i| e.ctl.warmup_rate = controls::WARMUP_RATES[i], cx);
+        let labelled = |label: &'static str, control: AnyElement| {
+            h_flex()
+                .gap_2()
+                .h(px(t.row_ctrl))
+                .child(div().id(SharedString::from(format!("label-{label}"))).w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(muted).child(label).tooltip(theme::tip(glossary::text(&format!("veh.{label}")))))
+                .child(control)
+        };
 
         let column = v_flex()
             .gap_1()
             .flex_none()
             .w(px(CONTROLS_W))
             .child(row(EngineSlider::Throttle, "Throttle", &|v| format!("{v:.0} %")))
-            .child(labelled("Gear", gear).child(div().font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0))))
+            .child(labelled("Gear", gear).child(div().id("clutch").font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0)).tooltip(theme::gloss("veh.Clutch"))))
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
             .child(h_flex().w_full().children(main_switches))
             .child(theme::probe(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")), "rpm-row"))
@@ -323,7 +361,7 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    )), false), theme::tip("Ambient")))
+                    )), false), theme::gloss("veh.Cold")))
                     .child(theme::probe(theme::tipped("engine-hot-tip", theme::button(Button::new("engine-hot").xsmall().label("Hot").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             if let Some(e) = this.machine.engine_mut() {
@@ -333,7 +371,7 @@ impl EecApp {
                             this.refocus(window, cx);
                             cx.notify();
                         },
-                    )), false), theme::tip(shown(units::temp_c(), 90.0, 0))), "@engine-hot")),
+                    )), false), theme::tip(glossary::with("veh.Hot", &format!("Coolant {}", shown(units::temp_c(), 90.0, 0))))), "@engine-hot")),
             )
             .child(labelled("Ignition", ignition));
         h_flex()
@@ -343,6 +381,20 @@ impl EecApp {
             .child(theme::probe(column, "engine-controls"))
             .child(theme::probe(v_flex().gap_1().w(px(FAULTS_W)).flex_none().children(faults), "engine-switches"))
     }
+}
+
+/// The ECU's state lamps in the Vehicle header: label, the reading that lights it, and its role.
+pub const ECU_LAMPS: [(&str, fn(&A9lReadings) -> bool, theme::Role); 5] = [
+    ("Cranking", |r| r.cranking, theme::Role::Warn),
+    ("Underspeed", |r| r.underspeed, theme::Role::Warn),
+    ("Synced", |r| r.synced, theme::Role::Ok),
+    ("Sequential", |r| r.fuel_in_sync, theme::Role::Ok),
+    ("Closed loop", |r| r.closed_loop, theme::Role::Ok),
+];
+
+/// The glossary key of the engine switch labelled `label` (one entry for every coil).
+pub fn switch_key(label: &str) -> String {
+    if label.starts_with("Coil ") && label.ends_with(" open") { "switch.Coil open".into() } else { format!("switch.{label}") }
 }
 
 /// What flipping the engine switch `id` does.
@@ -501,19 +553,26 @@ fn render_readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> Div {
     let (l2, e2) = READOUT_2;
     let group1 = v_flex()
         .flex_none()
-        .child(table::row().child(table::header_cell("", l1, false)).child(table::header_cell(engine_head, e1, true)).child(table::header_cell("ECU", r1, true)))
-        .children(first.into_iter().map(|row| {
+        .child(
             table::row()
-                .child(table::label_cell(row.label, l1))
+                .child(table::header_cell("", l1, false))
+                .child(table::header_cell(engine_head, e1, true).id("readout-engine-1").tooltip(theme::gloss("veh.Engine")))
+                .child(table::header_cell("ECU", r1, true).id("readout-ecu").tooltip(theme::gloss("veh.ECU"))),
+        )
+        .children(first.into_iter().map(|row| {
+            let label = table::label_cell(row.label, l1).id(SharedString::from(format!("readout-{}", row.label))).tooltip(theme::tip(glossary::text(&format!("readout.{}", row.label))));
+            // The tooltip shots rest on the ECT row.
+            table::row()
+                .child(if row.label == "ECT" { theme::probe(label, "@readout-ect") } else { label })
                 .child(table::num_cell(row.engine.clone(), e1).when(none(&row.engine), |d| d.text_color(c.muted)))
                 .child(table::num_cell(row.ecu.clone(), r1).map(|d| if none(&row.ecu) { d.text_color(c.muted) } else if row.warn { d.text_color(c.warn) } else { d }))
         }));
     let group2 = v_flex()
         .flex_none()
-        .child(table::row().child(table::header_cell("", l2, false)).child(table::header_cell(engine_head, e2, true)))
+        .child(table::row().child(table::header_cell("", l2, false)).child(table::header_cell(engine_head, e2, true).id("readout-engine-2").tooltip(theme::gloss("veh.Engine"))))
         .children(second.into_iter().map(|row| {
             table::row()
-                .child(table::label_cell(row.label, l2))
+                .child(table::label_cell(row.label, l2).id(SharedString::from(format!("readout-{}", row.label))).tooltip(theme::tip(glossary::text(&format!("readout.{}", row.label)))))
                 .child(table::num_cell(row.engine.clone(), e2).when(none(&row.engine), |d| d.text_color(c.muted)))
         }));
     h_flex().flex_none().items_start().gap_3().child(group1).child(group2)

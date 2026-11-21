@@ -19,9 +19,10 @@ impl EecApp {
     pub(crate) fn render_disasm(&mut self, cx: &mut Context<Self>) -> Div {
         let has_rom = self.has_rom();
 
-        let header = theme::header_bar("Disassembly")
+        let header = theme::header_bar_tip("Disassembly", "disasm-title", crate::glossary::text("disasm.Disassembly"))
             .child(theme::goto_input("goto", &self.goto_input, self.goto_invalid, has_rom))
-            .child(
+            .child(theme::tipped(
+                "follow-tip",
                 Checkbox::new("follow")
                     .xsmall()
                     .tab_stop(false)
@@ -35,10 +36,12 @@ impl EecApp {
                         this.refocus(window, cx);
                         cx.notify();
                     })),
-            )
+                theme::gloss("disasm.Follow PC"),
+            ))
             .child(div().flex_1())
-            .child(theme::probe(div().flex_none().child(self.render_break_on(cx)), "@break-on"))
-            .child(
+            .child(theme::probe(div().id("break-on-tip").flex_none().child(self.render_break_on(cx)).tooltip(theme::gloss("disasm.Break on")), "@break-on"))
+            .child(theme::tipped(
+                "clear-bps-tip",
                 Button::new("clear-bps")
                     .xsmall()
                     .ghost()
@@ -50,7 +53,8 @@ impl EecApp {
                         this.refocus(window, cx);
                         cx.notify();
                     })),
-            );
+                theme::gloss("disasm.Clear breakpoints"),
+            ));
 
         let body = if has_rom {
             div()
@@ -71,7 +75,7 @@ impl EecApp {
                 this.refocus(window, cx);
                 this.open_rom_dialog(cx);
             }));
-            theme::empty("No ROM", Some(theme::main_action(open, true))).into_any_element()
+            theme::empty("No ROM", Some(theme::tipped("open-empty-tip", theme::main_action(open, true), theme::gloss("tb.Open ROM")).into_any_element())).into_any_element()
         };
 
         theme::probe(v_flex().flex_1().min_w_0().h_full().child(header).child(body), "disasm")
@@ -90,7 +94,7 @@ impl EecApp {
                 let item = |label: &'static str, checked: bool, set: fn(&mut BreakOn, bool)| {
                     let app = app.clone();
                     // The label at the control size (the kit's menu text is a step larger).
-                    PopupMenuItem::element(move |_, _| div().text_size(px(theme::tok().t_ui)).child(label)).checked(checked).on_click(move |_, window, cx| {
+                    PopupMenuItem::element(move |_, _| div().id(label).text_size(px(theme::tok().t_ui)).child(label).tooltip(theme::tip(crate::glossary::text(&format!("break.{label}"))))).checked(checked).on_click(move |_, window, cx| {
                         let _ = app.update(cx, |this, cx| {
                             set(&mut this.machine.break_on, !checked);
                             this.refocus(window, cx);

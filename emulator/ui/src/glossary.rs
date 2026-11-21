@@ -792,6 +792,296 @@ mod tests {
         }
     }
 
+    /// Every item on screen, as (where, the label shown, its glossary key). The inventory of the
+    /// panels: each has a definition. Items built from data (pin names, readout rows, lamps,
+    /// dials, segments) are also checked from the arrays the panels draw from, below.
+    const INVENTORY: &[(&str, &str, &str)] = &[
+        ("toolbar", "Open ROM", "tb.Open ROM"),
+        ("toolbar", "Run", "tb.Run"),
+        ("toolbar", "Pause", "tb.Pause"),
+        ("toolbar", "Step", "tb.Step"),
+        ("toolbar", "Reset", "tb.Reset"),
+        ("toolbar", "Key cycle", "tb.Key cycle"),
+        ("toolbar", "1x", "speed.1x"),
+        ("toolbar", "10x", "speed.10x"),
+        ("toolbar", "Max", "speed.Max"),
+        ("toolbar", "Instruments", "tb.Instruments"),
+        ("toolbar", "ROM name, size, strategy", "tb.rom"),
+        ("status bar", "No ROM", "run.No ROM"),
+        ("status bar", "Running", "run.Running"),
+        ("status bar", "Paused", "run.Paused"),
+        ("status bar", "Stopped  reason", "run.Stopped"),
+        ("status bar", "Time", "status.Time"),
+        ("status bar", "Speed", "status.Speed"),
+        ("status bar", "N rpm", "status.rpm"),
+        ("status bar", "λ", "status.λ"),
+        ("status bar", "Spark", "status.Spark"),
+        ("status bar", "Load", "status.Load"),
+        ("status bar", "CL / OL", "status.loop"),
+        ("status bar", "MIL", "status.MIL"),
+        ("status bar", "routine, Step a/b", "status.routine"),
+        ("status bar", "Instructions", "counter.Instructions"),
+        ("status bar", "WD kicks", "counter.WD kicks"),
+        ("status bar", "WD resets", "counter.WD resets"),
+        ("status bar", "Illegal", "counter.Illegal"),
+        ("status bar", "Interrupts", "counter.Interrupts"),
+        ("status bar", "Breakpoints", "counter.Breakpoints"),
+        ("CPU", "CPU", "cpu.CPU"),
+        ("CPU", "PC", "cpu.PC"),
+        ("CPU", "SP", "cpu.SP"),
+        ("CPU", "PSW", "cpu.PSW"),
+        ("CPU", "Z", "flag.Z"),
+        ("CPU", "N", "flag.N"),
+        ("CPU", "V", "flag.V"),
+        ("CPU", "VT", "flag.VT"),
+        ("CPU", "C", "flag.C"),
+        ("CPU", "ST", "flag.ST"),
+        ("CPU", "I", "flag.I"),
+        ("CPU", "States", "cpu.States"),
+        ("CPU", "Registers", "cpu.Registers"),
+        ("CPU", "0-F (columns)", "cpu.col"),
+        ("CPU", "00-F0 (rows)", "cpu.row"),
+        ("CPU", "00-01", "cpu.zero"),
+        ("CPU", "10-11", "cpu.SP"),
+        ("CPU", "XX Changed", "cpu.Changed"),
+        ("disassembly", "Disassembly", "disasm.Disassembly"),
+        ("disassembly", "Go to", "disasm.Go to"),
+        ("disassembly", "Follow PC", "disasm.Follow PC"),
+        ("disassembly", "Break on", "disasm.Break on"),
+        ("disassembly", "Break on > Breakpoints", "break.Breakpoints"),
+        ("disassembly", "Break on > Illegal", "break.Illegal"),
+        ("disassembly", "Break on > Watchdog", "break.Watchdog"),
+        ("disassembly", "Clear breakpoints", "disasm.Clear breakpoints"),
+        ("disassembly", "No ROM: Open ROM", "tb.Open ROM"),
+        ("right column", "State", "pane.State"),
+        ("right column", "Inputs", "pane.Inputs"),
+        ("right column", "Codes", "pane.Codes"),
+        ("State", "OUTPUTS", "state.Outputs"),
+        ("State", "LSO (02)", "sfr.LSO"),
+        ("State", "BIDI (03) latch, pins", "sfr.BIDI"),
+        ("State", "BIDI latch / pins", "state.latch"),
+        ("State", "TIMER AND INTERRUPTS", "state.Timer and interrupts"),
+        ("State", "Timer", "state.Timer"),
+        ("State", "In service", "state.In service"),
+        ("State", "Mask (08)", "sfr.Int mask"),
+        ("State", "Pending (09)", "sfr.Int pending"),
+        ("State", "I/O status (0A)", "sfr.I/O status"),
+        ("State", "HSI sample (0B)", "sfr.HSI sample"),
+        ("State", "HSI mask (0C)", "sfr.HSI mask"),
+        ("State", "Taken", "state.Taken"),
+        ("State", "HSO", "state.HSO"),
+        ("State", "CAM entries", "state.CAM entries"),
+        ("State", "n: time cmd", "state.cam"),
+        ("State", "Fired", "state.Fired"),
+        ("State", "CAM overflows", "state.CAM overflows"),
+        ("State", "HSO0-HSO9", "state.hso"),
+        ("State", "Hz, %", "inputs.pulse"),
+        ("State", "A/D AND WATCHDOG", "state.A/D and watchdog"),
+        ("State", "Last A/D", "state.Last A/D"),
+        ("State", "Watchdog", "state.Watchdog"),
+        ("Inputs", "A/D INPUTS", "inputs.A/D inputs"),
+        ("Inputs", "N.NNN V", "inputs.counts"),
+        ("Inputs", "HSI INPUTS", "inputs.HSI inputs"),
+        ("Inputs", "STI grounded", "inputs.STI grounded"),
+        ("Codes", "Run KOEO", "codes.Run KOEO"),
+        ("Codes", "Run KOER", "codes.Run KOER"),
+        ("Codes", "MIL", "status.MIL"),
+        ("Codes", "TROUBLE CODES", "codes.Trouble codes"),
+        ("Codes", "Fast", "codes.Fast"),
+        ("Codes", "Slow", "codes.Slow"),
+        ("Codes", "On demand, Memory", "codes.codes"),
+        ("Codes", "Sent a-b s, n pulses", "codes.Sent"),
+        ("Codes", "Log full at", "codes.Log full"),
+        ("bottom tabs", "Memory", "tab.Memory"),
+        ("bottom tabs", "HSO log", "tab.HSO log"),
+        ("bottom tabs", "Trace", "tab.Trace"),
+        ("bottom tabs", "Vehicle", "tab.Vehicle"),
+        ("bottom tabs", "Routines", "tab.Routines"),
+        ("Memory", "Addr", "mem.Addr"),
+        ("Memory", "0 1 .. F", "mem.cols"),
+        ("Memory", "Go to", "disasm.Go to"),
+        ("HSO log", "#", "log.#"),
+        ("HSO log", "States", "log.States"),
+        ("HSO log", "t ms", "log.t ms"),
+        ("HSO log", "Time", "log.Time"),
+        ("HSO log", "Cmd", "log.Cmd"),
+        ("HSO log", "Bits", "log.Bits"),
+        ("HSO log", "n events", "log.events"),
+        ("Trace", "#", "trace.#"),
+        ("Trace", "PC", "trace.PC"),
+        ("Trace", "Instruction", "trace.Instruction"),
+        ("Trace", "SP", "trace.SP"),
+        ("Trace", "PSW", "trace.PSW"),
+        ("Trace", "States", "trace.States"),
+        ("Trace", "Record", "trace.Record"),
+        ("Trace", "n instructions", "trace.count"),
+        ("Vehicle", "Vehicle", "veh.Vehicle"),
+        ("Vehicle", "Start", "veh.Start"),
+        ("Vehicle", "Stop", "veh.Stop"),
+        ("Vehicle", "Off / Stalled / Cranking / Running", "veh.mode"),
+        ("Vehicle", "PIP", "veh.PIP"),
+        ("Vehicle", "Throttle", "veh.Throttle"),
+        ("Vehicle", "Gear", "veh.Gear"),
+        ("Vehicle", "Clutch", "veh.Clutch"),
+        ("Vehicle", "Brake", "veh.Brake"),
+        ("Vehicle", "RPM", "veh.RPM"),
+        ("Vehicle", "Rollers", "veh.Rollers"),
+        ("Vehicle", "Ambient", "veh.Ambient"),
+        ("Vehicle", "Warm-up", "veh.Warm-up"),
+        ("Vehicle", "Cold", "veh.Cold"),
+        ("Vehicle", "Hot", "veh.Hot"),
+        ("Vehicle", "Ignition", "veh.Ignition"),
+        ("Vehicle", "Engine (column)", "veh.Engine"),
+        ("Vehicle", "ECU (column)", "veh.ECU"),
+        ("Routines", "BUILT-IN", "routine.Built-in"),
+        ("Routines", "SAVED", "routine.Saved"),
+        ("Routines", "Run", "routine.Run"),
+        ("Routines", "Stop", "routine.Stop"),
+        ("Routines", "Save", "routine.Save"),
+        ("Routines", "Save as", "routine.Save as"),
+        ("Routines", "New", "routine.New"),
+        ("Routines", "Revert", "routine.Revert"),
+        ("Routines", "Delete", "routine.Delete"),
+        ("Routines", "n steps, Engine", "routine.status"),
+        ("Routines", "n passed, n failed, Step", "routine.result"),
+        ("Routines", "log line", "routine.log"),
+        ("Instruments", "Dashboard", "ins.Dashboard"),
+        ("Instruments", "Tables", "ins.Tables"),
+        ("Instruments", "Curves", "ins.Curves"),
+        ("Instruments", "GEAR, Clutch", "dash.GEAR"),
+        ("Instruments", "Injector PW", "dash.Injector PW"),
+        ("Instruments", "MAF", "dash.MAF"),
+        ("Instruments", "Target AFR", "dash.Target AFR"),
+        ("Instruments", "ACT", "dash.ACT"),
+        ("Instruments", "mph", "dial.mph"),
+        ("Instruments", "km/h", "dial.km/h"),
+        ("Instruments", "ECT °F", "dial.ECT °F"),
+        ("Instruments", "ECT °C", "dial.ECT °C"),
+        ("Tables", "UNDEFINED", "ins.Undefined"),
+        ("Tables", "No lookup routine", "ins.No lookup routine"),
+        ("Tables", "None read", "ins.None read"),
+        ("Tables", "✓", "ins.Read with defined size"),
+        ("Tables", "✗", "ins.Read with other size"),
+        ("Tables", "address", "ins.addr"),
+        ("Tables", "rows × columns", "ins.size"),
+        ("Tables", "unit", "ins.unit"),
+        ("Tables", "λ", "ins.λ"),
+        ("Tables", "AFR", "ins.AFR"),
+        ("Tables", "used when", "ins.used when"),
+        ("Tables", "Live / Idle", "ins.Live"),
+        ("Tables", "ago, n reads", "ins.reads"),
+        ("Tables", "Read with n columns", "ins.Read with other size"),
+        ("Tables", "Not read since reset", "ins.Not read since reset"),
+        ("Tables", "blend", "ins.blend"),
+        ("Tables", "row axis", "ins.row axis"),
+        ("Tables", "column axis", "ins.col axis"),
+        ("Curves", "✓", "ins.Read"),
+        ("Curves", "input axis", "ins.x axis"),
+        ("Curves", "output axis", "ins.y axis"),
+        ("Curves", "X raw", "ins.X raw"),
+        ("Curves", "Y raw", "ins.Y raw"),
+        ("Curves", "n points", "ins.points"),
+        ("Tables", "addr  rows+ × columns", "ins.found table"),
+        ("Curves", "addr  byte / word", "ins.found curve"),
+    ];
+
+    #[test]
+    fn every_inventoried_item_has_a_definition() {
+        let missing: Vec<_> = INVENTORY.iter().filter(|(_, _, k)| def(k).is_none()).collect();
+        assert!(missing.is_empty(), "no definition for {missing:?}");
+    }
+
+    /// The items the panels draw from data: every one has a definition under the key the panel
+    /// looks it up by.
+    #[test]
+    fn every_drawn_item_has_a_definition() {
+        use crate::panels::engine::{ECU_LAMPS, PLANTS, readouts, switch_key};
+        let mut keys: Vec<String> = Vec::new();
+        let mut add = |prefix: &str, labels: &mut dyn Iterator<Item = String>| keys.extend(labels.map(|l| format!("{prefix}.{l}")));
+        add("flag", &mut crate::panels::cpu::FLAGS.iter().map(|s| s.to_string()));
+        add("sfr", &mut crate::labels::SFR_NAMES.iter().map(|s| s.to_string()));
+        add("int", &mut crate::labels::INT_BITS.iter().map(|s| s.to_string()));
+        add("ios", &mut crate::labels::IOS_BITS.iter().map(|s| s.to_string()));
+        add("counter", &mut crate::panels::toolbar::COUNTERS.iter().map(|c| c.0.to_string()));
+        add("tab", &mut crate::panels::bottom::TABS.iter().map(|t| t.0.to_string()));
+        add("pane", &mut crate::app::RightPane::ALL.iter().map(|p| p.0.to_string()));
+        add("plant", &mut PLANTS.iter().map(|p| p.1.to_string()));
+        add("speed", &mut crate::run_loop::Speed::ALL.iter().map(|s| s.label().to_string()));
+        add("ecu", &mut ECU_LAMPS.iter().map(|l| l.0.to_string()));
+        add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
+        add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
+        add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
+        let (a, b) = readouts(None, None);
+        add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None };
+        let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
+        add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
+        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+            if let Some(d) = &l.definition {
+                add("group", &mut d.tables.iter().map(|t| t.group.name().to_string()).chain(d.functions.iter().map(|f| f.group.name().to_string())));
+            }
+        }
+        // Every engine switch, with either ignition.
+        let e = eec_emu::ledger::Registry::builtin().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
+        keys.extend(crate::controls::engine_switches(&e).into_iter().map(|(_, l, _)| switch_key(&l)));
+        keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
+        // The Vehicle tab's labelled rows look up `veh.LABEL`.
+        keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));
+        let missing: Vec<_> = keys.iter().filter(|k| def(k).is_none()).collect();
+        assert!(missing.is_empty(), "drawn items with no definition: {missing:?}");
+        assert!(keys.len() > 100, "{} keys", keys.len());
+    }
+
+    /// Every pin the built-in strategies name has a definition (another strategy's names that
+    /// match get it too; a name with none shows its port and bit).
+    #[test]
+    fn every_named_pin_has_a_definition() {
+        let generic = &crate::labels::GENERIC;
+        let mut missing = Vec::new();
+        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+            let names = crate::labels::for_ledger(Some(l));
+            let all = names.ad.iter().zip(generic.ad.iter()).chain(names.hsi.iter().zip(generic.hsi.iter())).chain(names.lso.iter().zip(generic.lso.iter())).chain(names.bidi.iter().zip(generic.bidi.iter()));
+            for (n, g) in all {
+                if n != g && def(&format!("sig.{n}")).is_none() {
+                    missing.push(n.to_string());
+                }
+            }
+        }
+        assert!(missing.is_empty(), "named pins with no definition: {missing:?}");
+    }
+
+    /// Every key the source names as a literal (`"veh.Start"`, `"ins.Live"`) has an entry: a
+    /// tooltip that looks up a key with no entry would show nothing.
+    #[test]
+    fn every_key_the_source_names_has_an_entry() {
+        let prefixes: BTreeSet<&str> = TERMS.iter().filter_map(|(k, _)| k.split_once('.').map(|(p, _)| p)).collect();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut seen = 0;
+        let mut missing = Vec::new();
+        for sub in [dir.clone(), dir.join("panels")] {
+            for e in std::fs::read_dir(&sub).expect("ui/src is readable").flatten() {
+                let p = e.path();
+                let name = p.file_name().unwrap().to_string_lossy().to_string();
+                if p.extension().is_none_or(|x| x != "rs") || name == "glossary.rs" || name == "copy_lint.rs" {
+                    continue;
+                }
+                let src = std::fs::read_to_string(&p).expect("source is readable");
+                for (lit, line) in crate::copy_lint::screen_strings(&src) {
+                    let Some((prefix, rest)) = lit.split_once('.') else { continue };
+                    if !prefixes.contains(prefix) || rest.is_empty() || lit.contains('{') {
+                        continue;
+                    }
+                    seen += 1;
+                    if def(&lit).is_none() {
+                        missing.push(format!("{name}:{line}: {lit}"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "keys with no entry:\n{}", missing.join("\n"));
+        assert!(seen > 80, "only {seen} literal keys found");
+    }
+
     #[test]
     fn pins_compose_the_definition_and_the_identity() {
         assert_eq!(pin(Port::Bidi, 3, "AM1"), format!("{}\nBIDI bit 3 (SFR 03)", text("sig.AM1")));

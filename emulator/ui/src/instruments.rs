@@ -11,6 +11,7 @@ use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, 
 use crate::gates::Control;
 use crate::machine::{Command, StopReason};
 use crate::gauge::Gauge;
+use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens};
 use crate::units;
 use eec_emu::engine::A9lReadings;
@@ -267,9 +268,9 @@ impl Render for Instruments {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(theme::tip(tip))))
-            .child(Tab::new().label("Tables"))
-            .child(Tab::new().label("Curves"));
+            .child(Tab::new().label("Dashboard").disabled(dash_off).tooltip(theme::tip(glossary::with("ins.Dashboard", dash_tip.unwrap_or("")))))
+            .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
+            .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
         let transport = snap.as_ref().map(|s| {
             h_flex()
@@ -290,7 +291,7 @@ impl Render for Instruments {
                             })),
                         s.can_run,
                     ),
-                    theme::tip_action(if s.running { "Pause" } else { "Run" }, Box::new(RunPause)),
+                    theme::tip_action(glossary::text(if s.running { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
                 ))
                 .child(theme::tipped(
                     "ins-step-tip",
@@ -308,7 +309,7 @@ impl Render for Instruments {
                             })),
                         false,
                     ),
-                    theme::tip_action("Step", Box::new(StepOnce)),
+                    theme::tip_action(glossary::text("tb.Step"), Box::new(StepOnce)),
                 ))
         });
         // Instruments opens only with a ROM loaded, and closes with the emulator window.
@@ -347,8 +348,10 @@ impl Render for Instruments {
 
 // ----------------------------------------------------------------------------- dashboard
 
-fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
+fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
     v_flex()
+        .id(label)
+        .tooltip(theme::tip(glossary::text(&format!("dash.{label}"))))
         .relative()
         .w(px(108.))
         .p_1()
@@ -357,6 +360,15 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Div {
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(value))
         .children(theme::bevel(theme::Frame::Sunken))
+}
+
+/// The dashboard's lamps, left to right.
+pub(crate) const DASH_LAMPS: [&str; 10] = ["CHECK ENGINE", "CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED", "RUN", "STALLED", "IGN LOS", "SELF-TEST", "DYNO"];
+
+/// A dial with its definition in the tooltip; `i` keeps the dials apart.
+fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
+    let about = glossary::text(&format!("dial.{}", g.label));
+    g.render(t).id(("dial", i)).tooltip(theme::tip(about))
 }
 
 /// What the dials show, from the engine (when it is the vehicle) or the ECU.
@@ -490,23 +502,24 @@ impl Instruments {
         let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
         let (tach, speedo, gauges) = dash_gauges(&values, big, small);
         let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
-        // One lamp row across the top.
-        let lamps = h_flex()
-            .w_full()
-            .h(px(DASH_LAMPS_H))
-            .flex_none()
-            .justify_center()
-            .gap_1()
-            .child(theme::indicator_pill("CHECK ENGINE", s.mil == Some(true), theme::Role::Warn))
-            .child(theme::indicator_pill("CLOSED LOOP", r.is_some_and(|r| r.closed_loop), theme::Role::Ok))
-            .child(theme::indicator_pill("SEQUENTIAL", r.is_some_and(|r| r.fuel_in_sync), theme::Role::Ok))
-            .child(theme::indicator_pill("CRANKING", ecu_mode(r) == Some(EcuMode::Crank), theme::Role::Warn))
-            .child(theme::indicator_pill("UNDERSPEED", ecu_mode(r) == Some(EcuMode::Underspeed), theme::Role::Warn))
-            .child(theme::indicator_pill("RUN", ecu_mode(r) == Some(EcuMode::Run), theme::Role::Ok))
-            .child(theme::indicator_pill("STALLED", e.is_some_and(|e| e.stalled), theme::Role::Error))
-            .child(theme::indicator_pill("IGN LOS", e.is_some_and(|e| e.ign_los), theme::Role::Error))
-            .child(theme::indicator_pill("SELF-TEST", s.sti, theme::Role::Info))
-            .child(theme::indicator_pill("DYNO", e.is_some_and(|e| e.hold), theme::Role::Info));
+        // One lamp row across the top, each lamp's definition in its tooltip.
+        let lit = [
+            (s.mil == Some(true), theme::Role::Warn),
+            (r.is_some_and(|r| r.closed_loop), theme::Role::Ok),
+            (r.is_some_and(|r| r.fuel_in_sync), theme::Role::Ok),
+            (ecu_mode(r) == Some(EcuMode::Crank), theme::Role::Warn),
+            (ecu_mode(r) == Some(EcuMode::Underspeed), theme::Role::Warn),
+            (ecu_mode(r) == Some(EcuMode::Run), theme::Role::Ok),
+            (e.is_some_and(|e| e.stalled), theme::Role::Error),
+            (e.is_some_and(|e| e.ign_los), theme::Role::Error),
+            (s.sti, theme::Role::Info),
+            (e.is_some_and(|e| e.hold), theme::Role::Info),
+        ];
+        let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
+            let pill = theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}"))));
+            // The first lamp is the one the tooltip shots rest on.
+            if i == 0 { theme::probe(pill, "@dash-lamp").into_any_element() } else { pill.into_any_element() }
+        }));
         let centre = v_flex()
             .w(px(DASH_CENTRE_W))
             .flex_none()
@@ -514,6 +527,8 @@ impl Instruments {
             .gap_2()
             .child(
                 h_flex()
+                    .id("dash-gear")
+                    .tooltip(theme::gloss("dash.GEAR"))
                     .gap_2()
                     .items_end()
                     .child(div().text_size(px(t.t_note)).text_color(c.muted).child("GEAR"))
@@ -539,8 +554,8 @@ impl Instruments {
             .items_center()
             .bg(c.bg)
             .child(theme::probe(lamps, "dash-lamps"))
-            .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(tach.render(t)).child(centre).child(speedo.render(t)))
-            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().map(|g| g.render(t))))
+            .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(dial(tach, 6, t)).child(centre).child(dial(speedo, 7, t)))
+            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| dial(g, i, t))))
     }
 }
 
@@ -652,12 +667,12 @@ impl Instruments {
                 let t = &d.tables[i];
                 if group != Some(t.group) {
                     group = Some(t.group);
-                    list = list.child(theme::section(t.group.name()));
+                    list = list.child(theme::section_tip(t.group.name(), ("table-group", n), glossary::text(&format!("group.{}", t.group.name()))));
                     n += 1;
                 }
                 let badge = match tables::confirmed(t, &s.cursor) {
-                    Some(true) => ("✓", ok, Some("Read with defined size".into())),
-                    Some(false) => ("✗", err, s.cursor.get(t.addr).map(|h| format!("Read with {} columns", h.ncols).into())),
+                    Some(true) => ("✓", ok, Some(glossary::text("ins.Read with defined size").into())),
+                    Some(false) => ("✗", err, s.cursor.get(t.addr).map(|h| glossary::with("ins.Read with other size", &format!("Read with {} columns", h.ncols)).into())),
                     None => ("", ok, None),
                 };
                 let selected = self.table == Some(Sel::Defined(i));
@@ -673,13 +688,13 @@ impl Instruments {
             }
         }
         let found = found_tables(s);
-        list = list.child(theme::section("Undefined"));
+        list = list.child(theme::section_tip("Undefined", "undefined-section", glossary::text("ins.Undefined")));
         n += 1;
         if s.cursor.hooks().table.is_none() {
-            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
+            list = list.child(div().id("no-lookup").text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine").tooltip(theme::gloss("ins.No lookup routine")));
             n += 1;
         } else if found.is_empty() {
-            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
+            list = list.child(div().id("none-read").text_size(px(theme::tok().t_note)).text_color(muted).child("None read").tooltip(theme::gloss("ins.None read")));
             n += 1;
         }
         for (k, &(a, h)) in found.iter().enumerate() {
@@ -687,7 +702,7 @@ impl Instruments {
             if selected {
                 sel_child = Some(n);
             }
-            list = list.child(list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, selected).on_click(cx.listener(
+            list = list.child(list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, selected).tooltip(theme::gloss("ins.found table")).on_click(cx.listener(
                 move |this, _: &ClickEvent, window, cx| {
                     this.table = Some(Sel::Found(a));
                     window.focus(&this.tables_focus, cx);
@@ -754,18 +769,19 @@ impl Instruments {
         // title already names its address, and its row count is the rows read so far.
         let defined = matches!(self.table, Some(Sel::Defined(_)));
         let nrows = cells.len() / ncols.max(1);
-        let span = |t: String| div().font_family(theme::mono()).text_color(muted).child(t);
+        let span = |key: &'static str, t: String| div().id(key).font_family(theme::mono()).text_color(muted).child(t).tooltip(theme::gloss(key));
+        let unit_about = glossary::join(glossary::text("ins.unit"), glossary::def(&format!("ins.{unit}")).unwrap_or(""));
         let mut head = h_flex()
             .gap_3()
             .items_center()
             .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
-            .when(defined, |d| d.child(span(format!("{addr:04X}"))))
-            .child(span(if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
-            .when(!unit.is_empty(), |d| d.child(span(unit.clone())));
+            .when(defined, |d| d.child(span("ins.addr", format!("{addr:04X}"))))
+            .child(span("ins.size", if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
+            .when(!unit.is_empty(), |d| d.child(div().id("ins.unit").font_family(theme::mono()).text_color(muted).child(unit.clone()).tooltip(theme::tip(unit_about))));
         if stoich.is_some() {
             head = head.child(theme::segmented(
                 "afr-toggle",
-                vec![theme::Segment::new("λ"), theme::Segment::new("AFR")],
+                vec![theme::Segment::new("λ").about(glossary::text("ins.λ")), theme::Segment::new("AFR").about(glossary::text("ins.AFR"))],
                 Some(self.afr as usize),
                 true,
                 40.0,
@@ -778,7 +794,7 @@ impl Instruments {
         out = out.child(head);
         // What the definition says the table is for: one line under the title.
         if !used_when.is_empty() {
-            out = out.child(div().w_full().text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(used_when.clone()));
+            out = out.child(div().id("used-when").w_full().text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(used_when.clone()).tooltip(theme::tip(glossary::with("ins.used when", &used_when))));
         }
         // Live line.
         let live = match hit {
@@ -794,20 +810,21 @@ impl Instruments {
                 };
                 let stale = s.states.saturating_sub(h.state) > STATES_PER_SECOND;
                 h_flex()
+                    .id("table-live")
                     .gap_3()
                     .child(live_state(!stale))
                     .child(div().font_family(theme::mono()).child(format!("{}, {}  →  {fmt_v}", axis_reading(&axes.0.0, &axes.0.1, &rv), axis_reading(&axes.1.0, &axes.1.1, &cv))))
-                    .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
+                    .child(div().id("table-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)).tooltip(theme::gloss("ins.reads")))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
-                        d.child(div().text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)))
+                        d.child(div().id("table-other-size").text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)).tooltip(theme::gloss("ins.Read with other size")))
                     })
             }
-            None => h_flex().text_color(muted).child("Not read since reset"),
+            None => h_flex().id("table-not-read").text_color(muted).child("Not read since reset").tooltip(theme::gloss("ins.Not read since reset")),
         };
         out = out.child(live);
         // The ledger's blend relation over this table.
         if let Some(b) = &s.blend {
-            out = out.child(div().text_color(muted).child(b.clone()));
+            out = out.child(div().id("table-blend").text_color(muted).child(b.clone()).tooltip(theme::gloss("ins.blend")));
         }
         // Grid.
         let cw = 58.0;
@@ -815,10 +832,18 @@ impl Instruments {
         let cell_box = |text: String| div().w(px(cw)).h(px(ch)).flex_none().flex().items_center().justify_center().font_family(theme::mono()).child(text);
         // The axis titles above the grid: the row axis over the row labels, the column axis over
         // the column headers.
-        let axis_title_cell = |w: f32, text: String| div().w(px(w)).flex_none().px_1().text_size(px(tk.t_note)).text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(text);
+        let axis_title_cell = |key: &'static str, name: &str, w: f32, text: String| {
+            let about = glossary::join(glossary::text(key), glossary::term(name).unwrap_or(""));
+            div().id(key).w(px(w)).flex_none().px_1().text_size(px(tk.t_note)).text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(text).tooltip(theme::tip(about))
+        };
         let mut grid = v_flex()
             .gap(px(1.))
-            .child(h_flex().gap(px(1.)).child(axis_title_cell(cw + 20.0, row_name.clone())).child(axis_title_cell((cw + 1.0) * ncols as f32 - 1.0, col_name.clone())))
+            .child(
+                h_flex()
+                    .gap(px(1.))
+                    .child(axis_title_cell("ins.row axis", &axes.0.0, cw + 20.0, row_name.clone()))
+                    .child(axis_title_cell("ins.col axis", &axes.1.0, (cw + 1.0) * ncols as f32 - 1.0, col_name.clone())),
+            )
             .child(
                 h_flex()
                     .gap(px(1.))
@@ -890,9 +915,11 @@ fn definition_header(name: &str) -> Div {
 
 /// A lamp and `Live` while the strategy reads the table or curve, `Idle` once it has not for a
 /// second.
-fn live_state(live: bool) -> Div {
+fn live_state(live: bool) -> Stateful<Div> {
     let c = theme::tok().c;
     h_flex()
+        .id("live-state")
+        .tooltip(theme::gloss("ins.Live"))
         .gap_1()
         .child(theme::lamp_dot(live, theme::DOT, theme::Role::Ok, false))
         .child(div().text_color(if live { c.ok } else { c.muted }).child(if live { "Live" } else { "Idle" }))
@@ -956,10 +983,10 @@ impl Instruments {
                 let f = &d.functions[i];
                 if group != Some(f.group) {
                     group = Some(f.group);
-                    list = list.child(theme::section(f.group.name()));
+                    list = list.child(theme::section_tip(f.group.name(), ("func-group", n), glossary::text(&format!("group.{}", f.group.name()))));
                     n += 1;
                 }
-                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", ok, Some("Read".into())) } else { ("", ok, None) };
+                let badge = if s.cursor.get_fn(f.addr).is_some() { ("✓", ok, Some(glossary::text("ins.Read").into())) } else { ("", ok, None) };
                 let selected = self.func == Some(Sel::Defined(i));
                 if selected {
                     sel_child = Some(n);
@@ -973,14 +1000,14 @@ impl Instruments {
             }
         }
         let found = found_funcs(s);
-        list = list.child(theme::section("Undefined"));
+        list = list.child(theme::section_tip("Undefined", "undefined-section", glossary::text("ins.Undefined")));
         n += 1;
         let h = s.cursor.hooks();
         if h.byte_fn.is_none() && h.word_fn.is_none() {
-            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine"));
+            list = list.child(div().id("no-lookup").text_size(px(theme::tok().t_note)).text_color(muted).child("No lookup routine").tooltip(theme::gloss("ins.No lookup routine")));
             n += 1;
         } else if found.is_empty() {
-            list = list.child(div().text_size(px(theme::tok().t_note)).text_color(muted).child("None read"));
+            list = list.child(div().id("none-read").text_size(px(theme::tok().t_note)).text_color(muted).child("None read").tooltip(theme::gloss("ins.None read")));
             n += 1;
         }
         for (k, &(a, fh)) in found.iter().enumerate() {
@@ -988,7 +1015,7 @@ impl Instruments {
             if selected {
                 sel_child = Some(n);
             }
-            list = list.child(list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, selected).on_click(cx.listener(
+            list = list.child(list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, selected).tooltip(theme::gloss("ins.found curve")).on_click(cx.listener(
                 move |this, _: &ClickEvent, window, cx| {
                     this.func = Some(Sel::Found(a));
                     window.focus(&this.funcs_focus, cx);
@@ -1027,6 +1054,11 @@ impl Instruments {
             (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &xc.unit), yc.unit.clone(), f.y_decimals),
             (Some(Sel::Found(a)), _) => (format!("Curve {a:04X}"), a, "X raw".to_string(), "Y raw".to_string(), 0),
             _ => return out.child(div().text_color(muted).child("No curve")),
+        };
+        // The axes' definitions: input and output, and the input's term where the glossary has it.
+        let (x_about, y_about) = match def {
+            Some(f) => (glossary::join(glossary::text("ins.x axis"), glossary::term(&f.x_name).unwrap_or("")), glossary::text("ins.y axis").to_string()),
+            None => (glossary::text("ins.X raw").to_string(), glossary::text("ins.Y raw").to_string()),
         };
         let conv_pts: Vec<(f64, f64)> = s.points.iter().map(|&(x, y)| (xc.apply(x), yc.apply(y))).collect();
         let pts = &conv_pts;
@@ -1113,7 +1145,7 @@ impl Instruments {
         let x_axis = div().relative().w(px(w)).h(px(label_h)).children(x_ticks.iter().map(|&x| tick(x).left(px(fx(x) - 30.0)).w(px(60.)).flex().justify_center()));
         let chart_box = v_flex()
             .gap_1()
-            .child(h_flex().child(div().w(px(52.)).flex_none()).child(div().text_size(px(tk.t_note)).text_color(muted).child(y_label.clone())))
+            .child(h_flex().child(div().w(px(52.)).flex_none()).child(div().id("curve-y-label").text_size(px(tk.t_note)).text_color(muted).child(y_label.clone()).tooltip(theme::tip(y_about.clone()))))
             .child(
                 h_flex()
                     .gap_1()
@@ -1123,21 +1155,22 @@ impl Instruments {
                     .child(div().relative().border_1().border_color(theme::border()).bg(if tk.bevel.is_some() { c.list } else { c.surface }).child(chart).children(theme::bevel(theme::Frame::Sunken))),
             )
             .child(h_flex().gap_1().child(div().w(px(48.)).flex_none()).child(x_axis))
-            .child(h_flex().gap_1().child(div().w(px(48.)).flex_none()).child(div().w(px(w)).flex().justify_center().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone())));
+            .child(h_flex().gap_1().child(div().w(px(48.)).flex_none()).child(div().id("curve-x-label").w(px(w)).flex().justify_center().text_size(px(tk.t_note)).text_color(muted).child(x_label.clone()).tooltip(theme::tip(x_about.clone()))));
         let live = match (input, y_at, s.func_hit) {
             (Some(x), Some(y), Some(hh)) => h_flex()
+                .id("curve-live")
                 .gap_3()
                 .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
                 .child(div().font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&format!("{y:.prec$}", prec = y_dec.max(1)), &y_unit))))
-                .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count))),
-            _ => h_flex().text_color(muted).child("Not read since reset"),
+                .child(div().id("curve-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count)).tooltip(theme::gloss("ins.reads"))),
+            _ => h_flex().id("curve-not-read").text_color(muted).child("Not read since reset").tooltip(theme::gloss("ins.Not read since reset")),
         };
         // The breakpoints as a 1-D table.
         let cellw = 64.0;
-        let row = |label: String, vals: Vec<(String, bool)>| {
+        let row = |id: &'static str, label: String, about: String, vals: Vec<(String, bool)>| {
             h_flex()
                 .gap(px(1.))
-                .child(theme::table::label_cell(label, 90.).h(px(tk.cell)).flex().items_center().text_size(px(tk.t_note)))
+                .child(theme::table::label_cell(label, 90.).id(id).h(px(tk.cell)).flex().items_center().text_size(px(tk.t_note)).tooltip(theme::tip(about)))
                 .children(vals.into_iter().map(move |(v, dim)| theme::table::num_cell(v, cellw).h(px(tk.cell)).flex().items_center().justify_end().bg(c.raised).when(dim, |d| d.text_color(muted))))
         };
         // The end points' X is the sentinel of the full input range: shown muted.
@@ -1145,17 +1178,17 @@ impl Instruments {
         let sentinel = |i: usize| n_pts > 3 && (i == 0 || i == n_pts - 1);
         let xs = pts.iter().enumerate().map(|(i, p)| (fmt_num(p.0), sentinel(i))).collect();
         let ys = pts.iter().map(|p| (format!("{:.prec$}", p.1, prec = y_dec), false)).collect();
-        let span = |t: String| div().font_family(theme::mono()).text_color(muted).child(t);
+        let span = |key: &'static str, t: String| div().id(key).font_family(theme::mono()).text_color(muted).child(t).tooltip(theme::gloss(key));
         out.child(
             h_flex()
                 .gap_3()
                 .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
-                .when(def.is_some(), |d| d.child(span(format!("{addr:04X}"))))
-                .child(span(format!("{} points", pts.len()))),
+                .when(def.is_some(), |d| d.child(span("ins.addr", format!("{addr:04X}"))))
+                .child(span("ins.points", format!("{} points", pts.len()))),
         )
             .child(live)
             .child(chart_box)
-            .child(div().id("curve-points").max_w_full().overflow_x_scroll().child(v_flex().gap(px(1.)).child(row(x_label, xs)).child(row(y_label, ys))))
+            .child(div().id("curve-points").max_w_full().overflow_x_scroll().child(v_flex().gap(px(1.)).child(row("curve-x-row", x_label, x_about, xs)).child(row("curve-y-row", y_label, y_about, ys))))
     }
 }
 

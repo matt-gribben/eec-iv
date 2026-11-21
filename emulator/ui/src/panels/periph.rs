@@ -3,6 +3,7 @@
 //! decoded from the STO line). Data comes from `Machine::periph_view` and `Machine::sto_blocks`.
 
 use crate::app::{EecApp, RightPane};
+use crate::glossary::{self, Port};
 use crate::labels::{INT_BITS, IOS_BITS};
 use crate::machine::PeriphView;
 use crate::panels::toolbar::group;
@@ -13,7 +14,6 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 
@@ -34,7 +34,7 @@ impl EecApp {
         let border = theme::border();
         let t = theme::tok();
         // The segments, remembered for the session; one click reaches each.
-        let segments = RightPane::ALL.iter().map(|(label, _)| theme::Segment::new(*label)).collect();
+        let segments = RightPane::ALL.iter().map(|(label, _)| theme::Segment::new(*label).about(glossary::text(&format!("pane.{label}")))).collect();
         let select = theme::segmented(
             "right-pane",
             segments,
@@ -73,16 +73,21 @@ impl EecApp {
         // slider's thumb would move by itself); the slider returns when it lets go.
         let ad_rows = (0..16usize).map(|ch| {
             let c = controls::ad(&self.machine, ch);
+            let about = glossary::pin(Port::Ad, ch, labels.ad[ch]);
             let (control, raw, dim) = match c.kind {
-                Kind::Meter { value, frac } => (theme::meter(("ad-driven", ch), frac, c.by.unwrap_or(Driver::Bench)).into_any_element(), value, false),
+                Kind::Meter { value, frac } => {
+                    let meter = theme::meter(("ad-driven", ch), frac, c.by.unwrap_or(Driver::Bench), &about);
+                    // The tooltip shots rest on channel 8's meter.
+                    (if ch == 8 { theme::probe(meter, "@ad-meter-8") } else { meter }.into_any_element(), value, false)
+                }
                 Kind::Slider { value, enabled } => (Slider::new(&self.ad_sliders[ch]).disabled(!enabled).into_any_element(), value, !enabled),
                 _ => (div().into_any_element(), 0.0, true),
             };
-            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim)
+            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim, about)
                 .text_size(px(t.t_note))
-                .child(div().w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)))
+                .child(div().id(("ad-volts", ch)).w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)).tooltip(theme::gloss("inputs.counts")))
         });
-        let ad = v_flex().gap_1().w_full().child(theme::section("A/D inputs")).children(ad_rows);
+        let ad = v_flex().gap_1().w_full().child(theme::section_tip("A/D inputs", "ad-section", glossary::text("inputs.A/D inputs"))).children(ad_rows);
         let hsi = self.render_hsi(labels, cx);
         v_flex().gap_1().w_full().child(ad).child(hsi)
     }
@@ -98,8 +103,9 @@ impl EecApp {
         // self-test profile, or KOER with a vehicle that is not Engine).
         let run = |id: &'static str, label: &'static str, file: &'static str, this: &EecApp, cx: &mut Context<EecApp>| {
             let gate = builtin_gate(&this.machine, file);
+            let about = glossary::with(&format!("codes.{label}"), gate.err().filter(|t| has_rom && !t.is_empty()).unwrap_or(""));
             theme::probe(
-                div().id((id, 0usize)).flex_none().when_some(gate.err().filter(|t| has_rom && !t.is_empty()), |d, tip| d.tooltip(theme::tip(tip))).child(theme::button(
+                div().id((id, 0usize)).flex_none().tooltip(theme::tip(about)).child(theme::button(
                     Button::new(id)
                         .xsmall()
                         .label(label)
@@ -120,14 +126,14 @@ impl EecApp {
         // Gate: CONSUMERS[self_test] "ui Codes": without a self-test profile the section stays,
         // every field shows NO_VALUE and the header carries the tooltip.
         let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| has_rom);
-        let header = theme::section("Trouble codes").id("codes-header").when_some(off, |h, tip| h.tooltip(theme::tip(tip)));
+        let header = theme::section_tip("Trouble codes", "codes-header", glossary::with("codes.Trouble codes", off.unwrap_or("")));
         let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil(v)).child(header);
         if off.is_some() {
-            return panel.children(["Fast", "Slow"].map(|label| {
+            return panel.children(CODE_CLASSES.map(|label| {
                 h_flex()
                     .gap_2()
-                    .child(div().w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label))
-                    .child(div().font_family(theme::mono()).child(format!("On demand {NO_VALUE}   Memory {NO_VALUE}")))
+                    .child(div().id(ElementId::Name(format!("code-class-off-{label}").into())).w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label).tooltip(theme::tip(glossary::text(&format!("codes.{label}")))))
+                    .child(div().id(ElementId::Name(format!("code-kinds-off-{label}").into())).font_family(theme::mono()).child(format!("On demand {NO_VALUE}   Memory {NO_VALUE}")).tooltip(theme::gloss("codes.codes")))
             }));
         }
         let full_at = self.machine.sto_log_full_at();
@@ -137,7 +143,7 @@ impl EecApp {
         if fast.is_none() && slow.is_none() {
             panel = panel.child(note("None".into()));
         }
-        for (label, block) in [("Fast", fast), ("Slow", slow)] {
+        for (label, block) in CODE_CLASSES.into_iter().zip([fast, slow]) {
             if let Some(b) = block {
                 panel = panel.child(code_row(label, &b));
             }
@@ -145,9 +151,11 @@ impl EecApp {
         if let Some(t) = full_at {
             panel = panel.child(
                 div()
+                    .id("codes-log-full")
                     .text_size(px(theme::tok().t_note))
                     .text_color(theme::tok().c.warn)
-                    .child(format!("Log full at {t:.1} s")),
+                    .child(format!("Log full at {t:.1} s"))
+                    .tooltip(theme::gloss("codes.Log full")),
             );
         }
         panel
@@ -160,13 +168,12 @@ impl EecApp {
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 let on = v.lso >> b & 1 == 1;
-                let tip: SharedString = format!("LSO {b}").into();
                 Some(
                     div()
                         .id("mil")
                         .py_1()
                         .child(theme::indicator_sized("MIL", on, theme::Role::Warn, theme::MIL_DOT))
-                        .tooltip(theme::tip(tip))
+                        .tooltip(theme::tip(glossary::with("status.MIL", &glossary::identity(Port::Lso, b as usize))))
                         .into_any_element(),
                 )
             }
@@ -178,7 +185,7 @@ impl EecApp {
                     .py_1()
                     .child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT))
                     .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
-                    .tooltip(theme::tip(tip))
+                    .tooltip(theme::tip(glossary::with("status.MIL", tip)))
                     .into_any_element(),
             ),
             // A self-test profile that names no lamp.
@@ -191,16 +198,23 @@ impl EecApp {
         let muted = theme::muted();
         let labels = self.labels;
         let note = |text: &'static str| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
-        let bits = |names: [&'static str; 8], value: u8| {
-            h_flex().flex_wrap().gap_1().children(names.into_iter().enumerate().map(|(b, n)| theme::chip(n, value >> b & 1 == 1)))
+        // One chip per bit, its definition in the tooltip (`prefix.NAME`); `id` keeps the rows apart.
+        let bits = |id: &'static str, prefix: &'static str, names: [&'static str; 8], value: u8| {
+            h_flex().flex_wrap().gap_1().children(
+                names.into_iter().enumerate().map(move |(b, n)| theme::chip(n, value >> b & 1 == 1).id((id, b)).tooltip(theme::tip(glossary::text(&format!("{prefix}.{n}"))))),
+            )
         };
 
         let mil = self.machine.mil_bit();
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, lso_role(b as u8, mil))),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, lso_role(b as u8, mil)).id(("lso-bit", b)).tooltip(theme::tip(glossary::pin(Port::Lso, b, n)))),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.bidi.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, theme::Role::Ok)),
+            labels.bidi.iter().enumerate().map(|(b, n)| {
+                let lamp = theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, theme::Role::Ok).id(("bidi-bit", b)).tooltip(theme::tip(glossary::pin(Port::Bidi, b, n)));
+                // The tooltip shots rest on BIDI bit 3.
+                if b == 3 { theme::probe(lamp, "@bidi-3") } else { lamp }
+            }),
         );
 
         let taken: Vec<String> =
@@ -210,9 +224,11 @@ impl EecApp {
             note("Empty").into_any_element()
         } else {
             v_flex()
+                .id("hso-cam")
                 .font_family(theme::mono())
                 .text_size(px(theme::tok().t_note))
                 .children(v.hso_cam.iter().enumerate().map(|(i, e)| format!("{i}: time {:04X}  cmd {:02X} ({:08b})", e.time, e.cmd, e.cmd)))
+                .tooltip(theme::gloss("state.cam"))
                 .into_any_element()
         };
         let fired = if v.hso_fired >= v.hso_log_limit && v.hso_log_limit > 0 {
@@ -224,46 +240,47 @@ impl EecApp {
         v_flex()
             .gap_1()
             .w_full()
-            .child(theme::section("Outputs"))
-            .child(theme::kv("LSO (02)", format!("{:02X}  {:08b}", v.lso, v.lso)))
+            .child(theme::section_tip("Outputs", "state-outputs", glossary::text("state.Outputs")))
+            .child(theme::kv_tip("state-lso", "LSO (02)", format!("{:02X}  {:08b}", v.lso, v.lso), glossary::sfr(0x02)))
             .child(lso_lamps)
-            .child(theme::kv("BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi)).pt_1())
+            .child(theme::kv_tip("state-bidi", "BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), glossary::join(&glossary::sfr(0x03), glossary::text("state.latch"))).pt_1())
             .child(bidi_lamps)
-            .child(theme::section("Timer and interrupts"))
+            .child(theme::section_tip("Timer and interrupts", "state-timer-section", glossary::text("state.Timer and interrupts")))
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv("Timer", format!("{:04X}", v.timer)))
-                    .child(theme::kv("In service", v.in_service.to_string())),
+                    .child(theme::kv_tip("state-timer", "Timer", format!("{:04X}", v.timer), glossary::text("state.Timer")))
+                    .child(theme::kv_tip("state-in-service", "In service", v.in_service.to_string(), glossary::text("state.In service"))),
             )
-            .child(row_label("Mask (08)", v.int_mask))
-            .child(bits(INT_BITS, v.int_mask))
-            .child(row_label("Pending (09)", v.int_pending))
-            .child(bits(INT_BITS, v.int_pending))
-            .child(row_label("I/O status (0A)", v.io_status))
-            .child(bits(IOS_BITS, v.io_status))
+            .child(row_label("Mask (08)", 0x08, v.int_mask))
+            .child(bits("int-mask", "int", INT_BITS, v.int_mask))
+            .child(row_label("Pending (09)", 0x09, v.int_pending))
+            .child(bits("int-pending", "int", INT_BITS, v.int_pending))
+            .child(row_label("I/O status (0A)", 0x0A, v.io_status))
+            .child(bits("io-status", "ios", IOS_BITS, v.io_status))
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv("HSI sample (0B)", format!("{:02X}", v.hsi_pins)))
-                    .child(theme::kv("HSI mask (0C)", format!("{:02X}", v.hsi_mask))),
+                    .child(theme::kv_tip("state-hsi-sample", "HSI sample (0B)", format!("{:02X}", v.hsi_pins), glossary::sfr(0x0B)))
+                    .child(theme::kv_tip("state-hsi-mask", "HSI mask (0C)", format!("{:02X}", v.hsi_mask), glossary::sfr(0x0C))),
             )
-            .child(theme::kv("Taken", if taken.is_empty() { NO_VALUE.to_string() } else { taken.join(", ") }))
-            .child(theme::section("HSO"))
-            .child(theme::kv("CAM entries", format!("{} / {}", v.hso_cam.len(), v.hso_cam_depth)))
+            .child(theme::kv_tip("state-taken", "Taken", if taken.is_empty() { NO_VALUE.to_string() } else { taken.join(", ") }, glossary::text("state.Taken")))
+            .child(theme::section_tip("HSO", "state-hso-section", glossary::text("state.HSO")))
+            .child(theme::kv_tip("state-cam", "CAM entries", format!("{} / {}", v.hso_cam.len(), v.hso_cam_depth), glossary::text("state.CAM entries")))
             .child(cam)
-            .child(theme::kv("Fired", fired))
-            .child(theme::kv("CAM overflows", group(v.hso_overflows)))
+            .child(theme::kv_tip("state-fired", "Fired", fired, glossary::text("state.Fired")))
+            .child(theme::kv_tip("state-overflows", "CAM overflows", group(v.hso_overflows), glossary::text("state.CAM overflows")))
             // Each channel's activity from its edge ring: lit while it switches, with frequency
             // and duty (a level sampled per frame would alias).
             .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
-                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row))
+                let about = glossary::join(glossary::text("state.hso"), &glossary::identity(Port::Hso, ch));
+                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row, &about))
             })))
-            .child(theme::section("A/D and watchdog"))
-            .child(theme::kv("Last A/D", ad_text(v, labels.ad)))
-            .child(theme::kv("Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }))
+            .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
+            .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))
+            .child(theme::kv_tip("state-watchdog", "Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }, glossary::text("state.Watchdog")))
     }
 }
 
@@ -283,6 +300,9 @@ pub fn lso_role(b: u8, mil: Option<u8>) -> theme::Role {
     if mil == Some(b) { theme::Role::Warn } else { theme::Role::Ok }
 }
 
+/// The code classes, in the order their rows show.
+pub const CODE_CLASSES: [&str; 2] = ["Fast", "Slow"];
+
 fn code_row(label: &'static str, b: &StoBlock) -> Div {
     let (mut demand, mut memory) = b.split_at_separator();
     if b.class == PulseClass::Slow {
@@ -295,17 +315,20 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
         .child(
             h_flex()
                 .gap_2()
-                .child(div().w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label))
-                .child(div().font_family(theme::mono()).child(format!("On demand {}   Memory {}", join(&demand), join(&memory)))),
+                .child(div().id(ElementId::Name(format!("code-class-{label}").into())).w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label).tooltip(theme::tip(glossary::text(&format!("codes.{label}")))))
+                .child(div().id(ElementId::Name(format!("code-kinds-{label}").into())).font_family(theme::mono()).child(format!("On demand {}   Memory {}", join(&demand), join(&memory))).tooltip(theme::gloss("codes.codes"))),
         )
-        .child(div().pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
+        .child(div().id(ElementId::Name(format!("code-sent-{label}").into())).pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
             "Sent {:.1}-{:.1} s, {} pulses",
             b.start, b.end, b.pulses
-        )))
+        )).tooltip(theme::gloss("codes.Sent")))
 }
 
-fn row_label(label: &'static str, value: u8) -> Div {
-    theme::kv(label, format!("{value:02X}")).pt_1()
+/// A register's label and value, the register's definition in the tooltip.
+fn row_label(label: &'static str, addr: usize, value: u8) -> Stateful<Div> {
+    let row = theme::kv_tip(("sfr-row", addr), label, format!("{value:02X}"), glossary::sfr(addr)).pt_1();
+    // The tooltip shots rest on the interrupt mask.
+    if addr == 0x08 { theme::probe(row, "@mask-08") } else { row }
 }
 
 fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
