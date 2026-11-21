@@ -236,7 +236,7 @@ Detail folders: [`../02-processors/8061/`](../02-processors/8061/), [`../02-proc
 
 **FACT** (Cloud HSO): 12-slot CAM rotates one position per state time → full scan **12 state times** → time resolution **12 × state time** (2.4 µs × 12 = 28.8 µs at 15 MHz if those numbers apply consistently — verify against silicon notes).
 
-**UNKNOWN:** Exact crystal frequencies for every production module family; Motorola vs Intel edge-timing differences at temperature (Cloud warns Motorola parts “slip spec” / bus loading sensitivity at high temp on 15–18 MHz parts).
+**Crystal per image:** decided from the ROMs for the 8061 images (12, 15 or 18 MHz: `05-hardware-io/boards/eec-iv/rom-demand.md` §1) and for most 8065 images ([io-timing.md](../05-hardware-io/io-timing.md) §1.3, §1.3.1). **UNKNOWN:** Motorola vs Intel edge-timing differences at temperature (Cloud warns Motorola parts “slip spec” / bus loading sensitivity at high temp on 15–18 MHz parts).
 
 ---
 

@@ -97,7 +97,7 @@ The 8065 is a **16-bit** machine with:
 
 **FACT (community eectuning):** EEC-V strategies often list processor clock **24 MHz**.
 
-**CONFLICT (C21 in [io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts)):** Manual table max 20 MHz (FACT) vs community 24 MHz EEC-V. Which crystal each EEC-V image was built for is decidable from the ROMs (the 8065 form of the 1 ms-tick search, with the 32-state tick), not yet done.  
+**CONFLICT (C21 in [io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts)):** Manual table max 20 MHz (FACT) vs community 24 MHz EEC-V. From the ROMs ([io-timing.md §1.3.1](../../05-hardware-io/io-timing.md)): P3M and CCAQA are 18 MHz (FACT, two features), CDAN4/CDAN6/CQAB1 18 MHz (INFERENCE, strong), RZASA and NGIC9 15-20 MHz (INFERENCE); none is shown to need 24 MHz.  
 **INFERENCE:** Either later steppings / modules run faster than the printed table, or the “24 MHz” figure is crystal or peripheral related. Emulator should make crystal and state-time parameters configurable and not hard-code 15 MHz 8061 defaults when loading 8065 bins.
 
 ---

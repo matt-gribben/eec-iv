@@ -166,8 +166,69 @@ mercury64_KID2_P3M.bin: 18 MHz x256: K=48000000 at 8:5f2b:
 # P3M 8:5f1e-5f33: R2c = 2 x (timer delta / edge count); K = 48,000,000 = 256 x 187,500, so K / R2c = 128 x Hz at 18 MHz.
 # No such constant for 15, 20 or 24 MHz in any image; none in NGIC9 or RZASA.
 
-## Feature 3: DUCE HLOS count (0x0F61; DUCE state = 3/f, count x 18 states). HWREF 17-3.4 (PDF 407): EOSC 15-20 MHz drives the CPU through BXTAL.
-P3M 0x15B3 (8:3e4f, 8:4396): 99,990 states = 16.67 ms at 18 MHz, 20.0 ms at 15 MHz
-CDAN4 BBS4 [Rfe+2] (bank 1, Rfe = 0x56de by regpeek): 10667 = 32.0 ms at 18 MHz, 24.0 ms at 24 MHz
-RZASA CBR2 [Rfe+2] (bank 1, Rfe = 0x75c8): 25000 = 75.0 ms at 18 MHz, 56.25 ms at 24 MHz
-NGIC9 writes the DUCE keys (8:29a3, 8:47e3); count from calibration (0xff00 at start-up)
+## Feature 2, opened: what each constant is divided by
+# P3M 8:5ef2-5f33. [R6c+50] = time tag of the last HSI2 edge and [R6c+4e] the last period (HSI handler 8:4132-413f);
+# [R6c+52] = timer at the window start (8:5ed6 'stw R6'); Rac = edges in the window. So R2c = 2 x ticks per edge and
+# 48,000,000 / R2c = 128 x edges per second at 5.333 us per tick (18 MHz).
+8:5ef2: a3,6c,4e,30         ldw   R30,[R6c+4e]
+8:5ef6: a3,6c,50,2a         ldw   R2a,[R6c+50]
+8:5efa: ac,ac,32            ldzbw R32,Rac
+8:5efd: 11,ac               clrb  Rac
+8:5eff: 30,32,07            jnb   B0,R32,5f09
+8:5f02: 17,ac               incb  Rac
+8:5f04: 05,32               decw  R32
+8:5f06: 68,30,2a            sb2w  R2a,R30
+8:5f09: fb                  ei    
+8:5f0a: 8b,ff,04,01,30      cmpw  R30,[Rfe+104]
+8:5f0f: db,08               jc    5f19
+8:5f11: 11,ac               clrb  Rac
+8:5f13: c3,6c,52,06         stw   R6,[R6c+52]
+8:5f17: 20,59               sjmp  5f72
+8:5f19: 99,01,32            cmpb  R32,1
+8:5f1c: d1,54               jleu  5f72
+8:5f1e: 4b,6c,52,2a,2c      sb3w  R2c,R2a,[R6c+52]
+8:5f23: 01,2e               clrw  R2e
+8:5f25: 0d,01,2c            shldw R2c,1
+8:5f28: 8c,32,2c            divw  R2c,R32
+8:5f2b: a1,00,6c,38         ldw   R38,6c00
+8:5f2f: a1,dc,02,3a         ldw   R3a,2dc
+# CCAQA VML0 8:53e3-5412: the same form ('stw R6,[Rda+d6]' at the window start; timer delta x 2 / edge count; 47,999,983 / it).
+8:53e3: c3,da,d6,06         stw   R6,[Rda+d6]
+8:53e7: b0,13,39            ldb   R39,R13
+8:53ea: c7,da,d8,39         stb   R39,[Rda+d8]
+8:53ee: fb                  ei    
+8:53ef: 20,3d               sjmp  542e
+8:53f1: 99,01,2e            cmpb  R2e,1
+8:53f4: d1,38               jleu  542e
+8:53f6: 4b,da,d6,30,28      sb3w  R28,R30,[Rda+d6]
+8:53fb: ac,32,2a            ldzbw R2a,R32
+8:53fe: bb,da,d8,2a         sbbb  R2a,[Rda+d8]
+8:5402: 01,2a               clrw  R2a
+8:5404: 0d,01,28            shldw R28,1
+8:5407: 8c,2e,28            divw  R28,R2e
+8:540a: a1,ef,6b,34         ldw   R34,6bef
+8:540e: a1,dc,02,36         ldw   R36,2dc
+8:5412: 8c,28,34            divw  R34,R28
+8:5415: ef,35,e3            call  374d
+8:5418: 42,01,34,00         an3w  R0,R34,[R0++]
+# CDAN4 BBS4 1:d4d2-d4e7: 187,496 / R34, R34 = byte [Rfc+35b] x [Re6+f4] / 480: a rate computed from RAM/calibration,
+# not a timer delta (same block at 8:e3a2-e3b7; CDAN6 and CQAB1 the same). If R34 is in events per second, 187,496/R34
+# is ticks per event at 18 MHz: INFERENCE.
+1:d4d2: af,fd,5b,03,34      ldzbw R34,[Rfc+35b]
+1:d4d7: 6f,e6,f4,34         ml2w  R34,[Re6+f4]
+1:d4db: 8d,e0,01,34         divw  R34,1e0
+1:d4df: a1,68,dc,40         ldw   R40,dc68
+1:d4e3: a1,02,00,42         ldw   R42,2
+1:d4e7: 8c,34,40            divw  R40,R34
+1:d4ea: d5,03               jnv   d4ef
+1:d4ec: bd,ff,40            ldsbw R40,ff
+# P3M's other two 32-bit dividends: 43,200,000 (8:6540-6548) and 21,600,000 (8:6583-658b) = 0.9 and 0.45 x 48,000,000;
+# divided by R28 (8:6538, 8:658b), a quotient computed just before; not opened further.
+
+## Feature 3: DUCE HLOS count (0x0F61; DUCE state = 3/f, count x 18 states). HWREF 17-3.4 (PDF 407): EOSC 15-20 MHz,
+## intended to drive the CPU through BXTAL.
+P3M 0x15B3 (8:3e4f, 8:4396): 99,990 states = 16.67 ms at 18 MHz (20.0 ms at 15 MHz). P3M is 18 MHz by features 1 and 2,
+  so its count is not 20 ms: the 8061 images' 20.0 ms (ZA0/ANTI 0x15B3 at 15 MHz, DZA1 0x1A0A at 18 MHz) is not a rule.
+CDAN4 BBS4 [Rfe+2] (bank 1, Rfe = 0x56de by regpeek): 10,667 = 32.0 ms at 18 MHz.
+RZASA CBR2 [Rfe+2] (bank 1, Rfe = 0x75c8): 25,000. NGIC9 writes the DUCE keys (8:29a3, 8:47e3); count from calibration.
+Not used as crystal evidence (see P3M).

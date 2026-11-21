@@ -12,7 +12,7 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 | C2 | A/D conversion time | Table cell **8.7 µs** vs software prose **26.1 µs minimum** @ 20 MHz | **Resolved:** 174 machine states (Table 6-8, Fig 6-31, PDF 240, pocket B3); 8.7 µs = 174 crystal periods. [io-timing.md §5.1](../../05-hardware-io/io-timing.md#51-the-8065-87-µs-vs-261-µs-conflict-c20-resolved) |
 | C3 | 32 of 40 IRQs: HSI vs HSO | Wikipedia says HSI/HSO event system; Ford prose assigns **32 to HSO functions** | Prefer Ford manual |
 | C4 | Dual 8065 in late EEC-IV | chipsetc.com claims two 8065s in 1994 | **Unverified** — need PCB photos / part marks |
-| C5 | “Speed tripled” (Wikipedia EEC-V) | Vague vs 15→20/24 MHz | Treat as marketing; use measured clocks |
+| C5 | “Speed tripled” (Wikipedia EEC-V) | Vague vs 15→20/24 MHz | Treat as marketing; the ROMs give 18 MHz for five 8065 strategies ([io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1) |
 
 ---
 

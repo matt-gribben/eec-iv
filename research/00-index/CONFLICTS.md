@@ -99,7 +99,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 | **Claim A** | Ford Table 1-2: **20 MHz** max. |
 | **Claim B** | eectuning EEC-V practice: strategies/modules often cited at **24 MHz**. |
 | **Sources** | `02-processors/8065/open-questions.md` C1; [`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) C21. |
-| **Status** | **OPEN**. Ford's 20 MHz limit is FACT; which crystal each EEC-V image was built for is decidable from the ROMs (8065 form of the 1 ms-tick search), not yet done. |
+| **Status** | **Mostly resolved** ([io-timing.md](../05-hardware-io/io-timing.md) §1.3.1, C21). Ford's 20 MHz limit is FACT. From the ROMs: P3M and CCAQA are 18 MHz (FACT, two features: tick 187-188 ticks of 5.33 µs, and 256 × 187,500 ticks per second); CDAN4, CDAN6, CQAB1 18 MHz (INFERENCE, strong); RZASA and NGIC9 15-20 MHz (INFERENCE, from their DUCE), value not yet settled. No image on disk is shown to need 24 MHz. |
 | **Working model** | Configurable crystal/state time; do not hard-code 15 MHz 8061 defaults for 8065 bins. |
 
 ---

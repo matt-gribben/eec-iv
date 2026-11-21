@@ -35,7 +35,7 @@ Priority: **P0** = will not boot multi-bank strategies; **P1** = boots but wrong
 | 16 | Dual ADC pipelines + arbitration | Immediate vs timed; byte-only result rules |
 | 17 | I/O expander mode | Optional for modules that use external decoder |
 | 18 | Watchdog + pause/reset interactions | KAM retention paths |
-| 19 | Crystal/state-time parameter | 20 vs 24 MHz; HSO/HSI µs scale |
+| 19 | Crystal/state-time parameter | per image: 18 MHz for P3M, CCAQA, CDAN4, CDAN6, CQAB1; 15-20 MHz for RZASA, NGIC9 ([io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1, C21); HSO/HSI µs scale |
 | 20 | Interrupt-suppressed instruction list | POPP, ROMBANK, SIGND, DI, ROMBANK+CALL… |
 | 21 | Divide N-flag correct on 8065 | Behavioral delta vs 8061 |
 | 22 | Companion MMIO (DUCE/CART/EBC) | PWM, SCP, HLOS — strategy may hang if missing |

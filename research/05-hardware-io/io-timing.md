@@ -148,16 +148,18 @@ The same two features as rom-demand, in 8065 form (tick = 96/f, so 1 ms = 156.25
 Evidence: [`runs/eecv-crystal.txt`](./io-timing/runs/eecv-crystal.txt) (listings by `eec-dis`,
 ROM bytes, and register values after a headless run).
 
-| Strategy (images) | Periodic tick ISR (HSO code 0x16, kicks the watchdog) | Ticks-per-second constant | HLOS count | Crystal |
-|---|---|---|---|---|
-| P3M (1, 56 KB) | `ad3w Re,R58,bc` @8:42b6: entry time + **188** ticks (1.003 ms at 18 MHz) | `48,000,000` @8:5f2b = 256 × 187,500: frequency × 128 from a period in ticks (8:5f1e-5f33) | 0x15B3 = 16.7 ms at 18 MHz | **18 MHz**: FACT (two features agree) |
-| CDAN4 (23), CDAN6 (1), CQAB1 (1), CCAQA (2) | `ad3w Re,R48,bb` (CDAN4 @1:662a, CCAQA @1:5b42, CQAB1 @1:6667): entry time + **187** ticks | `187,496` ≈ 187,500 in every image (CDAN4 @1:d4df and 8:e3af); CCAQA also 2,999,996 (16 ×) and 47,999,983 (256 ×) | CDAN4 BBS4 10,667 from calibration = 32.0 ms at 18 MHz | **18 MHz**: FACT (two features agree) |
-| RZASA (2) | `ad3w Re,R6,[Rce+56]` @0:2532; calibration table: **250** ticks (4/6 cylinders) or **281** (8 cylinders, the table both images select) | none found | CBR2 25,000 = 75.0 ms at 18 MHz, 56.25 ms at 24 | **CONFLICT within the ROM** (C21): 250 = 1 ms only at 24 MHz; 281 = 1.50 ms and 25,000 = 75.0 ms are round at 18 MHz. Lean 18 MHz (INFERENCE: these boards carry a DUCE, whose oscillator is specified 15-20 MHz and drives the CPU, HWREF 17-3.4, PDF 407) |
-| NGIC9 (10) | drift-free `ad2w Rb8,fa` @8:31ee, written to reserved slot 0 (8:322b-3246): **250** ticks | none found | from calibration | **≤ 20 MHz** by the same DUCE argument (INFERENCE); 18 or 20 not settled (§12.2) |
+| Strategy (images) | Periodic tick ISR (HSO code 0x16, kicks the watchdog) | Ticks-per-second constant | Crystal |
+|---|---|---|---|
+| P3M (1, 56 KB) | `ad3w Re,R58,bc` @8:42b6: entry time + **188** ticks (1.003 ms at 18 MHz) | `48,000,000` = 256 × 187,500, divided by 2 × the timer ticks per HSI2 edge (8:5ef2-5f33): edges per second × 128 at 5.33 µs per tick | **18 MHz**: FACT (two features agree) |
+| CCAQA (2) | `ad3w Re,R48,bb` @1:5b42: entry time + **187** ticks | `47,999,983` ≈ 256 × 187,500, divided by the same timer-delta form (8:53e3-5412); also 187,496 and 2,999,996 | **18 MHz**: FACT (two features agree) |
+| CDAN4 (23), CDAN6 (1), CQAB1 (1) | `ad3w Re,R48,bb` (CDAN4 and CDAN6 @1:662a, CQAB1 @1:6667): **187** ticks | `187,496` ≈ 187,500 in every image (CDAN4 @1:d4df, 8:e3af), divided by a rate computed from RAM and calibration (byte × word / 480), not by a timer delta | **18 MHz**: INFERENCE (strong): the tick is FACT; the constant matches 18 MHz ticks per second but its divisor was not traced to a time |
+| RZASA (2) | `ad3w Re,R6,[Rce+56]` @0:2532; calibration table: **250** ticks (4/6 cylinders) or **281** (8 cylinders, the table both images select) | none found | **15-20 MHz** (INFERENCE: the boards carry a DUCE, whose oscillator is specified 15-20 MHz and meant to drive the CPU, HWREF 17-3.4, PDF 407); which value is not settled (§12.2). 250 ticks = 1 ms only at 24 MHz, outside both Ford ranges (C21) |
+| NGIC9 (10) | drift-free `ad2w Rb8,fa` @8:31ee, written to reserved slot 0 (8:322b-3246): **250** ticks | none found | **15-20 MHz**, same argument and same open point |
 
 Every image of one strategy has the same tick code at the same address (FACT, the scan in the
-evidence file). So the 8065 tick at the crystal of the 18 MHz strategies is 5.33 µs, and "1 ms" in
-their code is 187-188 ticks.
+evidence file). So in the 18 MHz strategies the 8065 tick is 5.33 µs and "1 ms" is 187-188 ticks.
+The DUCE HLOS count is not a crystal feature: P3M, 18 MHz by two features, writes 0x15B3, which is
+16.7 ms at 18 MHz (20.0 ms only at 15 MHz).
 
 ### 1.4 Clocks that are not the CPU crystal
 
@@ -166,7 +168,7 @@ their code is 187-188 ticks.
 | CART (81C62, 81C65) | its own 4.9152 MHz ± 200 Hz crystal; the four baud rates are fixed divisions of it and **do not** scale with the CPU crystal | FACT: HWREF §16-3.2.3 (PDF 356), features (PDF 347-348) |
 | CART/UART test mode | 76,800 bit/s | FACT: HWREF §16-8 (PDF 386-387) |
 | DUCE (81C65, 81C66) | oscillator EOSC, 15-20 MHz; DUCE state = 3 / f_EOSC. Ford's design: "The external oscillator (EOSC) is a master crystal oscillator intended to drive the CPU as well as the DUCE. The CPU is driven via the BUFFERED CRYSTAL (BXTAL) output" (same frequency, 35-60 % duty) | FACT: HWREF 17-3.4 (PDF 407); ch. 17 (PDF 399-403), Table 17-3 (PDF 408) |
-| DUCE crystal on the boards | the same crystal as the CPU | Design intent FACT (HWREF 17-3.4). That the boards follow it: INFERENCE (strong): ZA0/ANTI write HLOS count 0x15B3 = 99,990 DUCE states and DZA1 writes 0x1A0A = 119,988, both 20.0 ms exactly at each image's own CPU crystal (15 and 18 MHz). A board photo or netlist of a DUCE board would confirm it (§12.1) |
+| DUCE crystal on the boards | the same crystal as the CPU | Design intent FACT (HWREF 17-3.4). That the boards follow it: INFERENCE: ZA0/ANTI write HLOS count 0x15B3 = 99,990 DUCE states and DZA1 writes 0x1A0A = 119,988, both 20.0 ms at each image's own CPU crystal (15 and 18 MHz); but P3M (18 MHz, §1.3.1) writes 0x15B3 = 16.7 ms, so the counts are not a fixed 20 ms and only fit the rule, they do not prove it. A board photo or netlist of a DUCE board would confirm it (§12.1) |
 
 ---
 
@@ -774,7 +776,7 @@ profiler ([`io-timing/tools/`](./io-timing/tools/)) over the emulator. Ports are
   signature PIP and no CID, so sequential strategies run unsynced (they still fuel: INFERENCE from
   [`engine-sim-a9l.md`](./engine-sim-a9l.md) §5.4).
 - **Background lists.** At idle without load inputs ZA0 and ANTI run a mix of list A (normal) and
-  list C (R2A.5 set under KOER-like conditions: ZA0 2B87-2C12, ANTI 2B88): ZA0 100 A / 160 C passes in
+  list C (R2A.5 set by a timed condition chain and one byte at or below a calibration threshold: ZA0 2BD3-2C12, ANTI 2B4B-2B88; §12.2): ZA0 100 A / 160 C passes in
   4 s, ANTI 100 A / 174 C (FACT, [`runs/lists/`](./io-timing/runs/lists/)). Every other point ran list
   A only. Which input makes ZA0 select list C is traced as far as the condition chain at 2BD3-2C12; the trace is not finished (§12.2).
 - **Run logs:** [`runs/sw-<image>_idle.txt`](./io-timing/runs/), `sw-<image>_load6000.txt`,
@@ -1066,7 +1068,7 @@ and in §12.
 
 | # | Difference | Size (states) | 12 / 15 / 18 MHz | Who sees it | Label |
 |---|---|---|---|---|---|
-| D1 | `STATES_PER_SECOND` fixed at 5,000,000 (periph.rs:42; also `ui/src/run_loop.rs:10`, `ui/src/machine.rs:1173`, eec-run banner) for every image | factor 15/f in, f/15 out | inputs (plant time read by the ECU): × 1.25 / × 1 / × 0.833; outputs (ECU time played to the plant): × 0.8 / × 1 / × 1.2 | every 12 and 18 MHz image, and every 8065 image (18 MHz or above, §1.3.1) (§9.4) | FACT (code; rom-demand); factors INFERENCE (arithmetic, §9.4) |
+| D1 | `STATES_PER_SECOND` fixed at 5,000,000 (periph.rs:42; also `ui/src/run_loop.rs:10`, `ui/src/machine.rs:1173`, eec-run banner) for every image | factor 15/f in, f/15 out | inputs (plant time read by the ECU): × 1.25 / × 1 / × 0.833; outputs (ECU time played to the plant): × 0.8 / × 1 / × 1.2 | every 12 and 18 MHz image, and the 8065 images (18 MHz where settled, §1.3.1) (§9.4) | FACT (code; rom-demand); factors INFERENCE (arithmetic, §9.4) |
 | D2 | one cost per instruction form, close to SM's internal-operand column; no external-operand, external-stack or taken-branch terms; indexed forms 1 state high for internal operands; NORM at most 39 (SM: 42) | + 4-5 per external operand or stack operation | 1.0-1.25 / 0.8-1.0 / 0.67-0.83 µs each | all images: code runs 15-19 % fast against the timer (ford/emu, §8.0) | FACT (SM pages vs cpu.rs:705-747; runs) |
 | D3 | HSO pin changes at the compare, not up to one tick later; A9L writes `time − 1` (241B) to compensate for silicon, so every A9L edge is early in the emulator | 0-12 | ≤ 3.0 / 2.4 / 2.0 µs early | every HSO edge (widths unchanged) | FACT doc and code; size INFERENCE |
 | D4 | interrupts polled at the end of the instruction during which they arrive (silicon: pending at the start of an instruction, serviced after it) | one instruction (4-42) | ~1-10 / 0.8-8.4 / 0.7-7 µs early | every interrupt | INFERENCE (SM 3-170, HWREF 5-44) |
@@ -1196,10 +1198,10 @@ also in §12.1.
 | C18 | Alternate timer overflow direction | "^0000 to ^FFFF" (prose) | "^FFFF to ^0000" (Table 6-19) | **B** (an up-counter) |
 | C19 | HLOS INJ PW latency | 9-26 DUCE states (pin table) | 9-27 (17-3.8.2) | open by one state; use 27 |
 | C20 | 8065 A/D time | Table 1-2: 8.7 µs | ch. 6 and pocket: 174 states, 26.1 µs at 20 MHz | **Resolved: 174 states** (§5.1) |
-| C21 | EEC-V crystal | community "24 MHz"; RZASA and NGIC9 re-arm their tick every 250 ticks, which is 1 ms only at 24 MHz | Ford: 8065 20 MHz max (Table 1-2, 6-3, A-8), DUCE EOSC 15-20 MHz driving the CPU (17-3.4); P3M, CDAN4, CDAN6, CQAB1 and CCAQA are 18 MHz by two features (§1.3.1); RZASA's 8-cylinder tick (281) and HLOS count (25,000) are round at 18 MHz | **18 MHz for the five strategies with two features (FACT); RZASA lean 18 MHz, NGIC9 ≤ 20 MHz (INFERENCE)**. No image on disk needs 24 MHz on the evidence found; the 250-tick tick of RZASA/NGIC9 is the only feature that would (§12.2) |
+| C21 | EEC-V crystal | community "24 MHz"; RZASA and NGIC9 re-arm their tick every 250 ticks, which is 1 ms only at 24 MHz | Ford: 8065 20 MHz max (Table 1-2, 6-3, A-8); DUCE EOSC 15-20 MHz, meant to drive the CPU (17-3.4); P3M and CCAQA are 18 MHz by two features, CDAN4/CDAN6/CQAB1 by the tick and a constant whose divisor is not yet traced (§1.3.1) | **18 MHz: P3M, CCAQA (FACT); CDAN4, CDAN6, CQAB1 (INFERENCE, strong). RZASA, NGIC9: 15-20 MHz (INFERENCE), value open (§12.2)**. Only the 250-tick tick of RZASA/NGIC9 reads as 1 ms at 24 MHz, and a 1 ms tick there is an assumption, not a feature |
 | C22 | Reset sequence | HWREF: 8061 5 states (`FD`), 8065 12 (`FF`) | Pocket C10: 12 after external reset, 14 after watchdog, both CPUs | **Open, lean HWREF** (it names the microcode sequence) |
 | C23 | 8065 edge/mode bit polarity | HWREF 6-5.8.1: 1 = either edge | Pocket B4: 1 = rising edge | **Open, lean B**: P3M sets only HSI5 (0x20) and its handler dispatches on changes in both directions for channels 0, 1, 2, 6, 7 but tests only the level of channel 5 (`runs/p3m-hsi-listing.txt`, 0x40C3-0x4148): INFERENCE |
-| C24 | 8065 I/O status reset value and the meaning of b5 | HWREF: reset 0x48 (Table 6-23, PDF 220); b5 = "time/count read register full", set when the CAM loads the register and "Upon reading data from the register, this bit is cleared" (Fig 6-33 and its bit text, PDF 214-215; 6-5.9.2.4, PDF 175); HSO reset empties the register (6-5.9.10, PDF 181) | Pocket B3 (hr_06): ^68, with the time/count register ^0000. Real modules (FACT, the `0x100_v002 ... .xls` logs read directly: [`runs/sfr100-xls-columns.txt`](./io-timing/runs/sfr100-xls-columns.txt); the same values as `emulator/tests/eec_v_sfr100.rs`): VILE 0x0A = 0x68 in all 128 samples; P3M 0x68 in its first 32 samples (all tests off) and 72 later ones, 0xE9 or 0x69 after a test's byte write to 0x0D (b0, b7 on top of 0x68); b5 = 1 in every sample of both. The test program word-reads 0x1C on every pass, ungated (`23da: stw R1c,[R0+41c]`, after the join at 23D5 of the gated test at 239E), before it samples 0x0A at 2424; 0x1C reads 0x0000 in every sample (FACT, `0x100_v002_lst.txt`) | **Open.** FACT: b5 reads 1 at idle and stays 1 right after a word read of the time/count register, on two modules; so the value seen is 0x68, and HWREF's "cleared on read" does not hold for an empty register. Reset value: 0x68 is the only value either module showed, from its first logged pass (after one 0x1C read), and the pocket guide prints ^68: lean 0x68 (INFERENCE). b5's meaning: either its sense is inverted (1 = empty; fits ^68 at reset and the logs) or it only clears after a manual-load load; no ROM decides it, since none of the 40 8065 images reads 0x1C in code ([`runs/scan-8065-c24-c4-c3.txt`](./io-timing/runs/scan-8065-c24-c4-c3.txt)). Settles: silicon, a manual-load slot read with 0x0A read before and after the 0x1C read |
+| C24 | 8065 I/O status reset value and the meaning of b5 | HWREF: reset 0x48 (Table 6-23, PDF 220); b5 = "time/count read register full", set when the CAM loads the register and "Upon reading data from the register, this bit is cleared" (Fig 6-33 and its bit text, PDF 214-215; 6-5.9.2.4, PDF 175); HSO reset empties the register (6-5.9.10, PDF 181) | Pocket B3 (hr_06): ^68, with the time/count register ^0000. Real modules (FACT, the `0x100_v002 ... .xls` logs read directly: [`runs/sfr100-xls-columns.txt`](./io-timing/runs/sfr100-xls-columns.txt); the same values as `emulator/tests/eec_v_sfr100.rs`): VILE 0x0A = 0x68 in all 128 samples; P3M 0x68 in its first 32 samples (no test that writes 0x0D yet: the logger switched on other tests in rows 5-8, 13-16, 21-28) and 72 later ones, 0xE9 or 0x69 after a test's byte write to 0x0D (b0, b7 on top of 0x68); b5 = 1 in every sample of both. The test program word-reads 0x1C on every pass, ungated (`23da: stw R1c,[R0+41c]`, after the join at 23D5 of the gated test at 239E), before it samples 0x0A at 2424; 0x1C reads 0x0000 in every sample (FACT, `0x100_v002_lst.txt`) | **Open.** FACT: b5 reads 1 at idle and stays 1 right after a word read of the time/count register, on two modules; so the value seen is 0x68, and HWREF's "cleared on read" does not hold for an empty register. Reset value: 0x68 is the only value either module showed, from its first logged pass (after one 0x1C read), and the pocket guide prints ^68: lean 0x68 (INFERENCE). b5's meaning: either its sense is inverted (1 = empty; fits ^68 at reset and the logs) or it only clears after a manual-load load; no ROM decides it, since none of the 40 8065 images reads 0x1C in code ([`runs/scan-8065-c24-c4-c3.txt`](./io-timing/runs/scan-8065-c24-c4-c3.txt)). Settles: silicon, a manual-load slot read with 0x0A read before and after the 0x1C read |
 | C29 | 8065 HSO last-slot-used (0x1E) after reset | HWREF Table 6-23 (PDF 220) and 6-5.9.1.3 (PDF 170): cleared (^00); Pocket B3: ^00 | VILE module: the word read of 0x1E (low byte LSU, high byte slot select read as 0xFF) logs 0xFF1F in all 128 samples, i.e. LSU = 0x1F (slot 31, the master timer's slot). The P3M module logs 0xFF00 until a test writes 0x0D, then the slot last used (0x02-0x1C) (FACT, [`runs/sfr100-xls-columns.txt`](./io-timing/runs/sfr100-xls-columns.txt)). The test program's only 0x1E write (2578) is in a gated test | **Open, lean HWREF** (P3M module and both Ford documents agree). Why VILE reads 0x1F is UNKNOWN; candidates: a different silicon revision, or reset's restart of the master timer counted as a write of slot #31 (INFERENCE, weak). Settles: the VILE module's 8065 marking, or a read of 0x1E straight after reset on more modules |
 | C25 | 8065 reset values: I/O mask, slot select, HSI holding | HWREF: mask not cleared; slot select ^00; holding indeterminate | Pocket B3: I/O mask ^00; slot select 000y yyyy; holding ^00/^0000 | **Open.** Software initialises them (P3M 0x6670-0x6698) |
 | C26 | 8061 watchdog service by a read of 0x05 | HWREF 5-44, SM 5-7: "reference" the address, any mode | SM 5-35 (PDF 267): times out "if software does not write to it"; every Ford example writes | **Open.** The 8065 text says "byte reference" and the emulator's 8065 model accepts reads; the 8061 model counts writes only. No A9L effect (it writes) |
@@ -1244,9 +1246,10 @@ Fixed or marked in this commit (each points here):
 | `08-emulator-notes/interrupt-and-timer-model.md` (FIFO pop path) | HSI pop "UNKNOWN micro-order" | FACT: time word 0x0E first, then data 0x0D, the data read pops (HWREF 5-3.7.4, PDF 81) |
 | `08-emulator-notes/readiness-report.md` (open items table) | HSI FIFO depth "Documented with verify tags" | 11 + holding = 12 events (FACT); edge CONFLICT C27 |
 | `02-processors/8065/technical-notes.md` (BeagleBone note) | "12–24 MHz" with no mark | marked as a community figure against Ford's ranges, C21 |
+| `00-index/CONFLICTS.md` CF-CLK65; `02-processors/8065/technical-notes.md` (clock note), `emulator-deltas.md` #19, `open-questions.md` C5, `sources.md` item 5, `tables.md` (clock rows); `01-eec-iv-system/technical-notes.md` (crystal UNKNOWN) | EEC-V crystal "not yet done" / "20 vs 24 MHz" / UNKNOWN for every family | the per-strategy result of §1.3.1 |
 
-Not editable from this branch (they arrived on main with merge `a7afb11`, after the base commit),
-to fix after merging:
+Not edited from this branch (the first three arrived on main with merge `a7afb11`, after the base
+commit; fix after merging):
 - `05-hardware-io/boards/eec-iv/rom-demand.md` §1 quotes A9L's tick as `ad3w Re,R54,1a1`; the A9L
   listing has `ad3w Re,R6,1a1` at 0x25BD (FACT, A9L).
 - `05-hardware-io/boards/eec-iv/README.md` row 4 says whether the DCL baud rate scales with the
@@ -1254,6 +1257,9 @@ to fix after merging:
   CART has its own 4.9152 MHz crystal, so the baud rate does not scale; the strategy's tick-based
   timeouts around the link do (§1.4, §9.4).
 - rom-demand §1 states the tick rule as 36/f without saying it is the 8061 rule (8065: 96/f).
+- `emulator/docs/plans/eec-v.md` (left to the emulator plan's owner; this branch changes no emulator files): P4 and K9
+  call the EEC-V crystal UNKNOWN and the line under "Crystal and timing" says the same. The ROMs give 18 MHz for
+  P3M and CCAQA (FACT), CDAN4, CDAN6 and CQAB1 (INFERENCE, strong), and 15-20 MHz for RZASA and NGIC9 (§1.3.1).
 
 ---
 
@@ -1289,7 +1295,7 @@ Each of these is decided by a ROM or a run on disk, so none is UNKNOWN. Done in 
 
 | Item | Result | Where |
 |---|---|---|
-| Crystal of each 8065 image (C21) | 18 MHz for P3M, CDAN4, CDAN6, CQAB1, CCAQA (two features agree, FACT); RZASA lean 18 MHz, NGIC9 ≤ 20 MHz (INFERENCE) | §1.3.1, [`runs/eecv-crystal.txt`](./io-timing/runs/eecv-crystal.txt) |
+| Crystal of each 8065 image (C21) | 18 MHz: P3M, CCAQA (FACT), CDAN4, CDAN6, CQAB1 (INFERENCE, strong); RZASA, NGIC9 15-20 MHz (INFERENCE) | §1.3.1, [`runs/eecv-crystal.txt`](./io-timing/runs/eecv-crystal.txt) |
 | P3M tick, HSO queue, ports, A/D schedule, watchdog site | all sites from the tick ISR (0x4152) and the HSI0 path; rates INFERENCE without the 8065 interrupt model | §8.2 P3M |
 | P3M kick count by PC | 85,920 RAM clear + 314 RAM test + 400 A/D high-byte reads = 86,634 | [`runs/p3m-kick-pcs.txt`](./io-timing/runs/p3m-kick-pcs.txt) |
 | 8065 IOS b5 after a manual-load read (C24) | no image on disk reads 0x1C in code; it moves to §12.1 (silicon) | [`runs/scan-8065-c24-c4-c3.txt`](./io-timing/runs/scan-8065-c24-c4-c3.txt) |
@@ -1297,15 +1303,16 @@ Each of these is decided by a ROM or a run on disk, so none is UNKNOWN. Done in 
 | 8065 alternate-timer pins (C3) as seen by software | no image writes LSU in code; the documents decide it (C3) | same file |
 | ANY1 / X1L HSO8 | a 160 Hz set/clear output (ANY1), set-only every 6.25 ms (X1L); what it drives moves to §12.1 (connector map) | §8.2 ANY1, X1L |
 | Size of D2 | measured by the Ford recount: code runs 15-19 % fast against the timer (ford/emu 1.15-1.19 in every log) | §8.0, D2 |
-| DZA1 DCL frame time | CART time is set by the CART's own crystal: start-up CCR 0x90 (2400 baud, FLR reset 0x0F) gives (2 + 15) × 24 / 2400 = 170 ms frames; later frames use FLR = length nibble + 1 (`538D`, as X1L) | FACT listing (CZAJL 2147-2152, 5372-538D); arithmetic INFERENCE |
+| DZA1 DCL frame time | CART time is set by the CART's own crystal: start-up CCR 0x90 (2400 baud, FLR reset 0x0F) gives (2 + 15) × 24 / 2400 = 170 ms frames; later frames use FLR = length nibble + 1 (FLR write at `5388`, as X1L) | FACT listing (CZAJL 2147-2152, 5372-538D); arithmetic INFERENCE |
 
 Not finished (named in the commit and the summary; each one blocks a "complete" claim for its row):
 
 | Item | Reached so far | What finishes it |
 |---|---|---|
-| RZASA and NGIC9 crystal: a second independent feature | tick 250 ticks (RZASA 8-cylinder table 281), HLOS counts; no ticks-per-second constant in either | trace the PIP period to RPM in each (HSI0 vector stubs 0x20A8 NGIC9, 0x20CC RZASA) and read its constant |
-| ZA0 and ANTI list-C entry at idle: which input reads as a self-test request | ZA0 sets R2A.5 at 2C12 after: Re1.7 clear, R2A.2 set, [R72+A2] high byte ≥ 0x18, [R72+D0] high byte ≥ 4, R2A.3 clear, [Rf6+F] / Re7.7, and [Rf2+2] = 0 or [R78+FD] ≤ [Rf6+72] (FACT, listing 2BD3-2C12) | trace [R72+A2], [R72+D0] and [R78+FD] to their writers |
-| DZA1 instability at 3000 and 6000 RPM: real or stimulus | 3000: tick starvation by long HSI0 ISRs; 6000: re-initialisation at 2444 on R2A.6, Ree.7, Re1.7 (§8.2) | trace those three flags to their inputs, then a run with an EDIS-8 plant that has CID and RPM-consistent sensors |
+| RZASA and NGIC9 crystal: a time feature besides the tick | tick 250 ticks (RZASA 8-cylinder table 281); no ticks-per-second constant; the P3M tick-ISR constants (0x2EE, 0x3AA, 0x177) have no counterpart in their tick ISRs (nor in CDAN4's) | trace the PIP period to RPM in each (HSI0 vector stubs 0x20A8 NGIC9, 0x20CC RZASA) and read its constant |
+| CDAN4, CDAN6, CQAB1: the divisor of 187,496 | `[Rfc+35b] × [Re6+f4] / 480` (1:d4d2-d4e7) | trace [Re6+f4] to its writer; a time or an RPM word makes the row FACT |
+| ZA0 and ANTI list-C entry at idle: which input selects list C | ZA0 sets R2A.5 at 2C12 after: Re1.7 clear, R2A.2 set, [R72+A2] high byte ≥ 0x18, [R72+D0] high byte ≥ 4, R2A.3 clear, [Rf6+F] / Re7.7, and [Rf2+2] = 0 or [R78+FD] ≤ [Rf6+72] (FACT, listing 2BD3-2C12). ANTI's chain (2B4B-2B88) has the same shape: [R6C+8C] high ≥ 4, R2A.2, [R6A+AA] high ≥ 0x18, R2A.3 clear, then list C if HSI mask bit 5 is clear (`jnb B5,Rc` @2B7A) or [R70+6F] ≤ [Rf6+84] (FACT). So list C is a timed condition plus one byte at or below a calibration threshold, not necessarily a self-test request. No direct indexed store writes ZA0's [R72+A2] or [R72+D0] (only `stw R0,[R72+d0]` @D00D clears one): they are updated through a pointer (INFERENCE) | find the pointer-driven writers of [R72+A2]/[R72+D0] and the writers of [R78+FD] (ZA0) and [R70+6F] (ANTI) |
+| DZA1 instability at 3000 and 6000 RPM: real or stimulus | 3000: tick starvation by long HSI0 ISRs; 6000: re-initialisation at 2444 on R2A.6, Ree.7, Re1.7 (§8.2) | setters found (FACT, listing): Re1.7 at 6D17 when counter Raa ≥ [Rfa+46]; Ree.7 at 707B when routine 71B4 returns carry and R4E.1 is set; R2A.6 at 39CE in the start-up path (as ZA0 4134). Next: what Raa counts and what 71B4 tests, then a run with an EDIS-8 plant that has CID and RPM-consistent sensors |
 
 ---
 
