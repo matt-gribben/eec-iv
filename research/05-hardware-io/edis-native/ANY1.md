@@ -157,7 +157,7 @@ The background scan table at 0x4724 lists channel and result address (FACT, byte
 | 9 | **ACT** | Rac follows ad9; KOEO 112 below [0xD76A] = 40 counts, 113 above [0xD76C] = 935 counts (0x38DF-0x38F5) | FACT |
 | 10 | NDS | KOEO 522 ("not in park or neutral") with 512 counts, none with 256 (runs `koeo_ad10_200`, `koeo_pass`); read at 0x66E3, A9L's Dndsup code | FACT |
 | 11 | EGO1 | [0x0118] against 0xD5C0 sets Rea.7 (0x6739-0x6757) | FACT |
-| 12 | EVP | the KOEO EGR check passes [0x0114] with code pair 328/334 or with 335, chosen by Rdc.6 and Re6.6 (0x38FF-0x3914) | FACT (codes); EVP against PFE by calibration is INFERENCE from the two code sets |
+| 12 | EVP | the KOEO EGR check tests [0x0114] with code pair 328/334 or with 335 (0x38FF-0x3914). The choice is [0xD4B2] (A9L's Egr_type, Set_EGRFlags 0x25CB-0x25E0): 2 sets Rdc.6 (A9L's Vegrbp), which skips the check; 1 sets Re6.6 (Pfehp_flg), the 335 set; 0 the 328/334 set. [0xD4B2] = 2 in all 8 members, and the same byte keeps R98.4 clear at 0x828F-0x82A6, which holds the EGR quantity 0x0228 at 0 (0x82B6): **EGR is calibrated off in all 8** | FACT (listing, bytes; runs `koeo_egrtype_02`: Rdc = 0x40, no EGR code; `koeo_egrtype_00_evp300`: 334; `koeo_egrtype_01`: 335, Re6 = 0x40, both in the fast block, which `sto.rs` prints as 343 and 353, §9.4; `egr_run`: 0x0228 = 0 and LSO 2 still at 2500 rpm part throttle). The poke runs also post 511, the ROM checksum, as any poked image does. The pin's name EVP is INFERENCE from the codes |
 | 13-15 | none | not converted | FACT |
 
 The earlier INFERENCE "ad8 ECT, ad9 ACT from A9L's layout" is now FACT from coolant-only
@@ -212,7 +212,7 @@ has A9L's 0x9256 shape: 32768 (100 %) above X = 9074, zero at X = 0 (FACT, bytes
 | hsi:4 | A/C request | KOEO sends 539 ("A/C on") with HSI4 high and not with it low (runs `koeo_ac_on`, `koeo_pass`) | FACT (behaviour); name from code 539 |
 | hsi:5 | VSS | 0x0288 is proportional to the frequency: 4608, 9215, 18433 at 20, 40, 80 Hz (runs `vss_*`); handler 0x492B | FACT |
 | hsi:6 | CID | handler 0x576B; [0xD715] = 0 keeps it out of the mask | FACT: off |
-| hsi:7 | IDM | handler 0x44CA, only with R4F.4 (type ≥ 4). It measures each pulse and compares it (tolerance [0xD7D2] = 53 ticks, 127 µs) with the table 0xD7BE: 511 µs (normal firing, 0x452F), then 1536, 511, 768, 511, 511, 1025 µs (index into a diagnostic table, 0x4535-0x4540), then 130 µs (0xD7CC: sets R2B.0, 0x4547-0x4551) | FACT. That 511 µs is the per-firing pulse agrees with `../edis.md` §7 (512 µs); the other widths are the module's diagnostic codes that `../edis.md` §7 calls UNKNOWN: now FACT as the ROM decodes them, their meanings UNKNOWN |
+| hsi:7 | IDM | handler 0x44CA, only with R4F.4 (type ≥ 4). It measures each pulse and compares it (tolerance [0xD7D2] = 53 ticks, 127 µs) with the table 0xD7BE: 511 µs (normal firing, 0x452F: a match does nothing more), then six diagnostic widths 1536, 511, 768, 511, 511, 1025 µs (index R5a 0-5, 0x4535-0x4540), then 130 µs (0xD7CC: sets R2B.0, 0x4547-0x4551). A diagnostic match goes to 0x45C5, which tests the gate byte [0xD7DA + index] and does nothing when it is 0 (0x45C9-0x45D2). The gate bytes 0xD7DA-0xD7DF are 0 in all 8 members, so **every diagnostic width is calibrated off**. Beyond the gate: 1536 µs (index 0) and 1025 µs (index 5) set CM bits 46 and 51 through the byte table 0x4646 (codes 227 and 233 in the 0x231A table), counting by [0xD963] / [0xD968] (0 in all 8) up to [0xD918] / [0xD91D] (255) (0x464B-0x4690); 768 µs (index 2) counts per cylinder at 0x047C + cylinder, the cylinder from Rd1 / 16 and PIPsC (0x45F1-0x4640). Indices 1, 3 and 4 (511 µs) can never match, because the normal-firing entry is tested first | FACT (listing, bytes of all 8). That 511 µs is the per-firing pulse agrees with `../edis.md` §7 (512 µs). What the module means by 1536, 768 and 1025 µs, and what codes 227 and 233 stand for, stay UNKNOWN (module side; `tables.md` has neither code) |
 | port_in:0x0930.1 | octane adjust | KOEO 341 with the bit set (run `koeo_port930_02`) | FACT (behaviour); name from code 341 |
 | port_in:0x0930.3 | fuel-pump monitor | debounced into Rc7.5; KOEO 543 when it stays low with the pump on, 542 when it stays high with the pump off (0x39EB-0x3A04) | FACT |
 | port_in:0x0930.4 | brake on/off | Rea.1 = Rc7.6 when [0xCBED] ≠ 0 (0x67E2-0x67EE), A9L's Biflg code; set only on the automatic members | FACT (code); INFERENCE (name) |
@@ -239,7 +239,7 @@ are electronic.
 | Cranking | both together once per engine cycle, every 6 PIPs (run `crank_200`: every 0.60 s at 200 rpm), 24.9 ms at ECT 0x8C counts | FACT |
 | Pulse width | (2 × [0x035C] + [0x030E]) × 2.4 µs for ch6, [0x035E] for ch7; [0x030E] is A9L's Pwoff (aligned 0x6867 ↔ A9L 0x3C6C). Steady state with STI open: 3192-3206 µs at 1500 rpm ((2 × 522 + 286) × 2.4 = 3192.0 at the 9 s sample), 2098 at 2500 ((2 × 294 + 286) × 2.4 = 2097.6), 1853 at 3000 ((2 × 243 + 286) × 2.4 = 1852.8) (runs `pw_1500/2500/3000`; §8.8) | FACT |
 | Per-bank fuel | 0x035C/0x035E are written per bank from [R52 + 0x35C] (0x5DF7); lambda per bank at 0x0360/0x0362 (A9L's Lambse1/Lambse2, 6 and 4 aligned sites) | FACT |
-| Bank and EGO | two HEGOs (ad11, ad4) and two injector channels with per-bank fuel and lambda | INFERENCE: ch6 is the bank of EGO1 and ch7 the bank of EGO2, three cylinders each. The draft gives `injector_banks = [0, 1]`, not the edis-native draft's `[0, 0]` |
+| Bank and EGO | two HEGOs (ad11, ad4) and two injector channels with per-bank fuel and lambda | FACT (run `ego_pairing`): ch6 is the bank of EGO1 and ch7 the bank of EGO2. At 31.5 s EGO1 is held at 0x380 and EGO2 at 0x040; Lambse1 0x0360 falls to 22938 and 0x035C (HSO 6, entry 0x4772) rises to 312, Lambse2 0x0362 rises to 42598 and 0x035E (HSO 7, entry 0x478A) falls to 166. Three cylinders per channel is INFERENCE (a V6, two channels). The draft gives `injector_banks = [0, 1]`, not the edis-native draft's `[0, 0]` |
 | Injection timing | start = PIP edge time + PIP period × [0x0272] / 8192 (0x5F5B-0x5F6B, A9L's Ibeta code) | FACT (code) |
 
 ### 8.7 Cranking and loss of spark
@@ -256,7 +256,13 @@ are electronic.
 ### 8.8 Corrections (this pass)
 
 - Spark word 0x0258, not 0x0358 (§3 row corrected). The README's spark-word addresses for ANTI,
-  VET1, CZAW0 and DZA1 were computed the same way and are unchecked.
+  VET1, CZAW0 and DZA1 were computed the same way and were wrong too: every store is
+  short-indexed, so ANTI's is 0x0238 (`stw R50,[R6c+b8]` at 0x6660), VET1's 0x023C
+  (`[R6c+bc]` at 0x65EB), CZAW0's 0x0554 in T4J1 and W4D2 (`[R7a+d4]` at 0x6798) and DZA1's
+  0x0468 (`[R78+e8]` at 0x5F4D). FACT: listings, and runs `sparkword_*`, where `wr=` shows that
+  store PC writing the corrected address and never the old one (which only the reset RAM test
+  touches, except in DZA1, where 0x0568 is another variable written at 0x909F).
+  The README, the four strategy notes and `ignition-edis.md` (h) are corrected.
 - A/D channel 15 is not converted; the probe's count read the A/D result register after the
   write and took its low nibble as a channel.
 - HSO 8 is the ISC duty and HSO 2 the DOL (previously UNKNOWN).
@@ -334,7 +340,13 @@ the STI/STO tools read) and 0x092F.5 the lamp.
 - **Fast block order.** Each code's fast block sends its digits in the order second, third,
   first: the emulator's STO decoder (`sto.rs`) prints the fast block of 159 as 591, of 556 as
   565 and of 565 as 655 (FACT, every KOEO run: the slow codes and the inline BCD agree with the
-  reordered digits). The reason (the low BCD byte sent first) is INFERENCE.
+  reordered digits). The ROM does this, not the decoder (FACT, listing): the digit sender 0x250C
+  sends the BCD word R32 a nibble at a time from its high byte R33 (`incb R33` / `djnz` pulse
+  loop at 0x251D-0x2525, `shlw R32,4` at 0x2530, three digits). In fast mode (Rd8.0, A9L's
+  High_speed) it first moves the hundreds digit to the end: 0x250F-0x251A
+  (`R1a = R33; R33 = 0; shlw R32,4; orb R32,R1a`) turns 0x0159 into 0x0591. Slow mode skips
+  that and sends 1, 5, 9. A9L has no such step (two-digit codes; it aligns from 0x251D on).
+  A decoder that reads ANY1's fast block must undo the rotation (§10, emulator change 6).
 - **KOEO bench that passes** (111, separator, 111; run `koeo_pass`), each item with the run that
   fails without it:
 
@@ -353,6 +365,9 @@ the STI/STO tools read) and 0x092F.5 the lamp.
 
   Every other A/D channel passes at 512 counts with VCAL 512. With no bench at all
   (`koeo_default`, STI grounded only): 159, 121, 522, 539, 226, 565, 556, separator, CM 512.
+  The 60 s run's slow decode stops at "535" because the run ends inside the fourth code; run
+  `koeo_default_long` (330 s) has the whole slow output: the seven codes twice, separator, 512
+  twice (9-250 s) (FACT).
 - **KOER** (run `koer`: STI grounded, scripted 800 rpm, 130 s): R2A = 0x34; slow output 3, then
   1 (FACT); read as the engine ID for six cylinders and the dynamic-response prompt (INFERENCE,
   the usual KOER sequence); then at 65 s the fast block (124, 385 as `sto.rs` prints it) and the
@@ -371,7 +386,22 @@ The closed-loop chain is 0x7323-0x7386 (A9L's Olflg chain). R98.2 (open loop) is
 | Wrmego | Ref.2: set at 0x7215 by Check_Timers 0x6362 (called from 0x720B with Rf4 + 0x26 = 0xC4EC: [20, 50, 50, 50, 80] s), which compares Tcstrt Raa with CThigh [0xD713] = 75 and CTlow [0xD714] = 30 (× 2 °F) and Atmr1 Rc0 / Atmr2 Rc1 with the timers | FACT; run: set between 20 and 22.5 s after a 186 °F start, as the 20 s hot timer says |
 | Chkair, Hspflg, Ldflg | R25.6, Re7.2, Re9.1 (A9L's names, aligned) | INFERENCE (names) |
 | Ppctr ≥ Pipnum | Rae vs [0xC56B] = 1 at 0x735D | FACT |
-| other | Re7.0, Re1.5, Rdd.7; 0x015C against [0xC4FC], [0xC4FD], [0xC506]; 0x0152, 0x0275 and 0x0154 against [0xC507] = 255 | FACT (code), names UNKNOWN |
+| load windows | the timer 0x015C against [0xC4FC] = 4 when Re5.7, [0xC4FD] = 88 when Re5.6, [0xC506] = 255 when Re5.5 (0x733E-0x735B); table below | FACT (code, runs `hltmr_*`) |
+| other | Re7.0, Re1.5, Rdd.7; 0x0152, 0x0275 and 0x0154 against [0xC507] = 255 | FACT (code), names UNKNOWN |
+
+**Load windows and their timer** (FACT, listing 0xA2BB-0xA363 and 0x721D-0x7249; runs
+`hltmr_step`, `hltmr_flags`, `hltmr_c770`, `hltmr_c7a8`, `ra9_vss_*`). 0x015C counts 8 per
+second (0xA4C0) while any of Re5.7, Re5.6, Re5.5 is set and is cleared at 0xA363 when none is;
+the chain opens the loop when it reaches the limit of a window that is set:
+
+| Window | Set when | Limit | ANY1.bin | Run |
+|---|---|---|---|---|
+| Re5.7 | Perload 0x0348 ≥ fn 0xC770 of ECT (Rab), cleared below it less [0xC4FE] = 1024 (0xA2BB-0xA2DA). A9L's Hltmr_Off block (0x421D-0x4242: Perload against table 0x9CAC of ECT with HLODH) has the same shape, inverted | [0xC4FC] = 4 (0.5 s) | fn flat at 49152: not reached in any run | `hltmr_c770`, fn poked to 30000: the loop opens by 32 s after a load step at 30 s |
+| Re5.6 | R24.3 (Perload ≥ fn 0xC78C of RPM × 4, same hysteresis, 0xA2DD-0xA2F9) and R26.2 (0xA2FC-0xA305). R26.2: 0x015E counts 1 per second while ECT ≥ [0xC4F2] = 80 (160 °F, hysteresis [0xC4F4] = 5) and R26.2 is set once it exceeds [0xC4F3] = 35 (0x721D-0x7249) | [0xC4FD] = 88 (11 s) | live: 26214 at 2500 rpm | `hltmr_step`: Perload 35137 after the step, Re5 = 0x40 from 38 s (R26 0x82 to 0x86 when 0x015E passes 35), the loop opens at 48 s with 0x015C at 88 |
+| Re5.5 | R27.5 (Load 0x0344 ≤ fn 0xC7A8 of RPM × 4, hysteresis [0xC504] = 0, 0xA308-0xA324) and Ra9 ≥ [0xC563] = 255 (Ra9 follows VSS: 35-36 at 40 Hz, 72 at 80 Hz) and 0x0124 ≥ [0xC562] = 255 (0x0124 counts 8 per second with the throttle closed and clears when it opens; A9L's Cttmr) (0xA327-0xA357) | [0xC506] = 255 (32 s) | fn 0: never set while the engine runs | `hltmr_c7a8`, all three poked open and the limit to 40: Re5 = 0x20 from 4 s, the loop stays open past Wrmego (20 s) until the throttle opens at 30 s, then closes at 32 s |
+
+The windows differ by member (§9.7): the automatic members have a live fn 0xC770 and KIP0 has
+its own limits.
 
 Every role of GUFB's `[phase]`, with ANY1's counterpart (names are A9L's, through the alignment
 or the same code shape):
@@ -389,16 +419,27 @@ or the same code shape):
 | olflg, wrmego | R98.2, Ref.2 | FACT |
 | clflg | absent | FACT: no closed-loop flag; R98.2 is the only one (its inverse) |
 | egosss, egocl1 | absent | FACT: Wrmego is set straight after Check_Timers (0x7210-0x7215) with no EGO-switch count, unlike A9L 0x41EF-0x41F9 |
-| qclol, qtpclol, hltmr, hltmr_off, ol_time | absent | FACT: the chain 0x7323-0x7386 (every test listed above) has no load window, TP threshold or high-load timer, unlike A9L 0x41FF-0x42A0. In their place ANY1 tests Fofflg Re7.0 (speed limiter, aligned A9L 0x418F), Re1.5 (0x89A7-0x89DB: counters 0x0262-0x0265 against [0xD6FF], as many as PIPsC asks), Ecadq2 Rdd.7 (aligned A9L 0x62D9), Ctntmr 0x0152 against [0xCC59] when Re8.2, 0x015C against [0xC4FC], [0xC4FD], [0xC506] under Re5.7, .6, .5, Mfamul 0x0275 with the table 0xCA48 result (0x7318-0x7377), and 0x0154 against [0xC507] |
+| hltmr | 0x015C | FACT (code and runs above): a load-window timer in 1/8 s, A9L's Hltmr role; ANY1 runs it for three windows, not one |
+| hltmr_off | Re5.7, inverted | FACT (code): set when Perload ≥ fn 0xC770 of ECT; A9L's Hltmr_Off is set when Perload is below table 0x9CAC of ECT. The pairing is by code shape (INFERENCE for the role) |
+| ol_time | [0xC4FC] = 4 | FACT (code): Re5.7's limit; Re5.6 and Re5.5 have [0xC4FD] and [0xC506] |
+| qclol | no counterpart | FACT that the chain has no immediate minimum-load gate (A9L's Load against Min_cl_ld, 0x41FF-0x421A); the timed low-load window Re5.5 is the nearest (INFERENCE) |
+| qtpclol | no separate flag | FACT that the chain's only throttle test is R24.0 (Rce, A9L's TP, above [0xD45C], 0x6430-0x644B), which this table maps to wot; Qtpclol's role (TP below Openlpv) is covered by it only loosely (INFERENCE) |
+| other chain items | Re7.0, Re1.5, Rdd.7, 0x0152, 0x0275, 0x0154 | FACT (code): Fofflg Re7.0 (speed limiter, aligned A9L 0x418F), Re1.5 (0x89A7-0x89DB: counters 0x0262-0x0265 against [0xD6FF], as many as PIPsC asks), Ecadq2 Rdd.7 (aligned A9L 0x62D9), Ctntmr 0x0152 against [0xCC59] when Re8.2, Mfamul 0x0275 with the table 0xCA48 result (0x7318-0x7377), and 0x0154 against [0xC507] |
 | chkair, hspflg, ldflg | R25.6, Re7.2, Re9.1 | INFERENCE (names, aligned); FACT that the chain tests them |
 | ppctr, pipnum | Rae, [0xC56B] = 1 | FACT |
 | cthigh, ctlow, cl_timers | [0xD713] = 75, [0xD714] = 30, 0xC4EC × 5 | FACT |
 | fn018, startup_table | fn 0xC1F4 (Atmr1 to rows), table 0xC908 | FACT (§9.6; A9L's Fn018 is the Atmr1 normaliser of its startup table) |
 | iscflg, vip, fmem, warm_up, kam_error | 0x0177, R2A, Re0, R25.1, R28.7 | VIP FACT (§9.4); the others INFERENCE (aligned names) |
 
-The draft does not declare `phase`: GUFB's phase logic needs the eight absent roles, so the
-capability needs a format change (those roles optional, ANY1's own chain items as new roles) and
-an emulator change (a phase model that follows ANY1's chain).
+The draft does not declare `phase`. Five GUFB roles have no ANY1 counterpart (clflg, egosss,
+egocl1, qclol, qtpclol), and ANY1's timer serves three windows where GUFB's serves one, so the
+capability needs a format change (those five optional; hltmr_off with an invert; roles for the
+other two windows and ANY1's other chain items) and an emulator change (a phase model that
+follows ANY1's chain). The draft has entries for the timer, the three window flags, their
+functions and their limits (`ram.hltmr`, `ram.hl_ect`, `ram.hl_rpm`, `ram.ll_window`,
+`function.hl_perload_ect`, `hl_perload_rpm`, `ll_load_rpm`, `scalar.hl_time_ect`,
+`hl_time_rpm`, `ll_time`, `hl_perload_hyst`, `ll_speed_min`, `ll_ctt_min`, `hl_warm_ect`,
+`hl_warm_time`), so `check_drafts.py` checks them.
 
 ### 9.6 Definition entries
 
@@ -407,24 +448,32 @@ an emulator change (a phase model that follows ANY1's chain).
 
 | Table | Read at | Use | Scale | Proof |
 |---|---|---|---|---|
-| 0xD09E base | 0x8C8F | unsigned, added in quarter-degrees; weight 1 − Lugtmr / [0xCE87] | 0.25 ° | run `spark_poke_D09E`: +4 counts on every cell leaves 0x0258 at 138 (Lugtmr = 1 = [0xCE87]) |
+| 0xD09E base | 0x8C8F | unsigned, added in quarter-degrees; weight 1 − Lugtmr / [0xCE87] | 0.25 ° | runs `spark_poke_D09E` and `any1_spark_D09E_maf0c0`: +4 counts on every cell leave 0x0258 unchanged at Load 2525 and at the part load of `spark_poke_D09E` (Lugtmr = 1 = [0xCE87]); LAG0 `lag0_spark_D09E_maf0c0`: +4 quarter-degrees at Load 2512 (Lugtmr 0) |
 | 0xD0EE load management, sea level | 0x8C5F | sexb, × 2, × [0x02FB] / 128 | 0.5 ° | run `spark_poke_D0EE`: +4 counts moves 0x0258 from 138 to 146 (2 °) at 2500 rpm part throttle |
 | 0xD13E load management, altitude | 0x8C77 | sexb, × 2, × fn 0xCF8C (Bp) / 128 | 0.5 ° | fn 0xCF8C is 0 in ANY1.bin; `spark_poke_D13E` leaves 138 |
-| 0xD18E EGR adder | 0x8CB5 | unsigned × [0x0228] / 64 | 0.25 ° per unit EGR | A9L's 0x9664 code shape (5769-577B) |
+| 0xD18E EGR adder | 0x8CB5 | unsigned × [0x0228] / 64 | 0.25 ° per unit EGR | A9L's 0x9664 code shape (5769-577B); no effect in any member, since EGR is off and 0x0228 is 0 (§8.2 row 12) |
 
-  The blend R42 = base + (LOM − base) × Lugtmr / [0xCE87] is 0x8C94-0x8CAC (FACT). The other
+  The blend R42 = base + (LOM − base) × Lugtmr / [0xCE87] is 0x8C94-0x8CAC (FACT). Lugtmr
+  0x0153 counts up while Load 0x0344 is above fn 0xCF78 of RPM × 4, or at WOT, and is clipped at
+  [0xCE87] (0xA285-0xA2A5); at or below it, Lugtmr is cleared when [0xCE88] bit 0 is set (all 8)
+  (0xA2AB-0xA2B2) (FACT). fn 0xCF78 is 0 in ANY1, GUM0, HAG0 and NAP2, so there Lugtmr always
+  runs to [0xCE87] = 1 and the base table 0xD09E has no effect on a running engine. KIP0
+  (fn 9830, [0xCE87] = 3) and LAG0, M3Y, RAT1 (fn 7537-8847, i.e. Load about 0.23-0.27;
+  [0xCE87] = 6) use the base table at light load and blend to the load-management table above
+  it (FACT, bytes; LAG0 runs `lag0_spark_*`: Lugtmr 0 at Load 2512, 6 at Load 9021). The other
   spark tables (0xD26C gated, 0xD234 7 columns with ACT, 0xD1FC, 0xD1DE) are not drafted.
   Axes: RPM [750, 1000, 1250, 1500, 1950, 2400, 3450, 4500, 4750, 5000], Load [0.10, 0.175,
   0.25, 0.35, 0.45, 0.55, 0.65, 0.75] from the normalisers (INFERENCE by the format's rule).
 - **Functions drafted:** 0xC238 and 0xC268 (normalisers), 0xC02A MAF, 0xC2D8 thermistor,
   0xCB78 injector offset, 0xCCFC ISC flow (desired air 0x034A to duty Rb2, 0x96C8), 0xCF8C
-  altitude weight. All references equal the bytes (`tools/check_drafts.py`).
+  altitude weight, 0xC7F4 open-loop λ multiplier, 0xCF78 lug load, and the closed-loop windows
+  0xC770, 0xC78C, 0xC7A8 (§9.5). All references equal the bytes (`tools/check_drafts.py`).
 - **Fuel tables** (each 8 × 10, read through UTabLu16 0x62EE; the column is fn 0xC22C of an
   ECT/ACT blend 0x76CF whose ACT weight is 0 in all three uses, so ECT):
 
 | Table | Read at | Rows | Use | Proof |
 |---|---|---|---|---|
-| 0xC958 open-loop λ | 0x744C | fn 0xC284 of Perload 0x0348 | base open-loop λ, cell / 128 (A9L's Sub13 shape, A9L 0x4552 table 0x9BF0) | FACT, run `fuel_poke_C958`: +8 counts raise Lambse1 by 2048 (8/128) |
+| 0xC958 open-loop λ | 0x744C | fn 0xC284 of Perload 0x0348 | base open-loop λ (A9L's Sub13 shape, A9L 0x4552 table 0x9BF0): the cell is multiplied by fn 0xC7F4 of ACT (inline call 0x7452, table word 0x432E = Rf4 + 0x32E, on Rac; `ml2b` at 0x7459, clamp at 0x745C, `shlw 2`), so one count is fn × 4 / 32768 λ: cell / 128 while the function is 64, as it is everywhere in ANY1.bin. KIP0's is 61 at ACT ≥ 104 (208 °F) | FACT, runs `fuel_poke_C958`: +8 counts raise Lambse1 by 2048 (8/128); `fuel_poke_C958_c7f4_32` with fn 0xC7F4 poked to 32: +1024 |
 | 0xC908 startup enrichment | 0x7489 | fn 0xC1F4 of Atmr1 | subtracted from the open-loop λ at 0x748C | FACT, run `fuel_poke_C908`: +8 counts lower Lambse1 by 2048 |
 | 0xCAE8 | 0x8018 | fn 0xC268 of Load / 16 | × fn 0xCB38 byte (0x801B); A9L's ECT_fuel 0x9D38 | FACT (routing); role and units INFERENCE |
 | 0xCA98 | 0x8034 | fn 0xC268 of Load / 16 | × [0xC543] / 2 into Aisf 0x0250; A9L's 0x9CE8 | FACT (routing); role and units INFERENCE |
@@ -458,6 +507,13 @@ the members that differ (FACT, bytes):
 | tkyon2, vpiptm | none |
 | perload_norm, ect_fuel_norm, atmr1_norm, tf_ect_1, tf_ect_2 | KIP0, LAG0, M3Y, RAT1 |
 | am_isc_norm, atmr3_isc_norm, ol_lambda, startup_enrichment, isc_multiplier | every member but NAP2 |
+| ol_act_mult 0xC7F4 | KIP0 (61 at ACT ≥ 104) |
+| lug_load 0xCF78, lug_full 0xCE87 | KIP0 (9830; 3); LAG0, M3Y, RAT1 (7537-8847; 6) |
+| hl_perload_ect 0xC770, hl_perload_rpm 0xC78C | KIP0, LAG0, M3Y, RAT1 |
+| hl_time_ect 0xC4FC, hl_time_rpm 0xC4FD, ll_time 0xC506 | KIP0 (16, 40, 4); LAG0, M3Y, RAT1 (4, 80, 255) |
+| hl_perload_hyst 0xC4FE | LAG0, M3Y, RAT1 = 1475 |
+| hl_warm_ect 0xC4F2 | KIP0, LAG0, M3Y, RAT1 = 85 |
+| ll_load_rpm, ll_speed_min, ll_ctt_min, hl_warm_time, egr_type | none (egr_type 2: EGR off in all 8) |
 
 The four automatic members' RPM and Load normalisers differ, so the axis breakpoints the draft
 gives are wrong for them: a definition for those images needs per-member axes, which the format
@@ -470,10 +526,10 @@ every value labelled and sourced. `Registry::load_dir` and `gen.py` read only
 `<folder>/ledger.toml` and `<folder>/group.toml`, so the stub `ledger.toml`
 (`capabilities = []`) is still what loads.
 
-**Validation** (FACT, logs in the session scratchpad: `capcheck_final.txt`): a copy
-with the `# proposed` lines removed, in a folder with a `code.sig` made by `tools/mksig.rs`, was
-loaded by the emulator's own `Registry::load_dir` (scratch `ledgercheck`), declaring one
-capability at a time. With the draft in the worktree, `cargo test --test ledger_catalogue --test
+**Validation** (FACT): `tools/capcheck.py` gives a copy with the `# proposed` lines removed,
+in a folder with a `code.sig` made by `tools/mksig.rs`, to the emulator's own
+`Registry::load_dir` (`tools/ledgercheck.rs`), one capability set at a time; the verdicts below
+are its output for the draft as committed. With the draft in the worktree, `cargo test --test ledger_catalogue --test
 ledger_format` passes (3 and 19 tests) and `gen.py . --check` reports the catalogue unchanged, so
 nothing picks the draft up.
 
@@ -484,7 +540,7 @@ nothing picks the draft up.
 | self_test | "self_test needs self_test.sto naming a signal on an lso pin" | needs a format change (STO on an hso or port_out pin) and an emulator change (decode from HSO 9; fast-block digit order) |
 | dashboard | "dashboard needs readings.fuel_in_sync", "dashboard needs readings.closed_loop" | needs a format change (fuel_in_sync optional; an inverted flag for closed_loop) |
 | engine | needs bench and dashboard; "signal.spout on an hso pin" (the E4 proposal's rule, the signal named by `output`, covers it); "signal.isc on an lso pin"; "signal.am1/am2 on an bidi pin"; "signal.tar/sccs on an ad pin"; "plant.inputs.tar_counts/sccs_counts" | needs format and emulator changes |
-| phase | not declared | needs a format change (eight GUFB roles absent, ANY1's own chain items as roles) and an emulator change (a phase model for ANY1's chain), §9.5 |
+| phase | not declared | needs a format change (five GUFB roles with no counterpart, an inverted hltmr_off, roles for ANY1's other load windows and chain items) and an emulator change (a phase model for ANY1's chain), §9.5 |
 
 **Format changes** (each marked `# proposed` in the draft):
 
@@ -498,8 +554,9 @@ nothing picks the draft up.
 6. `[bench] koeo_hsi_low` (HSI lines held low on the bench) and `koeo_idm_half_period_states`
    (the KOEO IDM heartbeat).
 7. Per-member axes, or a per-member definition, for the four automatic images (§9.7).
-8. `[phase]`: clflg, egosss, egocl1, qclol, qtpclol, hltmr, hltmr_off and ol_time optional, and
-   roles for ANY1's own chain items (§9.5).
+8. `[phase]`: clflg, egosss, egocl1, qclol and qtpclol optional; hltmr_off as an inverted flag
+   (ANY1's Re5.7); roles for ANY1's two other load windows on the same timer (Re5.6 with its
+   warm flag, Re5.5) and its other chain items (§9.5).
 
 **Emulator changes for E4 with ANY1** (the build list):
 
@@ -510,10 +567,12 @@ nothing picks the draft up.
 3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty).
 4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member.
 5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile.
-6. STO decode from HSO 9 (or port 0x092F.5) and the second-third-first fast-block order.
+6. STO decode from HSO 9 (or port 0x092F.5) and the second-third-first fast-block order, which
+   the ROM's digit sender makes on purpose (0x250F-0x251A, §9.4).
 7. Dashboard: open-loop flag inverted; no fuel_in_sync; `synced` is not meaningful (R2E.6 is
    never set on an EDIS PIP).
 8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM.
 9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L.
 10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
-11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's.
+11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
+    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate.

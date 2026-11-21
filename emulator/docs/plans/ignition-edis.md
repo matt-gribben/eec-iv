@@ -309,7 +309,7 @@ These are E4 plant work, not part of the ignition change. Each is FACT for the s
 | (e) The input ANTI needs | ANTI | Edges on HSI2 (INFERENCE: BP). Without them it sends no fuel. The plant drives `bp` already; only the ledger has to name it |
 | (f) Cranking SAW | all | Each sends a 1284 µs (10°) SAW while cranking, and DZA1 sends the bare 2048 µs multi-spark code. A9L sends none. The E2 model handles both. E4's DZA1 proof needs (g) first |
 | (g) 2.0 µs tick | W4D2, DZA1 | `hso_tick_us` above, then a machine that runs it |
-| (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 **0x0258**, ANTI 0x0338, VET1 0x033C, CZAW0 0x0654, DZA1 0x0568; ANY1's was first written 0x0358, which adds a short-indexed offset unsigned, and the other four are unchecked against that: `research/05-hardware-io/edis-native/README.md` §2). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
+| (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 **0x0258**, ANTI **0x0238**, VET1 **0x023C**, CZAW0 **0x0554**, DZA1 **0x0468**; all five were first written with the short-indexed offset added unsigned (0x0358, 0x0338, 0x033C, 0x0654, 0x0568) and are corrected by runs: `research/05-hardware-io/edis-native/ANY1.md` §8.8). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
 
 ### Draft blocks per strategy
 

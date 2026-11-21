@@ -77,4 +77,46 @@ FUEL="rpm=0.3:200,1.5:1500 $KAD ad=6:a0 ad=7:c0 $RUNHSI freq=7:300 samp=0360:w s
 run fuel_ref $A/ANY1.bin 12 $FUEL
 run fuel_poke_C958 $A/ANY1.bin 12 $FUEL $(pokes C958 80 8)
 run fuel_poke_C908 $A/ANY1.bin 12 $FUEL $(pokes C908 80 8)
+# closed-loop load windows and their timer 0x015C (1/8 s): both EGOs switch throughout; load step at 30 s
+pokesi() { od -An -tu1 -j $((0x$2 - 0x2000)) -N "$3" "$(dirname "$IMG")/$1.bin" | tr -s ' ' '\n' | grep -v '^$' |
+  awk -v b=$((0x$2)) -v d="$4" '{printf "poke=%x:%x ", b + NR - 1, ($1 + d) % 256}'; }
+EGO2=""; for i in $(seq 0 239); do t=$(echo "1.5 + $i * 0.25" | bc)
+  if [ $((i % 2)) = 0 ]; then EGO2="$EGO2 adt=$t:11:380 adt=$t:4:380"; else EGO2="$EGO2 adt=$t:11:040 adt=$t:4:040"; fi; done
+HL="rpm=0.3:200,1.5:2500 $KAD ad=6:a0 ad=7:c0 $RUNHSI freq=7:300 $EGO2 samp=0098:xb samp=00e5:xb samp=015c:b samp=0348:w samp=0344:w every=2"
+HLF="samp=0024:xb samp=0026:xb samp=0027:xb samp=0029:xb samp=015e:b samp=0124:b samp=00a9:b samp=00ce:w"
+# Re5.6 (Perload against fn 0xC78C of RPM, and R26.2), as calibrated
+run hltmr_step $A/ANY1.bin 60 $HL adt=30:6:300 adt=30:7:280 wr=015c
+run hltmr_flags $A/ANY1.bin 60 $HL adt=30:6:300 adt=30:7:280 $HLF
+# Re5.7 (Perload against fn 0xC770 of ECT) with the function poked flat to 30000
+run hltmr_c770 $A/ANY1.bin 60 $HL adt=30:6:300 adt=30:7:280 poke=c772:30 poke=c773:75 poke=c776:30 poke=c777:75
+# Re5.5 (Load at or below fn 0xC7A8, Ra9 >= [0xC563], 0x0124 >= [0xC562]) opened by pokes, limit [0xC506] = 40
+run hltmr_c7a8 $A/ANY1.bin 60 $HL adt=30:6:300 adt=30:7:280 $HLF poke=c7aa:ff poke=c7ab:ff poke=c7ae:ff poke=c7af:ff poke=c562:10 poke=c563:00 poke=c506:28
+# Ra9 follows VSS
+for f in 40 80; do run ra9_vss_$f $A/ANY1.bin 6 rpm=0.3:1500 $KAD $RUNHSI freq=5:$f samp=00a9:b samp=0288:w every=1; done
+# open-loop lambda multiplier fn 0xC7F4 (ACT) poked from 64 to 32
+run fuel_ref_c7f4_32 $A/ANY1.bin 12 $FUEL poke=c7f5:20 poke=c7f7:20
+run fuel_poke_C958_c7f4_32 $A/ANY1.bin 12 $FUEL poke=c7f5:20 poke=c7f7:20 $(pokes C958 80 8)
+# spark base table D09E against the lug load fn 0xCF78: ANY1 (fn 0) at light load, LAG0 at light and part load
+L="rpm=0.3:200,1.5:2500 $KAD ad=6:0c0 ad=7:180 $RUNHSI freq=7:300 samp=0258:sw samp=0153:b samp=0344:w every=5"
+run any1_spark_ref_maf0c0 $A/ANY1.bin 30 $L
+run any1_spark_D09E_maf0c0 $A/ANY1.bin 30 $L $(pokes D09E 80 4)
+for mf in 0c0 180; do
+  L="rpm=0.3:200,1.5:2500 $KAD ad=6:$mf ad=7:180 $RUNHSI freq=7:300 freq=5:80 samp=0258:sw samp=0153:b samp=0344:w every=5"
+  run lag0_spark_ref_maf$mf $A/LAG0.bin 30 $L
+  run lag0_spark_D09E_maf$mf $A/LAG0.bin 30 $L $(pokesi LAG0 D09E 80 4); done
+# EGR type [0xD4B2]: 2 (all 8) skips the KOEO EGR check and zeroes 0x0228; 0 and 1 select the code sets
+for v in 00 01; do
+  run koeo_egrtype_$v $A/ANY1.bin 12 kam=5 $KAD $BENCH stob=7 poke=d4b2:$v samp=00dc:xb samp=00e6:xb samp=0114:w every=4
+  run koeo_egrtype_${v}_evp300 $A/ANY1.bin 12 kam=5 $KAD ad=12:300 $BENCH stob=7 poke=d4b2:$v samp=00dc:xb samp=00e6:xb samp=0114:w every=4; done
+run koeo_egrtype_02 $A/ANY1.bin 12 kam=5 $KAD $BENCH stob=7 samp=00dc:xb samp=00e6:xb samp=0114:w every=4
+run egr_run $A/ANY1.bin 40 rpm=0.3:200,1.5:2500 $KAD ad=6:180 ad=7:180 $RUNHSI freq=7:300 freq=5:80 samp=0228:w samp=00dc:xb samp=0046:xb every=5 lso lsomask=04 from=20
+# KOEO with no bench, long enough for the whole slow output (about 250 s)
+run koeo_default_long $A/ANY1.bin 330 hsi=f7 stob=7
+# spark-word stores of the other native strategies (wr= names the PC that writes each candidate)
+E=eec-iv/eecanalyzer
+run sparkword_anti $E/GHAJ0/ANTI.bin 4 pips=2 rpm=0.3:2500 ad=6:200 freq=2:159 wr=0238 wr=0338 samp=0238:sw samp=0338:sw every=1
+run sparkword_vet1 $E/VET1/VET1.BIN 4 pips=3 rpm=0.3:2500 wr=023c wr=033c samp=023c:sw samp=033c:sw every=1
+run sparkword_t4j1 $E/CZAW0/T4J1.BIN 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
+run sparkword_w4d2 $E/CZAW0/W4D2.bin 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
+run sparkword_dza1 $E/CZAJL/DZA1.bin 4 pips=4 rpm=0.3:1250 wr=0468 wr=0568 samp=0468:sw samp=0568:sw every=1
 echo "logs in $O"

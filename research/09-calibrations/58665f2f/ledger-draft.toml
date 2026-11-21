@@ -248,9 +248,9 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle, while Lugtmr is below the blend limit; above it the load-management tables replace it."
+used_when = "While Lugtmr is below scalar.lug_full: Lugtmr is cleared while Load is at or below function.lug_load and not WOT, and counts up to the limit above it. function.lug_load is 0 in ANY1, GUM0, HAG0 and NAP2, so there this table is never used once the engine runs."
 label     = "FACT"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8C8F, unsigned (ldzbw) and added unscaled to the quarter-degree sum at 0x8C94-0x8CAC; with Lugtmr >= [0xCE87] = 1 its weight is zero (poke run: +4 counts leave the spark unchanged)"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8C8F, unsigned (ldzbw) and added unscaled to the quarter-degree sum at 0x8C94-0x8CAC; with Lugtmr >= [0xCE87] = 1 its weight is zero (poke runs spark_poke_D09E and any1_spark_D09E_maf0c0: +4 counts leave the spark unchanged at Load 0.07 and above); LAG0 at Load 2512 (below its function.lug_load) uses it (lag0_spark_D09E_maf0c0: +4 counts give +4 quarter-degrees, Lugtmr 0) and above it does not (lag0_spark_D09E_maf180, Lugtmr 6)"
 
 [table.spark_lom_sea]
 addr      = "0xD0EE"
@@ -292,7 +292,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle, times the EGR quantity 0x0228 / 64."
+used_when = "Part throttle, times the EGR quantity 0x0228 / 64. EGR is calibrated off in all 8 members (scalar.egr_type = 2 clears 0x0228), so this table has no effect."
 label     = "FACT"
 field_labels = { scale = "INFERENCE", name = "INFERENCE" }
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8CB5, unsigned, times [0x0228] / 64 (0x8CB7-0x8CBE), A9L's 0x9664 code (Egract); the per-percent unit is INFERENCE"
@@ -310,7 +310,7 @@ rows      = "perload"
 cols      = "ect_fuel"
 used_when = "Open loop: the base lambda, less the startup enrichment."
 label     = "FACT"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x744C (Rf4 + 0x492), column fn 0xC22C of the ECT/ACT blend with weight [0xC50C] = 0 (ECT), row fn 0xC284 of Perload 0x0348 (A9L's Sub13 at 0x452C has the same shape); run fuel_poke_C958: +8 counts on every cell raise Lambse1 by 2048 (8/128 λ)"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x744C (Rf4 + 0x492), column fn 0xC22C of the ECT/ACT blend with weight [0xC50C] = 0 (ECT), row fn 0xC284 of Perload 0x0348 (A9L's Sub13 at 0x452C has the same shape); the cell is multiplied by function.ol_act_mult of ACT (0x7452-0x7464: ml2b, clamp, shlw 2), so a count is fn x 4 / 32768 λ, which is 1/128 only while that function is 64 (all of ANY1.bin; not KIP0, section 9.7); run fuel_poke_C958: +8 counts on every cell raise Lambse1 by 2048 (8/128 λ); run fuel_poke_C958_c7f4_32 with the function poked to 32: +1024"
 
 [table.startup_enrichment]
 addr      = "0xC908"
@@ -592,6 +592,100 @@ y_decimals = 2
 reference  = [[65535, 1024], [250, 1024], [50, 0], [0, 0]]
 label      = "FACT"
 src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7106 with input 0x015D (A9L's Atmr3, aligned 0x92C1)"
+
+[function.ol_act_mult]
+addr       = "0xC7F4"
+name       = "Open-loop λ multiplier vs ACT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "× table"
+y_decimals = 2
+reference  = [[127, 64], [128, 64]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call 0x7452 (table word 0x432E = Rf4 + 0x32E) on Rac (ACT); ml2b with the table 0xC958 cell, clamp at 0x745C, shlw 2; run fuel_poke_C958_c7f4_32: with Y poked to 32 a +8 cell step gives +1024 instead of +2048"
+note       = "64 everywhere in 7 members; KIP0 has 61 at ACT 104 (208 °F) and above, 64 at 80 (160 °F) and below."
+
+[function.lug_load]
+addr       = "0xCF78"
+name       = "Lug load threshold vs RPM"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "load"
+y_decimals = 3
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call 0xA285 on Ra6; Load 0x0344 above it (or WOT R24.0) lets Lugtmr count to scalar.lug_full, at or below it Lugtmr is cleared when [0xCE88] bit 0 is set (0xA28C-0xA2B2); runs lag0_spark_*: Lugtmr 0 at Load 2512, 6 at 9021"
+note       = "0 in ANY1, GUM0, HAG0, NAP2 (Lugtmr always runs to its limit); 9830 in KIP0; 7537-8847 in LAG0, M3Y, RAT1."
+
+[function.hl_perload_ect]
+addr       = "0xC770"
+name       = "High-load window: Perload vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "Perload"
+y_decimals = 3
+reference  = [[32767, 49152], [32768, 49152]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.5: inline call 0xA2BE on ECT (ldsbw Rab); Re5.7 set when Perload 0x0348 >= it, cleared below it less scalar.hl_perload_hyst (0xA2C5-0xA2DA); A9L's Hltmr_Off shape (table 0x9CAC, 0x421D-0x4242) inverted; run hltmr_c770 (Y poked to 30000): open loop at the first sample after the load step (32 s), the timer past 4"
+note       = "Flat 49152 in ANY1, GUM0, HAG0, NAP2 (above any Perload the runs reach); 26214 in KIP0; 23593-26051 in LAG0, M3Y, RAT1."
+
+[function.hl_perload_rpm]
+addr       = "0xC78C"
+name       = "High-load window: Perload vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "Perload"
+y_decimals = 3
+reference  = [[65535, 14746], [16000, 14746], [12000, 22938], [10000, 26214], [9600, 31130], [0, 32768]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.5: inline call 0xA2DD on Ra6; R24.3 set when Perload >= it (hysteresis scalar.hl_perload_hyst, 0xA2E4-0xA2F9); Re5.6 = R24.3 and R26.2 (0xA2FC-0xA305); run hltmr_step: Re5 = 0x40 from 38 s, open loop at 48 s with the timer at 88"
+
+[function.ll_load_rpm]
+addr       = "0xC7A8"
+name       = "Low-load window: Load vs RPM"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "load"
+y_decimals = 3
+reference  = [[65535, 0], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/edis-native/ANY1.md section 9.5: inline call 0xA308 on Ra6; R27.5 set when Load 0x0344 <= it (hysteresis [0xC504], 0xA30F-0xA324); Re5.5 = R27.5 and Ra9 >= scalar.ll_speed_min and 0x0124 >= scalar.ll_ctt_min (0xA327-0xA357); run hltmr_c7a8 (all three poked open): loop held open until the throttle opens"
+note       = "0 in all 8 members: Re5.5 is never set while the engine runs."
 # ------------------------------------------------------------------------------------- scalars
 
 [scalar.ign_type]
@@ -741,7 +835,126 @@ scale     = "1/1024"
 unit      = "s"
 reference = 875
 label     = "INFERENCE"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: the IDM handler compares Tslpip with [0xD7D4] at 0x4561-0x456C (sets R4E.2), where A9L compares Tslpip with Vpiptm (A9L 0x763D); the role is INFERENCE, the value 875 (0.85 s) is not A9L's 90 ms"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: the IDM handler compares Tslpip with [0xD7D4] at 0x4561-0x456C (sets R4E.1, orb R4e,2 at 0x456C), where A9L compares Tslpip with Vpiptm (A9L 0x763D); the role is INFERENCE, the value 875 (0.85 s) is not A9L's 90 ms"
+
+[scalar.hl_time_ect]
+name      = "High-load time limit, ECT window"
+addr      = "0xC4FC"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 4
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: cmpb with 0x015C at 0x7345 when Re5.7; A9L's Ol_time role (A9L 0x429C); the 1/8 s unit from run hltmr_step (0x015C counts 8 per second)"
+note      = "KIP0 = 16; the others 4."
+
+[scalar.hl_time_rpm]
+name      = "High-load time limit, RPM window"
+addr      = "0xC4FD"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 88
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: cmpb with 0x015C at 0x734E when Re5.6; run hltmr_step: open loop when 0x015C reaches 88 (48 s)"
+note      = "KIP0 = 40; LAG0, M3Y, RAT1 = 80."
+
+[scalar.ll_time]
+name      = "Low-load time limit"
+addr      = "0xC506"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: cmpb with 0x015C at 0x7357 when Re5.5"
+note      = "KIP0 = 4."
+
+[scalar.hl_perload_hyst]
+name      = "High-load window hysteresis"
+addr      = "0xC4FE"
+width     = "word"
+signed    = false
+scale     = "1/32768"
+unit      = ""
+reference = 1024
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: subtracted from both Perload thresholds at 0xA2CE and 0xA2ED (A9L's HLODH role)"
+note      = "LAG0, M3Y, RAT1 = 1475."
+
+[scalar.ll_speed_min]
+name      = "Low-load window: minimum vehicle speed"
+addr      = "0xC563"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: Ra9 (follows VSS: runs ra9_vss_40/80) against it at 0xA327-0xA340 (hysteresis [0xC564] = 0)"
+
+[scalar.ll_ctt_min]
+name      = "Low-load window: minimum closed-throttle time"
+addr      = "0xC562"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { scale = "INFERENCE" }
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x0124 against it at 0xA34C (0x0124 counts 8 per second with the throttle closed and clears when it opens: run hltmr_step; A9L's Cttmr, aligned 0x660F)"
+
+[scalar.hl_warm_ect]
+name      = "RPM window: warm ECT"
+addr      = "0xC4F2"
+width     = "byte"
+signed    = false
+scale     = 2
+unit      = "°F"
+reference = 80
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: Re2.3 set at ECT >= it (hysteresis [0xC4F4] = 5) at 0x721D-0x7232; 0x015E (1 count per second, run hltmr_flags) is cleared while Re2.3 is clear"
+note      = "KIP0, LAG0, M3Y, RAT1 = 85."
+
+[scalar.hl_warm_time]
+name      = "RPM window: warm time"
+addr      = "0xC4F3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 35
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: R26.2 set when 0x015E > it (0x723C-0x7249); run hltmr_flags: R26 0x82 to 0x86 at 38 s"
+
+[scalar.lug_full]
+name      = "Lugtmr limit (load-management blend)"
+addr      = "0xCE87"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: Lugtmr is clipped at it (0xA298-0xA2A5) and the spark blend divides by it (0x8CA0-0x8CA4)"
+note      = "KIP0 = 3; LAG0, M3Y, RAT1 = 6."
+
+[scalar.egr_type]
+name      = "EGR type"
+addr      = "0xD4B2"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/ANY1.md sections 8.2 and 9.4: 0x25CB-0x25E0 (A9L's Set_EGRFlags 0x709F: 0 sonic, 1 PFE, 2 none); 2 sets Rdc.6, which skips the KOEO EGR check (0x38FF), and keeps R98.4 clear, which zeroes 0x0228 (0x828F-0x82B6); runs koeo_egrtype_00/01/02, egr_run"
+note      = "2 in all 8 members: EGR off."
 # ----------------------------------------------------------------------------------------- RAM
 # Addresses of short-indexed operands are sign-extended (ANY1.md section 8).
 
@@ -1105,6 +1318,37 @@ unit   = ""
 label  = "FACT"
 field_labels = { name = "INFERENCE" }
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x650F-0x653D counts the start-temperature samples to 8 (A9L's Ectcnt loop at 0x391A-0x3929)"
+
+[ram.hltmr]
+name   = "Load-window timer"
+addr   = "0x015C"
+width  = "byte"
+signed = false
+scale  = "1/8"
+unit   = "s"
+label  = "FACT"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.5: counts 8 per second (0xA4C0, run hltmr_step) while Re5.7, Re5.6 or Re5.5 is set, cleared at 0xA363 when none is; compared at 0x733E-0x735B; A9L's Hltmr role"
+
+[ram.hl_ect]
+name  = "High load (ECT window)"
+addr  = "0x00E5"
+bit   = 7
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0xA2CB / 0xA2DA; the inverse of A9L's Hltmr_Off; run hltmr_c770"
+
+[ram.hl_rpm]
+name  = "High load (RPM window, warm)"
+addr  = "0x00E5"
+bit   = 6
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0xA2FC-0xA305 (R24.3 and R26.2); run hltmr_step"
+
+[ram.ll_window]
+name  = "Low load at speed, closed throttle"
+addr  = "0x00E5"
+bit   = 5
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0xA343-0xA357; run hltmr_c7a8"
 # ------------------------------------------------------------------------------------ relations
 
 [relation.lom_blend]
@@ -1115,8 +1359,8 @@ b      = "spark_lom_sea"
 weight = "ram.lugtmr"
 full   = 1
 label  = "FACT"
-src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: R42 = base + (LOM - base) x Lugtmr / [0xCE87] / 2 x 2 at 0x8C94-0x8CAC; [0xCE87] = 1, so full weight from Lugtmr = 1"
-note   = "full is [0xCE87] in ANY1.bin."
+src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: R42 = base + (LOM - base) x Lugtmr / [0xCE87] / 2 x 2 at 0x8C94-0x8CAC; Lugtmr is clipped at [0xCE87] (0xA298-0xA2A5); [0xCE87] = 1 in ANY1.bin, so full weight from Lugtmr = 1"
+note   = "full is scalar.lug_full ([0xCE87]): 1 in ANY1, GUM0, HAG0, NAP2; 3 in KIP0; 6 in LAG0, M3Y, RAT1. The value here is ANY1.bin's."
 
 # ------------------------------------------------------------------------------------- signals
 
@@ -1131,7 +1375,7 @@ ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "research/05-h
 act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: Rac; KOEO 112/113" }
 nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: KOEO 522 at 512 counts, none at 256" }
 ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: crossing at 0xD5C0 sets Rea.7 (0x6739); run ego_pairing: drives bank 1's lambda" }
-evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: KOEO EGR check on [0x0114] (codes 328/334, or 335)", note = "EVP against PFE is chosen by calibration flags; the name is INFERENCE from the codes." }
+evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: KOEO EGR check on [0x0114]: codes 328/334 with scalar.egr_type = 0, 335 with 1 (runs koeo_egrtype_00/01), no check with 2", note = "EGR is off in all 8 (scalar.egr_type = 2): the channel is converted but nothing tests it. The name is INFERENCE from the codes." }
 pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 4: dispatch bit 0 to 0x531C" }
 ki       = { pin = "hsi:1", display = "KI", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.4: in the mask only when [0xCEC8] is non-zero; 0 in all 8", note = "unused on ANY1" }
 bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.4: handler stores the period at 0x012C (runs bp_159, bp_120); [0xC2FA] = 0 infers Bp instead", note = "unused on ANY1: the barometer is inferred" }
@@ -1149,7 +1393,7 @@ inj2     = { pin = "hso:7", label = "FACT", src = "research/05-hardware-io/edis-
 isc      = { pin = "hso:8", display = "ISC", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 160 Hz, high time Rb2 x 0x1458 / 65536 at 0x9790; Rb2 is A9L's Iscdty" }
 sto      = { pin = "hso:9", aliases = ["mil"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: R47.7 copied to HSO 9 at 0x4AC3-0x4AD1; run koeo_sto_hso9", note = "R47.7 also reaches port 0x092F bit 5 (signal sto_port). Which sink is the STO pin and which the lamp is harness, INFERENCE." }
 am1      = { pin = "lso:0", display = "AM1", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: A9L's Sbs1 code (aligned 0x9C5B); OCC 564 when [0xCCA9] = 1", note = "AM1 or the fan relay by calibration; no thermactor or fan test on any member" }
-evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: EGR duty 0x49A3-0x49D9; OCC 558", note = "Name from code 558." }
+evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: EGR duty 0x49A3-0x49D9; OCC 558", note = "Name from code 558. With EGR off (scalar.egr_type = 2) it switches only in the KOEO output test (run egr_run: no change at 2500 rpm part throttle)." }
 ss34     = { pin = "lso:4", display = "SS 3-4", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 0x9B40-0x9B98; OCC 566 when [0xD71E] = 2", note = "Driven only on the four automatic members. Name from code 566." }
 wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: set at WOT for [0xCC98] (0x9EDD-0x9F3E); the port bit is also the watchdog toggle", note = "A9L's LSO 6 is ACC/WD." }
 fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: on while Tslpip < 1 s (0x827D-0x8281); OCC 556; run keyon_outputs" }
@@ -1235,7 +1479,12 @@ pips_per_cycle = "scalar.pipsc"
 # underspeed, rpmx4, putmr, tkyon2, tslpip, pump_timeout, pump, vpiptm (INFERENCE), apt, wot,
 # atmr1, atmr2, tcstrt, olflg, wrmego, chkair, hspflg, ldflg, ppctr, pipnum, cthigh, ctlow,
 # cl_timers, fn018 = function.atmr1_norm, startup_table = table.startup_enrichment, iscflg, vip,
-# fmem, warm_up, kam_error, ectcnt. Absent from ANY1's code (FACT, listing): clflg (only the
-# open-loop flag R98.2 exists), egosss and egocl1 (Wrmego is set straight after Check_Timers,
-# 0x7210-0x7215), qclol, qtpclol, hltmr, hltmr_off and ol_time (the closed-loop chain
-# 0x7323-0x7386 has no load window, TP threshold or high-load timer).
+# fmem, warm_up, kam_error, ectcnt; hltmr = ram.hltmr (0x015C, 1/8 s); hltmr_off = the inverse of
+# ram.hl_ect (Re5.7, Perload against function.hl_perload_ect, A9L's Hltmr_Off shape); ol_time =
+# scalar.hl_time_ect ([0xC4FC]). ANY1 has two more windows on the same timer: ram.hl_rpm (Re5.6,
+# function.hl_perload_rpm and the warm flag R26.2, limit scalar.hl_time_rpm) and ram.ll_window
+# (Re5.5, function.ll_load_rpm, scalar.ll_speed_min and ll_ctt_min, limit scalar.ll_time).
+# No counterpart (FACT, listing): clflg (only the open-loop flag R98.2 exists), egosss and egocl1
+# (Wrmego is set straight after Check_Timers, 0x7210-0x7215). qclol: no minimum-load gate; the
+# timed low-load window Re5.5 is the nearest (INFERENCE). qtpclol: the chain's only throttle test
+# is wot (R24.0, TP above [0xD45C], 0x6430-0x644B), a different role (INFERENCE).
