@@ -198,9 +198,10 @@ impl EecApp {
                 format!("{value:.0} rpm"),
                 false,
                 glossary::text("veh.PIP"),
+                glossary::text("veh.PIP"),
             ),
             Kind::Slider { value, enabled } => {
-                theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled, glossary::text("veh.PIP"))
+                theme::slider_row("PIP", Slider::new(&self.rpm_slider).disabled(!enabled).into_any_element(), format!("{value:.0} rpm"), !enabled, glossary::text("veh.PIP"), glossary::text("veh.PIP"))
             }
             _ => div(),
         };
@@ -246,9 +247,9 @@ impl EecApp {
             let about = glossary::text(&format!("veh.{label}"));
             match c.kind {
                 Kind::Meter { value, frac } => {
-                    theme::slider_row(label, theme::meter(SharedString::from(format!("driven-{}", s.id())), frac, Driver::Routine, about).into_any_element(), fmt(value), false, about)
+                    theme::slider_row(label, theme::meter(SharedString::from(format!("driven-{}", s.id())), frac, Driver::Routine, about).into_any_element(), fmt(value), false, about, about)
                 }
-                Kind::Slider { value, enabled } => theme::slider_row(label, Slider::new(slider_entity(s)).disabled(!enabled).into_any_element(), fmt(value), !enabled, about),
+                Kind::Slider { value, enabled } => theme::slider_row(label, Slider::new(slider_entity(s)).disabled(!enabled).into_any_element(), fmt(value), !enabled, about, about),
                 _ => div(),
             }
         };
@@ -514,7 +515,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>
         ),
         row("MAP", eng(&|e| format!("{:.0} % baro", e.state.map_ratio * 100.0)), none(), false),
         row(
-            "λ L/R",
+            "λ 1/2",
             eng(&|e| e.state.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / ")),
             ecu(&|r| format!("{:.3} target", r.lambse1)),
             cmp(lam_mean, r.map(|r| r.lambse1), Tolerance::Abs(0.03)),
@@ -676,7 +677,7 @@ mod tests {
         assert!(e.out.spark_adv.is_some() && !lam.is_empty() && e.state.rpm > 300.0, "the engine runs");
         assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv + 2.5, ..same.clone() }), ["Spark"]);
         assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv - 1.5, ..same.clone() }), Vec::<&str>::new());
-        assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.05, ..same.clone() }), ["λ L/R"]);
+        assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.05, ..same.clone() }), ["λ 1/2"]);
         assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.02, ..same.clone() }), Vec::<&str>::new(), "λ within 0.03");
         assert_eq!(warned(&A9lReadings { maf: (same.maf as f64 * 1.03).round() as u16, ..same.clone() }), Vec::<&str>::new());
     }

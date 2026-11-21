@@ -692,11 +692,11 @@ fn shortcuts(kind: ThemeKind, rom: &Path) {
     s.cx.update(|cx| theme::apply(kind, cx));
 }
 
-/// Definition tooltips (38-44), with the engine running and the emulator paused: the interrupt
+/// Definition tooltips (38-45), with the engine running and the emulator paused: the interrupt
 /// mask (a register), BIDI bit 3 (a pin by its signal name, then its port and bit), the Vehicle
 /// tab's ECT row (a readout), an A/D meter the engine drives (the definition, then the source),
-/// the rightmost status counter, the PIP pin the engine drives, and a dashboard lamp in the
-/// Instruments window.
+/// the rightmost status counter, the PIP pin the engine drives and its frequency and duty, and a
+/// dashboard lamp in the Instruments window.
 fn tooltips(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
     s.app(|a, _, _| a.start_run());
@@ -726,11 +726,16 @@ fn tooltips(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let [x, y, w, h] = *b.get("status-counters").expect("the status counters");
     s.hover((x as f32 + w as f32 - 12., y as f32 + h as f32 / 2.));
     s.snap(out, "43-tooltip-status-counter", main);
-    // A pin the engine drives: definition, pin, what the slots show, and the source.
+    // A pin the engine drives: on its lamp and name, the definition with the pin, and the source;
+    // on its frequency and duty, what they show.
     s.scroll("periph", 0., -30.);
-    let at = s.centre("@hsi-0");
-    s.hover(at);
+    let b = s.draw(main);
+    let [x, y, _, h] = *b.get("@hsi-0").expect("HSI pin 0");
+    let mid = y as f32 + h as f32 / 2.;
+    s.hover((x as f32 + theme::PIN_CONTROL_W + theme::PIN_NAME_W / 2., mid));
     s.snap(out, "44-tooltip-driven-pin", main);
+    s.hover((x as f32 + theme::pin_row_w(theme::tok().t_note) - 30., mid));
+    s.snap(out, "45-tooltip-pin-rate", main);
     let (win, view) = s.instruments();
     s.show(win, &view, 0, Pick::Default, Pick::Default, false);
     let at = s.centre_in(win, "@dash-lamp");

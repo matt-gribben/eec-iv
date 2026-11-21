@@ -15,6 +15,9 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+/// Throttle angle rate: the signal (`sig.TAR`) and the axis named for it (`axis.Throttle rate (Tar)`).
+const TAR: &str = "Throttle angle rate\nHow fast the throttle opens; arms acceleration enrichment.";
+
 /// (key, text), one entry per key.
 pub const TERMS: &[(&str, &str)] = &[
     // ------------------------------------------------------------------------------ CPU
@@ -24,20 +27,20 @@ pub const TERMS: &[(&str, &str)] = &[
     ("cpu.PC", "Program counter\nAddress of the next instruction to run."),
     // 04-memory-map/tables.md §2 (10-11 STACK POINTER); 02-processors/8061/tables.md §2
     ("cpu.SP", "Stack pointer\nRegisters 10-11: the top of the stack that calls, pushes and interrupts use."),
-    // 03-instruction-set/technical-notes.md §3.1 (8061 PSW)
-    ("cpu.PSW", "Program status word\nThe flags Z N V VT C ST in the low byte, the interrupt enable I in bit 15."),
+    // 03-instruction-set/technical-notes.md §3.1 (8061 PSW); 02-processors/8061/technical-notes.md §2.5
+    ("cpu.PSW", "Program status word\nFlags Z N V VT C N+Z C+Z ST in the low byte; interrupt enable I in bit 15."),
     // 03-instruction-set/technical-notes.md §3.1
     ("flag.Z", "Zero\nSet when a result is zero."),
     // 03-instruction-set/technical-notes.md §3.1
     ("flag.N", "Negative\nThe sign of a result."),
     // 03-instruction-set/technical-notes.md §3.1
     ("flag.V", "Overflow\nSet when a signed result does not fit."),
-    // 03-instruction-set/technical-notes.md §3.1 (sticky; emulator/ui/src/cleared by CLRVT)
+    // 03-instruction-set/technical-notes.md §3.1 (sticky; cleared by CLRVT)
     ("flag.VT", "Overflow trap\nSet with V and held until cleared (CLRVT)."),
     // 03-instruction-set/technical-notes.md §3.1
     ("flag.C", "Carry\nCarry out of an add, or borrow from a subtract."),
-    // 03-instruction-set/technical-notes.md §3.1
-    ("flag.ST", "Sticky bit\nSet by a right shift when the carry was set."),
+    // 03-instruction-set/technical-notes.md §3.1; emulator/src/cpu.rs (Shr / Asr: ST from the carry before the last step)
+    ("flag.ST", "Sticky bit\nSet when a right shift moves a 1 out through the carry before its last step."),
     // 03-instruction-set/technical-notes.md §3.1; 00-index/GLOSSARY.md (EI / DI)
     ("flag.I", "Interrupt enable\nPSW bit 15: interrupts are taken while it is set."),
     // 02-processors/8061/tables.md §1 (one state = 3 / f_XTAL); 00-index/GLOSSARY.md (State time)
@@ -55,16 +58,16 @@ pub const TERMS: &[(&str, &str)] = &[
     // -------------------------------------------------------------------- SFRs 02-0F
     // 05-hardware-io/technical-notes.md (LSO / low-speed ports); 00-index/GLOSSARY.md (LSO)
     ("sfr.LSO", "Low-speed output port\nEight on/off outputs: relays, solenoids and the self-test output."),
-    // 02-processors/8061/tables.md §2 (bidirectional I/O); emulator/ui/src/§3 (reset value FC)
+    // 02-processors/8061/tables.md §2 (bidirectional I/O); §3 (reset value FC)
     ("sfr.BIDI", "Bidirectional I/O port\nPort bits that are outputs or inputs."),
     // 02-processors/8061/tables.md §2 (0004)
     ("sfr.A/D lo / cmd", "A/D result, low byte (read); A/D command, the channel to convert (write)"),
-    // 02-processors/8061/tables.md §2 (0005); emulator/ui/src/technical-notes.md §4.4
+    // 02-processors/8061/tables.md §2 (0005); 02-processors/8061/technical-notes.md §4.4
     ("sfr.A/D hi / WD", "A/D result, high byte (read); watchdog service (write)\nA write here restarts the watchdog."),
-    // 02-processors/8061/tables.md §1-2 (master I/O timer, 1 count = 36 states)
-    ("sfr.Timer lo", "Master I/O timer, low byte\nRead only; counts once every 36 machine states."),
-    // 02-processors/8061/tables.md §1-2
-    ("sfr.Timer hi", "Master I/O timer, high byte\nRead only; counts once every 36 machine states."),
+    // 02-processors/8061/technical-notes.md §4.2 (1 count = 12 states = 36 crystal periods); emulator/src/periph.rs (TIMER_PRESCALE)
+    ("sfr.Timer lo", "Master I/O timer, low byte\nRead only; counts once every 12 machine states (36 crystal periods)."),
+    // 02-processors/8061/technical-notes.md §4.2
+    ("sfr.Timer hi", "Master I/O timer, high byte\nRead only; counts once every 12 machine states (36 crystal periods)."),
     // 02-processors/8061/tables.md §2, §6
     ("sfr.Int mask", "Interrupt mask\nOne enable bit per interrupt source."),
     // 02-processors/8061/tables.md §2, §6
@@ -90,6 +93,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("disasm.Follow PC", "Follow PC\nKeeps the instruction at the program counter in view."),
     // emulator/ui/src/panels/disasm.rs; 02-processors/8061/technical-notes.md §4.4 (watchdog reset)
     ("disasm.Break on", "Break on\nWhat stops a run; the number is how many are on."),
+    // emulator/ui/src/panels/disasm.rs (the gutter)
+    ("disasm.gutter", "Breakpoint\nA click sets or clears one here; a red dot marks it, and a run stops on it."),
     // emulator/ui/src/panels/disasm.rs
     ("disasm.Clear breakpoints", "Clear breakpoints\nRemoves every breakpoint; the number is how many are set."),
     // emulator/ui/src/panels/disasm.rs
@@ -173,9 +178,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.latch", "Latch: the levels the CPU wrote. Pins: the levels read back."),
     // 02-processors/8061/tables.md §1, §6
     ("state.Timer and interrupts", "Master I/O timer and interrupt controller"),
-    // 02-processors/8061/tables.md §1 (1 count = 36 states)
-    ("state.Timer", "Master I/O timer (06-07)\nCounts once every 36 machine states; HSI and HSO times are in its counts."),
-    // 02-processors/8061/technical-notes.md §6.x (interrupt controller); emulator/ui/src/tables.md §5 bit 4
+    // 02-processors/8061/technical-notes.md §4.2 (1 count = 12 states)
+    ("state.Timer", "Master I/O timer (06-07)\nCounts once every 12 machine states; HSI and HSO times are in its counts."),
+    // 02-processors/8061/technical-notes.md §7 (interrupt system); 02-processors/8061/tables.md §5 bit 4
     ("state.In service", "Interrupts in service\nHandlers entered and not returned from, nested."),
     // 02-processors/8061/tables.md §6
     ("state.Taken", "Interrupts taken\nCount per source; sources with none are left out."),
@@ -240,8 +245,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("inputs.HSI inputs", "High-speed inputs\nEight pins whose edges are time-stamped by the master I/O timer."),
     // 00-index/GLOSSARY.md (STI, SIG RTN); 06-diagnostics/technical-notes.md
     ("inputs.STI grounded", "Self-test input grounded\nSTI held to signal return, as for a self-test."),
-    // 05-hardware-io/engine-sim-a9l.md §3 (pulse rows: activity, frequency and duty)
-    ("inputs.pulse", "Lit while it switches: frequency and duty"),
+    // 05-hardware-io/engine-sim-a9l.md §3 (pulse rows: activity, frequency and duty); emulator/src/periph.rs (HsoEdgeRing::rate)
+    ("inputs.pulse", "Frequency and duty\nHow fast the pin switches, and the share of each cycle it is high."),
     // ------------------------------------------------------------------- codes pane
     // 06-diagnostics/technical-notes.md §2.3
     ("codes.Run KOEO", "Key on, engine off self-test\nRuns the on-demand test with the engine stopped."),
@@ -321,8 +326,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.mode", "Engine state\nOff, Stalled, Cranking or Running, and for how long."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (CRANK / UNDERSPEED / RUN)
     ("ecu.Cranking", "Cranking\nThe ECU's crank mode: the engine turns on the starter."),
-    // 10-sources/pdfs/GUFB-strategy-book.txt ch.4
-    ("ecu.Underspeed", "Underspeed\nThe ECU's underspeed mode, between crank and run."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (re-entered when a running engine stumbles); 05-hardware-io/engine-sim-a9l.md §1.5
+    ("ecu.Underspeed", "Underspeed\nThe ECU's low-RPM mode: set while cranking and whenever the engine falls below its underspeed RPM."),
     // 05-hardware-io/engine-sim-a9l.md §2 (cylinder 1 from the PIP)
     ("ecu.Synced", "Synced\nThe ECU has found cylinder 1 and knows the engine's position."),
     // 00-index/GLOSSARY.md (SEFI / SFI); 09-calibrations/GUFB/ledger.toml (ram.fuel_in_sync)
@@ -349,8 +354,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Rollers", "Roller speed\nRoad speed the dyno holds."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Ambient", "Ambient temperature\nOutside air; the engine warms from it."),
-    // emulator/ui/src/panels/engine.rs
-    ("veh.Warm-up", "Warm-up rate\nHow many times faster than real time the engine warms."),
+    // emulator/src/engine.rs (warmup_rate: the thermal model's time, warm-up and cool-down)
+    ("veh.Warm-up", "Warm-up rate\nHow many times faster than real time the engine warms and cools."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Cold", "Cold\nPuts coolant and intake air back to ambient."),
     // emulator/ui/src/panels/engine.rs
@@ -389,8 +394,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.MAF", "Mass air flow\nAir into the engine; the ECU's value in its own counts."),
     // 00-index/GLOSSARY.md (MAP)
     ("readout.MAP", "Manifold absolute pressure\nAs a share of barometric pressure."),
-    // 09-calibrations/GUFB/ledger.toml (ram.lambse1, table.ol_lambda)
-    ("readout.λ L/R", "Lambda, left / right bank\nAir-fuel ratio over stoichiometric; the ECU column is its target."),
+    // 09-calibrations/GUFB/ledger.toml (ram.lambse1, table.ol_lambda); emulator/src/engine.rs (lambda per bank, bank 1 first)
+    ("readout.λ 1/2", "Lambda, bank 1 / bank 2\nAir-fuel ratio over stoichiometric; the ECU column is its target."),
     // 09-calibrations/GUFB/ledger.toml (ram.saftot)
     ("readout.Spark", "Spark advance\nDegrees before top dead centre."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
@@ -408,7 +413,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (ISC-BPA, 160 Hz duty)
     ("readout.ISC duty", "Idle speed control duty\nThe bypass air valve's duty cycle."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (EVR)
-    ("readout.EGR duty", "EGR vacuum regulator duty\nThe duty on the EVR solenoid that opens the EGR valve."),
+    ("readout.EGR duty", "EGR duty\nThe duty on the electronic vacuum regulator (EVR) that opens the EGR valve."),
     // 05-hardware-io/engine-sim-a9l.md
     ("readout.Thermostat", "Thermostat opening"),
     // 00-index/GLOSSARY.md (TFI, EDIS)
@@ -459,8 +464,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("lamp.SEQUENTIAL", "Sequential fuel\nEach injector fired in turn, timed to its cylinder."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4
     ("lamp.CRANKING", "Cranking\nThe ECU's crank mode."),
-    // 10-sources/pdfs/GUFB-strategy-book.txt ch.4
-    ("lamp.UNDERSPEED", "Underspeed\nThe ECU's underspeed mode, between crank and run."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (re-entered when a running engine stumbles); 05-hardware-io/engine-sim-a9l.md §1.5
+    ("lamp.UNDERSPEED", "Underspeed\nThe ECU's low-RPM mode: set while cranking and whenever the engine falls below its underspeed RPM."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4
     ("lamp.RUN", "Run\nThe ECU's run mode."),
     // 05-hardware-io/engine-sim-a9l.md
@@ -545,6 +550,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ins.X raw", "Input as read, raw"),
     // emulator/ui/src/instruments.rs
     ("ins.Y raw", "Output, raw"),
+    // emulator/src/tables.rs (the lookup hooks)
+    ("ins.lookup", "Last lookup\nThe input values the strategy looked up, then the value they give."),
     // emulator/ui/src/instruments.rs
     ("ins.row axis", "Row axis"),
     // emulator/ui/src/instruments.rs
@@ -561,9 +568,25 @@ pub const TERMS: &[(&str, &str)] = &[
     ("group.Air and idle", "Air and idle: air flow and idle speed control"),
     // 00-index/GLOSSARY.md
     ("group.Sensors", "Sensors: transfer curves from counts to units"),
+    // ------------------------------------------ table and curve axes by name (axis.NAME)
+    // 05-hardware-io/a9l-tables-and-idle.md §0.1 (Units: Load = air charge / a full cylinder of standard air)
+    ("axis.Load", "Engine load\nAir charge per cylinder over a full cylinder of standard air."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt (PERLOAD = percent of peak load); 05-hardware-io/a9l-tables-and-idle.md §3.1
+    // (Perload = Load / Peak_load, Peak_load from RPM and BP)
+    ("axis.Perload", "Percent of peak load\nLoad as a share of the peak load for this RPM and barometric pressure."),
+    // 05-hardware-io/a9l-tables-and-idle.md §1.3 (Atmr1 since crank exit); 05-hardware-io/engine-sim-a9l.md (Atmr3 since Undsp clears)
+    ("axis.Time since start", "Time since start\nSeconds the ECU has counted since the engine began to run."),
+    // 05-hardware-io/a9l-tables-and-idle.md §1.2 (Tar 0x29E); 05-hardware-io/engine-sim-a9l.md §6.7
+    ("axis.Throttle rate (Tar)", TAR),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.4 (desired bypass air to the ISC duty)
+    ("axis.Bypass air", "Bypass air\nThe air the ECU wants through the idle valve, around the throttle."),
+    // 00-index/GLOSSARY.md (MAF); 05-hardware-io/engine-sim-a9l.md §6.2
+    ("axis.MAF signal", "Mass air flow signal\nThe MAF sensor's voltage, before the curve turns it into air flow."),
+    // 05-hardware-io/engine-sim-a9l.md §6.1 (the thermistor curve's input)
+    ("axis.Sensor input", "Sensor input\nThe sensor's A/D reading, before the curve turns it into its unit."),
     // ------------------------------------------------------- signals by name (sig.NAME)
     // 05-hardware-io/engine-sim-a9l.md §6.7; 10-sources/pdfs/GUFB-strategy-book.txt (TAR)
-    ("sig.TAR", "Throttle angle rate\nHow fast the throttle opens; arms acceleration enrichment."),
+    ("sig.TAR", TAR),
     // 05-hardware-io/engine-sim-a9l.md §6.7; 10-sources/pdfs/GUFB-strategy-book.txt (VCAL)
     ("sig.VCAL", "Calibration voltage\nThe reference the MAF and VPWR readings are scaled by."),
     // 00-index/GLOSSARY.md (VPWR); 05-hardware-io/engine-sim-a9l.md §6.4
@@ -599,7 +622,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (PIP)
     ("sig.PIP", "Profile ignition pickup\nCrank position pulse from the ignition; engine speed and timing."),
     // 10-sources/pdfs/GUFB-strategy-book.txt (KI = knock indicated)
-    ("sig.KI", "Knock input\nSet when knock is above the noise level."),
+    ("sig.KI", "Knock indicated\nSet when knock is above the noise level."),
     // 00-index/GLOSSARY.md (MAF / MAP: often frequency); 05-hardware-io/engine-sim-a9l.md §6.5
     ("sig.BP", "Barometric pressure sensor\nA frequency signal; about 159 Hz at sea level."),
     // 00-index/GLOSSARY.md (STI / STO)
@@ -615,7 +638,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (DOL)
     ("sig.DOL", "Data output link\nDigital signal to a trip computer or economy display."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (EVR)
-    ("sig.EVR", "EGR vacuum regulator\nSolenoid that sets the vacuum on the EGR valve by its duty."),
+    ("sig.EVR", "Electronic vacuum regulator\nSolenoid that sets the vacuum on the EGR valve by its duty."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (ISC-BPA)
     ("sig.ISC", "Idle speed control\nBypass air valve around the throttle, set by duty."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SCVNT)
@@ -624,8 +647,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.MIL", "Malfunction indicator lamp (check engine)\nOften driven with the self-test output (STO)."),
     // 00-index/GLOSSARY.md (STI / STO)
     ("sig.STO", "Self-test output\nSends the trouble codes as pulses; drives the lamp."),
-    // 05-hardware-io/tables.md §4.1 (ACC: A/C clutch); 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (WAC)
-    ("sig.ACC/WD", "A/C clutch output\nNamed for the A/C clutch and its cutoff at wide open throttle."),
+    // emulator/testdata/A9L_lst.txt 6437-647d (LSO bit 6 set clears Accflg, cleared sets it, after the WOT
+    // and brake cutout timers); 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (WAC: a normally closed relay)
+    ("sig.ACC/WD", "A/C cutout relay\nOn turns the A/C clutch off: at wide open throttle and the other A/C cutouts."),
     // 05-hardware-io/tables.md §4.1 (ACC / ACCS)
     ("sig.ACC", "A/C compressor clutch"),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (WAC)
@@ -699,10 +723,10 @@ pub fn join(a: &str, b: &str) -> String {
     }
 }
 
-/// The definition of a signal or reading named `name` (an axis or a curve input: "RPM",
-/// "ECT"), when the glossary has one.
+/// The definition of an axis, signal or reading named `name` (a table axis or a curve input:
+/// "RPM", "Perload", "ECT"), when the glossary has one.
 pub fn term(name: &str) -> Option<&'static str> {
-    def(&format!("sig.{name}")).or_else(|| def(&format!("readout.{name}")))
+    def(&format!("axis.{name}")).or_else(|| def(&format!("sig.{name}"))).or_else(|| def(&format!("readout.{name}")))
 }
 
 /// A port a pin belongs to.
@@ -720,11 +744,11 @@ pub enum Port {
     Hso,
 }
 
-/// The port and bit of a pin: `LSO bit 5 (02)`, `A/D channel C`.
+/// The port and bit of a pin: `LSO bit 5, SFR 02`, `A/D channel C`.
 pub fn identity(port: Port, bit: usize) -> String {
     match port {
-        Port::Lso => format!("LSO bit {bit} (SFR 02)"),
-        Port::Bidi => format!("BIDI bit {bit} (SFR 03)"),
+        Port::Lso => format!("LSO bit {bit}, SFR 02"),
+        Port::Bidi => format!("BIDI bit {bit}, SFR 03"),
         Port::Hsi => format!("HSI pin {bit}"),
         Port::Ad => format!("A/D channel {bit:X}"),
         Port::Hso => format!("HSO channel {bit}"),
@@ -732,10 +756,17 @@ pub fn identity(port: Port, bit: usize) -> String {
 }
 
 /// A pin's tooltip: the definition of the signal named `name` (by name, so it follows the
-/// strategy's own names), then the pin's port and bit. A name with no entry gets the port and bit
-/// only.
+/// strategy's own names), with the pin's port and bit after the expansion on its first line. A
+/// name with no entry gets the port and bit only.
 pub fn pin(port: Port, bit: usize, name: &str) -> String {
-    join(def(&format!("sig.{name}")).unwrap_or(""), &identity(port, bit))
+    let id = identity(port, bit);
+    match def(&format!("sig.{name}")) {
+        Some(d) => match d.split_once('\n') {
+            Some((head, rest)) => format!("{head} ({id})\n{rest}"),
+            None => format!("{d} ({id})"),
+        },
+        None => id,
+    }
 }
 
 /// An SFR's tooltip: its definition, then its address.
@@ -749,8 +780,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    /// One entry per key, none empty, each one or two lines (three for a list of states), no
-    /// line too long to read at a glance.
+    /// One entry per key, none empty, each one or two lines, no line too long to read at a glance.
     #[test]
     fn entries_are_unique_and_short() {
         let mut seen = BTreeSet::new();
@@ -854,6 +884,8 @@ mod tests {
         ("disassembly", "Break on > Illegal", "break.Illegal"),
         ("disassembly", "Break on > Watchdog", "break.Watchdog"),
         ("disassembly", "Clear breakpoints", "disasm.Clear breakpoints"),
+        ("disassembly", "breakpoint gutter", "disasm.gutter"),
+        ("disassembly", "▶ (PC marker)", "cpu.PC"),
         ("disassembly", "No ROM: Open ROM", "tb.Open ROM"),
         ("right column", "State", "pane.State"),
         ("right column", "Inputs", "pane.Inputs"),
@@ -883,6 +915,7 @@ mod tests {
         ("State", "Watchdog", "state.Watchdog"),
         ("Inputs", "A/D INPUTS", "inputs.A/D inputs"),
         ("Inputs", "N.NNN V", "inputs.counts"),
+        ("Inputs", "counts", "inputs.counts"),
         ("Inputs", "HSI INPUTS", "inputs.HSI inputs"),
         ("Inputs", "STI grounded", "inputs.STI grounded"),
         ("Codes", "Run KOEO", "codes.Run KOEO"),
@@ -971,6 +1004,7 @@ mod tests {
         ("Tables", "AFR", "ins.AFR"),
         ("Tables", "used when", "ins.used when"),
         ("Tables", "Live / Idle", "ins.Live"),
+        ("Tables", "RPM 1230, Load 0.275 -> 23.5", "ins.lookup"),
         ("Tables", "ago, n reads", "ins.reads"),
         ("Tables", "Read with n columns", "ins.Read with other size"),
         ("Tables", "Not read since reset", "ins.Not read since reset"),
@@ -993,10 +1027,8 @@ mod tests {
         assert!(missing.is_empty(), "no definition for {missing:?}");
     }
 
-    /// The items the panels draw from data: every one has a definition under the key the panel
-    /// looks it up by.
-    #[test]
-    fn every_drawn_item_has_a_definition() {
+    /// The keys of the items the panels draw from data, as each panel looks them up.
+    fn drawn_keys() -> Vec<String> {
         use crate::panels::engine::{ECU_LAMPS, PLANTS, readouts, switch_key};
         let mut keys: Vec<String> = Vec::new();
         let mut add = |prefix: &str, labels: &mut dyn Iterator<Item = String>| keys.extend(labels.map(|l| format!("{prefix}.{l}")));
@@ -1029,9 +1061,34 @@ mod tests {
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
         keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));
+        keys
+    }
+
+    /// The items the panels draw from data: every one has a definition under the key the panel
+    /// looks it up by.
+    #[test]
+    fn every_drawn_item_has_a_definition() {
+        let keys = drawn_keys();
         let missing: Vec<_> = keys.iter().filter(|k| def(k).is_none()).collect();
         assert!(missing.is_empty(), "drawn items with no definition: {missing:?}");
         assert!(keys.len() > 100, "{} keys", keys.len());
+    }
+
+    /// Every axis a built-in table or curve names (a row or column axis, a curve's input) has a
+    /// definition, which its axis title shows.
+    #[test]
+    fn every_axis_name_has_a_definition() {
+        let mut names = BTreeSet::new();
+        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+            if let Some(d) = &l.definition {
+                names.extend(d.tables.iter().flat_map(|t| [t.rows.name.clone(), t.cols.name.clone()]));
+                names.extend(d.functions.iter().map(|f| f.x_name.clone()));
+            }
+        }
+        names.retain(|n| !n.trim().is_empty());
+        assert!(names.contains("Perload") && names.contains("RPM"), "{names:?}");
+        let missing: Vec<_> = names.iter().filter(|n| term(n).is_none()).collect();
+        assert!(missing.is_empty(), "axes with no definition: {missing:?}");
     }
 
     /// Every pin the built-in strategies name has a definition (another strategy's names that
@@ -1052,14 +1109,10 @@ mod tests {
         assert!(missing.is_empty(), "named pins with no definition: {missing:?}");
     }
 
-    /// Every key the source names as a literal (`"veh.Start"`, `"ins.Live"`) has an entry: a
-    /// tooltip that looks up a key with no entry would show nothing.
-    #[test]
-    fn every_key_the_source_names_has_an_entry() {
-        let prefixes: BTreeSet<&str> = TERMS.iter().filter_map(|(k, _)| k.split_once('.').map(|(p, _)| p)).collect();
+    /// The ui crate's sources but this file and the copy lint, as (file name, text).
+    fn sources() -> Vec<(String, String)> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let mut seen = 0;
-        let mut missing = Vec::new();
+        let mut out = Vec::new();
         for sub in [dir.clone(), dir.join("panels")] {
             for e in std::fs::read_dir(&sub).expect("ui/src is readable").flatten() {
                 let p = e.path();
@@ -1067,16 +1120,29 @@ mod tests {
                 if p.extension().is_none_or(|x| x != "rs") || name == "glossary.rs" || name == "copy_lint.rs" {
                     continue;
                 }
-                let src = std::fs::read_to_string(&p).expect("source is readable");
-                for (lit, line) in crate::copy_lint::screen_strings(&src) {
-                    let Some((prefix, rest)) = lit.split_once('.') else { continue };
-                    if !prefixes.contains(prefix) || rest.is_empty() || lit.contains('{') {
-                        continue;
-                    }
-                    seen += 1;
-                    if def(&lit).is_none() {
-                        missing.push(format!("{name}:{line}: {lit}"));
-                    }
+                out.push((name, std::fs::read_to_string(&p).expect("source is readable")));
+            }
+        }
+        assert!(out.len() > 20, "only {} sources", out.len());
+        out
+    }
+
+    /// Every key the source names as a literal (`"veh.Start"`, `"ins.Live"`) has an entry: a
+    /// tooltip that looks up a key with no entry would show nothing.
+    #[test]
+    fn every_key_the_source_names_has_an_entry() {
+        let prefixes: BTreeSet<&str> = TERMS.iter().filter_map(|(k, _)| k.split_once('.').map(|(p, _)| p)).collect();
+        let mut seen = 0;
+        let mut missing = Vec::new();
+        for (name, src) in sources() {
+            for (lit, line) in crate::copy_lint::screen_strings(&src) {
+                let Some((prefix, rest)) = lit.split_once('.') else { continue };
+                if !prefixes.contains(prefix) || rest.is_empty() || lit.contains('{') {
+                    continue;
+                }
+                seen += 1;
+                if def(&lit).is_none() {
+                    missing.push(format!("{name}:{line}: {lit}"));
                 }
             }
         }
@@ -1084,11 +1150,67 @@ mod tests {
         assert!(seen > 80, "only {seen} literal keys found");
     }
 
+    /// Every literal key handed to a lookup (`theme::gloss("..")`, `glossary::text("..")`,
+    /// `with`, `def`) has an entry, whatever its prefix: a mistyped prefix would show nothing.
+    #[test]
+    fn every_looked_up_literal_has_an_entry() {
+        let mut seen = 0;
+        let mut missing = Vec::new();
+        for (name, src) in sources() {
+            for needle in ["glossary::text(\"", "glossary::with(\"", "glossary::def(\"", "gloss(\""] {
+                for (at, _) in src.match_indices(needle) {
+                    let before = src[..at].chars().next_back();
+                    if needle == "gloss(\"" && before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let rest = &src[at + needle.len()..];
+                    let key = &rest[..rest.find('"').expect("a closed literal")];
+                    seen += 1;
+                    if def(key).is_none() {
+                        let line = src[..at].lines().count();
+                        missing.push(format!("{name}:{line}: {key}"));
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "looked-up keys with no entry:\n{}", missing.join("\n"));
+        assert!(seen > 80, "only {seen} looked-up literals found");
+    }
+
+    /// The prefixes a panel forms keys with from the label it shows (`format!("dash.{label}")`)
+    /// where the labels are not in an array [`drawn_keys`] reads: the run state, the Break on
+    /// items, the self-test buttons, the dashboard's readouts and its dials in either unit.
+    const FORMED: &[&str] = &["run", "break", "codes", "dash", "dial"];
+
+    /// Every inventoried key is wired: the source names it as a literal, a panel looks it up from
+    /// the data it draws ([`drawn_keys`]), or (for a [`FORMED`] prefix) a panel forms it from a
+    /// label the source names. A tooltip taken off its element fails here.
+    #[test]
+    fn every_inventoried_key_is_wired() {
+        let mut named = BTreeSet::new();
+        let mut formed: BTreeSet<&str> = BTreeSet::new();
+        for (_, src) in sources() {
+            named.extend(crate::copy_lint::screen_strings(&src).into_iter().map(|(lit, _)| lit));
+            formed.extend(FORMED.iter().copied().filter(|p| src.contains(&format!("format!(\"{p}.{{"))));
+        }
+        let drawn: BTreeSet<String> = drawn_keys().into_iter().collect();
+        let wired = |k: &str| {
+            let by_label = k.split_once('.').is_some_and(|(p, label)| formed.contains(&p) && named.iter().any(|l| l.starts_with(label)));
+            named.contains(k) || drawn.contains(k) || by_label
+        };
+        let unwired: Vec<_> = INVENTORY.iter().filter(|(_, _, k)| !wired(k)).collect();
+        assert!(unwired.is_empty(), "inventoried keys no panel looks up: {unwired:?}");
+        assert_eq!(formed.len(), FORMED.len(), "a formed prefix no panel uses: {formed:?}");
+    }
+
     #[test]
     fn pins_compose_the_definition_and_the_identity() {
-        assert_eq!(pin(Port::Bidi, 3, "AM1"), format!("{}\nBIDI bit 3 (SFR 03)", text("sig.AM1")));
+        // The identity rides on the expansion's line, so a pin's definition stays two lines.
+        assert_eq!(pin(Port::Bidi, 3, "AM1"), "Air management 1 (BIDI bit 3, SFR 03)\nThermactor air bypass solenoid: off dumps the air, on sends it on.");
+        assert_eq!(pin(Port::Hsi, 0, "PIP").lines().count(), 2);
+        assert_eq!(pin(Port::Ad, 3, "ECT"), "Engine coolant temperature sensor (A/D channel 3)");
         // A name with no entry (a generic name, or a strategy's own) gets the identity only.
-        assert_eq!(pin(Port::Lso, 3, "LSO3"), "LSO bit 3 (SFR 02)");
+        assert_eq!(pin(Port::Lso, 3, "LSO3"), "LSO bit 3, SFR 02");
         assert_eq!(pin(Port::Ad, 0xC, "XYZ"), "A/D channel C");
         assert_eq!(sfr(0x08), format!("{}\nSFR 08", text("sfr.Int mask")));
         assert_eq!(with("flag.Z", ""), text("flag.Z"));

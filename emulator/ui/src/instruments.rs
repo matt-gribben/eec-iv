@@ -813,7 +813,7 @@ impl Instruments {
                     .id("table-live")
                     .gap_3()
                     .child(live_state(!stale))
-                    .child(div().font_family(theme::mono()).child(format!("{}, {}  →  {fmt_v}", axis_reading(&axes.0.0, &axes.0.1, &rv), axis_reading(&axes.1.0, &axes.1.1, &cv))))
+                    .child(div().id("table-lookup").font_family(theme::mono()).child(format!("{}, {}  →  {fmt_v}", axis_reading(&axes.0.0, &axes.0.1, &rv), axis_reading(&axes.1.0, &axes.1.1, &cv))).tooltip(theme::gloss("ins.lookup")))
                     .child(div().id("table-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)).tooltip(theme::gloss("ins.reads")))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
                         d.child(div().id("table-other-size").text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)).tooltip(theme::gloss("ins.Read with other size")))
@@ -1161,7 +1161,7 @@ impl Instruments {
                 .id("curve-live")
                 .gap_3()
                 .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
-                .child(div().font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&format!("{y:.prec$}", prec = y_dec.max(1)), &y_unit))))
+                .child(div().id("curve-lookup").font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&format!("{y:.prec$}", prec = y_dec.max(1)), &y_unit))).tooltip(theme::gloss("ins.lookup")))
                 .child(div().id("curve-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count)).tooltip(theme::gloss("ins.reads"))),
             _ => h_flex().id("curve-not-read").text_color(muted).child("Not read since reset").tooltip(theme::gloss("ins.Not read since reset")),
         };

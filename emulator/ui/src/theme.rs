@@ -772,16 +772,29 @@ pub const SLIDER_VALUE_W: f32 = 56.0;
 
 /// A control row: label (64 px, MUTED), the control (flex), the value (56 px, mono, right
 /// aligned), ROW_CTRL high. `dim`: a disabled control, drawn at 35 % with a MUTED value.
-pub fn slider_row(label: impl Into<SharedString>, control: AnyElement, value: impl Into<SharedString>, dim: bool, about: impl Into<SharedString>) -> Div {
+pub fn slider_row(label: impl Into<SharedString>, control: AnyElement, value: impl Into<SharedString>, dim: bool, about: impl Into<SharedString>, value_about: impl Into<SharedString>) -> Div {
     let t = tok();
     let label: SharedString = label.into();
+    let value_about: SharedString = value_about.into();
+    let value_id = ElementId::Name(format!("value-{label}").into());
     h_flex()
         .h(px(t.row_ctrl))
         .w_full()
         .gap_2()
         .child(div().id(ElementId::Name(format!("label-{label}").into())).w(px(SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).whitespace_nowrap().child(label).tooltip(tip(about)))
         .child(div().flex_1().min_w_0().when(dim, |d| d.opacity(0.35)).child(control))
-        .child(div().w(px(SLIDER_VALUE_W)).flex_none().text_right().font_family(t.mono).whitespace_nowrap().text_color(if dim { t.c.muted } else { t.c.text }).child(value.into()))
+        .child(
+            div()
+                .id(value_id)
+                .w(px(SLIDER_VALUE_W))
+                .flex_none()
+                .text_right()
+                .font_family(t.mono)
+                .whitespace_nowrap()
+                .text_color(if dim { t.c.muted } else { t.c.text })
+                .child(value.into())
+                .tooltip(tip(value_about)),
+        )
 }
 
 /// One option of a [`segmented`] control.
@@ -1003,36 +1016,44 @@ pub fn pin_row_w(t_note: f32) -> f32 {
     PIN_CONTROL_W + PIN_NAME_W + mono_w(HZ_CHARS, t_note) + mono_w(DUTY_CHARS, t_note) + 3.0 * PIN_GAP
 }
 
-/// A pin row: `control` in the control column, the name, then the frequency and duty slots
-/// (empty for a switch), [`pin_row_w`] wide and `h` high.
-fn pin_row(control: impl IntoElement, name: impl Into<SharedString>, hz: String, duty: String, h: f32) -> Div {
+/// The pin row's frame, [`pin_row_w`] wide and `h` high, columns `PIN_GAP` apart.
+fn pin_frame(h: f32) -> Div {
+    let t = tok();
+    h_flex().w(px(pin_row_w(t.t_note))).flex_none().h(px(h)).gap(px(PIN_GAP)).text_size(px(t.t_note))
+}
+
+/// The pin row's control column and name.
+fn pin_head(control: impl IntoElement, name: impl Into<SharedString>) -> [Div; 2] {
+    [
+        div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(control),
+        div().w(px(PIN_NAME_W)).flex_none().whitespace_nowrap().overflow_hidden().child(name.into()),
+    ]
+}
+
+/// The pin row's frequency and duty slots.
+fn pin_slots(hz: String, duty: String) -> [Div; 2] {
     let t = tok();
     let slot = |chars: usize, text: String| div().w(px(mono_w(chars, t.t_note))).flex_none().text_right().font_family(t.mono).text_color(t.c.muted).whitespace_nowrap().child(text);
-    h_flex()
-        .w(px(pin_row_w(t.t_note)))
-        .flex_none()
-        .h(px(h))
-        .gap(px(PIN_GAP))
-        .text_size(px(t.t_note))
-        .child(div().w(px(PIN_CONTROL_W)).flex_none().flex().items_center().child(control))
-        .child(div().w(px(PIN_NAME_W)).flex_none().whitespace_nowrap().overflow_hidden().child(name.into()))
-        .child(slot(HZ_CHARS, hz))
-        .child(slot(DUTY_CHARS, duty))
+    [slot(HZ_CHARS, hz), slot(DUTY_CHARS, duty)]
 }
 
 /// A pin the user owns (its switch, or a level lamp): the pin row with empty slots, the tooltip
 /// `about` (the pin's definition, then any state line).
 pub fn pin(id: impl Into<ElementId>, control: AnyElement, name: impl Into<SharedString>, h: f32, about: impl Into<SharedString>) -> Stateful<Div> {
-    pin_row(control, name, String::new(), String::new(), h).id(id).tooltip(tip(about))
+    pin_frame(h).children(pin_head(control, name)).children(pin_slots(String::new(), String::new())).id(id).tooltip(tip(about))
 }
 
 /// A pin that switches faster than the display: lit while edges arrive, its frequency and duty
-/// in fixed slots (from the pin's edge ring), never a level sampled per frame. The tooltip is
-/// the pin's definition `about`, what the slots show, and for a pin a source drives (the INFO
-/// ring) the source.
+/// in fixed slots (from the pin's edge ring), never a level sampled per frame. The lamp and name
+/// take the pin's definition `about` and, for a pin a source drives (the INFO ring), the source;
+/// the slots take what they show.
 pub fn pulse(id: impl Into<ElementId>, name: impl Into<SharedString>, a: Activity, by: Option<Driver>, h: f32, about: &str) -> Stateful<Div> {
-    let text = crate::glossary::join(&crate::glossary::join(about, crate::glossary::text("inputs.pulse")), by.map_or("", |b| b.tooltip()));
-    pin_row(lamp_dot(a.lit, DOT, Role::Ok, by.is_some()), name, a.hz_text(), a.duty_text(), h).id(id).tooltip(tip(text))
+    let what = crate::glossary::join(about, by.map_or("", |b| b.tooltip()));
+    let part = || h_flex().flex_none().h_full().gap(px(PIN_GAP));
+    pin_frame(h)
+        .id(id)
+        .child(part().id("pin").children(pin_head(lamp_dot(a.lit, DOT, Role::Ok, by.is_some()), name)).tooltip(tip(what)))
+        .child(part().id("pin-rate").children(pin_slots(a.hz_text(), a.duty_text())).tooltip(gloss("inputs.pulse")))
 }
 
 #[cfg(test)]

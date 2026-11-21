@@ -143,6 +143,7 @@ impl EecApp {
                 .cursor_pointer()
                 .hover(|s| s.bg(c.hover))
                 .active(|s| s.bg(c.selected))
+                .tooltip(theme::gloss("disasm.gutter"))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
@@ -173,7 +174,7 @@ impl EecApp {
                         cx.notify();
                     }),
                 )
-                .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
+                .child(div().id("pc-mark").w(px(14.)).child(if here { "\u{25B6}" } else { "" }).when(here, |d| d.tooltip(theme::gloss("cpu.PC"))))
                 .child(div().w(px(44.)).child(format!("{addr:04X}")))
                 .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
                 .child(ins.to_string());

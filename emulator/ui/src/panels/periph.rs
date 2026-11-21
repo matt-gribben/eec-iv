@@ -83,7 +83,7 @@ impl EecApp {
                 Kind::Slider { value, enabled } => (Slider::new(&self.ad_sliders[ch]).disabled(!enabled).into_any_element(), value, !enabled),
                 _ => (div().into_any_element(), 0.0, true),
             };
-            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim, about)
+            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim, about, glossary::text("inputs.counts"))
                 .text_size(px(t.t_note))
                 .child(div().id(("ad-volts", ch)).w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)).tooltip(theme::gloss("inputs.counts")))
         });
@@ -275,7 +275,7 @@ impl EecApp {
             .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
-                let about = glossary::join(glossary::text("state.hso"), &glossary::identity(Port::Hso, ch));
+                let about = format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch));
                 Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row, &about))
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
