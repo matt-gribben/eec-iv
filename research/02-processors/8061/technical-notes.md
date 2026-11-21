@@ -231,8 +231,8 @@ At 15 MHz: count = 2.4 µs; full wrap ≈ 157.3 ms.
 
 **FACT**:
 
-- Serviced by **write to `0005`** (same address as A/D result hi on read — side-effect asymmetry).
-- Overflow forces CPU reinitialization (watchdog reset: 14 states, PC=`0x2000`).
+- Serviced by **write to `0005`** (same address as A/D result hi on read — side-effect asymmetry). HWREF says any "reference" services it; whether a read does is **CONFLICT C26** ([io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts)).
+- Overflow forces CPU reinitialization (PC=`0x2000`). Reset sequence length: **CONFLICT C22** — 14 states after a watchdog reset per the pocket guide C10, 5 states per HWREF 5-4.1 (microcode `FD`); see [io-timing.md §10](../../05-hardware-io/io-timing.md#10-conflicts).
 - Must be kicked within tabulated interval (~9.2–9.8 ms min/max at 15 MHz).
 
 **Emulator note**: Strategies assume periodic WD service; hung code paths reset. Useful for detecting infinite loops in emulation.
@@ -341,6 +341,8 @@ Parameter definitions (Table A-9):
 | t_DZW / t_DZR | DI-related bus turnaround to Hi-Z |
 | t_DSS / t_DZZ | DISABLE select / deselect |
 
+**CONFLICT:** several cells below (for example t_DAR "40 min / 45 max (µP)", t_BIS/t_BOS) differ from HWREF Tables A-5..A-8 as read from the page images; the re-read table for 12, 15, 18 and 20 MHz in [io-timing.md §7.3](../../05-hardware-io/io-timing.md#73-mbus-ac-parameters) is preferred.
+
 **FACT** (Table A-6, **15 MHz** — dominant production class; µP column vs typical memory columns):
 
 | Param | µP 8061/3/5 | Typical memory (8361/876x/81C6x class) | Unit | Notes |
@@ -411,7 +413,7 @@ Detailed bitfields: [tables.md](tables.md). Emulator-critical side effects:
 
 **FACT**:
 
-1. Write channel number to `0004` to start conversion (**INFERENCE** of start-on-write — **VERIFY** busy protocol).
+1. Write channel number to `0004` to start conversion (**FACT**, HWREF 5-3.10.1: the conversion starts and I/O status bit 3 clears 2 states after the write; a second write aborts and restarts).
 2. Wait for I/O Status bit 3 or A/D EOC interrupt.
 3. Read result from `0004`/`0005` (10-bit, channel echo).
 4. Channels A0–A12 on 68-pin; A7–A12 on 40-pin.

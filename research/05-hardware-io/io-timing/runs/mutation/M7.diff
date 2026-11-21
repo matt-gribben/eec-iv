@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 14:47:00
+@@ -379,7 +379,7 @@
+             v |= IOS_HSO_FULL;
+         }
+         // INFERENCE: the count is of FIFO slots only, not the holding buffer (HWREF 5-25).
+-        if self.hsi_fifo.len() >= 8 {
++        if self.hsi_fifo.len() >= 9 {
+             v |= IOS_HSI_OVF;
+         }
+         if self.hsi_hold_valid {

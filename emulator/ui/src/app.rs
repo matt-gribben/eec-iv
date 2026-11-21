@@ -31,7 +31,7 @@ actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 actions!(eec_ui, [
     CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
     ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
-    ThemeRetro, Blur,
+    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur,
 ]);
 
 /// The key context of a focusable list (Tables, Curves, Routines).
@@ -131,6 +131,9 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
+        .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
+        .on_action(on::<UnitsMetric>(app, |a, cx| a.set_units(crate::units::UnitSystem::Metric, cx)))
+        .on_action(on::<UnitsUk>(app, |a, cx| a.set_units(crate::units::UnitSystem::Uk, cx)))
         .on_action(|_: &CloseWindow, window: &mut Window, _: &mut App| window.remove_window())
         .on_action(|_: &Minimize, window: &mut Window, _: &mut App| window.minimize_window())
         .on_action(|_: &Zoom, window: &mut Window, _: &mut App| window.zoom_window())
@@ -463,7 +466,7 @@ impl EecApp {
             toasts_shown: 0,
             labels: &labels::GENERIC,
             // The theme is the one installed (the harness applies its own).
-            settings: Settings { theme: theme::kind(), ..settings::load() },
+            settings: Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() },
             split: cx.new(|_| ResizableState::default()),
             rpm_slider,
             ad_sliders,
@@ -639,6 +642,14 @@ impl EecApp {
         cx.refresh_windows();
     }
 
+    /// Makes `u` the display units of both windows and remembers it.
+    pub(crate) fn set_units(&mut self, u: crate::units::UnitSystem, cx: &mut App) {
+        crate::units::set(u);
+        self.settings.units = u;
+        settings::save(&self.settings);
+        cx.refresh_windows();
+    }
+
     /// Cmd-L: puts the keys in the disassembly's go-to field, its text selected.
     pub(crate) fn focus_goto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.has_rom() {
@@ -659,6 +670,7 @@ impl EecApp {
             break_on: self.machine.break_on,
             trace: self.machine.trace_on,
             theme: theme::kind(),
+            units: crate::units::system(),
         }
     }
 

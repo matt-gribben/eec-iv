@@ -7,6 +7,12 @@
 #  - [plant.ignition] with selector: the selector scalar must carry reference, and
 #    reference >= edis_from must hold exactly when output is "saw" (the proposal's loader check);
 #    edis_from needs selector, and output is "saw" or "spout" ("coil" is refused in the proposal).
+# Also checks the engine-profile ledger drafts (LEDGER_DRAFTS below) with a TOML parser:
+#  - every [scalar.*] and [function.*] with reference is compared with the reference member's
+#    bytes (word or byte, signed or not, count elements for arrays, region "code" allowed);
+#  - [table.*] entries must lie inside the image, and their rows x cols bytes are printed;
+#  - for every reference, the other members' values are printed (same, or the differing value),
+#    so a member that differs is visible.
 # Exits 1 if anything fails.
 import glob, re, sys
 ROOT = '09-calibrations/roms/public/eec-iv/'
@@ -68,4 +74,94 @@ for f in sorted(glob.glob('05-hardware-io/edis-native/drafts/*.toml')):
         print(f, 'MISMATCH', b)
     total += len(bad)
     print(f, img, 'mismatches', len(bad))
+
+import tomllib
+LEDGER_DRAFTS = ['09-calibrations/58665f2f/ledger-draft.toml']
+
+
+def _pairs(rd, addr, w, x_signed=False):
+    # Raw pairs up to the X minimum: 0 unsigned, -128 / -32768 signed (as tables::read_function).
+    end = (0x80 if w == 1 else 0x8000) if x_signed else 0
+    out = []
+    while len(out) < MAX_PAIRS:
+        a = addr + len(out) * 2 * w
+        out.append([rd(a, w), rd(a + w, w)])
+        if out[-1][0] == end:
+            break
+    return out
+
+
+def _falls(v, w, x_signed):
+    xs = [p[0] - ((0x100 if w == 1 else 0x10000) if x_signed and p[0] >= (0x80 if w == 1 else 0x8000) else 0) for p in v]
+    return all(xs[i] > xs[i + 1] for i in range(len(xs) - 1))
+
+
+def _reader(path):
+    rom = open('09-calibrations/roms/' + path, 'rb').read()
+
+    def rd(a, w, signed=False):
+        v = rom[a - 0x2000] if w == 1 else rom[a - 0x2000] | rom[a - 0x1fff] << 8
+        if signed and v >= (0x80 if w == 1 else 0x8000):
+            v -= 0x100 if w == 1 else 0x10000
+        return v
+    return rd, len(rom)
+
+
+for f in LEDGER_DRAFTS:
+    d = tomllib.load(open(f, 'rb'))
+    ref_key = d['identity']['reference']
+    members = d['members']
+    readers = {k: _reader(m['image']) for k, m in members.items()}
+    rd0, size0 = readers[ref_key]
+    bad = []
+    report = []
+    axes = {k: len(v['values']) for k, v in d.get('axis', {}).items()}
+
+    def value(rd, e, kind):
+        addr = int(e['addr'], 16)
+        w = 2 if e.get('width') == 'word' else 1
+        if kind == 'function':
+            return _pairs(rd, addr, w, e.get('x_signed', False))
+        n = e.get('count')
+        if n is None:
+            return rd(addr, w, e.get('signed', False))
+        return [rd(addr + i * w, w, e.get('signed', False)) for i in range(n)]
+
+    for kind in ('scalar', 'function'):
+        for name, e in d.get(kind, {}).items():
+            if 'reference' not in e:
+                continue
+            v = value(rd0, e, kind)
+            if v != e['reference']:
+                bad.append('%s.%s: reference %s, ROM %s' % (kind, name, e['reference'], v))
+            if kind == 'function' and not _falls(v, 2 if e.get('width') == 'word' else 1, e.get('x_signed', False)):
+                bad.append('function.%s: X does not fall strictly' % name)
+            diff = []
+            for k in members:
+                if k == ref_key:
+                    continue
+                o = value(readers[k][0], e, kind)
+                if o != v:
+                    diff.append('%s=%s' % (members[k]['catch'], o if kind == 'scalar' else 'differs'))
+            report.append('%-8s %-16s %s' % (kind, name, 'same in all members' if not diff else 'differs: ' + ', '.join(diff)))
+    for name, e in d.get('table', {}).items():
+        addr = int(e['addr'], 16)
+        n = axes[e['rows']] * axes[e['cols']]
+        if addr < 0x2000 or addr + n > 0x2000 + size0:
+            bad.append('table.%s: outside the image' % name)
+            continue
+        diff = []
+        for k in members:
+            if k == ref_key:
+                continue
+            rdk = readers[k][0]
+            if any(rdk(addr + i, 1) != rd0(addr + i, 1) for i in range(n)):
+                diff.append(members[k]['catch'])
+        report.append('%-8s %-16s %d bytes, %s' % ('table', name, n, 'same in all members' if not diff else 'differs in ' + ', '.join(diff)))
+    for line in report:
+        print(f, line)
+    for b in bad:
+        print(f, 'MISMATCH', b)
+    total += len(bad)
+    print(f, members[ref_key]['image'], 'mismatches', len(bad))
 sys.exit(1 if total else 0)

@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 14:55:57
+@@ -524,7 +524,7 @@
+         // eight software-enabled inputs ... allows the port to capture the state of all inputs".
+         if changed & self.hsi_mask != 0 {
+             // FACT (SM 5-13 / Fig 5-7): the time tag is 1-2 counts after the edge; we use +2.
+-            let ev = HsiEvent { pins: new, time: tnow.wrapping_add(2) };
++            let ev = HsiEvent { pins: new, time: tnow.wrapping_add(1) };
+             if self.hsi_fifo.len() >= HSI_FIFO_DEPTH {
+                 // FACT (HWREF PDF 80): "subsequent FIFO load requests are ignored".
+                 self.hsi_lost += 1;

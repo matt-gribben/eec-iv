@@ -1,0 +1,13 @@
+[package]
+name = "kickpc"
+version = "0.1.0"
+edition = "2021"
+description = "Watchdog references per PC (kickpc) and register peek after a run (regpeek), over the eec-emu core (research tool)"
+
+[dependencies]
+eec-emu = { path = "../../../../../emulator" }
+
+[workspace]
+
+[profile.release]
+debug = false

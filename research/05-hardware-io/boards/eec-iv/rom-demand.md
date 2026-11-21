@@ -35,14 +35,14 @@ they show which tick the code was built for, whatever the emulator's tick.
 
 ## 1. Crystal: the master-timer tick each image is built for
 
-- **Rule.** Tick = 36 / f_xtal (HWREF Table 5-4), so:
+- **Rule (8061).** Tick = 36 / f_xtal (HWREF Table 5-4; the 8065 rule differs, see [io-timing.md](../../io-timing.md)), so:
   - 2.4 µs at 15 MHz;
   - 2.0 µs at 18 MHz;
   - 3.0 µs at 12 MHz.
 - **Two independent features of each image give the same answer.** FACT:
   - **The 1 ms background tick.** Software channel 0xA repeats every 0x1A1-0x1A7 ticks (2.4 µs),
     0x14F-0x151 ticks (3.0 µs) or 0x1F6-0x1F7 ticks (2.0 µs). The code adds the period with
-    `ad3w Re,Rx,imm` (A9L: `ad3w Re,R54,1a1`). The immediate is 0x1A1, 0x14D or 0x1F4 in every
+    `ad3w Re,Rx,imm` (A9L: `ad3w Re,R6,1a1` at 25bd; see [io-timing.md §8.1](../../io-timing.md)). The immediate is 0x1A1, 0x14D or 0x1F4 in every
     image with a 1 ms tick. 0DDB is the exception: its channel 0xA repeats every 0x104 ticks.
   - **The RPM-constant table.** K for 4/6/8 cylinders is:
     - 50 M / 33.3 M / 25 M at 15 MHz;

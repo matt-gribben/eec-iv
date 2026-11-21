@@ -1,0 +1,71 @@
+   Compiling eec-emu v0.1.0 (<work>/mut/w1/emulator)
+    Finished `release` profile [optimized + debuginfo] target(s) in 24.76s
+     Running tests/ledger_catalogue.rs (<work>/target-w1/release/deps/ledger_catalogue-4913da4add943bcf)
+
+running 3 tests
+test catalogue_ledgers_load ... ok
+test catalogue_is_generated_from_the_ledgers ... ok
+test stubs_change_no_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+
+     Running tests/ledger_gufb.rs (<work>/target-w1/release/deps/ledger_gufb-744a109d47fa2bd4)
+
+running 29 tests
+test builtin_ledgers_load ... ok
+test gufb_conflicts_are_the_known_three ... ok
+test generated_items_equal_the_ledger ... ok
+test cal_curves_equal_the_old_stub ... ok
+test engine_config_matches_the_golden ... ok
+test bench_models_equal_the_frozen_rust ... ok
+test file_value_keeps_array_order ... ok
+test definition_equals_the_frozen_rust ... FAILED
+test file_value_is_the_tree ... ok
+test phase_flags_match_the_plan ... ok
+test pins_and_constants_equal_the_frozen_rust ... ok
+test plant_curves_equal_the_frozen_constants ... ok
+test cal_views_need_the_cal_capability ... ok
+test signature_matches_ledger_identity ... ok
+test plant_curve_helpers_equal_the_frozen_rust ... ok
+test cal_resolves_through_the_registry ... ok
+test readings_equal_the_frozen_rust ... ok
+test strategy_commands_answer_without_an_image ... ok
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test set_pip_rpm_defaults_to_the_engine_profile ... ok
+test a_directory_ledger_drives_the_session ... ok
+test ledger_command_returns_the_file ... ok
+test match_uses_the_registry ... ok
+test no_ledger_disables_every_gated_control ... ok
+test plant_and_readings_match_the_golden ... ok
+test each_capability_gates_exactly_its_consumers ... ok
+test ledger_reference_data_matches_the_rom ... ok
+test ledger_member_is_the_image_file ... ok
+test plant_inputs_equal_what_the_engine_drove ... ok
+
+failures:
+
+---- definition_equals_the_frozen_rust stdout ----
+
+thread 'definition_equals_the_frozen_rust' (6838919) panicked at tests/ledger_gufb.rs:264:5:
+a9l-definition-rust.txt differs from the golden at line 4:
+ want: table TableDef { name: "Base part-throttle spark", addr: 38260, group: Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: Axis { name: "Load", unit: "", labels: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75] }, cols: Axis { name: "RPM", unit: "rpm", labels: [500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0] }, used_when: "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over." }
+  got: table TableDef { name: "Base part-throttle spark", addr: 38260, group: Spark, signed: false, scale: 0.25, unit: "° BTDC", decimals: 1, rows: Axis { name: "Load", unit: "", labels: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.75] }, cols: Axis { name: "RPM", unit: "rpm", labels: [500.0, 700.0, 900.0, 1100.0, 1300.0, 1500.0, 2000.0, 2500.0, 3000.0, 4000.0] }, used_when: "Part throttle. Weight 1 - Lugtmr/32" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- definition_from_the_ledger_matches_the_golden stdout ----
+
+thread 'definition_from_the_ledger_matches_the_golden' (6838920) panicked at tests/ledger_gufb.rs:69:5:
+a9l-definition.txt differs from the golden at line 2:
+ want: tables Map([("name", Str("Base part-throttle spark")), ("addr", Str("0x9574")), ("group", Str("Spark")), ("rows", Int(8)), ("cols", Int(10)), ("signed", Bool(false)), ("scale", Num(0.25)), ("unit", Str("° BTDC")), ("decimals", Int(1)), ("row_axis", Map([("name", Str("Load")), ("unit", Str("")), ("labels", List([Num(0.05), Num(0.1), Num(0.2), Num(0.3), Num(0.4), Num(0.5), Num(0.6), Num(0.75)]))])), ("col_axis", Map([("name", Str("RPM")), ("unit", Str("rpm")), ("labels", List([Num(500.0), Num(700.0), Num(900.0), Num(1100.0), Num(1300.0), Num(1500.0), Num(2000.0), Num(2500.0), Num(3000.0), Num(4000.0)]))])), ("used_when", Str("Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."))])
+  got: tables Map([("name", Str("Base part-throttle spark")), ("addr", Str("0x9574")), ("group", Str("Spark")), ("rows", Int(8)), ("cols", Int(10)), ("signed", Bool(false)), ("scale", Num(0.25)), ("unit", Str("° BTDC")), ("decimals", Int(1)), ("row_axis", Map([("name", Str("Load")), ("unit", Str("")), ("labels", List([Num(0.05), Num(0.1), Num(0.2), Num(0.3), Num(0.4), Num(0.5), Num(0.6), Num(0.75)]))])), ("col_axis", Map([("name", Str("RPM")), ("unit", Str("rpm")), ("labels", List([Num(500.0), Num(700.0), Num(900.0), Num(1100.0), Num(1300.0), Num(1500.0), Num(2000.0), Num(2500.0), Num(3000.0), Num(4000.0)]))])), ("used_when", Str("Part throttle. Weight 1 - Lugtmr/32"))])
+
+
+failures:
+    definition_equals_the_frozen_rust
+    definition_from_the_ledger_matches_the_golden
+
+test result: FAILED. 27 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.67s
+
+error: test failed, to rerun pass `-p eec-emu --test ledger_gufb`
+error: 1 target failed:
+    `-p eec-emu --test ledger_gufb`

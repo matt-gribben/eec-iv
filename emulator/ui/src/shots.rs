@@ -18,6 +18,7 @@
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
 //!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
+//! - `EEC_SHOTS_UNITS`: `imperial` (the default), `metric` or `uk`.
 
 use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, run_chip};
 use crate::panels::engine::PLANT_SEG_W;
@@ -884,6 +885,7 @@ fn shots() {
     let base = env_path("EEC_SHOTS_OUT").unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence"));
     let keep = std::env::var("EEC_SHOTS").ok().filter(|v| !v.trim().is_empty()).map(|v| v.split_whitespace().map(String::from).collect::<Vec<_>>());
     let themes = std::env::var("EEC_SHOTS_THEMES").unwrap_or_else(|_| "modern retro".into());
+    crate::units::set(std::env::var("EEC_SHOTS_UNITS").ok().and_then(|u| crate::units::UnitSystem::from_key(u.trim())).unwrap_or_default());
     theme::probe_on();
 
     let mut sets = Vec::new();

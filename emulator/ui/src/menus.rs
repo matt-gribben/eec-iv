@@ -6,6 +6,7 @@ use crate::app::*;
 use crate::machine::BreakOn;
 use crate::run_loop::Speed;
 use crate::theme::ThemeKind;
+use crate::units::UnitSystem;
 use gpui_kit::*;
 
 /// What the menus show besides their fixed items.
@@ -17,6 +18,7 @@ pub struct MenuState {
     pub break_on: BreakOn,
     pub trace: bool,
     pub theme: ThemeKind,
+    pub units: UnitSystem,
 }
 
 /// The menu bar for `s`. The first menu is the application menu.
@@ -66,6 +68,11 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
                 item("Retro", ThemeRetro).checked(s.theme == ThemeKind::Retro),
             ])),
+            MenuItem::submenu(Menu::new("Units").items([
+                item("Imperial", UnitsImperial).checked(s.units == UnitSystem::Imperial),
+                item("Metric", UnitsMetric).checked(s.units == UnitSystem::Metric),
+                item("UK", UnitsUk).checked(s.units == UnitSystem::Uk),
+            ])),
         ]),
         Menu::new("Window").items([item("Minimize", Minimize), item("Zoom", Zoom)]),
     ]
@@ -78,6 +85,7 @@ mod tests {
     use crate::machine::BreakOn;
     use crate::run_loop::Speed;
     use crate::theme::ThemeKind;
+    use crate::units::UnitSystem;
     use gpui_kit::{Keymap, Keystroke, Menu, MenuItem};
 
     /// Every action item of `menu` (submenus included) as (path, item).
@@ -92,7 +100,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro }
+        MenuState { has_rom: true, can_key_cycle: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -128,6 +136,9 @@ mod tests {
             ("View > Instruments", Some("cmd-i")),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
+            ("View > Units > Imperial", None),
+            ("View > Units > Metric", None),
+            ("View > Units > UK", None),
             ("Window > Minimize", Some("cmd-m")),
             ("Window > Zoom", None),
         ];
@@ -175,7 +186,9 @@ mod tests {
         assert_eq!(find(&on, "Run > Record trace"), (true, false));
         assert_eq!(find(&on, "View > Theme > Retro"), (true, false));
         assert_eq!(find(&on, "View > Theme > Modern"), (false, false));
-        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, ..state() });
+        assert_eq!(find(&on, "View > Units > UK"), (true, false));
+        assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
+        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
         for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
@@ -189,5 +202,6 @@ mod tests {
         assert_eq!(find(&off, "Run > Speed > Max"), (true, false));
         assert_eq!(find(&off, "Run > Record trace"), (false, false));
         assert_eq!(find(&off, "View > Theme > Modern"), (true, false));
+        assert_eq!(find(&off, "View > Units > Metric"), (true, false));
     }
 }

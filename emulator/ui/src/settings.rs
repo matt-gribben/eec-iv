@@ -1,15 +1,18 @@
-//! The UI settings remembered across launches (the theme, the bottom panel's height), in a small
+//! The UI settings remembered across launches (the theme, the units, the bottom panel's height), in a small
 //! `key = value` file:
 //! `EEC_UI_SETTINGS` if set, else `ui-settings` in the app's folder beside the routines
 //! (`~/Library/Application Support/eec-emu` on macOS, `$XDG_DATA_HOME/eec-emu` elsewhere).
 
 use crate::theme::ThemeKind;
+use crate::units::UnitSystem;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub theme: ThemeKind,
+    /// The display units (View > Units).
+    pub units: UnitSystem,
     /// The bottom panel's height, px (clamped to the window when it is laid out).
     pub bottom: f32,
 }
@@ -19,7 +22,7 @@ pub const BOTTOM_DEFAULT: f32 = 300.0;
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { theme: ThemeKind::default(), bottom: BOTTOM_DEFAULT }
+        Settings { theme: ThemeKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT }
     }
 }
 
@@ -75,6 +78,7 @@ pub fn parse(text: &str) -> Settings {
         let Some((k, v)) = line.split_once('=') else { continue };
         match k.trim() {
             "theme" => s.theme = ThemeKind::from_key(v.trim()).unwrap_or_default(),
+            "units" => s.units = UnitSystem::from_key(v.trim()).unwrap_or_default(),
             "bottom" => {
                 if let Some(h) = v.trim().parse::<f32>().ok().filter(|h| h.is_finite() && *h > 0.0) {
                     s.bottom = h;
@@ -87,7 +91,7 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn format(s: &Settings) -> String {
-    format!("theme = {}\nbottom = {}\n", s.theme.key(), s.bottom.round())
+    format!("theme = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.units.key(), s.bottom.round())
 }
 
 #[cfg(test)]
@@ -108,10 +112,22 @@ mod tests {
         assert_eq!(parse("").theme, ThemeKind::Modern);
     }
 
+    /// The units round-trip, and an older file or an unknown word gives Imperial.
+    #[test]
+    fn units_round_trip_and_unknown_values_fall_back() {
+        use crate::units::UnitSystem;
+        for units in UnitSystem::ALL {
+            assert_eq!(parse(&format(&Settings { units, ..Settings::default() })).units, units);
+        }
+        assert_eq!(parse("theme = retro\n").units, UnitSystem::Imperial);
+        assert_eq!(parse("units = furlongs\n").units, UnitSystem::Imperial);
+        assert_eq!(parse("units = uk\n").units, UnitSystem::Uk);
+    }
+
     /// The bottom panel's height is kept with the theme, and a bad value falls back.
     #[test]
     fn bottom_height_round_trips() {
-        let s = Settings { theme: ThemeKind::Retro, bottom: 412.0 };
+        let s = Settings { theme: ThemeKind::Retro, bottom: 412.0, ..Settings::default() };
         assert_eq!(parse(&format(&s)), s);
         assert_eq!(parse("theme = retro\n").bottom, super::BOTTOM_DEFAULT, "an older file keeps the default");
         for bad in ["bottom = x", "bottom = -5", "bottom = NaN", "bottom = inf"] {

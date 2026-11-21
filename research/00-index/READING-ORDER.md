@@ -63,6 +63,7 @@ Master overview: [`../README.md`](../README.md).
 | 3 | [`09-calibrations/rom-format.md`](../09-calibrations/rom-format.md) |
 | 4 | [`08-emulator-notes/interrupt-and-timer-model.md`](../08-emulator-notes/interrupt-and-timer-model.md) |
 | 5 | [`05-hardware-io/technical-notes.md`](../05-hardware-io/technical-notes.md) (HSI/HSO/ADC) |
+| 5a | [`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) — port and timing limits, 8061 and 8065 side by side; crystal per image; what strategies do with each port; the emulator's model and gaps |
 | 6 | [`02-processors/8061/tables.md`](../02-processors/8061/tables.md) § HSO / timer (CAM, tick = 12 states) |
 
 ### B3 — 8065 / multi-bank (M5)
@@ -71,6 +72,7 @@ Master overview: [`../README.md`](../README.md).
 |------|------|
 | 1 | [`02-processors/8065/technical-notes.md`](../02-processors/8065/technical-notes.md) |
 | 2 | [`02-processors/8065/emulator-deltas.md`](../02-processors/8065/emulator-deltas.md) |
+| 2a | [`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2 (8065 column) and §9.2 D19 — what the 8065 I/O does and what the emulator does not model yet |
 | 3 | [`02-processors/8065/tables.md`](../02-processors/8065/tables.md) §5a–5c (Table 6-6, vectors) |
 | 4 | Ford Software Manual + Architecture Manual under [`10-sources/8065/`](../10-sources/8065/) |
 

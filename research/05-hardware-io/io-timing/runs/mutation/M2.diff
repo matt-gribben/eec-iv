@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 14:47:40
+@@ -45,7 +45,7 @@
+ /// holding buffer.  Whether the total is 11 or 12 events is UNKNOWN; we hold 11 + 1.
+ pub const HSI_FIFO_DEPTH: usize = 11;
+ /// HSO command file depth.  FACT (SM 5-17, PDF 249): "a 12x24-bit word output command file".
+-pub const HSO_CAM_DEPTH: usize = 12;
++pub const HSO_CAM_DEPTH: usize = 11;
+ 
+ /// I/O status (0x0A) bits.  FACT (SM Table 5-3, 5-9, PDF 241).
+ pub const IOS_HSO_FULL: u8 = 0x01;
