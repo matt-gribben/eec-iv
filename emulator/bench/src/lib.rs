@@ -144,6 +144,9 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("ignition", "\"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\"", Optional, "the ignition module; auto: from the strategy's ignition selector"),
             f("spark_out_open", "true or false", Optional, "the module's spark output (SPOUT or SAW) disconnected"),
             f("coil_open", "integer 0-15", Optional, "open coils, bit n = coil n (A = bit 0); only coils the ignition has"),
+            f("signature_pip", "true or false", Optional, "cylinder 1's PIP narrow, once per engine cycle (default true)"),
+            f("coolant", "number -40 to 130", Optional, "coolant alone, °C, after temperature"),
+            f("intake_air", "number -40 to 130", Optional, "intake air alone, °C, after temperature"),
         ],
     },
     CommandSpec {
@@ -622,6 +625,9 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             ignition: a.opt("ignition", ignition)?,
             spark_out_open: a.opt("spark_out_open", boolean)?,
             coil_open: a.opt("coil_open", |v| ranged(v, 0, 0xFF))?,
+            signature_pip: a.opt("signature_pip", boolean)?,
+            coolant: a.opt("coolant", num)?,
+            intake_air: a.opt("intake_air", num)?,
         }),
         "read" => Command::Read { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1) },
         "read_word" => Command::ReadWord { addr: a.req("addr", addr)? },
@@ -930,6 +936,33 @@ mod tests {
         let e = parse(json!({"cmd":"engine","mode":"crank","throttle":10,"gear":2})).unwrap();
         let Command::Engine(s) = e else { panic!() };
         assert_eq!((s.mode, s.throttle, s.gear, s.rpm), (Some(EngineMode::Crank), Some(10.0), Some(2), None));
+    }
+
+    /// Every engine field survives the trip through a request and back, so a logged engine
+    /// command (the UI's log holds `to_value`) replays as sent.
+    #[test]
+    fn every_engine_field_round_trips() {
+        use eec_emu::engine::IgnitionChoice;
+        use eec_emu::session::EngineSettings;
+        let c = Command::Engine(EngineSettings {
+            mode: Some(EngineMode::Run),
+            rpm: Some(1500.0),
+            hold: Some(true),
+            throttle: Some(12.5),
+            brake: Some(3.0),
+            gear: Some(4),
+            mph: Some(55.0),
+            ambient: Some(-5.0),
+            temperature: Some(20.0),
+            warmup_rate: Some(60.0),
+            ignition: Some(IgnitionChoice::Edis6),
+            spark_out_open: Some(true),
+            coil_open: Some(5),
+            signature_pip: Some(false),
+            coolant: Some(90.0),
+            intake_air: Some(35.0),
+        });
+        assert_eq!(parse(command_json(&c)), Ok(c));
     }
 
     #[test]

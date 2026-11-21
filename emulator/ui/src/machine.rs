@@ -22,6 +22,7 @@ use eec_emu::ledger::{Profile, Registry, StrategyLedger};
 use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{self, A9lBench, InputModel};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
+use eec_emu::session::{self, Command as SessionCommand, EngineSettings, MAX_LOG};
 use eec_emu::sto::{self, StoBlock};
 use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
 // The tests reach these through `use super::*`.
@@ -336,6 +337,31 @@ pub struct PeriphView {
     pub interrupts: [u64; 8],
 }
 
+/// Who sent a command to the machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// A control in the window (the Vehicle tab, the menus).
+    Ui,
+    /// The game controller.
+    #[allow(dead_code)] // sent by the controller backend (controller.md C3)
+    Pad,
+}
+
+/// One command in the machine's log: when it took effect, who sent it, and the command as the
+/// bench protocol writes it (`Command::to_value`), so the log can be replayed through eec-bench.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoggedCommand {
+    /// Emulated seconds since the ROM was loaded (resets and key cycles do not restart it), so
+    /// an exporter can write `run {seconds}` between commands.
+    pub t_s: f64,
+    pub origin: Origin,
+    pub cmd: session::Value,
+}
+
+/// Consecutive pad commands for the same controls within this many emulated seconds of the
+/// first are kept as one entry, the last.
+pub const PAD_COALESCE_S: f64 = 0.1;
+
 pub struct Machine {
     pub cpu: Option<Cpu>,
     pub rom: Option<Rom>,
@@ -381,6 +407,15 @@ pub struct Machine {
     skip_bp_at: Option<u16>,
     /// The ledgers images are matched against: the built-in registry (tests give others).
     registry: &'static Registry,
+    /// Commands that changed the engine, oldest first, since the ROM was loaded; at most
+    /// [`MAX_LOG`], as the session's log.
+    pub log: Vec<LoggedCommand>,
+    /// The log reached [`MAX_LOG`] and later commands were not recorded.
+    pub log_truncated: bool,
+    /// Machine states run since the ROM was loaded: the log's clock.
+    run_states: u64,
+    /// When the pad entry at the end of the log was first written ([`PAD_COALESCE_S`]).
+    coalesce_from: f64,
 }
 
 impl Default for Machine {
@@ -409,6 +444,10 @@ impl Default for Machine {
             resume_pc: None,
             skip_bp_at: None,
             registry: Registry::builtin(),
+            log: Vec::new(),
+            log_truncated: false,
+            run_states: 0,
+            coalesce_from: 0.0,
         }
     }
 }
@@ -452,6 +491,10 @@ impl Machine {
         }
         self.cpu = Some(cpu);
         self.rom = Some(rom);
+        // A new image starts a new log, as a session's `load` does.
+        self.log.clear();
+        self.log_truncated = false;
+        self.run_states = 0;
         // A grounded STI does not carry over to a strategy whose STI switch is disabled (it
         // could not be opened again).
         // Gate: CONSUMERS[self_test] "ui STI switch".
@@ -626,6 +669,43 @@ impl Machine {
             Model::Engine(e) => Some(e),
             Model::Bench(_) => None,
         }
+    }
+
+    /// Changes the engine's controls: the one apply point for every engine control the UI and
+    /// the controller have. The settings are checked and applied as the session's `engine`
+    /// command does ([`session::apply_engine_settings`]), then logged. Settings that name no
+    /// control change nothing and are not logged; a refused command changes nothing.
+    pub fn engine_command(&mut self, s: EngineSettings, origin: Origin) -> Result<(), String> {
+        if s == EngineSettings::default() {
+            return Ok(());
+        }
+        let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_ref()) else {
+            return Err("the vehicle is not the engine".into());
+        };
+        session::apply_engine_settings(e, cpu, &s)?;
+        let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
+        self.record(LoggedCommand { t_s, origin, cmd: SessionCommand::Engine(s).to_value() });
+        Ok(())
+    }
+
+    /// Adds `c` to the log, coalescing pad commands ([`PAD_COALESCE_S`]).
+    fn record(&mut self, c: LoggedCommand) {
+        if let Some(last) = self.log.last_mut() {
+            let same_fields = |a: &session::Value, b: &session::Value| match (a, b) {
+                (session::Value::Map(a), session::Value::Map(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.0 == y.0),
+                _ => false,
+            };
+            if c.origin == Origin::Pad && last.origin == Origin::Pad && c.t_s - self.coalesce_from <= PAD_COALESCE_S && same_fields(&last.cmd, &c.cmd) {
+                *last = c;
+                return;
+            }
+        }
+        if self.log.len() >= MAX_LOG {
+            self.log_truncated = true;
+            return;
+        }
+        self.coalesce_from = c.t_s;
+        self.log.push(c);
     }
 
     /// Changes the harness inputs and pushes them into the CPU. Turning the bench on also sets its
@@ -929,6 +1009,7 @@ impl Machine {
             self.resume_pc = Some(pc);
         }
         let states = cpu.states.saturating_sub(start_states);
+        self.run_states += states;
         self.harvest_sto();
         RunOutcome { instructions: n, states, stop }
     }
@@ -1382,6 +1463,75 @@ pub(crate) mod tests {
         let blocks = m.sto_blocks().to_vec();
         assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]]);
         assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
+    }
+
+    /// controller.md test 19: an engine command applies through the shared apply point and logs
+    /// one entry with its time and origin; a refused one changes and logs nothing; one that
+    /// names no control is not logged; and without the engine it is refused.
+    #[test]
+    fn engine_commands_apply_and_log() {
+        use eec_emu::session::{EngineSettings, Value};
+        let Some(mut m) = a9l() else { return };
+        let throttle = |p: f64| EngineSettings { throttle: Some(p), ..EngineSettings::default() };
+        assert!(m.engine_command(throttle(10.0), Origin::Ui).unwrap_err().contains("not the engine"));
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.engine_command(EngineSettings::default(), Origin::Ui).unwrap();
+        assert!(m.log.is_empty(), "nothing to change, nothing logged");
+        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.engine_command(throttle(25.0), Origin::Ui).unwrap();
+        assert_eq!(m.engine().unwrap().ctl.throttle, 0.25);
+        assert_eq!(m.log.len(), 1);
+        let c = &m.log[0];
+        // A run stops on an instruction boundary, a few states past the quarter second.
+        assert!(c.origin == Origin::Ui && (c.t_s - 0.25).abs() < 1e-4, "{c:?}");
+        assert_eq!(c.cmd.get("cmd"), Some(&Value::Str("engine".into())));
+        assert_eq!(c.cmd.get("throttle"), Some(&Value::Num(25.0)));
+        // Refused: out of range, the engine and the log unchanged.
+        let e = m.engine_command(EngineSettings { throttle: Some(30.0), gear: Some(7), ..EngineSettings::default() }, Origin::Ui).unwrap_err();
+        assert!(e.contains("gear must be"), "{e}");
+        assert_eq!((m.engine().unwrap().ctl.throttle, m.log.len()), (0.25, 1));
+        // A reset keeps the log's clock running; loading a ROM starts a new log.
+        m.reset().unwrap();
+        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.engine_command(throttle(5.0), Origin::Ui).unwrap();
+        assert!((m.log[1].t_s - 0.5).abs() < 1e-4, "{:?}", m.log);
+        m.load(spin_rom()).unwrap();
+        assert!(m.log.is_empty() && !m.log_truncated);
+    }
+
+    /// controller.md test 19: 50 pad throttle commands within 100 ms keep one entry, the last;
+    /// a different control, a UI command or a gap past the window starts a new one; the log is
+    /// capped.
+    #[test]
+    fn pad_commands_coalesce_and_the_log_is_capped() {
+        use eec_emu::session::{EngineSettings, Value};
+        let Some(mut m) = a9l() else { return };
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        let throttle = |p: f64| EngineSettings { throttle: Some(p), ..EngineSettings::default() };
+        // One pad command per 2 ms of emulated time: 50 of them span 98 ms.
+        let step = STATES_PER_SECOND / 500;
+        for i in 0..50 {
+            m.engine_command(throttle(i as f64), Origin::Pad).unwrap();
+            m.run(step, u64::MAX, || false);
+        }
+        assert_eq!(m.log.len(), 1, "{:?}", m.log);
+        assert_eq!(m.log[0].cmd.get("throttle"), Some(&Value::Num(49.0)), "the last value is kept");
+        assert_eq!(m.engine().unwrap().ctl.throttle, 0.49);
+        // Past the window from the first: a new entry.
+        m.run(step * 10, u64::MAX, || false);
+        m.engine_command(throttle(60.0), Origin::Pad).unwrap();
+        assert_eq!(m.log.len(), 2);
+        // Another control, or the same one from the window, is its own entry.
+        m.engine_command(EngineSettings { brake: Some(10.0), ..EngineSettings::default() }, Origin::Pad).unwrap();
+        m.engine_command(throttle(61.0), Origin::Ui).unwrap();
+        m.engine_command(throttle(62.0), Origin::Pad).unwrap();
+        assert_eq!(m.log.len(), 5, "{:?}", m.log);
+        // The cap: further commands still apply but are not recorded.
+        let filler = m.log[0].clone();
+        m.log.resize(MAX_LOG, filler);
+        m.engine_command(throttle(70.0), Origin::Ui).unwrap();
+        assert_eq!((m.log.len(), m.log_truncated), (MAX_LOG, true));
+        assert_eq!(m.engine().unwrap().ctl.throttle, 0.7);
     }
 
     /// The engine through the UI path: start it, run in tick slices, and check the module sees

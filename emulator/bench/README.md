@@ -443,10 +443,12 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `mph` | roller speed with `hold`, 0-200 |
 | `ambient` | ambient air, °C, -40 to 60 |
 | `temperature` | sets coolant and intake air, °C, -40 to 130 (a cold start, or a hot restart) |
+| `coolant`, `intake_air` | set coolant or intake air alone, °C, -40 to 130, after `temperature` (the UI's Hot button sends coolant 90 and intake air 15 above ambient) |
 | `warmup_rate` | multiplies the thermal model's time, 0-1000 (for example 10 warms up ten times faster) |
 | `ignition` | `"auto"` (from the calibration, the default), or force `"tfi"`, `"edis-4"`, `"edis-6"` or `"edis-8"`; a different cylinder count restarts the crank |
 | `spark_out_open` | `true`: the module's spark output (SPOUT or SAW) is disconnected, so the ignition goes to its limp-home timing (10° BTDC) |
 | `coil_open` | open coils as a bit mask (bit 0 = coil A); an open coil neither sparks nor pulses IDM. Only coils the ignition has (after this command's `ignition`) are accepted: bit 0 on a TFI, bits 0-1 on an EDIS-4, 0-2 on an EDIS-6, 0-3 on an EDIS-8. Bits set before a change to fewer coils stay set and do nothing until a module with that coil is fitted |
+| `signature_pip` | `true` (the default): cylinder 1's PIP is narrow (35 %), once per engine cycle; without it the module never synchronises fuel |
 
 Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine-temp`,
 `warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.

@@ -1,13 +1,13 @@
 //! The window's view: owns the [`Machine`] on the main thread, drives it from a 16 ms timer task
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
-use crate::controls::{HeldControls, UserEngine};
+use crate::controls::{self, HeldControls, UserEngine};
 use crate::hsi_inputs;
 use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
-use crate::machine::{Command, Machine, Rom, StopReason};
+use crate::machine::{Command, Machine, Origin, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use crate::settings::{self, Settings};
@@ -23,6 +23,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::session::EngineSettings;
 
 actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
 // The selection keys of the lists (Tables, Curves, Routines).
@@ -394,12 +395,12 @@ impl EecApp {
 
         // Vehicle tab sliders: each writes one engine control. `max` is set before `min`, because
         // SliderState::min clamps against the current max (default 100).
-        let mut engine_slider = |min: f32, max: f32, step: f32, v: f32, set: fn(&mut eec_emu::engine::EngineControls, f64)| {
+        let mut engine_slider = |min: f32, max: f32, step: f32, v: f32, set: fn(f64) -> EngineSettings| {
             let s = cx.new(|_| SliderState::new().max(max).min(min).step(step).default_value(v));
             subs.push(cx.subscribe_in(&s, window, move |this: &mut EecApp, _, ev: &SliderEvent, window, cx| {
                 let (SliderEvent::Change(v) | SliderEvent::Release(v)) = ev;
-                if let Some(e) = this.machine.engine_mut() {
-                    set(&mut e.ctl, v.start() as f64);
+                if this.machine.engine().is_some() {
+                    this.engine_ui(set(v.start() as f64));
                 }
                 if let SliderEvent::Release(_) = ev {
                     this.refocus(window, cx);
@@ -409,11 +410,11 @@ impl EecApp {
             s
         };
         let engine_sliders = EngineSliders {
-            rpm: engine_slider(300.0, 6400.0, 50.0, 700.0, |c, v| c.rpm = v),
-            throttle: engine_slider(0.0, 100.0, 1.0, 0.0, |c, v| c.throttle = v / 100.0),
-            mph: engine_slider(0.0, 120.0, 1.0, 0.0, |c, v| c.mph = v),
-            brake: engine_slider(0.0, 100.0, 1.0, 0.0, |c, v| c.brake = v / 100.0),
-            ambient: engine_slider(-20.0, 45.0, 1.0, 20.0, |c, v| c.ambient_c = v),
+            rpm: engine_slider(300.0, 6400.0, 50.0, 700.0, |v| EngineSettings { rpm: Some(v), ..EngineSettings::default() }),
+            throttle: engine_slider(0.0, 100.0, 1.0, 0.0, |v| EngineSettings { throttle: Some(v), ..EngineSettings::default() }),
+            mph: engine_slider(0.0, 120.0, 1.0, 0.0, |v| EngineSettings { mph: Some(v), ..EngineSettings::default() }),
+            brake: engine_slider(0.0, 100.0, 1.0, 0.0, |v| EngineSettings { brake: Some(v), ..EngineSettings::default() }),
+            ambient: engine_slider(-20.0, 45.0, 1.0, 20.0, |v| EngineSettings { ambient: Some(v), ..EngineSettings::default() }),
         };
 
         let library = Library::load(routines::user_dir());
@@ -532,6 +533,14 @@ impl EecApp {
 
     pub(crate) fn set_banner_detail(&mut self, kind: BannerKind, text: impl Into<SharedString>, detail: impl Into<SharedString>) {
         self.banner = Some(Banner { kind, text: text.into(), detail: Some(detail.into()) });
+    }
+
+    /// Sends an engine command from a window control through the machine's apply point
+    /// ([`Machine::engine_command`]); a refusal is shown as an error toast.
+    pub(crate) fn engine_ui(&mut self, s: EngineSettings) {
+        if let Err(e) = self.machine.engine_command(s, Origin::Ui) {
+            self.toast(BannerKind::Error, e);
+        }
     }
 
     /// Queues a toast; it shows at the end of this frame (or at once through [`Self::show_toasts`]).
@@ -840,8 +849,8 @@ impl EecApp {
         for (slider, v) in sliders.into_iter().zip(user.sliders) {
             slider.update(cx, |st, cx| st.set_value(v as f32, window, cx));
         }
-        if let Some(e) = self.machine.engine_mut() {
-            user.apply(e);
+        if let Some(s) = self.machine.engine().map(|e| user.settings(e)) {
+            self.engine_ui(s);
         }
     }
 
@@ -995,13 +1004,9 @@ impl EecApp {
             self.engine_from_sliders_pending = false;
             let s = &self.engine_sliders;
             let val = |e: &Entity<SliderState>| e.read(cx).value().start() as f64;
-            let (rpm, throttle, mph, brake, ambient) = (val(&s.rpm), val(&s.throttle), val(&s.mph), val(&s.brake), val(&s.ambient));
-            if let Some(e) = self.machine.engine_mut() {
-                e.ctl.rpm = rpm;
-                e.ctl.throttle = throttle / 100.0;
-                e.ctl.mph = mph;
-                e.ctl.brake = brake / 100.0;
-                e.ctl.ambient_c = ambient;
+            let sliders = [val(&s.rpm), val(&s.throttle), val(&s.mph), val(&s.brake), val(&s.ambient)];
+            if let Some(s) = self.machine.engine().map(|e| controls::slider_settings(sliders, e)) {
+                self.engine_ui(s);
             }
         }
         if !self.running || !self.has_rom() {

@@ -12,6 +12,7 @@ use crate::theme::{self, NO_VALUE, fixed, table};
 use crate::units;
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
+use eec_emu::session::EngineSettings;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -144,8 +145,8 @@ impl EecApp {
                 .tab_stop(false)
                 .disabled(mode.is_none_or(|m| m == EngineMode::Off) || !has_rom || scripted)
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    if let Some(e) = this.machine.engine_mut() {
-                        e.ctl.mode = EngineMode::Off;
+                    if this.machine.engine().is_some() {
+                        this.engine_ui(EngineSettings { mode: Some(EngineMode::Off), ..EngineSettings::default() });
                     }
                     this.refocus(window, cx);
                     cx.notify();
@@ -214,8 +215,8 @@ impl EecApp {
 
     /// Cranks the engine, running the emulator if it was paused.
     pub(crate) fn start_engine(&mut self) {
-        if let Some(e) = self.machine.engine_mut() {
-            e.ctl.mode = EngineMode::Crank;
+        if self.machine.engine().is_some() {
+            self.engine_ui(EngineSettings { mode: Some(EngineMode::Crank), ..EngineSettings::default() });
         }
         if !self.running {
             self.start_run();
@@ -268,8 +269,8 @@ impl EecApp {
                     .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
                         let on = *on;
                         let free = !this.routine_drives_engine();
-                        if let Some(e) = this.machine.engine_mut().filter(|_| free) {
-                            set_switch(e, &id, on);
+                        if let Some(s) = this.machine.engine().filter(|_| free).map(|e| switch_settings(e, &id, on)) {
+                            this.engine_ui(s);
                         }
                         this.refocus(window, cx);
                         cx.notify();
@@ -292,7 +293,7 @@ impl EecApp {
         }
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
         // `prefix.LABEL` is each option's definition, `about` the choice's.
-        let choice = |id: &'static str, prefix: &'static str, about: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&mut EngineSim, usize), cx: &mut Context<EecApp>| -> AnyElement {
+        let choice = |id: &'static str, prefix: &'static str, about: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(usize) -> EngineSettings, cx: &mut Context<EecApp>| -> AnyElement {
             let n = labels.len();
             match c.kind {
                 Kind::Choice { index, enabled } => theme::segmented(
@@ -306,8 +307,8 @@ impl EecApp {
                     w,
                     cx.listener(move |this: &mut EecApp, ix: &usize, window, cx| {
                         let free = !this.routine_drives_engine();
-                        if let Some(e) = this.machine.engine_mut().filter(|_| free) {
-                            set(e, *ix);
+                        if free && this.machine.engine().is_some() {
+                            this.engine_ui(set(*ix));
                         }
                         this.refocus(window, cx);
                         cx.notify();
@@ -320,7 +321,7 @@ impl EecApp {
         };
         let all = controls::engine(e, scripted);
         let find = |id: &str| all.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| controls::engine_choice(id.to_string(), None, String::new(), false, scripted));
-        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |e, g| e.ctl.gear = g as u8, cx);
+        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |g| EngineSettings { gear: Some(g as u8), ..EngineSettings::default() }, cx);
         let ignition = choice(
             "ignition",
             "ign",
@@ -328,10 +329,10 @@ impl EecApp {
             IgnitionChoice::ALL.iter().map(|&c| controls::ignition_label(c)).collect(),
             find("ignition"),
             52.0,
-            |e, i| e.ctl.ignition = IgnitionChoice::ALL[i],
+            |i| EngineSettings { ignition: Some(IgnitionChoice::ALL[i]), ..EngineSettings::default() },
             cx,
         );
-        let warmup = choice("warmup", "warmup", glossary::text("veh.Warm-up"), controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |e, i| e.ctl.warmup_rate = controls::WARMUP_RATES[i], cx);
+        let warmup = choice("warmup", "warmup", glossary::text("veh.Warm-up"), controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |i| EngineSettings { warmup_rate: Some(controls::WARMUP_RATES[i]), ..EngineSettings::default() }, cx);
         let labelled = |label: &'static str, control: AnyElement| {
             h_flex()
                 .gap_2()
@@ -355,9 +356,8 @@ impl EecApp {
                 labelled("Warm-up", warmup)
                     .child(theme::tipped("engine-cold-tip", theme::button(Button::new("engine-cold").xsmall().label("Cold").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
-                            if let Some(e) = this.machine.engine_mut() {
-                                let a = e.ctl.ambient_c;
-                                e.set_temperature(a);
+                            if let Some(a) = this.machine.engine().map(|e| e.ctl.ambient_c) {
+                                this.engine_ui(EngineSettings { temperature: Some(a), ..EngineSettings::default() });
                             }
                             this.refocus(window, cx);
                             cx.notify();
@@ -365,9 +365,8 @@ impl EecApp {
                     )), false), theme::gloss("veh.Cold")))
                     .child(theme::probe(theme::tipped("engine-hot-tip", theme::button(Button::new("engine-hot").xsmall().label("Hot").tab_stop(false).disabled(scripted).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
-                            if let Some(e) = this.machine.engine_mut() {
-                                e.state.ect_c = 90.0;
-                                e.state.act_c = e.ctl.ambient_c + 15.0;
+                            if let Some(e) = this.machine.engine() {
+                                this.engine_ui(hot_settings(e));
                             }
                             this.refocus(window, cx);
                             cx.notify();
@@ -401,22 +400,30 @@ pub fn switch_key(label: &str) -> String {
     if label.starts_with("Coil ") && label.ends_with(" open") { "switch.Coil open".into() } else { format!("switch.{label}") }
 }
 
-/// What flipping the engine switch `id` does.
-fn set_switch(e: &mut EngineSim, id: &str, on: bool) {
+/// The engine command that flipping the engine switch `id` sends. A coil switch sends the whole
+/// open-coil mask with its bit changed, limited to the coils of the ignition the engine command
+/// checks against (the one the engine fits at its next step): bits left set by a module with
+/// more coils are dropped, since the command would refuse them.
+fn switch_settings(e: &EngineSim, id: &str, on: bool) -> EngineSettings {
+    let mut s = EngineSettings::default();
     match id {
-        "hold-rpm" => e.ctl.hold_rpm = on,
-        "sig-pip" => e.ctl.signature_pip = on,
-        "spark-out-open" => e.ctl.faults.spark_out_open = on,
+        "hold-rpm" => s.hold = Some(on),
+        "sig-pip" => s.signature_pip = Some(on),
+        "spark-out-open" => s.spark_out_open = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
-                if on {
-                    e.ctl.faults.coil_open |= 1 << c;
-                } else {
-                    e.ctl.faults.coil_open &= !(1 << c);
-                }
+                let coils = e.ignition_kind_for(e.ctl.ignition).coils();
+                let mask = e.ctl.faults.coil_open & ((1u16 << coils) - 1) as u8;
+                s.coil_open = Some(if on { mask | 1 << c } else { mask & !(1 << c) });
             }
         }
     }
+    s
+}
+
+/// The Hot button: a hot restart, coolant at 90 °C and intake air 15 °C above ambient.
+fn hot_settings(e: &EngineSim) -> EngineSettings {
+    EngineSettings { coolant: Some(90.0), intake_air: Some(e.ctl.ambient_c + 15.0), ..EngineSettings::default() }
 }
 
 /// The ignition in use: "TFI", "EDIS-8".
@@ -585,8 +592,8 @@ fn render_readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> Div {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Tolerance, disagrees, ignition_state, readouts, spark_output};
-    use crate::machine::{Machine, Plant, Rom};
+    use super::{Tolerance, disagrees, hot_settings, ignition_state, readouts, spark_output, switch_settings};
+    use crate::machine::{Machine, Origin, Plant, Rom};
     use crate::theme::NO_VALUE;
     use eec_emu::engine::A9lReadings;
     use eec_emu::ignition::{EdisModel, EdisParams, EdisVariant, Ignition, IgnitionKind, TfiParams};
@@ -620,6 +627,29 @@ mod tests {
         let mut st = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
         (st.synced, st.los, st.msd, st.misses) = (false, false, true, 2);
         assert_eq!(ignition_state(&st), "No sync, Multi-spark, 2 misfired");
+    }
+
+    /// The Vehicle tab's switches and the Hot button go through the engine command: a coil
+    /// switch on a TFI drops a bit an EDIS-8 left set (the command would refuse it), and Hot
+    /// sets coolant and intake air apart.
+    #[test]
+    fn switches_and_hot_send_engine_commands() {
+        let mut m = a9l_engine();
+        m.engine_mut().expect("the engine").ctl.faults.coil_open = 0x80; // coil H, from an EDIS-8
+        let e = m.engine().expect("the engine");
+        let s = switch_settings(e, "coil-open-0", true);
+        assert_eq!(s.coil_open, Some(1));
+        m.engine_command(s, Origin::Ui).expect("accepted on a TFI");
+        let s = switch_settings(m.engine().unwrap(), "sig-pip", false);
+        m.engine_command(s, Origin::Ui).unwrap();
+        let s = switch_settings(m.engine().unwrap(), "hold-rpm", true);
+        m.engine_command(s, Origin::Ui).unwrap();
+        let s = hot_settings(m.engine().unwrap());
+        m.engine_command(s, Origin::Ui).unwrap();
+        let e = m.engine().unwrap();
+        assert_eq!((e.ctl.faults.coil_open, e.ctl.signature_pip, e.ctl.hold_rpm), (1, false, true));
+        assert_eq!((e.state.ect_c, e.state.act_c), (90.0, e.ctl.ambient_c + 15.0));
+        assert_eq!(m.log.len(), 4);
     }
 
     /// L4: an ECU value disagrees once it is beyond its row's tolerance, not at it.

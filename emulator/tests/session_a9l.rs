@@ -636,6 +636,51 @@ fn engine_command_and_routines_share_ranges() {
     assert_eq!((num(&st, "target_rpm"), num(&st, "ambient"), num(&st, "warmup_rate")), (700.0, 20.0, 1.0));
 }
 
+/// `apply_engine_settings` (the apply point the UI shares) refuses exactly what the engine
+/// command refuses, with the same message, and a refused command changes nothing, even its
+/// in-range fields. The fields only it and the UI send (coolant, intake air, signature PIP) take
+/// effect.
+#[test]
+fn apply_engine_settings_refuses_what_the_engine_command_refuses() {
+    use eec_emu::session::apply_engine_settings;
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    for (set, part) in [
+        (engine(|e| e.rpm = Some(f64::NAN)), "rpm must be"),
+        (engine(|e| e.rpm = Some(20_000.0)), "rpm must be 0-10000"),
+        (engine(|e| e.throttle = Some(100.5)), "throttle must be 0-100"),
+        (engine(|e| e.brake = Some(-0.5)), "brake must be 0-100"),
+        (engine(|e| e.mph = Some(-1.0)), "mph must be 0-200"),
+        (engine(|e| e.ambient = Some(61.0)), "ambient must be -40 to 60"),
+        (engine(|e| e.temperature = Some(131.0)), "temperature must be -40 to 130"),
+        (engine(|e| e.coolant = Some(131.0)), "coolant must be -40 to 130"),
+        (engine(|e| e.intake_air = Some(-41.0)), "intake_air must be -40 to 130"),
+        (engine(|e| e.warmup_rate = Some(1001.0)), "warmup_rate must be 0-1000"),
+        (engine(|e| e.gear = Some(6)), "gear must be 0 (neutral) to 5"),
+        (engine(|e| e.coil_open = Some(16)), "coil_open must be 0-15"),
+        // Stock A9L is a TFI: one coil.
+        (engine(|e| e.coil_open = Some(2)), "the tfi has one coil"),
+        // An in-range field next to a refused one is not applied either.
+        (engine(|e| { e.throttle = Some(40.0); e.signature_pip = Some(false); e.gear = Some(9); }), "gear must be"),
+    ] {
+        let Command::Engine(settings) = &set else { unreachable!() };
+        let mut e = s.engine().unwrap().clone();
+        let before = format!("{:?} {:?}", e.ctl, e.state);
+        let direct = apply_engine_settings(&mut e, s.cpu().unwrap(), settings).unwrap_err();
+        assert_eq!(format!("{:?} {:?}", e.ctl, e.state), before, "{part}: nothing changed");
+        let via_session = s.execute(set.clone()).unwrap_err();
+        assert_eq!(direct, via_session, "the same refusal");
+        assert!(direct.contains(part), "{direct}");
+    }
+    let st = s.execute(engine(|_| {})).unwrap();
+    assert_eq!((num(&st, "throttle"), num(&st, "gear")), (0.0, 0.0), "nothing reached the session's engine");
+    // A hot restart, and the signature PIP off.
+    let st = s.execute(engine(|e| { e.temperature = Some(20.0); e.coolant = Some(90.0); e.intake_air = Some(35.0); e.signature_pip = Some(false); })).unwrap();
+    assert_eq!((num(&st, "ect_c"), num(&st, "act_c")), (90.0, 35.0), "coolant and intake air apply after temperature");
+    assert!(!s.engine().unwrap().ctl.signature_pip);
+}
+
 /// A snapshot saved under a name in use replaces it.
 #[test]
 fn snapshot_overwrites_by_name() {

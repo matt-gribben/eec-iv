@@ -1,6 +1,13 @@
 # Design: Xbox controller input for eec-ui (macOS first)
 
-**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges. Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** C2 built, 2026-11-21 (branch `claude/tender-fermi-792c2y`); C0, C1 and C3-C5 not started. EDIS E1-E3, which this design waited on, merged 2026-11-19. Q1 is decided: the UI keeps `Machine`, with the shared `apply_engine_settings` and a UI log (§3.2). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+
+What C2 built (FACT, tests named):
+- `session::apply_engine_settings(e, cpu, s)` holds the checks and writes that `Session::engine_cmd` had. `engine_cmd` now calls it. It takes `cpu` as well as the engine, because `coil_open` is checked against the calibration's ignition. Every value is checked before any is written, so a refused command changes nothing (`tests/session_a9l.rs` `apply_engine_settings_refuses_what_the_engine_command_refuses`).
+- `EngineSettings` gained `signature_pip`, `coolant` and `intake_air`, so every Vehicle-tab control can be sent as an engine command. Hot is coolant 90 °C and intake air 15 °C above ambient, applied after `temperature`. The bench parses, documents and round-trips all three (`bench/src/lib.rs` `every_engine_field_round_trips`, `bench/README.md`).
+- `Machine::engine_command(s, Origin)` and `Machine::log` (`ui/src/machine.rs`). A refused command is shown as an error toast. Settings that name no control are not logged. The clock is emulated seconds since the ROM was loaded: resets and key cycles do not restart it, and a load starts a new log. Pad commands for the same fields within 100 ms of the first coalesce into the last one. The cap is the session's `MAX_LOG` (`engine_commands_apply_and_log`, `pad_commands_coalesce_and_the_log_is_capped`).
+- Every UI engine write now goes through `engine_command(.., Origin::Ui)`: Start, Stop, the switches, gear, ignition, warm-up, Cold, Hot, the five sliders, the slider copy after `set_inputs`, and the hand-back when a routine lets go. The last two send only the controls whose value differs, so a copy that changes nothing logs nothing (`switches_and_hot_send_engine_commands`, `a_stopped_routine_gives_back_the_gear_and_the_dyno`).
+- Not in C2: `Origin::Routine`. Routines still drive the engine through `RoutineHost::engine`, unlogged. Only engine commands are logged so far; plant changes, resets, key cycles and STI are not, so the log cannot replay a whole session yet.
 
 Scope: drive the engine simulator, the ignition key and starter, and UI navigation from an Xbox One or Series controller, through the same command path as the UI's own controls. Claims are labelled FACT (with file:line or source), INFERENCE or UNKNOWN. Paths are relative to `emulator/`.
 

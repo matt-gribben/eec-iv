@@ -238,6 +238,13 @@ pub struct EngineSettings {
     pub spark_out_open: Option<bool>,
     /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
     pub coil_open: Option<u8>,
+    /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
+    /// the module never synchronises fuel.
+    pub signature_pip: Option<bool>,
+    /// Coolant alone, °C (after `temperature`): with `intake_air`, a hot restart.
+    pub coolant: Option<f64>,
+    /// Intake air alone, °C (after `temperature`).
+    pub intake_air: Option<f64>,
 }
 
 /// Where a routine comes from.
@@ -508,6 +515,14 @@ impl Command {
                 }
                 if let Some(c) = s.coil_open {
                     put("coil_open", c.into());
+                }
+                if let Some(p) = s.signature_pip {
+                    put("signature_pip", p.into());
+                }
+                for (k, v) in [("coolant", s.coolant), ("intake_air", s.intake_air)] {
+                    if let Some(x) = v {
+                        put(k, Value::Num(x));
+                    }
                 }
             }
             Command::Read { addr, len } => {
@@ -1595,70 +1610,7 @@ impl Session {
         let Plant::Engine(e) = &mut st.plant else {
             return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
         };
-        // The ranges routine steps are held to as well (`engine::Control`).
-        for (v, c) in [
-            (s.rpm, Control::Rpm),
-            (s.throttle, Control::Throttle),
-            (s.brake, Control::Brake),
-            (s.mph, Control::Mph),
-            (s.ambient, Control::Ambient),
-            (s.temperature, Control::Temperature),
-            (s.warmup_rate, Control::WarmupRate),
-        ] {
-            if let Some(x) = v {
-                c.check(x)?;
-            }
-        }
-        if let Some(g) = s.gear {
-            check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
-        }
-        if let Some(c) = s.coil_open {
-            check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
-            // Against the ignition this command leaves the engine with, on the calibration now.
-            let kind = e.ignition_kind_on(s.ignition.unwrap_or(e.ctl.ignition), &st.cpu);
-            let n = kind.coils();
-            let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
-            check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
-        }
-        if let Some(m) = s.mode {
-            e.ctl.mode = m;
-        }
-        if let Some(r) = s.rpm {
-            e.ctl.rpm = r;
-        }
-        if let Some(h) = s.hold {
-            e.ctl.hold_rpm = h;
-        }
-        if let Some(p) = s.throttle {
-            e.ctl.throttle = p / 100.0;
-        }
-        if let Some(p) = s.brake {
-            e.ctl.brake = p / 100.0;
-        }
-        if let Some(g) = s.gear {
-            e.ctl.gear = g;
-        }
-        if let Some(m) = s.mph {
-            e.ctl.mph = m;
-        }
-        if let Some(c) = s.ambient {
-            e.ctl.ambient_c = c;
-        }
-        if let Some(c) = s.temperature {
-            e.set_temperature(c);
-        }
-        if let Some(r) = s.warmup_rate {
-            e.ctl.warmup_rate = r;
-        }
-        if let Some(i) = s.ignition {
-            e.ctl.ignition = i;
-        }
-        if let Some(o) = s.spark_out_open {
-            e.ctl.faults.spark_out_open = o;
-        }
-        if let Some(c) = s.coil_open {
-            e.ctl.faults.coil_open = c;
-        }
+        apply_engine_settings(e, &st.cpu, &s)?;
         let st = self.st();
         let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
         // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
@@ -3011,6 +2963,93 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("unscoped", Value::List(unscoped)),
         ("params", Value::List(params)),
     ])
+}
+
+/// Checks `s` and applies it to the engine: the one place an engine command takes effect, for
+/// the session's `engine` command and the UI alike. Every value is checked before any is
+/// written, so a refused command changes nothing. `cpu` is the calibration that `coil_open` is
+/// checked against (the coils of the ignition this command leaves the engine with).
+pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -> Result<(), String> {
+    // The ranges routine steps are held to as well (`engine::Control`).
+    for (v, c) in [
+        (s.rpm, Control::Rpm),
+        (s.throttle, Control::Throttle),
+        (s.brake, Control::Brake),
+        (s.mph, Control::Mph),
+        (s.ambient, Control::Ambient),
+        (s.temperature, Control::Temperature),
+        (s.warmup_rate, Control::WarmupRate),
+    ] {
+        if let Some(x) = v {
+            c.check(x)?;
+        }
+    }
+    for (name, v) in [("coolant", s.coolant), ("intake_air", s.intake_air)] {
+        if let Some(x) = v {
+            // The temperature range, under its own name.
+            Control::Temperature.check(x).map_err(|err| err.replacen("temperature", name, 1))?;
+        }
+    }
+    if let Some(g) = s.gear {
+        check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
+    }
+    if let Some(c) = s.coil_open {
+        check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
+        // Against the ignition this command leaves the engine with, on the calibration now.
+        let kind = e.ignition_kind_on(s.ignition.unwrap_or(e.ctl.ignition), cpu);
+        let n = kind.coils();
+        let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
+        check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
+    }
+    if let Some(m) = s.mode {
+        e.ctl.mode = m;
+    }
+    if let Some(r) = s.rpm {
+        e.ctl.rpm = r;
+    }
+    if let Some(h) = s.hold {
+        e.ctl.hold_rpm = h;
+    }
+    if let Some(p) = s.throttle {
+        e.ctl.throttle = p / 100.0;
+    }
+    if let Some(p) = s.brake {
+        e.ctl.brake = p / 100.0;
+    }
+    if let Some(g) = s.gear {
+        e.ctl.gear = g;
+    }
+    if let Some(m) = s.mph {
+        e.ctl.mph = m;
+    }
+    if let Some(c) = s.ambient {
+        e.ctl.ambient_c = c;
+    }
+    if let Some(c) = s.temperature {
+        e.set_temperature(c);
+    }
+    if let Some(c) = s.coolant {
+        e.state.ect_c = c;
+    }
+    if let Some(c) = s.intake_air {
+        e.state.act_c = c;
+    }
+    if let Some(r) = s.warmup_rate {
+        e.ctl.warmup_rate = r;
+    }
+    if let Some(i) = s.ignition {
+        e.ctl.ignition = i;
+    }
+    if let Some(o) = s.spark_out_open {
+        e.ctl.faults.spark_out_open = o;
+    }
+    if let Some(c) = s.coil_open {
+        e.ctl.faults.coil_open = c;
+    }
+    if let Some(p) = s.signature_pip {
+        e.ctl.signature_pip = p;
+    }
+    Ok(())
 }
 
 fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {

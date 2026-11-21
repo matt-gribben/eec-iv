@@ -26,6 +26,7 @@ use crate::panels::periph::PANE_SEG_W;
 use crate::machine::StopReason;
 use crate::instruments::{Instruments, Pick};
 use crate::machine::Plant;
+use eec_emu::session::EngineSettings;
 use crate::run_loop::Speed;
 use crate::theme::{self, ThemeKind};
 use gpui_kit::component::WindowExt as _;
@@ -430,17 +431,13 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
     // The dyno holds the RPM: the RPM and Rollers sliders take over from Brake.
     s.app(|a, _, cx| {
-        if let Some(e) = a.machine.engine_mut() {
-            e.ctl.hold_rpm = true;
-        }
+        a.engine_ui(EngineSettings { hold: Some(true), ..EngineSettings::default() });
         cx.notify();
     });
     s.run(1.0);
     s.shot_main(out, "13-vehicle-dyno");
     s.app(|a, _, cx| {
-        if let Some(e) = a.machine.engine_mut() {
-            e.ctl.hold_rpm = false;
-        }
+        a.engine_ui(EngineSettings { hold: Some(false), ..EngineSettings::default() });
         cx.notify();
     });
     s.tab(BottomTab::Routines);
