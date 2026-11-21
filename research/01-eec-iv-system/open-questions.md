@@ -1,6 +1,6 @@
 # EEC-IV Architecture — Open Questions
 
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-21  
 **Purpose:** Track unknowns, conflicts, and next verification steps for system architecture research (emulator + diagnostics relevance).
 
 ---
@@ -36,14 +36,16 @@ Commercial 8096 Timer1 (often +1 / 8 states) must **not** be used for 8061.
 Architecture: **11 × 24-bit** FIFO (depth confirmed). Overflow bit behavior when CPU is late?
 
 **Status:** Depth FACT; sticky/late-CPU behavior still partial.  
-**Next:** Directed tests under PIP burst / noise; Architecture HSI chapter.
+**Next:** Directed tests under PIP burst / noise; Architecture HSI chapter.  
+**Update 2026-11-21:** 11 FIFO entries plus the holding register = 12 events, further loads ignored; IOS bit 1 set at ≥ 8 items, clear at ≤ 7 (FACT, HWREF; [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.3). Still open: two edges less than 16 states apart (io-timing §12.1).
 
 ### Q4. Instruction cycle counts for 8061 (not 8096)
 
 Cloud gives only a few µs examples at 15 MHz. No full cycle table in public notes.
 
 **Status:** **UNKNOWN** complete table.  
-**Next:** Measure with PAUSE/debug or bus activity on known opcode streams; compare Toshiba vs Intel vs Motorola.
+**Next:** Measure with PAUSE/debug or bus activity on known opcode streams; compare Toshiba vs Intel vs Motorola.  
+**Update 2026-11-21:** the Software Manual ch. 3 gives per-instruction states with internal/external operand, stack and taken-branch terms; the io-timing profiler recounts runs with them (FACT: the emulator runs code 15-19 % fast against the timer, D2). Whether silicon matches the SM table is still open (bench). [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §8.0, §9.2, §12.1.
 
 ### Q5. M-Bus electrical protocol timing (setup/hold, DI/IT/ST phases)
 
@@ -79,7 +81,8 @@ Required for J3 memory emulation / PRU slave.
 | Second-gen KAPWR RAM (**81C61** family) | **2 KiB** | Architecture §2-4.2 / Ch.12–14 |
 | GUFB software QA cells | `0B80` / `0BC9` / `0BF6` | GUFB Ch.22 |
 
-**Still open:** Board probe for mask option + retained range on specific A9L vs truck PCM; absolute LTMTB base in dump.  
+**Still open:** Board probe for mask option + retained range on specific A9L vs truck PCM.  
+**Update 2026-11-21:** the A9L image's KAM is 0x0700-0x07FF and its adaptive fuel cells start at 0x0704 (bank 1) and 0x075A (bank 2) (FACT, listing and runs; GUFB ledger `table.adaptive_cells`, [`../05-hardware-io/a9l-definition/trace-2.md`](../05-hardware-io/a9l-definition/trace-2.md) B12).  
 **Emulator:** Parameterize KAM base+size per profile (do not hardcode 128 or 512 alone).
 
 ### Q8. External RAM base addresses per module family
@@ -120,14 +123,16 @@ Through-hole vs SMT; batch vs SEFI; peak-and-hold vs saturated.
 
 Cloud LOS path is **one module family**. Other boards may differ.
 
-**Next:** Identify LOS circuitry on A9L vs EEC-V boards.
+**Next:** Identify LOS circuitry on A9L vs EEC-V boards.  
+**Update 2026-11-21:** 1987-96 OCP boards use a 14538/74001MC monostable and a 54157/74HC157 output multiplexer, retriggered by LSO6; DUCE boards use the 81C65 HLOS (FACT; [`../05-hardware-io/boards/eec-iv/README.md`](../05-hardware-io/boards/eec-iv/README.md), [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.8, §2.10).
 
 ### Q13. Watchdog register write value / period requirements
 
 What values/software patterns kick WDT? Minimum kick rate vs crystal?
 
 **Status:** Incomplete.  
-**Next:** Trace GUFB kick sites in disassembly.
+**Next:** Trace GUFB kick sites in disassembly.  
+**Update 2026-11-21:** traced. 8061 period 46,080-49,152 states (FACT, HWREF); A9L kicks with `incb R5` at 0x2701 in the 1 ms ISR, and the kick sites of six other strategies are listed (FACT, listings and runs). Still open: whether a read of 0x05 services it (CONFLICT C26). [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.8, §8.1.
 
 ---
 
@@ -150,7 +155,8 @@ Affects dwell control and SPOUT relationship.
 ### Q16. DUCE / DARC companion chips — which model years?
 
 Cloud questions whether descriptions are EEC-V.  
-**Next:** Board photos + IC markings catalog.
+**Next:** Board photos + IC markings catalog.  
+**Update 2026-11-21:** the DUCE is on the 81C65, used by 1994-95 EEC-IV strategies (ROM-inferred) as well as EEC-V ([`../05-hardware-io/boards/eec-iv/README.md`](../05-hardware-io/boards/eec-iv/README.md), [`custom-ics.md`](../05-hardware-io/boards/eec-iv/custom-ics.md)). DARC is not settled.
 
 ### Q17. DCL protocol completeness
 
@@ -159,6 +165,8 @@ Streaming data link on early 90s EEC-IV: framing, rate, parameter IDs.
 **Status 2026-08-03:** Local PDF + open tools mined into [`../06-diagnostics/technical-notes.md`](../06-diagnostics/technical-notes.md) §14 and tables §13–16. Remaining: OEM ICD, per–catch-code DCL presence, US pin confirmation vs babroval 18/19.
 
 **Status 2026-11-20:** per-catch-code DCL presence is answered for the public corpus (FACT: 63 of 113 EEC-IV images by the scan rule, 64 counting P3M; 57 switched on; A9L none), and the framing, parity rule, baud rates and command set are now confirmed from Ford's HWREF chapter 16 and the strategies' own code. See [`../06-diagnostics/dcl-research/`](../06-diagnostics/dcl-research/README.md) and [`../06-diagnostics/tables.md`](../06-diagnostics/tables.md) §17. Remaining: OEM ICD, US pin confirmation vs babroval 18/19, PID names, BOA and Mondeo (no images), and a hardware check of the INT wiring and CCR byte lane (INFERENCE).
+
+**Status 2026-11-21:** DCL part 2 (merge `28cc065`): for X1L and ZA0 all four rates, KOEO, KOER, code reads, the 17 commands, the error word and the PIDs are traced and run (FACT; names INFERENCE where the PID notes say so). See [`../../emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md) §3 and [`../06-diagnostics/dcl-research/resolved/`](../06-diagnostics/dcl-research/resolved/README.md). Remaining: OEM ICD, US pin confirmation, BOA and Mondeo (no images), and the hardware checks above.
 
 ---
 

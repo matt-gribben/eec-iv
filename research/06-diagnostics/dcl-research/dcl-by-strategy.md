@@ -51,7 +51,7 @@ So **57 images in 27 strategies have DCL switched on** in the calibration they w
 - The DCL configuration byte is read at `21a2 ldb R40,[Rf6+e3]`. In ZA0 it is 0x06 at 0xE757.
   - Bit 1 set: DCL enabled.
   - Bit 2 set: UART handshake first, not CART mode.
-  - Bit 0: its use is UNKNOWN.
+  - Bit 0: its use is decided by the code that reads the flag it sets; not traced yet.
 
 **European: one late European image, and it has DCL. The corpus cannot say more (FACT for the images, see §3).**
 - Only two images in the corpus are European (by their vehicle; INFERENCE for the market, no source states it):
@@ -249,8 +249,8 @@ FACT from `accesses.tsv`, `scan-8065.tsv` and [window-scan.md](./window-scan.md)
 - **Note updates.** `open-questions.md` §2 item 4 and §8, `technical-notes.md` §14.1 / §14.9, `tables.md` §17 and `01-eec-iv-system/open-questions.md` Q17 were updated from this file on 2026-11-20.
 - **The CCR word store.** That a word store to 0928 reaches the CCR is INFERENCE (supported by Ford text, not stated by it, not tested by the runs), and 57 of the 63 "yes" images depend on it.
 - **Module hardware.** Whether these modules have the transceiver and the DCL pins fitted is UNKNOWN. The scan sees only code and calibration.
-- **CART-mode traffic.** Worked out for X1L, ZA0 and DC in [cart-register-map.md](./cart-register-map.md) (frame layout, 17 commands, PID table), under a minimal frame model. Not examined: DZA1, VET1, the other 19200-group strategies, and P3M (not runnable).
-- **Calibration bits.** The meaning of bit 0 of the DCL configuration byte is UNKNOWN. Why the 19200 group sets CCR test-mode bit 5 and writes 0xA2 to 092A is answered as INFERENCE in cart-register-map.md §9 (it lifts the fixed 8-slot minimum frame of first-level 81C62 parts).
+- **CART-mode traffic.** Worked out for X1L, ZA0 and DC in [cart-register-map.md](./cart-register-map.md) (frame layout, 17 commands, PID table), under a minimal frame model. Since then all 57 switched-on images talk to the emulator's CART model (handshake and frames; cart-register-map.md §14.7, `emulator/tests/dcl_catalogue.rs`), and DCL part 2 ([resolved/](./resolved/README.md)) decoded every command, the error word and the PIDs of X1L and ZA0. Not decoded in that depth: DZA1, VET1, the other 19200-group strategies (C3P1 not swept, `emulator/docs/plans/dcl.md` §3.3), and P3M (not runnable: no 8065 interrupts).
+- **Calibration bits.** The meaning of bit 0 of the DCL configuration byte is decided by the ROM and not traced yet. Why the 19200 group sets CCR test-mode bit 5 and writes 0xA2 to 092A is answered as INFERENCE in cart-register-map.md §9 (it lifts the fixed 8-slot minimum frame of first-level 81C62 parts).
 - **Vehicles.** The repo names no vehicle for 28 of the 53 strategies. That includes every KID2 strategy except the CBAZA (T4M02) and LUX0 (DA1) copies, and also CBAZ0, AHACA, GSALI/GSALC, LHBL0/1/2, VET1, ELK1, C1A1, GURE, VP1, LA, LB2 and PE. The Australian dantob strategies are Falcons, but the model is not stated.
 - **Unscanned images.** The `unknown-layout/` images were not scanned. The 8065 images had no static pass and no interrupts.
 - **Table generator.** The script that built §2 from `scan.tsv` was kept outside the repo. If the scan is rerun, §2 has to be rebuilt by hand.

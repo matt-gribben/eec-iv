@@ -112,6 +112,8 @@ All three sit in the **highest 128 B slot** (`0x0B80`–`0x0BFF`). GUFB states t
 
 **INFERENCE (strong):** GUFB/A9L **cannot** run full adaptive strategy on a lone **128 B 6303**. Production A9L-class modules use **2K KAPWR-backed RAM-I/O** (81C61-class), with software KAM including (at least) the high window through `0x0BFF`. Cloud’s 512 B label is a lower bound on the **strategy-visible** keep-alive region for this family, not the whole physical chip.
 
+**FACT (A9L image, 2026-11-21):** the A9L code keeps its KAM at `0x0700`–`0x07FF`, not in `0x0A00`–`0x0BFF`: the listing header gives KAM 700-7FF, `Check_Kam_1` verifies 0x0702-0x07AF and `Check_Kam_2` 0x07E4-0x07EC (listing 2094-2097), the adaptive cells are at 0x0704/0x075A, and the GUFB ledger's `[profile] kam` is `0x0700..0x07FF`. So the working model below (base `0x0A00`, QA at `0x0B80`) is the GUFB book's layout and does not match the A9L image; the emulator follows the image.
+
 **Historical:** EMR **7-371** moved “external RAM area designated as Keep Alive Memory” to `0x0700`–`0x07FF` during strategy development — intermediate layout; GUFB Ch.22 supersedes for GU-level docs.
 
 **Working model for GUFB/A9L emulator profile:**
@@ -167,7 +169,7 @@ Also related: **ISKSUM** checksum over idle adaptive cells; **ISCKAM** pass requ
 - Intended to reduce field product variability.
 - Cold-start open-loop benefit before HEGO warm.
 
-**UNKNOWN (public):** Exact cell addresses and table dimensions for A9L KAM adaptive fuel map (not fully extracted in Cloud A9L ROM tables — those are ROM cal, not KAM).
+**Settled 2026-11-21 (FACT, listing and runs):** A9L's adaptive fuel cells are KAM bytes from `0x0704` (bank 1) and `0x075A` (bank 2), 86 each. The calibration cell map at `0x9E00` (row × 10 + column, rows by load and an idle row) picks each cell, and Kamrf = cell + 128 (256 = 1.0) is interpolated over the four cells around Load and RPM. GUFB ledger `table.adaptive_cells`; [`../05-hardware-io/a9l-definition/trace-2.md`](../05-hardware-io/a9l-definition/trace-2.md) B12. (Earlier: UNKNOWN (public): exact cell addresses and table dimensions; Cloud's A9L tables are ROM calibration, not KAM.)
 
 ### 5.2 Idle speed KAM (ISCKAM)
 

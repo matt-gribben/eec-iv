@@ -14,6 +14,9 @@ AI agent drive it. You send one JSON request per line and get one JSON response 
   applies;
 - disassemble its code;
 - run scripted drives (routines);
+- list and read the strategy ledgers;
+- talk to a strategy over its DCL link (Ford's diagnostic serial link), where its ledger has a
+  `[dcl]` profile;
 - save the session's command log and replay it.
 
 It is a thin front end. Every command is defined once, in the emulator core
@@ -149,13 +152,14 @@ log: rerun the log to reproduce it (see "Command log and replay").
   reported as related, with how many instructions differ, and nothing of the ledger applies to it.
   `research/09-calibrations` holds a ledger for every public EEC-IV strategy: GUFB's, and stub
   ledgers for the others, which name the strategy and describe its vehicles and ECU features but
-  declare no capability, so they enable nothing. It also holds the EEC-V groups as interim
+  declare no capability, so they enable nothing (X1L's and CBAZA's add a `[dcl]` profile and
+  declare only `dcl`). It also holds the EEC-V groups as interim
   `group.toml` files, which are never matched to an image. `strategies` and `strategy` list and
   describe them all.
 - **Capabilities.** A ledger's profile lists what it lets the emulator do: `key_cycle` (the
   Keep-Alive Memory range), `self_test` (the STO and STI lines: `codes`), `dashboard` (the
   module's RAM readings: `a9l_readings`), `bench` and `engine` (the plants), and `definition`,
-  `cal`, `labels` and `phase`. `info` lists the image's under `capabilities`; `a9l_features` is
+  `cal`, `labels`, `phase` and `dcl` (the DCL link: the `dcl_*` commands). `info` lists the image's under `capabilities`; `a9l_features` is
   `true` when it has all of `key_cycle`, `self_test`, `dashboard`, `bench` and `engine` (GUFB:
   A9L, the 1989-93 Mustang 5.0, and the other GUFB images such as A9M). A command whose
   capability the image's ledger lacks is refused with one text: `<command> needs <a ...> profile,

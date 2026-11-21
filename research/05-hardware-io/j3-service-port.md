@@ -150,8 +150,9 @@ From `OpenEEC-Project/EEC-IV_A9L` listing, routine `Do_Csum` @0x7844:
    - Needs fast capture logic (FPGA/CPLD/PIO). A logic analyser is fine for experiments.
    - The same capture is the "golden J3 trace" that `../08-emulator-notes/readiness-report.md` milestone M9 asks for.
 2. **DCL** (early-'90s EEC-IV with DCL lines on the diag connector). RS-485-style differential link, 2400 baud operational, 9600 used for the handshake. 16-slot frames, PID map request, values for RPM/MAP/spark/ECT, etc.
+   - **Update 2026-11-21 (FACT, code and runs):** the strategy sets the rates. 56 of the 57 enabled images start in a 2400-baud UART handshake (CZAJL/DZA1 starts in CART mode at 2400) and switch on Go CART (ANY1, X1L 19200; ZA0, ANTI 9600); X1L and ZA0 answer KOEO, KOER and code reads at 19200, 9600, 4800 and 2400. Commands, PIDs and the error word are decoded. See [`../../emulator/docs/plans/dcl.md`](../../emulator/docs/plans/dcl.md) §3 and [`../06-diagnostics/dcl-research/`](../06-diagnostics/dcl-research/README.md).
    - Reference implementation: `flxkrmr/eec-iv-reader-arduino` (self-described WIP), based on `babroval/ford-eec-iv-diagnostic`.
-   - **UNKNOWN for EMA-100.** `../06-diagnostics/technical-notes.md` §14 notes that many EEC-IVs lack DCL, and the per-catch-code list is still an open question there.
+   - **UNKNOWN for EMA-100.** No BOA image exists to scan. The per-catch-code list for the public corpus is answered (FACT: 63 of 113 EEC-IV images carry DCL code, 57 switched on, A9L none): [`../06-diagnostics/dcl-research/dcl-by-strategy.md`](../06-diagnostics/dcl-research/dcl-by-strategy.md).
 3. **STO serial patch.** Patch code that streams RAM out of STO (Tom Cloud notes). This makes the CEL flicker. It also needs ROM modification first.
 
 ## 8. Practical hardware notes

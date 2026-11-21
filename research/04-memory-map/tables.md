@@ -191,7 +191,7 @@ Other named KAM items (absolute adaptive table addresses not fully listed in ext
 
 ## 7. A9L (GUFB) calibration addresses — quick index
 
-CPU addresses as published for catch code **A9L**. Full detail: [a9l-calibration-addresses.md](a9l-calibration-addresses.md).
+CPU addresses as published for catch code **A9L**. Full detail: [a9l-calibration-addresses.md](a9l-calibration-addresses.md). **Traced (FACT):** these are Cloud's addresses, which are file offsets into A9L.bin (CPU = address + `0x2000`, [`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §7). The traced A9L definition is the GUFB ledger ([`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md)); where they differ, the ledger wins.
 
 ### Tables (2-D)
 
@@ -271,5 +271,5 @@ CPU addresses as published for catch code **A9L**. Full detail: [a9l-calibration
 
 - **Little-endian** 16-bit words (Intel).
 - Ford **binary point** scaling: e.g. spark often raw/4 = degrees; fuel A/F raw/8; RPM raw/4; multipliers /64, /128, etc.
-- 2-D tables: rows sometimes stored **last-first** (A9L accel enrich explanation).
+- 2-D tables: rows sometimes stored **last-first** (A9L accel enrich explanation). CONFLICT: A9L's table routine stores row 0 as the lowest breakpoint, row-major, no header ([`../05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §0.1).
 - Functions: X/Y **interleaved**, often stored in reverse order in ROM.

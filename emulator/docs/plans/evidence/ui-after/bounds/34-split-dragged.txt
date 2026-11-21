@@ -1,4 +1,6 @@
+@bidi-3 1121 190 45 18
 @break-on 712 37 72 20
+@mask-08 929 292 331 24
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20
 bottom 0 378 1280 420

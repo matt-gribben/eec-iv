@@ -1,6 +1,6 @@
 # Plan: virtual dyno (power runs, mapping and A/B compare against the emulated ECU)
 
-**Status:** planned, 2026-11-20. Nothing below is implemented except what §2 lists. D1 starts after definition-workbench phase 4a (the strategy ledger, branch `ledger-4a`) merges.
+**Status:** planned, 2026-11-20. Nothing below is implemented except what §2 lists. D1 starts after definition-workbench phase 4a (the strategy ledger, branch `ledger-4a`) merges (merged 2026-11-20, `5287289`).
 **Scope:** `eec-emu` core (`src/engine.rs`, `src/session.rs`, `src/routine.rs`, a new `src/dyno.rs`), `eec-bench`, the planned MCP server, `eec-ui`.
 **Replaces:** the "Dyno routine" item and the `dyno { rpm, hold_s }` routine step of [engine-physics](./engine-physics.md) §8. This plan owns the dyno; engine-physics owns the engine model the dyno measures.
 **Related plans:** [engine-physics](./engine-physics.md) (EP1 layers and environment, EP4 combustion, EP5 knock, EP8 UI), [definition-workbench](./definition-workbench.md) (phase 4a ledger, phase 5 remap, component 6 agent interface), `ledger-format.md` (on branch `ledger-4a`: capabilities, `[readings]`, reserved names), [ui-polish](./ui-polish.md) (copy rules, homes), [controller](./controller.md) (the UI apply point and command log), [faults](./faults.md) and [ignition-switch](./ignition-switch.md) (they change the same `Action`, `Signal` and `RoutineHost` code), [ignition-edis](./ignition-edis.md) (torque per firing).

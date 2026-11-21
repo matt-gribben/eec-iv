@@ -1,5 +1,8 @@
+@ad-meter-8 1001 49 139 16
 @break-on 722 37 69 20
 @engine-hot 292 740 29 20
+@hsi-0 929 288 181 22
+@readout-ect 518 610 72 20
 @tb-key-cycle 255 6 59 20
 @tb-open 8 6 68 20
 bottom 0 498 1280 300

@@ -13,5 +13,6 @@ Raw research materials: PDFs, saved HTML, datasheets, and bibliographic notes th
 ## Related folders
 
 - `bibliography.md` — citation list
+- `LARGE-FILES.md` — the two Ford manuals kept out of git, with sha256 and how to restore them
 - `../00-index/SOURCE-CATALOG.md` — structured catalog
 - `../07-tools-and-community/` — community links and tools

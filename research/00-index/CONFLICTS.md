@@ -1,6 +1,6 @@
 # Conflicts Log
 
-**Last updated:** 2026-08-03  
+**Last updated:** 2026-11-21  
 Detailed register of **conflicting claims** found across the research corpus. Summary table also lives in [`CROSS-REFERENCE.md`](./CROSS-REFERENCE.md) §5.
 
 Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for emulator purposes)
@@ -88,7 +88,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 | **Sources** | `03-instruction-set/interrupt-vector.md` §2.4; `technical-notes.md` §6; pocket C9; Software Manual p.3-122/3-123; Architecture §5-3.11 vs Table 5-3. |
 | **Status** | **RESOLVED 2026-08-03** — prefer **Claim B** (operation formulas + 8065 contrast). Table 5-3 misapplies the RETEI name to 8061. |
 | **Working model** | 8061: `RETI` → PC pop + I/O Status only. 8065: `RETEI` → PC pop + **I←1**. Hardware entry pushes **PC only**; software `PUSHP`/`POPP` for PSW. |
-| **Still open** | A9L ISR disassembly for post-epilogue `EI` placement after `DI`/`POPP`/`RETI`. |
+| **Still open** | None for A9L: every A9L ISR ends `pushp … di; popp; reti` with no `EI` (e.g. 273d, 2751), and vectoring does not clear I ([`08-emulator-notes/implementation-findings.md`](../08-emulator-notes/implementation-findings.md) F1). |
 
 ---
 
@@ -132,11 +132,11 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 
 | ID | Topic | Prefer | Status |
 |----|-------|--------|--------|
-| CF-FUEL | Base fuel table `76F0` vs `7BF0` | **`7BF0`** (decimal 31728) | **LEAN** — confirm on A9L.bin |
-| CF-WOT | WOT fuel mult `7680` vs `7B80` | **`7B80`** | **LEAN** |
-| Related | Accel enrich `01CB` vs `71CB` | **`71CB`** | **LEAN** (typo in prose) |
+| CF-FUEL | Base fuel table `76F0` vs `7BF0` | **`7BF0`** (decimal 31728) | **RESOLVED 2026-11-21** — CPU 0x9BF0 (Cloud + 0x2000), traced and run |
+| CF-WOT | WOT fuel mult `7680` vs `7B80` | **`7B80`** | **RESOLVED 2026-11-21** — CPU 0x9B80, traced |
+| Related | Accel enrich `01CB` vs `71CB` | **`71CB`** | **RESOLVED 2026-11-21** — CPU 0x91CB, traced and run (typo in prose) |
 
-**Sources:** `04-memory-map/open-questions.md`, technical-notes A9L section.
+**Sources:** `04-memory-map/open-questions.md`, technical-notes A9L section; resolution: [`05-hardware-io/a9l-tables-and-idle.md`](../05-hardware-io/a9l-tables-and-idle.md) §7, `09-calibrations/GUFB/ledger.toml` (tables at 0x9BF0, 0x9B80, 0x91CB), [`05-hardware-io/a9l-definition/trace-2.md`](../05-hardware-io/a9l-definition/trace-2.md) B1, B2, B7.
 
 ---
 
@@ -179,7 +179,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 |--|--|
 | **Claim A** | chipsetc.com: two 8065s in some 1994 EEC-IV. |
 | **Claim B** | Unverified elsewhere; no PCB catalog in corpus. |
-| **Sources** | `02-processors/8065/open-questions.md` C4. |
+| **Sources** | `02-processors/8065/open-questions.md` C4; [`05-hardware-io/boards/eec-v/chipset.md`](../05-hardware-io/boards/eec-v/chipset.md), [`boards/eec-iv/families.md`](../05-hardware-io/boards/eec-iv/families.md) (no board photo shows two 8065s). |
 | **Status** | **OPEN** — need board photos / markings. |
 
 ---
@@ -191,7 +191,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 | **Claim A** | Wikipedia: 32 tied into HSI/HSO event system (generic). |
 | **Claim B** | Ford prose: **32 assigned to HSO functions**. |
 | **Sources** | `02-processors/8065/open-questions.md` C3. |
-| **Status** | **LEAN** toward **Ford manual**. Full 40-entry table still not transcribed (**gap**). |
+| **Status** | **LEAN** toward **Ford manual**. The full 40-entry table (HWREF Table 6-20) is transcribed in [`02-processors/8065/tables.md`](../02-processors/8065/tables.md) §5b. |
 
 ---
 
@@ -245,8 +245,8 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 |--|--|
 | **Claim A** | Ford service: **6–9 s** separator class. |
 | **Claim B** | Informal tech writeups: **10–15 s**. |
-| **Sources** | `06-diagnostics/open-questions.md`. |
-| **Status** | **LEAN** Ford 6–9 s; measure on 2–3 modules. |
+| **Sources** | `06-diagnostics/open-questions.md`; A9L: [`05-hardware-io/hsi-sti-sto.md`](../05-hardware-io/hsi-sti-sto.md) C11. |
+| **Status** | **LEAN** Ford 6–9 s. The strategy decides it. A9L: 18 cells (9.0 s) before the separator and 11 cells (5.5 s) after it (FACT, listing cell counts; times from the emulator). Other strategies: not traced yet. |
 
 ---
 

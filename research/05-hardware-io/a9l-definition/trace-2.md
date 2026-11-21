@@ -1,6 +1,6 @@
 # A9L (GUFB) batch 2: fuel and transient — trace and poke evidence
 
-Companion to `trace-2.toml` (same folder), which holds the ready-to-paste ledger entries.
+Companion to `trace-2.toml`, which held the ready-to-paste ledger entries; they are merged into `research/09-calibrations/GUFB/ledger.toml` and the batch file was not kept.
 Scope: the 31 census rows of batch B (`census.tsv`, batch `B-fuel`). Image: openeec A9L.bin
 (sha256 b65e5384…7b42e). Listing: `emulator/testdata/A9L_lst.txt`, cited by CPU address.
 

@@ -74,6 +74,8 @@ Labels: **UNKNOWN**, **CONFLICT**, **VERIFY**.
 - What happens on simultaneous multi-channel edges (one FIFO entry with all 8 pins’ states — Wikipedia says yes).
 - FIFO full / hold-register overwrite policy.
 
+**Update 2026-11-21:** settled: 11 FIFO entries plus the holding register = 12 events, further loads ignored (FACT, HWREF 5-3.7.5; [`../../05-hardware-io/io-timing.md`](../../05-hardware-io/io-timing.md) §2.3). The 8061 captures any transition on an enabled pin (no edge register); whether HSI0/HSI1 interrupt on one edge or both is CONFLICT C27; two edges less than 16 states apart are still open (io-timing §12.1).
+
 ---
 
 ## 6. HSO command encoding + CAM match (mostly RESOLVED 2026-08-03)
@@ -122,6 +124,8 @@ Labels: **UNKNOWN**, **CONFLICT**, **VERIFY**.
 - Reset value of timer `0000` (restarted).
 
 **UNKNOWN**: Exact reset type (full external-reset equivalent vs partial); which SFRs re-initialize on watchdog vs /RESET.
+
+**Update 2026-11-21:** the watchdog drives RESET low for 2 states, so it takes the external reset path (FACT, HWREF PDF 62, 100); period 46,080-49,152 states; whether a read of 0x05 services it is CONFLICT C26, and the reset-sequence length is CONFLICT C22 ([`../../05-hardware-io/io-timing.md`](../../05-hardware-io/io-timing.md) §2.8).
 
 ---
 
@@ -176,6 +180,8 @@ Pocket guide places full UART/CART on **companion** chips (81C62 etc.), not in t
 
 **INFERENCE**: Classic 8061 EECs use external CART/RAM-I/O for async serial; do not assume 8096-style on-chip UART SFRs.
 
+**Update 2026-11-21:** the CART is on the 81C62 and 81C65, with its own 4.9152 MHz crystal (FACT, HWREF ch. 16; [`../../05-hardware-io/io-timing.md`](../../05-hardware-io/io-timing.md) §2.9).
+
 ---
 
 ## 13. 40-pin vs 68-pin feature cutdown
@@ -228,6 +234,8 @@ Reset PSW = **`0x7F00`** (I=0, bits 14–8 = 1, flags clear).
 
 **VERIFY** per module part number for emulator default (often 15 MHz for A9L-era).
 
+**Update 2026-11-21:** each public image's crystal is read from its own code (12, 15 or 18 MHz; A9L 15 MHz): [`../../05-hardware-io/boards/eec-iv/rom-demand.md`](../../05-hardware-io/boards/eec-iv/rom-demand.md) §1, [`../../05-hardware-io/io-timing.md`](../../05-hardware-io/io-timing.md) §1.3.
+
 ---
 
 ## 17. SAE 820900 full text
@@ -252,8 +260,8 @@ Still useful from the same ~229 MB / 534-page scan:
 ## Priority order for next research passes
 
 1. ~~M-Bus timing chapter (Architecture Manual)~~ **Done (App. A)** — remaining: live J3 capture.
-2. HSI/HSO depth + multi-edge rules.
+2. HSI/HSO depth + multi-edge rules. **Depth done** (io-timing §2.2-2.3); multi-edge spacing open.
 3. Interrupt entry stack frame from real ROM vectors / strategy prologues.
-4. A/D start/busy protocol from strategy code (e.g. GUFB).
-5. Watchdog service patterns in ROMs.
+4. A/D start/busy protocol from strategy code (e.g. GUFB). **Done** for seven strategies (io-timing §5.3).
+5. Watchdog service patterns in ROMs. **Done** (io-timing §2.8, §8.1).
 6. Acquire SAE 820900.

@@ -1,6 +1,6 @@
 # 00 — Index
 
-**Last updated:** 2026-08-03
+**Last updated:** 2026-11-21
 
 ## Purpose
 
@@ -30,7 +30,7 @@ Central navigation hub for the research corpus: catalogs of sources, shared term
 - [`../README.md`](../README.md) — **master corpus index** (purpose, directory map, dump status, open questions)
 - [`../08-emulator-notes/readiness-report.md`](../08-emulator-notes/readiness-report.md) — emulator readiness assessment
 - [`../10-sources/`](../10-sources/) — raw PDFs, scans, SAD sources, bibliography
-- [`../09-calibrations/roms/`](../09-calibrations/roms/) — dump manifest (currently empty of binaries)
+- [`../09-calibrations/roms/`](../09-calibrations/roms/) — dump manifest; 113 EEC-IV, 39 EEC-V and 3 unknown-layout public images under `public/`, no BOA image
 
 ## Suggested first stops
 

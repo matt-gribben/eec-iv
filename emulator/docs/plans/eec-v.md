@@ -2,7 +2,7 @@
 
 **Evidence** for this plan (census, scan tools, the 8065 shim, trace excerpts, web captures, the vehicle report) is in [`evidence/eec-v/`](./evidence/eec-v/).
 
-**Status:** V1 built on branch `eec-v-v1`, 2026-11-19; V2-V5 planned. V1 code: `src/image.rs` (classifier), `src/bus65.rs`, `src/cpu65.rs`, the 8065 decoder in `src/decode.rs`, `eec-dis`/`eec-run`. What the V1 proofs showed (FACT, run output of the tests named):
+**Status:** V1 built on branch `eec-v-v1`, 2026-11-19, merged `ecfc395`; V2-V5 planned. V1 code: `src/image.rs` (classifier), `src/bus65.rs`, `src/cpu65.rs`, the 8065 decoder in `src/decode.rs`, `eec-dis`/`eec-run`. What the V1 proofs showed (FACT, run output of the tests named):
 - **EEC-IV unchanged.** The 112 healthy public EEC-IV images give the same `eec-run` verdict, 100k-instruction trace hash and 2M-instruction final-state hash as on 703f850, and all load as `CpuKind::I8061` (`tests/eec_iv_regression.rs`, baseline `testdata/eec-iv-regression.tsv`).
 - **Proof 1** (`tests/eec_v_sfr100.rs`). `0x100_v001` reproduces both logs: 100 (VILE) with Table 6-6 banking, 15162 (P3M) with A0 ignored. `0x100_v002`, one test at a time, reproduces all 10 VILE results and every SFR read-back column except SFR1E (logged 0xFF1F, emulated 0xFF00, UNKNOWN). In P3M mode it reproduces 9 of the 10 results, with the input levels the log implies (expander inputs 0, 0, 0, 2; HSI pins 0xDE), under an INFERRED rule: on P3M an odd word-direct register below 0x24 is a byte reference to that SFR, read back with 0xFF above it. The tenth reads the timed A/D (V2). Also inferred from these logs: a word write to 0x0C does not write 0x0D.
 - **Proof 2** (`tests/eec_v.rs`). All 39 EEC-V images and P3M map; the code checksum sums to 0 for 39 of 39; XDT2 is [8, 1] and A4X2 is found by its sjmp stub; the swapped map fails on all 27 112 KB images; for 256 KB images the checksum allows 10 orders (NGIC9A5) and 2 (CBR2), and the content rules pick [0, 1, 8, 9].
@@ -204,12 +204,12 @@ The calibration mask is 0xE0 and the value 0x40, both in bank 1.
 | X2 | **DUCE.**<br>- 8 programmable PWM outputs.<br>- Serial outputs for variable-force solenoids (VFS).<br>- Overvoltage cut-out | FACT: HWREF p.327, ch.17 | Outputs into the plant profile (`[plant]`) | 150 |
 | X3 | **HLOS.** HLOS is Ford's hardware limp-home mode.<br>- The DUCE's HLOS count register is a second watchdog: "default the circuits to the HLOS mode In case software fails to write to the HLOS count register within the HLOS count timeout period".<br>- In HLOS the chip drives "HLOS ISC" and "HLOS INJ PW", timed from the PIP rising edge | FACT: HWREF p.410 (hwref.txt (regenerate with pdftotext from research/10-sources/8065/) l.24354), ch.17 (l.23838-23899). UNKNOWN: the timeout value in use | A countdown plus an HLOS fault state in the DUCE model; exposed to `faults.md` | 60 |
 | X4 | **EBC (SCP network controller)** | FACT: HWREF p.298 states its role. **The register map is UNKNOWN**: Chapter 18 is missing (p.441) | A stub that accepts transmits, never receives, and logs everything. The real model waits until the map is reverse-engineered from strategy accesses after V2 | 60 stub / 600+ real |
-| X5 | **EEPROM / flash.**<br>- 87F66: 56 KB, with bank-select inputs and a 4 KB shadow at 0x2000-0x2FFF.<br>- The images write to bank 1 at E002/E003, and CBR2 also to F000-F009 | FACT: HWREF part list. INFERENCE: these are presence or flash-command probes. UNKNOWN: the reflash algorithm | ROM stays write-protected; writes are logged by (bank, address) in `Bus::write8` and `BusStats` | 15 |
+| X5 | **EEPROM / flash.**<br>- 87F66: 56 KB, with bank-select inputs and a 4 KB shadow at 0x2000-0x2FFF.<br>- The images write to bank 1 at E002/E003, and CBR2 also to F000-F009 | FACT: HWREF part list. INFERENCE: these are presence or flash-command probes. A static scan of the 39 public EEC-V images found no flash erase/program routine in them; the E002 code is a RAM-presence probe (INFERENCE, static; `research/06-diagnostics/scp-flash/tools/README.md`). UNKNOWN: the reflash algorithm, which the scan suggests the flashing tool supplies | ROM stays write-protected; writes are logged by (bank, address) in `Bus::write8` and `BusStats` | 15 |
 | X6 | **KAM.**<br>- The whole register file 0x24-0x3FF is keep-alive.<br>- External KAM is per module | FACT: HWREF §6-5.3. UNKNOWN: the EEC-V external KAM range | `harness.rs:91` `A9L_KAM`, `key_cycle`, `session.rs:239/944` `kam()`, `eec-run.rs:98`. KAM comes from the profile | 30 |
 
 ### 3.6 Diagnostics
 
-**EEC-IV today.** The emulator reads EEC-IV self-test output on the STO pin (`src/sto.rs`), 2- and 3-digit pulse codes. DCL/CART (the RS-485-class streaming link on some late EEC-IV modules) is not modelled: the CART window reads as plain RAM.
+**EEC-IV today.** The emulator reads EEC-IV self-test output on the STO pin (`src/sto.rs`), 2- and 3-digit pulse codes. DCL/CART (the RS-485-class streaming link on some late EEC-IV modules) is modelled for 8061 images since this plan was written: the CART (`src/cart.rs`) and the DCL host and client (`src/dcl.rs`), fitted only by the session's `dcl_attach`, for a strategy whose ledger has a `[dcl]` profile (X1L and CBAZA; [dcl.md](./dcl.md)). Without it the CART window reads as plain RAM. It is not routed on the 8065 path (P3M uses page 0x0F00; `research/05-hardware-io/io-timing.md` §9.2, D19).
 
 **EEC-V.**
 - **OBD-II.**
@@ -228,7 +228,7 @@ The calibration mask is 0xE0 and the value 0x40, both in bank 1.
   - It needs each strategy's code-table address, which the workbench finds and the ledger records.
   - It works without the EBC.
 - **D2, a real network session.** Add an EBC model and a J1850 PWM framing layer, so a real tool or an `eec-bench` command can send mode 01/03/04/09 requests. This is blocked on the EBC register map (X4).
-- **Mk1 Mondeo.** It is EEC-IV with DCL/CART. Today's STO path covers its self-test codes; its DCL live data needs a CART model, which is not planned yet.
+- **Mk1 Mondeo.** It is EEC-IV with DCL/CART. Today's STO path covers its self-test codes; its DCL live data needs a `[dcl]` profile in its strategy's ledger (the CART model exists, [dcl.md](./dcl.md)).
 
 ### 3.7 Immobiliser (PATS)
 
@@ -409,7 +409,7 @@ Every phase keeps the EEC-IV regression intact. All existing tests pass unchange
   - The starter path can run through a starter relay held by the engine computer or by PATS.
   - A `pats` input (valid key, none, wrong) joins the power layer.
   - The PATS LED goes on the phase strip.
-- **`pinout-view.md`.** A 104-pin face for EEC-V profiles. Its layout needs a source (UNKNOWN).
+- **`pinout-view.md`.** A 104-pin face for EEC-V profiles. Its pin map is compiled from vehicle pin charts in `research/05-hardware-io/boards/eec-v/connector-104.md` (2026-11-21).
 - **`strategy-engineering.md`.** The lifter decodes 8065 instructions (C2) and handles bank-qualified addresses. No other change.
 - **`ui-polish.md` rules apply to everything here:**
   - No UI text mentions gaps, plans, sources or "not supported yet". `bus.rs:66`'s message becomes "Unsupported ROM size: {n} bytes" (ui-polish table), which then appears only for genuinely odd sizes.
@@ -469,7 +469,7 @@ Every phase keeps the EEC-IV regression intact. All existing tests pass unchange
 | K6 | ALT in CBR2: "×152" (cpu) against "×1" (corpus) | Not a conflict. 152 is **executions** in the shim; 1 is **static sites**. The ROMBANK "bank 14/15" hits in the static census are data decoded as code (INFERENCE) |
 | K7 | The 256 KB order [0, 1, 8, 9]: the cpu survey calls it INFERENCE | Four corpus clues together support it: the bank-8 reset stub, the bank-1 header, the VID in chunk 3, and dantob's 1xxxx/8xxxx/9FF06 addressing. The J3 note "Ford only use BS0 and BS3" independently fits bank numbers 0, 1, 8 and 9. It stays INFERENCE for the order of banks 0 and 9, but a strong one |
 | K8 | SCP bit rate: the cpu survey sources it; the targets survey says it is unsourced | It is sourced: 41.6 kbit/s J1850 PWM (Electronic Design, pinouts.ru, fordmods, as cited in the cpu survey) |
-| K9 | Crystal: HWREF says 20 MHz maximum; the community says 24 MHz; the emulator uses 15 MHz | Make it a runtime profile value. The EEC-V value is UNKNOWN. HWREF's maximum is the only FACT |
+| K9 | Crystal: HWREF says 20 MHz maximum; the community says 24 MHz; the emulator uses 15 MHz | Make it a runtime profile value. The EEC-V value is UNKNOWN. HWREF's maximum is the only FACT. Update 2026-11-21: the images' own tick code and timing constants give 18 MHz for P3M and CCAQA (FACT) and CDAN4, CDAN6, CQAB1 (INFERENCE, strong), and 15-20 MHz for RZASA and NGIC9 (`research/05-hardware-io/io-timing.md` §1.3.1); a measured module is still missing |
 | K10 | Reset bank: corpus `08-emulator-notes/technical-notes.md` §4.3 says "UNKNOWN — use 0" | **Bank 8**: HWREF says so and all 39 images confirm it. The corpus note is wrong and should be corrected in a research edit |
 | K11 | A/D time: 8.7 µs or 26.1 µs (corpus conflict C2) | 174 states, which is 26.1 µs at 20 MHz (FACT, HWREF Table 6-8 note 6). 8.7 µs was a table or OCR error |
 | K12 | Corpus says 37 SFRs, and the odd word-direct bank access is an optional "Step D errata mode" (deltas P2 #23) | 42 SFRs (HWREF 6-14). Production code (CBR2 `9:4259`) relies on odd word-direct bank selects, so the Table 6-6 behaviour is **required**, not optional |

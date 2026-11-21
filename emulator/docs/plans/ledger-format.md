@@ -6,7 +6,9 @@ Step 1: `src/toml.rs`, `src/ledger.rs`, `build.rs`, the GUFB ledger and its test
 file. Step 2: the consumers read the matched ledger's profile (§10.4-§10.7), the hand-written A9L
 Rust is deleted, the session `ledger` and `ledgers` requests (§8, §1.3), the UI gates (§6.6), and
 the tests P5, P6, N1, U1, the session half of J1 and `consumers_match_the_gate_sites`. Where step
-2 differs from the text below, the text says so in a "Step 2:" note.
+2 differs from the text below, the text says so in a "Step 2:" note. Merged to main `5287289`.
+Later additions, each merged: §14 (`ledger-ext`, `8f1fc90`), §4.19 (`dcl-2`, `28cc065`), and §4.20,
+§11 item 4 and the full GUFB definition (`a9l-def`, `f11f35f`).
 **Parent plan:** [definition-workbench.md](./definition-workbench.md), the 4a row of the Phases table,
 component 4 and open decisions 1 and 3.
 **Readers:** the people (and agents) building 4a. Follow this document exactly. Where it leaves
@@ -1022,7 +1024,7 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   or column count, rows seen and cursor (tables), its read count and last time. A "copy for
   analysis" action in the UI or session builds its text from that record plus the image's
   strategy key, calibration id and the listing lines that load the address (the record has no
-  call site); it reads nothing new from the ledger. That action is UI and session code (§6.6, §8), outside this format.
+  call site); it reads nothing new from the ledger. That action is UI and session code (§6.6, §8), outside this format, and is not built yet (queued with the workbench phase 2 discovery).
 
 ---
 

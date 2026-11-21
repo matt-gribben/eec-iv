@@ -114,4 +114,4 @@ All three remain **EEC-IV EMA-100** BOA calibrations for the same engine band. T
 | Wrong substitute risk | **ANTI/GHAJ0** passionford zip is Escort RS Cosworth — **blocked** as BOA stand-in |
 | Hardware path | EMA-100 modules still in EU hobbyist circulation (1GAB/BABY spares on ford-board.de; reman ATC/XEF SKUs) |
 
-**Blocked emulator goals until any one BOA dump lands:** GTAS\* load layout validation, checksum reverse, Cosworth **EDIS-6** HSI/HSO plant matching on real strategy code (ISA work can continue on A9L/GUFB).
+**Blocked emulator goals until any one BOA dump lands:** GTAS\* load layout validation, checksum reverse, Cosworth **EDIS-6** HSI/HSO plant matching on real strategy code (ISA work can continue on A9L/GUFB; the public native EDIS-6 strategy ANY1 is compared with BOA in [`../05-hardware-io/edis-native/ANY1-vs-BOA.md`](../05-hardware-io/edis-native/ANY1-vs-BOA.md)).

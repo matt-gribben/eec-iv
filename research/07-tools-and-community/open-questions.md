@@ -76,7 +76,7 @@ Items to verify, resolve conflicts, or deepen for emulator/diagnostic work.
 13. **DCL command completeness**  
     - babroval map is experimental (“found experimentally”); doncreat0r adds fuller CART cmd set (A–R) + PID/DMR maps.  
     - **Partial:** Wire tokens + default PIDs documented in `../06-diagnostics/` §14.  
-    - **Still UNKNOWN:** Coverage vs Ford dealer tools (STAR, NGS, FCOM/CART full feature set); which catch codes expose DCL (pins 18/19 claim).  
+    - **Still UNKNOWN:** Coverage vs Ford dealer tools (STAR, NGS, FCOM/CART full feature set); pins 18/19 claim. **Answered 2026-11-20/21:** which public catch codes carry DCL ([`../06-diagnostics/dcl-research/dcl-by-strategy.md`](../06-diagnostics/dcl-research/dcl-by-strategy.md)); the 17-entry ROM command table and every command of X1L and ZA0 ([`../06-diagnostics/dcl-research/resolved/commands.md`](../06-diagnostics/dcl-research/resolved/commands.md)).  
     - **Note:** Many EEC-IV lack DCL (mono injection, distributor-only, diesels).
 
 14. **STI/STO vs DCL vs QH RAM shadow**  
@@ -100,7 +100,7 @@ Items to verify, resolve conflicts, or deepen for emulator/diagnostic work.
 ## Emulator-specific
 
 17. **Public full-system 8061/8065 software emulators**  
-    - No mature open emulator found that boots EEC-IV ROMs end-to-end.  
+    - No mature open emulator found that boots EEC-IV ROMs end-to-end. Since then: mercury64's Java 8061 PocketSim ([README.md](./README.md), Added 2026-11-18) is public prior art, and this repo's own emulator (`../../emulator/`) runs A9L with KOEO/KOER self-test and STO decode.  
     - Partial ideas: BBB PRU ROM substitute (hardware), QH as hardware emulator of external ROM, not CPU.  
     - **Confirm:** Search academic / MAME / custom cores again before inventing from scratch.
 

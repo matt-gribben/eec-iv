@@ -68,6 +68,7 @@ No source describes the contents of a Ford European service-blank engine module.
      - the 4 KB shadow memory of an 87F66. FACT: the HWREF says it is "intended for … EEC-IV module manufacturing test purposes", not normal operation. This candidate is weak: the 87F66 ERASE input clears "the 87F66 56K-byte memory and 4K-byte shadow memory" together (§5), so a loader there would not survive a full erase;
      - mask ROM in a companion chip.
    - A J3 dump of a blank would settle it: look for all-0xFF except a small loader.
+   - Later evidence (2026-11-21): a static scan of the 39 public EEC-V strategy images found no flash erase or program routine in them (INFERENCE, static; code the walk never reached is not covered). So the writer is not part of a downloaded strategy; it is resident outside the strategy image or supplied by the tool. [`../../../../06-diagnostics/scp-flash/tools/README.md`](../../../../06-diagnostics/scp-flash/tools/README.md).
 2. **Hardware identity.** INFERENCE.
    - The printout above carries a "Module ID Number: 0X018B" beside the strategy.
    - That the ID is a hardware or loader property that survives a reflash, rather than a field in the downloaded image, is UNKNOWN. On the printout, the module part number changed with the file (95GBHD → 95GBHG) but only one Module ID was printed.

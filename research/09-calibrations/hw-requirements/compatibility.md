@@ -8,9 +8,9 @@ catalogues:
   [`runs/whatif/`](./runs/whatif/) (section 6).
 - **Module side:** the board catalogue on branch `hw-boards` at commit `19dd694`,
   `research/05-hardware-io/boards/eec-iv/` (README.md, families.md, rom-demand.md,
-  hardware-codes.tsv) and `boards/eec-v/`. Until both branches are merged, read it with
-  `git show hw-boards:research/05-hardware-io/boards/eec-iv/<file>`. Paths to it below are given
-  as text, not links, for that reason. "Boards limit n" means row n of the limits table in the
+  hardware-codes.tsv) and `boards/eec-v/`. Both branches are now merged (main `a7afb11`, `fb7120a`),
+  so the catalogue is at [`../../05-hardware-io/boards/`](../../05-hardware-io/boards/eec-iv/README.md).
+  Paths to it below are given as text, as written before the merge. "Boards limit n" means row n of the limits table in the
   boards `eec-iv/README.md`.
 
 **Labels**, as in the corpus: **FACT** (a run, the code or a cited source), **INFERENCE**,

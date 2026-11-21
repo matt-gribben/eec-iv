@@ -1,4 +1,5 @@
 @break-on 712 37 72 20
+@readout-ect 518 610 72 20
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20
 bottom 0 498 1280 300

@@ -1,6 +1,6 @@
 # Design: Xbox controller input for eec-ui (macOS first)
 
-**Status:** C2 built, 2026-11-21 (branch `claude/tender-fermi-792c2y`); C0, C1 and C3-C5 not started. EDIS E1-E3, which this design waited on, merged 2026-11-19. Q1 is decided: the UI keeps `Machine`, with the shared `apply_engine_settings` and a UI log (§3.2). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** C2 built, 2026-11-21 (branch `claude/tender-fermi-792c2y`); C0, C1 and C3-C5 not started. EDIS E1-E3, which this design waited on, merged 2026-11-19 (`f8a02eb`). Q1 is decided: the UI keeps `Machine`, with the shared `apply_engine_settings` and a UI log (§3.2). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
 
 What C2 built (FACT, tests named):
 - `session::apply_engine_settings(e, cpu, s)` holds the checks and writes that `Session::engine_cmd` had. `engine_cmd` now calls it. It takes `cpu` as well as the engine, because `coil_open` is checked against the calibration's ignition. Every value is checked before any is written, so a refused command changes nothing (`tests/session_a9l.rs` `apply_engine_settings_refuses_what_the_engine_command_refuses`).

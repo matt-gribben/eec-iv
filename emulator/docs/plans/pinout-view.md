@@ -38,7 +38,7 @@ The emulator can only run A9L (Mustang 5.0), because no Cosworth ROM is public. 
 
 | Profile | Pin functions | 8061 mapping | Live? |
 |---|---|---|---|
-| **A9L (Mustang 5.0 SFI-MA)** | Needs research; there is no sourced A9L pin table yet | From the A9L listing and code. Most of it is already known: A/D channels, HSI bits, LSO/BIDI bits, external ports 0x092F/0x0930, HSO channels | Yes |
+| **A9L (Mustang 5.0 SFI-MA)** | Needs research; there is no sourced A9L pin table yet (a 60-pin map of a 1987 EEC-IV board, not A9L's, is transcribed in `research/05-hardware-io/boards/eec-iv/schematic-xsk-e7rf-3458.md`) | From the A9L listing and code. Most of it is already known: A/D channels, HSI bits, LSO/BIDI bits, external ports 0x092F/0x0930, HSO channels. Since 2026-11-20 each signal's resource is recorded in the GUFB ledger's `[signals]` (`ledger-format.md` §4.11) | Yes |
 | **EMA-100 BOA Cosworth** | Known: the Equiptech table in the diagnostics app | UNKNOWN until a GTAS4 dump exists. Any mapping shown is labelled "assumed from Ford conventions" | Display only, until a J3 dump exists |
 
 ## Phase 0: research (read-only workflow)

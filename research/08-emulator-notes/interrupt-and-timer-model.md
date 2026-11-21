@@ -212,7 +212,7 @@ On **RETEI** (8065, opcode `F1`):
 
 ### Emulator model
 
-- Fixed `conversion_states` (provisional 88 from MCS-96 — **UNKNOWN** for 8061).
+- Fixed `conversion_states`: 176 states on the 8061, 174 on the 8065 (FACT, HWREF Table 5-4 / 6-8 note 6; [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.6). The earlier provisional 88 was an MCS-96 figure.
 - Host supplies `adc_values[13]` (TPS, ECT, ACT, MAF, etc.).
 - On complete: set result registers + pending.
 

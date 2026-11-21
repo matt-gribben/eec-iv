@@ -1,8 +1,8 @@
 # 09 — Calibrations
 
 **Topic ID:** `calibrations`  
-**Status:** Research partial (IDs identified; public ROM dumps **not** obtained)  
-**Last updated:** 2026-08-03  
+**Status:** Research partial (BOA IDs identified; BOA ROM dumps **not** obtained; 113 EEC-IV + 39 EEC-V public images stored under [roms/public/](./roms/public/))  
+**Last updated:** 2026-11-21  
 **Depth:** deep for target IDs; dump integrity pending physical/community acquisition
 
 ## Purpose
@@ -29,14 +29,15 @@ Per-strategy / per-calibration notes for Ford EEC-IV (and related) binaries used
 | [1GAA/](./1GAA/) | Early BOA Cosworth calibration notes |
 | [1GAB/](./1GAB/) | Mid/revision BOA Cosworth calibration notes |
 | [BABY/](./BABY/) | Late BOA Cosworth calibration notes |
-| [roms/](./roms/) | Binary dumps + [MANIFEST.md](./roms/MANIFEST.md) |
-| `<STRATEGY>/ledger.toml` | One strategy ledger per public EEC-IV strategy key (GUFB/ with its full profile and `code.sig`; the other 52 are stubs: identity, member images, vehicles and ECU features, no capability), and `<NAME>/group.toml` for the 8 EEC-V groups. The source of the strategy catalogue. Format: [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14 |
+| [roms/](./roms/) | Public reference images ([public/README.md](./roms/public/README.md), `catalog.tsv`), CPU test programs, [MANIFEST.md](./roms/MANIFEST.md); no BOA image |
+| `<STRATEGY>/ledger.toml` | One strategy ledger per public EEC-IV strategy key (GUFB/ with its full profile and `code.sig`, and every A9L calibration lookup defined: 137 of the 139 census rows, the other two are RAM, evidence in [`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md); the other 52 are stubs: identity, member images, vehicles and ECU features, no capability; [58665f2f/ledger-draft.toml](./58665f2f/ledger-draft.toml) is the ANY1 draft for the EDIS E4 profile, not loaded, research in [`../05-hardware-io/edis-native/ANY1.md`](../05-hardware-io/edis-native/ANY1.md)), and `<NAME>/group.toml` for the 8 EEC-V groups. The source of the strategy catalogue. Format: [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14 |
 | [rom-format.md](./rom-format.md) | Binary layout, bank/strategy/cal split, checksums |
 | [strategy-structure.md](./strategy-structure.md) | How strategies and calibrations attach (banks, IDs, tools, emulator loaders) |
 | [strategy-catalog.md](./strategy-catalog.md) | Every public strategy (53 EEC-IV keys, 8 EEC-V groups) with vehicle, years, market, engine, fuel metering, transmission, part number, processor, banks, checksum, ignition, DCL, DUCE, PATS and emulator support, each labelled and sourced; conflicts; the BOA, BOB and Mondeo targets with no image. Machine-readable copy: [strategy-catalog.tsv](./strategy-catalog.tsv). Generated from the ledgers by `tools/strategy-catalog/gen.py` |
 | [strategy-identity.md](./strategy-identity.md) | The 113 public EEC-IV images grouped by a hash of their code (53 strategy ids), calibration ids, and why the A9L definition applies to GUFB only |
 | [ignition-by-strategy.md](./ignition-by-strategy.md) | Which public strategies drive TFI (SPOUT) or EDIS-4/6/8 (SAW), their cylinder counts, SAW channels and code addresses, and the dormant EDIS path in GUFB/A9L |
 | [comparison.md](./comparison.md) | Side-by-side 1GAA vs 1GAB vs BABY |
+| [hw-requirements/](./hw-requirements/README.md) | What hardware each public strategy drives and reads (headless runs of every key and image), and the strategy/module compatibility view |
 
 Each calibration folder should contain:
 

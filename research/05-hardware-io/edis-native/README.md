@@ -140,7 +140,7 @@ lines, so only the line roles matter to it.
 ## 4. Corrections to earlier notes
 
 - **CONFLICT, ANY1 multi-spark flag address.** `../edis.md` §4 and
-  `../../09-calibrations/ignition-by-strategy.md` give 0xD476. The code at 0x590B reads
+  `../../09-calibrations/ignition-by-strategy.md` gave 0xD476 (neither does now: `edis.md` gives 0xCE96). The code at 0x590B reads
   `[Rf8+0x2A]` with Rf8 = 0xCE6C at that instruction (FACT, watched), so the flag is **0xCE96**.
   Both bytes are 0 in all eight images, so "never added" stands.
 - **ANTI's input.** The UNKNOWN "which input ANTI needs" is answered: edges on HSI2 (§1.9).

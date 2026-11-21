@@ -30,7 +30,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - `ROM` defaults to `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN`,
   `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../eecanalyzer/GUF1/A9P.BIN`.
 - `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
-  `retro` or both (the default). Both themes take about 80 s.
+  `retro` or both (the default). The test reports about 2 minutes for both themes (113 s and
+  132 s on 2026-11-21); under heavy machine load the same run took 50 minutes of wall time.
+- Two more variables pass through from the environment: `EEC_SHOTS_OUT` writes the sets under
+  another folder instead of `evidence/` (the same `ui-after/` and `ui-retro/shots/` layout), and
+  `EEC_SHOTS_UNITS` is `imperial` (the default), `metric` or `uk`.
 
 ## How it works
 
@@ -51,10 +55,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   without it a shot would show the underline still under the previous tab.
 - Every launch but one deletes the scratch settings file first, so each starts at the default
   split (the split launch's second half reads back what its first half saved).
-- Tooltip shots (26, 28, 29) rest the mouse on the centre of the control's probe (`@tb-open`,
-  `@tb-key-cycle`, the Engine segment of `vehicle-select`), advance the test clock past the
-  tooltip delay and wait 0.5 s for the fade. The clock also wakes the app's timer task, so they
-  are taken last in their launch, with the emulator paused. The harness binds the app's keys
+- Tooltip shots (26, 28, 29 and 38-45) rest the mouse on the centre of the control's probe
+  (`@tb-open`, `@tb-key-cycle`, the Engine segment of `vehicle-select`; `@mask-08`, `@bidi-3`,
+  `@readout-ect`, `@ad-meter-8`, `@dash-lamp`; or a point inside `status-counters` or the `@hsi-0`
+  row), advance the test clock past the tooltip delay and wait 0.5 s for the fade. The clock also
+  wakes the app's timer task, so they are taken last in their launch, with the emulator paused. The harness binds the app's keys
   (`app::bind_keys`), so tooltips show the bindings.
 - Checks the run makes (it fails otherwise): the Vehicle tab's controls column and fault switches
   have the same bounds with the user's controls (12) and with the routine's indicators (25); after
@@ -115,7 +120,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 |---|---|
 | 01 | Launch with the A9L ROM, paused, Memory tab |
 | 02 | Run at 1x, 12 s later (the HSO log is full) |
-| 03, 04 | HSO log tab, Trace tab (1 s each) |
+| 03 | HSO log tab, 1 s |
+| 04 | Trace tab, 1 s |
 | 05 | Vehicle tab, Manual chosen by a click (from the Bench at launch), 1 s |
 | 06 | Right column, State, scrolled to the end |
 | 07 | Right column, Inputs (a click on its segment) |
@@ -129,16 +135,19 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 14 | Routines tab |
 | 15 | "Cold start and warm-up" run, 6 s later |
 | 25 | The Vehicle tab during 15 (the routine drives the engine) |
-| 16-18 | Instruments while that routine runs: Dashboard, Tables, Curves |
+| 16 | Instruments while that routine runs: Dashboard |
+| 17 | The same, Tables |
+| 18 | The same, Curves |
 | 19 | Curves: "Closed-throttle spark vs RPM" (live cursor) |
 | 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
 | 21 | The same table as AFR |
-| 22 | The first undefined table |
+| 22 | Tables with the first undefined table picked, as AFR; every A9L lookup is now defined (f11f35f), so none is read and the tab shows its first table |
 | 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
 | 27 | Launch with the other ROM, Run 3 s, Vehicle tab (gated controls disabled) |
-| 28, 29 | 27 paused, with the mouse on Key cycle, then on the Engine segment (the profile tooltips) |
+| 28 | 27 paused, with the mouse on Key cycle (its definition and the profile tooltip) |
+| 29 | 28 with the mouse on the Engine segment (its definition and the profile tooltip) |
 | 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
 | 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
 | 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
@@ -146,6 +155,14 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
 | 37 | 35, then a click on a disassembly row (selected) and F9 (a breakpoint on it) |
 | 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused |
+| 38 | A fresh launch: Run 2 s, Engine (a click), Start, 6 s, paused; the mouse on the interrupt mask register (its definition tooltip) |
+| 39 | 38 with the mouse on BIDI bit 3 (the pin by its signal name, then its port and bit) |
+| 40 | 38 with the mouse on the ECT readout row in the Vehicle tab |
+| 41 | 38 with Inputs selected (a click), the mouse on A/D meter 8 (the definition, then what drives it) |
+| 43 | 41 with the mouse on the rightmost status counter (a tooltip at the window's bottom right corner) |
+| 44 | 43 with the right column scrolled, the mouse on the name of HSI pin 0, PIP, which the engine drives (the definition with the pin, then the source) |
+| 45 | 44 with the mouse on that pin's frequency and duty |
+| 42 | Instruments opened from 45, Dashboard, the mouse on a lamp (taken last in this launch) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

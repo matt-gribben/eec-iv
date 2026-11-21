@@ -150,7 +150,7 @@
 |------|--------|--------|
 | QH as external ROM for real EEC | Moates product | Production; not a soft emulator |
 | BBB PRU ROM substitute for 8061/5 | BeagleBoard forum 2018 | Concept thread; needs RE of ROM interface timing |
-| Full soft 8061 core | Not found public | **This project’s long-term goal** |
+| Full soft 8061 core | mercury64 PocketSim (Java, public); this repo | Built in this repo: `../../emulator/` |
 
 ---
 

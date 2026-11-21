@@ -1,13 +1,13 @@
 # 08 — Emulator Notes
 
 **Topic ID:** `emulator-design`  
-**Status:** Research complete (specification only — no implementation)  
-**Last updated:** 2026-08-03  
+**Status:** Research complete; the emulator built from it is in [`../../emulator`](../../emulator/README.md) (Rust; status table there)  
+**Last updated:** 2026-11-21  
 **Depth:** deep
 
 ## Purpose
 
-Design and implementation notes for an **8061/8065-oriented EEC-IV emulator** capable of running genuine Ford EEC-IV (and banked EEC-V 8065) ROM dumps. This folder specifies what to build; it does **not** contain emulator source.
+Design and implementation notes for an **8061/8065-oriented EEC-IV emulator** capable of running genuine Ford EEC-IV (and banked EEC-V 8065) ROM dumps. This folder specifies what to build; it does **not** contain emulator source. The source is in [`../../emulator`](../../emulator/README.md); its plans are in [`../../emulator/docs/plans/`](../../emulator/docs/plans/).
 
 ## Key questions this area answers
 
@@ -29,6 +29,7 @@ Design and implementation notes for an **8061/8065-oriented EEC-IV emulator** ca
 | [sources.md](sources.md) | Bibliography with URLs, access dates, reliability notes |
 | [open-questions.md](open-questions.md) | Unknowns, conflicts, next verification steps |
 | [interrupt-and-timer-model.md](interrupt-and-timer-model.md) | HSI/HSO/timer/interrupt model for emulation |
+| [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) | Port and timing limits (8061 and 8065), the emulator's I/O model and its timing gaps D1-D19 (§9.2) |
 | [rom-load-and-bin-format.md](rom-load-and-bin-format.md) | Dump formats, load addresses, banking layouts |
 
 ## Related corpus folders

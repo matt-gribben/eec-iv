@@ -1,7 +1,7 @@
 # EEC-IV Diagnostics — Tables
 
 Companion to [technical-notes.md](./technical-notes.md).  
-**Last updated:** 2026-11-20 (§17: CART register map and DCL by strategy, from the ROM scan in [dcl-research/](./dcl-research/README.md)); 2026-08-03 (DCL tables §13–16 added)
+**Last updated:** 2026-11-21 (§3 A9L ROM timing; §17 part-2 updates); 2026-11-20 (§17: CART register map and DCL by strategy, from the ROM scan in [dcl-research/](./dcl-research/README.md)); 2026-08-03 (DCL tables §13–16 added)
 
 **Caveat:** DTC definitions vary by year, engine, and market. Lists below are **composite service/enthusiast charts** for research orientation — always prefer the vehicle’s PCED / catch-code-specific chart for repair.
 
@@ -55,6 +55,8 @@ Source: Tom Cloud *Technical Notes on the EEC-IV MCU* harness table (A9L + F-ser
 | Gap after separator | 6–9 s |
 | Continuous Memory codes | Then same slow format |
 | Fast codes | Same content, ~100× rate, **before** slow codes |
+
+**FACT (A9L ROM, [../05-hardware-io/hsi-sti-sto.md](../05-hardware-io/hsi-sti-sto.md) §4.6):** cell 0.5 s slow / 5 ms fast; gaps 1 cell within a digit, 4 between digits (2 s), 8 between codes (4 s), 18 before the separator (9 s; fast 12) and 11 after it (5.5 s). Other strategies: not traced yet.
 
 ### Example: code 23 (2-digit)
 
@@ -389,7 +391,7 @@ Emulator: implement STI/STO first; add DCL only when targeting CART-equipped dum
 
 ## 17. CART register map and DCL by strategy (ROM scan, 2026-11-20)
 
-Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud design) and DC (2400-baud broadcast design), and from Ford's HWREF chapter 16. Full evidence, addresses and run logs: [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) (register map) and [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md) (per strategy). Labels as in [technical-notes.md](./technical-notes.md).
+Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud design) and DC (2400-baud broadcast design), and from Ford's HWREF chapter 16. Full evidence, addresses and run logs: [dcl-research/cart-register-map.md](./dcl-research/cart-register-map.md) (register map) and [dcl-research/dcl-by-strategy.md](./dcl-research/dcl-by-strategy.md) (per strategy). Labels as in [technical-notes.md](./technical-notes.md). DCL part 2 (2026-11-21) decoded every command, the error word and the PIDs of X1L and ZA0: [dcl-research/resolved/](./dcl-research/resolved/README.md).
 
 ### 17.1 CART registers as the strategies use them (page 09 on every 8061 image in the corpus)
 
@@ -403,7 +405,7 @@ Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud des
 | 0922-26 | TVESR, RESR, SCR | Not read on any reached path | FACT |
 | 0927 | FLR | Slots per frame = command length nibble + 1 (DC: 8) | FACT |
 | 0928 | CSR (read only) | Read only in UART mode: bit 0 receive full, bit 5 overrun | FACT |
-| 0929 | CCR (write only) | Written by a word store to 0928 with equal bytes (X1L, ZA0 and 55 other images) or a byte store to 0929 (DC/LUX0) | FACT (code); INFERENCE (high byte lands on 0929) |
+| 0929 | CCR (write only) | Written by a word store to 0928 with equal bytes (X1L, ZA0 and 55 other images) or a byte store to 0929 (DC/LUX0) | FACT (code); FACT, HWREF Figure 16-7 note 2 (high byte lands on 0929; cart-register-map.md §14.7) |
 | 092A | TMCR (supplier test) | 0xA2 when the frame is shorter than 8 slots (19200 group and VET1) | FACT (code); INFERENCE (lifts the 8-slot minimum of first-level 81C62 parts) |
 
 ### 17.2 CCR values written
@@ -427,7 +429,7 @@ Read from the strategy code of X1L (19200-baud design), CBAZA ZA0 (9600-baud des
 | 03 | A | Status (no action; status goes out in frames 4-B) | 42 | I | Receive DMR map |
 | 21 | G | PID values | 43 | - | Memory write |
 | 22 | K | DMR values | 45 | - | Set RAM address to call (EER 0xAA) |
-| 23 | - | PID map read-back | 46 | - | UNKNOWN |
+| 23 | - | PID map read-back | 46 | - | A/D input override (resolved/commands.md §3) |
 | 24 | J | DMR map read-back | 80 | - | Pause (CCR 0x40) |
 | 25 | D | KOEO/KOER | 81 | M | Set baud (parameter = CCR bits 0-1) |
 | 26 | B | Read codes | | | |

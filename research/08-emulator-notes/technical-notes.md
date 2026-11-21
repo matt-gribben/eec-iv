@@ -2,7 +2,7 @@
 
 **Topic:** `emulator-design`  
 **Goal:** Specify a software emulator that can run genuine Ford EEC-IV/V ROM dumps on 8061/8065-class cores.  
-**Scope:** Research and architecture only — no implementation code in this folder.  
+**Scope:** Research and architecture only — no implementation code in this folder. The implementation is in [`../../emulator`](../../emulator/README.md).  
 **Sources:** Cited as `S#` per [sources.md](sources.md).  
 **Labels:** **FACT** · **INFERENCE** · **UNKNOWN**
 
@@ -129,7 +129,8 @@ Implement at least the classic MCS-96-style flags used by conditional jumps (S1 
 - C (carry), Z/equal (via condition codes), N/V/VT/ST sticky as applicable  
 - Jumps: JE, JNE, JC, JNC, JGT, JGE, JLT, JLE, JGTU, JLEU, JV, JNV, JVT, JNVT, JST, JNST, JB/JNB bit tests  
 
-**UNKNOWN:** Exact PSW bit layout for 8061 vs 8096 — confirm with S3/S4 or ISR push analysis.
+**UNKNOWN:** Exact PSW bit layout for 8061 vs 8096 — confirm with S3/S4 or ISR push analysis.  
+**Status 2026-11-21:** cited from Ford in `../03-instruction-set/tables.md` §3 (PSW bit fields).
 
 ### 3.4 Instruction set coverage
 
@@ -235,7 +236,8 @@ Primary reference: S1 memory map diagram (OCR-uncertain regions marked in [table
 
 **FACT (S1):** Opcodes ROMBANK, BANK0–3.  
 **FACT (S9):** Register file banks to `0x03FF`; I/O to `0x001F`; SP at `0x0020`.  
-**UNKNOWN:** Exact banking of code vs data windows, reset bank, and whether SFRs are global.
+**UNKNOWN:** Exact banking of code vs data windows, reset bank, and whether SFRs are global.  
+**Status 2026-11-21:** from Ford: Table 6-6 and the bank rules in `../02-processors/8065/tables.md` §5a-5c (SFRs exist only in register bank 0; reset in bank 8); built in the emulator's 8065 core (`../../emulator/docs/plans/eec-v.md` C4).
 
 See [open-questions.md](open-questions.md) B4 and [rom-load-and-bin-format.md](rom-load-and-bin-format.md).
 

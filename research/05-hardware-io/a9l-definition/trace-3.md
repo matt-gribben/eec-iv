@@ -1,6 +1,6 @@
 # trace-3: census batch C (idle and ISC, A/C, EGR, purge, thermactor timers)
 
-The ledger entries are in `trace-3.toml`, next to this file. This file holds the evidence: the listing lines, the runs and what each run predicted.
+The ledger entries were in `trace-3.toml`; they are merged into `research/09-calibrations/GUFB/ledger.toml` and the batch file was not kept. This file holds the evidence: the listing lines, the runs and what each run predicted.
 
 All 34 batch-C entries are traced and each has a poke run whose result matched the prediction. That makes 28 functions, 2 tables and 4 timer sets, plus the two existing axes (`ect_isc`, `atmr3`), which now name their normaliser in `source`. Another 14 calibration scalars are read beside these entries; they are written as scalars.
 

@@ -3,7 +3,7 @@
 Table of dumps stored under this directory. Compute `sha256` when adding a file (`shasum -a 256 <file>`); record provenance in `source`.
 
 **Last updated:** 2026-08-03 (priority dump hunt pass)  
-**Status:** No binary dumps obtained for priority calibrations. Public direct-download URLs still **not found**.
+**Status:** No binary dumps obtained for priority calibrations (1GAA/1GAB/BABY). Public direct-download URLs still **not found**. Public reference images are stored; see the 2026-11-18 update below.
 
 **2026-11-18 update — public reference images added:**
 - 113 unique EEC-IV and 39 EEC-V images, plus synthetic CPU test programs, now live under [`public/`](./public/) and [`test-programs/`](./test-programs/).

@@ -1,4 +1,5 @@
 @break-on 722 37 69 20
+@readout-ect 518 610 72 20
 @run-koeo 929 69 66 20
 @run-koer 1003 69 65 20
 @tb-key-cycle 255 6 59 20

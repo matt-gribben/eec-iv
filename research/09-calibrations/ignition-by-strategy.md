@@ -103,14 +103,14 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 | Multiply by −25.6 µs/deg | `sml2w ×0xffc0`, `divw 10` | `sml2w ×0xf999`, `asrdw 8` (−6.4 per quarter-degree) |
 | Clamp | 0x44..0x704 (68..1796 µs) | 0x44..0x704, or a floor of 0x104 (260 µs) in one mode |
 | Fixed mode | — | 0x504 = 1284 µs = 10° |
-| +0x800 (+2048 µs) | — | Added when a calibration flag is set and RPM is below a hysteresis threshold. Behaviour FACT; purpose UNKNOWN. |
+| +0x800 (+2048 µs) | — | Added when a calibration flag is set and RPM is below a hysteresis threshold. Behaviour FACT; it is the multi-spark (repetitive spark) code, FACT ([`../05-hardware-io/edis.md`](../05-hardware-io/edis.md) §4, [`edis-native/GHAJ0-ANTI.md`](../05-hardware-io/edis-native/GHAJ0-ANTI.md)). |
 | µs to timer ticks | `ml2w ×0x6aab` (2.4 µs ticks) | `ml2w ×0x6aab`, or `×0x8000` in 2.0 µs-tick builds (W4D2, DZA1) |
 
 **Launch point:**
 - **FACT:** every SAW strategy has a PIPsC-indexed table holding 0x2aab, 0x4000, 0x5555 (1/6, 1/4, 1/3 of a PIP period) for 4, 6 and 8 cylinders. In every case that is 30° crank after the PIP rising edge.
   - Tables: A9L 0x2a34, ANTI 0x65e2, ANY1 0x57ec, VET1 0x6580, T4J1 0x66e2, DZA1 0x5e98.
   - Observed in runs at speed: ANTI 16.6 % at 4500 RPM, T4J1 25 % at 2500, DZA1 33 % at 4500, A9L-flip 16.6 %, 25 % and 33 %.
-- **Low-RPM branch:** at low RPM, and in the ANY1 and VET1 runs, SET came at about 51-56 % of the period instead, just after the PIP falling edge. That branch was not traced (UNKNOWN).
+- **Low-RPM branch:** at low RPM, and in the ANY1 and VET1 runs, SET came at about 51-56 % of the period instead, just after the PIP falling edge. That branch is not traced yet.
 
 ### EDIS-4: GHAJ0/ANTI.bin
 - **Gate:** type byte [Rf6+2] = [0xcf36] = 4 sets R93.2 (0x5ffb-0x6007). The branch is at 0x667e.
