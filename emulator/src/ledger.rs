@@ -851,12 +851,128 @@ pub struct PinNames {
 /// The CART rates (HWREF Table 16-4), the only values a `[dcl]` rate may take.
 pub const DCL_RATES: [u32; 4] = [2400, 4800, 9600, 19200];
 
-/// A PID name from `[dcl.pids]` (§4.19).
+/// A PID from `[dcl.pids]` (§4.19): its name and, where the research has them, its unit and
+/// scale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DclPid {
     pub pid: u8,
     pub name: String,
     pub label: Label,
+    /// The unit of the decoded value (a [`crate::defs::unit_si`] spelling).
+    pub unit: Option<String>,
+    /// value = sent (sign-extended per `signed`) × scale + offset.
+    pub scale: Option<f64>,
+    pub offset: f64,
+    /// The label of the unit and scale.
+    pub scale_label: Option<Label>,
+    /// The width of the two's complement the sent value holds: 8 (a signed byte sent
+    /// zero-extended) or 12 (a signed word's low 12 bits); `None` = unsigned.
+    pub signed: Option<u8>,
+    /// Bit names of a bitmap PID: (bit, name).
+    pub bits: Vec<(u8, String)>,
+}
+
+impl DclPid {
+    /// The value PID `raw` (12 bits as sent) decodes to: `None` without a scale.
+    pub fn value(&self, raw: u16) -> Option<f64> {
+        let scale = self.scale?;
+        let v = match self.signed {
+            Some(w) => {
+                let m = (1i32 << w) - 1;
+                let x = raw as i32 & m;
+                if x >> (w - 1) & 1 == 1 {
+                    x - (1 << w)
+                } else {
+                    x
+                }
+            }
+            None => raw as i32,
+        };
+        Some(v as f64 * scale + self.offset)
+    }
+}
+
+/// The self-test input line (`sti`, §4.19): the pin or A/D channel the strategy reads as a
+/// self-test request (the self-test connector's STI), the one command 25 stands in for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DclSti {
+    /// An HSI pin; `active_low`: the pin low requests the self-test (open = high).
+    Hsi { pin: u8, active_low: bool },
+    /// An A/D channel: below `request_below` counts it requests the self-test; `open` is the
+    /// level the session applies for an open line. `result` is the RAM word the strategy reads.
+    Ad { channel: u8, result: u16, request_below: u16, open: u16 },
+}
+
+/// The self-test step machinery (§4.19): the step index byte, the KOEO and KOER step tables
+/// (words, indexed by the step) and the code-output routine both run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DclSteps {
+    pub index: u16,
+    pub koeo: u16,
+    pub koer: u16,
+    pub code_output: u16,
+}
+
+/// What a command's reply carries in its data slots (`[dcl.commands]`, §4.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DclReply {
+    /// Status bytes only (frames 4-B).
+    Status,
+    /// Trouble codes (the code list of commands 25/26).
+    Codes,
+    /// PID values (command 21).
+    PidValues,
+    /// Bytes from the DMR base (command 22).
+    DmrBytes,
+    /// PID and DMR values (command 27).
+    Mixed,
+    /// Map entries (commands 23/24).
+    Map,
+    /// No reply in that block (commands 80, 81).
+    None,
+}
+
+impl DclReply {
+    pub const ALL: [(&'static str, DclReply); 7] = [
+        ("status", DclReply::Status),
+        ("codes", DclReply::Codes),
+        ("pid_values", DclReply::PidValues),
+        ("dmr_bytes", DclReply::DmrBytes),
+        ("mixed", DclReply::Mixed),
+        ("map", DclReply::Map),
+        ("none", DclReply::None),
+    ];
+
+    pub fn name(self) -> &'static str {
+        DclReply::ALL.iter().find(|(_, r)| *r == self).map(|(n, _)| *n).expect("listed")
+    }
+}
+
+/// One command of `[dcl.commands]` (§4.19).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DclCommandInfo {
+    pub code: u8,
+    pub meaning: String,
+    pub args: Option<String>,
+    pub reply: DclReply,
+    pub label: Label,
+}
+
+/// One bit of the DCL error word (`[dcl.error_bits]`, §4.19).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DclErrorBit {
+    pub bit: u8,
+    pub name: String,
+    pub label: Label,
+}
+
+/// What the module does once command 25 stops after its self-test started (`koeo_release`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DclRelease {
+    /// It re-initialises (the CART back in UART mode) and blocks that self-test until a power-on.
+    Restart,
+    /// It keeps the link.
+    None,
 }
 
 /// One entry of a strategy's PID table, read from the ROM (3 bytes per PID from PID 1: RAM
@@ -908,6 +1024,28 @@ pub struct DclProfile {
     /// Where the self-test list is in RAM, its end and its width.
     pub koeo_list: Option<DclList>,
     pub pids: Vec<DclPid>,
+    /// Rates at which KOER over DCL (command 25 with the engine running) has a run behind it.
+    /// Reference: the session runs KOER at any rate (the handlers read no rate).
+    pub koer: Vec<u32>,
+    /// What the module does once command 25 stops after the self-test started.
+    pub koeo_release: Option<DclRelease>,
+    /// The self-test input line and its label.
+    pub sti: Option<(DclSti, Label)>,
+    /// The self-test flags byte (bit 3 KOER blocked, 4 KOEO blocked, 5 KOER running, 6 KOEO
+    /// running) and the engine flags byte (bit 7 stopped, bit 2 below the KOER speed).
+    pub test_flags: Option<u16>,
+    pub engine_flags: Option<u16>,
+    pub steps: Option<DclSteps>,
+    /// Entries in the PID table.
+    pub pid_count: Option<u16>,
+    /// Error-word bits whose any set bit locks RAM execution (commands 43/45), and the bit that
+    /// turns the command-46 overrides off.
+    pub exec_lock_mask: Option<u16>,
+    pub override_gate_bit: Option<u8>,
+    /// How a link paused by command 80 comes back: "power-on" and/or "sti".
+    pub pause: Vec<String>,
+    pub commands: Vec<DclCommandInfo>,
+    pub error_bits: Vec<DclErrorBit>,
 }
 
 /// Entries in the DCL command table. FACT (research §7, `runs/cmdtable.txt`): 17 in every
@@ -918,6 +1056,11 @@ impl DclProfile {
     /// The name `[dcl.pids]` gives PID `pid`.
     pub fn pid(&self, pid: u8) -> Option<&DclPid> {
         self.pids.iter().find(|p| p.pid == pid)
+    }
+
+    /// What `[dcl.commands]` says of command `code`.
+    pub fn command(&self, code: u8) -> Option<&DclCommandInfo> {
+        self.commands.iter().find(|c| c.code == code)
     }
 
     /// PID `pid`'s entry of the strategy's PID table, read from `bus` (bytewise: entries start at
@@ -1838,7 +1981,51 @@ const TOP_SECTIONS: [&str; 22] = [
 ];
 /// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
 const DCL_REQUIRED: [&str; 7] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
-const DCL_KEYS: [&str; 14] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table", "uart_baud", "faults", "koeo", "koeo_list", "koeo_end", "koeo_width", "pids"];
+const DCL_KEYS: [&str; 39] = [
+    "page",
+    "cart_baud",
+    "go_cart_ccr",
+    "row_limit",
+    "command_table",
+    "status_table",
+    "pid_table",
+    "uart_baud",
+    "faults",
+    "koeo",
+    "koeo_list",
+    "koeo_end",
+    "koeo_width",
+    "pids",
+    "koer",
+    "koeo_release",
+    "sti",
+    "test_flags",
+    "engine_flags",
+    "test_index",
+    "koeo_steps",
+    "koer_steps",
+    "code_output",
+    "pid_count",
+    "error_word",
+    "exec_lock_mask",
+    "exec_address",
+    "override_table",
+    "override_targets",
+    "override_gate_bit",
+    "override_arm",
+    "override_arm_value",
+    "override_silent_blocks",
+    "uart_commands",
+    "uart05",
+    "pause",
+    "frame1_enable",
+    "commands",
+    "error_bits",
+];
+/// The extra keys of a `[dcl.pids]` entry (§4.19).
+const DCL_PID_KEYS: [&str; 5] = ["scale", "offset", "signed", "scale_label", "bits"];
+/// The extra keys of `sti` (§4.19).
+const DCL_STI_KEYS: [&str; 6] = ["pin", "active", "channel", "result", "request_below", "open"];
 /// The sections of an EEC-V group file (§14.8).
 const GROUP_SECTIONS: [&str; 7] = ["schema", "identity", "members", "sources", "application", "features", "catalogue"];
 const FACT_KEYS: [&str; 4] = ["v", "label", "src", "note"];
@@ -1870,6 +2057,18 @@ struct DclFields {
     koeo: Vec<u32>,
     koeo_list: Option<DclList>,
     pids: Vec<DclPid>,
+    koer: Vec<u32>,
+    koeo_release: Option<DclRelease>,
+    sti: Option<(DclSti, Label)>,
+    test_flags: Option<u16>,
+    engine_flags: Option<u16>,
+    steps: Option<DclSteps>,
+    pid_count: Option<u16>,
+    exec_lock_mask: Option<u16>,
+    override_gate_bit: Option<u8>,
+    pause: Vec<String>,
+    commands: Vec<DclCommandInfo>,
+    error_bits: Vec<DclErrorBit>,
 }
 
 impl DclFields {
@@ -1902,6 +2101,18 @@ impl DclFields {
             koeo: self.koeo.clone(),
             koeo_list: self.koeo_list,
             pids: self.pids.clone(),
+            koer: self.koer.clone(),
+            koeo_release: self.koeo_release,
+            sti: self.sti,
+            test_flags: self.test_flags,
+            engine_flags: self.engine_flags,
+            steps: self.steps,
+            pid_count: self.pid_count,
+            exec_lock_mask: self.exec_lock_mask,
+            override_gate_bit: self.override_gate_bit,
+            pause: self.pause.clone(),
+            commands: self.commands.clone(),
+            error_bits: self.error_bits.clone(),
         })
     }
 }
@@ -1910,6 +2121,15 @@ struct Walker<'t> {
     pr: Vec<Problem>,
     tree: &'t Table,
     sources: Vec<(String, String)>,
+}
+
+/// A value written `0x` and one to four uppercase hex digits (`"0xB2"`, `"0x8C0F"`).
+fn parse_hex(s: &str) -> Option<u16> {
+    let h = s.strip_prefix("0x")?;
+    if h.is_empty() || h.len() > 4 || !h.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)) {
+        return None;
+    }
+    u16::from_str_radix(h, 16).ok()
 }
 
 fn line_of(t: &Table, key: &str) -> Option<usize> {
@@ -2160,6 +2380,11 @@ impl<'t> Walker<'t> {
 
     /// A Form B field `{ v, unit, label, src }` under `t.key`.
     fn field(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<FieldB> {
+        self.field_x(path, t, line, key, req, &[]).map(|(f, _)| f)
+    }
+
+    /// [`Walker::field`] that also allows the keys `extra`, and returns the field's table for them.
+    fn field_x<'a>(&mut self, path: &str, t: &'a Table, line: usize, key: &str, req: bool, extra: &[&str]) -> Option<(FieldB, &'a Table)> {
         let p = format!("{path}.{key}");
         let l = line_of(t, key).unwrap_or(line);
         let ft = match t.get(key) {
@@ -2175,7 +2400,8 @@ impl<'t> Walker<'t> {
                 return None;
             }
         };
-        self.keys(&p, ft, &FIELD_KEYS, false);
+        let allowed: Vec<&str> = FIELD_KEYS.iter().chain(extra).copied().collect();
+        self.keys(&p, ft, &allowed, false);
         let label = match self.str_(&p, ft, l, "label", true) {
             Some(s) => self.label_value(&format!("{p}.label"), l, &s),
             None => None,
@@ -2201,7 +2427,7 @@ impl<'t> Walker<'t> {
         }
         self.str_(&p, ft, l, "note", false);
         self.str_(&p, ft, l, "conflict", false);
-        Some(FieldB { v, label })
+        Some((FieldB { v, label }, ft))
     }
 
     /// An integer field's `v`.
@@ -3725,6 +3951,18 @@ impl<'t> Walker<'t> {
             koeo: Vec::new(),
             koeo_list: None,
             pids: Vec::new(),
+            koer: Vec::new(),
+            koeo_release: None,
+            sti: None,
+            test_flags: None,
+            engine_flags: None,
+            steps: None,
+            pid_count: None,
+            exec_lock_mask: None,
+            override_gate_bit: None,
+            pause: Vec::new(),
+            commands: Vec::new(),
+            error_bits: Vec::new(),
         };
         let lk = |k: &str| line_of(t, k).unwrap_or(line);
         // An address field.
@@ -3838,27 +4076,365 @@ impl<'t> Walker<'t> {
                 }
             }
         }
-        match t.get("pids") {
+        f.koer = rates(self, "koer");
+        f.koeo_release = match self.field_v(p, t, line, "koeo_release") {
+            None => None,
+            Some(Value::Str(s)) if s == "restart" => Some(DclRelease::Restart),
+            Some(Value::Str(s)) if s == "none" => Some(DclRelease::None),
+            Some(v) => {
+                self.add("dcl.koeo_release", lk("koeo_release"), format!("koeo_release is \"restart\" or \"none\", not {v:?}"));
+                None
+            }
+        };
+        f.sti = self.dcl_sti(t, line);
+        // Address groups that go together.
+        let together = |w: &mut Walker, keys: &[&str]| -> Option<Vec<u16>> {
+            let vals: Vec<Option<u16>> = keys.iter().map(|k| addr(w, k)).collect();
+            if vals.iter().all(Option::is_some) {
+                return Some(vals.into_iter().flatten().collect());
+            }
+            if keys.iter().any(|k| t.get(k).is_some()) {
+                let names = match keys.len() {
+                    2 => format!("{} and {}", keys[0], keys[1]),
+                    _ => format!("{} and {}", keys[..keys.len() - 1].join(", "), keys[keys.len() - 1]),
+                };
+                for k in keys.iter().filter(|k| t.get(k).is_none()) {
+                    w.add(format!("dcl.{k}"), line, format!("missing: {names} go together"));
+                }
+            }
+            None
+        };
+        if let Some(v) = together(self, &["test_flags", "engine_flags"]) {
+            f.test_flags = Some(v[0]);
+            f.engine_flags = Some(v[1]);
+        }
+        if let Some(v) = together(self, &["test_index", "koeo_steps", "koer_steps", "code_output"]) {
+            f.steps = Some(DclSteps { index: v[0], koeo: v[1], koer: v[2], code_output: v[3] });
+        }
+        f.pid_count = int(self, "pid_count", 1, 255).map(|v| v as u16);
+        addr(self, "error_word");
+        // A 16-bit value written as a hex string ("0x8C0F"), at most `max`.
+        let hexval = |w: &mut Walker, key: &str, max: u16| -> Option<u16> {
+            match w.field_v(p, t, line, key)? {
+                Value::Str(s) => match parse_hex(&s) {
+                    Some(x) if x <= max => Some(x),
+                    Some(x) => {
+                        w.add(format!("{p}.{key}"), lk(key), format!("0x{x:X} is above 0x{max:X}"));
+                        None
+                    }
+                    None => {
+                        w.add(format!("{p}.{key}"), lk(key), format!("{s:?} is not a hex value written \"0x\" and uppercase digits (\"0x8C0F\")"));
+                        None
+                    }
+                },
+                v => {
+                    w.add(format!("{p}.{key}"), lk(key), format!("v is a hex string, not a {}", v.kind()));
+                    None
+                }
+            }
+        };
+        f.exec_lock_mask = hexval(self, "exec_lock_mask", 0xFFFF);
+        f.override_gate_bit = int(self, "override_gate_bit", 0, 15).map(|v| v as u8);
+        addr(self, "exec_address");
+        addr(self, "override_table");
+        addr(self, "override_targets");
+        let arm = addr(self, "override_arm");
+        let arm_value = hexval(self, "override_arm_value", 0xFF);
+        if arm.is_some() != arm_value.is_some() && t.get("override_arm").is_some() != t.get("override_arm_value").is_some() {
+            let k = if t.get("override_arm").is_none() { "override_arm" } else { "override_arm_value" };
+            self.add(format!("dcl.{k}"), line, "missing: override_arm and override_arm_value go together");
+        }
+        int(self, "override_silent_blocks", 1, 255);
+        hexval(self, "frame1_enable", 0xFFF);
+        // Arrays of strings: each element checked by `elem` (None = fine, Some(reason) = refused).
+        let strings = |w: &mut Walker, key: &str, elem: &dyn Fn(&str) -> Option<String>| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            match w.field_v(p, t, line, key) {
+                None => {}
+                Some(Value::Array(a)) if !a.is_empty() => {
+                    for v in a {
+                        match v {
+                            Value::Str(s) if out.contains(&s) => w.add(format!("{p}.{key}"), lk(key), format!("{s:?} is listed twice")),
+                            Value::Str(s) => match elem(&s) {
+                                None => out.push(s),
+                                Some(r) => w.add(format!("{p}.{key}"), lk(key), r),
+                            },
+                            v => w.add(format!("{p}.{key}"), lk(key), format!("{v:?} is not a string")),
+                        }
+                    }
+                }
+                Some(v) => w.add(format!("{p}.{key}"), lk(key), format!("v is a non-empty array of strings, not {}", if matches!(v, Value::Array(_)) { "an empty one".to_string() } else { format!("a {}", v.kind()) })),
+            }
+            out
+        };
+        let hex_byte = |s: &str| -> Option<String> {
+            match parse_hex(s) {
+                Some(x) if x <= 0xFF => None,
+                _ => Some(format!("{s:?} is not a byte written \"0x82\"")),
+            }
+        };
+        strings(self, "uart_commands", &hex_byte);
+        let pair = strings(self, "uart05", &|s: &str| match Addr::parse(s) {
+            Ok(Addr { bank: None, .. }) => None,
+            _ => Some(format!("{s:?} is not an address")),
+        });
+        if t.get("uart05").is_some() && !pair.is_empty() && pair.len() != 2 {
+            self.add("dcl.uart05", lk("uart05"), format!("uart05 is the pair of KAM bytes (A, B), not {} addresses", pair.len()));
+        }
+        f.pause = strings(self, "pause", &|s: &str| if s == "power-on" || s == "sti" { None } else { Some(format!("{s:?} is not a way back: \"power-on\" or \"sti\"")) });
+        if f.pause.iter().any(|s| s == "sti") && f.sti.is_none() && t.get("sti").is_none() {
+            self.add("dcl.pause", lk("pause"), "pause names \"sti\", and [dcl] has no sti line");
+        }
+        f.commands = self.dcl_commands(t, lk("commands"));
+        f.error_bits = self.dcl_error_bits(t, lk("error_bits"));
+        f.pids = self.dcl_pids(t, lk("pids"), f.pid_count);
+        Some(f)
+    }
+
+    /// A `[dcl.<name>]` sub-section's entries whose keys are `<prefix><digits>` (hex or decimal
+    /// per `radix`), each a Form B field with the keys `extra`: (number, key, field, its table,
+    /// line). Other keys are refused with `rule`.
+    #[allow(clippy::type_complexity)]
+    fn dcl_entries<'a>(&mut self, t: &'a Table, name: &str, line: usize, ok: &dyn Fn(&str) -> Option<u8>, rule: &str, extra: &[&str]) -> Vec<(u8, String, FieldB, &'a Table, usize)> {
+        let mut out = Vec::new();
+        match t.get(name) {
             None => {}
             Some(Value::Table(pt)) if !pt.is_inline() => {
                 for e in &pt.entries {
-                    let path = format!("dcl.pids.{}", e.key);
-                    let pid = e.key.strip_prefix('p').filter(|h| h.len() == 2 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))).and_then(|h| u8::from_str_radix(h, 16).ok());
-                    let Some(pid) = pid.filter(|&n| n != 0) else {
-                        self.add(&path, e.line, "a PID key is p and two lowercase hex digits, p01 to pff");
+                    let path = format!("dcl.{name}.{}", e.key);
+                    let Some(n) = ok(&e.key) else {
+                        self.add(&path, e.line, rule);
                         continue;
                     };
-                    let Some(fb) = self.field("dcl.pids", pt, e.line, &e.key, true) else { continue };
-                    match (fb.v, fb.label) {
-                        (Some(Value::Str(name)), Some(label)) => f.pids.push(DclPid { pid, name, label }),
-                        (Some(v), _) => self.add(&path, e.line, format!("v is the PID's name, not a {}", v.kind())),
-                        _ => {}
-                    }
+                    let Some((fb, ft)) = self.field_x(&format!("dcl.{name}"), pt, e.line, &e.key, true, extra) else { continue };
+                    out.push((n, e.key.clone(), fb, ft, e.line));
                 }
             }
-            Some(_) => self.add("dcl.pids", lk("pids"), "pids is a [dcl.pids] section"),
+            Some(_) => self.add(format!("dcl.{name}"), line, format!("{name} is a [dcl.{name}] section")),
         }
-        Some(f)
+        out
+    }
+
+    /// `sti` (§4.19): `{ v = "hsi", pin, active }` or `{ v = "ad", channel, result,
+    /// request_below, open }`.
+    fn dcl_sti(&mut self, t: &Table, line: usize) -> Option<(DclSti, Label)> {
+        let (fb, ft) = self.field_x("dcl", t, line, "sti", false, &DCL_STI_KEYS)?;
+        let l = line_of(t, "sti").unwrap_or(line);
+        let label = fb.label?;
+        let kind = match fb.v? {
+            Value::Str(s) => s,
+            v => {
+                self.add("dcl.sti", l, format!("v is the line's kind, \"hsi\" or \"ad\", not a {}", v.kind()));
+                return None;
+            }
+        };
+        let (own, other): (&[&str], &[&str]) = match kind.as_str() {
+            "hsi" => (&["pin", "active"], &["channel", "result", "request_below", "open"]),
+            "ad" => (&["channel", "result", "request_below", "open"], &["pin", "active"]),
+            _ => {
+                self.add("dcl.sti", l, format!("v is the line's kind, \"hsi\" or \"ad\", not {kind:?}"));
+                return None;
+            }
+        };
+        for k in other.iter().filter(|k| ft.get(k).is_some()) {
+            self.add(format!("dcl.sti.{k}"), l, format!("{k} belongs to another kind of line than {kind:?}"));
+        }
+        for k in own.iter().filter(|k| ft.get(k).is_none()) {
+            self.add(format!("dcl.sti.{k}"), l, format!("missing: a {kind:?} line needs {}", own.join(", ")));
+        }
+        let int = |w: &mut Walker, k: &str, lo: i64, hi: i64| -> Option<i64> {
+            match ft.get(k)? {
+                Value::Int(i) if (lo..=hi).contains(i) => Some(*i),
+                Value::Int(i) => {
+                    w.add(format!("dcl.sti.{k}"), l, format!("{i} is outside {lo}-{hi}"));
+                    None
+                }
+                v => {
+                    w.add(format!("dcl.sti.{k}"), l, format!("{k} is an integer, not a {}", v.kind()));
+                    None
+                }
+            }
+        };
+        if kind == "hsi" {
+            let pin = int(self, "pin", 0, 7)? as u8;
+            let active_low = match ft.get("active")? {
+                Value::Str(s) if s == "low" => true,
+                Value::Str(s) if s == "high" => false,
+                v => {
+                    self.add("dcl.sti.active", l, format!("active is \"low\" or \"high\", not {v:?}"));
+                    return None;
+                }
+            };
+            return Some((DclSti::Hsi { pin, active_low }, label));
+        }
+        // Channels 13-15 are not converted (they read analog ground).
+        let channel = int(self, "channel", 0, 12);
+        let result = match ft.get("result") {
+            Some(Value::Str(s)) => match Addr::parse(s) {
+                Ok(Addr { bank: None, addr }) => Some(addr),
+                _ => {
+                    self.add("dcl.sti.result", l, format!("{s:?} is not an address"));
+                    None
+                }
+            },
+            Some(v) => {
+                self.add("dcl.sti.result", l, format!("result is an address string, not a {}", v.kind()));
+                None
+            }
+            None => None,
+        };
+        let below = int(self, "request_below", 1, 1023);
+        let open = int(self, "open", 0, 1023);
+        let (channel, result, below, open) = (channel?, result?, below?, open?);
+        if open < below {
+            self.add("dcl.sti.open", l, format!("open {open} is below request_below {below}: it would request the self-test"));
+            return None;
+        }
+        Some((DclSti::Ad { channel: channel as u8, result, request_below: below as u16, open: open as u16 }, label))
+    }
+
+    /// `[dcl.commands]` (§4.19): `c<two lowercase hex digits> = { v = "<meaning>", args, reply,
+    /// label, src }`.
+    fn dcl_commands(&mut self, t: &Table, line: usize) -> Vec<DclCommandInfo> {
+        let hex2 = |k: &str| k.strip_prefix('c').filter(|h| h.len() == 2 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let mut out = Vec::new();
+        for (code, key, fb, ft, l) in self.dcl_entries(t, "commands", line, &hex2, "a command key is c and two lowercase hex digits, c01 to cff", &["args", "reply"]) {
+            let path = format!("dcl.commands.{key}");
+            let args = self.str_(&path, ft, l, "args", false);
+            let reply = match ft.get("reply") {
+                Some(Value::Str(r)) => match DclReply::ALL.iter().find(|(n, _)| n == r) {
+                    Some((_, x)) => Some(*x),
+                    None => {
+                        self.add(format!("{path}.reply"), l, format!("reply is one of {}, not {r:?}", DclReply::ALL.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")));
+                        None
+                    }
+                },
+                Some(v) => {
+                    self.add(format!("{path}.reply"), l, format!("reply is a string, not a {}", v.kind()));
+                    None
+                }
+                None => {
+                    if fb.v.is_some() {
+                        self.add(format!("{path}.reply"), l, "missing");
+                    }
+                    None
+                }
+            };
+            match (fb.v, fb.label, reply) {
+                (Some(Value::Str(meaning)), Some(label), Some(reply)) => out.push(DclCommandInfo { code, meaning, args, reply, label }),
+                (Some(Value::Str(_)), _, _) | (None, _, _) => {}
+                (Some(v), _, _) => self.add(&path, l, format!("v is the command's meaning, not a {}", v.kind())),
+            }
+        }
+        out
+    }
+
+    /// `[dcl.error_bits]` (§4.19): `b<0-15> = { v = "<name>", label, src }`.
+    fn dcl_error_bits(&mut self, t: &Table, line: usize) -> Vec<DclErrorBit> {
+        let bit = |k: &str| k.strip_prefix('b').filter(|d| !d.is_empty() && d.len() <= 2 && d.chars().all(|c| c.is_ascii_digit()) && !(d.len() == 2 && d.starts_with('0'))).and_then(|d| d.parse::<u8>().ok()).filter(|&b| b < 16);
+        let mut out = Vec::new();
+        for (bit, key, fb, _, l) in self.dcl_entries(t, "error_bits", line, &bit, "an error-word bit key is b0 to b15", &[]) {
+            match (fb.v, fb.label) {
+                (Some(Value::Str(name)), Some(label)) => out.push(DclErrorBit { bit, name, label }),
+                (Some(v), _) => self.add(format!("dcl.error_bits.{key}"), l, format!("v is the bit's name, not a {}", v.kind())),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// `[dcl.pids]` (§4.19): `p<two lowercase hex digits> = { v = "<name>", label, src, unit,
+    /// scale, offset, signed, scale_label, bits, note }`.
+    fn dcl_pids(&mut self, t: &Table, line: usize, count: Option<u16>) -> Vec<DclPid> {
+        let hex2 = |k: &str| k.strip_prefix('p').filter(|h| h.len() == 2 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))).and_then(|h| u8::from_str_radix(h, 16).ok()).filter(|&n| n != 0);
+        let mut out = Vec::new();
+        for (pid, key, fb, ft, l) in self.dcl_entries(t, "pids", line, &hex2, "a PID key is p and two lowercase hex digits, p01 to pff", &DCL_PID_KEYS) {
+            let path = format!("dcl.pids.{key}");
+            if let Some(n) = count {
+                if pid as u16 > n {
+                    self.add(&path, l, format!("PID 0x{pid:02X} is past pid_count {n}"));
+                    continue;
+                }
+            }
+            let unit = match ft.get("unit") {
+                Some(Value::Str(u)) => Some(u.clone()),
+                _ => None,
+            };
+            let scale = match ft.get("scale") {
+                None => None,
+                Some(v) => match v.as_f64() {
+                    Some(x) if x.is_finite() && x != 0.0 => Some(x),
+                    _ => {
+                        self.add(format!("{path}.scale"), l, format!("scale is a non-zero number, not {v:?}"));
+                        None
+                    }
+                },
+            };
+            let offset = match ft.get("offset") {
+                None => 0.0,
+                Some(v) => match v.as_f64() {
+                    Some(x) if x.is_finite() => x,
+                    _ => {
+                        self.add(format!("{path}.offset"), l, format!("offset is a number, not {v:?}"));
+                        0.0
+                    }
+                },
+            };
+            let scale_label = match ft.get("scale_label") {
+                None => None,
+                Some(Value::Str(s)) => self.label_value(&format!("{path}.scale_label"), l, s),
+                Some(v) => {
+                    self.add(format!("{path}.scale_label"), l, format!("scale_label is a string, not a {}", v.kind()));
+                    None
+                }
+            };
+            let signed = match ft.get("signed") {
+                None => None,
+                Some(Value::Int(8)) => Some(8),
+                Some(Value::Int(12)) => Some(12),
+                Some(v) => {
+                    self.add(format!("{path}.signed"), l, format!("signed is 8 (a signed byte) or 12 (a 12-bit two's complement), not {v:?}"));
+                    None
+                }
+            };
+            let mut bits = Vec::new();
+            match ft.get("bits") {
+                None => {}
+                Some(Value::Table(bt)) if bt.is_inline() => {
+                    for e in &bt.entries {
+                        let b = e.key.strip_prefix('b').and_then(|d| d.parse::<u8>().ok()).filter(|&b| b < 12 && e.key == format!("b{b}"));
+                        match (b, &e.value) {
+                            (Some(b), Value::Str(name)) => bits.push((b, name.clone())),
+                            (Some(_), v) => self.add(format!("{path}.bits.{}", e.key), l, format!("a bit's name is a string, not a {}", v.kind())),
+                            (None, _) => self.add(format!("{path}.bits.{}", e.key), l, "a bit key is b0 to b11 (the value is 12 bits)"),
+                        }
+                    }
+                }
+                Some(v) => self.add(format!("{path}.bits"), l, format!("bits is an inline table {{ b5 = \"name\" }}, not a {}", v.kind())),
+            }
+            // The rules between the keys.
+            let has = |k: &str| ft.get(k).is_some();
+            if has("unit") != has("scale") {
+                self.add(&path, l, "unit and scale go together");
+            }
+            if has("scale") && !has("scale_label") {
+                self.add(format!("{path}.scale_label"), l, "missing: a scale needs its label");
+            }
+            if !has("scale") {
+                for k in ["scale_label", "offset", "signed"].iter().filter(|k| has(k)) {
+                    self.add(format!("{path}.{k}"), l, format!("{k} needs a scale"));
+                }
+            }
+            if has("bits") && has("scale") {
+                self.add(format!("{path}.bits"), l, "a bitmap PID has bits, not a scale");
+            }
+            match (fb.v, fb.label) {
+                (Some(Value::Str(name)), Some(label)) => out.push(DclPid { pid, name, label, unit, scale, offset, scale_label, signed, bits }),
+                (Some(v), _) => self.add(&path, l, format!("v is the PID's name, not a {}", v.kind())),
+                _ => {}
+            }
+        }
+        out
     }
 
     fn group(&mut self, path: &str, t: &Table, line: usize) -> Group {

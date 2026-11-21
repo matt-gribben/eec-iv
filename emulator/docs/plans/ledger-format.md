@@ -924,12 +924,14 @@ it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 
 engine-physics knock. A port pin outside 0x0900-0x09FF is refused with "per-image I/O windows
 need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00-0x0F7F).
 
-### 4.19 `[dcl]` and `[dcl.pids]` (Form B): the DCL link (dcl part 2)
+### 4.19 `[dcl]`, `[dcl.commands]`, `[dcl.error_bits]` and `[dcl.pids]` (Form B): the DCL link (dcl part 2)
 
-Added 2026-11-21 (branch `dcl-2`, plan [`dcl.md`](./dcl.md)). What the session's DCL commands need
-to talk to the strategy over its CART the way a tester does. The evidence is
-`research/06-diagnostics/dcl-research/cart-register-map.md`; each `src` names the image the value
-was read from.
+Added 2026-11-21 (branch `dcl-2`, plan [`dcl.md`](./dcl.md)); extended the same day with the
+part-2 research (`research/06-diagnostics/dcl-research/resolved/`). What the session's DCL commands
+need to talk to the strategy over its CART the way a tester does, and what the strategy does with
+each command, word and bit. The evidence is
+`research/06-diagnostics/dcl-research/cart-register-map.md` and the reports under `resolved/`
+(`verify.md` overrides the others); each `src` names the image the value was read from.
 
 | Key | Form | Required by `dcl` | X1L | Rule |
 |---|---|---|---|---|
@@ -941,19 +943,56 @@ was read from.
 | `command_table` | field, address | yes | `"0x452D"` | the 17-entry command table (code, handler), 3 bytes each |
 | `status_table` | field, address | yes | `"0x4560"` | 16 words: the RAM address of the status byte of frames 0-F |
 | `pid_table` | field, address | yes | `"0x459A"` | 3 bytes per PID from PID 1: address low, high, flags (bit 7 word, bits 0-3 shift) |
-| `faults` | field, `v` = array of rates | no | `[19200, 2400]` | rates at which a code read (command 26) has a run behind it; UNKNOWN (no `v`) refuses every rate |
-| `koeo` | field, `v` = array of rates | no | `[2400]` | rates at which KOEO over DCL (command 25) has a run behind it; as `faults` |
+| `faults` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which a code read (command 26) has a run behind it. Reference: the session reads codes at any rate (the handlers read no rate) |
+| `koeo` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which KOEO over DCL (command 25, engine stopped) has a run behind it; as `faults` |
+| `koer` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | the same for KOER (command 25 with the engine running) |
+| `koeo_release` | field, `"restart"` or `"none"` | no | `"restart"` | what the module does once command 25 stops after the self-test started: re-initialise (the CART back in UART mode; the test then blocked until a power-on), or keep the link |
+| `sti` | field, `v` = `"hsi"` or `"ad"`, with `pin` 0-7 and `active` (`"low"`/`"high"`), or `channel` 0-12, `result` (address), `request_below` 1-1023 and `open` (counts, at least `request_below`) | no | `{ v = "hsi", pin = 3, active = "low" }` | the self-test input line command 25 stands in for. `dcl_attach` opens it (pin at its inactive level, channel at `open`) unless the user set that input |
+| `test_flags`, `engine_flags` | field, address | together | `"0x002A"`, `"0x00E2"` | the self-test flags byte (bit 3 KOER blocked, 4 KOEO blocked, 5 KOER running, 6 KOEO running) and the engine flags byte (bit 7 stopped, bit 2 below the KOER speed), from which `dcl_koeo` tells KOEO, KOER, nothing or blocked before it sends |
+| `test_index`, `koeo_steps`, `koer_steps`, `code_output` | field, address | together | `"0x01C7"`, `"0x2576"`, `"0x2588"`, `"0x239E"` | the self-test step byte, the two step tables (words indexed by the step) and the code-output routine: KOER output is taken as whole only once the step's routine is `code_output` |
+| `pid_count` | field, integer 1-255 | no | 36 | entries in the PID table; `dcl_pids` refuses a PID past it and `[dcl.pids]` may not name one |
+| `error_word` | field, address | no | `"0x0528"` | the error word (status frames 6/7); its bits are `[dcl.error_bits]` |
+| `exec_lock_mask` | field, hex string | no | `"0x8C0F"` | error-word bits any of which locks RAM execution (43/45); responses report `exec_locked` |
+| `override_gate_bit` | field, integer 0-15 | no | 4 | the error-word bit that turns the command-46 overrides off; responses report `overrides_gated` |
+| `exec_address`, `override_table`, `override_targets` | field, address | no | `"0x052A"`, `"0x052E"`, `"0x4580"` | reference: command 45's latched address, command 46's table and the ROM table of the A/D words it overrides |
+| `override_arm`, `override_arm_value` | field, address and hex byte | together | (CBAZA `"0x064E"`, `"0xB2"`) | reference: the byte command 46 must find armed |
+| `override_silent_blocks` | field, integer 1-255 | no | (CBAZA 15) | reference: silent blocks after which the arm byte is cleared |
+| `uart_commands` | field, array of hex bytes | no | `["0x82", "0x80", "0x04"]` | reference: UART-phase messages the strategy accepts |
+| `uart05` | field, two addresses | no | (CBAZA `["0x08B9", "0x08BA"]`) | reference: the Keep-Alive Memory pair UART command 05 writes |
+| `pause` | field, array of `"power-on"`, `"sti"` | no | `["power-on", "sti"]` | how a link paused by command 80 comes back; `"sti"` needs `sti` |
+| `frame1_enable` | field, hex string up to 0xFFF | no | `"0x0FFF"` | reference: the frame-1 word that enables the data slots |
 | `koeo_list` | field, address | no | `"0x0382"` | where the self-test list is in RAM |
 | `koeo_end` | field, address | with `koeo_list` | `"0x0396"` | the end (exclusive) the strategy's sending loop bounds the list with (X1L `44ad`, ZA0 `5c88`); after `koeo_list`, a whole number of entries |
 | `koeo_width` | field, `"byte"` or `"word"` | with `koeo_list` | `"byte"` | |
 
-`[dcl.pids]` holds names only: `p<two hex digits> = { v = "<name>", label, src }` (`p01 = { v =
-"N", label = "INFERENCE", src = "…" }`). Every other key is refused.
+`[dcl.commands]`: `c<two lowercase hex digits> = { v = "<what it does>", args = "<what the host
+sends>", reply = "<kind>", label, src }`, one per command of the table. `reply` is what the data
+slots of the block that runs it carry: `status` (status bytes only), `codes`, `pid_values`,
+`dmr_bytes`, `mixed` (27), `map` (23/24) or `none` (80, 81); `dcl_command` decodes the reply by it.
+
+`[dcl.error_bits]`: `b<0-15> = { v = "<what sets the bit>", label, src }`; `dcl_*` responses name
+the set bits of each block's error word.
+
+`[dcl.pids]`: `p<two hex digits> = { v = "<name>", label, src, unit, scale, offset, scale_label,
+signed, bits, note }`. `label` labels the name; `scale_label` the unit and scale. The value is
+`sent × scale + offset`, with `sent` the 12-bit value as a two's complement of `signed` bits (8: a
+signed byte sent zero-extended; 12: a signed word's low 12 bits) when `signed` is given. `bits`
+names the bits of a bitmap PID: `{ b5 = "<name>", … }`, b0-b11.
+
+- `unit` and `scale` come together; a scale needs its `scale_label`; `offset` and `signed` need a
+  scale; a bitmap PID (`bits`) has no scale.
+- `unit` is a `unit_si` spelling (`mph` added for vehicle speed).
+- With `pid_count`, a PID past it is refused.
 
 - Every required key is FACT or INFERENCE; the loader refuses an UNKNOWN one when `dcl` is
   declared, naming it.
 - A rate list holds only the four CART rates, each once.
-- `koeo_list`, `koeo_end` and `koeo_width` come together or not at all.
+- `koeo_list`, `koeo_end` and `koeo_width` come together or not at all; so do `test_flags` and
+  `engine_flags`; `test_index`, `koeo_steps`, `koer_steps` and `code_output`; and `override_arm`
+  and `override_arm_value`.
+- `sti`: an `"hsi"` line takes `pin` and `active` only, an `"ad"` line `channel`, `result`,
+  `request_below` and `open` only; `open` below `request_below` is refused (it would request the
+  self-test).
 - With `dcl` declared and no `[dcl]` section, the loader refuses `capability.dcl` ("dcl needs
   [dcl] (§4.19)").
 - The section may be present without the capability (§6.1: an undeclared capability is absent).
