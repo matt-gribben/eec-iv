@@ -327,7 +327,7 @@ describe the strategy and its vehicles and are never required.
 schema = "ledger/1"
 [identity]  [members.*]  [sources]
 [axis.*]  [table.*]  [function.*]  [scalar.*]  [flag.*]  [ram.*]  [relation.*]
-[signals]  [profile]  [readings]  [self_test]  [bench]  [plant]  [plant.inputs]  [plant.ignition]  [phase]
+[signals]  [profile]  [readings]  [self_test]  [bench]  [plant]  [plant.inputs]  [plant.ignition]  [phase]  [dcl]  [dcl.pids]
 ```
 
 The examples are GUFB content. They show the form; the builder fills in every entry from §10.
@@ -340,7 +340,7 @@ The examples are GUFB content. They show the form; the builder fills in every en
 | `strategy` | string | yes | `"GUFB"` | folder-name check; `Definition` "nearest" text (through the signature name); `cal:` build strategy check (§9); refusal lists (§6.4) |
 | `name` | string | with `definition` | `"A9L (GUFB family)"` | `Definition.name` (test-pinned: `tests/tables_a9l.rs:30`) |
 | `short_name` | string | yes | `"A9L"` | UI `Labels.name` (test-pinned: `ui/src/labels.rs` tests, `machine.rs` tests); refusal lists |
-| `signature` | file name, relative to the ledger | yes, unless `[profile] capabilities` is empty (§14.7) | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
+| `signature` | file name, relative to the ledger | yes, unless `[profile] capabilities` is empty or holds only `dcl` (§14.7, §4.19) | `"code.sig"` | `match` related check; its key and name must equal `key` and `strategy` (the loader refuses a mismatch on `identity.signature`) |
 | `reference` | member id | yes | `"openeec-a9l"` | the image whose bytes the `reference` values are |
 | `label`, `src` | | yes | `FACT`, `"tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; strategy-identity.md:136"` | |
 
@@ -924,6 +924,40 @@ it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 
 engine-physics knock. A port pin outside 0x0900-0x09FF is refused with "per-image I/O windows
 need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00-0x0F7F).
 
+### 4.19 `[dcl]` and `[dcl.pids]` (Form B): the DCL link (dcl part 2)
+
+Added 2026-11-21 (branch `dcl-2`, plan [`dcl.md`](./dcl.md)). What the session's DCL commands need
+to talk to the strategy over its CART the way a tester does. The evidence is
+`research/06-diagnostics/dcl-research/cart-register-map.md`; each `src` names the image the value
+was read from.
+
+| Key | Form | Required by `dcl` | X1L | Rule |
+|---|---|---|---|---|
+| `page` | field, `v` = address | yes | `"0x0900"` | the CART page, `0x0900`-`0x0F00` with a low byte of 0; the session fits the CART there |
+| `uart_baud` | field, integer | yes | 2400 | 2400 (the UART phase of every DCL strategy) |
+| `cart_baud` | field, integer | yes | 19200 | 2400, 4800, 9600 or 19200: the rate Go CART selects |
+| `go_cart_ccr` | field, integer 0-255 | yes | 147 (0x93) | must select CART mode (bit 3 clear) at `cart_baud` (bits 0-1) |
+| `row_limit` | field, integer 1-14 | yes | 13 | PIDs per frame row the strategy stores with command 41 |
+| `command_table` | field, address | yes | `"0x452D"` | the 17-entry command table (code, handler), 3 bytes each |
+| `status_table` | field, address | yes | `"0x4560"` | 16 words: the RAM address of the status byte of frames 0-F |
+| `pid_table` | field, address | yes | `"0x459A"` | 3 bytes per PID from PID 1: address low, high, flags (bit 7 word, bits 0-3 shift) |
+| `faults` | field, `v` = array of rates | no | `[19200, 2400]` | rates at which a code read (command 26) has a run behind it; UNKNOWN (no `v`) refuses every rate |
+| `koeo` | field, `v` = array of rates | no | `[2400]` | rates at which KOEO over DCL (command 25) has a run behind it; as `faults` |
+| `koeo_list` | field, address | no | `"0x0382"` | where the self-test list is in RAM |
+| `koeo_width` | field, `"byte"` or `"word"` | with `koeo_list` | `"byte"` | |
+
+`[dcl.pids]` holds names only: `p<two hex digits> = { v = "<name>", label, src }` (`p01 = { v =
+"N", label = "INFERENCE", src = "…" }`). Every other key is refused.
+
+- Every required key is FACT or INFERENCE; the loader refuses an UNKNOWN one when `dcl` is
+  declared, naming it.
+- A rate list holds only the four CART rates, each once.
+- The section may be present without the capability (§6.1: an undeclared capability is absent).
+- **Signature.** A ledger whose only capability is `dcl` may leave out `identity.signature`, as a
+  stub does (§14.7). The signature serves the related search; the DCL gate reads only the verified
+  ledger, and a signature would make the profiled stub a related candidate for other strategies'
+  images, changing their definition match.
+
 ---
 
 ## 5. Identity and matching
@@ -1003,6 +1037,7 @@ need EEC-V V4" (`eec-v.md` X1, K2: the tested EEC-V images use windows at 0x0F00
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
+| `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` (the UI comes later) |
 
 Notes:
 - `engine` requires `bench` and `dashboard`.
@@ -1025,8 +1060,8 @@ Notes:
 ### 6.2 Rust shape
 
 ```rust
-pub enum Capability { Definition, Cal, Labels, KeyCycle, SelfTest, Dashboard, Bench, Engine, Phase }
-impl Capability { pub fn name(self) -> &'static str /* "key_cycle", … */; pub const ALL: [Capability; 9]; }
+pub enum Capability { Definition, Cal, Labels, KeyCycle, SelfTest, Dashboard, Bench, Engine, Phase, Dcl }
+impl Capability { pub fn name(self) -> &'static str /* "key_cycle", … */; pub const ALL: [Capability; 10]; }
 
 pub struct Profile {
     pub capabilities: Vec<Capability>,          // file order
@@ -1037,6 +1072,7 @@ pub struct Profile {
     pub engine: Option<EngineProfile>,
     pub phase: Option<PhaseMap>,
     pub labels: Option<PinNames>,
+    pub dcl: Option<DclProfile>,                // dcl part 2 (§4.19)
 }
 impl Profile { pub fn has(&self, c: Capability) -> bool; }
 ```
@@ -1095,7 +1131,8 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   - `a bench` for `plant bench`;
   - `a dashboard` for `a9l_readings`;
   - `a key-cycle` for `key_cycle`;
-  - `a self-test` for `codes`.
+  - `a self-test` for `codes`;
+  - `a DCL` for the `dcl_*` commands (dcl part 2).
 - `{describe}` is `DefinitionMatch::describe()`, as today.
 - `{hint}`:
   - plant commands: `; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead`;
@@ -1840,7 +1877,7 @@ identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an
 **Rules that change for stubs (and for any ledger declaring no capability):**
 - **`identity.signature` may be left out when `capabilities` is empty.** Such a ledger has no
   `code.sig` and is never reported as Related. Every ledger that declares a capability still
-  needs its signature.
+  needs its signature, except one whose only capability is `dcl` (dcl part 2, §4.19).
   - Reason: a signature lets an image of another strategy be reported as related to the stub,
     which has nothing to offer it. It would also add 52 generated files of about 80 KB each, all to
     be rewritten on every identity scheme bump.
@@ -2009,7 +2046,7 @@ registry order, then the groups. Each item:
 | E2 | `description_refusals_name_the_line_and_field`, `load_dir_refuses_a_ledger_and_a_group_in_one_folder` (`tests/ledger_format.rs`) | one case each: bad fact label; FACT fact without `v` or `src`; a `src` naming no `[sources]` key; UNKNOWN fact with `v`; CONFLICT `v` without `" \| "`; unknown fact key; a bare value for a fact; application without `vehicle` or `summary`; unknown application key; application `members` naming no member, naming one twice, or empty; bad `engine` id; unknown `[features]` key; `[catalogue]` bad `family`, `row` or `section`, or no `strategy_name`; a capability declared with no `signature`; a catch code that is not letters and digits; a group file with `[profile]`, a definition section, `key`, a wrong `group` id, a member `calibration` or no member `sha256`; a ledger with `group`; a folder holding both files; two groups with one id | drop one rule |
 | E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for the stub fixture `tests/data/ledgers/CBAZA/ledger.toml` (a frozen copy of the imported CBAZA stub; `CCAQA/group.toml` beside it is the group fixture) equals `tests/data/strategy-cbaza.txt`, one `path = value` line per leaf | change one fact in the fixture |
 | E4 | `strategy_commands_answer_without_an_image` (`tests/ledger_gufb.rs`) | `strategies` lists GUFB with its built-in registry, and the directory's stubs and groups when loaded; `strategy` gives the detail and refuses an unknown key | drop the groups from `strategies` |
-| E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability | add a capability to one stub |
+| E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability, except `dcl` on X1L (`b35a6967`) and CBAZA (dcl part 2) | add a capability to one stub, or `dcl` to a third |
 | E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub | let a verified stub suppress the related search |
 | E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
 | E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |
