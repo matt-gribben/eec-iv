@@ -11,6 +11,11 @@ Rules (applied to the base run unless stated):
   - one per revolution, width 0.5-60 ms: bank injector.
 - HSO pin channel, time-based: sets per second in idle, mid and high within 20 %: a fixed-frequency
   output (PWM); frequency = sets per second, duty = high fraction.
+- HSO pin channel that pulses in some windows and is held in others: also fixed frequency when it
+  runs at 10 or more sets a second, its rate is steady (within 20 %) in every base-run window where
+  it pulses, and that same rate is seen, in the base run or a variant run, in at least two window
+  classes with different PIP rates (key-on, crank, idle, mid, high). The windows where it is held
+  are kept in `note`.
 - LSO/BIDI bit: toggles above 10 per second in a running window = PWM (frequency = toggles/2/s).
   Otherwise its level per window is reported, and named by pattern only (labelled INFERENCE later).
 - Sensitivity: a variant run changes an output when an injector width moves > 5 %, an ignition
@@ -99,6 +104,38 @@ def hso_channels(img, run):
     return out
 
 
+WCLASS = {'keyon_early': 'key-on', 'keyon_late': 'key-on', 'crank': 'crank', 'idle': 'idle', 'mid': 'mid', 'high': 'high'}
+
+
+def partial_fixed(img, chans):
+    """Reclassify channels that pulse in only some base-run windows as fixed frequency when the
+    rate is steady and does not follow the PIP rate (rule in the module docstring)."""
+    base = img['runs']['base']
+    for ch, d in chans.items():
+        if not d['kind'].startswith('pulses only in'):
+            continue
+        bw = [(w, base['windows'][w]['hso'][ch]) for w in WINDOWS
+              if base['windows'][w]['hso'].get(ch) and not base['windows'][w]['hso'][ch].get('hold')]
+        rates = [s['per_s'] for _, s in bw]
+        f = statistics.median(rates)
+        if f < 10 or not all(near(r, f, 0.2) for r in rates):
+            continue
+        classes = set()
+        for r in img['runs'].values():
+            for w in WINDOWS:
+                s = r['windows'][w]['hso'].get(ch)
+                if s and not s.get('hold') and near(s['per_s'], f, 0.2):
+                    classes.add(WCLASS[w])
+        if len(classes) < 2:
+            continue
+        d['note'] = d['kind']
+        d['kind'] = 'fixed frequency'
+        d['freq_hz'] = round(f, 1)
+        d['duty_by_window'] = {w: round(s['duty'], 3) for w, s in bw}
+        d['duty'] = [round(s['duty'], 3) for _, s in bw]
+        d['rate_seen_in'] = sorted(classes)
+
+
 def injector_pattern(img, run, chans):
     inj = [c for c, d in chans.items() if d['kind'].startswith('injector')]
     res = {'channels': inj}
@@ -185,7 +222,7 @@ def features(img, run, chans, inj):
             elif d['kind'] in ('fixed frequency',) or d['kind'].startswith('engine-synchronous') or d['kind'] == 'irregular':
                 h = W['hso'].get(c)
                 f['hso%d_duty_%s' % (c, w)] = h['duty'] if h and 'duty' in h else (1.0 if h and h.get('hold') else 0.0)
-            elif d['kind'] == 'held high' or d['kind'].startswith('only'):
+            elif d['kind'] == 'held high' or d['kind'].startswith('pulses only') or d['kind'].startswith('held high in'):
                 h = W['hso'].get(c)
                 f['hso%d_duty_%s' % (c, w)] = h['duty'] if h and 'duty' in h else (1.0 if h and h.get('hold') else 0.0)
         for port in ('lso', 'bidi'):
@@ -278,6 +315,7 @@ def port092f(run):
 def classify(img, st):
     base = img['runs']['base']
     chans = hso_channels(img, base)
+    partial_fixed(img, chans)
     inj = injector_pattern(img, base, chans)
     fb = features(img, base, chans, inj['channels'])
     res = {'key': img['key'], 'path': img['path'], 'pips_per_rev': img['pips_per_rev'], 'tick': img['tick'],

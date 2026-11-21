@@ -19,16 +19,28 @@ HSI_A9L = {0: 'PIP', 1: 'KI', 2: 'BP', 3: 'STI', 5: 'CID', 6: 'VSS', 7: 'IDM'}
 # with the evidence given.
 MANUAL = {
     'v3-775a72c473e8b2c1': {
-        'start_gate': 'HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set) after 90 timer counts with engine speed below the calibration limit, unless an 11-bit pulse-interval code on HSI7 equal to [Rf0+0x10] = 0x09B has been received (handler 0x2FE7: a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that; a match sets Ra0 bit 4, which 0x2EC8 tests). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).',
+        'start_gate': 'HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set). The routine at 0x2EC8 sets that bit only when all five hold: Ra0 bit 4 (code received) clear; the enable byte [Rf0+0x15] (0x01) non-zero; engine speed Rac below [Rf0+0xE] (0x07D0); [Ra2+0x2E] below [Rf0+0xC] (0x0618); the start-up timer [Ra2+0x54] above [Rf0+0x14] (0x5A). When any of the first four fails it takes the path at 0x2EF3, which sets Ra0 bit 4, so the gate then stays open. The HSI7 handler (0x2FE7) sets the same bit when an 11-bit pulse-interval code equal to [Rf0+0x10] = 0x09B arrives (a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).',
         'extra': 'train7=09b:11:820',
-        'conflicts': ['ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)']},
+        'corrections': ['ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
     'v3-e4b612dc7e7c56d2': {
         'start_gate': 'HSI7 code receiver, the same code as 93DA/3DAC (same routine at 0x3133-0x3187; [Rf0+0x10] = 0x09B with Rf0 = 0x8790). With the code on HSI7 all three images fuel and fire (run `train7=09b:11:820`).',
         'extra': 'train7=09b:11:820',
-        'conflicts': ['ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)']},
+        'corrections': ['ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
     'v3-39262206ff495d80': {
-        'conflicts': ['fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF)',
-                      'ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: SAW on HSO8, an EDIS-type narrow pulse per PIP']},
+        'corrections': ['fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF). FACT from the runs, superseding the catalogue cell'],
+        'conflicts': ['ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: a narrow once-per-PIP pulse on HSO8 whose width falls with speed (1181 us at 800 rpm, 950 us at 2500), the EDIS SAW form; the SAW side is supported (code: 0x5FFE-0x6007 selects SAW when the type byte [0xCF36] is 4)']},
+    'v3-b35a69675b64be0f': {
+        'conflicts': ['fuel metering: catalogue CONFLICT ("Alpha-N Strategy" [OE-X1L] against a MAF-shaped curve); runs: A/D 6 is converted about 1,070 times a second, the rate of the MAF keys (README item 9), and A/D 6 low or high moves fuel, HSO2 and spark (`ad_effects`). INFERENCE: the strategy meters air with a MAF on A/D 6; the Alpha-N label is not supported by the runs']},
+    'v3-2c550ab8f545f046': {
+        'conflicts': ['GUFB ledger CONFLICT on AM1/AM2 (BIDI bits 3/4 against 0x092F bits 1/2): resolved by the code. A9L writes one image byte to BIDI and, shifted right by two, to 0x092F (0x2601-0x2607), and the 8061 BIDI port has pins for bits 0 and 1 only, so AM1/AM2 leave on 0x092F bits 1/2 (FACT; README section 2)']},
+    'v3-9b7813e54acc8c1d': {'drivers_injector': '2 (HSO6 and HSO7. The runs pulse HSO6 only, and HSO7 only while cranking; the code holds a ch6 and a ch7 bank descriptor, and in C3P1 the fire-pattern word 0x5555, picked while RAM 0x0430 is 0, skips every bank-1 slot; with 0xFFFF both banks fire. Boards catalogue, eec-iv/rom-demand.md section 2)'},
+    'v3-cac645bb8152953a': {'drivers_injector': '2 (HSO6 and HSO7. The runs pulse HSO6 only, and HSO7 only while cranking; the code holds a ch6 and a ch7 bank descriptor, and in C3P1 the fire-pattern word 0x5555, picked while RAM 0x0430 is 0, skips every bank-1 slot; with 0xFFFF both banks fire. Boards catalogue, eec-iv/rom-demand.md section 2)'},
+    'v3-2604f6ff6d7d381a': {
+        'cylinders': ('4 (INFERENCE: the LA3 family match: same 12 MHz tick, same speed-word scale at 2 PIPs/rev, HSO6 alone once per revolution, i.e. every 2nd PIP, as in every 4-cylinder bank-fire key; catalogue: UNKNOWN)', 'INFERENCE')},
+    'v3-961446d3e547ee7a': {
+        'cylinders': ('8 (INFERENCE: its two injector channels each fire once per 8 PIPs, the A1C pattern, i.e. once per cycle of an 8-cylinder engine at 4 PIPs/rev; catalogue: UNKNOWN)', 'INFERENCE')},
+    'v3-f2952ea2fa7fa1cd': {
+        'cylinders': ('not extracted (the 8065 core does not run the interrupt code); catalogue: UNKNOWN (not run). INFERENCE: 8, from the vehicle "Thunderbird 5.0"', 'ROM-NOT-EXTRACTED')},
 }
 
 
@@ -137,14 +149,39 @@ def summarise(x, cat_row):
     saw_cat, sp_cat = ign_from_catalog(cat_row.get('ignition', '')) if cat_row else (None, None)
     ign = []
     narrow = []
-    inj = [c for c, d in hso.items() if d['kind'].startswith('injector') and c != saw_cat]
+    # SAW, decided from the run alone: in an image with no SPOUT-type pin, the widest high pulse that
+    # comes once per PIP (narrow, injector-type) is the ignition output, if it is under 4 ms at idle.
+    # The catalogue channel is compared afterwards (conflicts column).
+    spout = [c for c, d in hso.items() if d['kind'].startswith('wide pulse per PIP')]
+    saw = None
+    if not spout:
+        cand = []
+        for c, d in hso.items():
+            w = d['windows'].get('idle', {}).get('width')
+            if d['kind'] in ('narrow pulse per PIP', 'injector-type pulse per PIP') and d.get('rate_per_pip') \
+                    and abs(d['rate_per_pip'] - 1) < 0.05 and w and w[1] < 4000:
+                cand.append((w[1], c))
+        if cand:
+            saw = max(cand)[1]
+    inj = [c for c, d in hso.items() if d['kind'].startswith('injector') and c != saw]
     for c, d in hso.items():
-        if saw_cat == c and d.get('rate_per_pip') and abs(d['rate_per_pip'] - 1) < 0.05:
+        if c == saw:
             ign.append((c, 'SAW'))
-        elif d['kind'].startswith('wide pulse per PIP'):
+        elif c in spout:
             ign.append((c, 'SPOUT'))
         elif d['kind'] in ('narrow pulse per PIP', 'narrow low pulse per PIP'):
             narrow.append(c)
+    # ignition pulse by speed (high time and duty at 800 and 2500 rpm)
+    byspeed = []
+    for c, k in ign:
+        ws = hso[c]['windows']
+        parts = []
+        for w, rpm in (('idle', 800), ('mid', 2500)):
+            pw = ws.get(w)
+            if pw and pw.get('width'):
+                parts.append('%d us, duty %.2f at %d rpm' % (pw['width'][1], pw['duty'], rpm))
+        byspeed.append('HSO%d %s: %s' % (c, k, '; '.join(parts)))
+    s['ign_by_speed'] = byspeed
     s['ign'] = ign
     s['narrow'] = narrow
     ignch = {c for c, _ in ign}
@@ -208,7 +245,9 @@ def summarise(x, cat_row):
         if c in inj or c in [i for i, _ in ign]:
             continue
         desc = 'ch%d %s' % (c, d['kind'])
-        if d.get('freq_hz'):
+        if d.get('freq_hz') and d.get('duty_by_window'):
+            desc += ' %.0f Hz, duty %s (%s)' % (d['freq_hz'], ' '.join('%s %.2f' % (w, v) for w, v in d['duty_by_window'].items()), d['note'])
+        elif d.get('freq_hz'):
             desc += ' %.0f Hz duty %s' % (d['freq_hz'], '/'.join('%.2f' % v for v in d['duty']))
         if d['kind'] == 'narrow pulse per PIP':
             w = d['windows'].get('idle', {}).get('width')
@@ -300,7 +339,7 @@ def summarise(x, cat_row):
     # windows
     s['windows'] = x['windows_used']
     s['pages'] = {p: d for p, d in x['ext_pages'].items()}
-    # VSS-candidate reactions: outputs moved by sq5/sq6
+    # Outputs moved by a 50 Hz square on HSI5 or HSI6 (line roles differ by family: README section 2)
     s['vss_moves'] = {v: x['variants'][v]['changes'] for v in ('sq5', 'sq6') if v in x['variants'] and x['variants'][v]['changes']}
     return s
 
@@ -408,11 +447,13 @@ def port_text(lst, P):
 TSV_HEAD = '''# Hardware use of the public strategies: one row per strategy (52 EEC-IV keys from their reference
 # image, then P3M and the 8 EEC-V groups from a foreground-only 8065 run). Generated by
 # research/09-calibrations/hw-requirements/tools/report.py; method and rules in README.md there.
-# Every column <c> has <c>_label: FACT (a run, the code or the cited catalogue), INFERENCE, UNKNOWN or
-# CONFLICT. Catalogue columns copy the strategy catalogue's cell and label. Role names in square
+# Every column <c> has <c>_label: FACT (a run, the code or the cited catalogue), INFERENCE, UNKNOWN,
+# CONFLICT, or ROM-NOT-EXTRACTED (decided by the ROM in code this survey could not run: the 8065
+# interrupt-driven outputs of P3M and the EEC-V groups; not a wiring unknown). Catalogue columns copy the strategy catalogue's cell and label. Role names in square
 # brackets inside FACT cells are INFERENCE. '-' = nothing seen.
 # Columns:
-#   ignition_run            ignition output seen: SPOUT (wide pulse per PIP) or SAW (narrow pulse per PIP on the catalogue's SAW channel)
+#   ignition_run            ignition output seen: SPOUT-type (pulse per PIP, idle duty >= 0.45) or SAW (in an image with no SPOUT-type pin, the widest once-per-PIP pulse under 4 ms at idle); the catalogue is compared afterwards
+#   ignition_pulse_by_speed high time and duty of the ignition pulse at 800 and 2500 rpm
 #   pip_sync_narrow_outputs other HSO pins pulsed once per PIP with a narrow pulse (not ignition)
 #   injector_*              injector-type HSO channels, their pattern, and the order they are set in (cyclic, from the lowest channel)
 #   other_hso               every other HSO pin: kind, frequency and duty, and the variant runs that move it
@@ -423,8 +464,10 @@ TSV_HEAD = '''# Hardware use of the public strategies: one row per strategy (52 
 #   hsi_*                   lines in the transition mask, lines whose stimulus changes the code reached or an output, pin bits tested as levels
 #   ad_*                    A/D channels converted (conversions per second at idle) and the outputs each moves (low/high runs)
 #   windows_0900_0fff       data accesses in 0x0900-0x0FFF in the base run; ram_pages: reads/writes per 256-byte page
-#   drivers_*               driver demand (README.md section 4); watchdog_line: fast-toggle lines not counted
+#   hsi5_hsi6_effects       outputs moved by a 50 Hz square on HSI5 (sq5) or HSI6 (sq6); the line roles differ by family (README section 2)
+#   drivers_*               driver demand (README.md section 4), from the reference image; member images that need more are named; watchdog_line: fast-toggle lines not counted
 #   member_differences      member images whose outputs differ from the reference image, and in what
+#   conflicts               sources that disagree, with what the runs and code say; corrections: catalogue cells the runs supersede (FACT)
 '''
 
 
@@ -468,10 +511,13 @@ def main():
         dm = demand(s)
         man = MANUAL.get(key, {})
         mem_diff = []
+        mem_dm = []
         for m in members:
             sm = summarise(m, c)
             dd = diff(s, sm) if m is not ref else []
             dmm = demand(sm)
+            if m is not ref:
+                mem_dm.append((m, dmm))
             img_rows.append([key, m['path'], 'reference' if m is ref else 'member', '%g' % m['pips_per_rev'],
                              chs(sm['inj']), sm['inj_mode'], chs(sm['inj_order']),
                              ' '.join('%s ch%d' % (k, ch) for ch, k in sm['ign']), chs(sm['narrow']),
@@ -479,6 +525,9 @@ def main():
                              '; '.join(dd) if dd else ('-' if m is not ref else 'reference')])
             if dd:
                 mem_diff.append('%s: %s' % (os.path.basename(m['path']), ', '.join(dd)))
+        def mem_note(k):
+            other = ['%s %d' % (os.path.splitext(os.path.basename(m['path']))[0], dmm[k]) for m, dmm in mem_dm if dmm[k] != dm[k]]
+            return (' (reference image; member images differ: %s; the most is %d)' % (', '.join(other), max([dm[k]] + [dmm[k] for _, dmm in mem_dm]))) if other else ''
         ign_txt = ', '.join('%s on HSO%d' % (k, ch) for ch, k in s['ign']) or 'none seen'
         conflicts = []
         if s['saw_cat'] is not None and (s['saw_cat'], 'SAW') not in s['ign']:
@@ -487,7 +536,7 @@ def main():
             conflicts.append('catalogue SPOUT on HSO%d, run %s' % (s['sp_cat'], ign_txt))
         conflicts += man.get('conflicts', [])
         if c.get('cylinders_label') == 'CONFLICT':
-            conflicts.append('cylinders: catalogue CONFLICT (%s); run at %g PIPs/rev, which the ROM does not settle (README section 2)' % (c['cylinders'], ref['pips_per_rev']))
+            conflicts.append('cylinders: catalogue CONFLICT (%s); run at %g PIPs/rev. INFERENCE favouring 4: the code fires its one injector channel (HSO6) on every 2nd PIP, also when driven at 4 PIPs/rev, as every 4-cylinder key does (one injection per revolution at 2 PIPs/rev), where every 8-cylinder bank-fire key fires on every 4th or 8th PIP (README section 2)' % (c['cylinders'], ref['pips_per_rev']))
         row = OrderedDict()
         row['key'] = key
         row['strategy'] = c['strategy_name'].split(' [')[0].split(' (')[0]
@@ -498,9 +547,10 @@ def main():
         row['processor'] = c['processor']
         row['image_bytes'] = str(sizes.get(ref['path'], ''))
         row['banks'] = c['banks']
-        row['cylinders'] = c['cylinders']
+        row['cylinders'] = man['cylinders'][0] if 'cylinders' in man else c['cylinders']
         row['pips_per_rev_run'] = '%g' % ref['pips_per_rev']
         row['ignition_run'] = ign_txt
+        row['ignition_pulse_by_speed'] = ' | '.join(s['ign_by_speed']) or '-'
         row['ignition_catalogue'] = c['ignition']
         row['pip_sync_narrow_outputs'] = ','.join('HSO%d' % n for n in s['narrow']) or '-'
         row['injector_channels'] = chs(s['inj']) or '-'
@@ -534,14 +584,15 @@ def main():
         row['ram_pages'] = ' '.join('%s(%s/%s)' % (p, d['reads'], d['writes']) for p, d in sorted(s['pages'].items()))
         row['air_metering_catalogue'] = c['fuel_metering']
         row['transmission_catalogue'] = c['transmission']
-        row['vss_line_effects'] = '; '.join('%s: %s' % (k, ' '.join(v)) for k, v in s['vss_moves'].items()) or '-'
-        row['drivers_injector'] = str(dm['inj'])
-        row['drivers_ignition'] = str(dm['ign'])
+        row['hsi5_hsi6_effects'] = '; '.join('%s: %s' % (k, ' '.join(v)) for k, v in s['vss_moves'].items()) or '-'
+        row['drivers_injector'] = man.get('drivers_injector', str(dm['inj']) + mem_note('inj'))
+        row['drivers_ignition'] = str(dm['ign']) + mem_note('ign')
         row['drivers_pwm_or_pulse'] = '%d (%s)' % (len(dm['pwm']), ','.join(dm['pwm'])) if dm['pwm'] else '0'
         row['drivers_on_off'] = '%d (%s)' % (len(dm['onoff']), ','.join(dm['onoff'])) if dm['onoff'] else '0'
         row['watchdog_line'] = ','.join(dm['wd']) or '-'
         row['member_differences'] = '; '.join(mem_diff) or '-'
         row['conflicts'] = '; '.join(conflicts) or '-'
+        row['corrections'] = '; '.join(man.get('corrections', [])) or '-'
         row['extra_stimulus'] = man.get('extra', '-')
         rows.append(row)
     keys = [k for k in rows[1].keys()]
@@ -552,10 +603,10 @@ def main():
         p = os.path.join(out65, img.replace('/', '_') + '.txt')
         d = parse65(p)
         r = OrderedDict((k, '-') for k in keys)
-        nr = 'not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM'
+        nr = 'not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM'
         r.update({'key': ck, 'strategy': c['strategy_name'].split(' (')[0], 'reference_image': img,
                   'images': str(len(c['images'].split('; '))), 'processor': c['processor'], 'image_bytes': d['size'],
-                  'banks': c['banks'], 'cylinders': c['cylinders'], 'pips_per_rev_run': '-',
+                  'banks': c['banks'], 'cylinders': MANUAL.get(ck, {}).get('cylinders', (c['cylinders'],))[0], 'pips_per_rev_run': '-',
                   'ignition_run': nr, 'ignition_catalogue': c['ignition'], 'injector_channels': nr,
                   'injector_mode': nr, 'other_hso': 'start-up HSO commands (8061 format): ' + ' '.join('%02x:%d' % (a, n) for a, n in sorted(d['hso'].items())),
                   'lso': 'I/O expander output bytes A/B/C/D changed %s times in the foreground run' % '/'.join(str(d['lso_exp'].get(k, 0)) for k in 'ABCD'),
@@ -575,12 +626,16 @@ def main():
     for r in rows:
         c = cat[r['key']]
         for k in list(keys):
-            if r.get('_eecv') and str(r.get(k, '')).startswith('not run'):
-                r[k + '_label'] = 'UNKNOWN'
+            if r.get('_eecv') and str(r.get(k, '')).startswith('not extracted'):
+                r[k + '_label'] = 'ROM-NOT-EXTRACTED'
+            elif k == 'cylinders' and 'cylinders' in MANUAL.get(r['key'], {}):
+                r[k + '_label'] = MANUAL[r['key']]['cylinders'][1]
             elif k in CATCOL:
                 r[k + '_label'] = c[CATCOL[k] + '_label']
             elif k == 'conflicts':
                 r[k + '_label'] = 'CONFLICT' if r[k] != '-' else '-'
+            elif k == 'corrections':
+                r[k + '_label'] = 'FACT' if r.get(k, '-') != '-' else '-'
             else:
                 r[k + '_label'] = LABEL.get(k, 'FACT')
     keys = [x for k in keys for x in (k, k + '_label')]

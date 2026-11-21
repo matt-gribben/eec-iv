@@ -10,7 +10,8 @@
 //!       Runs one image (base plus the named variants) and prints the report.
 //!
 //! The drive (emulated seconds; RPM is what the strategy sees, so a 2.0 us build gets its PIP
-//! period divided by the tick factor):
+//! period lengthened by the tick factor, 1.2: the emulator's timer counts 2.4 us, and the
+//! strategy reads each count as 2.0 us):
 //!   0-3 key on, no PIP; 3-4 crank 200 rpm; 4-7 idle 800; 7-9 2500; 9-11 4500.
 //!   Windows: keyon_early 0.2-1.0, keyon_late 2.4-3.0, crank 3.4-4.0, idle 5.5-7.0,
 //!   mid 8.0-9.0, high 10.0-11.0.

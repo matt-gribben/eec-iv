@@ -24,12 +24,13 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SAW on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SAW: 1181 us, duty 0.03 at 800 rpm; 950 us, duty 0.08 at 2500 rpm
 - **ignition catalogue** (CONFLICT): EDIS-4: SAW on HSO ch8, type byte 0xcf36 = 4 [IGN] \| 'single coil per cylinder' [WP-ESC]
 - **injector channels** (FACT): 0,1,2,3
 - **injector mode** (FACT): sequential: 4 channels, one per cylinder, each once per cycle
 - **injector set order** (FACT): HSO0 HSO2 HSO3 HSO1
 - **crank fuel** (FACT): per PIP: 0.25 0.25 0.25 0.25
-- **other hso** (FACT): ch6 pulses only in mid,high
+- **other hso** (FACT): ch6 fixed frequency 40 Hz, duty mid 0.51 high 0.51 (pulses only in mid,high); moved by ad7=040,ad8=3c0,ad9=040,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO5: levels keyon_early=0.01 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=0.40; LSO6: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=0.80 high=0.72; LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
@@ -38,20 +39,21 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **duce** (FACT): DCO0 period 06c7 width 04b7/06b3 moved by ad7=040,ad8=040,ad9=040,low4,nobp,sq4; DCO1 period 056b width 0000; DCO2 period 6c80 width 0000; DCO3 period 0000 width 0000 moved by low4,nobp; DCO4 period 0ad8 width -; DCO5 period 0ad8 width -; DCO6 period 0ad8 width -; DCO7 period 0ad8 width -
 - **duce other registers** (FACT): 0961 HLOS count, 0962 HLOS first key, 0964 HLOS ISC period, 0966 HLOS ISC width, 0968 HLOS injector width, 096A HLOS/DUCE control, 096C default output, 096E HLOS second key
 - **hsi mask lines** (FACT): 0,2,5,6,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 34 new PCs; moves inj_w spark w0942 w0943 w094e w094f); HSI4 (sq4: 15 new PCs; moves w0942 \| low4: 6 new PCs; moves spark w0942 w094e w094f); HSI5 (sq5: 146 new PCs); HSI6 (sq6: 32 new PCs; moves spark); HSI7 (sq7: 75 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 34 new PCs; moves hso6 inj_w spark w0942 w0943 w094e w094f); HSI4 (sq4: 15 new PCs; moves w0942 \| low4: 6 new PCs; moves spark w0942 w094e w094f); HSI5 (sq5: 146 new PCs); HSI6 (sq6: 32 new PCs; moves spark); HSI7 (sq7: 75 new PCs)
 - **ad channels** (FACT): 1(53/s) 2(53/s) 3(55/s) 4(54/s) 6(53/s) 7(55/s) 8(53/s) 9(54/s) 10(53/s) 11(54/s) 12(54/s) 15(53/s)
-- **ad effects** (FACT): ad1: fuel spark; ad2: fuel spark; ad4: spark; ad6: fuel spark; ad7: w0942; ad8: fuel spark w0942 w0943; ad9: fuel spark w0942; ad11: spark
+- **ad effects** (FACT): ad1: fuel spark; ad2: fuel spark; ad4: spark; ad6: fuel spark; ad7: hso6 w0942; ad8: fuel hso6 spark w0942 w0943; ad9: fuel hso6 spark w0942; ad11: spark
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 0930 port 0930 R; 0940-096e DUCE RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 9600 group: DCL on; Go CART CCR 0x92 at 5a2c
 - **ram pages** (FACT): 0100(88273/86121) 0200(158120/61360) 0300(125955/85153) 0400(46997/66492) 0500(42468/39683) 0600(1752/1168) 0700(13608/4566) 0800(768/768) 0900(8213/35064) 0d00(3700/0) 1000(0/5658) 1f00(0/77322)
 - **air metering catalogue** (UNKNOWN): UNKNOWN: a MAF-shaped curve at 0xC020 is read in a run but scaling it moved only 16 RAM bytes and no output [SCAN]; [IGN] says ANTI may need a MAP frequency input; no injector pulses on the bare bench [SW]
 - **transmission catalogue** (FACT): 5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units)
-- **vss line effects** (FACT): sq6: spark
+- **hsi5 hsi6 effects** (FACT): sq6: spark
 - **drivers injector** (INFERENCE): 4
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (DCO0)
-- **drivers on off** (INFERENCE): 5 (HSO6,LSO5,LSO6,LSO7,DCO3)
-- **conflicts** (CONFLICT): fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF); ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: SAW on HSO8, an EDIS-type narrow pulse per PIP
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO6,DCO0)
+- **drivers on off** (INFERENCE): 4 (LSO5,LSO6,LSO7,DCO3)
+- **conflicts** (CONFLICT): ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: a narrow once-per-PIP pulse on HSO8 whose width falls with speed (1181 us at 800 rpm, 950 us at 2500), the EDIS SAW form; the SAW side is supported (code: 0x5FFE-0x6007 selects SAW when the type byte [0xCF36] is 4)
+- **corrections** (FACT): fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF). FACT from the runs, superseding the catalogue cell
 
 ## GUFB v3-2c550ab8f545f046
 
@@ -63,6 +65,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (FACT): TFI: SPOUT on HSO ch5; SAW code present, off by calibration (Hphidres 0x9449 = 0 in all 10)
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -89,6 +92,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers on off** (INFERENCE): 12 (LSO0,LSO2,LSO4,LSO5,LSO7,BIDI0,092F.0,092F.1,092F.2,092F.3,092F.4,092F.5)
 - **watchdog line** (INFERENCE): LSO6
 - **member differences** (FACT): A3M.BIN: LSO, BIDI; A3M1.BIN: LSO, BIDI; A3M2.BIN: LSO, BIDI; A9M.BIN: BIDI; D3D.BIN: BIDI; S0Z.BIN: LSO, BIDI, 092F bits; A9L.BIN: LSO, BIDI, 092F bits
+- **conflicts** (CONFLICT): GUFB ledger CONFLICT on AM1/AM2 (BIDI bits 3/4 against 0x092F bits 1/2): resolved by the code. A9L writes one image byte to BIDI and, shifted right by two, to 0x092F (0x2601-0x2607), and the 8061 BIDI port has pins for bits 0 and 1 only, so AM1/AM2 leave on 0x092F bits 1/2 (FACT; README section 2)
 
 ## GUFB with patched code v3-e449c592a23508e6
 
@@ -100,6 +104,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (FACT): TFI: SPOUT on HSO ch5; SAW code present, off by calibration (0x9449 = 0)
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -120,7 +125,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(186932/108874) 0200(320189/229189) 0300(224466/145743) 0400(0/138) 0700(10986/7152) 0900(10452/10452) 0d00(1792/16128) 0e00(0/23296) 0f00(0/14336) 1000(0/1792) 1f00(1790/1792)
 - **air metering catalogue** (INFERENCE): MAF: the curve at 0x8DE2 is rewritten (top X 0x51EC) and scaling it changes a run; 61 more curves searched at 0x9F3E-0x9FE2 and 0xD660-0xD756; bench: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq6: w0f06 w0f5c w0f60 w0fbc w0fbd
+- **hsi5 hsi6 effects** (FACT): sq6: w0f06 w0f5c w0f60 w0fbc w0fbd
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (LSO1,LSO3)
@@ -137,6 +142,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9373 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (FACT): TFI: SPOUT on HSO ch5; SAW code present, off by calibration (guard at 0x2ae6, [0x9431] = 0)
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -174,6 +180,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (FACT): TFI: SPOUT on HSO ch5; SAW code present, off by calibration ([0x9435] = 0)
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -211,6 +218,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -247,6 +255,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -283,6 +292,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11485 us, duty 0.61 at 800 rpm; 1197 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -305,7 +315,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(130188/105850) 0200(97799/108647) 0300(174999/112621) 0400(187675/111427) 0500(65907/68148) 0600(29227/24221) 0700(1712/1182) 0800(23045/5886) 0900(9944/72453) 0d00(3372/0) 1000(0/6010) 1f00(0/79056)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD8FE changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (FACT): T4M0 'Automatic (EOD)' (one source); others UNKNOWN
-- **vss line effects** (FACT): sq5: fuel w0942
+- **hsi5 hsi6 effects** (FACT): sq5: fuel w0942
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (DCO0,VFS1)
@@ -322,6 +332,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11836 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code; built for a 2.0 µs tick (clock constants x1.2)
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
@@ -346,7 +357,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(131678/109907) 0200(88045/111636) 0300(152898/102321) 0400(172169/99250) 0500(71994/70001) 0600(27504/21719) 0700(1640/1182) 0800(14974/5878) 0900(8780/66442) 0d00(3544/0) 1000(0/6003) 1f00(0/73407)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD8FE changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942 w0943
+- **hsi5 hsi6 effects** (FACT): sq5: w0942 w0943
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO9,DCO0,VFS1)
@@ -362,6 +373,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 16029 us, duty 0.64 at 800 rpm; 2962 us, duty 0.37 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,5
 - **injector mode** (FACT): sequential: 6 channels, one per cylinder, each once per cycle
@@ -384,7 +396,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(129640/106103) 0200(92278/106277) 0300(152881/96937) 0400(191067/104189) 0500(64860/67279) 0600(26171/22773) 0700(1546/1182) 0800(17573/5168) 0900(9890/72261) 0d00(3404/0) 1000(0/5624) 1f00(0/77424)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD8FE changes a run when scaled; bench injectors: 6 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942
+- **hsi5 hsi6 effects** (FACT): sq5: w0942
 - **drivers injector** (INFERENCE): 6
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (DCO0,VFS1)
@@ -400,13 +412,14 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SAW on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SAW: 1541 us, duty 0.06 at 800 rpm; 835 us, duty 0.10 at 2500 rpm
 - **ignition catalogue** (FACT): EDIS-6: SAW on HSO ch8, table 0x545a; no type guard found
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5
 - **injector mode** (FACT): sequential: 6 channels, one per cylinder, each once per cycle
 - **injector set order** (FACT): HSO0 HSO3 HSO1 HSO4 HSO2 HSO5
 - **crank fuel** (FACT): per PIP: 0.17 0.17 0.17 0.17 0.17 0.17
-- **other hso** (FACT): ch6 held high in keyon_early,keyon_late,crank; ch9 narrow pulse per PIP (300 us at 800, 233 us at 2500 rpm)
+- **other hso** (FACT): ch6 held high in keyon_early,keyon_late,crank; moved by ad8=040,ad8=3c0; ch9 narrow pulse per PIP (300 us at 800, 233 us at 2500 rpm)
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO4: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=0.00 high=0.00 (moved by ad1=040,ad1=3c0,ad2=040,ad6=040,ad6=3c0,ad7=3c0); LSO5: levels keyon_early=0.01 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=0.00; LSO6: on in the base run, switched in another run; LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
@@ -416,13 +429,13 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **hsi mask lines** (FACT): 0,1,2,3,5,6,7
 - **hsi lines reacting** (FACT): HSI1 (sq1: 25 new PCs); HSI2 (low2: 12 new PCs \| nobp: 22 new PCs); HSI3 (sq3: 11 new PCs); HSI4 (sq4: 10 new PCs \| low4: 12 new PCs); HSI5 (sq5: 84 new PCs; moves w0942); HSI6 (sq6: 23 new PCs); HSI7 (sq7: 78 new PCs)
 - **ad channels** (FACT): 0(49/s) 1(48/s) 2(49/s) 3(53/s) 4(51/s) 5(49/s) 6(1040/s) 7(50/s) 8(52/s) 9(48/s) 10(51/s) 11(49/s) 12(48/s) 15(47/s)
-- **ad effects** (FACT): ad1: fuel lso4 spark; ad2: fuel lso4 spark; ad6: fuel lso4 spark; ad7: lso4 w0942; ad8: fuel spark w0942 w0943; ad9: spark
+- **ad effects** (FACT): ad1: fuel lso4 spark; ad2: fuel lso4 spark; ad6: fuel lso4 spark; ad7: lso4 w0942; ad8: fuel hso6 spark w0942 w0943; ad9: spark
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 0930 port 0930 R; 0940-096e DUCE RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 9600 group: DCL on; Go CART CCR 0x92 at 5bb0
 - **ram pages** (FACT): 0100(83603/68549) 0200(68591/50593) 0300(157326/117631) 0400(202190/110733) 0500(62654/57343) 0600(768/1280) 0700(14823/6370) 0800(3535/924) 0900(10308/73747) 0d00(2876/0) 1000(0/5026) 1f00(0/47564)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD9A6 changes a run when scaled; bench injectors: 6 ch once per cycle (sequential, INFERENCE [SOF])
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942
+- **hsi5 hsi6 effects** (FACT): sq5: w0942
 - **drivers injector** (INFERENCE): 6
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (HSO9,DCO0)
@@ -438,6 +451,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SAW on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SAW: 1540 us, duty 0.06 at 800 rpm; 798 us, duty 0.10 at 2500 rpm
 - **ignition catalogue** (FACT): EDIS-6: SAW on HSO ch8; built for a 2.0 µs tick
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5
@@ -461,7 +475,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(81348/67610) 0200(109026/65510) 0300(145619/109518) 0400(179519/97799) 0500(57941/55283) 0600(768/1280) 0700(15281/6339) 0800(3629/899) 0900(8708/63916) 0d00(2840/0) 1000(0/5055) 1f00(0/43499)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD9A6 changes a run when scaled; bench injectors: 6 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942 w0943; sq6: w0942
+- **hsi5 hsi6 effects** (FACT): sq5: w0942 w0943; sq6: w0942
 - **drivers injector** (INFERENCE): 6
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO9,DCO0,VFS1)
@@ -477,6 +491,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SAW on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SAW: 3544 us, duty 0.19 at 800 rpm; 1144 us, duty 0.19 at 2500 rpm
 - **ignition catalogue** (FACT): EDIS-8: SAW on HSO ch8, +2048 µs adder on ([0xe886] = 1); built for a 2.0 µs tick
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
@@ -501,7 +516,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(85516/73308) 0200(128322/76870) 0300(172825/128310) 0400(210909/110439) 0500(57743/52389) 0600(768/1280) 0700(3436/2107) 0800(15684/3206) 0900(8628/48737) 0d00(3068/0) 1000(0/5054) 1f00(0/46140)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD814 changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942 w0943 w0963
+- **hsi5 hsi6 effects** (FACT): sq5: w0942 w0943 w0963
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO9,DCO0,VFS1)
@@ -517,6 +532,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
@@ -541,7 +557,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(87692/78324) 0200(115735/62682) 0300(173038/103979) 0400(232703/124316) 0500(38939/37197) 0600(768/964) 0700(2188/938) 0800(16292/5255) 0900(10268/61525) 0d00(2976/0) 1000(0/7239) 1f00(0/49401)
 - **air metering catalogue** (FACT): MAF ('94-95-ish MAF trucks' for VEX1); MAF-shaped curve 0xD53A changes a run when scaled; bench: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: hso9 pulse spark w0942 w0943
+- **hsi5 hsi6 effects** (FACT): sq5: hso9 pulse spark w0942 w0943
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 4 (HSO9,LSO0,DCO0,VFS1)
@@ -558,6 +574,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1197 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
@@ -582,7 +599,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(95529/76146) 0200(121055/61031) 0300(179774/102475) 0400(231187/123401) 0500(37333/36566) 0600(768/964) 0700(2164/938) 0800(15798/5146) 0900(10276/61343) 0d00(0/14380) 0e00(0/10066) 0f00(0/7190) 1000(0/15705) 1f00(0/49997)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD53A changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: hso9 pulse w0942 w0943 w0f1b w0f4f
+- **hsi5 hsi6 effects** (FACT): sq5: hso9 pulse w0942 w0943 w0f1b w0f4f
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 4 (HSO9,LSO0,DCO0,VFS1)
@@ -598,6 +615,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11837 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -620,7 +638,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(96770/82396) 0200(119569/62319) 0300(191011/99750) 0400(231983/125996) 0500(41751/40794) 0600(768/960) 0700(2760/940) 0800(14462/5024) 0900(10270/61478) 0d00(3028/0) 1000(0/7310) 1f00(0/49834)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD53A changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: lso1 lso2 w0942 w0943 w0963
+- **hsi5 hsi6 effects** (FACT): sq5: lso1 lso2 w0942 w0943 w0963
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (LSO0,DCO0,VFS1)
@@ -637,6 +655,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1197 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch8; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -659,7 +678,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(103302/101611) 0200(116545/60798) 0300(165158/95286) 0400(226287/123024) 0500(42491/39088) 0600(768/960) 0700(2816/940) 0800(14246/6822) 0900(10294/61850) 0d00(3020/0) 1000(0/5766) 1f00(0/49816)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xD53A changes a run when scaled; bench injectors: 8 ch once per cycle
 - **transmission catalogue** (FACT): automatic (E4OD)
-- **vss line effects** (FACT): sq5: lso1 lso2 w0942 w0943 w0963
+- **hsi5 hsi6 effects** (FACT): sq5: lso1 lso2 w0942 w0943 w0963
 - **drivers injector** (INFERENCE): 8
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (LSO0,DCO0,VFS1)
@@ -675,6 +694,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 17899 us, duty 0.72 at 800 rpm; 4205 us, duty 0.53 at 2500 rpm
 - **ignition catalogue** (FACT): TFI-type: SPOUT on HSO ch5 (about 71 % high at 2/rev); SAW guard cmpb R0,[Rf8+15] at 0x4558, [0x920f] = 0
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,4,6,7
@@ -713,6 +733,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): E1X 8; W1M 6
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 11485 us, duty 0.61 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (FACT): SPOUT on HSO ch8; type byte [0xc5c8] = 1 (E1X), 3 (W1M); SAW path present, off
 - **injector channels** (FACT): 0,1,2,3,4,5,6,7
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -733,7 +754,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(115489/109747) 0200(182248/84528) 0300(209276/123393) 0400(45246/47090) 0500(17624/26836) 0600(768/1280) 0700(1850/1170) 0800(11995/4455) 0900(5457/11934) 0d00(3904/0) 1000(0/16861)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xB860 changes a run when scaled; bench injectors: E1X 8 ch, W1M 6 ch, once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **drivers injector** (INFERENCE): 8
+- **drivers injector** (INFERENCE): 8 (reference image; member images differ: W1M 6; the most is 8)
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (092F.1,092F.3)
 - **drivers on off** (INFERENCE): 4 (LSO0,LSO4,LSO5,LSO7)
@@ -750,6 +771,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6; X2P 8
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SPOUT: 20570 us, duty 0.82 at 800 rpm; 2962 us, duty 0.37 at 2500 rpm
 - **ignition catalogue** (FACT): SPOUT on HSO ch8; type byte [0xc862] = 3 (X2P 1); SAW path gated at 0x604c
 - **pip sync narrow outputs** (FACT): HSO9
 - **injector channels** (FACT): 0,1,2,3,4,5
@@ -772,8 +794,8 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(144964/115572) 0200(172186/72514) 0300(239689/187998) 0400(46393/48147) 0500(22105/29054) 0600(768/1280) 0700(1806/1170) 0800(14202/6506) 0900(5466/11890) 0d00(3728/0) 1000(0/14985) 1f00(0/77525)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xBA60 changes a run when scaled; bench injectors: 6 ch once per cycle, X2P 8 ch
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w092f; sq6: w092f
-- **drivers injector** (INFERENCE): 6
+- **hsi5 hsi6 effects** (FACT): sq5: w092f; sq6: w092f
+- **drivers injector** (INFERENCE): 6 (reference image; member images differ: X2P 8, GSALI_X2P 8; the most is 8)
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 2 (HSO9,092F.1)
 - **drivers on off** (INFERENCE): 6 (HSO6,LSO0,LSO4,LSO5,LSO7,092F.4)
@@ -790,6 +812,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SAW on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SAW: 1231 us, duty 0.05 at 800 rpm; 854 us, duty 0.11 at 2500 rpm
 - **ignition catalogue** (FACT): EDIS-6: type byte [0xd712] = 4 in all 8; SAW on HSO ch5 (shares the SPOUT channel)
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, set together
@@ -827,6 +850,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12384 us, duty 0.49 at 800 rpm; 2962 us, duty 0.37 at 2500 rpm
 - **ignition catalogue** (FACT): SPOUT on HSO ch5; type byte [0xafea] = 1
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, set together
@@ -853,6 +877,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 2 (HSO2,HSO8)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,092F.5)
 - **watchdog line** (INFERENCE): LSO6
+- **conflicts** (CONFLICT): fuel metering: catalogue CONFLICT ("Alpha-N Strategy" [OE-X1L] against a MAF-shaped curve); runs: A/D 6 is converted about 1,070 times a second, the rate of the MAF keys (README item 9), and A/D 6 low or high moves fuel, HSO2 and spark (`ad_effects`). INFERENCE: the strategy meters air with a MAF on A/D 6; the Alpha-N label is not supported by the runs
 
 ## UNKNOWN (M0M2) v3-ec0c42cf39c51f50
 
@@ -864,6 +889,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 33070 us, duty 0.88 at 800 rpm; 6564 us, duty 0.55 at 2500 rpm
 - **ignition catalogue** (FACT): SPOUT on HSO ch5; type byte [0xaf30] = 2; setting it to 4 gives SAW on ch5 (tested); dual plug
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, alternating
@@ -901,6 +927,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18707 us, duty 0.50 at 800 rpm; 6564 us, duty 0.55 at 2500 rpm
 - **ignition catalogue** (FACT): SPOUT on HSO ch5; type byte [0xd6d8] = 2; setting it to 4 gives SAW on ch5 (tested)
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, alternating
@@ -938,22 +965,23 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 4 (from the README's '2.3'; the ROM has no RPM-constant table, so PIPsC was not read)
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18849 us, duty 0.50 at 800 rpm; 6000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (FACT): TFI: 'Single plug, distributor fired'; SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, alternating
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.50 0.50
-- **other hso** (FACT): ch2 engine-synchronous, 0.65 per PIP; moved by low3; ch4 narrow low pulse per PIP; ch8 pulses only in mid,high; held high in keyon_early,crank,idle; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch2 engine-synchronous, 0.65 per PIP; moved by low3; ch4 narrow low pulse per PIP; ch8 fixed frequency 200 Hz, duty mid 0.94 high 0.91 (pulses only in mid,high; held high in keyon_early,crank,idle); moved by ad10=3c0,ad7=040,ad8=040,ad8=3c0,ad9=3c0,low3,nobp; ch9 held high in keyon_early,keyon_late; moved by ad8=3c0,ad9=3c0,low3,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO3: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=0.00 high=0.00 (moved by ad7=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 7 new PCs); HSI2 (low2: 13 new PCs; moves fuel \| nobp: 34 new PCs; moves fuel); HSI3 (sq3: 40 new PCs \| low3: 177 new PCs; moves fuel hso2 spark); HSI5 (sq5: 8 new PCs); HSI7 (sq7: 6 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 7 new PCs); HSI2 (low2: 13 new PCs; moves fuel \| nobp: 34 new PCs; moves fuel hso8 hso9); HSI3 (sq3: 40 new PCs \| low3: 177 new PCs; moves fuel hso2 hso8 hso9 spark); HSI5 (sq5: 8 new PCs); HSI7 (sq7: 6 new PCs)
 - **hsi level bits tested** (FACT): 3,4,5,6
 - **ad channels** (FACT): 1(153/s) 2(153/s) 3(153/s) 6(153/s) 7(153/s) 8(153/s) 9(153/s) 10(153/s) 11(153/s) 12(153/s) 15(153/s)
-- **ad effects** (FACT): ad2: fuel; ad6: fuel; ad7: fuel lso3; ad8: fuel spark; ad9: fuel; ad10: fuel
+- **ad effects** (FACT): ad2: fuel; ad6: fuel; ad7: fuel hso8 lso3; ad8: fuel hso8 hso9 spark; ad9: fuel hso8 hso9; ad10: fuel hso8
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R; 0b80-0bfe RAM-like (2 ranges) RW
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(484906/332753) 0b00(31868/4711) 0d00(4294/0)
@@ -961,8 +989,8 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (FACT): manual
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 2 (HSO2,HSO4)
-- **drivers on off** (INFERENCE): 4 (HSO8,HSO9,LSO3,LSO7)
+- **drivers pwm or pulse** (INFERENCE): 3 (HSO2,HSO4,HSO8)
+- **drivers on off** (INFERENCE): 3 (HSO9,LSO3,LSO7)
 - **watchdog line** (INFERENCE): LSO6
 
 ## T23B v3-a6b72125109aee48
@@ -975,21 +1003,22 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 4 (a 2.3 turbo four by general knowledge; the ROM has no RPM-constant table, so PIPsC was not read)
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18698 us, duty 0.50 at 800 rpm; 5998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.50
-- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 94 us at 2500 rpm); ch8 fixed frequency 195 Hz duty 0.94/0.73; moved by ad7=040,low3,nobp; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 94 us at 2500 rpm); ch8 fixed frequency 195 Hz duty 0.94/0.73; moved by ad7=040,low3,nobp; ch9 held high in keyon_early,keyon_late; moved by ad4=3c0,ad8=3c0,ad9=3c0,low3,nobp
 - **lso** (FACT): LSO1: off in the base run, switched in another run (moved by ad7=3c0); LSO4: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=0.00 high=0.00 (moved by low4); LSO5: off in the base run, switched in another run (moved by ad8=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: off in the base run, switched in another run (moved by low3)
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 5 new PCs; moves fuel hso8 spark); HSI3 (low3: 379 new PCs; moves bidi1 hso4 pulse stops/starts hso8 spark); HSI4 (sq4: 7 new PCs \| low4: 9 new PCs; moves lso4); HSI5 (sq5: 62 new PCs); HSI6 (sq6: 11 new PCs \| low6: 12 new PCs); HSI7 (sq7: 23 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 5 new PCs; moves fuel hso8 hso9 spark); HSI3 (low3: 379 new PCs; moves bidi1 hso4 pulse stops/starts hso8 hso9 spark); HSI4 (sq4: 7 new PCs \| low4: 9 new PCs; moves lso4); HSI5 (sq5: 62 new PCs); HSI6 (sq6: 11 new PCs \| low6: 12 new PCs); HSI7 (sq7: 23 new PCs)
 - **hsi level bits tested** (FACT): 3,4,6
 - **ad channels** (FACT): 3(90/s) 4(90/s) 7(90/s) 8(90/s) 9(90/s) 10(90/s) 11(90/s) 12(90/s)
-- **ad effects** (FACT): ad4: fuel spark; ad7: fuel hso8 lso1 spark; ad8: fuel lso5 spark; ad12: fuel hso2 spark
+- **ad effects** (FACT): ad4: fuel hso9 spark; ad7: fuel hso8 lso1 spark; ad8: fuel hso9 lso5 spark; ad9: hso9; ad12: fuel hso2 spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(209087/184839) 0200(0/28) 0800(22415/8075) 0d00(1874/0)
@@ -1011,27 +1040,28 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18752 us, duty 0.50 at 800 rpm; 5998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.50
-- **other hso** (FACT): ch2 engine-synchronous, 1.32 per PIP; moved by ad12=040; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 196 Hz duty 0.95/0.89; moved by ad7=040,low3,low4,nobp,sq5; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch2 engine-synchronous, 1.32 per PIP; moved by ad12=040; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 196 Hz duty 0.95/0.89; moved by ad7=040,low3,low4,nobp,sq5; ch9 held high in keyon_early,keyon_late; moved by ad4=3c0,ad8=3c0,low3,nobp,sq5
 - **lso** (FACT): LSO0: off in the base run, switched in another run; LSO1: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00 (moved by ad7=3c0); LSO2: off in the base run, switched in another run; LSO3: off in the base run, switched in another run; LSO4: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=0.00 high=0.00 (moved by low4,sq5); LSO5: off in the base run, switched in another run (moved by ad8=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: PWM 49 Hz duty 0.11 (moved by low3)
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 72 new PCs; moves spark); HSI2 (nobp: 4 new PCs; moves hso8); HSI3 (low3: 372 new PCs; moves bidi1 fuel hso4 pulse stops/starts hso8 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves hso8 lso4); HSI5 (sq5: 7553 new PCs; moves fuel hso4 pulse hso8 lso4 spark); HSI7 (sq7: 12 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 72 new PCs; moves spark); HSI2 (nobp: 4 new PCs; moves hso8 hso9); HSI3 (low3: 372 new PCs; moves bidi1 fuel hso4 pulse stops/starts hso8 hso9 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves hso8 lso4); HSI5 (sq5: 7553 new PCs; moves fuel hso4 pulse hso8 hso9 lso4 spark); HSI7 (sq7: 12 new PCs)
 - **hsi level bits tested** (FACT): 3,4,6
 - **ad channels** (FACT): 3(96/s) 4(96/s) 7(96/s) 8(96/s) 9(96/s) 10(96/s) 11(96/s) 12(96/s)
-- **ad effects** (FACT): ad7: fuel hso8 lso1 spark; ad8: fuel lso5 spark; ad12: fuel hso2 spark
+- **ad effects** (FACT): ad4: hso9; ad7: fuel hso8 lso1 spark; ad8: fuel hso9 lso5 spark; ad12: fuel hso2 spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(225463/195713) 0200(0/28) 0800(22558/8617) 0d00(2000/0)
 - **air metering catalogue** (INFERENCE): MAF conversion by the file name; a curve at 0x7800 (27 pts, X up to 0xBA80) did not change a 3 s run when scaled; bench injectors: ch6 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: fuel hso4 pulse hso8 lso4 spark
+- **hsi5 hsi6 effects** (FACT): sq5: fuel hso4 pulse hso8 hso9 lso4 spark
 - **drivers injector** (INFERENCE): 1
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 4 (HSO2,HSO4,HSO8,BIDI1)
@@ -1048,21 +1078,22 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18745 us, duty 0.50 at 800 rpm; 5998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.50
-- **other hso** (FACT): ch2 engine-synchronous, 0.72 per PIP; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 196 Hz duty 0.94/0.67; moved by ad7=040,ad7=3c0,low3; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch2 engine-synchronous, 0.72 per PIP; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 196 Hz duty 0.94/0.67; moved by ad7=040,ad7=3c0,low3; ch9 held high in keyon_early,keyon_late; moved by ad4=3c0,ad8=3c0,ad9=3c0,low3,nobp
 - **lso** (FACT): LSO1: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=1.00 high=1.00 (moved by ad12=040,ad4=040,ad7=3c0,low3); LSO4: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=0.00 high=0.00 (moved by low4); LSO5: off in the base run, switched in another run (moved by ad8=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: PWM 49 Hz duty 0.12 (moved by low3)
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 71 new PCs; moves spark); HSI2 (nobp: 5 new PCs); HSI3 (low3: 370 new PCs; moves bidi1 fuel hso4 pulse stops/starts hso8 lso1 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves lso4); HSI5 (sq5: 63 new PCs); HSI7 (sq7: 19 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 71 new PCs; moves spark); HSI2 (nobp: 5 new PCs; moves hso9); HSI3 (low3: 370 new PCs; moves bidi1 fuel hso4 pulse stops/starts hso8 hso9 lso1 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves lso4); HSI5 (sq5: 63 new PCs); HSI7 (sq7: 19 new PCs)
 - **hsi level bits tested** (FACT): 3,4,6
 - **ad channels** (FACT): 3(95/s) 4(95/s) 7(95/s) 8(95/s) 9(95/s) 10(95/s) 11(95/s) 12(95/s)
-- **ad effects** (FACT): ad4: fuel lso1 spark; ad7: fuel hso8 lso1 spark; ad8: fuel lso5 spark; ad12: fuel lso1 spark
+- **ad effects** (FACT): ad4: fuel hso9 lso1 spark; ad7: fuel hso8 lso1 spark; ad8: fuel hso9 lso5 spark; ad9: hso9; ad12: fuel lso1 spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(221010/194146) 0200(0/28) 0800(22341/8620) 0d00(1974/0)
@@ -1081,24 +1112,25 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **processor** (FACT): 8061
 - **image bytes** (FACT): 57344
 - **banks** (FACT): 1 (56 KB image)
-- **cylinders** (UNKNOWN): UNKNOWN (no RPM-constant table)
+- **cylinders** (INFERENCE): 4 (INFERENCE: the LA3 family match: same 12 MHz tick, same speed-word scale at 2 PIPs/rev, HSO6 alone once per revolution, i.e. every 2nd PIP, as in every 4-cylinder bank-fire key; catalogue: UNKNOWN)
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18785 us, duty 0.50 at 800 rpm; 5998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.50
-- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 193 Hz duty 0.93/0.22; moved by ad7=040,low3; ch9 held high in keyon_early,keyon_late,crank
+- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 93 us at 2500 rpm); ch8 fixed frequency 193 Hz duty 0.93/0.22; moved by ad7=040,low3; ch9 held high in keyon_early,keyon_late,crank; moved by ad4=3c0,ad8=3c0,ad9=3c0,low3,nobp
 - **lso** (FACT): LSO1: off in the base run, switched in another run (moved by ad7=3c0); LSO4: levels keyon_early=0.97 keyon_late=0.96 crank=0.96 idle=1.00 mid=0.00 high=0.00 (moved by low4); LSO5: off in the base run, switched in another run (moved by ad8=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: off in the base run, switched in another run (moved by low3)
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 13 new PCs; moves fuel spark); HSI3 (low3: 194 new PCs; moves bidi1 hso4 pulse stops/starts hso8 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves lso4); HSI5 (sq5: 62 new PCs); HSI7 (sq7: 12 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 13 new PCs; moves fuel hso9 spark); HSI3 (low3: 194 new PCs; moves bidi1 hso4 pulse stops/starts hso8 hso9 spark); HSI4 (sq4: 7 new PCs \| low4: 8 new PCs; moves lso4); HSI5 (sq5: 62 new PCs); HSI7 (sq7: 12 new PCs)
 - **hsi level bits tested** (FACT): 3,4,6
 - **ad channels** (FACT): 3(90/s) 4(90/s) 7(90/s) 8(90/s) 9(90/s) 10(90/s) 11(90/s) 12(90/s)
-- **ad effects** (FACT): ad4: fuel spark; ad7: fuel hso8 lso1 spark; ad8: fuel lso5 spark; ad12: fuel hso2 spark
+- **ad effects** (FACT): ad4: fuel hso9 spark; ad7: fuel hso8 lso1 spark; ad8: fuel hso9 lso5 spark; ad9: hso9; ad12: fuel hso2 spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(271887/162281) 0200(0/30) 0800(20706/8064) 0d00(1872/0)
@@ -1120,21 +1152,22 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 4
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18845 us, duty 0.50 at 800 rpm; 5998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.50
-- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 94 us at 2500 rpm); ch8 fixed frequency 193 Hz duty 0.93/0.22; moved by ad7=040,low3; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch2 irregular; moved by ad12=3c0; ch4 narrow pulse per PIP (298 us at 800, 94 us at 2500 rpm); ch8 fixed frequency 193 Hz duty 0.93/0.22; moved by ad7=040,low3; ch9 held high in keyon_early,keyon_late; moved by ad4=3c0,ad8=3c0,ad9=3c0,low3,nobp
 - **lso** (FACT): LSO1: off in the base run, switched in another run (moved by ad7=3c0); LSO4: levels keyon_early=0.93 keyon_late=0.92 crank=0.92 idle=1.00 mid=0.00 high=0.00 (moved by low4); LSO5: off in the base run, switched in another run (moved by ad8=3c0); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: levels keyon_early=0.01 keyon_late=0.01 crank=0.01 idle=0.00 mid=0.00 high=0.00 (moved by low3)
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 3 new PCs; moves fuel spark); HSI3 (low3: 195 new PCs; moves bidi1 hso4 pulse stops/starts hso8 spark); HSI4 (sq4: 8 new PCs \| low4: 9 new PCs; moves lso4); HSI5 (sq5: 63 new PCs); HSI6 (sq6: 12 new PCs \| low6: 12 new PCs); HSI7 (sq7: 12 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 66 new PCs; moves spark); HSI2 (nobp: 3 new PCs; moves fuel hso9 spark); HSI3 (low3: 195 new PCs; moves bidi1 hso4 pulse stops/starts hso8 hso9 spark); HSI4 (sq4: 8 new PCs \| low4: 9 new PCs; moves lso4); HSI5 (sq5: 63 new PCs); HSI6 (sq6: 12 new PCs \| low6: 12 new PCs); HSI7 (sq7: 12 new PCs)
 - **hsi level bits tested** (FACT): 3,4,6
 - **ad channels** (FACT): 3(84/s) 4(84/s) 7(84/s) 8(84/s) 9(84/s) 10(84/s) 11(84/s) 12(84/s)
-- **ad effects** (FACT): ad4: fuel; ad7: fuel hso8 lso1 spark; ad8: fuel lso5 spark; ad12: fuel hso2 spark
+- **ad effects** (FACT): ad4: fuel hso9; ad7: fuel hso8 lso1 spark; ad8: fuel hso9 lso5 spark; ad9: hso9; ad12: fuel hso2 spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(273046/159896) 0200(0/30) 0800(21616/7743) 0d00(1790/0)
@@ -1156,6 +1189,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (CONFLICT): 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) \| 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18677 us, duty 0.50 at 800 rpm; 5928 us, duty 0.49 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
@@ -1180,7 +1214,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
-- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) \| 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) \| 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table); run at 2 PIPs/rev. INFERENCE favouring 4: the code fires its one injector channel (HSO6) on every 2nd PIP, also when driven at 4 PIPs/rev, as every 4-cylinder key does (one injection per revolution at 2 PIPs/rev), where every 8-cylinder bank-fire key fires on every 4th or 8th PIP (README section 2)
 
 ## T23A v3-0fc4cf1af89a0b99
 
@@ -1192,6 +1226,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (CONFLICT): as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18763 us, duty 0.50 at 800 rpm; 5940 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
@@ -1211,13 +1246,13 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(201752/88653) 0b00(166586/2262) 0d00(3000/0)
 - **air metering catalogue** (INFERENCE): MAF conversion by the file name; the 0x2ED6 curve is replaced by 29 points with X up to 0x9880, and scaling it changes a run; bench injectors: ch6 4x per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: spark
+- **hsi5 hsi6 effects** (FACT): sq5: spark
 - **drivers injector** (INFERENCE): 1
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
-- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev. INFERENCE favouring 4: the code fires its one injector channel (HSO6) on every 2nd PIP, also when driven at 4 PIPs/rev, as every 4-cylinder key does (one injection per revolution at 2 PIPs/rev), where every 8-cylinder bank-fire key fires on every 4th or 8th PIP (README section 2)
 
 ## T23A v3-48fad04982ccf9a2
 
@@ -1229,6 +1264,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (CONFLICT): as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])
 - **pips per rev run** (FACT): 2
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 18776 us, duty 0.50 at 800 rpm; 5962 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
@@ -1253,7 +1289,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
-- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev. INFERENCE favouring 4: the code fires its one injector channel (HSO6) on every 2nd PIP, also when driven at 4 PIPs/rev, as every 4-cylinder key does (one injection per revolution at 2 PIPs/rev), where every 8-cylinder bank-fire key fires on every 4th or 8th PIP (README section 2)
 
 ## UNKNOWN (aa) v3-a32e7c74e0f01d4c
 
@@ -1265,21 +1301,22 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12524 us, duty 0.50 at 800 rpm; 3998 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, set together
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.33 0.33
-- **other hso** (FACT): ch8 pulses only in mid,high; held high in crank,idle; ch9 irregular; moved by low3,sq3
+- **other hso** (FACT): ch8 fixed frequency 320 Hz, duty mid 0.55 high 0.55 (pulses only in mid,high; held high in crank,idle); moved by ad10=3c0,ad8=040,ad8=3c0,low3; ch9 irregular; moved by low3,sq3
 - **hso timer channels** (FACT): F
 - **lso** (FACT): LSO6: fast toggles (watchdog-type); LSO7: levels keyon_early=0.34 keyon_late=0.00 crank=1.00 idle=1.00 mid=1.00 high=1.00
 - **bidi pins** (FACT): none
 - **port 092f from bidi image** (FACT): no
 - **hsi mask lines** (FACT): 0,1,2,3,4,5,6,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 8 new PCs); HSI3 (sq3: 64 new PCs; moves hso9 \| low3: 88 new PCs; moves hso9)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 8 new PCs); HSI3 (sq3: 64 new PCs; moves hso9 \| low3: 88 new PCs; moves hso8 hso9)
 - **hsi level bits tested** (FACT): 3,5
 - **ad channels** (FACT): 0(135/s) 1(135/s) 2(135/s) 3(135/s) 4(135/s) 5(135/s) 6(135/s) 7(135/s) 8(135/s) 9(135/s) 10(135/s) 11(135/s) 12(134/s)
-- **ad effects** (FACT): ad0: fuel spark; ad1: fuel; ad6: spark; ad8: fuel; ad9: fuel spark; ad12: fuel spark
+- **ad effects** (FACT): ad0: fuel spark; ad1: fuel; ad6: spark; ad8: fuel hso8; ad9: fuel spark; ad10: hso8; ad12: fuel spark
 - **windows 0900 0fff** (FACT): 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code and no window access
 - **ram pages** (FACT): 0100(55594/69908) 0d00(2840/0)
@@ -1287,8 +1324,8 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (FACT): 5-speed manual
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (HSO9)
-- **drivers on off** (INFERENCE): 2 (HSO8,LSO7)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO8,HSO9)
+- **drivers on off** (INFERENCE): 1 (LSO7)
 - **watchdog line** (INFERENCE): LSO6
 
 ## LHBL0 v3-9b7813e54acc8c1d
@@ -1301,28 +1338,29 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.25
-- **other hso** (FACT): ch0 irregular; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,ad7=040,low3,sq3,sq5; ch7 pulses only in crank; ch8 held high; moved by ad10=3c0,ad7=040,nobp; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch0 irregular; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,ad7=040,low3,sq3,sq5; ch7 pulses only in crank; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5; ch8 held high; moved by ad10=3c0,ad7=040,nobp; ch9 held high in keyon_early,keyon_late; moved by ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5); LSO4: on in the base run, switched in another run (moved by sq5); LSO5: off in the base run, switched in another run (moved by sq5); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): off in the base run, switched in another run (moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 88 new PCs; moves fuel hso8 spark); HSI3 (sq3: 222 new PCs; moves hso0 \| low3: 565 new PCs; moves hso0); HSI4 (sq4: 12 new PCs \| low4: 8 new PCs); HSI5 (sq5: 416 new PCs; moves bidi6 hso0 lso0 lso4 lso5 w092f); HSI7 (sq7: 9 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 88 new PCs; moves fuel hso8 hso9 spark); HSI3 (sq3: 222 new PCs; moves hso0 \| low3: 565 new PCs; moves hso0); HSI4 (sq4: 12 new PCs \| low4: 8 new PCs); HSI5 (sq5: 416 new PCs; moves bidi6 hso0 hso7 lso0 lso4 lso5 w092f); HSI7 (sq7: 9 new PCs)
 - **ad channels** (FACT): 0(47/s) 1(47/s) 2(47/s) 3(47/s) 5(47/s) 7(47/s) 8(47/s) 9(47/s) 10(47/s) 11(47/s) 12(47/s) 15(47/s)
-- **ad effects** (FACT): ad1: bidi6 hso0 lso0 spark w092f; ad2: bidi6 fuel hso0 lso0 spark w092f; ad5: bidi6 hso0 lso0 w092f; ad7: fuel hso0 hso8 spark; ad8: fuel spark; ad9: fuel w092f; ad10: bidi6 hso0 hso8 lso0 spark w092f; ad12: fuel
+- **ad effects** (FACT): ad1: bidi6 hso0 hso7 lso0 spark w092f; ad2: bidi6 fuel hso0 hso7 lso0 spark w092f; ad5: bidi6 hso0 hso7 lso0 w092f; ad7: fuel hso0 hso8 spark; ad8: fuel hso9 spark; ad9: fuel hso9 w092f; ad10: bidi6 hso0 hso7 hso8 lso0 spark w092f; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 2417
 - **ram pages** (FACT): 0100(157720/121386) 0200(220179/115870) 0300(140025/100833) 0400(18377/19125) 0500(1980/5538) 0600(0/256) 0700(13259/3162) 0900(10700/33110) 0d00(2642/0) 1f00(0/64567)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: bidi6 hso0 lso0 lso4 lso5 w092f
-- **drivers injector** (INFERENCE): 1
+- **hsi5 hsi6 effects** (FACT): sq5: bidi6 hso0 hso7 lso0 lso4 lso5 w092f
+- **drivers injector** (INFERENCE): 2 (HSO6 and HSO7. The runs pulse HSO6 only, and HSO7 only while cranking; the code holds a ch6 and a ch7 bank descriptor, and in C3P1 the fire-pattern word 0x5555, picked while RAM 0x0430 is 0, skips every bank-1 slot; with 0xFFFF both banks fire. Boards catalogue, eec-iv/rom-demand.md section 2)
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (HSO0)
 - **drivers on off** (INFERENCE): 10 (HSO7,HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
@@ -1338,28 +1376,29 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1197 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6
 - **injector mode** (FACT): 1 channel once per revolution
 - **injector set order** (FACT): HSO6
 - **crank fuel** (FACT): per PIP: 0.25
-- **other hso** (FACT): ch0 irregular; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,low3,sq3,sq5; ch7 pulses only in crank; ch8 held high; moved by ad10=3c0,ad7=040,nobp; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch0 irregular; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,low3,sq3,sq5; ch7 pulses only in crank; moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5; ch8 held high; moved by ad10=3c0,ad7=040,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5); LSO4: on in the base run, switched in another run (moved by sq5); LSO5: off in the base run, switched in another run (moved by sq5); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): off in the base run, switched in another run (moved by ad10=040,ad1=3c0,ad2=040,ad5=3c0,sq5)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 34 new PCs; moves fuel hso8 spark); HSI3 (sq3: 251 new PCs; moves hso0 \| low3: 598 new PCs; moves hso0); HSI4 (sq4: 12 new PCs \| low4: 10 new PCs); HSI5 (sq5: 425 new PCs; moves bidi6 hso0 lso0 lso4 lso5 w092f); HSI7 (sq7: 7 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 34 new PCs; moves fuel hso8 hso9 spark); HSI3 (sq3: 251 new PCs; moves hso0 \| low3: 598 new PCs; moves hso0); HSI4 (sq4: 12 new PCs \| low4: 10 new PCs); HSI5 (sq5: 425 new PCs; moves bidi6 hso0 hso7 lso0 lso4 lso5 w092f); HSI7 (sq7: 7 new PCs)
 - **ad channels** (FACT): 0(46/s) 1(46/s) 2(46/s) 3(46/s) 5(46/s) 7(46/s) 8(46/s) 9(46/s) 10(46/s) 11(46/s) 12(46/s) 15(46/s)
-- **ad effects** (FACT): ad1: bidi6 hso0 lso0 spark w092f; ad2: bidi6 fuel hso0 lso0 spark w092f; ad5: bidi6 hso0 lso0 w092f; ad7: fuel hso8 spark; ad8: fuel spark; ad9: fuel; ad10: bidi6 hso0 hso8 lso0 spark w092f; ad12: fuel
+- **ad effects** (FACT): ad1: bidi6 hso0 hso7 lso0 spark w092f; ad2: bidi6 fuel hso0 hso7 lso0 spark w092f; ad5: bidi6 hso0 hso7 lso0 w092f; ad7: fuel hso8 hso9 spark; ad8: fuel hso9 spark; ad9: fuel hso9; ad10: bidi6 hso0 hso7 hso8 lso0 spark w092f; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 245a
 - **ram pages** (FACT): 0100(154672/117974) 0200(217117/121013) 0300(137870/98735) 0400(20225/22564) 0500(1881/5274) 0600(0/256) 0700(13166/2234) 0900(10698/31985) 0d00(2510/0) 1f00(0/63466)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: bidi6 hso0 lso0 lso4 lso5 w092f
-- **drivers injector** (INFERENCE): 1
+- **hsi5 hsi6 effects** (FACT): sq5: bidi6 hso0 hso7 lso0 lso4 lso5 w092f
+- **drivers injector** (INFERENCE): 2 (HSO6 and HSO7. The runs pulse HSO6 only, and HSO7 only while cranking; the code holds a ch6 and a ch7 bank descriptor, and in C3P1 the fire-pattern word 0x5555, picked while RAM 0x0430 is 0, skips every bank-1 slot; with 0xFFFF both banks fire. Boards catalogue, eec-iv/rom-demand.md section 2)
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (HSO0)
 - **drivers on off** (INFERENCE): 10 (HSO7,HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
@@ -1375,31 +1414,32 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11298 us, duty 0.60 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 8 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch8 pulses only in mid,high; held high in keyon_early,crank,idle; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch8 fixed frequency 160 Hz, duty mid 0.73 high 0.69 (pulses only in mid,high; held high in keyon_early,crank,idle); moved by ad10=3c0,ad7=040,ad8=040,ad9=040,low3,nobp,sq5; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,low3); LSO4: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=1.00 high=0.54 (moved by sq5); LSO5: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00; LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: PWM 10 Hz duty 0.16; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,low3)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 67 new PCs; moves bidi6 fuel lso0 spark w092f); HSI3 (sq3: 210 new PCs \| low3: 327 new PCs; moves bidi6 lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 8 new PCs); HSI5 (sq5: 166 new PCs; moves bidi6 lso0 lso4 w092f); HSI7 (sq7: 7 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 67 new PCs; moves bidi6 fuel hso8 hso9 lso0 spark w092f); HSI3 (sq3: 210 new PCs \| low3: 327 new PCs; moves bidi6 hso8 lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 8 new PCs); HSI5 (sq5: 166 new PCs; moves bidi6 hso8 lso0 lso4 w092f); HSI7 (sq7: 7 new PCs)
 - **ad channels** (FACT): 0(45/s) 1(45/s) 2(45/s) 3(45/s) 5(45/s) 7(45/s) 8(45/s) 9(45/s) 10(45/s) 11(45/s) 12(45/s) 15(45/s)
-- **ad effects** (FACT): ad1: spark; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 lso0 w092f; ad8: bidi6 fuel lso0 spark w092f; ad9: bidi6 fuel lso0 spark w092f; ad12: fuel
+- **ad effects** (FACT): ad1: spark; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 hso8 hso9 lso0 w092f; ad8: bidi6 fuel hso8 hso9 lso0 spark w092f; ad9: bidi6 fuel hso8 hso9 lso0 spark w092f; ad10: hso8; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 245a
 - **ram pages** (FACT): 0100(153877/118668) 0200(216463/121418) 0300(142194/100169) 0400(21991/24324) 0500(1860/5218) 0600(0/256) 0700(12391/1969) 0900(10696/31746) 0d00(2482/0) 1f00(0/63231)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6 once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: bidi6 lso0 lso4 w092f
+- **hsi5 hsi6 effects** (FACT): sq5: bidi6 hso8 lso0 lso4 w092f
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (BIDI1)
-- **drivers on off** (INFERENCE): 9 (HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO8,BIDI1)
+- **drivers on off** (INFERENCE): 8 (HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
 - **watchdog line** (INFERENCE): LSO6
 
 ## LHBL2 v3-d9f7c296a88b958c
@@ -1412,31 +1452,32 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11298 us, duty 0.60 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 8 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch8 pulses only in mid,high; held high in keyon_early,crank,idle; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch8 fixed frequency 160 Hz, duty mid 0.77 high 0.74 (pulses only in mid,high; held high in keyon_early,crank,idle); moved by ad10=3c0,ad7=040,ad8=040,ad9=040,low3,nobp,sq5; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0); LSO4: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=1.00 mid=1.00 high=0.55 (moved by sq5); LSO5: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00; LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: PWM 10 Hz duty 0.16; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (low2: 31 new PCs \| nobp: 39 new PCs; moves bidi6 fuel lso0 spark w092f); HSI3 (sq3: 210 new PCs \| low3: 302 new PCs; moves bidi6 lso0 w092f); HSI4 (sq4: 43 new PCs \| low4: 8 new PCs); HSI5 (sq5: 175 new PCs; moves lso4); HSI7 (sq7: 7 new PCs \| low7: 31 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (low2: 31 new PCs \| nobp: 39 new PCs; moves bidi6 fuel hso8 hso9 lso0 spark w092f); HSI3 (sq3: 210 new PCs \| low3: 302 new PCs; moves bidi6 hso8 lso0 w092f); HSI4 (sq4: 43 new PCs \| low4: 8 new PCs); HSI5 (sq5: 175 new PCs; moves hso8 lso4); HSI7 (sq7: 7 new PCs \| low7: 31 new PCs)
 - **ad channels** (FACT): 0(45/s) 1(45/s) 2(45/s) 3(45/s) 5(45/s) 7(45/s) 8(45/s) 9(45/s) 10(45/s) 11(45/s) 12(45/s) 15(45/s)
-- **ad effects** (FACT): ad1: bidi6 lso0 spark w092f; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel lso0 w092f; ad8: bidi6 fuel lso0 spark w092f; ad9: bidi6 fuel lso0 w092f; ad12: fuel
+- **ad effects** (FACT): ad1: bidi6 lso0 spark w092f; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso8 hso9 lso0 w092f; ad8: bidi6 fuel hso8 hso9 lso0 spark w092f; ad9: bidi6 fuel hso8 hso9 lso0 w092f; ad10: hso8; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 245e
 - **ram pages** (FACT): 0100(154381/119019) 0200(217431/120585) 0300(140300/100496) 0400(24208/23898) 0500(1867/5234) 0600(0/256) 0700(12443/1978) 0900(10686/31836) 0d00(2494/0) 1f00(0/63286)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ALT0 ch6 once per cycle; LHBL0.bin ch6 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: lso4
+- **hsi5 hsi6 effects** (FACT): sq5: hso8 lso4
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (BIDI1)
-- **drivers on off** (INFERENCE): 9 (HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO8,BIDI1)
+- **drivers on off** (INFERENCE): 8 (HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
 - **watchdog line** (INFERENCE): LSO6
 - **member differences** (FACT): LHBL0.bin: injector mode, BIDI
 
@@ -1450,30 +1491,32 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1197 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, set together
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch3 pulses only in mid; held high in high; ch8 pulses only in keyon_early,crank,idle; held high in mid,high; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch3 pulses only in mid; held high in high; moved by ad0=3c0,ad10=040,ad10=3c0,ad11=3c0,ad12=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=040,ad9=3c0,low3,nobp,sq3,sq5; ch8 fixed frequency 160 Hz, duty keyon_early 0.75 crank 0.75 idle 0.75 (pulses only in keyon_early,crank,idle; held high in mid,high); moved by ad7=040,low3,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off at key-on, on when running (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0); LSO4: on in the base run, switched in another run; LSO5: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00; LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: off in the base run, switched in another run; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): off at key-on, on when running (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 97 new PCs; moves bidi6 fuel lso0 spark w092f); HSI3 (sq3: 226 new PCs \| low3: 256 new PCs; moves bidi6 fuel lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 9 new PCs); HSI5 (sq5: 89 new PCs); HSI7 (sq7: 8 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 97 new PCs; moves bidi6 fuel hso3 hso8 hso9 lso0 spark w092f); HSI3 (sq3: 226 new PCs; moves hso3 \| low3: 256 new PCs; moves bidi6 fuel hso3 hso8 lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 9 new PCs); HSI5 (sq5: 89 new PCs; moves hso3); HSI7 (sq7: 8 new PCs)
 - **ad channels** (FACT): 0(42/s) 1(42/s) 2(42/s) 3(42/s) 5(42/s) 7(42/s) 8(42/s) 9(42/s) 10(42/s) 11(42/s) 12(42/s) 15(42/s)
-- **ad effects** (FACT): ad1: bidi6 lso0 spark w092f; ad2: bidi6 lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel lso0 spark w092f; ad8: bidi6 fuel lso0 spark w092f; ad9: bidi6 fuel lso0 spark w092f; ad12: fuel spark
+- **ad effects** (FACT): ad0: hso3; ad1: bidi6 lso0 spark w092f; ad2: bidi6 lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso3 hso8 hso9 lso0 spark w092f; ad8: bidi6 fuel hso3 hso9 lso0 spark w092f; ad9: bidi6 fuel hso3 hso9 lso0 spark w092f; ad10: hso3; ad11: hso3; ad12: fuel hso3 spark
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 2417
 - **ram pages** (FACT): 0100(144122/112416) 0200(219569/117221) 0300(129898/92028) 0400(11198/13935) 0500(1800/5058) 0600(0/256) 0700(10852/2542) 0900(10674/31043) 0d00(2402/0) 1f00(0/62479)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6, ch7 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
+- **hsi5 hsi6 effects** (FACT): sq5: hso3
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 0
-- **drivers on off** (INFERENCE): 11 (HSO3,HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,BIDI1,092F.2,092F.3,092F.4)
+- **drivers pwm or pulse** (INFERENCE): 1 (HSO8)
+- **drivers on off** (INFERENCE): 10 (HSO3,HSO9,LSO0,LSO4,LSO5,LSO7,BIDI1,092F.2,092F.3,092F.4)
 - **watchdog line** (INFERENCE): LSO6
 
 ## VET1 v3-50a1cbf89b0f2180
@@ -1486,6 +1529,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SAW on HSO8
+- **ignition pulse by speed** (FACT): HSO8 SAW: 1131 us, duty 0.04 at 800 rpm; 1046 us, duty 0.13 at 2500 rpm
 - **ignition catalogue** (FACT): EDIS-6: type byte [0xc9fe] = 4; SAW on HSO ch8, table 0x5486
 - **injector channels** (FACT): 0,1,2,3,4,5
 - **injector mode** (FACT): sequential: 6 channels, one per cylinder, each once per cycle
@@ -1506,7 +1550,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **ram pages** (FACT): 0100(89467/83301) 0200(167803/75506) 0300(152731/90272) 0400(48589/55451) 0500(33939/31416) 0600(1606/1170) 0700(18002/4619) 0800(768/768) 0900(8202/34747) 0d00(3420/0) 1000(0/4140) 1f00(0/76104)
 - **air metering catalogue** (INFERENCE): MAF: MAF-shaped curve 0xBE22 changes a run when scaled; bench injectors: 6 ch once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: w0942
+- **hsi5 hsi6 effects** (FACT): sq5: w0942
 - **drivers injector** (INFERENCE): 6
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (DCO0)
@@ -1522,6 +1566,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 0,1,2,3,4,6,7,8
 - **injector mode** (FACT): sequential: 8 channels, one per cylinder, each once per cycle
@@ -1555,25 +1600,26 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **processor** (FACT): 8061
 - **image bytes** (FACT): 57344
 - **banks** (FACT): 1 (56 KB image)
-- **cylinders** (UNKNOWN): UNKNOWN
+- **cylinders** (INFERENCE): 8 (INFERENCE: its two injector channels each fire once per 8 PIPs, the A1C pattern, i.e. once per cycle of an 8-cylinder engine at 4 PIPs/rev; catalogue: UNKNOWN)
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9233 us, duty 0.49 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 8 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch0 held high; ch1 held high in keyon_early,keyon_late; ch2 engine-synchronous, 0.60 per PIP; moved by nobp; ch4 narrow pulse per PIP (38 us at 800, 24 us at 2500 rpm); ch8 held high; moved by ad7=040,ad8=040,ad8=3c0,ad9=3c0,low3,nobp,sq3; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch0 held high; ch1 held high in keyon_early,keyon_late; ch2 engine-synchronous, 0.60 per PIP; moved by nobp; ch4 narrow pulse per PIP (38 us at 800, 24 us at 2500 rpm); ch8 held high; moved by ad7=040,ad8=040,ad8=3c0,ad9=3c0,low3,nobp,sq3; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off at key-on, on when running (moved by ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,nobp); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.4 (BIDI image bit 6): off at key-on, on when running (moved by ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,nobp)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,13
 - **hsi mask lines** (FACT): 0,1,2,4,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 10 new PCs); HSI2 (nobp: 21 new PCs; moves bidi6 fuel hso2 hso8 lso0 spark w092f); HSI3 (sq3: 227 new PCs; moves fuel hso8 \| low3: 352 new PCs; moves fuel hso8 spark w092f); HSI4 (sq4: 9 new PCs \| low4: 7 new PCs); HSI5 (sq5: 47 new PCs); HSI7 (sq7: 9 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 10 new PCs); HSI2 (nobp: 21 new PCs; moves bidi6 fuel hso2 hso8 hso9 lso0 spark w092f); HSI3 (sq3: 227 new PCs; moves fuel hso8 \| low3: 352 new PCs; moves fuel hso8 spark w092f); HSI4 (sq4: 9 new PCs \| low4: 7 new PCs); HSI5 (sq5: 47 new PCs); HSI7 (sq7: 9 new PCs)
 - **ad channels** (FACT): 0(67/s) 1(67/s) 2(67/s) 3(67/s) 7(67/s) 8(67/s) 9(67/s) 10(67/s) 11(67/s) 12(67/s) 15(67/s)
-- **ad effects** (FACT): ad2: fuel; ad7: bidi6 fuel hso8 lso0 spark w092f; ad8: bidi6 fuel hso8 lso0 spark w092f; ad9: bidi6 fuel hso8 lso0 spark w092f; ad12: fuel spark
+- **ad effects** (FACT): ad2: fuel; ad7: bidi6 fuel hso8 hso9 lso0 spark w092f; ad8: bidi6 fuel hso8 hso9 lso0 spark w092f; ad9: bidi6 fuel hso8 hso9 lso0 spark w092f; ad12: fuel spark
 - **windows 0900 0fff** (FACT): 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code; only the 092F/0930 ports and a 0C80 read
 - **ram pages** (FACT): 0100(179176/182693) 0200(434256/211275) 0300(8093/15110) 0400(18701/2461) 0900(27866/13378) 0d00(2224/0) 1f00(2222/0)
@@ -1595,6 +1641,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 13081 us, duty 0.70 at 800 rpm; 2383 us, duty 0.40 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
@@ -1632,28 +1679,29 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 9374 us, duty 0.50 at 800 rpm; 3000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5 (50 % duty); no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 8 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch3 held high in high; ch4 narrow pulse per PIP (41 us at 800, 98 us at 2500 rpm); ch8 held high; moved by ad7=040,ad8=040,nobp; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch3 held high in high; moved by ad10=040; ch4 narrow pulse per PIP (41 us at 800, 98 us at 2500 rpm); ch8 held high; moved by ad7=040,ad8=040,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0); LSO4: on in the base run, switched in another run (moved by sq5); LSO5: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00; LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: off in the base run, switched in another run; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00 (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,1,2,4,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 10 new PCs); HSI2 (nobp: 50 new PCs; moves bidi6 fuel hso8 lso0 spark w092f); HSI3 (sq3: 230 new PCs; moves w092f \| low3: 271 new PCs; moves bidi6 fuel lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 16 new PCs); HSI5 (sq5: 120 new PCs; moves lso4); HSI7 (sq7: 7 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 10 new PCs); HSI2 (nobp: 50 new PCs; moves bidi6 fuel hso8 hso9 lso0 spark w092f); HSI3 (sq3: 230 new PCs; moves w092f \| low3: 271 new PCs; moves bidi6 fuel lso0 w092f); HSI4 (sq4: 12 new PCs \| low4: 16 new PCs); HSI5 (sq5: 120 new PCs; moves lso4); HSI7 (sq7: 7 new PCs)
 - **ad channels** (FACT): 0(47/s) 1(47/s) 2(47/s) 3(47/s) 5(47/s) 7(47/s) 8(47/s) 9(47/s) 10(47/s) 11(47/s) 12(47/s) 15(47/s)
-- **ad effects** (FACT): ad1: bidi6 lso0 w092f; ad2: bidi6 fuel lso0 w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso8 lso0 spark w092f; ad8: bidi6 hso8 lso0 spark w092f; ad9: bidi6 fuel lso0 w092f; ad10: spark; ad12: fuel
+- **ad effects** (FACT): ad1: bidi6 lso0 w092f; ad2: bidi6 fuel lso0 w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso8 hso9 lso0 spark w092f; ad8: bidi6 hso8 hso9 lso0 spark w092f; ad9: bidi6 fuel hso9 lso0 w092f; ad10: hso3 spark; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 23bd
 - **ram pages** (FACT): 0100(151424/114237) 0200(227128/119430) 0300(131536/96873) 0400(11505/12046) 0500(2067/5770) 0600(0/256) 0700(12413/2746) 0900(10700/34095) 0d00(2758/0)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve (the 12-point curve at 0xB342 that passes the shape test is searched with an RPM-type input); bench injectors: ch6 once per cycle
 - **transmission catalogue** (FACT): automatic (E4OD)
-- **vss line effects** (FACT): sq5: lso4
+- **hsi5 hsi6 effects** (FACT): sq5: lso4
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (HSO4)
@@ -1670,28 +1718,29 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11838 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels once per revolution, set together
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch8 held high; moved by ad7=040,nobp; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch8 held high; moved by ad7=040,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off at key-on, on when running (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0); LSO4: on in the base run, switched in another run (moved by sq5); LSO5: off in the base run, switched in another run; LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: PWM 7 Hz duty 0.04; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run; 092F.4 (BIDI image bit 6): off at key-on, on when running (moved by ad1=040,ad2=3c0,ad5=040,ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f,13,17,1b,1f
 - **hsi mask lines** (FACT): 0,2,4,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 100 new PCs; moves bidi6 fuel hso8 lso0 spark w092f); HSI3 (sq3: 255 new PCs \| low3: 358 new PCs; moves bidi6 fuel lso0 w092f); HSI4 (sq4: 14 new PCs \| low4: 9 new PCs); HSI5 (sq5: 502 new PCs; moves bidi6 lso0 lso4 w092f); HSI7 (sq7: 8 new PCs \| low7: 0 new PCs; moves w092f)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 100 new PCs; moves bidi6 fuel hso8 hso9 lso0 spark w092f); HSI3 (sq3: 255 new PCs \| low3: 358 new PCs; moves bidi6 fuel lso0 w092f); HSI4 (sq4: 14 new PCs \| low4: 9 new PCs); HSI5 (sq5: 502 new PCs; moves bidi6 lso0 lso4 w092f); HSI7 (sq7: 8 new PCs \| low7: 0 new PCs; moves w092f)
 - **ad channels** (FACT): 0(44/s) 1(44/s) 2(44/s) 3(44/s) 5(44/s) 7(44/s) 8(44/s) 9(44/s) 10(44/s) 11(44/s) 12(44/s) 15(44/s)
-- **ad effects** (FACT): ad1: bidi6 lso0 spark w092f; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso8 lso0 spark w092f; ad8: bidi6 fuel lso0 spark w092f; ad9: bidi6 fuel lso0 spark w092f; ad10: spark; ad12: fuel spark
+- **ad effects** (FACT): ad1: bidi6 lso0 spark w092f; ad2: bidi6 fuel lso0 spark w092f; ad5: bidi6 lso0 w092f; ad7: bidi6 fuel hso8 hso9 lso0 spark w092f; ad8: bidi6 fuel hso9 lso0 spark w092f; ad9: bidi6 fuel hso9 lso0 spark w092f; ad10: spark; ad12: fuel spark
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 241f
 - **ram pages** (FACT): 0100(154706/117338) 0200(219314/122875) 0300(138594/97323) 0400(16672/18716) 0500(1866/5234) 0600(0/256) 0700(12379/1952) 0900(10674/31792) 0d00(2490/0) 1f00(0/63209)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6 twice per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: bidi6 lso0 lso4 w092f
-- **drivers injector** (INFERENCE): 2
+- **hsi5 hsi6 effects** (FACT): sq5: bidi6 lso0 lso4 w092f
+- **drivers injector** (INFERENCE): 2 (reference image; member images differ: KID2 1; the most is 2)
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (BIDI1)
 - **drivers on off** (INFERENCE): 9 (HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4)
@@ -1708,22 +1757,23 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 8
 - **pips per rev run** (FACT): 4
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 11839 us, duty 0.63 at 800 rpm; 1198 us, duty 0.20 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 8 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.25 0.25
-- **other hso** (FACT): ch4 narrow pulse per PIP (41 us at 800, 98 us at 2500 rpm); ch8 pulses only in keyon_early,crank,idle; held high in mid,high; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch4 narrow pulse per PIP (41 us at 800, 98 us at 2500 rpm); ch8 fixed frequency 160 Hz, duty keyon_early 0.99 crank 0.99 idle 0.99 (pulses only in keyon_early,crank,idle; held high in mid,high); moved by ad7=040,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=0.00 high=0.00 (moved by ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,nobp); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; BIDI1: off in the base run, switched in another run; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.4 (BIDI image bit 6): levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=0.00 high=0.00 (moved by ad7=040,ad7=3c0,ad8=040,ad8=3c0,ad9=3c0,nobp)
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,13
 - **hsi mask lines** (FACT): 0,1,2,4,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 7 new PCs); HSI2 (nobp: 25 new PCs; moves bidi6 fuel lso0 w092f); HSI3 (sq3: 264 new PCs \| low3: 400 new PCs); HSI4 (sq4: 10 new PCs \| low4: 9 new PCs); HSI5 (sq5: 61 new PCs); HSI7 (sq7: 7 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 7 new PCs); HSI2 (nobp: 25 new PCs; moves bidi6 fuel hso8 hso9 lso0 w092f); HSI3 (sq3: 264 new PCs \| low3: 400 new PCs); HSI4 (sq4: 10 new PCs \| low4: 9 new PCs); HSI5 (sq5: 61 new PCs); HSI7 (sq7: 7 new PCs)
 - **ad channels** (FACT): 1(69/s) 2(69/s) 3(69/s) 7(69/s) 8(69/s) 9(69/s) 10(69/s) 11(69/s) 12(69/s) 15(69/s)
-- **ad effects** (FACT): ad1: spark; ad2: fuel spark; ad7: bidi6 lso0 spark w092f; ad8: bidi6 lso0 spark w092f; ad9: bidi6 fuel lso0 w092f; ad12: fuel
+- **ad effects** (FACT): ad1: spark; ad2: fuel spark; ad7: bidi6 hso8 hso9 lso0 spark w092f; ad8: bidi6 hso9 lso0 spark w092f; ad9: bidi6 fuel hso9 lso0 w092f; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 2478
 - **ram pages** (FACT): 0100(183210/145208) 0200(221582/155119) 0300(53836/65839) 0400(3154/8666) 0500(0/254) 0700(6731/1293) 0800(10316/1799) 0900(10702/11755) 0d00(4210/0) 1f00(0/77507)
@@ -1731,8 +1781,8 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (UNKNOWN): UNKNOWN
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (HSO4)
-- **drivers on off** (INFERENCE): 6 (HSO8,HSO9,LSO0,LSO7,BIDI1,092F.4)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO4,HSO8)
+- **drivers on off** (INFERENCE): 5 (HSO9,LSO0,LSO7,BIDI1,092F.4)
 - **watchdog line** (INFERENCE): LSO6
 
 ## UNKNOWN (SUB2) v3-75ea42562a29174f
@@ -1745,32 +1795,33 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 16030 us, duty 0.64 at 800 rpm; 2962 us, duty 0.37 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **pip sync narrow outputs** (FACT): HSO4
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): grouped: 2 channels for 6 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): per PIP: 0.50 0.50
-- **other hso** (FACT): ch3 held high in high; ch4 narrow pulse per PIP (60 us at 800, 29 us at 2500 rpm); ch8 pulses only in keyon_early,crank,idle; held high in mid,high; ch9 held high in keyon_early,keyon_late
+- **other hso** (FACT): ch3 held high in high; moved by ad10=040; ch4 narrow pulse per PIP (60 us at 800, 29 us at 2500 rpm); ch8 fixed frequency 160 Hz, duty keyon_early 0.99 crank 0.99 idle 0.77 (pulses only in keyon_early,crank,idle; held high in mid,high); moved by ad10=3c0,ad7=040,ad8=040,ad8=3c0,low4,nobp; ch9 held high in keyon_early,keyon_late; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO4: on in the base run, switched in another run (moved by sq5); LSO5: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=0.00 mid=0.00 high=1.00 (moved by sq5); LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.0 (BIDI image bit 2): on; 092F.1 (BIDI image bit 3): on; 092F.2 (BIDI image bit 4): on in the base run, switched in another run; 092F.3 (BIDI image bit 5): on in the base run, switched in another run
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 03,07,0b,0f
 - **hsi mask lines** (FACT): 0,1,2,4,5,7
-- **hsi lines reacting** (FACT): HSI1 (sq1: 11 new PCs); HSI2 (nobp: 90 new PCs; moves fuel spark); HSI3 (sq3: 231 new PCs \| low3: 276 new PCs; moves fuel); HSI4 (sq4: 16 new PCs \| low4: 12 new PCs); HSI5 (sq5: 204 new PCs; moves lso4 lso5); HSI7 (sq7: 11 new PCs \| low7: 9 new PCs)
+- **hsi lines reacting** (FACT): HSI1 (sq1: 11 new PCs); HSI2 (nobp: 90 new PCs; moves fuel hso8 hso9 spark); HSI3 (sq3: 231 new PCs \| low3: 276 new PCs; moves fuel); HSI4 (sq4: 16 new PCs \| low4: 12 new PCs; moves hso8); HSI5 (sq5: 204 new PCs; moves lso4 lso5); HSI7 (sq7: 11 new PCs \| low7: 9 new PCs)
 - **ad channels** (FACT): 0(46/s) 1(46/s) 2(46/s) 3(46/s) 5(46/s) 7(46/s) 8(46/s) 9(46/s) 10(46/s) 11(46/s) 12(46/s) 15(46/s)
-- **ad effects** (FACT): ad1: spark; ad2: fuel spark w092f; ad7: fuel spark w092f; ad8: fuel spark; ad9: fuel; ad10: spark; ad12: fuel
+- **ad effects** (FACT): ad1: spark; ad2: fuel spark w092f; ad7: fuel hso8 hso9 spark w092f; ad8: fuel hso8 hso9 spark; ad9: fuel hso9; ad10: hso3 hso8 spark; ad12: fuel
 - **windows 0900 0fff** (FACT): 091f CART/ports W; 0928-0929 CART/ports W; 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): 19200 group: DCL on; Go CART CCR 0x93 at 2417
 - **ram pages** (FACT): 0100(151738/115265) 0200(226240/122207) 0300(138205/95895) 0400(12476/15191) 0500(1962/5490) 0600(0/256) 0700(11506/2201) 0900(10712/32951) 0d00(2618/0) 1f00(0/64413)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve in the ROM; bench injectors: ch6 once per cycle
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **vss line effects** (FACT): sq5: lso4 lso5
+- **hsi5 hsi6 effects** (FACT): sq5: lso4 lso5
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (HSO4)
-- **drivers on off** (INFERENCE): 8 (HSO3,HSO8,HSO9,LSO4,LSO5,LSO7,092F.2,092F.3)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO4,HSO8)
+- **drivers on off** (INFERENCE): 7 (HSO3,HSO9,LSO4,LSO5,LSO7,092F.2,092F.3)
 - **watchdog line** (INFERENCE): LSO6
 
 ## UNKNOWN (0DDB) v3-c50e18b93ebbafe5
@@ -1783,27 +1834,29 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12499 us, duty 0.50 at 800 rpm; 4000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 6,7
 - **injector mode** (FACT): 2 channels, a pulse every PIP
 - **injector set order** (FACT): HSO6 HSO7
 - **crank fuel** (FACT): all injector channels every PIP
-- **other hso** (FACT): ch2 engine-synchronous, 2.00 per PIP; moved by ad2=040,ad8=040,ad9=040; ch8 pulses only in high; held high in idle,mid
+- **other hso** (FACT): ch2 engine-synchronous, 2.00 per PIP; moved by ad2=040,ad8=040,ad9=040; ch8 pulses only in high; held high in idle,mid; moved by ad10=040,ad2=040,sq5
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.4 (BIDI image bit 6): on
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 10
 - **hsi mask lines** (FACT): 0,2,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 25 new PCs; moves fuel hso6 pulse hso7 pulse); HSI3 (sq3: 320 new PCs; moves hso6 pulse hso7 pulse \| low3: 328 new PCs; moves hso6 pulse hso7 pulse); HSI4 (sq4: 10 new PCs \| low4: 25 new PCs); HSI5 (sq5: 169 new PCs); HSI7 (sq7: 6 new PCs)
+- **hsi lines reacting** (FACT): HSI2 (nobp: 25 new PCs; moves fuel hso6 pulse hso7 pulse); HSI3 (sq3: 320 new PCs; moves hso6 pulse hso7 pulse \| low3: 328 new PCs; moves hso6 pulse hso7 pulse); HSI4 (sq4: 10 new PCs \| low4: 25 new PCs); HSI5 (sq5: 169 new PCs; moves hso8); HSI7 (sq7: 6 new PCs)
 - **hsi level bits tested** (FACT): 3
 - **ad channels** (FACT): 0(91/s) 2(91/s) 3(91/s) 7(91/s) 8(91/s) 9(91/s) 10(91/s) 11(91/s) 12(91/s) 15(91/s)
-- **ad effects** (FACT): ad2: hso2 hso6 pulse stops/starts hso7 pulse stops/starts inj_w spark; ad8: fuel hso2 hso6 pulse hso7 pulse; ad9: fuel hso2 hso6 pulse hso7 pulse spark
+- **ad effects** (FACT): ad2: hso2 hso6 pulse stops/starts hso7 pulse stops/starts hso8 inj_w spark; ad8: fuel hso2 hso6 pulse hso7 pulse; ad9: fuel hso2 hso6 pulse hso7 pulse spark; ad10: hso8
 - **windows 0900 0fff** (FACT): 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code; only the 092F/0930 ports and a 0C80 read
 - **ram pages** (FACT): 0100(263918/255326) 0200(240148/131029) 0300(22393/1983) 0900(35214/16898) 0d00(2836/0) 1f00(2834/0)
 - **air metering catalogue** (INFERENCE): speed density by absence: no MAF-shaped curve; bench: ch6 and ch7 each pulse once per PIP (whether these are injectors is UNKNOWN)
 - **transmission catalogue** (UNKNOWN): UNKNOWN
+- **hsi5 hsi6 effects** (FACT): sq5: hso8
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (HSO2)
@@ -1820,6 +1873,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12500 us, duty 0.50 at 800 rpm; 4000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 2,6,7
 - **injector mode** (FACT): mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle
@@ -1857,6 +1911,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (INFERENCE): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12500 us, duty 0.50 at 800 rpm; 4000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (INFERENCE): TFI: SPOUT on HSO ch5; no SAW code
 - **injector channels** (FACT): 2,6,7
 - **injector mode** (FACT): mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle
@@ -1893,6 +1948,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6 (3DBC: '6 Cyl Auto' [TI]; 1DCD and 1DKD by INFERENCE from the shared strategy)
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12500 us, duty 0.50 at 800 rpm; 4000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (UNKNOWN): UNKNOWN: HSI0 is enabled but there is no PIP processing and no spark or injector output on the bench
 - **injector channels** (FACT): 2,6,7
 - **injector mode** (FACT): grouped: 3 channels for 6 cylinders, each once per cycle, set at different times
@@ -1919,7 +1975,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 0
 - **drivers on off** (INFERENCE): 10 (HSO8,LSO0,LSO4,LSO5,LSO7,092F.0,092F.1,092F.2,092F.3,092F.4)
 - **watchdog line** (INFERENCE): LSO2,LSO3,LSO6
-- **conflicts** (CONFLICT): ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)
+- **corrections** (FACT): ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## 93DA v3-775a72c473e8b2c1
@@ -1932,22 +1988,23 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **cylinders** (FACT): 6
 - **pips per rev run** (FACT): 3
 - **ignition run** (FACT): SPOUT on HSO5
+- **ignition pulse by speed** (FACT): HSO5 SPOUT: 12500 us, duty 0.50 at 800 rpm; 4000 us, duty 0.50 at 2500 rpm
 - **ignition catalogue** (UNKNOWN): UNKNOWN: no PIP processing on the bench
 - **injector channels** (FACT): 2,6,7
 - **injector mode** (FACT): grouped: 3 channels for 6 cylinders, each once per cycle, set at different times
 - **injector set order** (FACT): HSO2 HSO6 HSO7
 - **crank fuel** (FACT): all injector channels every PIP
-- **other hso** (FACT): ch8 pulses only in idle; held high in keyon_early,crank,mid,high
+- **other hso** (FACT): ch8 fixed frequency 160 Hz, duty idle 0.46 (pulses only in idle; held high in keyon_early,crank,mid,high); moved by ad8=040,ad8=3c0,ad9=3c0,low3,nobp
 - **hso timer channels** (FACT): A
 - **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad8=040); LSO1: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00; LSO6: fast toggles (watchdog-type) (moved by ad4=040,ad7=3c0,ad8=040,ad9=3c0,low3,low4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
 - **port 092f from bidi image** (FACT): no
 - **port 092f bits switched** (FACT): written, constant
 - **hsi mask lines** (FACT): 0,2,5,7
-- **hsi lines reacting** (FACT): HSI2 (nobp: 47 new PCs; moves fuel spark); HSI3 (sq3: 295 new PCs \| low3: 336 new PCs; moves fuel lso6 spark); HSI4 (low4: 0 new PCs; moves lso6); HSI5 (sq5: 58 new PCs)
-- **start gate** (FACT): HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set) after 90 timer counts with engine speed below the calibration limit, unless an 11-bit pulse-interval code on HSI7 equal to [Rf0+0x10] = 0x09B has been received (handler 0x2FE7: a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that; a match sets Ra0 bit 4, which 0x2EC8 tests). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).
+- **hsi lines reacting** (FACT): HSI2 (nobp: 47 new PCs; moves fuel hso8 spark); HSI3 (sq3: 295 new PCs \| low3: 336 new PCs; moves fuel hso8 lso6 spark); HSI4 (low4: 0 new PCs; moves lso6); HSI5 (sq5: 58 new PCs)
+- **start gate** (FACT): HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set). The routine at 0x2EC8 sets that bit only when all five hold: Ra0 bit 4 (code received) clear; the enable byte [Rf0+0x15] (0x01) non-zero; engine speed Rac below [Rf0+0xE] (0x07D0); [Ra2+0x2E] below [Rf0+0xC] (0x0618); the start-up timer [Ra2+0x54] above [Rf0+0x14] (0x5A). When any of the first four fails it takes the path at 0x2EF3, which sets Ra0 bit 4, so the gate then stays open. The HSI7 handler (0x2FE7) sets the same bit when an 11-bit pulse-interval code equal to [Rf0+0x10] = 0x09B arrives (a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).
 - **ad channels** (FACT): 0(139/s) 1(0/s) 2(139/s) 3(139/s) 4(139/s) 5(139/s) 6(139/s) 7(139/s) 8(139/s) 9(139/s) 10(139/s) 11(139/s) 15(139/s)
-- **ad effects** (FACT): ad4: lso6; ad7: lso6 spark; ad8: fuel lso0 lso6 spark; ad9: fuel lso6 spark
+- **ad effects** (FACT): ad4: lso6; ad7: lso6 spark; ad8: fuel hso8 lso0 lso6 spark; ad9: fuel hso8 lso6 spark
 - **windows 0900 0fff** (FACT): 092f-0930 ports 092F/0930 RW; 0d00-0d01 console test 0D00 R
 - **dcl catalogue** (FACT): none: no CART code; only the 092F/0930 ports and a 0C80 read
 - **ram pages** (FACT): 0100(203827/222090) 0200(305117/157134) 0300(32489/60509) 0400(150334/4686) 0900(1074/1) 0d00(4298/0) 1f00(2148/85465)
@@ -1955,10 +2012,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (FACT): manual
 - **drivers injector** (INFERENCE): 3
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 0
-- **drivers on off** (INFERENCE): 4 (HSO8,LSO0,LSO1,LSO7)
+- **drivers pwm or pulse** (INFERENCE): 1 (HSO8)
+- **drivers on off** (INFERENCE): 3 (LSO0,LSO1,LSO7)
 - **watchdog line** (INFERENCE): LSO6
-- **conflicts** (CONFLICT): ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)
+- **corrections** (FACT): ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## CCAQA eecv-CCAQA
@@ -1969,10 +2026,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 114688
 - **banks** (FACT): 2 (112 KB, [1, 8]); reset stub FF FA 23 2B (sjmp)
 - **cylinders** (INFERENCE): A4X2 6; VML0 8
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:1 01:1 02:1 03:1 04:1 05:1 06:1 07:1 08:264 09:1 0a:1 0b:1 0c:1 0d:1 0e:1 0f:1 11:1 13:1 15:1 16:1 17:1 27:263 2b:264 2d:263 2f:264
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 0/0/0/0 times in the foreground run
 - **hsi mask lines** (FACT): 0,5,6,7
@@ -1981,10 +2038,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): 'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147)
 - **air metering catalogue** (UNKNOWN): UNKNOWN
 - **transmission catalogue** (FACT): A4X2 manual; VML0 UNKNOWN
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## CDAN4 eecv-CDAN4
@@ -1995,10 +2052,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 114688
 - **banks** (FACT): 2 (112 KB, file order bank 1 then bank 8)
 - **cylinders** (FACT): 6 (3.8 V6) or 8 (4.6 V8)
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (FACT): vendor text: 'EDIS coil packs backed by a 36-1 crank trigger wheel'; not yet confirmed in the ROM (open question 13)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:109 02:109 04:109 06:109 08:109 0a:109 0c:109 0e:109 11:109 13:109 15:109 16:109 17:109
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/3/2/3 times in the foreground run
 - **hsi mask lines** (FACT): 0,6,7
@@ -2007,10 +2064,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): no access to the CART control registers (class 'no')
 - **air metering catalogue** (FACT): MAF and sequential injection ('sequential injection for up to 8 injectors, MAF air metering', vendor text); the definition has MAF_HI_ER/MAF_LO_ER scalars
 - **transmission catalogue** (FACT): manual or automatic, per catch code; '4R70W 4 speed automatic transmission or Tremec 5 speed manual'
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## CDAN6 eecv-CDAN6
@@ -2021,10 +2078,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 114688
 - **banks** (FACT): 2 (112 KB, [1, 8])
 - **cylinders** (INFERENCE): 8
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:109 02:109 04:109 06:109 08:109 0a:109 0c:109 0e:109 11:109 13:109 15:109 16:109 17:109
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/3/2/3 times in the foreground run
 - **hsi mask lines** (FACT): 0,6,7
@@ -2033,10 +2090,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): no access to the CART control registers (class 'no')
 - **air metering catalogue** (UNKNOWN): UNKNOWN
 - **transmission catalogue** (UNKNOWN): UNKNOWN (the FS1 JJE1 page has no transmission field)
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## CQAB1 eecv-CQAB1
@@ -2047,10 +2104,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 114688
 - **banks** (FACT): 2 (112 KB, reversed file order [8, 1])
 - **cylinders** (INFERENCE): 8
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:109 02:109 04:109 06:109 08:109 0a:109 0c:109 0e:109 11:109 13:109 15:109 16:109 17:109
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 16/3/2/3 times in the foreground run
 - **hsi mask lines** (FACT): 0,6,7
@@ -2059,10 +2116,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): no access to the CART control registers (class 'no')
 - **air metering catalogue** (UNKNOWN): UNKNOWN
 - **transmission catalogue** (FACT): automatic
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## NGIC9 eecv-NGIC9
@@ -2073,10 +2130,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 262144
 - **banks** (FACT): 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders); code in banks 0 and 8, calibration in bank 1, VID at 9:FF06
 - **cylinders** (FACT): 6
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:57 01:57 02:57 03:57 04:57 05:57 0c:57 16:57 17:57 18:57 20:57 21:57 22:57 23:57 24:57 25:57
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/8/3/13 times in the foreground run
 - **hsi mask lines** (FACT): 0,1,3,4,5,6,7
@@ -2085,10 +2142,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): 'no': 0900-09FF and most of 0C00-0C7F swept as RAM
 - **air metering catalogue** (INFERENCE): petrol speed density (TABLE_Volumetric_Efficiency at 1:2132, MAP scalers, no MAF label); petrol, dual fuel and dedicated LPG in one strategy
 - **transmission catalogue** (FACT): manual or automatic per catch code; axle 3.08, 3.23 or 3.45
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## NGICA eecv-NGICA
@@ -2099,10 +2156,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 262144
 - **banks** (FACT): 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)
 - **cylinders** (FACT): 6
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:57 01:57 02:57 03:57 04:57 05:57 0c:114 16:57 17:57 18:57 20:57 21:57 22:57 23:57 24:57 25:57
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/8/3/13 times in the foreground run
 - **hsi mask lines** (FACT): 0,1,3,4,5,6,7
@@ -2111,10 +2168,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): 'no' (as NGIC9)
 - **air metering catalogue** (FACT): dedicated LPG
 - **transmission catalogue** (FACT): automatic, 3.23:1
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## RZAU1 eecv-RZAU1
@@ -2125,10 +2182,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 262144
 - **banks** (FACT): 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders); the only image whose code spans all four banks
 - **cylinders** (INFERENCE): 8
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:8 02:8 04:8 06:8 08:8 0a:176 0c:8 0e:8 11:8 13:8 15:8 16:8 17:8 1f:8 2a:339
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/4/2/3 times in the foreground run
 - **hsi mask lines** (FACT): 0,1,3,6,7
@@ -2137,10 +2194,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN
 - **air metering catalogue** (UNKNOWN): UNKNOWN
 - **transmission catalogue** (UNKNOWN): UNKNOWN (the FS1 MRA0 pages have no transmission field)
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## RZASA eecv-RZASA
@@ -2151,10 +2208,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **image bytes** (FACT): 262144
 - **banks** (FACT): 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)
 - **cylinders** (INFERENCE): 8
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN in the ROM (no 8065 HSO model yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:8 02:8 04:8 06:8 08:8 0a:176 0c:8 0e:8 11:8 13:8 15:8 16:8 17:8 1f:8 2a:339
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 15/4/2/3 times in the foreground run
 - **hsi mask lines** (FACT): 0,1,3,6,7
@@ -2163,10 +2220,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): no access to the CART control registers (class 'no')
 - **air metering catalogue** (INFERENCE): MAF: the RZASA definition has 'Mass Air' and 'Fuel Injector' categories
 - **transmission catalogue** (INFERENCE): automatic: 4R70W for 2003, 4R75W for 2004 (search summary)
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
 
 ## P3MA v3-f2952ea2fa7fa1cd
@@ -2176,11 +2233,11 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **processor** (FACT): 8065 code in a 56 KB single-bank image
 - **image bytes** (FACT): 57344
 - **banks** (FACT): 1 (56 KB image)
-- **cylinders** (UNKNOWN): UNKNOWN (not run)
-- **ignition run** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **cylinders** (ROM-NOT-EXTRACTED): not extracted (the 8065 core does not run the interrupt code); catalogue: UNKNOWN (not run). INFERENCE: 8, from the vehicle "Thunderbird 5.0"
+- **ignition run** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **ignition catalogue** (UNKNOWN): UNKNOWN (the 8065 core has no HSO or interrupts yet)
-- **injector channels** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **injector mode** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **injector channels** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **injector mode** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **other hso** (FACT): start-up HSO commands (8061 format): 00:99 01:99 02:99 03:99 04:99 05:99 06:99 07:99 08:198 09:99 0a:99 0b:99 0c:99 0d:99 0e:99 0f:99 16:99
 - **lso** (FACT): I/O expander output bytes A/B/C/D changed 0/0/0/0 times in the foreground run
 - **hsi mask lines** (FACT): 0,5,7
@@ -2189,8 +2246,8 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **dcl catalogue** (FACT): code present (17-entry command table at 0x493E; CCR 0x9898 store to 0F28 at 21ae-21b2); static only, not run
 - **air metering catalogue** (INFERENCE): MAF (weak): a MAF-shaped curve at 0xA570 (28 pts, X up to 5 V), static only; scaling it changes nothing because the 8065 core runs no interrupts
 - **transmission catalogue** (UNKNOWN): UNKNOWN
-- **drivers injector** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers ignition** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers pwm or pulse** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
-- **drivers on off** (UNKNOWN): not run: interrupt-driven; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers injector** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers ignition** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers pwm or pulse** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
+- **drivers on off** (ROM-NOT-EXTRACTED): not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM
 - **extra stimulus** (FACT): foreground run 5 s, expander echo responder (hwscan65)
