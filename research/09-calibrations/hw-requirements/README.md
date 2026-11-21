@@ -25,6 +25,8 @@ the tables keep the behaviour and the name apart.
 | [hw-requirements.tsv](./hw-requirements.tsv) | The master table in full. One row per strategy (52 EEC-IV keys, P3M, 8 EEC-V groups); every column has a `_label` column |
 | [images.tsv](./images.tsv) | One row per image: injector and ignition channels, driver counts, and where a member image differs from its strategy's reference image |
 | [strategies.md](./strategies.md) | Every TSV field per strategy, with its label |
+| [compatibility.md](./compatibility.md) | Which strategies can run on which module: this survey's driver demand joined with the board catalogue's module families, the 4-to-6-cylinder answer, and EDIS-4/EDIS-6 pairings |
+| `runs/whatif/` | Base-run reports of patched copies (type byte, guard byte, PIPsC) used by compatibility.md section 6; the patched images are not kept |
 | `runs/base/` | The base-run part of every image's `hwscan` report (the full 47-run reports are about 50 MB; `tools/` rebuilds them) |
 | `runs/static.txt`, `runs/eecv/`, `runs/list.tsv` | The static I/O census (`hwstatic`), the 8065 foreground runs (`hwscan65`), and the image list the runs used |
 | `tools/` | The scanner crate (`hwscan`, `hwstatic`, `hwscan65`, `peek`, `rpmscan`) and the Python steps: `gen_list.py`, `parse.py`, `classify.py`, `report.py` |
