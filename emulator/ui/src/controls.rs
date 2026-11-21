@@ -13,6 +13,7 @@ use crate::gates::Control;
 use crate::machine::Machine;
 use eec_emu::engine::{EngineSim, IgnitionChoice};
 use eec_emu::periph::{HsoEdgeRing, STATES_PER_SECOND};
+use eec_emu::session::EngineSettings;
 
 /// Edges within this many machine states make a pin active; its rate is measured over them.
 pub const RATE_WINDOW: u64 = STATES_PER_SECOND / 2;
@@ -77,19 +78,33 @@ impl UserEngine {
         UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)) }
     }
 
-    /// Hands the user's values back to the engine.
-    pub fn apply(&self, e: &mut EngineSim) {
-        let [rpm, throttle, mph, brake, ambient] = self.sliders;
-        let c = &mut e.ctl;
-        c.rpm = rpm;
-        c.throttle = throttle / 100.0;
-        c.mph = mph;
-        c.brake = brake / 100.0;
-        c.ambient_c = ambient;
+    /// The engine command that hands the user's values back to `e`: only the controls whose
+    /// value differs.
+    pub fn settings(&self, e: &EngineSim) -> EngineSettings {
+        let mut s = slider_settings(self.sliders, e);
         if let Some((gear, hold)) = self.gear_hold {
-            c.gear = gear;
-            c.hold_rpm = hold;
+            s.gear = (gear != e.ctl.gear).then_some(gear);
+            s.hold = (hold != e.ctl.hold_rpm).then_some(hold);
         }
+        s
+    }
+}
+
+/// The engine command that puts the Vehicle tab's slider positions (RPM, throttle %, rollers
+/// MPH, brake %, ambient °C) into `e`: only the controls whose value differs, so a copy that
+/// changes nothing sends nothing.
+pub fn slider_settings(sliders: [f64; 5], e: &EngineSim) -> EngineSettings {
+    let [rpm, throttle, mph, brake, ambient] = sliders;
+    let c = &e.ctl;
+    // Compared as the engine stores them (throttle and brake as 0-1).
+    let differs = |now: f64, stored: f64, v: f64| (now != stored).then_some(v);
+    EngineSettings {
+        rpm: differs(c.rpm, rpm, rpm),
+        throttle: differs(c.throttle, throttle / 100.0, throttle),
+        mph: differs(c.mph, mph, mph),
+        brake: differs(c.brake, brake / 100.0, brake),
+        ambient: differs(c.ambient_c, ambient, ambient),
+        ..EngineSettings::default()
     }
 }
 
@@ -359,7 +374,7 @@ pub fn all(m: &Machine, scripted: bool, routine_sti: bool) -> Vec<Ctl> {
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
     use super::{Activity, Driver, HeldControls, Kind, UserEngine, all};
-    use crate::machine::{Machine, Plant, Rom};
+    use crate::machine::{Machine, Origin, Plant, Rom};
     use eec_emu::routine::{self, RoutineRun};
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -544,7 +559,9 @@ wait 1
         assert!(run.is_running());
         run.cancel(&mut m);
         let back = held.track(false, || panic!("read on release")).expect("handed back");
-        back.apply(m.engine_mut().expect("the engine"));
+        let s = back.settings(m.engine().expect("the engine"));
+        m.engine_command(s, Origin::Ui).expect("in range");
+        assert_eq!(m.log.len(), 1, "one command hands everything back: {:?}", m.log);
         let e = m.engine().expect("the engine");
         assert_eq!((e.ctl.gear, e.ctl.hold_rpm), (0, false), "gear and dyno are the user's again");
         assert_eq!((e.ctl.rpm, e.ctl.throttle, e.ctl.mph, e.ctl.brake, e.ctl.ambient_c), (900.0, 0.0, 3.0, 0.05, 20.0));
