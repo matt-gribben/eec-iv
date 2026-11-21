@@ -161,6 +161,23 @@ mod tests {
         assert_eq!(slug("  ***  "), "routine");
     }
 
+    /// The built-ins' descriptions, shown in the editor, follow the UI text rules (§8): one
+    /// short line, no hedge, no strategy name, no `0x` hex, no trailing period.
+    #[test]
+    fn builtin_descriptions_follow_the_text_rules() {
+        for (file, text) in BUILTIN {
+            let r = eec_emu::routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            let a = r.about.as_str();
+            assert_eq!(text.lines().filter(|l| l.starts_with("about")).count(), 1, "{file}: one line");
+            assert!(!a.is_empty() && a.len() <= 100, "{file}: {a}");
+            let words: Vec<&str> = a.split(|c: char| !c.is_alphanumeric()).collect();
+            for bad in ["about", "A9L", "GUFB", "TFI", "EDIS", "bench"] {
+                assert!(!words.contains(&bad), "{file}: {bad:?} in {a:?}");
+            }
+            assert!(!words.iter().any(|w| w.starts_with("0x")) && !a.ends_with('.'), "{file}: {a:?}");
+        }
+    }
+
     #[test]
     fn builtins_are_listed_first_and_cannot_be_deleted() {
         let mut lib = Library::load(None);

@@ -371,6 +371,16 @@ pub fn mono() -> &'static str {
 /// What a readout shows when it has no value.
 pub const NO_VALUE: &str = "--";
 
+/// `v` with `prec` decimals, never a negative zero: a value that rounds to zero shows as `0`,
+/// whatever its sign.
+pub fn fixed(v: f64, prec: usize) -> String {
+    let s = format!("{v:.prec$}");
+    match s.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|ch| ch == '0' || ch == '.') => rest.to_string(),
+        _ => s,
+    }
+}
+
 /// The theme saved in the settings. The system appearance is never followed.
 pub fn install(cx: &mut App) {
     apply(crate::settings::load().theme, cx);
@@ -587,8 +597,32 @@ pub fn lamp_dot(on: bool, size: f32, role: Role, driven: bool) -> Div {
     let t = tok();
     let c = t.c;
     let fill = c.fill(role);
-    let rim = if driven { c.info } else if on { t.bevel.map_or(fill, |b| b.shadow) } else { c.faint };
+    let rim = if driven { c.info } else if on { lit_rim(t, fill) } else { c.faint };
     div().size(px(size)).flex_none().rounded_full().border_1().border_color(rim).when(on, |d| d.bg(fill))
+}
+
+/// Text of colour `color` on a list row: on a selected row every text, a status badge or the
+/// muted text of a busy list included, takes the selected row's text colour, which is the one
+/// that reads on the selection.
+pub fn row_text(t: &Tokens, color: Rgba, selected: bool) -> Rgba {
+    if selected { t.c.on_selected } else { color }
+}
+
+/// `a` mixed into `b` at `k` (0-1), opaque.
+pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
+    Rgba { r: a.r * k + b.r * (1.0 - k), g: a.g * k + b.g * (1.0 - k), b: a.b * k + b.b * (1.0 - k), a: 1.0 }
+}
+
+/// The banner's background for a message in `role_text` (ERROR, WARN or INFO): a light tint of
+/// the role over the list colour, opaque, so nothing under the banner shows through it.
+pub fn banner_fill(t: &Tokens, role_text: Rgba) -> Rgba {
+    mix(role_text, t.c.list, 0.08)
+}
+
+/// The rim of a lit lamp filled with `fill`: the fill itself, or with bevels the dark bevel edge,
+/// so the lit shape meets the non-text floor on the grey face where a flat VGA fill does not.
+pub fn lit_rim(t: &Tokens, fill: Rgba) -> Rgba {
+    t.bevel.map_or(fill, |b| b.dark)
 }
 
 /// The dot of an indicator in panels, px.
@@ -601,10 +635,31 @@ fn driven_mark() -> Div {
     lamp_dot(true, DOT, Role::Info, false)
 }
 
-/// A tooltip builder for a fixed text.
+/// A tooltip builder for a fixed text, at the control label size ([`Tokens::t_ui`]; the kit's
+/// own tooltips are a step larger).
 pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = text.into();
-    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+    move |window, cx| Tooltip::new(text.clone()).text_size(px(tok().t_ui)).build(window, cx)
+}
+
+/// A [`tip`] that also shows the key binding of `action` (from the keymap, never typed).
+pub fn tip_action(text: impl Into<SharedString>, action: Box<dyn Action>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |window, cx| Tooltip::new(text.clone()).action(action.as_ref(), Some("EecUi")).text_size(px(tok().t_ui)).build(window, cx)
+}
+
+/// `el` (a kit button or switch, which would build its tooltip a step larger) in a box of its
+/// own size that carries the tooltip `tip`.
+pub fn tipped(id: impl Into<ElementId>, el: impl IntoElement, tip: impl Fn(&mut Window, &mut App) -> AnyView + 'static) -> Stateful<Div> {
+    div().id(id).flex_none().child(el).tooltip(tip)
+}
+
+/// `el` with the tooltip `text` when there is one ([`tipped`]).
+pub fn tipped_if(id: impl Into<ElementId>, el: AnyElement, text: Option<&'static str>) -> AnyElement {
+    match text {
+        Some(text) => tipped(id, el, tip(text)).into_any_element(),
+        None => el,
+    }
 }
 
 /// An indicator, dot form (panels): the dot and a MUTED caption. Off is a FAINT ring, on a disc
@@ -612,6 +667,15 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> A
 pub fn indicator(label: impl Into<SharedString>, on: bool, role: Role) -> Div {
     indicator_sized(label, on, role, DOT)
 }
+
+/// An [`indicator`] with no source to show (a capability the profile lacks): drawn disabled, so
+/// it claims no state. The caller adds the profile's tooltip.
+pub fn indicator_disabled(label: impl Into<SharedString>) -> Div {
+    indicator(label, false, Role::Ok).opacity(DISABLED_ALPHA)
+}
+
+/// The opacity of a control drawn disabled.
+pub const DISABLED_ALPHA: f32 = 0.5;
 
 /// An [`indicator`] with a dot of `size` px ([`MIL_DOT`] for the MIL).
 pub fn indicator_sized(label: impl Into<SharedString>, on: bool, role: Role, size: f32) -> Div {
@@ -963,6 +1027,18 @@ mod tests {
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
     }
 
+    /// A value that rounds to zero never shows a minus sign; others keep theirs.
+    #[test]
+    fn fixed_has_no_negative_zero() {
+        use super::fixed;
+        assert_eq!(fixed(-0.3, 0), "0");
+        assert_eq!(fixed(-0.0, 1), "0.0");
+        assert_eq!(fixed(-0.04, 1), "0.0");
+        assert_eq!(fixed(-0.6, 0), "-1");
+        assert_eq!(fixed(-12.3, 1), "-12.3");
+        assert_eq!(fixed(3.0, 0), "3");
+    }
+
     #[test]
     fn hex_literals_decode() {
         let c = hex(0x2A5EE8);
@@ -1017,11 +1093,33 @@ mod tests {
             assert!(r >= 4.5, "on_accent on accent: {r:.2}");
             let r = contrast(c.on_selected, over(c.selected, c.list));
             assert!(r >= 4.5, "on_selected on selected: {r:.2}");
-            // The PC row while running: the accent at RUNNING_PC_ALPHA over the list, with the
-            // theme's text (ON_ACCENT would vanish on a light list).
-            let pc = Rgba { a: crate::panels::disasm::RUNNING_PC_ALPHA, ..c.accent };
-            let r = contrast(c.text, over(pc, c.list));
-            assert!(r >= 4.5, "text on the running PC row: {r:.2}");
+            // The PC row, running and paused, and a selected row, in the colours the disassembly
+            // draws them with, over the list.
+            for (running, pc, sel) in [(true, true, false), (false, true, false), (false, false, true)] {
+                let (fill, text) = crate::panels::disasm::pc_row_fill_in(t, running, pc, sel);
+                let (fill, text): (Rgba, Rgba) = (fill.expect("a fill").into(), text.expect("a text colour").into());
+                let r = contrast(text, over(fill, c.list));
+                assert!(r >= 4.5, "text on the disassembly row (running {running}, pc {pc}): {r:.2}");
+            }
+            // On a selected list row every text (a status badge, a busy list's muted name) reads.
+            for (tn, x) in [("text", c.text), ("muted", c.muted), ("ok", c.ok), ("error", c.error)] {
+                let r = contrast(super::row_text(t, x, true), over(c.selected, c.list));
+                assert!(r >= 4.5, "{tn} on a selected row: {r:.2}");
+            }
+            // A lit lamp's rim against everything a lamp sits on (the non-text floor of §2.1).
+            for role in [super::Role::Ok, super::Role::Warn, super::Role::Error, super::Role::Info] {
+                for (sn, s) in [("bg", c.bg), ("surface", c.surface), ("list", c.list), ("raised", c.raised)] {
+                    let r = contrast(super::lit_rim(t, c.fill(role)), s);
+                    assert!(r >= 3.7, "{role:?} lamp rim on {sn}: {r:.2}");
+                }
+            }
+            // The banner is opaque, and its message reads on it.
+            for (tn, x) in [("error", c.error), ("warn", c.warn), ("info", c.info)] {
+                let f = super::banner_fill(t, x);
+                assert_eq!(f.a, 1.0, "the banner is opaque");
+                let r = contrast(x, f);
+                assert!(r >= 4.5, "{tn} banner text: {r:.2}");
+            }
             // Lamps are filled with the fill roles (the text roles where a theme has no separate
             // fill).
             for (sn, s) in [("ok_fill", c.ok_fill), ("warn_fill", c.warn_fill), ("error_fill", c.error_fill), ("info_fill", c.info_fill)] {

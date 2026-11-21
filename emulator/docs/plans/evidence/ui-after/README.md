@@ -10,8 +10,10 @@ The Retro set of the same views, from the same run, is `../ui-retro/shots/`.
   same machine state in every shot (only the overlay scrollbars, which fade on the wall clock, can
   differ between two runs).
 
-All 37 views come from one run of the harness after S8 (both themes, identical panel bounds; see
-`../ui-retro/shots/bounds-compare.txt`).
+All 37 views come from one run of the harness after the review fixes (both themes, identical
+panel bounds; see `../ui-retro/shots/bounds-compare.txt`), but 36, which a second run took: in
+the first, the KOEO launch of the two themes ended at different emulated times (64.10 s and
+63.65 s), so the PC row sat elsewhere in one of them. Two later runs of 36 matched.
 
 | Shot | What it checks (spec §7) |
 |---|---|

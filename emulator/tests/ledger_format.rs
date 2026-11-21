@@ -570,7 +570,6 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("ui/src/panels/engine.rs", "ignition_kind", Capability::Engine, SIM),
         ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),

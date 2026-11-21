@@ -12,7 +12,6 @@ use eec_emu::sto::{PulseClass, StoBlock};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::slider::Slider;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -61,7 +60,8 @@ impl EecApp {
             RightPane::Inputs => panel.child(self.render_inputs(cx)),
             RightPane::Codes => panel.child(self.render_codes(&view, cx)),
         };
-        column.child(body.overflow_y_scrollbar()).into_any_element()
+        // A scroll position of its own per segment: each opens where the user left it.
+        column.child(body.overflow_y_scrollbar().id(("periph-scroll", self.right as usize))).into_any_element()
     }
 
     /// The A/D sliders, the HSI switches and STI.
@@ -99,13 +99,12 @@ impl EecApp {
         let run = |id: &'static str, label: &'static str, file: &'static str, this: &EecApp, cx: &mut Context<EecApp>| {
             let gate = builtin_gate(&this.machine, file);
             theme::probe(
-                div().flex_none().child(theme::button(
+                div().id((id, 0usize)).flex_none().when_some(gate.err().filter(|t| has_rom && !t.is_empty()), |d, tip| d.tooltip(theme::tip(tip))).child(theme::button(
                     Button::new(id)
                         .xsmall()
                         .label(label)
                         .tab_stop(false)
                         .disabled(!has_rom || busy || gate.is_err())
-                        .when_some(gate.err().filter(|t| has_rom && !t.is_empty()), |b, tip| b.tooltip(tip))
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.run_builtin(file, window, cx);
                             this.refocus(window, cx);
@@ -121,7 +120,7 @@ impl EecApp {
         // Gate: CONSUMERS[self_test] "ui Codes": without a self-test profile the section stays,
         // every field shows NO_VALUE and the header carries the tooltip.
         let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| has_rom);
-        let header = theme::section("Trouble codes").id("codes-header").when_some(off, |h, tip| h.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx)));
+        let header = theme::section("Trouble codes").id("codes-header").when_some(off, |h, tip| h.tooltip(theme::tip(tip)));
         let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil(v)).child(header);
         if off.is_some() {
             return panel.children(["Fast", "Slow"].map(|label| {
@@ -167,7 +166,7 @@ impl EecApp {
                         .id("mil")
                         .py_1()
                         .child(theme::indicator_sized("MIL", on, theme::Role::Warn, theme::MIL_DOT))
-                        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                        .tooltip(theme::tip(tip))
                         .into_any_element(),
                 )
             }
@@ -179,7 +178,7 @@ impl EecApp {
                     .py_1()
                     .child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT))
                     .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
-                    .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                    .tooltip(theme::tip(tip))
                     .into_any_element(),
             ),
             // A self-test profile that names no lamp.
@@ -196,8 +195,9 @@ impl EecApp {
             h_flex().flex_wrap().gap_1().children(names.into_iter().enumerate().map(|(b, n)| theme::chip(n, value >> b & 1 == 1)))
         };
 
+        let mil = self.machine.mil_bit();
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, theme::Role::Ok)),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, lso_role(b as u8, mil))),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.bidi.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, theme::Role::Ok)),
@@ -277,6 +277,12 @@ pub fn builtin_gate(m: &crate::machine::Machine, file: &str) -> Result<(), &'sta
 const CODE_LABEL_W: f32 = 36.0;
 
 /// One block of codes, split at the separator (10) into on-demand and continuous-memory codes.
+/// The lamp role of LSO bit `b`: WARN for the bit the self-test profile names as the MIL (one
+/// look with the MIL lamps of the status bar and Codes), OK for the rest.
+pub fn lso_role(b: u8, mil: Option<u8>) -> theme::Role {
+    if mil == Some(b) { theme::Role::Warn } else { theme::Role::Ok }
+}
+
 fn code_row(label: &'static str, b: &StoBlock) -> Div {
     let (mut demand, mut memory) = b.split_at_separator();
     if b.class == PulseClass::Slow {
@@ -308,7 +314,7 @@ fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{builtin_gate, periph_content_w};
+    use super::{builtin_gate, lso_role, periph_content_w};
     use crate::machine::{Machine, Plant, REQUIRES_ENGINE, Rom};
     use crate::theme::{self, THEMES};
     use std::path::PathBuf;
@@ -332,6 +338,19 @@ mod tests {
         let mut other = Machine::default();
         other.load(crate::machine::tests::spin_rom()).expect("a synthetic image loads");
         assert_eq!(builtin_gate(&other, "koeo.routine"), Err("Unknown strategy"));
+    }
+
+    /// The MIL's LSO bit lights in WARN, as the MIL lamps do; the other bits in OK.
+    #[test]
+    fn the_mil_bit_lights_as_the_mil() {
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let mut m = Machine::default();
+        m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
+        let mil = m.mil_bit();
+        assert_eq!(mil, Some(5));
+        assert_eq!(lso_role(5, mil), theme::Role::Warn);
+        assert!((0..8).filter(|&b| b != 5).all(|b| lso_role(b, mil) == theme::Role::Ok));
+        assert!((0..8).all(|b| lso_role(b, None) == theme::Role::Ok));
     }
 
     /// A pin row (control, name, frequency and duty slots) fits the peripherals column clear of

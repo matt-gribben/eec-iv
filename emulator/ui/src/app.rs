@@ -1,7 +1,7 @@
 //! The window's view: owns the [`Machine`] on the main thread, drives it from a 16 ms timer task
 //! and lays the panels out. Panels live in `panels/`, the HSI controls in `hsi_inputs.rs`.
 
-use crate::controls::HeldSliders;
+use crate::controls::{HeldControls, UserEngine};
 use crate::hsi_inputs;
 use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
@@ -17,7 +17,6 @@ use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
@@ -299,8 +298,8 @@ pub struct EecApp {
     ad_sliders_stale: bool,
     /// The plant may have changed: copy the Vehicle tab's slider positions into the engine.
     engine_from_sliders_pending: bool,
-    /// The user's Engine slider values while a routine drives the engine.
-    held_sliders: HeldSliders,
+    /// The user's engine controls while a routine drives the engine.
+    held: HeldControls,
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
@@ -471,7 +470,7 @@ impl EecApp {
             engine_sliders,
             ad_sliders_stale: false,
             engine_from_sliders_pending: false,
-            held_sliders: HeldSliders::default(),
+            held: HeldControls::default(),
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
@@ -777,9 +776,9 @@ impl EecApp {
         true
     }
 
-    /// Stops the running routine, if any. The vehicle stays where the routine left it; the
-    /// Vehicle tab's sliders, and with them the engine's controls, return to the user's values
-    /// on the next frame (`HeldSliders`).
+    /// Stops the running routine, if any. The Vehicle tab's sliders, gear and dyno, and with
+    /// them the engine's controls, return to the user's values before the next draw
+    /// ([`EecApp::track_held`]).
     pub(crate) fn cancel_routine(&mut self, why: &str) {
         if let Some(run) = self.routine.as_mut().filter(|r| r.is_running()) {
             run.cancel(&mut self.machine);
@@ -814,6 +813,23 @@ impl EecApp {
     fn report_routine_end(&mut self, run: &RoutineRun) {
         if let Some(t) = routine_toast(run, self.tab == BottomTab::Routines) {
             self.toasts.push(t);
+        }
+    }
+
+    /// A routine took the engine (keep the user's controls) or let it go (put them back in the
+    /// sliders and the engine). Called at the start of every frame, after the routine's poll and
+    /// before every draw, so the user's sliders are never drawn at the routine's values.
+    fn track_held(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let driven = self.routine_drives_engine();
+        let s = &self.engine_sliders;
+        let sliders = [&s.rpm, &s.throttle, &s.mph, &s.brake, &s.ambient];
+        let engine = self.machine.engine();
+        let Some(user) = self.held.track(driven, || UserEngine::read(sliders.map(|e| e.read(cx).value().start() as f64), engine)) else { return };
+        for (slider, v) in sliders.into_iter().zip(user.sliders) {
+            slider.update(cx, |st, cx| st.set_value(v as f32, window, cx));
+        }
+        if let Some(e) = self.machine.engine_mut() {
+            user.apply(e);
         }
     }
 
@@ -958,17 +974,7 @@ impl EecApp {
     fn frame(&mut self, now: Instant, clock: &dyn Fn() -> Instant, window: &mut Window, cx: &mut Context<Self>) {
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
-        // A routine took the engine (keep the user's slider values) or let it go (put them back,
-        // and the engine follows them below).
-        let driven = self.routine_drives_engine();
-        let s = &self.engine_sliders;
-        let sliders = [&s.rpm, &s.throttle, &s.mph, &s.brake, &s.ambient];
-        if let Some(values) = self.held_sliders.track(driven, || sliders.map(|e| e.read(cx).value().start() as f64)) {
-            for (slider, v) in sliders.into_iter().zip(values) {
-                slider.update(cx, |st, cx| st.set_value(v as f32, window, cx));
-            }
-            self.engine_from_sliders_pending = true;
-        }
+        self.track_held(window, cx);
         if self.ad_sliders_stale {
             self.sync_ad_sliders(window, cx);
             cx.notify();
@@ -1006,7 +1012,11 @@ impl EecApp {
                     break;
                 }
             }
-            self.sync_engine_sliders(window, cx);
+            // A routine that ended in this frame hands the controls back before the draw.
+            self.track_held(window, cx);
+            if self.routine_drives_engine() {
+                self.sync_engine_sliders(window, cx);
+            }
             if self.tab == BottomTab::Routines && self.routine_log_scroll.is_scrolled_to_end() != Some(false) {
                 self.routine_log_scroll.scroll_to_bottom();
             }
@@ -1157,6 +1167,8 @@ pub fn parse_addr(text: &str) -> Result<u16, String> {
 
 impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
+        self.track_held(window, cx);
         let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);
@@ -1166,25 +1178,30 @@ impl Render for EecApp {
         let (bg, fg) = (c.bg, c.text);
 
         let banner = self.banner.as_ref().map(|b| {
-            let alert = match b.kind {
-                BannerKind::Info => Alert::info("banner", b.text.clone()),
-                BannerKind::Warning => Alert::warning("banner", b.text.clone()),
-                BannerKind::Error => Alert::error("banner", b.text.clone()),
+            let t = theme::tok();
+            let (alert, role) = match b.kind {
+                BannerKind::Info => (Alert::info("banner", b.text.clone()), t.c.info),
+                BannerKind::Warning => (Alert::warning("banner", b.text.clone()), t.c.warn),
+                BannerKind::Error => (Alert::error("banner", b.text.clone()), t.c.error),
             };
-            let alert = alert.banner().on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
+            // Opaque, so the header bars under it never show through, and at the label size.
+            let alert = alert.banner().bg(theme::banner_fill(t, role)).text_size(px(t.t_ui)).on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.banner = None;
                 cx.notify();
             }));
             let detail = b.detail.clone();
             // An overlay over the top of the panels: it never pushes them down.
-            div()
-                .id("banner-wrap")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .child(alert)
-                .when_some(detail, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx)))
+            theme::probe(
+                div()
+                    .id("banner-wrap")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .child(alert)
+                    .when_some(detail, |d, text| d.tooltip(theme::tip(text))),
+                "@banner",
+            )
         });
 
         let main = div()

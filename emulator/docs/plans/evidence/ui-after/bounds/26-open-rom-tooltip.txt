@@ -1,3 +1,4 @@
+@banner 0 33 1280 42
 @break-on 712 37 72 20
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20

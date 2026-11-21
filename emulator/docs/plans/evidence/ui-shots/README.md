@@ -46,6 +46,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   every frame gets its full budget at the selected speed. Both themes see the same machine state
   at every shot, and two runs give the same PNGs but for the overlay scrollbars, which fade on the
   wall clock.
+- Each launch turns on reduced motion (`cx.set_reduce_motion(true)`): the kit's springs (the tab
+  bars' underline) read the test clock, which moves only when the harness advances it, so
+  without it a shot would show the underline still under the previous tab.
 - Every launch but one deletes the scratch settings file first, so each starts at the default
   split (the split launch's second half reads back what its first half saved).
 - Tooltip shots (26, 28, 29) rest the mouse on the centre of the control's probe (`@tb-open`,
@@ -56,7 +59,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - Checks the run makes (it fails otherwise): the Vehicle tab's controls column and fault switches
   have the same bounds with the user's controls (12) and with the routine's indicators (25); after
   "Stall and restart" the Engine sliders hold the values set before it (brake 5 %, rollers 3 mph)
-  and the engine follows them; with no ROM, Cmd-I and Cmd-R do nothing.
+  and the engine follows them; the same routine stopped mid-run (Stop) gives back gear N, the
+  dyno off and those slider values on the very next draw; with no ROM, Cmd-I and Cmd-R do nothing; with the other ROM (no
+  key-cycle profile), Cmd-K leaves a running routine running and the machine uncycled.
 - Vehicle checks (05, 10, 12): Manual shows the PIP control and no RPM slider, Engine the RPM
   slider and no PIP control; Engine is chosen by a click in the Vehicle tab's selector; at the
   default height the controls (down to Hot), the fault switches and every readout row end inside
@@ -81,7 +86,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
 - KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
   shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
-- Message checks (31-33): a banner moves no panel; a breakpoint stop shows as
+- Message checks (31-33): a banner moves no panel and spans the window (`@banner`); a breakpoint stop shows as
   `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
   field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
   clears the mark); a routine that ends with its log out of view raises one toast and no banner.

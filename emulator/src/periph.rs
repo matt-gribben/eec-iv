@@ -955,6 +955,15 @@ mod tests {
         p.set_hsi_pins(p.hsi_pins() ^ 0x02);
         assert_eq!(p.hsi_edges[1].total(), 1);
         assert_eq!(p.hsi_edges[1].rate(p.states, 10_000), None, "one edge is no cycle");
+        // Duty is the high time: 250 high in every 1000.
+        let mut r = HsoEdgeRing::default();
+        for k in 0..8u64 {
+            r.push(HsoEdge { state: 1_000 * k, high: true });
+            r.push(HsoEdge { state: 1_000 * k + 250, high: false });
+        }
+        let (f, d) = r.rate(7_500, 10_000).unwrap();
+        assert!((f * 1000.0 - 1.0).abs() < 1e-9, "{f}");
+        assert!((d - 0.25).abs() < 1e-9, "a 25 % duty, not its complement: {d}");
     }
 
     #[test]

@@ -26,14 +26,18 @@ impl EecApp {
 
     /// One HSI pin, as [`controls::hsi_pin`] says: a switch while the user owns it; while the
     /// engine, the bench or the PIP generator drives it, its activity (lit while edges arrive,
-    /// frequency and duty from the pin's edge ring). A pin switching at crank rate is never drawn
-    /// as a switch or as a level.
+    /// frequency and duty from the pin's edge ring); the STI pin a lamp of its level while
+    /// grounded (with the routine's mark and tooltip while a routine grounds it). A pin switching
+    /// at crank rate is never drawn as a switch or as a level.
     fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
         let h = theme::tok().row_ctrl;
-        let c = controls::hsi_pin(&self.machine, i);
+        let c = controls::hsi_pin(&self.machine, i, self.routine_drives_sti());
         let control = match c.kind {
             Kind::Pulse(a) => return theme::pulse(("hsi", i), name, a, c.by, h).into_any_element(),
-            Kind::Lamp { on } => theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element(),
+            Kind::Lamp { on } => {
+                let lamp = theme::pin(("hsi", i), theme::lamp_dot(on, theme::DOT, theme::Role::Ok, c.by.is_some()).into_any_element(), name, h);
+                return lamp.when_some(c.by, |d, by| d.tooltip(theme::tip(by.tooltip()))).into_any_element();
+            }
             Kind::Switch { on, enabled } => Switch::new(("hsi-switch", i))
                 .xsmall()
                 .tab_stop(false)
@@ -42,7 +46,7 @@ impl EecApp {
                 .on_click(cx.listener(move |this, on: &bool, window, cx| {
                     let on = *on;
                     // A click lands only while the pin is still the user's.
-                    if controls::hsi_pin(&this.machine, i).kind.user_owned() {
+                    if controls::hsi_pin(&this.machine, i, this.routine_drives_sti()).kind.user_owned() {
                         this.set_inputs(|inp| inp.pins[i] = on);
                     }
                     this.refocus(window, cx);
@@ -62,22 +66,24 @@ impl EecApp {
         let sti = match controls::sti(&self.machine, self.routine_drives_sti()).kind {
             // A routine grounds and opens STI itself: an indicator while it runs.
             Kind::Lamp { on } => theme::driven_lamp("sti", "STI grounded", on, Driver::Routine).into_any_element(),
-            Kind::Switch { on, enabled } => Switch::new("sti")
-                .xsmall()
-                .tab_stop(false)
-                .label("STI grounded")
-                .checked(on)
-                .disabled(!enabled)
-                .when_some(sti_gate.err().filter(|_| has_rom), |sw, tip| sw.tooltip(tip))
-                .on_click(cx.listener(|this, on: &bool, window, cx| {
-                    let on = *on;
-                    if this.machine.gate(Control::StiSwitch).is_ok() && !this.routine_drives_sti() {
-                        this.set_inputs(|inp| inp.sti_grounded = on);
-                    }
-                    this.refocus(window, cx);
-                    cx.notify();
-                }))
-                .into_any_element(),
+            Kind::Switch { on, enabled } => {
+                let sw = Switch::new("sti")
+                    .xsmall()
+                    .tab_stop(false)
+                    .label("STI grounded")
+                    .checked(on)
+                    .disabled(!enabled)
+                    .on_click(cx.listener(|this, on: &bool, window, cx| {
+                        let on = *on;
+                        if this.machine.gate(Control::StiSwitch).is_ok() && !this.routine_drives_sti() {
+                            this.set_inputs(|inp| inp.sti_grounded = on);
+                        }
+                        this.refocus(window, cx);
+                        cx.notify();
+                    }))
+                    .into_any_element();
+                theme::tipped_if("sti-tip", sw, sti_gate.err().filter(|_| has_rom))
+            }
             _ => div().into_any_element(),
         };
         v_flex()

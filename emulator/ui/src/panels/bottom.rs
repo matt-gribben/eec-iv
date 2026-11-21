@@ -72,19 +72,20 @@ impl EecApp {
             BottomTab::HsoLog => h_flex().child(count_label(format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
                 .gap_3()
-                .child(
+                .child(theme::tipped(
+                    "trace-record-tip",
                     Checkbox::new("trace-record")
                         .xsmall()
                         .tab_stop(false)
                         .label("Record")
                         .checked(self.machine.trace_on)
-                        .tooltip("Last 1,000 instructions")
                         .on_click(cx.listener(|this, on: &bool, window, cx| {
                             this.machine.trace_on = *on;
                             this.refocus(window, cx);
                             cx.notify();
                         })),
-                )
+                    theme::tip("Last 1,000 instructions"),
+                ))
                 .child(count_label(format!("{} instructions", group(trace_len as u64)))),
         };
 

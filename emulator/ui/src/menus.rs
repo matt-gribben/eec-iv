@@ -180,6 +180,12 @@ mod tests {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
+        // A ROM whose strategy has no key-cycle profile: only Key cycle is disabled.
+        let no_kam = marks(&MenuState { can_key_cycle: false, ..state() });
+        assert!(find(&no_kam, "Run > Key cycle").1, "Key cycle follows its own gate");
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "View > Instruments"] {
+            assert!(!find(&no_kam, p).1, "{p} stays enabled with a ROM");
+        }
         assert_eq!(find(&off, "Run > Speed > Max"), (true, false));
         assert_eq!(find(&off, "Run > Record trace"), (false, false));
         assert_eq!(find(&off, "View > Theme > Modern"), (true, false));

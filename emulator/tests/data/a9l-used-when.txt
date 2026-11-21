@@ -1,0 +1,13 @@
+Base part-throttle spark | Part throttle. Weight 1 - Lugtmr/32
+Load-management spark, sea level | Part throttle. Weight Lugtmr/32
+Load-management spark, altitude | Part throttle. Weighted by baro
+EGR spark adder | Part throttle. × Egract/64
+Part-throttle spark vs ECT | Part throttle. Added to base spark
+Open-loop fuel (λ) | Open loop. × ACT and WOT multipliers, minus startup enrichment
+Startup enrichment (Δλ) | Open loop. Subtracted from λ, decays over 45 s (Atmr1)
+Injector timing (end of injection) | Running with sequential injection
+Accel enrichment | Throttle rate above Aetar
+MFA (economy) spark adder | MFA mode. × baro, Mfamul
+Torque-reduction spark | Subtracted when stationary or above 510 rpm/mph
+Idle-air multiplier vs ECT and time | Idle, running. × desired ISC
+MAF backflow correction | Always. × air charge each PIP

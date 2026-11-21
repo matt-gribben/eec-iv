@@ -7,7 +7,6 @@ use crate::app::EecApp;
 use crate::labels;
 use crate::theme;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -109,11 +108,11 @@ impl EecApp {
                     match labels::sfr_name(a) {
                         Some(name) => {
                             let tip: SharedString = format!("{a:02X} {name}").into();
-                            cell.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                            cell.tooltip(theme::tip(tip))
                         }
-                        None if a < 2 => cell.tooltip(|window, cx| Tooltip::new("00-01 Zero register").build(window, cx)),
+                        None if a < 2 => cell.tooltip(theme::tip("00-01 Zero register")),
                         None if a == 0x10 || a == 0x11 => {
-                            cell.tooltip(|window, cx| Tooltip::new("10-11 SP").build(window, cx))
+                            cell.tooltip(theme::tip("10-11 SP"))
                         }
                         None => cell,
                     }
@@ -128,7 +127,8 @@ impl EecApp {
                 h_flex()
                     .pt_2()
                     .gap_4()
-                    .child(theme::kv("PC", format!("{:04X}", cpu.pc)))
+                    // The PC the disassembly marks (while running, both at the last re-centre).
+                    .child(theme::kv("PC", format!("{:04X}", crate::panels::disasm::shown_pc(self.running, self.pc_mark, cpu.pc))))
                     .child(theme::kv("SP", format!("{:04X}", cpu.sp())))
                     .child(theme::kv("PSW", format!("{:04X}", f.psw()))),
             )

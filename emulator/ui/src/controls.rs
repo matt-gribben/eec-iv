@@ -23,8 +23,6 @@ pub enum Driver {
     Engine,
     Bench,
     Routine,
-    /// The PIP generator (the PIP control).
-    Generator,
 }
 
 impl Driver {
@@ -34,13 +32,12 @@ impl Driver {
             Driver::Engine => "Driven by Engine",
             Driver::Bench => "Driven by Bench",
             Driver::Routine => "Driven by Routine",
-            Driver::Generator => "Driven by PIP",
         }
     }
 }
 
-/// Activity of a pin from its edge ring: lit while edges arrive (or at its level at rest), with
-/// frequency (Hz) and duty (0-1) while it switches.
+/// Activity of a pin from its edge ring: lit while edges arrive, with frequency (Hz) and duty
+/// (0-1) while it switches. A pin at rest is unlit whatever its level.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Activity {
     pub lit: bool,
@@ -48,9 +45,9 @@ pub struct Activity {
 }
 
 impl Activity {
-    pub fn of(ring: &HsoEdgeRing, now: u64, level: bool) -> Activity {
+    pub fn of(ring: &HsoEdgeRing, now: u64) -> Activity {
         let rate = ring.rate(now, RATE_WINDOW).map(|(f, d)| (f * STATES_PER_SECOND as f64, d));
-        Activity { lit: rate.is_some() || level, rate }
+        Activity { lit: rate.is_some(), rate }
     }
 
     /// "53.3 Hz", or nothing at rest.
@@ -64,18 +61,50 @@ impl Activity {
     }
 }
 
-/// The user's Engine slider values (RPM, throttle, rollers, brake, ambient) while a routine
-/// drives the engine: kept when the routine takes it, handed back when it lets go, so the user's
-/// controls return with the user's values (§5.3), not the routine's last ones.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct HeldSliders(Option<[f64; 5]>);
+/// The user's engine controls a routine can change: the Engine sliders (RPM, throttle, rollers,
+/// brake, ambient, in the units the sliders use), the gear and the dyno. The routine's run
+/// puts back warm-up, faults and ignition itself (`RoutineRun::end`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UserEngine {
+    pub sliders: [f64; 5],
+    /// Gear and dyno, when an engine was there to read them.
+    pub gear_hold: Option<(u8, bool)>,
+}
 
-impl HeldSliders {
-    /// Once per frame, before the sliders follow a routine: `driven` is whether a routine drives
-    /// the engine now, `user` reads the sliders. Returns the values to put back on the frame the
-    /// routine lets go (it ended, failed, was stopped or was cancelled by Reset or Open); a
-    /// routine that replaces another keeps the values held for the first.
-    pub fn track(&mut self, driven: bool, user: impl FnOnce() -> [f64; 5]) -> Option<[f64; 5]> {
+impl UserEngine {
+    /// The user's values: the slider positions and the engine's gear and dyno.
+    pub fn read(sliders: [f64; 5], e: Option<&EngineSim>) -> UserEngine {
+        UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)) }
+    }
+
+    /// Hands the user's values back to the engine.
+    pub fn apply(&self, e: &mut EngineSim) {
+        let [rpm, throttle, mph, brake, ambient] = self.sliders;
+        let c = &mut e.ctl;
+        c.rpm = rpm;
+        c.throttle = throttle / 100.0;
+        c.mph = mph;
+        c.brake = brake / 100.0;
+        c.ambient_c = ambient;
+        if let Some((gear, hold)) = self.gear_hold {
+            c.gear = gear;
+            c.hold_rpm = hold;
+        }
+    }
+}
+
+/// The user's engine controls while a routine drives the engine: kept when the routine takes
+/// it, handed back when it lets go, so the user's controls return with the user's values (§5.3),
+/// not the routine's last ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HeldControls(Option<UserEngine>);
+
+impl HeldControls {
+    /// Before every draw of the engine's controls: `driven` is whether a routine drives the
+    /// engine now, `user` reads the user's values. Returns the values to put back on the first
+    /// call after the routine lets go (it ended, failed, was stopped or was cancelled by Reset
+    /// or Open); a routine that replaces another keeps the values held for the first.
+    pub fn track(&mut self, driven: bool, user: impl FnOnce() -> UserEngine) -> Option<UserEngine> {
         match (driven, self.0.is_some()) {
             (true, false) => {
                 self.0 = Some(user());
@@ -129,19 +158,24 @@ fn frac(v: f64, min: f64, max: f64) -> f32 {
     ((v - min) / (max - min)).clamp(0.0, 1.0) as f32
 }
 
-/// HSI pin `i`: the user's switch, or the activity of the source that drives it. A pin STI
-/// grounds is a lamp of its level (the STI switch owns it).
-pub fn hsi_pin(m: &Machine, i: usize) -> Ctl {
+/// HSI pin `i`: the user's switch, or the activity of the source that drives it (the PIP
+/// control's generator drives HSI0 as activity too, with no other source named). A pin STI
+/// grounds is a lamp of its level: the user's STI switch owns it, or, while `routine_sti`, the
+/// routine.
+pub fn hsi_pin(m: &Machine, i: usize, routine_sti: bool) -> Ctl {
     let id = format!("hsi{i}");
     let Some(p) = m.cpu.as_ref().map(|c| &c.bus.periph) else {
         return ctl(id, Kind::Switch { on: m.inputs().pins[i], enabled: false }, None);
     };
-    let level = p.hsi_pins() >> i & 1 == 1;
     if let Some(by) = m.hsi_driver(i) {
-        return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states, level)), Some(by));
+        return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states)), Some(by));
+    }
+    if i == 0 && m.pip_generated() {
+        return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states)), None);
     }
     if m.sti_level_pin() as usize == i && m.inputs().sti_grounded {
-        return ctl(id, Kind::Lamp { on: level }, None);
+        let level = p.hsi_pins() >> i & 1 == 1;
+        return ctl(id, Kind::Lamp { on: level }, routine_sti.then_some(Driver::Routine));
     }
     ctl(id, Kind::Switch { on: m.inputs().pins[i], enabled: true }, None)
 }
@@ -190,9 +224,7 @@ pub fn ad(m: &Machine, ch: usize) -> Ctl {
 /// HSO channel `ch`: an output the strategy drives, always activity.
 pub fn hso_channel(m: &Machine, ch: usize) -> Option<Ctl> {
     let p = &m.cpu.as_ref()?.bus.periph;
-    let ring = &p.hso_edges[ch];
-    let level = ring.iter().last().is_some_and(|e| e.high);
-    Some(ctl(format!("hso{ch}"), Kind::Pulse(Activity::of(ring, p.states, level)), None))
+    Some(ctl(format!("hso{ch}"), Kind::Pulse(Activity::of(&p.hso_edges[ch], p.states)), None))
 }
 
 pub const HSO_CHANNELS: usize = 10;
@@ -312,7 +344,7 @@ pub fn engine(e: &EngineSim, scripted: bool) -> Vec<Ctl> {
 /// engine; `routine_sti`: a routine grounds and opens STI.
 #[cfg(test)]
 pub fn all(m: &Machine, scripted: bool, routine_sti: bool) -> Vec<Ctl> {
-    let mut v: Vec<Ctl> = (0..8).map(|i| hsi_pin(m, i)).collect();
+    let mut v: Vec<Ctl> = (0..8).map(|i| hsi_pin(m, i, routine_sti)).collect();
     v.push(sti(m, routine_sti));
     v.push(pip(m));
     v.extend((0..16).map(|ch| ad(m, ch)));
@@ -326,7 +358,7 @@ pub fn all(m: &Machine, scripted: bool, routine_sti: bool) -> Vec<Ctl> {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Activity, Driver, HeldSliders, Kind, all};
+    use super::{Activity, Driver, HeldControls, Kind, UserEngine, all};
     use crate::machine::{Machine, Plant, Rom};
     use eec_emu::routine::{self, RoutineRun};
     use std::collections::HashMap;
@@ -382,6 +414,8 @@ wait 1
         let mut seen: HashMap<String, Kind> = HashMap::new();
         let mut changed: HashMap<String, usize> = HashMap::new();
         let mut pulses = 0;
+        let mut sti_pin_by_routine = 0;
+        let sti_pin = format!("hsi{}", m.sti_level_pin());
         run.poll(&mut m);
         for _ in 0..(30 * 60) {
             if !run.is_running() {
@@ -393,6 +427,11 @@ wait 1
             for c in all(&m, scripted && running, sti && running) {
                 if c.id == "hsi0" && matches!(c.kind, Kind::Pulse(a) if a.rate.is_some()) {
                     pulses += 1;
+                }
+                // The STI pin the routine grounds: a lamp with the routine's mark and tooltip.
+                if c.id == sti_pin && matches!(c.kind, Kind::Lamp { .. }) {
+                    assert_eq!(c.by, Some(Driver::Routine), "{c:?}");
+                    sti_pin_by_routine += 1;
                 }
                 if let Some(prev) = seen.get(&c.id) {
                     if prev.user_owned() && c.kind.user_owned() {
@@ -413,6 +452,7 @@ wait 1
         }
         assert_eq!(run.status, routine::RunStatus::Finished, "{:?}", run.log.last());
         assert!(pulses > 10, "the engine's PIP shows as activity with a rate");
+        assert!(sti_pin_by_routine > 10, "the STI pin shows the routine grounding it");
         // The routine's changes reached the screen, on indicators.
         for id in ["throttle", "brake", "rollers", "ambient", "gear", "hold-rpm", "spark-out-open", "sti", "pip"] {
             assert!(changed.get(id).copied().unwrap_or(0) > 0, "{id} never changed: {changed:?}");
@@ -440,7 +480,7 @@ wait 1
         m.run(400_000, u64::MAX, || false);
         let generated = all(&m, false, false);
         let hsi0 = generated.iter().find(|c| c.id == "hsi0").unwrap();
-        assert_eq!(hsi0.by, Some(Driver::Generator));
+        assert_eq!(hsi0.by, None, "the user's PIP control drives it");
         assert!(matches!(hsi0.kind, Kind::Pulse(a) if a.rate.is_some_and(|(hz, d)| (hz - 800.0 * m.pips_per_rev() / 60.0).abs() < 1.0 && (d - 0.5).abs() < 0.05)), "{hsi0:?}");
         assert!(matches!(generated.iter().find(|c| c.id == "pip").unwrap().kind, Kind::Slider { value, .. } if value == 800.0));
         m.set_inputs(|i| {
@@ -462,9 +502,9 @@ wait 1
     /// (no frame in between with the engine free) keeps the first values.
     #[test]
     fn the_users_slider_values_come_back_when_the_routine_lets_go() {
-        let user = [700.0, 5.0, 3.0, 10.0, 25.0];
-        let routine = [1500.0, 30.0, 0.0, 0.0, 25.0];
-        let mut held = HeldSliders::default();
+        let user = UserEngine { sliders: [700.0, 5.0, 3.0, 10.0, 25.0], gear_hold: Some((0, false)) };
+        let routine = UserEngine { sliders: [1500.0, 30.0, 0.0, 0.0, 25.0], gear_hold: Some((3, true)) };
+        let mut held = HeldControls::default();
         assert_eq!(held.track(false, || user), None, "free: nothing held");
         assert_eq!(held.track(true, || user), None, "taken: held");
         // While the routine runs the sliders show its values; they are not read again.
@@ -473,10 +513,61 @@ wait 1
         }
         assert_eq!(held.track(false, || routine), Some(user), "let go: the user's values");
         assert_eq!(held.track(false, || routine), None, "handed back once");
-        assert_eq!(held, HeldSliders::default());
+        assert_eq!(held, HeldControls::default());
         held.track(true, || user);
         held.track(true, || routine); // Replaced: no free frame between the two routines.
         assert_eq!(held.track(false, || routine), Some(user));
+    }
+
+    /// Spec §5.3: a routine stopped after it changed the gear, the dyno and the sliders hands
+    /// every one of them back to the user's values, in the engine as well as on screen.
+    #[test]
+    fn a_stopped_routine_gives_back_the_gear_and_the_dyno() {
+        let mut m = a9l().expect("the A9L ROM is in the repository");
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        let sliders = [900.0, 0.0, 3.0, 5.0, 20.0];
+        let mut held = HeldControls::default();
+        let read = |m: &Machine| UserEngine::read(sliders, m.engine());
+        // The user's own: gear N, no dyno.
+        let before = read(&m);
+        assert_eq!(before.gear_hold, Some((0, false)));
+        held.track(true, || read(&m));
+        let mut run = RoutineRun::new(routine::parse("name Gear\nstart\nwait 1\ngear 3\nhold 2500\nthrottle 30\nwait 30\n").expect("parses"));
+        run.poll(&mut m);
+        // 3 s: past `hold`, well inside the last wait.
+        for _ in 0..150 {
+            m.run(100_000, u64::MAX, || false);
+            run.poll(&mut m);
+        }
+        let e = m.engine().expect("the engine");
+        assert_eq!((e.ctl.gear, e.ctl.hold_rpm, e.ctl.rpm), (3, true, 2500.0), "the routine drove them");
+        assert!(run.is_running());
+        run.cancel(&mut m);
+        let back = held.track(false, || panic!("read on release")).expect("handed back");
+        back.apply(m.engine_mut().expect("the engine"));
+        let e = m.engine().expect("the engine");
+        assert_eq!((e.ctl.gear, e.ctl.hold_rpm), (0, false), "gear and dyno are the user's again");
+        assert_eq!((e.ctl.rpm, e.ctl.throttle, e.ctl.mph, e.ctl.brake, e.ctl.ambient_c), (900.0, 0.0, 3.0, 0.05, 20.0));
+        let after = all(&m, false, false);
+        let get = |id: &str| after.iter().find(|c| c.id == id).unwrap_or_else(|| panic!("{id}")).kind.clone();
+        assert!(matches!(get("gear"), Kind::Choice { index: Some(0), .. }));
+        assert!(matches!(get("hold-rpm"), Kind::Switch { on: false, .. }));
+    }
+
+    /// Spec §5.3: a fast signal's lamp is lit while edges arrive, never by the level a stopped
+    /// pin rests at.
+    #[test]
+    fn a_pin_at_rest_is_unlit_whatever_its_level() {
+        use eec_emu::periph::{HsoEdge, HsoEdgeRing};
+        let mut ring = HsoEdgeRing::default();
+        for k in 0..20u64 {
+            ring.push(HsoEdge { state: 1_000 + 10_000 * k, high: k % 2 == 0 });
+        }
+        let last = ring.iter().last().unwrap().state;
+        assert!(Activity::of(&ring, last + 1).lit, "switching: lit");
+        ring.push(HsoEdge { state: last + 10_000, high: true });
+        let rest = Activity::of(&ring, last + 10 * super::RATE_WINDOW);
+        assert_eq!(rest, Activity { lit: false, rate: None }, "resting high: unlit");
     }
 
     /// The pin row's frequency and duty fit their fixed slots at the extremes.

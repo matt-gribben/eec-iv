@@ -17,7 +17,6 @@ use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -269,7 +268,7 @@ impl Render for Instruments {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))))
+            .child(Tab::new().label("Dashboard").disabled(dash_off).when_some(dash_tip, |t, tip| t.tooltip(theme::tip(tip))))
             .child(Tab::new().label("Tables"))
             .child(Tab::new().label("Curves"));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
@@ -278,33 +277,39 @@ impl Render for Instruments {
                 .flex_none()
                 .gap_2()
                 .child(crate::panels::toolbar::run_chip_view(s.has_rom, s.running, s.stop.as_ref(), "ins-run-chip"))
-                .child(theme::main_action(
-                    Button::new("ins-run")
-                        .xsmall()
-                        .w(px(64.))
-                        .label(if s.running { "Pause" } else { "Run" })
-                        .tooltip_with_action(if s.running { "Pause" } else { "Run" }, &RunPause, Some("EecUi"))
-                        .tab_stop(false)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.on_app(cx, |a, _| a.toggle_run());
-                            window.focus(&this.focus, cx);
-                        })),
-                    s.can_run,
+                .child(theme::tipped(
+                    "ins-run-tip",
+                    theme::main_action(
+                        Button::new("ins-run")
+                            .xsmall()
+                            .w(px(64.))
+                            .label(if s.running { "Pause" } else { "Run" })
+                            .tab_stop(false)
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.on_app(cx, |a, _| a.toggle_run());
+                                window.focus(&this.focus, cx);
+                            })),
+                        s.can_run,
+                    ),
+                    theme::tip_action(if s.running { "Pause" } else { "Run" }, Box::new(RunPause)),
                 ))
-                .child(theme::button(
-                    Button::new("ins-step")
-                        .xsmall()
-                        // Fixed, as Run is: the chip keeps its place in either theme's face.
-                        .w(px(52.))
-                        .label("Step")
-                        .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
-                        .tab_stop(false)
-                        .disabled(!s.can_step)
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.on_app(cx, |a, _| a.step_once());
-                            window.focus(&this.focus, cx);
-                        })),
-                    false,
+                .child(theme::tipped(
+                    "ins-step-tip",
+                    theme::button(
+                        Button::new("ins-step")
+                            .xsmall()
+                            // Fixed, as Run is: the chip keeps its place in either theme's face.
+                            .w(px(52.))
+                            .label("Step")
+                            .tab_stop(false)
+                            .disabled(!s.can_step)
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.on_app(cx, |a, _| a.step_once());
+                                window.focus(&this.focus, cx);
+                            })),
+                        false,
+                    ),
+                    theme::tip_action("Step", Box::new(StepOnce)),
                 ))
         });
         // Instruments opens only with a ROM loaded, and closes with the emulator window.
@@ -529,9 +534,9 @@ fn list_item(id: (&'static str, usize), text: String, mono: bool, badge: Option<
                             .id(ElementId::NamedInteger(format!("{}-badge", id.0).into(), id.1 as u64))
                             .w(px(12.))
                             .flex_none()
-                            .text_color(c)
+                            .text_color(theme::row_text(t, c, selected))
                             .child(b)
-                            .when_some(tip, |d, t| d.tooltip(move |window, cx| Tooltip::new(t.clone()).build(window, cx))),
+                            .when_some(tip, |d, t| d.tooltip(theme::tip(t))),
                     )
                 })
                 .child(div().whitespace_nowrap().overflow_hidden().when(mono, |d| d.font_family(t.mono)).child(text)),
@@ -669,10 +674,13 @@ impl Instruments {
         let tk = theme::tok();
         let mut out = v_flex().id("table-grid").flex_1().h_full().overflow_scroll().p(px(theme::tok().pad_pane_ins)).gap_2();
         // What is selected, as one shape: name, cells, column labels, row labels, format.
+        // The axes' names and units for the live line ("ECT 61.9 °F").
+        let mut axes = (("Row".to_string(), String::new()), ("Col".to_string(), String::new()));
         let (title, addr, ncols, row_name, col_name, row_labels, col_labels, unit, decimals, used_when, is_lambda) = match self.table {
             Some(Sel::Defined(i)) => {
                 let Some(t) = s.definition.as_ref().and_then(|d| d.tables.get(i)) else { return out };
                 let fmt_axis = |a: &tables::Axis| a.labels.iter().map(|v| fmt_num(*v)).collect::<Vec<_>>();
+                axes = ((t.rows.name.clone(), t.rows.unit.clone()), (t.cols.name.clone(), t.cols.unit.clone()));
                 (t.name.clone(), t.addr, t.ncols(), axis_title(&t.rows), axis_title(&t.cols), fmt_axis(&t.rows), fmt_axis(&t.cols), t.unit.clone(), t.decimals, t.used_when.clone(), t.unit == "λ")
             }
             Some(Sel::Found(a)) => {
@@ -751,7 +759,7 @@ impl Instruments {
                 h_flex()
                     .gap_3()
                     .child(live_state(!stale))
-                    .child(div().font_family(theme::mono()).child(format!("{row_name} {rv}, {col_name} {cv}  →  {fmt_v}")))
+                    .child(div().font_family(theme::mono()).child(format!("{}, {}  →  {fmt_v}", axis_reading(&axes.0.0, &axes.0.1, &rv), axis_reading(&axes.1.0, &axes.1.1, &cv))))
                     .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, h.state), h.count)))
                     .when(hit.is_some_and(|h| h.ncols as usize != ncols), |d| {
                         d.child(div().text_color(tk.c.error).child(format!("Read with {} columns", hit.unwrap().ncols)))
@@ -811,6 +819,30 @@ fn axis_title(a: &tables::Axis) -> String {
 /// "RPM (rpm)").
 fn name_and_unit(name: &str, unit: &str) -> String {
     if unit.is_empty() || unit.eq_ignore_ascii_case(name) { name.to_string() } else { format!("{name} ({unit})") }
+}
+
+/// `value` with its unit: a space before it, none before an angle ("12.5°", "31.0°BTDC") or
+/// with no unit.
+pub(crate) fn with_unit(value: &str, unit: &str) -> String {
+    if unit.is_empty() {
+        value.to_string()
+    } else if unit.starts_with('°') && !unit.starts_with("°F") && !unit.starts_with("°C") {
+        format!("{value}{unit}")
+    } else {
+        format!("{value} {unit}")
+    }
+}
+
+/// An axis or input at `value` for a live line: "ECT 61.9 °F", "RPM 1230" (a unit that only
+/// repeats the name is dropped, as in [`name_and_unit`]).
+pub(crate) fn axis_reading(name: &str, unit: &str, value: &str) -> String {
+    let unit = if unit.eq_ignore_ascii_case(name) { "" } else { unit };
+    format!("{name} {}", with_unit(value, unit))
+}
+
+/// A unit as the UI writes it: no space inside an angle unit ("°BTDC", not "° BTDC").
+pub(crate) fn display_unit(unit: &str) -> String {
+    unit.replace("° ", "°")
 }
 
 /// The definition's name over its list: a plain header (it is data, not a section label).
@@ -943,6 +975,11 @@ impl Instruments {
             Some(Sel::Defined(i)) => s.definition.as_ref().and_then(|d| d.functions.get(i)),
             _ => None,
         };
+        // The input's name and unit and the output's unit, for the live line.
+        let (x_name, x_unit, y_unit) = match def {
+            Some(f) => (f.x_name.clone(), f.x_unit.clone(), f.y_unit.clone()),
+            None => ("X raw".to_string(), String::new(), String::new()),
+        };
         let (title, addr, x_label, y_label, y_dec) = match (self.func, def) {
             (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &f.x_unit), f.y_unit.clone(), f.y_decimals),
             (Some(Sel::Found(a)), _) => (format!("Curve {a:04X}"), a, "X raw".to_string(), "Y raw".to_string(), 0),
@@ -1047,7 +1084,7 @@ impl Instruments {
             (Some(x), Some(y), Some(hh)) => h_flex()
                 .gap_3()
                 .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
-                .child(div().font_family(theme::mono()).child(format!("{x_label} {}  →  {y:.prec$} {y_label}", fmt_num(x), prec = y_dec.max(1))))
+                .child(div().font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&format!("{y:.prec$}", prec = y_dec.max(1)), &y_unit))))
                 .child(div().font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count))),
             _ => h_flex().text_color(muted).child("Not read since reset"),
         };
@@ -1081,7 +1118,7 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, dash_gauges, dial_sizes, grouped, name_and_unit, nice_ticks, tick_values};
+    use super::{DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -1200,6 +1237,19 @@ mod tests {
             assert!((ticks[ticks.len() - 1] - b).abs() < step * 1e-6);
         }
         assert_eq!(tick_values(-0.2, 0.2, 0.1)[2], 0.0, "zero is zero, not -0");
+    }
+
+    /// Live lines put the unit after the number (§3.1): a space before it, none before an angle.
+    #[test]
+    fn live_values_carry_their_unit_after_the_number() {
+        assert_eq!(axis_reading("ECT", "°F", "61.9"), "ECT 61.9 °F");
+        assert_eq!(axis_reading("RPM", "rpm", "1230"), "RPM 1230");
+        assert_eq!(axis_reading("Perload", "", "0.275"), "Perload 0.275");
+        assert_eq!(with_unit("31.0", &display_unit("° BTDC")), "31.0°BTDC");
+        assert_eq!(with_unit("12.5", "°"), "12.5°");
+        assert_eq!(with_unit("3.20", "ms"), "3.20 ms");
+        assert_eq!(display_unit("° BTDC"), "°BTDC");
+        assert_eq!(display_unit("°F"), "°F");
     }
 
     /// An axis or curve input is named once: "RPM", not "RPM (rpm)"; a unit that says more is kept.

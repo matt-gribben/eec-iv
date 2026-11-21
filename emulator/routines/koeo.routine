@@ -1,7 +1,5 @@
 name KOEO self-test
-about Key on, engine off: stop the engine, cycle the key, ground STI and read the codes.
-about A healthy ECU and engine send 11 (pass), 10 (separator), 11 (no stored codes).
-about Also runs with the bench as the vehicle.
+about Key on, engine off: key cycle, STI grounded, codes read
 stop
 wait 2
 key cycle

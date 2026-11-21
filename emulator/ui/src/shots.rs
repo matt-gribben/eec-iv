@@ -83,6 +83,10 @@ impl Session {
         cx.update(|cx| {
             gpui_kit::init(cx);
             crate::app::bind_keys(cx);
+            // Springs (the tab bars' underline) read the test clock, which only moves when the
+            // harness advances it: with reduced motion they land on their target at once, so a
+            // shot shows the selected tab's underline under that tab.
+            cx.set_reduce_motion(true);
             // Not `theme::install`: that reads the settings file.
             theme::apply(kind, cx);
         });
@@ -528,6 +532,21 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     assert!(done, "the routine finished");
     assert_eq!(back, [5.0, 3.0], "the user's slider values are back after the routine");
     assert_eq!(engine, Some((0.05, 3.0)), "and the engine follows them");
+    // Stopped by a click mid-run: the user's controls are back on the very next draw (gear N, no
+    // dyno, the sliders), with no frame between.
+    let gear_hold = |s: &mut Session| s.app(|a, _, _| a.machine.engine().map(|e| (e.ctl.gear, e.ctl.hold_rpm)));
+    let before = gear_hold(&mut s);
+    run_routine(&mut s, "Stall and restart");
+    s.run(0.5); // 5 s emulated at 10x: in first, pulling away
+    assert!(s.app(|a, _, _| a.routine_running()) && gear_hold(&mut s) != before, "the routine has the engine in gear");
+    s.app(|a, _, cx| {
+        a.cancel_routine("Stopped");
+        cx.notify();
+    });
+    let main = s.main;
+    s.draw(main);
+    assert_eq!(gear_hold(&mut s), before, "gear and dyno are the user's on the draw after Stop");
+    assert_eq!(s.app(|a, _, cx| user(a, cx)), [5.0, 3.0], "and the sliders");
     drop(s);
 
     // No ROM: a path that does not exist.
@@ -562,6 +581,13 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         let at = s.segment_centre("vehicle-select", 2, PLANT_SEG_W);
         s.hover(at);
         s.snap(out, "29-other-strategy-engine-tooltip", main);
+        // Cmd-K with no key-cycle profile does nothing: a running routine keeps running.
+        let wait = eec_emu::routine::parse("name Wait\nwait 60\n").expect("parses");
+        assert!(s.app(|a, _, _| a.start_routine(wait)), "a routine that needs no profile runs");
+        let generation = s.app(|a, _, _| a.machine.generation);
+        s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::KeyCycle), cx)).expect("main window");
+        s.cx.run_until_parked();
+        assert!(s.app(|a, _, _| a.routine_running() && a.machine.generation == generation), "Cmd-K acted with no key-cycle profile");
     }
 
     shortcuts(kind, rom);
@@ -779,7 +805,10 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
         a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
         cx.notify();
     });
-    let with = s.draw(s.main);
+    let mut with = s.draw(s.main);
+    // The banner's own box (opaque, over the header bars; theme::banner_fill) spans the window.
+    let banner = with.remove("@banner").expect("the banner shows");
+    assert_eq!(banner[2], MAIN_SIZE.0 as i32, "the banner spans the window: {banner:?}");
     assert_eq!(before, with, "a banner moved the panels");
     s.app(|a, _, cx| {
         a.banner = None;

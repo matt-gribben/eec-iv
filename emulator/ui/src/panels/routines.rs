@@ -72,7 +72,8 @@ impl EecApp {
                     .text_color(if busy { theme::muted() } else { fg.into() })
                     .whitespace_nowrap()
                     .overflow_hidden()
-                    .when(selected, |d| theme::probe(d.bg(sel_bg).when(!busy, |d| d.text_color(sel_fg)), "@routine-sel"))
+                    // Selected, busy or not, in the selected row's text colour (muted would vanish).
+                    .when(selected, |d| theme::probe(d.bg(sel_bg).text_color(theme::row_text(t, sel_fg, true)), "@routine-sel"))
                     .when(!busy, |d| d.active(|s| s.bg(sel_bg)))
                     .when(!busy, |d| d.cursor_pointer().hover(|s| s.bg(hover_bg)))
                     .child(e.name.clone())
@@ -150,13 +151,13 @@ impl EecApp {
                             Ok(r) if self.has_rom() => self.machine.routine_run_gate(r),
                             _ => Ok(()),
                         };
-                        theme::main_action(button("routine-run", "Run")
-                            .when_some(gate.err(), |b, tip| b.tooltip(tip))
+                        let run = theme::main_action(button("routine-run", "Run")
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.run_routine(cx);
                                 this.refocus(window, cx);
                                 cx.notify();
-                            })), parsed.is_ok() && self.has_rom() && gate.is_ok())
+                            })), parsed.is_ok() && self.has_rom() && gate.is_ok());
+                        theme::tipped_if("routine-run-tip", run, gate.err())
                     })
                     .child(
                         theme::button(button("routine-save", if builtin { "Save as" } else { "Save" })

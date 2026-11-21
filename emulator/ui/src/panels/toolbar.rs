@@ -6,7 +6,6 @@ use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -38,69 +37,74 @@ impl EecApp {
             .bg(theme::tok().c.surface)
             .border_b_1()
             .border_color(border)
-            .child(theme::probe(div().flex_none().child(
+            .child(theme::probe(theme::tipped("open-tip",
                 theme::button(Button::new("open")
                     .xsmall()
                     .label("Open ROM")
-                    .tooltip_with_action("Open ROM", &OpenRom, Some("EecUi"))
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         refocus(this, window, cx);
                         this.open_rom_dialog(cx);
-                    })), false)
+                    })), false),
+                theme::tip_action("Open ROM", Box::new(OpenRom)),
             ), "@tb-open"))
             .child(theme::vsep())
-            .child(
+            .child(theme::tipped(
+                "run-tip",
                 theme::main_action(Button::new("run")
                     .xsmall()
                     .w(px(64.))
                     .label(if self.running { "Pause" } else { "Run" })
-                    .tooltip_with_action(if self.running { "Pause" } else { "Run" }, &RunPause, Some("EecUi"))
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.toggle_run();
                         refocus(this, window, cx);
-                    })), self.machine.enabled(Command::RunPause))
-            )
-            .child(
+                    })), self.machine.enabled(Command::RunPause)),
+                theme::tip_action(if self.running { "Pause" } else { "Run" }, Box::new(RunPause)),
+            ))
+            .child(theme::tipped(
+                "step-tip",
                 theme::button(Button::new("step")
                     .xsmall()
                     .label("Step")
-                    .tooltip_with_action("Step", &StepOnce, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!self.machine.enabled(Command::Step))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.step_once();
                         refocus(this, window, cx);
-                    })), false)
-            )
-            .child(
+                    })), false),
+                theme::tip_action("Step", Box::new(StepOnce)),
+            ))
+            .child(theme::tipped(
+                "reset-tip",
                 theme::button(Button::new("reset")
                     .xsmall()
                     .label("Reset")
-                    .tooltip_with_action("Reset, clears KAM", &ResetMachine, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!self.machine.enabled(Command::Reset))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.reset();
                         refocus(this, window, cx);
-                    })), false)
-            )
-            .child(theme::probe(div().flex_none().child(
-                theme::button(Button::new("key-cycle")
-                    .xsmall()
-                    .label("Key cycle")
-                    .map(|b| match key_gate.err().filter(|_| has_rom) {
-                        Some(tip) => b.tooltip(tip),
-                        None => b.tooltip_with_action("Key cycle, keeps KAM", &KeyCycle, Some("EecUi")),
-                    })
-                    .tab_stop(false)
-                    .disabled(!self.machine.enabled(Command::KeyCycle))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.key_cycle();
-                        refocus(this, window, cx);
-                    })), false)
-            ), "@tb-key-cycle"))
+                    })), false),
+                theme::tip_action("Reset, clears KAM", Box::new(ResetMachine)),
+            ))
+            .child(theme::probe(
+                div().id("key-cycle-tip").flex_none().child(
+                    theme::button(Button::new("key-cycle")
+                        .xsmall()
+                        .label("Key cycle")
+                        .tab_stop(false)
+                        .disabled(!self.machine.enabled(Command::KeyCycle))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.key_cycle();
+                            refocus(this, window, cx);
+                        })), false),
+                ).map(|d| match key_gate.err().filter(|_| has_rom) {
+                    Some(tip) => d.tooltip(theme::tip(tip)),
+                    None => d.tooltip(theme::tip_action("Key cycle, keeps KAM", Box::new(KeyCycle))),
+                }),
+                "@tb-key-cycle",
+            ))
             .child(theme::vsep())
             .child(theme::segmented(
                 "speed",
@@ -116,18 +120,19 @@ impl EecApp {
                 }),
             ))
             .child(div().flex_1())
-            .child(
+            .child(theme::tipped(
+                "instruments-tip",
                 theme::button(Button::new("instruments")
                     .xsmall()
                     .label("Instruments")
-                    .tooltip_with_action("Instruments", &OpenInstruments, Some("EecUi"))
                     .tab_stop(false)
                     .disabled(!self.machine.enabled(Command::Instruments))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.open_instruments(cx);
                         refocus(this, window, cx);
-                    })), false)
-            )
+                    })), false),
+                theme::tip_action("Instruments", Box::new(OpenInstruments)),
+            ))
             .when_some(rom, |d, (name, size, strategy)| {
                 d.child(
                     h_flex()
@@ -138,7 +143,7 @@ impl EecApp {
                         .child(name)
                         .child(div().font_family(theme::mono()).child(size))
                         .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
-                        .when_some(rom_path, |d, p| d.tooltip(move |window, cx| Tooltip::new(p.clone()).build(window, cx))),
+                        .when_some(rom_path, |d, p| d.tooltip(theme::tip(p))),
                 )
             });
         theme::probe(toolbar, "toolbar")
@@ -163,7 +168,6 @@ impl EecApp {
                 .when(!label.is_empty(), |d| d.child(div().w(px(label_width(label, t.t_note))).flex_none().text_color(muted).whitespace_nowrap().child(label)))
                 .child(div().w(px(slot(chars))).flex_none().text_right().font_family(t.mono).whitespace_nowrap().child(value))
         };
-        let width = move |label: &str, chars: usize| status_item_width(label, chars, t.t_note);
         let bar = h_flex()
             .h(px(STATUS_H))
             .flex_none()
@@ -184,16 +188,16 @@ impl EecApp {
             Some(r) => format!("{r:.2}x"),
             None => NO_VALUE.into(),
         };
-        let mut left = RUN_CHIP_W;
+        // What sits left of the counters (they give way to it).
+        let (mut vehicle, mut mil, mut routine) = (false, false, false);
         let mut bar = bar
             .child(item("Time", emulated_time(cpu.states), 11))
             .child(
                 div()
                     .id("eff")
                     .child(item("Speed", format!("{eff} ({})", self.speed.label()), 13))
-                    .tooltip(|window, cx| Tooltip::new("Emulated / wall, 1 s").build(window, cx)),
+                    .tooltip(theme::tip("Emulated / wall, 1 s")),
             );
-        left += width("Time", 11) + width("Speed", 13) + 2.0 * STATUS_GAP;
 
         // The vehicle strip: the engine's RPM and λ, the ECU's target, spark, load and loop.
         if let (Plant::Engine, Some(e)) = (self.machine.plant(), self.machine.engine()) {
@@ -212,7 +216,7 @@ impl EecApp {
                     .child(item("Load", ecu(&|r| format!("{:.0} %", r.load * 100.0)), 5))
                     .child(item("", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
             );
-            left += STATUS_GAP + vehicle_strip_width(t.t_note);
+            vehicle = true;
         }
 
         // The MIL, where the self-test profile names its bit (gated: off, with the reason).
@@ -221,11 +225,11 @@ impl EecApp {
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", lso >> b & 1 == 1, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(format!("LSO {b}"))));
-                left += STATUS_GAP + MIL_W;
+                mil = true;
             }
             (None, Err(tip)) => {
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(tip)));
-                left += STATUS_GAP + MIL_W;
+                mil = true;
             }
             (None, Ok(())) => {}
         }
@@ -249,7 +253,7 @@ impl EecApp {
                     })),
                 "status-routine",
             ));
-            left += STATUS_GAP + ROUTINE_W;
+            routine = true;
         }
 
         // The debugger counters, right aligned, in the order of COUNTERS.
@@ -262,9 +266,7 @@ impl EecApp {
             group(interrupts),
             group(self.machine.breakpoints.len() as u64),
         ];
-        let widths = COUNTERS.map(|(label, chars, _)| width(label, chars));
-        let avail = window_w - 16.0 - left - STATUS_GAP;
-        let shown = fit_counters(avail, &widths, &COUNTERS.map(|c| c.2), STATUS_GAP);
+        let shown = status_counters_shown(window_w, t.t_note, vehicle, mil, routine);
         let counters = h_flex().id("status-counters").flex_none().gap(px(STATUS_GAP)).children(
             COUNTERS.iter().zip(values).zip(shown).filter(|(_, on)| *on).map(|(((label, chars, _), v), _)| item(label, v, *chars)),
         );
@@ -346,6 +348,25 @@ fn vehicle_strip_width(size: f32) -> f32 {
     items.iter().map(|(l, c)| status_item_width(l, *c, size)).sum::<f32>() + STATUS_GAP * (items.len() - 1) as f32
 }
 
+/// The counters the status bar shows in a window `window_w` px wide at the note size `size`,
+/// with or without the vehicle strip, the MIL and the routine segment to their left.
+pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> [bool; 6] {
+    let w = |label: &str, chars: usize| status_item_width(label, chars, size);
+    let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + 2.0 * STATUS_GAP;
+    if vehicle {
+        left += STATUS_GAP + vehicle_strip_width(size);
+    }
+    if mil {
+        left += STATUS_GAP + MIL_W;
+    }
+    if routine {
+        left += STATUS_GAP + ROUTINE_W;
+    }
+    // The bar's side padding (`px_2`) and the gap before the counters.
+    let avail = window_w - 16.0 - left - STATUS_GAP;
+    fit_counters(avail, &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP)
+}
+
 /// Which counters fit in `avail` px, given their `widths` and the order they give way in
 /// (`yield_order`, lowest first): drops counters until the rest, with `gap` between them, fit.
 pub fn fit_counters<const N: usize>(avail: f32, widths: &[f32; N], yield_order: &[u8; N], gap: f32) -> [bool; N] {
@@ -422,12 +443,11 @@ mod tests {
     /// but Breakpoints fits.
     #[test]
     fn status_bar_fits_the_default_window() {
-        use super::{COUNTERS, MIL_W, RUN_CHIP_W, STATUS_GAP, fit_counters, status_item_width};
-        let w = |l: &str, c: usize| status_item_width(l, c, 11.0);
-        let left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + 2.0 * STATUS_GAP + STATUS_GAP + MIL_W;
-        let avail = 1280.0 - 16.0 - left - STATUS_GAP;
-        let shown = fit_counters(avail, &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP);
-        assert_eq!(shown, [true, true, true, true, true, false]);
+        use super::status_counters_shown;
+        // The function the status bar is laid out with.
+        assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, true, true, false]);
+        // Everything left of the counters at once: Instructions still shows.
+        assert!(status_counters_shown(1280.0, 11.0, true, true, true)[0]);
     }
 
     #[test]

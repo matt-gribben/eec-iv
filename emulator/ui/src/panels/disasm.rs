@@ -89,7 +89,8 @@ impl EecApp {
                 let Some(on) = app.upgrade().map(|a| a.read(cx).machine.break_on) else { return menu };
                 let item = |label: &'static str, checked: bool, set: fn(&mut BreakOn, bool)| {
                     let app = app.clone();
-                    PopupMenuItem::new(label).checked(checked).on_click(move |_, window, cx| {
+                    // The label at the control size (the kit's menu text is a step larger).
+                    PopupMenuItem::element(move |_, _| div().text_size(px(theme::tok().t_ui)).child(label)).checked(checked).on_click(move |_, window, cx| {
                         let _ = app.update(cx, |this, cx| {
                             set(&mut this.machine.break_on, !checked);
                             this.refocus(window, cx);
@@ -112,7 +113,7 @@ impl EecApp {
         let muted = theme::muted();
         let c = theme::tok().c;
         // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
-        let pc = if self.running { self.pc_mark.unwrap_or(cpu.pc) } else { cpu.pc };
+        let pc = shown_pc(self.running, self.pc_mark, cpu.pc);
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -206,13 +207,25 @@ impl EecApp {
 /// running, so the moving row is quieter, with the theme's text on it; full while paused, with
 /// ON_ACCENT); a selected row in SELECTED; any other row unfilled.
 pub fn pc_row_fill(running: bool, pc: bool, selected: bool) -> (Option<Hsla>, Option<Hsla>) {
-    let c = theme::tok().c;
+    pc_row_fill_in(theme::tok(), running, pc, selected)
+}
+
+/// [`pc_row_fill`] in the theme `t`.
+pub fn pc_row_fill_in(t: &theme::Tokens, running: bool, pc: bool, selected: bool) -> (Option<Hsla>, Option<Hsla>) {
+    let c = t.c;
     match (pc, running, selected) {
         (true, true, _) => (Some(Hsla::from(c.accent).opacity(RUNNING_PC_ALPHA)), Some(c.text.into())),
         (true, false, _) => (Some(c.accent.into()), Some(c.on_accent.into())),
         (false, _, true) => (Some(c.selected.into()), Some(c.on_selected.into())),
         (false, _, false) => (None, None),
     }
+}
+
+/// The PC every PC display shows (the disassembly's PC row and the CPU column's PC): while
+/// running, the PC at the last re-centre `mark`, so the two agree in every frame; paused, the
+/// live PC.
+pub fn shown_pc(running: bool, mark: Option<u16>, live: u16) -> u16 {
+    if running { mark.unwrap_or(live) } else { live }
 }
 
 /// The PC row's accent alpha while running.
@@ -225,8 +238,16 @@ pub fn break_on_count(b: BreakOn) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::break_on_count;
+    use super::{break_on_count, shown_pc};
     use crate::machine::BreakOn;
+
+    /// Running, the PC shown is the re-centre's (both displays stale together); paused, live.
+    #[test]
+    fn the_pc_shown_is_one_pc() {
+        assert_eq!(shown_pc(true, Some(0x2159), 0x216E), 0x2159);
+        assert_eq!(shown_pc(true, None, 0x216E), 0x216E);
+        assert_eq!(shown_pc(false, Some(0x2159), 0x216E), 0x216E);
+    }
 
     #[test]
     fn break_on_counts_the_checked_events() {

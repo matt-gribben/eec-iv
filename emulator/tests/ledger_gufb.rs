@@ -291,6 +291,15 @@ fn definition_equals_the_frozen_rust() {
     assert_eq!(got.references, vec![eec_emu::tables::gufb_signature()]);
 }
 
+/// The short `used_when` line of each table, which the UI shows under the table's title, is
+/// pinned as written (the long text is pinned through `notes` above).
+#[test]
+fn used_when_lines_are_pinned() {
+    let got = gufb().definition.clone().unwrap();
+    let out: String = got.tables.iter().map(|t| format!("{} | {}\n", t.name, t.used_when)).collect();
+    golden("a9l-used-when.txt", &out);
+}
+
 /// Pins, I/O map, ignition scalars, KAM range, bench values and the self-test lines from the
 /// ledger equal the hand-written Rust constants they replaced (frozen here as literals).
 #[test]

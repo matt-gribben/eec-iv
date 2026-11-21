@@ -437,6 +437,19 @@ impl Machine {
         self.cursor = TableCursor::for_image(&cpu.bus);
         // Gate: CONSUMERS[definition] "ui instruments tables and curves".
         self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
+        // Units as the UI writes them ("°BTDC").
+        if let Some(d) = self.definition.as_mut() {
+            use crate::instruments::display_unit;
+            for t in &mut d.tables {
+                t.unit = display_unit(&t.unit);
+                t.rows.unit = display_unit(&t.rows.unit);
+                t.cols.unit = display_unit(&t.cols.unit);
+            }
+            for f in &mut d.functions {
+                f.x_unit = display_unit(&f.x_unit);
+                f.y_unit = display_unit(&f.y_unit);
+            }
+        }
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         // A grounded STI does not carry over to a strategy whose STI switch is disabled (it
@@ -548,15 +561,28 @@ impl Machine {
     }
 
     /// What drives HSI pin `i` when it is not the user's switch: the plant (the engine or the
-    /// bench), or the PIP generator of the PIP control. `None` for a pin the user owns.
+    /// bench). `None` for a pin the user owns, or one the user's PIP control drives
+    /// ([`Machine::pip_generated`]).
     pub fn hsi_driver(&self, i: usize) -> Option<Driver> {
         if self.owned_hsi() >> i & 1 == 1 {
             return Some(if self.engine().is_some() { Driver::Engine } else { Driver::Bench });
         }
-        if self.generator_pins() >> i & 1 == 1 {
-            return Some(if i == 0 && self.pip_half_period(self.inputs.pip_rpm) != 0 { Driver::Generator } else { Driver::Bench });
+        if self.generator_pins() >> i & 1 == 1 && !(i == 0 && self.pip_generated()) {
+            return Some(Driver::Bench);
         }
         None
+    }
+
+    /// The PIP generator's rate: the PIP control's in Manual, the one vehicle that shows it;
+    /// 0 (off) with any other vehicle, so a rate left set never drives HSI0 out of sight. The
+    /// control keeps the value for the user's return to Manual.
+    pub fn pip_generator_rpm(&self) -> f32 {
+        if self.plant() == Plant::None { self.inputs.pip_rpm } else { 0.0 }
+    }
+
+    /// Whether the PIP control's generator drives HSI0 now.
+    pub fn pip_generated(&self) -> bool {
+        self.owned_hsi() & 1 == 0 && self.pip_half_period(self.pip_generator_rpm()) != 0
     }
 
     /// The STI pin, where the self-test profile gives one.
@@ -626,7 +652,7 @@ impl Machine {
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
         let mut m = owned;
-        if self.pip_half_period(self.inputs.pip_rpm) != 0 && owned & 1 == 0 {
+        if self.pip_generated() {
             m |= 1;
         }
         if let (true, Some(b)) = (self.bench_active(), self.profile().and_then(|p| p.bench.as_ref())) {
@@ -674,7 +700,7 @@ impl Machine {
         let gen_pins = self.generator_pins();
         let want_levels = self.inputs.levels(self.sti_level_pin());
         let mut want_half = [0u64; 8];
-        want_half[0] = self.pip_half_period(self.inputs.pip_rpm);
+        want_half[0] = self.pip_half_period(self.pip_generator_rpm());
         if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
             want_half[b.bp_hsi as usize] = b.bp_half_period_states;
         }
@@ -1251,6 +1277,10 @@ pub(crate) mod tests {
         m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
         assert_eq!(m.labels.name, "A9L");
         assert!(m.definition.is_some());
+        // Angle units as the UI writes them (§3.1): "°BTDC", never "° BTDC".
+        let d = m.definition.as_ref().unwrap();
+        let units: Vec<&str> = d.tables.iter().flat_map(|t| [t.unit.as_str(), &t.rows.unit, &t.cols.unit]).chain(d.functions.iter().flat_map(|f| [f.x_unit.as_str(), &f.y_unit])).collect();
+        assert!(units.contains(&"°BTDC") && !units.iter().any(|u| u.contains("° ")), "{units:?}");
         let a9p = std::fs::read(corpus.join("eecanalyzer/GUF1/A9P.BIN")).unwrap();
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
         assert_eq!(m.labels.name, "generic");
@@ -1482,6 +1512,27 @@ pub(crate) mod tests {
         // Grounding STI reaches the pin.
         m.set_inputs(|i| i.sti_grounded = true);
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+    }
+
+    /// The PIP control's generator runs in Manual only: a rate left set stops driving HSI0 on
+    /// the bench (where no PIP control is shown) and comes back with Manual.
+    #[test]
+    fn the_pip_generator_runs_in_manual_only() {
+        let mut m = a9l().expect("the A9L ROM is in the repository");
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 1500.0;
+        });
+        let wave = |m: &Machine| m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0);
+        assert!(wave(&m) > 0 && m.pip_generated() && m.generator_pins() & 1 == 1);
+        assert_eq!(m.hsi_driver(0), None, "the user's own PIP control drives it");
+        m.set_inputs(|i| i.plant = Plant::Bench);
+        assert!(m.bench_active());
+        assert_eq!(wave(&m), 0, "no PIP on the bench");
+        assert!(!m.pip_generated() && m.generator_pins() & 1 == 0);
+        assert_eq!(m.inputs().pip_rpm, 1500.0, "the control keeps the user's value");
+        m.set_inputs(|i| i.plant = Plant::None);
+        assert!(wave(&m) > 0, "back in Manual the generator runs again");
     }
 
     #[test]
