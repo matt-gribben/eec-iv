@@ -128,6 +128,9 @@ fn dcl_refusals_name_the_field() {
         (edit(t, "sti           = { v = \"hsi\", pin = 3, active = \"low\",", "sti           = { v = \"hsi\", pin = 3,"), "dcl.sti.active", "missing: a \"hsi\" line needs pin, active"),
         (edit(t, "sti           = { v = \"hsi\", pin = 3,", "sti           = { v = \"hsi\", channel = 11, pin = 3,"), "dcl.sti.channel", "channel belongs to another kind of line than \"hsi\""),
         (edit(t, "sti           = { v = \"hsi\", pin = 3,", "sti           = { v = \"hsi\", colour = 3, pin = 3,"), "dcl.sti.colour", "unknown key 'colour'"),
+        (edit(t, "sti           = { v = \"hsi\", pin = 3,", "sti           = { v = \"hsi\", pin = \"3\","), "dcl.sti.pin", "pin is an integer, not a"),
+        // pause names the line, so [dcl] needs it.
+        (edit(t, "sti           = { v = \"hsi\", pin = 3,", "# sti           = { v = \"hsi\", pin = 3,"), "dcl.pause", "pause names \"sti\", and [dcl] has no sti line"),
         // Groups that go together.
         (edit(t, "engine_flags  = { v = \"0x00E2\",", "# engine_flags  = { v = \"0x00E2\","), "dcl.engine_flags", "missing: test_flags and engine_flags go together"),
         (edit(t, "code_output   = { v = \"0x239E\",", "# code_output   = { v = \"0x239E\","), "dcl.code_output", "missing: test_index, koeo_steps, koer_steps and code_output go together"),
@@ -147,6 +150,10 @@ fn dcl_refusals_name_the_field() {
         (edit(t, "args = \"none\", reply = \"codes\", label = \"FACT\", src = \"X1L 446b;", "args = \"none\", reply = \"list\", label = \"FACT\", src = \"X1L 446b;"), "dcl.commands.c26.reply", "reply is one of status, codes, pid_values, dmr_bytes, mixed, map, none, not \"list\""),
         (edit(t, "args = \"none\", reply = \"codes\", label = \"FACT\", src = \"X1L 446b;", "args = \"none\", label = \"FACT\", src = \"X1L 446b;"), "dcl.commands.c26.reply", "missing"),
         (edit(t, "b15 = {", "b16 = {"), "dcl.error_bits.b16", "an error-word bit key is b0 to b15"),
+        (edit(t, "c01 = { v = \"clear the error word", "c01 = { v = 1, w = \"clear the error word"), "dcl.commands.c01", "v is the command's meaning, not a"),
+        (edit(t, "args = \"none\", reply = \"codes\", label = \"FACT\", src = \"X1L 446b;", "args = \"none\", reply = 26, label = \"FACT\", src = \"X1L 446b;"), "dcl.commands.c26.reply", "reply is a string, not a"),
+        (edit(t, "b0  = { v = \"RAM write (43): address-low parity\",", "b0  = { v = 0,"), "dcl.error_bits.b0", "v is the bit's name, not a"),
+        (t.replacen("[dcl]\n", "[dcl]\nerror_bits = 1\n", 1).replacen("[dcl.error_bits]\n", "[dcl.error_bits_gone]\n", 1), "dcl.error_bits", "error_bits is a [dcl.error_bits] section"),
         (edit(t, "b15 = {", "b015 = {"), "dcl.error_bits.b015", "an error-word bit key is b0 to b15"),
         // [dcl.pids] units, scales and bits.
         (edit(t, "unit = \"rpm\", scale = 4,", "unit = \"revs\", scale = 4,"), "dcl.pids.p01.unit", "unit \"revs\" is not one the loader knows"),
@@ -158,6 +165,10 @@ fn dcl_refusals_name_the_field() {
         (edit(t, "p02 = { v = \"none (always 0)\",", "p02 = { v = \"none (always 0)\", signed = 8,"), "dcl.pids.p02.signed", "signed needs a scale"),
         (edit(t, "bits = { b2 = \"MAP/BP frequency missing\",", "bits = { b12 = \"MAP/BP frequency missing\","), "dcl.pids.p24.bits.b12", "a bit key is b0 to b11"),
         (edit(t, "bits = { b2 = \"MAP/BP frequency missing\",", "unit = \"1\", scale = 1, scale_label = \"FACT\", bits = { b2 = \"MAP/BP frequency missing\","), "dcl.pids.p24.bits", "a bitmap PID has bits, not a scale"),
+        (edit(t, "bits = { b2 = \"MAP/BP frequency missing\",", "bits = { b2 = 2,"), "dcl.pids.p24.bits.b2", "a bit's name is a string, not a"),
+        (edit(t, "p02 = { v = \"none (always 0)\",", "p02 = { v = \"none (always 0)\", bits = 3,"), "dcl.pids.p02.bits", "bits is an inline table { b5 = \"name\" }, not a"),
+        (edit(t, "unit = \"rpm\", scale = 4,", "unit = \"rpm\", scale = 4, offset = \"-40\","), "dcl.pids.p01.offset", "offset is a number, not"),
+        (edit(t, "unit = \"rpm\", scale = 4, scale_label = \"FACT\",", "unit = \"rpm\", scale = 4, scale_label = 1,"), "dcl.pids.p01.scale_label", "scale_label is a string, not a"),
         // Keys.
         (edit(t, "[dcl]\n", "[dcl]\nbaud = { v = 1, label = \"FACT\", src = \"x\" }\n"), "dcl.baud", "unknown key 'baud'"),
         (edit(t, "[dcl]\n", "[dcl]\nmystery = 1\n"), "dcl.mystery", "unknown key 'mystery'"),
@@ -198,9 +209,27 @@ fn uart_baud_optional_and_word_list_end() {
     za("channel = 11, result = \"0x0114\",", "channel = 11, result = 276,", "dcl.sti.result", "result is an address string");
     za("override_arm_value = { v = \"0xB2\",", "# override_arm_value = { v = \"0xB2\",", "dcl.override_arm_value", "missing: override_arm and override_arm_value go together");
     za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\"],", "dcl.uart05", "uart05 is the pair of KAM bytes (A, B), not 1 addresses");
+    za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\", \"KAM\"],", "dcl.uart05", "\"KAM\" is not an address");
     let z = edit(CBAZA, "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
     match StrategyLedger::parse(&z, CBAZA_SOURCE, &[], false) {
         Ok(_) => panic!("loaded"),
         Err(r) => assert!(r.problems.iter().any(|p| p.field == "dcl.koeo_end" && p.reason.contains("0x073D does not end a list of word entries from 0x072A")), "{r}"),
     }
+}
+
+/// A PID's offset is added after the scale (`value = sent × scale + offset`; neither research
+/// ledger sets one), and the error word's lock and gate tests: RAM execution is locked when any
+/// bit of `exec_lock_mask` is set, not only when all are (one lock bit alone already locks; the
+/// strategy then sets the whole mask, X1L `6e50-6e8a`, ZA0 `8c64-8c90`).
+#[test]
+fn pid_offset_and_error_word_tests() {
+    let x = parse(&edit(X1L, "unit = \"rpm\", scale = 4,", "unit = \"rpm\", scale = 4, offset = -40,")).unwrap_or_else(|r| panic!("{r}"));
+    let d = x.profile.dcl.as_ref().unwrap();
+    assert_eq!((d.pid(1).unwrap().offset, d.pid(1).unwrap().value(375)), (-40.0, Some(1460.0)));
+    let x = parse(X1L).unwrap();
+    let d = x.profile.dcl.as_ref().unwrap();
+    assert_eq!(d.pid(1).unwrap().offset, 0.0);
+    let locked: Vec<Option<bool>> = [0x0001, 0x0008, 0x0400, 0x0800, 0x8000, 0x8C0F, 0x0000, 0x1000, 0x7000, 0x03F0].iter().map(|&w| d.exec_locked(w)).collect();
+    assert_eq!(locked, [true, true, true, true, true, true, false, false, false, false].map(Some));
+    assert_eq!((d.overrides_gated(0x0010), d.overrides_gated(0xFFEF), d.overrides_gated(0xAC1F)), (Some(true), Some(false), Some(true)));
 }

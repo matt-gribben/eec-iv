@@ -223,7 +223,7 @@ fn raw_messages() {
 /// dcl_command: echoes, the handler from the strategy's command table, the status bytes with the
 /// RAM address each comes from (the profile's status table), the ROM bytes 0x200A/0x200B, and the
 /// command parameter (command 22 sets the DMR base to parameter × 16). A code that is not in the
-/// table, and 0x81, are refused.
+/// table, and 0x81, are refused, and so is a rate dcl_baud does not know.
 #[test]
 fn commands_through_the_profile() {
     for st in [&X1L_S, &ZA0_S] {
@@ -248,6 +248,7 @@ fn commands_through_the_profile() {
         let t = s.now_s();
         assert!(refused(&mut s, Command::DclCommand { code: 0x30, nibble: 1, param: 0 }).contains("command 0x30 is not in this strategy's command table"));
         assert!(refused(&mut s, Command::DclCommand { code: 0x81, nibble: 4, param: 0 }).contains("use dcl_baud"));
+        assert!(refused(&mut s, Command::DclBaud { baud: 38400 }).contains("dcl_baud: baud is 2400, 4800, 9600 or 19200, not 38400"));
         assert_eq!(s.now_s(), t, "refusals run nothing");
     }
 }
@@ -306,7 +307,10 @@ fn pid_values_decoded_through_the_profile() {
 
 /// Code reads and KOEO at every rate on both strategies (koeo19200.md §1, §5-§6; verify.md §1.2,
 /// §1.4): dcl_faults gives X1L code 15 and ZA0 code 512, dcl_koeo the whole list, equal to the list
-/// in RAM, with the hold host. At 19200 nibble 4 frames lose their number in every phase on both
+/// in RAM, with the hold host. 15 and 512 are the Keep-Alive Memory codes of a cold start: the
+/// model's KAM fails its signature check at every power-on (X1L `3b97-3bc2`, ZA0 `5258-5270` set
+/// Rde bit 6), and while that bit is set the list builder sends only that code (X1L `2528-253d`,
+/// ZA0 `2e0e-2e17`; commands.md §2, row 02). The rates are pinned on that list. At 19200 nibble 4 frames lose their number in every phase on both
 /// strategies (ZA0 with its line open); at 4800 and 2400 never. Each rate from a fresh power-on:
 /// once 25 stops the module blocks KOEO until a power-on.
 #[test]
@@ -381,8 +385,8 @@ fn restart_after_25_stops_and_koeo_blocked_until_power_on() {
             assert_eq!(str_of(&h, "outcome"), Some("ok"), "{what}: a new handshake brings the link back");
             let (t, log) = (s.now_s(), s.log().len());
             let e = refused(&mut s, koeo(None));
-            assert!(e.starts_with("dcl_koeo: this strategy blocks KOEO until a power-on once a self-test ended or was aborted (test flags 0x002A = 0x1"), "{what}: {e}");
-            assert!(e.ends_with(", bit 4 set); send reset"), "{what}: {e}");
+            assert!(e.starts_with("dcl_koeo: command 25 starts no self-test: test flags 0x002A = 0x1"), "{what}: {e}");
+            assert!(e.ends_with(", bit 4 set (KOEO blocked until a power-on; the strategy sets it when a self-test ends or is aborted); send reset"), "{what}: {e}");
             assert_eq!((s.now_s(), s.log().len()), (t, log), "refusals run nothing and are not logged");
             ok(&mut s, Command::Reset);
             ok(&mut s, Command::DclHandshake);
@@ -534,7 +538,7 @@ fn a_failure_after_running_is_logged_with_its_outcome() {
     let Some((r, states, log)) = run() else { return };
     assert_eq!(
         (str_of(&r, "outcome"), str_of(&r, "message")),
-        (Some("paused"), Some("the module paused its CART (CCR 0x40) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach), or the self-test line requested and released (HSI3 low, then high: set_hsi)")),
+        (Some("paused"), Some("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach), or the self-test line requested and released (HSI3 low, then high: set_hsi)")),
         "{r:?}"
     );
     assert_eq!(str_of(&r, "handler"), Some("0x4232"));
@@ -573,15 +577,20 @@ fn every_cbaza_member_answers_at_the_profile_rates() {
 
 /// KOER: dcl_koeo with the engine running (PIP at 1500 rpm: X1L 3 pulses per revolution, ZA0 4)
 /// runs the Engine Running self-test the strategy's flags predict (koer.md §2), at every rate, and
-/// stops once the self-test is at its code-output step (X1L step 0x16; ZA0 0x28 on the short path
-/// its MAF at the power-on value takes). X1L sends 21 26 23 42 18 13 77 74, ZA0 159 (koer.md §3),
-/// each equal to the list in RAM. No frame loses its number (KOER runs no RAM test).
-fn koer_at_every_rate(st: &'static Strategy, want: &'static [i64], index: i64) {
+/// stops once the self-test is at its code-output step. X1L sends 21 26 23 42 18 13 77 74 at step
+/// 0x16. ZA0 takes one of two paths on its MAF input (A/D 6): at the model's power-on value (512
+/// counts) the short path, 159 at step 0x28; with the MAF in range (192 counts) the long path, 116
+/// 121 172 213 334 411 543 at step 0x18 (koer.md §3). Each list equals the list in RAM. No frame
+/// loses its number (KOER runs no RAM test).
+fn koer_at_every_rate(st: &'static Strategy, maf: Option<u16>, want: &'static [i64], index: i64) {
     std::thread::scope(|sc| {
         for rate in RATES {
             sc.spawn(move || {
                 let what = format!("{} KOER at {rate}", st.path);
                 let Some(mut s) = loaded(st) else { return };
+                if let Some(counts) = maf {
+                    ok(&mut s, Command::SetAd { channel: 6, counts });
+                }
                 ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(if st.path == X1L { 3 } else { 4 }) });
                 ok(&mut s, Command::DclAttach);
                 run(&mut s, 3.0);
@@ -603,29 +612,70 @@ fn koer_at_every_rate(st: &'static Strategy, want: &'static [i64], index: i64) {
 
 #[test]
 fn x1l_koer_at_every_rate() {
-    koer_at_every_rate(&X1L_S, &X1L_KOER, 0x16);
+    koer_at_every_rate(&X1L_S, None, &X1L_KOER, 0x16);
 }
 
+/// ZA0's short path (its MAF at the model's power-on value).
 #[test]
 fn za0_koer_at_every_rate() {
-    koer_at_every_rate(&ZA0_S, &[159], 0x28);
+    koer_at_every_rate(&ZA0_S, None, &[159], 0x28);
 }
 
-/// ZA0 KOER with the MAF in range (A/D 6 = 192 counts) takes the long path: 116 121 172 213 334
-/// 411 543 at step 0x18 (koer.md §3).
+/// ZA0's long path, with the MAF in range (A/D 6 = 192 counts).
 #[test]
 fn za0_koer_with_the_maf_in_range() {
+    koer_at_every_rate(&ZA0_S, Some(192), &[116, 121, 172, 213, 334, 411, 543], 0x18);
+}
+
+/// ZA0 checks the vehicle speed before KOER starts (`2c02-2c10`: the speed byte `[047D]` above
+/// its calibration limit, a check its calibration turns on) and, when it fails, sets test-flags
+/// bit 3 (`2c2f`) without starting KOER. dcl_koeo, which predicted KOER, says so when no list
+/// comes, and the next one is refused naming the bit. X1L sets no bit before KOER starts.
+#[test]
+fn za0_koer_refused_above_its_speed_limit() {
     let Some(mut s) = loaded(&ZA0_S) else { return };
-    ok(&mut s, Command::SetAd { channel: 6, counts: 192 });
     ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(4) });
+    ok(&mut s, Command::SetHsiWave { pin: 5, hz: 66.67 });
     ok(&mut s, Command::DclAttach);
-    run(&mut s, 3.0);
+    run(&mut s, 7.0);
     ok(&mut s, Command::DclHandshake);
-    let k = ok(&mut s, koeo(None));
-    let want = [116, 121, 172, 213, 334, 411, 543];
-    assert_eq!((str_of(&k, "outcome"), str_of(&k, "test")), (Some("ok"), Some("koer")), "{k:?}");
-    assert_eq!((codes(&k, "codes"), codes(&k, "ram_list")), (want.to_vec(), want.to_vec()));
-    assert_eq!(int(k.get("self_test").unwrap(), "test_index"), Some(0x18));
+    let k = ok(&mut s, koeo(Some(40)));
+    assert_eq!((str_of(&k, "outcome"), str_of(&k, "test")), (Some("not_finished"), Some("koer")), "{k:?}");
+    assert_eq!(str_of(&k, "message"), Some("no self-test list came within 40 blocks: the strategy set test-flags bit 3 (KOER blocked until a power-on) without starting it"));
+    let t = k.get("self_test").unwrap();
+    assert_eq!((t.get("koer_blocked"), t.get("koer_running")), (Some(&Value::Bool(true)), Some(&Value::Bool(false))));
+    let e = refused(&mut s, koeo(None));
+    assert!(e.ends_with(", bit 3 set (KOER blocked until a power-on; the strategy sets it when a self-test ends or is aborted, or when a check before KOER starts fails); send reset"), "{e}");
+}
+
+/// With the self-test line requested the module does not re-initialise once command 25 stops: the
+/// line and the command share one request bit (X1L `22e6`, ZA0 `2b8a`, `2ba7`), so the request
+/// holds the test. dcl_koeo and dcl_command 25 say so (release "held"), and the link stays in
+/// CART mode.
+#[test]
+fn the_requested_line_holds_the_self_test() {
+    for st in [&X1L_S, &ZA0_S] {
+        let what = st.path;
+        let Some(mut s) = session(st.path) else { return };
+        if st.path == X1L {
+            ok(&mut s, Command::DclAttach);
+            ok(&mut s, Command::SetHsi { pins: 0xF7 });
+        } else {
+            ok(&mut s, Command::SetAd { channel: 11, counts: 512 });
+            ok(&mut s, Command::DclAttach);
+        }
+        ok(&mut s, Command::DclHandshake);
+        let k = ok(&mut s, koeo(None));
+        assert_eq!((str_of(&k, "outcome"), str_of(&k, "release")), (Some("ok"), Some("held")), "{what}: {k:?}");
+        assert_eq!(k.get("sti").and_then(|v| v.get("request")), Some(&Value::Bool(true)));
+        assert_eq!(codes(&k, "codes"), koeo_list(st), "{what}");
+        run(&mut s, 3.0);
+        assert_eq!(link_mode(&mut s).0.as_deref(), Some("cart"), "{what}");
+        let r = ok(&mut s, Command::DclCommand { code: 0x25, nibble: 4, param: 0 });
+        assert_eq!(str_of(r.get("self_test").unwrap(), "release"), Some("held"), "{what}: {r:?}");
+        run(&mut s, 3.0);
+        assert_eq!(str_of(&ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 }), "outcome"), Some("ok"), "{what}");
+    }
 }
 
 /// KOER after a code read: X1L's list-ready flag is left set by command 26, so the KOER list goes
@@ -734,9 +784,10 @@ fn koeo_not_finished_within_max_blocks() {
 }
 
 /// Command 80 pauses the link (CCR 0x40); later DCL commands are refused at once naming the ways
-/// back, and both bring it back (commands.md §5): a power-on (reset), and the self-test line
-/// requested for a second and released (X1L HSI3 low then high; ZA0 A/D 11 below 559 counts then
-/// open), which re-initialises the module; then a new handshake works.
+/// back, and from a fresh link with the engine stopped both bring it back (commands.md §5): a
+/// power-on (reset), and the self-test line requested for a second and released (X1L HSI3 low
+/// then high; ZA0 A/D 11 below 559 counts then open), which starts KOEO and, released,
+/// re-initialises the module; then a new handshake works.
 #[test]
 fn command_80_pauses_and_the_ways_back() {
     for st in [&X1L_S, &ZA0_S] {
@@ -747,7 +798,7 @@ fn command_80_pauses_and_the_ways_back() {
         let d = ok(&mut s, Command::Info).get("dcl").cloned().unwrap();
         assert_eq!((str_of(&d, "mode"), int(&d, "ccr")), (Some("cart"), Some(0x40)));
         let e = refused(&mut s, Command::DclFaults);
-        assert!(e.starts_with("dcl_faults: the module paused its CART (CCR 0x40)"), "{e}");
+        assert!(e.starts_with("dcl_faults: the module paused its CART (CCR 0x40, bit 6)"), "{e}");
         let e = refused(&mut s, Command::DclSend(DclMessage::Block { words: [Some(1), Some(0xFFF), Some(0x103), Some(0)], rows: Vec::new(), blocks: 1 }));
         assert!(e.starts_with("dcl_send: the module paused its CART"), "{e}");
         let e = refused(&mut s, Command::DclSend(DclMessage::Uart { bytes: ECHO_MODULE_ID.to_vec(), listen_s: 0.5 }));
@@ -771,6 +822,115 @@ fn command_80_pauses_and_the_ways_back() {
         ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
         ok(&mut s, Command::Reset);
         assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{}", st.path);
+    }
+}
+
+/// Cycle the strategy's self-test line: requested for `hold_s`, then released, then 0.5 s.
+fn sti_cycle(s: &mut Session, st: &Strategy, hold_s: f64) {
+    if st.path == X1L {
+        ok(s, Command::SetHsi { pins: 0xF7 });
+        run(s, hold_s);
+        ok(s, Command::SetHsi { pins: 0xFF });
+    } else {
+        ok(s, Command::SetAd { channel: 11, counts: 0 });
+        run(s, hold_s);
+        ok(s, Command::SetAd { channel: 11, counts: STI_OPEN });
+    }
+    run(s, 0.5);
+}
+
+fn link_mode(s: &mut Session) -> (Option<String>, Option<i64>) {
+    let d = ok(s, Command::Info).get("dcl").cloned().unwrap();
+    (str_of(&d, "mode").map(str::to_string), int(&d, "ccr"))
+}
+
+/// The self-test line brings a paused link back only through the self-test it starts (X1L
+/// `22e3-2300`, `2329-2368`; ZA0 `2b87-2ba7`, `2bd3-2c28`). After a KOEO has ended the strategy
+/// blocks KOEO until a power-on (test flags bit 4), so the line starts nothing: the paused
+/// message names only a power-on, with why, and a line cycle leaves the link paused. A reset
+/// brings it back.
+#[test]
+fn pause_after_koeo_needs_a_power_on() {
+    for st in [&X1L_S, &ZA0_S] {
+        let what = st.path;
+        let Some(mut s) = connected_at(st, 2400) else { return };
+        assert_eq!(str_of(&ok(&mut s, koeo(None)), "outcome"), Some("ok"), "{what}");
+        run(&mut s, 3.0);
+        ok(&mut s, Command::DclHandshake);
+        let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        let m = str_of(&r, "message").unwrap().to_string();
+        assert_eq!(str_of(&r, "outcome"), Some("paused"), "{what}");
+        assert!(m.starts_with("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach) (the self-test line starts no self-test: test flags 0x002A = 0x1"), "{what}: {m}");
+        assert!(m.ends_with(", bit 4 set (KOEO blocked until a power-on; the strategy sets it when a self-test ends or is aborted))"), "{what}: {m}");
+        sti_cycle(&mut s, st, 1.5);
+        assert_eq!(link_mode(&mut s), (Some("cart".into()), Some(0x40)), "{what}: still paused");
+        assert!(refused(&mut s, Command::DclHandshake).starts_with("dcl_handshake: the module paused its CART"), "{what}");
+        ok(&mut s, Command::Reset);
+        assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{what}");
+    }
+}
+
+/// With the engine running the line starts KOER only once the strategy's entry conditions hold
+/// (X1L `233d-2347`, ZA0 `2bde-2bf1`: R2a bit 2 and a timer; in these runs about 6 s after
+/// power-on), so the paused message says to hold it until KOER runs. Paused 3 s after power-on, a
+/// 1 s cycle leaves the link paused, a 4 s hold brings it back (KOER runs, the release
+/// re-initialises). Between the KOEO and KOER speeds the line starts nothing: a power-on only.
+#[test]
+fn pause_with_the_engine_running() {
+    for st in [&X1L_S, &ZA0_S] {
+        let what = st.path;
+        let ppr = if st.path == X1L { 3 } else { 4 };
+        let Some(mut s) = loaded(st) else { return };
+        ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(ppr) });
+        ok(&mut s, Command::DclAttach);
+        run(&mut s, 3.0);
+        ok(&mut s, Command::DclHandshake);
+        let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        let m = str_of(&r, "message").unwrap();
+        assert!(m.contains(", or the self-test line requested until KOER runs (test flags bit 5) and then released ("), "{what}: {m}");
+        assert!(m.starts_with("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on"), "{what}: {m}");
+        ok(&mut s, Command::Snapshot { name: "paused".into() });
+        sti_cycle(&mut s, st, 1.0);
+        assert_eq!(link_mode(&mut s), (Some("cart".into()), Some(0x40)), "{what}: 1 s starts no KOER");
+        ok(&mut s, Command::Restore { name: "paused".into() });
+        sti_cycle(&mut s, st, 4.0);
+        assert_eq!(link_mode(&mut s).0.as_deref(), Some("uart"), "{what}: KOER ran and the release re-initialised");
+        assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{what}");
+
+        // Between the speeds.
+        let Some(mut s) = loaded(st) else { return };
+        ok(&mut s, Command::SetPipRpm { rpm: if st.path == X1L { 500.0 } else { 350.0 }, pips_per_rev: Some(ppr) });
+        ok(&mut s, Command::DclAttach);
+        run(&mut s, 7.0);
+        ok(&mut s, Command::DclHandshake);
+        let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        let m = str_of(&r, "message").unwrap();
+        assert!(m.contains("a power-on (reset, or dcl_detach and dcl_attach) (the engine is turning below the speed this strategy runs KOER at (engine flags 0x00E"), "{what}: {m}");
+        assert!(m.ends_with(": bit 7 clear, bit 2 set), so the self-test line starts no self-test)"), "{what}: {m}");
+        assert!(!m.contains("requested"), "{what}: {m}");
+        sti_cycle(&mut s, st, 4.0);
+        assert_eq!(link_mode(&mut s), (Some("cart".into()), Some(0x40)), "{what}: still paused");
+    }
+}
+
+/// Command 81 with parameter 0x40 (raw dcl_send; dcl_baud masks the rate and dcl_command refuses
+/// 81) pauses the CART too: CCR 0x70 on X1L, 0x50 on ZA0, bit 6 set with the interrupt bit. The
+/// session sees the pause, refuses the commands that need the link, and the line cycle brings it
+/// back from a fresh link.
+#[test]
+fn command_81_with_0x40_pauses() {
+    for (st, ccr) in [(&X1L_S, 0x70), (&ZA0_S, 0x50)] {
+        let what = st.path;
+        let Some(mut s) = connected_at(st, st.baud as u32) else { return };
+        let r = ok(&mut s, Command::DclSend(DclMessage::Block { words: [Some(0x001), Some(0xFFF), Some(0x481), Some(0x040)], rows: Vec::new(), blocks: 2 }));
+        assert_eq!(str_of(&r, "outcome"), Some("paused"), "{what}: {r:?}");
+        assert!(str_of(&r, "message").unwrap().starts_with(&format!("the module paused its CART (CCR 0x{ccr:02X}, bit 6)")), "{what}: {r:?}");
+        assert_eq!(link_mode(&mut s), (Some("cart".into()), Some(ccr)));
+        let t = s.now_s();
+        assert!(refused(&mut s, Command::DclFaults).starts_with(&format!("dcl_faults: the module paused its CART (CCR 0x{ccr:02X}, bit 6)")), "{what}");
+        assert_eq!(s.now_s(), t);
+        sti_cycle(&mut s, st, 1.0);
+        assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{what}");
     }
 }
 

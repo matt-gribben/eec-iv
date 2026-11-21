@@ -1063,6 +1063,17 @@ impl DclProfile {
         self.commands.iter().find(|c| c.code == code)
     }
 
+    /// Whether error word `w` locks RAM execution: any bit of `exec_lock_mask` set (X1L
+    /// `6e50-6e8a`, ZA0 `8c64-8c6d`). `None` without the mask.
+    pub fn exec_locked(&self, w: u16) -> Option<bool> {
+        self.exec_lock_mask.map(|m| w & m != 0)
+    }
+
+    /// Whether error word `w` turns the command-46 overrides off (`override_gate_bit` set).
+    pub fn overrides_gated(&self, w: u16) -> Option<bool> {
+        self.override_gate_bit.map(|b| w >> b & 1 == 1)
+    }
+
     /// PID `pid`'s entry of the strategy's PID table, read from `bus` (bytewise: entries start at
     /// odd addresses). `None` for PID 0, which the strategies skip.
     pub fn pid_entry(&self, bus: &Bus, pid: u8) -> Option<PidEntry> {

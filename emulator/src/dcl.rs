@@ -139,7 +139,7 @@ pub mod cmd {
     /// I `42 A6`: transmit DMR map.
     pub const DMR_MAP: Token = Token::new(0x42, 6);
     /// Pause (CCR 0x40). FACT (`resolved/commands.md` §5): only the strategy's init brings the
-    /// link back (a power-on, or the self-test line requested and released); see
+    /// link back (a power-on, or the self-test line held until a self-test runs and released); see
     /// [`DclError::Paused`].
     pub const PAUSE: Token = Token::new(0x80, 1);
     /// M `81 74`: set the baud (parameter = CCR bits 0-1).
@@ -409,11 +409,12 @@ pub enum DclError {
     NotUartMode,
     /// [`Dcl::read_pid_values`] with no PID in any row.
     EmptyMap,
-    /// The frames stopped because the strategy paused its CART: CCR 0x40 (bit 6 set, the
-    /// interrupt enable bit 4 clear), written by command 80 (X1L `4232`, ZA0 `5a0c`) or by
-    /// command 81 with parameter 0x40. FACT (`resolved/commands.md` §5): with the CART interrupt
-    /// off nothing on the wire reaches a handler, and only the strategy's init (`2032`) brings the
-    /// link back: a power-on, or the self-test line requested and released.
+    /// The frames stopped because the strategy paused its CART: CCR bit 6 set ([`is_paused`]),
+    /// written by command 80 (CCR 0x40, X1L `4232`, ZA0 `5a0c`) or by command 81 with parameter
+    /// 0x40 (CCR 0x70 on X1L, 0x50 on ZA0). FACT (`resolved/commands.md` §5): a paused CART runs
+    /// no frame, so nothing on the wire reaches a handler, and only the strategy's init (`2032`)
+    /// brings the link back: a power-on, or the self-test line held until a self-test runs and
+    /// then released.
     Paused,
 }
 
@@ -428,7 +429,7 @@ impl fmt::Display for DclError {
             DclError::ModuleRestarted => write!(f, "the module restarted its link (the CART left CART mode)"),
             DclError::NotUartMode => write!(f, "the CART is already in CART mode; Go CART needs UART mode"),
             DclError::EmptyMap => write!(f, "no PID in the map"),
-            DclError::Paused => write!(f, "the module paused its CART (CCR 0x40) and serves no link until it re-initialises"),
+            DclError::Paused => write!(f, "the module paused its CART (CCR bit 6) and serves no link until it re-initialises"),
         }
     }
 }
@@ -759,11 +760,14 @@ impl Restart {
     }
 }
 
-/// Whether the CART is paused: CCR bit 6 set and the interrupt enable (bit 4) clear, the value
-/// command 80 writes (0x40). FACT (`resolved/commands.md` §5): no other CCR write the strategies
-/// make has that shape.
+/// Whether the CART is paused: CCR bit 6 set. Command 80 writes 0x40 (X1L `4236`, ZA0 `5a10`);
+/// command 81 with parameter 0x40 makes the next frame's CCR rewrite 0x10 | 0x40 (ZA0 `59ab-59bc`:
+/// 0x50; X1L `41be-41dd` also sets 0x20 at `41d6`: 0x70 in the run). Either way the frames stop and only the strategy's init brings
+/// the link back (emulated runs: CCR 0x70 and 0x50 stay until the self-test line is cycled). FACT
+/// (`resolved/commands.md` §5): no other CCR value the strategies write sets bit 6 (0x98, 0x90,
+/// 0x93, 0x92, 0x18, 0x10 | baud).
 pub fn is_paused(c: &Cart) -> bool {
-    c.ccr() & 0x50 == 0x40
+    c.ccr() & 0x40 != 0
 }
 
 /// A blocking DCL client over a machine with a CART attached. It steps the CPU itself; a

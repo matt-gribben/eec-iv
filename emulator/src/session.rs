@@ -2097,11 +2097,11 @@ fn dcl_outcome(e: &DclError) -> (&'static str, String) {
 }
 
 /// `outcome` and `message` fields: `"ok"` and null, or the outcome of `e` (for a paused link,
-/// with the ways back the profile names).
-fn outcome_fields(e: Option<&DclError>, p: &DclProfile) -> [(&'static str, Value); 2] {
+/// with the ways back the profile names and the module's state allows).
+fn outcome_fields(e: Option<&DclError>, p: &DclProfile, cpu: &Cpu) -> [(&'static str, Value); 2] {
     match e {
         None => [("outcome", "ok".into()), ("message", Value::Null)],
-        Some(DclError::Paused) => [("outcome", "paused".into()), ("message", pause_text(p).into())],
+        Some(DclError::Paused) => [("outcome", "paused".into()), ("message", pause_text(p, cpu).into())],
         Some(e) => {
             let (o, m) = dcl_outcome(e);
             [("outcome", o.into()), ("message", m.into())]
@@ -2109,21 +2109,76 @@ fn outcome_fields(e: Option<&DclError>, p: &DclProfile) -> [(&'static str, Value
     }
 }
 
-/// What a paused link needs (`pause` and `sti` of the profile; `resolved/commands.md` §5).
-fn pause_text(p: &DclProfile) -> String {
-    let ways: Vec<String> = p
-        .pause
-        .iter()
-        .filter_map(|w| match w.as_str() {
-            "power-on" => Some("a power-on (reset, or dcl_detach and dcl_attach)".to_string()),
-            "sti" => p.sti.map(|(s, _)| format!("the self-test line requested and released ({})", sti_cycle(s))),
-            _ => None,
-        })
-        .collect();
-    if ways.is_empty() {
-        return "the module paused its CART (CCR 0x40) and serves no link until it re-initialises".into();
+/// What a self-test request (command 25, or the self-test line) starts now, from the strategy's
+/// flags (`test_flags`, `engine_flags`): `Ok(true)` KOER, `Ok(false)` KOEO, or `Err` with why it
+/// starts nothing (`by` names the request) and whether that is a test blocked until a power-on. `None` without the flags in the profile. FACT (X1L
+/// `2329-2368`, ZA0 `2bd3-2c28`; `resolved/koer.md` §2): engine-flags bit 7 (stopped) set runs
+/// KOEO; bits 7 and 2 (below the KOER speed) clear runs KOER; bit 2 alone runs nothing;
+/// test-flags bit 4 (KOEO) or 3 (KOER) set blocks that test until a power-on. The strategy sets
+/// them when a self-test ends or is aborted (X1L `3918-3927`, ZA0 `50db-50e7`), and ZA0 sets bit
+/// 3 also when a check before KOER starts fails (`2bf6-2c10` → `2c2f`: vehicle speed above its
+/// limit, or Re7 bit 7). The command and the line share one request bit (X1L Re7 bit 1, ZA0 Ree
+/// bit 7), so the same rule holds for both.
+fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Result<bool, (String, bool)>> {
+    let (Some(tf), Some(ef)) = (p.test_flags, p.engine_flags) else { return None };
+    let (t, e) = (cpu.bus.peek8(tf), cpu.bus.peek8(ef));
+    let koer = if e & 0x80 != 0 {
+        false
+    } else if e & 0x04 != 0 {
+        return Some(Err((format!("the engine is turning below the speed this strategy runs KOER at (engine flags 0x{ef:04X} = 0x{e:02X}: bit 7 clear, bit 2 set), so {by} starts no self-test"), false)));
+    } else {
+        true
+    };
+    let (bit, name) = if koer { (3, "KOER") } else { (4, "KOEO") };
+    if t >> bit & 1 == 1 {
+        let also = if koer { ", or when a check before KOER starts fails" } else { "" };
+        let why = format!("{by} starts no self-test: test flags 0x{tf:04X} = 0x{t:02X}, bit {bit} set ({name} blocked until a power-on; the strategy sets it when a self-test ends or is aborted{also})");
+        return Some(Err((why, true)));
     }
-    format!("the module paused its CART (CCR 0x40) and serves no link until it re-initialises: {}", ways.join(", or "))
+    Some(Ok(koer))
+}
+
+/// What a paused link needs (`pause` and `sti` of the profile; `resolved/commands.md` §5). The
+/// self-test line brings the link back only through the self-test it starts: released while KOEO
+/// or KOER runs, the strategy re-initialises (X1L `22e3-22f7`, `22fa-2300`, `390c`; ZA0
+/// `2b87-2b9e`, `2ba1-2ba7`, `50ca`). So it is named only while a request would start one
+/// ([`self_test_start`]); KOER starts only once its entry conditions hold (X1L `233d-2347`, ZA0
+/// `2bde-2bf1`: R2a bit 2 and a timer, about 6 s after power-on at 1500 rpm in the model's runs),
+/// so the line must be held until KOER runs. Otherwise, and after a KOEO or KOER has ended, only a
+/// power-on.
+fn pause_text(p: &DclProfile, cpu: &Cpu) -> String {
+    let ccr = cpu.bus.cart().map_or(0, |c| c.ccr());
+    let head = format!("the module paused its CART (CCR 0x{ccr:02X}, bit 6) and serves no link until it re-initialises");
+    let mut ways = Vec::new();
+    let mut not_sti = None;
+    for w in &p.pause {
+        match w.as_str() {
+            "power-on" => ways.push("a power-on (reset, or dcl_detach and dcl_attach)".to_string()),
+            "sti" => {
+                let Some((s, _)) = p.sti else { continue };
+                match self_test_start(p, cpu, "the self-test line") {
+                    None | Some(Ok(false)) => ways.push(format!("the self-test line requested and released ({})", sti_cycle(s))),
+                    Some(Ok(true)) => ways.push(format!("the self-test line requested until KOER runs (test flags bit 5) and then released ({})", sti_cycle(s))),
+                    Some(Err((why, _))) => not_sti = Some(why),
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut text = if ways.is_empty() { head } else { format!("{head}: {}", ways.join(", or ")) };
+    if let Some(why) = not_sti {
+        text.push_str(&format!(" ({why})"));
+    }
+    text
+}
+
+/// Whether the session's inputs set the self-test line to a request (`sti` of the profile).
+fn sti_request(st: &State, p: &DclProfile) -> Option<bool> {
+    let (s, _) = p.sti?;
+    Some(match s {
+        DclSti::Hsi { pin, active_low } => (st.inputs.hsi >> pin & 1 == 1) != active_low,
+        DclSti::Ad { channel, request_below, .. } => st.inputs.ad[channel as usize] < request_below,
+    })
 }
 
 /// How to request and release the self-test line with the session's inputs.
@@ -2246,8 +2301,8 @@ fn block_value(b: &BlockRec, p: &DclProfile, cpu: &Cpu) -> Value {
                 .collect(),
         )
     });
-    let locked = st.error_word.zip(p.exec_lock_mask).map(|(w, m)| w & m != 0);
-    let gated = st.error_word.zip(p.override_gate_bit).map(|(w, b)| w >> b & 1 == 1);
+    let locked = st.error_word.and_then(|w| p.exec_locked(w));
+    let gated = st.error_word.and_then(|w| p.overrides_gated(w));
     map([
         ("index", b.index.into()),
         ("frames", Value::List(frames)),
@@ -2335,7 +2390,7 @@ impl Session {
         let p = self.dcl_profile(what)?;
         let c = self.dcl_cart(what)?;
         check(!c.uart_mode(), || format!("{what}: the link is in UART mode (send dcl_handshake first)"))?;
-        check(!dcl::is_paused(c), || format!("{what}: {}", pause_text(p)))?;
+        check(!dcl::is_paused(c), || format!("{what}: {}", pause_text(p, &self.st().cpu)))?;
         Ok(c.baud())
     }
 
@@ -2410,7 +2465,7 @@ impl Session {
         // CART mode with a CCR the strategy wrote (not the hardware-reset 0x00, which start-up
         // replaces with UART mode within milliseconds): the module takes no UART message now
         // (the model drops UART characters in CART mode; Go CART is a UART-phase message).
-        check(!dcl::is_paused(c), || format!("dcl_handshake: {}", pause_text(p)))?;
+        check(!dcl::is_paused(c), || format!("dcl_handshake: {}", pause_text(p, &self.st().cpu)))?;
         check(c.uart_mode() || c.ccr() == 0, || format!("dcl_handshake: the link is in CART mode at {} baud; the handshake is a UART-phase exchange", c.baud()))?;
         let (echo, baud, err) = self.with_dcl(|d, m| {
             let echo = match d.echo_module_id(m) {
@@ -2426,7 +2481,7 @@ impl Session {
                 Err(e) => (Some(echo), None, Some(e)),
             }
         });
-        let [o, msg] = outcome_fields(err.as_ref(), p);
+        let [o, msg] = outcome_fields(err.as_ref(), p, &self.st().cpu);
         let (o, msg) = match (baud, err.as_ref()) {
             (Some(b), None) if b != p.cart_baud => (("outcome", "unexpected_rate".into()), ("message", format!("the frames came at {b} baud, not the profile's {}", p.cart_baud).into())),
             _ => (o, msg),
@@ -2448,7 +2503,7 @@ impl Session {
         let c = self.dcl_cart("dcl_send")?;
         match msg {
             DclMessage::Uart { bytes, listen_s } => {
-                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p)))?;
+                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p, &self.st().cpu)))?;
                 check(c.uart_mode(), || "dcl_send: bytes go out in UART mode, and the link is in CART mode (send words)".into())?;
                 check(!bytes.is_empty() && bytes.len() <= MAX_DCL_BYTES, || format!("dcl_send: 1 to {MAX_DCL_BYTES} bytes"))?;
                 check(listen_s.is_finite() && (0.0..=MAX_DCL_LISTEN_S).contains(&listen_s), || format!("dcl_send: listen_s must be 0 to {MAX_DCL_LISTEN_S}"))?;
@@ -2461,12 +2516,12 @@ impl Session {
                     (d.host.uart_rx[seen..].to_vec(), None)
                 });
                 let reply = reply.iter().map(|&(at, b)| map([("time_s", (at as f64 / STATES_PER_SECOND as f64).into()), ("byte", b.into())])).collect();
-                let [o, m] = outcome_fields(err.as_ref(), p);
+                let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
                 Ok(map_vec(vec![o, m, ("mode", "uart".into()), ("sent", bytes.len().into()), ("reply", Value::List(reply)), ("time_s", self.now_s().into())]))
             }
             DclMessage::Block { words, rows, blocks } => {
                 check(!c.uart_mode(), || "dcl_send: words go out in CART mode, and the link is in UART mode (send bytes, or dcl_handshake first)".into())?;
-                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p)))?;
+                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p, &self.st().cpu)))?;
                 check((1..=MAX_DCL_BLOCKS).contains(&blocks), || format!("dcl_send: blocks must be 1 to {MAX_DCL_BLOCKS}"))?;
                 check(rows.iter().all(|r| r.len() <= MAX_DCL_ROW), || format!("dcl_send: a row holds at most {MAX_DCL_ROW} words (IW2 to IWE)"))?;
                 let all = words.iter().flatten().chain(rows.iter().flatten().flatten());
@@ -2480,7 +2535,7 @@ impl Session {
                     Err(e) => (Vec::new(), Some(e)),
                 };
                 let cpu = &self.st().cpu;
-                let [o, m] = outcome_fields(err.as_ref(), p);
+                let [o, m] = outcome_fields(err.as_ref(), p, cpu);
                 Ok(map_vec(vec![o, m, ("mode", "cart".into()), ("blocks", Value::List(list.iter().map(|b| block_value(b, p, cpu)).collect())), ("time_s", self.now_s().into())]))
             }
         }
@@ -2505,10 +2560,11 @@ impl Session {
         // Command 25: the self-test flags after it, and what the module does once 25 stops.
         let self_test = if code == dcl::cmd::SELF_TEST.code {
             let running = p.test_flags.map(|tf| cpu.bus.peek8(tf) & 0x60 != 0);
-            let release = match (running, p.koeo_release) {
-                (Some(true), Some(DclRelease::Restart)) => "restart",
-                (Some(true), Some(DclRelease::None)) => "none",
-                (Some(false), _) => "not_started",
+            let release = match (running, sti_request(st, p), p.koeo_release) {
+                (Some(false), _, _) => "not_started",
+                (Some(true), Some(true), Some(_)) => "held",
+                (Some(true), _, Some(DclRelease::Restart)) => "restart",
+                (Some(true), _, Some(DclRelease::None)) => "none",
                 _ => "unknown",
             };
             match test_value(cpu, p) {
@@ -2536,7 +2592,7 @@ impl Session {
             ])),
             Err(e) if self.states_now() == before => Err(format!("dcl_command: {e}")),
             Err(e) => {
-                let [o, m] = outcome_fields(Some(&e), p);
+                let [o, m] = outcome_fields(Some(&e), p, &self.st().cpu);
                 Ok(map_vec(vec![
                     o,
                     m,
@@ -2563,7 +2619,7 @@ impl Session {
             Ok(c) => ((c.confirm.received_echo(), c.confirm.executing_echo()), None),
             Err(e) => ((None, None), Some(e)),
         };
-        let [o, m] = outcome_fields(err, p);
+        let [o, m] = outcome_fields(err, p, &self.st().cpu);
         let c = self.st().cpu.bus.cart().expect("attached");
         Ok(map_vec(vec![o, m, ("baud", c.baud().into()), ("requested", baud.into()), ("received_echo", echo.0.into()), ("executing_echo", echo.1.into()), ("time_s", self.now_s().into())]))
     }
@@ -2617,7 +2673,7 @@ impl Session {
                 ])
             })
             .collect();
-        let [o, m] = outcome_fields(err.as_ref(), p);
+        let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
         Ok(map_vec(vec![o, m, ("values", Value::List(values)), ("time_s", self.now_s().into())]))
     }
 
@@ -2630,32 +2686,20 @@ impl Session {
             Ok(c) => (c, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        let [o, m] = outcome_fields(err.as_ref(), p);
+        let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
         Ok(map_vec(vec![o, m, ("baud", baud.into()), ("codes", Value::List(codes.iter().map(dtc_value).collect())), ("time_s", self.now_s().into())]))
     }
 
     /// The self-test command 25 starts, from the strategy's flags before anything is sent
-    /// (`test_flags`, `engine_flags`). FACT (X1L `2329-2368`, ZA0 `2bd3-2c28`;
-    /// `resolved/koer.md` §2): engine-flags bit 7 (stopped) set runs KOEO; bits 7 and 2 (below the
-    /// KOER speed) clear runs KOER; bit 2 alone runs nothing; test-flags bit 4 (KOEO) or 3 (KOER)
-    /// set blocks that test until a power-on (X1L `3918-3927`, ZA0 `50db-50e7`). `None` without
-    /// the flags in the profile.
+    /// ([`self_test_start`]); refused when it starts none. `None` without the flags in the
+    /// profile.
     fn dcl_predict(&self, p: &DclProfile, what: &str) -> Result<Option<bool>, String> {
-        let (Some(tf), Some(ef)) = (p.test_flags, p.engine_flags) else { return Ok(None) };
-        let bus = &self.st().cpu.bus;
-        let (t, e) = (bus.peek8(tf), bus.peek8(ef));
-        let koer = if e & 0x80 != 0 {
-            false
-        } else if e & 0x04 != 0 {
-            return Err(format!("{what}: the engine is turning below the speed this strategy runs KOER at (engine flags 0x{ef:04X} = 0x{e:02X}: bit 7 clear, bit 2 set), so command 25 starts no self-test"));
-        } else {
-            true
-        };
-        let (bit, name) = if koer { (3, "KOER") } else { (4, "KOEO") };
-        if t >> bit & 1 == 1 {
-            return Err(format!("{what}: this strategy blocks {name} until a power-on once a self-test ended or was aborted (test flags 0x{tf:04X} = 0x{t:02X}, bit {bit} set); send reset"));
+        match self_test_start(p, &self.st().cpu, "command 25") {
+            None => Ok(None),
+            Some(Ok(koer)) => Ok(Some(koer)),
+            Some(Err((why, true))) => Err(format!("{what}: {why}; send reset")),
+            Some(Err((why, false))) => Err(format!("{what}: {why}")),
         }
-        Ok(Some(koer))
     }
 
     // Gate: CONSUMERS[dcl] "session dcl_koeo".
@@ -2707,18 +2751,32 @@ impl Session {
             _ => None,
         });
         let name = |k: bool| if k { "koer" } else { "koeo" };
+        // The predicted test's block bit, clear before the call (dcl_predict), now set with no
+        // test running: the strategy refused the request (ZA0's checks before KOER, `2c2f`).
+        let blocked_now = match (koer, p.test_flags) {
+            (Some(k), Some(tf)) => ran.is_none() && bus.peek8(tf) >> (if k { 3 } else { 4 }) & 1 == 1,
+            _ => false,
+        };
         let [o, m] = match (&err, finished) {
             (None, _) if koer.is_some() && ran.is_some() && ran != koer => [
                 ("outcome", "unexpected_test".into()),
                 ("message", format!("the flags predicted {} and the strategy ran {}", name(koer.unwrap()).to_uppercase(), name(ran.unwrap()).to_uppercase()).into()),
             ],
+            (None, false) if codes.is_empty() && blocked_now => [
+                ("outcome", "not_finished".into()),
+                ("message", format!("no self-test list came within {n} blocks: the strategy set test-flags bit {} ({} blocked until a power-on) without starting it", if koer == Some(true) { 3 } else { 4 }, name(koer == Some(true)).to_uppercase()).into()),
+            ],
             (None, false) if codes.is_empty() => [("outcome", "not_finished".into()), ("message", format!("no self-test list came within {n} blocks").into())],
             (None, false) => [("outcome", "not_finished".into()), ("message", format!("the self-test list did not come whole within {n} blocks").into())],
-            _ => outcome_fields(err.as_ref(), p),
+            _ => outcome_fields(err.as_ref(), p, &st.cpu),
         };
-        let release = match (&err, p.koeo_release) {
-            (None, Some(DclRelease::Restart)) => Value::from("restart"),
-            (None, Some(DclRelease::None)) => Value::from("none"),
+        // What the module does once 25 stops: re-initialise (`koeo_release`), unless the
+        // self-test line still requests the test, which holds it (the line and the command share
+        // the request bit: X1L `22e6`, ZA0 `2b8a`, `2ba7`; runs: no restart in 3 s on either).
+        let release = match (&err, sti_request(st, p), p.koeo_release) {
+            (None, Some(true), Some(_)) => Value::from("held"),
+            (None, _, Some(DclRelease::Restart)) => Value::from("restart"),
+            (None, _, Some(DclRelease::None)) => Value::from("none"),
             _ => Value::Null,
         };
         Ok(map_vec(vec![
