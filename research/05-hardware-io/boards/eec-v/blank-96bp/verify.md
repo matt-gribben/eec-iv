@@ -1,0 +1,64 @@
+# Verification of part.md and programming.md (96BP-12A650-AA / "P001")
+
+Scope: read-only check of the two reports in this folder. Nothing in the repository was changed. One stray working file I created (`hw1.txt`, a whitespace-collapsed copy of `dl/hwref.txt`) was deleted. Searches used no personal details.
+
+Method key: **raw** = checked against the raw page text (a file in `dl/`, or curl output to stdout). **WF** = checked by WebFetch extraction, which paraphrases and can mislabel (two WebFetch runs on therangerstation gave different "P" rows until asked for each chart by name), so WF is weaker than raw.
+
+## 1. Sources re-opened (15) and result
+
+| # | Source | Method | Claim checked | Result |
+|---|---|---|---|---|
+| 1 | fordscorpio.co.uk/fds2000.htm | raw `dl/fds2000.htm` | "WDS2000 is Fords latest World Diagnostic System released in 1996 for all OBD2 equipped vehicles. It replaced the earlier FDS2000."; "(The EECV PCM can be completely wiped and reprogrammed from scratch.)" | Verbatim. The sentence is in the WDS text, as both reports say. The page never mentions FDS2000 except in "replaced the earlier FDS2000" |
+| 2 | fordscorpio.co.uk/pcmupdate.htm | raw `dl/pcmupdate.htm` | "Strategy: ABAR0 Filename: ABAR0AC Module ID Number: 0X018B Module Part Number: 95GBHD ... Part Number: 95GB-12A650-HG Filename: ABAT0VX Module Part Number: 95GBHG"; "no other connections required"; "it was a 20 minute job"; "identifies the vehicle" | Verbatim. It is a reflash of an already-programmed module, not a blank |
+| 3 | fordscorpio.co.uk/24vlooms.htm | raw `dl/24vlooms.htm` | "Pins 13, 15 and 16 of the PCM (A147) lead to the Data Link Connector (DLC) (D20)." | Verbatim |
+| 4 | passionford 459083 (Dave2302, 24 Aug 2013) | raw (curl) + WF | J3 Port Chip, "Idiot Mechanic Proof", "flash anything onto any ECU", "superseeded by WDS and now IDS" | Verbatim. Full post #1 adds: "I have an FDS 2000 machine, so I want to alter its programming so it will reflash the ECU's without doing all the "Idiot Mechanic Proof" PATS / No Pats and Diagnostic checks etc etc before it will perform a Reflash" and "...without it keep telling me it will not do it because I'm flashing the wrong ECU". No reply confirms or denies the flash function (WF) |
+| 5 | fs1inc.com ...96bb-12a650-aa-2-0l | WF | "96BB-12A650-AA \| 1996 Ford Contour 2.0L ECM Engine Computer PCM ECU Programmed & Updated \| ML2-312" | Verbatim (breadcrumb/JSON-LD). ML2-312 is not labelled a hardware code on the page; reading it as the box code follows the corpus convention (families.md: FS1 "HW" field), so INFERENCE-strength |
+| 6 | fs1inc.com ...96bb-12a650-bg-2-0l | WF | "96BB-12A650-BG \| ... \| ML2-312" | Verbatim |
+| 7 | therangerstation.com FordNumbers | WF (x2) | "The 4th character indicates the Part Source"; P = "Transmission and Axle Engineering; Powertrain and Chassis Product Engineering (Automatic Transmissions)" | Holds. Page has no two-digit-year European scheme. (Its 3rd-character chart has P = "Motorcraft (or Autolite)"; irrelevant to 96BP but shows how easily the charts get confused) |
+| 8 | workshop-manuals.com Mondeo 01.1993-07.1996 introduction | WF | FDS2000 test manuals incl. "FDS2000 Engine Management (Petrol and Diesel)", "FDS2000 Immobilisers", "FDS2000 Automatic Transmission"; "covers ... all Mondeo vehicles sold in Europe" | Verbatim |
+| 9 | workshop-manuals.com Mondeo_1997 fullindex | WF | title "Mondeo 1997 (08.1996-09.2000)" | Holds ("Ford Mondeo 1997 (08.1996-09.2000) Workshop & Service Manual"). No FDS2000/WDS/programming entries on that index page |
+| 10 | HWREF ch.10 | raw `dl/hwref.txt` | "Electrically Erasable (Flash Bulk Erase)..."; "+12.75V ... 200 times for the EEPROM"; ERASE "simultaneously flash erase the 87F66 56K-byte memory and 4K-byte shadow memory"; "The security circuit must be unlocked"; TSEN "part of an electrical key"; BANK SELECT "enables the device to perform any program operation"; "EEC-IV module manufacturing test purposes"; "gang-programming" | All verbatim (OCR noise aside) |
+| 11 | pmiguide.pdf | raw `dl/pmi.txt` | "The NGS will first attempt to read the VIN from the PCM VID block. If the VIN cannot be read, the NGS will ask the user to enter the VIN"; doc id | Verbatim; "FCS - 13822 - 03" and "28-Apr-03" present |
+| 12 | Motor 11/1999 | raw `dl/motor.txt` | NGS/SBDS sentence; "Reflashing capability is available for EEC-V PCMs ... for most 1995 and later models"; "gone for good"; GM "unprogrammed service unit" | Verbatim |
+| 13 | Cardone "No Start After Replacing Ford PCM" | raw `cardone-pats.txt` | "may crank and even fire initially, but die almost immediately"; "disabling the fuel pump, injectors and possibly the starter, until the ignition key relearn is performed" | Verbatim; application "1996 and later Ford vehicles with PATS" |
+| 14 | derivepower freshdesk 72000612804 | WF | FEPS pin 13, "an 18-volt signal", "Vehicles Affected: 1996 through 2007 Fords" | Verbatim |
+| 15 | ford.com p4000070563 | WF | "Module May Be Used On Many Applications Of The Same Hardware Type Must Reprogram"; "Module Must Be Reprogrammed To The Vehicles Calibration Strategy"; SKU CV6Z12A650CANP | Verbatim. Page also names "DP41T40509 (MLF5)", "EP41T40510 (MMV1)"; no fitment shown |
+| 16 | diag.net "Bricked 2000 F350" | WF | "NO comms at all" | Only "NO comms at all." confirmed verbatim. The flash *failed* during an SCT return-to-stock write (not "interrupted"); thread unsolved, owner bought a junkyard PCM |
+
+Corpus citations checked (raw): xanthe-eu-modules.tsv (all rows quoted in both reports, prefix counts), focom-eecv-hw-codes.tsv (rows 2, 3, 8, 9, 11-14), eec-v/families.md (l.28-31, SME-101, ICAM, BOB pin map, J3 UNKNOWN), eec-v/README.md l.41, chipset.md l.23/l.34, eec-iv/families.md l.10, 11-j3-interface/procedures.md l.144-145 and l.22, j3-connector-and-electrical.md l.32/l.54/l.57/l.59, strategy-catalog.md l.2041/l.2063/l.2067/l.2084, 04-memory-map/technical-notes.md l.303/l.388/l.404-408, 02-processors/8065/tables.md l.64 (`FF` NOP), eec-v/sources.md l.33 (EECT-J3 "Up to mid 2000s"). All match.
+
+Not re-opened: Cardone PT78-0002, forum.forscan.org p=70008, hptuners p=405/p=7787/p=2436, TI Performance EEC Reader PDF, gearsmagazine, the image counts in programming.md §9, and all search-summary-only sources (TalkFord, hecktrieb, Fleet News, b-parts, buycarparts, manuals.plus).
+
+## 2. Findings (most severe first)
+
+1. **FDS2000 programming an ECU is under-labelled in both reports.** CONFLICT between the reports' summaries and the evidence.
+   - part.md §3: "Does any source show FDS2000 programming a PCM? No page I read does ... UNKNOWN".
+   - programming.md summary 3: "That FDS2000 reflashed EEC-V modules ... rests only on a search summary of a paywalled talkford thread (INFERENCE)".
+   - But passionford 459083 (raw, read): "I have an FDS 2000 machine, so I want to alter its programming so it will reflash the ECU's without doing all the ... checks etc etc before it will perform a Reflash", and FDS2000 refuses "because I'm flashing the wrong ECU". Same post: "flash my own .bin files into the EECVs own EEPROM" (V6 Cosworth BOB).
+   - Correct label: FACT that one FDS2000 owner (forum, 2013) reports FDS2000 performs EEC-V reflashes, gated by PATS/diagnostic checks and an ECU-identity check. INFERENCE (from that one post) that FDS2000 could program a 104-pin EEC-V such as the BOB. It is still not a source for programming a *blank*.
+   - programming.md also calls Dave2302 "an FDS2000 owner": confirmed by the raw text.
+2. **The reports disagree on what the box probably is.** part.md (summary 2, §3) leans to a flash EEC-V-class module. programming.md (summary 2, §0.3) says the sources favour neither a 60-pin SMD-586-type box nor a 104-pin ML2-type box. Neither is wrong on the evidence, but the orchestrator should present one position: INFERENCE leaning 104-pin EEC-V (dealer-tool programmable, and the only FDS2000 flash report is an EEC-V BOB), UNKNOWN until the pin count is read.
+3. **WDS "released in 1996" is labelled differently.** part.md marks it CONFLICT against a Fleet News 1999 summary (which it could not read). programming.md states "WDS dates from 1996" as plain FACT and builds "The tool predates WDS (1996)" on it. The fordscorpio quote is verbatim, but it is one enthusiast page; "released in 1996" and a 1999 UK rollout are not contradictory. Better: FACT that fordscorpio says 1996; the UK dealer date is UNKNOWN (Fleet News unread). part.md's CONFLICT label is overstated (one side is a search summary and part.md itself says both can hold).
+4. **part.md overstates a connector label.** §4 "Connector" marks "The SME-101 Mondeo boxes are 60-pin" FACT (families.md l.29, l.105). The corpus labels that "INFERENCE for SME-101" ([PF-I] contrasts 104-pin Mondeos with "the old DEEP DESK or DEWY non pats ECU's"). Should be INFERENCE.
+5. **programming.md labels a negative search FACT.** Summary 1 / §0.1: "FACT: web searches ... returned no listing". Absence from a US-only search tool is not a source statement; part.md correctly treats it as UNKNOWN with weak-evidence caveats. Relabel UNKNOWN.
+6. **programming.md's J3 "CONFLICT" is overstated.** §11 and summary 8 call the passionford "J3 Port Chip" post a CONFLICT with the corpus. The corpus says J3 is "UNKNOWN for every European 104-pin box"; one forum report fills an UNKNOWN. It is an update (FACT, one forum poster), not a conflict.
+7. **Third-letter readings are too simple.** In xanthe-eu-modules.tsv the 18 "F" rows (92FB, 94FB, 95FB) are 10 Escort/Orion (or Escort/Orion/Fiesta) and 8 Fiesta, mostly 1.8 Zetec. programming.md's "F = Fiesta" is wrong as stated; part.md's "F: Fiesta (94FB, 95FB) but also Escort 1.8 (92FB, 95FB)" omits that 94FB also carries Escort/Orion rows (BEAU, BUFF). 92FB also carries Fiesta rows (NEON, RS1800). Both reports' "B = Sierra/Mondeo" and "4th char always B (125 of 128 rows; QUIK has no part, F4ZF and XS4F differ)" check out.
+8. **"US dealers flashed EEC-V from 1995"** (programming.md §1 row heading) overstates Motor's "for most 1995 and later models". Keep the hedge.
+9. **diag.net wording.** programming.md says "an interrupted EEC-V flash"; the thread describes a failed SCT write while returning to stock. Minor.
+10. **Catch-code reasoning in part.md §2 is uncited and misses a pattern.** "The catch code names the strategy and calibration" is supported by the corpus (04-memory-map/technical-notes.md l.303: "Calibration (catch code / tare tag / binary)"), but part.md gives no source. Also, INFERENCE from xanthe rows: many early catch codes are built from the part number itself, year digit + line letter + suffix (1GAA = 91GB-12A650-AA, 2BAA = 92BB-...-AA, 9AAA = 89AB-...-AA, 0GBA = 90GB-...-BA, 6BDA = 86BB-...-DA, 2FCD = 92FB-...-CD); later ones are words (GAGE, LIFE, ICAM). "P001" fits neither form, which slightly supports part.md's "not a normal catch code" reading but does not show what it is (UNKNOWN).
+11. **General knowledge presented as fact (minor).**
+    - part.md §1: "Base 12A650 = engine control module" is labelled FACT from eec-iv/families.md l.10, but that line only says the label carries "the 12A650 part number"; the "engine control" meaning comes from a search summary. Commonly known, but the cited quote does not state it.
+    - part.md §1: "(CDW27)" platform name is unsourced.
+    - programming.md: "FS1 files a 96BB Contour as ML2-312, a 104-pin EEC-V box" is FACT for ML2 being 104-pin (corpus families.md l.29) but ML2-312 itself is not in the corpus; that it is 104-pin is INFERENCE by family.
+12. **Line-cite slip (part.md §3).** It cites chipset.md "l.23, l.34" for the SCP sentence and the "most of the EEC-V ... can be flashed" sentence in that order; l.23 is the flash sentence and l.34 the SCP sentence. Content is right.
+13. **TalkFord status.** part.md says 307 to a paywall; programming.md says HTTP 402. Not material (both unread); either way the claim stays search-summary INFERENCE.
+
+## 3. What checked out
+
+- Every xanthe and FoCOM row quoted in both reports exists as quoted (ELBA/PLOT/LIFE 96BB SMD-586 PATS; UGLY 95BB-MA; GAGE 94BB SMD-357; HIDE, DARK, EDGE, SACK, TAXI, PLAY, 2BAA; 91GB AA/AB/AC EMA-100; LPE-311/301/307, MLP-417, MLF-427, MLP-427, MLF-4G7).
+- The prefix-year-vs-service-year pattern in part.md is computed correctly from the rows.
+- BOB reflash (ABAR0AC → ABAT0VX, 95GB-12A650-HG, Module ID 0X018B) matches both pcmupdate.htm and strategy-catalog.md l.2063.
+- "Public image: none" for BOB and Mondeo is in strategy-catalog.md (l.2067, l.2084).
+- J3 citations (J3-14 ERASE, J3-20 PROGRAM, J3-22 TSEN on 87C66/87F66, EPROMDIS J3-16, off-by-one VPWR hazard) match the corpus.
+- The US 4th-letter table is correctly kept out of the 96BP reading by part.md.
+- No contradiction found with the corpus beyond items 4 and 6.
