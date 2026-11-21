@@ -984,7 +984,7 @@ Things a calibration cannot do, such as adding knock control to a strategy with 
 2. **The Mondeo 2.5 V6 is the Duratec 25:** 2544 cc, 82.4 × 79.5 mm, 170 hp at 6250, 224 N·m at 4250 (FACT, Wikipedia).
    - It is EEC-IV only on early cars: "pre-08/96" per the Mondeo manual (FACT, fordbook), but "up to 1995ish" per msns (CONFLICT).
    - The processor and catch codes are UNKNOWN.
-   - The automatic used an external EDIS-6 (FACT, msns).
+   - The automatic used EDIS-6 (FACT, msns).
    - The manual car probably drives its coils directly from the 36-1 sensor, as the manual Zetec Mondeo does (FACT for the 1.8 RKA via Autodata pins 58/59; INFERENCE for the V6). That is a third ignition kind, `ecm-coil`, which ignition-edis's `IgnitionKind` lacks.
 3. **No Mondeo, Contour or Duratec image is in the public set** (FACT, catalog.tsv and MANIFEST grep). The 1GAA image is not public either (FACT, `roms/README.md`).
 4. **So the example as stated cannot be run.** If an early automatic Mondeo V6 image turned up, it would pair well with the BOA: same N, EDIS-6 on both, and hot-wire MAF on both (MAF INFERENCE for the BOA). The predictions for it (INFERENCE, calculation):
