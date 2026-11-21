@@ -958,18 +958,21 @@ strategy's status table.
 `info` gains `dcl`: `null` while detached, else `{"page", "mode", "ccr", "baud", "host_baud",
 "blocks", "frames", "uart_bytes"}` (`mode` is `uart` or `cart`, `ccr` the CART's control register).
 
+X1L, from `eec-bench --ledgers ../research/09-calibrations X1L.bin`:
+
 ```json
 {"cmd":"dcl_attach"}
 {"ok":true,"cmd":"dcl_attach","link":{"page":"0x0900","mode":"cart","ccr":0,"baud":2400,"host_baud":2400,"blocks":0,"frames":0,"uart_bytes":0},"time_s":0.0}
 {"cmd":"dcl_handshake"}
-{"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,"design_baud":19200,"link":{...,"mode":"cart","baud":19200,...},"time_s":1.21}
+{"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,"design_baud":19200,"link":{"page":"0x0900","mode":"cart","ccr":51,"baud":19200,"host_baud":19200,"blocks":0,"frames":2,"uart_bytes":1},"time_s":1.1842978}
 {"cmd":"dcl_faults"}
-{"ok":true,"cmd":"dcl_faults","outcome":"ok","message":null,"baud":19200,"codes":[{"hex":"15","number":15}],"time_s":3.57}
+{"ok":true,"cmd":"dcl_faults","outcome":"ok","message":null,"baud":19200,"codes":[{"hex":"15","number":15}],"time_s":1.7592972}
 {"cmd":"dcl_koeo"}
 {"ok":false,"cmd":"dcl_koeo","error":"dcl_koeo: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)"}
 {"cmd":"dcl_baud","baud":2400}
+{"ok":true,"cmd":"dcl_baud","outcome":"ok","message":null,"baud":2400,"requested":2400,"received_echo":3,"executing_echo":3,"time_s":5.4555466}
 {"cmd":"dcl_koeo"}
-{"ok":true,"cmd":"dcl_koeo","outcome":"ok","message":null,"baud":2400,"codes":[{"hex":"22","number":22},{"hex":"26","number":26},...],"blocks":4,"accepted":true,"ram_list":[...],"time_s":11.9}
+{"ok":true,"cmd":"dcl_koeo","outcome":"ok","message":null,"baud":2400,"codes":[{"hex":"22","number":22},{"hex":"26","number":26},...],"blocks":4,"accepted":true,"ram_list":[{"hex":"22","number":22},...],"time_s":10.0955466}
 ```
 
 ## Command log and replay

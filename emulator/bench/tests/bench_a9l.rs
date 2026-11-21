@@ -577,3 +577,85 @@ fn strategy_requests_through_json() {
     let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
     assert_eq!(log["count"], 1, "{log}");
 }
+
+/// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists
+/// them, each answers with its fields, a protocol refusal comes back as an error naming what is
+/// not known, the log holds every DCL command but the dcl_frames query, and replaying that log
+/// into a fresh session gives the same responses. Through the binary, `--ledgers` and a script
+/// give the same lines twice, and A9L refuses with the one template.
+#[test]
+fn dcl_requests_through_json_and_replay() {
+    let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+    let x1l = research.join("roms/public/eec-iv/openeec-X1L/X1L.bin");
+    let Some(a9l) = a9l() else { return };
+    if !x1l.exists() {
+        return;
+    }
+    let base = Path::new(".");
+    let mut s = Session::new();
+    let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
+    let names: Vec<&str> = help["commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).filter(|n| n.starts_with("dcl_")).collect();
+    assert_eq!(names, ["dcl_attach", "dcl_detach", "dcl_handshake", "dcl_send", "dcl_command", "dcl_baud", "dcl_pids", "dcl_faults", "dcl_koeo", "dcl_frames"]);
+    let ledgers = json!({"cmd":"ledgers","dir":research.to_str().unwrap()}).to_string();
+    assert_eq!(handle_line(&mut s, &ledgers, base).unwrap()["ok"], true);
+    let script = [
+        json!({"cmd":"load","path":x1l.to_str().unwrap()}),
+        json!({"cmd":"dcl_attach"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_command","code":"0x03","nibble":1}),
+        json!({"cmd":"dcl_send","words":[1, 4095, 259, 0],"blocks":2}),
+        json!({"cmd":"dcl_pids","pids":[1, 17, 9]}),
+        json!({"cmd":"dcl_faults"}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"dcl_baud","baud":2400}),
+        json!({"cmd":"dcl_koeo","max_blocks":40}),
+        json!({"cmd":"dcl_frames","last":1}),
+    ];
+    let out: Vec<Json> = script.iter().map(|r| handle_line(&mut s, &r.to_string(), base).unwrap()).collect();
+    let by = |cmd: &str| out.iter().find(|r| r["cmd"] == cmd).unwrap().clone();
+    assert_eq!((by("dcl_handshake")["echo"].clone(), by("dcl_handshake")["baud"].clone()), (json!(1), json!(19200)));
+    assert_eq!(by("dcl_command")["handler"], "0x446A");
+    assert_eq!(by("dcl_command")["executing_echo"], 3);
+    assert_eq!(by("dcl_send")["blocks"][1]["status"]["executing"], 3);
+    assert_eq!(by("dcl_pids")["values"][0]["entry"]["addr"], "0x00A8");
+    assert_eq!(by("dcl_faults")["codes"][0], json!({"hex":"15","number":15}));
+    let koeo: Vec<&Json> = out.iter().filter(|r| r["cmd"] == "dcl_koeo").collect();
+    assert_eq!(koeo[0]["ok"], false);
+    assert!(koeo[0]["error"].as_str().unwrap().contains("at 19200 baud is not known; it is known at 2400 baud"));
+    assert_eq!(koeo[1]["codes"].as_array().unwrap().iter().map(|c| c["number"].as_i64().unwrap()).collect::<Vec<_>>(), [22, 26, 23, 79, 85, 87]);
+    assert_eq!(by("dcl_frames")["blocks"].as_array().unwrap().len(), 1);
+    let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
+    let logged: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
+    assert_eq!(logged, ["ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_baud", "dcl_koeo"]);
+
+    // Replay: the same responses, command for command.
+    let mut fresh = Session::new();
+    let mut buf = Vec::new();
+    let served = replay(&mut fresh, log.to_string().as_bytes(), &mut buf, base).unwrap();
+    assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&buf));
+    let again = parse_lines(&String::from_utf8(buf).unwrap());
+    let originals: Vec<&Json> = out.iter().filter(|r| r["ok"] == true && r["cmd"] != "dcl_frames").collect();
+    assert_eq!(again.len(), originals.len() + 1, "ledgers, then every logged command");
+    for (a, b) in again[1..].iter().zip(&originals) {
+        if a["cmd"] == "load" {
+            continue; // the path is as logged
+        }
+        assert_eq!(&a, b);
+    }
+
+    // The binary: --ledgers, a script, twice the same bytes; A9L refuses.
+    let dir = TempDir::new("dcl");
+    let file = dir.0.join("dcl.jsonl");
+    let lines: Vec<String> = script[1..].iter().map(|r| r.to_string()).collect();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    let run = || bench().arg("--ledgers").arg(&research).arg(&x1l).arg("--script").arg(&file).output().unwrap();
+    let (a, b) = (run(), run());
+    assert_eq!(a.status.code(), Some(3), "the refused dcl_koeo");
+    assert!(a.stdout == b.stdout, "two runs differ");
+    let lines = parse_lines(&String::from_utf8(a.stdout).unwrap());
+    assert_eq!(lines.iter().filter(|l| l["ok"] == false).count(), 1);
+    let out = bench().arg("--ledgers").arg(&research).arg(&a9l).arg("--script").arg(&file).output().unwrap();
+    let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    let attach = lines.iter().find(|l| l["cmd"] == "dcl_attach").unwrap();
+    assert_eq!(attach["error"], "dcl_attach needs a DCL profile, and this image's strategy is not CBAZA (CBAZA) or b35a6967 (X1L) (verified: A9L (GUFB family))");
+}
