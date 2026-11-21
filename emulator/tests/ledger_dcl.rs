@@ -3,7 +3,7 @@
 //! loader refuses its case naming the field.
 
 use eec_emu::defs::{Label, Refusal};
-use eec_emu::ledger::{Capability, StrategyLedger};
+use eec_emu::ledger::{Capability, DclList, StrategyLedger};
 use eec_emu::tables::Width;
 
 const X1L: &str = include_str!("../../research/09-calibrations/b35a6967/ledger.toml");
@@ -37,9 +37,9 @@ fn x1l_and_cbaza_declare_dcl() {
     assert_eq!(x.profile.capabilities, [Capability::Dcl]);
     assert!(x.signature.is_none() && x.definition.is_none());
     let d = x.profile.dcl.as_ref().expect("dcl profile");
-    assert_eq!((d.page, d.uart_baud, d.cart_baud, d.go_cart_ccr, d.row_limit), (0x0900, 2400, 19200, 0x93, 13));
+    assert_eq!((d.page, d.uart_baud, d.cart_baud, d.go_cart_ccr, d.row_limit), (0x0900, Some(2400), 19200, 0x93, 13));
     assert_eq!((d.command_table, d.status_table, d.pid_table), (0x452D, 0x4560, 0x459A));
-    assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koeo_list), (&[19200, 2400][..], &[2400][..], Some((0x0382, Width::Byte))));
+    assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koeo_list), (&[19200, 2400][..], &[2400][..], Some(DclList { at: 0x0382, end: 0x0396, width: Width::Byte })));
     assert_eq!(d.pids.iter().map(|p| (p.pid, p.label)).collect::<Vec<_>>(), [1, 5, 6, 7, 8, 9, 0xB].map(|p| (p, Label::Inference)));
     assert_eq!(d.pid(1).map(|p| p.name.as_str()), Some("N (engine speed)"));
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
@@ -50,7 +50,7 @@ fn x1l_and_cbaza_declare_dcl() {
     let z = StrategyLedger::parse(CBAZA, CBAZA_SOURCE, &[], false).unwrap_or_else(|r| panic!("{r}"));
     let d = z.profile.dcl.as_ref().expect("dcl profile");
     assert_eq!((d.cart_baud, d.go_cart_ccr, d.row_limit, d.command_table, d.status_table, d.pid_table), (9600, 0x92, 6, 0x5D6E, 0x5DA2, 0x5DDC));
-    assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koeo_list), (&[9600, 2400][..], &[9600][..], Some((0x072A, Width::Word))));
+    assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koeo_list), (&[9600, 2400][..], &[9600][..], Some(DclList { at: 0x072A, end: 0x073E, width: Width::Word })));
 }
 
 /// An undeclared capability is absent even when its section is present (§6.1); a ledger that
@@ -72,21 +72,32 @@ fn dcl_refusals_name_the_field() {
         // A required key missing, or UNKNOWN.
         (edit(t, page, "# page"), "capability.dcl", "dcl needs dcl.page (FACT or INFERENCE)"),
         (edit(t, "pid_table     = { v = \"0x459A\", label = \"FACT\",", "pid_table     = { label = \"UNKNOWN\","), "capability.dcl", "dcl needs dcl.pid_table"),
+        // The capability with no [dcl] section at all.
+        (t[..t.find("# The DCL link").unwrap()].to_string(), "capability.dcl", "dcl needs [dcl] (§4.19)"),
         // Values.
-        (edit(t, page, "page          = { v = \"0x0980\", label = \"FACT\","), "dcl.page", "is not a page from 0x0900 to 0x0F00"),
-        (edit(t, page, "page          = { v = \"0x1000\", label = \"FACT\","), "dcl.page", "is not a page from 0x0900 to 0x0F00"),
+        (edit(t, page, "page          = { v = \"0x0980\", label = \"FACT\","), "dcl.page", "0x0980 is not 0x0900"),
+        (edit(t, page, "page          = { v = \"0x0A00\", label = \"FACT\","), "dcl.page", "0x0A00 is not 0x0900"),
+        (edit(t, page, "page          = { v = \"0x0F00\", label = \"FACT\","), "dcl.page", "0x0F00 is not 0x0900"),
         (edit(t, page, "page          = { v = 2304, label = \"FACT\","), "dcl.page", "v is an address string"),
         (edit(t, "uart_baud     = { v = 2400,", "uart_baud     = { v = 9600,"), "dcl.uart_baud", "9600 is outside 2400-2400"),
         (edit(t, "cart_baud     = { v = 19200,", "cart_baud     = { v = 38400,"), "dcl.cart_baud", "38400 is not a CART rate"),
         (edit(t, "go_cart_ccr   = { v = 147,", "go_cart_ccr   = { v = 146,"), "dcl.go_cart_ccr", "does not select CART mode at 19200 baud"),
         (edit(t, "go_cart_ccr   = { v = 147,", "go_cart_ccr   = { v = 155,"), "dcl.go_cart_ccr", "does not select CART mode"),
+        // Bits 3 and 0-1 right, but no reset bit (a UART-to-CART change needs it) or no interrupt.
+        (edit(t, "go_cart_ccr   = { v = 147,", "go_cart_ccr   = { v = 19,"), "dcl.go_cart_ccr", "CCR 19 (0x13) does not select CART mode at 19200 baud with the reset and interrupt bits"),
+        (edit(t, "go_cart_ccr   = { v = 147,", "go_cart_ccr   = { v = 131,"), "dcl.go_cart_ccr", "CCR 131 (0x83) does not select CART mode"),
         (edit(t, "go_cart_ccr   = { v = 147,", "go_cart_ccr   = { v = 256,"), "dcl.go_cart_ccr", "256 is outside 0-255"),
         (edit(t, "row_limit     = { v = 13,", "row_limit     = { v = 15,"), "dcl.row_limit", "15 is outside 1-14"),
         (edit(t, "faults        = { v = [19200, 2400],", "faults        = { v = [19200, 19200],"), "dcl.faults", "19200 is listed twice"),
         (edit(t, "faults        = { v = [19200, 2400],", "faults        = { v = [38400],"), "dcl.faults", "is not a CART rate"),
+        // 2400 + 2^32 and -2^32 + 19200 are not 2400 and 19200.
+        (edit(t, "faults        = { v = [19200, 2400],", "faults        = { v = [19200, 4294969696],"), "dcl.faults", "Int(4294969696) is not a CART rate"),
+        (edit(t, "faults        = { v = [19200, 2400],", "faults        = { v = [-4294948096],"), "dcl.faults", "Int(-4294948096) is not a CART rate"),
         (edit(t, "faults        = { v = [19200, 2400],", "faults        = { v = [],"), "dcl.faults", "an empty rate list"),
         (edit(t, "koeo          = { v = [2400],", "koeo          = { v = 2400,"), "dcl.koeo", "v is an array of rates"),
-        (edit(t, "koeo_width    = { v = \"byte\",", "# koeo_width"), "dcl.koeo_width", "missing: koeo_list needs koeo_width"),
+        (edit(t, "koeo_width    = { v = \"byte\",", "# koeo_width"), "dcl.koeo_width", "missing: koeo_list, koeo_end and koeo_width go together"),
+        (edit(t, "koeo_end      = { v = \"0x0396\",", "# koeo_end"), "dcl.koeo_end", "missing: koeo_list, koeo_end and koeo_width go together"),
+        (edit(t, "koeo_end      = { v = \"0x0396\",", "koeo_end      = { v = \"0x0382\","), "dcl.koeo_end", "0x0382 does not end a list of byte entries from 0x0382"),
         (edit(t, "koeo_width    = { v = \"byte\",", "koeo_width    = { v = \"long\","), "dcl.koeo_width", "width is \"byte\" or \"word\""),
         // Keys.
         (edit(t, "[dcl]\n", "[dcl]\nbaud = { v = 1, label = \"FACT\", src = \"x\" }\n"), "dcl.baud", "unknown key 'baud'"),
@@ -107,4 +118,19 @@ fn dcl_refusals_name_the_field() {
     // A rule on the values also holds with the capability off: the section is always checked.
     let off = edit(X1L, "capabilities = [\"dcl\"]", "capabilities = []");
     refused(&edit(&off, "row_limit     = { v = 13,", "row_limit     = { v = 15,"), "dcl.row_limit", "15 is outside 1-14");
+}
+
+/// `uart_baud` is optional (a strategy that starts in CART mode has no UART phase): absent or
+/// UNKNOWN, the profile loads without it. A word list ends on a whole word.
+#[test]
+fn uart_baud_optional_and_word_list_end() {
+    let x = |text: &str| parse(text).unwrap_or_else(|r| panic!("{r}")).profile.dcl.expect("dcl profile");
+    let line = X1L.lines().find(|l| l.starts_with("uart_baud ")).unwrap();
+    assert_eq!(x(&edit(X1L, line, "")).uart_baud, None);
+    assert_eq!(x(&edit(X1L, "uart_baud     = { v = 2400, label = \"FACT\",", "uart_baud     = { label = \"UNKNOWN\",")).uart_baud, None);
+    let z = edit(CBAZA, "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
+    match StrategyLedger::parse(&z, CBAZA_SOURCE, &[], false) {
+        Ok(_) => panic!("loaded"),
+        Err(r) => assert!(r.problems.iter().any(|p| p.field == "dcl.koeo_end" && p.reason.contains("0x073D does not end a list of word entries from 0x072A")), "{r}"),
+    }
 }

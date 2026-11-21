@@ -933,10 +933,10 @@ was read from.
 
 | Key | Form | Required by `dcl` | X1L | Rule |
 |---|---|---|---|---|
-| `page` | field, `v` = address | yes | `"0x0900"` | the CART page, `0x0900`-`0x0F00` with a low byte of 0; the session fits the CART there |
-| `uart_baud` | field, integer | yes | 2400 | 2400 (the UART phase of every DCL strategy) |
+| `page` | field, `v` = address | yes | `"0x0900"` | `0x0900`, the CART page (mask option A) of every 8061 image in the corpus and the one the CART model is proven on; the session fits the CART there. HWREF also has 0x0F00 (option D, the 8065 path, which does not route to the CART model) and 0x1200 (option C): refused until a strategy and a run need them |
+| `uart_baud` | field, integer | no | 2400 | 2400, the UART phase (Echo Module ID, Go CART) of every handshake strategy. Leave it out, or UNKNOWN, for a strategy that starts in CART mode with no UART phase (CZAJL/DZA1, DC/LUX0: `window-scan.md`, research §10); no such strategy has a profile or a run. Reference only: the session's client sends the UART phase at 2400 |
 | `cart_baud` | field, integer | yes | 19200 | 2400, 4800, 9600 or 19200: the rate Go CART selects |
-| `go_cart_ccr` | field, integer 0-255 | yes | 147 (0x93) | must select CART mode (bit 3 clear) at `cart_baud` (bits 0-1) |
+| `go_cart_ccr` | field, integer 0-255 | yes | 147 (0x93) | the CCR value Go CART writes: CART mode (bit 3 clear) at `cart_baud` (bits 0-1), with the reset bit (bit 7: HWREF §16-4.2.2 allows bit 3 to change only with a reset) and the interrupt enable (bit 4: the strategies serve the frames from the CART interrupt). Reference only: the session sends the fixed Go CART message and checks the frame rate against `cart_baud`; the CART holds other CCR values once the frames run (0x33 on X1L after the handshake) |
 | `row_limit` | field, integer 1-14 | yes | 13 | PIDs per frame row the strategy stores with command 41 |
 | `command_table` | field, address | yes | `"0x452D"` | the 17-entry command table (code, handler), 3 bytes each |
 | `status_table` | field, address | yes | `"0x4560"` | 16 words: the RAM address of the status byte of frames 0-F |
@@ -944,6 +944,7 @@ was read from.
 | `faults` | field, `v` = array of rates | no | `[19200, 2400]` | rates at which a code read (command 26) has a run behind it; UNKNOWN (no `v`) refuses every rate |
 | `koeo` | field, `v` = array of rates | no | `[2400]` | rates at which KOEO over DCL (command 25) has a run behind it; as `faults` |
 | `koeo_list` | field, address | no | `"0x0382"` | where the self-test list is in RAM |
+| `koeo_end` | field, address | with `koeo_list` | `"0x0396"` | the end (exclusive) the strategy's sending loop bounds the list with (X1L `44ad`, ZA0 `5c88`); after `koeo_list`, a whole number of entries |
 | `koeo_width` | field, `"byte"` or `"word"` | with `koeo_list` | `"byte"` | |
 
 `[dcl.pids]` holds names only: `p<two hex digits> = { v = "<name>", label, src }` (`p01 = { v =
@@ -952,6 +953,9 @@ was read from.
 - Every required key is FACT or INFERENCE; the loader refuses an UNKNOWN one when `dcl` is
   declared, naming it.
 - A rate list holds only the four CART rates, each once.
+- `koeo_list`, `koeo_end` and `koeo_width` come together or not at all.
+- With `dcl` declared and no `[dcl]` section, the loader refuses `capability.dcl` ("dcl needs
+  [dcl] (§4.19)").
 - The section may be present without the capability (§6.1: an undeclared capability is absent).
 - **Signature.** A ledger whose only capability is `dcl` may leave out `identity.signature`, as a
   stub does (§14.7). The signature serves the related search; the DCL gate reads only the verified
@@ -1037,7 +1041,7 @@ was read from.
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Engine tab, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
-| `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` (the UI comes later) |
+| `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` (the UI comes later) |
 
 Notes:
 - `engine` requires `bench` and `dashboard`.

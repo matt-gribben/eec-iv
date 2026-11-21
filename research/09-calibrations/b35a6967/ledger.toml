@@ -92,6 +92,7 @@ pid_table     = { v = "0x459A", label = "FACT", src = "research/06-diagnostics/d
 faults        = { v = [19200, 2400], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md sections 7, 11: command 26, X1L 446b-451a; runs/carthost-X1L.txt (code 15 at 2400); emulator/tests/dcl_link.rs fault_code_over_dcl_equals_the_ram_path (19200)" }
 koeo          = { v = [2400], label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 14.7: command 25 (X1L 4470) at 2400 after command 81 sends the list (22 26 23 79 85 87); emulator/tests/dcl_link.rs self_test_over_dcl", note = "At 19200 straight after Go CART the outcome depends on what the host sends in a frame that arrives with no frame number; what a real tester sends there is UNKNOWN (cart-register-map.md section 14.7)" }
 koeo_list     = { v = "0x0382", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7, command 25: X1L uses the list at 0x382 by the code path of command 26" }
+koeo_end      = { v = "0x0396", label = "FACT", src = "X1L 44a9-44ad: ldw R38,382; ldw R30,396, and 44dc-44e4 bound the list read with R30; 0x396 is where the code list of command 26 starts (448f ldw R38,396)", note = "20 bytes: 0x382-0x395" }
 koeo_width    = { v = "byte", label = "FACT", src = "research/06-diagnostics/dcl-research/cart-register-map.md section 7: one code byte per frame slot (X1L 446b-451a)" }
 
 # PID names: INFERENCE only. 01 from the frame-ID word (cart-register-map.md section 6); 05-0B are

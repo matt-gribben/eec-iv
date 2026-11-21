@@ -2289,10 +2289,18 @@ impl Session {
             }
             DclMessage::Block { words, rows, blocks } => {
                 check(!c.uart_mode(), || "dcl_send: words go out in CART mode, and the link is in UART mode (send bytes, or dcl_handshake first)".into())?;
+                let baud = c.baud();
                 check((1..=MAX_DCL_BLOCKS).contains(&blocks), || format!("dcl_send: blocks must be 1 to {MAX_DCL_BLOCKS}"))?;
                 check(rows.iter().all(|r| r.len() <= MAX_DCL_ROW), || format!("dcl_send: a row holds at most {MAX_DCL_ROW} words (IW2 to IWE)"))?;
                 let all = words.iter().flatten().chain(rows.iter().flatten().flatten());
                 check(all.clone().all(|&w| w <= 0x0FFF), || "dcl_send: words are 12-bit values, 0 to 4095 (the host adds the parity nibble)".into())?;
+                // The raw path sends any token; a code read or self-test token at a rate (or, for
+                // the self-test, with the engine turning) the profile has no run for is marked.
+                let unknown = match words[2].map(|w| (w & 0xFF) as u8) {
+                    Some(c) if c == dcl::cmd::READ_CODES.code => Self::dcl_rate_known("dcl_send", "a code read", baud, &p.faults).err(),
+                    Some(c) if c == dcl::cmd::SELF_TEST.code => Self::dcl_rate_known("dcl_send", "the self-test", baud, &p.koeo).and_then(|_| self.dcl_not_koer("dcl_send", p)).err(),
+                    _ => None,
+                };
                 let plan = Plan { iw1: words.map(|w| w.map(dcl::with_parity)), rows: rows.iter().map(|r| r.iter().map(|w| w.map(dcl::with_parity)).collect()).collect() };
                 let before = self.states_now();
                 let r = self.with_dcl(|d, m| d.run_blocks(m, vec![plan; blocks as usize]));
@@ -2303,7 +2311,7 @@ impl Session {
                 };
                 let cpu = &self.st().cpu;
                 let [o, m] = outcome_fields(err.as_ref());
-                Ok(map_vec(vec![o, m, ("mode", "cart".into()), ("blocks", Value::List(list.iter().map(|b| block_value(b, p, cpu)).collect())), ("time_s", self.now_s().into())]))
+                Ok(map_vec(vec![o, m, ("unknown", unknown.into()), ("mode", "cart".into()), ("blocks", Value::List(list.iter().map(|b| block_value(b, p, cpu)).collect())), ("time_s", self.now_s().into())]))
             }
         }
     }
@@ -2321,6 +2329,7 @@ impl Session {
         }
         if code == dcl::cmd::SELF_TEST.code {
             Self::dcl_rate_known("dcl_command", "the self-test", baud, &p.koeo)?;
+            self.dcl_not_koer("dcl_command", p)?;
         }
         let handler = p
             .command_handler(&self.st().cpu.bus, code)
@@ -2399,6 +2408,32 @@ impl Session {
         Ok(map_vec(vec![o, m, ("values", Value::List(values)), ("time_s", self.now_s().into())]))
     }
 
+    /// The refusal of the self-test command with the engine turning (KOER over DCL: no run and no
+    /// code reading, dcl.md §3). Turning: the session's PIP input is on (the PIP wave, or the
+    /// engine plant turning), or the RAM that PID 01 reads (through the strategy's PID table) is
+    /// not zero. That PID 01 is the strategy's engine speed is INFERENCE (dcl.md §2); its RAM
+    /// stays non-zero for a time after PIP stops.
+    fn dcl_not_koer(&self, what: &str, p: &DclProfile) -> Result<(), String> {
+        let st = self.st();
+        let pip = st.inputs.wave_hz[0] > 0.0 || matches!(&st.plant, Plant::Engine(e) if e.state.rpm > 0.0);
+        let why = if pip {
+            "the PIP input is on".to_string()
+        } else {
+            match p.pid_entry(&st.cpu.bus, 1).filter(|e| e.addr != 0) {
+                Some(e) => {
+                    let raw = if e.word { st.cpu.bus.peek16(e.addr) } else { st.cpu.bus.peek8(e.addr) as u16 };
+                    let v = (raw >> e.shift) & 0x0FFF;
+                    if v == 0 {
+                        return Ok(());
+                    }
+                    format!("PID 01 (engine speed, INFERENCE) reads {v} from 0x{:04X}", e.addr)
+                }
+                None => return Ok(()),
+            }
+        };
+        Err(format!("{what}: what this strategy does with the self-test with the engine running (KOER) is not known, and the engine is turning ({why})"))
+    }
+
     /// The refusal when the link's rate is not one of `rates` (the rates at which the research
     /// has a run of `what`): it names what is not known.
     fn dcl_rate_known(what: &str, thing: &str, baud: u32, rates: &[u32]) -> Result<(), String> {
@@ -2433,21 +2468,21 @@ impl Session {
         let n = max_blocks.unwrap_or(DEFAULT_DCL_KOEO_BLOCKS);
         check((1..=MAX_DCL_KOEO_BLOCKS).contains(&n), || format!("dcl_koeo: max_blocks must be 1 to {MAX_DCL_KOEO_BLOCKS}"))?;
         Self::dcl_rate_known("dcl_koeo", "the self-test", baud, &p.koeo)?;
+        self.dcl_not_koer("dcl_koeo", p)?;
         let r = self.with_dcl(|d, m| d.trigger_self_test(m, n));
-        let (codes, blocks, accepted, err) = match r {
-            Ok(t) => (t.codes, t.blocks, t.accepted, None),
-            Err(e) => (Vec::new(), 0, false, Some(e)),
+        let (codes, blocks, accepted, finished, err) = match r {
+            Ok(t) => (t.codes, t.blocks, t.accepted, t.finished, None),
+            Err(e) => (Vec::new(), 0, false, false, Some(e)),
         };
-        // The self-test list in RAM, read through the profile, up to its first zero.
+        // The self-test list in RAM, read through the profile: from koeo_list up to koeo_end (the
+        // bound of the strategy's sending loop) or the first zero.
         let bus = &self.st().cpu.bus;
         let ram: Value = match p.koeo_list {
-            Some((a, w)) => {
-                let step = if w == Width::Word { 2 } else { 1 };
-                let list: Vec<Value> = (0..32u16)
-                    .map(|i| {
-                        let at = a.wrapping_add(i * step);
-                        if w == Width::Word { bus.peek16(at) } else { bus.peek8(at) as u16 }
-                    })
+            Some(l) => {
+                let step = if l.width == Width::Word { 2 } else { 1 };
+                let list: Vec<Value> = (l.at..l.end)
+                    .step_by(step)
+                    .map(|at| if l.width == Width::Word { bus.peek16(at) } else { bus.peek8(at) as u16 })
                     .take_while(|&c| c != 0)
                     .map(|c| dtc_value(&dcl::Dtc(c)))
                     .collect();
@@ -2455,7 +2490,11 @@ impl Session {
             }
             None => Value::Null,
         };
-        let [o, m] = outcome_fields(err.as_ref());
+        let [o, m] = match (&err, finished) {
+            (None, false) if codes.is_empty() => [("outcome", "not_finished".into()), ("message", format!("no self-test list came within {n} blocks").into())],
+            (None, false) => [("outcome", "not_finished".into()), ("message", format!("the self-test list did not come twice alike within {n} blocks; it may not be whole").into())],
+            _ => outcome_fields(err.as_ref()),
+        };
         Ok(map_vec(vec![
             o,
             m,

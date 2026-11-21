@@ -931,7 +931,7 @@ does) and are logged, so a replay gives the same words.
 
 When the protocol does not go as asked after the machine ran, the response is still `ok`, with
 `outcome` saying what happened (`timeout`, `no_frames`, `module_restarted`, `baud_not_changed`,
-`unexpected_rate`) and `message` in words; `outcome` is `"ok"` and `message` `null` otherwise. A
+`unexpected_rate`, and for `dcl_koeo` `not_finished`) and `message` in words; `outcome` is `"ok"` and `message` `null` otherwise. A
 refusal before anything runs (no profile, the link not attached, the wrong mode, a bad field) is
 an error, as for every command.
 
@@ -941,12 +941,12 @@ an error, as for every command.
 | `dcl_detach` | | Removes the CART and the host. The machine runs on |
 | `dcl_handshake` | | Echo Module ID at 2400 baud (three tries, one second each), then Go CART; the host follows the frames to their rate. Refused once the link is in CART mode |
 | `dcl_send` | `bytes`, `listen_s` | UART mode: sends the bytes (1-64) at 2400 baud and listens `listen_s` seconds (default 1). Response `reply`: `[{"time_s", "byte"}]` |
-| `dcl_send` | `words`, `rows`, `blocks` | CART mode: IW1 of frames 0-3 (four 12-bit values or `null` for silent), data rows from IW2 (frame f uses row f % rows), in `blocks` consecutive blocks (1-8, default 1). The host adds the parity nibble. Response `blocks` |
+| `dcl_send` | `words`, `rows`, `blocks` | CART mode: IW1 of frames 0-3 (four 12-bit values or `null` for silent), data rows from IW2 (frame f uses row f % rows), in `blocks` consecutive blocks (1-8, default 1). The host adds the parity nibble. Response `blocks`, and `unknown`: `null`, or, when the token word (`words[2]`) is command 26 or 25 where `dcl_faults` or `dcl_koeo` would be refused (a rate the profile has no run for, or 25 with the engine turning), that refusal's text. The words go out either way |
 | `dcl_command` | `code`, `nibble`, `param` | CART mode: one command (`01 B0`, `FF 5F`, the token, the 12-bit parameter) in two blocks; it runs in the second. Refused when `code` is not in the strategy's command table, and for 0x81 (use `dcl_baud`). Response: `handler` (from the table), `received_echo` and `executing_echo` (status frames 5 and 4 of the second block) and both `blocks` |
 | `dcl_baud` | `baud` | CART mode: command 81 to 2400, 4800, 9600 or 19200, confirmed by a status command at the new rate. Response `baud` (the CART's rate now), `requested`, the confirming echoes |
 | `dcl_pids` | `pids` | CART mode: commands 41 and 21. `pids` is one row (`[1, 17, 9]`) or one row per frame (`[[1, 17], [6, 16]]`), at most the profile's row size. Response `values`: `[{"frame", "slot", "pid", "name", "name_label", "raw", "entry"}]`, `raw` the 12-bit value, `entry` the PID table entry read from the ROM (`at`, `addr`, `width`, `shift`; `addr` `null` when the strategy sends 0). Names come from the profile and are INFERENCE; there are no units |
 | `dcl_faults` | | CART mode: command 26 in four blocks. Response `codes`: `[{"hex", "number"}]` (`"15"`, 15; `number` is `null` if a digit is not 0-9). Refused at a rate where the profile has no code read (it names the rates it has) |
-| `dcl_koeo` | `max_blocks` | CART mode: command 25 in every block until two blocks carry the same codes (at most `max_blocks`, 1-200, default 60). Response `codes` (in list order), `blocks`, `accepted` (a block echoed 25 as executing), `ram_list` (the self-test list in RAM, through the profile). Refused at a rate the profile has no run for: X1L only at 2400 (what it sends at 19200 straight after Go CART depends on what a tester sends in a frame with no frame number, which is not known), CBAZA only at 9600 |
+| `dcl_koeo` | `max_blocks` | CART mode: command 25 in every block until two blocks carry the same codes (at most `max_blocks`, 1-200, default 60). Response `codes` (in list order), `blocks`, `accepted` (a block echoed 25 as executing), `ram_list` (the self-test list in RAM, from the profile's `koeo_list` to its `koeo_end` or the first zero). `outcome` is `not_finished` when no two consecutive blocks carried the same list within `max_blocks` (`codes` is then what the last block carried, possibly nothing). Each call is a run of its own: the blocks between calls carry no command. Refused at a rate the profile has no run for: X1L only at 2400 (what it sends at 19200 straight after Go CART depends on what a tester sends in a frame with no frame number, which is not known), CBAZA only at 9600. Refused with the engine turning (KOER over DCL is not known): while the PIP input is on, or while the RAM PID 01 reads (the engine speed, INFERENCE) is not zero, which lasts a few seconds after PIP stops. `dcl_command` with code 25 is refused the same way |
 | `dcl_frames` | `last` | The last `last` blocks the host recorded (1-16, default 1). Not logged |
 
 A block is `{"index", "frames", "status"}`. Each frame is `{"frame", "baud", "flr", "tcr", "slots"}`
@@ -974,7 +974,15 @@ X1L, from `eec-bench --ledgers ../research/09-calibrations X1L.bin`:
 {"ok":true,"cmd":"dcl_baud","outcome":"ok","message":null,"baud":2400,"requested":2400,"received_echo":3,"executing_echo":3,"time_s":5.4555466}
 {"cmd":"dcl_koeo"}
 {"ok":true,"cmd":"dcl_koeo","outcome":"ok","message":null,"baud":2400,"codes":[{"hex":"22","number":22},{"hex":"26","number":26},...],"blocks":4,"accepted":true,"ram_list":[{"hex":"22","number":22},...],"time_s":10.0955466}
+{"cmd":"dcl_command","code":3,"nibble":1}
+{"ok":true,"cmd":"dcl_command","outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","handler":"0x446A","received_echo":null,"executing_echo":null,"blocks":[],"time_s":12.3162812}
 ```
+
+After the list, X1L restarts its link in the model within a few seconds (it stays in CART mode for
+over a second first): the self-test ends with command 25 no longer coming, and X1L re-initialises
+then (research §14.7, `22e3-22f7`). Whether a real module does depends on what a real tester keeps
+sending, which is not known. A new `dcl_handshake` brings the link back. Command 80 (pause) on its
+own stops the frames instead (`timeout`) and leaves the link in CART mode.
 
 ## Command log and replay
 

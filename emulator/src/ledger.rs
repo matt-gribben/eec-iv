@@ -871,15 +871,30 @@ pub struct PidEntry {
     pub shift: u8,
 }
 
+/// The self-test list in RAM (`koeo_list`, `koeo_end`, `koeo_width`, §4.19).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DclList {
+    /// The first entry.
+    pub at: u16,
+    /// The end the strategy's sending loop bounds the list with (exclusive).
+    pub end: u16,
+    pub width: Width,
+}
+
 /// The DCL link profile (`[dcl]`, §4.19): what the session's `dcl_*` commands need to talk to the
 /// strategy over its CART.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DclProfile {
     /// The CART page (0x0900 for every 8061 image in the corpus).
     pub page: u16,
-    pub uart_baud: u32,
+    /// The rate of the UART phase (Echo Module ID, Go CART); `None` when the ledger gives none (a
+    /// strategy that starts in CART mode has no UART phase). Reference: the client sends the UART
+    /// phase at 2400 baud.
+    pub uart_baud: Option<u32>,
     /// The rate Go CART selects.
     pub cart_baud: u32,
+    /// The CCR value Go CART writes. Reference: the strategy writes it (the session sends the
+    /// fixed Go CART message), and the CART holds other values once the frames run.
     pub go_cart_ccr: u8,
     /// PIDs per frame row the strategy stores with command 41.
     pub row_limit: usize,
@@ -890,8 +905,8 @@ pub struct DclProfile {
     pub faults: Vec<u32>,
     /// Rates at which KOEO over DCL (command 25) has a run behind it; empty when UNKNOWN.
     pub koeo: Vec<u32>,
-    /// Where the self-test list is in RAM, and its width.
-    pub koeo_list: Option<(u16, Width)>,
+    /// Where the self-test list is in RAM, its end and its width.
+    pub koeo_list: Option<DclList>,
     pub pids: Vec<DclPid>,
 }
 
@@ -1822,8 +1837,8 @@ const TOP_SECTIONS: [&str; 22] = [
     "plant", "phase", "dcl",
 ];
 /// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
-const DCL_REQUIRED: [&str; 8] = ["page", "uart_baud", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
-const DCL_KEYS: [&str; 13] = ["page", "uart_baud", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table", "faults", "koeo", "koeo_list", "koeo_width", "pids"];
+const DCL_REQUIRED: [&str; 7] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
+const DCL_KEYS: [&str; 14] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table", "uart_baud", "faults", "koeo", "koeo_list", "koeo_end", "koeo_width", "pids"];
 /// The sections of an EEC-V group file (§14.8).
 const GROUP_SECTIONS: [&str; 7] = ["schema", "identity", "members", "sources", "application", "features", "catalogue"];
 const FACT_KEYS: [&str; 4] = ["v", "label", "src", "note"];
@@ -1853,7 +1868,7 @@ struct DclFields {
     pid_table: Option<u16>,
     faults: Vec<u32>,
     koeo: Vec<u32>,
-    koeo_list: Option<(u16, Width)>,
+    koeo_list: Option<DclList>,
     pids: Vec<DclPid>,
 }
 
@@ -1866,7 +1881,6 @@ impl DclFields {
     fn profile(&self, missing: &mut Vec<&'static str>) -> Option<DclProfile> {
         let present = [
             self.page.is_some(),
-            self.uart_baud.is_some(),
             self.cart_baud.is_some(),
             self.go_cart_ccr.is_some(),
             self.row_limit.is_some(),
@@ -1877,7 +1891,7 @@ impl DclFields {
         missing.extend(DCL_REQUIRED.iter().zip(present).filter(|(_, p)| !p).map(|(k, _)| *k));
         Some(DclProfile {
             page: self.page?,
-            uart_baud: self.uart_baud?,
+            uart_baud: self.uart_baud,
             cart_baud: self.cart_baud?,
             go_cart_ccr: self.go_cart_ccr?,
             row_limit: self.row_limit?,
@@ -3631,13 +3645,23 @@ impl<'t> Walker<'t> {
         // dcl
         let dcl = if has(Capability::Dcl) {
             let mut missing = Vec::new();
-            let p = dcl_fields.as_ref().and_then(|f| f.profile(&mut missing));
+            let p = match &dcl_fields {
+                Some(f) => f.profile(&mut missing),
+                None => {
+                    need(self, Capability::Dcl, false, "[dcl] (§4.19)".into());
+                    None
+                }
+            };
             for k in missing {
                 need(self, Capability::Dcl, false, format!("dcl.{k} (FACT or INFERENCE)"));
             }
             if let (Some(p), Some(f)) = (&p, &dcl_fields) {
-                if p.go_cart_ccr & 0x08 != 0 || crate::cart::baud_of(p.go_cart_ccr) != p.cart_baud {
-                    self.add("dcl.go_cart_ccr", f.line_of("go_cart_ccr"), format!("CCR {} (0x{:02X}) does not select CART mode at {} baud", p.go_cart_ccr, p.go_cart_ccr, p.cart_baud));
+                // Go CART changes the mode from UART to CART, which HWREF allows only with the
+                // reset bit (bit 7; §16-4.2.2), and the strategies serve the frames from the CART
+                // interrupt (bit 4): X1L 0x93, ZA0 0x92 (cart-register-map.md §4).
+                let c = p.go_cart_ccr;
+                if c & 0x08 != 0 || c & 0x90 != 0x90 || crate::cart::baud_of(c) != p.cart_baud {
+                    self.add("dcl.go_cart_ccr", f.line_of("go_cart_ccr"), format!("CCR {c} (0x{c:02X}) does not select CART mode at {} baud with the reset and interrupt bits (7 and 4)", p.cart_baud));
                 }
             }
             p
@@ -3753,8 +3777,8 @@ impl<'t> Walker<'t> {
                 Some(Value::Array(a)) => {
                     for v in a {
                         match v {
-                            Value::Int(i) if DCL_RATES.contains(&(i as u32)) && i >= 0 && !out.contains(&(i as u32)) => out.push(i as u32),
-                            Value::Int(i) if out.contains(&(i as u32)) => w.add(format!("{p}.{key}"), lk(key), format!("{i} is listed twice")),
+                            Value::Int(i) if DCL_RATES.iter().any(|&r| r as i64 == i) && !out.iter().any(|&r| r as i64 == i) => out.push(i as u32),
+                            Value::Int(i) if out.iter().any(|&r| r as i64 == i) => w.add(format!("{p}.{key}"), lk(key), format!("{i} is listed twice")),
                             v => w.add(format!("{p}.{key}"), lk(key), format!("{v:?} is not a CART rate (2400, 4800, 9600 or 19200)")),
                         }
                     }
@@ -3768,11 +3792,12 @@ impl<'t> Walker<'t> {
         };
         f.page = addr(self, "page");
         if let Some(a) = f.page {
-            if a & 0xFF != 0 || !(0x0900..=0x0F00).contains(&a) {
-                self.add("dcl.page", lk("page"), format!("0x{a:04X} is not a page from 0x0900 to 0x0F00"));
+            if a != 0x0900 {
+                self.add("dcl.page", lk("page"), format!("0x{a:04X} is not 0x0900, the CART page of the 8061 modules (mask option A) the CART model runs on"));
                 f.page = None;
             }
         }
+        // Optional: a strategy that starts in CART mode has no UART phase (window-scan.md, DZA1).
         f.uart_baud = int(self, "uart_baud", 2400, 2400).map(|v| v as u32);
         f.cart_baud = rate(self, "cart_baud");
         f.go_cart_ccr = int(self, "go_cart_ccr", 0, 255).map(|v| v as u8);
@@ -3783,6 +3808,7 @@ impl<'t> Walker<'t> {
         f.faults = rates(self, "faults");
         f.koeo = rates(self, "koeo");
         let list = addr(self, "koeo_list");
+        let end = addr(self, "koeo_end");
         let width = match self.field_v(p, t, line, "koeo_width") {
             None => None,
             Some(Value::Str(s)) if s == "byte" => Some(Width::Byte),
@@ -3792,11 +3818,24 @@ impl<'t> Walker<'t> {
                 None
             }
         };
-        match (list, width) {
-            (Some(a), Some(w)) => f.koeo_list = Some((a, w)),
-            (Some(_), None) if t.get("koeo_width").is_none() => self.add("dcl.koeo_width", lk("koeo_list"), "missing: koeo_list needs koeo_width"),
-            (None, Some(_)) if t.get("koeo_list").is_none() => self.add("dcl.koeo_list", lk("koeo_width"), "missing: koeo_width needs koeo_list"),
-            _ => {}
+        match (list, end, width) {
+            (Some(at), Some(end), Some(width)) => {
+                let step = if width == Width::Word { 2 } else { 1 };
+                if end > at && (end - at) % step == 0 {
+                    f.koeo_list = Some(DclList { at, end, width });
+                } else {
+                    let w = if width == Width::Word { "word" } else { "byte" };
+                    self.add("dcl.koeo_end", lk("koeo_end"), format!("0x{end:04X} does not end a list of {w} entries from 0x{at:04X}"));
+                }
+            }
+            _ => {
+                let given = [("koeo_list", t.get("koeo_list").is_some()), ("koeo_end", t.get("koeo_end").is_some()), ("koeo_width", t.get("koeo_width").is_some())];
+                if given.iter().any(|g| g.1) {
+                    for (k, _) in given.iter().filter(|g| !g.1) {
+                        self.add(format!("dcl.{k}"), line, "missing: koeo_list, koeo_end and koeo_width go together");
+                    }
+                }
+            }
         }
         match t.get("pids") {
             None => {}

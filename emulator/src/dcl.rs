@@ -1090,15 +1090,16 @@ impl Dcl {
     /// [`cmd::SELF_TEST`]).
     pub fn trigger_self_test_with<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, max_blocks: usize) -> Result<SelfTest, DclError> {
         let mut last: Vec<Dtc> = Vec::new();
+        let mut finished = false;
         let blocks = self.run_continuous(m, Plan::command(t, 0), max_blocks, |b| {
             let c = codes_in_list_order(b);
-            let stable = !c.is_empty() && c == last;
+            finished = !c.is_empty() && c == last;
             last = c;
-            stable
+            finished
         })?;
         let codes = blocks.last().map(codes_in_list_order).unwrap_or_default();
         let accepted = blocks.iter().any(|b| b.status_byte(4) == Some(t.code));
-        Ok(SelfTest { codes, blocks: blocks.len(), accepted })
+        Ok(SelfTest { codes, blocks: blocks.len(), accepted, finished })
     }
 }
 
@@ -1107,6 +1108,9 @@ impl Dcl {
 pub struct SelfTest {
     /// The codes of the last block (empty if none came within the block limit).
     pub codes: Vec<Dtc>,
+    /// Two consecutive blocks carried the same non-empty list. When false the block limit came
+    /// first, and `codes` (empty, or a list seen once) may not be the whole list.
+    pub finished: bool,
     /// Blocks that carried command 25.
     pub blocks: usize,
     /// A block echoed 25 as the command being executed (frame 4).
