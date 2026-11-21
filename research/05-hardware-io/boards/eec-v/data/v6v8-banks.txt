@@ -1,0 +1,9 @@
+== RCX5.BIN (V6) vs FTE1.BIN (V8)
+bank 1: 5891 bytes differ; 6->8 sites: 31 24f3 47ab 4e17 4e19 4e1b 4e1d 4e1f 4e21 4e23 4e25 4e27 4e29 6dbe 6fad 700b 7064 72df 7a2f 7b8e 7be5 7f77 8058 80ac 80b6 80e9 8316 9b13 9c3c 9d7c a50e c73d
+bank 8: 321 bytes differ; 6->8 sites: 23 2243 224f 227c 4cfa 5d39 6b00 84a9 84b0 8506 8558 89fd 8a4b 8a5d 8b0c 8b2b 8b59 8bd4 8bf1 8cd7 8ffe 9e1c a149 bc18
+== SPP5.BIN (V6) vs LJC1.BIN (V8)
+bank 1: 5891 bytes differ; 6->8 sites: 31 24f3 47ab 4e17 4e19 4e1b 4e1d 4e1f 4e21 4e23 4e25 4e27 4e29 6dbe 6fad 700b 7064 72df 7a2f 7b8e 7be5 7f77 8058 80ac 80b6 80e9 8316 9b13 9c3c 9d7c a50e c73d
+bank 8: 321 bytes differ; 6->8 sites: 23 2243 224f 227c 4cfa 5d39 6b00 84a9 84b0 8506 8558 89fd 8a4b 8a5d 8b0c 8b2b 8b59 8bd4 8bf1 8cd7 8ffe 9e1c a149 bc18
+== A4X2.BIN (V6) vs VML0.BIN (V8)
+bank 1: 4893 bytes differ; 6->8 sites: 4 209b 26a3 30af 3139
+bank 8: 11 bytes differ; 6->8 sites: 0 

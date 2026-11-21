@@ -1,0 +1,12 @@
+# FTE1 (V8) | RCX5 (V6); eec-run from main 8f1fc90, 3,000,000 steps, --no-watchdog --lsi-echo; both runs end "verdict: FAIL no-interrupts" (V1 8065 core: no interrupts, so only background code runs)
+# 43 immediate sites; distinct PCs per trace: [9367, 9284]
+1:9c3b ldzbw R24,8 | ldzbw R24,6
+1:9d7b ldzbw R34,8 | ldzbw R34,6
+1:a50d ldzbw R36,8 | ldzbw R36,6
+1:c73c ldzbw R34,8 | ldzbw R34,6
+8:2242 ldb   R46,8 | ldb   R46,6
+8:224e ldzbw R38,8 | ldzbw R38,6
+8:227b ldzbw R34,8 | ldzbw R34,6
+8:4cf9 ldzbw R24,8 | ldzbw R24,6
+8:6aff ldb   R3c,8 | ldb   R3c,6
+8:8ffd divb  R46,8 | divb  R46,6
