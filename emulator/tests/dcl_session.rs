@@ -1,8 +1,15 @@
 //! The DCL link through the session (docs/plans/dcl.md): every `dcl_*` command on the two
 //! profiled strategies, X1L (81C62 group, 19200 baud after Go CART) and CBAZA ZA0 (81C65 group,
-//! 9600), against what `tests/dcl_link.rs` proves with the bare client; the refusals on A9L and on
-//! a DCL strategy whose ledger has no profile; and determinism (the same commands twice, and a
-//! snapshot restored).
+//! 9600), against what `tests/dcl_link.rs` proves with the bare client and what the part-2 research
+//! ran (research/06-diagnostics/dcl-research/resolved/, verify.md overriding the others): code
+//! reads, KOEO and KOER at every rate, the hold and silent hosts, the restart once command 25
+//! stops, PID values with units, decoded command replies and error bits, the paused link; the
+//! refusals on A9L and on a DCL strategy whose ledger has no profile; and determinism (the same
+//! commands twice, and a snapshot restored).
+//!
+//! ZA0's self-test line is A/D channel 11, which the model powers on at 512 counts, a request
+//! (verify.md §1.1). `dcl_attach` opens it; these tests also set it open (1023) explicitly
+//! wherever ZA0 runs a self-test, and set 512 explicitly where they pin the requested line.
 
 #[path = "common/mod.rs"]
 mod common;
@@ -12,7 +19,8 @@ use std::sync::OnceLock;
 
 use eec_emu::dcl::ECHO_MODULE_ID;
 use eec_emu::ledger::{Registry, StrategyLedger};
-use eec_emu::session::{Command, DclMessage, Session, Value};
+use eec_emu::dcl::Numberless;
+use eec_emu::session::{Command, DclMessage, RunLength, Session, Value};
 
 const X1L: &str = "public/eec-iv/openeec-X1L/X1L.bin";
 const ZA0: &str = "public/eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
@@ -77,6 +85,54 @@ struct Strategy {
 
 const X1L_S: Strategy = Strategy { path: X1L, baud: 19200, command_handler_03: 0x446A };
 const ZA0_S: Strategy = Strategy { path: ZA0, baud: 9600, command_handler_03: 0x5C5E };
+
+/// ZA0's self-test line open (A/D channel 11 above 855 counts; verify.md §2).
+const STI_OPEN: u16 = 1023;
+/// The four CART rates.
+const RATES: [u32; 4] = [19200, 9600, 4800, 2400];
+/// The self-test lists: X1L with its inputs at their power-on values, ZA0 with its line open
+/// (koeo19200.md §1, verify.md §1.2); the KOER lists with PIP at 1500 rpm (koer.md §3).
+const X1L_KOEO: [i64; 6] = [22, 26, 23, 79, 85, 87];
+const ZA0_KOEO: [i64; 9] = [159, 121, 334, 539, 552, 553, 556, 564, 563];
+const X1L_KOER: [i64; 8] = [21, 26, 23, 42, 18, 13, 77, 74];
+
+fn koeo_list(st: &Strategy) -> &'static [i64] {
+    if st.path == X1L {
+        &X1L_KOEO
+    } else {
+        &ZA0_KOEO
+    }
+}
+
+fn koeo(max_blocks: Option<usize>) -> Command {
+    Command::DclKoeo { max_blocks, numberless: None }
+}
+
+fn run(s: &mut Session, secs: f64) -> Value {
+    ok(s, Command::Run(RunLength::Seconds(secs)))
+}
+
+/// Load and, on ZA0, open the self-test line from power-on.
+fn loaded(st: &Strategy) -> Option<Session> {
+    let mut x = session(st.path)?;
+    if st.path == ZA0 {
+        ok(&mut x, Command::SetAd { channel: 11, counts: STI_OPEN });
+    }
+    Some(x)
+}
+
+/// Load (ZA0: the line open), attach, handshake, and change to `rate`.
+fn connected_at(st: &Strategy, rate: u32) -> Option<Session> {
+    let mut x = loaded(st)?;
+    ok(&mut x, Command::DclAttach);
+    let h = ok(&mut x, Command::DclHandshake);
+    assert_eq!((str_of(&h, "outcome"), int(&h, "baud")), (Some("ok"), Some(st.baud)), "{}: {h:?}", st.path);
+    if rate as i64 != st.baud {
+        let b = ok(&mut x, Command::DclBaud { baud: rate });
+        assert_eq!((str_of(&b, "outcome"), int(&b, "baud")), (Some("ok"), Some(rate as i64)), "{}: {b:?}", st.path);
+    }
+    Some(x)
+}
 
 /// Load, attach, handshake.
 fn connected(s: &Strategy) -> Option<Session> {
@@ -147,7 +203,7 @@ fn raw_messages() {
         ok(&mut s, Command::DclHandshake);
         assert!(refused(&mut s, Command::DclSend(DclMessage::Uart { bytes: vec![0], listen_s: 0.1 })).contains("bytes go out in UART mode"));
         let r = ok(&mut s, Command::DclSend(words));
-        assert_eq!(r.get("unknown"), Some(&Value::Null), "a status command is known at every rate");
+        assert_eq!(r.get("unknown"), None);
         let blocks = list(&r, "blocks");
         assert_eq!(blocks.len(), 2);
         let status = blocks[1].get("status").unwrap();
@@ -225,11 +281,11 @@ fn pid_values_decoded_through_the_profile() {
             assert_eq!(e.get("addr"), Some(&want_addr));
             assert_eq!((str_of(e, "width"), int(e, "shift")), (Some(if flags & 0x80 != 0 { "word" } else { "byte" }), Some((flags & 0xF) as i64)));
             if pid == 1 {
-                assert_eq!((str_of(v, "name"), str_of(v, "name_label")), (Some("N (engine speed)"), Some("INFERENCE")));
-                assert_eq!(int(v, "raw"), Some(0), "engine stopped");
+                assert_eq!((str_of(v, "name"), str_of(v, "name_label"), str_of(v, "unit")), (Some("engine speed (N)"), Some("FACT"), Some("rpm")));
+                assert_eq!((int(v, "raw"), v.get("value")), (Some(0), Some(&Value::Num(0.0))), "engine stopped");
             }
             if pid == 0x11 {
-                assert_eq!(v.get("name"), Some(&Value::Null));
+                assert_eq!((str_of(v, "unit"), str_of(v, "scale_label")), (Some("V"), Some("INFERENCE")), "VBAT: volts depend on the input divider");
             }
             // The A/D results (word >> 6 at 0x010A-0x011E).
             if flags == 0x86 && (0x010A..=0x011E).contains(&lo) {
@@ -238,10 +294,8 @@ fn pid_values_decoded_through_the_profile() {
             }
         }
         assert_eq!(ad, 24, "{}: A/D values checked (09 in eight frames, 06 and 05 in eight)", st.path);
-        if st.path == X1L {
-            let names: Vec<_> = values.iter().filter(|v| int(v, "pid") == Some(9)).map(|v| str_of(v, "name")).collect();
-            assert!(names.iter().all(|n| *n == Some("ITP")));
-        }
+        let names: Vec<_> = values.iter().filter(|v| int(v, "pid") == Some(9)).map(|v| str_of(v, "name")).collect();
+        assert!(names.iter().all(|n| *n == Some("ITP: A/D channel 7 (throttle position)")), "{names:?}");
     }
     // ZA0 stores 6 PIDs per row (research §7).
     let Some(mut s) = connected(&ZA0_S) else { return };
@@ -250,73 +304,97 @@ fn pid_values_decoded_through_the_profile() {
     assert_eq!(s.now_s(), t);
 }
 
-/// dcl_faults: X1L sends code 15 and ZA0 code 512 (research §11), at the design rate and at 2400
-/// after dcl_baud; at a rate the profile has no code read for, the command is refused naming the
-/// rates where it is known.
+/// Code reads and KOEO at every rate on both strategies (koeo19200.md §1, §5-§6; verify.md §1.2,
+/// §1.4): dcl_faults gives X1L code 15 and ZA0 code 512, dcl_koeo the whole list, equal to the list
+/// in RAM, with the hold host. At 19200 nibble 4 frames lose their number in every phase on both
+/// strategies (ZA0 with its line open); at 4800 and 2400 never. Each rate from a fresh power-on:
+/// once 25 stops the module blocks KOEO until a power-on.
 #[test]
-fn faults_over_dcl() {
+fn faults_and_koeo_at_every_rate() {
     for (st, code) in [(&X1L_S, 15), (&ZA0_S, 512)] {
-        let Some(mut s) = connected(st) else { return };
-        let r = ok(&mut s, Command::DclFaults);
-        assert_eq!((str_of(&r, "outcome"), int(&r, "baud")), (Some("ok"), Some(st.baud)));
-        let mut c = codes(&r, "codes");
-        c.dedup();
-        assert_eq!(c, [code], "{}", st.path);
-        assert_eq!(str_of(&list(&r, "codes")[0], "hex"), Some(code.to_string().as_str()));
-        let b = ok(&mut s, Command::DclBaud { baud: 2400 });
-        assert_eq!((str_of(&b, "outcome"), int(&b, "baud"), int(&b, "executing_echo")), (Some("ok"), Some(2400), Some(3)));
-        let mut c = codes(&ok(&mut s, Command::DclFaults), "codes");
-        c.dedup();
-        assert_eq!(c, [code], "{} at 2400", st.path);
-        assert_eq!(ok(&mut s, Command::DclBaud { baud: 4800 }).get("baud"), Some(&Value::Int(4800)));
-        let t = s.now_s();
-        let e = refused(&mut s, Command::DclFaults);
-        let known = if st.path == X1L { "19200 or 2400" } else { "9600 or 2400" };
-        assert_eq!(e, format!("dcl_faults: what this strategy sends for a code read at 4800 baud is not known; it is known at {known} baud (dcl_baud)"));
-        // The same gate on the command itself.
-        let e = refused(&mut s, Command::DclCommand { code: 0x26, nibble: 4, param: 0 });
-        assert_eq!(e, format!("dcl_command: what this strategy sends for a code read at 4800 baud is not known; it is known at {known} baud (dcl_baud)"));
-        assert_eq!(s.now_s(), t);
-        assert!(refused(&mut s, Command::DclBaud { baud: 38400 }).contains("baud is 2400, 4800, 9600 or 19200"));
+        std::thread::scope(|sc| {
+            for rate in RATES {
+                sc.spawn(move || {
+                    let Some(mut s) = connected_at(st, rate) else { return };
+                    let what = format!("{} at {rate}", st.path);
+                    let r = ok(&mut s, Command::DclFaults);
+                    assert_eq!((str_of(&r, "outcome"), int(&r, "baud")), (Some("ok"), Some(rate as i64)), "{what}");
+                    let mut c = codes(&r, "codes");
+                    c.dedup();
+                    assert_eq!(c, [code], "{what}");
+                    let k = ok(&mut s, koeo(None));
+                    assert_eq!((str_of(&k, "outcome"), str_of(&k, "test"), k.get("accepted")), (Some("ok"), Some("koeo"), Some(&Value::Bool(true))), "{what}: {k:?}");
+                    assert_eq!(codes(&k, "codes"), koeo_list(st), "{what}");
+                    assert_eq!(codes(&k, "ram_list"), koeo_list(st), "{what}");
+                    assert_eq!((str_of(&k, "numberless"), str_of(&k, "release")), (Some("hold"), Some("restart")), "{what}");
+                    let lost = int(&k, "numberless_frames").unwrap();
+                    match rate {
+                        19200 => assert!(lost > 0, "{what}: no frame lost its number"),
+                        4800 | 2400 => assert_eq!(lost, 0, "{what}"),
+                        _ => {}
+                    }
+                    let t = k.get("self_test").unwrap();
+                    assert_eq!((t.get("koeo_running"), t.get("koeo_blocked")), (Some(&Value::Bool(true)), Some(&Value::Bool(false))), "{what}");
+                    // The raw path sends the self-test token at the same rate with no remark.
+                    let r = ok(&mut s, Command::DclSend(DclMessage::Block { words: [Some(0x001), Some(0xFFF), Some(0x425), Some(0)], rows: Vec::new(), blocks: 1 }));
+                    assert_eq!((str_of(&r, "outcome"), r.get("unknown")), (Some("ok"), None), "{what}");
+                });
+            }
+        });
     }
 }
 
-/// dcl_koeo: ZA0 at 9600 sends its self-test list (159 121 334 539 ...), which equals the list in
-/// RAM read through the profile. X1L at 19200 straight after Go CART is refused (what a tester
-/// sends in a frame with no frame number is UNKNOWN, research §14.7); at 2400 it sends 22 26 23
-/// 79 85 87. ZA0 at 2400 has no run: refused.
+/// The silent host (nothing in a frame with no frame number) is an explicit option of dcl_koeo:
+/// with it the block's command words fail, 25 is not latched and the module restarts its link
+/// (koeo19200.md §4-§5; verify.md §1.2: X1L 19200 nibble 4 in every phase, ZA0 at 19200 and 9600
+/// nibble 4 with its line open). The option is logged and replays.
 #[test]
-fn koeo_over_dcl() {
-    let Some(mut s) = connected(&ZA0_S) else { return };
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: None });
-    assert_eq!((str_of(&r, "outcome"), r.get("accepted")), (Some("ok"), Some(&Value::Bool(true))));
-    let c = codes(&r, "codes");
-    assert_eq!(c[..4], [159, 121, 334, 539]);
-    assert_eq!(c, codes(&r, "ram_list"));
-    ok(&mut s, Command::DclBaud { baud: 2400 });
-    assert_eq!(refused(&mut s, Command::DclKoeo { max_blocks: None }), "dcl_koeo: what this strategy sends for the self-test at 2400 baud is not known; it is known at 9600 baud (dcl_baud)");
-
-    let Some(mut s) = connected(&X1L_S) else { return };
-    let t = s.now_s();
-    assert_eq!(refused(&mut s, Command::DclKoeo { max_blocks: Some(10) }), "dcl_koeo: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)");
-    for nibble in [4, 0xE] {
-        assert_eq!(
-            refused(&mut s, Command::DclCommand { code: 0x25, nibble, param: 0 }),
-            "dcl_command: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)"
-        );
+fn silent_host_restarts_the_module() {
+    for (st, rate) in [(&X1L_S, 19200), (&ZA0_S, 19200)] {
+        let Some(mut s) = connected_at(st, rate) else { return };
+        let k = ok(&mut s, Command::DclKoeo { max_blocks: None, numberless: Some(Numberless::Silent) });
+        assert_eq!((str_of(&k, "outcome"), str_of(&k, "numberless")), (Some("module_restarted"), Some("silent")), "{}: {k:?}", st.path);
+        assert!(int(&k, "numberless_frames").unwrap() > 0, "{}: {k:?}", st.path);
+        assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("uart"));
+        let last = s.log().last().unwrap().clone();
+        assert_eq!((str_of(&last, "cmd"), str_of(&last, "numberless")), (Some("dcl_koeo"), Some("silent")));
     }
-    assert_eq!(s.now_s(), t);
-    // dcl_send stays raw: it sends the self-test token at 19200, and its response says the rate
-    // has no run behind it (the outcome is the model's; what a module does there is not known).
-    ok(&mut s, Command::Snapshot { name: "19200".into() });
-    let r = ok(&mut s, Command::DclSend(DclMessage::Block { words: [Some(0x001), Some(0xFFF), Some(0x425), Some(0)], rows: Vec::new(), blocks: 2 }));
-    assert_eq!(str_of(&r, "unknown"), Some("dcl_send: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)"));
-    ok(&mut s, Command::Restore { name: "19200".into() });
-    ok(&mut s, Command::DclBaud { baud: 2400 });
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(40) });
-    assert_eq!(codes(&r, "codes"), [22, 26, 23, 79, 85, 87]);
-    assert_eq!(codes(&r, "codes"), codes(&r, "ram_list"));
-    assert!(refused(&mut s, Command::DclKoeo { max_blocks: Some(0) }).contains("max_blocks must be 1 to 200"));
+}
+
+/// Once command 25 stops after the self-test started, both strategies re-initialise (CART back in
+/// UART mode) and block KOEO until a power-on (koeo19200.md §6; verify.md §1.4, §3.1: X1L 0.25 s
+/// at 19200 to 1.34 s at 2400; ZA0 with its line open 0.73 s at 9600, 1.34 s at 2400). dcl_koeo
+/// says so before it sends; reset brings KOEO back.
+#[test]
+fn restart_after_25_stops_and_koeo_blocked_until_power_on() {
+    for st in [&X1L_S, &ZA0_S] {
+        for rate in [st.baud as u32, 2400] {
+            let what = format!("{} at {rate}", st.path);
+            let Some(mut s) = connected_at(st, rate) else { return };
+            let k = ok(&mut s, koeo(None));
+            assert_eq!((str_of(&k, "outcome"), str_of(&k, "release")), (Some("ok"), Some("restart")), "{what}: {k:?}");
+            // Silent blocks after the list (the block under way when dcl_koeo returned still
+            // carries 25): the module restarts 0.25-1.34 s after 25 stops.
+            run(&mut s, 3.0);
+            assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("uart"), "{what}");
+            let h = ok(&mut s, Command::DclHandshake);
+            assert_eq!(str_of(&h, "outcome"), Some("ok"), "{what}: a new handshake brings the link back");
+            let (t, log) = (s.now_s(), s.log().len());
+            let e = refused(&mut s, koeo(None));
+            assert!(e.starts_with("dcl_koeo: this strategy blocks KOEO until a power-on once a self-test ended or was aborted (test flags 0x002A = 0x1"), "{what}: {e}");
+            assert!(e.ends_with(", bit 4 set); send reset"), "{what}: {e}");
+            assert_eq!((s.now_s(), s.log().len()), (t, log), "refusals run nothing and are not logged");
+            ok(&mut s, Command::Reset);
+            ok(&mut s, Command::DclHandshake);
+            let k = ok(&mut s, koeo(None));
+            assert_eq!(codes(&k, "codes"), koeo_list(st), "{what}: after reset");
+        }
+    }
+    // The next command after dcl_koeo finds the link restarted (X1L at 19200: 0.25 s).
+    let Some(mut s) = connected_at(&X1L_S, 19200) else { return };
+    ok(&mut s, koeo(None));
+    let r = ok(&mut s, Command::DclPids { rows: vec![vec![1]] });
+    assert_eq!(str_of(&r, "outcome"), Some("module_restarted"), "{r:?}");
 }
 
 /// Every DCL command is refused with the one template (ledger-format.md §6.4, noun "a DCL") on
@@ -334,7 +412,7 @@ fn refused_without_a_dcl_profile() {
             ("dcl_baud", Command::DclBaud { baud: 2400 }),
             ("dcl_pids", Command::DclPids { rows: vec![vec![1]] }),
             ("dcl_faults", Command::DclFaults),
-            ("dcl_koeo", Command::DclKoeo { max_blocks: None }),
+            ("dcl_koeo", koeo(None)),
             ("dcl_frames", Command::DclFrames { last: None }),
         ]
     };
@@ -440,9 +518,10 @@ fn profile_tables_are_the_same_in_every_member() {
 }
 
 /// A protocol failure after the machine ran is an ok response with its outcome, and it is logged,
-/// so a replay runs it too: command 80 (pause: CCR 0x40, interrupt off; research §7) stops the
-/// frames, so the block that would run it never completes. Twice from the same image, the same
-/// response and the same machine.
+/// so a replay runs it too: command 80 (pause: CCR 0x40, interrupt off; commands.md §5) stops the
+/// frames, so the block that would run it never completes, and the outcome is paused, with the
+/// ways back the profile names. Twice from the same image, the same response and the same
+/// machine.
 #[test]
 fn a_failure_after_running_is_logged_with_its_outcome() {
     let run = || -> Option<(Value, u64, Vec<Value>)> {
@@ -453,16 +532,21 @@ fn a_failure_after_running_is_logged_with_its_outcome() {
         Some((r, s.cpu().unwrap().states, s.log().to_vec()))
     };
     let Some((r, states, log)) = run() else { return };
-    assert_eq!((str_of(&r, "outcome"), str_of(&r, "message")), (Some("timeout"), Some("timeout waiting for CART blocks")), "{r:?}");
+    assert_eq!(
+        (str_of(&r, "outcome"), str_of(&r, "message")),
+        (Some("paused"), Some("the module paused its CART (CCR 0x40) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach), or the self-test line requested and released (HSI3 low, then high: set_hsi)")),
+        "{r:?}"
+    );
     assert_eq!(str_of(&r, "handler"), Some("0x4232"));
+    assert_eq!(str_of(r.get("command").unwrap(), "reply"), Some("none"));
     assert_eq!(str_of(log.last().unwrap(), "cmd"), Some("dcl_command"));
     let again = run().unwrap();
     assert_eq!((r, states, log), again);
 }
 
 /// Every CBAZA member, not only ZA0 (the image the research read), answers the handshake at 9600,
-/// sends trouble codes over DCL at 9600, and sends its self-test list at 9600, equal to the list in
-/// RAM: the profile's `faults` and `koeo` rates hold for all nine.
+/// sends trouble codes over DCL at 9600, and sends its self-test list at 9600 with its self-test
+/// line open, equal to the list in RAM.
 #[test]
 fn every_cbaza_member_answers_at_the_profile_rates() {
     let l = match registry().strategy("v3-55916edcdf4a3345").unwrap() {
@@ -472,122 +556,244 @@ fn every_cbaza_member_answers_at_the_profile_rates() {
     assert_eq!(l.members.len(), 9);
     for m in &l.members {
         let Some(mut s) = session(&m.image) else { return };
+        ok(&mut s, Command::SetAd { channel: 11, counts: STI_OPEN });
         ok(&mut s, Command::DclAttach);
         let h = ok(&mut s, Command::DclHandshake);
         assert_eq!((str_of(&h, "outcome"), int(&h, "echo"), int(&h, "baud")), (Some("ok"), Some(1), Some(9600)), "{}: {h:?}", m.id);
         let f = ok(&mut s, Command::DclFaults);
         assert_eq!(str_of(&f, "outcome"), Some("ok"), "{}", m.id);
         assert!(!list(&f, "codes").is_empty(), "{}: no code", m.id);
-        let k = ok(&mut s, Command::DclKoeo { max_blocks: None });
-        assert_eq!((str_of(&k, "outcome"), k.get("accepted")), (Some("ok"), Some(&Value::Bool(true))), "{}: {k:?}", m.id);
+        let k = ok(&mut s, koeo(None));
+        assert_eq!((str_of(&k, "outcome"), str_of(&k, "test"), k.get("accepted")), (Some("ok"), Some("koeo"), Some(&Value::Bool(true))), "{}: {k:?}", m.id);
         let c = codes(&k, "codes");
         assert!(!c.is_empty(), "{}", m.id);
         assert_eq!(c, codes(&k, "ram_list"), "{}", m.id);
     }
 }
 
-/// KOER over DCL (command 25 with the engine running) has no run and no code reading (dcl.md §3):
-/// dcl_koeo and dcl_command 25 are refused while the PIP input is on, and after PIP stops while
-/// the RAM PID 01 reads (the strategy's engine speed, INFERENCE) is not zero yet. Nothing runs and
-/// nothing is logged. Once it reads zero, KOEO is allowed again.
+/// KOER: dcl_koeo with the engine running (PIP at 1500 rpm: X1L 3 pulses per revolution, ZA0 4)
+/// runs the Engine Running self-test the strategy's flags predict (koer.md §2), at every rate, and
+/// stops once the self-test is at its code-output step (X1L step 0x16; ZA0 0x28 on the short path
+/// its MAF at the power-on value takes). X1L sends 21 26 23 42 18 13 77 74, ZA0 159 (koer.md §3),
+/// each equal to the list in RAM. No frame loses its number (KOER runs no RAM test).
+fn koer_at_every_rate(st: &'static Strategy, want: &'static [i64], index: i64) {
+    std::thread::scope(|sc| {
+        for rate in RATES {
+            sc.spawn(move || {
+                let what = format!("{} KOER at {rate}", st.path);
+                let Some(mut s) = loaded(st) else { return };
+                ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(if st.path == X1L { 3 } else { 4 }) });
+                ok(&mut s, Command::DclAttach);
+                run(&mut s, 3.0);
+                ok(&mut s, Command::DclHandshake);
+                if rate as i64 != st.baud {
+                    ok(&mut s, Command::DclBaud { baud: rate });
+                }
+                let k = ok(&mut s, koeo(None));
+                assert_eq!((str_of(&k, "outcome"), str_of(&k, "test"), k.get("accepted")), (Some("ok"), Some("koer"), Some(&Value::Bool(true))), "{what}: {k:?}");
+                assert_eq!(codes(&k, "codes"), want, "{what}");
+                assert_eq!(codes(&k, "ram_list"), want, "{what}");
+                assert_eq!(int(&k, "numberless_frames"), Some(0), "{what}");
+                let t = k.get("self_test").unwrap();
+                assert_eq!((t.get("koer_running"), int(t, "test_index")), (Some(&Value::Bool(true)), Some(index)), "{what}");
+            });
+        }
+    });
+}
+
 #[test]
-fn koer_over_dcl_is_refused() {
-    for (st, rate, pid01) in [(&X1L_S, 2400, "0x00A8"), (&ZA0_S, 9600, "0x00AC")] {
-        let Some(mut s) = session(st.path) else { return };
+fn x1l_koer_at_every_rate() {
+    koer_at_every_rate(&X1L_S, &X1L_KOER, 0x16);
+}
+
+#[test]
+fn za0_koer_at_every_rate() {
+    koer_at_every_rate(&ZA0_S, &[159], 0x28);
+}
+
+/// ZA0 KOER with the MAF in range (A/D 6 = 192 counts) takes the long path: 116 121 172 213 334
+/// 411 543 at step 0x18 (koer.md §3).
+#[test]
+fn za0_koer_with_the_maf_in_range() {
+    let Some(mut s) = loaded(&ZA0_S) else { return };
+    ok(&mut s, Command::SetAd { channel: 6, counts: 192 });
+    ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(4) });
+    ok(&mut s, Command::DclAttach);
+    run(&mut s, 3.0);
+    ok(&mut s, Command::DclHandshake);
+    let k = ok(&mut s, koeo(None));
+    let want = [116, 121, 172, 213, 334, 411, 543];
+    assert_eq!((str_of(&k, "outcome"), str_of(&k, "test")), (Some("ok"), Some("koer")), "{k:?}");
+    assert_eq!((codes(&k, "codes"), codes(&k, "ram_list")), (want.to_vec(), want.to_vec()));
+    assert_eq!(int(k.get("self_test").unwrap(), "test_index"), Some(0x18));
+}
+
+/// KOER after a code read: X1L's list-ready flag is left set by command 26, so the KOER list goes
+/// out as it fills (koer.md §5.3, run S4: 21 26 23 from 28 s after entry). dcl_koeo still returns
+/// the whole list: it waits for the code-output step (verify.md §3.2).
+#[test]
+fn koer_after_a_code_read_is_whole() {
+    let Some(mut s) = loaded(&X1L_S) else { return };
+    ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(3) });
+    ok(&mut s, Command::DclAttach);
+    run(&mut s, 3.0);
+    ok(&mut s, Command::DclHandshake);
+    ok(&mut s, Command::DclBaud { baud: 2400 });
+    ok(&mut s, Command::DclFaults);
+    let k = ok(&mut s, koeo(None));
+    assert_eq!((str_of(&k, "outcome"), str_of(&k, "test"), codes(&k, "codes")), (Some("ok"), Some("koer"), X1L_KOER.to_vec()), "{k:?}");
+}
+
+/// What command 25 starts is the strategy's choice, from its engine flags (koer.md §2): KOEO
+/// stopped, KOER running, nothing in between (X1L at 500 rpm: Re2 bit 2 set; ZA0 at 350 rpm).
+/// dcl_koeo refuses the last before it sends.
+#[test]
+fn self_test_branch_from_the_engine_flags() {
+    for (st, rpm, ppr) in [(&X1L_S, 500.0, 3), (&ZA0_S, 350.0, 4)] {
+        let Some(mut s) = loaded(st) else { return };
+        ok(&mut s, Command::SetPipRpm { rpm, pips_per_rev: Some(ppr) });
         ok(&mut s, Command::DclAttach);
-        ok(&mut s, Command::SetPipRpm { rpm: 1000.0, pips_per_rev: None });
-        ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(2.0)));
+        run(&mut s, 3.0);
         ok(&mut s, Command::DclHandshake);
-        if rate != st.baud {
-            ok(&mut s, Command::DclBaud { baud: rate as u32 });
-        }
-        let (t, log) = (s.now_s(), s.log().len());
-        let pip = "what this strategy does with the self-test with the engine running (KOER) is not known, and the engine is turning (the PIP input is on)";
-        assert_eq!(refused(&mut s, Command::DclKoeo { max_blocks: None }), format!("dcl_koeo: {pip}"), "{}", st.path);
-        assert_eq!(refused(&mut s, Command::DclCommand { code: 0x25, nibble: 4, param: 0 }), format!("dcl_command: {pip}"));
-        ok(&mut s, Command::SetPipRpm { rpm: 0.0, pips_per_rev: None });
-        let e = refused(&mut s, Command::DclKoeo { max_blocks: None });
-        assert!(e.starts_with("dcl_koeo: what this strategy does with the self-test with the engine running (KOER) is not known, and the engine is turning (PID 01 (engine speed, INFERENCE) reads "), "{e}");
-        assert!(e.ends_with(&format!(" from {pid01})")), "{e}");
-        assert_eq!(s.now_s(), t, "refusals run nothing");
-        assert_eq!(s.log().len(), log + 1, "only set_pip_rpm is logged");
-        // The strategy's engine speed falls to zero a few seconds after PIP stops.
-        ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(4.0)));
-        let v = ok(&mut s, Command::DclPids { rows: vec![vec![1]] });
-        assert!(list(&v, "values").iter().all(|v| int(v, "raw") == Some(0)), "{}: {v:?}", st.path);
-        if st.path == ZA0 {
-            // Not refused: command 25 goes out and the strategy takes it. (In this run no list
-            // comes within 60 blocks after the engine ran: not_finished, not an empty ok.)
-            let k = ok(&mut s, Command::DclKoeo { max_blocks: None });
-            assert_eq!((str_of(&k, "outcome"), k.get("accepted")), (Some("not_finished"), Some(&Value::Bool(true))), "{k:?}");
-        }
+        let e = refused(&mut s, koeo(None));
+        assert!(e.starts_with("dcl_koeo: the engine is turning below the speed this strategy runs KOER at (engine flags 0x00E"), "{}: {e}", st.path);
+        assert!(e.ends_with(": bit 7 clear, bit 2 set), so command 25 starts no self-test"), "{e}");
     }
+}
+
+/// Command 25 through dcl_command: two blocks. With the engine stopped the dispatcher starts KOEO
+/// at once (X1L `2356-235c`: no hold time on the KOEO branch), so the response says the module will
+/// re-initialise once 25 stops, and the next command finds it restarted (koer.md S2, verify.md §4).
+/// With the engine between the KOEO and KOER speeds (X1L at 500 rpm) no self-test starts.
+#[test]
+fn command_25_through_dcl_command() {
+    for rate in [19200, 2400] {
+        let Some(mut s) = connected_at(&X1L_S, rate) else { return };
+        let r = ok(&mut s, Command::DclCommand { code: 0x25, nibble: 4, param: 0 });
+        let t = r.get("self_test").unwrap();
+        assert_eq!((t.get("koeo_running"), str_of(t, "release")), (Some(&Value::Bool(true)), Some("restart")), "{rate}: {r:?}");
+        assert_eq!(str_of(r.get("command").unwrap(), "reply"), Some("codes"));
+        let r = ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 });
+        assert_eq!(str_of(&r, "outcome"), Some("module_restarted"), "{rate}: {r:?}");
+    }
+    let Some(mut s) = loaded(&X1L_S) else { return };
+    ok(&mut s, Command::SetPipRpm { rpm: 500.0, pips_per_rev: Some(3) });
+    ok(&mut s, Command::DclAttach);
+    run(&mut s, 3.0);
+    ok(&mut s, Command::DclHandshake);
+    let r = ok(&mut s, Command::DclCommand { code: 0x25, nibble: 4, param: 0 });
+    assert_eq!(str_of(r.get("self_test").unwrap(), "release"), Some("not_started"), "{r:?}");
+    assert_eq!(str_of(&ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 }), "outcome"), Some("ok"));
+}
+
+/// ZA0 with its self-test line at the model's power-on value (512 counts, set explicitly so
+/// dcl_attach leaves it): the strategy reads a request and runs KOEO from power-up with no
+/// command 25 (koer.md §0, run H2; verify.md §1.1). This pins the model default.
+#[test]
+fn cbaza_sti_default_starts_koeo() {
+    let Some(mut s) = session(ZA0) else { return };
+    ok(&mut s, Command::SetAd { channel: 11, counts: 512 });
+    let a = ok(&mut s, Command::DclAttach);
+    let sti = a.get("sti").unwrap();
+    assert_eq!((str_of(sti, "input"), int(sti, "level"), sti.get("request"), sti.get("opened")), (Some("A/D 11"), Some(512), Some(&Value::Bool(true)), Some(&Value::Bool(false))));
+    ok(&mut s, Command::DclHandshake);
+    run(&mut s, 8.0);
+    let r = ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 });
+    assert_eq!(r.get("self_test").unwrap_or(&Value::Null), &Value::Null);
+    let cpu = s.cpu().unwrap();
+    assert_eq!(cpu.bus.peek8(0x2A) & 0x40, 0x40, "KOEO running (R2a bit 6)");
+    let list: Vec<i64> = (0..10u16).map(|i| cpu.bus.peek16(0x72A + 2 * i)).take_while(|&w| w != 0).map(|w| format!("{w:x}").parse().unwrap()).collect();
+    assert_eq!(list, ZA0_KOEO);
+    // Without the explicit value, dcl_attach opens the line.
+    let Some(mut s) = session(ZA0) else { return };
+    let a = ok(&mut s, Command::DclAttach);
+    let sti = a.get("sti").unwrap();
+    assert_eq!((int(sti, "level"), sti.get("request"), sti.get("opened")), (Some(1023), Some(&Value::Bool(false)), Some(&Value::Bool(true))));
 }
 
 /// dcl_koeo stops at max_blocks: when the list has not come in two blocks alike by then, the
 /// outcome is not_finished (not ok with no codes), and the command is logged.
 #[test]
 fn koeo_not_finished_within_max_blocks() {
-    let Some(mut s) = connected(&ZA0_S) else { return };
+    let Some(mut s) = connected_at(&ZA0_S, 9600) else { return };
     ok(&mut s, Command::Snapshot { name: "linked".into() });
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(10) });
+    let r = ok(&mut s, koeo(Some(10)));
     assert_eq!((str_of(&r, "outcome"), str_of(&r, "message"), int(&r, "blocks")), (Some("not_finished"), Some("no self-test list came within 10 blocks"), Some(10)), "{r:?}");
     assert!(list(&r, "codes").is_empty());
     assert_eq!(str_of(s.log().last().unwrap(), "cmd"), Some("dcl_koeo"));
     ok(&mut s, Command::Restore { name: "linked".into() });
     // The full run: ok, the same session.
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: None });
+    let r = ok(&mut s, koeo(None));
     assert_eq!(str_of(&r, "outcome"), Some("ok"));
     let n = int(&r, "blocks").unwrap();
     // One block short of the stop: the list came once (or not at all), and is not taken as whole.
-    let Some(mut s) = connected(&ZA0_S) else { return };
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(n as usize - 1) });
+    let Some(mut s) = connected_at(&ZA0_S, 9600) else { return };
+    let r = ok(&mut s, koeo(Some(n as usize - 1)));
     assert_eq!(str_of(&r, "outcome"), Some("not_finished"), "{r:?}");
+    assert!(refused(&mut s, koeo(Some(0))).contains("max_blocks must be 1 to 2000"));
 }
 
-/// The link after KOEO and after command 80, in the model (X1L at 2400): command 80 (pause) alone
-/// stops the frames (timeout) and the link stays in CART mode; after dcl_koeo the module stays in
-/// CART mode for a while, then restarts its link (UART mode) with no further command
-/// (research §14.7: the self-test ends without command 25 latched, `22e3-22f7`).
+/// Command 80 pauses the link (CCR 0x40); later DCL commands are refused at once naming the ways
+/// back, and both bring it back (commands.md §5): a power-on (reset), and the self-test line
+/// requested for a second and released (X1L HSI3 low then high; ZA0 A/D 11 below 559 counts then
+/// open), which re-initialises the module; then a new handshake works.
 #[test]
-fn x1l_link_after_koeo_and_after_command_80() {
-    let Some(mut s) = connected(&X1L_S) else { return };
-    ok(&mut s, Command::DclBaud { baud: 2400 });
-    ok(&mut s, Command::Snapshot { name: "2400".into() });
-    let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
-    assert_eq!(str_of(&r, "outcome"), Some("timeout"), "{r:?}");
-    assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("cart"));
-    ok(&mut s, Command::Restore { name: "2400".into() });
-
-    assert_eq!(str_of(&ok(&mut s, Command::DclKoeo { max_blocks: None }), "outcome"), Some("ok"));
-    ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(1.0)));
-    assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("cart"));
-    ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(2.0)));
-    assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("uart"));
-    let r = ok(&mut s, Command::DclHandshake);
-    assert_eq!((str_of(&r, "outcome"), int(&r, "baud")), (Some("ok"), Some(19200)), "a new handshake brings the link back");
+fn command_80_pauses_and_the_ways_back() {
+    for st in [&X1L_S, &ZA0_S] {
+        let Some(mut s) = connected_at(st, st.baud as u32) else { return };
+        ok(&mut s, Command::Snapshot { name: "linked".into() });
+        let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        assert_eq!(str_of(&r, "outcome"), Some("paused"), "{r:?}");
+        let d = ok(&mut s, Command::Info).get("dcl").cloned().unwrap();
+        assert_eq!((str_of(&d, "mode"), int(&d, "ccr")), (Some("cart"), Some(0x40)));
+        let e = refused(&mut s, Command::DclFaults);
+        assert!(e.starts_with("dcl_faults: the module paused its CART (CCR 0x40)"), "{e}");
+        let e = refused(&mut s, Command::DclSend(DclMessage::Block { words: [Some(1), Some(0xFFF), Some(0x103), Some(0)], rows: Vec::new(), blocks: 1 }));
+        assert!(e.starts_with("dcl_send: the module paused its CART"), "{e}");
+        // The self-test line, requested and released.
+        if st.path == X1L {
+            ok(&mut s, Command::SetHsi { pins: 0xF7 });
+            run(&mut s, 1.0);
+            ok(&mut s, Command::SetHsi { pins: 0xFF });
+        } else {
+            ok(&mut s, Command::SetAd { channel: 11, counts: 0 });
+            run(&mut s, 1.0);
+            ok(&mut s, Command::SetAd { channel: 11, counts: STI_OPEN });
+        }
+        run(&mut s, 0.5);
+        assert_eq!(str_of(ok(&mut s, Command::Info).get("dcl").unwrap(), "mode"), Some("uart"), "{}", st.path);
+        assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{}", st.path);
+        // A power-on.
+        ok(&mut s, Command::Restore { name: "linked".into() });
+        ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        ok(&mut s, Command::Reset);
+        assert_eq!(str_of(&ok(&mut s, Command::DclHandshake), "outcome"), Some("ok"), "{}", st.path);
+    }
 }
 
-/// dcl_send (block plan) and dcl_pids answer a stall after the machine ran with an ok response and
-/// its outcome, and are logged, as dcl_command is: command 80 (pause) written word by word stops
-/// the frames, and a PID read after it times out. Twice from the same image, the same responses
-/// and the same machine.
+/// dcl_send (block plan) and dcl_pids answer a failure after the machine ran with an ok response
+/// and its outcome, and are logged, as dcl_command is: command 80 (pause) written word by word
+/// pauses the link; a PID read straight after KOEO finds the module restarting (command 25
+/// stopped). Twice from the same image, the same responses and the same machine.
 #[test]
 fn send_and_pids_failures_after_running_are_logged() {
     let run = || -> Option<(Vec<Value>, u64, Vec<Value>)> {
         let mut s = connected(&X1L_S)?;
         let t = s.now_s();
+        ok(&mut s, Command::Snapshot { name: "linked".into() });
         let a = ok(&mut s, Command::DclSend(DclMessage::Block { words: [Some(0x001), Some(0xFFF), Some(0x180), Some(0)], rows: Vec::new(), blocks: 3 }));
         assert!(s.now_s() > t);
+        ok(&mut s, Command::Restore { name: "linked".into() });
+        ok(&mut s, koeo(None));
         let t = s.now_s();
         let b = ok(&mut s, Command::DclPids { rows: vec![vec![1]] });
         assert!(s.now_s() > t);
         Some((vec![a, b], s.cpu().unwrap().states, s.log().to_vec()))
     };
     let Some((r, states, log)) = run() else { return };
-    assert_eq!((str_of(&r[0], "outcome"), str_of(&r[1], "outcome")), (Some("timeout"), Some("timeout")), "{r:?}");
+    assert_eq!((str_of(&r[0], "outcome"), str_of(&r[1], "outcome")), (Some("paused"), Some("module_restarted")), "{r:?}");
     let names: Vec<&str> = log.iter().map(|c| str_of(c, "cmd").unwrap()).collect();
-    assert_eq!(names[names.len() - 2..], ["dcl_send", "dcl_pids"]);
+    assert_eq!(names[names.len() - 2..], ["dcl_koeo", "dcl_pids"]);
     assert_eq!((r, states, log), run().unwrap());
 }
 
@@ -625,7 +831,87 @@ fn ram_list_stops_at_koeo_end() {
     ok(&mut s, Command::DclAttach);
     ok(&mut s, Command::DclHandshake);
     ok(&mut s, Command::DclBaud { baud: 2400 });
-    let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(40) });
-    assert_eq!(codes(&r, "codes"), [22, 26, 23, 79, 85, 87]);
+    let r = ok(&mut s, koeo(Some(40)));
+    assert_eq!(codes(&r, "codes"), X1L_KOEO);
     assert_eq!(codes(&r, "ram_list"), [22, 26, 23, 79]);
+}
+
+/// PID values decoded through the profile with their units (pids.md §3), against the inputs the
+/// session drives (X1L and CBAZA have no engine plant: the PIP wave and the A/D inputs are the
+/// plant): PID 01 reads the engine speed of the PIP wave (1500 rpm: sent 374-375, × 4 rpm); ECT
+/// and ACT at 136 and 564 counts read 94 and 41 (× 2 °F, signed bytes); PID 08 sends the A/D
+/// count of channel 11 (on ZA0, the self-test line: 1023 open). A PID past the strategy's table
+/// is refused before anything runs.
+#[test]
+fn pids_with_units_against_the_pip_wave() {
+    for (st, ppr, past) in [(&X1L_S, 3, 0x25u8), (&ZA0_S, 4, 0x3A)] {
+        let Some(mut s) = loaded(st) else { return };
+        ok(&mut s, Command::SetAd { channel: 8, counts: 136 });
+        ok(&mut s, Command::SetAd { channel: 9, counts: 564 });
+        ok(&mut s, Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(ppr) });
+        ok(&mut s, Command::DclAttach);
+        run(&mut s, 5.0);
+        ok(&mut s, Command::DclHandshake);
+        let r = ok(&mut s, Command::DclPids { rows: vec![vec![0x01, 0x10, 0x0F, 0x08, 0x24]] });
+        let values = list(&r, "values");
+        let one = |pid: i64| values.iter().find(|v| int(v, "pid") == Some(pid)).unwrap_or_else(|| panic!("PID {pid:02X} in {r:?}"));
+        let (rpm, ect, act, ad11, fmem) = (one(1), one(0x10), one(0x0F), one(0x08), one(0x24));
+        let raw = int(rpm, "raw").unwrap();
+        assert!((374..=375).contains(&raw), "{}: {rpm:?}", st.path);
+        assert_eq!((rpm.get("value"), str_of(rpm, "unit"), str_of(rpm, "scale_label")), (Some(&Value::Num(raw as f64 * 4.0)), Some("rpm"), Some("FACT")));
+        assert_eq!((int(ect, "raw"), ect.get("value"), str_of(ect, "unit")), (Some(94), Some(&Value::Num(188.0)), Some("degF")), "{}", st.path);
+        assert_eq!((int(act, "raw"), act.get("value")), (Some(41), Some(&Value::Num(82.0))), "{}", st.path);
+        let want = if st.path == ZA0 { STI_OPEN } else { 512 };
+        assert_eq!((int(ad11, "raw"), ad11.get("value"), str_of(ad11, "unit"), str_of(ad11, "name_label")), (Some(want as i64), Some(&Value::Num(want as f64)), Some("A/D counts"), Some("INFERENCE")));
+        // A bitmap: its set bits by name, no value.
+        assert_eq!(fmem.get("value"), Some(&Value::Null));
+        let bits = list(fmem, "bits");
+        let raw = int(fmem, "raw").unwrap();
+        assert_eq!(bits.len() as u32, (raw as u32 & 0xFC).count_ones(), "{}: {fmem:?}", st.path);
+        let t = s.now_s();
+        assert_eq!(refused(&mut s, Command::DclPids { rows: vec![vec![1, past]] }), format!("dcl_pids: PID 0x{past:02X} is past this strategy's PID table ({} entries); the strategy reads bytes there that are not a PID entry", past - 1));
+        assert_eq!(s.now_s(), t);
+    }
+}
+
+/// dcl_command decodes the reply words and the error word through the profile ([dcl.commands],
+/// [dcl.error_bits]; commands.md §2, §7): after Go CART the error word is 0xAC1F (bits 0-4, 10, 11,
+/// 13, 15: RAM execution locked and overrides off until 01); 01 clears it. Command 26 replies with
+/// codes, 23 with the PID map entries, 22 with bytes.
+#[test]
+fn command_replies_and_error_bits_decoded() {
+    for (st, code) in [(&X1L_S, 15), (&ZA0_S, 512)] {
+        let Some(mut s) = connected_at(st, st.baud as u32) else { return };
+        let r = ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 });
+        let status = list(&r, "blocks")[1].get("status").unwrap();
+        assert_eq!(int(status, "error_word"), Some(0xAC1F), "{}", st.path);
+        let bits: Vec<i64> = list(status, "error_bits").iter().map(|b| int(b, "bit").unwrap()).collect();
+        assert_eq!(bits, [0, 1, 2, 3, 4, 10, 11, 13, 15]);
+        assert_eq!((status.get("exec_locked"), status.get("overrides_gated")), (Some(&Value::Bool(true)), Some(&Value::Bool(true))));
+        assert_eq!(str_of(&list(status, "error_bits")[8], "name"), Some("RAM execute locked: set with 0x8C0F when any lock bit (0-3, 10, 11) is set, and by start-up and Go CART"));
+        let r = ok(&mut s, Command::DclCommand { code: 0x01, nibble: 1, param: 0 });
+        assert_eq!(str_of(r.get("command").unwrap(), "meaning"), Some("clear the error word except bit 12 (error &= 0x1000)"));
+        let r = ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 });
+        let status = list(&r, "blocks")[1].get("status").unwrap();
+        assert_eq!((int(status, "error_word"), status.get("exec_locked"), status.get("overrides_gated")), (Some(0), Some(&Value::Bool(false)), Some(&Value::Bool(false))), "{}", st.path);
+        // Codes.
+        ok(&mut s, Command::DclFaults);
+        let r = ok(&mut s, Command::DclCommand { code: 0x26, nibble: 4, param: 0 });
+        let reply = r.get("reply").unwrap();
+        assert_eq!(str_of(reply, "kind"), Some("codes"));
+        let mut c = codes(reply, "codes");
+        c.dedup();
+        assert_eq!(c, [code], "{}", st.path);
+        // The PID map read back.
+        ok(&mut s, Command::DclPids { rows: vec![vec![0x01, 0x11, 0x09]] });
+        let r = ok(&mut s, Command::DclCommand { code: 0x23, nibble: 4, param: 0 });
+        let reply = r.get("reply").unwrap();
+        assert_eq!(str_of(reply, "kind"), Some("map"));
+        let frame0: Vec<i64> = list(reply, "entries").iter().filter(|e| int(e, "frame") == Some(0)).map(|e| int(e, "entry").unwrap()).collect();
+        assert_eq!(frame0, [0x01, 0x11, 0x09], "{}: {reply:?}", st.path);
+        // Bytes from the DMR base.
+        let r = ok(&mut s, Command::DclCommand { code: 0x22, nibble: 4, param: 0x020 });
+        assert_eq!(str_of(r.get("reply").unwrap(), "kind"), Some("dmr_bytes"));
+        assert_eq!(int(list(&r, "blocks")[1].get("status").unwrap(), "dmr_base"), Some(0x200));
+    }
 }

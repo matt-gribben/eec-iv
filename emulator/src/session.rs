@@ -44,16 +44,16 @@
 //! The DCL link (`docs/plans/dcl.md`): with a DCL profile (`[dcl]`, capability `dcl`),
 //! `dcl_attach` fits the CART on the module and plugs a host into its wire ([`crate::dcl`]); the
 //! `dcl_*` commands then talk to the strategy as a tester would (handshake, raw messages,
-//! commands, PID values, codes and KOEO where the research has a run behind them). The link lives
+//! commands, PID values with their units, codes, KOEO and KOER, decoded through the profile). The link lives
 //! in the session state, so snapshots and replays carry it, and the client runs the machine
 //! through the same loop as `run` (plant, table cursor, output harvest).
 
 use crate::cpu::{Cpu, Event};
-use crate::dcl::{self, BlockRec, Dcl, DclError, Plan, Slot, Token};
+use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::harness::{self, A9lBench, InputModel};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, LedgerMatch, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
@@ -325,8 +325,10 @@ pub enum Command {
     DclPids { rows: Vec<Vec<u8>> },
     /// Trouble codes over DCL (command 26).
     DclFaults,
-    /// KOEO over DCL (command 25 in every block), at most `max_blocks` blocks.
-    DclKoeo { max_blocks: Option<usize> },
+    /// The self-test over DCL (command 25 in every block: KOEO with the engine stopped, KOER with
+    /// it running), at most `max_blocks` blocks. `numberless`: what the host sends in a frame that
+    /// comes with no frame number (default hold; see [`Numberless`]).
+    DclKoeo { max_blocks: Option<usize>, numberless: Option<Numberless> },
     /// The last `last` blocks the host recorded (a query).
     DclFrames { last: Option<usize> },
 }
@@ -438,9 +440,12 @@ impl Command {
             }
             Command::DclBaud { baud } => put("baud", (*baud).into()),
             Command::DclPids { rows } => put("pids", Value::List(rows.iter().map(|r| Value::List(r.iter().map(|p| (*p).into()).collect())).collect())),
-            Command::DclKoeo { max_blocks } => {
+            Command::DclKoeo { max_blocks, numberless } => {
                 if let Some(n) = max_blocks {
                     put("max_blocks", (*n).into());
+                }
+                if let Some(h) = numberless {
+                    put("numberless", numberless_name(*h).into());
                 }
             }
             Command::DclFrames { last } => {
@@ -793,12 +798,16 @@ struct Inputs {
     wave_hz: [f64; 8],
     /// PIP pulses per revolution the last `set_pip_rpm` used (to show the PIP wave as RPM).
     pips_per_rev: u8,
+    /// A/D channels the user set (`set_ad`), and whether the user set the HSI pins (`set_hsi`):
+    /// `dcl_attach` leaves those inputs as they are.
+    ad_set: u16,
+    hsi_set: bool,
 }
 
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev() }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false }
     }
 }
 
@@ -1151,7 +1160,7 @@ impl Session {
             Command::DclBaud { baud } => self.dcl_baud(baud),
             Command::DclPids { rows } => self.dcl_pids(rows),
             Command::DclFaults => self.dcl_faults(),
-            Command::DclKoeo { max_blocks } => self.dcl_koeo(max_blocks),
+            Command::DclKoeo { max_blocks, numberless } => self.dcl_koeo(max_blocks, numberless),
             Command::DclFrames { last } => self.dcl_frames(last),
         }
     }
@@ -1427,6 +1436,7 @@ impl Session {
         check(counts <= 1023, || "counts must be 0-1023 (10-bit A/D)".into())?;
         let st = self.st_mut();
         st.inputs.ad[channel as usize] = counts;
+        st.inputs.ad_set |= 1 << channel;
         let owned = st.plant.owned_ad() >> channel & 1 == 1;
         apply_inputs(st);
         let note = if owned {
@@ -1443,6 +1453,7 @@ impl Session {
     fn set_hsi(&mut self, pins: u8) -> Response {
         let st = self.st_mut();
         st.inputs.hsi = pins;
+        st.inputs.hsi_set = true;
         apply_inputs(st);
         let driven = generator_pins(st);
         Ok(map([
@@ -2058,9 +2069,11 @@ pub const MAX_DCL_BYTES: usize = 64;
 pub const MAX_DCL_LISTEN_S: f64 = 5.0;
 /// Most blocks one `dcl_send` sends.
 pub const MAX_DCL_BLOCKS: u8 = 8;
-/// Most blocks `dcl_koeo` sends; its default.
-pub const MAX_DCL_KOEO_BLOCKS: usize = 200;
+/// Most blocks `dcl_koeo` sends; its defaults for KOEO and for KOER. FACT (`resolved/koer.md`
+/// §3): X1L's KOER list comes 88.6 s after entry, about 640 blocks at 19200 with nibble 4.
+pub const MAX_DCL_KOEO_BLOCKS: usize = 2000;
 pub const DEFAULT_DCL_KOEO_BLOCKS: usize = 60;
+pub const DEFAULT_DCL_KOER_BLOCKS: usize = 1000;
 /// Most blocks `dcl_frames` returns.
 pub const MAX_DCL_FRAMES: usize = 16;
 /// Data rows of a `dcl_send` block: IW2 to IWE.
@@ -2078,19 +2091,97 @@ fn dcl_outcome(e: &DclError) -> (&'static str, String) {
         DclError::NoCart => "no_cart",
         DclError::RowTooWide { .. } => "row_too_wide",
         DclError::EmptyMap => "empty_map",
+        DclError::Paused => "paused",
     };
     (code, e.to_string())
 }
 
-/// `outcome` and `message` fields: `"ok"` and null, or the outcome of `e`.
-fn outcome_fields(e: Option<&DclError>) -> [(&'static str, Value); 2] {
+/// `outcome` and `message` fields: `"ok"` and null, or the outcome of `e` (for a paused link,
+/// with the ways back the profile names).
+fn outcome_fields(e: Option<&DclError>, p: &DclProfile) -> [(&'static str, Value); 2] {
     match e {
         None => [("outcome", "ok".into()), ("message", Value::Null)],
+        Some(DclError::Paused) => [("outcome", "paused".into()), ("message", pause_text(p).into())],
         Some(e) => {
             let (o, m) = dcl_outcome(e);
             [("outcome", o.into()), ("message", m.into())]
         }
     }
+}
+
+/// What a paused link needs (`pause` and `sti` of the profile; `resolved/commands.md` §5).
+fn pause_text(p: &DclProfile) -> String {
+    let ways: Vec<String> = p
+        .pause
+        .iter()
+        .filter_map(|w| match w.as_str() {
+            "power-on" => Some("a power-on (reset, or dcl_detach and dcl_attach)".to_string()),
+            "sti" => p.sti.map(|(s, _)| format!("the self-test line requested and released ({})", sti_cycle(s))),
+            _ => None,
+        })
+        .collect();
+    if ways.is_empty() {
+        return "the module paused its CART (CCR 0x40) and serves no link until it re-initialises".into();
+    }
+    format!("the module paused its CART (CCR 0x40) and serves no link until it re-initialises: {}", ways.join(", or "))
+}
+
+/// How to request and release the self-test line with the session's inputs.
+fn sti_cycle(s: DclSti) -> String {
+    match s {
+        DclSti::Hsi { pin, active_low } => {
+            let (on, off) = if active_low { ("low", "high") } else { ("high", "low") };
+            format!("HSI{pin} {on}, then {off}: set_hsi")
+        }
+        DclSti::Ad { channel, request_below, .. } => format!("A/D channel {channel} below {request_below} counts, then above: set_ad"),
+    }
+}
+
+fn numberless_name(h: Numberless) -> &'static str {
+    match h {
+        Numberless::Hold => "hold",
+        Numberless::Silent => "silent",
+    }
+}
+
+/// The self-test line as the session's inputs set it: which input, its level, and whether the
+/// strategy reads it as a request (`sti` of the profile).
+fn sti_value(st: &State, p: &DclProfile) -> Value {
+    let Some((s, label)) = p.sti else { return Value::Null };
+    match s {
+        DclSti::Hsi { pin, active_low } => {
+            let high = st.inputs.hsi >> pin & 1 == 1;
+            map([
+                ("input", format!("HSI{pin}").into()),
+                ("level", if high { "high" } else { "low" }.into()),
+                ("request", (high != active_low).into()),
+                ("label", label.as_str().into()),
+            ])
+        }
+        DclSti::Ad { channel, request_below, .. } => {
+            let counts = st.inputs.ad[channel as usize];
+            map([
+                ("input", format!("A/D {channel}").into()),
+                ("level", counts.into()),
+                ("request", (counts < request_below).into()),
+                ("label", label.as_str().into()),
+            ])
+        }
+    }
+}
+
+/// The self-test flags (`test_flags`, `test_index` of the profile) as the module has them now.
+fn test_value(cpu: &Cpu, p: &DclProfile) -> Value {
+    let Some(tf) = p.test_flags else { return Value::Null };
+    let f = cpu.bus.peek8(tf);
+    map([
+        ("test_flags", f.into()),
+        ("koeo_running", (f & 0x40 != 0).into()),
+        ("koer_running", (f & 0x20 != 0).into()),
+        ("koeo_blocked", (f & 0x10 != 0).into()),
+        ("koer_blocked", (f & 0x08 != 0).into()),
+        ("test_index", p.steps.map(|s| cpu.bus.peek8(s.index)).into()),
+    ])
 }
 
 fn map_vec(pairs: Vec<(&str, Value)>) -> Value {
@@ -2143,6 +2234,20 @@ fn block_value(b: &BlockRec, p: &DclProfile, cpu: &Cpu) -> Value {
         .collect();
     let st = b.status();
     let sources = (4..=0xBu8).map(|f| map([("frame", f.into()), ("addr", p.status_source(&cpu.bus, f).map_or(Value::Null, hex))])).collect();
+    // The error word bit by bit, named by the profile (`[dcl.error_bits]`).
+    let bits = st.error_word.map(|w| {
+        Value::List(
+            (0..16u8)
+                .filter(|b| w >> b & 1 == 1)
+                .map(|b| {
+                    let e = p.error_bits.iter().find(|e| e.bit == b);
+                    map([("bit", b.into()), ("name", e.map(|e| e.name.clone()).into()), ("label", e.map(|e| e.label.as_str()).into())])
+                })
+                .collect(),
+        )
+    });
+    let locked = st.error_word.zip(p.exec_lock_mask).map(|(w, m)| w & m != 0);
+    let gated = st.error_word.zip(p.override_gate_bit).map(|(w, b)| w >> b & 1 == 1);
     map([
         ("index", b.index.into()),
         ("frames", Value::List(frames)),
@@ -2152,6 +2257,9 @@ fn block_value(b: &BlockRec, p: &DclProfile, cpu: &Cpu) -> Value {
                 ("executing", st.executing.into()),
                 ("received", st.received.into()),
                 ("error_word", st.error_word.into()),
+                ("error_bits", bits.into()),
+                ("exec_locked", locked.into()),
+                ("overrides_gated", gated.into()),
                 ("dmr_base", st.dmr_base.into()),
                 ("rom_200a", st.rom_200a.map_or(Value::Null, |r| Value::List(vec![r[0].into(), r[1].into()]))),
                 ("sources", Value::List(sources)),
@@ -2162,6 +2270,47 @@ fn block_value(b: &BlockRec, p: &DclProfile, cpu: &Cpu) -> Value {
 
 fn dtc_value(d: &dcl::Dtc) -> Value {
     map([("hex", d.to_string().into()), ("number", d.number().into())])
+}
+
+/// The self-test list in RAM, read through the profile: from `koeo_list` up to `koeo_end` (the
+/// bound of the strategy's sending loop) or the first zero.
+fn ram_codes(cpu: &Cpu, l: crate::ledger::DclList) -> Vec<dcl::Dtc> {
+    let step = if l.width == Width::Word { 2 } else { 1 };
+    (l.at..l.end)
+        .step_by(step)
+        .map(|at| if l.width == Width::Word { cpu.bus.peek16(at) } else { cpu.bus.peek8(at) as u16 })
+        .take_while(|&c| c != 0)
+        .map(dcl::Dtc)
+        .collect()
+}
+
+/// The data slots of the block that ran a command, decoded by what the profile says its reply
+/// carries (`[dcl.commands]` `reply`): the code list, the map entries, or the data words.
+fn reply_value(b: &BlockRec, kind: Option<DclReply>) -> Value {
+    let Some(kind) = kind else { return Value::Null };
+    let words = || {
+        b.data_words()
+            .into_iter()
+            .filter(|&(_, _, w)| dcl::parity_ok(w))
+            .map(|(f, s, w)| map([("frame", f.into()), ("slot", s.into()), ("value", dcl::value12(w).into())]))
+            .collect::<Vec<Value>>()
+    };
+    let body = match kind {
+        DclReply::Codes => ("codes", Value::List(dcl::codes_in_list_order(b).iter().map(dtc_value).collect())),
+        DclReply::Map => (
+            "entries",
+            Value::List(
+                b.data_words()
+                    .into_iter()
+                    .filter(|&(_, _, w)| dcl::parity_ok(w))
+                    .map(|(f, s, w)| map([("frame", f.into()), ("slot", s.into()), ("entry", (w as u8).into()), ("marker", ((dcl::value12(w) >> 8) as u8).into())]))
+                    .collect(),
+            ),
+        ),
+        DclReply::PidValues | DclReply::DmrBytes | DclReply::Mixed => ("values", Value::List(words())),
+        DclReply::Status | DclReply::None => ("values", Value::List(Vec::new())),
+    };
+    map([("kind", kind.name().into()), body])
 }
 
 impl Session {
@@ -2181,10 +2330,12 @@ impl Session {
         }
     }
 
-    /// The link must be in CART mode (after the handshake).
+    /// The link must be in CART mode (after the handshake), and not paused.
     fn dcl_cart_mode(&self, what: &str) -> Result<u32, String> {
+        let p = self.dcl_profile(what)?;
         let c = self.dcl_cart(what)?;
         check(!c.uart_mode(), || format!("{what}: the link is in UART mode (send dcl_handshake first)"))?;
+        check(!dcl::is_paused(c), || format!("{what}: {}", pause_text(p)))?;
         Ok(c.baud())
     }
 
@@ -2213,10 +2364,33 @@ impl Session {
         let p = self.dcl_profile("dcl_attach")?;
         check(self.st().link.is_none(), || "dcl_attach: the DCL link is already attached".into())?;
         self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
+        // The self-test line open from power-on (the profile's `sti`), unless the user set that
+        // input: command 25 stands in for the line, and a line the strategy reads as a request
+        // starts the self-test by itself. FACT (`resolved/verify.md` §1.1, §2): CBAZA reads A/D
+        // channel 11 below 559 counts as a request, and the model's power-on value is 512.
+        let st = self.st_mut();
+        let opened = match p.sti {
+            Some((DclSti::Ad { channel, open, .. }, _)) if st.inputs.ad_set >> channel & 1 == 0 => {
+                st.inputs.ad[channel as usize] = open;
+                true
+            }
+            Some((DclSti::Hsi { pin, active_low }, _)) if !st.inputs.hsi_set => {
+                st.inputs.hsi = if active_low { st.inputs.hsi | 1 << pin } else { st.inputs.hsi & !(1 << pin) };
+                true
+            }
+            _ => false,
+        };
         // The strategy sets the CART up only at start-up (X1L 2152, ZA0 216a: CCR 0x98), so the
         // module is powered on again with the CART fitted.
         self.reset()?;
-        Ok(map([("link", link_value(self.st())), ("time_s", self.now_s().into())]))
+        let sti = match sti_value(self.st(), p) {
+            Value::Map(mut m) => {
+                m.push(("opened".into(), opened.into()));
+                Value::Map(m)
+            }
+            v => v,
+        };
+        Ok(map([("link", link_value(self.st())), ("sti", sti), ("time_s", self.now_s().into())]))
     }
 
     // Gate: CONSUMERS[dcl] "session dcl_detach".
@@ -2251,7 +2425,7 @@ impl Session {
                 Err(e) => (Some(echo), None, Some(e)),
             }
         });
-        let [o, msg] = outcome_fields(err.as_ref());
+        let [o, msg] = outcome_fields(err.as_ref(), p);
         let (o, msg) = match (baud, err.as_ref()) {
             (Some(b), None) if b != p.cart_baud => (("outcome", "unexpected_rate".into()), ("message", format!("the frames came at {b} baud, not the profile's {}", p.cart_baud).into())),
             _ => (o, msg),
@@ -2285,23 +2459,16 @@ impl Session {
                     (d.host.uart_rx[seen..].to_vec(), None)
                 });
                 let reply = reply.iter().map(|&(at, b)| map([("time_s", (at as f64 / STATES_PER_SECOND as f64).into()), ("byte", b.into())])).collect();
-                let [o, m] = outcome_fields(err.as_ref());
+                let [o, m] = outcome_fields(err.as_ref(), p);
                 Ok(map_vec(vec![o, m, ("mode", "uart".into()), ("sent", bytes.len().into()), ("reply", Value::List(reply)), ("time_s", self.now_s().into())]))
             }
             DclMessage::Block { words, rows, blocks } => {
                 check(!c.uart_mode(), || "dcl_send: words go out in CART mode, and the link is in UART mode (send bytes, or dcl_handshake first)".into())?;
-                let baud = c.baud();
+                check(!dcl::is_paused(c), || format!("dcl_send: {}", pause_text(p)))?;
                 check((1..=MAX_DCL_BLOCKS).contains(&blocks), || format!("dcl_send: blocks must be 1 to {MAX_DCL_BLOCKS}"))?;
                 check(rows.iter().all(|r| r.len() <= MAX_DCL_ROW), || format!("dcl_send: a row holds at most {MAX_DCL_ROW} words (IW2 to IWE)"))?;
                 let all = words.iter().flatten().chain(rows.iter().flatten().flatten());
                 check(all.clone().all(|&w| w <= 0x0FFF), || "dcl_send: words are 12-bit values, 0 to 4095 (the host adds the parity nibble)".into())?;
-                // The raw path sends any token; a code read or self-test token at a rate (or, for
-                // the self-test, with the engine turning) the profile has no run for is marked.
-                let unknown = match words[2].map(|w| (w & 0xFF) as u8) {
-                    Some(c) if c == dcl::cmd::READ_CODES.code => Self::dcl_rate_known("dcl_send", "a code read", baud, &p.faults).err(),
-                    Some(c) if c == dcl::cmd::SELF_TEST.code => Self::dcl_rate_known("dcl_send", "the self-test", baud, &p.koeo).and_then(|_| self.dcl_not_koer("dcl_send", p)).err(),
-                    _ => None,
-                };
                 let plan = Plan { iw1: words.map(|w| w.map(dcl::with_parity)), rows: rows.iter().map(|r| r.iter().map(|w| w.map(dcl::with_parity)).collect()).collect() };
                 let before = self.states_now();
                 let r = self.with_dcl(|d, m| d.run_blocks(m, vec![plan; blocks as usize]));
@@ -2311,8 +2478,8 @@ impl Session {
                     Err(e) => (Vec::new(), Some(e)),
                 };
                 let cpu = &self.st().cpu;
-                let [o, m] = outcome_fields(err.as_ref());
-                Ok(map_vec(vec![o, m, ("unknown", unknown.into()), ("mode", "cart".into()), ("blocks", Value::List(list.iter().map(|b| block_value(b, p, cpu)).collect())), ("time_s", self.now_s().into())]))
+                let [o, m] = outcome_fields(err.as_ref(), p);
+                Ok(map_vec(vec![o, m, ("mode", "cart".into()), ("blocks", Value::List(list.iter().map(|b| block_value(b, p, cpu)).collect())), ("time_s", self.now_s().into())]))
             }
         }
     }
@@ -2320,45 +2487,73 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_command".
     fn dcl_command(&mut self, code: u8, nibble: u8, param: u16) -> Response {
         let p = self.dcl_profile("dcl_command")?;
-        let baud = self.dcl_cart_mode("dcl_command")?;
+        self.dcl_cart_mode("dcl_command")?;
         check(nibble <= 0xF && param <= 0x0FFF, || "dcl_command: nibble is 0-15 and param 0-4095".into())?;
         check(code != dcl::cmd::SET_BAUD.code, || "dcl_command: command 0x81 changes the rate; use dcl_baud".into())?;
-        // Code reads and KOEO only where the profile has a run behind them, as dcl_faults and
-        // dcl_koeo (dcl_send stays the one raw path).
-        if code == dcl::cmd::READ_CODES.code {
-            Self::dcl_rate_known("dcl_command", "a code read", baud, &p.faults)?;
-        }
-        if code == dcl::cmd::SELF_TEST.code {
-            Self::dcl_rate_known("dcl_command", "the self-test", baud, &p.koeo)?;
-            self.dcl_not_koer("dcl_command", p)?;
-        }
         let handler = p
             .command_handler(&self.st().cpu.bus, code)
             .ok_or_else(|| format!("dcl_command: command 0x{code:02X} is not in this strategy's command table (0x{:04X})", p.command_table))?;
+        let info = p.command(code).map_or(Value::Null, |c| {
+            map([("meaning", c.meaning.clone().into()), ("args", c.args.clone().into()), ("reply", c.reply.name().into()), ("label", c.label.as_str().into())])
+        });
         let before = self.states_now();
         let r = self.with_dcl(|d, m| d.command(m, Token::new(code, nibble), param));
-        let cpu = &self.st().cpu;
+        let st = self.st();
+        let cpu = &st.cpu;
+        // Command 25: the self-test flags after it, and what the module does once 25 stops.
+        let self_test = if code == dcl::cmd::SELF_TEST.code {
+            let running = p.test_flags.map(|tf| cpu.bus.peek8(tf) & 0x60 != 0);
+            let release = match (running, p.koeo_release) {
+                (Some(true), Some(DclRelease::Restart)) => "restart",
+                (Some(true), Some(DclRelease::None)) => "none",
+                (Some(false), _) => "not_started",
+                _ => "unknown",
+            };
+            match test_value(cpu, p) {
+                Value::Map(mut m) => {
+                    m.push(("release".into(), release.into()));
+                    Value::Map(m)
+                }
+                v => v,
+            }
+        } else {
+            Value::Null
+        };
         match r {
             Ok(reply) => Ok(map_vec(vec![
                 ("outcome", "ok".into()),
                 ("message", Value::Null),
                 ("handler", hex(handler)),
+                ("command", info),
                 ("received_echo", reply.received_echo().into()),
                 ("executing_echo", reply.executing_echo().into()),
+                ("reply", reply_value(&reply.run, p.command(code).map(|c| c.reply))),
+                ("self_test", self_test),
                 ("blocks", Value::List(vec![block_value(&reply.sent, p, cpu), block_value(&reply.run, p, cpu)])),
                 ("time_s", self.now_s().into()),
             ])),
             Err(e) if self.states_now() == before => Err(format!("dcl_command: {e}")),
             Err(e) => {
-                let [o, m] = outcome_fields(Some(&e));
-                Ok(map_vec(vec![o, m, ("handler", hex(handler)), ("received_echo", Value::Null), ("executing_echo", Value::Null), ("blocks", Value::List(Vec::new())), ("time_s", self.now_s().into())]))
+                let [o, m] = outcome_fields(Some(&e), p);
+                Ok(map_vec(vec![
+                    o,
+                    m,
+                    ("handler", hex(handler)),
+                    ("command", info),
+                    ("received_echo", Value::Null),
+                    ("executing_echo", Value::Null),
+                    ("reply", Value::Null),
+                    ("self_test", self_test),
+                    ("blocks", Value::List(Vec::new())),
+                    ("time_s", self.now_s().into()),
+                ]))
             }
         }
     }
 
     // Gate: CONSUMERS[dcl] "session dcl_baud".
     fn dcl_baud(&mut self, baud: u32) -> Response {
-        self.dcl_profile("dcl_baud")?;
+        let p = self.dcl_profile("dcl_baud")?;
         self.dcl_cart_mode("dcl_baud")?;
         let bits = crate::ledger::DCL_RATES.iter().position(|&b| b == baud).ok_or_else(|| format!("dcl_baud: baud is 2400, 4800, 9600 or 19200, not {baud}"))? as u8;
         let r = self.with_dcl(|d, m| d.set_baud(m, bits));
@@ -2366,7 +2561,7 @@ impl Session {
             Ok(c) => ((c.confirm.received_echo(), c.confirm.executing_echo()), None),
             Err(e) => ((None, None), Some(e)),
         };
-        let [o, m] = outcome_fields(err);
+        let [o, m] = outcome_fields(err, p);
         let c = self.st().cpu.bus.cart().expect("attached");
         Ok(map_vec(vec![o, m, ("baud", c.baud().into()), ("requested", baud.into()), ("received_echo", echo.0.into()), ("executing_echo", echo.1.into()), ("time_s", self.now_s().into())]))
     }
@@ -2379,6 +2574,14 @@ impl Session {
         check(rows.len() <= 16 && rows.iter().flatten().all(|&p| p != 0), || "dcl_pids: up to 16 rows of PIDs 1-255".into())?;
         let width = rows.iter().map(Vec::len).max().unwrap_or(0);
         check(width <= p.row_limit, || format!("dcl_pids: a row of {width} PIDs; this strategy stores {} per frame", p.row_limit))?;
+        // Past the table the strategy reads bytes that are not PID entries (FACT: no bound on the
+        // PID number, X1L 4241-4282, ZA0 5a1b-5a5f); what those addresses hold on a module
+        // depends on the memory fitted (X1L PID 0x25 reads 0x1900), which is hardware.
+        if let Some(n) = p.pid_count {
+            if let Some(&x) = rows.iter().flatten().find(|&&x| x as u16 > n) {
+                return Err(format!("dcl_pids: PID 0x{x:02X} is past this strategy's PID table ({n} entries); the strategy reads bytes there that are not a PID entry"));
+            }
+        }
         let before = self.states_now();
         let r = self.with_dcl(|d, m| d.read_pid_values(m, &rows));
         let (values, err) = match r {
@@ -2394,6 +2597,9 @@ impl Session {
                 let entry = p.pid_entry(bus, v.pid).map_or(Value::Null, |e| {
                     map([("at", hex(e.at)), ("addr", if e.addr == 0 { Value::Null } else { hex(e.addr) }), ("width", if e.word { "word" } else { "byte" }.into()), ("shift", e.shift.into())])
                 });
+                let bits = name.filter(|n| !n.bits.is_empty()).map(|n| {
+                    Value::List(n.bits.iter().filter(|(b, _)| v.value >> b & 1 == 1).map(|(b, x)| map([("bit", (*b).into()), ("name", x.clone().into())])).collect())
+                });
                 map([
                     ("frame", v.frame.into()),
                     ("slot", v.slot.into()),
@@ -2401,109 +2607,132 @@ impl Session {
                     ("name", name.map(|n| n.name.clone()).into()),
                     ("name_label", name.map(|n| n.label.as_str()).into()),
                     ("raw", v.value.into()),
+                    ("value", name.and_then(|n| n.value(v.value)).into()),
+                    ("unit", name.and_then(|n| n.unit.clone()).into()),
+                    ("scale_label", name.and_then(|n| n.scale_label).map(|l| l.as_str()).into()),
+                    ("bits", bits.into()),
                     ("entry", entry),
                 ])
             })
             .collect();
-        let [o, m] = outcome_fields(err.as_ref());
+        let [o, m] = outcome_fields(err.as_ref(), p);
         Ok(map_vec(vec![o, m, ("values", Value::List(values)), ("time_s", self.now_s().into())]))
-    }
-
-    /// The refusal of the self-test command with the engine turning (KOER over DCL: no run and no
-    /// code reading, dcl.md §3). Turning: the session's PIP input is on (the PIP wave, or the
-    /// engine plant turning), or the RAM that PID 01 reads (through the strategy's PID table) is
-    /// not zero. That PID 01 is the strategy's engine speed is INFERENCE (dcl.md §2); its RAM
-    /// stays non-zero for a time after PIP stops.
-    fn dcl_not_koer(&self, what: &str, p: &DclProfile) -> Result<(), String> {
-        let st = self.st();
-        let pip = st.inputs.wave_hz[0] > 0.0 || matches!(&st.plant, Plant::Engine(e) if e.state.rpm > 0.0);
-        let why = if pip {
-            "the PIP input is on".to_string()
-        } else {
-            match p.pid_entry(&st.cpu.bus, 1).filter(|e| e.addr != 0) {
-                Some(e) => {
-                    let raw = if e.word { st.cpu.bus.peek16(e.addr) } else { st.cpu.bus.peek8(e.addr) as u16 };
-                    let v = (raw >> e.shift) & 0x0FFF;
-                    if v == 0 {
-                        return Ok(());
-                    }
-                    format!("PID 01 (engine speed, INFERENCE) reads {v} from 0x{:04X}", e.addr)
-                }
-                None => return Ok(()),
-            }
-        };
-        Err(format!("{what}: what this strategy does with the self-test with the engine running (KOER) is not known, and the engine is turning ({why})"))
-    }
-
-    /// The refusal when the link's rate is not one of `rates` (the rates at which the research
-    /// has a run of `what`): it names what is not known.
-    fn dcl_rate_known(what: &str, thing: &str, baud: u32, rates: &[u32]) -> Result<(), String> {
-        if rates.contains(&baud) {
-            return Ok(());
-        }
-        if rates.is_empty() {
-            return Err(format!("{what}: what this strategy sends for {thing} over DCL is not known"));
-        }
-        let list = rates.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(" or ");
-        Err(format!("{what}: what this strategy sends for {thing} at {baud} baud is not known; it is known at {list} baud (dcl_baud)"))
     }
 
     // Gate: CONSUMERS[dcl] "session dcl_faults".
     fn dcl_faults(&mut self) -> Response {
         let p = self.dcl_profile("dcl_faults")?;
         let baud = self.dcl_cart_mode("dcl_faults")?;
-        Self::dcl_rate_known("dcl_faults", "a code read", baud, &p.faults)?;
         let r = self.with_dcl(|d, m| d.read_faults(m));
         let (codes, err) = match r {
             Ok(c) => (c, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        let [o, m] = outcome_fields(err.as_ref());
+        let [o, m] = outcome_fields(err.as_ref(), p);
         Ok(map_vec(vec![o, m, ("baud", baud.into()), ("codes", Value::List(codes.iter().map(dtc_value).collect())), ("time_s", self.now_s().into())]))
     }
 
+    /// The self-test command 25 starts, from the strategy's flags before anything is sent
+    /// (`test_flags`, `engine_flags`). FACT (X1L `2329-2368`, ZA0 `2bd3-2c28`;
+    /// `resolved/koer.md` §2): engine-flags bit 7 (stopped) set runs KOEO; bits 7 and 2 (below the
+    /// KOER speed) clear runs KOER; bit 2 alone runs nothing; test-flags bit 4 (KOEO) or 3 (KOER)
+    /// set blocks that test until a power-on (X1L `3918-3927`, ZA0 `50db-50e7`). `None` without
+    /// the flags in the profile.
+    fn dcl_predict(&self, p: &DclProfile, what: &str) -> Result<Option<bool>, String> {
+        let (Some(tf), Some(ef)) = (p.test_flags, p.engine_flags) else { return Ok(None) };
+        let bus = &self.st().cpu.bus;
+        let (t, e) = (bus.peek8(tf), bus.peek8(ef));
+        let koer = if e & 0x80 != 0 {
+            false
+        } else if e & 0x04 != 0 {
+            return Err(format!("{what}: the engine is turning below the speed this strategy runs KOER at (engine flags 0x{ef:04X} = 0x{e:02X}: bit 7 clear, bit 2 set), so command 25 starts no self-test"));
+        } else {
+            true
+        };
+        let (bit, name) = if koer { (3, "KOER") } else { (4, "KOEO") };
+        if t >> bit & 1 == 1 {
+            return Err(format!("{what}: this strategy blocks {name} until a power-on once a self-test ended or was aborted (test flags 0x{tf:04X} = 0x{t:02X}, bit {bit} set); send reset"));
+        }
+        Ok(Some(koer))
+    }
+
     // Gate: CONSUMERS[dcl] "session dcl_koeo".
-    fn dcl_koeo(&mut self, max_blocks: Option<usize>) -> Response {
+    fn dcl_koeo(&mut self, max_blocks: Option<usize>, numberless: Option<Numberless>) -> Response {
         let p = self.dcl_profile("dcl_koeo")?;
         let baud = self.dcl_cart_mode("dcl_koeo")?;
-        let n = max_blocks.unwrap_or(DEFAULT_DCL_KOEO_BLOCKS);
+        let koer = self.dcl_predict(p, "dcl_koeo")?;
+        let n = max_blocks.unwrap_or(if koer == Some(true) { DEFAULT_DCL_KOER_BLOCKS } else { DEFAULT_DCL_KOEO_BLOCKS });
         check((1..=MAX_DCL_KOEO_BLOCKS).contains(&n), || format!("dcl_koeo: max_blocks must be 1 to {MAX_DCL_KOEO_BLOCKS}"))?;
-        Self::dcl_rate_known("dcl_koeo", "the self-test", baud, &p.koeo)?;
-        self.dcl_not_koer("dcl_koeo", p)?;
-        let r = self.with_dcl(|d, m| d.trigger_self_test(m, n));
+        let host = numberless.unwrap_or_default();
+        // KOER: the list is whole only once the self-test is at its code-output step; a list left
+        // in RAM by an earlier code read goes out while the KOER list fills (`resolved/koer.md`
+        // §5.3, `resolved/verify.md` §3.2).
+        let ready_at = match (koer, p.steps) {
+            (Some(true), Some(s)) => Some((s.index, s.koer, s.code_output)),
+            _ => None,
+        };
+        let list = p.koeo_list;
+        let (r, lost) = self.with_dcl(|d, m| {
+            d.host.numberless = host;
+            let before = d.host.numberless_frames;
+            let t = Token::new(dcl::cmd::SELF_TEST.code, 4);
+            let r = match ready_at {
+                Some((index, table, output)) => d.trigger_self_test_until(m, t, n, |cpu, codes| {
+                    let at_output = cpu.bus.peek16(table.wrapping_add(2 * cpu.bus.peek8(index) as u16)) == output;
+                    at_output && list.is_none_or(|l| ram_codes(cpu, l) == codes)
+                }),
+                None => d.trigger_self_test_with(m, t, n),
+            };
+            d.host.numberless = Numberless::Hold;
+            (r, d.host.numberless_frames - before)
+        });
         let (codes, blocks, accepted, finished, err) = match r {
             Ok(t) => (t.codes, t.blocks, t.accepted, t.finished, None),
             Err(e) => (Vec::new(), 0, false, false, Some(e)),
         };
         // The self-test list in RAM, read through the profile: from koeo_list up to koeo_end (the
         // bound of the strategy's sending loop) or the first zero.
-        let bus = &self.st().cpu.bus;
+        let st = self.st();
+        let bus = &st.cpu.bus;
         let ram: Value = match p.koeo_list {
-            Some(l) => {
-                let step = if l.width == Width::Word { 2 } else { 1 };
-                let list: Vec<Value> = (l.at..l.end)
-                    .step_by(step)
-                    .map(|at| if l.width == Width::Word { bus.peek16(at) } else { bus.peek8(at) as u16 })
-                    .take_while(|&c| c != 0)
-                    .map(|c| dtc_value(&dcl::Dtc(c)))
-                    .collect();
-                Value::List(list)
-            }
+            Some(l) => Value::List(ram_codes(&st.cpu, l).iter().map(dtc_value).collect()),
             None => Value::Null,
         };
+        // The test the strategy ran: test-flags bit 6 (KOEO running) or 5 (KOER running).
+        let ran = p.test_flags.map(|tf| bus.peek8(tf)).and_then(|f| match (f & 0x40 != 0, f & 0x20 != 0) {
+            (true, false) => Some(false),
+            (false, true) => Some(true),
+            _ => None,
+        });
+        let name = |k: bool| if k { "koer" } else { "koeo" };
         let [o, m] = match (&err, finished) {
+            (None, _) if koer.is_some() && ran.is_some() && ran != koer => [
+                ("outcome", "unexpected_test".into()),
+                ("message", format!("the flags predicted {} and the strategy ran {}", name(koer.unwrap()).to_uppercase(), name(ran.unwrap()).to_uppercase()).into()),
+            ],
             (None, false) if codes.is_empty() => [("outcome", "not_finished".into()), ("message", format!("no self-test list came within {n} blocks").into())],
-            (None, false) => [("outcome", "not_finished".into()), ("message", format!("the self-test list did not come twice alike within {n} blocks; it may not be whole").into())],
-            _ => outcome_fields(err.as_ref()),
+            (None, false) => [("outcome", "not_finished".into()), ("message", format!("the self-test list did not come whole within {n} blocks").into())],
+            _ => outcome_fields(err.as_ref(), p),
+        };
+        let release = match (&err, p.koeo_release) {
+            (None, Some(DclRelease::Restart)) => Value::from("restart"),
+            (None, Some(DclRelease::None)) => Value::from("none"),
+            _ => Value::Null,
         };
         Ok(map_vec(vec![
             o,
             m,
             ("baud", baud.into()),
+            ("test", koer.map(name).into()),
             ("codes", Value::List(codes.iter().map(dtc_value).collect())),
             ("blocks", blocks.into()),
             ("accepted", accepted.into()),
             ("ram_list", ram),
+            ("numberless", numberless_name(host).into()),
+            ("numberless_frames", lost.into()),
+            ("release", release),
+            ("self_test", test_value(&st.cpu, p)),
+            ("sti", sti_value(st, p)),
             ("time_s", self.now_s().into()),
         ]))
     }

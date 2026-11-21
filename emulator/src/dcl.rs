@@ -138,7 +138,9 @@ pub mod cmd {
     pub const PID_MAP: Token = Token::new(0x41, 6);
     /// I `42 A6`: transmit DMR map.
     pub const DMR_MAP: Token = Token::new(0x42, 6);
-    /// Pause (CCR 0x40). UNKNOWN how the link recovers.
+    /// Pause (CCR 0x40). FACT (`resolved/commands.md` §5): only the strategy's init brings the
+    /// link back (a power-on, or the self-test line requested and released); see
+    /// [`DclError::Paused`].
     pub const PAUSE: Token = Token::new(0x80, 1);
     /// M `81 74`: set the baud (parameter = CCR bits 0-1).
     pub const SET_BAUD: Token = Token::new(0x81, 4);
@@ -252,9 +254,9 @@ impl BlockRec {
     ///
     /// FACT (X1L table at 0x4560, research §6): frame 4 = command being executed (0x524), 5 =
     /// command word being received in this block (0x51C), 6/7 = DCL error word low/high
-    /// (0x528), 8/9 = DMR base address, A/B = ROM bytes 0x200A/0x200B. INFERENCE: the same
-    /// layout in the other strategies (ZA0's table at 0x5DA2 ends in 0x200A/0x200B too, and its
-    /// echoes in the runs match X1L's).
+    /// (0x528), 8/9 = DMR base address, A/B = ROM bytes 0x200A/0x200B. ZA0's table at 0x5DA2 has
+    /// the same layout, FACT (`resolved/commands.md` §2: the latch copy `591d-592e` and the
+    /// dispatch read at `5990`); for the other strategies it is INFERENCE.
     pub fn status(&self) -> Status {
         let b = |id| self.status_byte(id);
         let w = |lo, hi| Some(b(lo)? as u16 | (b(hi)? as u16) << 8);
@@ -407,6 +409,12 @@ pub enum DclError {
     NotUartMode,
     /// [`Dcl::read_pid_values`] with no PID in any row.
     EmptyMap,
+    /// The frames stopped because the strategy paused its CART: CCR 0x40 (bit 6 set, the
+    /// interrupt enable bit 4 clear), written by command 80 (X1L `4232`, ZA0 `5a0c`) or by
+    /// command 81 with parameter 0x40. FACT (`resolved/commands.md` §5): with the CART interrupt
+    /// off nothing on the wire reaches a handler, and only the strategy's init (`2032`) brings the
+    /// link back: a power-on, or the self-test line requested and released.
+    Paused,
 }
 
 impl fmt::Display for DclError {
@@ -420,6 +428,7 @@ impl fmt::Display for DclError {
             DclError::ModuleRestarted => write!(f, "the module restarted its link (the CART left CART mode)"),
             DclError::NotUartMode => write!(f, "the CART is already in CART mode; Go CART needs UART mode"),
             DclError::EmptyMap => write!(f, "no PID in the map"),
+            DclError::Paused => write!(f, "the module paused its CART (CCR 0x40) and serves no link until it re-initialises"),
         }
     }
 }
@@ -750,6 +759,13 @@ impl Restart {
     }
 }
 
+/// Whether the CART is paused: CCR bit 6 set and the interrupt enable (bit 4) clear, the value
+/// command 80 writes (0x40). FACT (`resolved/commands.md` §5): no other CCR write the strategies
+/// make has that shape.
+pub fn is_paused(c: &Cart) -> bool {
+    c.ccr() & 0x50 == 0x40
+}
+
 /// A blocking DCL client over a machine with a CART attached. It steps the CPU itself; a
 /// caller that also drives a plant should instead step the machine and call
 /// [`DclHost::service`].
@@ -937,15 +953,23 @@ impl Dcl {
     /// `limit` states pass. On failure the queued plans are dropped.
     fn wait_block<M: Machine + ?Sized>(&mut self, m: &mut M, n: u64, limit: u64, mark: Restart) -> Result<(), DclError> {
         let mut restarted = false;
+        let mut paused = false;
         self.run_until(m, limit, |h, c| {
             restarted = mark.seen(c);
-            h.block_of_plan(n).is_some() || restarted
+            paused = is_paused(c);
+            h.block_of_plan(n).is_some() || restarted || paused
         });
         if self.host.block_of_plan(n).is_some() {
             return Ok(());
         }
         self.host.plans.clear();
-        Err(if restarted { DclError::ModuleRestarted } else { DclError::Timeout("CART blocks") })
+        Err(if restarted {
+            DclError::ModuleRestarted
+        } else if paused {
+            DclError::Paused
+        } else {
+            DclError::Timeout("CART blocks")
+        })
     }
 
     /// Send command `t` with parameter `param` (12 bits) in two consecutive blocks. FACT
@@ -1133,20 +1157,20 @@ impl Dcl {
     /// [`Dcl::trigger_self_test`] with token `t` (command 25 with another length nibble, such as
     /// [`cmd::SELF_TEST`]).
     pub fn trigger_self_test_with<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, max_blocks: usize) -> Result<SelfTest, DclError> {
-        self.trigger_self_test_until(m, t, max_blocks, |_| true)
+        self.trigger_self_test_until(m, t, max_blocks, |_, _| true)
     }
 
-    /// [`Dcl::trigger_self_test_with`], stopping only once `ready` also holds for the machine
-    /// after a block (for KOER: the self-test is at its code-output step, so a list left from an
-    /// earlier code read is not taken for the self-test's; `resolved/koer.md` §5.3,
-    /// `resolved/verify.md` §3.2).
-    pub fn trigger_self_test_until<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, max_blocks: usize, mut ready: impl FnMut(&Cpu) -> bool) -> Result<SelfTest, DclError> {
+    /// [`Dcl::trigger_self_test_with`], stopping only once `ready` also holds for the machine and
+    /// the block's codes (for KOER: the self-test is at its code-output step and the wire list is
+    /// the list in RAM, so a list sent while it fills, after an earlier code read, is not taken for
+    /// the whole list; `resolved/koer.md` §5.3, `resolved/verify.md` §3.2).
+    pub fn trigger_self_test_until<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, max_blocks: usize, mut ready: impl FnMut(&Cpu, &[Dtc]) -> bool) -> Result<SelfTest, DclError> {
         let mut last: Vec<Dtc> = Vec::new();
         let mut finished = false;
         let numberless = self.host.numberless_frames;
         let blocks = self.run_continuous_with(m, Plan::command(t, 0), max_blocks, |b, cpu| {
             let c = codes_in_list_order(b);
-            finished = !c.is_empty() && c == last && ready(cpu);
+            finished = !c.is_empty() && c == last && ready(cpu, &c);
             last = c;
             finished
         })?;
