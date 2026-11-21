@@ -671,6 +671,65 @@ engine run listed 123 functions of which 67 were addresses inside another functi
 (0x8CB6 and 0x8CBA inside 0x8CB2, and so on), some with counts up to 16; the same run now lists
 56, all real starts (`tests/tables_a9l.rs`, `functions_are_recorded_at_their_start_only`).
 
+Each lookup also keeps the return addresses of the calls that made it (at most 32 per address);
+`lookup_details` and `undefined` give them.
+
+### lookup_details
+
+Everything the emulator knows about one table or curve, as a bundle to define it from (a person,
+or an LLM given `text`). It works for any address the strategy has read since the last load,
+reset or key cycle, and for any address the verified ledger defines. It only reads.
+
+| Field | Meaning |
+|---|---|
+| `addr` | required: the table or curve address |
+| `kind` | `"table"` or `"function"`; needed only where a table and a curve share the address |
+
+| Response field | Meaning |
+|---|---|
+| `kind`, `addr` | what it is |
+| `strategy`, `calibration`, `image` | the strategy key, the calibration id and the image's file name |
+| `ledger`, `entry`, `name` | the verified ledger's key, and the entry that defines this address (`table.<id>` or `function.<id>`) with its name; `null` when there is none |
+| `count`, `last_s` | lookups since the last load, reset or key cycle, and the time of the latest |
+| `cols`, `rows_seen`, `row`, `col` | tables: the column count the strategy passes, the rows it has read, the latest position |
+| `word`, `x_signed`, `y_signed`, `input` | curves: byte or word pairs, the signs the caller asked for (`y_signed` `null` when the search does not show it), the latest raw input |
+| `cells` / `points` | raw unsigned bytes, one list per row (the ledger's rows, else the rows read); or raw unsigned `[x, y]` pairs as stored, X descending, ending where the strategy's search stops |
+| `calls` | one per recorded call: `call` (the call instruction), `target`, `ret` (the return address), `before` and `after` (the disassembly, `{"addr","bytes","text"}`), `args` and `stores` |
+| `calls[].args` | `[{"what","reg","writer","source","via"}]`: for each argument of the lookup routine (table address, columns, row, column; or function address, input), the nearest instruction before the call that writes its register, and where the value comes from: a RAM variable with its value now and its ledger name, a constant, a base register plus offset, or an earlier call (with the lookup that call made, from the record). `via` follows a register copy or an in-place change back to its source. INFERENCE: base registers and RAM are read now, not at the call. |
+| `calls[].stores` | `[{"at","addr","word","value","name","reads","reads_total"}]`: stores in the instructions after the call, the address each writes (value now, ledger name), and the reached instructions that read that address (the first 12). The result register is not in the record, so these are candidates. |
+| `entry_code` | `[{"addr","code"}]`: the code from each call target to the lookup routine (where a short entry sets the sign flags or scales the positions) |
+| `template` | a ledger entry in the ledger format (`emulator/docs/plans/ledger-format.md` §4.5 and §4.6): the ledger's own entry when there is one; otherwise the address, the layout and the evidence filled in, axis entries pointing at the curves that give the positions where the calls show them, and every other key as a commented line for the author |
+| `text` | all of the above as Markdown |
+
+```json
+{"cmd":"lookup_details","addr":"0x9160"}
+{"ok":true,"cmd":"lookup_details","kind":"table","addr":"0x9160","strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","image":"A9L.bin","ledger":"v3-2c550ab8f545f046","entry":"table.inj_timing","name":"Injector timing (end of injection)","count":239,"last_s":6.9986442,"cols":10,"rows_seen":6,"row":2.4375,"col":6.0,...,"cells":[[88,88,88,88,88,88,88,88,88,88],...],"calls":[{"call":"0x4D58","target":"0x36DB","ret":"0x4D5B","before":[...],"after":[...],"args":[{"what":"table address","reg":"R38","writer":"0x4D53","source":"Rf4 (0x8FD6 now) + 0x18A = 0x9160, table.inj_timing (...)","via":null},...,{"what":"row","reg":"R33:R32","writer":"0x4D4D","source":"byte at 0x0038 = ...","via":"written by the call at 4d4a (call 360c), the function lookup of 0x9148, function.inj_load_scale (...)"},...],"stores":[]}],"entry_code":[{"addr":"0x36DB","code":[...]}],"template":"# The ledger's entry, as loaded.\n[table.inj_timing]\n...","text":"# Table 0x9160\n..."}
+```
+
+### undefined
+
+The lookups read since the last load, reset or key cycle that the verified definition does not
+have: the Undefined lists of the UI's Tables and Curves tabs. With no verified definition, every
+lookup read is listed. Tables come first, each list by address. Drive a strategy through the
+conditions you want covered, then ask for this list and the details of each entry.
+
+| Field | Meaning |
+|---|---|
+| `details` | `true` to include each entry's `lookup_details` response as `details`; default `false` |
+
+| Response field | Meaning |
+|---|---|
+| `strategy`, `definition` | the strategy key and the verified definition's name (`null` with none) |
+| `count`, `lookups` | `[{"kind","addr",...,"count","returns"}]`: tables with `cols` and `rows_seen`, curves with `word`, `x_signed` and `y_signed`; `returns` are the return addresses of the calls (`lookup_details` gives the calls) |
+
+```json
+{"cmd":"undefined"}
+{"ok":true,"cmd":"undefined","strategy":"v3-d444a58c98536afc","definition":null,"count":15,"lookups":[{"kind":"table","addr":"0x9B88","cols":10,"rows_seen":1,"count":540,"returns":["0x3ED5"]},{"kind":"function","addr":"0x8C26","word":false,"x_signed":true,"y_signed":false,"count":539,"returns":["0x3B91"]},...]}
+```
+
+(A9P, a GUF1 image with no ledger, after 3 s with plant `none`. On A9L the list is empty: its
+ledger defines every calibration lookup the strategy makes.)
+
 ### definition
 
 The definition of the ledger verified for the image's strategy (see `info`): every table and function
