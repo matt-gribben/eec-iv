@@ -47,8 +47,8 @@ census build of eec-bench, helper scripts and raw responses). Only the files abo
 | 0x8C34, 0x8C50 | Off by calibration: shift light, Tstrat [0x9E5D] = 0. |
 | 0x9ABD | Off by calibration: Cintsw [0x8FDE] = 0. |
 | 0x93E8 | Off by calibration: ECADHP [0x93E1] = 0, Upd_HiFan returns at once. |
-| 0x979C | Off by calibration: needs Knock_enabled, which needs Kihp [0x947A] != 0 (A9L 0). |
-| 0x980D, 0x981B | Off by calibration: need Hspflg, set only above speed limiter B [0x9A88] = 255. |
+| 0x979C | Off by calibration: needs Knock_enabled, which needs Kihp [0x947A] != 0 (A9L 0); the poke_knock run (Kihp = 1) did not set it either. |
+| 0x980D, 0x981B | Off by calibration: need Hspflg, set only above speed limiter B [0x9A88] or with Fofflg, itself set only above speed limiter A [0x9A86]; both are 255. |
 | 0x982A, 0x9846 | Off by calibration: need Ldflg, set only when Ldel [0x97B2] = 127 < ECT < Ldeh [0x97B3] = 110, an empty window. |
 | 0x9069, 0x9A4E | Off in stock A9L: MFA never starts with the stock calibration (trace-1.md section 4.3); the p11c pokes reach both tables, but no entry is written yet. |
 | 0x90E2 | Reachable, not run: needs the MAF and the TP failed together; the census failed them separately. |
