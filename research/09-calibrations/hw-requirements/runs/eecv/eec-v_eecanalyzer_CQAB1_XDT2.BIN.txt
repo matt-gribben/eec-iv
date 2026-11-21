@@ -1,0 +1,23 @@
+image	eec-v/eecanalyzer/CQAB1/XDT2.BIN	instructions=3672605	watchdog_resets=108
+layout	ImageInfo { kind: I8065, size: 114688, bank_map: [8, 1], slot_size: 57344, detected_by: "boot stub and bank-1 header", checksum: Some(0) }
+bidi	
+lso_expander_A	42 43 44 45 48 49 4f 51 65 68 69 6e e5 e8 e9 ee
+lso_expander_B	01 24 af
+lso_expander_C	5c be
+lso_expander_D	00 03 e5
+hsi_masks	00 c1
+hso_cmd	00	109	8:212c
+hso_cmd	02	109	8:212c
+hso_cmd	04	109	8:212c
+hso_cmd	06	109	8:212c
+hso_cmd	08	109	8:212c
+hso_cmd	0a	109	8:212c
+hso_cmd	0c	109	8:212c
+hso_cmd	0e	109	8:212c
+hso_cmd	11	109	8:212c
+hso_cmd	13	109	8:212c
+hso_cmd	15	109	8:212c
+hso_cmd	16	109	8:23d2
+hso_cmd	17	109	8:212c
+hso_pins_changed	0011101010
+ad_channels_selected	0 1 2 3 5 6 7 8 9 10 12 13 14 15
