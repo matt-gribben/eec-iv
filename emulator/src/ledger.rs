@@ -124,7 +124,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
     (
         Capability::Engine,
-        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Engine tab", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
+        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
     (Capability::Phase, &[]),
     (
@@ -2691,7 +2691,8 @@ impl<'t> Walker<'t> {
                 let other = o.id.clone();
                 self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("table.{other} is also at 0x{addr:04X}"));
             }
-            let def = TableDef { name, addr, group, signed, scale, unit, decimals, rows: row_axis, cols: col_axis, used_when };
+            let notes = meta.note.clone().unwrap_or_default();
+            let def = TableDef { name, addr, group, signed, scale, unit, decimals, rows: row_axis, cols: col_axis, used_when, notes };
             tables.push(TableEntry { id, def, rows, cols, xdf_title, meta });
         }
 

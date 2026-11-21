@@ -10,9 +10,7 @@ pub enum Control {
     VehicleBench,
     /// Vehicle: Engine.
     VehicleEngine,
-    /// The Engine tab's "Use the engine simulator".
-    EngineTab,
-    /// The Engine tab's Start.
+    /// The Vehicle tab's Start.
     Start,
     /// Run, for a routine that drives the engine.
     RoutineRunEngine,
@@ -32,10 +30,9 @@ pub enum Control {
 
 impl Control {
     #[cfg(test)]
-    pub const ALL: [Control; 11] = [
+    pub const ALL: [Control; 10] = [
         Control::VehicleBench,
         Control::VehicleEngine,
-        Control::EngineTab,
         Control::Start,
         Control::RoutineRunEngine,
         Control::Dashboard,
@@ -50,7 +47,7 @@ impl Control {
     pub fn capability(self) -> Capability {
         match self {
             Control::VehicleBench => Capability::Bench,
-            Control::VehicleEngine | Control::EngineTab | Control::Start | Control::RoutineRunEngine => Capability::Engine,
+            Control::VehicleEngine | Control::Start | Control::RoutineRunEngine => Capability::Engine,
             Control::Dashboard => Capability::Dashboard,
             Control::KeyCycle => Capability::KeyCycle,
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => Capability::SelfTest,
@@ -69,6 +66,7 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::Dashboard => "No dashboard profile for this strategy",
         Capability::KeyCycle => "No key-cycle profile for this strategy",
         Capability::SelfTest => "No self-test profile for this strategy",
+        Capability::Dcl => "No DCL profile for this strategy",
         Capability::Definition | Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }
@@ -92,7 +90,7 @@ mod tests {
     #[test]
     fn no_ledger_disables_every_gated_control() {
         let want = |c: Control| match c {
-            Control::VehicleBench | Control::VehicleEngine | Control::EngineTab | Control::Start | Control::RoutineRunEngine => "No engine profile for this strategy",
+            Control::VehicleBench | Control::VehicleEngine | Control::Start | Control::RoutineRunEngine => "No engine profile for this strategy",
             Control::Dashboard => "No dashboard profile for this strategy",
             Control::KeyCycle => "No key-cycle profile for this strategy",
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",

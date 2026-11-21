@@ -98,7 +98,7 @@ fn the_unedited_text_loads() {
 #[test]
 fn refusals_name_the_line_and_field() {
     let t = text();
-    let egr_label = "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"FACT\"\n";
+    let egr_label = "note      = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"FACT\"\n";
     let egr_src = "src       = \"a9l-tables-and-idle.md:57\"\n";
     // (edited text, field, reason, the text on the line it must name)
     let cases: Vec<(String, &str, &str, &str)> = vec![
@@ -106,8 +106,8 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "[table.spark_base]\n", "[table.spark_base]\ncolour = \"red\"\n"), "table.spark_base.colour", "unknown key", "colour = \"red\""),
         (format!("{t}\n[gizmo]\nx = 1\n"), "gizmo", "unknown section", "[gizmo]"),
         // Labels and sources.
-        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\n"), "table.spark_egr.label", "missing", "[table.spark_egr]"),
-        (edit(t, egr_label, "used_when = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"PROBABLE\"\n"), "table.spark_egr.label", "FACT, INFERENCE or UNKNOWN", "\"PROBABLE\""),
+        (edit(t, egr_label, "note      = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\n"), "table.spark_egr.label", "missing", "[table.spark_egr]"),
+        (edit(t, egr_label, "note      = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"PROBABLE\"\n"), "table.spark_egr.label", "FACT, INFERENCE or UNKNOWN", "\"PROBABLE\""),
         (edit(t, egr_src, ""), "table.spark_egr.src", "FACT needs a src", "[table.spark_egr]"),
         (edit(t, "occ_base_counts       = { v = 256, label = \"INFERENCE\"", "occ_base_counts       = { v = 256, label = \"UNKNOWN\""), "bench.occ_base_counts", "an UNKNOWN field has no v", "occ_base_counts"),
         (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { colour = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.colour", "not a key of the entry", "colour = \"INFERENCE\""),
@@ -558,7 +558,7 @@ fn every_profile_read_is_a_listed_consumer() {
         (Capability::Bench, &[".bench.as_ref()", ".ledger.bench()", "Capability::Bench", "Control::VehicleBench"]),
         (
             Capability::Engine,
-            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::EngineTab", "Control::Start", "Control::RoutineRunEngine"],
+            &[".engine.as_ref()", ".ledger.engine()", "Capability::Engine", "Control::VehicleEngine", "Control::Start", "Control::RoutineRunEngine"],
         ),
     ];
     // (file, function, capability, reason): readers that are not consumers of their own.
@@ -571,7 +571,6 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("ui/src/panels/engine.rs", "ignition_kind", Capability::Engine, SIM),
         ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),

@@ -22,7 +22,7 @@ pub struct Labels {
 
 pub static GENERIC: Labels = Labels {
     name: "generic",
-    ad: ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "AD10", "AD11", "AD12", "AD13", "AD14", "AD15"],
+    ad: ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "ADA", "ADB", "ADC", "ADD", "ADE", "ADF"],
     hsi: ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"],
     lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
     bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
@@ -75,29 +75,29 @@ pub fn for_strategy(key: StrategyKey) -> &'static Labels {
 }
 
 /// Interrupt mask / pending bits 0-7 (vector 0x2010 + 2*bit).
-pub const INT_BITS: [&str; 8] = ["HSO2", "TMR", "AD", "HSIdat", "EXT", "HSO1", "HSI1", "HSI0"];
+pub const INT_BITS: [&str; 8] = ["HSO2", "TMR", "A/D", "HSI DAT", "EXT", "HSO1", "HSI1", "HSI0"];
 
 /// I/O status (SFR 0A) bits 0-7, as the core models them (SM Table 5-3): HSO file full, HSI FIFO
 /// 8+ entries, HSI data ready, A/D done, in interrupt service, level in service; b6-7 always read
-/// as one (labelled "b6=1" / "b7=1" so they do not look like counts).
-pub const IOS_BITS: [&str; 8] = ["HSO full", "HSI ovf", "HSI rdy", "AD rdy", "in svc", "svc hi", "b6=1", "b7=1"];
+/// as one.
+pub const IOS_BITS: [&str; 8] = ["HSO full", "HSI ovf", "HSI rdy", "A/D rdy", "In svc", "Svc hi", "b6", "b7"];
 
 /// SFR names for 02-0F (index = address - 2).
 pub const SFR_NAMES: [&str; 14] = [
     "LSO",
     "BIDI",
-    "AD lo / cmd",
-    "AD hi / WD",
-    "timer lo",
-    "timer hi",
-    "int mask",
-    "int pending",
+    "A/D lo / cmd",
+    "A/D hi / WD",
+    "Timer lo",
+    "Timer hi",
+    "Int mask",
+    "Int pending",
     "I/O status",
     "HSI sample",
     "HSI mask",
     "HSI data / HSO cmd",
-    "HSI time / HSO time lo",
-    "HSI time / HSO time hi",
+    "HSI/HSO time lo",
+    "HSI/HSO time hi",
 ];
 
 pub fn sfr_name(addr: usize) -> Option<&'static str> {
@@ -117,7 +117,8 @@ mod tests {
         assert_eq!(for_strategy(StrategyKey { id: StrategyId(tables::GUFB.id.0 ^ 1), ..tables::GUFB }).name, "generic");
         assert_eq!(for_strategy(StrategyKey { scheme: tables::GUFB.scheme + 1, ..tables::GUFB }).name, "generic");
         assert_eq!(sfr_name(0x02), Some("LSO"));
-        assert_eq!(sfr_name(0x0F), Some("HSI time / HSO time hi"));
+        assert_eq!(sfr_name(0x04), Some("A/D lo / cmd"));
+        assert_eq!(sfr_name(0x0F), Some("HSI/HSO time hi"));
         assert_eq!(sfr_name(0x10), None);
         assert_eq!(sfr_name(0x00), None);
     }
@@ -157,7 +158,7 @@ mod tests {
         use eec_emu::identity::StrategyId;
         let l = for_strategy(tables::GUFB);
         assert_eq!(l.name, "A9L");
-        assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "AD13", "AD14", "AD15"]);
+        assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
         assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "HSI4", "CID", "VSS", "IDM"]);
         assert_eq!(l.lso, ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"]);
         assert_eq!(l.bidi, ["BIDI0", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "BIDI7"]);

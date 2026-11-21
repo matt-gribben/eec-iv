@@ -279,8 +279,18 @@ fn seconds(line: usize, s: Option<&str>, what: &str) -> Result<f64, ParseError> 
 
 /// A value for an engine control, in the range the session's `engine` command accepts.
 fn control_value(line: usize, s: Option<&str>, c: Control) -> Result<f64, ParseError> {
-    let v = num(line, s, c.name())?;
-    c.check(v).map_err(|message| ParseError { line, message })
+    let v = num(line, s, keyword(c))?;
+    // `Control::name` is also a session key (`warmup_rate`); a routine names the control by its
+    // keyword.
+    c.check(v).map_err(|message| ParseError { line, message: message.replacen(c.name(), keyword(c), 1) })
+}
+
+/// The routine keyword for a control, where it differs from [`Control::name`].
+fn keyword(c: Control) -> &'static str {
+    match c {
+        Control::WarmupRate => "warmup",
+        c => c.name(),
+    }
 }
 
 /// `OP VALUE`, `A..B`, or nothing (a flag must be set).
@@ -365,7 +375,7 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 // Checked before anything is copied: `repeat 1000000000` must fail at once.
                 let total = steps.len().checked_mul(n).and_then(|t| t.checked_add(outer.len()));
                 if total.is_none_or(|t| t > MAX_STEPS) {
-                    return Err(err(format!("the routine expands to more than {MAX_STEPS} steps (the limit for one routine; 'repeat' copies its block)")));
+                    return Err(err(format!("More than {MAX_STEPS} steps")));
                 }
                 if !steps.is_empty() {
                     for _ in 0..n {
@@ -466,7 +476,7 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
         };
         let current = &mut blocks.last_mut().unwrap().1;
         if current.len() >= MAX_STEPS {
-            return Err(err(format!("the routine expands to more than {MAX_STEPS} steps (the limit for one routine)")));
+            return Err(err(format!("More than {MAX_STEPS} steps")));
         }
         current.push(Step { line, action });
     }
@@ -529,6 +539,11 @@ enum Pending {
     Condition { signal: Signal, cmp: Cmp, deadline: f64, abort_on_timeout: bool },
     Ramp { what: Ramp, from: f64, to: f64, t0: f64, t1: f64 },
 }
+
+/// What a routine logs, and ends with, when it needs the engine and the vehicle is not Engine.
+pub const REQUIRES_ENGINE: &str = "Requires Engine vehicle";
+/// A value that is not available, as a log line shows it.
+pub const NO_VALUE: &str = "--";
 
 /// A routine being run.
 pub struct RoutineRun {
@@ -629,8 +644,8 @@ impl RoutineRun {
         let t0 = *self.t0.get_or_insert(now);
         let t = now - t0;
         if host.engine().is_none() && self.routine.needs_engine() {
-            self.push(t, 0, LogKind::Fail, "needs the engine simulator (Vehicle: Engine)".into());
-            self.end(host, RunStatus::Aborted("this routine needs the engine simulator as the vehicle".into()));
+            self.push(t, 0, LogKind::Fail, REQUIRES_ENGINE.into());
+            self.end(host, RunStatus::Aborted(REQUIRES_ENGINE.into()));
             return;
         }
         // The step in progress.
@@ -658,8 +673,8 @@ impl RoutineRun {
                     if now < deadline {
                         return;
                     }
-                    let shown = value(host, signal).map_or("n/a".into(), |v| format!("{v:.1}"));
-                    let msg = format!("timed out waiting for {} {cmp} (it is {shown})", signal.name());
+                    let shown = value(host, signal).map_or(NO_VALUE.into(), |v| format!("{v:.1}"));
+                    let msg = format!("Timeout: {} {cmp} ({shown})", signal.name());
                     self.push(t, self.current_line, LogKind::Fail, msg.clone());
                     if abort_on_timeout {
                         self.end(host, RunStatus::Aborted(msg));
@@ -682,9 +697,9 @@ impl RoutineRun {
         }
         self.end(host, RunStatus::Finished);
         let summary = if self.failed == 0 {
-            format!("finished: {} check(s) passed", self.passed)
+            format!("Finished: {} passed", self.passed)
         } else {
-            format!("finished: {} passed, {} FAILED", self.passed, self.failed)
+            format!("Finished: {} passed, {} failed", self.passed, self.failed)
         };
         let kind = if self.failed == 0 { LogKind::Pass } else { LogKind::Fail };
         self.log.push(LogEntry { t, line: 0, kind, text: summary });
@@ -746,7 +761,7 @@ impl RoutineRun {
                         None => e.ctl.hold_rpm = false,
                     }
                 }
-                note(self, h.map_or("hold off: engine free".into(), |r| format!("hold {r:.0} RPM (dyno)")));
+                note(self, h.map_or("Dyno off".into(), |r| format!("Dyno {r:.0} rpm")));
             }
             &Action::Rollers(m) => {
                 if let Some(e) = host.engine() {
@@ -834,7 +849,7 @@ impl RoutineRun {
             }
             &Action::Expect { signal, cmp } => match value(host, signal) {
                 Some(v) if cmp.test(v) => self.push(t, line, LogKind::Pass, format!("{} {cmp}: {}", signal.name(), shown(signal, v))),
-                Some(v) => self.push(t, line, LogKind::Fail, format!("{} {cmp}: it is {}", signal.name(), shown(signal, v))),
+                Some(v) => self.push(t, line, LogKind::Fail, format!("{} {cmp}: {}", signal.name(), shown(signal, v))),
                 None => self.push(t, line, LogKind::Fail, format!("{} {cmp}: not available", signal.name())),
             },
             Action::ExpectCodes(want) => {
@@ -1075,8 +1090,8 @@ mod tests {
             ("rollers -5\n", "mph must be 0-200"),
             ("ambient 500\n", "ambient must be -40 to 60"),
             ("engine-temp -100\n", "temperature must be -40 to 130"),
-            ("warmup 1e6\n", "warmup_rate must be 0-1000"),
-            ("warmup -1\n", "warmup_rate must be 0-1000"),
+            ("warmup 1e6\n", "warmup must be 0-1000"),
+            ("warmup -1\n", "warmup must be 0-1000"),
             ("brake 101\n", "brake must be 0-100"),
             ("wait -1\n", "must not be negative"),
             ("throttle 10 over -2\n", "must not be negative"),
@@ -1095,7 +1110,7 @@ mod tests {
     fn repeats_are_limited() {
         for text in ["repeat 100001\nlog x\nend\n", "repeat 1000\nrepeat 1000\nwait 1\nend\nend\n", "repeat 1e300\nlog x\nend\n", "repeat 50000\nlog a\nlog b\nend\nlog c\n"] {
             let e = parse(text).unwrap_err();
-            assert!(e.message.contains(&format!("more than {MAX_STEPS} steps")), "{text:?}: {}", e.message);
+            assert!(e.message.contains(&format!("More than {MAX_STEPS} steps")), "{text:?}: {}", e.message);
         }
         let t = std::time::Instant::now();
         assert!(parse("repeat 1e18\nend\n").unwrap().steps.is_empty());

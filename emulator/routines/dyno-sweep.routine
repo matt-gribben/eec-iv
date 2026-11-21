@@ -1,6 +1,5 @@
 name Dyno sweep
-about The engine held on a dyno (RPM set from outside) from idle to 6000 RPM at quarter throttle
-about and back, checking that the module follows. Starts warm.
+about Dyno from idle to 6000 rpm and back at quarter throttle; starts warm
 ambient 20
 warmup 1
 engine-temp 88

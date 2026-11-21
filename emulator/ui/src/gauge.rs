@@ -1,7 +1,7 @@
 //! Analog dial gauges drawn with GPUI paths: a 270° scale with ticks, labels and an optional red
 //! zone, and a needle.
 
-use crate::theme::MONO;
+use crate::theme::Tokens;
 use gpui_kit::*;
 use std::f32::consts::PI;
 
@@ -23,7 +23,53 @@ pub struct Gauge {
     /// Readout under the needle hub.
     pub readout: String,
     pub size: f32,
+    /// A large dial (the tachometer and speedometer): the larger text steps.
+    pub large: bool,
 }
+
+/// A box in a dial, px from its top-left corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    #[cfg(test)]
+    pub fn overlaps(&self, o: &Rect) -> bool {
+        self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
+    }
+}
+
+/// Where a dial's text goes: the numerals, the caption above the hub and the readout below it.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    pub numerals: Vec<(String, Rect)>,
+    pub caption: Rect,
+    pub readout: Rect,
+    pub hub: Rect,
+    pub numeral_px: f32,
+    pub caption_px: f32,
+    pub readout_px: f32,
+}
+
+/// Width of a text of `chars` characters at `size` px, a little over either theme's face.
+fn text_w(chars: usize, size: f32) -> f32 {
+    chars as f32 * size * 0.62
+}
+
+/// Line height of text at `size` px.
+fn line_h(size: f32) -> f32 {
+    size * 1.25
+}
+
+/// Numerals sit on this fraction of the radius.
+const NUMERAL_R: f32 = 0.64;
+/// The caption's centre above the hub, and the readout's top below it, as fractions of the radius.
+const CAPTION_UP: f32 = 0.335;
+const READOUT_DOWN: f32 = 0.6;
 
 const START_DEG: f32 = 135.0;
 const SWEEP_DEG: f32 = 270.0;
@@ -37,9 +83,45 @@ impl Gauge {
         ((v - self.min) / (self.max - self.min)) as f32
     }
 
-    pub fn render(self) -> Div {
+    /// The number of major intervals on the scale.
+    fn majors(&self) -> i64 {
+        ((self.max - self.min) / self.major).round() as i64
+    }
+
+    /// Where the text goes, on the type scale of a large or a small dial.
+    pub fn layout(&self, t: &Tokens) -> Layout {
+        let (numeral_px, caption_px, readout_px) = if self.large { (t.t_display_m, t.t_ui, t.t_display_l) } else { (t.t_ui, t.t_note, t.t_display_s) };
+        let r = self.size / 2.0;
+        let n = self.majors();
+        let numerals = (0..=n)
+            .map(|i| {
+                let text = format_label((self.min + self.major * i as f64) / self.label_div);
+                let a = angle(i as f32 / n as f32);
+                let (cx, cy) = (r + r * NUMERAL_R * a.cos(), r + r * NUMERAL_R * a.sin());
+                let (w, h) = (text_w(text.chars().count(), numeral_px), line_h(numeral_px));
+                (text, Rect { x: cx - w / 2.0, y: cy - h / 2.0, w, h })
+            })
+            .collect();
+        let hub_d = self.size * 0.08;
+        let caption_w = text_w(self.label.chars().count(), caption_px);
+        let readout_w = text_w(self.readout.chars().count(), readout_px);
+        Layout {
+            numerals,
+            caption: Rect { x: r - caption_w / 2.0, y: r - r * CAPTION_UP - line_h(caption_px) / 2.0, w: caption_w, h: line_h(caption_px) },
+            readout: Rect { x: r - readout_w / 2.0, y: r + r * READOUT_DOWN, w: readout_w, h: line_h(readout_px) },
+            hub: Rect { x: r - hub_d / 2.0, y: r - hub_d / 2.0, w: hub_d, h: hub_d },
+            numeral_px,
+            caption_px,
+            readout_px,
+        }
+    }
+
+    pub fn render(self, t: &Tokens) -> Div {
+        let pal = t.c;
         let size = self.size;
         let r = size / 2.0;
+        let lay = self.layout(t);
+        let bands = t.bands;
         let ticks = {
             let g = self.clone();
             canvas(
@@ -66,12 +148,21 @@ impl Gauge {
                             window.paint_path(path, colour);
                         }
                     };
-                    let fg: Hsla = rgb(0xD8D8DC).into();
-                    let dim: Hsla = rgb(0x6A6B72).into();
-                    let red: Hsla = rgb(0xFF453A).into();
+                    let fg: Hsla = pal.text.into();
+                    let dim: Hsla = pal.faint.into();
+                    let red: Hsla = pal.error_fill.into();
                     arc(window, 0.0, 1.0, r * 0.92, 1.5, dim);
                     if let Some(rf) = g.red_from {
                         let (a, b) = if g.red_low { (0.0, g.frac(rf)) } else { (g.frac(rf), 1.0) };
+                        // Flat bands (a theme with bands): ok over the rest of the scale, caution
+                        // over the tenth next to the red zone.
+                        if let Some(bands) = bands {
+                            let edge = g.frac(rf).clamp(0.0, 1.0);
+                            let (c0, c1) = if g.red_low { (edge, (edge + 0.1).min(1.0)) } else { ((edge - 0.1).max(0.0), edge) };
+                            let (ok0, ok1) = if g.red_low { (c1, 1.0) } else { (0.0, c0) };
+                            arc(window, ok0, ok1, r * 0.88, r * 0.07, bands.ok.into());
+                            arc(window, c0, c1, r * 0.88, r * 0.07, bands.caution.into());
+                        }
                         arc(window, a, b, r * 0.88, r * 0.07, red);
                     }
                     let span = g.max - g.min;
@@ -81,13 +172,13 @@ impl Gauge {
                             line(window, angle(i as f32 / n as f32), r * 0.84, r * 0.92, 1.0, dim);
                         }
                     }
-                    let n = (span / g.major).round() as i64;
+                    let n = g.majors();
                     for i in 0..=n {
                         line(window, angle(i as f32 / n as f32), r * 0.76, r * 0.92, 2.0, fg);
                     }
                     if let Some(v) = g.value {
                         let a = angle(g.frac(v));
-                        line(window, a, -r * 0.12, r * 0.80, (r * 0.03).max(2.0), rgb(0xFF9F0A).into());
+                        line(window, a, -r * 0.12, r * 0.80, (r * 0.03).max(2.0), fg);
                     }
                 },
             )
@@ -101,59 +192,33 @@ impl Gauge {
             .flex_none()
             .size(px(size))
             .rounded_full()
-            .bg(rgb(0x16171B))
+            .bg(pal.gauge_face)
             .border_1()
-            .border_color(rgb(0x2C2D33))
+            .border_color(pal.border)
             .child(ticks);
-        // Major labels.
-        let n = ((self.max - self.min) / self.major).round() as i64;
-        let font = (size * 0.075).max(9.0);
-        for i in 0..=n {
-            let v = self.min + self.major * i as f64;
-            let a = angle(i as f32 / n as f32);
-            let (x, y) = (r + r * 0.6 * a.cos(), r + r * 0.6 * a.sin());
-            let text = format_label(v / self.label_div);
+        // Major labels, each centred on its point of the scale.
+        for (text, b) in lay.numerals {
             face = face.child(
                 div()
                     .absolute()
-                    .left(px(x - 20.0))
-                    .top(px(y - font * 0.7))
-                    .w(px(40.0))
+                    .left(px(b.x - 8.0))
+                    .top(px(b.y))
+                    .w(px(b.w + 16.0))
+                    .h(px(b.h))
                     .flex()
+                    .items_center()
                     .justify_center()
-                    .text_size(px(font))
-                    .text_color(rgb(0xB8B9BF))
+                    .text_size(px(lay.numeral_px))
+                    .font_family(t.mono)
+                    .text_color(pal.text_2)
                     .child(text),
             );
         }
-        // Hub, label and readout.
-        let hub = size * 0.08;
-        face.child(div().absolute().left(px(r - hub / 2.0)).top(px(r - hub / 2.0)).size(px(hub)).rounded_full().bg(rgb(0x3A3B41)))
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .w(px(size))
-                    .top(px(r + r * 0.22))
-                    .flex()
-                    .justify_center()
-                    .text_size(px((size * 0.065).max(9.0)))
-                    .text_color(rgb(0x8E8F96))
-                    .child(self.label),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .w(px(size))
-                    .top(px(r + r * 0.40))
-                    .flex()
-                    .justify_center()
-                    .font_family(MONO)
-                    .text_size(px((size * 0.09).max(11.0)))
-                    .text_color(rgb(0xF2F2F5))
-                    .child(self.readout),
-            )
+        // Hub; the caption above it and the readout below it, clear of the numerals.
+        let centred = |b: Rect, size_px: f32| div().absolute().left_0().w(px(size)).top(px(b.y)).h(px(b.h)).flex().items_center().justify_center().whitespace_nowrap().text_size(px(size_px));
+        face.child(div().absolute().left(px(lay.hub.x)).top(px(lay.hub.y)).size(px(lay.hub.w)).rounded_full().bg(pal.border_strong))
+            .child(centred(lay.caption, lay.caption_px).text_color(pal.muted).child(self.label))
+            .child(centred(lay.readout, lay.readout_px).font_family(t.mono).text_color(pal.text).child(self.readout))
     }
 }
 

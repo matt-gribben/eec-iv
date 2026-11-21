@@ -136,6 +136,26 @@ impl HsoEdgeRing {
         (self.total - held..self.total).map(move |i| self.edges[(i % HSO_EDGE_RING as u64) as usize])
     }
 
+    /// Frequency (in edges' rising-to-rising cycles per machine state) and duty (0-1) over the
+    /// held edges, if at least one whole cycle (two rising edges) lies in `(now - window, now]`
+    /// and the last edge is inside it; `None` for a pin at rest. Multiply the frequency by the
+    /// machine states per second for Hz.
+    pub fn rate(&self, now: u64, window: u64) -> Option<(f64, f64)> {
+        let from = now.saturating_sub(window);
+        let last = self.iter().last()?;
+        if last.state <= from {
+            return None;
+        }
+        let rises: Vec<u64> = self.iter().filter(|e| e.high && e.state > from && e.state <= now).map(|e| e.state).collect();
+        let (first, end) = (*rises.first()?, *rises.last()?);
+        if rises.len() < 2 || end <= first {
+            return None;
+        }
+        let span = end - first;
+        let (high, _) = self.high_between(first, end);
+        Some(((rises.len() - 1) as f64 / span as f64, high as f64 / span as f64))
+    }
+
     /// Whether every edge since the ring was made is still held.
     pub fn complete(&self) -> bool {
         self.total <= HSO_EDGE_RING as u64
@@ -267,6 +287,9 @@ pub struct Periph {
     pub hso_records: [HsoPinRecord; 10],
     /// Per-channel history of the latest HSO pin edges (bounded).
     pub hso_edges: [HsoEdgeRing; 10],
+    /// Per-pin history of the latest HSI input edges (bounded), whatever drove them: the
+    /// harness, a generator or the schedule. A display reads rates from it ([`HsoEdgeRing::rate`]).
+    pub hsi_edges: [HsoEdgeRing; 8],
 
     pub states: u64,
 
@@ -327,6 +350,7 @@ impl Periph {
             hso_pins: 0,
             hso_records: [HsoPinRecord::default(); 10],
             hso_edges: [HsoEdgeRing::default(); 10],
+            hsi_edges: [HsoEdgeRing::default(); 8],
             states: 0,
             irq_blocked: false,
             cart: None,
@@ -501,17 +525,23 @@ impl Periph {
 
     /// Drive the HSI pins (harness input).  Each changed pin is a transition, timed now.
     pub fn set_hsi_pins(&mut self, new: u8) {
-        let t = self.timer;
-        self.set_hsi_pins_at(new, t);
+        let (t, at) = (self.timer, self.states);
+        self.set_hsi_pins_at(new, t, at);
     }
 
-    /// As `set_hsi_pins`, for a transition that happened when the master timer read `tnow`.
-    fn set_hsi_pins_at(&mut self, new: u8, tnow: u16) {
+    /// As `set_hsi_pins`, for a transition that happened at machine state `at`, when the master
+    /// timer read `tnow`.
+    fn set_hsi_pins_at(&mut self, new: u8, tnow: u16, at: u64) {
         let changed = self.hsi_pins ^ new;
         if changed == 0 {
             return;
         }
         self.hsi_pins = new;
+        for (pin, ring) in self.hsi_edges.iter_mut().enumerate() {
+            if changed >> pin & 1 != 0 {
+                ring.push(HsoEdge { state: at, high: new >> pin & 1 != 0 });
+            }
+        }
         // FACT (SM 5-15, PDF 247): "Any transition on HSI0 or HSI1 will set a corresponding
         // interrupt pending bit ... even if the input is disable (masked)".
         for (pin, bit) in [(0u8, irq::HSI0), (1u8, irq::HSI1)] {
@@ -618,7 +648,7 @@ impl Periph {
             }
             let p = if level { self.hsi_pins | 1 << pin } else { self.hsi_pins & !(1 << pin) };
             let t = self.timer_at(at);
-            self.set_hsi_pins_at(p, t);
+            self.set_hsi_pins_at(p, t, at);
         }
     }
 
@@ -635,7 +665,7 @@ impl Periph {
                 self.hsi_square_next[i] += half;
                 let t_at = self.timer_at(at);
                 let p = self.hsi_pins ^ (1 << i);
-                self.set_hsi_pins_at(p, t_at);
+                self.set_hsi_pins_at(p, t_at, at);
             }
         }
     }
@@ -904,6 +934,36 @@ mod tests {
         let edges: Vec<HsoEdge> = p.hso_edges[6].iter().collect();
         assert_eq!(edges, [HsoEdge { state: 1_200, high: true }, HsoEdge { state: 4_200, high: false }], "the edge ring holds both");
         assert!(p.hso_edges[5].iter().next().is_none());
+    }
+
+    /// A square wave on HSI0 from its generator, and edges set by hand, both land in the pin's
+    /// edge ring; the ring gives the generator's frequency and a 50 % duty, and nothing once the
+    /// pin has been at rest for longer than the window.
+    #[test]
+    fn hsi_edges_give_rate_and_duty() {
+        let mut p = Periph::new();
+        p.set_hsi_square_wave(0, 1000);
+        for _ in 0..40 {
+            p.tick(250);
+        }
+        let ring = &p.hsi_edges[0];
+        assert_eq!(ring.total(), 10, "an edge every 1000 states for 10,000 states");
+        let (f, d) = ring.rate(p.states, 10_000).unwrap();
+        assert!((f * 2000.0 - 1.0).abs() < 1e-9, "one cycle per 2000 states: {f}");
+        assert!((d - 0.5).abs() < 0.01, "{d}");
+        assert_eq!(ring.rate(p.states + 20_000, 10_000), None, "at rest");
+        p.set_hsi_pins(p.hsi_pins() ^ 0x02);
+        assert_eq!(p.hsi_edges[1].total(), 1);
+        assert_eq!(p.hsi_edges[1].rate(p.states, 10_000), None, "one edge is no cycle");
+        // Duty is the high time: 250 high in every 1000.
+        let mut r = HsoEdgeRing::default();
+        for k in 0..8u64 {
+            r.push(HsoEdge { state: 1_000 * k, high: true });
+            r.push(HsoEdge { state: 1_000 * k + 250, high: false });
+        }
+        let (f, d) = r.rate(7_500, 10_000).unwrap();
+        assert!((f * 1000.0 - 1.0).abs() < 1e-9, "{f}");
+        assert!((d - 0.25).abs() < 1e-9, "a 25 % duty, not its complement: {d}");
     }
 
     #[test]

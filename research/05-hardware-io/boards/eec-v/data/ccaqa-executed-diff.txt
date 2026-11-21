@@ -1,0 +1,6 @@
+# A = A4X2 (3.8 V6), B = VML0 (4.6 V8); eec-run from main 8f1fc90, 3,000,000 steps, --no-watchdog --lsi-echo; both runs end "verdict: FAIL no-interrupts"
+executed PCs: A 4929, B 6242, union 6313, per bank {8: 5995, 1: 318}
+executed PCs whose next 4 bytes differ: 3
+  8:21c0  A: ldw   R34,8235  |  B: ldw   R34,8234
+  8:e94f  A: ret  |  B: ret
+  8:e9bf  A: ret  |  B: ret

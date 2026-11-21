@@ -1,0 +1,949 @@
+//! Headless screenshot harness: drives the app through the screenshot views and writes a PNG and
+//! the probed panel bounds for each, in both themes, with no window on the desktop.
+//!
+//! GPUI's test platform holds the windows; Metal renders them offscreen
+//! (`current_headless_renderer`) and CoreText shapes the text, so the pictures are the real app.
+//! The run loop is driven in simulated wall time (`EecApp::run_for`), so both themes see the same
+//! machine state at every shot. Run it with `evidence/ui-shots/shoot.sh` (see the README there):
+//!
+//! ```sh
+//! EEC_ROUTINES_DIR=... EEC_UI_SETTINGS=... EEC_SHOTS_ROM=.../A9L.BIN \
+//!     cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
+//! ```
+//!
+//! - `EEC_ROUTINES_DIR`, `EEC_UI_SETTINGS`: required, so the user's saved routines and settings are
+//!   never read or written.
+//! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy with no ledger
+//!   profile (shot 27, skipped without it).
+//! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
+//!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
+//! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
+
+use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, run_chip};
+use crate::panels::engine::PLANT_SEG_W;
+use crate::panels::periph::PANE_SEG_W;
+use crate::machine::StopReason;
+use crate::instruments::{Instruments, Pick};
+use crate::machine::Plant;
+use crate::run_loop::Speed;
+use crate::theme::{self, ThemeKind};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::*;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+const MAIN_SIZE: (f32, f32) = (1280., 820.);
+
+/// One shot's panels: `name x y w h` per probed box, in window points.
+type Panels = BTreeMap<&'static str, [i32; 4]>;
+
+fn bounds_text(b: &Panels) -> String {
+    b.iter().map(|(n, [x, y, w, h])| format!("{n} {x} {y} {w} {h}\n")).collect()
+}
+
+/// Where the shots of one theme go and which are kept.
+struct Out {
+    dir: PathBuf,
+    keep: Option<Vec<String>>,
+    bounds: BTreeMap<String, Panels>,
+}
+
+impl Out {
+    fn wanted(&self, name: &str) -> bool {
+        let num = name.split('-').next().unwrap_or(name);
+        self.keep.as_ref().is_none_or(|k| k.iter().any(|n| n == num))
+    }
+}
+
+/// One launch of the app: a headless GPUI context with the main window.
+struct Session {
+    cx: HeadlessAppContext,
+    app: Entity<EecApp>,
+    main: AnyWindowHandle,
+}
+
+impl Session {
+    /// A launch with no settings file, so every launch starts at the default split.
+    fn launch(kind: ThemeKind, rom: &Path) -> Session {
+        if let Some(p) = crate::settings::path() {
+            let _ = std::fs::remove_file(p);
+        }
+        Session::relaunch(kind, rom)
+    }
+
+    /// A launch that reads the settings the last one saved.
+    fn relaunch(kind: ThemeKind, rom: &Path) -> Session {
+        let mut cx = HeadlessAppContext::with_platform(
+            Arc::new(gpui_headless_apple::AppleTextSystem::new()),
+            Arc::new(gpui_kit::assets::Assets),
+            gpui_headless_platform::current_headless_renderer,
+        );
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::app::bind_keys(cx);
+            // Springs (the tab bars' underline) read the test clock, which only moves when the
+            // harness advances it: with reduced motion they land on their target at once, so a
+            // shot shows the selected tab's underline under that tab.
+            cx.set_reduce_motion(true);
+            // Not `theme::install`: that reads the settings file.
+            theme::apply(kind, cx);
+        });
+        let args = Args { rom: Some(rom.to_path_buf()), run: false, speed: Speed::X1 };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(MAIN_SIZE.0), px(MAIN_SIZE.1)) })),
+            focus: false,
+            show: false,
+            ..Default::default()
+        };
+        let (main, app) = cx
+            .update(|cx| gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| EecApp::new(args, window, cx))))
+            .expect("the main window opens");
+        let s = Session { cx, app, main };
+        s.cx.run_until_parked();
+        s
+    }
+
+    /// Runs `f` on the app as an event handler would, then lets deferred work (window opens) run.
+    fn app<R>(&mut self, f: impl FnOnce(&mut EecApp, &mut Window, &mut Context<EecApp>) -> R) -> R {
+        let app = self.app.clone();
+        let r = self.cx.update_window(self.main, |_, window, cx| app.update(cx, |a, cx| f(a, window, cx))).expect("main window");
+        self.cx.run_until_parked();
+        r
+    }
+
+    /// Lets `secs` of wall time pass at the app's speed.
+    fn run(&mut self, secs: f64) {
+        self.app(|a, window, cx| a.run_for(Duration::from_secs_f64(secs), window, cx));
+    }
+
+    fn tab(&mut self, tab: BottomTab) {
+        self.app(|a, _, cx| {
+            a.select_tab(tab);
+            cx.notify();
+        });
+        self.run(1.0);
+    }
+
+    /// Draws `win` as a platform frame would (twice, so list scrolls requested while drawing
+    /// settle) and returns the panels of the last frame.
+    fn draw(&mut self, win: AnyWindowHandle) -> Panels {
+        for _ in 0..2 {
+            self.cx.update_window(win, |_, w, cx| {
+                w.refresh();
+                w.draw(cx).clear(cx);
+            })
+            .expect("window");
+        }
+        theme::take_bounds();
+        self.cx.update_window(win, |_, w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+        })
+        .expect("window");
+        theme::take_bounds()
+    }
+
+    /// Scroll-wheel `lines` (negative scrolls the content up, as the wheel moving down) over the
+    /// middle of the probed panel `panel`, `dy` points below its centre.
+    fn scroll(&mut self, panel: &'static str, dy: f32, lines: f32) {
+        let b = self.draw(self.main);
+        let [x, y, w, h] = *b.get(panel).unwrap_or_else(|| panic!("no panel {panel}"));
+        let at = point(px(x as f32 + w as f32 / 2.), px(y as f32 + h as f32 / 2. + dy));
+        self.cx
+            .update_window(self.main, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+                w.dispatch_event(ScrollEvent { position: at, delta: ScrollDelta::Lines(point(0., lines)), ..Default::default() }.to_platform_input(), cx);
+            })
+            .expect("main window");
+        self.cx.run_until_parked();
+    }
+
+    /// The centre of the probed box `name` in the main window.
+    fn centre(&mut self, name: &'static str) -> (f32, f32) {
+        let main = self.main;
+        self.centre_in(main, name)
+    }
+
+    /// The centre of the probed box `name` in window `win`.
+    fn centre_in(&mut self, win: AnyWindowHandle, name: &'static str) -> (f32, f32) {
+        let b = self.draw(win);
+        let [x, y, w, h] = *b.get(name).unwrap_or_else(|| panic!("no probe {name}"));
+        (x as f32 + w as f32 / 2., y as f32 + h as f32 / 2.)
+    }
+
+    /// Presses `keys` (one keystroke, as `Keystroke::parse` reads it) in window `win`.
+    fn key(&mut self, win: AnyWindowHandle, keys: &'static str) {
+        self.draw(win);
+        let k = Keystroke::parse(keys).expect("keystroke");
+        self.cx.update_window(win, move |_, w, cx| w.dispatch_keystroke(k, cx)).expect("window");
+        self.cx.run_until_parked();
+    }
+
+    /// Presses the left button at `from`, drags to `to` in steps and releases it, drawing between
+    /// events as frames would.
+    fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        let p = |(x, y): (f32, f32)| point(px(x), px(y));
+        let main = self.main;
+        let send = |s: &mut Session, ev: PlatformInput| {
+            s.draw(main);
+            s.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            s.cx.run_until_parked();
+        };
+        send(self, MouseMoveEvent { position: p(from), pressed_button: None, modifiers: Modifiers::default() }.to_platform_input());
+        send(self, MouseDownEvent { button: MouseButton::Left, position: p(from), modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input());
+        for i in 1..=8 {
+            let f = i as f32 / 8.;
+            let at = (from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+            send(self, MouseMoveEvent { position: p(at), pressed_button: Some(MouseButton::Left), modifiers: Modifiers::default() }.to_platform_input());
+        }
+        send(self, MouseUpEvent { button: MouseButton::Left, position: p(to), modifiers: Modifiers::default(), click_count: 1 }.to_platform_input());
+        self.draw(main);
+    }
+
+    /// A left click at `at`, drawing before each event.
+    fn click(&mut self, at: (f32, f32)) {
+        let main = self.main;
+        self.click_in(main, at);
+    }
+
+    /// A left click at `at` in window `win`.
+    fn click_in(&mut self, win: AnyWindowHandle, at: (f32, f32)) {
+        let p = point(px(at.0), px(at.1));
+        let main = win;
+        for ev in [
+            MouseMoveEvent { position: p, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(),
+            MouseDownEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input(),
+            MouseUpEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input(),
+        ] {
+            self.draw(main);
+            self.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            self.cx.run_until_parked();
+        }
+        self.draw(main);
+    }
+
+    /// The centre of segment `i` (each `seg_w` wide) of the segmented control probed as `probe`.
+    fn segment_centre(&mut self, probe: &'static str, i: usize, seg_w: f32) -> (f32, f32) {
+        let b = self.draw(self.main);
+        let [x, y, _, h] = *b.get(probe).unwrap_or_else(|| panic!("no probe {probe}"));
+        (x as f32 + seg_w * i as f32 + seg_w / 2., y as f32 + h as f32 / 2.)
+    }
+
+    /// A click on segment `i` of a segmented control.
+    fn click_segment(&mut self, probe: &'static str, i: usize, seg_w: f32) {
+        let at = self.segment_centre(probe, i, seg_w);
+        self.click(at);
+    }
+
+    /// Moves the mouse off the window, so no hover state shows in a shot.
+    fn mouse_away(&mut self, win: AnyWindowHandle) {
+        self.cx
+            .update_window(win, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: point(px(-10.), px(-10.)), pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+            })
+            .expect("window");
+    }
+
+    /// Rests the mouse on `at` until its tooltip shows. The tooltip's delay runs on the test
+    /// clock, which also wakes the run-loop timer: take hover shots last in a session.
+    fn hover(&mut self, at: (f32, f32)) {
+        let at = point(px(at.0), px(at.1));
+        self.draw(self.main);
+        self.cx
+            .update_window(self.main, |_, w, cx| {
+                w.dispatch_event(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
+            })
+            .expect("main window");
+        self.cx.run_until_parked();
+        self.cx.advance_clock(Duration::from_secs(2));
+        self.cx.run_until_parked();
+        // The tooltip fades in on the wall clock.
+        std::thread::sleep(Duration::from_millis(500));
+    }
+
+    fn shot(&mut self, out: &mut Out, name: &str, win: AnyWindowHandle) {
+        self.mouse_away(win);
+        self.snap(out, name, win);
+    }
+
+    /// A shot with the mouse where it is (hover states and tooltips).
+    fn snap(&mut self, out: &mut Out, name: &str, win: AnyWindowHandle) {
+        if !out.wanted(name) {
+            return;
+        }
+        let bounds = self.draw(win);
+        let img = self.cx.capture_screenshot(win).unwrap_or_else(|e| panic!("{name}: offscreen capture failed: {e:#}"));
+        let img = half(&img);
+        std::fs::create_dir_all(out.dir.join("bounds")).expect("shot folder");
+        let path = out.dir.join(format!("{name}.png"));
+        save_png(&img, &path);
+        std::fs::write(out.dir.join("bounds").join(format!("{name}.txt")), bounds_text(&bounds)).expect("bounds file");
+        println!("{} ({}x{})", path.display(), img.width(), img.height());
+        out.bounds.insert(name.to_string(), bounds);
+    }
+
+    fn shot_main(&mut self, out: &mut Out, name: &str) {
+        let main = self.main;
+        self.shot(out, name, main);
+    }
+
+    /// The Instruments window, opened as the toolbar button opens it.
+    fn instruments(&mut self) -> (AnyWindowHandle, Entity<Instruments>) {
+        self.app(|a, _, cx| a.open_instruments(cx));
+        let win = self.app(|a, _, _| a.instruments_window()).expect("Instruments opened");
+        let view = self.cx.update_window(win, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<Instruments>()).expect("window").expect("Instruments view");
+        (win, view)
+    }
+
+    fn show(&mut self, win: AnyWindowHandle, view: &Entity<Instruments>, tab: usize, table: Pick, func: Pick, afr: bool) {
+        let view = view.clone();
+        self.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(tab, table, func, afr, cx))).expect("Instruments");
+        self.run(1.0);
+    }
+}
+
+/// The 2x render as a 1x image (2x2 box average), the size of the window in points.
+fn half(img: &image::RgbaImage) -> image::RgbaImage {
+    let (w, h) = (img.width() / 2, img.height() / 2);
+    image::RgbaImage::from_fn(w, h, |x, y| {
+        let mut sum = [0u32; 4];
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let p = img.get_pixel(2 * x + dx, 2 * y + dy).0;
+            for c in 0..4 {
+                sum[c] += p[c] as u32;
+            }
+        }
+        image::Rgba(sum.map(|v| ((v + 2) / 4) as u8))
+    })
+}
+
+/// Writes `img` as an RGB PNG at the best compression (the shots are opaque and live in git).
+fn save_png(img: &image::RgbaImage, path: &Path) {
+    use image::ImageEncoder as _;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    let rgb: Vec<u8> = img.pixels().flat_map(|p| [p.0[0], p.0[1], p.0[2]]).collect();
+    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap_or_else(|e| panic!("{}: {e}", path.display())));
+    PngEncoder::new_with_quality(file, CompressionType::Best, FilterType::Adaptive)
+        .write_image(&rgb, img.width(), img.height(), image::ExtendedColorType::Rgb8)
+        .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+}
+
+fn routine_index(a: &EecApp, name: &str) -> usize {
+    a.library.entries.iter().position(|e| e.name == name).unwrap_or_else(|| panic!("no routine {name:?}"))
+}
+
+fn run_routine(s: &mut Session, name: &'static str) {
+    s.app(|a, window, cx| {
+        let i = routine_index(a, name);
+        a.select_routine(Some(i), window, cx);
+    });
+    s.app(|a, _, cx| a.run_routine(cx));
+}
+
+/// Drives one theme through every view.
+fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
+    // Main window, the ROM at 1x.
+    let mut s = Session::launch(kind, rom);
+    s.shot_main(out, "01-main-paused-memory");
+    s.app(|a, _, _| a.start_run());
+    s.run(12.0); // the HSO log fills, so count-bearing tab labels stop moving
+    s.shot_main(out, "02-main-running-memory");
+    // L6: running, only the bytes changed in the last window are lit (not every byte the run
+    // has touched).
+    let (lit, since_run) = s.app(|a, _, _| {
+        let regs = a.machine.regs();
+        (a.changed_regs().iter().filter(|c| **c).count(), regs.iter().zip(a.machine.baseline).filter(|(r, b)| **r != *b).count())
+    });
+    println!("02: {lit} of 256 register bytes lit ({since_run} changed since the run started)");
+    assert!(lit * 5 < 256, "{lit} of 256 lit while running");
+    // L8: running with Follow PC, the PC row is in view (at 40 % accent) with the gutter clear.
+    let b = s.draw(s.main);
+    assert!(b.contains_key("pc-fill") && b["pc-fill"][0] >= b["pc-gutter"][0] + b["pc-gutter"][2], "the PC row while running");
+    let memory_tab = s.draw(s.main);
+    s.tab(BottomTab::HsoLog);
+    s.shot_main(out, "03-tab-hso-log");
+    let hso_tab = s.draw(s.main);
+    s.tab(BottomTab::Trace);
+    s.shot_main(out, "04-tab-trace");
+    let trace_tab = s.draw(s.main);
+    // L4: the Vehicle tab in Manual, the PIP generator its one RPM control.
+    s.tab(BottomTab::Vehicle);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "the bench at launch");
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "Manual, by a click");
+    s.run(1.0);
+    s.shot_main(out, "05-tab-vehicle-manual");
+    let manual = s.draw(s.main);
+    assert!(manual.contains_key("pip-row") && !manual.contains_key("rpm-row"), "Manual: the PIP control only");
+    // L5: the right column's segments, each one click away.
+    s.scroll("periph", 0., -100.);
+    s.shot_main(out, "06-right-state");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Inputs);
+    s.shot_main(out, "07-right-inputs");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Codes, "Codes in one click");
+    s.shot_main(out, "08-right-codes");
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.scroll("periph", 0., 120.);
+    s.scroll("cpu", 0., -30.);
+    s.shot_main(out, "09-left-panel-scrolled");
+    s.scroll("cpu", 0., 40.);
+    // Engine, chosen with a click in the Vehicle tab's own selector (the only one).
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine);
+    s.run(1.0);
+    s.shot_main(out, "10-vehicle-engine-stopped");
+    s.app(|a, _, _| a.start_engine());
+    s.shot_main(out, "11-engine-cranking");
+    s.run(8.0);
+    s.shot_main(out, "12-engine-running");
+    let owned = s.draw(s.main);
+    assert!(owned.contains_key("rpm-row") && !owned.contains_key("pip-row"), "Engine: the RPM control only");
+    // At the default height the controls (Ambient to Hot) and every readout row are inside the
+    // bottom panel: nothing hides below the fold.
+    let [_, by, _, bh] = owned["bottom"];
+    for probe in ["engine-controls", "engine-switches", "@engine-hot", "vehicle-readouts"] {
+        let [_, y, _, h] = owned[probe];
+        assert!(y + h <= by + bh, "{probe} ends at {} below the bottom panel's {}", y + h, by + bh);
+    }
+    // The engine drives the HSI pins: indicators with their edge rates in place of the switches.
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    s.shot_main(out, "30-engine-running-inputs");
+    s.scroll("periph", 0., 120.);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    // The dyno holds the RPM: the RPM and Rollers sliders take over from Brake.
+    s.app(|a, _, cx| {
+        if let Some(e) = a.machine.engine_mut() {
+            e.ctl.hold_rpm = true;
+        }
+        cx.notify();
+    });
+    s.run(1.0);
+    s.shot_main(out, "13-vehicle-dyno");
+    s.app(|a, _, cx| {
+        if let Some(e) = a.machine.engine_mut() {
+            e.ctl.hold_rpm = false;
+        }
+        cx.notify();
+    });
+    s.tab(BottomTab::Routines);
+    s.shot_main(out, "14-tab-routines");
+    let routines_tab = s.draw(s.main);
+    // L13: a click on the routine list gives it the keys; Down and Up move the selection.
+    let first = s.app(|a, _, _| a.routine_sel).expect("a routine selected at launch");
+    let at = s.centre("@routine-sel");
+    s.click(at);
+    let main = s.main;
+    s.key(main, "down");
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(first + 1), "Down selects the next routine");
+    s.key(main, "end");
+    let last = s.app(|a, _, _| a.library.entries.len() - 1);
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(last), "End selects the last");
+    s.key(main, "home");
+    assert_eq!(s.app(|a, _, _| a.routine_sel), Some(0), "Home selects the first");
+    run_routine(&mut s, "Cold start and warm-up");
+    s.run(6.0);
+    s.shot_main(out, "15-routine-running");
+    let running = s.draw(s.main);
+    // L1, L2: every tab, running or not, has the same panel heights and the same tab bar.
+    for (name, b) in [("HSO log", &hso_tab), ("Trace", &trace_tab), ("Routines", &routines_tab), ("Routines, running", &running)] {
+        for panel in ["bottom", "bottom-tabs", "disasm", "status"] {
+            assert_eq!(b.get(panel), memory_tab.get(panel), "{panel} moved on the {name} tab");
+        }
+    }
+    // L3 with every segment (the Engine vehicle, the MIL and a running routine): the status bar
+    // is one row at the bottom edge, and the counters sit inside the window, clear of the routine.
+    let [_, sy, _, sh] = running["status"];
+    // (The probe sits inside the bar's 1 px top rule.)
+    assert_eq!((sy + sh, sh + 1), (MAIN_SIZE.1 as i32, crate::panels::toolbar::STATUS_H as i32), "the status bar is the bottom 22 px");
+    let [cx_, _, cw, _] = running["status-counters"];
+    let [rx, _, rw, _] = running["status-routine"];
+    assert!(cx_ >= rx + rw && cx_ + cw <= MAIN_SIZE.0 as i32, "counters {cx_}+{cw} against the routine {rx}+{rw}");
+    // The engine's controls while the routine drives them (indicators in place of the switches
+    // and sliders, in the same footprint).
+    s.tab(BottomTab::Vehicle);
+    s.shot_main(out, "25-engine-during-routine");
+    // §5.3: the indicators standing in for the switches take the switches' place.
+    let driven = s.draw(s.main);
+    for panel in ["engine-controls", "engine-switches"] {
+        let (a, b) = (owned.get(panel), driven.get(panel));
+        assert!(a.is_some() && a == b, "{panel}: owned {a:?}, driven by the routine {b:?}");
+    }
+    s.tab(BottomTab::Routines);
+
+    // Instruments, while the routine runs.
+    let (win, ins) = s.instruments();
+    s.run(2.0);
+    s.shot(out, "16-instruments-dashboard", win);
+    s.show(win, &ins, 1, Pick::Default, Pick::Default, false);
+    s.shot(out, "17-instruments-tables", win);
+    s.show(win, &ins, 2, Pick::Default, Pick::Default, false);
+    s.shot(out, "18-instruments-curves", win);
+    s.show(win, &ins, 2, Pick::Default, Pick::Named("Closed-throttle spark vs RPM"), false);
+    s.shot(out, "19-curves-live", win);
+    s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), false);
+    s.shot(out, "20-tables-live-lambda", win);
+    s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), true);
+    s.shot(out, "21-tables-live-afr", win);
+    s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
+    s.shot(out, "22-tables-found", win);
+    instruments_checks(&mut s, win, &ins);
+    drop(s);
+
+    // A short routine to its end ("Stall and restart", about 15 s emulated, at 10x).
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(12.0);
+    s.tab(BottomTab::Vehicle);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(1.0);
+    // The user's slider values, which the routine overrides while it runs.
+    let user = |a: &EecApp, cx: &App| [a.engine_sliders.brake.read(cx).value().start(), a.engine_sliders.mph.read(cx).value().start()];
+    s.app(|a, window, cx| {
+        a.engine_sliders.brake.update(cx, |st, cx| st.set_value(5.0, window, cx));
+        a.engine_sliders.mph.update(cx, |st, cx| st.set_value(3.0, window, cx));
+        a.set_inputs(|_| {}); // the engine takes the sliders' values
+    });
+    s.tab(BottomTab::Routines);
+    run_routine(&mut s, "Stall and restart");
+    s.run(1.0);
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    s.run(25.0);
+    s.shot_main(out, "23-main-after-routine");
+    let done = s.app(|a, _, _| !a.routine_running());
+    let back = s.app(|a, _, cx| user(a, cx));
+    let engine = s.app(|a, _, _| a.machine.engine().map(|e| (e.ctl.brake, e.ctl.mph)));
+    assert!(done, "the routine finished");
+    assert_eq!(back, [5.0, 3.0], "the user's slider values are back after the routine");
+    assert_eq!(engine, Some((0.05, 3.0)), "and the engine follows them");
+    // Stopped by a click mid-run: the user's controls are back on the very next draw (gear N, no
+    // dyno, the sliders), with no frame between.
+    let gear_hold = |s: &mut Session| s.app(|a, _, _| a.machine.engine().map(|e| (e.ctl.gear, e.ctl.hold_rpm)));
+    let before = gear_hold(&mut s);
+    run_routine(&mut s, "Stall and restart");
+    s.run(0.5); // 5 s emulated at 10x: in first, pulling away
+    assert!(s.app(|a, _, _| a.routine_running()) && gear_hold(&mut s) != before, "the routine has the engine in gear");
+    s.app(|a, _, cx| {
+        a.cancel_routine("Stopped");
+        cx.notify();
+    });
+    let main = s.main;
+    s.draw(main);
+    assert_eq!(gear_hold(&mut s), before, "gear and dyno are the user's on the draw after Stop");
+    assert_eq!(s.app(|a, _, cx| user(a, cx)), [5.0, 3.0], "and the sliders");
+    drop(s);
+
+    // No ROM: a path that does not exist.
+    let mut s = Session::launch(kind, Path::new("/nonexistent/rom.bin"));
+    s.shot_main(out, "24-no-rom-error");
+    // Shortcuts never bypass a disabled control: Cmd-I and Cmd-R do nothing with no ROM.
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::OpenInstruments), cx)).expect("main window");
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ResetMachine), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert!(s.app(|a, _, _| a.instruments_window().is_none() && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
+    // Tooltips that show the real key binding.
+    let at = s.centre("@tb-open");
+    s.hover(at); // Open ROM
+    let main = s.main;
+    s.snap(out, "26-open-rom-tooltip", main);
+    drop(s);
+
+    // Another strategy with no ledger profile: the gated controls are disabled.
+    if let Some(other) = other {
+        let mut s = Session::launch(kind, other);
+        s.app(|a, _, _| a.start_run());
+        s.run(3.0);
+        s.tab(BottomTab::Vehicle);
+        s.shot_main(out, "27-other-strategy");
+        // Paused, so the timer the tooltip delay wakes runs nothing and the shots repeat.
+        s.app(|a, _, _| a.pause());
+        let main = s.main;
+        let at = s.centre("@tb-key-cycle");
+        s.hover(at);
+        s.snap(out, "28-other-strategy-key-cycle-tooltip", main);
+        // The Engine segment of the Vehicle choice, disabled with the profile's tooltip.
+        let at = s.segment_centre("vehicle-select", 2, PLANT_SEG_W);
+        s.hover(at);
+        s.snap(out, "29-other-strategy-engine-tooltip", main);
+        // Cmd-K with no key-cycle profile does nothing: a running routine keeps running.
+        let wait = eec_emu::routine::parse("name Wait\nwait 60\n").expect("parses");
+        assert!(s.app(|a, _, _| a.start_routine(wait)), "a routine that needs no profile runs");
+        let generation = s.app(|a, _, _| a.machine.generation);
+        s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::KeyCycle), cx)).expect("main window");
+        s.cx.run_until_parked();
+        assert!(s.app(|a, _, _| a.routine_running() && a.machine.generation == generation), "Cmd-K acted with no key-cycle profile");
+    }
+
+    shortcuts(kind, rom);
+    messages(kind, rom, out);
+    koeo(kind, rom, out);
+    split(kind, rom, out);
+    break_on(kind, rom, out);
+}
+
+/// L9, L11, L13 in the Instruments window (with the emulator running a routine).
+fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instruments>) {
+    // L11: the dashboard's lamps are one row across the top.
+    s.show(win, ins, 0, Pick::Default, Pick::Default, false);
+    let b = s.draw(win);
+    let ([_, ly, lw, lh], [_, by, bw, _]) = (b["dash-lamps"], b["ins-body"]);
+    assert_eq!(lh, crate::instruments::DASH_LAMPS_H as i32, "one lamp row");
+    assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
+    // L9: the transport and the app's keys work in Instruments.
+    assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
+    assert!(s.app(|a, _, _| a.running), "running at the start");
+    s.key(win, "space");
+    assert!(s.app(|a, _, _| !a.running), "Space in Instruments pauses");
+    let n = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions);
+    s.key(win, "s");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 1, "S in Instruments steps");
+    s.key(win, "f10");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 2, "F10 in Instruments steps");
+    s.key(win, "space");
+    assert!(s.app(|a, _, _| a.running), "Space in Instruments runs");
+    let windows = s.cx.update(|cx| cx.windows().len());
+    s.key(win, "cmd-i");
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
+    // L13: a click on the Tables list gives it the keys; the arrows, Home and End move the
+    // selection.
+    s.show(win, ins, 1, Pick::Default, Pick::Default, false);
+    let row = |s: &mut Session| s.cx.update_window(win, |_, _, cx| ins.read(cx).table_row(cx)).expect("Instruments");
+    let rows = s.cx.update_window(win, |_, _, cx| ins.read(cx).table_rows(cx)).expect("Instruments");
+    assert_eq!(row(s), Some(0), "the top row by default");
+    let at = s.centre_in(win, "@list-sel");
+    s.click_in(win, at);
+    s.key(win, "down");
+    assert_eq!(row(s), Some(1), "Down selects the next table");
+    s.key(win, "end");
+    assert_eq!(row(s), Some(rows - 1), "End selects the last");
+    s.key(win, "up");
+    assert_eq!(row(s), Some(rows - 2), "Up selects the one above");
+    s.key(win, "home");
+    assert_eq!(row(s), Some(0), "Home selects the first");
+}
+
+/// L10 and §5.4: the menu bar is set with every menu and its check marks, and the new keys act
+/// (tabs, right column, speed, go-to focus, Esc, theme).
+fn shortcuts(kind: ThemeKind, rom: &Path) {
+    let mut s = Session::launch(kind, rom);
+    let main = s.main;
+    let names = s.cx.update(|cx| cx.get_menus()).expect("the menu bar is set").iter().map(|m| m.name.to_string()).collect::<Vec<_>>();
+    assert_eq!(names, ["EEC-IV", "File", "Run", "View", "Window"]);
+    for (keys, tab) in [("cmd-2", BottomTab::HsoLog), ("cmd-3", BottomTab::Trace), ("cmd-4", BottomTab::Vehicle), ("cmd-5", BottomTab::Routines), ("cmd-1", BottomTab::Memory)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.tab), tab, "{keys}");
+    }
+    for (keys, pane) in [("alt-cmd-2", RightPane::Inputs), ("alt-cmd-3", RightPane::Codes), ("alt-cmd-1", RightPane::State)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.right), pane, "{keys}");
+    }
+    for (keys, speed) in [("ctrl-2", Speed::X10), ("ctrl-3", Speed::Max), ("ctrl-1", Speed::X1)] {
+        s.key(main, keys);
+        assert_eq!(s.app(|a, _, _| a.speed), speed, "{keys}");
+    }
+    // Cmd-L puts the keys in go-to (Space then types, and does not run); Esc gives them back.
+    s.key(main, "cmd-l");
+    assert!(s.app(|a, window, cx| a.goto_input.read(cx).focus_handle(cx).is_focused(window)), "Cmd-L focuses go-to");
+    s.key(main, "space");
+    assert!(s.app(|a, _, _| !a.running), "Space in go-to does not run");
+    s.key(main, "escape");
+    assert!(s.app(|a, window, _| a.focus.is_focused(window)), "Esc returns the keys to the window");
+    s.key(main, "space");
+    assert!(s.app(|a, _, _| a.running), "and Space runs again");
+    // View > Theme: the theme changes and its check mark follows.
+    let other = if kind == ThemeKind::Modern { ThemeKind::Retro } else { ThemeKind::Modern };
+    let action: Box<dyn Action> = if other == ThemeKind::Retro { Box::new(crate::app::ThemeRetro) } else { Box::new(crate::app::ThemeModern) };
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+    s.cx.run_until_parked();
+    s.draw(main);
+    assert_eq!(theme::kind(), other, "View > Theme");
+    let checked = |s: &mut Session, name: &str| {
+        let menus = s.cx.update(|cx| cx.get_menus()).expect("menus");
+        let view = menus.iter().find(|m| m.name.as_ref() == "View").expect("View");
+        let theme = view.items.iter().find_map(|i| match i { OwnedMenuItem::Submenu(m) if m.name.as_ref() == "Theme" => Some(m), _ => None }).expect("Theme");
+        theme.items.iter().any(|i| matches!(i, OwnedMenuItem::Action { name: n, checked: true, .. } if n.as_str() == name))
+    };
+    assert!(checked(&mut s, if other == ThemeKind::Retro { "Retro" } else { "Modern" }), "the menu marks the new theme");
+    // The next launches draw in this run's theme again.
+    s.cx.update(|cx| theme::apply(kind, cx));
+}
+
+/// L5: Run KOEO in the Codes segment runs the built-in self-test, shows its log, and the codes
+/// it reads show in the Codes segment.
+fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Codes);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "Run KOEO runs the self-test and shows its log");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..30 {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    let (status, failed) = s.app(|a, _, _| a.routine.as_ref().map(|r| (r.status.clone(), r.failed)).expect("the KOEO run"));
+    assert_eq!((status, failed), (eec_emu::routine::RunStatus::Finished, 0), "KOEO passed");
+    let codes = s.app(|a, _, _| a.machine.sto_blocks().iter().filter(|b| !b.codes.is_empty()).count());
+    assert!(codes > 0, "the Codes segment has codes to show");
+    s.app(|a, _, _| a.pause());
+    s.shot_main(out, "36-koeo-codes");
+}
+
+/// L7: the Break on menu in the disassembly header opens on a click, and its first item turns
+/// breaking on breakpoints off (the count follows).
+fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    let on = s.app(|a, _, _| a.machine.break_on);
+    assert!(on.breakpoints && on.illegal && on.watchdog, "all three on at launch");
+    let (x, y) = s.centre("@break-on");
+    s.click((x, y));
+    let main = s.main;
+    s.snap(out, "35-break-on-menu", main);
+    // The menu opens under the button; its first row is Breakpoints.
+    let b = s.draw(s.main)["@break-on"];
+    s.click((x, (b[1] + b[3]) as f32 + 16.));
+    let after = s.app(|a, _, _| a.machine.break_on);
+    assert!(!after.breakpoints && after.illegal && after.watchdog, "the first item turned breakpoints off: {after:?}");
+    assert_eq!(crate::panels::disasm::break_on_count(after), 2);
+
+    // L8: a click selects a disassembly row; F9 toggles a breakpoint there, and at the PC with
+    // no row selected.
+    let pc = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").pc);
+    let d = s.draw(s.main)["disasm"];
+    s.click((d[0] as f32 + 200., d[1] as f32 + 28. + 18. * 3. + 9.));
+    let sel = s.app(|a, _, _| a.disasm_sel).expect("a click selects the row");
+    assert_ne!(sel, pc);
+    let f9 = |s: &mut Session| {
+        s.cx.update_window(s.main, |_, w, cx| w.dispatch_keystroke(Keystroke::parse("f9").expect("keystroke"), cx)).expect("main window");
+        s.cx.run_until_parked();
+    };
+    f9(&mut s);
+    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(sel)), "F9 set a breakpoint on the selected row");
+    s.snap(out, "37-disasm-selected-breakpoint", main);
+    f9(&mut s);
+    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains(sel)), "F9 again cleared it");
+    s.app(|a, _, _| a.disasm_sel = None);
+    f9(&mut s);
+    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
+}
+
+/// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
+/// and the next launch opens with it.
+fn split(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    let before = s.draw(s.main)["bottom"];
+    assert_eq!(before[3], crate::settings::BOTTOM_DEFAULT as i32, "the default height");
+    let x = MAIN_SIZE.0 / 2.;
+    s.drag((x, before[1] as f32), (x, before[1] as f32 - 120.));
+    let dragged = s.draw(s.main)["bottom"];
+    assert!((dragged[3] - before[3] - 120).abs() <= 2, "dragged 120 px up: {before:?} to {dragged:?}");
+    for (_, tab) in crate::panels::bottom::TABS {
+        s.tab(tab);
+        assert_eq!(s.draw(s.main)["bottom"], dragged, "the height held on another tab");
+    }
+    s.tab(BottomTab::Memory);
+    s.shot_main(out, "34-split-dragged");
+    // L6: with the columns this short the register grid scrolls; PC, SP, PSW, the flags and the
+    // states stay put.
+    let before = s.draw(s.main);
+    s.scroll("cpu", 40., -30.);
+    let after = s.draw(s.main);
+    assert_eq!(before["cpu-pinned"], after["cpu-pinned"], "the pinned block moved");
+    assert!(after["cpu-registers"][1] < before["cpu-registers"][1], "the grid scrolled: {:?} to {:?}", before["cpu-registers"], after["cpu-registers"]);
+    s.scroll("cpu", 40., 30.);
+    // At most 60 % of the window, whatever the drag.
+    let top = s.draw(s.main)["bottom"][1] as f32;
+    s.drag((x, top), (x, 40.));
+    let max = s.draw(s.main)["bottom"];
+    let cap = crate::app::bottom_range(MAIN_SIZE.1).end;
+    assert!(max[3] as f32 <= cap + 1.0 && max[3] as f32 >= cap - 1.0, "dragged to the top: {max:?}, cap {cap}");
+    s.drag((x, max[1] as f32), (x, dragged[1] as f32));
+    let back = s.draw(s.main)["bottom"];
+    let saved = s.app(|a, _, _| a.settings.bottom);
+    assert_eq!(saved as i32, back[3], "the settings hold the dragged height");
+    drop(s);
+    let mut s = Session::relaunch(kind, rom);
+    assert_eq!(s.draw(s.main)["bottom"][3], back[3], "the next launch opens with the dragged height");
+}
+
+/// §3.1 message channels, in a launch of their own (a stop, a bad address and a toast change
+/// what the other views would show).
+fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    // A banner is an overlay: no panel moves when one shows.
+    let before = s.draw(s.main);
+    s.app(|a, _, cx| {
+        a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
+        cx.notify();
+    });
+    let mut with = s.draw(s.main);
+    // The banner's own box (opaque, over the header bars; theme::banner_fill) spans the window.
+    let banner = with.remove("@banner").expect("the banner shows");
+    assert_eq!(banner[2], MAIN_SIZE.0 as i32, "the banner spans the window: {banner:?}");
+    assert_eq!(before, with, "a banner moved the panels");
+    s.app(|a, _, cx| {
+        a.banner = None;
+        cx.notify();
+    });
+
+    // A breakpoint stop: the run chip says so, no banner.
+    s.app(|a, _, _| a.pause());
+    let pc = s.app(|a, _, _| {
+        let pc = a.machine.cpu.as_ref().expect("ROM").pc;
+        a.machine.breakpoints.toggle(pc);
+        pc
+    });
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    let (stop, chip, banner) = s.app(|a, _, _| (a.stop, run_chip(a.has_rom(), a.running, a.stop.as_ref()).0, a.banner.is_some()));
+    assert_eq!(stop, Some(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
+    assert!(!banner, "a stop raised a banner");
+    s.shot_main(out, "31-breakpoint-stop");
+    // L8: the PC row's fill starts after the gutter, so the breakpoint dot sits on the list.
+    let b = s.draw(s.main);
+    let (g, f) = (b["pc-gutter"], b["pc-fill"]);
+    assert!(f[0] >= g[0] + g[2], "the PC fill {f:?} covers the gutter {g:?}");
+
+    // A bad address in go-to: the field is marked, no banner, nothing moves.
+    let before = s.draw(s.main);
+    s.app(|a, window, cx| {
+        a.goto_input.update(cx, |st, cx| st.set_value("zz", window, cx));
+        a.submit_goto(Goto::Disasm, window, cx);
+    });
+    let after = s.draw(s.main);
+    assert!(s.app(|a, _, _| a.goto_invalid && a.banner.is_none()), "zz: the field is marked and no banner shows");
+    assert_eq!(before, after, "the go-to error moved the panels");
+    s.shot_main(out, "32-goto-invalid");
+    // The text stayed selected in the field, so typing replaces it, and that edit clears the mark.
+    s.cx.update_window(s.main, |_, w, cx| w.dispatch_keystroke(Keystroke::parse("2").expect("keystroke"), cx)).expect("main window");
+    s.cx.run_until_parked();
+    let (text, marked) = s.app(|a, _, cx| (a.goto_input.read(cx).value().to_string(), a.goto_invalid));
+    assert_eq!(text, "2", "the bad text was kept selected in the field");
+    assert!(!marked, "an edit clears the mark");
+
+    // A routine's result is a toast while its log is out of view.
+    let shown = s.app(|a, _, _| a.toasts_shown);
+    s.app(|a, window, cx| {
+        a.machine.breakpoints.toggle(pc);
+        a.routine_editor.update(cx, |t, cx| t.set_value("name Short check\nwait 1\n", window, cx));
+        a.run_routine(cx);
+    });
+    assert!(s.app(|a, _, _| a.routine_running()), "the routine runs");
+    s.run(3.0);
+    let (done, toasts, notes) = s.app(|a, window, cx| (!a.routine_running(), a.toasts_shown, window.notifications(cx).len()));
+    assert!(done, "the routine finished");
+    assert_eq!(toasts, shown + 1, "its result was toasted (Memory tab in view)");
+    assert!(notes >= 1, "the toast is in the window's notification list");
+    assert!(s.app(|a, _, _| a.banner.is_none()), "and no banner");
+    s.shot_main(out, "33-routine-toast");
+}
+
+fn env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+#[::core::prelude::v1::test]
+#[ignore = "writes the screenshot sets; run through evidence/ui-shots/shoot.sh"]
+fn shots() {
+    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS"] {
+        assert!(env_path(var).is_some(), "set {var} to a scratch path, so the user's own files are never read or written");
+    }
+    let rom = env_path("EEC_SHOTS_ROM").unwrap_or_else(|| PathBuf::from(crate::app::DEFAULT_ROM));
+    assert!(rom.is_file(), "no ROM at {}", rom.display());
+    let other = env_path("EEC_SHOTS_OTHER_ROM").filter(|p| p.is_file());
+    let base = env_path("EEC_SHOTS_OUT").unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence"));
+    let keep = std::env::var("EEC_SHOTS").ok().filter(|v| !v.trim().is_empty()).map(|v| v.split_whitespace().map(String::from).collect::<Vec<_>>());
+    let themes = std::env::var("EEC_SHOTS_THEMES").unwrap_or_else(|_| "modern retro".into());
+    theme::probe_on();
+
+    let mut sets = Vec::new();
+    for kind in ThemeKind::ALL {
+        if !themes.split_whitespace().any(|t| t == kind.key()) {
+            continue;
+        }
+        let dir = match kind {
+            ThemeKind::Modern => base.join("ui-after"),
+            ThemeKind::Retro => base.join("ui-retro/shots"),
+        };
+        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new() };
+        shoot_all(kind, &rom, other.as_deref(), &mut out);
+        sets.push((kind, out));
+    }
+
+    // Same window size, same panel bounds: the themes differ in paint only. Probes named `@...`
+    // are hover targets (a button sized by its label in the theme's face), not panels.
+    for (_, out) in &mut sets {
+        for b in out.bounds.values_mut() {
+            b.retain(|name, _| !name.starts_with('@'));
+        }
+    }
+    if let [(_, modern), (_, retro)] = sets.as_slice() {
+        // A part of a set updates its shots' entries and keeps the others.
+        let file = retro.dir.join("bounds-compare.txt");
+        let mut entries = if keep.is_some() { read_entries(&std::fs::read_to_string(&file).unwrap_or_default()) } else { BTreeMap::new() };
+        let mut differ = Vec::new();
+        for (name, m) in &modern.bounds {
+            let Some(r) = retro.bounds.get(name) else { continue };
+            let entry = if m == r {
+                format!("{name}: same ({} panels)\n", m.len())
+            } else {
+                differ.push(name.clone());
+                format!("{name}: DIFFERENT\n  modern:\n{}  retro:\n{}", indent(&bounds_text(m)), indent(&bounds_text(r)))
+            };
+            print!("{entry}");
+            entries.insert(name.clone(), entry);
+        }
+        std::fs::write(&file, entries.into_values().collect::<String>()).expect("comparison file");
+        assert!(differ.is_empty(), "panel bounds differ between the themes in {differ:?}");
+    }
+}
+
+/// The entries of a `bounds-compare.txt`, by shot (an entry is its `NAME: ...` line and the
+/// indented lines under it).
+fn read_entries(text: &str) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let mut current = None;
+    for line in text.lines() {
+        if !line.starts_with(' ') {
+            current = line.split_once(':').map(|(n, _)| n.to_string());
+        }
+        if let Some(name) = &current {
+            out.entry(name.clone()).or_default().push_str(&format!("{line}\n"));
+        }
+    }
+    out
+}
+
+fn indent(text: &str) -> String {
+    text.lines().map(|l| format!("    {l}\n")).collect()
+}

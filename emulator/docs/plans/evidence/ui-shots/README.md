@@ -1,0 +1,152 @@
+# Screenshot harness for eec-ui (headless)
+
+The `ui-after/` (Modern) and `ui-retro/shots/` (Retro) sets are taken by an ignored test in the
+ui crate, `ui/src/shots.rs`, built only with the `shots` feature. It runs the real app on GPUI's
+test platform: windows are never shown, Metal renders each one offscreen
+(`gpui_platform::current_headless_renderer`, `MetalHeadlessRenderer` on macOS) and CoreText
+shapes the text (`AppleTextSystem`). Nothing is posted to the desktop, so it can run while the
+machine is in use.
+
+## Run
+
+```sh
+cd emulator/docs/plans/evidence/ui-shots
+SCRATCH=/private/tmp/.../scratchpad/uipolish zsh shoot.sh             # both themes, every view
+SCRATCH=... SHOTS="12 25 30" THEMES=modern zsh shoot.sh             # part of a set
+```
+
+`shoot.sh` runs
+
+```sh
+CARGO_TARGET_DIR=$SCRATCH/target EEC_ROUTINES_DIR=$SCRATCH/shots-routines \
+EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
+    cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
+```
+
+- The build goes to the scratch target directory, never the shared `emulator/target`.
+- `EEC_ROUTINES_DIR` and `EEC_UI_SETTINGS` must be set (the test refuses to run otherwise), so the
+  user's saved routines and settings are never read or written. The harness selects the theme
+  with `theme::apply`, never from the settings file.
+- `ROM` defaults to `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN`,
+  `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../eecanalyzer/GUF1/A9P.BIN`.
+- `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
+  `retro` or both (the default). Both themes take about 80 s.
+
+## How it works
+
+- Each launch is a fresh `HeadlessAppContext` with the main window at 1280x820 points (the
+  Instruments window opens at its own 1240x760, as in the app). The test display is 2x; each PNG
+  is the 2x render averaged down to 1x, so a shot is the window's size in points.
+- Views are reached through the app's own entry points, not clicks: `select_tab`, `start_run`,
+  `start_engine`, `set_inputs` (vehicle), `select_routine` and `run_routine`, `open_instruments`,
+  and `Instruments::show` (tab, table, curve, λ or AFR). Scrolled views send real scroll-wheel
+  events to the centre of the probed panel.
+- Time passes in simulated wall time: `EecApp::run_for` runs the run loop's frame (`frame`, the
+  body of the 16 ms timer tick) once per tick with a clock that stands still inside the frame, so
+  every frame gets its full budget at the selected speed. Both themes see the same machine state
+  at every shot, and two runs give the same PNGs but for the overlay scrollbars, which fade on the
+  wall clock.
+- Each launch turns on reduced motion (`cx.set_reduce_motion(true)`): the kit's springs (the tab
+  bars' underline) read the test clock, which moves only when the harness advances it, so
+  without it a shot would show the underline still under the previous tab.
+- Every launch but one deletes the scratch settings file first, so each starts at the default
+  split (the split launch's second half reads back what its first half saved).
+- Tooltip shots (26, 28, 29) rest the mouse on the centre of the control's probe (`@tb-open`,
+  `@tb-key-cycle`, the Engine segment of `vehicle-select`), advance the test clock past the
+  tooltip delay and wait 0.5 s for the fade. The clock also wakes the app's timer task, so they
+  are taken last in their launch, with the emulator paused. The harness binds the app's keys
+  (`app::bind_keys`), so tooltips show the bindings.
+- Checks the run makes (it fails otherwise): the Vehicle tab's controls column and fault switches
+  have the same bounds with the user's controls (12) and with the routine's indicators (25); after
+  "Stall and restart" the Engine sliders hold the values set before it (brake 5 %, rollers 3 mph)
+  and the engine follows them; the same routine stopped mid-run (Stop) gives back gear N, the
+  dyno off and those slider values on the very next draw; with no ROM, Cmd-I and Cmd-R do nothing; with the other ROM (no
+  key-cycle profile), Cmd-K leaves a running routine running and the machine uncycled.
+- Vehicle checks (05, 10, 12): Manual shows the PIP control and no RPM slider, Engine the RPM
+  slider and no PIP control; Engine is chosen by a click in the Vehicle tab's selector; at the
+  default height the controls (down to Hot), the fault switches and every readout row end inside
+  the bottom panel.
+- CPU and disassembly checks (02, 31, 34, 37): running, under 20 % of the register bytes are lit
+  (those changed in the last 250 ms), and the PC row is in view with its fill starting after the
+  breakpoint gutter (also on the breakpoint stop in 31); with the split dragged up (34) a scroll
+  over the CPU column moves the register grid and leaves PC, SP, PSW, the flags and the states
+  where they were; a click selects a row, F9 sets and clears a breakpoint there, and with no row
+  selected F9 acts at the PC.
+- Instruments checks (after 22, with the routine running): the dashboard's lamps are one row
+  across the top; the tab bar has the run chip; Space pauses and runs, S and F10 step, and Cmd-I
+  opens no second window, all pressed in the Instruments window; a click on the Tables list gives
+  it the keys, and Down, End, Up and Home move its selection.
+- Shortcut checks (a launch of their own, no shot): the menu bar is set with the app menu, File,
+  Run, View and Window; Cmd-1 to Cmd-5 select the bottom tabs, Alt-Cmd-1 to 3 the right column's
+  segments, Ctrl-1 to 3 the speed; Cmd-L puts the keys in go-to (Space there does not run), Esc
+  gives them back to the window (Space runs again); View > Theme switches the theme and the menu
+  marks it.
+- Routine list check (14): a click on the selected routine gives the list the keys; Down, End and
+  Home move the selection.
+- Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
+- KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
+  shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
+- Message checks (31-33): a banner moves no panel and spans the window (`@banner`); a breakpoint stop shows as
+  `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
+  field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
+  clears the mark); a routine that ends with its log out of view raises one toast and no banner.
+- Layout checks (03, 04, 14, 15): every tab, and a running routine, leave the bottom panel, the
+  tab bar, the disassembly and the status bar where they were on the Memory tab; in 15 (the
+  Engine vehicle, the MIL and a running routine) the status bar is the window's bottom 22 px and
+  its counters sit inside the window, clear of the routine segment.
+- Split checks (34): a 120 px drag of the split moves it 120 px; every tab keeps that height; a
+  drag to the top stops at 60 % of the window; the settings hold the height, and the next launch
+  opens with it.
+- Break on check (35): a click opens the menu, and a click on its first row turns breaking on
+  breakpoints off (the count drops to 2).
+- A run of part of a set (`SHOTS`) updates only those shots' entries in `bounds-compare.txt`.
+- Each draw records the bounds of every probed box (`theme::probe`: toolbar, status, run-chip,
+  status-counters, status-routine, cpu, disasm, periph, right-select, bottom, bottom-tabs,
+  vehicle-select, vehicle-readouts, engine-controls, engine-switches, pip-row, rpm-row, cpu-pinned,
+  cpu-registers, pc-gutter, pc-fill; Instruments:
+  ins-tabs, ins-body, ins-run-chip, dash-lamps; and the `@` hover targets, which are left out of the theme comparison
+  because a button's width follows its label in the theme's face). `bounds/NAME.txt`
+  beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
+  the harness writes `ui-retro/shots/bounds-compare.txt` and fails if any shot's panels differ.
+
+## The views
+
+| Shot | How |
+|---|---|
+| 01 | Launch with the A9L ROM, paused, Memory tab |
+| 02 | Run at 1x, 12 s later (the HSO log is full) |
+| 03, 04 | HSO log tab, Trace tab (1 s each) |
+| 05 | Vehicle tab, Manual chosen by a click (from the Bench at launch), 1 s |
+| 06 | Right column, State, scrolled to the end |
+| 07 | Right column, Inputs (a click on its segment) |
+| 08 | Right column, Codes (a click on its segment) |
+| 09 | Right column back on State, a scroll over the CPU column (at the default split the register grid fits, so nothing moves) |
+| 10 | Engine chosen with a click in the Vehicle tab, 1 s, engine stopped |
+| 11 | Start, captured at once |
+| 12 | 8 s later, running |
+| 30 | 12 with Inputs selected, scrolled to the end (the HSI inputs the engine drives) |
+| 13 | 12 with the dyno on (RPM and Rollers in place of Brake) |
+| 14 | Routines tab |
+| 15 | "Cold start and warm-up" run, 6 s later |
+| 25 | The Vehicle tab during 15 (the routine drives the engine) |
+| 16-18 | Instruments while that routine runs: Dashboard, Tables, Curves |
+| 19 | Curves: "Closed-throttle spark vs RPM" (live cursor) |
+| 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
+| 21 | The same table as AFR |
+| 22 | The first undefined table |
+| 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
+| 24 | Launch with `/nonexistent/rom.bin` |
+| 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
+| 27 | Launch with the other ROM, Run 3 s, Vehicle tab (gated controls disabled) |
+| 28, 29 | 27 paused, with the mouse on Key cycle, then on the Engine segment (the profile tooltips) |
+| 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
+| 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
+| 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
+| 34 | A fresh launch, paused, the split between the columns and the bottom panel dragged 120 px up |
+| 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
+| 37 | 35, then a click on a disassembly row (selected) and F9 (a breakpoint on it) |
+| 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused |
+
+The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
+desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
+taller than the harness's and its timings are wall-clock.

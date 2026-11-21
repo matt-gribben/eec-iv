@@ -1,0 +1,27 @@
+image	eec-iv/mercury64/KID2/P3M.bin	instructions=4045366	watchdog_resets=98
+layout	ImageInfo { kind: I8065, size: 57344, bank_map: [8], slot_size: 57344, detected_by: "40 vectors to 0x205F and the reset code loads SP at R20", checksum: None }
+bidi	
+lso_expander_A	
+lso_expander_B	
+lso_expander_C	
+lso_expander_D	
+hsi_masks	00 a1
+hso_cmd	00	99	8:20e1
+hso_cmd	01	99	8:20e1
+hso_cmd	02	99	8:20e1
+hso_cmd	03	99	8:20e1
+hso_cmd	04	99	8:20e1
+hso_cmd	05	99	8:20e1
+hso_cmd	06	99	8:20e1
+hso_cmd	07	99	8:20e1
+hso_cmd	08	198	8:20e1,8:4046
+hso_cmd	09	99	8:20e1
+hso_cmd	0a	99	8:20e1
+hso_cmd	0b	99	8:20e1
+hso_cmd	0c	99	8:20e1
+hso_cmd	0d	99	8:20e1
+hso_cmd	0e	99	8:20e1
+hso_cmd	0f	99	8:20e1
+hso_cmd	16	99	8:21c1
+hso_pins_changed	0001000000
+ad_channels_selected	1 2 3 4 7 8 9 10 11 12 15

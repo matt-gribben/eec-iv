@@ -14,6 +14,7 @@
 //! What the strategy allows (the plants, key cycles, STI, codes, readings) comes from the profile
 //! of the ledger its image matched ([`Machine::gate`]).
 
+use crate::controls::Driver;
 use crate::gates::{self, Control};
 use crate::labels::{self, Labels};
 use eec_emu::engine::{A9lReadings, EngineSim};
@@ -36,6 +37,9 @@ pub const TRACE_LEN: usize = 1000;
 /// How many instructions run between wall-clock checks.
 pub const CHECK_EVERY: u32 = 2048;
 
+/// The tooltip of Run for a routine that drives the engine while the vehicle is not Engine.
+pub const REQUIRES_ENGINE: &str = "Requires Engine vehicle";
+
 /// A ROM image held in memory (never written anywhere; Ford images are copyright).
 pub struct Rom {
     pub path: Option<PathBuf>,
@@ -45,7 +49,8 @@ pub struct Rom {
 
 impl Rom {
     pub fn from_path(path: PathBuf) -> Result<Rom, String> {
-        let image = std::fs::read(&path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+        let name = path.file_name().map_or_else(|| path.display().to_string(), |f| f.to_string_lossy().into_owned());
+        let image = std::fs::read(&path).map_err(|e| format!("Can't open {name}: {}", io_cause(&e)))?;
         Ok(Rom::from_bytes(Some(path), image))
     }
 
@@ -54,8 +59,20 @@ impl Rom {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "(in memory)".into());
+            .unwrap_or_else(|| "Untitled".into());
         Rom { path, name, image }
+    }
+}
+
+/// A file error in plain words ("file not found", not "No such file or directory (os error 2)").
+pub fn io_cause(e: &std::io::Error) -> String {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::NotFound => "file not found".into(),
+        K::PermissionDenied => "permission denied".into(),
+        K::IsADirectory => "it is a folder".into(),
+        K::InvalidData => "unreadable data".into(),
+        k => k.to_string(),
     }
 }
 
@@ -73,11 +90,9 @@ pub enum StopReason {
 impl fmt::Display for StopReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            StopReason::Breakpoint(pc) => write!(f, "Breakpoint hit at {pc:04X}"),
+            StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc:04X}"),
             StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr:04X}"),
-            StopReason::WatchdogReset { at } => {
-                write!(f, "Watchdog reset after the instruction at {at:04X}; the CPU restarted at 2000")
-            }
+            StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at:04X}"),
         }
     }
 }
@@ -122,6 +137,21 @@ pub struct Inputs {
     pub pip_rpm: f32,
     /// What the module is plugged into, where the strategy's profile allows it.
     pub plant: Plant,
+}
+
+/// A toolbar command that also has a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    RunPause,
+    Step,
+    Reset,
+    KeyCycle,
+    Instruments,
+}
+
+#[cfg(test)]
+impl Command {
+    pub const ALL: [Command; 5] = [Command::RunPause, Command::Step, Command::Reset, Command::KeyCycle, Command::Instruments];
 }
 
 /// What the module is plugged into.
@@ -303,7 +333,6 @@ pub struct PeriphView {
     /// 10-bit result of the last conversion (decoded from SFR 04/05).
     pub ad_result: u16,
     pub watchdog_enabled: bool,
-    pub watchdog_kicks: u64,
     pub interrupts: [u64; 8],
 }
 
@@ -393,7 +422,7 @@ impl Machine {
 
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
-        let cpu = machine_with_rom(&rom.image).map_err(|e| format!("can't load {}: {e}", rom.name))?;
+        let cpu = machine_with_rom(&rom.image).map_err(|e| format!("Can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
@@ -408,6 +437,19 @@ impl Machine {
         self.cursor = TableCursor::for_image(&cpu.bus);
         // Gate: CONSUMERS[definition] "ui instruments tables and curves".
         self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
+        // Units as the UI writes them ("°BTDC").
+        if let Some(d) = self.definition.as_mut() {
+            use crate::instruments::display_unit;
+            for t in &mut d.tables {
+                t.unit = display_unit(&t.unit);
+                t.rows.unit = display_unit(&t.rows.unit);
+                t.cols.unit = display_unit(&t.cols.unit);
+            }
+            for f in &mut d.functions {
+                f.x_unit = display_unit(&f.x_unit);
+                f.y_unit = display_unit(&f.y_unit);
+            }
+        }
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         // A grounded STI does not carry over to a strategy whose STI switch is disabled (it
@@ -507,6 +549,42 @@ impl Machine {
         Ok(())
     }
 
+    /// Whether Run may start routine `r`: the strategy must allow its steps
+    /// ([`Machine::routine_gate`]), and a routine that drives the engine needs Engine as the
+    /// vehicle. Otherwise the tooltip of the disabled Run.
+    pub fn routine_run_gate(&self, r: &eec_emu::routine::Routine) -> Result<(), &'static str> {
+        self.routine_gate(r)?;
+        if r.needs_engine() && self.plant() != Plant::Engine {
+            return Err(REQUIRES_ENGINE);
+        }
+        Ok(())
+    }
+
+    /// What drives HSI pin `i` when it is not the user's switch: the plant (the engine or the
+    /// bench). `None` for a pin the user owns, or one the user's PIP control drives
+    /// ([`Machine::pip_generated`]).
+    pub fn hsi_driver(&self, i: usize) -> Option<Driver> {
+        if self.owned_hsi() >> i & 1 == 1 {
+            return Some(if self.engine().is_some() { Driver::Engine } else { Driver::Bench });
+        }
+        if self.generator_pins() >> i & 1 == 1 && !(i == 0 && self.pip_generated()) {
+            return Some(Driver::Bench);
+        }
+        None
+    }
+
+    /// The PIP generator's rate: the PIP control's in Manual, the one vehicle that shows it;
+    /// 0 (off) with any other vehicle, so a rate left set never drives HSI0 out of sight. The
+    /// control keeps the value for the user's return to Manual.
+    pub fn pip_generator_rpm(&self) -> f32 {
+        if self.plant() == Plant::None { self.inputs.pip_rpm } else { 0.0 }
+    }
+
+    /// Whether the PIP control's generator drives HSI0 now.
+    pub fn pip_generated(&self) -> bool {
+        self.owned_hsi() & 1 == 0 && self.pip_half_period(self.pip_generator_rpm()) != 0
+    }
+
     /// The STI pin, where the self-test profile gives one.
     pub fn sti_pin(&self) -> Option<u8> {
         // Gate: CONSUMERS[self_test] "ui STI switch".
@@ -574,7 +652,7 @@ impl Machine {
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
         let mut m = owned;
-        if self.pip_half_period(self.inputs.pip_rpm) != 0 && owned & 1 == 0 {
+        if self.pip_generated() {
             m |= 1;
         }
         if let (true, Some(b)) = (self.bench_active(), self.profile().and_then(|p| p.bench.as_ref())) {
@@ -622,7 +700,7 @@ impl Machine {
         let gen_pins = self.generator_pins();
         let want_levels = self.inputs.levels(self.sti_level_pin());
         let mut want_half = [0u64; 8];
-        want_half[0] = self.pip_half_period(self.inputs.pip_rpm);
+        want_half[0] = self.pip_half_period(self.pip_generator_rpm());
         if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
             want_half[b.bp_hsi as usize] = b.bp_half_period_states;
         }
@@ -670,7 +748,7 @@ impl Machine {
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
     /// reading the module's RAM: the weight's name and value, and each table's share, e.g.
-    /// "Lugtmr 8/32: Base part-throttle spark 75 %, ... 25 %".
+    /// "Blend  9574 75 %  95C4 25 %  Lugtmr 8/32".
     pub fn blend_line(&self, addr: u16) -> Option<String> {
         // Gate: CONSUMERS[dashboard] "ui relation lines".
         self.gate(Control::Dashboard).ok()?;
@@ -682,11 +760,20 @@ impl Machine {
         let full = r.full.max(1);
         let v = (w.read_raw(cpu) as i64).clamp(0, full);
         let pct = v as f64 / full as f64 * 100.0;
-        Some(format!("{} {v}/{full}: {} {:.0} %, {} {:.0} %", w.name, a.def.name, 100.0 - pct, b.def.name, pct))
+        Some(format!("Blend  {:04X} {:.0} %  {:04X} {:.0} %  {} {v}/{full}", a.def.addr, 100.0 - pct, b.def.addr, pct, w.name))
     }
 
     /// Whether Key cycle does anything now: a ROM is loaded and the strategy has a key-cycle
     /// profile. Cmd-K is a no-op otherwise.
+    /// Whether `cmd`'s toolbar button is enabled. Its shortcut and its menu item do nothing while
+    /// it is not: the button and the action handler both ask here.
+    pub fn enabled(&self, cmd: Command) -> bool {
+        match cmd {
+            Command::KeyCycle => self.can_key_cycle(),
+            Command::RunPause | Command::Step | Command::Reset | Command::Instruments => self.cpu.is_some(),
+        }
+    }
+
     pub fn can_key_cycle(&self) -> bool {
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         self.cpu.is_some() && self.gate(Control::KeyCycle).is_ok()
@@ -870,7 +957,6 @@ impl Machine {
             ad_channel: ad_lo & 0x0F,
             ad_result: ((ad_hi as u16) << 2) | (ad_lo >> 6) as u16,
             watchdog_enabled: p.watchdog_enabled,
-            watchdog_kicks: p.watchdog_kicks,
             interrupts: cpu.stats.interrupts,
         })
     }
@@ -933,6 +1019,19 @@ pub(crate) mod tests {
         let mut m = Machine::default();
         m.load(r).expect("synthetic ROM loads");
         m
+    }
+
+    /// A ROM that can't be opened is named by its file name with the cause in plain words; the
+    /// path is left for the banner's tooltip. A load of no CPU leaves Reset with nothing to do.
+    #[test]
+    fn open_errors_name_the_file_not_the_path() {
+        let e = Rom::from_path(PathBuf::from("/nonexistent-eec-ui/dir/rom.bin")).err().unwrap();
+        assert_eq!(e, "Can't open rom.bin: file not found");
+        let dir = std::env::temp_dir();
+        let e = Rom::from_path(dir.clone()).err().unwrap();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(e, format!("Can't open {name}: it is a folder"));
+        assert!(Machine::default().reset().is_err());
     }
 
     #[test]
@@ -1149,6 +1248,24 @@ pub(crate) mod tests {
         Some(m)
     }
 
+    /// With no ROM every toolbar command (and so its shortcut) is off; with a ROM all are on but
+    /// Key cycle, which needs the strategy's KAM range.
+    #[test]
+    fn commands_need_a_rom_and_key_cycle_a_kam_range() {
+        let none = Machine::default();
+        for c in Command::ALL {
+            assert!(!none.enabled(c), "{c:?} with no ROM");
+        }
+        let m = machine(spin_rom());
+        for c in Command::ALL {
+            assert_eq!(m.enabled(c), c != Command::KeyCycle, "{c:?} on a synthetic ROM");
+        }
+        let Some(a9l) = a9l() else { return };
+        for c in Command::ALL {
+            assert!(a9l.enabled(c), "{c:?} on A9L");
+        }
+    }
+
     /// The A9L labels (and bench) follow the code, not the file name: the A9L bytes under another
     /// name get them, a GUF1 image whose file name says nothing gets generic labels, and so does
     /// a ROM named A9L that is not A9L.
@@ -1160,12 +1277,52 @@ pub(crate) mod tests {
         m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
         assert_eq!(m.labels.name, "A9L");
         assert!(m.definition.is_some());
+        // Angle units as the UI writes them (§3.1): "°BTDC", never "° BTDC".
+        let d = m.definition.as_ref().unwrap();
+        let units: Vec<&str> = d.tables.iter().flat_map(|t| [t.unit.as_str(), &t.rows.unit, &t.cols.unit]).chain(d.functions.iter().flat_map(|f| [f.x_unit.as_str(), &f.y_unit])).collect();
+        assert!(units.contains(&"°BTDC") && !units.iter().any(|u| u.contains("° ")), "{units:?}");
         let a9p = std::fs::read(corpus.join("eecanalyzer/GUF1/A9P.BIN")).unwrap();
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
         assert_eq!(m.labels.name, "generic");
         assert!(m.definition.is_none());
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
         assert_eq!(m.labels.name, "generic");
+    }
+
+    /// The blend line names both tables by address with their shares and the weight, and the
+    /// shares add up to 100 %.
+    #[test]
+    fn blend_line_reads_as_addresses_and_shares() {
+        let Some(m) = a9l() else { return };
+        let l = m.ledger.unwrap();
+        let base = l.table("spark_base").unwrap().def.addr;
+        let line = m.blend_line(base).unwrap();
+        let w: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!((w[0], w[1], w[4]), ("Blend", "9574", "95C4"), "{line}");
+        let (a, b): (f64, f64) = (w[2].parse().unwrap(), w[5].parse().unwrap());
+        assert_eq!(a + b, 100.0, "{line}");
+        assert_eq!(w[7], "Lugtmr", "{line}");
+        assert!(w[8].ends_with("/32"), "{line}");
+    }
+
+    /// Run is refused for a routine that drives the engine until Engine is the vehicle (no plant
+    /// switch behind the user's back); a self-test routine without engine steps runs on any
+    /// vehicle; and a strategy without the engine profile names that first.
+    #[test]
+    fn routine_run_needs_the_engine_vehicle() {
+        let Some(mut m) = a9l() else { return };
+        let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();
+        let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
+        for p in [Plant::None, Plant::Bench] {
+            m.set_inputs(|i| i.plant = p);
+            assert_eq!(m.routine_run_gate(&drive), Err(REQUIRES_ENGINE), "{p:?}");
+            assert_eq!(m.routine_run_gate(&koeo), Ok(()), "{p:?}");
+        }
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        assert_eq!(m.routine_run_gate(&drive), Ok(()));
+        assert_eq!(m.routine_run_gate(&koeo), Ok(()));
+        m.load(spin_rom()).unwrap();
+        assert_eq!(m.routine_run_gate(&drive), Err("Unknown strategy"));
     }
 
     /// Runs `secs` of emulated time in `slice`-state runs, as the UI's ticks do.
@@ -1355,6 +1512,27 @@ pub(crate) mod tests {
         // Grounding STI reaches the pin.
         m.set_inputs(|i| i.sti_grounded = true);
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+    }
+
+    /// The PIP control's generator runs in Manual only: a rate left set stops driving HSI0 on
+    /// the bench (where no PIP control is shown) and comes back with Manual.
+    #[test]
+    fn the_pip_generator_runs_in_manual_only() {
+        let mut m = a9l().expect("the A9L ROM is in the repository");
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 1500.0;
+        });
+        let wave = |m: &Machine| m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0);
+        assert!(wave(&m) > 0 && m.pip_generated() && m.generator_pins() & 1 == 1);
+        assert_eq!(m.hsi_driver(0), None, "the user's own PIP control drives it");
+        m.set_inputs(|i| i.plant = Plant::Bench);
+        assert!(m.bench_active());
+        assert_eq!(wave(&m), 0, "no PIP on the bench");
+        assert!(!m.pip_generated() && m.generator_pins() & 1 == 0);
+        assert_eq!(m.inputs().pip_rpm, 1500.0, "the control keeps the user's value");
+        m.set_inputs(|i| i.plant = Plant::None);
+        assert!(wave(&m) > 0, "back in Manual the generator runs again");
     }
 
     #[test]

@@ -1,0 +1,46 @@
+# run: python3 -I tools/cyl_diff.py <eec-dis built from main 8f1fc90> research/09-calibrations/roms/public/eec-v/eecanalyzer/CDAN4
+# decode shown is from FTE1 (V8); each line: bank:addr of the byte, then the eec-dis instruction that contains it (majority over 44 start offsets)
+# bytes equal to 6 in all 10 V6 images and 8 in all 13 V8 images: 43
+1:47ab	1:47aa: 02,08               cplw  R8
+1:6dbe	1:6dbd: 99,08,52            cmpb  R52,8
+1:6fad	1:6fac: b1,08,4b            ldb   R4b,8
+1:700b	1:700a: 9d,08,4a            divb  R4a,8
+1:7064	1:7063: ad,08,58            ldzbw R58,8
+1:72df	1:72de: ad,08,48            ldzbw R48,8
+1:7a2f	1:7a2e: 99,08,4a            cmpb  R4a,8
+1:7b8e	1:7b8d: 99,08,4c            cmpb  R4c,8
+1:7be5	1:7be4: ad,08,4a            ldzbw R4a,8
+1:7f77	1:7f76: ad,08,58            ldzbw R58,8
+1:8058	1:8057: ad,08,50            ldzbw R50,8
+1:80ac	1:80ab: 75,08,48            ad2b  R48,8
+1:80b6	1:80b5: 9d,08,48            divb  R48,8
+1:80e9	1:80e8: ad,08,4c            ldzbw R4c,8
+1:8316	1:8315: 75,08,48            ad2b  R48,8
+1:9b13	1:9b12: ad,08,38            ldzbw R38,8
+1:9c3c	1:9c3b: ad,08,24            ldzbw R24,8
+1:9d7c	1:9d7b: ad,08,34            ldzbw R34,8
+1:a50e	1:a50d: ad,08,36            ldzbw R36,8
+1:c73d	1:c73c: ad,08,34            ldzbw R34,8
+8:2243	8:2242: b1,08,46            ldb   R46,8
+8:224f	8:224e: ad,08,38            ldzbw R38,8
+8:227c	8:227b: ad,08,34            ldzbw R34,8
+8:4cfa	8:4cf9: ad,08,24            ldzbw R24,8
+8:5d39	8:5d38: ad,08,40            ldzbw R40,8
+8:6b00	8:6aff: b1,08,3c            ldb   R3c,8
+8:84a9	8:84a8: 75,08,24            ad2b  R24,8
+8:84b0	8:84af: ad,08,32            ldzbw R32,8
+8:8506	8:8505: ad,08,42            ldzbw R42,8
+8:8558	8:8557: ad,08,36            ldzbw R36,8
+8:89fd	8:89fc: ad,08,30            ldzbw R30,8
+8:8a4b	8:8a4a: ad,08,44            ldzbw R44,8
+8:8a5d	8:8a5c: b1,08,34            ldb   R34,8
+8:8b0c	8:8b0b: ad,08,38            ldzbw R38,8
+8:8b2b	8:8b2a: ad,08,46            ldzbw R46,8
+8:8b59	8:8b58: ad,08,46            ldzbw R46,8
+8:8bd4	8:8bd3: b1,08,34            ldb   R34,8
+8:8bf1	8:8bf0: ad,08,46            ldzbw R46,8
+8:8cd7	8:8cd6: ad,08,38            ldzbw R38,8
+8:8ffe	8:8ffd: 9d,08,46            divb  R46,8
+8:9e1c	8:9e1b: b1,08,35            ldb   R35,8
+8:a149	8:a148: ad,08,38            ldzbw R38,8
+8:bc18	8:bc17: ad,08,24            ldzbw R24,8

@@ -1,6 +1,5 @@
 name City drive
-about Three stop-start cycles through first, second and third, braking to a stop and idling
-about at each light. Starts warm.
+about Three stop-start cycles through first, second and third; starts warm
 ambient 20
 warmup 1
 engine-temp 88

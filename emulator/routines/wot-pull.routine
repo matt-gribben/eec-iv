@@ -1,5 +1,5 @@
 name Wide-open-throttle pull
-about Roll in second at about 20 mph, then full throttle to 5500 RPM. Starts warm.
+about Full throttle in second from 20 mph to 5500 rpm; starts warm
 ambient 20
 warmup 1
 engine-temp 88

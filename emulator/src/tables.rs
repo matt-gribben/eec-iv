@@ -352,8 +352,10 @@ pub struct TableDef {
     pub decimals: usize,
     pub rows: Axis,
     pub cols: Axis,
-    /// When the strategy uses it.
+    /// When the strategy uses it, in one short line (the UI shows it).
     pub used_when: String,
+    /// Longer notes on it (the ledger entry's `note`; session output only).
+    pub notes: String,
 }
 
 impl TableDef {

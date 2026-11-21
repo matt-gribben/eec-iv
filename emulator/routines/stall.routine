@@ -1,6 +1,5 @@
 name Stall and restart
-about Pull away in first, then drop straight into fifth at walking pace: the engine lugs and
-about stalls. Back to neutral and restart. Starts warm.
+about Pull away in first, drop into fifth at walking pace to stall, then restart; starts warm
 ambient 20
 warmup 1
 engine-temp 88

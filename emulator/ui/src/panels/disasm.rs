@@ -2,11 +2,12 @@
 //! Rows are decoded with `Cpu::decode_at` (peek-based) while rendering. Click the gutter to
 //! toggle a breakpoint; "Follow PC" keeps the current instruction in view.
 
-use crate::app::{EecApp, display_path};
-use crate::theme::{self, BP_RED, MONO, PC_BG, ROW_H};
+use crate::app::EecApp;
+use crate::machine::BreakOn;
+use crate::theme;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::Input;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -16,21 +17,14 @@ use std::ops::Range;
 
 impl EecApp {
     pub(crate) fn render_disasm(&mut self, cx: &mut Context<Self>) -> Div {
-        let border = theme::border(cx);
-        let muted = theme::muted(cx);
         let has_rom = self.has_rom();
 
-        let header = h_flex()
-            .flex_wrap()
-            .gap_2()
-            .px_2()
-            .py(px(6.))
-            .border_b_1()
-            .border_color(border)
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Disassembly"))
-            .child(div().w(px(130.)).flex_none().child(Input::new(&self.goto_input).small().font_family(MONO).disabled(!has_rom)))
+        let header = theme::header_bar("Disassembly")
+            .child(theme::goto_input("goto", &self.goto_input, self.goto_invalid, has_rom))
             .child(
                 Checkbox::new("follow")
+                    .xsmall()
+                    .tab_stop(false)
                     .label("Follow PC")
                     .checked(self.follow_pc)
                     .on_click(cx.listener(|this, on: &bool, window, cx| {
@@ -43,11 +37,12 @@ impl EecApp {
                     })),
             )
             .child(div().flex_1())
+            .child(theme::probe(div().flex_none().child(self.render_break_on(cx)), "@break-on"))
             .child(
                 Button::new("clear-bps")
                     .xsmall()
                     .ghost()
-                    .label(format!("Clear breakpoints ({})", self.machine.breakpoints.len()))
+                    .child(h_flex().gap_1().child("Clear breakpoints").child(div().font_family(theme::mono()).child(self.machine.breakpoints.len().to_string())))
                     .tab_stop(false)
                     .disabled(self.machine.breakpoints.is_empty())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -57,42 +52,68 @@ impl EecApp {
                     })),
             );
 
-        let tried_default = self.tried_default.as_deref().map(display_path);
         let body = if has_rom {
             div()
                 .relative()
                 .flex_1()
                 .min_h_0()
+                .bg(theme::tok().c.list)
                 .child(
                     uniform_list("disasm", self.listing.rows.len(), cx.processor(Self::disasm_rows))
                         .track_scroll(&self.disasm_scroll)
                         .size_full(),
                 )
                 .vertical_scrollbar(&self.disasm_scroll)
+                .children(theme::bevel(theme::Frame::Sunken))
                 .into_any_element()
         } else {
-            v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_2()
-                .text_color(muted)
-                .child(div().text_size(px(15.)).child("No ROM loaded"))
-                .child("Open a ROM image with Open ROM... (Cmd-O) or pass it on the command line:")
-                .child(div().font_family(MONO).child("eec-ui path/to/rom.bin"))
-                .children(tried_default.map(|p| {
-                    div().w_full().px_4().text_center().text_size(px(theme::T_NOTE)).child(format!("Default looked for: {p}"))
-                }))
-                .into_any_element()
+            let open = Button::new("open-empty").xsmall().label("Open ROM").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.refocus(window, cx);
+                this.open_rom_dialog(cx);
+            }));
+            theme::empty("No ROM", Some(theme::main_action(open, true))).into_any_element()
         };
 
-        v_flex().flex_1().min_w_0().h_full().child(header).child(body)
+        theme::probe(v_flex().flex_1().min_w_0().h_full().child(header).child(body), "disasm")
+    }
+
+    /// `Break on` with the number of events that stop a run; its menu checks Breakpoints, Illegal
+    /// and Watchdog.
+    fn render_break_on(&self, cx: &mut Context<Self>) -> AnyElement {
+        let app = cx.entity().downgrade();
+        let menu_button = Button::new("break-on")
+            .xsmall()
+            .tab_stop(false)
+            .child(h_flex().gap_1().child("Break on").child(div().font_family(theme::mono()).child(break_on_count(self.machine.break_on).to_string())))
+            .dropdown_menu(move |menu, _, cx| {
+                let Some(on) = app.upgrade().map(|a| a.read(cx).machine.break_on) else { return menu };
+                let item = |label: &'static str, checked: bool, set: fn(&mut BreakOn, bool)| {
+                    let app = app.clone();
+                    // The label at the control size (the kit's menu text is a step larger).
+                    PopupMenuItem::element(move |_, _| div().text_size(px(theme::tok().t_ui)).child(label)).checked(checked).on_click(move |_, window, cx| {
+                        let _ = app.update(cx, |this, cx| {
+                            set(&mut this.machine.break_on, !checked);
+                            this.refocus(window, cx);
+                            cx.notify();
+                        });
+                    })
+                };
+                menu.item(item("Breakpoints", on.breakpoints, |b, v| b.breakpoints = v))
+                    .item(item("Illegal", on.illegal, |b, v| b.illegal = v))
+                    .item(item("Watchdog", on.watchdog, |b, v| b.watchdog = v))
+            });
+        match theme::bevel(theme::Frame::Raised) {
+            Some(frame) => div().relative().flex_none().child(menu_button).child(frame).into_any_element(),
+            None => menu_button.into_any_element(),
+        }
     }
 
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
         let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
-        let muted = theme::muted(cx);
-        let pc = cpu.pc;
+        let muted = theme::muted();
+        let c = theme::tok().c;
+        // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
+        let pc = shown_pc(self.running, self.pc_mark, cpu.pc);
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -102,43 +123,66 @@ impl EecApp {
                 let _ = write!(bytes, "{:02X} ", cpu.bus.peek8(addr.wrapping_add(k)));
             }
             let here = addr == pc;
+            let selected = self.disasm_sel == Some(addr) && !here;
             let bp = self.machine.breakpoints.contains(addr);
+            let (fill, fg) = pc_row_fill(self.running, here, selected);
+            // The gutter stays outside the row's fill, so a breakpoint dot always sits on the
+            // list's own background.
+            let gutter = div()
+                .id(("gutter", i))
+                .w(px(20.))
+                .h_full()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(c.hover))
+                .active(|s| s.bg(c.selected))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        this.machine.breakpoints.toggle(addr);
+                        // Stopping propagation also skips the root's focus-on-click.
+                        this.refocus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(c.error)));
+            let line = h_flex()
+                .id(("dis-line", i))
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .map(|d| match fill {
+                    Some(bg) => d.bg(bg),
+                    None => d.hover(|s| s.bg(c.hover)),
+                })
+                .when_some(fg, |d, fg| d.text_color(fg))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        this.disasm_sel = Some(addr);
+                        this.refocus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
+                .child(div().w(px(44.)).child(format!("{addr:04X}")))
+                .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
+                .child(ins.to_string());
             out.push(
                 h_flex()
                     .id(("dis", i))
-                    .h(px(ROW_H))
+                    .h(px(theme::tok().row))
                     .w_full()
-                    .font_family(MONO)
-                    .text_size(px(theme::T_UI))
+                    .font_family(theme::mono())
+                    .text_size(px(theme::tok().t_ui))
                     .whitespace_nowrap()
-                    .when(here, |d| d.bg(rgb(PC_BG)).text_color(rgb(0xFFFFFF)))
-                    .child(
-                        div()
-                            .id(("gutter", i))
-                            .w(px(20.))
-                            .h_full()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgba(0xFFFFFF14)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                                    this.machine.breakpoints.toggle(addr);
-                                    // Stopping propagation also skips the root's focus-on-click.
-                                    this.refocus(window, cx);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                            .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(rgb(BP_RED)))),
-                    )
-                    .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
-                    .child(div().w(px(44.)).child(format!("{addr:04X}")))
-                    .child(div().w(px(150.)).when(!here, |d| d.text_color(muted)).child(bytes))
-                    .child(ins.to_string()),
+                    .child(if here { theme::probe(gutter, "pc-gutter") } else { gutter })
+                    .child(if here { theme::probe(line, "pc-fill") } else { line }),
             );
         }
         out
@@ -156,5 +200,59 @@ impl EecApp {
         if let Some(r) = row {
             self.disasm_scroll.scroll_to_item_strict(r, ScrollStrategy::Center);
         }
+    }
+}
+
+/// The fill and text colour of a disassembly row: the PC row in the accent (at 40 % while
+/// running, so the moving row is quieter, with the theme's text on it; full while paused, with
+/// ON_ACCENT); a selected row in SELECTED; any other row unfilled.
+pub fn pc_row_fill(running: bool, pc: bool, selected: bool) -> (Option<Hsla>, Option<Hsla>) {
+    pc_row_fill_in(theme::tok(), running, pc, selected)
+}
+
+/// [`pc_row_fill`] in the theme `t`.
+pub fn pc_row_fill_in(t: &theme::Tokens, running: bool, pc: bool, selected: bool) -> (Option<Hsla>, Option<Hsla>) {
+    let c = t.c;
+    match (pc, running, selected) {
+        (true, true, _) => (Some(Hsla::from(c.accent).opacity(RUNNING_PC_ALPHA)), Some(c.text.into())),
+        (true, false, _) => (Some(c.accent.into()), Some(c.on_accent.into())),
+        (false, _, true) => (Some(c.selected.into()), Some(c.on_selected.into())),
+        (false, _, false) => (None, None),
+    }
+}
+
+/// The PC every PC display shows (the disassembly's PC row and the CPU column's PC): while
+/// running, the PC at the last re-centre `mark`, so the two agree in every frame; paused, the
+/// live PC.
+pub fn shown_pc(running: bool, mark: Option<u16>, live: u16) -> u16 {
+    if running { mark.unwrap_or(live) } else { live }
+}
+
+/// The PC row's accent alpha while running.
+pub const RUNNING_PC_ALPHA: f32 = 0.4;
+
+/// How many kinds of event stop a run.
+pub fn break_on_count(b: BreakOn) -> usize {
+    [b.breakpoints, b.illegal, b.watchdog].into_iter().filter(|on| *on).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{break_on_count, shown_pc};
+    use crate::machine::BreakOn;
+
+    /// Running, the PC shown is the re-centre's (both displays stale together); paused, live.
+    #[test]
+    fn the_pc_shown_is_one_pc() {
+        assert_eq!(shown_pc(true, Some(0x2159), 0x216E), 0x2159);
+        assert_eq!(shown_pc(true, None, 0x216E), 0x216E);
+        assert_eq!(shown_pc(false, Some(0x2159), 0x216E), 0x216E);
+    }
+
+    #[test]
+    fn break_on_counts_the_checked_events() {
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: true, watchdog: true }), 3);
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: false, watchdog: true }), 2);
+        assert_eq!(break_on_count(BreakOn { breakpoints: false, illegal: false, watchdog: false }), 0);
     }
 }

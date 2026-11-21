@@ -249,7 +249,7 @@ fn routines_needing_the_engine_say_so() {
     let mut s = load(&rom);
     let r = s.execute(Command::Routine { source: RoutineSource::Builtin("city-drive".into()), max_seconds: Some(10.0) }).unwrap();
     assert_eq!(r.get("status").and_then(Value::as_str), Some("aborted"));
-    assert!(r.get("reason").and_then(Value::as_str).unwrap().contains("engine"), "{r:?}");
+    assert_eq!(r.get("reason").and_then(Value::as_str), Some("Requires Engine vehicle"), "{r:?}");
 }
 
 fn list(v: &Value, key: &str) -> Vec<Value> {
@@ -335,7 +335,7 @@ fn refuses_a9l_features(s: &mut Session, what: &str) {
         log.iter().filter(|l| l.get("kind").and_then(Value::as_str) == Some("fail") && l.get("line").and_then(Value::as_i64) > Some(0)).filter_map(|l| l.get("text").and_then(Value::as_str)).map(str::to_string).collect::<Vec<_>>()
     };
     let text = "expect ecu-rpm >= 0\nexpect lambse 0..10\nexpect not closed-loop\nexpect spark-cmd -90..90\nwait until synced timeout 0.2\n";
-    let want = ["ecu-rpm >= 0: not available", "lambse in 0..10: not available", "closed-loop clear: not available", "spark-cmd in -90..90: not available", "timed out waiting for synced set (it is n/a)"];
+    let want = ["ecu-rpm >= 0: not available", "lambse in 0..10: not available", "closed-loop clear: not available", "spark-cmd in -90..90: not available", "Timeout: synced set (--)"];
     assert_eq!(fails(text, 5.0), want, "{what}: module-only signals");
     assert_eq!(fails("sti ground\nwait 57\nexpect codes 11 10 11\nsti open\n", 70.0), ["codes: wanted 11 10 11, none sent"], "{what}: codes");
 }
@@ -614,7 +614,8 @@ fn engine_command_and_routines_share_ranges() {
         (engine(|e| e.mph = Some(-1.0)), "rollers -1", "mph must be 0-200"),
         (engine(|e| e.ambient = Some(61.0)), "ambient 61", "ambient must be -40 to 60"),
         (engine(|e| e.temperature = Some(131.0)), "engine-temp 131", "temperature must be -40 to 130"),
-        (engine(|e| e.warmup_rate = Some(1001.0)), "warmup 1001", "warmup_rate must be 0-1000"),
+        // The session key is warmup_rate, the routine keyword warmup (checked below).
+        (engine(|e| e.warmup_rate = Some(1001.0)), "warmup 1001", "must be 0-1000"),
         (engine(|e| e.throttle = Some(100.5)), "throttle 100.5", "throttle must be 0-100"),
     ] {
         let e = s.execute(set).unwrap_err();
@@ -626,6 +627,10 @@ fn engine_command_and_routines_share_ranges() {
         }
         assert!(r.contains(part), "routine '{step}': {r}");
     }
+    let e = s.execute(engine(|e| e.warmup_rate = Some(1001.0))).unwrap_err();
+    assert!(e.contains("warmup_rate must be 0-1000"), "engine: {e}");
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("warmup 1001\n".into()), max_seconds: Some(1.0) }).unwrap_err();
+    assert!(r.contains("warmup must be 0-1000"), "routine: {r}");
     // Nothing reached the engine.
     let st = s.execute(engine(|_| {})).unwrap();
     assert_eq!((num(&st, "target_rpm"), num(&st, "ambient"), num(&st, "warmup_rate")), (700.0, 20.0, 1.0));

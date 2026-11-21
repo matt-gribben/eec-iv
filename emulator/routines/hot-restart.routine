@@ -1,5 +1,5 @@
 name Hot restart
-about Stop a hot engine, let it heat-soak for a minute, and restart it.
+about Stop a hot engine, heat-soak for a minute, restart
 ambient 20
 warmup 1
 engine-temp 98
