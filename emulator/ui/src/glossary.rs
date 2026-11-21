@@ -246,7 +246,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (STI, SIG RTN); 06-diagnostics/technical-notes.md
     ("inputs.STI grounded", "Self-test input grounded\nSTI held to signal return, as for a self-test."),
     // 05-hardware-io/engine-sim-a9l.md §3 (pulse rows: activity, frequency and duty); emulator/src/periph.rs (HsoEdgeRing::rate)
-    ("inputs.pulse", "Frequency and duty\nHow fast the pin switches, and the share of each cycle it is high."),
+    ("inputs.pulse", "Frequency and duty\nHow fast the pin switches and the share of each cycle it is high; the lamp is lit meanwhile."),
     // ------------------------------------------------------------------- codes pane
     // 06-diagnostics/technical-notes.md §2.3
     ("codes.Run KOEO", "Key on, engine off self-test\nRuns the on-demand test with the engine stopped."),
