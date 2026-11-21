@@ -29,7 +29,7 @@ Tables synthesized for emulator/RE work. Prefer Ford manuals for contested cells
 | Address modes | 6 | 6 | 6 |
 | Watchdog | yes | yes | yes |
 | Analog inputs | 13 (classic) | 16 | **16** |
-| A/D conversion time (table, µs) | longer | 28.5 | **8.7** *(verify)* |
+| A/D conversion time (table, µs) | longer | 28.5 | **8.7** in Table 1-2; resolved as **174 states = 26.1 µs** @ 20 MHz (io-timing.md §5.1) |
 | Sample/hold | — | yes | yes |
 | Real-time started conversion | — | yes | yes |
 | HSI inputs | 8 | 8 | 8 |
@@ -388,7 +388,8 @@ Reset clears PSW b8–b9 → RAM bank **0**.
 | 8065 HSO res @ 20 MHz | 4.8 µs | Ford table |
 | 8065 HSI res @ 20 MHz | 4.8 µs | Ford prose |
 | ROMBANK overhead | +4 machine states, +2 bytes | Software Manual |
-| Community EEC-V clock | 24 MHz | eectuning |
+| Community EEC-V clock | 24 MHz | eectuning (CONFLICT C21) |
+| EEC-V clock from the ROMs | 18 MHz (P3M, CCAQA FACT; CDAN4, CDAN6, CQAB1 INFERENCE); RZASA, NGIC9 15-20 MHz | [io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1 |
 | Manual max (8065 table) | 20 MHz | Ford Table 1-2 |
 
 ---

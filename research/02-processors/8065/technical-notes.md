@@ -93,11 +93,11 @@ The 8065 is a **16-bit** machine with:
 - Maximum operating frequency in summary table: **20 MHz**
 - HSO output resolution listed: **4.8 µs** @ 20 MHz 8065 operation
 - HSI time resolution: **4.8 µs** @ 20 MHz
-- A/D conversion time listed: **8.7 µs** (table) / software manual narrative also cites **26.1 µs minimum** @ 20 MHz for sample-and-convert — **CONFLICT** in OCR/table presentation; treat conversion timing as **verify against original table + silicon**
+- A/D conversion time listed: **8.7 µs** (table) / chapter 6 and the pocket guide give **174 machine states = 26.1 µs** @ 20 MHz. **Resolved** ([io-timing.md §5.1](../../05-hardware-io/io-timing.md#51-the-8065-87-µs-vs-261-µs-conflict-c20-resolved)): 174 states is FACT; the 8.7 µs cell is 174 crystal periods entered in the wrong unit.
 
 **FACT (community eectuning):** EEC-V strategies often list processor clock **24 MHz**.
 
-**CONFLICT:** Manual table max 20 MHz vs community 24 MHz EEC-V.  
+**CONFLICT (C21 in [io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts)):** Manual table max 20 MHz (FACT) vs community 24 MHz EEC-V. From the ROMs ([io-timing.md §1.3.1](../../05-hardware-io/io-timing.md)): P3M and CCAQA are 18 MHz (FACT, two features), CDAN4/CDAN6/CQAB1 18 MHz (INFERENCE, strong), RZASA and NGIC9 15-20 MHz (INFERENCE); none is shown to need 24 MHz.  
 **INFERENCE:** Either later steppings / modules run faster than the printed table, or the “24 MHz” figure is crystal or peripheral related. Emulator should make crystal and state-time parameters configurable and not hard-code 15 MHz 8061 defaults when loading 8065 bins.
 
 ---
@@ -452,7 +452,7 @@ Bit *k* within each half of a word maps to the corresponding priority in that gr
 - Secondary HSI functions and expander pins change board netlists
 
 **FACT (BeagleBone PRU discussion, C. Grey / eectuning admin):**  
-8061/8065 clocks **12–24 MHz**; MBus runs at **1/3 processor clock**; goal of PRU project was real-time ROM substitution on MBus — same physical problem for both CPUs, but 8065 adds bank-select lines and different pinout.
+8061/8065 clocks **12–24 MHz** (community figure; Ford: 8061 5-18 MHz, 8065 7.5-20 MHz; the 8065 images on disk are 18 MHz where two ROM features agree: CONFLICT C21 in [`io-timing.md`](../../05-hardware-io/io-timing.md) §1.3.1, §10); MBus runs at **1/3 processor clock**; goal of PRU project was real-time ROM substitution on MBus — same physical problem for both CPUs, but 8065 adds bank-select lines and different pinout.
 
 **UNKNOWN:** Full authoritative 8065 pin table transcribed here — present in Hardware Reference §6-4; OCR available but needs clean re-key into [tables.md](tables.md).
 

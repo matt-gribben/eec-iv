@@ -19,6 +19,7 @@ Deep technical reference for the **Intel 8061** microcontroller as used in Ford 
 
 | File | Contents |
 |------|----------|
+| [../../05-hardware-io/io-timing.md](../../05-hardware-io/io-timing.md) | **Port and timing reference** (8061 and 8065 side by side): timer, HSO, HSI, LSO, BIDI, A/D, interrupts, watchdog, reset/pause, MBus AC timing, crystal per image, per-strategy rates, emulator model |
 | [technical-notes.md](technical-notes.md) | **Main deliverable** — architecture, buses, registers, peripherals, reset, timing, emulator notes |
 | [tables.md](tables.md) | Pinouts, memory maps, SFR bitfields, interrupt vectors, opcode map excerpts, timing tables |
 | [interrupt-vector.md](interrupt-vector.md) | 8061 interrupt model, vectors, priorities, entry/exit semantics |
@@ -31,8 +32,8 @@ Deep technical reference for the **Intel 8061** microcontroller as used in Ford 
 - **Architecture**: 16-bit RALU, **register-to-register** (no accumulator). Operates on on-chip register file + SFRs.
 - **Address space**: flat **64 KiB** program/data. Reset PC = **`0x2000`**. Interrupt vectors at **`0x2010`–`0x201E`**.
 - **On-chip RAM**: zero register `0000`–`0001`, SFRs `0002`–`000F`, stack pointer `0010`–`0011`, general register file **`0012`–`00FF`** (238 bytes). Marketing “256 bytes” includes SFR space.
-- **Clock**: external crystal ÷ 3 → one **machine state** (state time). At 15 MHz: **200 ns** / state. Master I/O timer ticks every **12** states (= **36**/f_xtal → **2.4 µs** @ 15 MHz).
-- **Peripherals**: 8× HSI (11-deep FIFO), 10× HSO (12-slot CAM + hold; cmd = channel/S/T), 13-channel 10-bit A/D (176 states), 8× LSO, 2× bidirectional I/O, watchdog, 8-source priority interrupts.
+- **Clock**: external crystal (5-18 MHz; images are built for 12, 15 or 18 MHz) ÷ 3 → one **machine state** (state time). At 15 MHz: **200 ns** / state. Master I/O timer ticks every **12** states (= **36**/f_xtal → **2.4 µs** @ 15 MHz). Crystal per image and every scaled figure: [io-timing.md §1](../../05-hardware-io/io-timing.md#1-crystal-machine-state-and-scaling).
+- **Peripherals**: 8× HSI (11-deep FIFO + holding register = 12 events; one capture per 16 states), 10× HSO (12-slot CAM + hold; cmd = channel/S/T; ≥ 2 ticks lead), 13-channel 10-bit A/D (176 states, no sample-and-hold), 8× LSO, 2× bidirectional I/O (≤ 12 states write-to-pin), watchdog (reference 0x05 every 46,080-49,152 states), 8-source two-level interrupts (entry 21 states on-chip stack, 23 off-chip). Limits and sources: [io-timing.md §2](../../05-hardware-io/io-timing.md#2-summary-per-io-unit-8061-and-8065-side-by-side).
 - **External bus**: **M-Bus** — 8-bit multiplexed, interruptible burst mode; companion ROMs (8361/876x) hold a **slave program counter**.
 - **ISA**: MCS-96-like six addressing modes; 8061-specific **`RETI`** (`F1`); **no** 8096 `BR` / `RST` opcodes as such; **no** bank opcodes (`BANK0`–`BANK3` / `ROMBANK` are **8065**).
 - **Second sources**: Toshiba (6126/6127), Motorola; slight timing differences reported on some Motorola 15/18 MHz parts.

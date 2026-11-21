@@ -1,0 +1,66 @@
+== M11
+test consumers_match_the_gate_sites ... FAILED
+test eec_iv_images_match_the_pre_8065_baseline ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.21s
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s
+test result: FAILED. 28 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.54s
+test reti_runs_one_instruction_before_the_next_interrupt ... FAILED
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+== M12
+test catalogue_ledgers_load ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test p3m_watchdog_expires_in_its_checksum_loop ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.15s
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.79s
+test result: FAILED. 29 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test watchdog_starts_on_a_write_to_0x05_and_is_serviced_by_a_read ... FAILED
+== M13
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test eec_iv_images_match_the_pre_8065_baseline ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test periph::tests::io_status_reset_value_and_bidi_read ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+test result: FAILED. 109 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: FAILED. 27 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.27s
+== M14
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test periph::tests::hsi0_hsi1_interrupt_regardless_of_mask_and_masked_pins_do_not_capture ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+test result: FAILED. 109 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+test result: FAILED. 26 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.29s
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+== M15
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+test result: FAILED. 27 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.05s
+done

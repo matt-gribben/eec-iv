@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 15:06:12
+@@ -37,7 +37,7 @@
+ /// Watchdog expiry window in machine states (Ford: 46,080 min .. 49,152 max). We use the max.
+ pub const WATCHDOG_STATES: u64 = 49_152;
+ /// A/D conversion time in machine states (Ford: 176).
+-pub const AD_STATES: u32 = 176;
++pub const AD_STATES: u32 = 174;
+ /// Machine states per second: 15 MHz crystal, 3 clocks per state.
+ pub const STATES_PER_SECOND: u64 = 5_000_000;
+ 

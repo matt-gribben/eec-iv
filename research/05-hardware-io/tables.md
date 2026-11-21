@@ -2,7 +2,8 @@
 
 Companion tables for [technical-notes.md](./technical-notes.md).  
 **FACT** sources: Tom Cloud *Technical Notes on the EEC-IV MCU* (eectec10 1997, eectch98 1998) unless noted.  
-Pinouts are **examples**, not universal.
+Pinouts are **examples**, not universal.  
+Port and timing limits for every on-chip unit (8061 and 8065), crystal scaling and per-strategy rates: **[io-timing.md](./io-timing.md)**; the tables below are corrected against it.
 
 ---
 
@@ -14,13 +15,13 @@ Pinouts are **examples**, not universal.
 | 0x02 | L.S. Port | L.S. Port | Low-speed outputs |
 | 0x03 | I/O Port | I/O Port | Bidirectional |
 | 0x04 | A/D LO | A/D channel command | Start conversion |
-| 0x05 | A/D HI | Watchdog | Kick watchdog on write |
-| 0x06–0x07 | Timer | — | Master I/O timer |
+| 0x05 | A/D HI | Watchdog | Kick watchdog on write (whether a read also services it: CONFLICT C26, [io-timing.md](./io-timing.md#10-conflicts)) |
+| 0x06–0x07 | Timer | — | Master I/O timer, **word read only**, +1 per 12 states |
 | 0x08 | INT MASK | INT MASK | Bit map of enables |
 | 0x09 | INT PEND | INT PEND | Pending flags |
 | 0x0A | I/O STATUS | I/O STATUS | FIFO/overflow status |
 | 0x0B | HSI sample | — | Captured pin state |
-| 0x0C | HSI mask | HSI mask | Edge enables |
+| 0x0C | HSI mask | HSI mask | Capture enables (any transition; the 8061 has no edge select) |
 | 0x0D | HSI data hold | HSO command hold | CAM command byte |
 | 0x0E–0x0F | HSI time hold | HSO time hold | 16-bit event time |
 
@@ -45,8 +46,10 @@ Pinouts are **examples**, not universal.
 | 4 | Interrupt status 1/0 int serv/prog exe |
 | 3 | A/D complete |
 | 2 | HSI data ready |
-| 1 | HSI input overflow |
-| 0 | HSO output overflow |
+| 1 | HSI potential overflow: set at ≥ 8 of 11 FIFO items, clear at ≤ 7 (HWREF Table 5-8) |
+| 0 | HSO holding buffer and/or CAM full |
+
+Bits 6-7 read 1; reset value 0xC8 (FACT, HWREF Fig 5-22, Table 5-9).
 
 ### HSO command byte fields (write 0x0D) — Architecture §5-3.8 / Cloud
 
@@ -300,12 +303,16 @@ The strategies in the public set compute **1540** − 25.6×° and clip to 68–
 | Resource | Count / depth | Tick (15 MHz xtal) |
 |----------|---------------|---------------------|
 | HSI channels | 8 | Capture on edge |
-| HSI FIFO | 11 × 24-bit (**Architecture**) | — |
+| HSI FIFO | 11 × 24-bit + holding register = **12 events** (**Architecture** 5-3.7) | capture ≥ 16 states apart; min pulse 2 states; data available 42-58 states after the edge |
 | HSO channels | 10 | Level set/clear at match |
 | HSO CAM | 12 × 24-bit + 1 hold (**Architecture**) | 1 slot/state; full scan = 1 timer tick |
-| Master timer | 16-bit, +1 per **12** states | **2.4 µs / count** |
+| Master timer | 16-bit, +1 per **12** states | **2.4 µs / count**; wrap 157.3 ms |
+| HSO lead | command in the holding buffer ≥ 2 ticks before the event; tag = wanted count − 1 | ≥ 4.8 µs |
 | HSO status bit 0 | Buffer and/or CAM full | Overwrite hold if write while full |
-| A/D | 13 ch × 10-bit | EOC interrupt |
+| A/D | 13 ch × 10-bit, no sample-and-hold, **176 states** | 35.2 µs; EOC interrupt |
+| Watchdog | reference 0x05 every 46,080-49,152 states | 9.22-9.83 ms |
+
+8065 equivalents (30-slot CAM, 15-deep FIFO, 32-state tick, 174-state A/D) and the other crystals: [io-timing.md §1.2, §2](./io-timing.md#12-scaled-values).
 
 ---
 

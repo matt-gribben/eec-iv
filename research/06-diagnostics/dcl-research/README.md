@@ -28,6 +28,7 @@ Labels in every report: **FACT** = read from disassembly, a ROM byte, a run log 
 | `runs/widescan-no.txt` | Byte search of the 49 "no" images for window operands off any base register; 0 hits at reached instruction starts |
 | `runs/winops-no-sample.txt` | Window operands in the reached code of 8 "no" images (A9L, GUF1 A9P, 3DAC, L2L, VP1, 7DAC, 1DCD, PE) |
 | `tools/` | The `dclscan` crate (below) |
+| [`resolved/`](resolved/README.md) | DCL part 2 (2026-11-21): the five reports that settle KOEO and code reads at every rate, KOER, every command code, the error word, command 46/80, ZA0's UART 05 and the PID scales, with their small run logs; `resolved/verify.md` overrides the other four where they disagree |
 
 ## Tools
 

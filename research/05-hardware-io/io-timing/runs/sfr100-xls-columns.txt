@@ -1,0 +1,44 @@
+# The sfr-0x100 v002 module logs, read directly with xlrd 2.0.1 (scripts in tools/scripts: xls_dump.py, xls_seq.py).
+# Per column: {value: number of samples}. 65384 = 0xFF68, 65513 = 0xFFE9, 65311 = 0xFF1F, 65280 = 0xFF00.
+## 0x100_v002 2021_Apr_05_15-09-51 VILE 00.xls ['0x100_v002 2021_Apr_05_15-09-51']
+ sheet 0x100_v002 2021_Apr_05_15-09-51 rows 68
+   SFR18_Rslt {0.0: 67}
+   SFR1C_Rslt {0.0: 67}
+   R10A_Immdt_OpB_Rslt {21845.0: 35, 100.0: 32}
+   SFR0A_Rslt {65384.0: 67}
+   R11E_LIndx_OpD_Rslt {21845.0: 51, 100.0: 16}
+   SFR1E_Rslt {65311.0: 67}
+   Seq_Cmplt {1.0: 67}
+## 0x100_v002 2021_Apr_05_15-21-59 VILE FF.xls ['0x100_v002 2021_Apr_05_15-21-59']
+ sheet 0x100_v002 2021_Apr_05_15-21-59 rows 62
+   SFR18_Rslt {0.0: 61}
+   SFR1C_Rslt {0.0: 61}
+   R10A_Immdt_OpB_Rslt {100.0: 36, 21845.0: 25}
+   SFR0A_Rslt {65384.0: 61}
+   R11E_LIndx_OpD_Rslt {21845.0: 49, 100.0: 12}
+   SFR1E_Rslt {65311.0: 61}
+   Seq_Cmplt {1.0: 61}
+## 0x100_v002 2021_Apr_05_15-32-30 P3M.xls ['0x100_v002 2021_Apr_05_15-32-30']
+ sheet 0x100_v002 2021_Apr_05_15-32-30 rows 1409
+   SFR18_Rslt {16.0: 1374, 0.0: 34}
+   SFR1C_Rslt {0.0: 1408}
+   R10A_Immdt_OpB_Rslt {65502.0: 1123, 21845.0: 285}
+   SFR0A_Rslt {65513.0: 1302, 65384.0: 104, 65385.0: 2}
+   R11E_LIndx_OpD_Rslt {21845.0: 1404, 65380.0: 4}
+   SFR1E_Rslt {65280.0: 1200, 65307.0: 49, 65299.0: 49, 65308.0: 36, 65300.0: 36, 65306.0: 11}
+   Seq_Cmplt {1.0: 1408}
+
+# P3M log, consecutive rows with equal values merged; tests switched off read 0x5555 (columns omitted)
+rows 1-4: SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 5-8: R102_Drct_OpA_Rslt=FFFC  SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 9-12: SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 13-16: R118_Drct_OpB_Rslt=FF00  SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 17-20: SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 21-24: SFR18_Rslt=0000  R11C_Drct_OpAB_RsltA=FF02  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 25-28: SFR18_Rslt=0000  R10A_Immdt_OpB_Rslt=FFDE  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 29-32: SFR18_Rslt=0000  SFR0A_Rslt=FF68  SFR1E_Rslt=FF00
+rows 33-34: SFR18_Rslt=0000  SFR0A_Rslt=FFE9  R10C_Indrt_OpB_Rslt=FF00  SFR1E_Rslt=FF1A
+rows 35-36: SFR18_Rslt=0010  SFR0A_Rslt=FFE9  R10C_Indrt_OpB_Rslt=FF00  SFR1E_Rslt=FF1A
+rows 37-38: SFR18_Rslt=0010  SFR0A_Rslt=FFE9  R10C_Indrt_OpB_Rslt=FF00  SFR1E_Rslt=FF12
+rows 39-40: SFR18_Rslt=0010  SFR0A_Rslt=FFE9  R10C_Indrt_OpB_Rslt=FF00  SFR1E_Rslt=FF1B
+rows 41-42: SFR18_Rslt=0010  SFR0A_Rslt=FFE9  R10C_Indrt_OpB_Rslt=FF00  SFR1E_Rslt=FF13

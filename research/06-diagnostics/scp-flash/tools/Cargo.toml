@@ -1,0 +1,14 @@
+[package]
+name = "flashscan"
+version = "0.1.0"
+edition = "2021"
+description = "Static scan of EEC-V (8065) images for a flash erase/program routine"
+
+[dependencies]
+eec-emu = { path = "../../../../emulator" }
+
+# Stand-alone crate: not a member of the emulator workspace.
+[workspace]
+
+[profile.release]
+debug = false

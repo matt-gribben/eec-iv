@@ -17,6 +17,8 @@
 
 ### 1.1 Where I/O lives
 
+**Port and timing limits** (every unit below, 8061 and 8065 side by side, with crystal scaling, per-strategy software rates and the emulator's model) are in **[io-timing.md](./io-timing.md)**. Figures on this page that disagreed with it were corrected on 2026-11-21 ([io-timing.md §11.2](./io-timing.md#112-statements-elsewhere-in-the-corpus-that-this-work-contradicts)).
+
 **FACT:** The EEC-IV MCU is built around the Intel 8061 (and later 8065) microcontroller with dedicated high-speed I/O co-processors and a multi-channel A/D converter on-chip. Wikipedia and Tom Cloud’s technical notes agree on the major blocks:
 
 | Block | 8061 capability | Typical vehicle use |
@@ -102,9 +104,9 @@ See also [`../04-memory-map/`](../04-memory-map/) for full external map (KAM, pr
 **FACT (Wikipedia + Cloud):**
 
 - 8 HSI channels.
-- On enabled edge(s), hardware records master-timer time + pin state into an 11-deep FIFO (Cloud).
+- On any transition of an enabled pin, hardware records master-timer time + pin state into an 11-deep FIFO plus a holding register: **12 events** before further captures are ignored (FACT, HWREF 5-3.7, 5-3.7.3; [io-timing.md §2.3](./io-timing.md#23-hsi-high-speed-input)). The 8061 has no per-pin edge selection; the 8065 has.
 - Interrupts: dedicated HSI#0 / HSI#1 (high priority), and HSI data-available (lower).
-- Overflow of FIFO can set status bits (I/O status register).
+- I/O status bit 1 is a *potential* overflow flag: set at 8 or more items of 11, cleared at 7 or fewer (FACT, HWREF Table 5-8).
 
 **Typical HSI consumers (INFERENCE + multi-source practice):**
 
@@ -120,7 +122,7 @@ See also [`../04-memory-map/`](../04-memory-map/) for full external map (KAM, pr
 
 - Strategy often assumes PIP arrives periodically; loss of PIP triggers **LOS** (Limited Operation Strategy) spark/fuel.
 - HSI timer is free-running; period measurement = delta of successive captures (handle wrap of 16-bit timer).
-- Cloud: HSI can interrupt on first FIFO entry or when next entry would overflow.
+- **CONFLICT (C14 in [io-timing.md](./io-timing.md#10-conflicts)):** Cloud says the HSI can interrupt on the first FIFO entry or when the next entry would overflow. Ford gives the 8061 neither interrupt (only HSI0/HSI1 pin interrupts and "data available"); the 8065 adds a FIFO 50 % full interrupt. Ford preferred.
 
 ### 2.2 HSO — pulse generation
 
@@ -183,7 +185,7 @@ See also [`../04-memory-map/`](../04-memory-map/) for full external map (KAM, pr
 
 **FACT:** Software starts conversion by writing channel number to A/D command (addr 04); result appears in A/D LO/HI (04/05); EOC interrupt at vector 0x2014.
 
-**INFERENCE:** Conversion time is multiple state times (exact µs **UNKNOWN** for 8061 silicon without datasheet; MCS-96 family peers are tens of µs — do not invent). Emulator should either complete after a fixed tick count or immediately with EOC flag if strategy only polls.
+**FACT (HWREF 5-3.10.1-2, Table 5-4 note 6):** 8061 conversion = **176 machine states** from the channel write (35.2 µs at 15 MHz, 44.0 µs at 12, 29.3 µs at 18); I/O status bit 3 clears 2 states after the write; a second write aborts and restarts. The converter is an 8-bit resistor ladder with capacitive interpolation of the 2 LSBs and **no sample-and-hold**. 8065: 174 states, sample-and-hold, immediate and HSO-timed starts. Detail: [io-timing.md §2.6](./io-timing.md#26-ad-converter).
 
 ### 3.2 Ratiometric sensors (VREF)
 
@@ -501,7 +503,7 @@ Minimum viable model to boot many ROMs without immediate fault loops:
 
 | Peripheral | Minimum model | Better model |
 |------------|---------------|--------------|
-| Master timer | Free-run 16-bit @ 2.4 µs tick | Crystal-accurate, overflow IRQ |
+| Master timer | Free-run 16-bit @ 12 states/tick (2.4 µs at 15 MHz) | Crystal per image (12/15/18 MHz), overflow IRQ ([io-timing.md §1.3](./io-timing.md#13-which-crystal-each-image-expects)) |
 | HSI | Accept writes to mask; return synthetic PIP/VSS captures | Full 8-ch FIFO + overflow |
 | HSO | Accept CAM commands; fire IRQs on match | 10 outputs, CAM depth 12, level tracking |
 | A/D | Instant convert + EOC; fixed voltages | Timed SAR; noise; VREF scale |
@@ -546,6 +548,6 @@ Minimum viable model to boot many ROMs without immediate fault loops:
 | MAP signal | Frequency (Ford classic) | Voltage 0–5 V (generic MAP lore) | **A is correct for classic EEC-IV Ford MAP**; voltage MAP exists on other makers and some later Ford apps — verify per vehicle |
 | TPS set to 0.99 V | Required | Myth; self-learns closed | **B more credible** for stock EEC-IV (eectuning consensus + self-test min/max band) |
 | PIP @ 1000 RPM | 45–55 Hz (Cloud) | Depends on cylinder count formula | Both consistent: f = RPM/60 × (N_cyl/2) → V8 = 66.7 Hz at 1000? **Conflict:** Cloud’s 45–55 Hz band may be approximate or for specific engines — **verify with crank geometry**. Formula for 8-cyl 4-stroke distributor PIP: 4 pulses/rev → 66.7 Hz at 1000 RPM. Cloud’s 45–55 Hz may be 6-cyl or filtered. Flag as **needs verification**. |
-| 8061 A/D channels | 13 (Cloud) | “more than 8096” (Wikipedia) | Compatible; use 13 as working number pending silicon doc |
+| 8061 A/D channels | 13 (Cloud) | “more than 8096” (Wikipedia) | Compatible; **13 is FACT** (HWREF 5-3.10, Fig 5-19: A0-A12, codes 13-15 read AVss) |
 
 See [open-questions.md](./open-questions.md) for full list.

@@ -1,0 +1,102 @@
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+; vector 0 (HSO2) -> 5a9d
+; vector 1 (timer) -> 5aa2
+; vector 2 (AD) -> 5aa8
+; vector 3 (HSIdata) -> 5aae
+; vector 4 (extINT) -> 5ab4
+; vector 5 (HSO1) -> 5aba
+; vector 6 (HSI1) -> 5ac0
+; vector 7 (HSI0) -> 5ac6
+6670:?4a b0 4a 0c        sb3w Rc,R4a,[Rb0]
+6674:?b1 20 1a           ldb R1a,20
+6677:?b1 04 8a           ldb R8a,4
+667a:?34 e2 03           jnb B4,Re2,6680
+667d:?91 02 8a           orb R8a,2
+6680:?f2                 pushp
+6681:?fa                 di
+6682:?ff                 nop
+6683:?c4 08 8a           stb R8a,R8
+6686:?a1 ff 00 12        ldw R12,ff
+668a:?a1 c0 00 16        ldw R16,c0
+668e:?f3                 popp
+668f:?45 70 00 f0 4a     ad3w R4a,Rf0,70
+6694:?a3 64 34 3a        ldw R3a,[R64+34]
+6698:?88 3a 4a           cmpw R4a,R3a
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+; vector 0 (HSO2) -> 5a9d
+; vector 1 (timer) -> 5aa2
+; vector 2 (AD) -> 5aa8
+; vector 3 (HSIdata) -> 5aae
+; vector 4 (extINT) -> 5ab4
+; vector 5 (HSO1) -> 5aba
+; vector 6 (HSI1) -> 5ac0
+; vector 7 (HSI0) -> 5ac6
+6462:?71 ef ed           an2b Red,ef
+6465:?8b f4 32 40        cmpw R40,[Rf4+32]
+6469:?d3 43              jnc 64ae
+646b:?38 28 03           jb B0,R28,6471
+646e:?3c ed c4           jb B4,Red,6435
+6471:?4d 09 00 40 38     ml3w R38,R40,9
+6476:?4b 64 0c 06 28     sb3w R28,R6,[R64+c]
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+; vector 0 (HSO2) -> 5a9d
+; vector 1 (timer) -> 5aa2
+; vector 2 (AD) -> 5aa8
+; vector 3 (HSIdata) -> 5aae
+; vector 4 (extINT) -> 5ab4
+; vector 5 (HSO1) -> 5aba
+; vector 6 (HSI1) -> 5ac0
+; vector 7 (HSI0) -> 5ac6
+3768:?0b                 !INV! 0b
+3769:?37 93 08           jnb B7,R93,3774
+376c:?28 7c              scall 37ea
+376e:?3d f1 2d           jb B5,Rf1,379e
+3771:?ee                 !INV! ee
+3772:?13 03              negb R3
+3774:?61 ff fe 4e        an2w R4e,feff
+3778:?b1 09 40           ldb R40,9
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+; vector 0 (HSO2) -> 5a9d
+; vector 1 (timer) -> 5aa2
+; vector 2 (AD) -> 5aa8
+; vector 3 (HSIdata) -> 5aae
+; vector 4 (extINT) -> 5ab4
+; vector 5 (HSO1) -> 5aba
+; vector 6 (HSI1) -> 5ac0
+; vector 7 (HSI0) -> 5ac6
+7e6a:?41 4a 78 40 4a     an3w R4a,R40,784a
+7e6f:?db 04              jc 7e75
+7e71:?bd ff 38           ldsbw R38,ff
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+; vector 0 (HSO2) -> 5a9d
+; vector 1 (timer) -> 5aa2
+; vector 2 (AD) -> 5aa8
+; vector 3 (HSIdata) -> 5aae
+; vector 4 (extINT) -> 5ab4
+; vector 5 (HSO1) -> 5aba
+; vector 6 (HSI1) -> 5ac0
+; vector 7 (HSI0) -> 5ac6
+3dca:?44 c3 6c 12        ad3w R12,R6c,Rc3
+3dce:?44 28 45 8b        ad3w R8b,R45,R28
+3dd2:?6c 14 44           ml2w R44,R14
+3dd5:?d7 3a              jne 3e11
+3dd7:?8b 6c 16 44        cmpw R44,[R6c+16]
+; eec-iv/mercury64/KID2/P3M.bin
+2010: 9d 5a a2 5a a8 5a ae 5a b4 5a ba 5a c0 5a c6 5a
+2020: 72 20 72 20 72 20 72 20 72 20 72 20 72 20 72 20
+2030: 72 20 e1 43 c3 40 72 20 72 20 72 20 72 20 72 20
+2040: 72 20 72 20 72 20 72 20 72 20 72 20 52 41 ab a2
+2050: 72 20 72 20 72 20 72 20 72 20 72 20 72 20 72 20
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+2072:?f1                 reti
+2073: fa                 di
+2074: ff                 nop
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+40c3:?32 0a f6           jnb B2,Ra,40bc
+40c6:?f2                 pushp
+40c7:?c9 df 43           push 43df
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+43e1:?3c e2 01           jb B4,Re2,43e5
+43e4:?f1                 reti
+43e5:?f2                 pushp
+43e6:?c8 4a              push R4a

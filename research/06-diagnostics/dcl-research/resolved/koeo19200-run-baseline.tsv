@@ -1,0 +1,7 @@
+X1L	19200	4	Nothing	0	RESTART@0.31s	complete_at=-	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=2	blocks_without_25_echo=0	collisions=0	wire=[]	ram=[]
+X1L	19200	4	BadParity	0	RESTART@0.31s	complete_at=-	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=2	blocks_without_25_echo=0	collisions=0	wire=[]	ram=[]
+X1L	19200	4	Idle	0	RESTART@0.31s	complete_at=-	accepted=true	unnumbered=3	unnumbered_near_cmd=3	max_int_latency_ms=14.34	blocks=2	blocks_without_25_echo=0	collisions=0	wire=[]	ram=[]
+X1L	19200	4	RepeatLast	0	COMPLETE	complete_at=2.26s	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=37	blocks_without_25_echo=0	collisions=0	wire=[22 26 23 79 85 87]	ram=[22 26 23 79 85 87]
+X1L	19200	4	PredictCount	0	COMPLETE	complete_at=2.26s	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=37	blocks_without_25_echo=0	collisions=0	wire=[22 26 23 79 85 87]	ram=[22 26 23 79 85 87]
+X1L	19200	4	PredictHold	0	COMPLETE	complete_at=2.26s	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=37	blocks_without_25_echo=0	collisions=0	wire=[22 26 23 79 85 87]	ram=[22 26 23 79 85 87]
+X1L	19200	4	SameAsLastId	0	COMPLETE	complete_at=2.26s	accepted=true	unnumbered=2	unnumbered_near_cmd=2	max_int_latency_ms=14.34	blocks=37	blocks_without_25_echo=0	collisions=0	wire=[22 26 23 79 85 87]	ram=[22 26 23 79 85 87]

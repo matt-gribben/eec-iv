@@ -1,0 +1,17 @@
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  81 param 001: ccr now 31 uart false baud 4800 soft resets 2 frames 199 | CCR changes 31@2.294 | [0516]/[0394]=01/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  81 param 004: ccr now 34 uart false baud 2400 soft resets 2 frames 124 | CCR changes 34@2.294 | [0516]/[0394]=04/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  81 param 008: ccr now 38 uart false baud 2400 soft resets 2 frames 124 | CCR changes 38@2.294 | [0516]/[0394]=08/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+    !! blocks timed out at 18.134s (ccr 70, uart false)
+  81 param 040: ccr now 70 uart false baud 2400 soft resets 2 frames 34 | CCR changes 70@2.294 | [0516]/[0394]=40/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+    !! blocks timed out at 18.134s (ccr 30, uart false)
+  81 param 080: ccr now 30 uart false baud 2400 soft resets 916 frames 947 | CCR changes b0@2.294 | [0516]/[0394]=80/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+    !! blocks timed out at 18.134s (ccr 73, uart false)
+  81 param 0c3: ccr now 73 uart false baud 19200 soft resets 3 frames 34 | CCR changes f3@2.294 | [0516]/[0394]=c3/82
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  81 param 103: ccr now 33 uart false baud 19200 soft resets 2 frames 637 | CCR changes  | [0516]/[0394]=03/82

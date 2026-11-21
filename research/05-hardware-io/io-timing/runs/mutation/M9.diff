@@ -1,0 +1,13 @@
+--- <work>/orig/cpu.rs	2026-11-21 14:38:55
++++ src/cpu.rs	2026-11-21 15:05:21
+@@ -660,8 +660,8 @@
+                 self.bus.periph.irq_enter(bit);
+                 self.pc = vector;
+                 self.stats.interrupts[bit as usize] += 1;
+-                self.states += 21;
+-                self.bus.periph.tick(21);
++                self.states += 23;
++                self.bus.periph.tick(23);
+                 if matches!(event, Event::None) {
+                     event = Event::Interrupt { bit, vector };
+                 }

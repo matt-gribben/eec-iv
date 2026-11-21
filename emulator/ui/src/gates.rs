@@ -66,6 +66,7 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::Dashboard => "No dashboard profile for this strategy",
         Capability::KeyCycle => "No key-cycle profile for this strategy",
         Capability::SelfTest => "No self-test profile for this strategy",
+        Capability::Dcl => "No DCL profile for this strategy",
         Capability::Definition | Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }

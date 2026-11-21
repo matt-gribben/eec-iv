@@ -1,0 +1,66 @@
+; eec-iv/openeec-X1L/X1L.bin  v3-b35a69675b64be0f
+; vector 0 (HSO2) -> 403f
+; vector 1 (timer) -> 4021
+; vector 2 (AD) -> 403e
+; vector 3 (HSIdata) -> 403e
+; vector 4 (extINT) -> 4059
+; vector 5 (HSO1) -> 3d3f
+; vector 6 (HSI1) -> 403e
+; vector 7 (HSI0) -> 3c9c
+4470:?91 08 49           orb R49,8
+4473:?a3 7a 84 38        ldw R38,[R7a+84]
+4477:?a3 7a 86 30        ldw R30,[R7a+86]
+447b:?32 49 1c           jnb B2,R49,449a
+447e:?3a ed 38           jb B2,Red,44b9
+4481:?98 00 9d           cmpb R9d,R0
+4484:?d7 14              jne 449a
+4486:?b3 7a a4 42        ldb R42,[R7a+a4]
+448a:?99 25 42           cmpb R42,25
+448d:?df 1a              je 44a9
+448f:?a1 96 03 38        ldw R38,396
+4493:?45 20 00 38 30     ad3w R30,R38,20
+4498:?20 17              sjmp 44b1
+449a:?71 fb ed           an2b Red,fb
+449d:?b1 bf 42           ldb R42,bf
+44a0:?73 7a a9 42        an2b R42,[R7a+a9]
+44a4:?c7 7a a9 42        stb R42,[R7a+a9]
+44a8:?f0                 ret
+44a9:?a1 82 03 38        ldw R38,382
+44ad:?a1 96 03 30        ldw R30,396
+44b1:?b1 0e 35           ldb R35,e
+44b4:?2e 9f              scall 4355
+44b6:?91 04 ed           orb Red,4
+44b9:?af 7a a5 42        ldzbw R42,[R7a+a5]
+44bd:?a1 01 00 40        ldw R40,1
+44c1:?09 42 40           shlw R40,R42
+44c4:?09 01 42           shlw R42,1
+44c7:?45 00 09 42 36     ad3w R36,R42,900  ; #0900
+44cc:?ae 39 3a           ldzbw R3a,[R38++]
+44cf:?88 00 3a           cmpw R3a,R0
+44d2:?df 2a              je 44fe
+44d4:?2e 3b              scall 4311
+44d6:?80 40 3c           orw R3c,R40
+44d9:?c2 36 3a           stw R3a,[R36]
+44dc:?45 0f 00 38 42     ad3w R42,R38,f
+44e1:?88 42 30           cmpw R30,R42
+44e4:?d1 18              jleu 44fe
+44e6:?af 38 0f 3a        ldzbw R3a,[R38+f]
+44ea:?88 00 3a           cmpw R3a,R0
+44ed:?df 0f              je 44fe
+44ef:?2e 20              scall 4311
+44f1:?08 01 40           shrw R40,1
+44f4:?80 40 3c           orw R3c,R40
+44f7:?09 01 40           shlw R40,1
+44fa:?c3 36 fe 3a        stw R3a,[R36+fe]
+44fe:?c3 7a 84 38        stw R38,[R7a+84]
+4502:?c3 7a 86 30        stw R30,[R7a+86]
+4506:?99 0f 9d           cmpb R9d,f
+4509:?d7 0f              jne 451a
+450b:?71 fb ed           an2b Red,fb
+450e:?b3 7a 9c 42        ldb R42,[R7a+9c]
+4512:?99 26 42           cmpb R42,26
+4515:?d7 03              jne 451a
+4517:?71 fb 49           an2b R49,fb
+451a:?f0                 ret
+451b:?b3 7a a6 3a        ldb R3a,[R7a+a6]
+451f:?c7 7a 96 3a        stb R3a,[R7a+96]

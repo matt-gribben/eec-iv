@@ -1,0 +1,20 @@
+== midtest-X1L-2400.jsonl
+{"cmd":"run","ok":true,"time_s":2.0000006}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":2400,"codes":[],"blocks":2,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":8.165121}
+{"cmd":"dcl_koeo","ok":true,"outcome":"module_restarted","baud":2400,"codes":[],"blocks":0,"accepted":false,"ram":[],"time_s":9.2634294}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":2400,"blocks":9,"frames":161,"uart_bytes":1}}
+== midtest2-X1L-2400.jsonl
+{"cmd":"run","ok":true,"time_s":2.0000006}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":8.165121}
+{"cmd":"run","ok":true,"time_s":11.165121}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":2400,"blocks":9,"frames":161,"uart_bytes":1}}
+== midtest-X1L-19200.jsonl
+{"cmd":"run","ok":true,"time_s":2.0000006}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":19200,"codes":[],"blocks":2,"accepted":true,"ram":[],"time_s":2.4376232}
+{"cmd":"dcl_koeo","ok":true,"outcome":"module_restarted","baud":19200,"codes":[],"blocks":0,"accepted":false,"ram":[],"time_s":2.5847432}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":19200,"blocks":4,"frames":68,"uart_bytes":1}}
+== midtest2-X1L-19200.jsonl
+{"cmd":"run","ok":true,"time_s":2.0000006}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":2.4376232}
+{"cmd":"run","ok":true,"time_s":5.4376234}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":19200,"blocks":4,"frames":68,"uart_bytes":1}}

@@ -1,0 +1,322 @@
+======== ZA0 7f34
+7eff: 6b 76 2e 38        sb2w R38,[R76+2e]
+7f03: bb 76 30 3a        sbbb R3a,[R76+30]
+7f07: 8d 97 01 38        divw R38,197
+7f0b: 11 3e              clrb R3e
+7f0d: 01 34              clrw R34
+7f0f: 48 ac 30 36        sb3w R36,R30,Rac
+7f13: db 04              jc 7f19
+7f15: 17 3e              incb R3e
+7f17: 03 36              negw R36
+7f19: 0c 06 34           shrdw R34,6
+7f1c: 8c 38 34           divw R34,R38
+7f1f: dd 03              jv 7f24
+7f21: 37 35 04           jnb B7,R35,7f28
+7f24: a1 ff 7f 34        ldw R34,7fff
+7f28: 30 3e 02           jnb B0,R3e,7f2d
+7f2b: 03 34              negw R34
+7f2d: 30 43 16           jnb B0,R43,7f46
+7f30: c3 76 2c ac        stw Rac,[R76+2c]
+7f34: c0 ac 30           stw R30,Rac
+7f37: c3 76 2e 18        stw R18,[R76+2e]
+7f3b: c7 76 30 1a        stb R1a,[R76+30]
+7f3f: c3 7a ee 38        stw R38,[R7a+ee]
+======== ZA0 7497
+7465: 3d a0 19           jb B5,Ra0,7481
+7468: a3 72 8e 30        ldw R30,[R72+8e]
+746c: 8b fe 46 30        cmpw R30,[Rfe+46]
+7470: d9 0f              jgtu 7481
+7472: 8b fe 44 30        cmpw R30,[Rfe+44]
+7476: d3 09              jnc 7481
+7478: ef 09 fd           call 7184
+747b:?02 02              cplw R2
+747d:?31 00 20           jnb B1,R0,74a0
+7480:~16 3a              sexb R3a
+7482:~ef 0b 9b           call f90
+7485:~f6                 !INV! f6
+7486:~15 00              decb R0
+7488: df 05              je 748f
+748a: b0 ae 38           ldb R38,Rae
+748d: 20 08              sjmp 7497
+748f: 35 a0 08           jnb B5,Ra0,749a
+7492: b3 f7 dd 00 38     ldb R38,[Rf6+dd]
+7497: b0 38 b0           ldb Rb0,R38
+749a: a3 72 8c 30        ldw R30,[R72+8c]
+749e: 3f a0 28           jb B7,Ra0,74c9
+74a1: 8b fe 54 30        cmpw R30,[Rfe+54]
+======== ZA0 753c
+7504: a3 fb 84 00 36     ldw R36,[Rfa+84]
+7509: bc 3b 34           ldsbw R34,R3b
+750c: 20 20              sjmp 752e
+750e: 37 e1 30           jnb B7,Re1,7541
+7511: a3 72 8e 30        ldw R30,[R72+8e]
+7515: ef 6c fc           call 7184
+7518:?02 02              cplw R2
+751a:?31 00 c7           jnb B1,R0,74e4
+751d:~7c c3 38           ml2b R38,Rc3
+7520: b0 b0 3b           ldb R3b,Rb0
+7523: bc af 32           ldsbw R32,Raf
+7526: a3 fb 84 00 36     ldw R36,[Rfa+84]
+752b: bc b0 34           ldsbw R34,Rb0
+752e: 3a 27 08           jb B2,R27,7539
+7531: 91 04 27           orb R27,4
+7534: c4 af 3b           stb R3b,Raf
+7537: 20 30              sjmp 7569
+7539: ef 31 fd           call 726d
+753c: c4 af 3e           stb R3e,Raf
+753f: 20 28              sjmp 7569
+7541: 37 a0 25           jnb B7,Ra0,7569
+7544: b3 76 b3 3c        ldb R3c,[R76+b3]
+======== ZA0 7422
+73f3: 3f e1 03           jb B7,Re1,73f9
+73f6: 91 10 2f           orb R2f,10
+73f9: ef 01 fe           call 71fd
+73fc:?56 a2 ac 00        ad3b R0,Rac,[Ra2]
+7400: 88 38 9c           cmpw R9c,R38
+7403: d1 1d              jleu 7422
+7405: 67 fa 0a 38        ad2w R38,[Rfa+a]
+7409: db 05              jc 7410
+740b: 88 38 9c           cmpw R9c,R38
+740e: d9 04              jgtu 7414
+7410: 3f d8 0f           jb B7,Rd8,7422
+7413: f0                 ret
+7414: b1 01 d8           ldb Rd8,1
+7417: 91 01 24           orb R24,1
+741a: f0                 ret
+741b: b1 ff d8           ldb Rd8,ff
+741e: 71 fe 24           an2b R24,fe
+7421: f0                 ret
+7422: 11 d8              clrb Rd8
+7424: 71 fe 24           an2b R24,fe
+7427: f0                 ret
+7428: ef 57 ad           call 2182
+======== ZA0 7935
+78fb: 20 10              sjmp 790d
+78fd: 89 fd 8d 34        cmpw R34,8dfd
+7901: d9 f4              jgtu 78f7
+7903: 89 89 41 34        cmpw R34,4189
+7907: d9 04              jgtu 790d
+7909: a1 89 41 34        ldw R34,4189
+790d: 6f f6 08 34        ml2w R34,[Rf6+8]
+7911: a0 36 34           ldw R34,R36
+7914: 6f 72 86 34        ml2w R34,[R72+86]
+7918: 89 e1 1f 36        cmpw R36,1fe1
+791c: d9 05              jgtu 7923
+791e: 0d 03 34           shldw R34,3
+7921: 20 03              sjmp 7926
+7923: b1 ff 37           ldb R37,ff
+7926: af 76 b1 32        ldzbw R32,[R76+b1]
+792a: ac 37 34           ldzbw R34,R37
+792d: a3 fb 90 00 36     ldw R36,[Rfa+90]
+7932: ef 31 f9           call 7266
+7935: c7 76 b1 3e        stb R3e,[R76+b1]
+7939: ef 4b f8           call 7187
+793c:?e4                 !INV! e4
+793d:?47 31 03 c7 80 8d  ad3w R8d,R80,[R30+c703]
+======== ZA0 6336
+6302: 05 50              decw R50
+6304: 0a 05 50           asrw R50,5
+6307: c3 7a 24 50        stw R50,[R7a+24]
+630b: 88 50 54           cmpw R54,R50
+630e: da 03              jle 6313
+6310: a0 50 54           ldw R54,R50
+6313: bf f8 08 52        ldsbw R52,[Rf8+8]
+6317: 88 52 54           cmpw R54,R52
+631a: d6 05              jge 6321
+631c: a0 52 54           ldw R54,R52
+631f: 20 0c              sjmp 632d
+6321: af f8 09 52        ldzbw R52,[Rf8+9]
+6325: 88 52 54           cmpw R54,R52
+6328: da 03              jle 632d
+632a: a0 52 54           ldw R54,R52
+632d: 35 2a 06           jnb B5,R2a,6336
+6330: 3a 2c 03           jb B2,R2c,6336
+6333: a0 c8 54           ldw R54,Rc8
+6336: c3 78 ec 54        stw R54,[R78+ec]
+633a: a3 78 dc 58        ldw R58,[R78+dc]
+633e: af f6 14 56        ldzbw R56,[Rf6+14]
+6342: a3 57 90 62 52     ldw R52,[R56+6290]
+======== ZA0 6a8f
+6a56: c3 53 24 06 5a     stw R5a,[R52+624]
+6a5b: 01 5a              clrw R5a
+6a5d: a3 76 84 58        ldw R58,[R76+84]
+6a61: 0d 05 58           shldw R58,5
+6a64: 8c c0 58           divw R58,Rc0
+6a67: 44 58 54 5a        ad3w R5a,R54,R58
+6a6b: 98 5b 00           cmpb R0,R5b
+6a6e: df 03              je 6a73
+6a70: ad ff 5a           ldzbw R5a,ff
+6a73: 01 54              clrw R54
+6a75: 4b 53 28 03 50 56  sb3w R56,R50,[R52+328]
+6a7b: db 02              jc 6a7f
+6a7d: 03 56              negw R56
+6a7f: 8f 53 28 03 54     divw R54,[R52+328]
+6a84: dd 06              jv 6a8c
+6a86: 89 99 19 54        cmpw R54,1999
+6a8a: d1 03              jleu 6a8f
+6a8c: 91 80 48           orb R48,80
+6a8f: c3 53 28 03 50     stw R50,[R52+328]
+6a94: 37 2e 13           jnb B7,R2e,6aaa
+6a97: 31 52 0a           jnb B1,R52,6aa4
+6a9a: 3e 2f 02           jb B6,R2f,6a9f
+======== ZA0 864c
+8617: 7c 40 38           ml2b R38,R40
+861a: 6c 38 3c           ml2w R3c,R38
+861d: 0f 42 3c           norm R42,R3c
+8620: a3 7c 9e 34        ldw R34,[R7c+9e]
+8624: 6f f4 62 34        ml2w R34,[Rf4+62]
+8628: 0f 43 34           norm R43,R34
+862b: 74 43 42           ad2b R42,R43
+862e: 4c 36 3e 38        ml3w R38,R3e,R36
+8632: 0f 43 38           norm R43,R38
+8635: 74 43 42           ad2b R42,R43
+8638: 79 14 42           sb2b R42,14
+863b: d6 05              jge 8642
+863d: bd ff 3a           ldsbw R3a,ff
+8640: 20 03              sjmp 8645
+8642: 08 42 3a           shrw R3a,R42
+8645: 88 00 3a           cmpw R3a,R0
+8648: d9 02              jgtu 864c
+864a: 07 3a              incw R3a
+864c: c3 76 ac 3a        stw R3a,[R76+ac]
+8650: c3 76 ae 3a        stw R3a,[R76+ae]
+8654: a0 90 34           ldw R34,R90
+8657: a0 92 36           ldw R36,R92
+======== ZA0 9a3f
+9a05: 01 30              clrw R30
+9a07: 30 28 19           jnb B0,R28,9a23
+9a0a: a3 78 e0 30        ldw R30,[R78+e0]
+9a0e: a1 64 00 32        ldw R32,64
+9a12: ef 9b f8           call 92b0
+9a15: a3 76 80 34        ldw R34,[R76+80]
+9a19: b1 0b 39           ldb R39,b
+9a1c: ef b6 f8           call 92d5
+9a1f: 65 80 00 30        ad2w R30,80
+9a23: ac 31 34           ldzbw R34,R31
+9a26: af 78 98 32        ldzbw R32,[R78+98]
+9a2a: a3 fa 48 36        ldw R36,[Rfa+48]
+9a2e: ef 35 d8           call 7266
+9a31: c7 78 98 3e        stb R3e,[R78+98]
+9a35: f0                 ret
+9a36: 30 28 03           jnb B0,R28,9a3c
+9a39: 3c 29 0e           jb B4,R29,9a4a
+9a3c: 71 7f 29           an2b R29,7f
+9a3f: 01 d6              clrw Rd6
+9a41: c3 74 46 00        stw R0,[R74+46]
+9a45: c3 74 48 00        stw R0,[R74+48]
+9a49: f0                 ret
+======== ZA0 a5dd
+a5a9:?03 a0              negw Ra0
+a5ab:~38 30 ef           jb B0,R30,a59d
+a5ae:~4d cc 8e 61 24     ml3w R24,R61,8ecc
+a5b3:?03 c0              negw Rc0
+a5b5:~32 38 ad           jnb B2,R38,a565
+a5b8:~0a 34 45           asrw R45,R34
+a5bb:~20 03              sjmp a5c0
+a5bd:~f6                 !INV! f6
+a5be:~38 ef 08           jb B0,Ref,a5c9
+a5c1:~cd                 !INV! cd
+a5c2: 11 3a              clrb R3a
+a5c4: a3 f5 b8 00 3c     ldw R3c,[Rf4+b8]
+a5c9: 6c 3a 3c           ml2w R3c,R3a
+a5cc: 67 f5 ba 00 3e     ad2w R3e,[Rf4+ba]
+a5d1: db 06              jc a5d9
+a5d3: 89 00 80 3e        cmpw R3e,8000
+a5d7: d1 04              jleu a5dd
+a5d9: a1 00 80 3e        ldw R3e,8000
+a5dd: c0 be 3e           stw R3e,Rbe
+a5e0: f0                 ret
+a5e1: 6d ef 00 30        ml2w R30,ef
+a5e5: af 7e 91 3e        ldzbw R3e,[R7e+91]
+======== ZA0 7bcc
+7b95: 08 01 34           shrw R34,1
+7b98: 88 34 18           cmpw R18,R34
+7b9b: d1 0b              jleu 7ba8
+7b9d: 77 fc 3a 14        ad2b R14,[Rfc+3a]
+7ba1: d3 0b              jnc 7bae
+7ba3: b1 ff 14           ldb R14,ff
+7ba6: 20 06              sjmp 7bae
+7ba8: 15 14              decb R14
+7baa: db 02              jc 7bae
+7bac: 11 14              clrb R14
+7bae: c7 78 03 14        stb R14,[R78+3]
+7bb2: c3 7a 20 1c        stw R1c,[R7a+20]
+7bb6: 3e a1 19           jb B6,Ra1,7bd2
+7bb9: a3 74 ca 32        ldw R32,[R74+ca]
+7bbd: a0 1c 34           ldw R34,R1c
+7bc0: a3 fb 92 00 36     ldw R36,[Rfa+92]
+7bc5: ef 9e f6           call 7266
+7bc8: a3 7a 2e 30        ldw R30,[R7a+2e]
+7bcc: c3 78 fc 30        stw R30,[R78+fc]
+7bd0: 20 2a              sjmp 7bfc
+7bd2: af fd 93 00 34     ldzbw R34,[Rfc+93]
+7bd7: 09 01 34           shlw R34,1
+======== ZA0 7b13
+7ae2: b1 04 38           ldb R38,4
+7ae5: ef 86 c4           call 3f6e
+7ae8:?3d 80 3a           jb B5,R80,7b25
+7aeb:?80 3b 80           orw R80,R3b
+7aee:?3c 80 f0           jb B4,R80,7ae1
+7af1: fa                 di
+7af2: ff                 nop
+7af3: ac b1 42           ldzbw R42,Rb1
+7af6: a3 78 00 30        ldw R30,[R78+0]
+7afa: b3 78 02 32        ldb R32,[R78+2]
+7afe: 11 b1              clrb Rb1
+7b00: fb                 ei
+7b01: a3 7a 20 18        ldw R18,[R7a+20]
+7b05: af 72 d6 1a        ldzbw R1a,[R72+d6]
+7b09: 99 ff 1a           cmpb R1a,ff
+7b0c: d3 0b              jnc 7b19
+7b0e: 71 df 27           an2b R27,df
+7b11: 01 1c              clrw R1c
+7b13: c3 78 fe 00        stw R0,[R78+fe]
+7b17: 20 62              sjmp 7b7b
+7b19: 98 00 42           cmpb R42,R0
+7b1c: d7 22              jne 7b40
+======== ZA0 8cb4
+8c83: c8 42              push R42
+8c85: f0                 ret
+8c86: fa                 di
+8c87: ff                 nop
+8c88: c3 76 50 00        stw R0,[R76+50]
+8c8c: 81 0f 8c 30        orw R30,8c0f
+8c90: c3 76 4e 30        stw R30,[R76+4e]
+8c94: fb                 ei
+8c95: c7 01 1f 09 00     stb R0,[R0+91f]  ; W 091f EER
+8c9a: 01 42              clrw R42
+8c9c: 36 d3 03           jnb B6,Rd3,8ca2
+8c9f: 91 20 42           orb R42,20
+8ca2: 37 e7 03           jnb B7,Re7,8ca8
+8ca5: 91 40 42           orb R42,40
+8ca8: 37 46 03           jnb B7,R46,8cae
+8cab: 91 80 42           orb R42,80
+8cae: 33 28 03           jnb B3,R28,8cb4
+8cb1: 91 08 43           orb R43,8
+8cb4: c3 7a ae 42        stw R42,[R7a+ae]
+8cb8: 01 42              clrw R42
+8cba: 3c e2 07           jb B4,Re2,8cc4
+8cbd: 91 01 42           orb R42,1
+======== ZA0 8ce2
+8cab: 91 80 42           orb R42,80
+8cae: 33 28 03           jnb B3,R28,8cb4
+8cb1: 91 08 43           orb R43,8
+8cb4: c3 7a ae 42        stw R42,[R7a+ae]
+8cb8: 01 42              clrw R42
+8cba: 3c e2 07           jb B4,Re2,8cc4
+8cbd: 91 01 42           orb R42,1
+8cc0: b3 7c c7 30        ldb R30,[R7c+c7]
+8cc4: 31 30 03           jnb B1,R30,8cca
+8cc7: 91 04 42           orb R42,4
+8cca: 3f 8f 03           jb B7,R8f,8cd0
+8ccd: 91 10 42           orb R42,10
+8cd0: 30 46 03           jnb B0,R46,8cd6
+8cd3: 91 20 42           orb R42,20
+8cd6: 35 47 03           jnb B5,R47,8cdc
+8cd9: 91 40 42           orb R42,40
+8cdc: 36 28 03           jnb B6,R28,8ce2
+8cdf: 91 01 43           orb R43,1
+8ce2: c3 7a b0 42        stw R42,[R7a+b0]
+8ce6: f0                 ret
+8ce7: a3 7c b4 14        ldw R14,[R7c+b4]
+8ceb: 6d 05 02 14        ml2w R14,205

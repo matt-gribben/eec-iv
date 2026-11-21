@@ -1,0 +1,11 @@
+--- <work>/orig/bus65.rs	2026-11-21 14:38:55
++++ src/bus65.rs	2026-11-21 14:48:58
+@@ -79,7 +79,7 @@
+ /// Machine states between overflows of master I/O timer bit 7 into bit 8: the timer counts once
+ /// every 32 states (FACT: HWREF Fig 6-34, "CAM circuits increment master I/O timer once every 32
+ /// machine states"), so bit 7 overflows every 256 counts.
+-pub const WATCHDOG_TICK_STATES: u64 = 32 * 256;
++pub const WATCHDOG_TICK_STATES: u64 = 12 * 256;
+ 
+ /// The watchdog is a divide-by-16 counter of those overflows; it resets the 8065 when it wraps
+ /// from F to 0 (FACT: HWREF §6-5.17). From a reference that clears it, that is 122,880 to 131,072

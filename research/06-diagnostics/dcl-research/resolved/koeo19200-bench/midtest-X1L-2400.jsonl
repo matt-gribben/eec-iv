@@ -1,0 +1,7 @@
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_koeo","max_blocks":2}
+{"cmd":"dcl_koeo","max_blocks":60}
+{"cmd":"info"}

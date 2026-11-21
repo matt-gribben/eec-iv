@@ -1,0 +1,14 @@
+{"cmd":"set_pip_rpm","rpm":800,"pips_per_rev":3}
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":1}
+{"cmd":"read","addr":"0xe0","len":8}
+{"cmd":"read","addr":"0x2a","len":2}
+{"cmd":"read","addr":"0xa8","len":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"run","seconds":6}
+{"cmd":"read","addr":"0xe0","len":8}
+{"cmd":"read","addr":"0x2a","len":2}
+{"cmd":"read","addr":"0xa8","len":2}
+{"cmd":"read","addr":"0x1a8","len":1}
+{"cmd":"read","addr":"0x240","len":2}
+{"cmd":"info"}

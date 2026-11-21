@@ -1,7 +1,8 @@
 //! The strategy ledgers of the research tree (`research/09-calibrations/*/ledger.toml` and the
 //! EEC-V `group.toml` files) as `Registry::load_dir` reads them: every EEC-IV key of the identity
-//! golden file has its ledger, GUFB's profile is the built-in one, no stub declares a capability,
-//! and loading them changes no gate (`docs/plans/ledger-format.md` §14.7, tests E5 and E6).
+//! golden file has its ledger, GUFB's profile is the built-in one, no stub declares a capability
+//! except `dcl` on the two strategies the DCL research decoded (X1L and CBAZA), and loading them
+//! changes no gate (`docs/plans/ledger-format.md` §14.7, §4.19, tests E5 and E6).
 
 mod common;
 
@@ -10,6 +11,9 @@ use std::path::PathBuf;
 use std::process::Command as Process;
 
 use eec_emu::ledger::{Capability, Registry, StrategyLedger};
+
+/// The strategies with a DCL profile (dcl part 2): X1L (b35a6967) and CBAZA.
+const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 use eec_emu::session::{Command, PlantKind, Session, Value};
 use eec_emu::tables::GUFB;
 
@@ -61,7 +65,8 @@ fn profile_side(l: &StrategyLedger) -> String {
 /// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
 /// golden file, with exactly its images as members, and the 8 EEC-V groups; GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; no other ledger
-/// declares a capability, has a profile, a definition or a signature.
+/// declares a capability, has a profile, a definition or a signature, except the DCL profile of
+/// X1L and CBAZA (their only capability).
 #[test]
 fn catalogue_ledgers_load() {
     let reg = catalogue();
@@ -82,8 +87,8 @@ fn catalogue_ledgers_load() {
     assert!(!gufb.builtin);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
-        Capability::ALL.to_vec(),
-        "GUFB declares every capability"
+        Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl).collect::<Vec<_>>(),
+        "GUFB declares every capability but dcl"
     );
     assert_eq!(gufb.profile.capabilities, builtin.profile.capabilities);
     assert_eq!(profile_side(gufb), profile_side(builtin));
@@ -91,10 +96,13 @@ fn catalogue_ledgers_load() {
     assert!(gufb.description.catalogue.is_some());
     assert_eq!(gufb.description.applications[0].engine(), Some("ford-302-ho-1989"));
 
-    // Every other ledger is a stub.
+    // Every other ledger is a stub; X1L and CBAZA declare dcl and nothing else.
     for l in reg.ledgers.iter().filter(|l| l.key != GUFB) {
         let p = &l.profile;
-        assert!(p.capabilities.is_empty(), "{} declares {:?}", l.source, p.capabilities);
+        let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
+        let want: &[Capability] = if dcl { &[Capability::Dcl] } else { &[] };
+        assert_eq!(p.capabilities, want, "{} declares {:?}", l.source, p.capabilities);
+        assert_eq!(p.dcl.is_some(), dcl, "{}", l.source);
         assert!(
             p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none(),
             "{}",
@@ -104,9 +112,12 @@ fn catalogue_ledgers_load() {
         assert!(l.description.catalogue.is_some() && !l.description.applications.is_empty(), "{}", l.source);
     }
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L)");
-    for c in Capability::ALL {
+    for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
         assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
     }
+    // Registry order: the built-in GUFB, then the folders in name order (upper case first).
+    assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
+    assert_eq!(Registry::builtin().list_with(Capability::Dcl), "");
     assert_eq!(reg.cal_ledgers().len(), 1);
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
