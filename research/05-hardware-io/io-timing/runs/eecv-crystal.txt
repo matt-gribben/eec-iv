@@ -1,0 +1,234 @@
+# Crystal features of the 8065 images (40 images; list in runs/sfrscan-8065.txt).
+# Listings: eec-dis <image> bank:addr (emulator/src/bin/eec-dis.rs, 8065 decoder). 8065 tick = 96/f:
+# 1 ms = 125 ticks at 12 MHz, 156.25 at 15, 187.5 at 18, 208.3 at 20, 250 at 24.
+
+## Feature 1: the periodic HSO software interrupt that kicks the watchdog (the 1 ms tick in the A9L family)
+mercury64_KID2_P3M.bin  8:42b6: ad3w Re,R58,bc
+dantob_NGIC9_12AF_NGIC9A5.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12BE_NGIC9B3.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12BF_NGIC9BE.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12CD_NGIC9CF.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12FD_NGIC9F9.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12VC_NGIC9V7.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12WD_NGIC9WG.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_12ZE_NGIC9Z4.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_22AB_NGIC9AJ.256k.bin  8:31ee: ad2w Rb8,fa
+dantob_NGIC9_22VA_NGICA2Z.256k.bin  8:31ee: ad2w Rb8,fa
+eecanalyzer_CCAQA_A4X2.BIN  1:5b42: ad3w Re,R48,bb
+eecanalyzer_CCAQA_VML0.BIN  1:5b42: ad3w Re,R48,bb
+eecanalyzer_CDAN4_BBS4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_CCA1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_DDX3.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_DDX4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_FTE1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_GGL4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_GLS0.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_HDD0.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_HPP4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_HYY1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_JJT0.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_JPA1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_JZP4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_KFF4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_KZA1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_LJC1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_LLX4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_NNC1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_NYC0.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_PCL4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_RCX5.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_SPP5.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN4_ZXA4.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CDAN6_JJE1.BIN  1:662a: ad3w Re,R48,bb
+eecanalyzer_CQAB1_XDT2.BIN  1:6667: ad3w Re,R48,bb
+mercury64_RZASA_CBR2.bin  0:2532: ad3w Re,R6,[Rce+56]
+mercury64_RZASA_MPON_200601b3b2.bin  0:2532: ad3w Re,R6,[Rce+56]
+
+## P3M tick ISR (HSO code 0x16, vector 0x204C -> 0x4152), the re-arm and the port/kick block
+8:4152: f2                  pushp 
+8:4153: c3,64,8c,06         stw   R6,[R64+8c]
+8:42ad: 11,1f               clrb  R1f
+8:42af: 38,d8,0c            jb    B0,Rd8,42be
+8:42b2: a3,64,8c,58         ldw   R58,[R64+8c]
+8:42b6: 45,bc,00,58,0e      ad3w  Re,R58,bc
+8:42bb: b1,96,0d            ldb   Rd,96
+8:42be: a0,4e,58            ldw   R58,R4e
+8:42c1: 85,00,00,58         xrw   R58,0
+8:42c5: b0,58,02            ldb   R2,R58
+8:42c8: b0,59,15            ldb   R15,R59
+8:42cb: 95,08,c3            xorb  Rc3,8
+8:42ce: 32,0a,02            jnb   B2,Ra,42d3
+8:42d1: 2d,f7               scall 40ca
+8:42d3: a1,4e,41,86         ldw   R86,414e
+8:42d7: 98,24,13            cmpb  R13,R24
+8:42da: df,02               je    42de
+8:42dc: 07,24               incw  R24
+8:42de: 89,52,41,86         cmpw  R86,4152
+8:432a: 33,c3,02            jnb   B3,Rc3,432f
+8:432d: 20,b0               sjmp  43df
+8:4361: b3,64,e9,58         ldb   R58,[R64+e9]
+8:4365: e0,58,14            djnz  R58,437c
+8:4368: b3,6e,85,58         ldb   R58,[R6e+85]
+8:436c: 91,80,58            orb   R58,80
+8:436f: c7,6e,85,58         stb   R58,[R6e+85]
+8:4373: ac,8d,58            ldzbw R58,R8d
+8:4376: c3,6e,86,58         stw   R58,[R6e+86]
+8:437a: 20,63               sjmp  43df
+8:437c: c7,64,e9,58         stb   R58,[R64+e9]
+8:4380: 17,05               incb  R5
+8:4382: a1,40,0f,5c         ldw   R5c,f40
+8:4386: b3,5c,2a,58         ldb   R58,[R5c+2a]
+8:438a: a1,ed,cb,5a         ldw   R5a,cbed
+8:438e: c7,5c,22,5a         stb   R5a,[R5c+22]
+8:4392: c7,5c,2e,5b         stb   R5b,[R5c+2e]
+8:4396: a1,b3,15,5e         ldw   R5e,15b3
+8:439a: c3,5c,21,5e         stw   R5e,[R5c+21]
+8:439e: 3a,c3,03            jb    B2,Rc3,43a4
+
+## CDAN4 BBS4 tick re-arm (same block in every CDAN4 image, CDAN6 JJE1; CQAB1 XDT2 at 1:6667; CCAQA at 1:5b42)
+1:6626: a3,d4,82,48         ldw   R48,[Rd4+82]
+1:662a: 45,bb,00,48,0e      ad3w  Re,R48,bb
+1:662f: b1,96,0d            ldb   Rd,96
+1:6632: a0,54,48            ldw   R48,R54
+1:6635: 85,00,00,48         xrw   R48,0
+1:6639: b0,48,02            ldb   R2,R48
+1:663c: 32,0a,02            jnb   B2,Ra,6641
+1:663f: 2e,8f               scall 64d0
+
+## NGIC9 12AF tick: drift-free Rb8 += 0xFA, written to reserved slot 0 as code 0x96 (8:322b-3246)
+8:31ee: 65,fa,00,b8         ad2w  Rb8,fa
+8:31f2: 28,37               scall 322b
+8:322b: 3f,0a,fd            jb    B7,Ra,322b
+8:322e: b1,40,1f            ldb   R1f,40
+8:3231: b1,80,1b            ldb   R1b,80
+8:3234: c0,0e,b8            stw   Rb8,Re
+8:3237: b1,96,0d            ldb   Rd,96
+8:323a: b1,c0,1f            ldb   R1f,c0
+8:323d: 3f,0a,fd            jb    B7,Ra,323d
+8:3240: b0,00,1f            ldb   R1f,R0
+8:3243: b0,00,1b            ldb   R1b,R0
+8:3246: f0                  ret   
+
+## RZASA tick: timer + [Rce+56]; Rce = 0xABD6 (or 0xAC8E when calibration byte [Rf4+4] = 8) at 8:23c4-23de
+0:2532: 47,ce,56,06,0e      ad3w  Re,R6,[Rce+56]
+0:2537: b1,96,0d            ldb   Rd,96
+0:253a: e0,76,19            djnz  R76,2556
+0:253d: 17,76               incb  R76
+8:23c0: b3,f4,04,34         ldb   R34,[Rf4+4]
+8:23c4: a1,d6,ab,46         ldw   R46,abd6
+8:23c8: b3,f4,05,36         ldb   R36,[Rf4+5]
+8:23cc: 99,06,34            cmpb  R34,6
+8:23cf: df,0d               je    23de
+8:23d1: 99,08,34            cmpb  R34,8
+8:23d4: d7,08               jne   23de
+8:23d6: a1,8e,ac,46         ldw   R46,ac8e
+8:23da: b3,f4,06,36         ldb   R36,[Rf4+6]
+CBR2.bin bank 1 [0xabd6+0x56] = 250 ticks, [+0x9e] = 2000 ticks
+CBR2.bin bank 1 [0xac8e+0x56] = 281 ticks, [+0x9e] = 2250 ticks
+MPON_200601b3b2.bin bank 1 [0xac66+0x56] = 250 ticks, [+0x9e] = 2000 ticks
+MPON_200601b3b2.bin bank 1 [0xad1e+0x56] = 281 ticks, [+0x9e] = 2250 ticks
+# regpeek (tools/kickpc) after 3,000,000 steps with --lsi-echo: CBR2 Rce = 0xac8e, cylinder byte bank-1 [0x26e6+4] = 8;
+# MPON Rce = 0xad1e. Both RZASA images run the 281-tick table.
+
+## Feature 2: timer ticks per second (frequency = K / period)
+eecanalyzer_CCAQA_A4X2.BIN: 18 MHz x1: K=187496 at 8:db75: 8:e2ff:
+eecanalyzer_CCAQA_A4X2.BIN: 18 MHz x16: K=2999996 at 8:be4a:
+eecanalyzer_CCAQA_A4X2.BIN: 18 MHz x256: K=47999983 at 8:540a:
+eecanalyzer_CCAQA_VML0.BIN: 18 MHz x1: K=187496 at 8:db75: 8:e2ff:
+eecanalyzer_CCAQA_VML0.BIN: 18 MHz x16: K=2999996 at 8:be4a:
+eecanalyzer_CCAQA_VML0.BIN: 18 MHz x256: K=47999983 at 8:540a:
+eecanalyzer_CDAN4_BBS4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_CCA1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_DDX3.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_DDX4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_FTE1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_GGL4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_GLS0.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_HDD0.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_HPP4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_HYY1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_JJT0.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_JPA1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_JZP4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_KFF4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_KZA1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_LJC1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_LLX4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_NNC1.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_NYC0.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_PCL4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_RCX5.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_SPP5.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN4_ZXA4.BIN: 18 MHz x1: K=187496 at 1:d4df: 8:e3af:
+eecanalyzer_CDAN6_JJE1.BIN: 18 MHz x1: K=187496 at 1:d4dc: 8:e3ab:
+eecanalyzer_CQAB1_XDT2.BIN: 18 MHz x1: K=187496 at 1:d06d: 8:e32b:
+mercury64_KID2_P3M.bin: 18 MHz x256: K=48000000 at 8:5f2b:
+# P3M 8:5f1e-5f33: R2c = 2 x (timer delta / edge count); K = 48,000,000 = 256 x 187,500, so K / R2c = 128 x Hz at 18 MHz.
+# No such constant for 15, 20 or 24 MHz in any image; none in NGIC9 or RZASA.
+
+## Feature 2, opened: what each constant is divided by
+# P3M 8:5ef2-5f33. [R6c+50] = time tag of the last HSI2 edge and [R6c+4e] the last period (HSI handler 8:4132-413f);
+# [R6c+52] = timer at the window start (8:5ed6 'stw R6'); Rac = edges in the window. So R2c = 2 x ticks per edge and
+# 48,000,000 / R2c = 128 x edges per second at 5.333 us per tick (18 MHz).
+8:5ef2: a3,6c,4e,30         ldw   R30,[R6c+4e]
+8:5ef6: a3,6c,50,2a         ldw   R2a,[R6c+50]
+8:5efa: ac,ac,32            ldzbw R32,Rac
+8:5efd: 11,ac               clrb  Rac
+8:5eff: 30,32,07            jnb   B0,R32,5f09
+8:5f02: 17,ac               incb  Rac
+8:5f04: 05,32               decw  R32
+8:5f06: 68,30,2a            sb2w  R2a,R30
+8:5f09: fb                  ei    
+8:5f0a: 8b,ff,04,01,30      cmpw  R30,[Rfe+104]
+8:5f0f: db,08               jc    5f19
+8:5f11: 11,ac               clrb  Rac
+8:5f13: c3,6c,52,06         stw   R6,[R6c+52]
+8:5f17: 20,59               sjmp  5f72
+8:5f19: 99,01,32            cmpb  R32,1
+8:5f1c: d1,54               jleu  5f72
+8:5f1e: 4b,6c,52,2a,2c      sb3w  R2c,R2a,[R6c+52]
+8:5f23: 01,2e               clrw  R2e
+8:5f25: 0d,01,2c            shldw R2c,1
+8:5f28: 8c,32,2c            divw  R2c,R32
+8:5f2b: a1,00,6c,38         ldw   R38,6c00
+8:5f2f: a1,dc,02,3a         ldw   R3a,2dc
+# CCAQA VML0 8:53e3-5412: the same form ('stw R6,[Rda+d6]' at the window start; timer delta x 2 / edge count; 47,999,983 / it).
+8:53e3: c3,da,d6,06         stw   R6,[Rda+d6]
+8:53e7: b0,13,39            ldb   R39,R13
+8:53ea: c7,da,d8,39         stb   R39,[Rda+d8]
+8:53ee: fb                  ei    
+8:53ef: 20,3d               sjmp  542e
+8:53f1: 99,01,2e            cmpb  R2e,1
+8:53f4: d1,38               jleu  542e
+8:53f6: 4b,da,d6,30,28      sb3w  R28,R30,[Rda+d6]
+8:53fb: ac,32,2a            ldzbw R2a,R32
+8:53fe: bb,da,d8,2a         sbbb  R2a,[Rda+d8]
+8:5402: 01,2a               clrw  R2a
+8:5404: 0d,01,28            shldw R28,1
+8:5407: 8c,2e,28            divw  R28,R2e
+8:540a: a1,ef,6b,34         ldw   R34,6bef
+8:540e: a1,dc,02,36         ldw   R36,2dc
+8:5412: 8c,28,34            divw  R34,R28
+8:5415: ef,35,e3            call  374d
+8:5418: 42,01,34,00         an3w  R0,R34,[R0++]
+# CDAN4 BBS4 1:d4d2-d4e7: 187,496 / R34, R34 = byte [Rfc+35b] x [Re6+f4] / 480: a rate computed from RAM/calibration,
+# not a timer delta (same block at 8:e3a2-e3b7; CDAN6 and CQAB1 the same). If R34 is in events per second, 187,496/R34
+# is ticks per event at 18 MHz: INFERENCE.
+1:d4d2: af,fd,5b,03,34      ldzbw R34,[Rfc+35b]
+1:d4d7: 6f,e6,f4,34         ml2w  R34,[Re6+f4]
+1:d4db: 8d,e0,01,34         divw  R34,1e0
+1:d4df: a1,68,dc,40         ldw   R40,dc68
+1:d4e3: a1,02,00,42         ldw   R42,2
+1:d4e7: 8c,34,40            divw  R40,R34
+1:d4ea: d5,03               jnv   d4ef
+1:d4ec: bd,ff,40            ldsbw R40,ff
+# P3M's other two 32-bit dividends: 43,200,000 (8:6540-6548) and 21,600,000 (8:6583-658b) = 0.9 and 0.45 x 48,000,000;
+# divided by R28 (8:6538, 8:658b), a quotient computed just before; not opened further.
+
+## Feature 3: DUCE HLOS count (0x0F61; DUCE state = 3/f, count x 18 states). HWREF 17-3.4 (PDF 407): EOSC 15-20 MHz,
+## intended to drive the CPU through BXTAL.
+P3M 0x15B3 (8:3e4f, 8:4396): 99,990 states = 16.67 ms at 18 MHz (20.0 ms at 15 MHz). P3M is 18 MHz by features 1 and 2,
+  so its count is not 20 ms: the 8061 images' 20.0 ms (ZA0/ANTI 0x15B3 at 15 MHz, DZA1 0x1A0A at 18 MHz) is not a rule.
+CDAN4 BBS4 [Rfe+2] (bank 1, Rfe = 0x56de by regpeek): 10,667 = 32.0 ms at 18 MHz.
+RZASA CBR2 [Rfe+2] (bank 1, Rfe = 0x75c8): 25,000. NGIC9 writes the DUCE keys (8:29a3, 8:47e3); count from calibration.
+Not used as crystal evidence (see P3M).

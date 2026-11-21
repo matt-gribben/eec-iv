@@ -169,7 +169,7 @@ eectch98 maps software interrupt to vector region commentary — treat carefully
 | Event | PC | Notes |
 |-------|-----|-------|
 | External /RESET | `0x2000` | 12 states (Ford C10) |
-| Watchdog reset | `0x2000` | 14 states; timer-related SFR restart |
+| Watchdog reset | `0x2000` | 14 states (pocket C10); HWREF 5-4.1 gives 5 states for the 8061: CONFLICT C22, [io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts); timer-related SFR restart |
 | Interrupt | vector | 21/23 states service entry |
 
 Reset PSW = `0x7F00` (interrupts disabled).

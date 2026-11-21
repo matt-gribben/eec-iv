@@ -9,7 +9,7 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 ## Key questions this area answers
 
 - Which on-chip peripherals (HSI, HSO, A/D, LSO, ports) attach to which sensors/actuators?
-- What are the electrical/timing characteristics of each major I/O path?
+- What are the electrical/timing characteristics of each major I/O path? (Port and timing limits: [io-timing.md](./io-timing.md).)
 - How does strategy typically sample inputs and schedule outputs (PIP-synced fuel/spark, background A/D, PWM idle, etc.)?
 - What side effects, timers, and interrupt paths must an emulator implement so ROM code does not hang, limp, or fault?
 
@@ -22,6 +22,7 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 | [sources.md](./sources.md) | Bibliography with URLs, access dates, reliability notes |
 | [open-questions.md](./open-questions.md) | Conflicts, unknowns, next verification targets |
 | [signal-characteristics.md](./signal-characteristics.md) | Quick reference: voltage/frequency/timing per channel |
+| [io-timing.md](./io-timing.md) | **Port and timing reference**, 8061 and 8065 side by side: crystal scaling, master and alternate timers, HSO, HSI, LSO, BIDI/expander, A/D, interrupts, watchdog, I/O status, reset/pause, SFR maps, MBus AC timing, CART/DCL and DUCE/HLOS; per-strategy software rates (tick, queue horizon, port write rate, A/D schedule, watchdog kick, background pass vs RPM) for A9L, ANY1, X1L, ZA0, DZA1, DC, ANTI; the emulator's model of each item; conflicts and open questions. Reports, runs and tools in [`io-timing/`](./io-timing/) |
 | [hsi-sti-sto.md](./hsi-sti-sto.md) | 8061 HSI unit, STI input, LSO/STO output, HSO command rules, A9L KOEO inputs and STO code timing; implemented in the emulator. Source reports in [`hsi-koeo-research/`](./hsi-koeo-research/) |
 | [engine-sim-a9l.md](./engine-sim-a9l.md) | What an engine simulator must generate for A9L (PIP and signature PIP, IDM, VSS, BP, sensor transfer tables from the ROM) and how to measure its outputs (injector and SPOUT channels, spark-advance formula); closed-loop and KOER requirements. Implemented in `emulator/src/engine.rs` |
 | [a9l-tables-and-idle.md](./a9l-tables-and-idle.md) | A9L tuning tables (spark, open-loop fuel and their axes), where to hook a live table cursor (PC 0x36EA), the load and pulse-width equation (MAF 0.3168 kg/h per count, two-slope injector model), the idle-speed target and the idle-air (ISC) loop |

@@ -7,7 +7,7 @@ All **FACT** rows from Ford *EEC-IV Custom Integrated Circuits Pocket Reference 
 ## 1. Internal timing vs crystal (page A2)
 
 One machine state = **3 / f_XTAL**.  
-Master I/O timer: **1 count = 36 states**; full interval = 65,536 counts.  
+Master I/O timer: **1 count = 12 states** (= 36 crystal periods, 36/f_XTAL); full interval = 65,536 counts. (Corrected 2026-11-21: "36 states" was the crystal-period figure; [io-timing.md §2.1](../../05-hardware-io/io-timing.md#21-timers).)  
 A/D conversion = **176** machine states.  
 Watchdog must be serviced at least once per interval (~46,080 states min window).
 

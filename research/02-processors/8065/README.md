@@ -24,13 +24,14 @@ The 8065 is the production CPU for most **EEC-V** powertrain modules and some la
 | HSI/HSO/ADC/IRQ | Deep | Feature tables; some SFR bit numbers OCR-noisy |
 | Pin/package | Medium | 68-lead only; not 8061 pin-compatible |
 | Errata / steppings | Medium | Step D odd-word bank access hypothesis (community) |
-| Full electrical timing | Partial | Numbers in manuals; not fully re-tabulated here |
+| Full electrical timing | Deep | Re-tabulated in [io-timing.md](../../05-hardware-io/io-timing.md) (on-chip I/O, expander Table 6-15, MBus Tables A-5..A-8) |
 | Dual-CPU 8065 modules | Thin | Chipsetc claim — verify |
 
 ## Navigation (this folder)
 
 | File | Contents |
 |------|----------|
+| [../../05-hardware-io/io-timing.md](../../05-hardware-io/io-timing.md) | **Port and timing reference** (8061 and 8065 side by side): 24-bit and alternate timers, 30-slot HSO CAM with auto/manual load and event counters, HSI edge/mode and 15-deep FIFO, A/D arbitration, 40 interrupts, watchdog, expander port, reset values, MBus AC timing at 20 MHz, emulator gaps |
 | [technical-notes.md](technical-notes.md) | Main deep writeup |
 | [tables.md](tables.md) | Opcode, memory map, register, feature comparison tables |
 | [emulator-deltas.md](emulator-deltas.md) | Checklist: 8065-only requirements for a ROM-capable emulator |
@@ -53,14 +54,16 @@ The 8065 is the production CPU for most **EEC-V** powertrain modules and some la
 |------|------|------|
 | Process | HMOS | HCMOS III (CMOS) |
 | Package | 40-pin DIP and/or 68-lead | **68-lead only** |
-| Max clock (manual table) | ~15–18 MHz class | **20 MHz** (table); community often cites **24 MHz** EEC-V |
+| Max clock (manual table) | 5–18 MHz (images built for 12, 15 or 18) | 7.5–**20 MHz** (FACT, Table 1-2, 6-3, A-8); the community **24 MHz** EEC-V figure is CONFLICT C21 in [io-timing.md](../../05-hardware-io/io-timing.md#10-conflicts) |
 | On-board register RAM | 240 B (typ. description) | **992 B** in 4 banks |
 | SFRs | 18 (8061 map) | **~37** (expanded map to `0x0023`) |
 | Interrupts | 8, 2-level priority | **40**, single-level HW priority (SW can structure) |
 | External address | 64 KB | 64 KB; **256 KB** w/ bank outs; **1 MB** w/ external 4→16 decoder |
-| HSO CAM slots | 12 | **30** (+ 4 event counters) |
-| HSI FIFO | 11 deep | **15** deep |
-| A/D | multichannel 10-bit | **16 ch**, dual start mode (imm + HSO-timed), sample/hold |
+| Master I/O timer | 16-bit, 12 states/tick | **24-bit, 32 states/tick**, no overflow interrupt; + 16-bit alternate timer |
+| HSO CAM slots | 12 | 32-slot CAM: **30 command slots** (#0-#29), of which #26-#29 can be event counters instead; #30 alternate timer, #31 master timer |
+| HSI FIFO | 11 deep + holding | **15** deep + holding; one capture per 32 states |
+| A/D | 13 ch 10-bit, 176 states | **16 ch**, dual start mode (imm + HSO-timed), sample/hold, **174 states** (the Table 1-2 "8.7 µs" is resolved as 174 crystal periods) |
+| Watchdog | 46,080-49,152 states, always on | **122,880-131,072 states**, off until the first write to 0x05 |
 | Stack | one SP @ `0x0010` | **SP + ASP** @ `0x0020` / `0x0022`; `ALT` postfix |
 
 ## Reliability note

@@ -95,7 +95,7 @@ Primary pages opened / PDFs fetched: Wikipedia 8061 & Ford EEC; auto-diagnostics
 2. ~~Re-OCR or manually transcribe **Table 6-6**~~ — **done 2026-08-03** (page image of manual p. 6-18 / PDF ~p.150).  
 3. ~~Interrupt vector table §6-5.15 Table 6-20~~ — **done 2026-08-03** (manual p. 6-77 / PDF ~p.209) → `tables.md` §5b. Still cross-check against a multi-bank EEC-V BIN (SAD).  
 4. Finish dual-map **Table 6-5** (many R≠W aliases; Memory Bank Select @ `0011` byte vs HSO pend high word).  
-5. Confirm module crystal on a physical EEC-V PCB for 20 vs 24 MHz.
+5. Confirm module crystal on a physical EEC-V PCB. The ROMs already give 18 MHz for P3M, CCAQA, CDAN4, CDAN6, CQAB1 and 15-20 MHz for RZASA, NGIC9 ([io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1); a PCB settles RZASA and NGIC9.
 
 ## Gap-fill log (Table 6-6 + 40-vector map, 2026-08-03)
 

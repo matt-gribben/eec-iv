@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 14:57:37
+@@ -43,7 +43,7 @@
+ 
+ /// HSI FIFO depth.  FACT (SM 5-13, PDF 245): "11x24-bit word FIFO stack" plus a separate
+ /// holding buffer.  Whether the total is 11 or 12 events is UNKNOWN; we hold 11 + 1.
+-pub const HSI_FIFO_DEPTH: usize = 11;
++pub const HSI_FIFO_DEPTH: usize = 12;
+ /// HSO command file depth.  FACT (SM 5-17, PDF 249): "a 12x24-bit word output command file".
+ pub const HSO_CAM_DEPTH: usize = 12;
+ 

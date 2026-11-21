@@ -1,0 +1,86 @@
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+40b0:?88 06 69           cmpw R69,R6
+40b3:?08 00 88           shrw R88,0
+40b6:?f0                 ret
+40b7:?c7 82 01 00        stb R0,[R82+1]
+40bb:?f0                 ret
+40bc:?ff                 nop
+40bd:?ff                 nop
+40be:?ff                 nop
+40bf:?3a 0a 04           jb B2,Ra,40c6
+40c2:?f1                 reti
+40c3:?32 0a f6           jnb B2,Ra,40bc
+40c6:?f2                 pushp
+40c7:?c9 df 43           push 43df
+40ca:?30 d8 01           jnb B0,Rd8,40ce
+40cd:?f0                 ret
+40ce:?a0 06 58           ldw R58,R6
+40d1:?b0 13 78           ldb R78,R13
+40d4:?48 0e 58 7a        sb3w R7a,R58,Re
+40d8:?48 7a 58 76        sb3w R76,R58,R7a
+40dc:?b8 00 78           sbbb R78,R0
+40df:?b0 7d 75           ldb R75,R7d
+40e2:?b0 0d 7d           ldb R7d,Rd
+40e5:?94 7d 75           xorb R75,R7d
+40e8:?70 0c 75           an2b R75,Rc
+40eb:?11 50              clrb R50
+40ed:?31 75 0c           jnb B1,R75,40fc
+40f0:?9b f8 68 00        cmpb R0,[Rf8+68]
+40f4:?df 06              je 40fc
+40f6:?91 08 53           orb R53,8
+40f9:?91 08 d9           orb Rd9,8
+40fc:?36 75 03           jnb B6,R75,4102
+40ff:?ef 37 0c           call 4d39
+4102:?30 75 03           jnb B0,R75,4108
+4105:?ef 14 09           call 4a1c
+4108:?37 75 03           jnb B7,R75,410e
+410b:?ef 11 fe           call 3f1f
+410e:?35 7d 1e           jnb B5,R7d,412f
+4111:?17 a9              incb Ra9
+4113:?c7 6a 5f 00        stb R0,[R6a+5f]
+4117:?c3 6a 5c 76        stw R76,[R6a+5c]
+411b:?c7 6a 5e 78        stb R78,[R6a+5e]
+411f:?3d 8f 0d           jb B5,R8f,412f
+4122:?91 20 8f           orb R8f,20
+4125:?11 a9              clrb Ra9
+4127:?c3 6a 60 76        stw R76,[R6a+60]
+412b:?c7 6a 62 78        stb R78,[R6a+62]
+412f:?32 75 16           jnb B2,R75,4148
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+6660:?f6                 !INV! f6
+6661:?06 00              sexw R0
+6663:?df 03              je 6668
+6665:?91 40 4a           orb R4a,40
+6668:?9b f2 02 00        cmpb R0,[Rf2+2]
+666c:?df 03              je 6671
+666e:?91 20 4a           orb R4a,20
+6671:?b0 4a 0c           ldb Rc,R4a
+6674:?b1 20 1a           ldb R1a,20
+6677:?b1 04 8a           ldb R8a,4
+667a:?34 e2 03           jnb B4,Re2,6680
+667d:?91 02 8a           orb R8a,2
+6680:?f2                 pushp
+; eec-iv/mercury64/KID2/P3M.bin  v3-f2952ea2fa7fa1cd
+20c0: b2 2e 30           ldb R30,[R2e]
+20c3: 92 29 30           orb R30,[R28++]
+20c6: c6 2e 30           stb R30,[R2e]
+20c9: 27 ed              sjmp 20b8
+20cb: d9 a6              jgtu 2073
+20cd: a2 2a 28           ldw R28,[R2a]
+20d0: 27 da              sjmp 20ac
+20d2: b1 0f 28           ldb R28,f
+20d5: 3f 0a fd           jb B7,Ra,20d5
+20d8: 55 40 28 1f        ad3b R1f,R28,40
+20dc: 45 03 00 06 0e     ad3w Re,R6,3
+20e1: b0 28 0d           ldb Rd,R28
+20e4: 91 80 1b           orb R1b,80
+20e7: 91 80 1f           orb R1f,80
+20ea: 15 28              decb R28
+20ec: db e7              jc 20d5
+20ee: 3f 0a fd           jb B7,Ra,20ee
+20f1: 71 7f 1b           an2b R1b,7f
+20f4: 01 24              clrw R24
+20f6: 91 10 de           orb Rde,10
+20f9: ef e3 81           call a2df
+20fc: ef e3 44           call 65e2
+20ff: ef de 80           call a1e0

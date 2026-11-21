@@ -69,7 +69,7 @@ emu_hsi_edge(channel: 0..7, level: 0|1, at_timer: optional)
 
 If `at_timer` omitted, use current master timer.
 
-**FIFO pop path:** CPU reads HSI holding registers (`0x0B`, `0x0D`, `0x0E`–`0x0F` per S1 map) — exact multi-read sequence **must match silicon**. **UNKNOWN** micro-order beyond S1 register names; reverse from strategy “read HSI event” routines.
+**FIFO pop path:** CPU reads HSI holding registers (`0x0B`, `0x0D`, `0x0E`–`0x0F` per S1 map) — exact multi-read sequence **must match silicon**. FACT (HWREF 5-3.7.4, PDF 81; SM 5-14): read the time word 0x0E first, then the data byte 0x0D; the data read pops the entry, and nothing moves into the holding registers until both are read. See [`../05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.3.
 
 ### Plant coupling
 
