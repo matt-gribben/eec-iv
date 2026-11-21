@@ -38,11 +38,14 @@ UNKNOWN.
      companion chip (an 81C62: the 0x092F port, plus a CART for 19200-baud DCL) and the same
      15 MHz crystal.
    - **What has to change:**
-     - **Injector stage load.** Each bank stage drives three injectors instead of two.
-       INFERENCE: with 14-16 Ω injectors (UNKNOWN for a given engine) three in parallel draw
-       about 2.6-3.0 A at 14 V. If the stage is an MC3484-class part (boards custom-ics.md,
-       INFERENCE), that is above the 2.4 A S2 rating and inside the 4.0 A S4 rating. Which
-       part an EFI-MA board carries is UNKNOWN.
+     - **Injector stage load.** Each bank stage drives three injectors instead of two. The
+       corpus gives no injector resistance and leaves the driver type open ("Peak-and-hold vs
+       saturated driver IC part numbers vary by module generation", 05-hardware-io
+       technical-notes.md §5.1, UNKNOWN). An illustration only, with a resistance that is not
+       from the corpus: three 15 Ω injectors in parallel draw about 2.8 A at 14 V, two draw
+       about 1.9 A. If the stage is an MC3484-class part (boards custom-ics.md, INFERENCE), the
+       datasheet ratings are 2.4 A (S2) and 4.0 A (S4). Which part an EFI-MA board carries, and
+       the engine's injector resistance, are UNKNOWN.
      - **Program store.** ANY1 checksums 48 KB (0x2000-0xDFFF) and X1L 40 KB. FACT (boards
        rom-demand.md §5). C1A1 also checksums 48 KB, so an EFI-MA39C board holds a 48 KB image
        (INFERENCE). M0M2's range was not found, so the EFI-MA35C store is UNKNOWN. A J3 emulator
@@ -81,10 +84,12 @@ UNKNOWN.
   - Its spark is on HSO8, where the board has a PWM stage (limit 2).
   - DUCE output 0, the idle valve, never reaches a pin (limit 5).
 
-**Ford built 4- and 6-cylinder modules from one design. FACT as listed:**
+**Ford built 4- and 6-cylinder modules from one design** (FACT as listed, except where marked):
 
-- xanthe gives **EFI-SD202** for the Sierra/Scorpio 2.9 V6 (0GGA, 0GHB) and for the Escort RS2000
-  (1AGB, FALL). The list itself says it "can contain some errors".
+- xanthe gives **EFI-SD202** for the Sierra/Scorpio 2.9 (0GGA, 0GHB) and for the Escort RS2000
+  (1AGB, FALL). The list itself says it "can contain some errors", and its engine cell for the
+  RS2000 rows is blank. That the 2.9 is a V6 and the RS2000 a four is INFERENCE (general
+  knowledge), so this pairing of a 4- and a 6-cylinder engine is INFERENCE.
 - **SMD-586** is listed for four-cylinder and V6 Mondeos (boards eec-v README §4.4; that box may
   be EEC-V).
 - Within one strategy, the cylinder count is calibration in CBAZ0 (P5X0 6 / HUG2 8), GSALC
@@ -97,7 +102,7 @@ here. A dump of 0GHB and 1AGB would settle it.
 
 | Engine | First choice | Module | Why | Alternatives |
 |---|---|---|---|---|
-| **EDIS-6, bank-fire injection** | **ANY1** (8 calibrations; native EDIS-6, type byte 0xD712 = 4) | its own module (hardware code UNKNOWN; INFERENCE: a 1993-94 Ranger/Explorer 4.0), or an EFI-MA39C or EFI-MA35G board | Needs only two injector stages. SAW on HSO5, the SPOUT pin. 15 MHz, an 81C62 and 48 KB. The owner's chosen E4 engine profile | **X1L** with type byte 0xAFEA = 4 (FACT, run: SAW on HSO5) on its own EFI-MA35G (40 KB) |
+| **EDIS-6, bank-fire injection** | **ANY1** (8 calibrations; native EDIS-6, type byte 0xD712 = 4) | its own module ('93-94 Explorer/Ranger 4.0, FACT: strategy-catalog.md and the 58665f2f ledger; hardware code UNKNOWN), or an EFI-MA39C or EFI-MA35G board | Needs only two injector stages. SAW on HSO5, the SPOUT pin. 15 MHz, an 81C62 and 48 KB. The owner's chosen E4 engine profile | **X1L** with type byte 0xAFEA = 4 (FACT, run: SAW on HSO5) on its own EFI-MA35G (40 KB) |
 | **EDIS-6, sequential injection** | **VET1** (native EDIS-6, SEFI on HSO 0-5, no BP input) | SMD-331, its own module (FACT, S7) | 15 MHz, DUCE, 48 KB. MAF on A/D 6. Needs six injector stages | **CZAW0 T4J1** (SAW always, 15 MHz, 56 KB; module code UNKNOWN). **GSALI M2Y** with type byte 0xC862 = 4 (FACT, run: SAW on HSO8) on SMO-101 (81C62). **GURE** with guard byte 0x920F set (FACT, run: SAW on HSO5) on SFI-MA13 |
 | **EDIS-4, sequential injection** | **GHAJ0/ANTI** (native EDIS-4, SEFI on HSO 0-3) | SMD-490 or SMD-190, its own module (xanthe, "GHAJ0??") | 15 MHz, DUCE, 48 KB. Needs a BP-type frequency on HSI2 to fuel, and MAF on A/D 6 | none among the public images |
 | **EDIS-4, bank-fire injection** | **C1A1** with type byte 0xD6D8 = 4 | EFI-MA39C, its own module (FACT) | FACT, run: SAW on HSO5, 1284 / 1039 / 785 µs at 800 / 2500 / 4500 rpm. Two bank stages, 15 MHz, 81C62, 48 KB | **M0M2** with type byte 0xAF30 = 4 (FACT, run: SAW 1541 / 1066 / 770 µs) on EFI-MA35C |
@@ -117,7 +122,8 @@ here. A dump of 0GHB and 1AGB would settle it.
 Strategy groups are formed by what the ROM demands of the board: the injector channel map, the
 ignition pin, the companion chip and the crystal (FACT, runs and boards rom-demand.md §1-3).
 
-Module families A-J are the boards families.md families:
+Module families are the boards families.md families A-I (its family J, the 1996 F-350, is folded
+into E here):
 
 | Family | Boards | Crystal | Companion chip | Injector stages | Map |
 |---|---|---|---|---|---|
@@ -161,7 +167,7 @@ the cell).
 | GURE (6; 15) | SPOUT HSO5 (SAW by guard); GUFB map 0-2, 4, 6, 7; OCP | no | xtal | xtal, +4 inj | **shipped** SFI-MA13; fits SFI-MA12 | +4 inj, map | +4 inj, map | map | chip, map | no |
 | GSALC, GSALI (6/8; 15) | SPOUT HSO8 (SAW by type ≥ 4); 0-7 map; OCP | no | xtal, map | xtal, map | map (an injector on the SPOUT stage) | map | map | **shipped** SMO-101 | chip | chip |
 | CBAZA, AHACA, AHACB, CZAJL (8; 15/18) | SPOUT or SAW HSO8; 0-7 map; DUCE | no | chip | chip | chip, map | chip | chip | chip | **shipped** (CBAZA = SMD-333); 18 MHz builds: xtal on a 15 MHz board | +4 inj, store (56 KB) |
-| CBAZ0 P5X0, CZAW0, VET1 (6; 15/18) | SPOUT or SAW HSO8; 0-5; DUCE | no | chip | chip | chip, map | chip | chip | chip | **shipped** (VET1 = SMD-331); fits an 8-cylinder board (HSO6/7 held low) | VET1: **+2 inj**; T4J1, P5X0: +2 inj, store; W4D2: also xtal |
+| CBAZ0 P5X0, CZAW0, VET1 (6; 15/18) | SPOUT or SAW HSO8; 0-5; DUCE | no | chip | chip | chip, map | chip | chip | chip | **shipped** (VET1 = SMD-331); on an 8-cylinder board with a V6 harness: fits (the stages behind HSO6/HSO7 have no injector; P5X0 and CZAW0 switch those pins as on/off levels) | VET1: **+2 inj**; T4J1, P5X0: +2 inj, store; W4D2: also xtal |
 | GHAJ0 (4; 15) | SAW HSO8; 0-3; DUCE | no | chip | chip | chip, map | chip | chip | chip | 6-cylinder boards: fits; 8-cylinder boards: map (the 40 Hz HSO6 output lands on an injector stage) | **shipped** SMD-490 |
 | ANY1, X1L (6; 15) | SAW or SPOUT HSO5; banks 6, 7; OCP | no | xtal, map | xtal | map (the HSO2 and HSO8 PWMs land on injector stages) | 1992+: close (HSO2 stage) | X1L **shipped** EFI-MA35G; ANY1 **fits** (section 3) | map | chip, map | chip, map |
 | M0M2, C1A1 (4; 15) | SPOUT HSO5 (SAW by type ≥ 4); banks 6, 7; OCP | no | xtal, map | xtal | map | 1992+: close (HSO2 stage) | **shipped** EFI-MA35C, EFI-MA39C | map | chip, map | chip, map |
@@ -173,10 +179,10 @@ the cell).
 
 **Notes on the table:**
 
-- **"fits" on a board with more stages.** A bank-fire strategy on an SFI-MA board (family D)
-  uses only the stages behind HSO6 and HSO7, which on that board are single-injector drivers
-  (A9L INJ1, INJ2). So a V6 bank needs three injectors on a stage drawn for one. INFERENCE: that
-  is a stage-current question again, settled by the stage part.
+- **Bank-fire strategies on an SFI-MA board (family D) are "map", not "fits".** Their PWM and
+  on/off pins (HSO2, HSO8, and HSO3/HSO4 in the LHBL family) land on that board's injector stages
+  (A9L INJ6, INJ8, INJ7, INJ5), and the stages behind HSO6 and HSO7 are single-injector drivers
+  (A9L INJ1, INJ2), not bank drivers. INFERENCE.
 - **First-generation strategies ("no" everywhere but A).** They use no 0x09xx window and RAM in
   pages 01-02 and 08/0B only (boards rom-demand.md §3). A later 81C61/62/65 board maps different
   memory there. INFERENCE: they need first-generation memories.
@@ -298,6 +304,16 @@ FACT, base runs:
   since they are the same code family.
 - **"8 drivers on SFI-MA12."** The boards README now labels it INFERENCE (from A9L's 8 channels
   and the A9P clamp positions). No source states it.
+- **HSO6/HSO7 in the 6-cylinder DUCE images.** The boards rom-demand.md §2 says CBAZ0 P5X0 and
+  CZAW0 command ch6 and ch7 low on every tick (0 sets, about 1,800 clears in its 4 s run at 3
+  PIPs/rev). The hw-requirements base runs show HSO6 (and HSO7 in P5X0) held high at key-on and
+  crank, and P5X0 pulsing them once a second at 4500 rpm. The drives differ (the boards run has no
+  key-on phase and stays at 1500 rpm), so both can hold. For a board, the two pins are on/off
+  levels, not injectors.
+- **91DA and 93DA.** The boards catalogue (rom-demand.md §2, "Bank fire; no fuel or spark on the
+  bench") leaves why they ignore PIP as a partial trace. The hw-requirements HSI7 trace settles
+  it: a code receiver gates PIP, and with the code sent they fire SPOUT on HSO5 and injectors on
+  HSO 2, 6 and 7 (hw-requirements README item 8).
 - **Bank-fire patterns.** The boards rom-demand.md §2 groups L2L and 87DA/90DA with "bank fire, 2
   channels". The hw-requirements runs call L2L "grouped" (each channel once per 8 PIPs) and
   87DA/90DA "mixed" (HSO2 once per revolution, HSO6/7 once per cycle). Both are true at their

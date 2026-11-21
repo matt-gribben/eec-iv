@@ -1975,7 +1975,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 0
 - **drivers on off** (INFERENCE): 10 (HSO8,LSO0,LSO4,LSO5,LSO7,092F.0,092F.1,092F.2,092F.3,092F.4)
 - **watchdog line** (INFERENCE): LSO2,LSO3,LSO6
-- **corrections** (FACT): ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
+- **corrections** (FACT): ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: a SPOUT-type output on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## 93DA v3-775a72c473e8b2c1
@@ -2015,7 +2015,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 1 (HSO8)
 - **drivers on off** (INFERENCE): 3 (LSO0,LSO1,LSO7)
 - **watchdog line** (INFERENCE): LSO6
-- **corrections** (FACT): ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
+- **corrections** (FACT): ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: a SPOUT-type output on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## CCAQA eecv-CCAQA

@@ -21,11 +21,11 @@ MANUAL = {
     'v3-775a72c473e8b2c1': {
         'start_gate': 'HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set). The routine at 0x2EC8 sets that bit only when all five hold: Ra0 bit 4 (code received) clear; the enable byte [Rf0+0x15] (0x01) non-zero; engine speed Rac below [Rf0+0xE] (0x07D0); [Ra2+0x2E] below [Rf0+0xC] (0x0618); the start-up timer [Ra2+0x54] above [Rf0+0x14] (0x5A). When any of the first four fails it takes the path at 0x2EF3, which sets Ra0 bit 4, so the gate then stays open. The HSI7 handler (0x2FE7) sets the same bit when an 11-bit pulse-interval code equal to [Rf0+0x10] = 0x09B arrives (a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).',
         'extra': 'train7=09b:11:820',
-        'corrections': ['ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
+        'corrections': ['ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: a SPOUT-type output on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
     'v3-e4b612dc7e7c56d2': {
         'start_gate': 'HSI7 code receiver, the same code as 93DA/3DAC (same routine at 0x3133-0x3187; [Rf0+0x10] = 0x09B with Rf0 = 0x8790). With the code on HSI7 all three images fuel and fire (run `train7=09b:11:820`).',
         'extra': 'train7=09b:11:820',
-        'corrections': ['ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI-type SPOUT on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
+        'corrections': ['ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: a SPOUT-type output on HSO5, injectors on HSO 2, 6, 7. FACT from the runs, superseding the catalogue cell']},
     'v3-39262206ff495d80': {
         'corrections': ['fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF). FACT from the runs, superseding the catalogue cell'],
         'conflicts': ['ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: a narrow once-per-PIP pulse on HSO8 whose width falls with speed (1181 us at 800 rpm, 950 us at 2500), the EDIS SAW form; the SAW side is supported (code: 0x5FFE-0x6007 selects SAW when the type byte [0xCF36] is 4)']},
