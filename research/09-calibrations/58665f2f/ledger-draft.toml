@@ -907,7 +907,7 @@ unit      = "s"
 reference = 255
 label     = "FACT"
 field_labels = { scale = "INFERENCE" }
-src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x0124 against it at 0xA34C (0x0124 counts 8 per second with the throttle closed and clears when it opens: run hltmr_step; A9L's Cttmr, aligned 0x660F)"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 9.5: 0x0124 against it at 0xA34C (0x0124 counts 8 per second with the throttle closed and clears when it opens: run hltmr_flags; A9L's Cttmr, aligned 0x660F)"
 
 [scalar.hl_warm_ect]
 name      = "RPM window: warm ECT"
