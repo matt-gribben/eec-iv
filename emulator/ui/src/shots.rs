@@ -332,6 +332,17 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.app(|a, _, _| a.start_run());
     s.run(12.0); // the HSO log fills, so count-bearing tab labels stop moving
     s.shot_main(out, "02-main-running-memory");
+    // L6: running, only the bytes changed in the last window are lit (not every byte the run
+    // has touched).
+    let (lit, since_run) = s.app(|a, _, _| {
+        let regs = a.machine.regs();
+        (a.changed_regs().iter().filter(|c| **c).count(), regs.iter().zip(a.machine.baseline).filter(|(r, b)| **r != *b).count())
+    });
+    println!("02: {lit} of 256 register bytes lit ({since_run} changed since the run started)");
+    assert!(lit * 5 < 256, "{lit} of 256 lit while running");
+    // L8: running with Follow PC, the PC row is in view (at 40 % accent) with the gutter clear.
+    let b = s.draw(s.main);
+    assert!(b.contains_key("pc-fill") && b["pc-fill"][0] >= b["pc-gutter"][0] + b["pc-gutter"][2], "the PC row while running");
     let memory_tab = s.draw(s.main);
     s.tab(BottomTab::HsoLog);
     s.shot_main(out, "03-tab-hso-log");
@@ -574,6 +585,26 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let after = s.app(|a, _, _| a.machine.break_on);
     assert!(!after.breakpoints && after.illegal && after.watchdog, "the first item turned breakpoints off: {after:?}");
     assert_eq!(crate::panels::disasm::break_on_count(after), 2);
+
+    // L8: a click selects a disassembly row; F9 toggles a breakpoint there, and at the PC with
+    // no row selected.
+    let pc = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").pc);
+    let d = s.draw(s.main)["disasm"];
+    s.click((d[0] as f32 + 200., d[1] as f32 + 28. + 18. * 3. + 9.));
+    let sel = s.app(|a, _, _| a.disasm_sel).expect("a click selects the row");
+    assert_ne!(sel, pc);
+    let f9 = |s: &mut Session| {
+        s.cx.update_window(s.main, |_, w, cx| w.dispatch_keystroke(Keystroke::parse("f9").expect("keystroke"), cx)).expect("main window");
+        s.cx.run_until_parked();
+    };
+    f9(&mut s);
+    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(sel)), "F9 set a breakpoint on the selected row");
+    s.snap(out, "37-disasm-selected-breakpoint", main);
+    f9(&mut s);
+    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains(sel)), "F9 again cleared it");
+    s.app(|a, _, _| a.disasm_sel = None);
+    f9(&mut s);
+    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
 }
 
 /// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
@@ -592,6 +623,14 @@ fn split(kind: ThemeKind, rom: &Path, out: &mut Out) {
     }
     s.tab(BottomTab::Memory);
     s.shot_main(out, "34-split-dragged");
+    // L6: with the columns this short the register grid scrolls; PC, SP, PSW, the flags and the
+    // states stay put.
+    let before = s.draw(s.main);
+    s.scroll("cpu", 40., -30.);
+    let after = s.draw(s.main);
+    assert_eq!(before["cpu-pinned"], after["cpu-pinned"], "the pinned block moved");
+    assert!(after["cpu-registers"][1] < before["cpu-registers"][1], "the grid scrolled: {:?} to {:?}", before["cpu-registers"], after["cpu-registers"]);
+    s.scroll("cpu", 40., 30.);
     // At most 60 % of the window, whatever the drag.
     let top = s.draw(s.main)["bottom"][1] as f32;
     s.drag((x, top), (x, 40.));
@@ -640,6 +679,10 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
     assert!(!banner, "a stop raised a banner");
     s.shot_main(out, "31-breakpoint-stop");
+    // L8: the PC row's fill starts after the gutter, so the breakpoint dot sits on the list.
+    let b = s.draw(s.main);
+    let (g, f) = (b["pc-gutter"], b["pc-fill"]);
+    assert!(f[0] >= g[0] + g[2], "the PC fill {f:?} covers the gutter {g:?}");
 
     // A bad address in go-to: the field is marked, no banner, nothing moves.
     let before = s.draw(s.main);

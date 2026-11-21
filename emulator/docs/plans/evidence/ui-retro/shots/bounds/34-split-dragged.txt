@@ -4,8 +4,13 @@
 bottom 0 378 1280 420
 bottom-tabs 0 378 1280 26
 cpu 0 33 371 345
+cpu-pinned 0 61 371 77
+cpu-registers 8 138 355 30
 disasm 372 33 548 345
+pc-fill 392 61 528 18
+pc-gutter 372 61 20 18
 periph 921 33 359 345
+right-select 929 37 194 20
 run-chip 8 801 232 18
 status 0 799 1280 21
 status-counters 619 801 653 18

@@ -111,7 +111,8 @@ impl EecApp {
         let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
         let muted = theme::muted();
         let c = theme::tok().c;
-        let pc = cpu.pc;
+        // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
+        let pc = if self.running { self.pc_mark.unwrap_or(cpu.pc) } else { cpu.pc };
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -121,7 +122,56 @@ impl EecApp {
                 let _ = write!(bytes, "{:02X} ", cpu.bus.peek8(addr.wrapping_add(k)));
             }
             let here = addr == pc;
+            let selected = self.disasm_sel == Some(addr) && !here;
             let bp = self.machine.breakpoints.contains(addr);
+            let (fill, fg) = pc_row_fill(self.running, here, selected);
+            // The gutter stays outside the row's fill, so a breakpoint dot always sits on the
+            // list's own background.
+            let gutter = div()
+                .id(("gutter", i))
+                .w(px(20.))
+                .h_full()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(c.hover))
+                .active(|s| s.bg(c.selected))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        this.machine.breakpoints.toggle(addr);
+                        // Stopping propagation also skips the root's focus-on-click.
+                        this.refocus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(c.error)));
+            let line = h_flex()
+                .id(("dis-line", i))
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .map(|d| match fill {
+                    Some(bg) => d.bg(bg),
+                    None => d.hover(|s| s.bg(c.hover)),
+                })
+                .when_some(fg, |d, fg| d.text_color(fg))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        this.disasm_sel = Some(addr);
+                        this.refocus(window, cx);
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                )
+                .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
+                .child(div().w(px(44.)).child(format!("{addr:04X}")))
+                .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
+                .child(ins.to_string());
             out.push(
                 h_flex()
                     .id(("dis", i))
@@ -130,35 +180,8 @@ impl EecApp {
                     .font_family(theme::mono())
                     .text_size(px(theme::tok().t_ui))
                     .whitespace_nowrap()
-                    .when(here, |d| d.bg(c.accent).text_color(c.on_accent))
-                    .child(
-                        div()
-                            .id(("gutter", i))
-                            .w(px(20.))
-                            .h_full()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .cursor_pointer()
-                            .hover(|s| s.bg(c.hover))
-                            .active(|s| s.bg(c.selected))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                                    this.machine.breakpoints.toggle(addr);
-                                    // Stopping propagation also skips the root's focus-on-click.
-                                    this.refocus(window, cx);
-                                    cx.stop_propagation();
-                                    cx.notify();
-                                }),
-                            )
-                            .when(bp, |d| d.child(div().size(px(9.)).rounded_full().bg(c.error))),
-                    )
-                    .child(div().w(px(14.)).child(if here { "\u{25B6}" } else { "" }))
-                    .child(div().w(px(44.)).child(format!("{addr:04X}")))
-                    .child(div().w(px(150.)).when(!here, |d| d.text_color(muted)).child(bytes))
-                    .child(ins.to_string()),
+                    .child(if here { theme::probe(gutter, "pc-gutter") } else { gutter })
+                    .child(if here { theme::probe(line, "pc-fill") } else { line }),
             );
         }
         out
@@ -178,6 +201,22 @@ impl EecApp {
         }
     }
 }
+
+/// The fill and text colour of a disassembly row: the PC row in the accent (at 40 % while
+/// running, so the moving row is quieter, with the theme's text on it; full while paused, with
+/// ON_ACCENT); a selected row in SELECTED; any other row unfilled.
+pub fn pc_row_fill(running: bool, pc: bool, selected: bool) -> (Option<Hsla>, Option<Hsla>) {
+    let c = theme::tok().c;
+    match (pc, running, selected) {
+        (true, true, _) => (Some(Hsla::from(c.accent).opacity(RUNNING_PC_ALPHA)), Some(c.text.into())),
+        (true, false, _) => (Some(c.accent.into()), Some(c.on_accent.into())),
+        (false, _, true) => (Some(c.selected.into()), Some(c.on_selected.into())),
+        (false, _, false) => (None, None),
+    }
+}
+
+/// The PC row's accent alpha while running.
+pub const RUNNING_PC_ALPHA: f32 = 0.4;
 
 /// How many kinds of event stop a run.
 pub fn break_on_count(b: BreakOn) -> usize {

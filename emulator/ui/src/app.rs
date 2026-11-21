@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
 
 /// The app's key bindings (the screenshot harness binds the same, so tooltips show them).
 pub fn bind_keys(cx: &mut App) {
@@ -39,6 +39,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
+        KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
 }
@@ -49,6 +50,8 @@ const MIN_IDLE: Duration = Duration::from_millis(4);
 /// While a routine runs, the emulator runs in slices of at most this many machine states (20 ms
 /// emulated), with the routine polled between them, so waits and ramps stay fine-grained at Max.
 const ROUTINE_SLICE: u64 = STATES_PER_SECOND / 50;
+/// While running with Follow PC, the disassembly re-centres on the PC at most this often.
+const FOLLOW_EVERY: Duration = Duration::from_millis(250);
 /// Least time between two "watchdog reset" toasts while resets keep coming.
 const WD_TOAST_EVERY: Duration = Duration::from_secs(5);
 
@@ -208,6 +211,14 @@ pub struct EecApp {
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
+    /// When the disassembly last re-centred on the PC while running, and the PC then: the row
+    /// marked as the PC while running (it moves with the list, at most every FOLLOW_EVERY).
+    last_follow: Option<Instant>,
+    pub(crate) pc_mark: Option<u16>,
+    /// The disassembly row the user selected, by address (F9's target).
+    pub(crate) disasm_sel: Option<u16>,
+    /// The register bytes changed in the last window of the run.
+    pub(crate) reg_changes: crate::panels::cpu::ChangeWindow,
     pub(crate) goto_input: Entity<InputState>,
     pub(crate) mem_input: Entity<InputState>,
     /// The go-to fields hold an address that does not parse (shown on the field until the next
@@ -364,6 +375,10 @@ impl EecApp {
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
+            last_follow: None,
+            pc_mark: None,
+            disasm_sel: None,
+            reg_changes: Default::default(),
             goto_input,
             mem_input,
             goto_invalid: false,
@@ -459,6 +474,7 @@ impl EecApp {
                 if let Some((kind, text)) = rom_size_notice(&name, size) {
                     self.set_banner(kind, text);
                 }
+                self.disasm_sel = None;
                 self.listing.clear();
                 self.rebuild_listing();
                 self.rebase_clock();
@@ -488,6 +504,9 @@ impl EecApp {
         }
         self.machine.begin_run();
         self.running = true;
+        self.reg_changes.restart();
+        self.last_follow = None;
+        self.pc_mark = None;
         self.stop = None;
         if self.banner.as_ref().is_some_and(|b| b.kind != BannerKind::Error) {
             self.banner = None;
@@ -751,6 +770,12 @@ impl EecApp {
         cx.notify();
     }
 
+    /// F9: a breakpoint on or off at the selected row, or at the PC with no row selected.
+    pub(crate) fn toggle_breakpoint(&mut self) {
+        let Some(pc) = self.machine.cpu.as_ref().map(|c| c.pc) else { return };
+        self.machine.breakpoints.toggle(self.disasm_sel.unwrap_or(pc));
+    }
+
     pub(crate) fn goto_disasm(&mut self, addr: u16) {
         let Some(cpu) = self.machine.cpu.as_ref() else { return };
         let row = self.listing.ensure(addr, |a| cpu.decode_at(a).len);
@@ -854,9 +879,18 @@ impl EecApp {
         if let Some(cpu) = self.machine.cpu.as_ref() {
             self.meter.record(end, cpu.states);
         }
+        if self.has_rom() {
+            self.reg_changes.track(now, &self.machine.regs());
+        }
         match out.stop {
             Some(r) => self.stopped(r),
-            None => self.show_pc(false),
+            // At most FOLLOW_EVERY apart, so the listing does not jump every frame.
+            None if self.last_follow.is_none_or(|t| now.duration_since(t) >= FOLLOW_EVERY) => {
+                self.last_follow = Some(now);
+                self.pc_mark = self.machine.cpu.as_ref().map(|c| c.pc);
+                self.show_pc(false);
+            }
+            None => {}
         }
         self.toast_new_resets(window, cx);
         self.show_toasts(window, cx);
@@ -1064,6 +1098,10 @@ impl Render for EecApp {
             }))
             .on_action(cx.listener(|this, _: &OpenRom, _, cx| this.open_rom_dialog(cx)))
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
+            .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
+                this.toggle_breakpoint();
+                cx.notify();
+            }))
             .size_full()
             .flex()
             .flex_col()

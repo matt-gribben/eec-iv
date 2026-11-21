@@ -1017,6 +1017,11 @@ mod tests {
             assert!(r >= 4.5, "on_accent on accent: {r:.2}");
             let r = contrast(c.on_selected, over(c.selected, c.list));
             assert!(r >= 4.5, "on_selected on selected: {r:.2}");
+            // The PC row while running: the accent at RUNNING_PC_ALPHA over the list, with the
+            // theme's text (ON_ACCENT would vanish on a light list).
+            let pc = Rgba { a: crate::panels::disasm::RUNNING_PC_ALPHA, ..c.accent };
+            let r = contrast(c.text, over(pc, c.list));
+            assert!(r >= 4.5, "text on the running PC row: {r:.2}");
             // Lamps are filled with the fill roles (the text roles where a theme has no separate
             // fill).
             for (sn, s) in [("ok_fill", c.ok_fill), ("warn_fill", c.warn_fill), ("error_fill", c.error_fill), ("info_fill", c.info_fill)] {

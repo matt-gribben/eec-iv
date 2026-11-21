@@ -61,6 +61,12 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   slider and no PIP control; Engine is chosen by a click in the Vehicle tab's selector; at the
   default height the controls (down to Hot), the fault switches and every readout row end inside
   the bottom panel.
+- CPU and disassembly checks (02, 31, 34, 37): running, under 20 % of the register bytes are lit
+  (those changed in the last 250 ms), and the PC row is in view with its fill starting after the
+  breakpoint gutter (also on the breakpoint stop in 31); with the split dragged up (34) a scroll
+  over the CPU column moves the register grid and leaves PC, SP, PSW, the flags and the states
+  where they were; a click selects a row, F9 sets and clears a breakpoint there, and with no row
+  selected F9 acts at the PC.
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
 - KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
   shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
@@ -80,7 +86,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - A run of part of a set (`SHOTS`) updates only those shots' entries in `bounds-compare.txt`.
 - Each draw records the bounds of every probed box (`theme::probe`: toolbar, status, run-chip,
   status-counters, status-routine, cpu, disasm, periph, right-select, bottom, bottom-tabs,
-  vehicle-select, vehicle-readouts, engine-controls, engine-switches, pip-row, rpm-row; Instruments:
+  vehicle-select, vehicle-readouts, engine-controls, engine-switches, pip-row, rpm-row, cpu-pinned,
+  cpu-registers, pc-gutter, pc-fill; Instruments:
   ins-tabs, ins-body; and the `@` hover targets, which are left out of the theme comparison
   because a button's width follows its label in the theme's face). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
@@ -97,7 +104,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 06 | Right column, State, scrolled to the end |
 | 07 | Right column, Inputs (a click on its segment) |
 | 08 | Right column, Codes (a click on its segment) |
-| 09 | Right column back on State, left panel scrolled to the end |
+| 09 | Right column back on State, a scroll over the CPU column (at the default split the register grid fits, so nothing moves) |
 | 10 | Engine chosen with a click in the Vehicle tab, 1 s, engine stopped |
 | 11 | Start, captured at once |
 | 12 | 8 s later, running |
@@ -121,6 +128,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
 | 34 | A fresh launch, paused, the split between the columns and the bottom panel dragged 120 px up |
 | 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
+| 37 | 35, then a click on a disassembly row (selected) and F9 (a breakpoint on it) |
 | 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
