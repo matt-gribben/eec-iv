@@ -218,6 +218,7 @@ Reports the image and the machine. It takes no fields.
 | `ledger` | the key of the ledger verified for the image's strategy, or `null` |
 | `capabilities` | that ledger's capabilities (`[]` with none) |
 | `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
+| `dcl` | the DCL link: `null` while detached, else `{"page","mode","ccr","baud","host_baud","blocks","frames","uart_bytes"}` (see the DCL commands) |
 
 A patched A9L (A9L2) is reported as related and gets none of the GUFB ledger's profile:
 
@@ -844,7 +845,7 @@ given and the image's `image_hash`. It takes no fields.
 These two are answered beside `help` (`help` lists them under `ledger_commands`).
 
 `ledgers` loads strategy ledgers: the built-in ones plus every `<dir>/*/ledger.toml` (each folder
-named after its strategy, with its `code.sig` unless the ledger declares no capability), and the
+named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
 EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. A directory ledger with a built-in one's key
 replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
@@ -936,7 +937,7 @@ an error, as for every command.
 
 | Command | Fields | What it does |
 |---|---|---|
-| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then powers the module on again (a `reset`: the strategy sets the CART up only at start-up). `reset` and `key_cycle` keep the link; the host starts again with the module |
+| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then powers the module on again (a `reset`: the strategy sets the CART up only at start-up). `reset` keeps the link, and the host starts again with the module |
 | `dcl_detach` | | Removes the CART and the host. The machine runs on |
 | `dcl_handshake` | | Echo Module ID at 2400 baud (three tries, one second each), then Go CART; the host follows the frames to their rate. Refused once the link is in CART mode |
 | `dcl_send` | `bytes`, `listen_s` | UART mode: sends the bytes (1-64) at 2400 baud and listens `listen_s` seconds (default 1). Response `reply`: `[{"time_s", "byte"}]` |

@@ -46,13 +46,16 @@ exactly as before.
 The rule: where the research has no run and no code reading for a message and its reply, the
 command is refused with a plain message naming what is not known. The emulator never guesses.
 
+Every CBAZA member, not only ZA0, answers the handshake, a code read and KOEO at 9600 in the model
+(`tests/dcl_session.rs`), and the profile's tables are the same bytes in all of them.
+
 | UNKNOWN | Behaviour |
 |---|---|
-| KOEO over DCL at 19200 baud on X1L. The outcome depends on what the host sends in a frame that arrives with no frame number (the self-test's RAM test holds the CART interrupt off); what a real tester sends there is UNKNOWN (research §14.7) | X1L's `[dcl] koeo` lists only 2400 baud. `dcl_koeo` at any other rate is refused: "... what this strategy's self-test sends over DCL at 19200 baud is not known; it is known at 2400 baud (dcl_baud 2400)" |
-| KOEO and code reads at rates the research did not run (ZA0 at 19200 or 4800, X1L at 4800 or 9600) | Refused the same way, from the `faults` and `koeo` rate lists |
+| KOEO over DCL at 19200 baud on X1L. The outcome depends on what the host sends in a frame that arrives with no frame number (the self-test's RAM test holds the CART interrupt off); what a real tester sends there is UNKNOWN (research §14.7) | X1L's `[dcl] koeo` lists only 2400 baud. `dcl_koeo` (and `dcl_command` with code 25) at any other rate is refused: "dcl_koeo: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)" |
+| KOEO and code reads at rates the research did not run (ZA0 at 19200, 4800 or 2400 for KOEO; either strategy at 4800 for codes) | Refused the same way, from the `faults` and `koeo` rate lists, for `dcl_faults`, `dcl_koeo` and `dcl_command` with code 26 or 25. `dcl_send` stays the one raw path: it sends the words it is given |
 | KOER over DCL (command 25 with the engine running): no run, no code reading | No command |
 | Most bits of the DCL error word, command 46, ZA0's UART command 05, the frame-1 enable value 0xFFF | Shown raw; `dcl_command` sends any code in the strategy's table and shows the reply words undecoded |
-| How the link recovers from command 80 (pause) | `dcl_command` sends it if asked; later commands then report that no blocks came. `dcl_detach` and `dcl_attach` start again |
+| How the link recovers from command 80 (pause) | `dcl_command` sends it if asked and reports an outcome that is not `ok` (model runs: `timeout` on X1L at 19200, the frames stopping; `module_restarted` on X1L at 2400 after KOEO); `reset`, or `dcl_detach` and `dcl_attach`, start again |
 | Whether a given module has the CART chip and transceiver fitted; which 81C62 design level | The CART is fitted only on `dcl_attach`; the first-level FLR rule stays off (part 1's choice) |
 | PID names, units and scales beyond the INFERENCE names | Raw 12-bit values and the table entry (address, width, shift) read from the ROM; no unit, no scaling |
 
@@ -102,24 +105,27 @@ deterministic.
 
 | Command | Fields | Does | Response |
 |---|---|---|---|
-| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then a power-on reset (the strategy sets the CART up only at start-up: X1L `2152`, ZA0 `216a`). `reset` and `key_cycle` keep the link | `link` |
-| `dcl_detach` | | Removes the CART and the host; the machine runs on | `link` (`null`) |
-| `dcl_handshake` | | Echo Module ID (three tries, 1 s each), then Go CART; the host follows the frames to their rate | `outcome`, `echo`, `baud`, `design_baud`, `link` |
-| `dcl_send` | `bytes`, `listen_s` (UART mode) | Sends raw UART bytes at 2400, listens | `outcome`, `reply` [`{t, byte}`] |
-| `dcl_send` | `words` (4, 12-bit or null), `rows`, `blocks` (CART mode) | Sends a raw block plan (the host adds parity) in `blocks` consecutive blocks | `outcome`, `blocks` |
-| `dcl_command` | `code`, `nibble`, `param` | One command in two blocks; refused if `code` is not in the strategy's command table | `outcome`, `handler`, `received_echo`, `executing_echo`, `status`, `blocks` |
-| `dcl_baud` | `baud` | Command 81 and the confirming status command | `outcome`, `baud` |
-| `dcl_pids` | `pids` (one row, or rows) | 41 then 21; values decoded through the profile | `outcome`, `values` [`{frame, slot, pid, name, raw, entry}`] |
-| `dcl_faults` | | Command 26 in four blocks (refused at a rate not in `faults`) | `outcome`, `codes` [`{hex, number}`] |
-| `dcl_koeo` | `max_blocks` | Command 25 in every block until the list repeats (refused at a rate not in `koeo`) | `outcome`, `codes`, `blocks`, `accepted` |
+| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then a power-on reset (the strategy sets the CART up only at start-up: X1L `2152`, ZA0 `216a`). `reset` keeps the link | `link`, `time_s` |
+| `dcl_detach` | | Removes the CART and the host; the machine runs on | `link` (`null`), `time_s` |
+| `dcl_handshake` | | Echo Module ID (three tries, 1 s each), then Go CART; the host follows the frames to their rate. Refused once the strategy has the CART in CART mode | `outcome` (`unexpected_rate` when the frames come at another rate than `cart_baud`), `echo`, `baud`, `design_baud`, `link` |
+| `dcl_send` | `bytes`, `listen_s` (UART mode) | Sends raw UART bytes at 2400, listens | `outcome`, `mode`, `sent`, `reply` [`{time_s, byte}`] |
+| `dcl_send` | `words` (4, 12-bit or null), `rows`, `blocks` (CART mode) | Sends a raw block plan (the host adds parity) in `blocks` consecutive blocks | `outcome`, `mode`, `blocks` |
+| `dcl_command` | `code`, `nibble`, `param` | One command in two blocks; refused if `code` is not in the strategy's command table, for 81 (`dcl_baud`), and for 26 and 25 at a rate the profile has no run for | `outcome`, `handler`, `received_echo`, `executing_echo`, `blocks` (each with its `status`) |
+| `dcl_baud` | `baud` | Command 81 and the confirming status command | `outcome`, `baud`, `requested`, `received_echo`, `executing_echo` |
+| `dcl_pids` | `pids` (one row, or rows) | 41 then 21; values decoded through the profile | `outcome`, `values` [`{frame, slot, pid, name, name_label, raw, entry}`] |
+| `dcl_faults` | | Command 26 in four blocks (refused at a rate not in `faults`) | `outcome`, `baud`, `codes` [`{hex, number}`] |
+| `dcl_koeo` | `max_blocks` | Command 25 in every block until the list repeats (refused at a rate not in `koeo`) | `outcome`, `baud`, `codes`, `blocks`, `accepted`, `ram_list` (the list in RAM, through `koeo_list`) |
 | `dcl_frames` | `last` | The last blocks the host recorded, decoded (query, not logged) | `blocks` |
+
+Every response that ran the machine also has `message` (`null` when `outcome` is `ok`) and
+`time_s`.
 
 A block in JSON: `{ index, frames: [{ frame, baud, flr, tcr, slots: [{ from, word, wire, parity }] }],
 status: { executing, received, error_word, dmr_base, rom_200a, sources } }`, where `from` is `ecu`,
 `host`, `silent` or `both`, and `sources` names the RAM address each status byte came from
 (the profile's status table).
 
-`info` gains `dcl`: `null`, or `{ page, mode ("uart" or "cart"), ccr, baud, host_baud, blocks }`
+`info` gains `dcl`: `null`, or `{ page, mode ("uart" or "cart"), ccr, baud, host_baud, blocks, frames, uart_bytes }`
 (the link as the model has it; read from the session state, not the profile).
 
 ## 6. Later

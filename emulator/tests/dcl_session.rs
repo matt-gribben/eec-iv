@@ -272,6 +272,9 @@ fn faults_over_dcl() {
         let e = refused(&mut s, Command::DclFaults);
         let known = if st.path == X1L { "19200 or 2400" } else { "9600 or 2400" };
         assert_eq!(e, format!("dcl_faults: what this strategy sends for a code read at 4800 baud is not known; it is known at {known} baud (dcl_baud)"));
+        // The same gate on the command itself.
+        let e = refused(&mut s, Command::DclCommand { code: 0x26, nibble: 4, param: 0 });
+        assert_eq!(e, format!("dcl_command: what this strategy sends for a code read at 4800 baud is not known; it is known at {known} baud (dcl_baud)"));
         assert_eq!(s.now_s(), t);
         assert!(refused(&mut s, Command::DclBaud { baud: 38400 }).contains("baud is 2400, 4800, 9600 or 19200"));
     }
@@ -295,6 +298,12 @@ fn koeo_over_dcl() {
     let Some(mut s) = connected(&X1L_S) else { return };
     let t = s.now_s();
     assert_eq!(refused(&mut s, Command::DclKoeo { max_blocks: Some(10) }), "dcl_koeo: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)");
+    for nibble in [4, 0xE] {
+        assert_eq!(
+            refused(&mut s, Command::DclCommand { code: 0x25, nibble, param: 0 }),
+            "dcl_command: what this strategy sends for the self-test at 19200 baud is not known; it is known at 2400 baud (dcl_baud)"
+        );
+    }
     assert_eq!(s.now_s(), t);
     ok(&mut s, Command::DclBaud { baud: 2400 });
     let r = ok(&mut s, Command::DclKoeo { max_blocks: Some(40) });
@@ -344,6 +353,9 @@ fn refused_without_a_dcl_profile() {
     }
 }
 
+/// Responses, RAM, states and the command log of one scripted session.
+type Run = (Vec<Value>, Vec<u8>, u64, Vec<Value>);
+
 /// The same commands from the same image give the same responses and the same machine; a
 /// snapshot carries the link, so a restore and the same command give the same words again; the
 /// log holds every DCL command but the dcl_frames query; reset keeps the link.
@@ -359,7 +371,7 @@ fn deterministic_and_carried_by_snapshots() {
             Command::DclFrames { last: Some(2) },
         ]
     };
-    let run = || -> Option<(Vec<Value>, Vec<u8>, u64, Vec<Value>)> {
+    let run = || -> Option<Run> {
         let mut s = session(X1L)?;
         let out = script().into_iter().map(|c| ok(&mut s, c)).collect();
         let cpu = s.cpu().unwrap();
@@ -412,5 +424,52 @@ fn profile_tables_are_the_same_in_every_member() {
         for m in &l.members {
             assert_eq!(read(&m.image).unwrap(), want, "{key} {}", m.id);
         }
+    }
+}
+
+/// A protocol failure after the machine ran is an ok response with its outcome, and it is logged,
+/// so a replay runs it too: command 80 (pause: CCR 0x40, interrupt off; research §7) stops the
+/// frames, so the block that would run it never completes. Twice from the same image, the same
+/// response and the same machine.
+#[test]
+fn a_failure_after_running_is_logged_with_its_outcome() {
+    let run = || -> Option<(Value, u64, Vec<Value>)> {
+        let mut s = connected(&X1L_S)?;
+        let t = s.now_s();
+        let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
+        assert!(s.now_s() > t, "the machine ran");
+        Some((r, s.cpu().unwrap().states, s.log().to_vec()))
+    };
+    let Some((r, states, log)) = run() else { return };
+    assert_eq!((str_of(&r, "outcome"), str_of(&r, "message")), (Some("timeout"), Some("timeout waiting for CART blocks")), "{r:?}");
+    assert_eq!(str_of(&r, "handler"), Some("0x4232"));
+    assert_eq!(str_of(log.last().unwrap(), "cmd"), Some("dcl_command"));
+    let again = run().unwrap();
+    assert_eq!((r, states, log), again);
+}
+
+/// Every CBAZA member, not only ZA0 (the image the research read), answers the handshake at 9600,
+/// sends trouble codes over DCL at 9600, and sends its self-test list at 9600, equal to the list in
+/// RAM: the profile's `faults` and `koeo` rates hold for all nine.
+#[test]
+fn every_cbaza_member_answers_at_the_profile_rates() {
+    let l = match registry().strategy("v3-55916edcdf4a3345").unwrap() {
+        eec_emu::ledger::StrategyRef::Ledger(l) => l,
+        _ => unreachable!(),
+    };
+    assert_eq!(l.members.len(), 9);
+    for m in &l.members {
+        let Some(mut s) = session(&m.image) else { return };
+        ok(&mut s, Command::DclAttach);
+        let h = ok(&mut s, Command::DclHandshake);
+        assert_eq!((str_of(&h, "outcome"), int(&h, "echo"), int(&h, "baud")), (Some("ok"), Some(1), Some(9600)), "{}: {h:?}", m.id);
+        let f = ok(&mut s, Command::DclFaults);
+        assert_eq!(str_of(&f, "outcome"), Some("ok"), "{}", m.id);
+        assert!(!list(&f, "codes").is_empty(), "{}: no code", m.id);
+        let k = ok(&mut s, Command::DclKoeo { max_blocks: None });
+        assert_eq!((str_of(&k, "outcome"), k.get("accepted")), (Some("ok"), Some(&Value::Bool(true))), "{}: {k:?}", m.id);
+        let c = codes(&k, "codes");
+        assert!(!c.is_empty(), "{}", m.id);
+        assert_eq!(c, codes(&k, "ram_list"), "{}", m.id);
     }
 }

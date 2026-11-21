@@ -610,6 +610,7 @@ fn dcl_requests_through_json_and_replay() {
         json!({"cmd":"dcl_baud","baud":2400}),
         json!({"cmd":"dcl_koeo","max_blocks":40}),
         json!({"cmd":"dcl_frames","last":1}),
+        json!({"cmd":"dcl_command","code":"0x80","nibble":1}),
     ];
     let out: Vec<Json> = script.iter().map(|r| handle_line(&mut s, &r.to_string(), base).unwrap()).collect();
     let by = |cmd: &str| out.iter().find(|r| r["cmd"] == cmd).unwrap().clone();
@@ -626,7 +627,12 @@ fn dcl_requests_through_json_and_replay() {
     assert_eq!(by("dcl_frames")["blocks"].as_array().unwrap().len(), 1);
     let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
     let logged: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
-    assert_eq!(logged, ["ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_baud", "dcl_koeo"]);
+    assert_eq!(logged, ["ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_baud", "dcl_koeo", "dcl_command"]);
+    // Command 80 (pause) after the KOEO blocks: the link does not carry on. In this model run the
+    // module restarts its link (the CART goes back to UART mode); the response is ok, with that
+    // outcome, and logged, so the replay below runs it too.
+    let pause = out.last().unwrap();
+    assert_eq!((pause["ok"].clone(), pause["outcome"].clone()), (json!(true), json!("module_restarted")));
 
     // Replay: the same responses, command for command.
     let mut fresh = Session::new();

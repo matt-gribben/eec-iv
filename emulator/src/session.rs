@@ -2311,9 +2311,17 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_command".
     fn dcl_command(&mut self, code: u8, nibble: u8, param: u16) -> Response {
         let p = self.dcl_profile("dcl_command")?;
-        self.dcl_cart_mode("dcl_command")?;
+        let baud = self.dcl_cart_mode("dcl_command")?;
         check(nibble <= 0xF && param <= 0x0FFF, || "dcl_command: nibble is 0-15 and param 0-4095".into())?;
         check(code != dcl::cmd::SET_BAUD.code, || "dcl_command: command 0x81 changes the rate; use dcl_baud".into())?;
+        // Code reads and KOEO only where the profile has a run behind them, as dcl_faults and
+        // dcl_koeo (dcl_send stays the one raw path).
+        if code == dcl::cmd::READ_CODES.code {
+            Self::dcl_rate_known("dcl_command", "a code read", baud, &p.faults)?;
+        }
+        if code == dcl::cmd::SELF_TEST.code {
+            Self::dcl_rate_known("dcl_command", "the self-test", baud, &p.koeo)?;
+        }
         let handler = p
             .command_handler(&self.st().cpu.bus, code)
             .ok_or_else(|| format!("dcl_command: command 0x{code:02X} is not in this strategy's command table (0x{:04X})", p.command_table))?;

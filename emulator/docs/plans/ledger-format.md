@@ -1855,6 +1855,9 @@ A stub ledger is `[identity]`, `[members.*]`, `[sources]`, `[application.*]`, `[
 `[catalogue]` and `[profile] capabilities = []`. The import writes one for every EEC-IV key of the
 catalogue except GUFB, whose existing ledger gains the new sections instead.
 
+(dcl part 2: the X1L and CBAZA ledgers keep this form and add `[dcl]` with the one capability
+`dcl` (§4.19); everything below holds for them except the `dcl` gate itself.)
+
 **Behaviour.** A stub gives zero capabilities, so every gate stays as it is for a strategy with no
 ledger:
 - Every gated command is refused with the §6.4 text, word for word as without the stub:
@@ -2047,6 +2050,6 @@ registry order, then the groups. Each item:
 | E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for the stub fixture `tests/data/ledgers/CBAZA/ledger.toml` (a frozen copy of the imported CBAZA stub; `CCAQA/group.toml` beside it is the group fixture) equals `tests/data/strategy-cbaza.txt`, one `path = value` line per leaf | change one fact in the fixture |
 | E4 | `strategy_commands_answer_without_an_image` (`tests/ledger_gufb.rs`) | `strategies` lists GUFB with its built-in registry, and the directory's stubs and groups when loaded; `strategy` gives the detail and refuses an unknown key | drop the groups from `strategies` |
 | E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability, except `dcl` on X1L (`b35a6967`) and CBAZA (dcl part 2) | add a capability to one stub, or `dcl` to a third |
-| E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub | let a verified stub suppress the related search |
+| E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub (the `dcl_*` refusals differ by construction: the directory's list names X1L and CBAZA; `tests/dcl_session.rs` pins them) | let a verified stub suppress the related search |
 | E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
 | E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |
