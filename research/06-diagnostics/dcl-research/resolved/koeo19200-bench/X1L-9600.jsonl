@@ -1,0 +1,16 @@
+{"cmd":"dcl_attach"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":9600}
+{"cmd":"dcl_faults"}
+{"cmd":"dcl_send","words":[1,4095,1062,0],"blocks":4}
+{"cmd":"dcl_koeo","max_blocks":60}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"dcl_send","words":[1,4095,1061,0],"blocks":8}
+{"cmd":"info"}

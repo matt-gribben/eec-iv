@@ -1,0 +1,80 @@
+== gated X1L 19200
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":19200,"codes":["15"],"time_s":2.7088714}
+{"cmd":"dcl_koeo","ok":true,"outcome":"module_restarted","baud":19200,"codes":[],"blocks":0,"accepted":false,"ram":[],"time_s":3.0828596}
+{"cmd":"dcl_command","ok":false,"error":"dcl_command: the link is in UART mode (send dcl_handshake first)"}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":19200,"blocks":8,"frames":131,"uart_bytes":1}}
+== counting X1L 19200
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":19200,"codes":["15"],"time_s":2.7088714}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":19200,"codes":["22","26","23","79","85","87"],"blocks":12,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":4.4776214}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":4.7626622}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":19200,"blocks":20,"frames":323,"uart_bytes":1}}
+== gated X1L 9600
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":9600,"codes":["15"],"time_s":4.3226214}
+{"cmd":"dcl_koeo","ok":true,"outcome":"module_restarted","baud":9600,"codes":[],"blocks":0,"accepted":false,"ram":[],"time_s":5.1199916}
+{"cmd":"dcl_command","ok":false,"error":"dcl_command: the link is in UART mode (send dcl_handshake first)"}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":9600,"blocks":14,"frames":233,"uart_bytes":1}}
+== counting X1L 9600
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":9600,"codes":["15"],"time_s":4.3226214}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":9600,"codes":["22","26","23","79","85","87"],"blocks":4,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":5.6026224}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":6.164248}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":9600,"blocks":18,"frames":289,"uart_bytes":1}}
+== gated X1L 4800
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":4800,"codes":["15"],"time_s":6.3501208}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":4800,"codes":["22","26","23","79","85","87"],"blocks":4,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":8.9101208}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":10.0266654}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":4800,"blocks":17,"frames":289,"uart_bytes":1}}
+== counting X1L 4800
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":4800,"codes":["15"],"time_s":6.3501208}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":4800,"codes":["22","26","23","79","85","87"],"blocks":4,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":8.9101208}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":10.0266654}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":4800,"blocks":17,"frames":289,"uart_bytes":1}}
+== gated X1L 2400
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":2400,"codes":["15"],"time_s":10.4051206}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":2400,"codes":["22","26","23","79","85","87"],"blocks":4,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":15.5251218}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":17.7459448}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":2400,"blocks":17,"frames":289,"uart_bytes":1}}
+== counting X1L 2400
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":2400,"codes":["15"],"time_s":10.4051206}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":2400,"codes":["22","26","23","79","85","87"],"blocks":4,"accepted":true,"ram":["22","26","23","79","85","87"],"time_s":15.5251218}
+{"cmd":"dcl_command","ok":true,"outcome":"module_restarted","message":"the module restarted its link (the CART left CART mode)","time_s":17.7459448}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"uart","ccr":24,"baud":2400,"host_baud":2400,"blocks":17,"frames":289,"uart_bytes":1}}
+== gated ZA0 19200
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":19200,"codes":["512"],"time_s":3.497608}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":19200,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":53,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":10.9976082}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":11.3576076}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":19,"baud":19200,"host_baud":19200,"blocks":67,"frames":1090,"uart_bytes":1}}
+== counting ZA0 19200
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":19200,"codes":["512"],"time_s":3.497608}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":19200,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":53,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":10.9976082}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":11.3576076}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":19,"baud":19200,"host_baud":19200,"blocks":67,"frames":1090,"uart_bytes":1}}
+== gated ZA0 9600
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":9600,"codes":["512"],"time_s":3.311358}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":9600,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":28,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":11.3113576}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":12.0313576}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":18,"baud":9600,"host_baud":9600,"blocks":36,"frames":594,"uart_bytes":1}}
+== counting ZA0 9600
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":9600,"codes":["512"],"time_s":3.311358}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":9600,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":28,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":11.3113576}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":12.0313576}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":18,"baud":9600,"host_baud":9600,"blocks":36,"frames":594,"uart_bytes":1}}
+== gated ZA0 4800
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":4800,"codes":["512"],"time_s":6.5388576}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":4800,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":9,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":11.8988592}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":13.338858}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":17,"baud":4800,"host_baud":4800,"blocks":23,"frames":386,"uart_bytes":1}}
+== counting ZA0 4800
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":4800,"codes":["512"],"time_s":6.5388576}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":4800,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":9,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":11.8988592}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":13.338858}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":17,"baud":4800,"host_baud":4800,"blocks":23,"frames":386,"uart_bytes":1}}
+== gated ZA0 2400
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":2400,"codes":["512"],"time_s":10.5938586}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":2400,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":3,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":14.5938612}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":17.4738586}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":16,"baud":2400,"host_baud":2400,"blocks":17,"frames":290,"uart_bytes":1}}
+== counting ZA0 2400
+{"cmd":"dcl_faults","ok":true,"outcome":"ok","baud":2400,"codes":["512"],"time_s":10.5938586}
+{"cmd":"dcl_koeo","ok":true,"outcome":"ok","baud":2400,"codes":["159","121","334","539","552","553","556","564","563"],"blocks":3,"accepted":true,"ram":["159","121","334","539","552","553","556","564","563"],"time_s":14.5938612}
+{"cmd":"dcl_command","ok":true,"outcome":"ok","time_s":17.4738586}
+{"cmd":"info","dcl":{"page":"0x0900","mode":"cart","ccr":16,"baud":2400,"host_baud":2400,"blocks":17,"frames":290,"uart_bytes":1}}

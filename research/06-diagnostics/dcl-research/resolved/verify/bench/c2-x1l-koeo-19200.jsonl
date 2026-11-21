@@ -1,0 +1,4 @@
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_koeo","max_blocks":200}
+{"cmd":"read","addr":"0x382","len":10}

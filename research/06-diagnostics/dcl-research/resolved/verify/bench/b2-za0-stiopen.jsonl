@@ -1,0 +1,7 @@
+{"cmd":"set_ad","channel":11,"counts":1023}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"dcl_koeo","max_blocks":60}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"read","addr":"0x72a","len":20}

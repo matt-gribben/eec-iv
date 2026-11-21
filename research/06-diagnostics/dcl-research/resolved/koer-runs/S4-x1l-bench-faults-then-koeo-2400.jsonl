@@ -1,0 +1,10 @@
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":3}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"dcl_faults"}
+{"cmd":"run","seconds":2}
+{"cmd":"dcl_koeo","max_blocks":200}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"read","addr":"0x1c7","len":1}
+{"cmd":"read","addr":"0x382","len":12}

@@ -1,0 +1,19 @@
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+  03/1 status                      : exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000) | data 
+  01/1 clear error word            : exec Some(01) recv Some(01) err Some(0000) dmr Some(0000) | data 
+  41/3 PID map (silent data)       : exec Some(41) recv Some(41) err Some(0000) dmr Some(0000) | data 
+  21/3 PID values                  : exec Some(21) recv Some(21) err Some(0000) dmr Some(0000) | data 
+  23/3 PID map read                : exec Some(23) recv Some(23) err Some(0000) dmr Some(0000) | data F0s2:00 A0 F0s3:00 A0 F1s2:00 A0 F1s3:00 A0 F2s2:00 A0 F2s3:00 A0 F3s2:00 A0 F3s3:00 A0 F4s2:00 A0 F4s3:00 A0 F5s2:00 A0 F5s3:00 A0
+  42/3 DMR map (silent data)       : exec Some(42) recv Some(42) err Some(0000) dmr Some(0000) | data 
+  24/3 DMR map read                : exec Some(24) recv Some(24) err Some(0000) dmr Some(0000) | data F0s2:00 A0 F0s3:00 A0 F1s2:00 A0 F1s3:00 A0 F2s2:00 A0 F2s3:00 A0 F3s2:00 A0 F3s3:00 A0 F4s2:00 A0 F4s3:00 A0 F5s2:00 A0 F5s3:00 A0
+  22/3 DMR values base 0x200       : exec Some(22) recv Some(22) err Some(0000) dmr Some(0200) | data 
+  27/3 22 then 21                  : exec Some(27) recv Some(27) err Some(0000) dmr Some(0200) | data 
+  26/4 codes                       : exec Some(26) recv Some(26) err Some(4000) dmr Some(0200) | data F0s4:12 C5
+  02/1 clear codes                 : exec Some(02) recv Some(02) err Some(4000) dmr Some(0200) | data 
+     RAM 07c0.. [80, 80, 80, 80, 80] 0863.. [00, 00, 00, 00, 00, 00, 00, 00]
+  26/4 codes after 02              : exec Some(26) recv Some(26) err Some(4000) dmr Some(0200) | data F0s4:12 C5
+  43/E memory write (silent data)  : exec Some(43) recv Some(43) err Some(4000) dmr Some(0200) | data 
+  45/4 execute address (silent data): exec Some(45) recv Some(45) err Some(cc0f) dmr Some(0200) | data 
+  46/2 46 (silent data)            : exec Some(46) recv Some(46) err Some(cc0f) dmr Some(0200) | data 
+  03/1 status                      : exec Some(03) recv Some(03) err Some(cc0f) dmr Some(0200) | data 

@@ -1,0 +1,12 @@
+ZA0	19200	0	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=0.58	unnumbered_frames=0
+ZA0	19200	1	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=0.58	unnumbered_frames=0
+ZA0	19200	2	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=0.58	unnumbered_frames=0
+ZA0	9600	0	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=1.15	unnumbered_frames=0
+ZA0	9600	1	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=1.15	unnumbered_frames=0
+ZA0	9600	2	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=1.15	unnumbered_frames=0
+ZA0	4800	0	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=2.32	unnumbered_frames=0
+ZA0	4800	1	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=2.32	unnumbered_frames=0
+ZA0	4800	2	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=2.32	unnumbered_frames=0
+ZA0	2400	0	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=4.64	unnumbered_frames=0
+ZA0	2400	1	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=4.64	unnumbered_frames=0
+ZA0	2400	2	MATCH	wire=[512]	ram=[512]	echo4=Some("26")	secs=4.64	unnumbered_frames=0

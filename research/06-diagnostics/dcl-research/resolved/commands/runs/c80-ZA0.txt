@@ -1,0 +1,16 @@
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+      CCR <- 98 at 0.0106s
+      CCR <- 18 at 2.0046s
+      CCR <- 92 at 2.1064s
+      CCR <- 12 at 2.1440s
+  before 80: t=2.161s ccr 12 uart false ints 25 frames 2 words 2 bytes 1 ext-pending 0
+    !! blocks timed out at 18.161s (ccr 40, uart false)
+      CCR <- 40 at 2.4742s
+  after 80: t=18.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  +5 s: t=23.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  after UART Echo Module ID + Go CART at 2400: replies 0 t=25.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  after CART words at every rate: t=27.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  HSI pins now ff
+  STI grounded 1 s then released: t=28.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  after the self-test: t=58.161s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0
+  handshake again: echo Err(Timeout("the Echo Module ID reply")) go_cart Err(NotUartMode) t=61.313s ccr 40 uart false ints 57 frames 34 words 33 bytes 1 ext-pending 0

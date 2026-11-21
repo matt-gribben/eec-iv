@@ -104,6 +104,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "ohm" => ("ohm", 1.0, 0.0),
         "kohm" => ("ohm", 1e3, 0.0),
         "Hz" => ("Hz", 1.0, 0.0),
+        "mph" => ("m/s", 0.447_04, 0.0),
         "J/kg" => ("J/kg", 1.0, 0.0),
         "MJ/kg" => ("J/kg", 1e6, 0.0),
         "inHg" => ("Pa", 3386.389, 0.0),

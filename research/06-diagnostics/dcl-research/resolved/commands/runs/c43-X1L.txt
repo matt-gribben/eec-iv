@@ -1,0 +1,42 @@
+  connected: echo Ok(1) baud Ok(19200) t=2.134s ccr 33
+  RAM 06e0 before: [00, 00, 00, 00, 00, 00, 00, 00, 00]  [06f8]=00
+    43: exec Some(03) recv Some(03) err Some(ac1f) dmr Some(0000)
+  RAM 06e0 after: [b1, 5a, 30, c7, 01, f8, 06, 30, f0]
+    W    3.0502s pc~435f [0529] ac -> bc
+    W    3.1252s pc~4138 [0529] bc -> ac
+    W    3.2142s pc~4449 [052a] 00 -> e0
+    W    3.2142s pc~4449 [052b] 00 -> 06
+    W    3.2158s pc~6e79 [052a] e0 -> 00
+    W    3.2158s pc~6e79 [052b] 06 -> 00
+    45 before 01: exec Some(45) recv Some(03) err Some(ac1f) dmr Some(0000)
+    W    3.4902s pc~435f [0529] ac -> bc
+    W    3.5652s pc~4138 [0529] bc -> ac
+    W    3.5702s pc~435f [0529] ac -> bc
+    W    3.6452s pc~4138 [0529] bc -> ac
+    W    3.6502s pc~435f [0529] ac -> bc
+    W    3.7253s pc~4138 [0529] bc -> ac
+    W    3.7302s pc~435f [0529] ac -> bc
+  [06f8]=00 exec=0000
+    W    3.8052s pc~4138 [0529] bc -> ac
+    W    3.8903s pc~4350 [0528] 1f -> 00
+    W    3.8903s pc~4350 [0529] ac -> 00
+    01: exec Some(01) recv Some(01) err Some(0000) dmr Some(0000)
+    W    3.9702s pc~435f [0529] 00 -> 10
+    W    4.0452s pc~4138 [0529] 10 -> 00
+    W    4.1341s pc~4449 [052a] 00 -> e0
+    W    4.1341s pc~4449 [052b] 00 -> 06
+    W    4.1361s pc~06e3 [06f8] 00 -> 5a
+    W    4.2741s pc~435f [0529] 00 -> 04
+    W    4.2741s pc~4449 [052a] e0 -> 00
+    W    4.2741s pc~4449 [052b] 06 -> 00
+    W    4.2801s pc~6e81 [0528] 00 -> 0f
+    W    4.2801s pc~6e81 [0529] 04 -> 8c
+    45 after 01: exec Some(45) recv Some(03) err Some(8c0f) dmr Some(0000)
+    W    4.4102s pc~435f [0529] 8c -> 9c
+    W    4.4852s pc~4138 [0529] 9c -> 8c
+    W    4.4902s pc~435f [0529] 8c -> 9c
+    W    4.5652s pc~4138 [0529] 9c -> 8c
+    W    4.5702s pc~435f [0529] 8c -> 9c
+    W    4.6452s pc~4138 [0529] 9c -> 8c
+    W    4.6502s pc~435f [0529] 8c -> 9c
+  [06f8]=5a exec=0000 EER-writes see watch; err 9c0f

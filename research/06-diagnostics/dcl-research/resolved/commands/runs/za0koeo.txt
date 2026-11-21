@@ -1,0 +1,6 @@
+  ch11=512: boot R2a=40 Ree=80 [0114]=8000
+    echo Ok(1) go Ok(9600) self-test: SelfTest { codes: [Dtc(345), Dtc(289), Dtc(820), Dtc(1337), Dtc(1362), Dtc(1363), Dtc(1366), Dtc(1380), Dtc(1379)], blocks: 33, accepted: true }
+    t=11.43s R2a=44 list 072a: [0159, 0121, 0334, 0539, 0552, 0553, 0556, 0564, 0563, 0000]
+  ch11=1023: boot R2a=00 Ree=00 [0114]=ffc0
+    echo Ok(1) go Ok(9600) self-test error ModuleRestarted
+    t=2.76s R2a=40 list 072a: [0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000, 0000]

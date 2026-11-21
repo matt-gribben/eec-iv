@@ -11,7 +11,7 @@ mod dcl_common;
 use dcl_common::*;
 use eec_emu::cpu::Cpu;
 use eec_emu::cart::WireEvent;
-use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, DclError, Dtc, MapEntry, Plan, Token};
+use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, DclError, Dtc, MapEntry, Numberless, Plan, Token};
 
 const X1L: &str = "eec-iv/openeec-X1L/X1L.bin";
 const ZA0: &str = "eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
@@ -316,13 +316,18 @@ fn fault_code_over_dcl_equals_the_ram_path() {
     // What the runs show (carthost): X1L code 15, ZA0 code 512.
 }
 
-/// KOEO over DCL (command 25), sent in every block. ZA0 runs it and returns its code list at
-/// 0x72A over the link. X1L fills its list at 0x382; at 2400 baud (after command 81) it then
-/// sends that list in every block. (At 19200 straight after Go CART the result depends on the
-/// host: `koeo_at_19200_depends_on_how_the_host_arms_its_words`.)
+/// KOEO over DCL (command 25), sent in every block. ZA0 returns its code list at 0x72A over the
+/// link; here its A/D inputs keep the model's power-on value (512 counts), which ZA0 reads as its
+/// self-test line requested, so the self-test already runs from power-up and its RAM test is
+/// over before the link starts (`resolved/verify.md` §1.1; with the line open see
+/// `numberless_frames_at_the_named_phases`). This pins that model default. X1L fills its list at
+/// 0x382; at 2400 baud (after command 81) it then sends that list in every block. (At 19200
+/// straight after Go CART: `koeo_at_19200_depends_on_how_the_host_arms_its_words`.)
 #[test]
 fn self_test_over_dcl() {
     let Some((mut cpu, mut d)) = connected(&ZA0_S) else { return };
+    // KOEO running (R2a bit 6, ZA0 `4134`) before any command 25: started by the line.
+    assert_eq!(cpu.bus.peek8(0x2A) & 0x40, 0x40, "ZA0 self-test from power-up with A/D 11 at 512 counts");
     let r = d.trigger_self_test(&mut cpu, 60).unwrap();
     assert!(r.accepted);
     let list: Vec<Dtc> = (0..24u16).map(|i| cpu.bus.peek16(0x72A + 2 * i)).take_while(|&w| w != 0).map(Dtc).collect();
@@ -427,25 +432,29 @@ fn sync_armed_host(cpu: &mut Cpu, token: Token, secs: u64) -> SyncHostRun {
 }
 
 const C3P1: &str = "eec-iv/eecanalyzer/LHBL0/C3P1.BIN";
+/// X1L's KOEO list with the inputs at their power-on values (RAM 0x382; the codes as hex digits).
+const X1L_KOEO: [u16; 6] = [0x22, 0x26, 0x23, 0x79, 0x85, 0x87];
 const C3P1_S: Strategy = Strategy { path: C3P1, baud: 19200, pid_table: 0x291A, log: "" };
 
 /// KOEO (command 25) at 19200 straight after Go CART, on X1L and LHBL0 C3P1 (both 19200 group).
-/// The outcome depends on a host-model choice, not only on the strategy (see
-/// `Dcl::trigger_self_test`). The self-test's RAM test runs with interrupts off (X1L `375f-38aa`,
-/// C3P1 `82f7-844a`) and the CART interrupt is serviced late. Traced on X1L: frames go out with
-/// IW0 a receive slot; `DclHost` arms its frame-0-3 words only after IW0 arrives, so in those
-/// frames it sends nothing, the block's command words fail, command 25 is no longer latched when
-/// the self-test ends, and the strategy re-initialises its link; a host that arms from the sync
-/// word keeps 25 latched and gets the codes. C3P1 gives the same two outcomes; that it does so
-/// by the same path is INFERENCE. Which host a real tester is, is UNKNOWN; this test pins both
-/// model outcomes so that a change to either shows.
+/// The self-test's RAM test runs with interrupts off (X1L `375f-38aa`, C3P1 `82f7-844a`), the CART
+/// interrupt is serviced late, and frames go out with IW0 a receive slot (no frame number). What
+/// the host sends there is a host-side choice ([`dcl::Numberless`]); the strategy's handling of
+/// each word is FACT (X1L; `resolved/koeo19200.md` §3-§4). With nothing sent (the explicit silent
+/// option) the block's command words fail, command 25 is no longer latched, and the strategy
+/// re-initialises its link (X1L `22e3-22f7`, `390c`). The client's default host (hold: frame N+1's
+/// words, the frame not counted) keeps 25 latched and X1L sends its list. A host that arms from
+/// the sync word and counts the numberless frame gets the codes too on X1L. That C3P1 takes the
+/// same branches is INFERENCE (only its outcomes are pinned here: model runs).
 #[test]
 fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
     for s in [&X1L_S, &C3P1_S] {
-        // The client's host (IW0-gated), length nibble 4: the module restarts its link.
+        // The silent host, length nibble 4: the module restarts its link.
         let Some((mut cpu, mut d)) = connected(s) else { return };
+        d.host.numberless = Numberless::Silent;
         let resets = cpu.bus.cart().unwrap().stats.soft_resets;
         assert_eq!(d.trigger_self_test(&mut cpu, 10), Err(DclError::ModuleRestarted), "{}", s.path);
+        assert!(d.host.numberless_frames > 0, "{}", s.path);
         let c = cpu.bus.cart().unwrap();
         assert!(c.uart_mode() && c.stats.soft_resets > resets, "{}: CART back in UART mode", s.path);
         // The handshake works again.
@@ -454,30 +463,39 @@ fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
         assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}", s.path);
         assert_eq!(d.go_cart(&mut cpu), Ok(19200), "{}", s.path);
 
-        // The same session with a host that arms from the sync word: no restart, codes sent.
+        // The codes the strategy sends at 2400 baud after command 81 (no frame loses its number
+        // there).
+        let want: Vec<u16> = if s.path == X1L {
+            X1L_KOEO.to_vec()
+        } else {
+            let (mut cpu, mut d) = connected(s).unwrap();
+            d.set_baud(&mut cpu, 0).unwrap();
+            d.trigger_self_test(&mut cpu, 40).unwrap().codes.iter().map(|c| c.0).collect()
+        };
+        assert!(want.len() >= 6, "{}: {want:x?}", s.path);
+
+        // The client's default host (hold): the list, the same as at 2400.
+        let (mut cpu, mut d) = connected(s).unwrap();
+        let r = d.trigger_self_test(&mut cpu, 40).unwrap();
+        assert!(r.finished && r.numberless_frames > 0, "{}: {r:?}", s.path);
+        assert_eq!(r.codes.iter().map(|c| c.0).collect::<Vec<_>>(), want, "{}", s.path);
+        assert!(!cpu.bus.cart().unwrap().uart_mode());
+
+        // A host that arms from the sync word and counts the numberless frame.
         let (mut cpu, _) = connected(s).unwrap();
         let run = sync_armed_host(&mut cpu, Token::new(0x25, 4), 10);
         assert!(!run.restarted, "{}: sync-armed host", s.path);
         let mut distinct = run.words.clone();
         distinct.sort();
         distinct.dedup();
-        let want: Vec<u16> = if s.path == X1L {
-            // The list at 0x382, as bytes.
-            (0x382..0x396).map(|a| cpu.bus.peek8(a) as u16).take_while(|&b| b != 0).collect()
-        } else {
-            // The codes C3P1 sends at 2400 baud after command 81 with the client's host.
-            let (mut cpu, mut d) = connected(s).unwrap();
-            d.set_baud(&mut cpu, 0).unwrap();
-            d.trigger_self_test(&mut cpu, 40).unwrap().codes.iter().map(|c| c.0).collect()
-        };
         let mut want_sorted = want.clone();
         want_sorted.sort();
-        assert!(want.len() >= 6, "{}: {want:x?}", s.path);
         assert_eq!(distinct, want_sorted, "{}: codes seen by the sync-armed host", s.path);
 
-        // Doncreat0r's token 25 3E (length nibble E) with the client's host: X1L sends its list,
+        // Doncreat0r's token 25 3E (length nibble E) with the silent host: X1L sends its list,
         // C3P1 still restarts.
         let (mut cpu, mut d) = connected(s).unwrap();
+        d.host.numberless = Numberless::Silent;
         let r = d.trigger_self_test_with(&mut cpu, cmd::SELF_TEST, 30);
         if s.path == X1L {
             let codes: Vec<u16> = r.unwrap().codes.iter().map(|c| c.0).collect();
@@ -485,6 +503,125 @@ fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
         } else {
             assert_eq!(r, Err(DclError::ModuleRestarted), "{}", s.path);
         }
+    }
+}
+
+/// ZA0's self-test line is A/D channel 11 (ZA0 `778a-7798`, `7988-79a8`): below 559 counts it
+/// reads as a request. The model's power-on value of every channel is 512 counts, so a ZA0 run
+/// that leaves it there starts its self-test at power-up (`resolved/verify.md` §1.1). The tests
+/// that send command 25 to ZA0 open the line: 1023 counts from power-on.
+const ZA0_STI_OPEN: u16 = 1023;
+
+/// One self-test case at a boot phase: the strategy, the rate, the length nibble, the boot time in
+/// steps of 7.919 ms after 2 s (`resolved/koeo19200.md`: boot = 2 s + k × 7.919 ms), and the
+/// A/D channel 11 value from power-on.
+struct Phase {
+    s: &'static Strategy,
+    rate: u32,
+    nibble: u8,
+    k: u32,
+    ad11: Option<u16>,
+}
+
+/// Boot to the phase, Echo Module ID, Go CART, command 81 to the rate if it is not the design's.
+fn connected_at(p: &Phase) -> Option<(Cpu, Dcl)> {
+    let mut cpu = machine(p.s.path)?;
+    if let Some(v) = p.ad11 {
+        cpu.bus.periph.ad_inputs[11] = v;
+    }
+    let mut d = Dcl::new();
+    let sps = eec_emu::periph::STATES_PER_SECOND;
+    d.run_for(&mut cpu, 2 * sps + (p.k as f64 * 7.919e-3 * sps as f64) as u64);
+    assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}", p.s.path);
+    assert_eq!(d.go_cart(&mut cpu), Ok(p.s.baud), "{}", p.s.path);
+    if p.rate != p.s.baud {
+        let bits = [2400, 4800, 9600, 19200].iter().position(|&r| r == p.rate).unwrap() as u8;
+        assert_eq!(d.set_baud(&mut cpu, bits).map(|c| c.baud), Ok(p.rate), "{}", p.s.path);
+    }
+    Some((cpu, d))
+}
+
+/// The self-test list each strategy sends (its RAM list, which the tests also compare): X1L with
+/// the inputs at their power-on values, ZA0 with its self-test line open.
+fn koeo_list(s: &Strategy) -> Vec<u16> {
+    if s.path == X1L {
+        X1L_KOEO.to_vec()
+    } else {
+        [0x159, 0x121, 0x334, 0x539, 0x552, 0x553, 0x556, 0x564, 0x563].to_vec()
+    }
+}
+
+/// KOEO with the hold host at `p`: the whole list, no restart, and the RAM list the same.
+#[track_caller]
+fn hold_completes(p: &Phase) -> Option<u64> {
+    let (mut cpu, mut d) = connected_at(p)?;
+    let what = format!("{} {} n{:X} k{}", p.s.path, p.rate, p.nibble, p.k);
+    let r = d.trigger_self_test_with(&mut cpu, Token::new(0x25, p.nibble), 80).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let want = koeo_list(p.s);
+    assert!(r.finished && r.accepted, "{what}: {r:?}");
+    assert_eq!(r.codes.iter().map(|c| c.0).collect::<Vec<_>>(), want, "{what}");
+    let ram: Vec<u16> = if p.s.path == X1L {
+        (0x382..0x396).map(|a| cpu.bus.peek8(a) as u16).take_while(|&b| b != 0).collect()
+    } else {
+        (0..10u16).map(|i| cpu.bus.peek16(0x72A + 2 * i)).take_while(|&w| w != 0).collect()
+    };
+    assert_eq!(ram, want, "{what}: RAM list");
+    assert!(!cpu.bus.cart().unwrap().uart_mode(), "{what}");
+    Some(r.numberless_frames)
+}
+
+/// The phases `resolved/koeo19200.md` §8 and `resolved/verify.md` §6 name, each run with both
+/// hosts: frames lose their number (FACT, model runs) and the silent host's module restarts
+/// while the hold host gets the whole list. X1L at 19200 nibble 4 and at 9600 nibble 4 at boot
+/// 2.0 s; at 19200 nibble E at 2.0 s + 15.838 ms (k = 2), while at 2.0 s nibble E loses none. ZA0
+/// with its self-test line open, at 9600 nibble 4 at 2.0 s and at 19200 nibble 4 at k = 2, where
+/// a host that counts the numberless frame (the sync-armed host) also loses the self-test
+/// (verify §1.3).
+#[test]
+fn numberless_frames_at_the_named_phases() {
+    let cases = [
+        Phase { s: &X1L_S, rate: 19200, nibble: 4, k: 0, ad11: None },
+        Phase { s: &X1L_S, rate: 19200, nibble: 0xE, k: 2, ad11: None },
+        Phase { s: &X1L_S, rate: 9600, nibble: 4, k: 0, ad11: None },
+        Phase { s: &ZA0_S, rate: 9600, nibble: 4, k: 0, ad11: Some(ZA0_STI_OPEN) },
+        Phase { s: &ZA0_S, rate: 19200, nibble: 4, k: 2, ad11: Some(ZA0_STI_OPEN) },
+    ];
+    for p in &cases {
+        let what = format!("{} {} n{:X} k{}", p.s.path, p.rate, p.nibble, p.k);
+        let Some(n) = hold_completes(p) else { return };
+        assert!(n > 0, "{what}: no frame lost its number");
+        let (mut cpu, mut d) = connected_at(p).unwrap();
+        d.host.numberless = Numberless::Silent;
+        assert_eq!(d.trigger_self_test_with(&mut cpu, Token::new(0x25, p.nibble), 80), Err(DclError::ModuleRestarted), "{what}: silent host");
+        assert!(d.host.numberless_frames > 0 && cpu.bus.cart().unwrap().uart_mode(), "{what}");
+    }
+    // X1L 19200 nibble E at 2.0 s: no frame loses its number.
+    assert_eq!(hold_completes(&Phase { s: &X1L_S, rate: 19200, nibble: 0xE, k: 0, ad11: None }), Some(0));
+    // The counting host on ZA0 at 19200 nibble 4, k = 2: it files the parameter word as frame 2's
+    // command, 25 is not latched, and the module re-initialises.
+    let (mut cpu, _) = connected_at(&cases[4]).unwrap();
+    assert!(sync_armed_host(&mut cpu, Token::new(0x25, 4), 10).restarted, "ZA0 19200 n4 k2: counting host");
+}
+
+/// A reduced phase sweep with the hold host (`resolved/koeo19200.md` §5 and `resolved/verify.md`
+/// §1.2 ran 101 phases each): every case in which frames lose their number completes at six boot
+/// phases, and each case loses a number in at least one of them.
+#[test]
+fn hold_host_completes_at_every_phase_swept() {
+    for (s, rate, nibble, ad11) in [
+        (&X1L_S, 19200, 4, None),
+        (&X1L_S, 19200, 0xE, None),
+        (&X1L_S, 9600, 4, None),
+        (&ZA0_S, 19200, 4, Some(ZA0_STI_OPEN)),
+        (&ZA0_S, 19200, 0xE, Some(ZA0_STI_OPEN)),
+        (&ZA0_S, 9600, 4, Some(ZA0_STI_OPEN)),
+    ] {
+        let mut lost = 0;
+        for k in [0, 3, 7, 11, 15, 19] {
+            let Some(n) = hold_completes(&Phase { s, rate, nibble, k, ad11 }) else { return };
+            lost += n;
+        }
+        assert!(lost > 0, "{} {rate} n{nibble:X}: no frame lost its number in the sweep", s.path);
     }
 }
 

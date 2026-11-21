@@ -1,0 +1,11 @@
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":3}
+{"cmd":"dcl_attach"}
+{"cmd":"dcl_handshake"}
+{"cmd":"dcl_baud","baud":2400}
+{"cmd":"run","seconds":3}
+{"cmd":"dcl_command","code":"0x25","nibble":4,"param":0}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"read","addr":"0x1c7","len":1}
+{"cmd":"dcl_command","code":"0x03","nibble":1,"param":0}
+{"cmd":"read","addr":"0x2a","len":1}
+{"cmd":"info"}

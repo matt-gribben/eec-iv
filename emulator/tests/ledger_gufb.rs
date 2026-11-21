@@ -141,8 +141,9 @@ fn builtin_ledgers_load() {
     assert!(g.builtin);
     let names: Vec<&str> = g.profile.capabilities.iter().map(|c| c.name()).collect();
     assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
+    // Every capability but dcl (GUFB has no DCL code: dcl-by-strategy.md §1).
     for c in Capability::ALL {
-        assert!(g.profile.has(c), "{c}");
+        assert_eq!(g.profile.has(c), c != Capability::Dcl, "{c}");
     }
 }
 
@@ -992,7 +993,7 @@ fn each_capability_gates_exactly_its_consumers() {
             Capability::Bench | Capability::Dashboard => vec![cap, Capability::Engine],
             c => vec![c],
         };
-        let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c)).collect();
+        let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c) && *c != Capability::Dcl).collect();
         let reg = registry_with(&keep);
         let mut s = Session::with_registry(reg);
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
@@ -1199,7 +1200,7 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
     assert_eq!(BUILTIN[0].text.matches(from).count(), 1);
     let text = BUILTIN[0].text.replacen(from, "pips_per_rev   = { v = 3,", 1);
     let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
-    let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine).collect();
+    let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && *c != Capability::Dcl).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
         let mut s = Session::with_registry(reg);
         s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();

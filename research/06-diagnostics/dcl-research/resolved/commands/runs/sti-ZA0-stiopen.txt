@@ -1,0 +1,11 @@
+  boot with A/D channel 11 = 1023 counts
+  connected: echo Ok(1) baud Ok(9600) t=2.161s ccr 12
+    !! blocks timed out at 18.161s (ccr 40, uart false)
+  paused: ccr 40 [0114]=ffc0 Ree=00 R2a=04 R4e=18
+  ch11 now 1023 counts
+  ch11 = 0 for 1 s: ccr 40 [0114]=0000 Ree=80 R2a=44
+  t=19.1665s (+0.0051) entering 50ca; last PCs:
+    2b9e 2b98 2b95 2b8a 2b87 2b78 2b75 2b69 2dd2 2dcf 2dcd 2dc9 2dc4 2dbd 2db9 2db4 2db1 2daa 2da6 2da3 2d9d 2d9a 2d95 2d92 2d8f 2d8b 2d86 2b67 2b64 224b 2248 2246 2243 223f 223c 2238 2235 2233 2230 222d
+  t=19.1665s (+0.0051) entering 2032; last PCs:
+    50d5 50d3 4315 4311 430d 430a 4308 4303 4300 42fe 50d0 50cc 50cb 50ca 2b9e 2b98 2b95 2b8a 2b87 2b78 2b75 2b69 2dd2 2dcf 2dcd 2dc9 2dc4 2dbd 2db9 2db4 2db1 2daa 2da6 2da3 2d9d 2d9a 2d95 2d92 2d8f 2d8b
+  ccr 18 uart true

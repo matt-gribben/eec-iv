@@ -1,0 +1,584 @@
+; PIP on HSI0: 1500 rpm x 4 per rev, half period 25000 states
+; eec-iv/eecanalyzer/CBAZA/ZA0.BIN  ad = [40, 100, 160, 220, 280, 340, 400, 460, 520, 580, 640, 700, 760, 820, 880, 940]
+; ran 10.00 s, 6789773 instructions, interrupts [0, 63, 0, 0, 0, 9136, 0, 1998]
+
+# PID values at the end (raw RAM, value the handler sends = (RAM >> shift) & 0xFFF), min-max after 1 s
+PID 01: [00ac] word >>4  ram 0x176f (5999)  sent 0x176 (374)  range 5999-6000
+PID 02: entry 0000 00: no RAM (R0) -> 0
+PID 03: [085f] byte >>0  ram 0x00e0 (224)  sent 0x0e0 (224)  range 224-224
+PID 04: [046c] byte >>0  ram 0x0078 (120)  sent 0x078 (120)  range 118-120
+PID 05: [010e] word >>6  ram 0x9100 (37120)  sent 0x244 (580)  range 37120-37120
+PID 06: [010c] word >>6  ram 0x8200 (33280)  sent 0x208 (520)  range 33280-33280
+PID 07: [0110] word >>6  ram 0xbe00 (48640)  sent 0x2f8 (760)  range 48640-48640
+PID 08: [0114] word >>6  ram 0xaf00 (44800)  sent 0x2bc (700)  range 44800-44800
+PID 09: [011a] word >>6  ram 0x7300 (29440)  sent 0x1cc (460)  range 29440-29440
+PID 0a: entry 0000 86: no RAM (R0) -> 0
+PID 0b: [010a] word >>6  ram 0x1900 (6400)  sent 0x064 (100)  range 6400-6400
+PID 0c: [0328] word >>4  ram 0x0d84 (3460)  sent 0x0d8 (216)  range 3460-3642
+PID 0d: [032c] word >>4  ram 0x6000 (24576)  sent 0x600 (1536)  range 24064-24576
+PID 0e: [00d8] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 0f: [00b0] byte >>0  ram 0x0027 (39)  sent 0x027 (39)  range 39-39
+PID 10: [00af] byte >>0  ram 0x002d (45)  sent 0x02d (45)  range 45-45
+PID 11: [0331] byte >>0  ram 0x007c (124)  sent 0x07c (124)  range 124-124
+PID 12: entry 0000 84: no RAM (R0) -> 0
+PID 13: [00d6] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 14: entry 0000 00: no RAM (R0) -> 0
+PID 15: [00be] word >>4  ram 0x5100 (20736)  sent 0x510 (1296)  range 20736-24192
+PID 16: entry 0000 00: no RAM (R0) -> 0
+PID 17: [047d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 18: [047e] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 19: entry 0000 00: no RAM (R0) -> 0
+PID 1a: [052e] word >>0  ram 0x0080 (128)  sent 0x080 (128)  range 128-2176
+PID 1b: [0530] word >>0  ram 0x0064 (100)  sent 0x064 (100)  range 4-100
+PID 1c: [0116] word >>6  ram 0x4600 (17920)  sent 0x118 (280)  range 17920-17920
+PID 1d: [032a] word >>4  ram 0x0d84 (3460)  sent 0x0d8 (216)  range 3460-3642
+PID 1e: [053b] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 1f: [053c] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 20: [053d] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 21: [053e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 22: [053f] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 23: [0540] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 24: [00a0] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 25: [00a1] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 26: [0314] word >>4  ram 0xa000 (40960)  sent 0xa00 (2560)  range 40960-40960
+PID 27: [0318] word >>4  ram 0x5299 (21145)  sent 0x529 (1321)  range 21141-21830
+PID 28: [085a] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 29: [085c] word >>4  ram 0x0100 (256)  sent 0x010 (16)  range 256-256
+PID 2a: [0620] byte >>0  ram 0x003e (62)  sent 0x03e (62)  range 62-73
+PID 2b: [00d4] word >>4  ram 0x3c00 (15360)  sent 0x3c0 (960)  range 15360-15360
+PID 2c: [032e] word >>4  ram 0x6000 (24576)  sent 0x600 (1536)  range 24064-24576
+PID 2d: [00cc] byte >>0  ram 0x0009 (9)  sent 0x009 (9)  range 0-9
+PID 2e: [0108] word >>6  ram 0x3700 (14080)  sent 0x0dc (220)  range 14080-14080
+PID 2f: [0112] word >>6  ram 0xa000 (40960)  sent 0x280 (640)  range 40960-40960
+PID 30: [026c] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 31: entry 0000 00: no RAM (R0) -> 0
+PID 32: [0239] byte >>0  ram 0x0006 (6)  sent 0x006 (6)  range 6-6
+PID 33: [02c2] word >>4  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 34: [0280] word >>3  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 35: [029a] word >>4  ram 0x58fc (22780)  sent 0x58f (1423)  range 22780-22780
+PID 36: [028e] byte >>0  ram 0x0000 (0)  sent 0x000 (0)  range 0-0
+PID 37: [0118] word >>6  ram 0x0a00 (2560)  sent 0x028 (40)  range 2560-2560
+PID 38: [023b] byte >>0  ram 0x000e (14)  sent 0x00e (14)  range 14-14
+PID 39: entry 0000 00: no RAM (R0) -> 0
+
+# Accesses (addr pc rw count ctx values dis)
+00a0 pid24 203d W        1 main       [00] stb R0,[R14++]
+00a0 pid24 3041 R      212 main       [00] jb B3,Ra0,3060
+00a0 pid24 40e3 R     1696 main       [00] an2b R19,[R14]
+00a0 pid24 40e6 W     1696 main       [00] stb R19,[R14]
+00a0 pid24 5072 R      382 main       [00] an3b R34,Ra0,ff
+00a0 pid24 52be R      397 main       [00] jb B1,Ra0,52c4
+00a0 pid24 52c1 R      397 main       [00] jnb B0,Ra0,52c7
+00a0 pid24 7446 R      398 main       [00] jb B6,Ra0,745d
+00a0 pid24 7465 R      398 main       [00] jb B5,Ra0,7481
+00a0 pid24 749e R      398 main       [00] jb B7,Ra0,74c9
+00a0 pid24 763a R      398 main       [00] jb B4,Ra0,764d
+00a0 pid24 7770 R      398 main       [00] jb B7,Ra0,7781
+00a0 pid24 7d16 R      398 main       [00] jb B4,Ra0,7d7b
+00a0 pid24 7d52 R      398 main       [00] jb B3,Ra0,7d7b
+00a0 pid24 7f47 R      398 main       [00] jb B3,Ra0,7f63
+00a0 pid24 8094 R      380 main       [00] jb B4,Ra0,80b4
+00a0 pid24 8d56 R      398 main       [00] an3b R38,Ra0,b8
+00a0 pid24 95c7 R      382 main       [00] an3b R30,Ra0,fc
+00a0 pid24 98d8 R      397 main       [00] jb B6,Ra0,98ef
+00a0 pid24 9d36 R      397 main       [00] an3b R30,Ra0,b8
+00a0 pid24 9e9b R      382 main       [00] jnb B3,Ra0,9ec2
+00a0 pid24 ce1a R      382 main       [00] jb B7,Ra0,ce34
+00a0 pid24 d798 R        1 main       [00] jb B1,Ra0,d7b9
+00a0 pid24 d79b R        1 main       [00] jb B0,Ra0,d7be
+00a1 pid25 203d W        1 main       [00] stb R0,[R14++]
+00a1 pid25 2dcf R     1007 main       [00] an2b Ra1,df
+00a1 pid25 2dcf W     1007 main       [00] an2b Ra1,df
+00a1 pid25 3089 R      212 main       [00] an2b Ra1,bf
+00a1 pid25 3089 W      212 main       [00] an2b Ra1,bf
+00a1 pid25 40e3 R      424 main       [00] an2b R19,[R14]
+00a1 pid25 40e6 W      424 main       [00] stb R19,[R14]
+00a1 pid25 507e R      382 main       [00] an3b R34,Ra1,c
+00a1 pid25 7bb6 R      398 main       [00] jb B6,Ra1,7bd2
+00a1 pid25 a77b R      397 main       [00] jb B3,Ra1,a784
+00a1 pid25 a784 R      382 main       [00] jb B2,Ra1,a79b
+00a1 pid25 aaa5 R      397 main       [00] jb B5,Ra1,aae5
+00ac pid01 203d W        1 main       [00] stb R0,[R14++]
+00ac pid01 28dc R      381 main       [6f 70] sb3w R34,R42,Rac
+00ac pid01 2f75 R      212 main       [6f 70] cmpw Rac,[R82+23]
+00ac pid01 2f9e R      212 main       [6f 70] cmpw Rac,[R82+25]
+00ac pid01 3044 R      212 main       [6f 70] cmpw Rac,[R82+97]
+00ac pid01 3056 R      212 main       [6f 70] cmpw Rac,[R82+99]
+00ac pid01 721b R     6280 main       [00 6f 70] ldw R34,[R34]
+00ac pid01 7369 R       16 main       [00 6f 70] cmpw Rac,[R7c+c4]
+00ac pid01 738c R      382 main       [6f 70] cmpw Rac,[Rfa+2e]
+00ac pid01 73bb R      382 main       [6f 70] cmpw R38,Rac
+00ac pid01 73c6 R      382 main       [6f 70] cmpw R38,Rac
+00ac pid01 768d R      383 main       [6f 70] ldw R30,Rac
+00ac pid01 7c13 R      398 main       [00 6f 70] ldw R30,Rac
+00ac pid01 7ca0 R      398 main       [00 6f 70] ml2w R14,Rac
+00ac pid01 7d26 R        4 main       [6f 70] cmpw Rac,[Rf2+16]
+00ac pid01 7e52 R      397 main       [6f 70] ldw R34,Rac
+00ac pid01 7e6f R      397 main       [6f 70] ldw R34,Rac
+00ac pid01 7e7e R      397 main       [6f 70] ldw R36,Rac
+00ac pid01 7f0f R      679 main       [00 6f 70] sb3w R36,R30,Rac
+00ac pid01 7f30 R      397 main       [00 6f 70] stw Rac,[R76+2c]
+00ac pid01 7f34 W      397 main       [6f 70] stw R30,Rac
+00ac pid01 7f4e R      398 main       [00 6f 70] cmpw Rac,[Rfe+122]
+00ac pid01 8119 R      398 main       [00 6f 70] ml2w R30,Rac
+00ac pid01 8156 R      398 main       [00 6f 70] ldw R14,Rac
+00ac pid01 8238 R      383 main       [6f 70] cmpw Rac,708
+00ac pid01 9403 R      397 main       [00 6f 70] sb3w R18,Rac,R18
+00ac pid01 9ef4 R      382 main       [6f 70] stw Rac,[R76+da]
+00ac pid01 a1a9 R      397 main       [00 6f 70] sb3w R34,R40,Rac
+00ac pid01 a1c5 R      385 main       [6f 70] cmpw R32,Rac
+00ac pid01 a28e R      382 main       [6f 70] sb3w R14,Rac,R40
+00ac pid01 a316 R      382 main       [6f 70] stw Rac,[R7c+9a]
+00ac pid01 cd27 R      398 main       [00 6f 70] cmpw Rac,[Rf6+b8]
+00ac pid01 cd33 R      397 main       [6f 70] cmpw Rac,[Rf6+ba]
+00ac pid01 cd3d R      398 main       [00 6f 70] cmpw Rac,[Rf6+bc]
+00ac pid01 d0d5 R      383 main       [6f 70] cmpw Rac,R38
+00ac pid01 d0e1 R      383 main       [6f 70] cmpw Rac,R38
+00ac pid01 d10a R      383 main       [6f 70] cmpw Rac,R38
+00ac pid01 d118 R      383 main       [6f 70] cmpw Rac,R38
+00ac pid01 d5c1 R      391 main       [00 6f 70] ldw R42,Rac
+00ac pid01 d66d R      397 main       [00 6f 70] cmpw Rac,[Rf8+20]
+00ad pid01 203d W        1 main       [00] stb R0,[R14++]
+00ad pid01 28dc R      381 main       [17] sb3w R34,R42,Rac
+00ad pid01 2f75 R      212 main       [17] cmpw Rac,[R82+23]
+00ad pid01 2f9e R      212 main       [17] cmpw Rac,[R82+25]
+00ad pid01 3044 R      212 main       [17] cmpw Rac,[R82+97]
+00ad pid01 3056 R      212 main       [17] cmpw Rac,[R82+99]
+00ad pid01 71a5 R      381 main       [17] ldb R34,[R34]
+00ad pid01 721b R     6280 main       [00 17] ldw R34,[R34]
+00ad pid01 7369 R       16 main       [00 17] cmpw Rac,[R7c+c4]
+00ad pid01 738c R      382 main       [17] cmpw Rac,[Rfa+2e]
+00ad pid01 73bb R      382 main       [17] cmpw R38,Rac
+00ad pid01 73c6 R      382 main       [17] cmpw R38,Rac
+00ad pid01 768d R      383 main       [17] ldw R30,Rac
+00ad pid01 7c13 R      398 main       [00 17] ldw R30,Rac
+00ad pid01 7ca0 R      398 main       [00 17] ml2w R14,Rac
+00ad pid01 7d26 R        4 main       [17] cmpw Rac,[Rf2+16]
+00ad pid01 7e52 R      397 main       [17] ldw R34,Rac
+00ad pid01 7e6f R      397 main       [17] ldw R34,Rac
+00ad pid01 7e7e R      397 main       [17] ldw R36,Rac
+00ad pid01 7f0f R      679 main       [00 17] sb3w R36,R30,Rac
+00ad pid01 7f30 R      397 main       [00 17] stw Rac,[R76+2c]
+00ad pid01 7f34 W      397 main       [17] stw R30,Rac
+00ad pid01 7f4e R      398 main       [00 17] cmpw Rac,[Rfe+122]
+00ad pid01 8119 R      398 main       [00 17] ml2w R30,Rac
+00ad pid01 8156 R      398 main       [00 17] ldw R14,Rac
+00ad pid01 8238 R      383 main       [17] cmpw Rac,708
+00ad pid01 9403 R      397 main       [00 17] sb3w R18,Rac,R18
+00ad pid01 9ef4 R      382 main       [17] stw Rac,[R76+da]
+00ad pid01 a1a9 R      397 main       [00 17] sb3w R34,R40,Rac
+00ad pid01 a1c5 R      385 main       [17] cmpw R32,Rac
+00ad pid01 a28e R      382 main       [17] sb3w R14,Rac,R40
+00ad pid01 a316 R      382 main       [17] stw Rac,[R7c+9a]
+00ad pid01 cd27 R      398 main       [00 17] cmpw Rac,[Rf6+b8]
+00ad pid01 cd33 R      397 main       [17] cmpw Rac,[Rf6+ba]
+00ad pid01 cd3d R      398 main       [00 17] cmpw Rac,[Rf6+bc]
+00ad pid01 d0d5 R      383 main       [17] cmpw Rac,R38
+00ad pid01 d0e1 R      383 main       [17] cmpw Rac,R38
+00ad pid01 d10a R      383 main       [17] cmpw Rac,R38
+00ad pid01 d118 R      383 main       [17] cmpw Rac,R38
+00ad pid01 d5c1 R      391 main       [00 17] ldw R42,Rac
+00ad pid01 d66d R      397 main       [00 17] cmpw Rac,[Rf8+20]
+00af pid10 203d W        1 main       [00] stb R0,[R14++]
+00af pid10 206d W        1 main       [1e] stb R1b,[R18]
+00af pid10 3e34 R      212 main       [2d] cmpb Raf,[R82+c1]
+00af pid10 71a5 R     4094 main       [2d] ldb R34,[R34]
+00af pid10 7355 R      398 main       [1e 2d] ldsbw R42,Raf
+00af pid10 74bb R      398 main       [1e 2d] ldsbw R32,Raf
+00af pid10 7534 W        1 main       [2d] stb R3b,Raf
+00af pid10 753c W      397 main       [2d] stb R3e,Raf
+00af pid10 75f3 R        8 main       [2d] stb Raf,[R74+33]
+00af pid10 762d R       15 main       [2d] ldb R14,Raf
+00af pid10 7d0c R      398 main       [2d] cmpb Raf,[Rf2+12]
+00af pid10 805c R        1 main       [2d] ldsbw R30,Raf
+00af pid10 82f6 R      398 main       [2d] ldsbw R32,Raf
+00af pid10 83aa R      383 main       [2d] cmpb Raf,R30
+00af pid10 83b6 R      383 main       [2d] cmpb Raf,R30
+00af pid10 83fb R       12 main       [2d] cmpb Raf,[Rf4+3d]
+00af pid10 8829 R      766 main       [2d] sml2b R36,Raf
+00af pid10 8ac1 R       15 main       [2d] ldsbw R42,Raf
+00af pid10 91af R      213 main       [2d] ldsbw R1a,Raf
+00af pid10 9ccd R      397 main       [2d] cmpb Raf,R38
+00af pid10 9ce8 R      397 main       [2d] cmpb Raf,R38
+00af pid10 a696 R      397 main       [2d] cmpb Raf,R14
+00af pid10 a6a2 R      397 main       [2d] cmpb Raf,R14
+00af pid10 cd11 R      398 main       [2d] cmpb Raf,[Rf6+b3]
+00af pid10 cd1d R      398 main       [2d] cmpb Raf,[Rf6+b4]
+00af pid10 ce01 R      397 main       [2d] cmpb Raf,[Rf6+d1]
+00af pid10 ce0d R      397 main       [2d] cmpb Raf,[Rf6+d0]
+00af pid10 d0c3 R      383 main       [2d] cmpb Raf,[Rf6+e]
+00af pid10 d129 R      383 main       [2d] cmpb Raf,[Rf6+3]
+00af pid10 d197 R      383 main       [2d] ldsbw R3c,Raf
+00af pid10 d268 R      382 main       [2d] cmpb Raf,[Rf4+bf]
+00af pid10 d667 R      397 main       [2d] cmpb Raf,[Rf8+24]
+00b0 pid0f 203d W        1 main       [00] stb R0,[R14++]
+00b0 pid0f 206d W        1 main       [1e] stb R1b,[R18]
+00b0 pid0f 35ce R      212 main       [27] ldsbw R18,Rb0
+00b0 pid0f 71a5 R     2187 main       [27] ldb R34,[R34]
+00b0 pid0f 7497 W      398 main       [27] ldb Rb0,R38
+00b0 pid0f 760a R        8 main       [27] ldzbw R38,Rb0
+00b0 pid0f 7630 R       15 main       [27] ldb R1a,Rb0
+00b0 pid0f 7ff9 R      398 main       [27] ldsbw R42,Rb0
+00b0 pid0f 81a1 R      398 main       [27] ldsbw R1e,Rb0
+00b0 pid0f 82f9 R      398 main       [27] ldsbw R34,Rb0
+00b0 pid0f 881b R      766 main       [27] sml3b R30,R36,Rb0
+00b0 pid0f 8aec R       15 main       [27] ldsbw R3e,Rb0
+00b0 pid0f a74b R      397 main       [27] ldsbw R30,Rb0
+00be pid15 203d W        1 main       [00] stb R0,[R14++]
+00be pid15 721b R      398 main       [00 80] ldw R34,[R34]
+00be pid15 9e8f W       15 main       [00] stw R14,Rbe
+00be pid15 a5dd W      382 main       [00 80] stw R3e,Rbe
+00be pid15 a67d R      397 main       [00 80] ldw R34,Rbe
+00bf pid15 203d W        1 main       [00] stb R0,[R14++]
+00bf pid15 721b R      398 main       [00 59 5b 5c 5e 7f] ldw R34,[R34]
+00bf pid15 9e8f W       15 main       [7f] stw R14,Rbe
+00bf pid15 a5dd W      382 main       [57 58 59 5b 5c 5e] stw R3e,Rbe
+00bf pid15 a67d R      397 main       [58 59 5b 5c 5e 7f] ldw R34,Rbe
+00cc pid2d 203d W        1 main       [00] stb R0,[R14++]
+00cc pid2d 71a5 R      596 main       [00 01 02 03 04 05] ldb R34,[R34]
+00cc pid2d 733f R     1162 main       [00 01 02 03 04 05] cmpb Rcc,[R30+1]
+00cc pid2d 9d50 R      397 main       [00 01 02 03 04 05] cmpb R38,Rcc
+00cc pid2d 9d7c R      348 main       [01 02 03 04 05 06] cmpb R38,Rcc
+00cc pid2d 9fb1 R      397 main       [00 01 02 03 04 05] cmpb Rcc,R15
+00cc pid2d 9fbe R      397 main       [00 01 02 03 04 05] cmpb Rcc,[Rf6+95]
+00cc pid2d cda4 R      397 main       [00 01 02 03 04 05] cmpb Rcc,[Rf6+ae]
+00cc pid2d cf77 R      398 main       [00 01 02 03 04 05] stb Rcc,[R72+c]
+00cc pid2d d005 W      398 main       [00 01 02 03 04 05] ldb Rcc,[R72+c]
+00cc pid2d d011 R      398 main       [00 01 02 03 04 05] stb Rcc,[R74+ae]
+00cc pid2d d01f R       15 main       [00] clrb Rcc
+00cc pid2d d01f W       15 main       [00] clrb Rcc
+00d4 pid2b 203d W        1 main       [00] stb R0,[R14++]
+00d4 pid2b 20e2 W        1 main       [00] stw R42,Rd4
+00d4 pid2b 7673 R      398 main       [00] sb3w R34,Raa,Rd4
+00d4 pid2b 8241 R      383 main       [00] cmpw R3e,Rd4
+00d4 pid2b 9e92 R       15 main       [00] stw Rd4,[R7c+94]
+00d4 pid2b a278 R      382 main       [00] ad3w R42,Rd4,[Rf6+6c]
+00d5 pid2b 203d W        1 main       [00] stb R0,[R14++]
+00d5 pid2b 20e2 W        1 main       [3c] stw R42,Rd4
+00d5 pid2b 7673 R      398 main       [3c] sb3w R34,Raa,Rd4
+00d5 pid2b 8241 R      383 main       [3c] cmpw R3e,Rd4
+00d5 pid2b 9e92 R       15 main       [3c] stw Rd4,[R7c+94]
+00d5 pid2b a278 R      382 main       [3c] ad3w R42,Rd4,[Rf6+6c]
+00d6 pid13 203d W        1 main       [00] stb R0,[R14++]
+00d6 pid13 328f R      212 main       [00] cmpw R0,Rd6
+00d6 pid13 9a3f R      397 main       [00] clrw Rd6
+00d6 pid13 9a3f W      397 main       [00] clrw Rd6
+00d6 pid13 9b91 R      397 main       [00] ldw R34,Rd6
+00d7 pid13 203d W        1 main       [00] stb R0,[R14++]
+00d7 pid13 328f R      212 main       [00] cmpw R0,Rd6
+00d7 pid13 3986 R      212 main       [00] cmpb Rd7,R0
+00d7 pid13 9a3f R      397 main       [00] clrw Rd6
+00d7 pid13 9a3f W      397 main       [00] clrw Rd6
+00d7 pid13 9b91 R      397 main       [00] ldw R34,Rd6
+00d8 pid0e 203d W        1 main       [00] stb R0,[R14++]
+00d8 pid0e 206d W        1 main       [ff] stb R1b,[R18]
+00d8 pid0e 240d R      397 main       [00] jb B7,Rd8,241b
+00d8 pid0e 284b R      381 main       [00] cmpb Rd8,R0
+00d8 pid0e 73ed R      398 main       [00 ff] jnb B7,Rd8,73f9
+00d8 pid0e 7422 R      398 main       [00] clrb Rd8
+00d8 pid0e 7422 W      398 main       [00] clrb Rd8
+00d8 pid0e 80e3 R        3 main       [00] jnb B7,Rd8,8108
+00d8 pid0e 83f8 R       12 main       [00] jb B0,Rd8,8417
+00d8 pid0e 847e R      383 main       [00] cmpb Rd8,1
+00d8 pid0e 874e R      383 main       [00] jnb B7,Rd8,87a9
+00d8 pid0e 87a9 R      383 main       [00] jnb B0,Rd8,87c8
+00d8 pid0e 94bf R      397 main       [00] jnb B7,Rd8,9517
+00d8 pid0e 991c R      382 main       [00] jnb B7,Rd8,9929
+00d8 pid0e 9cfe R      397 main       [00] jb B7,Rd8,9d27
+00d8 pid0e 9edf R      382 main       [00] jnb B7,Rd8,9ef4
+00d8 pid0e a257 R      382 main       [00] jnb B7,Rd8,a278
+00d8 pid0e a313 R      382 main       [00] jb B7,Rd8,a328
+00d8 pid0e a68a R      397 main       [00] cmpb R0,Rd8
+00d8 pid0e d039 R      383 main       [00] jnb B7,Rd8,d048
+00d8 pid0e d056 R      383 main       [00] jnb B7,Rd8,d071
+0108 pid2e 203d W        1 main       [00] stb R0,[R14++]
+0108 pid2e 5129 W      398 main       [00] stw R34,[R32]
+0109 pid2e 203d W        1 main       [00] stb R0,[R14++]
+0109 pid2e 5129 W      398 main       [37] stw R34,[R32]
+010a pid0b 203d W        1 main       [00] stb R0,[R14++]
+010a pid0b 5129 W      398 main       [00] stw R34,[R32]
+010a pid0b 660d R     1997 int5+int7  [00] divw R50,[R72+8a]
+010a pid0b 78b6 R      398 main       [00] divw R30,[R72+8a]
+010a pid0b 78e9 R      398 main       [00] ldw R32,[R72+8a]
+010b pid0b 203d W        1 main       [00] stb R0,[R14++]
+010b pid0b 5129 W      398 main       [19] stw R34,[R32]
+010b pid0b 660d R     1997 int5+int7  [19] divw R50,[R72+8a]
+010b pid0b 78b6 R      398 main       [19] divw R30,[R72+8a]
+010b pid0b 78e9 R      398 main       [19] ldw R32,[R72+8a]
+010c pid06 203d W        1 main       [00] stb R0,[R14++]
+010c pid06 44a9 R      212 main       [00] ldw R42,[R1a]
+010c pid06 44ac R      212 main       [00] cmpw R42,[R1c]
+010c pid06 5129 W      398 main       [00] stw R34,[R32]
+010c pid06 749a R      398 main       [00] ldw R30,[R72+8c]
+010d pid06 203d W        1 main       [00] stb R0,[R14++]
+010d pid06 44a9 R      212 main       [82] ldw R42,[R1a]
+010d pid06 44ac R      212 main       [82] cmpw R42,[R1c]
+010d pid06 5129 W      398 main       [82] stw R34,[R32]
+010d pid06 749a R      398 main       [82] ldw R30,[R72+8c]
+010e pid05 203d W        1 main       [00] stb R0,[R14++]
+010e pid05 44a9 R      212 main       [00] ldw R42,[R1a]
+010e pid05 44ac R      212 main       [00] cmpw R42,[R1c]
+010e pid05 5129 W      398 main       [00] stw R34,[R32]
+010e pid05 7468 R      398 main       [00] ldw R30,[R72+8e]
+010f pid05 203d W        1 main       [00] stb R0,[R14++]
+010f pid05 44a9 R      212 main       [91] ldw R42,[R1a]
+010f pid05 44ac R      212 main       [91] cmpw R42,[R1c]
+010f pid05 5129 W      398 main       [91] stw R34,[R32]
+010f pid05 7468 R      398 main       [91] ldw R30,[R72+8e]
+0110 pid07 203d W        1 main       [00] stb R0,[R14++]
+0110 pid07 206d W        1 main       [c0] stb R1b,[R18]
+0110 pid07 44a9 R      212 main       [00] ldw R42,[R1a]
+0110 pid07 4a1b R      212 main       [00] ldw R42,[R1a]
+0110 pid07 5129 W      398 main       [00] stw R34,[R32]
+0110 pid07 7449 R      398 main       [00] ldw R30,[R72+90]
+0110 pid07 98db R      397 main       [00] ldw R30,[R72+90]
+0111 pid07 203d W        1 main       [00] stb R0,[R14++]
+0111 pid07 206d W        1 main       [4c] stb R1b,[R18]
+0111 pid07 44a9 R      212 main       [be] ldw R42,[R1a]
+0111 pid07 4a1b R      212 main       [be] ldw R42,[R1a]
+0111 pid07 5129 W      398 main       [be] stw R34,[R32]
+0111 pid07 7449 R      398 main       [be] ldw R30,[R72+90]
+0111 pid07 98db R      397 main       [be] ldw R30,[R72+90]
+0112 pid2f 203d W        1 main       [00] stb R0,[R14++]
+0112 pid2f 5129 W      398 main       [00] stw R34,[R32]
+0113 pid2f 203d W        1 main       [00] stb R0,[R14++]
+0113 pid2f 5129 W      398 main       [a0] stw R34,[R32]
+0114 pid08 203d W        1 main       [00] stb R0,[R14++]
+0114 pid08 5129 W      398 main       [00] stw R34,[R32]
+0114 pid08 778a R      398 main       [00] ldw R14,[R72+94]
+0115 pid08 203d W        1 main       [00] stb R0,[R14++]
+0115 pid08 5129 W      398 main       [af] stw R34,[R32]
+0115 pid08 778a R      398 main       [af] ldw R14,[R72+94]
+0116 pid1c 203d W        1 main       [00] stb R0,[R14++]
+0116 pid1c 5129 W      398 main       [00] stw R34,[R32]
+0116 pid1c 77b4 R      398 main       [00] ldw R14,[R72+96]
+0117 pid1c 203d W        1 main       [00] stb R0,[R14++]
+0117 pid1c 5129 W      398 main       [46] stw R34,[R32]
+0117 pid1c 77b4 R      398 main       [46] ldw R14,[R72+96]
+0118 pid37 203d W        1 main       [00] stb R0,[R14++]
+0118 pid37 44a9 R      212 main       [00] ldw R42,[R1a]
+0118 pid37 44ac R      212 main       [00] cmpw R42,[R1c]
+0118 pid37 5129 W      398 main       [00] stw R34,[R32]
+0118 pid37 721b R      398 main       [00] ldw R34,[R34]
+0118 pid37 79ab R      398 main       [00] ldw R38,[R72+98]
+0119 pid37 203d W        1 main       [00] stb R0,[R14++]
+0119 pid37 44a9 R      212 main       [0a] ldw R42,[R1a]
+0119 pid37 44ac R      212 main       [0a] cmpw R42,[R1c]
+0119 pid37 5129 W      398 main       [0a] stw R34,[R32]
+0119 pid37 721b R      398 main       [0a] ldw R34,[R34]
+0119 pid37 79ab R      398 main       [0a] ldw R38,[R72+98]
+011a pid09 203d W        1 main       [00] stb R0,[R14++]
+011a pid09 44a9 R      212 main       [00] ldw R42,[R1a]
+011a pid09 44ac R      212 main       [00] cmpw R42,[R1c]
+011a pid09 5129 W      398 main       [00] stw R34,[R32]
+011a pid09 763d R      398 main       [00] ldw R38,[R72+9a]
+011b pid09 203d W        1 main       [00] stb R0,[R14++]
+011b pid09 44a9 R      212 main       [73] ldw R42,[R1a]
+011b pid09 44ac R      212 main       [73] cmpw R42,[R1c]
+011b pid09 5129 W      398 main       [73] stw R34,[R32]
+011b pid09 763d R      398 main       [73] ldw R38,[R72+9a]
+0239 pid32 203d W        1 main       [00] stb R0,[R14++]
+0239 pid32 20d6 W        1 main       [00] stb R42,[R74+b9]
+0239 pid32 5296 W        1 main       [06] stb R30,[R74+b9]
+023b pid38 203d W        1 main       [00] stb R0,[R14++]
+023b pid38 206d W        1 main       [0e] stb R1b,[R18]
+023b pid38 7732 R      398 main       [0e] ldb R14,[R74+bb]
+026c pid30 203d W        1 main       [00] stb R0,[R14++]
+026c pid30 cce1 R      397 main       [00] ldw R34,[R74+ec]
+026d pid30 203d W        1 main       [00] stb R0,[R14++]
+026d pid30 cce1 R      397 main       [00] ldw R34,[R74+ec]
+0280 pid34 203d W        1 main       [00] stb R0,[R14++]
+0281 pid34 203d W        1 main       [00] stb R0,[R14++]
+028e pid36 203d W        1 main       [00] stb R0,[R14++]
+029a pid35 203d W        1 main       [00] stb R0,[R14++]
+029a pid35 78df W      398 main       [fc] stw R30,[R74+1a]
+029b pid35 203d W        1 main       [00] stb R0,[R14++]
+029b pid35 78df W      398 main       [58] stw R30,[R74+1a]
+02c2 pid33 203d W        1 main       [00] stb R0,[R14++]
+02c2 pid33 3148 R      212 main       [00] ldw R42,[R74+42]
+02c3 pid33 203d W        1 main       [00] stb R0,[R14++]
+02c3 pid33 3148 R      212 main       [00] ldw R42,[R74+42]
+0314 pid26 203d W        1 main       [00] stb R0,[R14++]
+0314 pid26 6616 W     1997 int5+int7  [00] stw R50,[R76+94]
+0315 pid26 203d W        1 main       [00] stb R0,[R14++]
+0315 pid26 6616 W     1997 int5+int7  [a0] stw R50,[R76+94]
+0318 pid27 203d W        1 main       [00] stb R0,[R14++]
+0318 pid27 23d4 R      397 main       [47 7f b0 d7 f4 ff] ldw R14,[R76+98]
+0318 pid27 23f5 R      397 main       [43 7b ac d3 f4 ff] ldw R42,[R76+98]
+0318 pid27 258c W      381 main       [23 47 7f b0 d7 ff] stw R3c,[R76+98]
+0318 pid27 2a96 R      381 main       [23 47 7f b0 d7 ff] ldw R30,[R76+98]
+0318 pid27 304b R      212 main       [02 0e 2a 3a ee f6] ldw R36,[R76+98]
+0318 pid27 37f2 R      212 main       [02 0e 2a 3a ee f6] cmpw R42,[R76+98]
+0318 pid27 37fc R      212 main       [02 0e 2a 3a ee f6] cmpw R42,[R76+98]
+0318 pid27 721b R     2743 main       [43 47 ac b0 f4 ff] ldw R34,[R34]
+0318 pid27 8138 W      398 main       [43 7b ac d3 f4 ff] stw R3c,[R76+98]
+0318 pid27 81d8 R      398 main       [43 7b ac d3 f4 ff] ldw R3c,[R76+98]
+0318 pid27 90fe W      214 main       [02 0e 2a 3a 42 f6] stw R14,[R76+98]
+0318 pid27 9480 R      397 main       [43 7b ac d3 f4 ff] cmpw R1a,[R76+98]
+0318 pid27 9492 R      397 main       [43 7b ac d3 f4 ff] cmpw R1a,[R76+98]
+0318 pid27 9cb1 R      397 main       [47 7f b0 d7 f4 ff] cmpw R3a,[R76+98]
+0318 pid27 9cbc R       16 main       [ff] cmpw R38,[R76+98]
+0318 pid27 a58c R      382 main       [23 47 7f b0 d7 ff] ldw R32,[R76+98]
+0318 pid27 d078 R      383 main       [1f 43 7b ac d3 ff] ldw R3a,[R76+98]
+0318 pid27 d168 R      383 main       [1f 43 7b ac d3 ff] cmpw R38,[R76+98]
+0318 pid27 d1eb R      383 main       [1f 43 7b ac d3 ff] cmpw R38,[R76+98]
+0318 pid27 d1fa R      383 main       [1f 43 7b ac d3 ff] cmpw R38,[R76+98]
+0318 pid27 d67b R      396 main       [47 7f b0 d7 f4 ff] cmpw R14,[R76+98]
+0319 pid27 203d W        1 main       [00] stb R0,[R14++]
+0319 pid27 23d4 R      397 main       [55 56 57 58 77 ff] ldw R14,[R76+98]
+0319 pid27 23f5 R      397 main       [55 56 57 58 77 ff] ldw R42,[R76+98]
+0319 pid27 258c W      381 main       [54 55 56 57 58 ff] stw R3c,[R76+98]
+0319 pid27 2a96 R      381 main       [54 55 56 57 58 ff] ldw R30,[R76+98]
+0319 pid27 304b R      212 main       [52 53 54 55] ldw R36,[R76+98]
+0319 pid27 35f7 R      212 main       [52 53 54 55] ldzbw R34,[R76+99]
+0319 pid27 362f R      212 main       [52 53 54 55] ldb R36,[R76+99]
+0319 pid27 37f2 R      212 main       [52 53 54 55] cmpw R42,[R76+98]
+0319 pid27 37fc R      212 main       [52 53 54 55] cmpw R42,[R76+98]
+0319 pid27 71a5 R     1524 main       [54 55 56 57 58 ff] ldb R34,[R34]
+0319 pid27 721b R     2743 main       [55 56 57 58 77 ff] ldw R34,[R34]
+0319 pid27 8138 W      398 main       [55 56 57 58 77 ff] stw R3c,[R76+98]
+0319 pid27 81d8 R      398 main       [55 56 57 58 77 ff] ldw R3c,[R76+98]
+0319 pid27 90fe W      214 main       [52 53 54 55] stw R14,[R76+98]
+0319 pid27 9480 R      397 main       [55 56 57 58 77 ff] cmpw R1a,[R76+98]
+0319 pid27 9492 R      397 main       [55 56 57 58 77 ff] cmpw R1a,[R76+98]
+0319 pid27 9cb1 R      397 main       [55 56 57 58 77 ff] cmpw R3a,[R76+98]
+0319 pid27 9cbc R       16 main       [ff] cmpw R38,[R76+98]
+0319 pid27 a58c R      382 main       [54 55 56 57 58 ff] ldw R32,[R76+98]
+0319 pid27 d078 R      383 main       [54 55 56 57 58 ff] ldw R3a,[R76+98]
+0319 pid27 d168 R      383 main       [54 55 56 57 58 ff] cmpw R38,[R76+98]
+0319 pid27 d1eb R      383 main       [54 55 56 57 58 ff] cmpw R38,[R76+98]
+0319 pid27 d1fa R      383 main       [54 55 56 57 58 ff] cmpw R38,[R76+98]
+0319 pid27 d67b R      396 main       [55 56 57 58 77 ff] cmpw R14,[R76+98]
+0328 pid0c 203d W        1 main       [00] stb R0,[R14++]
+0328 pid0c 6a75 R      997 int5+int7  [00 c0 d1 d6 da fc] sb3w R56,R50,[R52+328]
+0328 pid0c 6a7f R      997 int5+int7  [00 c0 d1 d6 da fc] divw R54,[R52+328]
+0328 pid0c 6a8f W      997 int5+int7  [00 c0 d1 d6 da fc] stw R50,[R52+328]
+0328 pid0c 6ca3 R      583 int5+int7  [00 9e c0 d1 d6 fc] ldw R54,[R54+328]
+0328 pid0c 7067 R      582 int5+int7  [00 9e c0 d1 d6 fc] ldw R54,[R50+328]
+0328 pid0c 7112 R        3 int5       [d1 fc] ldw R50,[R54+328]
+0329 pid0c 203d W        1 main       [00] stb R0,[R14++]
+0329 pid0c 6a75 R      997 int5+int7  [00 03 07 0d 0e 40] sb3w R56,R50,[R52+328]
+0329 pid0c 6a7f R      997 int5+int7  [00 03 07 0d 0e 40] divw R54,[R52+328]
+0329 pid0c 6a8f W      997 int5+int7  [00 03 07 0d 0e 40] stw R50,[R52+328]
+0329 pid0c 6ca3 R      583 int5+int7  [00 03 07 0d 0e 40] ldw R54,[R54+328]
+0329 pid0c 7067 R      582 int5+int7  [00 03 07 0d 0e 40] ldw R54,[R50+328]
+0329 pid0c 7112 R        3 int5       [07 0e] ldw R50,[R54+328]
+032a pid1d 203d W        1 main       [00] stb R0,[R14++]
+032a pid1d 6a75 R      997 int5+int7  [00 c0 d1 d6 da fc] sb3w R56,R50,[R52+328]
+032a pid1d 6a7f R      997 int5+int7  [00 c0 d1 d6 da fc] divw R54,[R52+328]
+032a pid1d 6a8f W      997 int5+int7  [00 c0 d1 d6 da fc] stw R50,[R52+328]
+032a pid1d 6ca3 R      583 int5+int7  [00 9e ad c0 da fc] ldw R54,[R54+328]
+032a pid1d 7067 R      582 int5+int7  [00 9e ad c0 da fc] ldw R54,[R50+328]
+032a pid1d 7112 R        4 int5       [d1 fc] ldw R50,[R54+328]
+032b pid1d 203d W        1 main       [00] stb R0,[R14++]
+032b pid1d 6a75 R      997 int5+int7  [00 03 07 0d 0e 40] sb3w R56,R50,[R52+328]
+032b pid1d 6a7f R      997 int5+int7  [00 03 07 0d 0e 40] divw R54,[R52+328]
+032b pid1d 6a8f W      997 int5+int7  [00 03 07 0d 0e 40] stw R50,[R52+328]
+032b pid1d 6ca3 R      583 int5+int7  [00 03 07 0d 0e 40] ldw R54,[R54+328]
+032b pid1d 7067 R      582 int5+int7  [00 03 07 0d 0e 40] ldw R54,[R50+328]
+032b pid1d 7112 R        4 int5       [07 0e] ldw R50,[R54+328]
+032c pid0d 203d W        1 main       [00] stb R0,[R14++]
+032c pid0d 32ea R      212 main       [00] ldw R3a,[R76+ac]
+032c pid0d 35af R      212 main       [00] ml2w R30,[R76+ac]
+032c pid0d 864c W      383 main       [00] stw R3a,[R76+ac]
+032c pid0d 86ea R      383 main       [00] ldw R38,[R76+ac]
+032c pid0d 8b86 R      397 main       [00] ml2w R34,[R16+32c]
+032c pid0d a75c R      397 main       [00] cmpw R38,[R76+ac]
+032d pid0d 203d W        1 main       [00] stb R0,[R14++]
+032d pid0d 206d W        1 main       [80] stb R1b,[R18]
+032d pid0d 249a R      381 main       [5e 5f 60] ldb R31,[R76+ad]
+032d pid0d 32ea R      212 main       [5e 5f 60] ldw R3a,[R76+ac]
+032d pid0d 35af R      212 main       [5e 5f 60] ml2w R30,[R76+ac]
+032d pid0d 864c W      383 main       [5e 5f 60] stw R3a,[R76+ac]
+032d pid0d 86ea R      383 main       [5e 5f 60] ldw R38,[R76+ac]
+032d pid0d 8b86 R      397 main       [5e 5f 60 80] ml2w R34,[R16+32c]
+032d pid0d a75c R      397 main       [5e 5f 60 80] cmpw R38,[R76+ac]
+032e pid2c 203d W        1 main       [00] stb R0,[R14++]
+032e pid2c 3303 R      212 main       [00] ldw R3a,[R76+ae]
+032e pid2c 8650 W      383 main       [00] stw R3a,[R76+ae]
+032e pid2c 86f6 R      383 main       [00] ldw R38,[R76+ae]
+032e pid2c 8b86 R      397 main       [00] ml2w R34,[R16+32c]
+032e pid2c a765 R      397 main       [00] cmpw R38,[R76+ae]
+032f pid2c 203d W        1 main       [00] stb R0,[R14++]
+032f pid2c 206d W        1 main       [80] stb R1b,[R18]
+032f pid2c 3303 R      212 main       [5e 5f 60] ldw R3a,[R76+ae]
+032f pid2c 8650 W      383 main       [5e 5f 60] stw R3a,[R76+ae]
+032f pid2c 86f6 R      383 main       [5e 5f 60] ldw R38,[R76+ae]
+032f pid2c 8b86 R      397 main       [5e 5f 60 80] ml2w R34,[R16+32c]
+032f pid2c a765 R      397 main       [5e 5f 60 80] cmpw R38,[R76+ae]
+0331 pid11 203d W        1 main       [00] stb R0,[R14++]
+0331 pid11 206d W        1 main       [c8] stb R1b,[R18]
+0331 pid11 71a5 R      398 main       [ad b1 b8 bd c2 c8] ldb R34,[R34]
+0331 pid11 7926 R      398 main       [ad b1 b8 bd c2 c8] ldzbw R32,[R76+b1]
+0331 pid11 7935 W      398 main       [ad b1 b8 bd c2 c8] stb R3e,[R76+b1]
+0331 pid11 7f8b R      398 main       [ad b1 b8 bd c2 c8] ldb R30,[R76+b1]
+0331 pid11 9bb6 R      398 main       [ad b1 b8 bd c2 c8] ldb R42,[R76+b1]
+0331 pid11 9bce R      398 main       [ad b1 b8 bd c2 c8] ldb R30,[R76+b1]
+0331 pid11 a006 R      397 main       [ad b1 b8 bd c2 c8] ldb R32,[R76+b1]
+046c pid04 203d W        1 main       [00] stb R0,[R14++]
+046c pid04 26ab R      381 main       [00 70 74 76 78] ldw R30,[R78+ec]
+046c pid04 6336 W      971 int5+int7  [00 70 74 76 78] stw R54,[R78+ec]
+047d pid17 203d W        1 main       [00] stb R0,[R14++]
+047d pid17 71a5 R      382 main       [00] ldb R34,[R34]
+047d pid17 7bcc W      398 main       [00] stw R30,[R78+fc]
+047d pid17 7c19 R      398 main       [00] divb R30,[R78+fd]
+047d pid17 9460 R      397 main       [00] cmpb R1a,[R78+fd]
+047d pid17 9de4 R      398 main       [00] ldw R38,[R78+fc]
+047d pid17 9e36 R      397 main       [00] ldb R30,[R78+fd]
+047d pid17 9ecd R      382 main       [00] cmpb R40,[R78+fd]
+047d pid17 9ed6 R      382 main       [00] cmpb R42,[R78+fd]
+047d pid17 a6aa R      397 main       [00] ldb R14,[R78+fd]
+047d pid17 d208 R      383 main       [00] cmpb R38,[R78+fd]
+047d pid17 d218 R      383 main       [00] cmpb R38,[R78+fd]
+047d pid17 d245 R      383 main       [00] ldb R38,[R78+fd]
+047e pid18 203d W        1 main       [00] stb R0,[R14++]
+047e pid18 7b13 W      398 main       [00] stw R0,[R78+fe]
+047e pid18 7c04 R      398 main       [00] ldw R34,[R78+fe]
+047e pid18 aae9 R      397 main       [00] ldw R34,[R78+fe]
+047f pid18 203d W        1 main       [00] stb R0,[R14++]
+047f pid18 7b13 W      398 main       [00] stw R0,[R78+fe]
+047f pid18 7c04 R      398 main       [00] ldw R34,[R78+fe]
+047f pid18 aae9 R      397 main       [00] ldw R34,[R78+fe]
+052e pid1a 203d W        1 main       [00] stb R0,[R14++]
+052e pid1a 8cb4 W      398 main       [80] stw R42,[R7a+ae]
+052f pid1a 203d W        1 main       [00] stb R0,[R14++]
+052f pid1a 8cb4 W      398 main       [00 08] stw R42,[R7a+ae]
+0530 pid1b 203d W        1 main       [00] stb R0,[R14++]
+0530 pid1b 8ce2 W      398 main       [04 64] stw R42,[R7a+b0]
+0531 pid1b 203d W        1 main       [00] stb R0,[R14++]
+0531 pid1b 8ce2 W      398 main       [00] stw R42,[R7a+b0]
+053b pid1e 203d W        1 main       [00] stb R0,[R14++]
+053c pid1f 203d W        1 main       [00] stb R0,[R14++]
+053d pid20 203d W        1 main       [00] stb R0,[R14++]
+053e pid21 203d W        1 main       [00] stb R0,[R14++]
+053f pid22 203d W        1 main       [00] stb R0,[R14++]
+0540 pid23 203d W        1 main       [00] stb R0,[R14++]
+0620 pid2a 203d W        1 main       [00] stb R0,[R14++]
+0620 pid2a 28d5 R      381 main       [44 45 46 47 48 49] ldzbw R42,[R7c+a0]
+0620 pid2a 93fc R      397 main       [00 45 46 47 48 49] ldb R19,[R7c+a0]
+0620 pid2a a199 R      397 main       [00 45 46 47 48 49] ldb R3e,[R7c+a0]
+0620 pid2a a1a1 W      397 main       [44 45 46 47 48 49] stb R40,[R7c+a0]
+0620 pid2a a1b5 R      397 main       [44 45 46 47 48 49] cmpb R32,[R7c+a0]
+085a pid28 8b77 R      397 main       [00] ldw R32,[R16+85a]
+085a pid28 9095 W      383 main       [00] stw R3a,[R7e+8c]
+085a pid28 a77e R      397 main       [00] cmpw R42,[R7e+8c]
+085b pid28 8b77 R      397 main       [00 01] ldw R32,[R16+85a]
+085b pid28 9095 W      383 main       [01] stw R3a,[R7e+8c]
+085b pid28 a77e R      397 main       [00 01] cmpw R42,[R7e+8c]
+085c pid29 8b77 R      397 main       [00] ldw R32,[R16+85a]
+085c pid29 9099 W      383 main       [00] stw R40,[R7e+8e]
+085c pid29 a787 R      382 main       [00] cmpw R42,[R7e+8e]
+085d pid29 8b77 R      397 main       [00 01] ldw R32,[R16+85a]
+085d pid29 9099 W      383 main       [01] stw R40,[R7e+8e]
+085d pid29 a787 R      382 main       [01] cmpw R42,[R7e+8e]
+085f pid03 35dc R      212 main       [e0] ldzbw R38,[R7e+91]
+085f pid03 528a W        1 main       [e0] stb R30,[R7e+91]
+085f pid03 71a5 R     1955 main       [e0] ldb R34,[R34]
+085f pid03 7d87 R      398 main       [e0] ldw R3e,[R7e+90]
+085f pid03 7dc4 R      397 main       [e0] ldw R42,[R7e+90]
+085f pid03 7dd9 W        1 main       [e0] stb R43,[R7e+91]
+085f pid03 7ff1 R      398 main       [e0] ldb R15,[R7e+91]
+085f pid03 8066 R        1 main       [e0] ml3w R30,R38,[R7e+90]
+085f pid03 81c9 R      398 main       [e0] ldb R43,[R7e+91]
+085f pid03 81f4 R      398 main       [e0] ml2w R38,[R7e+90]
+085f pid03 a5e5 R      764 main       [e0] ldzbw R3e,[R7e+91]
