@@ -256,13 +256,19 @@ impl Session {
     /// Rests the mouse on `at` until its tooltip shows. The tooltip's delay runs on the test
     /// clock, which also wakes the run-loop timer: take hover shots last in a session.
     fn hover(&mut self, at: (f32, f32)) {
+        let main = self.main;
+        self.hover_in(main, at);
+    }
+
+    /// [`Session::hover`] in window `win`.
+    fn hover_in(&mut self, win: AnyWindowHandle, at: (f32, f32)) {
         let at = point(px(at.0), px(at.1));
-        self.draw(self.main);
+        self.draw(win);
         self.cx
-            .update_window(self.main, |_, w, cx| {
+            .update_window(win, |_, w, cx| {
                 w.dispatch_event(MouseMoveEvent { position: at, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input(), cx);
             })
-            .expect("main window");
+            .expect("window");
         self.cx.run_until_parked();
         self.cx.advance_clock(Duration::from_secs(2));
         self.cx.run_until_parked();
@@ -591,6 +597,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         assert!(s.app(|a, _, _| a.routine_running() && a.machine.generation == generation), "Cmd-K acted with no key-cycle profile");
     }
 
+    tooltips(kind, rom, out);
     shortcuts(kind, rom);
     messages(kind, rom, out);
     koeo(kind, rom, out);
@@ -683,6 +690,41 @@ fn shortcuts(kind: ThemeKind, rom: &Path) {
     assert!(checked(&mut s, if other == ThemeKind::Retro { "Retro" } else { "Modern" }), "the menu marks the new theme");
     // The next launches draw in this run's theme again.
     s.cx.update(|cx| theme::apply(kind, cx));
+}
+
+/// Definition tooltips (38-42), with the engine running and the emulator paused: the interrupt
+/// mask (a register), BIDI bit 3 (a pin by its signal name, then its port and bit), the Vehicle
+/// tab's ECT row (a readout), an A/D meter the engine drives (the definition, then the source)
+/// and a dashboard lamp in the Instruments window.
+fn tooltips(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine);
+    s.app(|a, _, _| a.start_engine());
+    s.run(6.0);
+    s.app(|a, _, _| a.pause());
+    let main = s.main;
+    let at = s.centre("@mask-08");
+    s.hover(at);
+    s.snap(out, "38-tooltip-mask", main);
+    let at = s.centre("@bidi-3");
+    s.hover(at);
+    s.snap(out, "39-tooltip-bidi-pin", main);
+    let at = s.centre("@readout-ect");
+    s.hover(at);
+    s.snap(out, "40-tooltip-vehicle-ect", main);
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    let at = s.centre("@ad-meter-8");
+    s.hover(at);
+    s.snap(out, "41-tooltip-driven-meter", main);
+    let (win, view) = s.instruments();
+    s.show(win, &view, 0, Pick::Default, Pick::Default, false);
+    let at = s.centre_in(win, "@dash-lamp");
+    s.hover_in(win, at);
+    s.snap(out, "42-tooltip-dash-lamp", win);
 }
 
 /// L5: Run KOEO in the Codes segment runs the built-in self-test, shows its log, and the codes
