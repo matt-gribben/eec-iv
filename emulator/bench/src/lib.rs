@@ -246,14 +246,17 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "dcl_baud", about: "Command 81: changes the CART rate and confirms it.", fields: &[f("baud", "2400, 4800, 9600 or 19200", Required, "the new rate")] },
     CommandSpec {
         name: "dcl_pids",
-        about: "PID values (commands 41 then 21), decoded through the DCL profile: name, raw 12-bit value, PID table entry.",
+        about: "PID values (commands 41 then 21), decoded through the DCL profile: name, raw 12-bit value, value with its unit, bitmap bits, PID table entry; a PID past the table is refused.",
         fields: &[f("pids", "array of integer 1-255, or array of such arrays", Required, "one row of PIDs, or one row per frame (frame f uses row f % rows)")],
     },
-    CommandSpec { name: "dcl_faults", about: "Trouble codes over DCL (command 26); refused at a rate the profile has no code read for.", fields: &[] },
+    CommandSpec { name: "dcl_faults", about: "Trouble codes over DCL (command 26).", fields: &[] },
     CommandSpec {
         name: "dcl_koeo",
-        about: "KOEO over DCL (command 25 in every block) until the code list repeats; refused at a rate the profile has no run for.",
-        fields: &[f("max_blocks", "integer 1-200", Optional, "default 60")],
+        about: "The self-test over DCL (command 25 in every block): KOEO with the engine stopped, KOER with it running, as the strategy's flags decide; until the code list is whole. Refused when the strategy blocks that test until a power-on, or would start none.",
+        fields: &[
+            f("max_blocks", "integer 1-2000", Optional, "default 60 for KOEO, 1000 for KOER"),
+            f("numberless", "\"hold\" or \"silent\"", Optional, "what the host sends in a frame with no frame number: hold (default; the next frame's words) or silent (nothing)"),
+        ],
     },
     CommandSpec { name: "dcl_frames", about: "The last blocks the DCL host recorded, decoded (not logged).", fields: &[f("last", "integer 1-16", Optional, "default 1")] },
 ];
@@ -546,6 +549,14 @@ fn mode(v: &Json) -> Result<EngineMode, String> {
     }
 }
 
+fn numberless(v: &Json) -> Result<eec_emu::dcl::Numberless, String> {
+    match v.as_str() {
+        Some("hold") => Ok(eec_emu::dcl::Numberless::Hold),
+        Some("silent") => Ok(eec_emu::dcl::Numberless::Silent),
+        _ => Err(format!("must be \"hold\" or \"silent\", not {v}")),
+    }
+}
+
 fn ignition(v: &Json) -> Result<IgnitionChoice, String> {
     v.as_str().and_then(IgnitionChoice::parse).ok_or_else(|| format!("must be \"auto\", \"tfi\", \"edis-4\", \"edis-6\" or \"edis-8\", not {v}"))
 }
@@ -681,7 +692,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "dcl_baud" => Command::DclBaud { baud: a.req("baud", |v| ranged(v, 0, u32::MAX as i64))? },
         "dcl_pids" => Command::DclPids { rows: a.req("pids", pid_rows)? },
         "dcl_faults" => Command::DclFaults,
-        "dcl_koeo" => Command::DclKoeo { max_blocks: a.opt("max_blocks", usizev)? },
+        "dcl_koeo" => Command::DclKoeo { max_blocks: a.opt("max_blocks", usizev)?, numberless: a.opt("numberless", numberless)? },
         "dcl_frames" => Command::DclFrames { last: a.opt("last", usizev)? },
         other => unreachable!("'{other}' is in COMMANDS but has no parser"),
     };

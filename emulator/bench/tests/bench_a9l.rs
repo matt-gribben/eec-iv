@@ -282,6 +282,8 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"dcl_pids","pids":[[1, 17], [6, 16]]}),
         json!({"cmd":"dcl_faults"}),
         json!({"cmd":"dcl_koeo","max_blocks":40}),
+        json!({"cmd":"dcl_koeo","max_blocks":40,"numberless":"silent"}),
+        json!({"cmd":"dcl_koeo","numberless":"hold"}),
         json!({"cmd":"dcl_koeo"}),
         json!({"cmd":"dcl_frames","last":2}),
         json!({"cmd":"dcl_frames"}),
@@ -579,8 +581,10 @@ fn strategy_requests_through_json() {
 }
 
 /// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists
-/// them, each answers with its fields, a protocol refusal comes back as an error naming what is
-/// not known, the log holds every DCL command but the dcl_frames query, and replaying that log
+/// them, each answers with its fields; dcl_koeo with the silent host restarts the module at 19200
+/// (an ok response with that outcome, logged with its numberless field), and KOEO is then refused
+/// until a power-on (an error naming why); after reset, KOEO at 19200 with the hold host and at
+/// 2400 give the list. The log holds every DCL command but the dcl_frames query, and replaying it
 /// into a fresh session gives the same responses. Through the binary, `--ledgers` and a script
 /// give the same lines twice, and A9L refuses with the one template.
 #[test]
@@ -606,7 +610,15 @@ fn dcl_requests_through_json_and_replay() {
         json!({"cmd":"dcl_send","words":[1, 4095, 259, 0],"blocks":2}),
         json!({"cmd":"dcl_pids","pids":[1, 17, 9]}),
         json!({"cmd":"dcl_faults"}),
+        json!({"cmd":"dcl_koeo","numberless":"silent"}),
+        json!({"cmd":"run","seconds":1}),
+        json!({"cmd":"dcl_handshake"}),
         json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"reset"}),
+        json!({"cmd":"dcl_handshake"}),
+        json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"reset"}),
+        json!({"cmd":"dcl_handshake"}),
         json!({"cmd":"dcl_baud","baud":2400}),
         json!({"cmd":"dcl_koeo","max_blocks":40}),
         json!({"cmd":"dcl_frames","last":1}),
@@ -621,15 +633,29 @@ fn dcl_requests_through_json_and_replay() {
     assert_eq!(by("dcl_pids")["values"][0]["entry"]["addr"], "0x00A8");
     assert_eq!(by("dcl_faults")["codes"][0], json!({"hex":"15","number":15}));
     let koeo: Vec<&Json> = out.iter().filter(|r| r["cmd"] == "dcl_koeo").collect();
-    assert_eq!(koeo[0]["ok"], false);
-    assert!(koeo[0]["error"].as_str().unwrap().contains("at 19200 baud is not known; it is known at 2400 baud"));
-    assert_eq!(koeo[1]["codes"].as_array().unwrap().iter().map(|c| c["number"].as_i64().unwrap()).collect::<Vec<_>>(), [22, 26, 23, 79, 85, 87]);
+    assert_eq!((koeo[0]["ok"].clone(), koeo[0]["outcome"].clone(), koeo[0]["numberless"].clone()), (json!(true), json!("module_restarted"), json!("silent")));
+    assert_eq!(koeo[1]["ok"], false);
+    assert!(koeo[1]["error"].as_str().unwrap().starts_with("dcl_koeo: this strategy blocks KOEO until a power-on"), "{}", koeo[1]);
+    let list = |r: &Json| r["codes"].as_array().unwrap().iter().map(|c| c["number"].as_i64().unwrap()).collect::<Vec<_>>();
+    for k in &koeo[2..] {
+        assert_eq!((k["outcome"].clone(), k["numberless"].clone(), k["release"].clone()), (json!("ok"), json!("hold"), json!("restart")), "{k}");
+        assert_eq!(list(k), [22, 26, 23, 79, 85, 87]);
+    }
+    assert_eq!((koeo[2]["baud"].clone(), koeo[3]["baud"].clone()), (json!(19200), json!(2400)));
+    assert!(koeo[2]["numberless_frames"].as_i64().unwrap() > 0);
     assert_eq!(by("dcl_frames")["blocks"].as_array().unwrap().len(), 1);
     let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
     let logged: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
-    assert_eq!(logged, ["ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_baud", "dcl_koeo", "dcl_command"]);
-    // Command 80 (pause) after the KOEO blocks: the link does not carry on. In this model run the
-    // module restarts its link (the CART goes back to UART mode); the response is ok, with that
+    assert_eq!(
+        logged,
+        [
+            "ledgers", "load", "dcl_attach", "dcl_handshake", "dcl_command", "dcl_send", "dcl_pids", "dcl_faults", "dcl_koeo", "run", "dcl_handshake", "reset", "dcl_handshake", "dcl_koeo", "reset", "dcl_handshake", "dcl_baud",
+            "dcl_koeo", "dcl_command"
+        ]
+    );
+    assert_eq!(log["commands"].as_array().unwrap()[8]["numberless"], "silent");
+    // Command 80 (pause) straight after the KOEO blocks: command 25 has stopped, so the module
+    // re-initialises (koeo_release "restart") before the pause runs. The response is ok, with that
     // outcome, and logged, so the replay below runs it too.
     let pause = out.last().unwrap();
     assert_eq!((pause["ok"].clone(), pause["outcome"].clone()), (json!(true), json!("module_restarted")));
