@@ -1367,6 +1367,9 @@ mod tests {
         e.ctl.mode = EngineMode::Run;
         e.state.rpm = 1500.0;
         let ch = e.cfg.io.inj_hso[inj] as usize;
+        // Each pulse below set 16,000 states back: start past that, so the first does not
+        // fall before state 0.
+        cpu.bus.periph.states = 16_000;
         for _ in 0..200 {
             let p = &mut cpu.bus.periph;
             p.states += STEP_STATES;
