@@ -9,7 +9,7 @@ The question: what must a native EDIS strategy's ledger give so that it can decl
 
 | Group | Representative image | Notes |
 |---|---|---|
-| ANY1 (8 members), EDIS-6 | `eecanalyzer/ANY1/ANY1.bin` | [ANY1.md](./ANY1.md) |
+| ANY1 (8 members), EDIS-6 | `eecanalyzer/ANY1/ANY1.bin` | [ANY1.md](./ANY1.md); against the Cosworth BOA and BOB: [ANY1-vs-BOA.md](./ANY1-vs-BOA.md); draft ledger `../../09-calibrations/58665f2f/ledger-draft.toml` |
 | GHAJ0/ANTI, EDIS-4 | `eecanalyzer/GHAJ0/ANTI.bin` | [GHAJ0-ANTI.md](./GHAJ0-ANTI.md) |
 | VET1, EDIS-6 | `eecanalyzer/VET1/VET1.BIN` | [VET1.md](./VET1.md) |
 | CZAW0 T4J1 and W4D2, EDIS-6 | `eecanalyzer/CZAW0/T4J1.BIN` (W4D2 where it differs) | [CZAW0.md](./CZAW0.md) |
