@@ -532,7 +532,7 @@ fn a9l_definition_bytes_do_not_move_the_strategy_id() {
     // The definition itself, not looked up by the key, so this test does not depend on the pin.
     let def = tables::a9l();
     let ranges = defined_ranges(&def, &bus);
-    assert_eq!(ranges.len(), 108, "22 tables and 86 curves");
+    assert_eq!(ranges.len(), 110, "22 tables and 88 curves");
     let mut edits: Vec<(u16, u8)> = vec![(0x91D7, 0xE7)];
     for (_, lo, hi) in &ranges {
         for a in *lo..=*hi {

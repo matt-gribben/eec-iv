@@ -63,10 +63,10 @@ Notation:
 | Injector timing (end of injection) | 0x9160 | 8×10, u8 | crank ° = cell × 4 | Rpmx4 → fn8CDE >> 4 (4.4) | Load → fn9148 (4.4) | 4D58 | Running, sequential |
 | MAF backflow correction | 0x9BA0 | 8×10, u8 | multiplier = cell/128 | Rpmx4 → fn8CDE | Load → fn8CB2 | 3ED2 | Always (per-PIP air charge) |
 | Failed-MAF air (TP OK) | 0x9102 | 7×10, u8 | air/cylinder = cell × 2⁻¹⁷ lb (3.46 mg) | Rpmx4 → fn8CDE | TP − TPS_Min → fn90C6 | 3ABC | MAF failed only |
-| Accel enrichment | 0x91CB | 7×8, u8 | relative (UNKNOWN absolute scale) | Tar (0x29E) → fn8C9E (4.4) | ECT → fn8CA8 (4.4) | 4F44 | Tar > Aetar (20) |
+| Accel enrichment | 0x91CB | 7×8, u8 | cell × 546/131072 lb/min of fuel at multipliers 1.0 (code chain FACT; the lb/min unit INFERENCE, see §3.2) | Tar (0x29E) → fn8C9E (4.4) | ECT → fn8CA8 (4.4) | 4F44 | Tar > Aetar (20) |
 | MFA fuel | 0x9069 | 8×10, u8 | multiplier, all 128 | Rpmx4 → fn8CDE | Perload → fn8D16 <<4 | 4659 | MFA mode only |
 | ISC air multiplier vs ECT/time | 0x9366 | 6×7, u8 | multiplier (see §6.2) | ECT → fn924C <<4 | Atmr3 (0x14D, s) → fn9AFC | 5AA5 | Running, idle logic |
-| Transient-fuel tables | 0x9D38, 0x9CE8 | 8×10, u8 | UNKNOWN | ECT → fn8CD2 | Load → fn8CFA >> 4 | 4FD9, 4FEF | Running |
+| Transient-fuel tables | 0x9D38, 0x9CE8 | 8×10, u8 | 9D38: time constant, cell × Mteftc / (2 Kft) s (FACT, arithmetic and run); 9CE8: surface-fuel mass, cell × Mteisf / 2 counts of 2⁻¹⁶ lb (code chain FACT; the lb unit INFERENCE). See §3.2 | ECT → fn8CD2 | Load → fn8CFA >> 4 | 4FD9, 4FEF | Running |
 | HEGO bias / amplitude / delay | 0x9DC8 / 0x9DA8 / 0x9D88 | ×4 cols | closed-loop parameters | Rpmx4 → fn9B10 (emission RPM scale) | Load → fn8CFA | 4391 / 43B2 / 43C6 | Closed loop |
 
 | Key function | Address | Input | Output units |
@@ -369,7 +369,9 @@ Lambse1 = Lambse2 (0x20A/0x20C), 32768 = λ 1.0
 | 250 | 6 | 6 | 8 | 12 | 18 | 32 | 48 | 72 |
 
 - **FACT** (4F44-4F88): Aefuel = cell × fn91C1(TP) × fn8DA6(Bp) × 8 × Gaclmult (0x33) × 0x222 (immediate; the listing's "Egrper" label at 4F84 is wrong).
-- **UNKNOWN**: the absolute fuel units, and how Aefuel enters Aeftrff (the transient-fuel path through Sub29 4F8D).
+- **FACT** (Sub29 50CA-50E9, run accel/base: cell 6 gives Aefuel 5): Aefuel is added as Aefuel/2 to the fuel word, beside the surface-fuel term Eftr × Meftra (or Meftrd) / 128.
+- **INFERENCE** (unit): one cell count is 546/131072 lb/min of fuel with the TP and BP multipliers at 1.0 (Gaclmult 51), if Fuelflow is 1/8192 lb/min (§4.2). Ledger `table.accel_enrichment`; evidence `a9l-definition/trace-2.md` B7, B8.
+- **Transient fuel** (ledger `table.tf_surface_fuel`, `table.tf_time_constant`; `a9l-definition/trace-2.md` B10): the surface-fuel target is cell 9CE8 × Mteisf / 2 counts of 2⁻¹⁶ lb (code FACT, lb unit INFERENCE: 6.9 mg per cell at Mteisf 2); Aisf moves toward it with time constant cell 9D38 × Mteftc / (2 Kft) s (FACT: arithmetic and the doubled-cell run), 0.104 s per cell in A9L (Mteftc 16, Kft 77).
 
 ### 3.3 Sensor transfer functions (already decoded)
 
@@ -661,6 +663,6 @@ When Iscflg > 0 (5CE9-5DED):
 
 **Open questions (UNKNOWN)**
 - Background-loop period, which sets the ISC integral and dashpot-decay rates per second.
-- Absolute units of accel enrichment (Aefuel) and the transient-fuel tables 9D38/9CE8.
+- The lb/min and lb units of accel enrichment and surface fuel rest on Fuelflow = 1/8192 lb/min (INFERENCE, §4.2); the code chains themselves are traced (§3.2).
 - Tar's physical meaning (it sets the accel-enrichment columns).
 - Real ISC valve and throttle flow, as opposed to the calibration's assumptions.

@@ -483,7 +483,7 @@ src       = "a9l-tables-and-idle.md §…; lookups seen with 10 columns (tests/t
 | `x_scale`, `y_scale` | scale | yes | `FuncDef`; `LedgerCurve` |
 | `x_unit`, `y_unit` | display unit | yes | `FuncDef` |
 | `y_decimals` | integer | yes | `FuncDef.y_decimals` |
-| `definition` | bool, default `true` | optional | `false` keeps the entry out of `Definition.functions` (profile-only curves: BP 0x8C78, fn018 0x8C90). This keeps today's `Definition` byte for byte, which unchanged tests iterate. |
+| `definition` | bool, default `true` | optional | `false` keeps the entry out of `Definition.functions` (a profile-only curve). In 4a BP 0x8C78 and fn018 0x8C90 used it, to keep the `Definition` of the time byte for byte; since the A9L definition traces (2026-11) both are in the definition and no GUFB entry sets it. |
 | `role` | a `defs::CURVE_ROLES` path | optional | `LedgerCurve.role` (`cal:` resolution, §9) |
 | `axes` | `"as_role"`, `"inverse"` or `"through_input_network"` | with `role` | `LedgerCurve.axes` |
 | `x_si`, `y_si` | `unit_si` unit | with `role`, when the display unit is not a `unit_si` unit | `LedgerCurve.x_unit`/`y_unit`. They name the same scaled value in a unit the loader knows (`"°F"` → `"degF"`, `"% duty"` → `"%"`). |
@@ -496,7 +496,9 @@ src       = "a9l-tables-and-idle.md §…; lookups seen with 10 columns (tests/t
 0x9504, 0x94AC, 0x9B80, 0x9B48, 0x987A, 0x9DE8, 0x9B30, 0x9C90, 0x9256, 0x8DE2, 0x8DB0
 ```
 
-Then 2 profile-only functions with `definition = false`:
+Then 2 functions that 4a kept out of the definition with `definition = false` (both are in the
+definition since the A9L definition traces, 2026-11: a running strategy reads them on every pass,
+so the UI must not list them as undefined):
 - `bp_transfer` 0x8C78, from `A9L_CURVES`;
 - `fn018` 0x8C90 (phase, §4.17). The builder takes its width and signs from `ignition-switch.md`
   §1.2 and the listing at 4582-458e, and labels it accordingly.
@@ -888,7 +890,7 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 | `pipnum` | scalar | 0x9AD1, byte, reference 4 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
-| `fn018` | function (`definition = false`) | 0x8C90 |
+| `fn018` | function | 0x8C90 |
 | `startup_table` | table | 0x9C40 (`table.startup_enrichment`, already in the definition) |
 | `iscflg` | ram | 0x0157, byte signed |
 | `vip` | ram | 0x002A |
@@ -1419,7 +1421,7 @@ The survey's references are `file:line` at `ecfc395`.
 | `Width` (1726) | `pub use tables::Width` |
 | `Axes`, `LedgerCurve`, `Ledger` (1731-1799) | Stays (M), as the per-catch `cal` view |
 | `A9L_LEDGER`, `A9L_CURVES` (1805-1881) | generated from the functions with roles (§7.3); hand-written data deleted |
-| the curve that only the stub had: BP 0x8C78 | ledger `function.bp_transfer`, `definition = false` |
+| the curve that only the stub had: BP 0x8C78 | ledger `function.bp_transfer` (`definition = false` in 4a; in the definition since 2026-11) |
 | `Fuel::default()` stoich 14.64 (1645-1649) | Stays (EHV): the environment's real fuel. The strategy's belief is `scalar.stoich`. |
 | `DefSet::build` strategy split (1976-1981) | adds the strategy-name check (§9) |
 | `definitions/builds/a9l-stock.toml`, `hardware/mustang-50-sefi-maf-1989.toml` `cal:A9L@…` | unchanged files; they resolve through the generated `A9L_LEDGER` in tests and `cal_ledgers()` in production |

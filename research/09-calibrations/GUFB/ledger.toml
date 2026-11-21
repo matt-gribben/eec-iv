@@ -958,13 +958,14 @@ x_unit     = "Hz"
 y_scale    = "1/2048"
 y_unit     = "inHg"
 y_decimals = 2
-definition = false
 role       = "bp.curve"
 axes       = "inverse"
 reference  = [[65535, 63441], [41537, 63441], [35414, 47221], [29912, 30883], [0, 30883]]
+xdf_title  = "BAP Transfer"
 label        = "FACT"
 field_labels = { y_unit = "INFERENCE" }
-src          = "engine-sim-a9l.md section 6.5 (frequency to Bp); emulator/src/defs.rs:1866 at ecfc395: the 1/8 inHg per Bp count unit is INFERENCE (engine-physics.md section 6.5)"
+src          = "engine-sim-a9l.md section 6.5 (frequency to Bp); emulator/src/defs.rs:1866 at ecfc395: the 1/8 inHg per Bp count unit is INFERENCE (engine-physics.md section 6.5); A9L_lst.txt 39EE-39F3 (R32 = 0x8C78, call 360C UUWordLu: X and Y unsigned)"
+note         = "Every BP period measurement: the BP sensor frequency to Bp. Also the plant's BP curve."
 
 [function.fn018]
 addr       = "0x8C90"
@@ -979,11 +980,11 @@ x_unit     = "s"
 y_scale    = "1/16"
 y_unit     = "row"
 y_decimals = 2
-definition = false
 reference  = [[255, 112], [45, 112], [15, 64], [10, 48], [6, 32], [0, 0]]
-label        = "FACT"
-field_labels = { x_signed = "INFERENCE", y_signed = "INFERENCE" }
-src          = "ignition-switch.md:87,352 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); signs not traced"
+xdf_title  = "Fuel Startup Scaler for Time"
+label      = "FACT"
+src        = "ignition-switch.md:87,352 (listing 4582-45a2; ROM 0x8C90-0x8C9D, byte pairs, row = Y / 16); A9L_lst.txt 457D-4585: R32 = 0x8C90, R34 = Atmr1, call 35B7 UUbyteLu (X and Y unsigned); R38 is the row of UTabLu16 0x9C40 at 4588-4593"
+note       = "Every fuel pass: the row (time since start) of table.startup_enrichment."
 
 # Normalisers (Y = fractional row or column, 8.8)
 [function.rpm_scale]
@@ -2333,8 +2334,8 @@ y_decimals = 3
 reference  = [[255, 0], [222, 0], [212, 128], [188, 128], [178, 13], [0, 13]]
 xdf_title  = "EGR Altitude Multiplier for BP"
 label        = "FACT"
-field_labels = { x_unit = "INFERENCE" }
-src        = "A9L_lst.txt 52FB-530C: X = Bp (0x1FE), entry 35B7; Scale_R3c (584A): table.egr_alt cell × Y >> 7, added to the sea-level term"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 52FB-530C: X = Bp (0x1FE, raw counts FACT; 1/8 inHg per count INFERENCE as ram.bp), entry 35B7; Scale_R3c (584A): table.egr_alt cell × Y >> 7, added to the sea-level term"
 note       = "With table.egr_alt, part throttle with EGR enabled."
 evidence   = [
   { kind = "probe", src = "a9l-definition/trace-3.md run 98F8 (both runs 0x99AE = 40, 0x99FE = 20): Y = 128 at Bp 222-255", result = "Egrate 39 -> 59 (predicted 59)", label = "FACT" },
@@ -2471,8 +2472,8 @@ y_decimals = 2
 reference  = [[255, 255], [196, 213], [162, 185], [0, 64]]
 xdf_title  = "Exhaust Back Pressure Correction"
 label        = "FACT"
-field_labels = { x_unit = "INFERENCE", y_unit = "INFERENCE" }
-src        = "A9L_lst.txt 515B-5167 (Calc_EVP, Pfehp_flg = 1): X = Bp, entry 35B7; Bpcor (0x1FF) = Y, the divisor of the upstream pressure at 5186-5193"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "A9L_lst.txt 515B-5167 (Calc_EVP, Pfehp_flg = 1): X = Bp (raw counts FACT; 1/8 inHg per count INFERENCE as ram.bp), entry 35B7; Bpcor (0x1FF) = Y, the divisor of the upstream pressure at 5186-5193"
 note       = "PFE EGR only (Egr_type 1; A9L has 0, so it is not read on the stock calibration)."
 evidence   = [
   { kind = "probe", src = "a9l-definition/trace-3.md run 98B0 (0x97D9 = 1 in both): Y = 200", result = "Bpcor 244 -> 200 (predicted 200)", label = "FACT" },
@@ -2607,8 +2608,8 @@ y_decimals = 1
 reference  = [[255, 128], [80, 128], [40, 51], [20, 45], [12, 0], [0, 0]]
 xdf_title  = "Canister Purge Dutycycle vs Airmass"
 label        = "FACT"
-field_labels = { x_unit = "INFERENCE" }
-src        = "A9L_lst.txt 636E-6387: X = high byte of AM × 2 (AM/128; AM 1/1024 lb/min), entry 35B7; Purgdc = Y with both multipliers at 128; Upd_canP 63CA-63D8: on-time = Purgdc × 0xA3 × 2 >> 8 of period 0xA3, so duty = Purgdc/128"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "A9L_lst.txt 636E-6387: X = high byte of AM × 2 (AM/128, FACT; 0.125 lb/min per X count only if AM is 1/1024 lb/min, INFERENCE), entry 35B7; Purgdc = Y with both multipliers at 128; Upd_canP 63CA-63D8: on-time = Purgdc × 0xA3 × 2 >> 8 of period 0xA3, so duty = Purgdc/128"
 conflict   = "GUFB.xdf FN605A gives the X unit as lb; X is air mass flow (AM)"
 note       = "Purging (see function.purge_timer). No purge below 1.5 lb/min."
 evidence   = [
@@ -3370,8 +3371,8 @@ scale     = 0.25
 unit      = "% EGR"
 reference = 0
 label        = "FACT"
-field_labels = { unit = "INFERENCE" }
-src       = "A9L_lst.txt 539F-53AE: added to Egrate with carry clamp to 255"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "A9L_lst.txt 539F-53AE: added to Egrate with carry clamp to 255, so it is in Egrate counts (FACT); the 1/4 % per count is table.egr_sea's scale, which rests on GUFB.xdf FN908A (INFERENCE)"
 
 [scalar.egrmpt]
 name      = "EGRMPT"
