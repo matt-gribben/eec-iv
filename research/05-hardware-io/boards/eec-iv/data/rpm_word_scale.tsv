@@ -1,0 +1,15 @@
+# ramdump <filter> <pips> 1500 3 and 3000 3; RAM words with v(3000)/v(1500) in 1.97-2.03 and v(1500)/1500 within 2% of a scale
+# filter	pips_per_rev	rpm_words(addr=value@1500)	scale	build
+0DDB	3	00b6=4800 0106=4772 0174=4792 018a=4798	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+7DAC	3	00ae=4800 017a=4772	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+DC/DC.BIN	4	00ae=4792 0108=4785	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+LA3/LA3.BIN	2	0070=4800 016a=4799 01a2=4790	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+LA3_SD	2	0070=4800 016a=4799 01a2=4790 01d2=4798	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+LA/LA.BIN	2	0070=4800 0168=4799 01a2=4790	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+LB2/LB2.BIN	2	0070=4800 0168=4799 01a2=4787	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+M0M2	2	00a8=6000 0162=6000 03e6=6000 041e=6000	4.0	15 MHz (RPMx4)
+PE/PE.BIN	2	0070=3000 009e=2999 012a=3000 014e=2999	2.0	15 MHz (RPMx2)
+PE/PK1.BIN	2	0070=3000 009e=2999 012a=3000 014e=2999	2.0	15 MHz (RPMx2)
+VP1	4	0018=4792 00b0=4792 0106=4793	3.2	12 MHz (RPMx4 at 3.0 us read on the 2.4 us emulator = 4 x 0.8)
+openeec-AA	3	0034=3000 0070=3000 00be=3000	2.0	15 MHz (RPMx2)
+openeec-X1L	3	00a8=6000 016c=5992 03e6=5992 041e=5992	4.0	15 MHz (RPMx4)
