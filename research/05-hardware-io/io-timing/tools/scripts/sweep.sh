@@ -5,7 +5,7 @@ REPO=${REPO:-$HERE/../../../../..}
 IOT=${OUT:?set OUT to the output directory}
 X=${CARGO_TARGET_DIR:?set CARGO_TARGET_DIR (the iotiming build)}/release/iotiming
 R=$REPO/research/09-calibrations/roms/public/eec-iv
-mkdir -p $IOT/runs/sweep; cd $IOT/runs/sweep
+mkdir -p $IOT/sweep; cd $IOT/sweep
 LOAD=(--ad 6:900 --ad 7:800)
 for rpm in 2000 3000 4000 5000; do
   idm3=$((rpm*3/60)); idm4=$((rpm*4/60)); idm2=$((rpm*2/60))

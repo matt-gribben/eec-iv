@@ -146,7 +146,7 @@ Legend: **K** = known (cited in corpus) · **P** = partial · **U** = unknown / 
 | Serial | Port expander / companion CART **P** | CART / SCP / companions **P** | MCS-51-like UART **K** | |
 | Watchdog | Write `0005` **K**; 46,080-49,152 states **K** | 122,880-131,072 states, off until first write, reset-cause bit **K** | Concept transfers **K** | Reset values and conflicts: `io-timing.md` §2.8, §2.12 |
 | DUCE / DARC / EBC | Companion late family **P** | Documented companions **P** | N/A | Era / module-dependent |
-| Full M-Bus electrical timing | **Measured** from J3 captures (`11-j3-interface/mbus-protocol.md` §3) | DC levels + modes extracted (HWREF 5-65, App. A); AC figure A-2 qualitative | N/A (different bus) | Blocks J3 slave emu |
+| Full M-Bus electrical timing | **Measured** from J3 captures (`11-j3-interface/mbus-protocol.md` §3) | DC levels + modes extracted (HWREF 5-65, App. A); AC Tables A-5..A-8 at 12/15/18/20 MHz re-read from the page images (`05-hardware-io/io-timing.md` §7.3) | N/A (different bus) | Blocks J3 slave emu |
 | Full per-op state table | Pocket guide **K** for many ops | Pocket + Software Manual **P** | Intel handbooks **K** | Cycle-accurate still **P** |
 | Second sources | Intel, Toshiba 6126/27, Motorola **K** | Intel / Motorola marks **P** | Intel **K** | Motorola “slip spec” lore |
 
@@ -229,8 +229,8 @@ What corpus areas **block** which emulator layers. Arrows mean “depends on / b
 
 | Dependency | Status | Corpus |
 |------------|--------|--------|
-| Master timer tick (36 states @ 8061) | **Resolved in Ford notes** | `02-processors/8061/` |
-| HSI FIFO depth + pop order | **Working numbers; VERIFY** | Cloud / Ford |
+| Master timer tick (12 states = 36/f_xtal @ 8061; 32 states @ 8065) | **Resolved in Ford notes** | `02-processors/8061/`, `05-hardware-io/io-timing.md` §2.1 |
+| HSI FIFO depth + pop order | **Resolved:** 11 + holding = 12 events; pop on the 0x0D read | HWREF 5-3.7; `05-hardware-io/io-timing.md` §2.3 |
 | HSO command encoding bitfields | **Incomplete** | open questions **HIGH** |
 | ADC conversion protocol | **176 states 8061**; 8065 times **CONFLICT** | `02/`, `05/` |
 | Watchdog kick / POR SFR values | **Partial** | open questions |
@@ -257,13 +257,13 @@ Full narrative: [`CONFLICTS.md`](./CONFLICTS.md).
 | ID | Topic | Claim A | Claim B | Resolution / status |
 |----|-------|---------|---------|---------------------|
 | CF-KAM | KAM size | 128 B chip (Cloud prose) | 512 B map @ `0A00` (Cloud figure); also 2K 81C61 | **LEAN resolved** — 6303 vs window vs 2nd-gen 2K; see `04/kam-and-adaptive.md` |
-| CF-TIMER | Timer tick narrative | Cloud “2.4 µs” without 36-state factor stated in architecture folder | Ford: +1 every **36** states (= 2.4 µs @ 15 MHz) | **Prefer Ford pocket guide** for emulator |
+| CF-TIMER | Timer tick narrative | Cloud “2.4 µs” without the factor stated | Ford: +1 every **12** states = 36 crystal periods (= 2.4 µs @ 15 MHz); 8065 every 32 states | **Resolved** (CONFLICTS.md CF-TIMER) |
 | CF-RAM | “256 bytes RAM” | Marketing = 256 B internal RAM | Ford: 238 GPR + SFR/zero/SP | **Prefer Ford map** |
 | CF-MUL | Unsigned mul/div on 8061 | Cloud older: “not in 8061” | Ford: `ML*`/`DIV*` unsigned; signed via `FE` | **Prefer Ford** |
 | CF-BANK | Bank opcodes on 8061 | Early Cloud confusion with 8063 | 8065-only in later Cloud + Ford | **8065 only** |
 | CF-FF | Opcode `FF` | 8096 RST | 8061/5 NOP | **NOP for 806x** |
-| CF-CLK65 | 8065 clock | Ford table 20 MHz | Community 24 MHz EEC-V | **Configurable crystal** |
-| CF-ADC65 | 8065 A/D time | 8.7 µs table | 26.1 µs prose | **Open** — re-read PDF |
+| CF-CLK65 | 8065 clock | Ford table 20 MHz | Community 24 MHz EEC-V | **Configurable crystal**; per-image crystal ROM-decidable (`io-timing.md` C21) |
+| CF-ADC65 | 8065 A/D time | 8.7 µs table | 26.1 µs prose | **Resolved:** 174 states (`io-timing.md` §5.1) |
 | CF-PIP | PIP @ 1000 RPM | Cloud 45–55 Hz all cyl | Geometry → V8 ≈ 66.7 Hz | **Open** — measure |
 | CF-FUEL | A9L base fuel addr | Prose `76F0` | Tables `7BF0` | **Prefer `7BF0`** |
 | CF-WOT | A9L WOT fuel mult | Prose `7680` | Table `7B80` | **Prefer `7B80`** |

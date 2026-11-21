@@ -36,14 +36,14 @@ Stimulus frequencies are real-world values, converted to machine states with the
 | Script | Use |
 |---|---|
 | `runs.sh` | the idle, load and DCL runs (`OUT=<dir> CARGO_TARGET_DIR=<iotiming build> runs.sh`) |
-| `sweep.sh` | the 2000-5000 RPM sweep (writes `$OUT/runs/sweep/`) |
+| `sweep.sh` | the 2000-5000 RPM sweep (writes `$OUT/sweep/`, beside the `runs.sh` logs, as `table.py` expects) |
 | `pass.py` | background pass table from logs (`python3 -I pass.py <logs>`) |
 | `summ.py`, `table.py` | one-line summaries; per-strategy extremes over the stable runs (run from the runs directory) |
 | `dispatch.py` | finds the A9L-style background dispatcher and its task lists in an image |
 | `around.sh` | listing lines around a PC, using the dcl-research `listing` tool (`CARGO_TARGET_DIR` = that tool's build) |
 | `sfrscan.py` | byte-pattern scan of 8065 images for 0x1A/0x1B/0x1E accesses (raw matches, check each with a listing) |
 | `pg.sh`, `page.sh` | find a phrase's PDF page in a `pdftotext -layout` extract; print PDF pages |
-| `mutate.sh` | one-constant-at-a-time mutation of a **copy** of `emulator/` (`OUT=<work dir holding mut/w<N>/emulator> mutate.sh <N> [M1 ...]`) |
+| `mutate.sh` | one-constant-at-a-time mutation of a **copy** of `emulator/`. Set up `$OUT/mut/emulator` (a pristine copy: the originals of `periph.rs`, `cpu.rs`, `bus65.rs` are taken from it) and one working copy per worker `$OUT/mut/w<N>/emulator`; then `OUT=<work dir> mutate.sh <N> [M1 ...]`. Logs and diffs go to `$OUT/mutlogs/` |
 
 The scripts take every path from `OUT`, `CARGO_TARGET_DIR` and (optionally) `REPO`; none points at a
 fixed location.

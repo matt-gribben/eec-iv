@@ -277,7 +277,7 @@ argument. Scaled times use §1.2.
 | Return | RETI: restores b4, clears b5; **does not set I**; 12 states (16 with an external stack); one instruction runs before the next interrupt | RETEI = RET + EI; one instruction runs before the next interrupt | FACT: SM 3-123 (PDF 165), SM PDF 26; HWREF PDF 97; PDF 213 |
 | Nesting | high level interrupts low level; same level waits and one base instruction runs between same-level ISRs | none by hardware; software nests by masking and EI | FACT: HWREF Fig 5-21 (PDF 96); PDF 213 |
 | PSW save | not by hardware (PUSHP/POPP); POPP needs DI first on the 8061 | not by hardware; no DI needed before POPP | FACT: HWREF PDF 72, 97; PDF 156, 212; SM 5-11 |
-| EI latency | interrupts serviced from the 2nd instruction after EI | from the 1st | FACT: SM 3-67 (PDF 109) |
+| EI latency | SM 3-67: "interrupt service is not enabled until after the execution of the 1st instruction following the EI instruction. Hence, interrupts are not serviced until the 2nd instruction following the EI". Read with Ford's usage elsewhere ("serviced during instruction N" = taken just before N), the first interrupt is taken **after the 1st instruction** following EI | SM: "ensures interrupt service during the execution of the 1st instruction immediately following the EI", i.e. taken straight after EI | FACT: SM 3-67 (PDF 109) quoted; the reading is INFERENCE (strong) from SM 3-60 and 5-11. The emulator takes it after the 2nd instruction (§9.2 D5) |
 | DI latency | before step D: one instruction after DI can still be interrupted (use DI; NOP) | immediate | FACT: SM 3-60 (PDF 102), 5-34 |
 | Mask writes | with interrupts disabled (DI then NOP, or DI two instructions earlier), or an HSI0/HSI1/INT rising edge corrupts the next RET/RETI | no restriction stated | FACT: HWREF PDF 94-95, §5-9; SM 5-34 |
 | Pending writes | possible; a read-modify-write can lose an arriving interrupt | any read/write "without losing any incoming interrupts" | FACT: HWREF PDF 95; PDF 210 |
@@ -349,7 +349,7 @@ UNKNOWN: HWREF chapter 18 and SM chapter 9 are "To Be Supplied" / "currently una
 | 5 | level in service (1 = high) | HSO time/count read register full |
 | 6 | reads 1 | timed A/D done |
 | 7 | reads 1 | HSO holding buffer full |
-| Reset | **0xC8** | HWREF **0x48**; pocket **^68**; two real modules read **0x68** at idle (C24) |
+| Reset | **0xC8** | **0x68** as read on two real modules under a test program that never touches the HSO read path (C24, resolved); HWREF prints 0x48, the pocket guide ^68 |
 | Source | FACT: HWREF Fig 5-22, Table 5-8 (PDF 98-99), Table 5-9 | FACT: HWREF Fig 6-33, Table 6-21 (PDF 214-215), Table 6-23; Pocket B3 (hr_06); module logs (§10, C24) |
 
 ### 2.12 Reset and pause, port by port
@@ -365,7 +365,7 @@ UNKNOWN: HWREF chapter 18 and SM chapter 9 are "To Be Supplied" / "currently una
 | HSO | holding cleared, CAM indeterminate (C8), pins low | all empty; used slot count 0x1E (0x5E after a watchdog reset), pins low |
 | A/D | idle, registers indeterminate | idle, registers indeterminate |
 | Interrupt mask / pending | not cleared | not cleared (pocket: I/O mask ^00, C25) |
-| I/O status | 0xC8 | 0x48 (pocket ^68, modules 0x68 at idle; C24) |
+| I/O status | 0xC8 | 0x68 (pocket ^68, modules; HWREF Table 6-23 prints 0x48: C24) |
 | Pause | entered after the current instruction; MBus tri-stated, STB/DI/IT high; PC frozen; watchdog cleared and stopped; HSI, HSO, LSO, BIDI, interrupt latching and timers run; A/D finishes; resume 1-4 states after PAUSE rises | same, entered after the next instruction for the non-interruptible list; resume 1-5 states |
 
 All FACT (HWREF 5-4.1-5-4.2, PDF 101-103; 6-7.1-6-7.2, PDF 219-221) unless marked.
@@ -996,7 +996,7 @@ and in §12.
 | CART crystal, slot 24 bits, UART-mode character 11 bits, 15 information words, 2400·2^n baud | cart.rs:54-60 | HWREF ch. 16 |
 | CART INT pulse = one external-interrupt edge (settles the UNKNOWN at cart.rs:699-701) | each pulse sets pending bit 4 once | HWREF 16-16 (800-1000 ns), Table 5-6 (≥ 2 states) |
 | 8065 watchdog | 16 clocks of 32 × 256 states (bus65.rs:82, 88); off until the first write; byte read or write services it; 0x1B b6 flag | HWREF Table 6-8 notes 4-5, 6-5.17 |
-| 8065 I/O status idle value 0x68 (b5, b6 read 1) | bus65.rs:285-298 | FACT: the 0x100_v002 logs from real VILE and P3M modules (`research/09-calibrations/roms/test-programs/sfr-0x100/`, cited in `emulator/tests/eec_v_sfr100.rs`); differs from HWREF's 0x48 reset value (C24) |
+| 8065 I/O status 0x68 after reset (b5, b6 read 1) | bus65.rs:285-298 | FACT: the 0x100_v002 logs from real VILE and P3M modules (`research/09-calibrations/roms/test-programs/sfr-0x100/`, cited in `emulator/tests/eec_v_sfr100.rs`); HWREF prints 0x48 (C24) |
 
 ### 9.2 Differences, largest first
 
@@ -1135,7 +1135,7 @@ also in §12.1.
 | C21 | EEC-V crystal | community "24 MHz" | Ford: 20 MHz max (Table 1-2, 6-3, A-8) | the Ford limit is FACT; each image's crystal is OPEN (ROM-decidable), §12.2 |
 | C22 | Reset sequence | HWREF: 8061 5 states (`FD`), 8065 12 (`FF`) | Pocket C10: 12 after external reset, 14 after watchdog, both CPUs | **Open, lean HWREF** (it names the microcode sequence) |
 | C23 | 8065 edge/mode bit polarity | HWREF 6-5.8.1: 1 = either edge | Pocket B4: 1 = rising edge | **Open, lean B**: P3M sets only HSI5 (0x20) and its handler dispatches on changes in both directions for channels 0, 1, 2, 6, 7 but tests only the level of channel 5 (`runs/p3m-hsi-listing.txt`, 0x40C3-0x4148): INFERENCE |
-| C24 | 8065 I/O status reset / idle value | HWREF 0x48 (Table 6-23, Fig 6-33) | Pocket B3: ^68. Real modules: VILE logs 0x0A = 0x68 in every sample; P3M logs 0xE9 after a byte write to 0x0D (b0, b7 set; b5, b6 set) (FACT: `research/09-calibrations/roms/test-programs/sfr-0x100/0x100_v002 ... .xls`, read in `emulator/tests/eec_v_sfr100.rs`) | **Resolved for the idle value: b5 and b6 read 1 (0x68)**, from two modules. Whether that is also the reset value is open, lean the pocket guide's ^68. The silicon report's argument for 0x48 (b5 = time/count register full, emptied at reset) does not survive the logs: either b5 is not that flag at idle or its sense is inverted (UNKNOWN which) |
+| C24 | 8065 I/O status reset value | HWREF 0x48 (Table 6-23; Fig 6-33 names b5 "time/count read register full", and HSO reset empties that register) | Pocket B3: ^68. Real modules: VILE logs 0x0A = 0x68 in every sample; P3M logs 0xE9 after a byte write to 0x0D (b0, b7 set on top of 0x68) (FACT: the `0x100_v002 ... .xls` logs, read in `emulator/tests/eec_v_sfr100.rs`). The test program (`0x100_v002_lst.txt`) samples 0x0A at 2424 on every pass; between reset and that read it never writes slot select 0x1F, 0x1B or 0x0D and never reads 0x1C outside test blocks gated by enable bits (FACT, listing 2100-2424; the only HSO-register writes, 23A1/23C9 to 0x1C and 2578 to 0x1E, sit inside gated tests). P3M's own code has no manual-load read either: its slot-select writes at 20D8/20E7 and 5A29/5A33 set bit 7 (writes) (FACT, listing) | **Resolved: 0x68.** Two modules read b5 = 1 with the HSO read path untouched since reset, so the value after reset is the pocket guide's ^68 and HWREF's 0x48 is wrong for b5 (INFERENCE, strong). What b5 does after a manual-load slot read (does it follow Fig 6-33) is OPEN (§12.2) |
 | C25 | 8065 reset values: I/O mask, slot select, HSI holding | HWREF: mask not cleared; slot select ^00; holding indeterminate | Pocket B3: I/O mask ^00; slot select 000y yyyy; holding ^00/^0000 | **Open.** Software initialises them (P3M 0x6670-0x6698) |
 | C26 | 8061 watchdog service by a read of 0x05 | HWREF 5-44, SM 5-7: "reference" the address, any mode | SM 5-35 (PDF 267): times out "if software does not write to it"; every Ford example writes | **Open.** The 8065 text says "byte reference" and the emulator's 8065 model accepts reads; the 8061 model counts writes only. No A9L effect (it writes) |
 | C27 | 8061 HSI0/HSI1 interrupt edge | HWREF Table 5-6, SM Table 5-5: either direction | HWREF 5-3.11.1: detector "detects the rising-edge"; mask anomaly on "low-to-high" transitions; Cloud: "positive transition" | **Open, lean A** (§4.1). Measured effect on A9L: rate halves, load unchanged |
@@ -1153,7 +1153,7 @@ also in §12.1.
 | 8061 PSW.I | silicon: C16 open, lean "not cleared"; emulator: RETI FACT from SM | **RETI does not set I: FACT; vectoring keeps I: INFERENCE (strong)** | SM 3-123 and SM PDF 26 are explicit; HWREF 5-48 defers to SM |
 | 8061 HSI0 interrupt edge | silicon: "any edge" FACT; emulator: CONFLICT; software: "no real conflict" | **CONFLICT C27, lean either edge** | two Ford tables say either direction; three other statements say rising; no ROM decides it |
 | 8065 watchdog on P3M | software: CONFLICT between SM ("inhibited until written") and the emulator's resets | **No conflict** | P3M writes 0x05 in its RAM-clear loop (`incb R5` at 8:2084, FACT run), which enables the watchdog; its running kick is in code that does not run without 8065 interrupts (INFERENCE) |
-| 8065 I/O status reset | silicon: prefer HWREF 0x48 | **idle value 0x68 is FACT from module logs; reset value open, lean ^68** (C24) | the sfr-0x100 logs from two real modules; the emulator (`bus65.rs:285-298`) and `eec_v_core.rs:301-302` already use 0x68 |
+| 8065 I/O status reset | silicon: prefer HWREF 0x48 | **0x68** (C24) | the sfr-0x100 logs from two real modules, taken under a test program whose listing shows no HSO read-path access since reset; the emulator (`bus65.rs:285-298`) and `eec_v_core.rs:301-302` already use 0x68 |
 | DUCE crystal | software: UNKNOWN | **INFERENCE (strong): the CPU crystal**; board confirmation open | HWREF provides BXTAL "for driving the CPU"; both HLOS counts give 20.0 ms at the image's own crystal |
 | CART character | silicon: 10-bit bytes in a 24-bit slot; emulator: `UART_BITS` 11 | **both right** | CART-mode slot bytes are 10 bits (slot bits 3-12, 13-22); 11 bits (2 stop) is UART mode (HWREF ch. 16) |
 | 8065 IOS b1 in the emulator | bus65.rs comment: never sets | **it can set** (D20) | 11 FIFO + 1 holding = 12 reaches the threshold |
@@ -1165,10 +1165,12 @@ Fixed or marked in this commit (each points here):
 
 | File | Was | Now |
 |---|---|---|
-| `00-index/CROSS-REFERENCE.md` §2 | 8061 master timer "tick every **36** states"; HSI FIFO "11 (VERIFY Ford)"; 8065 CAM "30 + 4 event counters"; 8065 A/D "8.7 vs 26.1 µs CONFLICT"; 8061 max clock "~15-18 MHz class"; 8065 watchdog "P" | 12 states (= 36/f); 11 + holding (HWREF); 30 command slots of which #26-#29 can be counters; 174 states; 5-18 MHz; 122,880-131,072 states |
+| `00-index/CROSS-REFERENCE.md` §2 | M-Bus AC row "AC figure A-2 qualitative"; 8061 master timer "tick every **36** states"; HSI FIFO "11 (VERIFY Ford)"; 8065 CAM "30 + 4 event counters"; 8065 A/D "8.7 vs 26.1 µs CONFLICT"; 8061 max clock "~15-18 MHz class"; 8065 watchdog "P" | AC Tables A-5..A-8 (§7.3); 12 states (= 36/f); 11 + holding (HWREF); 30 command slots of which #26-#29 can be counters; 174 states; 5-18 MHz; 122,880-131,072 states |
 | `05-hardware-io/technical-notes.md` | 8061 A/D "exact µs UNKNOWN"; Cloud's HSI first-entry/overflow interrupt as a plain statement; FIFO "11-deep" only; A/D "pending silicon doc" | 176 states (FACT); Cloud claim marked CONFLICT C14; 11 + holding = 12 events; 13 channels FACT (HWREF) |
 | `05-hardware-io/tables.md` | IOS bit 1 "HSI input overflow"; HSI mask "Edge enables"; §7 without A/D time, watchdog or holding register | "potential overflow (≥ 8 of 11)"; capture enables; §7 rows added |
-| `02-processors/8061/README.md` | "HSI (11-deep FIFO)"; no watchdog or tick figure | 11 + holding; tick, watchdog, A/D in states |
+| `02-processors/8061/README.md` | "HSI (11-deep FIFO)"; no watchdog period, HSO lead or interrupt entry cost | 11 + holding; watchdog, lead, entry cost and capture spacing in states |
+| `02-processors/8061/tables.md` §4.1 | "1 count = **36 states**" | 12 states (= 36 crystal periods) |
+| `00-index/CONFLICTS.md` CF-TIMER, CF-CLK65, CF-ADC65; `CROSS-REFERENCE.md` §4.2 and conflict summary | 8065 tick open; 8.7 µs open; HSI FIFO "VERIFY"; "+1 every 36 states" | 32-state 8065 tick; 174 states; 12 events; 12 states |
 | `02-processors/8065/README.md` | HSO "30 (+ 4 event counters)"; 24 MHz as a plain alternative; "Full electrical timing: not fully re-tabulated" | 30 command slots (#26-#29 dual use); C21; timing in this page |
 | `02-processors/8065/technical-notes.md` §2.3, `tables.md`, `open-questions.md` C2, `emulator-deltas.md` #26 | 8.7 vs 26.1 µs open | resolved: 174 states |
 | `02-processors/8061/technical-notes.md` §4.4, §5.6, §6.2; `interrupt-vector.md` | watchdog reset "14 states" as FACT; 15 MHz MBus table cells; A/D start-on-write "INFERENCE" | C22 marked; table marked CONFLICT with §7.3; start-on-write FACT (HWREF 5-3.10.1) |
@@ -1198,8 +1200,7 @@ to fix after merging:
 | 8061 watchdog serviced by a read of 0x05 (C26) | Ford gives both | silicon, or an image whose only 0x05 references are reads that runs on a module |
 | Reset sequence 5/12 vs 12/14 states (C22, lean HWREF) | HWREF and pocket differ | bench timing from RESET rise (or watchdog expiry) to the first fetch at 0x2000 |
 | 8065 edge/mode polarity (C23, lean pocket) | HWREF and pocket differ; P3M fits the pocket guide by inference only | bench test |
-| 8065 I/O mask, slot select, HSI holding after reset (C25) and the IOS reset value (C24) | HWREF and pocket differ; ROMs initialise them; the module logs are taken after initialisation | silicon read straight after reset |
-| What 8065 IOS b5 means at idle (C24) | b5 reads 1 on two modules though the time/count register should be empty | silicon test: read 0x0A before and after a manual-load slot read |
+| 8065 I/O mask, slot select, HSI holding after reset (C25) | HWREF and pocket differ; ROMs initialise them | silicon read straight after reset |
 | 8065 opposite-command cancel in the same tick | the 8065 text gives only slot clear | bench test |
 | 8061: which level wins when one tick holds opposite commands written out of slot order | HWREF gives slot-order processing, not the order within a tick | silicon |
 | 8061 byte read of the master timer | HWREF: "word-read only"; the value a byte read returns is not stated (HWREF Table 5-2 general rule: 0xFF) | silicon, or a ROM that byte-reads 0x06/0x07 |
@@ -1218,6 +1219,7 @@ to fix after merging:
 | P3M tick, HSO queue, port rates, A/D schedule, watchdog site | an 8065-aware listing of its HSO handlers (vectors 0x2010-0x205F; live ones in §6.1), or the 8065 interrupt and HSO model in the emulator (milestone M8 / plan phase V2) |
 | ZA0 and ANTI list-C entry at idle: which input reads as a self-test request | trace Ree.7 and Re1.7 back to their input (ZA0 2B87-2C12, ANTI 2B88) |
 | ANY1 / X1L HSO8 function (160 Hz set/clear on ANY1, set-only on X1L) | read the descriptor's routine at the 485C / 3C2B call sites |
+| 8065 IOS b5 after a manual-load slot read (C24) | scan the 8065 images for reads of 0x1C-0x1D and tests of IOS b5 next to slot-select writes with bit 6 set and bit 7 clear, and walk them (P3M has none; its one `jb B5,Ra` byte pattern at 0xBF04 is outside walked code) |
 | 8065 T bit on HSO codes 0x10-0x15 (C4) | scan the 8065 images for HSO mask #2 bits 0-5 set and walk the handlers |
 | 8065 alternate-timer pins (C3), as seen by software | walk the RZASA register-source stores to 0x1A/0x1B found by `sfrscan.py` |
 | DZA1 instability at 3000 and 6000 RPM: real or stimulus | a run with an EDIS-8 plant that has CID and RPM-consistent sensors |

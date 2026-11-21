@@ -31,7 +31,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 | **Claim C (Architecture §5-3.6)** | Timer clocked once every **12 machine states** (= **36 / f_xtal** crystal periods). At 15 MHz: state=200 ns, tick=**2.4 µs**. |
 | **Sources** | Architecture Manual §5-3.6; `02-processors/8061/technical-notes.md` §4.2; Cloud eectch98. |
 | **Status** | **RESOLVED 2026-08-03:** **+1 timer count per 12 machine states**. Cloud’s 2.4 µs is the **timer tick**, not the state time. HSO CAM scans one slot per state → full scan 12 states = one timer tick. |
-| **Still open** | 8065 dual-timer ratios (24-bit master + alt). |
+| **Still open** | None for the tick: the 8065 master timer counts once per **32** states (96/f_xtal), 24 bits; the alternate timer per 32 states or per HSI2 edge (HWREF 6-5.9.4-5; [`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §2.1). |
 
 ---
 
@@ -98,8 +98,8 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 |--|--|
 | **Claim A** | Ford Table 1-2: **20 MHz** max. |
 | **Claim B** | eectuning EEC-V practice: strategies/modules often cited at **24 MHz**. |
-| **Sources** | `02-processors/8065/open-questions.md` C1. |
-| **Status** | **OPEN** |
+| **Sources** | `02-processors/8065/open-questions.md` C1; [`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) C21. |
+| **Status** | **OPEN**. Ford's 20 MHz limit is FACT; which crystal each EEC-V image was built for is decidable from the ROMs (8065 form of the 1 ms-tick search), not yet done. |
 | **Working model** | Configurable crystal/state time; do not hard-code 15 MHz 8061 defaults for 8065 bins. |
 
 ---
@@ -111,7 +111,7 @@ Labels: **OPEN** · **LEAN** (prefer one side, not closed) · **RESOLVED** (for 
 | **Claim A** | Feature table cell **8.7 µs** @ 20 MHz. |
 | **Claim B** | Software prose **26.1 µs minimum** sample-and-convert @ 20 MHz. |
 | **Sources** | `02-processors/8065/technical-notes.md`; open-questions C2. |
-| **Status** | **OPEN** — likely different pipeline stages or OCR; re-read original table. |
+| **Status** | **RESOLVED 2026-11-21:** 174 machine states (HWREF Table 6-8, Fig 6-31, PDF 240; pocket B3) = 26.1 µs at 20 MHz. The 8.7 µs cell is 174 crystal periods entered in the wrong unit ([`05-hardware-io/io-timing.md`](../05-hardware-io/io-timing.md) §5.1). |
 | **8061 contrast** | Ford: **176 machine states** fixed (~35.2 µs @ 15 MHz) — not in conflict. |
 
 ---
