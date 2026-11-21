@@ -110,8 +110,8 @@ fn refusals_name_the_line_and_field() {
         (edit(t, egr_label, "note      = \"Part throttle, times the EGR activity Egract (0x16E) / 64.\"\nlabel     = \"PROBABLE\"\n"), "table.spark_egr.label", "FACT, INFERENCE or UNKNOWN", "\"PROBABLE\""),
         (edit(t, egr_src, ""), "table.spark_egr.src", "FACT needs a src", "[table.spark_egr]"),
         (edit(t, "occ_base_counts       = { v = 256, label = \"INFERENCE\"", "occ_base_counts       = { v = 256, label = \"UNKNOWN\""), "bench.occ_base_counts", "an UNKNOWN field has no v", "occ_base_counts"),
-        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { colour = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.colour", "not a key of the entry", "colour = \"INFERENCE\""),
-        (edit(t, "field_labels = { scale = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { scale = \"UNKNOWN\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.scale", "FACT or INFERENCE", "scale = \"UNKNOWN\""),
+        (edit(t, "field_labels = { scale = \"INFERENCE\", unit = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { colour = \"INFERENCE\", unit = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.colour", "not a key of the entry", "colour = \"INFERENCE\""),
+        (edit(t, "field_labels = { scale = \"INFERENCE\", unit = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66", "field_labels = { scale = \"UNKNOWN\", unit = \"INFERENCE\" }\nsrc          = \"a9l-tables-and-idle.md:66"), "table.accel_enrichment.field_labels.scale", "FACT or INFERENCE", "scale = \"UNKNOWN\""),
         // Syntax and value forms.
         (edit(t, "full   = 32", "full   = 0x20"), "file", "only decimal numbers", "full   = 0x20"),
         (edit(t, "addr       = \"0x9B30\"", "addr       = \"0x9b30\""), "function.injector_offset.addr", "not written 0xHHHH", "\"0x9b30\""),

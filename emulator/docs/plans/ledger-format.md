@@ -1564,6 +1564,14 @@ new conflict, or one that disappears, is noticed.
      no bits in 4a.
 3. **Ectcnt.** Entry `ram.ectcnt` at 0x0265, FACT (probe, `ignition-switch.md:36`).
    `engine-sim-a9l.md` §1.5 says 0x0365. The conflict text names the research line to correct.
+4. **A9L definition traces (2026-11).** The traced definition entries
+   (`research/05-hardware-io/a9l-definition/`) record where the code disagrees with the
+   community XDF (`GUFB.xdf`) or with a listing comment. In every case the code and a poke run
+   decide the entry's values; the `conflict` string names the other source. Entries:
+   `table.tf_surface_fuel`, `hego_delay`, `egr_sea`, `egr_alt`; `function.dwell_low_temp`,
+   `dwell_high_temp`, `knock_retard_step`, `tar_scale`, `accel_tp`, `lammul_step_time`,
+   `tp_maf_scale`, `inj_breakpoint`, `isc_row_atmr3`, `isc_duty_load`, `isc_gain_rpm`,
+   `isc_update_passes`, `ac_wot_cutout`, `purge_duty_am`; `scalar.ttnov`.
 
 ---
 

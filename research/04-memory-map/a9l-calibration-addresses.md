@@ -4,6 +4,8 @@
 **Strategy:** GUFB (SFI-MA class)  
 **Primary compilation:** Tom Cloud *Technical Notes* (EECTCH98), from Mike Wesley calibrator demo + Gary Anderson binary table extracts + Bill Lawrance format notes.
 
+**Traced definition (FACT):** the addresses, layouts, inputs and scales the A9L code actually uses are in the GUFB ledger (`research/09-calibrations/GUFB/ledger.toml`: 22 tables, 88 functions, 66 scalars). The evidence (lookup census of every table and curve the strategy reads, listing traces and poke runs) is in [`../05-hardware-io/a9l-definition/`](../05-hardware-io/a9l-definition/README.md). Where this page and that folder disagree, the folder's traced entries win.
+
 **WARNING:** These addresses are **not** valid for CBAZA, DA1, truck strategies, etc. Always pair strategy definition with catch code.
 
 **Dump base note:** Addresses below are **CPU addresses** as used in strategy (typically within `0x2000–0x9FFF` program image for A9L). If your `.bin` is a raw chip dump starting at file offset 0 = CPU `0x2000`, subtract `0x2000` for file offsets. If file offset 0 = CPU `0x0000`, use addresses as-is for the high half. **Verify** against a known A9L binary.
@@ -122,3 +124,4 @@ Each segment may begin with a pointer to the next (linked list), then functions/
 2. Patch or log table reads at addresses above to validate fuel/spark paths.
 3. Do not apply A9L addresses to CBAZA (T4M0/U4P0) or truck strategies without a matching def.
 4. Prefer official GUFB parameter names (FN###) from strategy book when correlating to Binary Editor.
+5. The full traced A9L definition and its census: [`../05-hardware-io/a9l-definition/README.md`](../05-hardware-io/a9l-definition/README.md).
