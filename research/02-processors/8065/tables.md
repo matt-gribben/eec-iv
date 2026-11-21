@@ -29,7 +29,7 @@ Tables synthesized for emulator/RE work. Prefer Ford manuals for contested cells
 | Address modes | 6 | 6 | 6 |
 | Watchdog | yes | yes | yes |
 | Analog inputs | 13 (classic) | 16 | **16** |
-| A/D conversion time (table, µs) | longer | 28.5 | **8.7** *(verify)* |
+| A/D conversion time (table, µs) | longer | 28.5 | **8.7** in Table 1-2; resolved as **174 states = 26.1 µs** @ 20 MHz (io-timing.md §5.1) |
 | Sample/hold | — | yes | yes |
 | Real-time started conversion | — | yes | yes |
 | HSI inputs | 8 | 8 | 8 |

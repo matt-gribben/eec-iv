@@ -1,0 +1,11 @@
+--- <work>/orig/cpu.rs	2026-11-21 14:38:55
++++ src/cpu.rs	2026-11-21 15:13:35
+@@ -628,7 +628,7 @@
+             Kind::Ei => {
+                 if !self.f.i {
+                     // 8061: an interrupt is not serviced until after the 2nd instruction following EI.
+-                    self.irq_holdoff = 3;
++                    self.irq_holdoff = 2;
+                 }
+                 self.f.i = true;
+             }

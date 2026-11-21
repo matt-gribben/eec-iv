@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 14:38:55
+@@ -33,7 +33,7 @@
+ 
+ /// Master I/O timer prescale: one count per 12 machine states (HWREF 5-21: "once every twelve
+ /// machine states").
+-pub const TIMER_PRESCALE: u32 = 12;
++pub const TIMER_PRESCALE: u32 = 11;
+ /// Watchdog expiry window in machine states (Ford: 46,080 min .. 49,152 max). We use the max.
+ pub const WATCHDOG_STATES: u64 = 49_152;
+ /// A/D conversion time in machine states (Ford: 176).

@@ -1,0 +1,29 @@
+image: 8065 (EEC-V), 57344 bytes, 1 bank (file slots hold banks 8); 40 vectors to 0x205F and the reset code loads SP at R20; no checksum loop found
+8065 options: expander inputs Fixed([255, 255, 255, 255]); odd word-direct SelectsOddBank
+--- summary ---
+instructions: 1617693   machine states: 10000006  (~2000.0 ms of 8061 time @ 15 MHz)
+final PC 8:3e74  SP 0500  PSW 609d
+interrupts: none taken (the 8065 interrupt controller is not modelled)
+watchdog kicks: 86634  watchdog resets: 39 (main-run steps [42220, 83317, 124414, 165511, 206608])
+illegal opcodes: 0 []
+ROM writes attempted: 0 last None   odd word accesses: ext 0 (A0-toggle) internal 0
+HSO commands queued now: 1  HSO events fired: 680  overflows: 0
+HSI pins ff mask a1  captures 0 lost 0  queued 0
+8065: fetch bank 8  PSW.MB 8  RB 0  expansion false  bank select 00 (data 0, stack 0)
+8065: ROMBANK by bank []  program bank switches 0  BANKn [0:80]  ALT 0  RETEI 0  odd word-direct 0
+8065: fetches outside ROM 0  first bad fetch None  absent-bank reads 0  ROM-window writes 80 last Some("8:e003=00")  expander input reads 0
+STO: no self-test profile for this strategy (give --sto-bit N)
+hottest PCs:
+  8:330b     219503  jleu  3305
+  8:3308     219503  cmpw  R42,R46
+  8:3305     219503  ad2w  R44,[R42++]
+  8:2089      42960  jnc   2081
+  8:2081      42960  stw   R0,[R34++]
+  8:2086      42960  cmpw  R34,R32
+  8:2084      42960  incb  R5
+  8:3e61      40160  cmpw  R3e,R38
+  8:3e64      40160  jne   3e7f
+  8:3e5b      40160  stw   R38,[R4a]
+  8:3e5e      40160  ldw   R3e,[R4a]
+  8:3e58      40160  ldw   R3c,[R4a]
+verdict: FAIL watchdog-reset,no-interrupts

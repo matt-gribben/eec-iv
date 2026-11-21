@@ -8,8 +8,8 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 
 | ID | Issue | Positions | Tentative resolution |
 |----|-------|-----------|----------------------|
-| C1 | Max clock | Ford Table 1-2: **20 MHz** max for 8065; eectuning EEC-V strategies often list **24 MHz** | Prefer configurable crystal; measure module XO; do not assume 15 MHz 8061 defaults |
-| C2 | A/D conversion time | Table cell **8.7 µs** vs software prose **26.1 µs minimum** @ 20 MHz | Re-read original table/figure; may be different pipeline stages (sample vs complete) |
+| C1 | Max clock | Ford Table 1-2: **20 MHz** max for 8065; eectuning EEC-V strategies often list **24 MHz** | Prefer configurable crystal; measure module XO; do not assume 15 MHz 8061 defaults. Each image's crystal is ROM-decidable (io-timing.md C21, §12.2) |
+| C2 | A/D conversion time | Table cell **8.7 µs** vs software prose **26.1 µs minimum** @ 20 MHz | **Resolved:** 174 machine states (Table 6-8, Fig 6-31, PDF 240, pocket B3); 8.7 µs = 174 crystal periods. [io-timing.md §5.1](../../05-hardware-io/io-timing.md#51-the-8065-87-µs-vs-261-µs-conflict-c20-resolved) |
 | C3 | 32 of 40 IRQs: HSI vs HSO | Wikipedia says HSI/HSO event system; Ford prose assigns **32 to HSO functions** | Prefer Ford manual |
 | C4 | Dual 8065 in late EEC-IV | chipsetc.com claims two 8065s in 1994 | **Unverified** — need PCB photos / part marks |
 | C5 | “Speed tripled” (Wikipedia EEC-V) | Vague vs 15→20/24 MHz | Treat as marketing; use measured clocks |

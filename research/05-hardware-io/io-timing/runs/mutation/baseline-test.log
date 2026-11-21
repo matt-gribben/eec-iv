@@ -1,0 +1,666 @@
+   Compiling eec-emu v0.1.0 (<work>/mut/emulator)
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling hashbrown v0.17.1
+   Compiling equivalent v1.0.3
+   Compiling serde_json v1.0.154
+   Compiling itoa v1.0.19
+   Compiling memchr v2.8.3
+   Compiling foldhash v0.2.0
+   Compiling indexmap v2.14.2
+   Compiling eec-bench v0.1.0 (<work>/mut/emulator/bench)
+    Finished `release` profile [optimized + debuginfo] target(s) in 2m 41s
+     Running unittests src/lib.rs (<work>/target/release/deps/eec_bench-c2147c138c8d707b)
+
+running 10 tests
+test tests::edit_distance_counts_single_changes ... ok
+test tests::a_truncated_log_is_refused ... ok
+test tests::responses_put_ok_first_and_flatten_the_fields ... ok
+test tests::requests_map_to_commands ... ok
+test tests::field_errors_name_the_expected_fields ... ok
+test tests::a_non_utf8_line_gets_an_error_and_the_loop_goes_on ... ok
+test tests::bad_requests_say_what_is_wrong ... ok
+test tests::the_loop_answers_every_line_and_keeps_going_after_errors ... ok
+test tests::every_command_and_field_in_the_table_is_parsed ... ok
+test tests::help_lists_every_command_and_field ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (<work>/target/release/deps/eec_bench-577fb1d8e8fdf882)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bench_a9l.rs (<work>/target/release/deps/bench_a9l-9c38c99556140d54)
+
+running 12 tests
+test every_command_round_trips_through_json ... ok
+test strategy_requests_through_json ... ok
+test relative_load_paths_resolve_against_the_script ... ok
+test replay_checks_the_image_and_stops_at_a_failure ... ok
+test stdin_protocol_through_the_binary ... ok
+test script_through_the_library ... ok
+test a_rom_argument_is_logged_with_an_absolute_path ... ok
+test ledger_requests_through_json_and_replay ... ok
+test script_through_the_binary ... ok
+test an_edis_log_replays_to_the_same_machine ... ok
+test the_cli_output_is_byte_for_byte_repeatable ... ok
+test a_replayed_log_gives_the_same_machine ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.27s
+
+     Running unittests src/lib.rs (<work>/target/release/deps/eec_emu-2a75e8a9dbc70c6f)
+
+running 110 tests
+test cart::tests::csr_reports_the_latched_mode_after_a_bit_3_change_without_reset ... ok
+test cart::tests::ccr_without_reset_does_not_change_mode_or_restart ... ok
+test cart::tests::cart_frame_timing_interrupt_and_tcr_reset ... ok
+test cart::tests::first_level_81c62_minimum_of_eight_slots_and_tmcr_override ... ok
+test cart::tests::a_host_word_at_another_baud_is_a_silent_slot ... ok
+test cart::tests::host_words_land_in_receive_slots_and_ecu_words_reach_the_host ... ok
+test cart::tests::reset_into_uart_mode_clears_both_buffers_without_an_interrupt ... ok
+test cart::tests::a_clone_mid_frame_runs_on_identically ... ok
+test cart::tests::pause_set_in_the_last_slot_pauses_after_the_end_of_frame_interrupt ... ok
+test cart::tests::time_base_is_exact_crystal_cycles ... ok
+test cart::tests::uart_receive_full_hold_and_overrun ... ok
+test cart::tests::uart_pause_requested_while_idle_takes_effect_after_the_next_character ... ok
+test cart::tests::uart_transmit_two_bit_wait_and_empty_interrupt ... ok
+test cart::tests::word_store_to_csr_sets_the_ccr_from_the_high_byte ... ok
+test cart::tests::hardware_reset_frame_is_15_slots_then_17_slot_frames_without_interrupts ... ok
+test cycle::tests::knock_integral_stops_at_99_percent_burned ... ok
+test cycle::tests::knock_intensity_counts_only_knock_before_95_percent ... ok
+test cart::tests::pause_stops_frames_and_clearing_it_resumes ... ok
+test cycle::tests::misfire_rules ... ok
+test cycle::tests::peak_pressure_and_50_percent_angles_are_the_steps_they_name ... ok
+test cycle::tests::same_input_is_bit_identical ... ok
+test cycle::tests::step_tables_end_at_evo ... ok
+test dcl::tests::dtc_digits ... ok
+test dcl::tests::parity_matches_hwref_and_the_wire_tokens ... ok
+test dcl::tests::an_empty_pid_map_is_refused_before_anything_is_sent ... ok
+test dcl::tests::uart_messages ... ok
+test defs::tests::inverting_drops_clamps_and_needs_a_monotonic_middle ... ok
+test defs::tests::curve_rules ... ok
+test defs::tests::ledger_axes_match_their_roles ... ok
+test cycle::tests::knock_pressure_is_the_pressure_at_onset ... ok
+test defs::tests::ledger_resolves_by_address_and_role ... ok
+test defs::tests::override_label_rules ... ok
+test defs::tests::parses_the_subset ... ok
+test defs::tests::label_rules ... ok
+test defs::tests::refuses_outside_the_subset ... ok
+test defs::tests::units_convert_to_si ... ok
+test cycle::tests::knock_margin_and_intensity ... ok
+test identity::tests::fingerprints_are_compatible_when_one_lacks_a_checksum ... ok
+test identity::tests::near_counts_only_instructions_just_after_the_entry ... ok
+test identity::tests::opcode_kind_agrees_with_the_decoder ... ok
+test ignition::tests::geometry_derives_the_pip_rate_and_the_banks ... ok
+test ignition::tests::a_saw_across_the_read_point_is_split ... ok
+test ignition::tests::idm_heartbeat_with_the_engine_stopped ... ok
+test ignition::tests::idm_per_firing_and_none_for_an_open_coil ... ok
+test ignition::tests::coil_pairs_for_every_variant ... ok
+test ignition::tests::inverted_idm_rests_high_and_pulses_low ... ok
+test ignition::tests::idm_follows_each_spark_even_when_decided_late ... ok
+test ignition::tests::edis_pip_rate_is_half_the_cylinder_count_per_rev ... ok
+test ignition::tests::idm_per_spark_with_multi_spark_when_set ... ok
+test ignition::tests::los_after_n_bad_reads_and_back ... ok
+test cycle::tests::every_input_term_counts ... ok
+test ignition::tests::no_pip_or_spark_before_the_gap ... ok
+test ignition::tests::pip_rises_follow_the_crank_angle_through_speed_changes ... ok
+test ignition::tests::saw_decodes_at_the_patent_points ... ok
+test ignition::tests::los_exit_needs_los_exit_after_valid_reads ... ok
+test ignition::tests::saw_is_quantised_to_the_4_us_clock ... ok
+test ignition::tests::plus_2048_decodes_as_multi_spark_after_the_enable_code ... ok
+test ignition::tests::sync_follows_each_variants_gap ... ok
+test ignition::tests::tfi_decode_is_exact_for_4_6_and_8_cylinders ... ok
+test ignition::tests::tfi_without_spout_fires_at_the_pip_rise ... ok
+test ignition::tests::los_taper_below_400_rpm_when_set ... ok
+test ignition::tests::unscoped_and_default_parameters_are_labelled ... ok
+test ignition::tests::valid_window_and_enable_code_edges ... ok
+test ignition::tests::the_read_after_a_saw_decides_the_next_event ... ok
+test ignition::tests::wasted_spark_pairs_and_coil_order ... ok
+test periph::tests::generator_time_tag_is_two_counts_after_the_edge ... ok
+test image::tests::unsupported_sizes_are_named_plainly ... ok
+test periph::tests::hsi0_hsi1_interrupt_regardless_of_mask_and_masked_pins_do_not_capture ... ok
+test image::tests::a_plain_8061_image_is_8061 ... ok
+test periph::tests::hsi_data_interrupt_on_each_transfer ... ok
+test periph::tests::hsi_fifo_order_pop_on_data_read_and_overflow ... ok
+test periph::tests::hso_channel_rules ... ok
+test periph::tests::hso_edge_ring_measures_high_time_in_a_window_and_knows_when_it_lost_edges ... ok
+test periph::tests::hso_holding_buffer_takes_the_13th_command ... ok
+test periph::tests::hso_pin_clear_bidi_input_and_ad_ground_channels ... ok
+test periph::tests::hso_pin_records_time_each_pulse_at_its_timer_match ... ok
+test periph::tests::io_status_live_bits_and_writes_ignored ... ok
+test periph::tests::io_status_reset_value_and_bidi_read ... ok
+test periph::tests::reset_clears_hsi_hso_but_not_pins_or_generators ... ok
+test periph::tests::retune_keeps_the_phase_of_a_running_square_wave ... ok
+test periph::tests::scheduled_edges_are_tagged_with_the_timer_at_their_state ... ok
+test periph::tests::square_wave_generator_makes_captures ... ok
+test routine::tests::ignition_steps_parse ... ok
+test routine::tests::parse_errors_name_the_line ... ok
+test routine::tests::parses_steps_repeats_and_comments ... ok
+test engine::tests::maf_inverse_reads_back_through_the_rom_table ... ok
+test engine::tests::thermistor_inverse_reads_back_through_the_rom_table ... ok
+test routine::tests::builtin_routines_parse ... ok
+test routine::tests::values_are_checked_like_the_engine_command ... ok
+test session::tests::every_command_but_load_needs_an_image ... ok
+test session::tests::values_map_non_finite_numbers_to_null ... ok
+test sha256::tests::known_digests ... ok
+test sto::tests::decodes_fast_and_slow_blocks ... ok
+test session::tests::a9l_only_commands_refuse_other_images ... ok
+test session::tests::inputs_are_validated ... ok
+test sto::tests::late_edges_and_level ... ok
+test sto::tests::decodes_multi_code_list_and_three_digit_codes ... ok
+test session::tests::square_waves_and_the_inputs_readback ... ok
+test session::tests::restore_brings_the_edit_record_back_with_the_rom ... ok
+test session::tests::pokes_outside_the_image_are_refused_and_undo_restores_it ... ok
+test session::tests::info_reports_the_mapping_and_no_a9l_features ... ok
+test sto::tests::malformed_trains_do_not_panic ... ok
+test session::tests::write_ram_is_ram_only_and_diff_sees_it ... ok
+test engine::tests::injectors_feed_the_v8_banks_under_any_ignition ... ok
+test session::tests::info_names_the_file_not_the_path ... ok
+test session::tests::other_layouts_and_the_top_of_memory ... ok
+test session::tests::the_log_keeps_state_changing_commands ... ok
+test session::tests::snapshot_names_and_the_limit ... ok
+test routine::tests::repeats_are_limited ... ok
+test session::tests::routines_are_bounded ... ok
+
+test result: ok. 110 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running unittests src/bin/eec-dis.rs (<work>/target/release/deps/eec_dis-d61f265d628ed904)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/eec-run.rs (<work>/target/release/deps/eec_run-6572fa37fd88a0d0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/a9l_koeo.rs (<work>/target/release/deps/a9l_koeo-c4c12ee27d1a479c)
+
+running 3 tests
+test a9l_koeo_default_inputs_report_sensor_faults ... ok
+test a9l_sti_open_sends_no_codes_and_holds_mil_on ... ok
+test a9l_koeo_clean_pass_with_valid_kam ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.09s
+
+     Running tests/a9l_listing.rs (<work>/target/release/deps/a9l_listing-60a99c6dbf13e36c)
+
+running 1 test
+test decode_matches_sad_listing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/cpu_semantics.rs (<work>/target/release/deps/cpu_semantics-0b39ed10cd64e7c1)
+
+running 25 tests
+test add_carry_and_zero ... ok
+test auto_increment_and_negative_short_index ... ok
+test clrb_of_hsi_data_register_pops_the_fifo ... ok
+test add_signed_overflow_keeps_true_sign ... ok
+test compare_carry_means_no_borrow ... ok
+test djnz_loop ... ok
+test jvt_clears_vt ... ok
+test long_index_off_zero_register_is_absolute ... ok
+test left_shift_sets_overflow_on_sign_change ... ok
+test interrupt_entry_latency_and_reti ... ok
+test multiply_unsigned_and_signed ... ok
+test divide_quotient_low_remainder_high ... ok
+test adc_sbb_zero_flag_is_from_result_alone ... ok
+test pushp_popp_restore_flags ... ok
+test reti_runs_one_instruction_before_the_next_interrupt ... ok
+test negate_most_negative_sets_v ... ok
+test right_shift_sticky_bit ... ok
+test right_shift_sticky_rule_is_any_one_before_last ... ok
+test scall_ret_use_stack_at_0x10 ... ok
+test shift_count_from_register ... ok
+test skip_jumps_over_next_byte ... ok
+test zero_register_ignores_writes ... ok
+test a9l_rom_checksum_routine_sums_to_zero ... ok
+test a9l_hw_check_cpu_self_test_passes ... ok
+test a9l_boots_and_runs_stably ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+     Running tests/cycle_calibrated.rs (<work>/target/release/deps/cycle_calibrated-51b75e620cb3c3fa)
+
+running 13 tests
+test bench_event_cost_at_2_deg ... ignored
+test engine_file_cycle_is_bit_identical_on_repeat ... ok
+test cost_section_rows_at_the_prototypes_fast_settings ... ok
+test step_size_error_against_a_quarter_degree ... ok
+test mbt_at_3000_wot_and_50_percent_burned ... ok
+test idle_imep_mbt_and_friction_intercept ... ok
+test borderline_rises_with_octane ... ok
+test borderline_spark_against_octane ... ok
+test knock_multiplier_search_stops_at_1_85 ... ok
+test lambda_and_dilution_sweeps ... ok
+test ve_needed_for_published_ratings ... ok
+test cost_section_checksum_at_2_deg ... ok
+test cost_section_checksum_at_1_deg ... ok
+
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 21.65s
+
+     Running tests/dcl_catalogue.rs (<work>/target/release/deps/dcl_catalogue-c8ae8fe55f6b29a6)
+
+running 1 test
+test every_dcl_on_image_talks_to_the_cart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.39s
+
+     Running tests/dcl_link.rs (<work>/target/release/deps/dcl_link-036224c541ce7434)
+
+running 16 tests
+test command_parameter_carries_12_bits ... ok
+test go_cart_is_refused_once_the_cart_is_in_cart_mode ... ok
+test first_frame_after_go_cart_is_the_reset_frame ... ok
+test command_echoes_and_status_bytes ... ok
+test fault_code_over_dcl_equals_the_ram_path ... ok
+test pid_rows_up_to_the_strategy_row_size ... ok
+test koeo_codes_come_back_in_list_order ... ok
+test pid_values_equal_the_ram_their_table_entries_name ... ok
+test pid_map_reads_back_decoded ... ok
+test set_baud_confirms_the_new_rate ... ok
+test za0_link_matches_carthost_frame_for_frame ... ok
+test x1l_link_matches_carthost_frame_for_frame ... ok
+test x1l_link_with_four_map_words_matches_carthost ... ok
+test the_same_session_twice_gives_the_same_words ... ok
+test self_test_over_dcl ... ok
+test koeo_at_19200_depends_on_how_the_host_arms_its_words ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.36s
+
+     Running tests/dcl_strategies.rs (<work>/target/release/deps/dcl_strategies-a1ac40ef188a6121)
+
+running 3 tests
+test a9l_never_touches_the_cart ... ok
+test dza1_starts_in_cart_mode_without_the_handshake ... ok
+test dc_and_lux0_never_start_the_cart ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.36s
+
+     Running tests/defs_files.rs (<work>/target/release/deps/defs_files-4e8f146aa3591344)
+
+running 18 tests
+test environment_schema ... ok
+test a9l_ledger_stub_matches_the_rom ... ok
+test load_dir_checks_directory_and_file_name ... ok
+test the_50_engine_file_is_the_prototype_engine ... ok
+test the_boa_engine_alone_lacks_manifold_volume_and_inertia ... ok
+test no_ledger_means_no_build ... ok
+test the_a9l_build_resolves_through_the_ledger ... ok
+test t4j1_on_boa_is_refused_for_exactly_the_plans_list ... ok
+test hardware_must_fit_the_engine ... ok
+test a_cal_reference_must_name_the_right_curve ... ok
+test the_plans_section_6_examples_parse ... ok
+test every_definition_file_parses ... ok
+test fields_in_the_wrong_kind_of_unit_are_refused ... ok
+test a_build_missing_manifold_volume_is_refused_naming_it ... ok
+test ledger_curves_are_checked_against_their_role ... ok
+test curves_resolve_to_their_roles_axes_in_si ... ok
+test overrides_reach_every_layer_and_only_known_paths ... ok
+test value_checks_name_the_field ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/edis_a9l.rs (<work>/target/release/deps/edis_a9l-f9ae44808563b520)
+
+running 7 tests
+test stock_a9l_is_tfi_and_the_choice_overrides_it ... ok
+test an_edis_snapshot_runs_on_identically ... ok
+test an_open_coil_loses_its_cylinders ... ok
+test a9l_sends_the_same_saw_with_and_without_a_signature_pip ... ok
+test pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running ... ok
+test a9l_drives_synthetic_edis6_and_edis4 ... ok
+test a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.54s
+
+     Running tests/eec_iv_regression.rs (<work>/target/release/deps/eec_iv_regression-364f799c9191838d)
+
+running 1 test
+test eec_iv_images_match_the_pre_8065_baseline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
+
+     Running tests/eec_run_gates.rs (<work>/target/release/deps/eec_run_gates-f147c81181be6ef8)
+
+running 1 test
+test eec_run_refuses_koeo_and_prerun_without_their_profiles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+     Running tests/eec_v.rs (<work>/target/release/deps/eec_v-6acf40d5da77a770)
+
+running 16 tests
+test a_missing_image_fails_when_the_corpus_is_present ... ok
+test p3m_is_a_single_bank_8065_image ... ok
+test xdt2_is_detected_in_reversed_file_order_and_a4x2_by_its_sjmp_stub ... ok
+test bbs4_rombank_call_at_8_2155_and_return ... ok
+test bbs4_rombank_call_at_8_217d ... ok
+test cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt ... ok
+test p3m_watchdog_expires_in_its_checksum_loop ... ok
+test all_39_eec_v_images_map_and_their_code_checksum_sums_to_zero ... ok
+test for_256k_images_the_content_rules_pick_one_of_the_orders_the_checksum_allows ... ok
+test a_wrong_bank_map_fails_the_code_checksum_on_every_112k_image ... ok
+test reference_images_boot_through_banking_to_the_expander_poll ... ok
+test cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1 ... ok
+test cbr2_9_4259_with_a0_ignored_hits_the_asp ... ok
+test a_session_code_edit_in_the_boot_bank_runs ... ok
+test a_session_exports_a_multi_bank_image_in_file_order ... ok
+test p3m_runs_10m_instructions_without_an_illegal_opcode ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.00s
+
+     Running tests/eec_v_core.rs (<work>/target/release/deps/eec_v_core-ce1a65dab488f491)
+
+running 30 tests
+test bank_and_retei_opcodes_and_the_8061_decoder_is_unchanged ... ok
+test fe_is_alt_before_a_stack_instruction_and_signd_elsewhere ... ok
+test address_pointers_follow_the_ram_bank_and_zero_registers_ignore_writes ... ok
+test alt_call_and_ret_use_the_asp ... ok
+test alt_stack_instructions_use_the_asp_at_0x22 ... ok
+test data_stack_and_rombank_bank_selection ... ok
+test an_odd_on_chip_word_address_ignores_a0 ... ok
+test norm_sets_n_from_the_result ... ok
+test bank_8_fetches_and_data_reads_see_bus_mem ... ok
+test multiply_clears_v_and_copies_c_into_st ... ok
+test alt_pushp_after_a_rombank_jump_pushes_the_new_mb ... ok
+test p3m_odd_sfr_rule_for_double_words ... ok
+test expansion_off_puts_the_stack_in_bank_8 ... ok
+test byte_07_is_timed_ad_and_word_06_is_the_timer ... ok
+test popp_bank_waits_for_a_taken_branch_and_rombank_cancels_it ... ok
+test pushp_and_popp_carry_the_program_and_ram_bank_bits ... ok
+test divide_sets_v_by_the_8065_rules_and_n_from_the_quotient ... ok
+test rombank_is_a_two_byte_prefix_decoded_with_its_instruction ... ok
+test popp_right_after_a_rombank_jump_keeps_mb_and_the_fetch_latch_in_step ... ok
+test reset_psw_is_0x6000_and_the_stack_pointer_is_at_0x20 ... ok
+test rombank_alt_and_bankn_state_costs ... ok
+test rombank_branches_switch_the_program_bank ... ok
+test sfr_access_is_chosen_by_width ... ok
+test rombank_jb_and_djnz_load_mb_at_once ... ok
+test table_6_6_register_mapping ... ok
+test signed_and_unsigned_divide_overflow_rules_differ ... ok
+test unsigned_divide_v_boundary_and_n_cleared ... ok
+test a_read_of_0x05_does_not_start_the_watchdog ... ok
+test word_references_to_0x04_do_not_service_the_watchdog ... ok
+test watchdog_starts_on_a_write_to_0x05_and_is_serviced_by_a_read ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/eec_v_sfr100.rs (<work>/target/release/deps/eec_v_sfr100-78123dd6d1b7187e)
+
+running 3 tests
+test v001_matches_the_vile_and_p3m_logs ... ok
+test v002_matches_the_vile_logs_test_by_test ... ok
+test v002_matches_the_p3m_log_with_a0_ignored ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running tests/engine_a9l.rs (<work>/target/release/deps/engine_a9l-5ae767df1dd119a8)
+
+running 15 tests
+test sensor_curves_match_the_stock_rom_tables ... ok
+test cold_engine_reads_cold ... ok
+test without_a_signature_pip_fuel_never_syncs ... ok
+test lugging_in_top_gear_stalls ... ok
+test pulling_spout_gives_ten_degrees_and_the_engine_keeps_running ... ok
+test module_readings_agree_with_the_simulated_engine ... ok
+test module_controls_a_free_running_idle ... ok
+test drive_through_the_gears ... ok
+test open_loop_lambda_matches_lambse ... ok
+test warm_up_reaches_and_holds_the_thermostat ... ok
+test koeo_after_a_drive_reports_no_codes ... ok
+test koer_passes ... ok
+test closed_loop_holds_stoichiometric_and_ego_polarity_is_inverted ... ok
+test no_pip_is_ever_dropped ... ok
+test five_minute_drive_goes_closed_loop_and_leaves_no_codes has been running for over 60 seconds
+test five_minute_drive_goes_closed_loop_and_leaves_no_codes ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 71.24s
+
+     Running tests/identity.rs (<work>/target/release/deps/identity-af1466aa9c949d3d)
+
+running 33 tests
+test catalog_region_randomisation_does_not_move_the_strategy_id ... ignored
+test each_unknown_verdict_branch_has_its_own_input ... ok
+test call_arguments_match_the_a9l_listing ... ok
+test a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id ... ok
+test non_programs_get_an_unknown_verdict ... ok
+test layouts_of_one_image_agree ... ok
+test a_data_word_equal_to_a_table_entry_does_not_move_the_strategy_id ... ok
+test table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program ... ignored
+test strategy_keys_print_and_parse_with_their_scheme ... ok
+test data_above_the_checksum_range_is_calibration ... ok
+test compare_reports_constant_only_changes ... ok
+test the_ignition_research_carries_current_strategy_keys ... ok
+test the_sandbox_takes_no_interrupts ... ok
+test the_gufb_signature_is_current ... ok
+test different_strategies_get_different_ids ... ok
+test walk_covers_what_runs ... ok
+test walk_matches_the_a9l_listing ... ok
+test fingerprints_agree_within_a_strategy_and_verdicts_are_ok ... ok
+test the_catalog_groups_into_the_expected_strategies ... ok
+test every_catalog_image_matches_the_golden_file ... ok
+test fingerprint_checksum_tables_agree_with_the_catalog ... ok
+test one_id_never_spans_two_checksum_routines ... ok
+test vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration ... ok
+test a9l_definition_bytes_do_not_move_the_strategy_id has been running for over 60 seconds
+test a9l_tables_are_where_the_definition_says_only_in_gufb has been running for over 60 seconds
+test a_data_word_equal_to_a_code_address_is_not_a_table_cell has been running for over 60 seconds
+test calibration_bytes_do_not_move_the_strategy_id has been running for over 60 seconds
+test catch_codes_of_one_strategy_have_different_calibration_ids has been running for over 60 seconds
+test data_words_set_to_table_entries_move_the_strategy_id_only_with_the_program has been running for over 60 seconds
+test images_of_one_strategy_share_an_id has been running for over 60 seconds
+test the_a9l_definition_applies_exactly_to_the_verified_set ... ok
+test a9l_tables_are_where_the_definition_says_only_in_gufb ... ok
+test a_data_word_equal_to_a_code_address_is_not_a_table_cell ... ok
+test whole_region_randomisation_does_not_move_the_strategy_id has been running for over 60 seconds
+test whole_region_randomisation_of_record_tables_is_pinned has been running for over 60 seconds
+test catch_codes_of_one_strategy_have_different_calibration_ids ... ok
+test images_of_one_strategy_share_an_id ... ok
+test whole_region_randomisation_of_record_tables_is_pinned ... ok
+test calibration_bytes_do_not_move_the_strategy_id ... ok
+test whole_region_randomisation_does_not_move_the_strategy_id ... ok
+test data_words_set_to_table_entries_move_the_strategy_id_only_with_the_program ... ok
+test a9l_definition_bytes_do_not_move_the_strategy_id ... ok
+
+test result: ok. 31 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 613.26s
+
+     Running tests/ledger_catalogue.rs (<work>/target/release/deps/ledger_catalogue-4913da4add943bcf)
+
+running 3 tests
+test catalogue_ledgers_load ... ok
+test catalogue_is_generated_from_the_ledgers ... ok
+test stubs_change_no_gate ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.18s
+
+     Running tests/ledger_format.rs (<work>/target/release/deps/ledger_format-55e8f87ab0229d05)
+
+running 19 tests
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test the_unedited_text_loads ... ok
+test xdf_title_on_scalars_and_flags ... ok
+test stub_ledger_matches_the_golden ... ok
+test profile_options_follow_the_capability_list ... ok
+test stub_and_group_forms_parse ... ok
+test member_for_breaks_calibration_ties ... ok
+test description_refusals_name_the_line_and_field ... ok
+test inference_needs_a_src_and_self_test_pins_their_space ... ok
+test load_dir_refuses_a_ledger_and_a_group_in_one_folder ... ok
+test load_dir_replaces_and_refuses ... ok
+test more_walker_rules_refuse ... ok
+test load_dir_lists_several_ledgers_and_refuses_a_shared_key ... ok
+test values_the_consumers_cannot_use_are_refused ... ok
+test refusals_name_the_line_and_field ... ok
+test declared_capability_needs_its_fields ... ok
+
+failures:
+
+---- profile_fields_are_read_only_in_scanned_forms stdout ----
+
+thread 'profile_fields_are_read_only_in_scanned_forms' (6731355) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+---- consumers_match_the_gate_sites stdout ----
+
+thread 'consumers_match_the_gate_sites' (6731344) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- no_hard_coded_a9l_in_production stdout ----
+
+thread 'no_hard_coded_a9l_in_production' (6731354) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+---- every_profile_read_is_a_listed_consumer stdout ----
+
+thread 'every_profile_read_is_a_listed_consumer' (6731347) panicked at tests/ledger_format.rs:374:41:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+
+
+failures:
+    consumers_match_the_gate_sites
+    every_profile_read_is_a_listed_consumer
+    no_hard_coded_a9l_in_production
+    profile_fields_are_read_only_in_scanned_forms
+
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+error: test failed, to rerun pass `-p eec-emu --test ledger_format`
+     Running tests/ledger_gufb.rs (<work>/target/release/deps/ledger_gufb-744a109d47fa2bd4)
+
+running 29 tests
+test generated_items_equal_the_ledger ... ok
+test gufb_conflicts_are_the_known_three ... ok
+test builtin_ledgers_load ... ok
+test engine_config_matches_the_golden ... ok
+test bench_models_equal_the_frozen_rust ... ok
+test file_value_keeps_array_order ... ok
+test definition_equals_the_frozen_rust ... ok
+test cal_curves_equal_the_old_stub ... ok
+test phase_flags_match_the_plan ... ok
+test pins_and_constants_equal_the_frozen_rust ... ok
+test plant_curves_equal_the_frozen_constants ... ok
+test file_value_is_the_tree ... ok
+test cal_views_need_the_cal_capability ... ok
+test signature_matches_ledger_identity ... ok
+test plant_curve_helpers_equal_the_frozen_rust ... ok
+test cal_resolves_through_the_registry ... ok
+test readings_equal_the_frozen_rust ... ok
+test definition_from_the_ledger_matches_the_golden ... ok
+test strategy_commands_answer_without_an_image ... ok
+test a_directory_ledger_drives_the_session ... ok
+test set_pip_rpm_defaults_to_the_engine_profile ... ok
+test ledger_command_returns_the_file ... ok
+test match_uses_the_registry ... ok
+test no_ledger_disables_every_gated_control ... ok
+test plant_and_readings_match_the_golden ... ok
+test each_capability_gates_exactly_its_consumers ... ok
+test ledger_reference_data_matches_the_rom ... ok
+test ledger_member_is_the_image_file ... ok
+test plant_inputs_equal_what_the_engine_drove ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.33s
+
+     Running tests/routines_a9l.rs (<work>/target/release/deps/routines_a9l-946907a494c3fb20)
+
+running 16 tests
+test every_builtin_is_tested ... ok
+test ignition_faults_are_put_back_when_a_routine_ends ... ok
+test a_coil_the_ignition_lacks_fails_the_step ... ok
+test edis_signals_read_the_edis ... ok
+test edis_los_on_tfi ... ok
+test edis_los_on_edis ... ok
+test stall ... ok
+test wot_pull ... ok
+test koeo ... ok
+test dyno_sweep ... ok
+test city_drive ... ok
+test highway ... ok
+test hot_restart ... ok
+test cold_start ... ok
+test koer ... ok
+test routines_run_back_to_back has been running for over 60 seconds
+test routines_run_back_to_back ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 73.37s
+
+     Running tests/session_a9l.rs (<work>/target/release/deps/session_a9l-910734c812b1173f)
+
+running 22 tests
+test engine_command_and_routines_share_ranges ... ok
+test reads_match_the_tables_module_and_the_decoder ... ok
+test diff_counts_rom_bytes_after_a_poke ... ok
+test inputs_survive_reset_and_key_cycle ... ok
+test calibration_edits_undo_byte_for_byte ... ok
+test routines_needing_the_engine_say_so ... ok
+test a_data_word_equal_to_a_table_entry_keeps_the_a9l_features ... ok
+test coil_open_bits_must_be_coils_the_ignition_has ... ok
+test snapshot_overwrites_by_name ... ok
+test removing_the_plant_removes_its_input_port ... ok
+test restore_and_diff ... ok
+test reset_stops_the_engine_and_clears_lookups ... ok
+test identity_and_the_a9l_gate ... ok
+test definition_and_lookup_provenance ... ok
+test engine_ignition_settings_and_status ... ok
+test an_engine_run_by_commands_matches_the_harness ... ok
+test restore_brings_back_plant_cursor_inputs_and_sto ... ok
+test sto_codes_decode_after_one_long_run ... ok
+test the_same_commands_give_the_same_responses ... ok
+test a_patched_gufb_is_related_and_gets_no_a9l_features ... ok
+test a_guf1_image_gets_no_a9l_features ... ok
+test koeo_routine_on_the_bench ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.04s
+
+     Running tests/snapshot.rs (<work>/target/release/deps/snapshot-8effb0ee00ba93b4)
+
+running 2 tests
+test a_calibration_change_shows_only_in_its_copy ... ok
+test a_snapshot_runs_on_identically ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.76s
+
+     Running tests/tables_a9l.rs (<work>/target/release/deps/tables_a9l-2872092b47362d44)
+
+running 7 tests
+test hooks_are_found_from_the_code ... ok
+test functions_decode_as_the_research_lists_them ... ok
+test tables_decode_as_the_research_lists_them ... ok
+test other_strategies_record_their_lookups ... ok
+test live_cursor_follows_the_module ... ok
+test the_a9l_definition_applies_by_code_not_by_name ... ok
+test functions_are_recorded_at_their_start_only ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.58s
+
+     Running tests/tfi_golden.rs (<work>/target/release/deps/tfi_golden-08fe6ce5aa5ba254)
+
+running 1 test
+test stock_a9l_dyno_edge_trace_matches_main ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
+   Doc-tests eec_bench
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests eec_emu
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 1 target failed:
+    `-p eec-emu --test ledger_format`
+cargo test --workspace --release --no-fail-fast 2>&1  4651.00s user 47.22s system 436% cpu 17:56.77 total

@@ -1,0 +1,11 @@
+--- <work>/orig/periph.rs	2026-11-21 14:38:55
++++ src/periph.rs	2026-11-21 15:00:17
+@@ -55,7 +55,7 @@
+ pub const IOS_IN_SERVICE: u8 = 0x10;
+ pub const IOS_LEVEL_HIGH: u8 = 0x20;
+ /// Bits 6-7 always read as one (SM 5-8, PDF 240).
+-pub const IOS_ALWAYS_ONE: u8 = 0xC0;
++pub const IOS_ALWAYS_ONE: u8 = 0x80;
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub struct HsoEntry {

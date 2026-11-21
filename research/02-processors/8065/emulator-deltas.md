@@ -49,7 +49,7 @@ Priority: **P0** = will not boot multi-bank strategies; **P1** = boots but wrong
 | 23 | Step D odd-word bank access errata mode | Optional silicon match |
 | 24 | Per-instruction ROMBANK legality/cycle tables | Software Manual per-opcode PREFIXES sections |
 | 25 | HSI/HSO latency tables | Closed-loop spark/fuel phase |
-| 26 | A/D conversion cycle count | Resolve 8.7 vs 26.1 µs conflict |
+| 26 | A/D conversion cycle count | 174 states (8.7 vs 26.1 µs resolved: io-timing.md §5.1); immediate/timed arbitration per HWREF Table 6-17 |
 | 27 | KAVDD keep-alive semantics | On-chip RAM survive key-off |
 | 28 | Single-bank 8065 modules | Expansion disabled path |
 | 29 | 8063 subset mode | Rare |

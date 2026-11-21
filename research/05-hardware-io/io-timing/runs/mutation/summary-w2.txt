@@ -1,0 +1,121 @@
+== M6
+test a_replayed_log_gives_the_same_machine ... FAILED
+test a9l_drives_synthetic_edis6_and_edis4 ... FAILED
+test a9l_koeo_clean_pass_with_valid_kam ... FAILED
+test a9l_koeo_default_inputs_report_sensor_faults ... FAILED
+test a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm ... FAILED
+test a9l_sends_the_same_saw_with_and_without_a_signature_pip ... FAILED
+test an_engine_run_by_commands_matches_the_harness ... FAILED
+test cart::tests::time_base_is_exact_crystal_cycles ... FAILED
+test closed_loop_holds_stoichiometric_and_ego_polarity_is_inverted ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test drive_through_the_gears ... FAILED
+test dyno_sweep ... FAILED
+test edis_signals_read_the_edis ... FAILED
+test engine_ignition_settings_and_status ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test five_minute_drive_goes_closed_loop_and_leaves_no_codes ... FAILED
+test hot_restart ... FAILED
+test ignition::tests::idm_heartbeat_with_the_engine_stopped ... FAILED
+test ignition::tests::tfi_without_spout_fires_at_the_pip_rise ... FAILED
+test inputs_survive_reset_and_key_cycle ... FAILED
+test koeo_at_19200_depends_on_how_the_host_arms_its_words ... FAILED
+test live_cursor_follows_the_module ... FAILED
+test module_controls_a_free_running_idle ... FAILED
+test module_readings_agree_with_the_simulated_engine ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test open_loop_lambda_matches_lambse ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test pulling_spout_gives_ten_degrees_and_the_engine_keeps_running ... FAILED
+test pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.31s
+test result: FAILED. 106 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test result: FAILED. 11 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.06s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.50s
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+test result: FAILED. 19 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.20s
+test result: FAILED. 28 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.30s
+test result: FAILED. 3 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.16s
+test result: FAILED. 7 passed; 8 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.34s
+test result: FAILED. 9 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.91s
+test routines_run_back_to_back ... FAILED
+test script_through_the_binary ... FAILED
+test script_through_the_library ... FAILED
+test session::tests::square_waves_and_the_inputs_readback ... FAILED
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+test without_a_signature_pip_fuel_never_syncs ... FAILED
+test wot_pull ... FAILED
+== M7
+test catalogue_ledgers_load ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test periph::tests::io_status_live_bits_and_writes_ignored ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test result: FAILED. 109 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: FAILED. 15 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.08s
+== M8
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test periph::tests::generator_time_tag_is_two_counts_after_the_edge ... FAILED
+test periph::tests::hsi_fifo_order_pop_on_data_read_and_overflow ... FAILED
+test periph::tests::scheduled_edges_are_tagged_with_the_timer_at_their_state ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+test result: FAILED. 107 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.58s
+test result: FAILED. 26 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.79s
+test routines_run_back_to_back ... FAILED
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+== M9
+test a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm ... FAILED
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test eec_iv_images_match_the_pre_8065_baseline ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test koeo_at_19200_depends_on_how_the_host_arms_its_words ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.47s
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.34s
+test result: FAILED. 26 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.14s
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.52s
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+== M10
+test consumers_match_the_gate_sites ... FAILED
+test definition_equals_the_frozen_rust ... FAILED
+test definition_from_the_ledger_matches_the_golden ... FAILED
+test eec_iv_images_match_the_pre_8065_baseline ... FAILED
+test every_profile_read_is_a_listed_consumer ... FAILED
+test interrupt_entry_latency_and_reti ... FAILED
+test no_hard_coded_a9l_in_production ... FAILED
+test open_loop_lambda_matches_lambse ... FAILED
+test plant_and_readings_match_the_golden ... FAILED
+test profile_fields_are_read_only_in_scanned_forms ... FAILED
+test refusals_name_the_line_and_field ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.49s
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.86s
+test result: FAILED. 14 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.26s
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.91s
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: FAILED. 26 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.57s
+test reti_runs_one_instruction_before_the_next_interrupt ... FAILED
+test routines_run_back_to_back ... FAILED
+test stock_a9l_dyno_edge_trace_matches_main ... FAILED
+done

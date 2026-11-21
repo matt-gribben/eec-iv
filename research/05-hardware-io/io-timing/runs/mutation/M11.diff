@@ -1,0 +1,11 @@
+--- <work>/orig/cpu.rs	2026-11-21 14:38:55
++++ src/cpu.rs	2026-11-21 14:38:55
+@@ -607,7 +607,7 @@
+                 // FACT (SM 5-31, HWREF 5-41): "The RETI instruction does not test for pending
+                 // interrupts so that the next instruction addressed by the PC is executed before
+                 // another interrupt is serviced."
+-                self.irq_holdoff = self.irq_holdoff.max(2);
++                self.irq_holdoff = self.irq_holdoff.max(1);
+             }
+             Kind::Pushp => {
+                 let p = self.f.psw();

@@ -20,7 +20,7 @@ Paths are relative to `research/`.
 | Scalars / functions / tables | `09-calibrations/strategy-structure.md` | Cloud notes; `04-memory-map/a9l-calibration-addresses.md` |
 | GUFB / A9L reference strategy | `04-memory-map/a9l-calibration-addresses.md` | `10-sources/pdfs/GUFB-strategy-book.txt`, `10-sources/GUFB.xdf` |
 | J3 / M-Bus override | `11-j3-interface/README.md` (protocol, procedures, hardware spec) | `01-eec-iv-system/technical-notes.md` §5.6, `02-processors/8061/pinout.md`, `07-tools-and-community/hardware-tools.md` |
-| **M-Bus protocol / electrical timing (DI·IT·STB, SPC/DAR, AC)** | `02-processors/8061/technical-notes.md` §5, `tables.md` §17 | Arch. Manual App. A (`10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf`); `01-eec-iv-system/` §5.2; BeagleBoard PRU thread |
+| **M-Bus protocol / electrical timing (DI·IT·STB, SPC/DAR, AC)** | `05-hardware-io/io-timing.md` §7.2-7.3 (AC tables re-read from the images, 12-20 MHz); `02-processors/8061/technical-notes.md` §5, `tables.md` §17 | Arch. Manual App. A (`10-sources/8065/EEC-IV-Custom-IC-Architecture-Hardware-Reference.pdf`); `01-eec-iv-system/` §5.2; BeagleBoard PRU thread |
 | KAPWR / KAM | `04-memory-map/kam-and-adaptive.md` | `01-eec-iv-system/`, `06-diagnostics/` |
 | LOS / limp hardware | `01-eec-iv-system/technical-notes.md` §7.3 | `05-hardware-io/`, `06-diagnostics/` (FMEM/HLOS) |
 
@@ -43,7 +43,7 @@ Paths are relative to `research/`.
 | Interrupt vectors (ISA view) | `03-instruction-set/interrupt-vector.md` | `02-processors/8061/interrupt-vector.md` |
 | **IRQ entry/exit micro-sequence (PC-only frame, RETI vs RETEI, I bit)** | `03-instruction-set/interrupt-vector.md` §2.3–4, §3.3–6 | `03-instruction-set/technical-notes.md` §6; `08-emulator-notes/interrupt-and-timer-model.md` §5; pocket C9–C10 |
 | RETI / RETEI / BANK* / ROMBANK | `03-instruction-set/technical-notes.md` | `02-processors/8065/emulator-deltas.md` |
-| State times / timing tables | `03-instruction-set/technical-notes.md` §1.3 | Ford pocket guide; `02-processors/8061/` |
+| State times / timing tables | `03-instruction-set/technical-notes.md` §1.3 | Ford pocket guide; `02-processors/8061/`; crystal scaling and I/O times in `05-hardware-io/io-timing.md` §1 |
 | SAD decoder oracle | `07-tools-and-community/disassembly-toolchain.md` | `10-sources/SAD_Core.cpp`, `SAD_core.h` |
 
 ### Memory map
@@ -60,7 +60,8 @@ Paths are relative to `research/`.
 
 | Concept | Primary notes | Supporting |
 |---------|---------------|------------|
-| HSI / HSO / ADC / LSO | `05-hardware-io/technical-notes.md` | `02-processors/*/`, `08-emulator-notes/interrupt-and-timer-model.md` |
+| **Port and timing limits, 8061 vs 8065** (timers, HSO, HSI, LSO, BIDI, A/D, interrupts, watchdog, CART/DCL, DUCE; crystal per image; per-strategy software rates; emulator model) | `05-hardware-io/io-timing.md` | reports, runs and tools in `05-hardware-io/io-timing/`; `02-processors/*/` |
+| HSI / HSO / ADC / LSO | `05-hardware-io/technical-notes.md` | `05-hardware-io/io-timing.md`, `02-processors/*/`, `08-emulator-notes/interrupt-and-timer-model.md` |
 | **HSO command encode + CAM match (8061)** | `02-processors/8061/tables.md` §7 | `02-processors/8061/technical-notes.md` §6.4; emulator `08-emulator-notes/interrupt-and-timer-model.md` §4 |
 | Sensors (TPS, ECT, MAF, MAP, …) | `05-hardware-io/technical-notes.md` | `signal-characteristics.md`, `tables.md` |
 | TFI PIP/SPOUT / EDIS SAW | `05-hardware-io/` | `01-eec-iv-system/` ignition section |
@@ -129,13 +130,13 @@ Legend: **K** = known (cited in corpus) · **P** = partial · **U** = unknown / 
 | Reset PC | `0x2000` **K** | `0x2000` bank 8 **K** | `0x2080` typical **K** | |
 | IRQ vector base | `0x2010–0x201F` (8) **K** | 40 vectors `n2010–n205F` **K** (Table 6-20 transcribed) | Different layout @ `2000` region **K** | `8065/tables.md` §5b |
 | HSI channels | 8 **K** | 8 + edge/mode reg **K** | 4 (shared pins) **K** | |
-| HSI FIFO depth | 11 **K** (community/Cloud; VERIFY Ford) | 15 **K** | Different **K** | |
+| HSI FIFO depth | 11 + holding = 12 events **K** (HWREF 5-3.7) | 15 + holding **K** | Different **K** | `05-hardware-io/io-timing.md` §2.3 |
 | HSO channels | 10 **K** | 10 pins; expander to 16 class **K** | 6 **K** | |
-| HSO CAM slots | 12 **K** | 30 + 4 event counters **K** | 8 class **K** | Do not mix |
-| ADC | 10-bit, 13 ch (68-pin) **K**; 176 states **K** | 16 ch, dual start, S/H **K**; 8.7 vs 26.1 µs **CONFLICT** | Fewer ch; sampling later **K** | |
-| Master timer | 16-bit; tick every **36** states **K** (Ford) | 24-bit master + 16-bit alt **K** | Timer1 often 8 states **K** | Resolves Cloud 2.4 µs @ 15 MHz |
+| HSO CAM slots | 12 **K** | 32-slot CAM, 30 command slots (#26-#29 usable as event counters) **K** | 8 class **K** | Do not mix; `io-timing.md` §2.2 |
+| ADC | 10-bit, 13 ch (68-pin) **K**; 176 states **K** | 16 ch, dual start, S/H **K**; 174 states **K** (8.7 µs table cell resolved) | Fewer ch; sampling later **K** | `io-timing.md` §2.6, §5.1 |
+| Master timer | 16-bit; tick every **12** states = 36/f_xtal **K** (Ford) | 24-bit master, tick every **32** states = 96/f_xtal, + 16-bit alt **K** | Timer1 often 8 states **K** | Resolves Cloud 2.4 µs @ 15 MHz; `io-timing.md` §2.1 |
 | State time | XTAL÷3 **K** | XTAL÷3 **K** | 8096 ÷3; 80C196 ÷2 **K** | |
-| Max clock (docs) | ~15–18 MHz class **K** | Table **20 MHz** **K**; community **24 MHz** EEC-V **CONFLICT** | Family-dependent **K** | Configurable |
+| Max clock (docs) | 5–18 MHz **K**; images built for 12, 15 or 18 MHz **K** (ROM) | 7.5–20 MHz **K**; community **24 MHz** EEC-V **CONFLICT** | Family-dependent **K** | Configurable; `io-timing.md` §1 |
 | Bank opcodes | No **K** | BANK0–3, ROMBANK **K** | No **K** | |
 | RETI family | `F1` RETI **K** | `F1` RETEI **K** | Different exit **K** | |
 | Opcode `FF` | NOP **K** | NOP **K** | RST **K** | Emulator trap |
@@ -143,7 +144,7 @@ Legend: **K** = known (cited in corpus) · **P** = partial · **U** = unknown / 
 | Memory bus | M-Bus + slave PC **K** | M-Bus + bank selects **K** | ALE/RD/WR mux **K** | |
 | On-chip program ROM | None **K** | None (external) **K** | Optional **K** | |
 | Serial | Port expander / companion CART **P** | CART / SCP / companions **P** | MCS-51-like UART **K** | |
-| Watchdog | Write `0005` **K**; interval tabulated **K** | Enhanced / pause interactions **P** | Concept transfers **K** | Exact POR SFR reset **U** |
+| Watchdog | Write `0005` **K**; 46,080-49,152 states **K** | 122,880-131,072 states, off until first write, reset-cause bit **K** | Concept transfers **K** | Reset values and conflicts: `io-timing.md` §2.8, §2.12 |
 | DUCE / DARC / EBC | Companion late family **P** | Documented companions **P** | N/A | Era / module-dependent |
 | Full M-Bus electrical timing | **Measured** from J3 captures (`11-j3-interface/mbus-protocol.md` §3) | DC levels + modes extracted (HWREF 5-65, App. A); AC figure A-2 qualitative | N/A (different bus) | Blocks J3 slave emu |
 | Full per-op state table | Pocket guide **K** for many ops | Pocket + Software Manual **P** | Intel handbooks **K** | Cycle-accurate still **P** |
