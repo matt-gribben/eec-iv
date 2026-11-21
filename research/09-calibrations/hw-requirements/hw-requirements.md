@@ -34,7 +34,7 @@ What is wired to each pin is outside the ROM and is not claimed here.
 | ANY1 `58665f2f` | eecanalyzer/ANY1/ANY1.bin | 8061, 57344 | 6 (3) | SAW on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 2 PWM 68 Hz, 8 PWM 160 Hz, 9 on/off | L7 P5 | - | 0,2,5,7 (3,4,5,7) | 1 2 3 4 6 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | UNKNOWN (X1L) `b35a6967` | openeec-X1L/X1L.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 2 PWM 48 Hz, 8 PWM 160 Hz, 9 on/off | L7 P5 | - | 0,2,5,7 (2,3,4,5,7) | 1 2 3 4 6 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | UNKNOWN (M0M2) `ec0c42cf` | openeec-M0M2/M0M2.bin | 8061, 57344 | 4 (2) | SPOUT on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 0 held high, 2 irregular, 8 PWM 160 Hz, 9 on/off | L7 P5 | - | 0,2,5,7 (3,4,5,7) | 1 2 3 4 6 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
-| C1A1 `b5616035` | eecanalyzer/C1A1/C1A1.bin | 8061, 57344 | 4 (2) | SPOUT on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 0 held high, 2 PIP-synchronous, 8 PWM 160 Hz, 9 on/off | L0 L6 L7 P5 | - | 0,2,5,6,7 (2,3,4,5,6,7) | 1 2 3 4 6 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
+| C1A1 `b5616035` | eecanalyzer/C1A1/C1A1.bin | 8061, 57344 | 4 (2) | SPOUT on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 0 held high, 2 PIP-synchronous, 8 PWM 160 Hz, 9 on/off | L0 L7 P5 | - | 0,2,5,6,7 (2,3,4,5,6,7) | 1 2 3 4 6 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | UNKNOWN (8SD) `ecd7f4b6` | openeec-SD8A/8SD.bin | 8061, 57344 | 4 (2) | SPOUT on HSO5 + narrow PIP pulse HSO4 | 6,7: 2 channels once per revolution; 6 7 | 2 PIP-synchronous, 4 narrow pulse per PIP, 8 on/off, 9 on/off | L3 L7 | - | 0,1,2,7 (1,2,3,5,7) | 1 2 3 6 7 8 9 10 11 12 15 | 0d00-0d01 console test 0D00; 0b80-0bfe RAM-like (2 ranges) |
 | T23B `a6b72125` | eecanalyzer/LA3/8UA.BIN | 8061, 32768 | 4 (2) | SPOUT on HSO5 + narrow PIP pulse HSO4 | 6: 1 channel once per revolution; 6 | 2 irregular, 4 narrow pulse per PIP, 8 PWM 195 Hz, 9 on/off | L1 L4 L5 L7 B1 | - | 0,1,2,5,7 (1,2,3,4,5,6,7) | 3 4 7 8 9 10 11 12 | 0d00-0d01 console test 0D00 |
 | LA3 family `76248ade` | eecanalyzer/LA3/LA3_MAF.BIN | 8061, 57344 | 4 (2) | SPOUT on HSO5 + narrow PIP pulse HSO4 | 6: 1 channel once per revolution; 6 | 2 PIP-synchronous, 4 narrow pulse per PIP, 8 PWM 196 Hz, 9 on/off | L0 L1 L2 L3 L4 L5 L7 B1 | - | 0,1,2,5,7 (1,2,3,4,5,7) | 3 4 7 8 9 10 11 12 | 0d00-0d01 console test 0D00 |
@@ -58,11 +58,11 @@ What is wired to each pin is outside the ROM and is not claimed here.
 | BAN1 `3d849aa6` | mercury64/KID2/BAN1.bin | 8061, 57344 | 8 (4) | SPOUT on HSO5 | 6,7: 2 channels once per revolution; 6 7 | 8 held high, 9 on/off | L0 L4 L5 L7 B1 P2 P3 P4 | - | 0,2,4,5,7 (2,3,4,5,7) | 0 1 2 3 5 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | UNKNOWN (JOY0) `6c2c1f41` | mercury64/KID2/JOY0.bin | 8061, 57344 | 8 (4) | SPOUT on HSO5 + narrow PIP pulse HSO4 | 6,7: grouped; 6 7 | 4 narrow pulse per PIP, 8 on/off, 9 on/off | L0 L7 B1 P4 | - | 0,1,2,4,5,7 (1,2,3,4,5,7) | 1 2 3 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | UNKNOWN (SUB2) `75ea4256` | mercury64/KID2/SUB2.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 + narrow PIP pulse HSO4 | 6,7: grouped; 6 7 | 3 on/off, 4 narrow pulse per PIP, 8 on/off, 9 on/off | L4 L5 L7 P2 P3 | - | 0,1,2,4,5,7 (1,2,3,4,5,7) | 0 1 2 3 5 7 8 9 10 11 12 15 | 091f CART/ports; 0928-0929 CART/ports; 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
-| UNKNOWN (0DDB) `c50e18b9` | dantob/0000/0DDB.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 6,7: 2 channels; 6 7 | 2 PIP-synchronous, 8 on/off | L6 L7 | - | 0,2,5,7 (2,3,4,5,7) | 0 2 3 7 8 9 10 11 12 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
+| UNKNOWN (0DDB) `c50e18b9` | dantob/0000/0DDB.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 6,7: 2 channels; 6 7 | 2 PIP-synchronous, 8 on/off | L7 | - | 0,2,5,7 (2,3,4,5,7) | 0 2 3 7 8 9 10 11 12 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | 87DA `ab468791` | dantob/87DA/7DAC.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: mixed; 2 7 6 | 0 PWM 120 Hz, 8 PWM 194 Hz | L7 | - | 0,1,2,5,7 (2,3,4,5,7) | 0 1 2 3 7 8 9 10 11 12 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 | 90DA `e03e313f` | dantob/90DA/0DBF.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: mixed; 2 7 6 | 0 PWM 119 Hz, 8 PWM 188 Hz | L7 | - | 0,1,2,5,7 (2,3,4,5,7) | 0 1 2 3 7 8 9 10 11 12 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
-| 91DA `e4b612dc` | dantob/91DA/1DCD.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: grouped; 2 6 7 | 8 held high | L0 L4 L5 L6 L7 P0 P1 P2 P3 P4 | - | 0,2,5,7 (2,3,4,5) | 0 1 2 3 4 5 6 7 8 9 10 11 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
-| 93DA `775a72c4` | dantob/93DA/3DAC.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: grouped; 2 6 7 | 8 on/off | L0 L1 L6 L7 | - | 0,2,5,7 (2,3,4,5) | 0 1 2 3 4 5 6 7 8 9 10 11 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
+| 91DA `e4b612dc` | dantob/91DA/1DCD.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: grouped; 2 6 7 | 8 held high | L0 L4 L5 L7 P0 P1 P2 P3 P4 | - | 0,2,5,7 (2,3,4,5) | 0 1 2 3 4 5 6 7 8 9 10 11 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
+| 93DA `775a72c4` | dantob/93DA/3DAC.56k.bin | 8061, 57344 | 6 (3) | SPOUT on HSO5 | 2,6,7: grouped; 2 6 7 | 8 on/off | L0 L1 L7 | - | 0,2,5,7 (2,3,4,5) | 0 1 2 3 4 5 6 7 8 9 10 11 15 | 092f-0930 ports 092F/0930; 0d00-0d01 console test 0D00 |
 
 Column keys: L = LSO bit, B = BIDI pin, P = off-chip port 0x092F bit; "switched" = the code drives the bit to both levels in at least one run, or it toggles. DCOn = DUCE duty-cycle output n with a non-zero width; VFS1 = DUCE variable-force-solenoid port written with values that move with the inputs. Full cells, labels and the evidence for each are in `hw-requirements.tsv` and [strategies.md](./strategies.md).
 
@@ -96,7 +96,7 @@ What a module must drive to run the strategy as its calibration stands (section 
 | ANY1 | `58665f2f` | 2 | 1 | 2 (HSO2,HSO8) | 3 (HSO9,LSO7,092F.5) | LSO6 |
 | UNKNOWN (X1L) | `b35a6967` | 2 | 1 | 2 (HSO2,HSO8) | 3 (HSO9,LSO7,092F.5) | LSO6 |
 | UNKNOWN (M0M2) | `ec0c42cf` | 2 | 1 | 2 (HSO2,HSO8) | 4 (HSO0,HSO9,LSO7,092F.5) | LSO6 |
-| C1A1 | `b5616035` | 2 | 1 | 3 (HSO2,HSO8,LSO6) | 5 (HSO0,HSO9,LSO0,LSO7,092F.5) | - |
+| C1A1 | `b5616035` | 2 | 1 | 2 (HSO2,HSO8) | 5 (HSO0,HSO9,LSO0,LSO7,092F.5) | LSO6 |
 | UNKNOWN (8SD) | `ecd7f4b6` | 2 | 1 (+HSO4) | 2 (HSO2,HSO4) | 4 (HSO8,HSO9,LSO3,LSO7) | LSO6 |
 | T23B | `a6b72125` | 1 | 1 (+HSO4) | 3 (HSO2,HSO4,HSO8) | 6 (HSO9,LSO1,LSO4,LSO5,LSO7,BIDI1) | LSO6 |
 | LA3 family | `76248ade` | 1 | 1 (+HSO4) | 4 (HSO2,HSO4,HSO8,BIDI1) | 8 (HSO9,LSO0,LSO1,LSO2,LSO3,LSO4,LSO5,LSO7) | LSO6 |
@@ -120,11 +120,11 @@ What a module must drive to run the strategy as its calibration stands (section 
 | BAN1 | `3d849aa6` | 2 | 1 | 1 (BIDI1) | 9 (HSO8,HSO9,LSO0,LSO4,LSO5,LSO7,092F.2,092F.3,092F.4) | LSO6 |
 | UNKNOWN (JOY0) | `6c2c1f41` | 2 | 1 (+HSO4) | 1 (HSO4) | 6 (HSO8,HSO9,LSO0,LSO7,BIDI1,092F.4) | LSO6 |
 | UNKNOWN (SUB2) | `75ea4256` | 2 | 1 (+HSO4) | 1 (HSO4) | 8 (HSO3,HSO8,HSO9,LSO4,LSO5,LSO7,092F.2,092F.3) | LSO6 |
-| UNKNOWN (0DDB) | `c50e18b9` | 2 | 1 | 2 (HSO2,LSO6) | 2 (HSO8,LSO7) | - |
+| UNKNOWN (0DDB) | `c50e18b9` | 2 | 1 | 1 (HSO2) | 2 (HSO8,LSO7) | LSO6 |
 | 87DA | `ab468791` | 3 | 1 | 2 (HSO0,HSO8) | 1 (LSO7) | LSO6 |
 | 90DA | `e03e313f` | 3 | 1 | 2 (HSO0,HSO8) | 1 (LSO7) | LSO6 |
-| 91DA | `e4b612dc` | 3 | 1 | 1 (LSO6) | 10 (HSO8,LSO0,LSO4,LSO5,LSO7,092F.0,092F.1,092F.2,092F.3,092F.4) | LSO2,LSO3 |
-| 93DA | `775a72c4` | 3 | 1 | 1 (LSO6) | 4 (HSO8,LSO0,LSO1,LSO7) | - |
+| 91DA | `e4b612dc` | 3 | 1 | 0 | 10 (HSO8,LSO0,LSO4,LSO5,LSO7,092F.0,092F.1,092F.2,092F.3,092F.4) | LSO2,LSO3,LSO6 |
+| 93DA | `775a72c4` | 3 | 1 | 0 | 4 (HSO8,LSO0,LSO1,LSO7) | LSO6 |
 
 ## 3. EEC-V (8065) groups and P3M: what the 8065 core runs
 

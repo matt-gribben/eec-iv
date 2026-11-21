@@ -2,7 +2,7 @@
 
 **Status:** survey of 2026-11-21 from main `8f1fc90`. Research only: no emulator source was changed.
 Every public EEC-IV strategy key with 8061 code (52 of the 53) was run headless on the emulator, and
-so was every member image (112 images, 40 runs each). P3M (8065 code in a 56 KB image) and the 8
+so was every member image (112 images, 47 runs each). P3M (8065 code in a 56 KB image) and the 8
 EEC-V groups were run as far as the 8065 core goes, which is the foreground only.
 
 **Labels**, as in the rest of the corpus: **FACT** (read from a run, the code or a cited source),
@@ -22,7 +22,7 @@ the tables keep the behaviour and the name apart.
 | [hw-requirements.tsv](./hw-requirements.tsv) | The master table in full. One row per strategy (52 EEC-IV keys, P3M, 8 EEC-V groups); every column has a `_label` column |
 | [images.tsv](./images.tsv) | One row per image: injector and ignition channels, driver counts, and where a member image differs from its strategy's reference image |
 | [strategies.md](./strategies.md) | Every TSV field per strategy, with its label |
-| `runs/base/` | The base-run part of every image's `hwscan` report (the full 40-run reports are about 50 MB; `tools/` rebuilds them) |
+| `runs/base/` | The base-run part of every image's `hwscan` report (the full 47-run reports are about 50 MB; `tools/` rebuilds them) |
 | `runs/static.txt`, `runs/eecv/`, `runs/list.tsv` | The static I/O census (`hwstatic`), the 8065 foreground runs (`hwscan65`), and the image list the runs used |
 | `tools/` | The scanner crate (`hwscan`, `hwstatic`, `hwscan65`, `peek`, `rpmscan`) and the Python steps: `gen_list.py`, `parse.py`, `classify.py`, `report.py` |
 
@@ -39,7 +39,8 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
    - 46 keys drive a TFI-type SPOUT: a wide pulse once per PIP, on HSO5 (37 keys) or HSO8 (9 keys).
    - 6 drive an EDIS SAW: a narrow pulse once per PIP whose width carries the advance. ANY1 uses
      HSO5; GHAJ0, VET1, both CZAW0 builds and CZAJL use HSO8.
-   - Every channel agrees with [ignition-by-strategy.md](../ignition-by-strategy.md).
+   - Every channel agrees with [ignition-by-strategy.md](../ignition-by-strategy.md) for the 50 keys
+     it gives one for.
    - The two keys that file called UNKNOWN (dantob 91DA, 93DA) are TFI with SPOUT on HSO5. They
      only run once a code is received on HSI7 (item 8).
 3. **Injectors** (counts are per strategy key, from its reference image):
@@ -88,7 +89,7 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
        VET1 and CZAW0 T4J1 do not. INFERENCE: a variable-force solenoid, e.g. an automatic
        transmission's pressure control.
    - **The 092F design** (26 keys: the GUFB, DC, LUX0, VP1, GURE, GSALC, GSALI, ANY1/X1L/M0M2/C1A1,
-     LHBL, ELK1, BAN1 and KID2 families). The port routine writes the BIDI image to the BIDI port,
+     LHBL, ELK1, BAN1 and KID2 families, and 0DDB). The port routine writes the BIDI image to the BIDI port,
      shifts it right by two and writes it to the off-chip port: `ldb R3,Rn; shrb Rn,2;
      stb Rn,[R0+92f]` (A9L at 0x2601-0x2607).
      - So BIDI image bits 2-7 leave the module on 0x092F bits 0-5. The 8061 BIDI port itself has
@@ -101,9 +102,13 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
      again with PIP. A9L's FP is on that bit (FACT, ledger). On other keys the role is INFERENCE.
      In T23A and aa LSO7 is on early in key-on, then off, then on through crank and run. In the
      patched GUFB build it is switched only in variant runs. 300M never switches it.
-   - LSO6 toggles at 450-700 Hz with almost no high or low time in 36 keys. A9L's listing header
+   - LSO6 toggles at 190-700 Hz with almost no high or low time in 40 keys. A9L's listing header
      names that bit "ACC/WD" (ledger, INFERENCE). INFERENCE: it retriggers the external watchdog or
      limp-home timer. It is not counted as a driver.
+     - In C1A1, 91DA and 93DA (and ANY1) the line also changes its resting level between windows,
+       and the change moves with the inputs. It may double as a level output (INFERENCE); it is
+       not counted.
+     - 91DA toggles LSO2 and LSO3 the same way as well.
    - In the DUCE design LSO6 is an ordinary level output instead, and the HLOS count register does
      that job.
    - A9L's PWM bits reappear on the same bits in the GUFB, DC, LUX0, VP1 and GURE keys: LSO3 at
@@ -162,10 +167,14 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
    - 1 to 8 injector drivers and one ignition output.
    - 0 to 4 PWM or pulse outputs (HSO PWM, LSO/092F PWM, DUCE DCO0, the VFS port, the extra PIP
      pulse).
-   - 1 to 12 on/off outputs.
+   - 1 to 12 on/off outputs. These counts depend on how far the stimuli took each image: A9L and
+     8LD show 12 because their self-test run (`low3`) switched every 092F bit, while A9P and the
+     patched A9L show 4 under the same stimuli. The spread inside a family is coverage, not
+     hardware.
    - The DUCE design: 4-8 injectors, 1 ignition, 1-4 PWM, 3-8 on/off.
    - The GUFB family: 8, 1, 2 (LSO1, LSO3), and 4-12 on/off.
-   - The fewest: ELK1 with no PWM output; 87DA and 90DA with one on/off output (LSO7).
+   - The fewest: ELK1, 91DA and 93DA with no PWM output; 87DA and 90DA with one on/off output
+     (LSO7).
 13. **EEC-V and P3M** (FACT for what ran; the rest is in section 5). In 5 s the foreground:
    - enters HSO commands from start-up loops (the set differs by group; `other_hso`);
    - writes the HSI mask (C1 in CDAN4/CDAN6/CQAB1, CB in RZASA/RZAU1, FB in NGIC9/NGICA, E1 in
@@ -181,7 +190,8 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
 
 **Agreements (FACT):**
 
-- **ignition-by-strategy.md:** every SPOUT and SAW channel agrees, 52 of 52.
+- **ignition-by-strategy.md:** every SPOUT and SAW channel agrees for the 50 keys it gives a channel
+  for. Its 2 UNKNOWNs (91DA, 93DA) are resolved below.
 - **edis-native README §2:**
   - Injector channels and patterns agree for all five groups: ANY1 HSO6/7 set together once per
     revolution; ANTI 0-3; VET1 0-5; T4J1 0-5; DZA1 0-7.
@@ -211,14 +221,20 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
   bytes"). edis-native says MAF, from A/D 6 driving fuel and spark once HSI2 is fed. This survey's
   runs agree with edis-native: with HSI2 fed, A/D 6 low or high moves fuel and spark (`ad_effects`).
   The catalogue cell is out of date.
+- **GHAJ0 ignition.** The catalogue marks it CONFLICT: EDIS-4 SAW on HSO8 against "single coil per
+  cylinder". The runs show an EDIS-type SAW (a narrow pulse per PIP) on HSO8, which supports the
+  EDIS side.
+- The TSV's `conflicts` column carries these four (91DA, 93DA, GHAJ0, and the three T23A keys).
 - **T23A (PE) cylinders.** The catalogue gives 4 (by displacement, INFERENCE) against 8 (from a code
   constant, INFERENCE), and the ROM does not settle it alone.
   - FACT (`rpmscan`): PE's engine-speed word is 0x017D7840 / PIP period in timer counts. That equals
     rpm × PIPs per revolution: 2.0 per rpm at 2 PIPs/rev.
   - Its single injector channel fires on every second PIP.
   - This survey ran it at 2 PIPs/rev (4 cylinders); every output scales consistently.
-  - To settle it, trace a calibration speed threshold (crank-to-run, rev limit) against that word's
-    scale.
+  - A headless sweep of PC1 at 2, 3, 4, 5 and 6 PIPs/rev (up to 450 PIPs a second at the top of the
+    drive) found no fuel or spark cut, so a rev limiter does not settle it.
+  - This is decided by the ROM and is still open. It would be settled by tracing a calibration
+    speed threshold against that word's scale, e.g. a crank-to-run speed or a table axis in rpm.
 - **LA and L2L cylinders** (catalogue UNKNOWN). FACT (`rpmscan`): LA's speed word reads 6.4 counts
   per rpm at 4 PIPs/rev and 3.2 at 2. The LA3 family (2.3 four) reads 3.2 at 2, so LA was run at
   2 PIPs/rev (INFERENCE: 4 cylinders). L2L reads 3.2 at 4 PIPs/rev. It fires two injector channels
@@ -254,8 +270,8 @@ All FACT from the runs unless labelled. Strategy ids are identity scheme 3 keys.
   - a 159 Hz square on HSI2 (the BP frequency A9L accepts; a 2.0 µs build gets 159/1.2);
   - other HSI lines high;
   - every A/D channel at 0x200.
-- **The 39 variants:**
-  - `sqL` (50 Hz on line L) and `lowL` (line L held low) for L = 1, 3-7, plus `low2`;
+- **The 46 variants** (47 runs with the base run):
+  - `sqL` (50 Hz on line L) for L = 1 and 3-7, and `lowL` (line L held low) for L = 1-7;
   - `nobp`;
   - `adC=040` and `adC=3c0` for C = 0-15.
 - **Tools for the hand traces:** `cidL` (a cam signal), `p930=HEX` (the 0x0930 input port) and
@@ -294,7 +310,9 @@ the lowest channel.
 
 **Port bits.**
 - More than 10 toggles a second in a running window is a PWM.
-- Above 200 Hz with a duty under 0.05 or over 0.95 is fast toggling (watchdog-type).
+- An LSO bit above 150 Hz in every running window, with a high fraction under 0.05 or over 0.95
+  in at least two of them, is fast toggling (watchdog-type). Two windows, not three, because a line
+  whose resting level changes inside a window shows a middling high fraction there.
 - Otherwise the level in each window is reported. A bit "switched in another run" is one the code set
   to both levels in some variant.
 
@@ -357,16 +375,28 @@ INFERENCE throughout: one driver per output the code switches. The outputs thems
   - DCOs at 0 or 0xFFFF that move.
 - **Not counted:** the fast-toggle (watchdog-type) lines; constant bits; BIDI latch bits 2-7 in the
   DUCE design.
-- **Caveat:** an output the strategy uses only under conditions none of the 40 runs reached (for
+- **Caveat:** an output the strategy uses only under conditions none of the 47 runs reached (for
   example A9L's canister purge on BIDI1) is not counted. The counts are a lower bound for each
   calibration.
 
 ## 5. Open
 
-**ROM-decided but not run (8065).** P3M and all 8 EEC-V groups: injectors, spark, PWM outputs, HSI
-decoding and DCL. These need 8065 interrupts, timers and HSO CAM in the emulator (eec-v.md phase V2),
-or static tracing of each group's HSO command tables. The table's interrupt-driven columns are
-labelled UNKNOWN for that reason only.
+**Decided by the ROM, but not run or traced.** The owner's rule says these are not UNKNOWN in
+substance: the code decides them, and this survey did not get them out of it.
+
+- **P3M and all 8 EEC-V groups:** injectors, spark, PWM outputs, HSI decoding and DCL. These need
+  8065 interrupts, timers and HSO CAM in the emulator (eec-v.md phase V2), or static tracing of each
+  group's HSO command tables. The table's interrupt-driven columns are labelled UNKNOWN for that
+  reason only.
+  - What a static pass of P3M found (FACT, `eec-dis` linear listing of bank 8): the HSO command
+    register 0x0D is written at 0x20E1, 0x21C1, 0x4046, 0x4195, 0x42A2, 0x42BB, 0x59BC, 0x5A30 and
+    0xA301, each after a write of the HSO time register 0x0E.
+  - Three of those load immediates, 0x96 and 0x97 (channels 6 and 7 with the set bit, if the 8065
+    keeps the 8061 command layout: INFERENCE). The rest take the command from RAM (R28, R79, R82),
+    so the channel set is only known once those are traced.
+  - `identity::code_map` and `hwstatic` walk 8061 code only, so the static census does not cover
+    P3M.
+- **T23A cylinders** (section 2).
 
 **Outside the ROM** (UNKNOWN, with what would settle each):
 
@@ -375,9 +405,9 @@ labelled UNKNOWN for that reason only.
   (EVTM), or by probing a module's connector against its board.
 - Which connector pin each HSO, LSO, HSI or A/D line reaches, and which driver part sits behind it.
   Settled by board photographs or a module teardown per hardware code.
-- Whether a given module has the DUCE or the 81C61/62 port fitted. The code shows which one each
-  strategy expects (item 5); a box with another one is UNKNOWN. Settled by the box's part list.
-- Cylinder count of T23A (section 2).
+- Whether a given module has the DUCE or the 0x092F port chip fitted, and that chip's part number.
+  The code shows which one each strategy expects (item 5); a box with another one is UNKNOWN.
+  Settled by the box's part list or board photographs.
 
 ## 6. Reproduce
 
@@ -385,7 +415,7 @@ labelled UNKNOWN for that reason only.
 # from the repo root; CARGO_TARGET_DIR outside the tree
 cd research/09-calibrations/hw-requirements/tools && cargo build --release && cd -
 python3 research/09-calibrations/hw-requirements/tools/gen_list.py > list.tsv
-$T/hwscan run list.tsv research/09-calibrations/roms/public out 15      # ~40 runs per image
+$T/hwscan run list.tsv research/09-calibrations/roms/public out 15      # 47 runs per image
 $T/hwstatic list.tsv research/09-calibrations/roms/public > static.txt
 $T/hwscan65 research/09-calibrations/roms/public eec-v/eecanalyzer/CDAN4/BBS4.BIN 5   # each 8065 image
 python3 research/09-calibrations/hw-requirements/tools/classify.py out static.txt list.tsv cls.json

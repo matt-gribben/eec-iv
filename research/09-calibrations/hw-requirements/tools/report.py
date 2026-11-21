@@ -20,10 +20,15 @@ HSI_A9L = {0: 'PIP', 1: 'KI', 2: 'BP', 3: 'STI', 5: 'CID', 6: 'VSS', 7: 'IDM'}
 MANUAL = {
     'v3-775a72c473e8b2c1': {
         'start_gate': 'HSI7 code receiver: PIP is ignored (handler 0x289A returns while Rc5 bit 6 is set) after 90 timer counts with engine speed below the calibration limit, unless an 11-bit pulse-interval code on HSI7 equal to [Rf0+0x10] = 0x09B has been received (handler 0x2FE7: a 0 bit is 775-864 ticks between rising edges, a 1 bit twice that; a match sets Ra0 bit 4, which 0x2EC8 tests). With the code on HSI7 the image fuels and fires (run `train7=09b:11:820`).',
-        'extra': 'train7=09b:11:820'},
+        'extra': 'train7=09b:11:820',
+        'conflicts': ['ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)']},
     'v3-e4b612dc7e7c56d2': {
         'start_gate': 'HSI7 code receiver, the same code as 93DA/3DAC (same routine at 0x3133-0x3187; [Rf0+0x10] = 0x09B with Rf0 = 0x8790). With the code on HSI7 all three images fuel and fire (run `train7=09b:11:820`).',
-        'extra': 'train7=09b:11:820'},
+        'extra': 'train7=09b:11:820',
+        'conflicts': ['ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)']},
+    'v3-39262206ff495d80': {
+        'conflicts': ['fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF)',
+                      'ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: SAW on HSO8, an EDIS-type narrow pulse per PIP']},
 }
 
 
@@ -118,7 +123,12 @@ def watchdog_like(bitinfo):
     pwm = bitinfo['pwm'] or {}
     if not pwm:
         return False
-    return all(f > 200 and (d < 0.05 or d > 0.95) for f, d in pwm.values())
+    # Fast toggles with almost no high or low time, above 150 Hz in every running window. A line whose
+    # resting level changes inside one window shows a middling high fraction there, so two extreme
+    # windows are enough.
+    if not all(f > 150 for f, d in pwm.values()):
+        return False
+    return sum(1 for f, d in pwm.values() if d < 0.05 or d > 0.95) >= min(2, len(pwm))
 
 
 def summarise(x, cat_row):
@@ -475,6 +485,9 @@ def main():
             conflicts.append('catalogue SAW on HSO%d, run %s' % (s['saw_cat'], ign_txt))
         if s['sp_cat'] is not None and s['saw_cat'] is None and (s['sp_cat'], 'SPOUT') not in s['ign']:
             conflicts.append('catalogue SPOUT on HSO%d, run %s' % (s['sp_cat'], ign_txt))
+        conflicts += man.get('conflicts', [])
+        if c.get('cylinders_label') == 'CONFLICT':
+            conflicts.append('cylinders: catalogue CONFLICT (%s); run at %g PIPs/rev, which the ROM does not settle (README section 2)' % (c['cylinders'], ref['pips_per_rev']))
         row = OrderedDict()
         row['key'] = key
         row['strategy'] = c['strategy_name'].split(' [')[0].split(' (')[0]

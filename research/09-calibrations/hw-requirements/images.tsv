@@ -65,8 +65,8 @@ v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/NAP2.bin	member	3	6,7	2 channels onc
 v3-58665f2f230dd1ef	eec-iv/eecanalyzer/ANY1/RAT1.bin	member	3	6,7	2 channels once per revolution, set together	6,7	SAW ch5		2/1/1/4	-
 v3-b35a69675b64be0f	eec-iv/openeec-X1L/X1L.bin	reference	3	6,7	2 channels once per revolution, set together	6,7	SPOUT ch5		2/1/2/3	reference
 v3-ec0c42cf39c51f50	eec-iv/openeec-M0M2/M0M2.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/2/4	reference
-v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/C1A1.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/3/5	reference
-v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/D1L1.bin	member	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/3/5	-
+v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/C1A1.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/2/5	reference
+v3-b5616035f5355688	eec-iv/eecanalyzer/C1A1/D1L1.bin	member	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5		2/1/2/5	-
 v3-ecd7f4b6e1648050	eec-iv/openeec-SD8A/8SD.bin	reference	2	6,7	2 channels once per revolution, alternating	6,7	SPOUT ch5	4	2/1/2/4	reference
 v3-a6b72125109aee48	eec-iv/eecanalyzer/LA3/8UA.BIN	reference	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	reference
 v3-a6b72125109aee48	eec-iv/eecanalyzer/LA3/LA3.BIN	member	2	6	1 channel once per revolution	6	SPOUT ch5	4	1/1/3/6	-
@@ -103,11 +103,11 @@ v3-3d849aa6486cfac6	eec-iv/mercury64/KID2/BAN1.bin	reference	4	6,7	2 channels on
 v3-3d849aa6486cfac6	eec-iv/mercury64/KID2/diff/KID2.bin	member	4	6	1 channel once per revolution	6	SPOUT ch5		1/1/1/11	injector channels; injector mode; injector order; other HSO channels; LSO; BIDI
 v3-6c2c1f41dfb491a4	eec-iv/mercury64/KID2/JOY0.bin	reference	4	6,7	grouped: 2 channels for 8 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/1/6	reference
 v3-75ea42562a29174f	eec-iv/mercury64/KID2/SUB2.bin	reference	3	6,7	grouped: 2 channels for 6 cylinders, each once per cycle, set at different times	6,7	SPOUT ch5	4	2/1/1/8	reference
-v3-c50e18b93ebbafe5	eec-iv/dantob/0000/0DDB.56k.bin	reference	3	6,7	2 channels, a pulse every PIP	6,7	SPOUT ch5		2/1/2/2	reference
+v3-c50e18b93ebbafe5	eec-iv/dantob/0000/0DDB.56k.bin	reference	3	6,7	2 channels, a pulse every PIP	6,7	SPOUT ch5		2/1/1/2	reference
 v3-ab46879191442a0f	eec-iv/dantob/87DA/7DAC.56k.bin	reference	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,7,6	SPOUT ch5		3/1/2/1	reference
 v3-ab46879191442a0f	eec-iv/dantob/87DA/7DBC.56k.bin	member	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,6,7	SPOUT ch5		3/1/2/1	injector order
 v3-e03e313fd374ed16	eec-iv/dantob/90DA/0DBF.56k.bin	reference	3	2,6,7	mixed: ch2 injector, once per revolution; ch6 injector, once per cycle; ch7 injector, once per cycle	2,7,6	SPOUT ch5		3/1/2/1	reference
-v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DCD.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	reference
-v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DKD.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	-
-v3-e4b612dc7e7c56d2	eec-iv/dantob/93DA/3DBC.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/10	-
-v3-775a72c473e8b2c1	eec-iv/dantob/93DA/3DAC.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/1/4	reference
+v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DCD.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/0/10	reference
+v3-e4b612dc7e7c56d2	eec-iv/dantob/91DA/1DKD.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/0/10	-
+v3-e4b612dc7e7c56d2	eec-iv/dantob/93DA/3DBC.56k.bin	member	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/0/10	-
+v3-775a72c473e8b2c1	eec-iv/dantob/93DA/3DAC.56k.bin	reference	3	2,6,7	grouped: 3 channels for 6 cylinders, each once per cycle, set at different times	2,6,7	SPOUT ch5		3/1/0/4	reference

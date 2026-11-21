@@ -51,6 +51,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers ignition** (INFERENCE): 1
 - **drivers pwm or pulse** (INFERENCE): 1 (DCO0)
 - **drivers on off** (INFERENCE): 5 (HSO6,LSO5,LSO6,LSO7,DCO3)
+- **conflicts** (CONFLICT): fuel metering: catalogue UNKNOWN ("scaling [the MAF curve] moved only 16 RAM bytes and no output"); runs with BP on HSI2: A/D 6 low and high move injector width and spark, as edis-native found (MAF); ignition: catalogue CONFLICT (EDIS-4 SAW on HSO8 against "single coil per cylinder"); runs: SAW on HSO8, an EDIS-type narrow pulse per PIP
 
 ## GUFB v3-2c550ab8f545f046
 
@@ -907,7 +908,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **crank fuel** (FACT): all injector channels every PIP
 - **other hso** (FACT): ch0 held high; moved by ad9=040; ch2 engine-synchronous, 1.85 per PIP; moved by ad6=3c0; ch8 fixed frequency 160 Hz duty 0.99/0.63; moved by ad1=3c0,ad6=040,ad8=040,low4,sq3; ch9 held high in keyon_early,keyon_late
 - **hso timer channels** (FACT): A
-- **lso** (FACT): LSO0: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=0.48 mid=0.00 high=0.00 (moved by ad7=3c0,ad8=040,ad8=3c0,low4,sq3,sq4); LSO6: PWM 494 Hz duty 0.35 (moved by ad7=3c0,low4,sq3,sq4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
+- **lso** (FACT): LSO0: levels keyon_early=1.00 keyon_late=1.00 crank=1.00 idle=0.48 mid=0.00 high=0.00 (moved by ad7=3c0,ad8=040,ad8=3c0,low4,sq3,sq4); LSO6: fast toggles (watchdog-type) (moved by ad7=3c0,low4,sq3,sq4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.1 (BIDI image bit 3): on; 092F.5 (BIDI image bit 7): on at key-on, off when running
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 02,22
@@ -923,8 +924,9 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (UNKNOWN): UNKNOWN
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 3 (HSO2,HSO8,LSO6)
+- **drivers pwm or pulse** (INFERENCE): 2 (HSO2,HSO8)
 - **drivers on off** (INFERENCE): 5 (HSO0,HSO9,LSO0,LSO7,092F.5)
+- **watchdog line** (INFERENCE): LSO6
 
 ## UNKNOWN (8SD) v3-ecd7f4b6e1648050
 
@@ -1178,6 +1180,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (4 by the 2.3 turbo displacement [MC][XA] (INFERENCE; neither source gives a cylinder count) \| 8 by the code constant 0x017D7840 (INFERENCE [IGN]); the ROM has no RPM-constant table); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
 
 ## T23A v3-0fc4cf1af89a0b99
 
@@ -1214,6 +1217,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
 
 ## T23A v3-48fad04982ccf9a2
 
@@ -1249,6 +1253,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **drivers pwm or pulse** (INFERENCE): 3 (HSO7,HSO8,BIDI1)
 - **drivers on off** (INFERENCE): 3 (HSO9,LSO7,BIDI0)
 - **watchdog line** (INFERENCE): LSO6
+- **conflicts** (CONFLICT): cylinders: catalogue CONFLICT (as PE: 4 by the 2.3 turbo displacement [MC][XA] (INFERENCE) \| 8 by a code constant (INFERENCE [IGN])); run at 2 PIPs/rev, which the ROM does not settle (README section 2)
 
 ## UNKNOWN (aa) v3-a32e7c74e0f01d4c
 
@@ -1785,7 +1790,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **crank fuel** (FACT): all injector channels every PIP
 - **other hso** (FACT): ch2 engine-synchronous, 2.00 per PIP; moved by ad2=040,ad8=040,ad9=040; ch8 pulses only in high; held high in idle,mid
 - **hso timer channels** (FACT): A
-- **lso** (FACT): LSO6: PWM 202 Hz duty 0.00; LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
+- **lso** (FACT): LSO6: fast toggles (watchdog-type); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): BIDI0: on; 092F.4 (BIDI image bit 6): on
 - **port 092f from bidi image** (FACT): yes: ldb R3,Rn / shrb Rn,2 / stb Rn,[R0+92f]
 - **port 092f bits switched** (FACT): BIDI image bits 2-7 shifted right 2 (see bidi_pins); values seen 10
@@ -1801,8 +1806,9 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (UNKNOWN): UNKNOWN
 - **drivers injector** (INFERENCE): 2
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 2 (HSO2,LSO6)
+- **drivers pwm or pulse** (INFERENCE): 1 (HSO2)
 - **drivers on off** (INFERENCE): 2 (HSO8,LSO7)
+- **watchdog line** (INFERENCE): LSO6
 
 ## 87DA v3-ab46879191442a0f
 
@@ -1894,7 +1900,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **crank fuel** (FACT): all injector channels every PIP
 - **other hso** (FACT): ch8 held high; moved by ad7=040,ad8=3c0,ad9=3c0,nobp
 - **hso timer channels** (FACT): A
-- **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad8=040); LSO2: fast toggles (watchdog-type); LSO3: fast toggles (watchdog-type); LSO4: off in the base run, switched in another run; LSO5: off in the base run, switched in another run; LSO6: PWM 640 Hz duty 0.45 (moved by ad4=040,ad7=3c0,ad8=040,ad9=3c0,low4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
+- **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad8=040); LSO2: fast toggles (watchdog-type); LSO3: fast toggles (watchdog-type); LSO4: off in the base run, switched in another run; LSO5: off in the base run, switched in another run; LSO6: fast toggles (watchdog-type) (moved by ad4=040,ad7=3c0,ad8=040,ad9=3c0,low4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
 - **port 092f from bidi image** (FACT): no
 - **port 092f bits switched** (FACT): 0,1,2,3,4
@@ -1910,9 +1916,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (FACT): automatic (1DCD, 3DBC)
 - **drivers injector** (INFERENCE): 3
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (LSO6)
+- **drivers pwm or pulse** (INFERENCE): 0
 - **drivers on off** (INFERENCE): 10 (HSO8,LSO0,LSO4,LSO5,LSO7,092F.0,092F.1,092F.2,092F.3,092F.4)
-- **watchdog line** (INFERENCE): LSO2,LSO3
+- **watchdog line** (INFERENCE): LSO2,LSO3,LSO6
+- **conflicts** (CONFLICT): ignition: catalogue UNKNOWN ("HSI0 is enabled but there is no PIP processing"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## 93DA v3-775a72c473e8b2c1
@@ -1932,7 +1939,7 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **crank fuel** (FACT): all injector channels every PIP
 - **other hso** (FACT): ch8 pulses only in idle; held high in keyon_early,crank,mid,high
 - **hso timer channels** (FACT): A
-- **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad8=040); LSO1: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00; LSO6: PWM 638 Hz duty 0.33 (moved by ad4=040,ad7=3c0,ad8=040,ad9=3c0,low3,low4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
+- **lso** (FACT): LSO0: off in the base run, switched in another run (moved by ad8=040); LSO1: levels keyon_early=0.00 keyon_late=0.00 crank=0.00 idle=1.00 mid=1.00 high=0.00; LSO6: fast toggles (watchdog-type) (moved by ad4=040,ad7=3c0,ad8=040,ad9=3c0,low3,low4); LSO7: on at key-on, off after a timeout without PIP, on with PIP [fuel pump relay (A9L: LSO7 = FP, same bit and pattern)]
 - **bidi pins** (FACT): none
 - **port 092f from bidi image** (FACT): no
 - **port 092f bits switched** (FACT): written, constant
@@ -1948,8 +1955,10 @@ written to that window address), `inj_w` (an injector channel stopped or started
 - **transmission catalogue** (FACT): manual
 - **drivers injector** (INFERENCE): 3
 - **drivers ignition** (INFERENCE): 1
-- **drivers pwm or pulse** (INFERENCE): 1 (LSO6)
+- **drivers pwm or pulse** (INFERENCE): 0
 - **drivers on off** (INFERENCE): 4 (HSO8,LSO0,LSO1,LSO7)
+- **watchdog line** (INFERENCE): LSO6
+- **conflicts** (CONFLICT): ignition: catalogue UNKNOWN ("no PIP processing on the bench"); runs with the HSI7 code: TFI, SPOUT on HSO5, injectors on HSO 2, 6, 7 (the catalogue cell is out of date)
 - **extra stimulus** (FACT): train7=09b:11:820
 
 ## CCAQA eecv-CCAQA
