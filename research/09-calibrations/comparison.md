@@ -76,7 +76,7 @@ All three remain **EEC-IV EMA-100** BOA calibrations for the same engine band. T
 
 | ID | Relation |
 |----|----------|
-| **EXIT** | BOB Cosworth ECU — later car, different catch family |
+| **EXIT** | BOB Cosworth ECU — later car (1995-98), **EEC-V**, different catch family |
 | **AMOK** | EEC-V 2.9 24V later PCM |
 | **ANTI** / GHAJ0 | Escort RS Cosworth turbo I4 — different strategy and bin |
 | **A9L** / GUFB | Mustang 5.0 — different strategy; useful only as **emulator ISA** reference, not cal tables |

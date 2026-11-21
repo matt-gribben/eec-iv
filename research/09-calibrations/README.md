@@ -59,7 +59,7 @@ Each calibration folder should contain:
 
 | ID | Notes |
 |----|-------|
-| **EXIT** | BOB (later “bug-eye” Scorpio Cosworth) ECU catch code — **not** BOA; different wiring era, PATS on some later cars |
+| **EXIT** | BOB (later “bug-eye” Scorpio Cosworth, 1995-98) ECU catch code — **EEC-V** (8065), **not** BOA; sequential injection, external EDIS-6, different wiring era, PATS on some later cars. FACT: owner, 2026-11-21; fordscorpio 24valve text ("the new extended EEC V engine management system") quoted in `../../emulator/docs/plans/eec-v.md` §1 |
 | **AMOK** | Later **EEC-V** Granada/Scorpio 2.9 24V; hardware still sometimes labeled EMA-100 class — different generation |
 | **GHAJ0** / **ANTI**, **CARD**, **QUIK**, **COSY** | Escort RS Cosworth **turbo I4** strategies/bins — different engine; sailorbob published ANTI.bin + def historically |
 | **7GYA**, **8GHB** | Scorpio **2.9 Cologne 12V** (non-Cosworth) EEC program codes in US-oriented lists |
