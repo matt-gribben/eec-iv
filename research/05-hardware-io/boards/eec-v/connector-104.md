@@ -47,7 +47,7 @@ Pin functions are FACT from the cited chart. "—" means the chart marks the pin
 | 80 | fuel pump relay | fuel pump relay | fuel pump control | fuel pump control | fuel pump control | fuel pump relay / 54 |
 | 55 | KAPWR | KAPWR | KAPWR | KAPWR | KAPWR | KAPWR ("voltage is present at pin 55 … with the ignition off") |
 | 71, 97 | power | VPWR | VPWR | VPWR | VPWR | not stated |
-| 24, 51, 76, 77, 103 | power ground | power ground | power ground (24, 51, 76, 77, 103) | power ground | not read | not stated |
+| 24, 51, 76, 77, 103 | power ground | power ground | power ground (24, 51, 76, 77, 103) | power ground | not read | 24, 51, 77, 103 ground; **76 is the CMP input** |
 
 - **Distributor engines.** FACT [PIN-F96]: on the 1996 F150 4.9/5.0/5.8 104-pin PCM:
   - pins 23, 48, 49 and 50 are "Ignition Ground", "Ignition Diagnostic Monitor (IDM)", "Crankshaft Position (CKP) Sensor" and "SPOUT";
@@ -79,7 +79,10 @@ Pin functions are FACT from the cited chart. "—" means the chart marks the pin
    INFERENCE: PATS and non-PATS BOB modules are different board builds, or the same board with different output routing. They are not interchangeable without re-pinning the loom.
 
    FACT [PF-Z], for the Mondeo Zetec: non-PATS looms differ in "the injectors and a +15 feed". The same pattern appears there.
-5. **Common pins.** FACT, every chart: KAPWR is on pin 55, and VPWR is on 71 and 97 wherever the chart lists it (all but [FSL], which does not state it).
+5. **Common pins.**
+   - FACT, every chart: KAPWR is on pin 55, and VPWR is on 71 and 97 wherever the chart lists it ([FSL] does not state VPWR).
+   - FACT [FSL] (quoted in [EVT]): "Pins 24, 51, 77 and 103 of the PCM (A147) are connected to [ground]", and pin 76 takes the camshaft sensor.
+   - So BOB departs from the US map at 76 (a power ground on the US charts) and at 85 (CMP on the US charts). INFERENCE: the European board routes at least one ground and the CMP input differently, so the 104-pin map is common for outputs and supplies but not pin for pin.
 
 ## 4. Not covered
 

@@ -40,7 +40,13 @@
 - differ in only **11 bytes of bank 8**, none of which is a 6/8 pair;
 - differ in 4,893 bytes of bank 1, where only four positions are 6/8 pairs (1:209b, 26a3, 30af, 3139). These decode as data.
 
-**INFERENCE:** CCAQA's code is the same build for V6 and V8, and the cylinder count comes from calibration data.
+**FACT [RUN], executed code:** both images were run headless (`eec-run … --steps 3000000 --trace 3000000 --no-watchdog --lsi-echo`; both end "FAIL no-interrupts"). Tool [`tools/executed_diff.py`](./tools/executed_diff.py); output [`data/ccaqa-executed-diff.txt`](./data/ccaqa-executed-diff.txt).
+- Together they execute 6,313 distinct PCs, 318 of them in bank 1.
+- At only three of those PCs do the next four bytes differ:
+  - `8:21c0 ldw R34,8235` (V6) against `ldw R34,8234` (V8), an operand;
+  - two `ret` instructions (8:e94f, 8:e9bf) whose following bytes differ.
+
+**INFERENCE:** CCAQA's V6 and V8 images run the same code, at least in background code, and the cylinder count comes from calibration data. Where CCAQA reads it is not traced yet (§5). Interrupt-driven code did not run, so a difference there is not excluded; the 11-byte bank-8 difference makes one unlikely.
 
 **FACT [CAT]:** the two images still name different hardware: ML1-111 and ML1-112 for A4X2, ML1-101 for VML0. So even where the code is cylinder-neutral, Ford built a different board per cylinder count.
 
@@ -76,3 +82,4 @@ These have answers in the ROMs; they were not reached in this pass.
 2. **Which RAM the strategy keeps across key-off (its KAM range).** This needs a trace of the KAM checksum or validity routine. [EVP] §10 Q6 lists it.
 3. **Whether CDAN4 reads the 36-1 crank wheel itself.** This is [EVP] §10 Q13. The connector evidence (CKP on 21/22, coils on 26/52/78/104 for the 1997 Crown Vic and F150 4.6) points to integrated ignition, INFERENCE for CDAN4 itself. A 36-1-rate HSI input in an interrupt-capable run settles it.
 4. **Which DUCE PWM channels each image programs, and the I/O-expander bit meanings.** [EVP] §10 Q1 and Q4.
+5. **Where CCAQA reads its cylinder count**, and whether its interrupt-driven code differs between A4X2 and VML0. This needs a data-read trace (the `eec-run` trace logs PCs only) or the V3/V4 interrupt model.

@@ -26,13 +26,26 @@ No usable board photo of any 8065 board was found ([sources.md](./sources.md#sea
 | Generation | [XA] files all of these under "EEC-IV Lista". FoCOM calls LPE-107, SME-314 and SME-324 (Fiesta/Ka/Escort 1.3, 1996-99) "EEC-V" | CONFLICT [XA] \| [FOC]. FoCOM's label is not a processor statement ([sources.md](./sources.md)) |
 | Processor | **8061 for SMD-490 and SMD-333**: their public images (GHAJ0/ANTI, part V95AB-12A650-AB, SMD-490 [XA]; CBAZA/J4J1, F4ZF-12A650-JB, SMD-333 [XA]) are single-bank 8061 code that runs on the EEC-IV core | FACT [CAT] (ROM, `eec-run` M6 health check). Every other SM* box: UNKNOWN. INFERENCE: 8061, by shared prefix |
 | Companion | ANTI and J4J1 both use the DUCE window at 0x0940 and the CART at 0x0928 (DCL enabled, 9600 baud) | FACT (ROM scan) [`dcl-by-strategy.md`](../../../06-diagnostics/dcl-research/dcl-by-strategy.md). INFERENCE: an 81C65 (RAM/CART/DUCE) beside the 8061, so these "EEC-IV" boards already carry an EEC-V-era companion |
-| Connector | 60-pin | INFERENCE. [PF-I] contrasts 104-pin EEC-V Mondeos with "the old DEEP DESK or DEWY non pats ECU's" (SME-101 [XA]); "Early pats looms still had 60 pin connectors" [PF-Z]. Pin-out UNKNOWN in this catalogue (the locostbuilders "60 pin black-top" table could not be fetched) |
+| Connector | 60-pin for the SME-101 Mondeo boxes (DEEP, DESK, DEWY); UNKNOWN for SMD-586 and the other 1995-on boxes | INFERENCE for SME-101: [PF-I] contrasts 104-pin EEC-V Mondeos with "the old DEEP DESK or DEWY non pats ECU's" (SME-101 [XA]). "Early pats looms still had 60 pin connectors" [PF-Z], so PATS alone does not fix the size. A '97 Mondeo 2.0 (ICAM) is "the 104pin version with PATS" [PF-Z]; its box code is not given. The pin-out is UNKNOWN in this catalogue (the locostbuilders "60 pin black-top" table could not be fetched) |
 | Ignition | Notes in [XA]: "exEDIS" on 3AAB and 2FDC (SMO-270) and on COCO, CANS, ECRU, EDAM, EARS (SMD-286); "EDIS4" on ENVY (SME-105); "PATS EDIS" on SEAL (SME-401). Author's note: "I THINK that ECUs after SME-105 has internal EDIS (after year 94)" | FACT that [XA] says so; the internal-EDIS note is the author's opinion. ANTI (SMD-490) emits SAW for an external EDIS-4 (FACT, ROM, [`ignition-by-strategy.md`](../../../09-calibrations/ignition-by-strategy.md)) |
-| Cylinder-count variants | **SMD-586 is listed for 4-cylinder and V6 Mondeos**: ELBA (1.8 automatic), PIPE and PLOT (2.0) and LAND and LIFE (2.5 V6), 1995-2000 | FACT [XA]. INFERENCE: if the list is right, the SMD-586 board carries six injector drivers even when fitted to a 4-cylinder. The list "can contain some errors"; a photo or continuity check of a 4-cylinder SMD-586 board (pins for injectors 5 and 6) settles it. SMD-357 and SMD-457 are V6-only and SMD-286 4-cylinder-only in [XA] |
+| Cylinder-count variants | **SMD-586 is listed for 4-cylinder and V6 Mondeos**: ELBA (1.8 automatic), PIPE and PLOT (2.0) and LAND and LIFE (2.5 V6), 1995-2000 | FACT [XA]. CONFLICT on what SMD-586 is: [XA] gives SMD-586 for the 1996-2000 Mondeo V6, while FoCOM gives MLF-427 (1997) and MLF-4G7 (1998) for the Mondeo 2.5 V6 [FOC]. Both could hold for different years; neither source settles it. INFERENCE (weak): if [XA] is right, a 4-cylinder SMD-586 board carries six injector drivers. A photo of a 4-cylinder SMD-586 board, or continuity from its injector-5 and injector-6 pins, settles it. SMD-357 and SMD-457 are V6-only and SMD-286 4-cylinder-only in [XA] |
 | PATS | Early Mondeos (to 1996) "ran an external PATS unit", bypassed "by bridging a couple of wires"; PATS-era looms differ from non-PATS in "the injectors and a +15 feed" | FACT [PF-I][PF-Z] (forum) |
 | J3 | The ANTI and J4J1 images are public (eecanalyzer; ANTI was also shared in a passionford thread) | FACT that the images exist [CAT]. How they were read, and J3 presence on the European boxes, are INFERENCE (J3 is the usual 8061 read-out route) |
 | KAM | Pin 1 on 60-pin EEC-IV harnesses generally | INFERENCE ([`01-eec-iv-system/technical-notes.md`](../../../01-eec-iv-system/technical-notes.md) §3.1); not checked for these boxes |
 | Mk1 Mondeo V6 | GAGE, 94BB-12A650-AA, SMD-357, 1993-96 [XA]; EEC-IV over DCL/CART, with an external EDIS-6 and a six-post coil | FACT [CAT] (Mondeo Mk1 rows and [EDS]) |
+
+---
+
+## 8065 code in an EEC-IV-size image: P3M (Thunderbird 5.0)
+
+| Field | Value | Label and source |
+|---|---|---|
+| Image | P3M (mercury64 KID2 set), strategy P3MA, Thunderbird 5.0 | FACT [CAT] (Moates chart) |
+| Processor | 8065 code in a 56 KB single-bank image: vectors to 0x205F and the stack pointer at R20; the only one of the 113 EEC-IV-size images that is not 8061 code | FACT [CAT], `08-emulator-notes/implementation-findings.md` F8 |
+| Companions | DUCE window at 0x0F40 and a CART command table (static scan); it never enables the 8065 I/O expander | FACT [CAT][EVP] §3.4 |
+| Use | P3M is named as an 8065 rig in the SFR test logs beside the 0x100 test programs | FACT (`08-emulator-notes/implementation-findings.md` F8). So it may be a development rig image rather than a production calibration (INFERENCE) |
+| Box code, connector, years | UNKNOWN | [CAT] gives none. The Moates chart row, or the label on a P3M module, settles it |
+| Bearing on the crossover | It shows a single-bank 8065 build with 8061-style memory use exists. That fits the claim that some late EEC-IV boxes carry an 8065 ([CHIPS]: "two Intel 8065 16-bit chips", 1994, no source given; [HW65] §1.1: single-bank 8065 modules reported in Australia). | FACT for the image; the claims stay UNKNOWN until a board photo shows an 8065 in a 60-pin box |
 
 ---
 
@@ -44,8 +57,8 @@ No usable board photo of any 8065 board was found ([sources.md](./sources.md#sea
 | Processor and store | 8065, two banks (112 KB), code checksum sums to zero | FACT [CAT] (ROM) |
 | Companions | The images access the 81C6x CART windows (0x09xx, 0x12xx, 0x0F00) and the DUCE window (0x0F40); there is no access at 0x0C00 or 0x0C80 | FACT [SCAN]. INFERENCE: 81C65-class RAM/CART/DUCE |
 | Connector | 104-pin | INFERENCE: EEC-V era; no ML1 chart was found |
-| Cylinder variants | The V6 and V8 images are one code build: bank 8 differs in 11 bytes, none a 6/8 pair. Their hardware codes still differ (ML1-11x vs ML1-101) | FACT [RUN] [rom-evidence.md §2](./rom-evidence.md#2-ccaqa-1994-95-does-it-the-other-way), [CAT] |
-| Ignition | UNKNOWN in the ROM (the V1 core has no HSO) | ROM-decided; open work, [rom-evidence.md §5](./rom-evidence.md#5-rom-decided-questions-not-traced-yet) |
+| Cylinder variants | The V6 and V8 images run the same code: the code they execute in a headless run (6,313 PCs, 318 of them in bank 1) is byte-identical except one operand (`8:21c0 ldw R34,8235` against `8234`); bank 8 differs in 11 bytes in all, none a 6/8 pair. Their hardware codes still differ (ML1-11x vs ML1-101) | FACT for the executed code only [RUN] [rom-evidence.md §2](./rom-evidence.md#2-ccaqa-1994-95-does-it-the-other-way); code in interrupt handlers did not run. Hardware codes FACT [CAT] |
+| Ignition | Not traced yet: the V1 core has no 8065 HSO or interrupts | ROM-decided; open work, [rom-evidence.md §5](./rom-evidence.md#5-rom-decided-questions-not-traced-yet) |
 
 ---
 
@@ -70,13 +83,15 @@ No usable board photo of any 8065 board was found ([sources.md](./sources.md#sea
 
 ## US late EEC-V: 104-pin boards with coil on plug
 
+The MPC and MP2 box codes are known only for the rows marked so. The F150 and Escape rows are here by era and by their coil-on-plug outputs; their box codes are UNKNOWN.
+
 | Field | Value | Label and source |
 |---|---|---|
 | Box codes and vehicles | MPC-188 (2003 Marauder, RZASA/JHM1), MPC-195 (2004 Crown Vic / Grand Marquis, RZAU1/MRA0), MPC-198 and MPC-19D (other RZASA codes); MP2-154 and MP2-155 (2002-03 Ranger 2.3) | FACT [CAT] (FS1); [FOC] for MP2 |
 | Processor and store | 8065, four banks (256 KB) for RZASA/RZAU1 | FACT [CAT] (ROM) |
 | Companions | DUCE window 0x0F40 and the 0x0C00 / 0x0C80 windows (CBR2: about 12,700 reads at 0x0C80-0x0C9F) | FACT [SCAN][EVP] |
 | Coil drivers | **2000-01 F150 4.6/5.4 coil on plug:** eight coil outputs on pins 26, 104, 52, 53, 27, 1, 78, 79 | FACT [PIN-F00]. The processor of that PCM is not checked; INFERENCE 8065 by era |
-| Empty driver pads | **2002 Escape 3.0 V6 (104-pin) coil-on-plug board:** "there are 8 pads on this EEC-V where they can be soldered to - and only 6 are present". The drivers are in "a modified TO-220 case" with one proprietary part number. The bank's three coil wires "all go in along one edge of the PCM" | FACT for one observer's boards [STM]. This is the only direct report of **depopulated driver pads on a 6-cylinder EEC-V board**. Whether the Escape board is an 8065 board is UNKNOWN |
+| Empty driver pads | **Wrecker boards "similar (but not identical)" to a 2002 Escape 3.0 V6 (104-pin) PCM:** "there are 8 pads on this EEC-V where they can be soldered to - and only 6 are present". The parts are in "a modified TO-220 case" with one proprietary part number. The bank's three coil wires "all go in along one edge of the PCM" | FACT that one observer reports this [STM]. That the six parts are the coil drivers ("High Current Ignition") and that they are MOSFETs are the author's guesses. It is the only report found of depopulated driver pads on an EEC-V-labelled board. Whether those boards are 8065 boards is UNKNOWN |
 | Output drivers | Smart drivers on an SPI link from the DARC, returning fault data | FACT (forum quote of a Ford document) [RUS-CHIP]; which boards this covers is UNKNOWN |
 
 ---

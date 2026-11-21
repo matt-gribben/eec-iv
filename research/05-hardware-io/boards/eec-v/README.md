@@ -12,19 +12,19 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 
 | File | Contents |
 |---|---|
-| [families.md](./families.md) | One table per module family, keyed on Ford's hardware (box) code: vehicles, processor, companions, connector, injector and ignition outputs, KAM, J3, PATS and cylinder-count variants |
+| [families.md](./families.md) | One table per module family, including the single-bank 8065 image P3M, keyed on Ford's hardware (box) code: vehicles, processor, companions, connector, injector and ignition outputs, KAM, J3, PATS and cylinder-count variants |
 | [connector-104.md](./connector-104.md) | The 104-pin connector: Ford/TE part numbers, and one pin map compared across a 4-cylinder, a V6, three V8s and the European BOB (with its PATS remap) |
 | [chipset.md](./chipset.md) | 8065, program store, the 81C6x companions (CART, DUCE, EBC), the later parts outside the Hardware Reference (AICE, DARC, UPOD, SSPOD, SCCD, IMP), power drivers, KAM and immobiliser storage |
 | [rom-evidence.md](./rom-evidence.md) | ROM traces: the cylinder count is compiled into CDAN4's code; CCAQA shares one build; hardware codes split by cylinders and gearbox; untraced ROM questions |
 | [sources.md](./sources.md) | Every source with URL and what it gives; searches that found nothing |
 | [`data/`](./data/) | Extracts: [XA] European module codes, [FOC] EEC-V hardware codes, and the outputs of the ROM runs |
-| [`tools/`](./tools/) | HTML-to-text and pin-table parsers, and the ROM comparison scripts (`v6v8_banks.py`, `cyl_diff.py`, `executed_sites.py`) |
+| [`tools/`](./tools/) | HTML-to-text and pin-table parsers, and the ROM comparison scripts (`v6v8_banks.py`, `cyl_diff.py`, `executed_sites.py`, `executed_diff.py`); usage in [`tools/README.md`](./tools/README.md) |
 
 ## 1. Families at a glance
 
 | Family (box code prefix) | Years | Connector | Processor | Main examples |
 |---|---|---|---|---|
-| European SMO / SME / SMD, CSD / CSE, ESD | 1992-98 | 60-pin (INFERENCE) | 8061 for SMD-490 and SMD-333 (FACT, ROM); the rest INFERENCE 8061 | Escort/Fiesta/Mondeo Zetec, Mk1 Mondeo V6 (SMD-357), Escort Cosworth (SMD-190/490), US Cobra J4J1 (SMD-333) |
+| European SMO / SME / SMD, CSD / CSE, ESD | 1992-98 | 60-pin for SME-101 (INFERENCE); the 1995-on boxes UNKNOWN | 8061 for SMD-490 and SMD-333 (FACT, ROM); the rest INFERENCE 8061 | Escort/Fiesta/Mondeo Zetec, Mk1 Mondeo V6 (SMD-357), Escort Cosworth (SMD-190/490), US Cobra J4J1 (SMD-333) |
 | US ML1 | 1994-95 | 104-pin (INFERENCE) | 8065, 2 banks (FACT) | Mustang 3.8 (ML1-111/112), Thunderbird/Cougar 4.6 (ML1-101), CCAQA |
 | US ML2 | 1996-2000 | 104-pin (FACT) | 8065, 2 banks (FACT) | Mustang 3.8/4.6 (ML2-304/309/334/335, CDAN4), Town Car (ML2-333), Explorer 5.0 (ML2-4D1), Ranger (ML2-212/512/102/30D) |
 | US MPC / MP2 | 2002-04 | 104-pin (FACT for the vehicles charted) | 8065, 4 banks (FACT for RZASA/RZAU1) | Crown Vic, Marauder; coil-on-plug F150 |
@@ -36,7 +36,8 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 
 1. **Processor generation, not the label.**
    - FACT: the SMD-490 (Escort Cosworth ANTI) and SMD-333 (Cobra J4J1) boards run 8061 code, yet each uses the CART and DUCE windows of an 81C65 ([families.md](./families.md#european-60-pin-boxes-1992-98-the-crossover)).
-   - FACT: FoCOM calls PowerPC-era Focus and diesel units "EEC-V" [FOC], and a 2003 Focus "EEC-V" board is captioned with a Motorola MPC509 [HPT].
+   - FACT: FoCOM calls Delphi diesel units (DPC-xxx) and the 1998-2006 Focus units (LP2/LP4) "EEC-V" [FOC].
+   - FACT: a 2003 Focus "EEC-V" board is captioned "Motorola MCP509 processor" [HPT]. INFERENCE: that is the MPC509 PowerPC [MPC], so that board is not an 8065 board.
    - So "EEC-IV" and "EEC-V" on a label or in a scan tool do not fix the processor. The image size and reset vectors fix it ([EVP] §1.2), or the marking on the 68-lead flatpack.
 2. **Companion chipset.** FACT [SCAN]: the 1994-95 ML1 images (CCAQA) use only the 81C6x CART and DUCE windows. Every 1996-on image (ML2, MPC, AU Falcon) also uses a 0x0C00/0x0C80 device that the Hardware Reference does not map. INFERENCE: two board generations, the later one with the AICE/DARC-class parts named in a Ford pocket reference [RUS-CHIP] ([chipset.md §3](./chipset.md#3-later-companion-parts-not-in-the-hardware-reference)).
 3. **Ignition kind.** FACT (pin charts): some 104-pin boards read the crank sensor on pins 21/22 and drive the coils:
@@ -52,13 +53,14 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 5. **PATS.** FACT [FSL]: the PATS BOB module puts its six injectors on pins 70, 96, 20, 95, 93 and 94 instead of 75, 101, 74, 100, 73 and 99, and moves the fuel pump relay from 80 to 54. FACT [PF-Z]: Zetec PATS and non-PATS looms differ in the injector wiring.
 6. **Code build per cylinder count.**
    - FACT [RUN]: CDAN4's V6 and V8 images differ in 321 bytes of the code bank. The cylinder count is an instruction immediate at 42 sites (`ldzbw Rx,6` against `ldzbw Rx,8`), ten of which execute in a headless run.
-   - FACT [RUN]: CCAQA's V6 and V8 images share one code bank (11 bytes differ, none a cylinder count).
+   - FACT [RUN], executed code only: the code CCAQA's V6 and V8 images execute in a headless run is byte-identical except one operand, and their bank 8 differs in 11 bytes, none a cylinder count. Interrupt-driven code was not run.
 7. **Case and board outline.** FACT [RUS-104]: the 1997 Taurus/Sable PCM has a larger PCB with different mounting and no heatsink.
 
 ## 3. What is common
 
 - **One 104-pin map for every cylinder count.** FACT, six charts: injectors 1-8 sit on pins 75, 101, 74, 100, 73, 99, 72, 98 on a US I4, a US V6, US V8s and the European BOB (non-PATS).
   - KAPWR is pin 55.
+  - The map is not identical pin for pin: on BOB, pin 76 is the CMP input and the grounds are 24, 51, 77 and 103, where the US charts have CMP on 85 and a ground on 76 (FACT [FSL], [connector-104.md §3](./connector-104.md#3-what-the-table-shows)).
   - VPWR is 71 and 97.
   - Idle air is 83, EVR 47 and the fuel pump relay 80.
 - **The connector part.** FACT [EECT-PIN]: F5SB-14A624-AA = TE 770750-1, terminals TE 776235-1.
@@ -68,17 +70,24 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 
 ## 4. What limits running another cylinder count's strategy
 
-**The evidence points to the board, not the code, as the limit wherever Ford built both versions.**
+**INFERENCE: the evidence points to the board, not the code, as the limit wherever Ford built both versions.**
 
 1. **The code exists for both counts, but it is not interchangeable by calibration.**
    - FACT [RUN]: CDAN4 bakes the cylinder count into its code. A V8 image is a different build from a V6 image of the same strategy, so a V6 image cannot be made to run eight cylinders by editing calibration.
    - FACT [CAT]: Ford shipped both builds (ten V6 and thirteen V8 public images).
-   - CCAQA is one build for both counts (FACT [RUN]), so there it is calibration.
+   - CCAQA's executed code is the same for both counts (FACT [RUN]), so there the count comes from calibration (INFERENCE; where CCAQA reads it is not traced yet).
 2. **The board build changes with the cylinder count.** FACT [CAT]: hardware codes split V6 from V8 within both strategies.
    - INFERENCE (medium): the difference is the population of injector 7 and 8 drivers and the fourth coil driver behind pins 72, 98 and 104, which the V6 charts mark unused ([connector-104.md](./connector-104.md#2-output-and-supply-pins-across-cylinder-counts)).
    - This is exactly what a board photo would confirm.
-3. **Depopulated pads exist.** FACT [STM]: on a 2002 Escape 3.0 V6 board, 8 coil-driver pads with 6 parts fitted. That is a V6 board laid out for eight coil drivers. If the same holds for injector drivers, a V6 board could be brought up to V8 by fitting parts. That is UNKNOWN until a board is inspected.
-4. **One European box may already carry six drivers on four-cylinder cars.** FACT [XA]: SMD-586 is listed for both 4-cylinder (ELBA, PIPE, PLOT) and V6 (LAND, LIFE) Mondeos. INFERENCE: a 4-cylinder SMD-586 has the V6's injector drivers. The list admits errors; continuity from a 4-cylinder SMD-586's injector-5 and injector-6 pins settles it.
+3. **Depopulated pads exist on at least one board type.**
+   - FACT that one observer reports it [STM]: wrecker boards "similar (but not identical)" to a 2002 Escape 3.0 V6 PCM had 8 pads with 6 TO-220-style parts fitted. The author guessed the parts are the coil drivers.
+   - INFERENCE: a V6 board laid out for eight high-current drivers.
+   - If the same holds for injector drivers, a V6 board could be brought up to V8 by fitting parts. That is UNKNOWN until a board is inspected.
+4. **One European box may carry six drivers on four-cylinder cars.**
+   - FACT [XA]: SMD-586 is listed for both 4-cylinder (ELBA, PIPE, PLOT) and V6 (LAND, LIFE) Mondeos.
+   - CONFLICT: FoCOM gives MLF-427/4G7 for the 1997-98 Mondeo V6 [FOC], and the list admits errors.
+   - INFERENCE (weak): a 4-cylinder SMD-586 has the V6's injector drivers.
+   - Its connector size is also UNKNOWN. Continuity from a 4-cylinder SMD-586's injector-5 and injector-6 pins settles it.
 5. **Ignition kind is a board property.** FACT (charts): integrated-ignition boards read the CKP and drive coils; external-module boards do neither. INFERENCE: an integrated-ignition strategy (36-1 in, coils out) cannot run on an external-EDIS board without that hardware, and the reverse leaves the coil drivers idle. For EDIS-4/6 engines, an external-EDIS board needs only PIP in and SAW out at any cylinder count.
 6. **PATS and pin maps.** FACT [FSL]: on BOB the injector pins depend on whether the module is a PATS build. A strategy built for one map drives the wrong pins on the other board unless the loom is re-pinned (INFERENCE).
 

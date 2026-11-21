@@ -49,9 +49,9 @@
 
 The scan's dynamic accesses come from the V1 core, which takes no interrupts, so they cover background code only.
 
-**INFERENCE (medium):**
-- The 0x0C00/0x0C80 device is one of the later parts the pocket reference lists.
-- AICE fits 0x0C80-0x0C9F: 14 channels × 2 bytes = 28 bytes, and [EVP] records about 12,700 *reads* there on CBR2. A results-register block that the CPU only reads matches that.
+**INFERENCE (medium):** the 0x0C00/0x0C80 device is one of the later parts the pocket reference lists.
+
+**Speculation (low):** AICE would fit 0x0C80-0x0C9F. 14 channels × 2 bytes = 28 bytes, and [EVP] records about 12,700 *reads* there on CBR2, which looks like a results-register block that the CPU only reads. Nothing ties the name to the address.
 
 So there are at least two board chipset generations: ML1 (1994-95) and ML2 onward. Settling the device needs one of:
 - a photo of a 1996-on board with the companion chips legible;
