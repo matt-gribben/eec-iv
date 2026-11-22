@@ -1,0 +1,22 @@
+{"ok":true,"cmd":"load","name":"ANY1.bin","size":57344,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0xFFFF","hooks":{"table":"0x62FD","byte_function":"0x61DB","word_function":"0x6251"},"definition":null,"definition_match":{"kind":"none","text":"no verified definition"},"a9l_features":false,"ledger":null,"capabilities":[],"identity":{"strategy":"v3-58665f2f230dd1ef","calibration":"8e248ca6816fa260","fingerprint":"ck@3848-resetaf6f3feeead530bf","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":false,"cmd":"plant","error":"plant engine needs an engine profile, and this image's strategy is not GUFB (A9L) (no verified definition); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"run","instructions":4219772,"seconds":6.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":6.0000004,"pc":"0x4843"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"run","instructions":7030516,"seconds":10.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":16.0000008,"pc":"0x62D2"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"read","addr":"0x0724","bytes":[0,0,0,0,0,0,0,0]}
+{"ok":true,"cmd":"read","addr":"0x0570","bytes":[0,0,0,0,0,0,0,0,0,0,0,0]}
+{"ok":true,"cmd":"read","addr":"0x004E","bytes":[0,16]}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"run","instructions":7030562,"seconds":10.0000012,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":26.000002,"pc":"0xA4B8"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"read","addr":"0x0724","bytes":[0,0,0,0,0,0,0,0]}
+{"ok":true,"cmd":"read","addr":"0x0570","bytes":[0,0,0,0,0,0,0,0,0,0,0,0]}
+{"ok":true,"cmd":"read","addr":"0x004E","bytes":[0,16]}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"run","instructions":702968,"seconds":1.0000002,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":27.0000022,"pc":"0xA9CB"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"run","instructions":5624954,"seconds":8.0000004,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":35.0000026,"pc":"0x89AB"}
+{"ok":false,"cmd":"engine","error":"the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)"}
+{"ok":true,"cmd":"read","addr":"0x0724","bytes":[0,0,0,0,0,0,0,0]}

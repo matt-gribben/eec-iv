@@ -23,6 +23,7 @@
 
 use crate::bus::Bus;
 use crate::cpu::Cpu;
+use crate::decode::Kind;
 use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey};
 use crate::ledger::{LedgerMatch, Registry};
 
@@ -147,9 +148,17 @@ pub struct TableCursor {
     /// can stop a search and return into its loop; the stack pointer is the same when it
     /// returns, so the search keeps its start instead of taking the advanced pointer as a new
     /// one. An interrupt handler's own search runs at a lower stack pointer and has its own entry.
-    active: Vec<(u16, u16)>,
+    /// The third field is the return address on the stack when the search started.
+    active: Vec<(u16, u16, u16)>,
+    /// Where each lookup was called from: (table or function address, return address on the
+    /// stack at the lookup), at most [`MAX_CALLERS`] per address, in the order first seen.
+    callers: Vec<(u16, u16)>,
     last_pc: u16,
 }
+
+/// Call sites kept per table or function (A9L's most called function, the RPM normaliser
+/// 0x8CDE, has 8).
+pub const MAX_CALLERS: usize = 32;
 
 /// Bytes per point of a byte (X, Y) or word (X, Y) function.
 fn fn_step(word: bool) -> u16 {
@@ -196,10 +205,10 @@ impl TableCursor {
         let sp = cpu.sp();
         // Searches at a lower stack pointer belong to handlers that have returned (or to a
         // machine that was reset); they cannot finish any more.
-        self.active.retain(|&(s, _)| s >= sp);
+        self.active.retain(|&(s, _, _)| s >= sp);
         let ptr = cpu.bus.peek16(h.ptr as u16);
         let step = fn_step(h.word);
-        if let Some(i) = self.active.iter().position(|&(s, _)| s == sp) {
+        if let Some(i) = self.active.iter().position(|&(s, _, _)| s == sp) {
             let start = self.active[i].1;
             let k = ptr.wrapping_sub(start);
             if ptr >= start && k.is_multiple_of(step) && k / step < MAX_FN_POINTS {
@@ -207,7 +216,19 @@ impl TableCursor {
             }
             self.active.swap_remove(i);
         }
-        self.active.push((sp, ptr));
+        // The search routines are entered by a call (through a short entry that sets the sign
+        // flags), so the top of the stack is the caller's return address.
+        self.active.push((sp, ptr, cpu.bus.peek16(sp)));
+    }
+
+    #[cold]
+    fn add_caller(&mut self, addr: u16, ret: u16) {
+        if self.callers.contains(&(addr, ret)) {
+            return;
+        }
+        if self.callers.iter().filter(|c| c.0 == addr).count() < MAX_CALLERS {
+            self.callers.push((addr, ret));
+        }
     }
 
     #[cold]
@@ -223,19 +244,23 @@ impl TableCursor {
         let state = b.periph.states;
         // The lookup reads row + 1 too, but with no weight when the position is exact.
         let max_row = (row as u8).saturating_add((row.fract() > 0.0) as u8);
+        // The table routine is entered by a call (through a short entry such as UTabLu16), so
+        // the top of the stack is the caller's return address.
+        let ret = b.peek16(cpu.sp());
         match self.hits.iter_mut().find(|(a, _)| *a == table) {
             Some((_, hit)) => *hit = Hit { row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
             None => self.hits.push((table, Hit { row, col, ncols, max_row, state, count: 1 })),
         }
+        self.add_caller(table, ret);
     }
 
     #[cold]
     fn record_fn(&mut self, cpu: &Cpu, h: FuncHook) {
         let sp = cpu.sp();
-        let Some(i) = self.active.iter().position(|&(s, _)| s == sp) else {
+        let Some(i) = self.active.iter().position(|&(s, _, _)| s == sp) else {
             return; // the search started before the cursor was watching
         };
-        let (_, start) = self.active.swap_remove(i);
+        let (_, start, ret) = self.active.swap_remove(i);
         if start < self.rom_start {
             return;
         }
@@ -250,6 +275,7 @@ impl TableCursor {
             Some((_, old)) => *old = hit(old.count + 1),
             None => self.fn_hits.push((start, hit(1))),
         }
+        self.add_caller(start, ret);
     }
 
     pub fn get(&self, table: u16) -> Option<Hit> {
@@ -274,12 +300,41 @@ impl TableCursor {
         v
     }
 
+    /// The return addresses the lookups of `addr` (a table or a function) came back to, ascending.
+    /// [`call_site`] turns one into the call instruction before it.
+    pub fn callers(&self, addr: u16) -> Vec<u16> {
+        let mut v: Vec<u16> = self.callers.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
+        v.sort_unstable();
+        v
+    }
+
     /// Forgets the lookups (after a reset); the hooks stay.
     pub fn clear(&mut self) {
         self.hits.clear();
         self.fn_hits.clear();
         self.active.clear();
+        self.callers.clear();
         self.last_pc = 0;
+    }
+}
+
+/// The call instruction that returns to `ret`: a 3-byte `call` at `ret - 3` or a 2-byte `scall`
+/// at `ret - 2`, as decoded now, with its target. When both decode, the one whose target is
+/// nearer below `hook` (the lookup routine's hooked instruction) wins. `None` when neither is a
+/// call (the return address was pushed some other way).
+pub fn call_site(cpu: &Cpu, ret: u16, hook: u16) -> Option<(u16, u16)> {
+    let found = |back: u16| {
+        let at = ret.wrapping_sub(back);
+        let ins = cpu.decode_at(at);
+        match ins.kind {
+            Kind::Call { target } | Kind::Scall { target } if ins.len as u16 == back => Some((at, target)),
+            _ => None,
+        }
+    };
+    let dist = |t: u16| if t <= hook { hook - t } else { u16::MAX };
+    match (found(3), found(2)) {
+        (Some(a), Some(b)) => Some(if dist(b.1) < dist(a.1) { b } else { a }),
+        (a, b) => a.or(b),
     }
 }
 

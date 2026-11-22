@@ -1,0 +1,19 @@
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 110}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 159}
+{"cmd": "set_pip_rpm", "rpm": 800, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 10}
+{"cmd": "undefined"}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 3}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 230}
+{"cmd": "run", "seconds": 8}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 60}
+{"cmd": "run", "seconds": 8}
+{"cmd": "undefined"}

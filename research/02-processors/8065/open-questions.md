@@ -8,7 +8,7 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 
 | ID | Issue | Positions | Tentative resolution |
 |----|-------|-----------|----------------------|
-| C1 | Max clock | Ford Table 1-2: **20 MHz** max for 8065; eectuning EEC-V strategies often list **24 MHz** | Prefer configurable crystal; measure module XO; do not assume 15 MHz 8061 defaults. Each image's crystal is ROM-decidable (io-timing.md C21, §12.2) |
+| C1 | Max clock | Ford Table 1-2: **20 MHz** max for 8065; eectuning EEC-V strategies often list **24 MHz** | Prefer configurable crystal; measure module XO; do not assume 15 MHz 8061 defaults. Each image's crystal is ROM-decidable (io-timing.md C21, §12.2). Update 2026-11-22: NGIC9 and NGICA2Z hold two time constants that assume a 4 µs tick, i.e. 24 MHz (INFERENCE, strong; [v2-groundwork/README.md](v2-groundwork/README.md) §d) |
 | C2 | A/D conversion time | Table cell **8.7 µs** vs software prose **26.1 µs minimum** @ 20 MHz | **Resolved:** 174 machine states (Table 6-8, Fig 6-31, PDF 240, pocket B3); 8.7 µs = 174 crystal periods. [io-timing.md §5.1](../../05-hardware-io/io-timing.md#51-the-8065-87-µs-vs-261-µs-conflict-c20-resolved) |
 | C3 | 32 of 40 IRQs: HSI vs HSO | Wikipedia says HSI/HSO event system; Ford prose assigns **32 to HSO functions** | Prefer Ford manual |
 | C4 | Dual 8065 in late EEC-IV | chipsetc.com claims two 8065s in 1994 | **Unverified** — need PCB photos / part marks |
@@ -49,7 +49,7 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 | ID | Question | Notes |
 |----|----------|-------|
 | S1 | Exact production **memory maps** for common EEC-V families (e.g. CRA*, CBA*, etc.) | Pilot map is template only |
-| S2 | How often is **I/O expander mode** used in production PCMs? | Affects pin mux model priority |
+| S2 | How often is **I/O expander mode** used in production PCMs? | Affects pin mux model priority. **Answered 2026-11-22 (FACT):** every traced EEC-V family enables expansion and uses the expander from boot or the first tick (CCAQA), and P3M writes LSSO A and reads LSSI D every tick; four families wait in the tick ISR on an expander loopback. See [v2-groundwork/README.md](v2-groundwork/README.md) §f (H1-H3) |
 | S3 | DUCE register map complete? | Needed for PWM/HLOS strategies |
 | S4 | DARC vs EBC naming | Community uses DARC; Ford manuals emphasize EBC/SCP on 81C66 |
 | S5 | Single-bank 8065 module list | P3M + Australian units mentioned |
@@ -62,7 +62,7 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 
 | ID | Question |
 |----|----------|
-| M1 | Best golden tests: which public multi-bank BIN has known good disassembly + documented vectors? |
+| M1 | Best golden tests: which public multi-bank BIN has known good disassembly + documented vectors? **Answered 2026-11-22:** all eight public families now have traced vector tables, mask sites and handler addresses, with a per-family oracle: [v2-groundwork/README.md](v2-groundwork/README.md) §a, §f |
 | M2 | Can SAD806x execution traces be used as differential oracle? |
 | M3 | Minimum DUCE stub for KOEO self-test pass? |
 | M4 | Does any open emulator already implement 8065 banking (private tools referenced on pcmhacking)? |
@@ -85,7 +85,7 @@ Items that remain **UNKNOWN**, **CONFLICT**, or need primary-table transcription
 1. ~~Manually transcribe Table 6-6~~ **done**. ~~Transcribe 40-vector Table 6-20~~ **done**.  
 2. Finish **Table 6-5** dual-map (R≠W aliases, LSI/HSO state regs) into [tables.md](tables.md).  
 3. Clean **Table 6-16** per-instruction bank-select grid (or derive from §6-5.13.2 prose rules).  
-4. Pick one well-known multi-bank EEC-V BIN; map reset bank, vector contents, first `BANKn`/`ROMBANK` uses.  
+4. ~~Pick one well-known multi-bank EEC-V BIN; map reset bank, vector contents, first `BANKn`/`ROMBANK` uses.~~ **done 2026-11-22** for every public family → [v2-groundwork/](v2-groundwork/README.md).  
 5. Resolve clock on one physical module (read crystal marking / scope).  
 6. Build Step D errata test case if silicon available.  
 7. Expand DUCE/EBC into `research/05-hardware-io/`.  

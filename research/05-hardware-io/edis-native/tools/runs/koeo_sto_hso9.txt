@@ -1,0 +1,8 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 12 kam=5 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 hsi=e7 occ=3:100:30:84:02 fpm=930:3:7 freq=7:2000 hso from=8
+key cycle after 5 s; times below are from the start of the main run
+hso ch2: sets 0 | high us - | low us -
+hso ch5: sets 0 | high us - | low us -
+hso ch8: sets 0 | high us - | low us -
+hso ch9: sets 203 | high us n=7 min=5026 med=5028 max=5030 | low us n=8 min=20105 med=55303 max=3290760
+hso cha: sets 0 | high us - | low us -
+hso set order: 

@@ -21,9 +21,10 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 7] = [
+const FILES: [&str; 8] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
+    "engines/ford-cologne-4.0-ohv-1993.toml",
     "hardware/mustang-50-sefi-maf-1989.toml",
     "hardware/scorpio-cosworth-boa-ema100-1991.toml",
     "vehicles/mustang-50-t5-1989.toml",
@@ -79,6 +80,28 @@ fn the_boa_engine_alone_lacks_manifold_volume_and_inertia() {
     let r = EngineDef::from_doc(s.get(Schema::Engine, "ford-cosworth-boa-2.9-24v").unwrap()).unwrap_err();
     assert_eq!(r.fields(), vec!["induction.manifold_volume", "friction.inertia"], "{r}");
     assert!(r.to_string().contains("UNKNOWN in the file"), "{r}");
+}
+
+/// ANY1's engine (EDIS E4 plan, R2): the file is refused for exactly the fields it leaves
+/// UNKNOWN, and its sourced geometry is a 4.0 V6 firing 1-4-2-5-3-6.
+#[test]
+fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
+    let s = set();
+    let d = s.get(Schema::Engine, "ford-cologne-4.0-ohv-1993").unwrap();
+    let r = EngineDef::from_doc(d).unwrap_err();
+    let want = vec!["cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    assert_eq!(r.fields(), want, "{r}");
+    assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
+    // The refused fields are the required ones the file labels UNKNOWN, and no others.
+    let unknown: Vec<&str> = EngineDef::REQUIRED.iter().copied().filter(|p| d.field(p).is_some_and(|f| f.label == Label::Unknown)).collect();
+    assert_eq!(unknown, want);
+    let num = |p: &str| d.field(p).unwrap().si().unwrap();
+    assert_eq!(d.field("geometry.cylinders").unwrap().v, Some(Value::Int(6)));
+    assert_eq!(d.field("geometry.firing_order").unwrap().v, Some(Value::Array([1, 4, 2, 5, 3, 6].map(Value::Int).to_vec())));
+    // Bore x stroke x 6 agrees with the stated displacement within 1 %.
+    let swept = std::f64::consts::PI / 4.0 * num("geometry.bore").powi(2) * num("geometry.stroke") * 6.0;
+    assert!((swept / num("geometry.displacement") - 1.0).abs() < 0.01, "{swept} m3");
+    assert!((num("geometry.displacement") - 4.0e-3).abs() < 1e-9);
 }
 
 #[test]

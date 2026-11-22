@@ -179,10 +179,10 @@ A9L has no CID sensor (Hpcid [0x9e66] = 0). It finds cylinder 1 from a **narrow 
   - **MPH = 0.9 · f_Hz**, which is **4000 rising edges per mile**;
   - minimum speed seen is 3.5 MPH (one edge per 255 ms).
   - **UNKNOWN**: the physical sensor's pulses per mile. The ROM only fixes the 4000-per-mile scaling, given the 8.8 assumption.
-- **FACT**: code 29 (VSS), continuous check at 74e2-754f, is **disabled on A9L**.
-  - 74e2 reads Vsssw from `[R78+f9]` = 0x8eda − 7 = **0x8ed3 = 0**, so `djnz` skips the test.
-  - The listing's label "Vsssw" on byte 0x8fd3 (= 1) is a SAD mislabel; the code never reads that byte.
-  - For reference, if the test were enabled: Vstype ≠ 0, and TRLOAD [0x9e5c] = 3 (< 4) selects the manual-transmission branch.
+- **FACT**: code 29 (VSS), continuous check at 74e2-754f, is **enabled on A9L**. (Corrected 2026-11-22; this note said "disabled" before.)
+  - 74e2 is `b3,79,f9,00,42` = `ldb R42,[R78+00f9]`. Mode byte 0x79 has bit 0 set, so the offset is a **16-bit** 0x00F9, not the signed short −7. It reads Vsssw at 0x8eda + 0xf9 = **0x8fd3 = 1**, so `djnz` falls through and the test runs. The listing's "Vsssw" label on 0x8fd3 is correct.
+  - Measured (eec-bench, `emulator/docs/plans/evidence/faults/coils/vss_*.out`): engine held at 1500 RPM in neutral with no road speed for 15 s stores 29 (KAM 0x7C7 = 0x80); at 1400 RPM, or with 0x8fd3 patched to 0, nothing is stored.
+  - Vstype ≠ 0, and TRLOAD [0x9e5c] = 3 (< 4) selects the manual-transmission branch.
   - Conditions: closed throttle (Cl_thrtl Rd0.7), **and** Load ≤ Vsload [0x8f6e] = 0x0CCD, **and** Rpmx4 ≥ Vsmmin [0x8fd0] = 0x1770 (**1500 RPM**). That is a coast-down in gear.
   - If those hold for Vsstmr ≥ Vsstim [0x8fd4] = 0x18 (3 s) with Mph_FiltH ≤ Vssmn1 [0x8fd2] = **10 MPH**, the code is logged. Vsamin [0x8fce] = 0x2260 applies only to the auto-transmission (Ndsflg) branch.
   - **Simulator rule**: VSS = 0 is harmless for diagnostics. VSS still feeds speed-dependent logic (high-speed spark retard 980d, limiters, cruise), so drive it in proportion to road speed when simulating driving.
@@ -612,7 +612,7 @@ Each code is a KAM bit, mapped through the table at 0x7143 (scanned MSB first).
 | 31 / 32 / 34 / 35 / 33 | EVP out of range, or no EVP response to EVR | FACT |
 | 41 / 91 | ≥ 240 s warm (Atmr2 > Vegotm), more than 10 closed→part→closed throttle cycles (Vptcnt), EGO crossings < Vegosw 8 (7452-74dd) | FACT. Not traced yet: where the crossing count is reset |
 | 87 / 95 / 96 | Fuel-pump circuit: OCC no change; FPM on while the pump is off for > 1 s; FPM off while the pump is on | FACT |
-| 29 | Disabled (Vsssw [0x8ed3] = 0) | FACT |
+| 29 | Enabled (Vsssw [0x8fd3] = 1; read with a 16-bit offset) | FACT (corrected 2026-11-22; measured) |
 
 ### 9.3 Behaviour to model on outputs
 
@@ -631,7 +631,7 @@ Each code is a KAM bit, mapped through the table at 0x7143 (scanned MSB first).
 - **Listing mislabels**:
   - (Corrected 2026-11-19.) Spout_low_time is 0x248 and Dwell 0x23C, as the header says: `[R74+ca]` and `[R74+be]` with R74 = 0x27E and signed short offsets. An emulator run confirms 0x248; Dwell follows from the same arithmetic and was not checked at run time.
   - 0x110 is VCAL, not VSS.
-  - Vsssw is read from 0x8ed3 (= 0), not the labelled 0x8fd3, so VSS code 29 is disabled.
+  - Vsssw is read from the labelled 0x8fd3 (= 1) through a 16-bit offset, so VSS code 29 is enabled (corrected 2026-11-22; an earlier reading took the offset as signed short −7 and gave 0x8ed3).
   - The comments on the Cranking-clear test say "ECTCNT <= 8"; the code requires ≥ 8.
   - Fuelpw is in 4.8 µs units, not ms.
 - **A9L has a dormant EDIS path** (§5.6): one calibration byte, Hphidres 0x9449, turns SPOUT into an EDIS SAW.

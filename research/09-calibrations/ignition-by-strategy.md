@@ -25,7 +25,8 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 - **EDIS-8:** CZAJL/DZA1. SAW on HSO 8, multi-spark enabled.
 - **TFI with a dormant SAW path:** about 30 images in 10 groups, including all of GUFB/A9L (Hphidres 0x9449 = 0). Setting the guard byte gives a SAW in the emulator; this was tested on A9L, M0M2 and C1A1.
 - **TFI with no SAW code:** the rest (CBAZA, AHACA/AHACB, LHBL, LA3, PE and others).
-- **Unknown:** dantob 91DA/93DA do not respond to PIP on the bench. P3M is 8065 code and is not run.
+- **TFI behind a start gate:** dantob 91DA/93DA ignore PIP until a code arrives on HSI7, then drive SPOUT on HSO5 at 50 % (§C; INFERENCE: a vehicle-security receiver).
+- **Not run:** P3M is 8065 code.
 - **Cylinder count.** It is FACT from the strategy's PIPsC index into Ford's RPM-constant table. It agrees with the injector-channel count wherever both exist.
 
 ## Classification table
@@ -60,22 +61,25 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 ### C. No SAW code, SPOUT-like output in the run (TFI)
 - **FACT:** none of the six SAW byte patterns appear anywhere in these ROMs.
 - **INFERENCE:** that these strategies have no SAW path at all.
-- The SPOUT channel is one pulse per PIP with a width that scales with the period. The narrow ch4/ch9 pulses in some images are other functions, not SAW.
+- The SPOUT channel is one pulse per PIP. Its width follows one of two rules (FACT, measured at 800 and 2500 RPM, [`hw-requirements/`](./hw-requirements/README.md) column `ignition_pulse_by_speed`; corrected 2026-11-22, this section said every width "scales with the period"):
+  - **50 % duty at every speed**, so the width scales with the PIP period: DC/LUX0, A1C, the LA3, LA/LB2 and PE families, VP1, L2L, 8SD, aa, dantob 0DDB/87DA/90DA/91DA/93DA.
+  - **A fixed high time** of about 1.2, 2.4 or 3.0 ms, so the duty falls with speed (0.60-0.70 at 800 RPM, 0.20-0.40 at 2500 RPM): CBAZA, CBAZ0, AHACA, AHACB, LHBL0/1/2, ELK1, BAN1, JOY0, SUB2, 300M/E290. INFERENCE: these strategies time the dwell themselves, as an ignition module with computer-controlled dwell would need. Which module each was built for is UNKNOWN (hardware).
+- The Output column gives the channel and the rule. The narrow ch4/ch9 pulses in some images are other functions, not SAW.
 
 | Strategy id | Members | Cyl | Output |
 |---|---|---|---|
-| v3-55916edc | CBAZA FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; KID2 T4M02 | 8 | ch8 |
-| v3-0435285a | CBAZ0 HUG2 (2.0 µs tick) | 8 | ch8 |
-| v3-a8fe93d3 | CBAZ0 P5X0 | 6 | ch8 |
-| v3-2ae6734f, v3-89c72f58 | AHACA BIO0, MOB1; AKC0 | 8 | ch8 |
-| v3-c5684ca9, v3-b6cca376 | AHACB HOG0, VEX1, VEX1/WAY1; BERTHA | 8 | ch8 |
-| v3-9b7813e5, v3-cac645bb, v3-720e2415, v3-d9f7c296 | LHBL0 C3P1; C3P2, C3P3, ICY1; LHBL1 P2Y0; LHBL2 ALT0, KID2 LHBL0 | 8 | ch5 |
-| v3-d94354c3 | ELK1 U2L1 | 8 | ch5 |
-| v3-75ea4256 | KID2 SUB2 | 6 | ch5 |
-| v3-3d849aa6 | KID2 BAN1, diff/KID2 | 8 | ch5 |
-| v3-6c2c1f41 | JOY0 | 8 | ch5 |
+| v3-55916edc | CBAZA FCL0, J4J1, L4C1, S4M1, T4M0, U4P0, W4H0, ZA0; KID2 T4M02 | 8 | ch8, 1.2 ms high (0.61 → 0.20) |
+| v3-0435285a | CBAZ0 HUG2 (2.0 µs tick) | 8 | ch8, 1.2 ms high (0.63 → 0.20) |
+| v3-a8fe93d3 | CBAZ0 P5X0 | 6 | ch8, 3.0 ms high (0.64 → 0.37) |
+| v3-2ae6734f, v3-89c72f58 | AHACA BIO0, MOB1; AKC0 | 8 | ch8, 1.2 ms high (0.63 → 0.20) |
+| v3-c5684ca9, v3-b6cca376 | AHACB HOG0, VEX1, VEX1/WAY1; BERTHA | 8 | ch8, 1.2 ms high (0.63 → 0.20) |
+| v3-9b7813e5, v3-cac645bb, v3-720e2415, v3-d9f7c296 | LHBL0 C3P1; C3P2, C3P3, ICY1; LHBL1 P2Y0; LHBL2 ALT0, KID2 LHBL0 | 8 | ch5, 1.2 ms high (0.60-0.63 → 0.20) |
+| v3-d94354c3 | ELK1 U2L1 | 8 | ch5, 1.2 ms high (0.63 → 0.20) |
+| v3-75ea4256 | KID2 SUB2 | 6 | ch5, 3.0 ms high (0.64 → 0.37) |
+| v3-3d849aa6 | KID2 BAN1, diff/KID2 | 8 | ch5, 1.2 ms high (0.63 → 0.20) |
+| v3-6c2c1f41 | JOY0 | 8 | ch5, 1.2 ms high (0.63 → 0.20) |
 | v3-46736244 | A1C | 8 | ch5, 50 % |
-| v3-7d3a056c | 300M, E290 | 8 | ch5 |
+| v3-7d3a056c | 300M, E290 | 8 | ch5, 2.4 ms high (0.70 → 0.40) |
 | v3-3f861e08, v3-ee58d488 | DC/DC, DC/DE, LUX0/DE; LUX0/DA1, DB1, KID2/DA1 | 8 (static: `ldzbw R30,[Rf0+5]` at 0x3d11, [0x8e05] = 8; not reached in the run) | ch5, 50 % |
 | v3-a6b72125, v3-76248ade, v3-179893db | LA3 family: la3, LA3, 8UA, LB3; LA3_MAF; LA3_SD | 4 (README: 1988 T-bird 2.3T; no RPM table) | ch5, 50 % |
 | v3-2604f6ff, v3-9fd45e71 | LA, LB2 | UNKNOWN | ch5, 50 % |
@@ -85,13 +89,11 @@ Labels are FACT, INFERENCE and UNKNOWN. What EDIS does on the module side is in
 | v3-ecd7f4b6 | 8SD | 4 (README: 1988 Ranger 2.3) | ch5, 50 % |
 | v3-a32e7c74 | aa.bin | 6 (README: 1985 Granada 2.8 V6) | ch5, 50 % |
 | v3-c50e18b9, v3-ab468791, v3-e03e313f | dantob 0DDB; 7DAC, 7DBC; 0DBF | UNKNOWN | ch5, 50 % |
+| v3-e4b612dc, v3-775a72c4 | dantob 91DA: 1DCD, 1DKD, 3DBC; 93DA: 3DAC | 6 (3 grouped injector channels, HSO 2, 6, 7) | ch5, 50 %, only after the HSI7 start gate opens (below) |
 
 ### D. Ignition UNKNOWN
-- **v3-e4b612dc** (dantob 1DCD, 1DKD, 3DBC) and **v3-775a72c4** (3DAC):
-  - HSI0 is enabled (hsi_mask 0xA5), but the image never processes PIP: there is no spark or injector output at 2, 3 or 4 PIPs/rev.
-  - The static PIPsC read gave 0x6c / 0x00, which is invalid, so the base registers were probably not final yet.
-  - No SAW byte patterns are present.
 - **v3-f2952ea2** KID2/P3M: 8065 code; it does not run.
+- **Moved to §C (2026-11-22): v3-e4b612dc and v3-775a72c4** (dantob 91DA and 93DA). This section called their ignition UNKNOWN because the images never processed PIP on the bench. FACT (traced and run, [`hw-requirements/README.md`](./hw-requirements/README.md) item 8): the PIP handler (93DA 3DAC at 0x289A) returns at once while RC5 bit 6 is set. The code at 0x2EC8 sets that bit only while no code has been received (RA0 bit 4 clear), the enable byte [Rf0+0x15] is non-zero, engine speed is below [Rf0+0xE], a load word is below [Rf0+0xC] and a time-since-start counter is past [Rf0+0x14]; if any of the first four fails it sets RA0 bit 4, so the gate stays open from then on. The HSI7 handler times rising edges (a 0 bit is 775-864 timer counts, a 1 bit twice that) into an 11-bit word and compares it with [Rf0+0x10] = 0x09B. With that code sent (`train7=09b:11:820`) all four images fuel and fire. INFERENCE: a vehicle-security code receiver; a forum list in the catalogue gives 3DAC as '1994 XG 4.0L Manual. with Smartlock' (see [`../06-diagnostics/pats.md`](../06-diagnostics/pats.md) §4a).
 
 ## Best test images and how each emits SAW
 

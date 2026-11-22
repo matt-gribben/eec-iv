@@ -17,8 +17,12 @@
 //   every=S
 //   wr=ADDR             report the PCs that change byte ADDR (and how often)
 //   watch=PC:ADDR       print word at ADDR each time PC executes (first 40)
+//   wgap=S              with watch: print at most once per S seconds per PC, with no 40-line cap
 //   stob=BIT            decode STO blocks on BIDI latch bit BIT
 //   sto=BIT             decode STO blocks on LSO bit BIT
+//   stoh=CH             decode STO blocks on HSO channel CH from the hso_log commands of the main
+//                       run (channel = cmd & 0x0F, level = cmd & 0x10, as Periph::hso_fire; repeated
+//                       levels collapse to changes; the log limit is raised above for every run)
 //   lsomask=HEX         LSO bits the lso report watches (default BF: bit 6 is the watchdog toggle)
 //   lso                 print every LSO/BIDI change (time, value) after `from`
 //   from=S              start time for lso/hso reports (default secs-1)
@@ -57,6 +61,8 @@ fn main() {
     let mut watches: Vec<(u16, u16)> = Vec::new();
     let mut sto: Option<u8> = None;
     let mut stob: Option<u8> = None;
+    let mut stoh: Option<u8> = None;
+    let mut wgap: Option<f64> = None;
     let mut bidi_log: Vec<eec_emu::periph::PortChange> = Vec::new();
     let mut lso = false;
     let mut lsomask: u8 = 0xBF;
@@ -94,6 +100,8 @@ fn main() {
             "watch" => watches.push((hx(f[0]) as u16, hx(f[1]) as u16)),
             "sto" => sto = Some(v.parse().unwrap()),
             "stob" => stob = Some(v.parse().unwrap()),
+            "stoh" => stoh = Some(v.parse().unwrap()),
+            "wgap" => wgap = Some(v.parse().unwrap()),
             "lso" => lso = true,
             "lsomask" => lsomask = hx(v) as u8,
             "hso" => hso = true,
@@ -174,14 +182,17 @@ fn main() {
     }
     let fromst = t0 + (from.max(0.0) * sps) as u64;
     let hooks = eec_emu::tables::find_hooks(&cpu.bus);
-    // (table, ncols) -> (count, callers, row, col); (func, word) -> (count, callers, input min, max)
-    let mut tl: BTreeMap<(u16, u8), (u64, std::collections::BTreeSet<u16>, u16, u16)> = BTreeMap::new();
+    // (table, ncols) -> (count, callers, row, col of the latest lookup, 8.8 as tables::TableCursor
+    // reads them: integer in the hook's register, fraction in the register below it);
+    // (func, word) -> (count, callers, input min, max)
+    let mut tl: BTreeMap<(u16, u8), (u64, std::collections::BTreeSet<u16>, f64, f64)> = BTreeMap::new();
     let mut fl: BTreeMap<(u16, bool), (u64, std::collections::BTreeSet<u16>, u16, u16)> = BTreeMap::new();
     let mut prev_pc: u16 = 0;
     let mut next_samp = t0;
     let mut wrlog: BTreeMap<(u16, u16), u64> = BTreeMap::new();
     let mut wrfirst: BTreeMap<(u16, u16), (f64, u8, u8)> = BTreeMap::new();
     let mut wcount: BTreeMap<u16, usize> = BTreeMap::new();
+    let mut wnext: BTreeMap<u16, u64> = BTreeMap::new();
     let mut lso_prev = (cpu.bus.periph.lso & lsomask, cpu.bus.periph.bidir_out);
     let mut lso_lines: Vec<String> = Vec::new();
     let mut adt_i = 0;
@@ -225,7 +236,18 @@ fn main() {
         for w in &watches {
             if cpu.pc == w.0 {
                 let c = wcount.entry(w.0).or_default();
-                if *c < 40 {
+                let due = match wgap {
+                    Some(g) => {
+                        let n = wnext.entry(w.0).or_insert(t0);
+                        let d = cpu.states >= *n;
+                        if d {
+                            *n = cpu.states + (g * sps) as u64;
+                        }
+                        d
+                    }
+                    None => *c < 40,
+                };
+                if due {
                     println!("watch {:04x} t={:.3} [{:04x}]={:04x}", w.0, (cpu.states - t0) as f64 / sps, w.1, cpu.bus.peek16(w.1));
                 }
                 *c += 1;
@@ -238,11 +260,12 @@ fn main() {
                 if cpu.pc == h.pc {
                     let base = cpu.bus.peek16(h.base as u16);
                     let n = cpu.bus.peek8(h.ncols as u16);
-                    let e = tl.entry((base, n)).or_insert((0, Default::default(), 0, 0));
+                    let pos = |r: u8| cpu.bus.peek8(r as u16) as f64 + cpu.bus.peek8(r.wrapping_sub(1) as u16) as f64 / 256.0;
+                    let e = tl.entry((base, n)).or_insert((0, Default::default(), 0.0, 0.0));
                     e.0 += 1;
                     e.1.insert(ret);
-                    e.2 = cpu.bus.peek16(h.row as u16);
-                    e.3 = cpu.bus.peek16(h.col as u16);
+                    e.2 = pos(h.row);
+                    e.3 = pos(h.col);
                 }
             }
             for h in [hooks.byte_fn, hooks.word_fn].into_iter().flatten() {
@@ -310,6 +333,24 @@ fn main() {
             println!("stob {:?} t={:.2}-{:.2} pulses={} codes={:?}", b.class, (b.start - t0 as f64 / sps), (b.end - t0 as f64 / sps), b.pulses, b.codes);
         }
     }
+    if let Some(ch) = stoh {
+        let p = &cpu.bus.periph;
+        let mut log: Vec<eec_emu::periph::PortChange> = Vec::new();
+        let mut level = 0u8;
+        for e in p.hso_log.iter().filter(|e| e.state >= t0 && e.cmd & 0x0F == ch) {
+            let now = (e.cmd & 0x10 != 0) as u8;
+            if now != level {
+                log.push(eec_emu::periph::PortChange { state: e.state, value: now });
+                level = now;
+            }
+        }
+        let n = p.hso_log.iter().filter(|e| e.state >= t0 && e.cmd & 0x0F == ch).count();
+        println!("stoh ch{ch:x}: {n} commands, {} level changes", log.len());
+        let blocks = eec_emu::sto::decode(&eec_emu::sto::pulses(&log, 0, 0, p.states));
+        for b in blocks {
+            println!("stoh {:?} t={:.2}-{:.2} pulses={} codes={:?}", b.class, (b.start - t0 as f64 / sps), (b.end - t0 as f64 / sps), b.pulses, b.codes);
+        }
+    }
     if hso {
         let mut by: BTreeMap<u8, Vec<(u64, bool, u8)>> = BTreeMap::new();
         for e in &cpu.bus.periph.hso_log {
@@ -349,7 +390,7 @@ fn main() {
         println!("hooks: {:?}", hooks);
         for ((t, n), (c, r, row, col)) in &tl {
             let rs: Vec<String> = r.iter().map(|x| format!("{x:04x}")).collect();
-            println!("table {t:04x} cols {n} count {c} row {:.2} col {:.2} callers {}", *row as f64 / 256.0, *col as f64 / 256.0, rs.join(" "));
+            println!("table {t:04x} cols {n} count {c} row {row:.4} col {col:.4} callers {}", rs.join(" "));
         }
         for ((f, w), (c, r, lo, hi)) in &fl {
             let rs: Vec<String> = r.iter().map(|x| format!("{x:04x}")).collect();

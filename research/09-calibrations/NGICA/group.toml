@@ -32,6 +32,7 @@ S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
 S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 
 [application.all]
 summary = "AU Falcon ute, dedicated LPG"
@@ -54,7 +55,7 @@ ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 806
 fuel_metering = { v = "dedicated LPG", label = "FACT", src = "S-DT" }
 dcl = { v = "'no' (as NGIC9)", label = "FACT", src = "S-DCL" }
 duce = { v = "HLOS/DUCE registers 0F62-0F6E (as NGIC9)", label = "FACT", src = "S-WS" }
-pats = { label = "UNKNOWN", src = "S-ROM, S-DT", note = "UNKNOWN: VID byte 9:FF13 = 0" }
+pats = { v = "PATS in the PCM, on: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"

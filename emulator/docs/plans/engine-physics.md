@@ -1130,7 +1130,11 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
   - phase 1 (`Clone` and snapshots) for verify-from-snapshot;
   - phases 2-4 (ledger with axes, `[plant]` and `[engine]` sections) for strategy assumptions beyond A9L;
   - phase 5 (remap and checksum) for EP6.
-- **faults:** plant-component faults (clogged injector, vacuum leak, stuck thermostat) act on the hardware layer and the manifold ODE. A vacuum leak becomes an extra orifice upstream of the cylinders and downstream of the MAF.
+- **faults** (`faults.md` §1.5, §5): engine hardware faults are built first on today's mean-value model (faults phase FE, after faults F3 and ignition-edis E4 S7), with per-cylinder fuel, λ and torque weights. Each later phase gives some of them a richer model behind the same fault kind:
+  - **EP1:** the real injector dead-time curve against volts from the hardware layer (FE adds the parameter, defaulting to the ROM table), so a weak battery or a wrong ROM dead-time table gives a real λ error; the crystal-error fault (`ClockScale`) needs the timebase in the same plant code.
+  - **EP3:** vacuum leak as an orifice with Ψ(pr) upstream of the cylinders and downstream of the MAF; EGR stuck open as gas (orifice, dilution); restricted exhaust as exhaust pressure in VE and residual; carboned ISC as an orifice scaled on fn9256; cam out a tooth in the valve events.
+  - **EP4:** low compression as charge loss and lower effective compression ratio; misfire and rough idle as per-event crank-speed ripple in the PIP/CKP edge times (also the EEC-V misfire monitor stimulus); poor atomisation as a port film per cylinder; cranking-speed variation.
+  - **EP5:** low octane, carbon (compression ratio up) and hot spots; KI sensor faults for knock-enabled strategies.
 - **ignition-switch** (built, branch `ignition-switch`): cranking with a starter torque against the new friction (Chen-Flynn at low S_f) must still reach the start RPM; T14-style stall tests rerun after EP4. EP1's rewrite of `engine.rs` must keep the hooks the key added (build plan D19, D3):
   - `firing` needs `ctl.supply.key.ignition()` as well as Run, and `update` forces the mode to Off while the ignition is off;
   - the starter gate, `ctl.supply.key.starter()`: `set_supply`'s Start edge cranks, `run_mode` cranks a stopped engine while START is held, the starter torque in `physics` applies below 500 RPM while START is held, and `starter_overrun` is set when START is held more than 1 s after Run;

@@ -81,6 +81,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   across the top; the tab bar has the run chip; Space pauses and runs, S and F10 step, and Cmd-I
   opens no second window, all pressed in the Instruments window; a click on the Tables list gives
   it the keys, and Down, End, Up and Home move its selection.
+- Copy details checks (46, before the Instruments checks): a click on the Copy button of
+  "Injector timing (end of injection)" (`@copy-details-table`) puts its lookup details on the
+  clipboard (`# Table 0x9160`, with the ledger entry `[table.inj_timing]`) and raises one toast
+  in the Instruments window; a click on the Copy button of "Closed-throttle spark vs RPM" on the
+  Curves tab (`@copy-details-curve`) puts `# Curve 0x94AC` there.
 - Shortcut checks (a launch of their own, no shot): the menu bar is set with the app menu, File,
   Run, View and Window; Cmd-1 to Cmd-5 select the bottom tabs, Alt-Cmd-1 to 3 the right column's
   segments, Ctrl-1 to 3 the speed; Cmd-L puts the keys in go-to (Space there does not run), Esc
@@ -150,6 +155,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 20 | Tables: "Open-loop fuel (λ)" (live cursor) |
 | 21 | The same table as AFR |
 | 22 | Tables with the first undefined table picked, as AFR; every A9L lookup is now defined (f11f35f), so none is read and the tab shows its first table |
+| 46 | Tables: "Injector timing (end of injection)", after a click on its Copy button (the toast) |
 | 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |

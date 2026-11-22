@@ -1,0 +1,570 @@
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 110}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 159}
+{"cmd": "set_pip_rpm", "rpm": 800, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 3}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 230}
+{"cmd": "run", "seconds": 15}
+{"cmd": "snapshot", "name": "p"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "base 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "base 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "base 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "base 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "base 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "base 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "base 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "base 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "base 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "base 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "base 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "base 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "base 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "base 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "base 00E1"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEB94", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB96", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB98", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB9A", "bytes": [0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EB93_w0 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EB93_w0 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EB93_w0 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EB93_w0 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EB93_w0 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EB93_w0 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EB93_w0 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EB93_w0 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EB93_w0 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EB93_w0 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EB93_w0 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EB93_w0 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EB93_w0 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EB93_w0 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EB93_w0 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEDDE", "bytes": [0, 4]}
+{"cmd": "poke_cal", "addr": "0xEDE2", "bytes": [0, 4]}
+{"cmd": "poke_cal", "addr": "0xEDE6", "bytes": [0, 4]}
+{"cmd": "poke_cal", "addr": "0xEDEA", "bytes": [0, 4]}
+{"cmd": "poke_cal", "addr": "0xEDEE", "bytes": [0, 4]}
+{"cmd": "poke_cal", "addr": "0xEDF2", "bytes": [0, 4]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EDDC_y1024 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EDDC_y1024 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EDDC_y1024 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EDDC_y1024 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EDDC_y1024 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EDDC_y1024 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EDDC_y1024 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EDDC_y1024 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EDDC_y1024 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EDDC_y1024 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EDDC_y1024 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EDDC_y1024 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EDDC_y1024 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EDDC_y1024 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EDDC_y1024 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEDBA", "bytes": [0, 2]}
+{"cmd": "poke_cal", "addr": "0xEDBE", "bytes": [0, 2]}
+{"cmd": "poke_cal", "addr": "0xEDC2", "bytes": [0, 2]}
+{"cmd": "poke_cal", "addr": "0xEDC6", "bytes": [0, 2]}
+{"cmd": "poke_cal", "addr": "0xEDCA", "bytes": [0, 2]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EDB8_y512 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EDB8_y512 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EDB8_y512 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EDB8_y512 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EDB8_y512 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EDB8_y512 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EDB8_y512 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EDB8_y512 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EDB8_y512 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EDB8_y512 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EDB8_y512 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EDB8_y512 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EDB8_y512 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EDB8_y512 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EDB8_y512 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEDF9", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEDFB", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEDFD", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEDFF", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE01", "bytes": [16]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EDF8_y16 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EDF8_y16 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EDF8_y16 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EDF8_y16 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EDF8_y16 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EDF8_y16 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EDF8_y16 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EDF8_y16 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EDF8_y16 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EDF8_y16 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EDF8_y16 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EDF8_y16 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EDF8_y16 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EDF8_y16 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EDF8_y16 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEDD1", "bytes": [32]}
+{"cmd": "poke_cal", "addr": "0xEDD3", "bytes": [32]}
+{"cmd": "poke_cal", "addr": "0xEDD5", "bytes": [32]}
+{"cmd": "poke_cal", "addr": "0xEDD7", "bytes": [32]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EDD0_y32 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EDD0_y32 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EDD0_y32 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EDD0_y32 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EDD0_y32 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EDD0_y32 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EDD0_y32 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EDD0_y32 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EDD0_y32 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EDD0_y32 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EDD0_y32 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EDD0_y32 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EDD0_y32 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EDD0_y32 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EDD0_y32 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEB7E", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB80", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB82", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB84", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB86", "bytes": [0]}
+{"cmd": "poke_cal", "addr": "0xEB88", "bytes": [0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EB7D_y0 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EB7D_y0 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EB7D_y0 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EB7D_y0 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EB7D_y0 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EB7D_y0 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EB7D_y0 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EB7D_y0 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EB7D_y0 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EB7D_y0 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EB7D_y0 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EB7D_y0 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EB7D_y0 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EB7D_y0 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EB7D_y0 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEC8D", "bytes": [8, 8, 8, 8, 8, 8]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EC81_r2+8 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EC81_r2+8 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EC81_r2+8 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EC81_r2+8 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EC81_r2+8 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EC81_r2+8 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EC81_r2+8 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EC81_r2+8 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EC81_r2+8 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EC81_r2+8 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EC81_r2+8 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EC81_r2+8 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EC81_r2+8 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EC81_r2+8 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EC81_r2+8 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xED88", "bytes": [8, 8, 8, 8, 8, 8]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "ED7C_r2+8 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "ED7C_r2+8 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "ED7C_r2+8 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "ED7C_r2+8 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "ED7C_r2+8 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "ED7C_r2+8 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "ED7C_r2+8 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "ED7C_r2+8 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "ED7C_r2+8 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "ED7C_r2+8 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "ED7C_r2+8 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "ED7C_r2+8 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "ED7C_r2+8 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "ED7C_r2+8 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "ED7C_r2+8 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xECDD", "bytes": [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "ECDD_60 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "ECDD_60 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "ECDD_60 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "ECDD_60 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "ECDD_60 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "ECDD_60 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "ECDD_60 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "ECDD_60 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "ECDD_60 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "ECDD_60 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "ECDD_60 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "ECDD_60 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "ECDD_60 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "ECDD_60 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "ECDD_60 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xECAC", "bytes": [8]}
+{"cmd": "poke_cal", "addr": "0xECAE", "bytes": [8]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "ECAB_y8 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "ECAB_y8 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "ECAB_y8 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "ECAB_y8 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "ECAB_y8 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "ECAB_y8 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "ECAB_y8 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "ECAB_y8 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "ECAB_y8 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "ECAB_y8 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "ECAB_y8 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "ECAB_y8 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "ECAB_y8 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "ECAB_y8 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "ECAB_y8 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEB8A", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEB8C", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEB8E", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEB90", "bytes": [64]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EB89_y64 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EB89_y64 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EB89_y64 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EB89_y64 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EB89_y64 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EB89_y64 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EB89_y64 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EB89_y64 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EB89_y64 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EB89_y64 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EB89_y64 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EB89_y64 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EB89_y64 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EB89_y64 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EB89_y64 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xECA0", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xECA2", "bytes": [64]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EC9F_y64 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EC9F_y64 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EC9F_y64 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EC9F_y64 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EC9F_y64 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EC9F_y64 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EC9F_y64 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EC9F_y64 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EC9F_y64 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EC9F_y64 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EC9F_y64 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EC9F_y64 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EC9F_y64 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EC9F_y64 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EC9F_y64 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEE79", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEE7B", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEE7D", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEE7F", "bytes": [64]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EE78_y64 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EE78_y64 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EE78_y64 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EE78_y64 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EE78_y64 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EE78_y64 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EE78_y64 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EE78_y64 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EE78_y64 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EE78_y64 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EE78_y64 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EE78_y64 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EE78_y64 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EE78_y64 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EE78_y64 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEE82", "bytes": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EE82_+r 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EE82_+r 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EE82_+r 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EE82_+r 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EE82_+r 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EE82_+r 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EE82_+r 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EE82_+r 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EE82_+r 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EE82_+r 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EE82_+r 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EE82_+r 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EE82_+r 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EE82_+r 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EE82_+r 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEE6B", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE6D", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE6F", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE71", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE73", "bytes": [16]}
+{"cmd": "poke_cal", "addr": "0xEE75", "bytes": [16]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EE6A_y16 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EE6A_y16 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EE6A_y16 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EE6A_y16 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EE6A_y16 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EE6A_y16 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EE6A_y16 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EE6A_y16 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EE6A_y16 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EE6A_y16 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EE6A_y16 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EE6A_y16 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EE6A_y16 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EE6A_y16 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EE6A_y16 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEE4C", "bytes": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EE4C_100 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EE4C_100 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EE4C_100 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EE4C_100 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EE4C_100 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EE4C_100 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EE4C_100 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EE4C_100 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EE4C_100 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EE4C_100 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EE4C_100 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EE4C_100 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EE4C_100 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EE4C_100 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EE4C_100 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEF0F", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF11", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF13", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF15", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF17", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF19", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF1B", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEF1D", "bytes": [64]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EF0E_y64 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EF0E_y64 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EF0E_y64 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EF0E_y64 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EF0E_y64 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EF0E_y64 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EF0E_y64 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EF0E_y64 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EF0E_y64 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EF0E_y64 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EF0E_y64 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EF0E_y64 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EF0E_y64 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EF0E_y64 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EF0E_y64 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEF22", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF26", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF2A", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF2E", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF32", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF36", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF3A", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF3E", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xEF42", "bytes": [0, 0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EF20_y0 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EF20_y0 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EF20_y0 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EF20_y0 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EF20_y0 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EF20_y0 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EF20_y0 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EF20_y0 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EF20_y0 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EF20_y0 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EF20_y0 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EF20_y0 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EF20_y0 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EF20_y0 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EF20_y0 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xFB36", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xFB3A", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xFB3E", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xFB42", "bytes": [0, 0]}
+{"cmd": "poke_cal", "addr": "0xFB46", "bytes": [0, 0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "FB34_y0 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "FB34_y0 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "FB34_y0 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "FB34_y0 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "FB34_y0 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "FB34_y0 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "FB34_y0 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "FB34_y0 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "FB34_y0 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "FB34_y0 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "FB34_y0 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "FB34_y0 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "FB34_y0 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "FB34_y0 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "FB34_y0 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xFAB2", "bytes": [0, 5]}
+{"cmd": "poke_cal", "addr": "0xFAB6", "bytes": [0, 5]}
+{"cmd": "poke_cal", "addr": "0xFABA", "bytes": [0, 5]}
+{"cmd": "poke_cal", "addr": "0xFABE", "bytes": [0, 5]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "FAB0_y1280 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "FAB0_y1280 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "FAB0_y1280 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "FAB0_y1280 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "FAB0_y1280 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "FAB0_y1280 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "FAB0_y1280 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "FAB0_y1280 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "FAB0_y1280 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "FAB0_y1280 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "FAB0_y1280 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "FAB0_y1280 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "FAB0_y1280 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "FAB0_y1280 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "FAB0_y1280 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xED9A", "bytes": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "ED9A_40 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "ED9A_40 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "ED9A_40 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "ED9A_40 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "ED9A_40 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "ED9A_40 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "ED9A_40 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "ED9A_40 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "ED9A_40 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "ED9A_40 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "ED9A_40 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "ED9A_40 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "ED9A_40 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "ED9A_40 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "ED9A_40 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEEE6", "bytes": [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EEE6_40 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EEE6_40 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EEE6_40 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EEE6_40 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EEE6_40 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EEE6_40 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EEE6_40 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EEE6_40 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EEE6_40 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EEE6_40 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EEE6_40 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EEE6_40 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EEE6_40 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EEE6_40 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EEE6_40 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xEED5", "bytes": [64]}
+{"cmd": "poke_cal", "addr": "0xEED7", "bytes": [64]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "EED4_y64 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "EED4_y64 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "EED4_y64 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "EED4_y64 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "EED4_y64 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "EED4_y64 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "EED4_y64 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "EED4_y64 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "EED4_y64 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "EED4_y64 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "EED4_y64 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "EED4_y64 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "EED4_y64 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "EED4_y64 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "EED4_y64 00E1"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "set_pip_rpm", "rpm": 800, "pips_per_rev": 3}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 110}
+{"cmd": "run", "seconds": 5}
+{"cmd": "snapshot", "name": "i"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "idle 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "idle 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "idle 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "idle 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "idle 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "idle 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "idle 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "idle 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "idle 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "idle 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "idle 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "idle 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "idle 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "idle 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "idle 00E1"}
+{"cmd": "restore", "name": "i"}
+{"cmd": "poke_cal", "addr": "0xF15A", "bytes": [160, 15]}
+{"cmd": "poke_cal", "addr": "0xF15E", "bytes": [160, 15]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x054A", "id": "F158_1000rpm 054A"}
+{"cmd": "read_word", "addr": "0x0548", "id": "F158_1000rpm 0548"}
+{"cmd": "read", "addr": "0x0588", "id": "F158_1000rpm 0588"}
+{"cmd": "read", "addr": "0x0586", "id": "F158_1000rpm 0586"}
+{"cmd": "read", "addr": "0x0587", "id": "F158_1000rpm 0587"}
+{"cmd": "read_word", "addr": "0x055C", "id": "F158_1000rpm 055C"}
+{"cmd": "read_word", "addr": "0x055E", "id": "F158_1000rpm 055E"}
+{"cmd": "read_word", "addr": "0x0568", "id": "F158_1000rpm 0568"}
+{"cmd": "read_word", "addr": "0x0564", "id": "F158_1000rpm 0564"}
+{"cmd": "read_word", "addr": "0x0560", "id": "F158_1000rpm 0560"}
+{"cmd": "read_word", "addr": "0x0562", "id": "F158_1000rpm 0562"}
+{"cmd": "read", "addr": "0x0590", "id": "F158_1000rpm 0590"}
+{"cmd": "read_word", "addr": "0x0554", "id": "F158_1000rpm 0554"}
+{"cmd": "read", "addr": "0x041C", "id": "F158_1000rpm 041C"}
+{"cmd": "read", "addr": "0x00E1", "id": "F158_1000rpm 00E1"}
+{"cmd": "undo_edits"}

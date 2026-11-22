@@ -478,11 +478,15 @@ functions and their limits (`ram.hltmr`, `ram.hl_ect`, `ram.hl_rpm`, `ram.ll_win
 | 0xCAE8 | 0x8018 | fn 0xC268 of Load / 16 | × fn 0xCB38 byte (0x801B); A9L's ECT_fuel 0x9D38 | FACT (routing); role and units INFERENCE |
 | 0xCA98 | 0x8034 | fn 0xC268 of Load / 16 | × [0xC543] / 2 into Aisf 0x0250; A9L's 0x9CE8 | FACT (routing); role and units INFERENCE |
 
-- **Idle table** 0xC6F2, 5 × 5, UTabLookUp at 0x7122: columns fn 0xC6A6 of Atmr3 0x015D, rows
-  fn 0xC68E of air mass R9E; it multiplies the result of table 0xC70B (0x7125) into 0x0310
-  (FACT, routing; aligned with A9L's ECT_AM_Mult call, whose inputs differ). 0xC70B (5 columns,
-  0x70FC: rows and columns from fn 0xC672 of R3E and of the blended temperature 0x031A) and the
-  other spark tables are not drafted.
+- **Injector slope trim** 0xC6F2, 5 × 5, UTabLookUp at 0x7122: columns fn 0xC6A6 of Atmr3 0x015D,
+  rows fn 0xC68E of air mass R9E; it multiplies the result of table 0xC70B (0x7125) into 0x0310
+  (FACT, routing; aligned with A9L's ECT_AM_Mult call, whose inputs differ). CONFLICT corrected
+  in §11.1: this was first called an idle table; the product (register R14, also stored to 0x0310)
+  divides both injector slopes at 0x712C-0x714E, and the draft entry is now `table.inj_slope_trim`.
+  CONFLICT, corrected: 0xC70B (5 columns, 0x70FC) was first listed here among the spark tables and
+  its row input called a blended temperature. It is the other half of the fuel trim: columns fn
+  0xC672 of the ECT/ACT blend R3E, rows fn 0xC672 of the ACT at start 0x031A (written at 0x654A
+  beside Tcstrt Raa). It is not drafted, nor are the spark tables.
 - Axes from these normalisers: Perload [0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.95]; ECT
   [−30, 0, 30, 60, 75, 90, 127, 163, 200, 254] °F; Atmr1 [0, 3, 6, 15, 25, 35, 60, 120] s; AM
   [1024, 4096, 7168, 8704, 10240]; Atmr3 [50, 100, 150, 200, 250] (INFERENCE by the format's rule).
@@ -506,7 +510,7 @@ the members that differ (FACT, bytes):
 | spark_egr | none |
 | tkyon2, vpiptm | none |
 | perload_norm, ect_fuel_norm, atmr1_norm, tf_ect_1, tf_ect_2 | KIP0, LAG0, M3Y, RAT1 |
-| am_isc_norm, atmr3_isc_norm, ol_lambda, startup_enrichment, isc_multiplier | every member but NAP2 |
+| am_trim_norm, atmr3_trim_norm, ol_lambda, startup_enrichment, inj_slope_trim | every member but NAP2 |
 | ol_act_mult 0xC7F4 | KIP0 (61 at ACT ≥ 104) |
 | lug_load 0xCF78, lug_full 0xCE87 | KIP0 (9830; 3); LAG0, M3Y, RAT1 (7537-8847; 6) |
 | hl_perload_ect 0xC770, hl_perload_rpm 0xC78C | KIP0, LAG0, M3Y, RAT1 |
@@ -576,3 +580,220 @@ nothing picks the draft up.
 10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
 11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
     (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate.
+
+## 11. What ANY1 holds about its engine, and the E4 proof's runs (EDIS E4 step R1, 2026-11-22)
+
+The EDIS E4 build needs every number its tests expect to come from the ROM, traced and run, so
+that no later step writes an UNKNOWN the ROM can answer (build plan D5, ROM-held constants). Method
+as in §8: the walked listing, its alignment with the annotated A9L listing (`tools/align.py`, 2831
+of 9826 instructions aligned, as before) and headless runs with `tools/any1run.rs`. Every run named
+here is in the "EDIS E4 step R1" block of `tools/any1_runs.sh`, and every number below is read from
+those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries are in `research/09-calibrations/58665f2f/ledger-draft.toml`, and
+`tools/check_drafts.py` checks each of them against the bytes (0 mismatches).
+
+Timer ticks are 2.4 µs: FACT that the ROM converts microseconds to its timer with ×0x6AAB / 65536
+(0x5944, §3). RPM × 4 is Ra6 (§9.2).
+
+### 11.1 Injectors: two slopes and a breakpoint
+
+The pulse-width code is A9L's (aligned 0x7A2C-0x7A68 with A9L 0x4BD9-0x4C11). The bank fuel flow
+up to the breakpoint is divided by the low slope, the part above it by the high slope, and the
+two quotients are added into 0x035C (bank 1) or 0x035E (bank 2). The split is taken only when the
+high word of the fuel is above the high word of the breakpoint (`cmpw R42,R3a` at 0x7A44, unsigned,
+`jleu 0x7A5E`); the low words are ignored, so a fuel just over the breakpoint with an equal high word
+goes all on the low slope (at most 4096 / 12017, about 0.34 counts of 0x035C). The sum saturates at
+0xFFFF (0x7A63-0x7A65). E4 copies this rule. HSO 6's pulse is then
+(2 × [0x035C] + [0x030E]) × 2.4 µs (§8.6).
+
+| Item | ANY1.bin | Evidence | Label |
+|---|---|---|---|
+| Low slope | **[0xC54E] = 12017** (`scalar.inj_low_slope`); 20.63 lb/h | copied to 0x0314 at 0x20BA (reset) and at 0x7130-0x713D; loaded at 0x7A40 (`ldw R22,[R76+94]`) as the divisor of subroutine 0x7B06/0x7B0E (`divw R3c,R22` at 0x7B17) (A9L's Low_slope 0x901C, read at 0x4BE9). Run `inj_low_slope_half` (6008): 0x035C goes from 522 (`inj_ref`) to 915 at 1500 rpm | FACT; lb/h is A9L's unit (0.00171662 lb/h per count, A9L listing at 0x901C), INFERENCE |
+| High slope | **[0xC54C] = 11409** (`scalar.inj_high_slope`); 19.59 lb/h | copied to 0x0312 at 0x20C3 and at 0x7141-0x714E; loaded at 0x7A4E (`ldw R22,[R76+92]`) as the divisor of subroutine 0x7B06 (divw at 0x7B17) (A9L's Hi_slope 0x901E). Run `inj_high_slope_half` (5704): 0x035C goes from 522 to 654 | FACT; unit INFERENCE as above |
+| Breakpoint | **fn 0xCB58** of Vbat × 16 (0x0366), word, unsigned (`function.inj_breakpoint`): [[65535, 17282], [224, 17282], [208, 18790], [0, 18790]], times RPM × 4 / 2 | inline call 0x7A30 (input register R22 = 0x0366, loaded at 0x7A2C), `ml2w R38,Ra6` and `shrdw R38,1` at 0x7A37-0x7A3A, `cmpw R42,R3a` at 0x7A44; also called at 0x7031 | FACT |
+| Which slope is in use | at 1500 rpm both: of 0x035C's 522 counts, 393 come from the low slope and 129-132 from the high slope (the two halving runs) | breakpoint 0 puts all the fuel on the high slope: predicted 393 × 12017 / 11409 + 129..132 = 543-546, run `inj_breakpoint_0` 544. Breakpoint 0xFFFF puts it all on the low slope: predicted 393 + (129..132) × 11409 / 12017 = 515-518, run `inj_breakpoint_ffff` 516. Halving the slope that no longer counts changes nothing (`inj_breakpoint_0_low_half` 544, `inj_breakpoint_ffff_high_half` 516) | FACT |
+| Slopes in use | 0x0314 and 0x0312 = the calibrated slope × 4096 / (4096 + [0x0310]) (`ram.inj_low_slope`, `ram.inj_high_slope`) | 0x712C-0x714E. The product of table 0xC70B and table 0xC6F2 (0x70FF-0x7128) is in register R14, which is stored to 0x0310 at 0x7128 (`stw R14,[R76+90]`) and divides both slopes (`ad2w R14,1000`, `divw R30,R14` at 0x713A and 0x714B). Nothing in the walked listing reads 0x0310 back. The slopes in use have two more readers, which E4 does not use: the second fn 0xCB58 split at 0x702D-0x706E (breakpoint from 0x0366 × Ra6, compared with [0x030C]; `ldw R20,[0x0314]` at 0x703E, `ldw R20,[0x0312]` at 0x705F; the quotients summed and capped at 0xA0C4 at 0x706A), and 0x71E9 (`ldw R22,[0x0314]`, `ml3w R3c,R3e,R22`). So the trim reaches those too | FACT |
+| When 0x0310 is not 0 | at 800 rpm with ACT at 186 °F (ad9 0x8C): 0xC70B at row and column 1.8984, 0xC6F2 at (0, 0) = 64, 0x0310 = 1024, so the slopes in use are 9613 and 9127 (run `inj_slope_trim_act_8c`). The fuel part of each pulse (2 × [0x035C]) is then (4096 + [0x0310]) / 4096 = 1.25 × as long; the offset [0x030E] is unchanged (calc from the code at 0x712C-0x714E; the trim runs did not sample 0x035C). With ACT at ad9 0x268 (70 °F): 0xC70B at (0, 0) = 0, 0x0310 = 0, slopes 12017 and 11409 (`inj_slope_trim_act_268`); 0 also at 1500 rpm part load (`inj_ref`) | 0xC70B's columns are fn 0xC672 of the ECT/ACT blend R3E (0x70DC; R3E from 0x62A2 at 0x70CF-0x70D9) and its rows fn 0xC672 of the ACT at start 0x031A (0x70EA; written only at 0x654A, `stb R1a,[R76+9a]`, beside Tcstrt Raa; runs: 0x031A = Rac = 93 and 35). The table routine at 0x62FD indexes ncols × R33 + R31, so R30 is the column and R32 the row; 0xC6F2's are fn 0xC68E of AM and fn 0xC6A6 of Atmr3, which falls to the zero column 4 by Atmr3 = 250 | FACT (code and runs); a hot-air fuel trim that fades with time since the start: INFERENCE |
+
+CONFLICT, corrected: §9.6 and the draft called 0xC6F2 an idle table (`table.isc_multiplier`), from
+its alignment with A9L's ECT_AM_Mult call (A9L 0x5AA5), which feeds A9L's idle air. In ANY1 its
+product feeds only the injector slopes. The draft entry is now `table.inj_slope_trim`, with the
+conflict recorded in it.
+
+**Check of the lb/h unit on ANY1's own run.** A9L's unit assumes A9L's pulse pattern, and ANY1
+doubles 0x035C and fires each bank once per revolution. So the unit is checked here against run
+`inj_ref` at 9 s: 1500 rpm, 0x035C = 522, MAF 0x0338 = 145, Lambse1 0x0360 = 29696.
+- Air: 145 × 0.3168 = 45.94 kg/h (§9.2 unit, INFERENCE).
+- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64 as A9L's,
+  INFERENCE).
+- Each injector opens 2 × 522 × 2.4 µs = 2505.6 µs past its offset, 25 times a second (§8.6):
+  0.06264 of the time.
+- Six injectors therefore flow 7.634 / (6 × 0.06264) = **20.31 lb/h** each.
+- The ROM's two slopes weighted by their share of the pulse (393 counts low, about 130 high) give
+  20.37 lb/h.
+
+calc: the two agree within 0.3 %, so A9L's unit carries over to ANY1's slopes. They are not off
+by the factor of 2 that ANY1's different pulse pattern could have caused.
+
+R2 (`research/05-hardware-io/engine-4.0-ohv.md`) found no source for the injector flow. What the
+ROM believes is 20.63 lb/h below the breakpoint and 19.59 lb/h above it.
+
+### 11.2 The Load divisor (A9L's Engdisp)
+
+| Item | ANY1.bin | Evidence | Label |
+|---|---|---|---|
+| Constant | **[0xC4D2] = 7473** (`scalar.engdisp`), the same in all 8 | Load 0x0344 = Archg 0x033A × 8192 / [0xC4D2] at 0x6E49-0x6E5B (A9L 0x4061-0x406F aligned; `divw R3c,[Rf4+c]` at 0x6E52 against A9L's `divw R3c,[Rf4+44]` = Engdisp) | FACT |
+| Run | `engdisp_half` (3737): Load 6969 → 13937 and Perload 0x0348 9672 → 19343 at 1500 rpm, MAF 0x0338 145 in both (`engdisp_ref`) | | FACT |
+| Scale | 0.0882816 cm³ per cylinder per count, so 659.7 cm³ per cylinder and **3958 cm³** for six | A9L's listing gives 0.0430981 cu in per count for its whole engine (6986 = 301 cu in, eight cylinders); calc: 0.0430981 × 16.387064 / 8 = 0.0882816 cm³; 7473 × 0.0882816 × 6 = 3958. Check: Load 1.0 needs Archg = 4 × 7473 = 29892, which at 2⁻²⁴ lb per count (A9L's Archg unit) is 0.8082 g, the air in 659.7 cm³ at 1.225 g/l | FACT (bytes, code); the scale INFERENCE (A9L's unit). 1.0 % below R2's 4000 cm³ |
+| Other readers | 0x668E: `ml2w R38,[Rf4+c]` in [0x0139] × Bp (0x070F) × [0xC4D2] / 0x1DE0 × [0xC4E2] / (Rac + 230), an air value taken instead of 0x0340 when the flags tested at 0x666F-0x6683 select it (Ree.6 set at 0x66C3); 0x6910: 0x0136 × 128 / ((low16(PIPsC × RPM × 4 / 8) × [0xC4D2]) / 65536): only the low word of PIPsC × Ra6 / 8 is multiplied by [0xC4D2], and the division uses the high word R16 of that product (`ml2w R14,Ra6`, `shrdw R14,3`, `ml2w R14,[Rf4+c]`, `divw R34,R16` at 0x6906-0x691C), filtered into 0x0134 (to 0x692F) | listing | FACT (formulas); a speed-density stand-in for the MAF: INFERENCE. E4 uses neither |
+
+### 11.3 The PIP-period floor and the limiters
+
+| Item | ANY1.bin | Evidence | Label |
+|---|---|---|---|
+| PIP-period floor | **[0xC026] = 1282 ticks**, 3.077 ms, which is **6500 rpm** at 3 PIPs per rev (`scalar.min_pip_period`) | [Rf0 + 0x24 + PIPsC − 4] into 0x03D4 at 0x6DCA-0x6DDF (A9L's Min_pip table 0x8C12, aligned at 0x6DDC ↔ A9L 0x3E67); 0xC024 = 1923 and 0xC028 = 961 are the PIPsC = 4 and 8 entries (4 and 8 cylinders, 2 and 4 PIPs per rev), each also 6500 rpm (the index is PIPsC − 4 from [0xD71F] = 6 at 0x6DCA). A PIP whose period is under it (and under 65536 ticks) is dropped at 0x5363-0x5370 (A9L 0x280B-0x2815, "time too small - ignore it") | FACT |
+| Runs | `pip_floor_6000` RPM × 4 23968 and `pip_floor_6450` 25792, both steady. `pip_floor_6550` and `pip_floor_7000`: 16800-23968, changing from sample to sample. `pip_floor_6000_c026_1480` (floor 1480 ticks, 5630 rpm): 6000 rpm reads 15488-16512 | | FACT |
+| Half fuel | R2f.0 is set on a PIP when this period and the last are both under **[0xC316] = 1602 ticks** (5202 rpm), and cleared when both are at least 1602 + **[0xC318] = 118** = 1720 ticks (4845 rpm) (0x5382-0x53A5). R2f.2 = R2f.0 while R2f.3 is clear (0x53B9); 0x5EDA then schedules no HSO 7 pulse (bank 2, the EGO2 bank, §8.6) | `rev_5000` R2f 0x10, HSO 6 and 7 167 sets each; `rev_5300` R2f 0x15, HSO 6 only; `rev_5300_5000` (5300 then 5000): still HSO 6 only; `rev_5300_4700`: R2f 0x10, both again | FACT |
+| Fuel cut | R2f.3 when both periods are under **[0xC314] = 1543 ticks** (**5400 rpm**) (0x53A8-0x53B4); 0x5EBB then schedules no injection at all | `rev_5500`: R2f 0x19, no pulse on HSO 6 or 7; the SAW goes on (550 sets, 847 µs) | FACT |
+| Vehicle-speed limiter | Fofflg Re7.0 above Ra9 = **[0xD45E] = 208**, cleared below [0xD45F] = 200; [0xD460]/[0xD461] = 255 for Hspflg (`scalar.speed_limits`); 0x5EDD skips the HSO 7 pulse while Fofflg is set | 0x6F13-0x6F61 (A9L's Check_spd_lim, aligned 0x6F28-0x6F4D ↔ A9L 0x4167-0x418F). The limiter is enabled by [0xC2EE] (`cmpb R0,[Rf2+2]` at 0x6F18): when it is 0, 0x6F1E-0x6F24 clear Re7.2 and Re7.0 and return; it is 1 in all 8 members. The compare sets or clears the Slq1 latch R25.5 (0x6F28-0x6F35), and 0x6F4A-0x6F4D copy R25.5 to Fofflg Re7.0. `vss_limit_260`: Ra9 234, Re7 0x01, HSO 6 only; `vss_limit_200`: Ra9 180, both | FACT. Ra9 is 0.9 per Hz of VSS: 0x6BD9-0x6BE1 divide 0x05B8D800 (96,000,000) by the 2.4 µs ticks per VSS pulse (as A9L 0x3D23), so the word is 230.4 × Hz and its high byte 0.9 × Hz; runs `vss_limit_*` and `ra9_vss_*` agree. In mph it needs the pulses per mile, a vehicle fact |
+
+R2's `max_rpm` is UNKNOWN on the engine side and points here: ANY1 halves the fuel at 5202 rpm
+and cuts it at 5400 rpm. It never sees more than about 6500 rpm, because shorter PIPs are dropped.
+
+### 11.4 The spark-word clamp (0x58B2-0x58C9), for the E4 proof's P1
+
+```
+58ae: stw   R54,[R74+d8]     0x0258 = spark word (before the clamp)
+58b2: ldsbw R52,[Rf8+2c]     min = sign-extended byte 0xCE98
+58b6: cmpw  R54,R52 / jge    below min: word = min, and the max test is skipped
+58c0: ldzbw R52,[Rf8+2d]     max = zero-extended byte 0xCE99
+58c4: cmpw  R54,R52 / jle    above max: word = max
+```
+
+Rf8 = 0xCE6C (FACT, base registers). Both compares are signed word compares.
+
+| Operand | Read as | ANY1.bin | Run | Label |
+|---|---|---|---|---|
+| min `scalar.spark_min` | **0xCE98**, signed byte | 0 (0°), all 8 | `spark_clamp_min_7f` (127): SAW 727 µs, which is 31.75°; 0x0258 stays 107 | FACT |
+| max `scalar.spark_max` | **0xCE99**, unsigned byte | 200 (50°), all 8 | `spark_clamp_max_50` (80): SAW 1027 µs, which is 20°; 0x0258 stays 107 | FACT |
+
+At 2500 rpm on the default inputs (`spark_clamp_ref`) the word is 107 and the SAW 854 µs
+(1540 + (107 × 0xF999 signed) >> 8 = 854). So clamp(word) = min(max(word, [0xCE98]), [0xCE99])
+for min ≤ max, and 0x0258 is the word before it.
+
+### 11.5 Cranking and run thresholds (Re2.7, Re2.2)
+
+Code 0x6399-0x640F (A9L 0x3786-0x37E6 aligned); thresholds against RPM × 4.
+
+| Flag | Rule | Bytes (ANY1.bin) | Run `crank_thresholds` | Label |
+|---|---|---|---|---|
+| Cranking set | not cranking and Ra6 < [0xD46C] (`scalar.crank_enter`) | 320 = 80 rpm | set at 70 rpm (Re2 0xCE), not at 100 | FACT |
+| Cranking cleared | Ra6 > [0xD46A] (`scalar.crank_exit`), Ectcnt 0x0269 ≥ 8 and Pipcnt Raf ≥ [0xD464] (`scalar.crank_pips`) | 1200 = 300 rpm; 4 | 0x84 to 0x4E between 280 and 320 rpm | FACT |
+| Underspeed set | Ra6 < [0xD466] (`scalar.undsp_on`), and always while cranking | 1200 = 300 rpm | set again at 280 rpm | FACT |
+| Underspeed cleared | Ra6 > [0xD466] + [0xD468] (`scalar.undsp_hyst`; `jc` at 0x63F8 keeps the flag while 2600 ≥ Ra6) | 1200 + 1400 = 2600 = 650 rpm | still set at 640 rpm, clear at 670, still clear at 500 | FACT |
+
+### 11.6 The after-start end at a 186 °F start
+
+The startup enrichment is table 0xC908 (rows fn 0xC1F4 of Atmr1, columns fn 0xC22C of ECT, §9.6).
+Its lookup result is in R3a:R3b at 0x748C, and the byte R3b is subtracted from the open-loop λ.
+At a 186 °F start (ad8 0x8C; Tcstrt Raa = 93, i.e. 186 °F, in run `closed_loop`) the column is **7.5625** (lookup record in runs
+`inj_slope_trim_act_*`). Three findings, kept apart:
+
+1. **The enrichment at 186 °F, as calibrated** (run `after_start_186`). R3b is 13 at 1.6 s, then
+   9, 8, and 6 at 16.6 s (Atmr1 Rc0 about 15). The loop closes between 20 and 25 s (R98 0x05 →
+   0x01, Ref.2 set, as in run `closed_loop`). After that the open-loop λ code is not reached, and no
+   lookup of 0xC908 happens up to 130 s. So the enrichment is still 6 counts (0.047 λ) when it stops
+   being computed.
+2. **The enrichment with the loop held open** (run `after_start_186_open`, hot closed-loop timer
+   [0xC4EC] poked to 255). R3b reaches **0 at 96.2 s (Atmr1 about 94)**. The word settles at 0x0080
+   from 122.4 s (Atmr1 about 120): row 7, where both cells beside column 7.5625 are 0. So at 186 °F
+   the table runs out at Atmr1 = 120 s, and the byte the ROM subtracts runs out at about 94 s. FACT
+   (run). The 0x80 low byte is the ROM's rounding, FACT: every interpolation step of UTabLookUp ends
+   `ad2w R3a,80` (0x635D), and the middle column step keeps only the rounded byte R3b (0x631E,
+   0x6323). From the bytes alone this predicts the run: at column 7.5625 row 6 rounds to 1 and row 7
+   to 0, so the value is 256 + f × (0 − 1) + 128 with f the row fraction (nibble × 16 from fn 0xC1F4
+   (255,112), (120,112), (60,96)). That gives 0x0180 at Atmr1 60 (run: 62-64 s), R3b = 0 once the
+   nibble is 9 or more, i.e. Atmr1 ≥ 94 (run: 96.2 s), and 0x0080 at row 7 (run: from 122.4 s).
+3. **The whole-row rule of the ignition-switch design** (`ignition-switch.md`: the smallest Atmr1
+   whose row of the startup table is all zero) finds **no end** on ANY1.bin. Row 7 is
+   [26, 9, 8, 0, 0, 0, 0, 0, 0, 0], and no other row is all zero. GUM0, HAG0, KIP0 and NAP2 have no
+   all-zero row either. LAG0, M3Y and RAT1 have row 7 all zero, which their fn 0xC1F4 ([120, 104],
+   [255, 112]) reaches only at Atmr1 = 255. FACT (bytes).
+
+So at 186 °F the ROM's own enrichment is non-zero: it applies through the whole open-loop time
+after the start, and would last to Atmr1 ≈ 94-120 s if the loop stayed open.
+
+**Answer for S10.** The build plan's "end" is the ignition switch's `after_start_end`, derived from
+fn018 and the startup table by the whole-row rule (finding 3). On ANY1.bin's bytes that rule finds
+**no end**, so S10's hot-start order has **no AfterStart**: PowerUp, Prime, KeyOn, Crank, WarmUp,
+ClosedLoop. A per-column end (findings 1 and 2) would not fit S10's listed order anyway. It is
+94-120 s, so AfterStart would last until the loop closes at 20-25 s, and WarmUp would never be
+shown. The ROM fact stands beside the answer: the enrichment is active during all of WarmUp.
+Whether the phase model should follow the per-column end instead is a design choice for the owner,
+not a ROM fact.
+
+### 11.7 E4 proof P2b: one cell of 0xD0EE at the spark test point
+
+The test point is the one `spark_poke_D0EE` (P2a) used. Plant: 2500 rpm, MAF ad6 0x180, TP ad7
+0x180, ECT ad8 0x8C, STI open, HSI 4 low, IDM 300 Hz. Readings sampled at 25 s (runs
+`spark_ref_lookups` and `spark_poke_D0EE_cell`; the record is the latest lookup from 25 s on).
+
+| Item | Value | Label |
+|---|---|---|
+| Ra6, Load 0x0344 | 10000 (2500 rpm), 8835 (0.2696) | FACT |
+| Lugtmr 0x0153, [0xCE87] | 1, 1: the blend weight is 1 | FACT |
+| R24 | 0x60: R24.0 (WOT) clear | FACT |
+| [0x02FB] | 128: the barometer factor is 1 | FACT |
+| 0xD0EE lookup | ncols 10, 177 lookups from 25 to 30 s, return address 0x8D57 (call site 0x8D4B-0x8D5A), **row 2.1953 (2 + 50/256), col 5.0898 (5 + 23/256)** | FACT |
+| Against the ledger axes (P2c) | RPM 2500 on `axis.rpm` is column 5 + 100/1050 = 5.0952 (Δ 0.005); Load 0.2696 on `axis.load` is row 2 + 0.0196/0.1 = 2.1962 (Δ 0.001) | calc |
+| Bilinear weights | (2, 5) 0.7324; (3, 5) 0.1778; (2, 6) 0.0723; (3, 6) 0.0175 | calc |
+| Heaviest cell | row 2, col 5 = **0xD107** (0xD0EE + 25), 70 counts | FACT (bytes) |
+| Base word | 138 (0.7324 × 70 + 0.0723 × 70 + 0.1778 × 66 + 0.0175 × 68 = 69.25, × 2 = 138.5); SAW 655 µs | FACT (run); calc |
+| Poke | 0xD107 70 → 78 (+8 counts) | |
+| Prediction | Δword = 16 × w × [0x02FB] / 128 = 16 × 0.7324 = 11.72, ±1 for the ROM's integer steps | calc |
+| Result | **word 150, Δword +12**, SAW 578 µs (Δ 77 µs = 3.0° = Δword / 4); the same row and column to 1/256 | FACT (run) |
+
+### 11.8 STO on HSO 9: KOEO with no bench
+
+`any1run` gained `stoh=CH`. It decodes STO from the `hso_log` commands of channel CH in the main
+run: level = cmd & 0x10, as `Periph::hso_fire` does, with repeated levels collapsed to changes. The
+log limit is raised for every run. Run `koeo_default_hso9` decodes `koeo_default` from both lines.
+In 60 s HSO 9 receives 59100 commands with 281 level changes. Both decodes give the same blocks:
+fast 591, 211, 225, 395, 262, 655, 565, separator, 125 (the second-third-first order of §9.4), then
+slow 159, 121, 522, 535 up to the end of the run (535 is the 539 code cut off by the end of the
+60 s run; within 60 s the seven codes come only from the fast block, once its digit order is
+undone). The one difference is the reset blip at 0.01 s,
+which is 0.01-0.01 s on HSO 9 against 0.01-0.03 s on the latch bit. Run `koeo_default_long_hso9`
+(330 s) gives the whole slow output on HSO 9: **159, 121, 522, 539, 226, 565, 556** twice, the
+separator, then 512 twice (9.07-249.88 s), as `koeo_default_long` does on the latch bit. FACT: these
+are S3's seven codes and the CM code 512, decoded from the line the emulator decodes.
+
+### 11.9 Tool changes and a correction
+
+- `any1run.rs`: `stoh=CH` (§11.8), and `wgap=S`, which lets `watch` print at most once per S
+  seconds per PC, with no 40-line cap (§11.6).
+- `any1run.rs` `lookups`: the row and column of a table lookup are 8.8 positions, the integer in
+  the hook's register and the fraction in the register below, as `tables::TableCursor` reads them.
+  The tool read a word at the hook's register, so its earlier `row`/`col` columns were wrong.
+  No value in this file or in the draft came from them; the table addresses, column counts and
+  callers that §9.6 and the draft cite were read correctly.
+- `any1_runs.sh`: the runs of this section.
+
+### 11.10 The new draft entries against the members
+
+From `tools/check_drafts.py` (FACT, bytes):
+
+| Entry | Differs in |
+|---|---|
+| inj_low_slope, engdisp, min_pip_period, spark_min, spark_max, crank_pips, undsp_on | none |
+| inj_high_slope | LAG0, M3Y, RAT1 = 11400 |
+| inj_breakpoint | KIP0, LAG0, M3Y, RAT1 |
+| rev_cut_period | HAG0 = 1287, KIP0 = 1602 |
+| rev_half_period | HAG0 = 1346, KIP0 = 1694 |
+| rev_half_hyst | KIP0 = 100 |
+| speed_limits | HAG0 [255, 255, 255, 255]; KIP0 [208, 198, 254, 254]; LAG0, RAT1 [208, 208, 255, 255]; M3Y [212, 212, 255, 255] |
+| crank_enter | KIP0 = 200; LAG0, M3Y, RAT1 = 720 |
+| crank_exit | M3Y, RAT1 = 920 |
+| undsp_hyst | KIP0 = 2000; LAG0, M3Y, RAT1 = 1120 |
+| inj_slope_trim (renamed) | every member but NAP2 |
+
+`tools/capcheck.py` gives the same verdicts as §10 for the draft with these entries.

@@ -1,0 +1,8 @@
+# any1run eec-iv/eecanalyzer/ANY1/LAG0.bin 30 rpm=0.3:200,1.5:2500 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:0c0 ad=7:180 hsi=ef freq=7:300 freq=5:80 samp=0258:sw samp=0153:b samp=0344:w every=5 poke=d09e:74 poke=d09f:78 poke=d0a0:7c poke=d0a1:84 poke=d0a2:90 poke=d0a3:94 poke=d0a4:94 poke=d0a5:94 poke=d0a6:94 poke=d0a7:94 poke=d0a8:74 poke=d0a9:78 poke=d0aa:7c poke=d0ab:84 poke=d0ac:90 poke=d0ad:94 poke=d0ae:94 poke=d0af:94 poke=d0b0:94 poke=d0b1:94 poke=d0b2:7c poke=d0b3:80 poke=d0b4:80 poke=d0b5:80 poke=d0b6:84 poke=d0b7:88 poke=d0b8:8c poke=d0b9:90 poke=d0ba:94 poke=d0bb:94 poke=d0bc:60 poke=d0bd:70 poke=d0be:74 poke=d0bf:74 poke=d0c0:7c poke=d0c1:80 poke=d0c2:84 poke=d0c3:88 poke=d0c4:88 poke=d0c5:88 poke=d0c6:40 poke=d0c7:50 poke=d0c8:60 poke=d0c9:64 poke=d0ca:6c poke=d0cb:70 poke=d0cc:74 poke=d0cd:74 poke=d0ce:74 poke=d0cf:78 poke=d0d0:28 poke=d0d1:34 poke=d0d2:34 poke=d0d3:36 poke=d0d4:3c poke=d0d5:40 poke=d0d6:48 poke=d0d7:64 poke=d0d8:64 poke=d0d9:64 poke=d0da:20 poke=d0db:2c poke=d0dc:2c poke=d0dd:2e poke=d0de:34 poke=d0df:36 poke=d0e0:3c poke=d0e1:40 poke=d0e2:58 poke=d0e3:64 poke=d0e4:18 poke=d0e5:18 poke=d0e6:18 poke=d0e7:24 poke=d0e8:2c poke=d0e9:2c poke=d0ea:34 poke=d0eb:3c poke=d0ec:5c poke=d0ed:64
+t      0258sw 0153b 0344w
+0.00        0      0      0
+5.00      148      0   2512
+10.00     148      0   2512
+15.00     148      0   2512
+20.00     148      0   2512
+25.00     148      0   2512

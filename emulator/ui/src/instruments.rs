@@ -16,12 +16,15 @@ use crate::theme::{self, NO_VALUE, Tokens};
 use crate::units;
 use crate::key_switch::{self, Let, Press};
 use crate::phase_strip::{self, StripModel};
+use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::A9lReadings;
 use eec_emu::power::KeyPosition;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::button::Button;
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -262,6 +265,27 @@ impl Instruments {
             phase: crate::phase_strip::of(m),
         })
     }
+}
+
+/// The Copy button of a table's or curve's header: its lookup details to the clipboard.
+fn copy_button(kind: LookupKind, addr: u16, cx: &mut Context<Instruments>) -> Stateful<Div> {
+    let which = (kind == LookupKind::Function) as usize;
+    let probe = if which == 0 { "@copy-details-table" } else { "@copy-details-curve" };
+    let tipped = theme::tipped(
+        ("copy-details-tip", which),
+        theme::button(
+            Button::new(("copy-details", which))
+                .xsmall()
+                // Fixed, so the header keeps its layout in either theme's face.
+                .w(px(52.))
+                .label("Copy")
+                .tab_stop(false)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.copy_details(kind, addr, window, cx))),
+            false,
+        ),
+        theme::gloss("ins.Copy details"),
+    );
+    theme::probe(tipped, probe)
 }
 
 /// Rows to show for a table found only by its lookups: the highest row read, plus one.
@@ -686,14 +710,14 @@ fn func_order(s: &Snap) -> Vec<Sel> {
     defined.into_iter().map(Sel::Defined).chain(found_funcs(s).into_iter().map(|(a, _)| Sel::Found(a))).collect()
 }
 
-/// Tables read that the definition does not have.
+/// Tables read that the definition does not have (the `undefined` command's list).
 fn found_tables(s: &Snap) -> Vec<(u16, Hit)> {
-    s.cursor.tables().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.table_at(*a).is_none())).collect()
+    details::undefined(&s.cursor, s.definition.as_ref()).into_iter().filter(|u| u.0 == LookupKind::Table).filter_map(|(_, a)| Some((a, s.cursor.get(a)?))).collect()
 }
 
 /// Curves read that the definition does not have.
 fn found_funcs(s: &Snap) -> Vec<(u16, FuncHit)> {
-    s.cursor.functions().into_iter().filter(|(a, _)| s.definition.as_ref().is_none_or(|d| d.function_at(*a).is_none())).collect()
+    details::undefined(&s.cursor, s.definition.as_ref()).into_iter().filter(|u| u.0 == LookupKind::Function).filter_map(|(_, a)| Some((a, s.cursor.get_fn(a)?))).collect()
 }
 
 /// A list pane of the Tables or Curves tab: focusable, the arrow keys, Home and End move its
@@ -861,7 +885,7 @@ impl Instruments {
                 }),
             ));
         }
-        out = out.child(head);
+        out = out.child(head.child(div().flex_1()).child(copy_button(LookupKind::Table, addr, cx)));
         // What the definition says the table is for: one line under the title.
         if !used_when.is_empty() {
             out = out.child(div().id("used-when").w_full().text_color(muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(used_when.clone()).tooltip(theme::tip(glossary::with("ins.used when", &used_when))));
@@ -1097,10 +1121,25 @@ impl Instruments {
         if let Some(ix) = sel_child.filter(|_| self.reveal) {
             self.funcs_scroll.scroll_to_item(ix);
         }
-        h_flex().size_full().items_start().child(list).child(self.render_curve(s))
+        h_flex().size_full().items_start().child(list).child(self.render_curve(s, cx))
     }
 
-    fn render_curve(&self, s: &Snap) -> Stateful<Div> {
+    /// Puts the lookup details of the selected table or curve on the clipboard, and confirms it
+    /// with a toast in this window.
+    pub(crate) fn copy_details(&mut self, kind: LookupKind, addr: u16, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(app) = self.app.upgrade() else { return };
+        let note = match app.read(cx).machine.lookup_details(kind, addr) {
+            Ok(text) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                Notification::info(format!("Copied {addr:04X} details"))
+            }
+            Err(e) => Notification::error(e),
+        };
+        window.push_notification(note, cx);
+        app.update(cx, |a, _| a.toasts_shown += 1);
+    }
+
+    fn render_curve(&self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
         let muted = theme::muted();
         let c = theme::tok().c;
         let (grid, series, live_c): (Hsla, Hsla, Hsla) = (c.border.into(), c.series_1.into(), c.live.into());
@@ -1254,7 +1293,9 @@ impl Instruments {
                 .gap_3()
                 .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
                 .when(def.is_some(), |d| d.child(span("ins.addr", format!("{addr:04X}"))))
-                .child(span("ins.points", format!("{} points", pts.len()))),
+                .child(span("ins.points", format!("{} points", pts.len())))
+                .child(div().flex_1())
+                .child(copy_button(LookupKind::Function, addr, cx)),
         )
             .child(live)
             .child(chart_box)

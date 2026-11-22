@@ -24,10 +24,10 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 36 | 7 | 43 |
+  | FACT | 37 | 7 | 44 |
   | INFERENCE | 7 | 0 | 7 |
   | CONFLICT | 1 | 1 | 2 |
-  | UNKNOWN | 9 | 0 | 9 |
+  | UNKNOWN | 8 | 0 | 8 |
   | Total | 53 | 8 | 61 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
@@ -111,7 +111,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 37 | [`v3-720e2415`](#v3-720e24152db9fbc4) | LHBL1 | 1 | Ford truck (model UNKNOWN) | FACT | 8 (F) | TFI | 19200 | load and run |
 | 38 | [`v3-d9f7c296`](#v3-d9f7c296a88b958c) | LHBL2 | 2 | '94-95 Ford truck 5.0/5.8 | FACT | 8 (F) | TFI | 19200 | load and run |
 | 39 | [`v3-d94354c3`](#v3-d94354c3d014a7d4) | ELK1 | 1 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
-| 40 | [`v3-50a1cbf8`](#v3-50a1cbf89b0f2180) | VET1 | 1 | UNKNOWN | UNKNOWN | 6 (F) | EDIS-6 | 9600 | load and run |
+| 40 | [`v3-50a1cbf8`](#v3-50a1cbf89b0f2180) | VET1 | 1 | 1994 Ford Explorer 4.0 OHV V6, automatic; native EDIS-6 with sequential injection (module SMD-331, part F47F-12A650-MB) | FACT | 6 (F) | EDIS-6 | 9600 | load and run |
 | 41 | [`v3-528b2196`](#v3-528b2196c5c96d8c) | VP1 | 1 | UNKNOWN | UNKNOWN | 8 (I) | TFI | none | load and run |
 | 42 | [`v3-961446d3`](#v3-961446d3e547ee7a) | UNKNOWN (L2L) | 1 | UNKNOWN | UNKNOWN | UNKNOWN (U) | TFI | none | load and run |
 | 43 | [`v3-7d3a056c`](#v3-7d3a056cd07a0da0) | UNKNOWN (300M) | 2 | UNKNOWN | UNKNOWN | 8 (F) | TFI | none | load and run |
@@ -123,8 +123,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 49 | [`v3-c50e18b9`](#v3-c50e18b93ebbafe5) | UNKNOWN (0DDB) | 1 | Australian Falcon, model UNKNOWN | FACT | 6 (I) | TFI | none | load and run |
 | 50 | [`v3-ab468791`](#v3-ab46879191442a0f) | 87DA | 2 | EA Falcon 3.9 MPFI | FACT | 6 (F) | TFI | none | load and run |
 | 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | INFERENCE | 6 (I) | TFI | none | load and run |
-| 52 | [`v3-e4b612dc`](#v3-e4b612dc7e7c56d2) | 91DA | 3 | EB/ED Falcon, auto | FACT | 6 (F) | UNKNOWN | none | load and run |
-| 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | UNKNOWN | none | load and run |
+| 52 | [`v3-e4b612dc`](#v3-e4b612dc7e7c56d2) | 91DA | 3 | EB/ED Falcon, auto | FACT | 6 (F) | TFI | none | load and run |
+| 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | V1 core |
 | 55 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
 | 56 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | V1 core |
@@ -154,7 +154,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Cylinders | 4 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | WP-ESC |
 | Aspiration | turbocharged (Garrett T25) | FACT | XA, WP-ESC |
-| Fuel metering | UNKNOWN: a MAF-shaped curve at 0xC020 is read in a run but scaling it moved only 16 RAM bytes and no output [SCAN]; [IGN] says ANTI may need a MAP frequency input; no injector pulses on the bare bench [SW] | UNKNOWN | SCAN, IGN, SW |
+| Fuel metering | MAF: fuel and spark follow A/D 6 once HSI2 has edges; with no edges on HSI2 it sends no injector pulses (the bare bench [SW]) | FACT | IGN, SW |
 | Transmission | 5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units) | FACT | WP-ESC |
 | Part no. / module | ANTI = V95AB-12A650-AB, SMD-490 (COSY V95AB-12A650-AA; CARD V93AB-12A650-CA, SMD-190; QUIK SMD-190) | FACT | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
@@ -169,6 +169,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 - [PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.
 - [PF1]: sailorbob published a GHAJ0 definition with the ANTI code.
 - [IGN] 'ANTI caveats': it needs its own input model before its fuel and spark can be judged.
+- Turbo clues from the definition census (research/05-hardware-io/anti-definition/): spark RPM axes run to 6700 rpm and load axes to 55706 counts (about 1.7 if 32768 is 1.0, so boost, INFERENCE); the spark limit 0xD5CC falls to 0-8 deg in its top load rows; open-loop lambda 0x032E is 25344 at WOT (about 0.77, INFERENCE); a closed-loop PI controller (0x7915-0x7E2E) takes the HSI2 frequency through 0xD2D2 and 0xC5C4 and writes duty 0x02E0 to HSO 6 or 7 (boost or wastegate control, INFERENCE). That HSI2 is BP or boost (MAP) is a CONFLICT between GHAJ0-ANTI.md section 4 and the census; 0x0757 did not move in an HSI2 sweep.
 
 #### v3-a32e7c74e0f01d4c
 
@@ -1420,13 +1421,13 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
 | Checksum | table not found in dantob/91DA/1DCD.56k.bin, dantob/93DA/3DBC.56k.bin; 2000-9ffe @7e38 sums to zero in 1 of 3 | FACT | CAT, RD |
-| Ignition | UNKNOWN: HSI0 is enabled but there is no PIP processing and no spark or injector output on the bench | UNKNOWN | IGN |
+| Ignition | TFI: SPOUT on HSO ch5 at 50 % duty, only after the HSI7 start gate opens (a code 0x09B received on HSI7); traced and run on all four 91DA/93DA images | FACT | IGN |
 | DCL / CART | none: no CART code; only the 092F/0930 ports and a 0C80 read | FACT | DCL |
 | DUCE | none | FACT | DCL |
-| PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN) | FACT | EMU, ID |
+| PATS | an HSI7 code receiver gates the PIP handler; its enable byte [Rf0+0x15] is non-zero in all three images (all three gate). INFERENCE: the vehicle-security (Smartlock) link; see research/06-diagnostics/pats.md section 4a | FACT | IGN |
+| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; ignores PIP until the HSI7 code 0x09B is sent (train7=09b:11:820) or the enable byte [Rf0+0x15] is set to 0 | FACT | EMU, ID |
 
-- The static PIPsC read gives an invalid 0x6c [IGN].
+- The static PIPsC read gives an invalid 0x6c (base registers not yet set when read) [IGN].
 - [TI] 'EB-ED Falcon': 6 Cyl Auto, definition 3DBC.
 
 #### v3-775a72c473e8b2c1
@@ -1451,14 +1452,14 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
 | Checksum | 2000-9ffe @6296 sums to zero in 1 of 1 | FACT | CAT, RD |
-| Ignition | UNKNOWN: no PIP processing on the bench | UNKNOWN | IGN |
+| Ignition | TFI: SPOUT on HSO ch5 at 50 % duty, only after the HSI7 start gate opens (a code 0x09B received on HSI7); traced and run on all four 91DA/93DA images | FACT | IGN |
 | DCL / CART | none: no CART code; only the 092F/0930 ports and a 0C80 read | FACT | DCL |
 | DUCE | none | FACT | DCL |
-| PATS | Smartlock (immobiliser) listed for a 3DAC car; no immobiliser routine identified in the ROM | FACT | FM, SPUD, SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN) | FACT | EMU, ID |
+| PATS | Smartlock (immobiliser) listed for a 3DAC car [FM]; the ROM has an HSI7 code receiver that gates the PIP handler (enable byte [Rf0+0x15] = 0x01). INFERENCE: that receiver is the Smartlock link; see research/06-diagnostics/pats.md section 4a | FACT | FM, SPUD, IGN |
+| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; ignores PIP until the HSI7 code 0x09B is sent (train7=09b:11:820) or the enable byte [Rf0+0x15] is set to 0 | FACT | EMU, ID |
 
 - [TI]: '6 Cyl Manual, definition 3DAC', a definition separate from 3DBC's, which agrees with the separate keys.
-- The static PIPsC read gives an invalid 0x00 [IGN].
+- The static PIPsC read gives an invalid 0x00 (base registers not yet set when read) [IGN].
 
 ### Vehicle not identified, and P3M
 
@@ -1498,16 +1499,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 |---|---|---|---|
 | Strategy name | VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only)') | INFERENCE | EA, MS |
 | Catch codes | VET1 (file name) | INFERENCE | GOLD |
-| Vehicle | UNKNOWN | UNKNOWN | MS, MC, CT, XA |
-| Years | UNKNOWN | UNKNOWN | MC, CT |
-| Market | UNKNOWN | UNKNOWN | MC |
+| Vehicle | Ford Explorer | FACT | HWC |
+| Years | 1994 | FACT | HWC |
+| Market | US | INFERENCE | HWC |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Displacement (L) | UNKNOWN | UNKNOWN | MC, CT |
+| Displacement (L) | 4.0 | FACT | HWC |
 | Cylinders | 6 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | UNKNOWN | UNKNOWN | MC |
 | Fuel metering | MAF: MAF-shaped curve 0xBE22 changes a run when scaled; bench injectors: 6 ch once per cycle | INFERENCE | SCAN, SW |
-| Transmission | UNKNOWN | UNKNOWN | MC |
+| Transmission | automatic | FACT | HWC |
 | Part no. / module | UNKNOWN | UNKNOWN | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -1517,6 +1518,9 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
 | Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile | FACT | EMU, ID |
+
+- Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.
+- Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.
 
 #### v3-528b2196c5c96d8c
 
@@ -1758,7 +1762,7 @@ Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776;
 | Ignition | vendor text: 'EDIS coil packs backed by a 36-1 crank trigger wheel'; not yet confirmed in the ROM (open question 13) | FACT | MCD, EV |
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: VID block present; no PATS byte identified for 112 KB images | UNKNOWN | SCAN, EV |
+| PATS | PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; BBS4 boots through banking to the I/O-expander poll | FACT | EV |
 
 Per catch code:
@@ -1825,7 +1829,7 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: VID block present; no PATS byte identified for 112 KB images | UNKNOWN | SCAN, EV |
+| PATS | PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:8597, 1:7B2C and 8:23AC = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].
@@ -1858,7 +1862,7 @@ Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147) | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: no VID text found in either image | UNKNOWN | SCAN |
+| PATS | no PATS code: neither image holds the P1260/U1451 table words, the PATS query header 43 97, the retry cycler or the fuel-cut gate that CDAN4 has, and there is no VID block. Emulator: nothing needed | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].
@@ -1891,7 +1895,7 @@ Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target ba
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: VID block present; no PATS byte identified for 112 KB images | UNKNOWN | SCAN, EV |
+| PATS | PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:884E, 1:7B7A and 8:2389 = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; XDT2 boots through banking to the I/O-expander poll | FACT | EV |
 
 - [MS] lists only 'cqab1.def (edit only)'. Siblings XDT0/1/3 are also 1997 Explorer 5.0 automatic [FS1]; [MC] puts XDT3 under CQAB2.
@@ -1923,7 +1927,7 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all nine (sh
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no': 0900-09FF and most of 0C00-0C7F swept as RAM | FACT | DCL, WS |
 | DUCE | HLOS/DUCE registers 0F62-0F6E | FACT | WS |
-| PATS | UNKNOWN: VID byte 9:FF13 (dantob 'VID_PATS_CODE', 'not used?') = 0 in all nine; [SPUD] calls 1*** and 2*** codes S2/3 PCMs with the Smartshield immobiliser (rule marked unconfirmed) | UNKNOWN | DT, ROM, SPUD |
+| PATS | PATS in the PCM, on in all nine: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM, DT |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; NGIC9A5 boots through banking to the I/O-expander poll | FACT | EV |
 
 - Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).
@@ -1956,7 +1960,7 @@ Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks di
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no' (as NGIC9) | FACT | DCL |
 | DUCE | HLOS/DUCE registers 0F62-0F6E (as NGIC9) | FACT | WS |
-| PATS | UNKNOWN: VID byte 9:FF13 = 0 | UNKNOWN | ROM, DT |
+| PATS | PATS in the PCM, on: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - eec-v.md expects a different V3 strategy id from NGIC9 [EV].
@@ -1988,7 +1992,7 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: byte 9:FF13 = 0; that it is a PATS byte here is INFERENCE from dantob's NGIC9 layout | UNKNOWN | ROM, DT |
+| PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B2C8 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; boots through banking to the I/O-expander poll; dispatcher unit tests pass | FACT | EV |
 
 - The VID block holds a 17-character VIN; it is not reproduced here.
@@ -2022,7 +2026,7 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
-| PATS | UNKNOWN: byte 9:FF13 = 0; PATS meaning INFERENCE from dantob's NGIC9 layout | UNKNOWN | ROM, DT |
+| PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.
@@ -2149,7 +2153,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
 - **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
-- **PATS:** no PATS or immobiliser routine has been identified in any image; the meaning of VID byte 9:FF13.
+- **PATS:** traced in every EEC-V image ([PATS]); VID byte 9:FF13 is not a switch in any of them. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
 ## How the ROM columns were measured
@@ -2201,6 +2205,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | CAT | ROM catalogue | [research/09-calibrations/roms/public/catalog.tsv](roms/public/catalog.tsv) | File paths, sizes, the A9L-style zero-sum checksum search and flags. Every EEC-V row says '8065 multi-bank (not validated)'. |
 | RD | Public ROM README | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | Sources and Validation sections: the OpenEEC and kvitek descriptions (e.g. '1988 Thunderbird 2.3 turbo', '1985 Granada 2.8 V6, 8 KB', kvitek 'Mustang 89-93, E9ZF-12A650-AA'), the kvitek checksum failure, dantob = Australian Falcons. |
 | ID | Strategy identity | [research/09-calibrations/strategy-identity.md](strategy-identity.md) | §3 the grouping (113 images, 53 ids), patched copies and instruction counts; §4 calibration ids and layouts; §5 why the A9L definition applies to GUFB only. |
+| HWC | EEC-IV hardware codes | [research/05-hardware-io/boards/eec-iv/hardware-codes.tsv](../05-hardware-io/boards/eec-iv/hardware-codes.tsv) | Module hardware codes, catch codes, part numbers and vehicles from labels, forum lists and the owner; graded per row by the sources in boards/eec-iv/sources.md. |
 | IGN | Ignition by strategy | [research/09-calibrations/ignition-by-strategy.md](ignition-by-strategy.md) | Classes A-D (EDIS SAW, SAW present but off, TFI, UNKNOWN), PIPsC cylinder counts (with research/05-hardware-io/edis-research/cyl.tsv), SAW channels and calibration bytes. |
 | SW | PIP sweeps | [research/05-hardware-io/edis-research/sweep_3_1500.tsv](../05-hardware-io/edis-research/sweep_3_1500.tsv) | HSO events per PIP per channel in the last second of a PIP-only run at 1500 RPM (files sweep_2/3/4_1500.tsv). Read as the bench injector pattern (method below). |
 | DCL | DCL by strategy | [research/06-diagnostics/dcl-research/dcl-by-strategy.md](../06-diagnostics/dcl-research/dcl-by-strategy.md) | §1-2 per-strategy DCL/CART code, Go CART CCR value and address, the 9600 (CCR 0x92, DUCE 0940-096E) and 19200 (CCR 0x93, port 092F, no DUCE) designs; scan.tsv and scan-8065.tsv beside it. |
@@ -2213,6 +2218,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | EV | EEC-V plan | [emulator/docs/plans/eec-v.md](../../emulator/docs/plans/eec-v.md) | Status and Proofs 1-5 (V1 8065 core; all 39 EEC-V checksums sum to zero; boots to the I/O-expander poll; P3M main loop with the watchdog off); §1.1 targets; §1.3 BOB layout; §3.2 M4 bank orders; §4 reference images (CBR2 is RZAU1 by its VID; MPON's VID edited by a tuner); §10 open questions 8 and 13. |
 | EVT | EEC-V targets report | [emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md](../../emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md) | §1.1-1.5 BOB (raw fordscorpio quotes: 'The new engine code is BOB …', external EDIS module, ABAR0/ABAT0, AMOK) and §2 Mondeo (Mk1 EEC-IV before 08/1996). |
 | EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. |
+| PATS | PATS trace | [research/06-diagnostics/pats.md](../06-diagnostics/pats.md) | Static trace of PATS in every EEC-V image (2026-11-22), each family checked by a second pass: the three designs, the enable switches (NGIC9 cal byte 1:20C3; CDAN code bytes 1:8597, 1:7B2C, 8:23AC; none in RZASA/RZAU1), the immobilised flags and what they stop, the DTCs and the emulator route per family. Per-image values from pats/tools/patsscan.py. |
 | CALR | Calibrations README | [research/09-calibrations/README.md](README.md) | BOA targets 1GAA/1GAB/BABY (91GB-12A650-AA/AB/AC, EMA-100, 91-93, GTAS4 for 1GAA); EXIT, AMOK, CARD/QUIK/COSY, 7GYA, 8GHB. |
 | G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); one field report (Retro Rides): neither the 1GAA nor the BABY car in it had PATS. |
 | G1B | 1GAB notes | [research/09-calibrations/1GAB/technical-notes.md](1GAB/technical-notes.md) | CONFLICT: some repair lists give the OE suffix AA for 1GAB. |

@@ -4248,7 +4248,7 @@ signed       = false
 scale        = 1
 unit         = ""
 label        = "INFERENCE"
-src          = "ignition-switch.md:98,353 (header 351-359); faults.md:29 (measured ECT open sets 0x80)"
+src          = "ignition-switch.md:98,353 (header 351-359); faults.md:29 at 9a59d46 (measured ECT open sets 0x80)"
 conflict     = "ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; faults.md section 1.2 names b6 Efm (EGR) and b7 Cfm (ECT), with a measurement (ECT open gives 0x80). No bit names in 4a."
 
 [ram.warm_up]
@@ -4285,7 +4285,7 @@ count  = 5
 scale  = 1
 unit   = ""
 label  = "FACT"
-src    = "faults.md:29 (KAM 0x7C4-0x7C8)"
+src    = "faults.md:29 at 9a59d46 (KAM 0x7C4-0x7C8)"
 
 [ram.saf]
 name   = "Saf"
@@ -4471,7 +4471,7 @@ label  = "FACT"
 src    = "a9l-tables-and-idle.md:42 (9574 + (95C4 BPsea + 9614 BPalt - 9574) Lugtmr/32); ui/src/instruments.rs:475-486 at ecfc395"
 
 # -------------------------------------------------------------------------------------- signals
-# Pin names from emulator/ui/src/labels.rs:34-43, engine.rs pins, harness.rs and faults.md:303-306
+# Pin names from emulator/ui/src/labels.rs:34-43, engine.rs pins, harness.rs and faults.md:303-306 at 9a59d46
 # at ecfc395.
 
 [signals]
@@ -4487,7 +4487,7 @@ ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "engine-sim-a9
 act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "engine-sim-a9l.md section 6.1 (ch9); engine.rs pins::ACT" }
 nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "engine-sim-a9l.md section 6.7 (chA); engine.rs pins::NDS" }
 ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "engine-sim-a9l.md section 6.6 (chB); engine.rs pins::EGO1" }
-evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "faults.md:305 (evp ad12); engine.rs pins::EVP" }
+evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "faults.md:305 at 9a59d46 (evp ad12); engine.rs pins::EVP" }
 pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "listing header; engine-sim-a9l.md section 1" }
 ki       = { pin = "hsi:1", display = "KI", label = "FACT", src = "ui/src/labels.rs:36 at ecfc395; engine-sim-a9l.md:121 (Kihp = 0 drops it from the HSI mask)", note = "unused on A9L" }
 bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "engine-sim-a9l.md section 6.5; HSI mask 0xC5 (engine-sim-a9l.md:53)" }
@@ -4507,20 +4507,20 @@ inj8     = { pin = "hso:8", label = "FACT", src = "engine-sim-a9l.md section 5.2
 scvac    = { pin = "lso:0", display = "SCVAC", label = "FACT", src = "emulator/testdata/A9L_lst.txt:25 (LSO header), 213-214 (R46, the LSO image, bit 0 Scvac), 3127 and 3132 (Scvac written)" }
 dol      = { pin = "lso:1", display = "DOL", label = "FACT", src = "emulator/testdata/A9L_lst.txt:25 (LSO header), 213 and 215 (R46 bit 1 Dol), 3008 (xorb R46,2: Dol ^= 1)" }
 evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "engine-sim-a9l.md:589,624 (LSO b2); engine.rs pins::LSO_EVR" }
-isc      = { pin = "lso:3", display = "ISC", label = "FACT", src = "engine.rs pins::LSO_ISC; faults.md:306" }
+isc      = { pin = "lso:3", display = "ISC", label = "FACT", src = "engine.rs pins::LSO_ISC; faults.md:306 at 9a59d46" }
 scvnt    = { pin = "lso:4", display = "SCVNT", label = "FACT", src = "emulator/testdata/A9L_lst.txt:25 (LSO header), 213 and 218 (R46 bit 4 Scvnt), 3128 and 3134 (Scvnt written)" }
 sto      = { pin = "lso:5", display = "MIL", aliases = ["mil"], label = "FACT", src = "listing @3521 orb R46,20 and port write @25fe; sto.rs", note = "Lamp polarity UNKNOWN." }
 acc_wd   = { pin = "lso:6", display = "ACC/WD", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395", note = "The register map at A9L_lst.txt:220 names R46 bit 6 WOT_AC. Writes traced in the A/C clutch WOT cutout, listing 6437-647d: set at 644e (orb R46,40; the listing comment says the relay turns A/C off), then Accflg cleared; cleared at 647a (an2b R46,bf), then Accflg set. R46 reaches the LSO port at 25fe. Around each watchdog kick the code also toggles the port bit itself (xorb R2,40 at 26fb/2703, 3151/3158, 83aa/83b2; listing names it CPU_OK), a pulse of about 3 us (research/05-hardware-io/io-timing.md section 2.4)." }
 fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "engine-sim-a9l.md:589 (pump LSO b7); ignition-switch.md:79" }
 canp     = { pin = "bidi:1", display = "CANP", label = "FACT", src = "engine-sim-a9l.md:589,624 (LIO b1)" }
 shift    = { pin = "bidi:2", display = "SHIFT", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:26 (BIDI header), 222 and 224 (R47 bit 2 ShLight_On); ui/src/labels.rs:38 at ecfc395" }
-am1      = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b3); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:166,306 put AM1 on port 0x092F bit 1 (signal am1_port)" }
-am2      = { pin = "bidi:4", display = "AM2", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b4); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:167,306 put AM2 on port 0x092F bit 2 (signal am2_port)" }
+am1      = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b3); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:166,306 at 9a59d46 put AM1 on port 0x092F bit 1 (signal am1_port)" }
+am2      = { pin = "bidi:4", display = "AM2", label = "INFERENCE", src = "engine-sim-a9l.md:537,589,624 (LIO b4); engine.rs:1162 at ecfc395", conflict = "harness.rs OCC model and faults.md:167,306 at 9a59d46 put AM2 on port 0x092F bit 2 (signal am2_port)" }
 fan      = { pin = "bidi:5", display = "FAN", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:26 (BIDI header), 227 (R47 bit 5 Fan), 7773 and 7781 (written, with the comment Fan?)" }
 fanhi    = { pin = "bidi:6", display = "FANHI", label = "INFERENCE", src = "emulator/testdata/A9L_lst.txt:26 (BIDI header), 228 (R47 bit 6 Hi_fan); ui/src/labels.rs:38 at ecfc395" }
 fpm      = { pin = "port_in:0x0930.2", label = "FACT", src = "listing @26bd: Fpm = [0x0930] bit 2; harness.rs A9lBench" }
-am1_port = { pin = "port_out:0x092F.1", label = "INFERENCE", src = "harness.rs:69-73 at ecfc395; faults.md:166 (R47 b3 to ext 0x092F b1)", conflict = "the engine's air injection, the UI labels and engine-sim-a9l.md:537 put AM1 on BIDI bit 3 (signal am1)" }
-am2_port = { pin = "port_out:0x092F.2", label = "INFERENCE", src = "harness.rs:69-73 at ecfc395; faults.md:167 (R47 b4 to ext 0x092F b2)", conflict = "the engine's air injection, the UI labels and engine-sim-a9l.md:537 put AM2 on BIDI bit 4 (signal am2)" }
+am1_port = { pin = "port_out:0x092F.1", label = "INFERENCE", src = "harness.rs:69-73 at ecfc395; faults.md:166 at 9a59d46 (R47 b3 to ext 0x092F b1)", conflict = "the engine's air injection, the UI labels and engine-sim-a9l.md:537 put AM1 on BIDI bit 3 (signal am1)" }
+am2_port = { pin = "port_out:0x092F.2", label = "INFERENCE", src = "harness.rs:69-73 at ecfc395; faults.md:167 at 9a59d46 (R47 b4 to ext 0x092F b2)", conflict = "the engine's air injection, the UI labels and engine-sim-a9l.md:537 put AM2 on BIDI bit 4 (signal am2)" }
 
 # -------------------------------------------------------------------------------------- profile
 

@@ -17,7 +17,9 @@
 use crate::controls::Driver;
 use crate::gates::{self, Control};
 use crate::labels::{self, Labels};
+use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::{A9lReadings, EngineSim};
+use eec_emu::identity::{CodeMap, Identity};
 use eec_emu::ledger::{Profile, Registry, StrategyLedger};
 use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{A9lBench, InputModel, Static};
@@ -450,6 +452,8 @@ pub struct Machine {
     pub cursor: TableCursor,
     /// Named tables for the loaded image, if a built-in definition matches its code.
     pub definition: Option<Definition>,
+    /// The loaded image's reached code and identity (one walk at load), for lookup details.
+    walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -504,6 +508,7 @@ impl Default for Machine {
             sto_cache: None,
             cursor: TableCursor::default(),
             definition: None,
+            walk: None,
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -557,6 +562,7 @@ impl Machine {
                 f.y_unit = display_unit(&f.y_unit);
             }
         }
+        self.walk = Some((map, id));
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         // The key On, powered, as a session's `load` starts it. With a Keep-Alive Memory range
@@ -673,6 +679,15 @@ impl Machine {
     /// The verified ledger's profile.
     pub fn profile(&self) -> Option<&'static Profile> {
         self.ledger.map(|l| &l.profile)
+    }
+
+    /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the
+    /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
+    /// (not the display units of [`Machine::definition`]).
+    pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
+        let (Some(cpu), Some(rom), Some((code, identity))) = (self.cpu.as_ref(), self.rom.as_ref(), self.walk.as_ref()) else { return Err("No ROM".into()) };
+        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
+        details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 
     /// Whether the loaded strategy allows control `c`; otherwise the tooltip of the disabled

@@ -1,0 +1,14 @@
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"dcl":null,"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"plant","plant":"bench","owned_ad":8,"owned_hsi":0}
+{"ok":true,"cmd":"set_ad","channel":7,"counts":176,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":10,"counts":704,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":12,"counts":96,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":2,"counts":450,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":1,"counts":512,"applied":true,"note":null}
+{"ok":true,"cmd":"set_ad","channel":0,"counts":700,"applied":true,"note":null}
+{"ok":true,"cmd":"run","instructions":3559267,"seconds":5.000001,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":5.000001,"pc":"0x2239"}
+{"ok":true,"cmd":"key_cycle","time_s":5.000001}
+{"ok":true,"cmd":"set_ad","channel":7,"counts":0,"applied":true,"note":null}
+{"ok":true,"cmd":"set_hsi","requested":247,"pins":247,"driven_elsewhere":4}
+{"ok":true,"cmd":"run","instructions":43067207,"seconds":60.0000002,"watchdog_resets":0,"illegal":0,"first_illegal":null,"time_s":65.0000012,"pc":"0x6958"}
+{"ok":true,"cmd":"codes","blocks":[{"class":"hyper","start_s":5.1046054,"end_s":5.110825200000001,"pulses":2,"codes":[]},{"class":"fast","start_s":14.6345042,"end_s":14.8846738,"pulses":12,"codes":[63,10,11]},{"class":"slow","start_s":18.9547234,"end_s":60.9549338,"pulses":21,"codes":[63,63,10,11]},{"class":"other","start_s":64.9549712,"end_s":65.0000012,"pulses":1,"codes":[]}]}

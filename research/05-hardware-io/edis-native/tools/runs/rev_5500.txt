@@ -1,0 +1,15 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 6.5 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:180 ad=7:180 hsi=ef freq=7:300 hso samp=002f:xb samp=00a6:w every=1 rpm=0.3:200,1.5:2500,3:5500 from=4.5
+t      002fxb 00a6w
+0.00       00      0
+1.00       00    799
+2.00       10  10000
+3.00       10  10000
+4.00       19  21984
+5.00       19  21984
+6.00       19  21984
+hso ch2: sets 0 | high us - | low us -
+hso ch5: sets 550 | high us n=550 min=847 med=847 max=847 | low us n=549 min=2530 med=2789 max=3043
+hso ch8: sets 320 | high us n=319 min=4010 med=4087 max=4126 | low us n=320 min=2124 med=2162 max=2239
+hso ch9: sets 0 | high us - | low us -
+hso cha: sets 0 | high us - | low us -
+hso set order: 5@4.5005 5@4.5041 8@4.5055 5@4.5078 5@4.5114 8@4.5118 5@4.5150 8@4.5180 5@4.5188 5@4.5225 8@4.5243 5@4.5260 5@4.5296 8@4.5305 5@4.5332 8@4.5368 5@4.5368 5@4.5405 8@4.5430 5@4.5441 5@4.5477 8@4.5493 5@4.5514 5@4.5550 8@4.5555 5@4.5589 8@4.5618 5@4.5623 5@4.5661 8@4.5680

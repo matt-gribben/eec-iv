@@ -37,6 +37,7 @@ The 8065 is the production CPU for most **EEC-V** powertrain modules and some la
 | [emulator-deltas.md](emulator-deltas.md) | Checklist: 8065-only requirements for a ROM-capable emulator |
 | [sources.md](sources.md) | Bibliography + local PDF inventory |
 | [open-questions.md](open-questions.md) | Conflicts, unknowns, next verification steps |
+| [v2-groundwork/](v2-groundwork/README.md) | **ROM traces of interrupt, timer and HSO use** in every public EEC-V family and P3M (2026-11-22): per-family notes and claim tables, a 40-priority live-vector matrix, mask sites, HSO command use, watchdog sites and the V2 emulator oracle |
 
 ## Sibling research
 
