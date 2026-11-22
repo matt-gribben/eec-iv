@@ -124,6 +124,10 @@ pub const TERMS: &[(&str, &str)] = &[
     ("key.On", "On\nThe EEC power relay gives the ECU VPWR, and the ignition is live."),
     // emulator/src/power.rs (KeyPosition::starter; Hold, spring return to On)
     ("key.Start", "Start\nOn with the starter turning, while held; it springs back to On when let go."),
+    // emulator/src/power.rs (VPWR from the EEC power relay in On and Start; brown-out)
+    ("key.VPWR", "Vehicle power\nThe ECU's supply from the EEC power relay: lit while the ECU is powered."),
+    // emulator/src/power.rs (KeyPosition)
+    ("tb.Key", "Ignition key\nOff, Acc, On or Start; Start springs back to On when let go."),
     // emulator/ui/src/menus.rs (Run > Key off)
     ("menu.Key off", "Key off\nTurns the key to Off: the ECU loses VPWR."),
     // emulator/ui/src/menus.rs (Run > Key acc)
@@ -337,9 +341,9 @@ pub const TERMS: &[(&str, &str)] = &[
     // 05-hardware-io/engine-sim-a9l.md
     ("plant.Engine", "Engine\nAn emulated engine and car drive the inputs and answer the outputs."),
     // emulator/ui/src/panels/engine.rs
-    ("veh.Start", "Start\nCranks the engine until it runs."),
+    ("veh.Start", "Start\nTurns the key to Start until the engine runs."),
     // emulator/ui/src/panels/engine.rs
-    ("veh.Stop", "Stop\nTurns the engine off."),
+    ("veh.Stall", "Stall\nStops the engine; the key stays where it is."),
     // emulator/ui/src/panels/engine.rs
     ("veh.mode", "Engine state\nOff, Stalled, Cranking or Running, and for how long."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (CRANK / UNDERSPEED / RUN)
@@ -1005,7 +1009,9 @@ mod tests {
         ("Trace", "n instructions", "trace.count"),
         ("Vehicle", "Vehicle", "veh.Vehicle"),
         ("Vehicle", "Start", "veh.Start"),
-        ("Vehicle", "Stop", "veh.Stop"),
+        ("Vehicle", "Stall", "veh.Stall"),
+        ("Vehicle", "VPWR", "key.VPWR"),
+        ("Vehicle", "key, while a routine runs", "tb.Key"),
         ("Vehicle", "Off / Stalled / Cranking / Running", "veh.mode"),
         ("Vehicle", "PIP", "veh.PIP"),
         ("Vehicle", "Throttle", "veh.Throttle"),

@@ -11,6 +11,7 @@ use crate::glossary;
 use crate::machine::{Machine, Origin};
 use crate::theme;
 use eec_emu::power::{Hold, KeyCommand, KeyPosition, Release};
+use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
@@ -135,6 +136,134 @@ pub fn segments(
             cell.tooltip(theme::tip(text)).when(live && !sel, |d| d.on_click(move |_, window, cx| f(&pos, window, cx)))
         }
     }))
+}
+
+/// The angle of each of [`POSITIONS`] on the rotary key, degrees clockwise from straight up.
+const ANGLES: [f32; 4] = [-60.0, -20.0, 20.0, 60.0];
+/// The rotary key's box is this many times its dial's size wide: the dial in the middle, and
+/// four hit strips of equal width, one per position, each under its position's mark.
+const ROTARY_SPAN: f32 = 1.5;
+/// Width of the VPWR lamp's cell, px (fixed, so what follows lays out alike in either theme).
+const VPWR_W: f32 = 48.0;
+/// The rotary key's dial in the Vehicle tab's header, px.
+pub const ROTARY_HEADER: f32 = 24.0;
+
+/// The point `frac` of the radius out along `deg` (clockwise from up) from `c`.
+fn polar(c: Point<Pixels>, r: f32, deg: f32, frac: f32) -> Point<Pixels> {
+    let a = deg.to_radians();
+    point(c.x + px(r * frac * a.sin()), c.y - px(r * frac * a.cos()))
+}
+
+/// The rotary key, a dial `size` px across, then the VPWR lamp (lit while the ECU has VPWR).
+/// The barrel points at the key's position (in WARN at Start); each position has a mark on the
+/// rim (Start's in WARN), faint where `gates` disables it. Under each mark is a hit strip with
+/// the position's definition: a click on Off, Acc or On calls `on_select`, and Start is held as
+/// on the toolbar ([`segments`]). While a routine runs (`locked`) the key is an indicator: an
+/// INFO rim, no strips, and the tooltip `Routine running`.
+pub fn rotary(
+    at: KeyPosition,
+    module_on: bool,
+    size: f32,
+    gates: [Result<(), &'static str>; 4],
+    locked: bool,
+    on_select: impl Fn(&KeyPosition, &mut Window, &mut App) + 'static,
+    on_start: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let t = theme::tok();
+    let pal = t.c;
+    let r = size / 2.0;
+    let w = size * ROTARY_SPAN;
+    let current = POSITIONS.iter().position(|(p, _)| *p == at).unwrap_or(2);
+    let live: [bool; 4] = std::array::from_fn(|i| !locked && gates[i].is_ok());
+    let dial = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let c = point(bounds.origin.x + px(w / 2.0), bounds.origin.y + px(r));
+            let line = |window: &mut Window, a: Point<Pixels>, b: Point<Pixels>, width: f32, colour: Hsla| {
+                let mut p = PathBuilder::stroke(px(width));
+                p.move_to(a);
+                p.line_to(b);
+                if let Ok(path) = p.build() {
+                    window.paint_path(path, colour);
+                }
+            };
+            // The face, drawn as the gauges draw theirs: a disc and its rim (INFO while locked).
+            let ring = |frac: f32| (0..=48).map(move |k| polar(c, r, k as f32 * 7.5, frac));
+            let mut face = PathBuilder::fill();
+            for (k, pt) in ring(1.0).enumerate() {
+                if k == 0 { face.move_to(pt) } else { face.line_to(pt) }
+            }
+            face.close();
+            if let Ok(path) = face.build() {
+                window.paint_path(path, pal.gauge_face);
+            }
+            let mut rim = PathBuilder::stroke(px(1.0));
+            for (k, pt) in ring(0.96).enumerate() {
+                if k == 0 { rim.move_to(pt) } else { rim.line_to(pt) }
+            }
+            if let Ok(path) = rim.build() {
+                window.paint_path(path, if locked { pal.info } else { pal.border_strong });
+            }
+            for (i, deg) in ANGLES.iter().enumerate() {
+                let colour: Hsla = match (live[i], i == 3) {
+                    (false, _) => pal.faint.into(),
+                    (true, true) => pal.warn.into(),
+                    (true, false) => pal.text_2.into(),
+                };
+                line(window, polar(c, r, *deg, 0.62), polar(c, r, *deg, 0.9), 1.5, colour);
+            }
+            let barrel: Hsla = if at == KeyPosition::Start { pal.warn.into() } else { pal.text.into() };
+            let deg = ANGLES[current];
+            line(window, polar(c, r, deg, -0.4), polar(c, r, deg, 0.55), (size * 0.16).max(3.0), barrel);
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .w(px(w))
+    .h(px(size));
+    let (on_select, on_start) = (Rc::new(on_select), Rc::new(on_start));
+    let strip_w = w / POSITIONS.len() as f32;
+    let strips = POSITIONS.iter().zip(gates).enumerate().filter(|_| !locked).map(move |(i, (&(pos, label), gate))| {
+        let strip = div()
+            .id(("key-strip", i))
+            .absolute()
+            .top_0()
+            .left(px(strip_w * i as f32))
+            .w(px(strip_w))
+            .h(px(size))
+            .when(live[i], |d| d.cursor_pointer());
+        let text = about(label, gate.err());
+        if pos == KeyPosition::Start {
+            let (down, up, out) = (on_start.clone(), on_start.clone(), on_start.clone());
+            let strip = if live[i] { strip.tooltip(theme::tip_action(text, Box::new(crate::app::StarterPress))) } else { strip.tooltip(theme::tip(text)) };
+            theme::probe(
+                strip
+                    .when(live[i], |d| d.on_mouse_down(MouseButton::Left, move |_, window, cx| down(&true, window, cx)))
+                    .on_mouse_up(MouseButton::Left, move |_, window, cx| up(&false, window, cx))
+                    .on_mouse_up_out(MouseButton::Left, move |_, window, cx| out(&false, window, cx)),
+                "@key-start",
+            )
+        } else {
+            let f = on_select.clone();
+            strip.tooltip(theme::tip(text)).when(live[i] && i != current, |d| d.on_click(move |_, window, cx| f(&pos, window, cx)))
+        }
+    });
+    let dial_box = div().id("key-rotary").relative().flex_none().w(px(w)).h(px(size)).child(dial).children(strips);
+    let dial_box = if locked { dial_box.tooltip(theme::tip(glossary::with("tb.Key", ROUTINE_RUNNING))) } else { dial_box };
+    h_flex()
+        .id("key-switch")
+        .flex_none()
+        .gap_1()
+        .child(dial_box)
+        .child(
+            div()
+                .id("key-vpwr")
+                .w(px(VPWR_W))
+                .flex_none()
+                .child(theme::indicator("VPWR", module_on, theme::Role::Ok))
+                .tooltip(theme::gloss("key.VPWR")),
+        )
 }
 
 /// The key one step from `from` towards Off (`dir` < 0) or On (`dir` > 0): Off, Acc and On, never

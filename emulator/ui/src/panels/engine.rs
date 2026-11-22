@@ -1,11 +1,12 @@
 //! Vehicle tab: what drives the ECU's inputs (Manual, Bench or Engine), the controls of that
-//! source (the PIP generator in Manual; start, stop, throttle, gear, brake, a dyno with RPM held
+//! source (the PIP generator in Manual; the key, start, stall, throttle, gear, brake, a dyno with RPM held
 //! and the rest in Engine) and the engine's readouts beside the ECU's own (its RAM, through the
 //! strategy's dashboard profile).
 
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::glossary;
+use crate::key_switch::{self, Let, Press};
 use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
@@ -14,6 +15,7 @@ use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use eec_emu::session::EngineSettings;
 use eec_emu::Cpu;
+use eec_emu::power::KeyPosition;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -77,7 +79,8 @@ impl EecApp {
         v_flex().flex_1().min_h_0().w_full().child(header).child(body).into_any_element()
     }
 
-    /// `Vehicle` with its choice, Start, Stop and the engine's mode, then the ECU's state lamps.
+    /// The ignition key and its VPWR lamp, `Vehicle` with its choice, Start, Stall and the
+    /// engine's mode, then the ECU's state lamps.
     fn render_vehicle_header(&self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let has_rom = self.has_rom();
@@ -124,6 +127,9 @@ impl EecApp {
             EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
             EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
         });
+        // Start turns the key to Start until the engine runs (the key's own gate: no routine, the
+        // engine profile and vehicle).
+        let key_start = self.key_gate(KeyPosition::Start);
         let start = theme::main_action(
             Button::new("engine-start")
                 .xsmall()
@@ -136,13 +142,14 @@ impl EecApp {
                     this.refocus(window, cx);
                     cx.notify();
                 })),
-            mode == Some(EngineMode::Off) && has_rom && start_gate.is_ok() && !scripted,
+            mode == Some(EngineMode::Off) && start_gate.is_ok() && key_start.is_ok() && !scripted,
         );
         let start = theme::tipped_about("engine-start-tip", start, glossary::text("veh.Start"), start_gate.err().filter(|_| has_rom));
+        // Stall: the engine stops with the key left where it is.
         let stop = theme::button(
-            Button::new("engine-stop")
+            Button::new("engine-stall")
                 .xsmall()
-                .label("Stop")
+                .label("Stall")
                 .tab_stop(false)
                 .disabled(mode.is_none_or(|m| m == EngineMode::Off) || !has_rom || scripted)
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -154,7 +161,32 @@ impl EecApp {
                 })),
             false,
         );
-        let stop = theme::tipped("engine-stop-tip", stop, theme::gloss("veh.Stop"));
+        let stop = theme::tipped("engine-stall-tip", stop, theme::gloss("veh.Stall"));
+        // The ignition key, at the left; Start is held while the pointer is down on it.
+        let key = theme::probe(
+            key_switch::rotary(
+                self.machine.power().key(),
+                self.machine.power().module_on() && has_rom,
+                key_switch::ROTARY_HEADER,
+                key_switch::POSITIONS.map(|(p, _)| self.key_gate(p)),
+                has_rom && self.routine_running(),
+                cx.listener(|this, p: &KeyPosition, window, cx| {
+                    this.set_key(*p);
+                    this.refocus(window, cx);
+                    cx.notify();
+                }),
+                cx.listener(|this, down: &bool, window, cx| {
+                    if *down {
+                        this.starter_press(Press::Pointer);
+                        this.refocus(window, cx);
+                        cx.notify();
+                    } else if this.starter_let(Let::PointerUp) {
+                        cx.notify();
+                    }
+                }),
+            ),
+            "@veh-key",
+        );
         // The ECU's own state bits, driven by the strategy: lamps. Without a dashboard profile
         // they are disabled, with the profile's reason under each one's definition (no state is
         // claimed).
@@ -179,6 +211,7 @@ impl EecApp {
             .px_2()
             .border_b_1()
             .border_color(t.c.border)
+            .child(key)
             .child(div().id("vehicle-label").w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle").tooltip(theme::gloss("veh.Vehicle")))
             .child(theme::probe(div().flex_none().child(select), "vehicle-select"))
             .child(div().w_2())
