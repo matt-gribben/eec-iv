@@ -1,0 +1,80 @@
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 110}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 159}
+{"cmd": "set_pip_rpm", "rpm": 800, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 3}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 230}
+{"cmd": "run", "seconds": 3}
+{"cmd": "snapshot", "name": "b"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0xdc5c", "bytes": [40, 33, 30, 28, 27, 26, 25, 23, 22, 22, 85, 69, 57, 49, 43, 40, 38, 30, 28, 26, 99, 84, 74, 65, 57, 52, 48, 37, 33, 29, 112, 96, 85, 78, 69, 64, 57, 43, 38, 33, 122, 121, 103, 96, 88, 83, 76, 58, 49, 40, 124, 133, 131, 117, 103, 98, 93, 76, 62, 53, 126, 139, 145, 152, 158, 154, 145, 113, 101, 89, 128, 143, 148, 154, 162, 168, 176, 168, 138, 115, 129, 144, 151, 158, 166, 174, 183, 192, 184, 162, 131, 145, 153, 163, 172, 180, 185, 199, 199, 195]}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0xdd24", "bytes": [20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156, 20, 20, 23, 29, 42, 58, 81, 104, 125, 143, 156]}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0xe210", "bytes": [37, 37, 37, 37, 37, 46, 46, 46]}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "set_ad", "channel": 7, "counts": 480}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}
+{"cmd": "restore", "name": "b"}
+{"cmd": "poke_cal", "addr": "0xdac8", "bytes": [255, 255, 104, 247, 65, 162, 104, 247, 86, 138, 58, 184, 216, 116, 81, 120, 152, 92, 33, 40, 0, 0, 33, 40]}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x352"}
+{"cmd": "read_word", "addr": "0x340"}
+{"cmd": "read_word", "addr": "0x9a"}
+{"cmd": "read_word", "addr": "0x36a"}
+{"cmd": "read_word", "addr": "0x30"}
+{"cmd": "read_word", "addr": "0x33c"}
+{"cmd": "read", "addr": "0x2f4"}
+{"cmd": "read", "addr": "0x33d"}

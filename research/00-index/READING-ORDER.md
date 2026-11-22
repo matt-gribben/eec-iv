@@ -24,6 +24,7 @@ Master overview: [`../README.md`](../README.md).
 | 9 | [`00-index/GLOSSARY.md`](./GLOSSARY.md) | STI, STO, STAR, DCL, CART, FMEM, HLOS, … |
 | 9a | [`06-diagnostics/dcl-research/README.md`](../06-diagnostics/dcl-research/README.md) then [`dcl-research/resolved/README.md`](../06-diagnostics/dcl-research/resolved/README.md) | DCL/CART in the ROMs: scan, register map, then part 2 (every rate, KOER, commands, PIDs, error bits). `resolved/verify.md` overrides the other part 2 reports where they disagree |
 | 9b | [`06-diagnostics/scp-flash-and-debug.md`](../06-diagnostics/scp-flash-and-debug.md) + [`scp-flash/tools/`](../06-diagnostics/scp-flash/tools/README.md) | EEC-V SCP download/execute, DMR and the flash ID block; static scan of the 39 EEC-V images for a flash erase/program routine |
+| 9c | [`06-diagnostics/pats.md`](../06-diagnostics/pats.md) + [`pats/tools/`](../06-diagnostics/pats/tools/README.md) | EEC-V PATS in the ROMs: the three designs, enable switches, what immobilised stops, and the emulator route per family |
 | 10 | Local service PDFs | [`10-sources/pdfs/self_test_standard_motor_1998.pdf`](../10-sources/pdfs/self_test_standard_motor_1998.pdf), [`DCL_communication_map.pdf`](../10-sources/pdfs/DCL_communication_map.pdf) |
 
 **Optional depth:** Cloud narrative in `10-sources/ford_eectch98.pdf` (diagnostics / pin sections); community procedure dumps cited in `06-diagnostics/sources.md`.

@@ -1,0 +1,8 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","ignition":"tfi","temperature":90,"mode":"crank","rpm":250}
+{"cmd":"run","seconds":6}
+{"cmd":"read","addr":"0x07C4","len":5}
+{"cmd":"engine","hold":true,"rpm":1500,"throttle":0}
+{"cmd":"run","seconds":15}
+{"cmd":"engine"}
+{"cmd":"read","addr":"0x07C4","len":5}

@@ -239,6 +239,7 @@ S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
 S-TP = "TunerPro bin definitions: https://tunerpro.net/downloadBinDefs.htm"
 S-WP-MUS = "Wikipedia: Ford Mustang (fourth generation): https://en.wikipedia.org/wiki/Ford_Mustang_(fourth_generation)"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 
 [application.all]
 summary = "'96-97 Mustang 3.8/4.6, T-Bird/Cougar"
@@ -261,7 +262,7 @@ ignition = { v = "vendor text: 'EDIS coil packs backed by a 36-1 crank trigger w
 fuel_metering = { v = "MAF and sequential injection ('sequential injection for up to 8 injectors, MAF air metering', vendor text); the definition has MAF_HI_ER/MAF_LO_ER scalars", label = "FACT", src = "S-MCD, S-CDX" }
 dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
 duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
-pats = { label = "UNKNOWN", src = "S-SCAN, S-EV", note = "UNKNOWN: VID block present; no PATS byte identified for 112 KB images" }
+pats = { v = "PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"

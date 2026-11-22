@@ -37,6 +37,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
 S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 
 [application.all]
 summary = "'96-97 Panther 4.6 (Crown Vic or Town Car)"
@@ -59,7 +60,7 @@ ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 806
 fuel_metering = { label = "UNKNOWN", src = "S-MS, S-CT" }
 dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
 duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
-pats = { label = "UNKNOWN", src = "S-SCAN, S-EV", note = "UNKNOWN: VID block present; no PATS byte identified for 112 KB images" }
+pats = { v = "PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:8597, 1:7B2C and 8:23AC = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"

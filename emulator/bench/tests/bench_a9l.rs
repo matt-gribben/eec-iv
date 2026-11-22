@@ -191,6 +191,9 @@ fn every_command_round_trips_through_json() {
             C::Snapshots => "snapshots",
             C::Diff { .. } => "diff",
             C::Lookups => "lookups",
+            C::LookupDetails { kind: None, .. } => "lookup_details",
+            C::LookupDetails { kind: Some(_), .. } => "lookup_details kind",
+            C::Undefined { .. } => "undefined",
             C::Definition => "definition",
             C::TableCells { .. } => "table_cells",
             C::FunctionPoints { .. } => "function_points",
@@ -257,6 +260,10 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"diff","a":"x"}),
         json!({"cmd":"diff","a":"x","b":"y"}),
         json!({"cmd":"lookups"}),
+        json!({"cmd":"lookup_details","addr":"0x9160"}),
+        json!({"cmd":"lookup_details","addr":37192,"kind":"function"}),
+        json!({"cmd":"undefined"}),
+        json!({"cmd":"undefined","details":true}),
         json!({"cmd":"definition"}),
         json!({"cmd":"table_cells","addr":"0x9574","rows":8,"cols":10}),
         json!({"cmd":"table_cells","addr":"0x9710","rows":8,"cols":7,"signed":true}),
@@ -299,7 +306,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 46, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 49, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -579,6 +586,62 @@ fn strategy_requests_through_json() {
     handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
     let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
     assert_eq!(log["count"], 1, "{log}");
+}
+
+/// `lookup_details` and `undefined` over JSON: on A9L the injector-timing table's bundle names
+/// its ledger entry, its call at 4d58 and its template, as data and as text, and the same request
+/// gives the same line; nothing is undefined, and neither command is logged. On A9P (GUF1, no
+/// ledger) every lookup read is undefined and each has its details, with a template to fill in.
+#[test]
+fn lookup_details_and_undefined_through_json() {
+    let Some(rom) = a9l() else { return };
+    let mut s = Session::new();
+    let base = Path::new(".");
+    let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
+    send(&mut s, &json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string());
+    for line in SCRIPT.lines().filter(|l| l.contains("\"engine\"") || l.contains("\"plant\"") || l.contains("\"run\"")) {
+        send(&mut s, line);
+    }
+    let d = send(&mut s, r#"{"cmd":"lookup_details","addr":"0x9160","id":7}"#);
+    assert_eq!((d["ok"].clone(), d["id"].clone(), d["kind"].clone(), d["entry"].clone()), (json!(true), json!(7), json!("table"), json!("table.inj_timing")), "{d}");
+    assert_eq!(d["cells"].as_array().unwrap().len(), 8);
+    assert_eq!((d["calls"][0]["call"].clone(), d["calls"][0]["target"].clone()), (json!("0x4D58"), json!("0x36DB")));
+    assert!(d["calls"][0]["args"].as_array().unwrap().iter().any(|a| a["what"] == "row" && a["via"].as_str().unwrap().contains("0x9148")), "{}", d["calls"][0]["args"]);
+    assert!(d["template"].as_str().unwrap().contains("[table.inj_timing]"));
+    let text = d["text"].as_str().unwrap();
+    assert!(text.starts_with("# Table 0x9160\n") && text.contains("4d58: ef 80 e9") && text.contains("```toml"), "{text}");
+    assert_eq!(send(&mut s, r#"{"cmd":"lookup_details","addr":"0x9160","id":7}"#), d, "the same request gives the same response");
+    let f = send(&mut s, r#"{"cmd":"lookup_details","addr":"0x9148","kind":"function"}"#);
+    assert_eq!((f["word"].clone(), f["points"][0].clone()), (json!(true), json!([65535, 112])), "{f}");
+    assert!(send(&mut s, r#"{"cmd":"lookup_details","addr":"0x9160","kind":"curve"}"#)["error"].as_str().unwrap().contains("\"table\" or \"function\""));
+    assert!(send(&mut s, r#"{"cmd":"lookup_details","addr":"0x9161"}"#)["error"].as_str().unwrap().contains("no table or curve"));
+    let u = send(&mut s, r#"{"cmd":"undefined","details":true}"#);
+    assert_eq!((u["count"].clone(), u["definition"].clone()), (json!(0), json!("A9L (GUFB family)")), "{u}");
+    let log = send(&mut s, r#"{"cmd":"log"}"#);
+    assert!(log["commands"].as_array().unwrap().iter().all(|c| c["cmd"] != "lookup_details" && c["cmd"] != "undefined"), "queries are not logged");
+
+    let Some(a9p) = common_rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
+    let mut s = Session::new();
+    let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
+    send(&mut s, &json!({"cmd":"load","path":a9p.to_str().unwrap()}).to_string());
+    send(&mut s, r#"{"cmd":"run","seconds":3}"#);
+    let u = send(&mut s, r#"{"cmd":"undefined","details":true}"#);
+    let list = u["lookups"].as_array().unwrap();
+    assert!(u["definition"].is_null() && list.len() > 10 && u["count"] == list.len(), "{u}");
+    assert_eq!(list[0]["kind"], "table", "tables first");
+    for e in list {
+        let addr = e["addr"].as_str().unwrap();
+        assert_eq!(e["details"]["addr"].as_str(), Some(addr), "{e}");
+        assert!(e["details"]["template"].as_str().unwrap().contains(&format!("addr       = \"{addr}\"")), "{e}");
+        assert!(!e["returns"].as_array().unwrap().is_empty());
+    }
+    let brief = send(&mut s, r#"{"cmd":"undefined"}"#);
+    assert!(brief["lookups"].as_array().unwrap().iter().all(|e| e.get("details").is_none()));
+}
+
+fn common_rom(rel: &str) -> Option<PathBuf> {
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms").join(rel);
+    p.exists().then_some(p)
 }
 
 /// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists

@@ -501,6 +501,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.shot(out, "21-tables-live-afr", win);
     s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "22-tables-found", win);
+    copy_details_checks(&mut s, out, win, &ins);
     instruments_checks(&mut s, win, &ins);
     drop(s);
 
@@ -600,6 +601,26 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     koeo(kind, rom, out);
     split(kind, rom, out);
     break_on(kind, rom, out);
+}
+
+/// Copy details: the Copy button of a table and of a curve puts its lookup details on the
+/// clipboard and toasts in the Instruments window.
+fn copy_details_checks(s: &mut Session, out: &mut Out, win: AnyWindowHandle, ins: &Entity<Instruments>) {
+    let notes = |s: &mut Session| s.cx.update_window(win, |_, w, cx| w.notifications(cx).len()).expect("Instruments");
+    s.show(win, ins, 1, Pick::Named("Injector timing (end of injection)"), Pick::Named("Closed-throttle spark vs RPM"), false);
+    let (shown, before) = (s.app(|a, _, _| a.toasts_shown), notes(s));
+    let at = s.centre_in(win, "@copy-details-table");
+    s.click_in(win, at);
+    let text = s.cx.update(|cx| cx.read_from_clipboard()).and_then(|c| c.text()).expect("text on the clipboard");
+    assert!(text.starts_with("# Table 0x9160\n") && text.contains("[table.inj_timing]"), "{text}");
+    assert_eq!(s.app(|a, _, _| a.toasts_shown), shown + 1, "the copy was toasted");
+    assert!(notes(s) > before, "in the Instruments window");
+    s.shot(out, "46-tables-copy-details", win);
+    s.show(win, ins, 2, Pick::Named("Injector timing (end of injection)"), Pick::Named("Closed-throttle spark vs RPM"), false);
+    let at = s.centre_in(win, "@copy-details-curve");
+    s.click_in(win, at);
+    let text = s.cx.update(|cx| cx.read_from_clipboard()).and_then(|c| c.text()).expect("text on the clipboard");
+    assert!(text.starts_with("# Curve 0x94AC\n"), "{text}");
 }
 
 /// L9, L11, L13 in the Instruments window (with the emulator running a routine).

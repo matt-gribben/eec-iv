@@ -112,7 +112,7 @@ impl fmt::Display for Capability {
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
 /// `phase` has no consumer on main (ignition-switch reads it).
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
-    (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "ui instruments tables and curves"]),
+    (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "session undefined", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
     (Capability::Labels, &["ui Labels"]),
     (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),

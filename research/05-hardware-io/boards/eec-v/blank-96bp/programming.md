@@ -211,7 +211,7 @@ What decides compatibility, using the limits in `09-calibrations/hw-requirements
 | **Bank layout and store size** | 8061: 56 KB single bank. ML1/ML2: 2 banks, 112 KB. MPC/NGIC9: 4 banks, 256 KB. A J3 emulator sidesteps the store size but must present the same bank selects (BS0, BS3). | FACT (corpus) |
 | **Companion-chip generation** | 1994-95 CCAQA uses only the 81C6x CART/DUCE windows. Every 1996-on image uses a 0x0C00/0x0C80 device the HWREF does not map. A 1996 European board could be either. | FACT for the images; UNKNOWN for this board |
 | **Crystal** | A mismatch scales every CPU-timed quantity (limit 4). EEC-V crystal is UNKNOWN on any board (20 vs 24 MHz CONFLICT). | FACT the limit exists; UNKNOWN the value |
-| **Ignition kind** | External EDIS boards need only PIP in and SAW out; integrated-ignition boards read the CKP and drive coils. The user's engines are EDIS-4/6. | FACT (charts, corpus); INFERENCE which this board is |
+| **Ignition kind** | External EDIS boards need only PIP in and SAW out; integrated-ignition boards read the CKP and drive coils. The owner's engine is EDIS-6. | FACT (charts, corpus); INFERENCE which this board is |
 | **Pin map and driver population** (box code) | Injector pins move between PATS and non-PATS BOB builds. Hardware codes split by cylinder count and gearbox. CDAN4 compiles the cylinder count into its code. | FACT (corpus) |
 | **PATS** | A strategy expecting a PATS partner will not fuel without one. | INFERENCE (Cardone FACT for US cars) |
 | **Checksum and VID** | 8065 images sum to zero over their banks. A VID block holds the VIN. A J3 emulator serves the image as-is. | FACT (corpus) |
