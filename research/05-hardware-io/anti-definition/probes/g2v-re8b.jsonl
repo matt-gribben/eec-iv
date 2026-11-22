@@ -1,0 +1,58 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_ad", "channel": 10, "counts": 0}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_0:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 100}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_100:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 300}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_300:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 512}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_512:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 800}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_800:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 1023}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a10_1023:be8"}
+{"cmd": "set_ad", "channel": 10, "counts": 512}
+{"cmd": "set_ad", "channel": 11, "counts": 0}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_0:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_200:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 500}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_500:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 800}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_800:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 900}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_900:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 1023}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "read", "addr": "0xe8", "id": "a11_1023:be8"}
+{"cmd": "set_ad", "channel": 11, "counts": 200}

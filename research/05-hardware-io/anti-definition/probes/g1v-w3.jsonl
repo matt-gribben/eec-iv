@@ -1,0 +1,42 @@
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 0}
+{"cmd": "set_pip_rpm", "rpm": 0, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 0}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.012}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 153}
+{"cmd": "run", "seconds": 6.0}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 5}
+{"cmd": "set_pip_rpm", "rpm": 4500, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 150}
+{"cmd": "set_ad", "channel": 7, "counts": 920}
+{"cmd": "set_ad", "channel": 6, "counts": 850}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 200}
+{"cmd": "run", "seconds": 3}
+{"cmd": "snapshot", "name": "w3"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x02DC", "id": "w3_base:w02DC"}
+{"cmd": "read_word", "addr": "0x02E0", "id": "w3_base:w02E0"}
+{"cmd": "read", "addr": "0x0024", "id": "w3_base:b0024"}
+{"cmd": "outputs", "last": 3000, "id": "w3_base"}
+{"cmd": "restore", "name": "w3"}
+{"cmd": "poke_cal", "addr": "0xC71F", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x02DC", "id": "w3_c71f0:w02DC"}
+{"cmd": "read_word", "addr": "0x02E0", "id": "w3_c71f0:w02E0"}
+{"cmd": "read", "addr": "0x0024", "id": "w3_c71f0:b0024"}
+{"cmd": "outputs", "last": 3000, "id": "w3_c71f0"}
+{"cmd": "restore", "name": "w3"}
+{"cmd": "poke_cal", "addr": "0xC64E", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x02DC", "id": "w3_c64e0:w02DC"}
+{"cmd": "read_word", "addr": "0x02E0", "id": "w3_c64e0:w02E0"}
+{"cmd": "read", "addr": "0x0024", "id": "w3_c64e0:b0024"}
+{"cmd": "outputs", "last": 3000, "id": "w3_c64e0"}

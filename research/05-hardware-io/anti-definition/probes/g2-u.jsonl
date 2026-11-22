@@ -1,0 +1,3 @@
+{"cmd":"run","seconds":1}
+{"cmd":"read_word","addr":"0x74","id":"x:w74"}
+{"cmd":"read_word","addr":"0x76","id":"x:w76"}

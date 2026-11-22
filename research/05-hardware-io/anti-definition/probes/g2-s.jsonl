@@ -1,0 +1,287 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 3000, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 3}
+{"cmd": "set_pip_rpm", "rpm": 400, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400a:11"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t400b:11"}
+{"cmd": "set_pip_rpm", "rpm": 200, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200a:11"}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200b:11"}
+{"cmd": "run", "seconds": 5}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t200c:11"}
+{"cmd": "set_pip_rpm", "rpm": 320, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320a:11"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t320b:11"}
+{"cmd": "set_pip_rpm", "rpm": 600, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600a:11"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t600b:11"}
+{"cmd": "set_pip_rpm", "rpm": 280, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280a:11"}
+{"cmd": "run", "seconds": 2}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:0"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:1"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:2"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:3"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:4"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:5"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:6"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:7"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:8"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:9"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:10"}
+{"cmd": "run", "seconds": 0.05}
+{"cmd": "read", "addr": "0xda", "id": "t280b:11"}

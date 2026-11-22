@@ -1,0 +1,24 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 10}
+{"cmd": "run", "seconds": 5}
+{"cmd": "read_word", "addr": 106}
+{"cmd": "read_word", "addr": 108}
+{"cmd": "read_word", "addr": 110}
+{"cmd": "read_word", "addr": 112}
+{"cmd": "read_word", "addr": 116}
+{"cmd": "read_word", "addr": 242}
+{"cmd": "read_word", "addr": 244}
+{"cmd": "read_word", "addr": 246}
+{"cmd": "read_word", "addr": 250}
+{"cmd": "read_word", "addr": 252}
+{"cmd": "read_word", "addr": 1870}
+{"cmd": "read_word", "addr": 1872}
+{"cmd": "read", "addr": 2135, "len": 1}
