@@ -280,7 +280,11 @@ fn copy_button(kind: LookupKind, addr: u16, cx: &mut Context<Instruments>) -> St
                 .w(px(52.))
                 .label("Copy")
                 .tab_stop(false)
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| this.copy_details(kind, addr, window, cx))),
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.copy_details(kind, addr, window, cx);
+                    // The kit button keeps the focus it took; the window's keys go back to the root.
+                    window.focus(&this.focus, cx);
+                })),
             false,
         ),
         theme::gloss("ins.Copy details"),
