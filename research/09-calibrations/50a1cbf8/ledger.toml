@@ -1,6 +1,6 @@
 schema = "ledger/1"
 
-# Strategy ledger for 50a1cbf8: UNKNOWN.
+# Strategy ledger for 50a1cbf8: VET1, 1994 Ford Explorer 4.0.
 # A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
 # ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
 # tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
@@ -37,6 +37,7 @@ S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
 S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
 S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
 S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-HWC = "EEC-IV hardware codes: research/05-hardware-io/boards/eec-iv/hardware-codes.tsv"
 S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
 S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
@@ -44,15 +45,15 @@ S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free
 S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
 
 [application.all]
-summary = "UNKNOWN"
-vehicle = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT, S-XA" }
-years = { label = "UNKNOWN", src = "S-MC, S-CT" }
-market = { label = "UNKNOWN", src = "S-MC" }
+summary = "1994 Ford Explorer 4.0 OHV V6, automatic; native EDIS-6 with sequential injection (module SMD-331, part F47F-12A650-MB)"
+vehicle = { v = "Ford Explorer", label = "FACT", src = "S-HWC", note = "two independent sources: teal95's hardware-code list (eectuning t=17455: SMD-331, VET1, 1994 Explorer 4.0 auto) and the owner's part number F47F-12A650-MB. Moates, CoreTuning and xanthe do not list VET1" }
+years = { v = "1994", label = "FACT", src = "S-HWC", note = "1994 per both sources; whether this is the 1994 or the 1995 model year (built in 1994) is not settled" }
+market = { v = "US", label = "INFERENCE", src = "S-HWC", note = "the Explorer and the SMD-331 board family are US; no source states the market" }
 engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
-displacement = { label = "UNKNOWN", src = "S-MC, S-CT" }
+displacement = { v = "4.0", label = "FACT", src = "S-HWC" }
 valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
 aspiration = { label = "UNKNOWN", src = "S-MC" }
-transmission = { label = "UNKNOWN", src = "S-MC" }
+transmission = { v = "automatic", label = "FACT", src = "S-HWC", note = "teal95's list only" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
@@ -74,6 +75,7 @@ strategy_name = { v = "VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only
 catch_codes = { v = "VET1 (file name)", label = "INFERENCE", src = "S-GOLD" }
 emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
+  "Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.",
   "Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.",
 ]
 

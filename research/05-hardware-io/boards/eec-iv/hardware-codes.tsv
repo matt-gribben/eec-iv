@@ -26,7 +26,7 @@ SMO-101	L1C	UNKNOWN	Ford Thunderbird	5.0, automatic	1991	GSALC	build "4/91"	S7 (
 EFI-MA35C	M0M2	UNKNOWN	Ford Ranger	2.3, manual	1990	M0M2 (v3-ec0c42cf)		S7 (teal95 list); catalogue	FACT
 EFI-TC5	PK1	UNKNOWN	Mustang SVO / Merkur	2.3 turbo	UNKNOWN	T23A (PE family)		S7 (teal95 list)	FACT
 EFI-TC	TA	UNKNOWN	Ford Thunderbird	2.3 turbo	1983?	UNKNOWN		S7 (teal95 list)	FACT
-SMD-331	VET1	UNKNOWN	Ford Explorer	4.0, automatic	1994	VET1 (v3-50a1cbf8; EDIS-6, 6 SEFI channels, DUCE)	the corpus catalogue has no vehicle for VET1	S7 (teal95 list)	FACT
+SMD-331	VET1	F47F-12A650-MB	Ford Explorer	4.0, automatic	1994	VET1 (v3-50a1cbf8; EDIS-6, 6 SEFI channels, DUCE)	Part number from the owner (2026-11-22), who ties VET1 to F47F-12A650-MB, a 1994 Explorer module; F47F is the 1994 Explorer (line 7) prefix. No online catalogue found links the -MB suffix to VET1 (2026-11-22 search)	S7 (teal95 list); owner (part number)	FACT
 SMD-333	J4J1	F4ZF-12A650-JB	Ford Mustang Cobra	5.0	1994-95	CBAZA		S8 (xanthe); catalogue	FACT
 EFI-MA35G	X1L	UNKNOWN	Ford Ranger	3.0	1991	X1L (v3-b35a6967)		catalogue (OpenEEC README)	FACT
 SFI-MA12A	A9P	E9ZF-12A650-C2A	Mustang	5.0	89-92	GUF1		S8 (xanthe "EEC-IV Lista"; "List can contain some errors")	FACT
