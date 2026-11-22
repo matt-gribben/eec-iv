@@ -67,7 +67,7 @@ FACT (`tests/data/identity-golden.tsv`): the 113 public EEC-IV images form 53 st
   related strategies): anchor on unique blocks common to both (rolling hash over 16-byte windows,
   extended both ways), then a byte diff (Myers) between anchors. Each range is same, changed,
   only in A, or only in B, with the offset between the two sides.
-- **Two hex panes** (the hex view of analysis-workbench §2.5), scrolled together through the
+- **Two hex panes** (the hex view of analysis-workbench Part 5), scrolled together through the
   alignment: a row in A faces its aligned row in B, with gap rows where one side has bytes the
   other lacks. Scroll lock can be released to scroll one side alone.
 - **Overview strip:** the whole 64 KB of each side as a column, coloured by diff state and by
@@ -161,6 +161,12 @@ images on the command line. Layout:
 - Main area: the two hex panes with the overview strips between them (Bytes), or the aligned
   disassembly (Functions), or the table and curve diff (Calibration), or the charts (Run).
 - Bottom: data inspector for both sides.
+- From the hex workspace (analysis-workbench Part 5), each with both images:
+  - the **ledger tree** with an A value, a B value and a delta column, filterable to changed
+    entries (ImHex's pattern data tree, for two images);
+  - **data information** plots (entropy, classes, read heat) with both images on one axis;
+  - **find** over both sides at once, results in two columns;
+  - **bookmarks** shared by the two panes, placed in B through the alignment.
 
 Colours follow ui-polish §1: one diff palette (changed, only in A, only in B) used in every view
 and in the overview strip, and nothing decorative.
@@ -169,7 +175,7 @@ and in the overview strip, and nothing decorative.
 
 | Phase | Delivers | Needs | Proof |
 |---|---|---|---|
-| **CMP1** Bytes and regions | `Compare` with two sessions; byte alignment with anchors; region pairing by address; hex panes with scroll lock, overview strip, masks; `compare_bytes`, `compare_regions` | analysis-workbench DBG2 hex view (or a minimal one built here first) | An image against itself: no difference. A9L with one cell poked: that cell and nothing else once the checksum word is masked. Two GUFB catch codes: every differing byte falls inside a GUFB ledger entry or the checksum word, or is listed |
+| **CMP1** Bytes and regions | `Compare` with two sessions; byte alignment with anchors; region pairing by address; hex panes with scroll lock, overview strip, masks; `compare_bytes`, `compare_regions` | analysis-workbench HX1 hex view (built alongside) | An image against itself: no difference. A9L with one cell poked: that cell and nothing else once the checksum word is masked. Two GUFB catch codes: every differing byte falls inside a GUFB ledger entry or the checksum word, or is listed |
 | **CMP2** Function matching and code diff | Matching rounds, address-insensitive compare, function list, aligned disassembly | AN0 | GUFB catch codes: every function matched in round 2. A9L2 against GUFB: each of the 49 instructions `match_definition` counts is in the changed, inserted or removed set, and any other difference is a move the alignment explains. Matching an image against a copy with a block of code moved: every function still matched |
 | **CMP3** Calibration diff and copy | Entry list in units, table and curve diffs, copy across with relocation, export | CMP2; workbench phase 5 | Copying every differing entry of GUFB catch code B into A gives B's calibration bytes exactly (checksum word aside); a table copied GUFB to GUFA lands at the address GUFA's own census reads |
 | **CMP4** Behaviour | Lockstep runs, charts, first divergence, ddmin bisect, trace diff | DBG1 (last writer), AN1 (`slice`) | Two GUFB catch codes at idle: the bisect names the entries behind their spark difference, and setting just those in A reproduces B's spark |
@@ -177,9 +183,9 @@ and in the overview strip, and nothing decorative.
 
 ## Open decisions (recommendation first)
 
-1. **Hex view first or compare first.** CMP1 needs a hex view; analysis-workbench DBG2 builds the
-   full one. Recommendation: build the hex view component in CMP1 (with overlays from the PDB and
-   ledger), and let DBG2 add the inspector, bookmarks and edits to the same component.
+1. **Hex view first or compare first.** CMP1 needs a hex view; analysis-workbench HX1 builds the
+   full one. Recommendation: build HX1 and CMP1 together, the hex view and overview strip first,
+   so the single-image and two-image views are one component from the start.
 2. **Byte alignment when sizes differ** (32 KB against 56 KB images, 8065 banks): align on the
    CPU address map, not the file. Recommendation: CPU map for 8061 (the 32 KB copy of a 56 KB
    strategy then lines up, as identity already shows), per bank for 8065.

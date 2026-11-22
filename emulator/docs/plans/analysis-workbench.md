@@ -79,7 +79,7 @@ New module `src/program.rs` (name open), built on `identity::code_map`:
 | **RAM variable inventory**: every RAM byte or word read or written, width, signedness, readers and writers | From the instruction kind (`ldb`, `ldsbw`, `stw`, …) | FACT per access; a "variable" (a grouping of accesses) is INFERENCE |
 | **Calibration reads** that are not lookups: scalars and flags (`jb`/`jnb` on a calibration-loaded register) | Workbench phase 2, delivered here | FACT per read |
 | **Idioms**: lookup calls, normalisers, first-order filters (`x += (in - x) * k`), down-counting timers, saturating adds, 32-bit shifts and multiplies, bit flags | Pattern matchers over the IR (Part 3) or the decoded instructions | INFERENCE, named as such |
-| **Dynamic overlay**: execution count per instruction, observed indirect targets, min and max and last value per RAM variable, first and last time seen | A per-run hook in `Bus`/`Cpu`, cleared on load | FACT for that run |
+| **Dynamic overlay**: execution count per instruction, observed indirect targets, min and max and last value per RAM variable, first and last time seen, and a data-read count per ROM byte (the read heat of §5.2) | A per-run hook in `Bus`/`Cpu`, cleared on load | FACT for that run |
 
 Computed on load (the identity walk already runs then); measure the time on the largest image and
 move it off the UI thread if it exceeds 100 ms in a release build.
@@ -166,12 +166,7 @@ it means the same thing. Parsed in the core, no dependency.
 
 - **Watch list:** expressions, shown raw and scaled with units from the ledger, highlighted on
   change.
-- **Data inspector** (as ImHex has): the bytes at the cursor read as u8, s8, u16, s16, the word
-  big- and little-endian, and through every ledger entry that covers the address.
-- **Hex view:** a virtualised hex and ASCII view of the 64 KB map with overlays from the PDB (code,
-  inline arguments, jump-table cells, fill) and the ledger (tables, curves, scalars, RAM
-  variables), bookmarks, and in-place edits through the remap layer (workbench phase 5). The same
-  component is the two panes of the compare window.
+- **Data inspector** and **hex view:** Part 5.
 
 ---
 
@@ -286,6 +281,48 @@ checked afterwards against a public definition) is this plan's acceptance test t
 
 ---
 
+## Part 5: Hex workspace (HX), after ImHex
+
+ImHex (screenshots the owner supplied, 2026-11-22: hex editor, data inspector, pattern editor and
+pattern data tree, bookmarks, find, data information, data processor) is the model for how raw
+bytes are shown and worked. The difference that shapes everything: ImHex learns a file's
+structure from a pattern script; here the structure comes from the **ledger** (what the bytes
+mean) and the **PDB** (what the code does with them), and RAM is live while the emulator runs.
+
+### 5.1 What carries over
+
+| ImHex | Here | Why it differs |
+|---|---|---|
+| Hex editor: bytes coloured by the pattern field that covers them, segment labels, selection box, the selection's range and size in the footer | Hex view coloured by ledger entry (each table, curve, scalar, flag and RAM variable its own colour) and, where no entry covers a byte, by PDB region (code, inline argument, jump-table cell, fill, unknown data). Footer: `0x9574 - 0x95C3 (0x50 \| 80 bytes)` and the entry and cell under the cursor (`table.spark_base row 2 col 3`) | The ledger is the pattern |
+| ASCII column | A decoded column chosen per view: ASCII, signed decimal, or the value in units of the entry under each byte; a disassembly gutter on code rows | The images hold almost no text |
+| 16 bytes per row | Row width can follow the entry at the cursor: a table with 10 columns shows 10 bytes per row, so its rows line up as a grid | Tables are row-major byte grids |
+| Minimap column | The overview strip (shared with strategy-compare.md §2): region colours plus a heat channel (§5.2) | |
+| Pattern data tree: name, colour, start, end, size, type, value; structs expand; favourites | **Ledger tree:** tables (expand to rows and axes), curves (to points), scalars, flags (to bits), RAM variables (values live while running), routines. Type column gives the layout (`table 8x10 u8`, `curve word pairs, y signed`), value column the value in units. Favourites pin to the top. Selecting a row selects its bytes everywhere | RAM entries update live, which a file viewer cannot do |
+| Pattern editor with auto evaluate, console | **Ledger editor:** the strategy's draft ledger (Part 4 §4.3) as text in the Authoring window, re-parsed as you type; the tree, colours, inspector and Instruments follow; errors with line numbers in a console pane | No new language: the ledger format is the pattern language. What it cannot express yet is added to ledger-format.md, not to a second language |
+| Data inspector: binary, ints of each width, floats, LEB128, characters, strings, time | u8, s8, u16, s16 little-endian (8061 order); the word at an odd address as the bus reads it (A0 toggle); binary with the bit names of any flag entry; the instruction that starts here; every ledger entry covering the byte with its value in units; last writer and read count (§2.3, §5.2) | Floats, LEB128, strings and times do not occur in these images |
+| Bookmarks: name, colour, range, comment, lock, show or hide, jump | The same fields, stored per strategy (open decision 3), shown in the hex colours, the overview strip and the tree. A bookmark can be promoted to a ledger entry in the Authoring window | |
+| Find: strings, sequences, regex, binary pattern, numeric value; range entire, selection or region; results table | Find panel: byte pattern with wildcards (`find_bytes`), instruction pattern (`find_code`), numeric value by width and sign with an optional scale ("650 rpm at 0.25 rpm per count" finds raw 2600), RAM value over time (`find_value`), and strings for the rare images that have them. Range: whole image, selection, a PDB region or a ledger entry. Results table that drives every view | Code-aware search matters more here than text |
+| Data information: byte histogram, byte classes over address, entropy over address | The same three plots, with classes that mean something here, plus read heat (§5.2) | |
+| Hashes | **Checksums:** the image's own checksum (the Ford 16-bit word sum over its range, and the correction word), the same sum over a selection, SHA-256 (the ledger's member hashes), the strategy and calibration ids | Feeds the checksum fix of workbench phase 5 |
+| Undo and redo | Remap edits (`edits`, `undo_edits`) and draft ledger edits, each with its own history | |
+| Data processor (node graph and visualizers) | Not built (open decision 7). **View selection as:** table heat map with a column-count slider and a guessed count, curve of byte or word pairs, signed or unsigned, so an undefined table can be seen before it is defined | A node editor is a large build for little gain here; derived values are the expression language's job (§2.4) |
+| Workspaces | The layouts of ui-polish L15: Debug (disassembly, registers, watch, hex), Hex (hex, tree, inspector, data information), Authoring (census board, ledger editor, define panel), Compare (strategy-compare.md §7) | |
+
+### 5.2 Data information for an EEC-IV image
+
+- **Entropy over address** (256-byte windows): code, tables and fill have different levels, so
+  the calibration area of an image with no notes stands out, including 8065 images before the PDB
+  covers them.
+- **Classes over address** (stacked per window): code, inline arguments, jump-table cells,
+  ledger-defined calibration, undefined data, fill. The PDB's map as a chart.
+- **Byte histogram**, for the whole image or a region.
+- **Read heat:** per ROM byte, how often the strategy read it as data in the runs so far. Bytes
+  read that no ledger entry covers are the undefined scalars, flags and tables: the strongest
+  pointer to what to define next. Shown as a plot and as the overview strip's heat channel.
+- In the compare window each plot shows both images.
+
+---
+
 ## Phases
 
 | Phase | Delivers | Needs | Proof |
@@ -293,17 +330,19 @@ checked afterwards against a public definition) is this plan's acceptance test t
 | **AN0** Program database | `src/program.rs`: functions, blocks, CFG, call graph, xrefs, base registers, RAM inventory, scalars and flags; `functions`, `xrefs`, `coverage` | identity walk | On A9L: every function SAD's listing names starts where the PDB has an entry; every lookup call site `tables.rs` records at run time is in the static set; base registers equal their run-time values. On all 113 images: no function overlaps another except shared tails |
 | **AN1** Analysis views | Functions list, references popover, call graph pane, `find_bytes`, `find_code`, `find_value`, `slice`, coverage tint | AN0 | `find_value` alone finds A9L's RPM variable from two RPM settings; `slice` from Saftot reaches the spark tables 0x9574 and 0x95C4 |
 | **DBG1** Debugger in the core | Breakpoints (conditional, log points), watchpoints, step over and out, call stack, expression language, last-writer table; the UI moves onto them | none | The UI's existing stepping tests pass against the core; a watchpoint on Saftot stops at the instruction the research names; run speed with no watchpoint within 3 % of today |
-| **DBG2** Hex view and inspector | Hex view with PDB and ledger overlays, data inspector, bookmarks, edit through the remap layer | DBG1; workbench phase 5 for edits | Overlay of A9L marks every GUFB table and curve at its ledger address and size |
+| **HX1** Hex workspace | Hex view with ledger and PDB colours, decoded column, row width following the entry, overview strip, selection footer, ledger tree (live RAM values), data inspector, bookmarks; edits through the remap layer once workbench phase 5 lands | AN0 | On A9L every GUFB table and curve is coloured at its ledger address and size, and with the row width following a table each of its rows is one hex row; the tree's live RPM equals the dashboard's |
+| **HX2** Data information, find, checksums | Entropy, classes, histogram and read heat; the find panel with ranges and results; the checksum panel | AN0, AN1 | On A9L the checksum panel's sum is 0, and becomes non-zero when one byte is poked; after a GUFB census run every byte the read heat marks is in a ledger entry or in its "read, not defined" list, and each listed byte is checked in the listing |
 | **LW1** Census and probes | `census`, `probe`, `sweep`, `axis` | AN0 | T4J1 census reproduces the hand-made rows (§4.1); A9L probes give spark ° = cell/4 and open-loop λ = cell/128 (workbench phase 3 proof) |
 | **LW2** Ledger draft and UI | Draft commands, label rules, in-place TOML writer, `reverify`, census board, define panel | LW1 | A9L's ledger rewritten through the draft commands is byte-identical to the file; `reverify` passes on GUFB, T4J1, VET1 |
 | **DBG3** Reverse execution | Keyframes, step back, reverse continue, run back to last write | DBG1 | Step back then forward N times gives the same machine (RAM, registers, peripherals) as the forward run |
 | **DC1** IR and its check | Lifter, IR interpreter, equivalence with `cpu.rs` | AN0 | Every reached instruction in the 113 images matches the emulator on random states, flags included |
 | **DC2** Pseudo-C view | SSA, idioms, structuring, ledger names, linked cursor | DC1 | A9L's spark path reads as the research describes it (`a9l-tables-and-idle.md`) and every line maps back to its instructions |
 | **DC3** Verification badge and checked C | Entry-state recorder, per-function badge; C emission and compare crate (Track A) | DC2, AN0 read sets | Track A's proof: the spark path matches on every recorded entry plus 100,000 random cases |
+| **HX3** Live ledger editor and visualizers | The draft ledger as text with live re-parse and a console; "view selection as" table, curve and words, with a column-count guess | LW2, HX1 | Typing an entry for an undefined T4J1 table makes it appear in the tree, colours and Instruments without a reload; the column-count guess equals the defined count for every GUFB table |
 | **LW3** Transfer and name propagation | Entry proposals from a related strategy | strategy-compare CMP3 | Proposals for GUFA from GUFB agree with GUFA's own census layouts; precision and recall reported against VET1's hand-made ledger when proposed from T4J1 (if the matcher pairs them) |
 
-**Order (recommendation):** AN0, then DBG1 and CMP1 (strategy-compare) in parallel, LW1, LW2,
-AN1, DBG2, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early
+**Order (recommendation):** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
+LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early
 because it is small and moves existing UI code into the core; LW1 and LW2 before the decompiler
 because the ledger names are what make the decompiler's output readable, and because the queued
 work (ANY1's definition) needs them now.
@@ -329,6 +368,12 @@ work (ANY1's definition) needs them now.
    benefit. Recommendation: yes, as small exporters after LW2; never import as a source.
 6. **Reverse execution memory budget:** a fixed ring (say 60 s of emulated time) or a byte budget.
    Recommendation: a byte budget (default 256 MB), with the covered time shown.
+7. **A node-graph data processor** like ImHex's. Recommendation: no. The needs it would meet here
+   are covered by "view selection as" (§5.1), the expression language (§2.4) and `sweep`
+   (§4.2); revisit if a concrete use appears that none of them serves.
+8. **Bookmarks:** per strategy (shared by every image of it) or per image. Recommendation: per
+   strategy in `notes.toml` (decision 3), with an optional calibration id when a bookmark only
+   makes sense for one image.
 
 ## Next step
 
