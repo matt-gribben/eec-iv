@@ -1,0 +1,336 @@
+# Plan: analysis workbench (program database, debugger, decompiler, interactive ledger)
+
+**Status:** planned, 2026-11-22. Nothing below is implemented except what "Already in place" lists.
+**Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
+future MCP server get every feature), `eec-ui`.
+**Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
+ledger, remap, agent interface), [strategy-engineering.md](./strategy-engineering.md) (Track A:
+lifting to C), [ledger-format.md](./ledger-format.md). The side-by-side view of two strategies is
+its own plan, [strategy-compare.md](./strategy-compare.md), which shares this plan's program
+database and hex view.
+
+## Goal
+
+Make the emulator the place where a strategy is understood, not only run:
+
+1. **Analysis:** every function, call, jump table, RAM variable, calibration read and
+   cross-reference of a strategy, in one program database that the static walk builds and the
+   running emulator confirms.
+2. **Debugging:** breakpoints and watchpoints with conditions, step over and out that understand
+   inline call arguments, "who wrote this byte", and stepping backwards in time, all in the
+   command layer so a script or an agent can debug as well as a person.
+3. **Decompilation:** readable pseudo-C for any routine, with names, units and table lookups from
+   the ledger, and a badge that says on how many recorded entry states the lifted form matched the
+   emulator.
+4. **Interactive ledger creation:** the census, probes and entry writing that were done by hand
+   with Python scripts for GUFB, T4J1 and VET1 become tool commands and a UI, so defining a
+   strategy is a guided loop with the evidence captured as it is produced.
+
+The rule that carries through: **the static analysis proposes, the emulator confirms**. Every
+derived fact is INFERENCE until a run or the ROM bytes make it FACT, as in the research corpus.
+
+## Already in place (2026-11-22)
+
+| What | Where | Limits |
+|---|---|---|
+| Static walk from reset, vectors, jump tables and pushed return addresses; per-byte code map (code, program, jump-table cell, pointer, instruction start); inline-argument sites | `src/identity.rs` (`CodeMap`, `call_arguments`) | No function boundaries, no basic blocks, no cross-references kept; 8061 only |
+| Code signature per instruction (bytes hash, shape hash with the immediate zeroed); `compare` gives counts only | `src/identity.rs` (`CodeSignature`, `CodeDiff`) | Compares by address, no alignment (see strategy-compare.md) |
+| Lookup routines found by pattern; every lookup recorded with its callers | `src/tables.rs` (`TableCursor`) | Dynamic only: a call no run makes is not seen |
+| Argument sources and stores after a lookup call (nearest write before the call) | `src/details.rs` | INFERENCE, base registers read now, not at the call |
+| PC breakpoints, single step, break on illegal opcode or watchdog, trace ring, disassembly with follow PC | `ui/src/machine.rs`, `ui/src/panels/disasm.rs` | **UI only**: the session has no debug commands, so neither `eec-bench` nor an agent can set a breakpoint |
+| Snapshots (`Cpu`, `Bus`, `Periph`, plant are `Clone`), deterministic replay of a command log, RAM diff between snapshots | `src/session.rs` (`Snapshot`, `Restore`, `Diff`), `tests/snapshot.rs` | No reverse execution |
+| Labels for registers and RAM from the ledger | `ui/src/labels.rs`, `[ram]` entries | Names only, no types in the disassembly |
+| The census and probe workflow, by hand | `research/05-hardware-io/{a9l,t4j1,vet1}-definition/probes/*.py`, `*.jsonl` | `gen.py` writes the run scripts, `merge.py` and `census.py` build the census, `gated.py` does the static scan, `ab_gen.py` writes the A/B pokes; the traces are hand-written Markdown |
+
+## Design principles
+
+1. **One program database (PDB), many views.** Disassembly, xrefs, call graph, decompiler, compare,
+   census and the ledger editor all read the same data. It is built from the image alone
+   (deterministic, no hash maps in its output order) and overlaid with what runs observe.
+2. **Static then dynamic.** A static fact is checked against a run wherever a run can reach it:
+   a call target, a base register value, a jump-table entry, a variable's width. Disagreements
+   are reported, never silently resolved.
+3. **Everything through the command layer.** Every feature is a `Command` with a plain-data
+   `Response`. The UI is one front end; `eec-bench` and the MCP server get the same thing.
+4. **The core stays dependency-free.** Graph layout, C emission through a compiler and MCP live in
+   other crates.
+5. **No new trust in the UI.** The cockpit keeps ui-polish §1 (no provenance in the UI). Authoring
+   (labels, evidence, sources) has its own surface; see open decision 2.
+6. **8061 first, banks designed in.** Addresses in the PDB are a `(bank, addr)` pair from the
+   start, with bank 0 for every 8061 image, so EEC-V (after `eec-v.md` V2 and V3) does not need a
+   rewrite.
+
+---
+
+## Part 1: Program database and analysis (AN)
+
+### 1.1 What the PDB holds
+
+New module `src/program.rs` (name open), built on `identity::code_map`:
+
+| Item | How it is found | Label |
+|---|---|---|
+| **Functions**: entry, blocks, exits, shared tails | Entries: call targets, vectors, jump-table entries, pushed return addresses. Blocks: split at every branch target. A block reached from two entries is a shared tail, kept once and linked to both | FACT (bytes and walk) |
+| **Control-flow graph** per function, **call graph** across functions | From the decoded branches, calls and `skip` | FACT |
+| **Inline-argument calls** with argument count and meaning | `identity::call_arguments`; argument roles from the lookup stubs (`details.rs`) | FACT for the count, INFERENCE for the role |
+| **Interrupt context** of each function: which vector reaches it, background loop or both | Reachability from each vector and from the reset path | FACT (static), confirmed by a run |
+| **Base registers** (`Rf0`, `Rf8`, …) and their value | Constant propagation from the reset path; checked at run time to never change after init | INFERENCE, FACT once a run confirms |
+| **Cross-references**: code to code, code to RAM, code to calibration (base + offset resolved), calibration to code (jump-table cells) | Every operand with an address, with base registers resolved | FACT where the address is direct, INFERENCE where it uses a resolved base |
+| **RAM variable inventory**: every RAM byte or word read or written, width, signedness, readers and writers | From the instruction kind (`ldb`, `ldsbw`, `stw`, …) | FACT per access; a "variable" (a grouping of accesses) is INFERENCE |
+| **Calibration reads** that are not lookups: scalars and flags (`jb`/`jnb` on a calibration-loaded register) | Workbench phase 2, delivered here | FACT per read |
+| **Idioms**: lookup calls, normalisers, first-order filters (`x += (in - x) * k`), down-counting timers, saturating adds, 32-bit shifts and multiplies, bit flags | Pattern matchers over the IR (Part 3) or the decoded instructions | INFERENCE, named as such |
+| **Dynamic overlay**: execution count per instruction, observed indirect targets, min and max and last value per RAM variable, first and last time seen | A per-run hook in `Bus`/`Cpu`, cleared on load | FACT for that run |
+
+Computed on load (the identity walk already runs then); measure the time on the largest image and
+move it off the UI thread if it exceeds 100 ms in a release build.
+
+### 1.2 Analysis views and commands
+
+| Command (session) | Returns | UI |
+|---|---|---|
+| `functions` | Every function: entry, size, callers, callees, context, ledger name if any, execution count | Functions list (sortable, filter by name or address) |
+| `xrefs addr` | Every reference to and from an address, typed (call, jump, read, write, table cell) | "References" popover on any address in disassembly, hex or decompiler |
+| `callgraph root depth` | Subgraph as nodes and edges | Graph pane (layout in the UI crate) |
+| `slice addr direction` | Backward slice (what feeds this RAM variable or register at this instruction) or forward slice (what it feeds), within and across functions, stopping at RAM variables | "Where does this come from" on a variable |
+| `signal_path from to` | The chain from an input (an A/D channel read, an HSI capture) to an output (an HSO command, an LSO bit) through RAM variables and lookups | "Signal path" view: ECT A/D to the normaliser to the spark table to Saftot to the HSO command |
+| `find_bytes pattern` | Byte pattern with wildcards (`A0 ?? 30 *2`) | Search bar (hex and disassembly) |
+| `find_code pattern` | Instruction pattern with operand wildcards (`ad3w R38, Rf?, *`; `call 0x74AF`) | Same search bar, code mode |
+| `find_value` | RAM addresses whose value satisfies a filter, narrowed across runs ("changed", "rose", "equals 3000 ± 50", "proportional to input X") | "Find variable" panel: set RPM to 800, narrow; set 2400, narrow; the RPM variable is left |
+| `coverage` | Functions, blocks and lookup call sites reached by the runs so far, against the static set | Coverage tint in the disassembly and functions list |
+
+`find_value` is the cheapest way to find RAM variables in a strategy with no notes: with raw
+inputs (`set_ad`, `set_pip_rpm`) it needs no plant profile.
+
+### 1.3 Name propagation
+
+Once one strategy is named (GUFB, CZAW0, VET1), propose names for another by matching functions
+(the matcher in strategy-compare.md §4). A proposed name is INFERENCE with the match score and the
+source strategy; it becomes a ledger entry only through the ledger workbench (Part 4), where a
+census run confirms the layout.
+
+---
+
+## Part 2: Debugger (DBG)
+
+Breakpoints move from `ui/src/machine.rs` into the core, so the UI, `eec-bench` and an agent share
+one implementation. The UI's stepping tests move with them.
+
+### 2.1 Stops
+
+| Stop | Notes |
+|---|---|
+| PC breakpoint, temporary, with hit count and condition | Condition in the expression language (§2.4) |
+| Log point | Prints an expression and does not stop |
+| Watchpoint: read, write or value change, on RAM, an SFR, the calibration or a range | A bus hook, active only while a watchpoint is set, so the run is not slowed otherwise. Measure the cost and state it |
+| Interrupt entry (per vector) and RETI | |
+| Peripheral events: HSO command written, LSO bit change, A/D conversion of a channel, HSI FIFO pop, watchdog service | From `Periph`'s existing change logs |
+| Lookup of a given table or curve | From `TableCursor` |
+| Emulated time or instruction count | Already a run length; becomes a stop too |
+| Illegal opcode, watchdog reset | Exist in the UI today |
+
+### 2.2 Stepping
+
+- **Step over** a `call`/`scall`, including calls with inline arguments: the return lands after
+  the arguments (`identity::call_arguments`), so step over continues there, not at the next
+  decoded byte.
+- **Step out** to the caller's return address, with interrupts allowed to run underneath. Correct
+  across PUSHP in ISRs.
+- **Run to cursor**, **run until RETI**, **run until the background loop comes round**.
+- **Call stack** reconstructed from the stack and the PDB's call sites, with the ISR frames
+  marked.
+
+### 2.3 Write history and reverse execution
+
+- **Last writer per address:** for every RAM and SFR address, the PC and instruction count of the
+  last write. About 8 K entries of 10 bytes, updated on each write. "Who wrote this byte" is then
+  one lookup from the hex view, the watch list or the decompiler. Keep it always on if it costs
+  under 3 % of run speed; otherwise behind a switch.
+- **Reverse execution (time travel):** the machine is deterministic and `Clone`. Keep keyframes
+  (a snapshot every N ms of emulated time, a bounded ring) and the command log; "step back" is
+  restore the last keyframe before the target and run forward to the instruction before. On that
+  base: reverse step, reverse continue to a breakpoint, and "run back to the last write of
+  address X". Measure the snapshot size first; share the ROM between snapshots unless it was
+  edited.
+- **Trace to file** with filters (address range, function, ISR only), for diffing two runs
+  (strategy-compare.md §6).
+
+### 2.4 Expression language
+
+One small grammar for conditional breakpoints, log points, watch expressions and `find_value`
+filters: registers (`R30`, `PSW.C`), memory (`byte[0x1234]`, `word[...]`, `sword[...]`), ledger
+names (`ram.rpm`, `scalar.idle_target`) with their scaling (`ram.rpm.raw` for the raw value),
+arithmetic, comparisons, `&&`, `||`. Where a name exists in the routine language (`rpm`, `mph`),
+it means the same thing. Parsed in the core, no dependency.
+
+### 2.5 Watch and inspect
+
+- **Watch list:** expressions, shown raw and scaled with units from the ledger, highlighted on
+  change.
+- **Data inspector** (as ImHex has): the bytes at the cursor read as u8, s8, u16, s16, the word
+  big- and little-endian, and through every ledger entry that covers the address.
+- **Hex view:** a virtualised hex and ASCII view of the 64 KB map with overlays from the PDB (code,
+  inline arguments, jump-table cells, fill) and the ledger (tables, curves, scalars, RAM
+  variables), bookmarks, and in-place edits through the remap layer (workbench phase 5). The same
+  component is the two panes of the compare window.
+
+---
+
+## Part 3: Decompiler (DC)
+
+The aim is a reading aid that is never wrong without saying so, not a compiler front end. It is
+the interactive face of strategy-engineering Track A, and shares its IR and harness.
+
+### 3.1 Pipeline
+
+1. **Lift** each decoded instruction to a small IR with explicit flags (Z, N, C, V, VT, ST) and
+   explicit memory effects (odd-word A0 toggle, the zero register, SFR reads with side effects).
+2. **Check the IR against the emulator**: an IR interpreter (Rust, in the core) runs every
+   instruction the identity walk reaches in the 113 public images from random register and RAM
+   states, and must write what `cpu.rs` writes, flags included. This is the proof that the
+   lifter and the emulator agree, before anything is built on it.
+3. **SSA and dead-flag removal** within a function: most flags are never read.
+4. **Idiom recovery** (§1.1 list): `lookup2d(table.spark_base, rpm_norm, load_norm)`,
+   `filter(&ect_f, ect, k)`, 32-bit arithmetic, saturation. Unrecognised sequences stay as plain
+   expressions.
+5. **Structuring:** if/else, loops and switches from jump tables; `goto` where the code does not
+   structure (shared tails, jumps into the middle of routines are common in Ford code).
+6. **Naming and types** from the ledger: RAM variables, tables, curves, scalars and flags by name;
+   units as comments (`/* °F = raw * 1.8 - 40 */`).
+
+### 3.2 Two outputs
+
+- **Pseudo-C** for reading: in the UI next to the disassembly, with the same cursor (click a line,
+  the instructions it came from are highlighted, and the other way round).
+- **Checked C** (Track A): compilable, with intrinsics for the driver layer
+  (`hso_schedule`, `timer_now`). Compiled and compared in a separate crate (it may use `cc`).
+
+### 3.3 Verification badge
+
+Each function shows how far its lifted form is checked: "IR matched the emulator on N recorded
+entries (M distinct paths)". Entry states are recorded at each call during the built-in routines
+(they need the PDB's per-function read set, §1.1). A function with no recorded entry says so.
+The badge is the decompiler's equivalent of a FACT label.
+
+### 3.4 Interactive
+
+Rename a function, variable or local; retype a variable (width, sign, scale); add a comment.
+Renames of RAM variables and functions are ledger entries (Part 4) with their evidence; local
+names and comments are notes (open decision 3).
+
+---
+
+## Part 4: Interactive ledger creation (LW)
+
+Today a strategy is defined in four manual stages (T4J1 README "How the census was made"): run
+seven conditions with generated scripts, merge `undefined` outputs into a census, trace each
+batch in the listing, and confirm with A/B pokes. Each stage becomes a command and a UI.
+
+### 4.1 Census as a command
+
+- `census conditions=[koeo, crank, idle, part, wot, decel, cold]`: runs each condition from a
+  fresh load, calls `undefined` before and after, and returns the census table (lookup, kind,
+  layout, conditions that read it, return addresses, base register and offset, read count, stores
+  after). The conditions come from the plant profile where the strategy has one, otherwise from a
+  raw-input set (A/D counts, PIP rate, BP and VSS frequencies), the same inputs `gen.py` writes.
+- Static rows come from the PDB (every lookup call site, short calls included, which `gated.py`
+  misses), so "gated: no run read it" is computed, not hand-scanned.
+- Output: `census.tsv` in the same columns as the hand-made ones, so the existing files diff
+  against it. **Proof:** the tool's census of T4J1 reproduces the hand-made `census.tsv` rows for
+  the 143 read lookups, and lists at least the 82 rows the hand scan marks gated.
+
+### 4.2 Probes as commands (workbench phase 3)
+
+- `probe cell|scalar|input change watch=[...]`: from a snapshot, run twice (stock and changed) for
+  the same time, report every watched variable and output that moved and by how much, and the
+  ratio (the unit). Attaches its command log as evidence.
+- `sweep input from to steps watch=[...]`: steps an input, records the watched variables, fits a
+  linear scale and offset, and reports the fit and its residual.
+- `axis table`: links each axis to the normaliser whose output equals the position in the same
+  pass, inverts the normaliser at integer outputs, and proposes breakpoints (A9L: fn8CDE gives 500,
+  700, … 4000 RPM).
+
+### 4.3 Ledger draft
+
+- The session holds a **draft** next to the loaded ledger: `define_table`, `define_function`,
+  `define_scalar`, `define_flag`, `define_ram`, `define_axis`, `set_label`, `attach_evidence`,
+  `drop_entry`. Each is validated against ledger-format (sections, labels, evidence rules §3)
+  as it is made, and logged like every state-changing command.
+- **Label rules enforced:** FACT needs evidence of kind ROM bytes, code or run; a probe result
+  attached as evidence makes its field FACT for the reference image only (ledger-format §3.3).
+- `draft_diff` against the file, `draft_write` to the file. The writer edits the TOML in place,
+  keeping comments and order (a line-level writer over `src/toml.rs`'s subset), so a reviewed
+  ledger diffs cleanly. Evidence logs are written next to the census
+  (`research/05-hardware-io/<strategy>-definition/probes/`), as the hand-made ones are.
+- `reverify`: reruns every entry's evidence log and flags entries whose result no longer holds
+  (an emulator change, a ledger edit).
+
+### 4.4 UI
+
+- **Census board:** one row per lookup, scalar and flag, with its state (defined, read and
+  undefined, gated), coverage tint, and progress. The work queue for a strategy.
+- **Define panel:** opened from a row, a table or curve in Instruments, or an address anywhere.
+  Prefilled from `lookup_details` (layout, cells, call sites, argument sources, stores after) and
+  the axis proposal; buttons to probe, sweep and attach the result; label selector with the rules
+  above.
+- **Transfer from a related strategy:** with the compare matcher, propose entries for strategy B
+  from strategy A's ledger where the calling code matches (GUFB to GUFA and GUF1; the two CZAW0
+  keys; the two CBAZ0 keys), addresses moved, every field INFERENCE until B's census reads it with
+  the same layout.
+
+### 4.5 Agents
+
+All of Part 4 is commands, so the MCP server (workbench phase 6) exposes it unchanged. The loop
+an agent runs becomes: `census`, pick an undefined row, `lookup_details`, `slice`, `probe`,
+`define_*` with evidence, `reverify`. The blind test of workbench phase 6 (a strategy with no notes,
+checked afterwards against a public definition) is this plan's acceptance test too.
+
+---
+
+## Phases
+
+| Phase | Delivers | Needs | Proof |
+|---|---|---|---|
+| **AN0** Program database | `src/program.rs`: functions, blocks, CFG, call graph, xrefs, base registers, RAM inventory, scalars and flags; `functions`, `xrefs`, `coverage` | identity walk | On A9L: every function SAD's listing names starts where the PDB has an entry; every lookup call site `tables.rs` records at run time is in the static set; base registers equal their run-time values. On all 113 images: no function overlaps another except shared tails |
+| **AN1** Analysis views | Functions list, references popover, call graph pane, `find_bytes`, `find_code`, `find_value`, `slice`, coverage tint | AN0 | `find_value` alone finds A9L's RPM variable from two RPM settings; `slice` from Saftot reaches the spark tables 0x9574 and 0x95C4 |
+| **DBG1** Debugger in the core | Breakpoints (conditional, log points), watchpoints, step over and out, call stack, expression language, last-writer table; the UI moves onto them | none | The UI's existing stepping tests pass against the core; a watchpoint on Saftot stops at the instruction the research names; run speed with no watchpoint within 3 % of today |
+| **DBG2** Hex view and inspector | Hex view with PDB and ledger overlays, data inspector, bookmarks, edit through the remap layer | DBG1; workbench phase 5 for edits | Overlay of A9L marks every GUFB table and curve at its ledger address and size |
+| **LW1** Census and probes | `census`, `probe`, `sweep`, `axis` | AN0 | T4J1 census reproduces the hand-made rows (§4.1); A9L probes give spark ° = cell/4 and open-loop λ = cell/128 (workbench phase 3 proof) |
+| **LW2** Ledger draft and UI | Draft commands, label rules, in-place TOML writer, `reverify`, census board, define panel | LW1 | A9L's ledger rewritten through the draft commands is byte-identical to the file; `reverify` passes on GUFB, T4J1, VET1 |
+| **DBG3** Reverse execution | Keyframes, step back, reverse continue, run back to last write | DBG1 | Step back then forward N times gives the same machine (RAM, registers, peripherals) as the forward run |
+| **DC1** IR and its check | Lifter, IR interpreter, equivalence with `cpu.rs` | AN0 | Every reached instruction in the 113 images matches the emulator on random states, flags included |
+| **DC2** Pseudo-C view | SSA, idioms, structuring, ledger names, linked cursor | DC1 | A9L's spark path reads as the research describes it (`a9l-tables-and-idle.md`) and every line maps back to its instructions |
+| **DC3** Verification badge and checked C | Entry-state recorder, per-function badge; C emission and compare crate (Track A) | DC2, AN0 read sets | Track A's proof: the spark path matches on every recorded entry plus 100,000 random cases |
+| **LW3** Transfer and name propagation | Entry proposals from a related strategy | strategy-compare CMP3 | Proposals for GUFA from GUFB agree with GUFA's own census layouts; precision and recall reported against VET1's hand-made ledger when proposed from T4J1 (if the matcher pairs them) |
+
+**Order (recommendation):** AN0, then DBG1 and CMP1 (strategy-compare) in parallel, LW1, LW2,
+AN1, DBG2, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early
+because it is small and moves existing UI code into the core; LW1 and LW2 before the decompiler
+because the ledger names are what make the decompiler's output readable, and because the queued
+work (ANY1's definition) needs them now.
+
+## Open decisions (recommendation first)
+
+1. **PDB scope of "function":** entries from calls only, or also jump targets reached only by
+   `jmp` from another function's tail. Recommendation: calls, vectors and jump-table entries make
+   functions; a tail reached by a jump stays a block of its caller and is marked shared when two
+   functions reach it.
+2. **Provenance in the UI.** ui-polish §1 and ledger-format §3.5 keep labels, sources and evidence
+   out of the UI, but authoring needs them. Recommendation: a separate **Authoring** window (census
+   board, define panel, evidence) where provenance is shown; the cockpit windows stay as they are.
+3. **Where local names and comments live:** in the ledger (new `[routine.<id>]` and comment
+   sections), or in a sidecar `notes.toml` next to it. Recommendation: function names and RAM
+   variables in the ledger (they are definitions with evidence; add `[routine.<id>]` to
+   ledger-format); local names and free comments in `notes.toml`, which the session reads but no
+   gate depends on.
+4. **Decompiler target:** pseudo-C only, or also compilable C. Recommendation: pseudo-C in DC2;
+   compilable C only in DC3, for functions whose badge is green.
+5. **Interop:** export the ledger's names as a SAD directive file and a Ghidra script
+   (Ghidra-EEC-806x, `research/07-tools-and-community/disassembly-toolchain.md`), so other tools
+   benefit. Recommendation: yes, as small exporters after LW2; never import as a source.
+6. **Reverse execution memory budget:** a fixed ring (say 60 s of emulated time) or a byte budget.
+   Recommendation: a byte budget (default 256 MB), with the covered time shown.
+
+## Next step
+
+AN0 on A9L: functions, blocks and xrefs from the identity walk, checked against SAD's listing
+(`testdata/A9L_lst.txt`) and the run-time lookup call sites.

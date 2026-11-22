@@ -210,6 +210,14 @@ the repo. The blind test (phase 6) is on a strategy with no notes.
 3. **Where ledgers live:** in the repo next to the research (`research/09-calibrations/<strategy>/`)
    or in an app data folder. Recommendation: the repo, since they are research results.
 
+## Related plans (2026-11-22)
+
+[analysis-workbench.md](./analysis-workbench.md) plans the rest of phase 2 (static call sites,
+coverage, axes, scalars and flags) as its program database (AN0), phase 3 as tool commands (LW1),
+and the define UI of §7 as the ledger draft and Authoring window (LW2).
+[strategy-compare.md](./strategy-compare.md) plans the two-image compare, including copying
+calibration entries across and porting a definition between related strategies.
+
 ## Next step
 
 Phase 1 and 4a are built, A9L is defined by hand, and the "copy details" action with the
