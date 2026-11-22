@@ -1,6 +1,7 @@
 # Plan: analysis workbench (program database, debugger, decompiler, interactive ledger)
 
-**Status:** planned, 2026-11-22. Nothing below is implemented except what "Already in place" lists.
+**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. Nothing below is
+implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
 **Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
@@ -55,7 +56,7 @@ derived fact is INFERENCE until a run or the ROM bytes make it FACT, as in the r
 4. **The core stays dependency-free.** Graph layout, C emission through a compiler and MCP live in
    other crates.
 5. **No new trust in the UI.** The cockpit keeps ui-polish §1 (no provenance in the UI). Authoring
-   (labels, evidence, sources) has its own surface; see open decision 2.
+   (labels, evidence, sources) has its own surface; see decision 2.
 6. **8061 first, banks designed in.** Addresses in the PDB are a `(bank, addr)` pair from the
    start, with bank 0 for every 8061 image, so EEC-V (after `eec-v.md` V2 and V3) does not need a
    rewrite.
@@ -210,7 +211,7 @@ The badge is the decompiler's equivalent of a FACT label.
 
 Rename a function, variable or local; retype a variable (width, sign, scale); add a comment.
 Renames of RAM variables and functions are ledger entries (Part 4) with their evidence; local
-names and comments are notes (open decision 3).
+names and comments are notes (decision 3).
 
 ---
 
@@ -300,12 +301,12 @@ mean) and the **PDB** (what the code does with them), and RAM is live while the 
 | Pattern data tree: name, colour, start, end, size, type, value; structs expand; favourites | **Ledger tree:** tables (expand to rows and axes), curves (to points), scalars, flags (to bits), RAM variables (values live while running), routines. Type column gives the layout (`table 8x10 u8`, `curve word pairs, y signed`), value column the value in units. Favourites pin to the top. Selecting a row selects its bytes everywhere | RAM entries update live, which a file viewer cannot do |
 | Pattern editor with auto evaluate, console | **Ledger editor:** the strategy's draft ledger (Part 4 §4.3) as text in the Authoring window, re-parsed as you type; the tree, colours, inspector and Instruments follow; errors with line numbers in a console pane | No new language: the ledger format is the pattern language. What it cannot express yet is added to ledger-format.md, not to a second language |
 | Data inspector: binary, ints of each width, floats, LEB128, characters, strings, time | u8, s8, u16, s16 little-endian (8061 order); the word at an odd address as the bus reads it (A0 toggle); binary with the bit names of any flag entry; the instruction that starts here; every ledger entry covering the byte with its value in units; last writer and read count (§2.3, §5.2) | Floats, LEB128, strings and times do not occur in these images |
-| Bookmarks: name, colour, range, comment, lock, show or hide, jump | The same fields, stored per strategy (open decision 3), shown in the hex colours, the overview strip and the tree. A bookmark can be promoted to a ledger entry in the Authoring window | |
+| Bookmarks: name, colour, range, comment, lock, show or hide, jump | The same fields, stored per strategy (decision 3), shown in the hex colours, the overview strip and the tree. A bookmark can be promoted to a ledger entry in the Authoring window | |
 | Find: strings, sequences, regex, binary pattern, numeric value; range entire, selection or region; results table | Find panel: byte pattern with wildcards (`find_bytes`), instruction pattern (`find_code`), numeric value by width and sign with an optional scale ("650 rpm at 0.25 rpm per count" finds raw 2600), RAM value over time (`find_value`), and strings for the rare images that have them. Range: whole image, selection, a PDB region or a ledger entry. Results table that drives every view | Code-aware search matters more here than text |
 | Data information: byte histogram, byte classes over address, entropy over address | The same three plots, with classes that mean something here, plus read heat (§5.2) | |
 | Hashes | **Checksums:** the image's own checksum (the Ford 16-bit word sum over its range, and the correction word), the same sum over a selection, SHA-256 (the ledger's member hashes), the strategy and calibration ids | Feeds the checksum fix of workbench phase 5 |
 | Undo and redo | Remap edits (`edits`, `undo_edits`) and draft ledger edits, each with its own history | |
-| Data processor (node graph and visualizers) | Not built (open decision 7). **View selection as:** table heat map with a column-count slider and a guessed count, curve of byte or word pairs, signed or unsigned, so an undefined table can be seen before it is defined | A node editor is a large build for little gain here; derived values are the expression language's job (§2.4) |
+| Data processor (node graph and visualizers) | Not built (decision 7). **View selection as:** table heat map with a column-count slider and a guessed count, curve of byte or word pairs, signed or unsigned, so an undefined table can be seen before it is defined | A node editor is a large build for little gain here; derived values are the expression language's job (§2.4) |
 | Workspaces | The layouts of ui-polish L15: Debug (disassembly, registers, watch, hex), Hex (hex, tree, inspector, data information), Authoring (census board, ledger editor, define panel), Compare (strategy-compare.md §7) | |
 
 ### 5.2 Data information for an EEC-IV image
@@ -341,39 +342,35 @@ mean) and the **PDB** (what the code does with them), and RAM is live while the 
 | **HX3** Live ledger editor and visualizers | The draft ledger as text with live re-parse and a console; "view selection as" table, curve and words, with a column-count guess | LW2, HX1 | Typing an entry for an undefined T4J1 table makes it appear in the tree, colours and Instruments without a reload; the column-count guess equals the defined count for every GUFB table |
 | **LW3** Transfer and name propagation | Entry proposals from a related strategy | strategy-compare CMP3 | Proposals for GUFA from GUFB agree with GUFA's own census layouts; precision and recall reported against VET1's hand-made ledger when proposed from T4J1 (if the matcher pairs them) |
 
-**Order (recommendation):** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
+**Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early
 because it is small and moves existing UI code into the core; LW1 and LW2 before the decompiler
 because the ledger names are what make the decompiler's output readable, and because the queued
 work (ANY1's definition) needs them now.
 
-## Open decisions (recommendation first)
+## Decisions (agreed with the owner, 2026-11-22)
 
-1. **PDB scope of "function":** entries from calls only, or also jump targets reached only by
-   `jmp` from another function's tail. Recommendation: calls, vectors and jump-table entries make
-   functions; a tail reached by a jump stays a block of its caller and is marked shared when two
-   functions reach it.
-2. **Provenance in the UI.** ui-polish §1 and ledger-format §3.5 keep labels, sources and evidence
-   out of the UI, but authoring needs them. Recommendation: a separate **Authoring** window (census
-   board, define panel, evidence) where provenance is shown; the cockpit windows stay as they are.
-3. **Where local names and comments live:** in the ledger (new `[routine.<id>]` and comment
-   sections), or in a sidecar `notes.toml` next to it. Recommendation: function names and RAM
-   variables in the ledger (they are definitions with evidence; add `[routine.<id>]` to
-   ledger-format); local names and free comments in `notes.toml`, which the session reads but no
-   gate depends on.
-4. **Decompiler target:** pseudo-C only, or also compilable C. Recommendation: pseudo-C in DC2;
-   compilable C only in DC3, for functions whose badge is green.
-5. **Interop:** export the ledger's names as a SAD directive file and a Ghidra script
-   (Ghidra-EEC-806x, `research/07-tools-and-community/disassembly-toolchain.md`), so other tools
-   benefit. Recommendation: yes, as small exporters after LW2; never import as a source.
-6. **Reverse execution memory budget:** a fixed ring (say 60 s of emulated time) or a byte budget.
-   Recommendation: a byte budget (default 256 MB), with the covered time shown.
-7. **A node-graph data processor** like ImHex's. Recommendation: no. The needs it would meet here
-   are covered by "view selection as" (§5.1), the expression language (§2.4) and `sweep`
-   (§4.2); revisit if a concrete use appears that none of them serves.
-8. **Bookmarks:** per strategy (shared by every image of it) or per image. Recommendation: per
-   strategy in `notes.toml` (decision 3), with an optional calibration id when a bookmark only
-   makes sense for one image.
+1. **What makes a function:** call targets, vectors and jump-table entries. A tail reached only
+   by a jump stays a block of its caller, marked shared when two functions reach it.
+2. **Provenance in the UI:** a separate **Authoring** window (census board, ledger editor, define
+   panel, evidence) shows labels, sources and evidence. The cockpit windows keep ui-polish §1 and
+   ledger-format §3.5 unchanged.
+3. **Names and comments:** function names and RAM variables are ledger entries (definitions with
+   evidence); `[routine.<id>]` is added to ledger-format.md when LW2 is built. Local names, free
+   comments and bookmarks go in a sidecar `notes.toml` next to the ledger, which the session reads
+   and no gate depends on.
+4. **Decompiler target:** pseudo-C in DC2; compilable C only in DC3, and only for functions whose
+   verification badge is green.
+5. **Interop:** small exporters after LW2 write the ledger's names as a SAD directive file and a
+   Ghidra script (Ghidra-EEC-806x, `research/07-tools-and-community/disassembly-toolchain.md`).
+   Nothing is imported from them as a source.
+6. **Reverse execution memory:** a byte budget (default 256 MB), with the emulated time it covers
+   shown.
+7. **No node-graph data processor.** "View selection as" (§5.1), the expression language (§2.4)
+   and `sweep` (§4.2) cover what it would do here. Revisit only for a concrete use none of them
+   serves.
+8. **Bookmarks** are per strategy, in `notes.toml`, with an optional calibration id when a
+   bookmark makes sense for one image only.
 
 ## Next step
 

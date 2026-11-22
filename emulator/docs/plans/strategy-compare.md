@@ -1,6 +1,7 @@
 # Plan: strategy compare (two images side by side)
 
-**Status:** planned, 2026-11-22. Nothing below is implemented except what "Already in place" lists.
+**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. Nothing below is
+implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (new `src/compare.rs`), the command layer, `eec-ui` (a Compare window).
 **Builds on:** [analysis-workbench.md](./analysis-workbench.md) (program database, hex view,
 debugger), [definition-workbench.md](./definition-workbench.md) (identity, remap),
@@ -181,18 +182,15 @@ and in the overview strip, and nothing decorative.
 | **CMP4** Behaviour | Lockstep runs, charts, first divergence, ddmin bisect, trace diff | DBG1 (last writer), AN1 (`slice`) | Two GUFB catch codes at idle: the bisect names the entries behind their spark difference, and setting just those in A reproduces B's spark |
 | **CMP5** Three-way and more (later) | Stock, tune 1, tune 2; a strategy family overview (all members of an id against its reference) | CMP3 | The 10 GUFB images as one family view: per entry, which members differ from the reference |
 
-## Open decisions (recommendation first)
+## Decisions (agreed with the owner, 2026-11-22)
 
-1. **Hex view first or compare first.** CMP1 needs a hex view; analysis-workbench HX1 builds the
-   full one. Recommendation: build HX1 and CMP1 together, the hex view and overview strip first,
-   so the single-image and two-image views are one component from the start.
-2. **Byte alignment when sizes differ** (32 KB against 56 KB images, 8065 banks): align on the
-   CPU address map, not the file. Recommendation: CPU map for 8061 (the 32 KB copy of a 56 KB
-   strategy then lines up, as identity already shows), per bank for 8065.
-3. **Where a compare is saved:** a compare is two command logs plus masks and bookmarks.
-   Recommendation: a small `.compare` file (TOML) that names both images by path and hash and holds
-   both logs, so a compare reopens to the same state.
-4. **Matching across 8061 and 8065:** out of scope until the 8065 PDB exists (eec-v.md V3).
+1. **Hex view and compare are built together:** HX1 (analysis-workbench) and CMP1 at once, the hex
+   view and overview strip first, so the single-image and two-image views are one component.
+2. **Byte alignment** is on the CPU address map, not the file: for 8061 the 32 KB copy of a 56 KB
+   strategy then lines up (as identity already shows); 8065 images align per bank.
+3. **A compare is saved** as a small `.compare` file (TOML) naming both images by path and hash,
+   with both command logs, masks and bookmarks, so it reopens to the same state.
+4. **Matching across 8061 and 8065** is out of scope until the 8065 PDB exists (eec-v.md V3).
 
 ## Next step
 
