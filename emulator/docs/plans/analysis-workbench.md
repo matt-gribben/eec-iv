@@ -8,8 +8,9 @@ Phases). **DBG1 built** the same day (same branch): `src/debug.rs`, the session 
 debug commands, the UI's run loop on the core debugger, and `tests/debug_a9l.rs` (see "DBG1 as
 built"). **HX1 built** the same day, with CMP1 of strategy-compare.md: `src/regions.rs`,
 `src/notes.rs`, the session's `regions`, `inspect` and bookmark commands, and the UI's Hex window
-(`ui/src/hex_window.rs` over `ui/src/hexmodel.rs`; see "HX1 as built"). Nothing else below is
-implemented except what "Already in place" lists.
+(`ui/src/hex_window.rs` over `ui/src/hexmodel.rs`; see "HX1 as built"). **LW1 built** the same
+day: `src/census.rs` and the session's `census`, `probe`, `sweep` and `axis` (see "LW1 as built").
+Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
 **Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
@@ -423,6 +424,35 @@ What the proofs found, against the phase table:
 - **Not in HX1:** edits from the hex view (they need workbench phase 5's remap layer), keyboard
   navigation in the hex view, a typed go-to field, and bookmark names other than the one given
   when added (edit `notes.toml`).
+
+### LW1 as built (2026-11-22)
+
+- **The T4J1 census, reproduced** (`tests/census_t4j1.rs`): the tool reads the same 142 lookups as
+  the hand census (`t4j1-definition/census.tsv`, whose 143rd row, 0xD9A6, is read outside the
+  lookup routines), with the same kinds and table column counts, in about 8 s for the seven
+  conditions. Every lookup of the hand scan (`probes/gated.tsv`, 78) is a gated row with its
+  address, except one call (0xBF1E) that picks between two tables at run time, which is a gated
+  row with no address. The tool also finds unread calls through stubs the hand scan missed
+  (0x7551, 0x74DB): 76 gated lookups with addresses and 12 calls without. Each address rule is
+  verified per stub: T4J1's table stubs take `ad3w` addresses, its curve stubs inline base words
+  (read byte by byte: they sit at odd addresses, where a bus word read models the A0 toggle).
+- **A9L** needs no wiring (its ledger's `[signals]`); its census names 113 of the 123 tables and
+  curves GUFB defines. The rest no bench condition reads and no verified rule decodes
+  (`function.maf` is reached through a RAM pointer, `Maf_ptr` at 0x20A7); the hand census ran the
+  engine and targeted probes for them. Conditions on the engine plant are the next step.
+- **Probes reproduce the research's units** (`tests/probes_a9l.rs`): 4 added to every cell of both
+  spark tables moves Saftot by exactly 1.0° (spark ° = cell/4); 16 added to every cell of
+  `table.ol_lambda` moves Lambse by 0.1245 λ at part load in open loop (λ = cell/128 within 0.4 %;
+  at WOT the WOT multiplier makes it 0.119). A sweep of VPWR gives 0.02718 V per count through
+  zero, clipped at 15.94 V above about 600 counts.
+- **Axes from the normalisers:** `axis` on `table.spark_base` gives the ledger's RPM columns (500 to
+  4000 from `function.rpm_scale`) and load rows (0.05 to 0.75). The row position is read from RAM
+  0x00A8, which two normalisers write (`adapt_load_scale` and `load_scale`, the same breakpoints
+  on A9L, as the ledger's note on `axis.load` says), so the row is reported `ambiguous`.
+- **Not in LW1:** conditions on the engine plant and routines as census conditions, names and
+  hints (the hand census's `hint` and `batch` columns stay the author's), and probes that set a
+  normaliser's output to settle an ambiguous axis (the hand traces did this; a `probe` with a
+  `poke_cal` on the curve does it today).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

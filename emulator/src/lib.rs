@@ -19,6 +19,7 @@ pub mod builtin;
 pub mod bus;
 pub mod bus65;
 pub mod cart;
+pub mod census;
 pub mod compare;
 pub mod cpu;
 pub mod cpu65;

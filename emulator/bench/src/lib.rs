@@ -357,6 +357,40 @@ pub const COMMANDS: &[CommandSpec] = &[
         ],
     },
     CommandSpec {
+        name: "census",
+        about: "The lookup census: runs the standard conditions (koeo, crank, idle, part, wot, decel, cold), each in a session of its own, and lists every lookup read and every lookup call none reached, as census.tsv rows.",
+        fields: &[
+            f("wiring", "object: vpwr, maf, tp, ect, act, ego (A/D channels), bp, vss (HSI pins), pips_per_rev", Optional, "inputs the strategy's ledger does not wire"),
+            f("conditions", "list of condition names", Optional, "default: all seven"),
+        ],
+    },
+    CommandSpec {
+        name: "probe",
+        about: "An A/B experiment from the machine as it is: runs seconds as it is and again after the change commands, and gives each watch expression in both runs. The machine is left as it was.",
+        fields: &[
+            f("change", "list of requests (poke_cal, set_ad, set_hsi, set_pip_rpm, set_hsi_wave, write_ram, engine)", Required, "applied to the second run only"),
+            f("watch", "list of expressions", Required, "e.g. \"ram.saftot\""),
+            f("seconds", "number, more than 0, at most 3600", Optional, "default 2"),
+        ],
+    },
+    CommandSpec {
+        name: "sweep",
+        about: "Steps an A/D channel's counts, each step from the machine as it is, and fits each watch expression to a straight line. The machine is left as it was.",
+        fields: &[
+            f("channel", "integer 0-15", Required, ""),
+            f("from", "integer 0-1023", Required, ""),
+            f("to", "integer 0-1023", Required, ""),
+            f("steps", "integer 2-64", Optional, "default 8"),
+            f("watch", "list of expressions", Required, ""),
+            f("seconds", "number, more than 0, at most 60", Optional, "per step; default 1"),
+        ],
+    },
+    CommandSpec {
+        name: "axis",
+        about: "A table's axes from the normaliser curves that feed its row and column: the input values at each whole row and column. The table must have been read since the load.",
+        fields: &[f("addr", ADDR, Required, "table address")],
+    },
+    CommandSpec {
         name: "track_writes",
         about: "Keep the last writer of every byte below 0x2000 from the next run on, or stop (dropping the record). Kept anyway while a breakpoint or watchpoint is set; costs run speed.",
         fields: &[f("on", "true or false", Required, "")],
@@ -697,6 +731,35 @@ fn pid_rows(v: &Json) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+fn string_list(v: &Json) -> Result<Vec<String>, String> {
+    match v {
+        Json::Array(items) => items.iter().map(string).collect(),
+        other => Err(format!("must be a list of strings, not {other}")),
+    }
+}
+
+/// The census wiring: `{"vpwr": 2, "maf": 6, ..., "pips_per_rev": 3}`.
+fn wiring(v: &Json) -> Result<eec_emu::census::Wiring, String> {
+    let Json::Object(o) = v else { return Err(format!("must be an object, not {v}")) };
+    let mut w = eec_emu::census::Wiring::default();
+    for (k, x) in o {
+        let n: u8 = ranged(x, 0, 15).map_err(|e| format!("wiring.{k}: {e}"))?;
+        match k.as_str() {
+            "vpwr" => w.vpwr = Some(n),
+            "maf" => w.maf = Some(n),
+            "tp" => w.tp = Some(n),
+            "ect" => w.ect = Some(n),
+            "act" => w.act = Some(n),
+            "ego" => w.ego = Some(n),
+            "pips_per_rev" => w.pips_per_rev = Some(n),
+            "bp" => w.bp = Some(n),
+            "vss" => w.vss = Some(n),
+            other => return Err(format!("wiring has no field '{other}' (vpwr, maf, tp, ect, act, ego, pips_per_rev, bp, vss)")),
+        }
+    }
+    Ok(w)
+}
+
 /// `[[lo, hi], ...]` inclusive address pairs.
 fn masks(v: &Json) -> Result<Vec<(u16, u16)>, String> {
     let Json::Array(items) = v else { return Err(format!("must be a list of [lo, hi] pairs, not {v}")) };
@@ -883,6 +946,30 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "last_writer" => Command::LastWriter { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
         "debug_log" => Command::DebugLog { last: a.opt("last", usizev)? },
         "track_writes" => Command::TrackWrites { on: a.req("on", boolean)? },
+        "probe" => Command::Probe {
+            change: a.req("change", |v| match v {
+                Json::Array(items) => items.iter().map(|x| parse_command(x, base)).collect(),
+                other => Err(format!("must be a list of requests, not {other}")),
+            })?,
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(2.0),
+        },
+        "sweep" => Command::Sweep {
+            channel: a.req("channel", |v| ranged(v, 0, 15))?,
+            from: a.req("from", |v| ranged(v, 0, 1023))?,
+            to: a.req("to", |v| ranged(v, 0, 1023))?,
+            steps: a.opt("steps", |v| ranged(v, 2, 64))?.unwrap_or(8),
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(1.0),
+        },
+        "axis" => Command::Axis { addr: a.req("addr", addr)? },
+        "census" => Command::Census {
+            wiring: a.opt("wiring", wiring)?.unwrap_or_default(),
+            conditions: a.opt("conditions", |v| match v {
+                Json::Array(items) => items.iter().map(string).collect(),
+                other => Err(format!("must be a list of condition names, not {other}")),
+            })?.unwrap_or_default(),
+        },
         "regions" => Command::Regions { lo: a.opt("lo", addr)?.unwrap_or(0), hi: a.opt("hi", addr)?.unwrap_or(0xFFFF) },
         "inspect" => Command::Inspect { addr: a.req("addr", addr)? },
         "bookmark" => Command::Bookmark {

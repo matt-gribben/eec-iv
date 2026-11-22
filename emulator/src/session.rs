@@ -60,6 +60,7 @@ use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, Ledger
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Watchpoint};
+use crate::census;
 use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
 use crate::program::Program;
@@ -397,6 +398,23 @@ pub enum Command {
     /// The regions of the loaded image with differences in them, and the compared image's
     /// regions with bytes only it has.
     CompareRegions { mask_header: bool, mask_fill: bool, masks: Vec<(u16, u16)> },
+    /// The lookup census (`crate::census`): runs the standard conditions (or those named), each in
+    /// a session of its own on this image and its edits, and lists every lookup read with the
+    /// conditions that read it, and the lookup calls none reached. `wiring` fills in the inputs
+    /// the strategy's ledger does not wire.
+    Census { wiring: census::Wiring, conditions: Vec<String> },
+    /// An A/B experiment from the machine as it is (analysis-workbench §4.2): runs `seconds`
+    /// as it is, and again after the `change` commands (`poke_cal`, `set_ad`, `write_ram`, ...),
+    /// and gives each `watch` expression in both runs. The machine is left as it was.
+    Probe { change: Vec<Command>, watch: Vec<String>, seconds: f64 },
+    /// Steps `input` (an A/D channel's counts) from `from` to `to` in `steps` steps, each from the
+    /// machine as it is, runs `seconds`, and gives each `watch` expression with a straight-line
+    /// fit. The machine is left as it was.
+    Sweep { channel: u8, from: u16, to: u16, steps: u16, watch: Vec<String>, seconds: f64 },
+    /// A table's axes from the normalisers that feed its row and column (§4.2): the curve each
+    /// position comes from, and the input values where the position is a whole row or column.
+    /// The table must have been read since the load.
+    Axis { addr: u16 },
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -776,6 +794,31 @@ impl Command {
                 put("mask_fill", (*mask_fill).into());
                 put("masks", mask_list(masks));
             }
+            Command::Probe { change, watch, seconds } => {
+                put("change", Value::List(change.iter().map(Command::to_value).collect()));
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Sweep { channel, from, to, steps, watch, seconds } => {
+                put("channel", (*channel).into());
+                put("from", (*from).into());
+                put("to", (*to).into());
+                put("steps", (*steps).into());
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Axis { addr } => put("addr", hex(*addr)),
+            Command::Census { wiring, conditions } => {
+                let w = wiring;
+                let fields = [("vpwr", w.vpwr), ("maf", w.maf), ("tp", w.tp), ("ect", w.ect), ("act", w.act), ("ego", w.ego), ("pips_per_rev", w.pips_per_rev), ("bp", w.bp), ("vss", w.vss)];
+                let set: Vec<(String, Value)> = fields.iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), Value::from(v)))).collect();
+                if !set.is_empty() {
+                    put("wiring", Value::Map(set));
+                }
+                if !conditions.is_empty() {
+                    put("conditions", Value::List(conditions.iter().map(|c| c.clone().into()).collect()));
+                }
+            }
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -828,6 +871,10 @@ impl Command {
             | Command::Bookmarks
             | Command::CompareBytes { .. }
             | Command::CompareRegions { .. }
+            | Command::Census { .. }
+            | Command::Probe { .. }
+            | Command::Sweep { .. }
+            | Command::Axis { .. }
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -940,6 +987,10 @@ impl Command {
             Command::CompareLoad { .. } => "compare_load",
             Command::CompareBytes { .. } => "compare_bytes",
             Command::CompareRegions { .. } => "compare_regions",
+            Command::Census { .. } => "census",
+            Command::Probe { .. } => "probe",
+            Command::Sweep { .. } => "sweep",
+            Command::Axis { .. } => "axis",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -1574,6 +1625,10 @@ impl Session {
                 Ok(info)
             }
             Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
+            Command::Census { wiring, conditions } => self.census(wiring, &conditions),
+            Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
+            Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
+            Command::Axis { addr } => self.axis(addr),
             Command::CompareRegions { mask_header, mask_fill, masks } => self.compare_regions(Masks { header: mask_header, fill: mask_fill, ranges: masks }),
             Command::TrackWrites { on } => {
                 check(self.st().cpu.kind() == CpuKind::I8061, || "track_writes needs an 8061 image".into())?;
@@ -2705,6 +2760,369 @@ impl Session {
         Ok(map([("count", list.len().into()), ("regions", Value::List(list)), ("only_b", Value::List(only))]))
     }
 
+    // -------------------------------------------------------------------------- probes
+
+    /// Parses the watch expressions (refusing a bad one before anything runs).
+    fn watches(&self, watch: &[String]) -> Result<Vec<Expr>, String> {
+        check(!watch.is_empty(), || "give at least one watch expression".into())?;
+        let es: Vec<Expr> = watch.iter().map(|w| Expr::parse(w).map_err(|e| format!("watch '{w}': {e}"))).collect::<Result<_, _>>()?;
+        let ledger = self.img().ledger;
+        for e in &es {
+            e.eval(&self.st().cpu, ledger).map_err(|err| format!("watch '{}': {err}", e.text))?;
+        }
+        Ok(es)
+    }
+
+    fn eval_all(&self, es: &[Expr]) -> Vec<f64> {
+        let ledger = self.img().ledger;
+        es.iter().map(|e| e.eval(&self.st().cpu, ledger).unwrap_or(f64::NAN)).collect()
+    }
+
+    fn probe(&mut self, change: Vec<Command>, watch: &[String], seconds: f64) -> Response {
+        check(seconds.is_finite() && seconds > 0.0 && seconds <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+        check(!change.is_empty(), || "give at least one change command".into())?;
+        for c in &change {
+            check(
+                matches!(c, Command::PokeCal { .. } | Command::SetAd { .. } | Command::SetHsi { .. } | Command::SetPipRpm { .. } | Command::SetHsiWave { .. } | Command::WriteRam { .. } | Command::Engine(_)),
+                || format!("a probe changes inputs, RAM or calibration, not '{}'", c.name()),
+            )?;
+        }
+        let es = self.watches(watch)?;
+        let base = self.st().clone();
+        let executed = self.executed.clone();
+        let result = (|| {
+            self.advance_seconds(seconds);
+            let a = self.eval_all(&es);
+            *self.st_mut() = base.clone();
+            for c in change {
+                self.dispatch(c)?;
+            }
+            self.advance_seconds(seconds);
+            let b = self.eval_all(&es);
+            Ok::<_, String>((a, b))
+        })();
+        // Left as it was, whatever happened.
+        *self.st_mut() = base;
+        self.executed = executed;
+        let (a, b) = result?;
+        let rows: Vec<Value> = es
+            .iter()
+            .zip(a.iter().zip(&b))
+            .map(|(e, (&x, &y))| map([("expr", e.text.clone().into()), ("base", x.into()), ("changed", y.into()), ("delta", (y - x).into())]))
+            .collect();
+        Ok(map([("seconds", seconds.into()), ("watch", Value::List(rows))]))
+    }
+
+    fn sweep(&mut self, channel: u8, from: u16, to: u16, steps: u16, watch: &[String], seconds: f64) -> Response {
+        check(channel < 16 && from <= 1023 && to <= 1023, || "channel 0-15, counts 0-1023".into())?;
+        check((2..=64).contains(&steps), || "steps must be 2-64".into())?;
+        check(seconds.is_finite() && seconds > 0.0 && seconds <= 60.0, || "seconds must be more than 0 and at most 60 per step".into())?;
+        let es = self.watches(watch)?;
+        let base = self.st().clone();
+        let executed = self.executed.clone();
+        let mut xs = Vec::new();
+        let mut ys: Vec<Vec<f64>> = vec![Vec::new(); es.len()];
+        let mut err = None;
+        for i in 0..steps {
+            let x = (from as f64 + (to as f64 - from as f64) * i as f64 / (steps - 1) as f64).round() as u16;
+            *self.st_mut() = base.clone();
+            if let Err(e) = self.set_ad(channel, x) {
+                err = Some(e);
+                break;
+            }
+            self.advance_seconds(seconds);
+            xs.push(x as f64);
+            for (k, v) in self.eval_all(&es).into_iter().enumerate() {
+                ys[k].push(v);
+            }
+        }
+        *self.st_mut() = base;
+        self.executed = executed;
+        if let Some(e) = err {
+            return Err(e);
+        }
+        let fits: Vec<Value> = es
+            .iter()
+            .zip(&ys)
+            .map(|(e, y)| {
+                let (slope, intercept, worst) = linear_fit(&xs, y);
+                map([
+                    ("expr", e.text.clone().into()),
+                    ("values", Value::List(y.iter().map(|&v| v.into()).collect())),
+                    ("slope", slope.into()),
+                    ("intercept", intercept.into()),
+                    ("max_residual", worst.into()),
+                ])
+            })
+            .collect();
+        Ok(map([("channel", channel.into()), ("counts", Value::List(xs.iter().map(|&x| (x as i64).into()).collect())), ("fits", Value::List(fits))]))
+    }
+
+    /// The curve whose lookup result the code stores at RAM `mem`: a writer of `mem` (program
+    /// database) after a lookup call in its block or the block before, and the curve the run
+    /// recorded for that call (INFERENCE from the code, FACT for the run's call).
+    fn normaliser_of(&self, mem: u16) -> Vec<u16> {
+        let Ok(prog) = self.program() else { return Vec::new() };
+        let cursor = &self.st().cursor;
+        let mut out = Vec::new();
+        for x in prog.xrefs_to(mem, 1).iter().filter(|x| x.kind == crate::program::XrefKind::Write) {
+            let Some(b) = prog.block_at(x.from) else { continue };
+            let lo = prog.blocks.iter().find(|p| p.end == b.start as u32).map_or(b.start, |p| p.start);
+            let call = prog.calls.iter().filter(|c| c.lookup.is_some() && c.site >= lo && c.site < x.from).last();
+            if let Some(c) = call {
+                let rets = [c.return_to(), c.site.wrapping_add(c.len as u16)];
+                for (f, _) in cursor.functions().into_iter().filter(|(f, _)| cursor.callers(*f).iter().any(|r| rets.contains(r))) {
+                    if !out.contains(&f) {
+                        out.push(f);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn axis(&self, addr: u16) -> Response {
+        let st = self.st();
+        let hit = st.cursor.get(addr).ok_or_else(|| format!("table 0x{addr:04X} has not been read since the load (run the strategy first)"))?;
+        let d = self.lookup_details(addr, Some(LookupKind::Table))?;
+        let ledger = self.img().ledger;
+        let def = ledger.and_then(|l| l.tables.iter().find(|t| t.def.addr == addr));
+        let nrows = def.map_or(hit.max_row as usize + 1, |t| t.def.nrows());
+        let ncols = hit.ncols as usize;
+        let mut axes = Vec::new();
+        for (what, n, pos) in [("row", nrows, hit.row), ("column", ncols, hit.col)] {
+            // The curves the position may come from: the argument's source, what it copies, or the
+            // curves whose result the code stores in the RAM word it is read from.
+            let mut candidates: Vec<u16> = Vec::new();
+            for a in d.calls.iter().flat_map(|c| c.args.iter()).filter(|a| a.what == what) {
+                for src in [a.via.as_ref(), Some(&a.source)].into_iter().flatten() {
+                    match src {
+                        details::Source::Call { lookup: Some((LookupKind::Function, f)), .. } => candidates.push(*f),
+                        details::Source::Memory { addr, .. } => candidates.extend(self.normaliser_of(*addr)),
+                        _ => {}
+                    }
+                }
+            }
+            candidates.dedup();
+            // The one whose output now is the table's position (both read in the same run).
+            let now = |f: u16| -> Option<f64> {
+                let h = st.cursor.get_fn(f)?;
+                let w = if h.word { Width::Word } else { Width::Byte };
+                let pts = tables::read_function(&st.cpu.bus, f, w, h.x_signed, h.y_signed.unwrap_or(false));
+                let x = if h.x_signed { if h.word { h.input as i16 as f64 } else { h.input as i8 as f64 } } else { h.input as f64 };
+                Some(interp(&pts, x))
+            };
+            let best = candidates.iter().copied().min_by(|&a, &b| {
+                let d = |f: u16| now(f).map_or(f64::MAX, |y| (y / 256.0 - pos).abs().min((y - pos).abs()));
+                d(a).total_cmp(&d(b))
+            });
+            // Ambiguous when another candidate gives the same position now (within 1/256): the run
+            // cannot tell them apart, and a probe of either curve would.
+            let dist = |f: u16| now(f).map_or(f64::MAX, |y| (y / 256.0 - pos).abs().min((y - pos).abs()));
+            let ambiguous = best.is_some_and(|b| candidates.iter().any(|&c| c != b && (dist(c) - dist(b)).abs() < 1.0 / 256.0));
+            let Some(f) = best else {
+                axes.push(map([("axis", what.into()), ("normaliser", Value::Null), ("position", pos.into())]));
+                continue;
+            };
+            let fdef = ledger.and_then(|l| l.functions.iter().find(|x| x.def.addr == f));
+            let fh = st.cursor.get_fn(f);
+            let (word, xs, ys) = match (fh, fdef) {
+                (Some(h), _) => (h.word, h.x_signed, h.y_signed.unwrap_or(false)),
+                (None, Some(e)) => (e.def.width == Width::Word, e.def.x_signed, e.def.y_signed),
+                (None, None) => (false, false, false),
+            };
+            let pts = tables::read_function(&st.cpu.bus, f, if word { Width::Word } else { Width::Byte }, xs, ys);
+            // Whole rows are at Y = k × scale: 256 when the curve's outputs are 8.8 positions
+            // (they run past the table's size), else 1. The run's position checks it.
+            let ymax = pts.iter().map(|p| p.1.abs()).fold(0.0, f64::max);
+            let scale = if ymax > (n as f64 + 1.0) * 4.0 { 256.0 } else { 1.0 };
+            let y_now = fh.map(|h| interp(&pts, if xs { if word { h.input as i16 as f64 } else { h.input as i8 as f64 } } else { h.input as f64 }));
+            let breaks: Vec<Option<f64>> = (0..n).map(|k| invert(&pts, k as f64 * scale)).collect();
+            let x_scale = fdef.map(|e| e.def.x_scale);
+            axes.push(map([
+                ("axis", what.into()),
+                ("normaliser", hex(f)),
+                ("candidates", Value::List(candidates.iter().map(|&c| hex(c)).collect())),
+                ("ambiguous", ambiguous.into()),
+                ("entry", fdef.map(|e| format!("function.{}", e.id)).into()),
+                ("y_per_index", scale.into()),
+                ("position", pos.into()),
+                ("normaliser_now", y_now.map(|y| y / scale).into()),
+                ("breakpoints_raw", Value::List(breaks.iter().map(|b| (*b).into()).collect())),
+                ("breakpoints", x_scale.map_or(Value::Null, |k| Value::List(breaks.iter().map(|b| b.map(|x| x * k).into()).collect()))),
+            ]));
+        }
+        Ok(map([("addr", hex(addr)), ("rows", nrows.into()), ("cols", ncols.into()), ("axes", Value::List(axes))]))
+    }
+
+    // -------------------------------------------------------------------------- census
+
+    /// The inputs the verified ledger wires (`[signals]` by name; PIP pulses per revolution from
+    /// the engine profile).
+    // Gate: CONSUMERS[engine] "session census wiring" (PIP pulses per revolution; without an
+    // engine profile the request's wiring or 4).
+    fn ledger_wiring(&self) -> census::Wiring {
+        let Some(l) = self.img().ledger else { return census::Wiring::default() };
+        let pin = |names: &[&str], hsi: bool| {
+            l.signals.iter().find(|s| names.iter().any(|n| s.name == *n || s.aliases.iter().any(|a| a == n))).and_then(|s| match s.pin {
+                crate::ledger::Pin::Ad(c) if !hsi => Some(c),
+                crate::ledger::Pin::Hsi(p) if hsi => Some(p),
+                _ => None,
+            })
+        };
+        census::Wiring {
+            vpwr: pin(&["vpwr"], false),
+            maf: pin(&["maf"], false),
+            tp: pin(&["tp", "tps"], false),
+            ect: pin(&["ect"], false),
+            act: pin(&["act"], false),
+            ego: pin(&["ego1", "ego", "hego1"], false),
+            pips_per_rev: l.profile.engine.as_ref().map(|e| e.pips_per_rev),
+            bp: pin(&["bp"], true),
+            vss: pin(&["vss"], true),
+        }
+    }
+
+    /// The lookups the cursor has recorded, with their counts and return addresses.
+    fn seen(&self) -> Vec<census::Seen> {
+        let c = &self.st().cursor;
+        let mut v: Vec<census::Seen> = c
+            .tables()
+            .into_iter()
+            .map(|(addr, h)| census::Seen { kind: LookupKind::Table, addr, cols: h.ncols, rows_seen: h.max_row as u16 + 1, word: false, x_signed: false, y_signed: None, count: h.count, returns: c.callers(addr) })
+            .collect();
+        v.extend(c.functions().into_iter().map(|(addr, h)| census::Seen {
+            kind: LookupKind::Function,
+            addr,
+            cols: 0,
+            rows_seen: 0,
+            word: h.word,
+            x_signed: h.x_signed,
+            y_signed: h.y_signed,
+            count: h.count,
+            returns: c.callers(addr),
+        }));
+        v
+    }
+
+    fn census_step(&mut self, step: &census::Step) -> Result<(), String> {
+        let cmd = match *step {
+            census::Step::Ad { channel, counts } => Command::SetAd { channel, counts },
+            census::Step::Pip { rpm, pips_per_rev } => Command::SetPipRpm { rpm, pips_per_rev: Some(pips_per_rev) },
+            census::Step::Wave { pin, hz } => Command::SetHsiWave { pin, hz },
+            census::Step::Run { seconds } => Command::Run(RunLength::Seconds(seconds)),
+        };
+        self.execute(cmd).map(|_| ())
+    }
+
+    fn census(&self, wiring: census::Wiring, names: &[String]) -> Response {
+        check(self.st().cpu.kind() == CpuKind::I8061, || "the census needs an 8061 image".into())?;
+        let w = wiring.or(self.ledger_wiring());
+        let missing = w.missing();
+        check(missing.is_empty(), || format!("the census needs to know where these inputs are wired: {} (give them in wiring: A/D channels for vpwr, maf, tp, ect, act, ego; HSI pins for bp, vss)", missing.join(", ")))?;
+        let mut conds = census::standard_conditions(&w);
+        if !names.is_empty() {
+            for n in names {
+                check(census::STANDARD.contains(&n.as_str()), || format!("no condition '{n}' (one of: {})", census::STANDARD.join(", ")))?;
+            }
+            conds.retain(|c| names.iter().any(|n| n == c.name));
+        }
+        let (img, edits) = (self.img(), self.st().edits.clone());
+        let mut per: Vec<(&'static str, Vec<census::Seen>)> = Vec::new();
+        let mut facts: std::collections::BTreeMap<(u8, u16), census::CallFacts> = std::collections::BTreeMap::new();
+        for c in &conds {
+            let mut s = match self.registry {
+                Some(r) => Session::with_registry(r),
+                None => Session::new(),
+            };
+            s.execute(Command::Load { path: img.name.clone(), image: img.bytes.clone() })?;
+            for e in &edits {
+                s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
+            }
+            for step in &c.setup {
+                s.census_step(step)?;
+            }
+            let before: std::collections::BTreeMap<(u8, u16), u64> = s.seen().into_iter().map(|x| ((x.kind as u8, x.addr), x.count)).collect();
+            for step in &c.counted {
+                s.census_step(step)?;
+            }
+            let read: Vec<census::Seen> = s
+                .seen()
+                .into_iter()
+                .filter_map(|x| {
+                    let delta = x.count.saturating_sub(before.get(&(x.kind as u8, x.addr)).copied().unwrap_or(0));
+                    (delta > 0).then_some(census::Seen { count: delta, ..x })
+                })
+                .collect();
+            for x in &read {
+                let key = (if x.kind == LookupKind::Table { 0 } else { 1 }, x.addr);
+                if facts.contains_key(&key) {
+                    continue;
+                }
+                if let Ok(d) = s.lookup_details(x.addr, Some(x.kind)) {
+                    let mut f = census::CallFacts::default();
+                    for call in &d.calls {
+                        f.stubs.extend(call.target);
+                        f.stores.extend(call.stores.iter().map(|st| st.addr));
+                    }
+                    for v in [&mut f.stubs, &mut f.stores] {
+                        v.sort_unstable();
+                        v.dedup();
+                    }
+                    facts.insert(key, f);
+                }
+            }
+            per.push((c.name, read));
+        }
+        let prog = self.program()?;
+        let ledger = img.ledger;
+        let entry = |k: LookupKind, a: u16| -> Option<String> {
+            let l = ledger?;
+            match k {
+                LookupKind::Table => l.tables.iter().find(|t| t.def.addr == a).map(|t| format!("table.{}", t.id)),
+                LookupKind::Function => l.functions.iter().find(|f| f.def.addr == a).map(|f| format!("function.{}", f.id)),
+            }
+        };
+        let (rows, rules) = census::rows(prog, &self.st().cpu.bus, &per, &facts, entry);
+        let hexl = |v: &[u16]| Value::List(v.iter().map(|&a| hex(a)).collect());
+        let list: Vec<Value> = rows
+            .iter()
+            .map(|r| {
+                map([
+                    ("addr", r.addr.map(hex).into()),
+                    ("kind", r.kind.name().into()),
+                    ("dims", r.dims.clone().into()),
+                    ("entry", r.entry.clone().into()),
+                    ("read", r.read.into()),
+                    ("conditions", Value::List(r.conditions.iter().map(|&c| c.into()).collect())),
+                    ("returns", hexl(&r.returns)),
+                    ("stubs", hexl(&r.stubs)),
+                    ("region", r.region.clone().into()),
+                    ("count", r.count.into()),
+                    ("stores", hexl(&r.stores)),
+                    ("call_sites", hexl(&r.call_sites)),
+                    ("reason", r.reason.clone().into()),
+                ])
+            })
+            .collect();
+        let read_n = rows.iter().filter(|r| r.read).count();
+        let gated_n = rows.iter().filter(|r| !r.read && r.addr.is_some()).count();
+        let unknown_n = rows.iter().filter(|r| r.addr.is_none()).count();
+        Ok(map([
+            ("strategy", img.identity.key().to_string().into()),
+            ("conditions", Value::List(conds.iter().map(|c| c.name.into()).collect())),
+            ("read", read_n.into()),
+            ("gated", gated_n.into()),
+            ("gated_unknown_address", unknown_n.into()),
+            (
+                "rules",
+                Value::List(rules.iter().map(|r| map([("rule", r.rule.name().into()), ("stub", hex(r.stub)), ("matches", r.matches.into()), ("mismatches", r.mismatches.into()), ("used", r.verified().into())])).collect()),
+            ),
+            ("rows", Value::List(list)),
+            ("tsv", census::tsv(&rows).into()),
+        ]))
+    }
+
     /// The program database of the loaded image (built on first use, from the image as loaded:
     /// calibration edits do not change it).
     fn program(&self) -> Result<&Program, String> {
@@ -3038,6 +3456,42 @@ fn test_value(cpu: &Cpu, p: &DclProfile) -> Value {
 
 fn map_vec(pairs: Vec<(&str, Value)>) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// A least-squares line through the points: slope, intercept, and the largest distance of a
+/// point from it.
+fn linear_fit(xs: &[f64], ys: &[f64]) -> (f64, f64, f64) {
+    let n = xs.len() as f64;
+    let (mx, my) = (xs.iter().sum::<f64>() / n, ys.iter().sum::<f64>() / n);
+    let sxx: f64 = xs.iter().map(|x| (x - mx).powi(2)).sum();
+    let sxy: f64 = xs.iter().zip(ys).map(|(x, y)| (x - mx) * (y - my)).sum();
+    let slope = if sxx == 0.0 { 0.0 } else { sxy / sxx };
+    let intercept = my - slope * mx;
+    let worst = xs.iter().zip(ys).map(|(x, y)| (y - (slope * x + intercept)).abs()).fold(0.0, f64::max);
+    (slope, intercept, worst)
+}
+
+/// A curve's Y at `x` (points X ascending), held at the ends.
+fn interp(pts: &[(f64, f64)], x: f64) -> f64 {
+    match pts.iter().position(|p| p.0 >= x) {
+        Some(0) => pts[0].1,
+        Some(i) => {
+            let (a, b) = (pts[i - 1], pts[i]);
+            if b.0 == a.0 { b.1 } else { a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0) }
+        }
+        None => pts.last().map_or(0.0, |p| p.1),
+    }
+}
+
+/// The X where a curve (points X ascending) passes through `y` on a sloping segment: where it
+/// leaves a flat run at `y`, not where the run starts (a normaliser held at 0 up to 500 RPM
+/// gives 500 for row 0).
+fn invert(pts: &[(f64, f64)], y: f64) -> Option<f64> {
+    pts.windows(2).find_map(|w| {
+        let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+        let between = (y0 <= y && y <= y1) || (y1 <= y && y <= y0);
+        (between && y1 != y0).then(|| x0 + (x1 - x0) * (y - y0) / (y1 - y0))
+    })
 }
 
 /// What a compare leaves out (see [`Command::CompareBytes`]).
