@@ -313,6 +313,12 @@ impl ModulePower {
     }
 
     fn power_up(&mut self, cpu: &mut Cpu) {
+        // The CART did nothing while unpowered: its clock jumps to the on edge, so the reset
+        // below starts its first frame now and nothing of the off time is replayed.
+        let now = cpu.bus.periph.states;
+        if let Some(c) = cpu.bus.cart_mut() {
+            c.rebase(now);
+        }
         cpu.reset();
         cpu.bus.periph.int_mask = 0;
         cpu.bus.periph.int_pending = 0;
@@ -427,6 +433,7 @@ mod tests {
     use super::*;
     use crate::harness::{run_seconds_powered, Static};
     use crate::machine_with_rom;
+    use crate::cart::WireEvent;
     use crate::periph::irq;
 
     const KAM: RangeInclusive<u16> = 0x0700..=0x07FF;
@@ -538,6 +545,37 @@ mod tests {
         }
         let view = |c: &Cpu| (c.states, c.bus.periph.states, c.bus.periph.hsi_pins(), c.bus.periph.hsi_scheduled(), c.bus.periph.int_pending, c.bus.periph.hsi_edges.iter().map(|r| r.iter().collect::<Vec<_>>()).collect::<Vec<_>>());
         assert_eq!(view(&one), view(&sliced));
+    }
+
+    #[test]
+    fn cart_does_nothing_across_unpowered_time() {
+        let mut cpu = machine();
+        cpu.bus.attach_cart(0x0900);
+        // The synthetic image never clears the watchdog, whose resets would restart the frames.
+        cpu.bus.periph.watchdog_enabled = false;
+        let mut power = ModulePower::new(Some(KAM));
+        run_seconds_powered(&mut cpu, &mut Static, &mut power, 0.4);
+        key(&mut power, None, &mut cpu, KeyPosition::Off, Release::None).unwrap();
+        let off_state = cpu.states;
+        let c = cpu.bus.cart_mut().unwrap();
+        c.host_take_events();
+        let (frames, dropped) = (c.stats.frames, c.host.dropped_events);
+        assert!(frames > 0, "frames ran while powered");
+        run_seconds_powered(&mut cpu, &mut Static, &mut power, 1.0);
+        // A host byte sent into the gap: the dead port cannot take it before the on edge.
+        cpu.bus.cart_mut().unwrap().host_send_uart(&[0x55]);
+        key(&mut power, None, &mut cpu, KeyPosition::On, Release::None).unwrap();
+        let on_state = cpu.states;
+        assert!(on_state >= off_state + 5_000_000);
+        run_seconds_powered(&mut cpu, &mut Static, &mut power, 0.01);
+        let c = cpu.bus.cart_mut().unwrap();
+        assert_eq!(c.host.dropped_events, dropped);
+        assert_eq!(c.stats.frames, frames, "the off time was replayed");
+        let events = c.host_take_events();
+        assert!(events.iter().any(|e| matches!(e, WireEvent::HostByteLost { .. })), "{events:?}");
+        for e in &events {
+            assert!(e.at() >= on_state, "{e:?} lies in the off time ({off_state}..{on_state})");
+        }
     }
 
     #[test]
