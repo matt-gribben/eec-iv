@@ -6,6 +6,7 @@
 //! - The run cranked at t = 0 (`GOLDEN_T0`) is still main's: recorded at 9958288, before the fix,
 //!   which cannot move it. That engine code passed the old `GOLDEN` (recorded at 4b52fdb, before
 //!   the ignition models were generalised), so this keeps the pin to that TFI decode.
+//!
 //! Skips if the A9L image is not in the research corpus.
 mod common;
 
