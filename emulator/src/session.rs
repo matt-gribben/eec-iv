@@ -1443,7 +1443,7 @@ impl Session {
         st.cpu = cpu;
         // The key stays where it is (a RESET-pin reset does not turn it): with it Off or Acc the
         // new machine stays unpowered. The machine's states restart, so a START hold and the run
-        // anchor go, and the phase history starts again (build plan D21).
+        // anchor go, and the power and phase histories start again (build plan D21).
         st.power.rebuilt();
         st.phase = PhaseTracker::default();
         st.plant.set_supply(st.power.supply());
@@ -1579,12 +1579,12 @@ impl Session {
         self.set_key(position, rel)?;
         let mut out = self.key_status();
         if until {
-            let deadline = match self.st().power.hold() {
-                Some(power::Hold::UntilRunning { deadline }) => deadline,
-                _ => unreachable!("until sets a hold until running"),
-            };
-            // The key springs back at the gate once the deadline passes; the end is a backstop.
-            self.advance(RunLimit { end: Some(deadline + STATES_PER_SECOND), key_back: true, ..RunLimit::default() });
+            // The key may already be back: apply_key's gate hands it back at once when the engine
+            // runs, or when max_s is under one machine state. Then no time runs.
+            if let Some(power::Hold::UntilRunning { deadline }) = self.st().power.hold() {
+                // The key springs back at the gate once the deadline passes; the end is a backstop.
+                self.advance(RunLimit { end: Some(deadline + STATES_PER_SECOND), key_back: true, ..RunLimit::default() });
+            }
             let st = self.st();
             let started = st.plant.running();
             let back = st.power.events().iter().rev().find_map(|e| match *e {

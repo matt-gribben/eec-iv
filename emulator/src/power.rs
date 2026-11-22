@@ -262,8 +262,10 @@ impl ModulePower {
     }
 
     /// The machine was rebuilt (its states restart): a START hold, whose deadline is a machine
-    /// state, is dropped, so the key springs back to On, and the run anchor is forgotten. The
-    /// key position and the module's power stay (build plan D21).
+    /// state, is dropped, so the key springs back to On; the run anchor is forgotten; and the
+    /// power history goes, because its state stamps belong to the old machine and would read as
+    /// the future on the new one. The key position, the module's power and the power-cycle count
+    /// stay (build plan D21).
     pub fn rebuilt(&mut self) {
         if self.key == KeyPosition::Start {
             self.key = KeyPosition::On;
@@ -271,6 +273,7 @@ impl ModulePower {
         self.hold = None;
         self.edge = None;
         self.last_run = None;
+        self.events.clear();
     }
 
     /// Move the key at machine state `now`. START needs a release, which becomes a hold in

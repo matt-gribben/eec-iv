@@ -881,9 +881,10 @@ fn key_acc_does_not_power_the_module() {
 }
 
 /// T20: the key and phase commands through the session: their request form, START's release,
-/// `until: running` returning the phase changes, a key sequence giving the same phase output
-/// however its runs are sliced, a snapshot taken while Off, the unchanged `key_cycle` response,
-/// and `run {instructions}` refused while unpowered.
+/// `until: running` returning the phase changes (and answering at once when the key is already
+/// back), a key sequence giving the same phase output however its runs are sliced, a snapshot
+/// taken while Off, the unchanged `key_cycle` response, and `run {instructions}` refused while
+/// unpowered.
 #[test]
 fn key_and_phase_commands() {
     let Some(rom) = common::a9l_image() else { return };
@@ -921,6 +922,19 @@ fn key_and_phase_commands() {
     assert_eq!((text(&ph, "source"), flag(&ph, "estimated"), text(&ph, "key")), ("strategy", false, "on"));
     let history: Vec<&str> = ph.get("transitions").and_then(Value::as_list).unwrap().iter().map(|t| text(t, "phase")).collect();
     assert_eq!(&history[..3], ["power-up", "prime", "key-on"], "since the power-up: {history:?}");
+    // Sent again with the engine running, the key springs back in the same gate: no time runs.
+    let states = s.cpu().unwrap().states;
+    let r = s.execute(start(|c| if let Command::Key { until, .. } = c { *until = true })).unwrap();
+    assert!(flag(&r, "started"), "{r:?}");
+    assert_eq!((text(&r, "position"), flag(&r, "starter"), num(&r, "crank_s")), ("on", false, 0.0));
+    assert_eq!(r.get("transitions").and_then(Value::as_list).map(<[Value]>::len), Some(0));
+    assert_eq!(s.cpu().unwrap().states, states);
+    // A max_s under one machine state springs the key back at once on a stopped engine.
+    let mut s = keyed_engine(&rom);
+    let r = s.execute(start(|c| if let Command::Key { until, max_s, .. } = c { (*until, *max_s) = (true, Some(1e-9)) })).unwrap();
+    assert!(!flag(&r, "started"), "{r:?}");
+    assert_eq!((text(&r, "position"), r.get("crank_s")), ("on", Some(&Value::Null)));
+    assert!(text(&r, "reason").starts_with("the engine did not run within"), "{r:?}");
 
     // A key sequence gives the same phase output and machine whether its runs are whole or
     // sliced (each slice counts from the last one's nominal end).
@@ -1043,7 +1057,8 @@ fn instruction_bounded_run_stops_at_power_off() {
 }
 
 /// T41: `reset` keeps the key where it is (Off: the new machine stays unpowered) and drops a
-/// START hold; `key_cycle` is refused while the key is Off or Acc.
+/// START hold and the old machine's power history; `key_cycle` is refused while the key is Off
+/// or Acc.
 #[test]
 fn reset_and_key_cycle_with_the_key_off() {
     let Some(rom) = common::a9l_image() else { return };
@@ -1072,4 +1087,14 @@ fn reset_and_key_cycle_with_the_key_off() {
     s.execute(Command::Reset).unwrap();
     assert_eq!((s.power().unwrap().key(), s.power().unwrap().hold()), (KeyPosition::On, None));
     s.execute(Command::KeyCycle).unwrap();
+    // The power history goes with the old machine: after a key cycle late in its run, a reset
+    // and a short run give the new machine's phase history, not an empty one.
+    let mut s = load(&rom);
+    s.execute(secs(1.0)).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    s.execute(secs(0.2)).unwrap();
+    s.execute(Command::Reset).unwrap();
+    s.execute(secs(0.3)).unwrap();
+    let history = s.phase_history();
+    assert!(!history.is_empty() && history[0].0 < 0.3, "{history:?}");
 }
