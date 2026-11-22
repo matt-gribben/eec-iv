@@ -16,6 +16,8 @@
 //! - named snapshots of all of the above;
 //! - the command log: every state-changing command since the load, as [`Command::to_value`]
 //!   writes it, so a front end can save it and replay it into a fresh session.
+//! - the count of executions per address since the load (for `coverage`), and the image's
+//!   program database (`crate::program`), built from the image as loaded on first use.
 //!
 //! Invariants:
 //! - **The ROM in the machine is always the loaded image plus the edit record.** A reset rebuilds
@@ -48,7 +50,7 @@
 //! in the session state, so snapshots and replays carry it, and the client runs the machine
 //! through the same loop as `run` (plant, table cursor, output harvest).
 
-use crate::cpu::{Cpu, Event};
+use crate::cpu::{Cpu, CpuKind, Event};
 use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::harness::{self, A9lBench, InputModel};
@@ -57,6 +59,7 @@ use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
+use crate::program::Program;
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
@@ -317,6 +320,22 @@ pub enum Command {
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
+    /// The program database's summary (`crate::program`, analysis-workbench.md AN0): counts,
+    /// base registers, lookup routines and roots. 8061 images only.
+    Program,
+    /// Every function the program database found.
+    Functions,
+    /// One function by its entry: blocks, calls, callers, and the memory it reads and writes.
+    Function { addr: u16 },
+    /// The references to `addr..addr + len`, and those the instruction at `addr` makes.
+    Xrefs { addr: u16, len: u16 },
+    /// Every RAM, register and SFR address the code accesses.
+    RamVars,
+    /// The calibration (ROM data) addresses the code reads through a resolved address: scalars
+    /// and flags.
+    CalReads,
+    /// How much of the program the runs since the load executed; lists with `details`.
+    Coverage { details: bool },
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -433,6 +452,10 @@ impl Command {
             | Command::Snapshots
             | Command::Lookups
             | Command::Definition
+            | Command::Program
+            | Command::Functions
+            | Command::RamVars
+            | Command::CalReads
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -578,6 +601,12 @@ impl Command {
                 put("addr", hex(*addr));
                 put("count", (*count).into());
             }
+            Command::Function { addr } => put("addr", hex(*addr)),
+            Command::Xrefs { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::Coverage { details } => put("details", (*details).into()),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -612,6 +641,13 @@ impl Command {
             | Command::TableCells { .. }
             | Command::FunctionPoints { .. }
             | Command::Disassemble { .. }
+            | Command::Program
+            | Command::Functions
+            | Command::Function { .. }
+            | Command::Xrefs { .. }
+            | Command::RamVars
+            | Command::CalReads
+            | Command::Coverage { .. }
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -679,6 +715,13 @@ impl Command {
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
             Command::Disassemble { .. } => "disassemble",
+            Command::Program => "program",
+            Command::Functions => "functions",
+            Command::Function { .. } => "function",
+            Command::Xrefs { .. } => "xrefs",
+            Command::RamVars => "ram_vars",
+            Command::CalReads => "cal_reads",
+            Command::Coverage { .. } => "coverage",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -925,8 +968,17 @@ impl DclLink {
 /// (the plant, then the table cursor, then the instruction, with the output harvest).
 struct Stepper<'a> {
     st: &'a mut State,
+    executed: &'a mut Vec<u32>,
     sto_bit: Option<u8>,
     since_harvest: u64,
+}
+
+/// One more execution of the instruction at `pc` ([`Session`]'s `executed`).
+#[inline]
+fn count(executed: &mut [u32], pc: u16) {
+    if let Some(c) = executed.get_mut(pc as usize) {
+        *c = c.saturating_add(1);
+    }
 }
 
 impl dcl::Machine for Stepper<'_> {
@@ -937,6 +989,7 @@ impl dcl::Machine for Stepper<'_> {
         let st = &mut *self.st;
         st.plant.update(&mut st.cpu);
         st.cursor.observe(&st.cpu);
+        count(self.executed, st.cpu.pc);
         st.cpu.step();
         self.since_harvest += 1;
         if self.since_harvest >= HARVEST_EVERY {
@@ -970,6 +1023,8 @@ struct Image {
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
     ledger: Option<&'static StrategyLedger>,
+    /// The program database of the image as loaded (no edits), built on first use.
+    program: std::sync::OnceLock<Result<Program, String>>,
 }
 
 impl Image {
@@ -1012,6 +1067,10 @@ pub struct Session {
     /// The `ledgers` request that loaded `registry` from a directory, logged ahead of every
     /// `load` so a replay loads the same ledgers.
     ledgers_request: Option<Value>,
+    /// Executions per address since the load (the instruction at PC before each step), for
+    /// `coverage` and the program database's counts. Not part of a snapshot: a restore does not
+    /// take back what ran.
+    executed: Vec<u32>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1187,6 +1246,13 @@ impl Session {
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
+            Command::Program => self.program().map(|p| p.summary_value()),
+            Command::Functions => self.program().map(|p| p.functions_value(&self.executed)),
+            Command::Function { addr } => self.program().and_then(|p| p.function_value(addr, &self.executed)),
+            Command::Xrefs { addr, len } => self.program().map(|p| p.xrefs_value(addr, len)),
+            Command::RamVars => self.program().map(|p| p.ram_value()),
+            Command::CalReads => self.program().map(|p| p.cal_value()),
+            Command::Coverage { details } => self.program().map(|p| p.coverage_value(&self.executed, details)),
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
@@ -1305,7 +1371,9 @@ impl Session {
             matched,
             definition,
             ledger,
+            program: std::sync::OnceLock::new(),
         });
+        self.executed = vec![0; 0x10000];
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
         let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None };
@@ -1404,7 +1472,8 @@ impl Session {
     /// Runs until the state count reaches `end` or `max` instructions have run.
     fn advance(&mut self, end: Option<u64>, max: Option<u64>) -> RunTotals {
         let sto_bit = self.sto_bit();
-        let st = self.st_mut();
+        let st = self.state.as_mut().expect("checked by execute");
+        let executed = &mut self.executed;
         let start = st.cpu.states;
         let mut t = RunTotals::default();
         let mut since_harvest = 0u64;
@@ -1416,6 +1485,7 @@ impl Session {
             // (read-only), then the instruction.
             st.plant.update(&mut st.cpu);
             st.cursor.observe(&st.cpu);
+            count(executed, st.cpu.pc);
             match st.cpu.step() {
                 Event::Illegal { addr, op } => {
                     t.illegal += 1;
@@ -1942,6 +2012,22 @@ impl Session {
         map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
     }
 
+    /// The program database of the loaded image (built on first use, from the image as loaded:
+    /// calibration edits do not change it).
+    fn program(&self) -> Result<&Program, String> {
+        let img = self.img();
+        img.program
+            .get_or_init(|| {
+                if self.st().cpu.kind() != CpuKind::I8061 {
+                    return Err("the program database covers 8061 images (8065: eec-v.md V3)".into());
+                }
+                let cpu = machine_with_rom(&img.bytes)?;
+                Ok(Program::build(&cpu.bus, &img.code))
+            })
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
     fn disassemble(&self, addr: u16, count: u16) -> Response {
         check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
         let cpu = &self.st().cpu;
@@ -2416,10 +2502,11 @@ impl Session {
     /// the outputs. The caller has checked that the link is attached.
     fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
         let sto_bit = self.sto_bit();
-        let st = self.st_mut();
+        let st = self.state.as_mut().expect("checked by execute");
+        let executed = &mut self.executed;
         let mut link = st.link.take().expect("checked by the caller");
         let r = {
-            let mut m = Stepper { st: &mut *st, sto_bit, since_harvest: 0 };
+            let mut m = Stepper { st: &mut *st, executed, sto_bit, since_harvest: 0 };
             f(&mut link.client, &mut m)
         };
         harvest(st, sto_bit);

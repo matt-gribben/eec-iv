@@ -799,6 +799,39 @@ Disassembles instructions, in the same syntax as the SAD listings in the researc
 {"ok":true,"cmd":"disassemble","instructions":[{"addr":"0x56EC","bytes":"a0 a6 30","text":"ldw   R30,Ra6"},{"addr":"0x56EF","bytes":"a0 a8 32","text":"ldw   R32,Ra8"},{"addr":"0x56F2","bytes":"ad 0a 34","text":"ldzbw R34,a"}]}
 ```
 
+### program, functions, function, xrefs, ram_vars, cal_reads, coverage
+
+The program database (`src/program.rs`, `docs/plans/analysis-workbench.md` phase AN0): the structure of the loaded image, built from the image alone (the identity walk and the bytes) on the first of these requests. Any 8061 image, with or without a ledger; an 8065 image is refused. Calibration edits do not change it.
+
+- **Functions:** entries are the reset address, the interrupt vectors, call targets, addresses pushed as constants and jump-table entries (`origins`); a function is every block reachable from its entry without following calls. A block two functions reach (lookup stubs that fall into one body, a tail jump) is `shared`. `context` names the roots that reach it (`reset`, `vector 0x2012`).
+- **Base registers:** index registers fixed after start-up (A9L `Rf0`-`Rfe` from its init lists, `R72`-`R76` from `ldw`): the value from a sandbox run of the reset path, kept only when no reached instruction writes the register directly with anything else. INFERENCE; `tests/program_a9l.rs` checks them against a run. A register used as an index that is not a base is a `pointer`, and accesses through it are counted as `unresolved`.
+- **References** (`xrefs`): `call`, `jump`, `push` (an address pushed as a constant), `read` and `write` (with `size` in bytes and `signed`), and `addr` (an address formed from a base register and a constant, such as a table address). `via_base` names the base register a reference was resolved through. The zero register R0 is left out.
+- **Lookup calls:** the call sites of the table and function lookup routines (`lookup`: `table`, `byte function`, `word function`). On A9L there are 139: 25 table and 114 function sites.
+- `executed` and `entry_executed` count executions since the load (every `run`, routine and DCL exchange); a restore does not take them back.
+
+| Request | Fields | Returns |
+|---|---|---|
+| `program` | none | counts (`instructions`, `blocks`, `shared_blocks`, `functions`, `call_sites`, `lookup_call_sites` by kind, `xrefs`, `unresolved`, `ram_vars`, `scalars`, `flags`, `no_context`, `orphan_blocks`), `roots`, `lookup_routines`, `bases` (`reg`, `value`, `uses`, `writers`), `pointers` |
+| `functions` | none | `count`, `functions`: `entry`, `origins`, `context`, `lookup`, `instructions`, `bytes`, `blocks`, `shared_blocks`, `calls`, `callers`, `entry_executed` |
+| `function` | `addr` (required): an entry | the same, plus `block_list` (`start`, `end`, `instructions`, `succs`, `shared`, `executed`), `call_list` (`site`, `target`, `args` inline argument bytes, `abandons`, `reached`, `lookup`, `executed`), `caller_list` (`site`, `functions`), `pushes`, `dispatches` (jump-table entries it jumps through), `ram_reads`, `ram_writes`, `cal_reads`. An address inside a function is refused with the entries that hold it |
+| `xrefs` | `addr` (required), `len` (bytes, default 1) | `instruction` (if one starts at `addr`), `functions` holding `addr`, `count` and `to` (references to the range: `from`, `kind`, `size`, `signed`, `via_base`, `functions`), `from` (references the instruction at `addr` makes) |
+| `ram_vars` | none | `count`, `vars`: every address below the ROM the code reads or writes (registers, SFRs, RAM), by the address an access starts at: `widths`, `reads`, `writes`, `signed_reads`, `readers` and `writers` (function entries) |
+| `cal_reads` | none | `count`, `reads`: ROM data (not program) read through a resolved address: `kind` (`scalar`, or `flag` when its bits are then tested with `jb`/`jnb`, with `bits`), `widths`, `signed`, `sites` |
+| `coverage` | `details` (default `false`) | `instructions`, `blocks`, `functions`, `lookup_call_sites` (each `reached` of `total`), `executed_outside_walk` (executed ROM addresses the walk did not find as instructions); with `details`, `unreached_functions`, `unreached_lookup_calls`, `outside_walk` |
+
+```json
+{"cmd":"program"}
+{"ok":true,"cmd":"program","instructions":8022,"blocks":3476,"shared_blocks":544,"functions":257,"call_sites":538,"lookup_call_sites":{"table":25,"byte_function":53,"word_function":61},...,"no_context":0,"orphan_blocks":0,"roots":[{"entry":"0x2000","origin":"reset"},{"entry":"0x25B9","origin":"vector 0x201A"},...],"lookup_routines":[{"entry":"0x35AC","role":"byte function"},...],"bases":[{"reg":"R72","value":"0x0180","uses":...,"writers":1},...,{"reg":"Rf8","value":"0x9430",...},...],"pointers":["R14",...]}
+{"cmd":"xrefs","addr":"0x5739"}
+{"ok":true,"cmd":"xrefs","addr":"0x5739","len":1,"instruction":"ad3w  R38,Rf8,144","functions":["0x55C3"],"count":0,"to":[],"from":[{"to":"0x0038","kind":"write","size":2,"signed":false,"via_base":null},{"to":"0x00F8","kind":"read","size":2,"signed":false,"via_base":null},{"to":"0x9574","kind":"addr","via_base":"Rf8"}]}
+{"cmd":"function","addr":"0x7844"}
+{"ok":true,"cmd":"function","entry":"0x7844","origins":["call"],"context":["reset"],"lookup":null,"instructions":17,"bytes":43,"blocks":9,"shared_blocks":1,"calls":1,"callers":1,"entry_executed":0,"block_list":[{"start":"0x7844","end":"0x784B","instructions":3,"succs":["0x784C"],"shared":false,"executed":0},...],...}
+{"cmd":"coverage"}
+{"ok":true,"cmd":"coverage","instructions":{"reached":1497,"total":8022},"blocks":{"reached":605,"total":3476},"functions":{"reached":82,"total":257},"lookup_call_sites":{"reached":15,"total":139},"executed_outside_walk":0}
+```
+
+`cargo run --release --example program_stats` prints the summary of every public EEC-IV image (`--detail` adds the base registers, pointers and any function with no context; `--range lo hi` prints the blocks in a range).
+
 ### a9l_readings
 
 The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).

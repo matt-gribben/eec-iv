@@ -1,7 +1,10 @@
 # Plan: analysis workbench (program database, debugger, decompiler, interactive ledger)
 
-**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. Nothing below is
-implemented except what "Already in place" lists.
+**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. **AN0 built**
+(2026-11-22, branch `claude/youthful-pascal-u5s7u8`): `src/program.rs`, the session and `eec-bench`
+commands `program`, `functions`, `function`, `xrefs`, `ram_vars`, `cal_reads` and `coverage`, and
+the proofs in `tests/program_a9l.rs` and `tests/program_corpus.rs` (see "AN0 as built" under
+Phases). Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
 **Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
@@ -341,6 +344,36 @@ mean) and the **PDB** (what the code does with them), and RAM is live while the 
 | **DC3** Verification badge and checked C | Entry-state recorder, per-function badge; C emission and compare crate (Track A) | DC2, AN0 read sets | Track A's proof: the spark path matches on every recorded entry plus 100,000 random cases |
 | **HX3** Live ledger editor and visualizers | The draft ledger as text with live re-parse and a console; "view selection as" table, curve and words, with a column-count guess | LW2, HX1 | Typing an entry for an undefined T4J1 table makes it appear in the tree, colours and Instruments without a reload; the column-count guess equals the defined count for every GUFB table |
 | **LW3** Transfer and name propagation | Entry proposals from a related strategy | strategy-compare CMP3 | Proposals for GUFA from GUFB agree with GUFA's own census layouts; precision and recall reported against VET1's hand-made ledger when proposed from T4J1 (if the matcher pairs them) |
+
+### AN0 as built (2026-11-22)
+
+What the proofs found, against the phase table:
+
+- **SAD's listing.** Every `call`/`scall` target of a call the walk reached is a function entry,
+  except A9L's console call at 0xD006, into fill, which the walk does not follow (by design,
+  `identity.rs`). Every routine label SAD prints before reached code starts a block, except Sub35
+  (0x683b), which SAD labels in the middle of straight-line code that nothing jumps to. Twelve
+  labelled routines are code the walk does not reach (the short table-entry islands 0x80fe,
+  0x8121 and 0x812d, and what only they or unreached code call): a limit of the identity walk, not
+  of the database.
+- **Lookup call sites.** 25 table, 53 byte-function and 61 word-function sites on A9L, the 139 of
+  the research, found statically; every lookup a city-drive routine records comes from one of
+  them.
+- **Base registers.** A9L sets `Rf0`-`Rfe` from data lists (0x862a), not with `ldw`, so constant
+  propagation cannot find them; the value comes from a sandbox run of the reset path (as the
+  identity walk's sandbox), and a register is a base only when no reached instruction writes it
+  directly other than `ldw` of the same value. The 11 A9L bases hold their values through a run.
+  The LA, LA3, LB2, PE and SD8A strategies address calibration absolutely (`[R0+addr]`) and have
+  one RAM base or none.
+- **Whole on the corpus.** On the 112 public 8061 images every reached instruction is in exactly
+  one block, every block in a function and every function reached from a root. Two changes to the
+  identity walk's output were needed (hashes unchanged; the identity tests pass): the jump-table
+  sites with the entries their scans accepted (a table cell later covered by code drops out of
+  `table_cells`, which left ANY1's 0x314f-0x3359 with no entry), and the calls whose callee
+  returns to its caller's caller.
+- **Not in AN0 yet:** names (no `[routine.<id>]` in the ledger until LW2), the dynamic overlay
+  beyond execution counts (indirect targets, RAM value ranges, read heat: AN1 and HX2), and
+  `slice`, `callgraph` and `find_*` (AN1).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early
