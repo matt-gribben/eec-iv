@@ -1278,6 +1278,10 @@ impl InputModel for EngineSim {
     fn owned_hsi(&self) -> u8 {
         self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
     }
+
+    fn engine(&self) -> Option<&EngineSim> {
+        Some(self)
+    }
 }
 
 /// The strategy's own view of the engine, read from its RAM through a dashboard profile

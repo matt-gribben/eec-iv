@@ -110,7 +110,6 @@ impl fmt::Display for Capability {
 /// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
 /// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
-/// `phase` has no consumer on main (ignition-switch reads it).
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
@@ -126,7 +125,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         Capability::Engine,
         &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
-    (Capability::Phase, &[]),
+    (Capability::Phase, &["PhaseProfile::from_ledger"]),
     (
         Capability::Dcl,
         &[

@@ -579,8 +579,9 @@ fn consumers_match_the_gate_sites() {
 #[test]
 fn every_profile_read_is_a_listed_consumer() {
     // What a read of each capability looks like in code.
-    let reads: [(Capability, &[&str]); 6] = [
+    let reads: [(Capability, &[&str]); 7] = [
         (Capability::Dcl, &[".dcl.as_ref()", "Capability::Dcl"]),
+        (Capability::Phase, &[".phase.as_ref()", "Capability::Phase"]),
         (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle"]),
         (
             Capability::SelfTest,

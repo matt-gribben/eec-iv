@@ -21,6 +21,7 @@ use crate::cpu::{Cpu, Event};
 use crate::engine::EngineMode;
 use crate::harness::InputModel;
 use crate::periph::STATES_PER_SECOND;
+use crate::phase::Sampler;
 
 /// Machine states that pass per run slot while the module is unpowered (24 µs, 10 I/O timer
 /// ticks). The last slot of a run is not clamped to the run's end, so the slot boundaries form
@@ -408,10 +409,11 @@ pub struct Slot {
 
 /// One run slot, shared by every run loop: update the plant, gate the power (pushing a changed
 /// supply into the plant), then either `exec` one instruction (the host's own closure, for its
-/// cursor and step) or let [`UNPOWERED_QUANTUM`] states pass. The host does its housekeeping for
-/// the returned edge (on an On edge, [`InputModel::power_on`] among it).
+/// cursor and step) or let [`UNPOWERED_QUANTUM`] states pass, then sample the start phase into
+/// `phase` when its grid says so (build plan D26). The host does its housekeeping for the
+/// returned edge (on an On edge, [`InputModel::power_on`] among it).
 #[inline]
-pub fn slot<M: InputModel + ?Sized, X: FnOnce(&mut Cpu) -> Event>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, exec: X) -> Slot {
+pub fn slot<M: InputModel + ?Sized, X: FnOnce(&mut Cpu) -> Event>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, phase: Option<&mut Sampler<'_>>, exec: X) -> Slot {
     model.update(cpu);
     let before = power.supply();
     let gate = power.gate(cpu, PlantView::of(model));
@@ -425,6 +427,9 @@ pub fn slot<M: InputModel + ?Sized, X: FnOnce(&mut Cpu) -> Event>(cpu: &mut Cpu,
             None
         }
     };
+    if let Some(s) = phase {
+        s.sample(cpu, power, model.engine());
+    }
     Slot { event, edge: power.take_edge() }
 }
 
@@ -541,7 +546,7 @@ mod tests {
         }
         assert!(sliced.states >= one.states);
         while one.states < sliced.states {
-            slot(&mut one, &mut Static, &mut p1, Cpu::step);
+            slot(&mut one, &mut Static, &mut p1, None, Cpu::step);
         }
         let view = |c: &Cpu| (c.states, c.bus.periph.states, c.bus.periph.hsi_pins(), c.bus.periph.hsi_scheduled(), c.bus.periph.int_pending, c.bus.periph.hsi_edges.iter().map(|r| r.iter().collect::<Vec<_>>()).collect::<Vec<_>>());
         assert_eq!(view(&one), view(&sliced));

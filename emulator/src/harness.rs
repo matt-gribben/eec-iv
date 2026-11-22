@@ -10,8 +10,10 @@
 //! `research/05-hardware-io/hsi-sti-sto.md` §4.5.
 
 use crate::cpu::{Cpu, Event};
+use crate::engine::EngineSim;
 use crate::ledger::{BenchProfile, LedgerRef, Pin, SelfTestProfile};
 use crate::periph::STATES_PER_SECOND;
+use crate::phase::Sampler;
 use crate::power::{self, ModulePower, PowerEdge, Supply};
 use crate::sto::{self, StoBlock};
 
@@ -52,6 +54,12 @@ pub trait InputModel {
     /// The module just powered up (its CPU was reset with the plant attached): re-sync whatever
     /// the model tracks of the module's outputs, without stopping the plant.
     fn power_on(&mut self, _cpu: &mut Cpu) {}
+
+    /// The engine plant, when the model is one: the phase reads its mode where the strategy has
+    /// no phase profile.
+    fn engine(&self) -> Option<&EngineSim> {
+        None
+    }
 }
 
 /// No reactive inputs.
@@ -205,10 +213,15 @@ pub fn run_seconds(cpu: &mut Cpu, model: &mut dyn InputModel, seconds: f64) -> R
 /// spring return and unpowered time apply. `instructions` counts only executed slots. On a power-on
 /// edge the model is told ([`InputModel::power_on`]).
 pub fn run_seconds_powered<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, seconds: f64) -> RunSummary {
+    run_seconds_sampled(cpu, model, power, None, seconds)
+}
+
+/// [`run_seconds_powered`] that also samples the start phase into `phase` on its grid.
+pub fn run_seconds_sampled<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, mut phase: Option<&mut Sampler<'_>>, seconds: f64) -> RunSummary {
     let end = cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
     let mut s = RunSummary::default();
     while cpu.states < end {
-        let slot = power::slot(cpu, model, power, Cpu::step);
+        let slot = power::slot(cpu, model, power, phase.as_deref_mut(), Cpu::step);
         match slot.event {
             Some(Event::Illegal { .. }) => s.illegal += 1,
             Some(Event::WatchdogReset) => s.watchdog_resets += 1,
