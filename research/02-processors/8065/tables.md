@@ -265,7 +265,7 @@ Reset clears PSW b8–b9 → RAM bank **0**.
 | 0 (highest) | `n2010` | `n2011` | HSO code `00` — HSO pin #0 | 0 | HSO INT PEND/MASK #1 word |
 | 1 | `n2012` | `n2013` | HSO `01` — pin #1 | 1 | `0010` pend LO / `0011` pend HI |
 | 2 | `n2014` | `n2015` | HSO `02` — pin #2 | 2 | mask #1: `0012` LO / `0013` HI |
-| 3 | `n2016` | `n2017` | HSO `03` — pin #3 | 3 | (word R/W only) |
+| 3 | `n2016` | `n2017` | HSO `03` — pin #3 | 3 | (word R/W only; ROMs bit-test byte `0010`, see the note under Interrupt-related SFR addresses) |
 | 4 | `n2018` | `n2019` | HSO `04` — pin #4 | 4 | |
 | 5 | `n201A` | `n201B` | HSO `05` — pin #5 | 5 | |
 | 6 | `n201C` | `n201D` | HSO `06` — pin #6 | 6 | |
@@ -309,7 +309,9 @@ Reset clears PSW b8–b9 → RAM bank **0**.
 
 **Vectoring microcode (FACT §6-5.15.1):** substitute opcode `F7` on MBus; push PC on SP@`0020`; clear PSW.I (bit 15); fetch vector word from current program bank; clear corresponding pending bit.
 
-**Per-bank requirement (FACT):** each program bank must contain the full vector set; typical stub = `PUSHP` + `ROMBANK`/`JUMP` into shared ISR body + `POPP`/`RETEI`.
+**Per-bank requirement (FACT):** each program bank must contain the full vector set. Every bank of every public EEC-V image does ([v2-groundwork/README.md](./v2-groundwork/README.md) §a; CCAQA-c1, CDAN4-c1, CDAN6-c1, CQAB1-c1, RZASA-c1, NGIC9-c1, NGICA2Z-c1).
+
+**Stub form in the EEC-V ROMs (FACT):** the stub is not `PUSHP` + `ROMBANK`/`JUMP` + `POPP`/`RETEI`. Every banked family uses a bare `rombank n; jump` stub (`10 0n E7 lo hi`, e.g. CDAN4 8:2073 `10 01 E7 77 5F`, NGIC9 0:2060 `10 08 E7 87 14`) in the banks that do not hold the handler. The handler's own bank vectors straight to it or through a plain `jump`/`sjmp`. In the two-bank families (CCAQA, CDAN4, CDAN6, CQAB1) the p17 stub is a gate, `jb B5,Rxx,+1; retei`, before the jump. PUSHP is the handler's first instruction, and POPP is in the handler (CDAN4-80, CDAN6-90, CCAQA-17, CQAB1-04, -05, -07, RZASA-10, -12, NGIC9-05, -06, -82, NGICA2Z-13, -15; [v2-groundwork/README.md](./v2-groundwork/README.md) §a, §g.3 #1). INFERENCE from the ROMBANK window rule in §5c: the PUSHP runs while PSW.MB still names the interrupted bank, so POPP + RETEI return there (CDAN4-16, NGIC9-09). Unused priorities point at a lone RETEI in the two-bank families. In RZASA and NGIC they go through the same stubs to `pushp; popp; retei` (RZASA 1:DF06 in CBR2, 1:DF96 in MPON; NGIC 8:34EC), which README "Two words" calls the default stub (RZASA-10, -11, NGIC9-c1).
 
 ### Interrupt-related SFR addresses (FACT Table 6-5 / 6-20)
 
@@ -318,13 +320,15 @@ Reset clears PSW b8–b9 → RAM bank **0**.
 | `0008` | byte | I/O interrupt **mask** |
 | `0009` | byte | I/O interrupt **pending** |
 | `000A` | byte R; bit4 W | I/O Status / **Memory Expansion Enable** |
-| `0010`–`0011` | **word** only | HSO interrupt pending #1 (codes `00`–`0F`) |
+| `0010`–`0011` | **word** only (Table 6-20); ROMs bit-test byte `0010` (note below) | HSO interrupt pending #1 (codes `00`–`0F`) |
 | `0011` | **byte** | **Memory Bank Select Register** (`ROM_BANK_CTL`) — **aliased** with pend #1 high when word-accessed |
 | `0012`–`0013` | word only | HSO interrupt mask #1 |
 | `0014`–`0015` | word only | HSO interrupt pending #2 (codes `10`–`1F`) |
 | `0016`–`0017` | word only | HSO interrupt mask #2 |
 
-**CONFLICT / dual-map note:** Table 6-5 places **Memory Bank Select** at `0011` (byte) while Table 6-20 places HSO pend #1 high byte at `0011` (word access only). Emulator must dispatch by access width: word@`0010` → pend #1; byte@`0011` → bank-select nibble pair (data LO / stack HI per Fig 6-27).
+**Byte reads of `0010` in the ROMs:** CDAN4, CDAN6, CQAB1 and RZASA bit-test HSO pending #1 by byte in reachable ISR code: `jb Bn,R10` (FACT: CDAN4 and CDAN6 1:7F83 `3F 10 05`, CQAB1 1:7FD1 `3F 10 05`, RZASA 0:5EF1 `3F 10 05`). The code only works if such a read returns the real low byte of pending #1 (INFERENCE: if it returned 0xFF, the 8061 rule for a byte read of a word-only location, the per-channel calls behind these tests would never run). What the 8065 returns for a byte read of `0010` is UNKNOWN (silicon). Claims CDAN4-53, -79, CDAN6-85, -86, CQAB1-63, RZASA-30; [v2-groundwork/README.md](./v2-groundwork/README.md) §f H9, §h.1 #3, §g.3 #2.
+
+**CONFLICT / dual-map note:** Table 6-5 places **Memory Bank Select** at `0011` (byte) while Table 6-20 places HSO pend #1 high byte at `0011` (word access only). Emulator must dispatch by access width: word@`0010` → pend #1; byte@`0011` → bank-select nibble pair (data LO / stack HI per Fig 6-27). A byte read @`0010` must return the low byte of pend #1 for the ROMs above to work (INFERENCE; silicon UNKNOWN).
 
 ---
 
@@ -389,7 +393,7 @@ Reset clears PSW b8–b9 → RAM bank **0**.
 | 8065 HSI res @ 20 MHz | 4.8 µs | Ford prose |
 | ROMBANK overhead | +4 machine states, +2 bytes | Software Manual |
 | Community EEC-V clock | 24 MHz | eectuning (CONFLICT C21) |
-| EEC-V clock from the ROMs | 18 MHz (P3M, CCAQA FACT; CDAN4, CDAN6, CQAB1 INFERENCE); RZASA, NGIC9 15-20 MHz | [io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1 |
+| EEC-V clock from the ROMs | 18 MHz (P3M, CCAQA FACT; CDAN4, CDAN6, CQAB1 INFERENCE). RZASA 15-20 MHz (INFERENCE from the DUCE oscillator range; open, README §d). NGIC9 and NGICA2Z: 15-20 MHz by the same DUCE argument, but two time constants both assume a 4 µs tick, i.e. 24 MHz (INFERENCE, strong: NGIC9 8:E926 / NGICA2Z 8:E932 `divw R40,7a12`, 8:52F9 `ml2w R24,431b`), above the 20 MHz maximum. Open (CONFLICT C21) | [io-timing.md](../../05-hardware-io/io-timing.md) §1.3.1; [v2-groundwork/README.md](./v2-groundwork/README.md) §d (NGICA2Z-66, -67) |
 | Manual max (8065 table) | 20 MHz | Ford Table 1-2 |
 
 ---
