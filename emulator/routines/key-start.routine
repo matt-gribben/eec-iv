@@ -1,0 +1,16 @@
+name Key start
+about Turn the key from off to on, let the fuel pump prime, then crank until the engine runs
+ambient 20
+warmup 1
+engine-temp 85
+key off
+wait 5
+key on
+wait 2
+expect phases power-up prime key-on
+expect not fuel-pump
+key start
+expect running
+expect not starter
+wait until phase after-start timeout 5
+expect phases crank after-start

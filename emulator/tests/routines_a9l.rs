@@ -122,6 +122,23 @@ fn edis_signals_read_the_edis() {
     assert_eq!((run.passed, fails), (1, vec!["saw in 0..5000: not available"]));
 }
 
+/// From key off: power-up, the pump's prime and key-on, then a hot crank by the key into
+/// after-start.
+#[test]
+fn key_start() {
+    run_builtin("key-start.routine");
+}
+/// The cold start driven by the key, through warm-up into closed loop.
+#[test]
+fn cold_start_key() {
+    run_builtin("cold-start-key.routine");
+}
+/// Cranking at wide-open throttle shows clear flood and does not start the engine.
+#[test]
+fn flood_clear() {
+    run_builtin("flood-clear.routine");
+}
+
 /// On stock A9L (TFI) the routine checks the TFI's limp-home.
 #[test]
 fn edis_los_on_tfi() {

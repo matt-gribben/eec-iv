@@ -73,6 +73,9 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("hot-restart.routine", include_str!("../routines/hot-restart.routine")),
     ("stall.routine", include_str!("../routines/stall.routine")),
     ("edis-los.routine", include_str!("../routines/edis-los.routine")),
+    ("key-start.routine", include_str!("../routines/key-start.routine")),
+    ("cold-start-key.routine", include_str!("../routines/cold-start-key.routine")),
+    ("flood-clear.routine", include_str!("../routines/flood-clear.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.

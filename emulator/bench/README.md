@@ -866,8 +866,11 @@ is a scripted drive with checks, one step per line. The language is documented a
 of `text` or `builtin`.
 
 Routines with driving steps need the engine plant. Without it the routine stops at once with
-`"status":"aborted"`. Steps that only use the module (`key cycle`, `sti ground`, `wait`,
-`expect codes`) also run on the bench.
+`"status":"aborted"`. Steps that only use the module (`key cycle`, `key off`/`acc`/`on`,
+`sti ground`, `wait`, `expect codes`, `expect phase`, `expect phases`) also run on the bench;
+`key start` needs the engine plant, as `start` does. `key off` and `key acc` need a key-cycle
+profile, as `key cycle` does. `start` with the key Off or Acc stops the routine at once with
+`"reason":"Ignition off"`.
 
 A routine cannot hold the session:
 
@@ -884,7 +887,7 @@ cancel it part way (planned, see `docs/plans/definition-workbench.md`, phase 6).
 | Field | |
 |---|---|
 | `text` | the routine itself, with lines separated by `\n` |
-| `builtin` | a built-in routine by name: `cold-start`, `city-drive`, `highway`, `wot-pull`, `koeo`, `koer`, `dyno-sweep`, `hot-restart`, `stall` |
+| `builtin` | a built-in routine by name: `cold-start`, `city-drive`, `highway`, `wot-pull`, `koeo`, `koer`, `dyno-sweep`, `hot-restart`, `stall`, `edis-los`, `key-start`, `cold-start-key`, `flood-clear` |
 | `max_seconds` | optional, at most 3600 |
 
 | Response field | Meaning |
