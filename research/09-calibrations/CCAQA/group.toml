@@ -46,6 +46,7 @@ S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free
 S-SN = "Stangnet thread 'EEC-V': https://stangnet.com/mustang-forums/threads/eec-v.778485/?amp=1"
 S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 
 [application.all]
 summary = "'94-95 Mustang 3.8 / T-Bird 4.6"
@@ -68,7 +69,7 @@ ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 806
 fuel_metering = { label = "UNKNOWN", src = "S-MS, S-FS1" }
 dcl = { v = "'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147)", label = "FACT", src = "S-DCL, S-WS" }
 duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
-pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID text found in either image" }
+pats = { v = "no PATS code: neither image holds the P1260/U1451 table words, the PATS query header 43 97, the retry cycler or the fuel-cut gate that CDAN4 has, and there is no VID block. Emulator: nothing needed", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"

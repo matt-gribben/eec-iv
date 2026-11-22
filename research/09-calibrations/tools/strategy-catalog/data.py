@@ -977,7 +977,6 @@ EEC4 = [
 # ---------------------------------------------------------------- EEC-V (by census group)
 EV_CKS = F("sums to zero under the real bank order [EV] | catalogue: '8065 multi-bank (not validated)' [CAT]", C, "EV", "CAT")
 EV_IGN = F("UNKNOWN in the ROM (no 8065 HSO model yet)", U, "EV")
-EV_PATS = F("UNKNOWN: VID block present; no PATS byte identified for 112 KB images", U, "SCAN", "EV")
 EV_EMU = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO"
 EV_DCL_NO = F("no access to the CART control registers (class 'no')", X, "DCL", "WS")
 EV_DUCE = F("DUCE/HLOS window 0F40-0F6E used", X, "DCL", "WS")
@@ -1003,6 +1002,7 @@ EEC5 = [
   checksum=F("sums to zero under the real bank order (bank 8 2000-FFFF plus bank 1 2000-FEFF) [EV][CDX] | catalogue: '8065 multi-bank (not validated)' [CAT]", C, "EV", "CDX", "CAT"),
   ignition=F("vendor text: 'EDIS coil packs backed by a 36-1 crank trigger wheel'; not yet confirmed in the ROM (open question 13)", X, "MCD", "EV"),
   dcl=EV_DCL_NO, duce=EV_DUCE,
+  pats=F("PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F", X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU + "; BBS4 boots through banking to the I/O-expander poll", X, "EV"),
   extra="\n| Image | FS1 [FS1]: year, model, engine, transmission, emissions, part number, hardware | CoreTuning [CT] | Other sources | Bank 1 cluster [ROM] | Verdict |\n|---|---|---|---|---|---|\n| BBS4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-NE, ML2-334 & 334A | Mustang 4.6L | chart: BBS0 (CDANA), BBS1/BBS2 (CDAN3) = 1996 Mustang GT 4.6L 2V [MC] | 100 % DDX4; 99.8 % DDX3 | FACT: Mustang 4.6 auto, CA emissions. GT 2V INFERENCE |\n| DDX3 | 1996 Mustang 4.6, automatic, Federal, F6ZF-12A650-MD, ML2-334 & 334A | Mustang 4.6L; DDX3 = CDAN4C2, DDX4 = CDAN4C5 | chart: DDX0-2 = 1996 Mustang GT 4.6L 2V [MC] | 99.8 % BBS4/DDX4 | CONFLICT: file name DDX3 (CDAN4C2, F6ZF-12A650-MD [CT][FS1]) \\| the image's own VID at file offset 0xDF06 reads CDAN4C5 / F6ZFME, DDX4's calibration [ROM]. It differs from DDX4 in 104 bytes, so it is not the same image. Mustang 4.6 auto either way |\n| DDX4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-ME, ML2-334 & 334A | Mustang 4.6L | as DDX3 | 100 % BBS4 | FACT: Mustang 4.6 auto, Federal |\n| JZP4 | 1996-97 Mustang 4.6, automatic, Federal, F6ZF-12A650-GE, ML2-334 & 334A | Mustang 4.6L | chart: JZP0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % KFF4 | FACT: Mustang 4.6 auto, Federal |\n| KFF4 | 1996-97 Mustang 4.6, automatic, California/Mass/NY, F6ZF-12A650-HE, ML2-334 & 334A | Mustang 4.6L | chart: KFF0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % JZP4 | FACT: Mustang 4.6 auto, CA emissions |\n| GGL4 | 1996-97 Mustang 4.6, manual, Federal, F6ZF-12A650-EE, ML2-335 | Mustang 4.6L | chart: GGL0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % HPP4; 99.9 % ZXA4/PCL4 | FACT: Mustang 4.6 manual, Federal |\n| HPP4 | 1996-97 Mustang 4.6, manual, California/Mass/NY, F6ZF-12A650-FE, ML2-335 | Mustang 4.6L | chart: HPP0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % GGL4 | FACT: Mustang 4.6 manual, CA emissions |\n| PCL4 | 1996-97 Mustang 4.6, manual, California/Mass/NY, F6ZF-12A650-LE, ML2-335 | Mustang 4.6L | chart: PCL0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % ZXA4 | FACT: Mustang 4.6 manual, CA emissions |\n| ZXA4 | 1996-97 Mustang 4.6, manual, Federal, F6ZF-12A650-KE, ML2-335 | Mustang 4.6L | chart: ZXA0-2 = 1996 Mustang GT 4.6L 2V [MC] | 100 % PCL4 | FACT: Mustang 4.6 manual, Federal |\n| CCA1 | 1996-97 Mustang 'Cobra; Convertible', 4.6, no transmission field, F6ZF-12A650-VB, ML2-334 & 334A | Mustang 4.6L | strategy text: '4.6L 4V in Mustang Cobra' [MCD] | 100 % LLX4; 91.1 % manual GT | FACT: Mustang Cobra convertible 4.6 (4V at strategy level). Manual INFERENCE (cluster; T-45 listed for 1996-99 Cobra [WP-MUS], search summary) |\n| LLX4 | 1996-97 Mustang 'Cobra; Coupe', 4.6, F6ZF-12A650-JE, ML2-334 & 334A | Mustang 4.6L | 'LLX4 = CDAN4 (96-97 Cobra 4.6L 32v)' [MX]; chart: LLX0-3 = Mustang GT 4.6L [MC] | 100 % CCA1 | CONFLICT: Cobra [FS1][MX] \\| GT lineage [MC]. The ROM supports Cobra (91 % to the GT images) |\n| FTE1 | 1996-97 Thunderbird and Mercury Cougar, 4.6, F7SF-12A650-AB, ML2-334 & 334A | Cougar/T-Bird 4.6L | | 100 % LJC1; 90.7 % automatic GT | FACT: Thunderbird/Cougar 4.6. Automatic INFERENCE (cluster) |\n| LJC1 | 1996-97 Thunderbird and Cougar, 4.6, F7SF-12A650-BB, ML2-334 & 334A | Cougar/T-Bird 4.6L | | 100 % FTE1 | FACT: Thunderbird/Cougar 4.6 |\n| HYY1 | 1997 Mustang 3.8, manual, Federal, F7ZF-12A650-BB, ML2-304 & 304A | Mustang 3.8L | | 100 % JJT0/KZA1 | FACT: 1997 Mustang 3.8 manual, Federal |\n| KZA1 | 1997 Mustang 3.8, manual, California, F7ZF-12A650-DB, ML2-304 & 304A | Mustang 3.8L | | 100 % NYC0/HYY1 | FACT: 1997 Mustang 3.8 manual, California |\n| JJT0 | 1996 Mustang 3.8, F6PF-12A650-XA, ML2-304 & 304A | Mustang 3.8L | | 100 % HYY1/NYC0 | FACT: 1996 Mustang 3.8 |\n| NYC0 | 1996 Mustang 3.8, F6PF-12A650-YA, ML2-304 & 304A | Mustang 3.8L | | 100 % KZA1/JJT0 | FACT: 1996 Mustang 3.8 |\n| GLS0 | 1996 Mustang 3.8, F6PF-12A650-VA, ML2-309 & 309A | Mustang 3.8L | | 100 % HDD0/JPA1; 99.3 % JJT0 | FACT: 1996 Mustang 3.8 |\n| HDD0 | 1996 Mustang 3.8, F6PF-12A650-WA, ML2-309 & 309A | Mustang 3.8L | | 100 % GLS0/NNC1; 99.3 % NYC0 | FACT: 1996 Mustang 3.8 |\n| JPA1 | 1997 Mustang 3.8, automatic, Federal, F7ZF-12A650-CB, ML2-309 & 309A | Mustang 3.8L | | 100 % NNC1/GLS0; 99.3 % HYY1 | FACT: 1997 Mustang 3.8 auto, Federal |\n| NNC1 | 1997 Mustang 3.8, automatic, California, F7ZF-12A650-EB, ML2-309 & 309A | Mustang 3.8L | | 100 % JPA1/HDD0; 99.3 % KZA1 | FACT: 1997 Mustang 3.8 auto, California |\n| RCX5 | 1996-97 Thunderbird and Cougar 3.8, Federal, F6SF-12A650-AF, ML2-309 & 309A | 'T_BIRD, 3.8L, 1996' and 'COUGAR, 3.8L, 1997', both CDAN4FZ | 'RCX5 = CDAN4 (97 Tbird 3.8L v6)' [MX] | 100 % SPP5; 90.8 % GLS0/JPA1/NNC1 | FACT: 1996-97 Thunderbird and Cougar 3.8, Federal |\n| SPP5 | 1996-97 Thunderbird and Cougar 3.8, California/Mass/NY, F6SF-12A650-BF, ML2-309 & 309A | Cougar/T-Bird 3.8L | | 100 % RCX5 | FACT: 1996-97 Thunderbird and Cougar 3.8, CA emissions |\n\n- Bank 1 cluster: equal bytes at equal offsets over bank 1 (0xE000 bytes) against the nearest images; 100 % means at least 99.95 %. No two images are byte-identical [ROM].\n- The VID part field of each of the other 22 images (for example F6PFVA, F7ZFCB, F6SFAF) is the FS1 part number for its catch code; DDX3's is F6ZFME, DDX4's part number [ROM][FS1].\n- Every one of the 23 codes is under CDAN4 in the Moates chart with '1996-1997 \\| Crown Vic, Mustang, T-Bird', except the LLX row [MC].",
   notes=["The second VID field starts F6ZF, F7ZF, F6PF, F7SF or F6SF; copyright 1996 or 1997 [ROM].",
@@ -1027,6 +1027,7 @@ EEC5 = [
   box_code=F("F6PF-12A650-DFB (other part number F6PZ-12A650-DFB), HW ML2-333, module 'FD-F11/FD-F12 (EEC-V)'; the VID field F6PFDFB is the same part number", X, "FS1", "ROM"),
   banks=F("2 (112 KB, [1, 8])", X, "EV"),
   checksum=EV_CKS, ignition=EV_IGN, dcl=EV_DCL_NO, duce=EV_DUCE,
+  pats=F('PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:8597, 1:7B2C and 8:23AC = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU, X, "EV"),
   notes=["Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].",
          "[CT] gives JJE1 as CDAN6E5, which matches the VID text, with 'Crown Vic, 4.6L, 1996'. [FS1] gives the same catch code to the 1996 Lincoln Town Car 4.6. [MC] lists JJE1 under CDAN6 with no vehicle data."]),
@@ -1049,7 +1050,7 @@ EEC5 = [
   checksum=EV_CKS, ignition=EV_IGN,
   dcl=F("'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147)", X, "DCL", "WS"),
   duce=EV_DUCE,
-  pats=F("UNKNOWN: no VID text found in either image", U, "SCAN"),
+  pats=F('no PATS code: neither image holds the P1260/U1451 table words, the PATS query header 43 97, the retry cycler or the fuel-cut gate that CDAN4 has, and there is no VID block. Emulator: nothing needed', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU, X, "EV"),
   notes=["A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].",
          "The two images differ by 4,893 bytes in bank 1 and 11 in bank 8 [ROM]."]),
@@ -1070,6 +1071,7 @@ EEC5 = [
   box_code=F("F77F-12A650-BLC, HW ML2-4D1 (VID field F77FBLC)", X, "FS1", "ROM"),
   banks=F("2 (112 KB, reversed file order [8, 1])", X, "EV"),
   checksum=EV_CKS, ignition=EV_IGN, dcl=EV_DCL_NO, duce=EV_DUCE,
+  pats=F('PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:884E, 1:7B7A and 8:2389 = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU + "; XDT2 boots through banking to the I/O-expander poll", X, "EV"),
   notes=["[MS] lists only 'cqab1.def (edit only)'. Siblings XDT0/1/3 are also 1997 Explorer 5.0 automatic [FS1]; [MC] puts XDT3 under CQAB2."]),
 
@@ -1092,7 +1094,7 @@ EEC5 = [
   checksum=EV_CKS, ignition=EV_IGN,
   dcl=F("'no': 0900-09FF and most of 0C00-0C7F swept as RAM", X, "DCL", "WS"),
   duce=F("HLOS/DUCE registers 0F62-0F6E", X, "WS"),
-  pats=F("UNKNOWN: VID byte 9:FF13 (dantob 'VID_PATS_CODE', 'not used?') = 0 in all nine; [SPUD] calls 1*** and 2*** codes S2/3 PCMs with the Smartshield immobiliser (rule marked unconfirmed)", U, "DT", "ROM", "SPUD"),
+  pats=F('PATS in the PCM, on in all nine: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)', X, 'PATS', 'ROM', 'DT'),
   emulator_support=F(EV_EMU + "; NGIC9A5 boots through banking to the I/O-expander poll", X, "EV"),
   notes=["Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).",
          "AU production September 1998 to September 2002 (search summary) [WP-AU]."]),
@@ -1115,7 +1117,7 @@ EEC5 = [
   banks=F("4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)", X, "EV"),
   checksum=EV_CKS, ignition=EV_IGN,
   dcl=F("'no' (as NGIC9)", X, "DCL"), duce=F("HLOS/DUCE registers 0F62-0F6E (as NGIC9)", X, "WS"),
-  pats=F("UNKNOWN: VID byte 9:FF13 = 0", U, "ROM", "DT"),
+  pats=F('PATS in the PCM, on: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU, X, "EV"),
   notes=["eec-v.md expects a different V3 strategy id from NGIC9 [EV]."]),
 
@@ -1138,7 +1140,7 @@ EEC5 = [
   banks=F("4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders); the only image whose code spans all four banks", X, "EV"),
   checksum=EV_CKS, ignition=EV_IGN,
   dcl=F("no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN", X, "DCL", "WS"), duce=EV_DUCE,
-  pats=F("UNKNOWN: byte 9:FF13 = 0; that it is a PATS byte here is INFERENCE from dantob's NGIC9 layout", U, "ROM", "DT"),
+  pats=F('PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B2C8 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU + "; boots through banking to the I/O-expander poll; dispatcher unit tests pass", X, "EV"),
   notes=["The VID block holds a 17-character VIN; it is not reproduced here.",
          "[MC] lists CBR2 under RZAU0 and has no MRA0 row. That entry is for the CBR2 calibration, not for this image. The folder name RZASA is not a source.",
@@ -1162,7 +1164,7 @@ EEC5 = [
   box_code=F("3U7A-12A650-AMB, HW MPC-188 (FS1 JHM1; the VID field 3U7AAMB agrees); other RZASA catch codes CRD0/1 = 3W3A-12A650-CA/CB (2003, HW MPC-198), MAV0/1/2 = 4W3A-12A650-BA/BB/BC (2004, HW MPC-19D)", X, "ROM", "FS1", "MC"),
   banks=F("4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)", X, "EV"),
   checksum=EV_CKS, ignition=EV_IGN, dcl=EV_DCL_NO, duce=EV_DUCE,
-  pats=F("UNKNOWN: byte 9:FF13 = 0; PATS meaning INFERENCE from dantob's NGIC9 layout", U, "ROM", "DT"),
+  pats=F('PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1', X, 'PATS', 'ROM'),
   emulator_support=F(EV_EMU, X, "EV"),
   notes=["A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.",
          "The VID block holds a 17-character VIN; it is not reproduced here."]),
