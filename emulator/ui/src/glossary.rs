@@ -722,6 +722,49 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.TCC", "Torque converter clutch"),
     // 05-hardware-io/tables.md §4.1 (KS)
     ("sig.KS", "Knock sensor"),
+    // ------------------------------------------------------------------------------ Hex window
+    // emulator/ui/src/hex_window.rs, emulator/src/regions.rs (what each byte is)
+    ("hex.Overview", "Overview\nThe whole map coloured by region, the rows in view outlined; click to go there."),
+    // emulator/ui/src/hex_window.rs
+    ("hex.Inspector", "Inspector\nThe byte at the cursor read every way, with the value of the entry it is in."),
+    // emulator/ui/src/hexmodel.rs (ledger_rows)
+    ("hex.Definition", "Definition\nThe strategy's named tables, curves, scalars, flags and RAM values; RAM values live."),
+    // emulator/src/notes.rs
+    ("hex.Bookmarks", "Bookmarks\nNamed ranges kept in the strategy's notes; click one to go there."),
+    // emulator/ui/src/hex_window.rs (add_bookmark)
+    ("hex.Add bookmark", "Add bookmark\nKeeps the selection as a named range in the strategy's notes."),
+    // emulator/ui/src/hex_window.rs
+    ("hex.Remove bookmark", "Remove bookmark"),
+    // emulator/ui/src/hexmodel.rs (follow, HexRows)
+    ("hex.Fit rows to entry", "Fit rows to entry\nRows as wide as the table at the cursor, so each of its rows is one row."),
+    // emulator/ui/src/hexmodel.rs (Selection::footer)
+    ("hex.Selection", "Selection\nFirst and last address, the length in hex and decimal, and what the cursor byte is."),
+    // emulator/ui/src/hexmodel.rs (Decode)
+    ("hex.ASCII", "ASCII\nEach byte as a character, a dot where it has none."),
+    ("hex.Signed", "Signed\nEach byte as a signed number."),
+    ("hex.Units", "Units\nTable cells in their units; other bytes as dots."),
+    // emulator/ui/src/hex_window.rs (the inspector rows)
+    ("hex.at", "At\nThe entry and cell the byte is in, or what the code makes of it."),
+    ("hex.u8", "Unsigned byte"),
+    ("hex.s8", "Signed byte"),
+    ("hex.binary", "Binary\nThe byte's bits, bit 7 first."),
+    ("hex.u16", "Unsigned word\nThis byte and the next, low byte first, as the bus reads them."),
+    ("hex.s16", "Signed word\nThis byte and the next, low byte first, as the bus reads them."),
+    ("hex.hex", "Hex\nThe byte, then the word."),
+    ("hex.value", "Value\nThe entry's value at this byte, in its units."),
+    ("hex.instruction", "Instruction\nThe instruction that starts at this byte."),
+    // ------------------------------------------------------------------------------ Compare window
+    // emulator/ui/src/compare_window.rs, emulator/src/compare.rs
+    ("cmp.Overview", "Overview\nThe image by region; changed bytes in the live colour, one-sided bytes in their own."),
+    ("cmp.A", "A\nThe image the main window has loaded, as it is now."),
+    ("cmp.B", "B\nThe image it is compared with."),
+    ("cmp.Summary", "Differences\nBytes that differ, and bytes only one image has, after the masks."),
+    ("cmp.Mask header", "Mask header\nLeaves out the image header, where the checksum fix differs between any two images."),
+    ("cmp.Mask fill", "Mask fill\nLeaves out fill only one image has, and bytes that are fill on both sides."),
+    ("cmp.Lock scroll", "Lock scroll\nB follows A through the alignment, so both panes show the same bytes."),
+    ("cmp.Previous", "Previous difference"),
+    ("cmp.Next", "Next difference"),
+    ("cmp.Selection", "Selection\nThe selected byte in A and in B, and what it is."),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {

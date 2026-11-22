@@ -29,7 +29,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
     let speed = |label: &'static str, action: Box<dyn Action>, v: Speed| MenuItem::Action { name: label.into(), action, os_action: None, checked: s.speed == v, disabled: false };
     vec![
         Menu::new("EEC-IV").items([item("Quit", Quit)]),
-        Menu::new("File").items([item("Open ROM…", OpenRom), MenuItem::separator(), item("Close window", CloseWindow)]),
+        Menu::new("File").items([item("Open ROM…", OpenRom), item("Compare with…", CompareWith).disabled(!s.has_rom), MenuItem::separator(), item("Close window", CloseWindow)]),
         Menu::new("Run").items([
             item("Run/Pause", RunPause).disabled(!s.has_rom),
             item("Step", StepOnce).disabled(!s.has_rom),
@@ -63,6 +63,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Toggle breakpoint", ToggleBreakpoint).disabled(!s.has_rom),
             MenuItem::separator(),
             item("Instruments", OpenInstruments).disabled(!s.has_rom),
+            item("Hex", OpenHex).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -111,6 +112,7 @@ mod tests {
         let want: &[(&str, Option<&str>)] = &[
             ("EEC-IV > Quit", Some("cmd-q")),
             ("File > Open ROM…", Some("cmd-o")),
+            ("File > Compare with…", None),
             ("File > Close window", Some("cmd-w")),
             ("Run > Run/Pause", Some("space")),
             ("Run > Step", Some("f10")),
@@ -134,6 +136,7 @@ mod tests {
             ("View > Go to address", Some("cmd-l")),
             ("View > Toggle breakpoint", Some("f9")),
             ("View > Instruments", Some("cmd-i")),
+            ("View > Hex", Some("cmd-shift-h")),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),

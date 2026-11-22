@@ -1,0 +1,496 @@
+//! The Hex window (`docs/plans/analysis-workbench.md` Part 5, HX1): the 64 KB map as hex, each
+//! byte coloured by what it is (its ledger entry, else what the program database says), with
+//! the overview strip, the selection footer, the data inspector, the ledger tree with live
+//! values, and the strategy's bookmarks. Everything it shows comes from `hexmodel.rs` and the
+//! core (`eec_emu::regions`, `eec_emu::notes`); this file only draws it.
+//!
+//! It reads the main window's machine on its own 10 Hz timer, as Instruments does.
+
+use crate::app::{self as app, EecApp};
+use crate::glossary;
+use crate::hexmodel::{self, Decode, HexRows, RegionColours as _, Selection, TreeRow};
+use crate::theme::{self, RegionPalette};
+use eec_emu::notes::{self, Bookmark, Notes};
+use eec_emu::regions::RegionMap;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use std::cell::Cell;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::Duration;
+
+const REFRESH: Duration = Duration::from_millis(100);
+/// The overview strip's width, px.
+pub const STRIP_W: f32 = 14.0;
+
+/// What a frame needs, copied out of the machine so drawing does not hold the app.
+struct Frame {
+    bytes: Vec<u8>,
+    map: RegionMap,
+    rows: HexRows,
+    tree: Vec<TreeRow>,
+    inspector: Vec<(&'static str, String)>,
+}
+
+pub struct HexWindow {
+    app: WeakEntity<EecApp>,
+    focus: FocusHandle,
+    scroll: UniformListScrollHandle,
+    side_scroll: ScrollHandle,
+    sel: Selection,
+    /// Rows follow the entry at the cursor (a table's column count).
+    follow: bool,
+    decode: Decode,
+    /// 0 Inspector, 1 Definition (the ledger tree), 2 Bookmarks.
+    tab: usize,
+    notes: Notes,
+    notes_path: Option<PathBuf>,
+    /// The strategy the notes were loaded for.
+    notes_key: Option<String>,
+    /// Where the strip was drawn, for clicks on it.
+    strip_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    frame: Option<Frame>,
+    _refresh: Task<()>,
+}
+
+/// Where a strategy's notes live: beside its ledger file when that file is on disk, else in the
+/// app's folder (`EEC_NOTES_DIR`, or `notes` beside the routines folder).
+pub fn notes_path(ledger_source: Option<&str>, key: &str) -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os("EEC_NOTES_DIR") {
+        return Some(PathBuf::from(d).join(format!("{key}.toml")));
+    }
+    if let Some(src) = ledger_source.map(PathBuf::from).filter(|p| p.is_file()) {
+        return src.parent().map(|d| d.join("notes.toml"));
+    }
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let base = if cfg!(target_os = "macos") { home.join("Library/Application Support") } else { std::env::var_os("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), PathBuf::from) };
+    Some(base.join("eec-emu/notes").join(format!("{key}.toml")))
+}
+
+/// The first row a uniform list shows, from its scroll offset and the row height it measured.
+pub fn top_row(h: &UniformListScrollHandle) -> usize {
+    let st = h.0.borrow();
+    let off = -f32::from(st.base_handle.offset().y);
+    match st.last_item_size {
+        Some(s) if f32::from(s.item.height) > 0.0 => (off.max(0.0) / f32::from(s.item.height)) as usize,
+        _ => 0,
+    }
+}
+
+impl HexWindow {
+    pub fn new(app: WeakEntity<EecApp>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let refresh = cx.spawn_in(window, async move |this: WeakEntity<HexWindow>, cx: &mut AsyncWindowContext| {
+            loop {
+                cx.background_executor().timer(REFRESH).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        HexWindow {
+            app,
+            focus,
+            scroll: UniformListScrollHandle::new(),
+            side_scroll: ScrollHandle::new(),
+            sel: Selection::at(0x2000),
+            follow: true,
+            decode: Decode::Ascii,
+            tab: 0,
+            notes: Notes::default(),
+            notes_path: None,
+            notes_key: None,
+            strip_bounds: Rc::new(Cell::new(None)),
+            frame: None,
+            _refresh: refresh,
+        }
+    }
+
+    /// Selects `lo..=hi` and scrolls it into view.
+    pub fn reveal(&mut self, lo: u16, hi: u16) {
+        self.sel = Selection { anchor: lo, cursor: hi };
+        if let Some(f) = &self.frame {
+            let (w, align) = if self.follow { hexmodel::follow(&f.map, lo) } else { (hexmodel::DEFAULT_WIDTH, 0) };
+            let rows = HexRows::new(0, 0xFFFF, w, align);
+            self.scroll.scroll_to_item_strict(rows.row_of(lo), ScrollStrategy::Center);
+        }
+    }
+
+    /// Loads the notes of the image's strategy when it changed.
+    fn sync_notes(&mut self, key: Option<String>, ledger_source: Option<String>) {
+        if key == self.notes_key {
+            return;
+        }
+        self.notes_key = key.clone();
+        self.notes = Notes { strategy: key.clone(), bookmarks: Vec::new() };
+        self.notes_path = key.as_deref().and_then(|k| notes_path(ledger_source.as_deref(), k));
+        if let Some(text) = self.notes_path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
+            if let Ok(n) = Notes::from_toml(&text) {
+                if n.strategy.is_none() || n.strategy == key {
+                    self.notes = Notes { strategy: key, ..n };
+                }
+            }
+        }
+    }
+
+    fn save_notes(&self) {
+        if let Some(p) = &self.notes_path {
+            if let Some(d) = p.parent() {
+                let _ = std::fs::create_dir_all(d);
+            }
+            let _ = std::fs::write(p, self.notes.to_toml());
+        }
+    }
+
+    fn add_bookmark(&mut self) {
+        let Some(f) = &self.frame else { return };
+        let (lo, hi) = (self.sel.lo(), self.sel.hi());
+        let r = f.map.at(lo);
+        let name = match (&r.entry, &r.name) {
+            (Some(_), Some(n)) if r.lo == lo && r.hi == hi => n.clone(),
+            _ => format!("{lo:04X}-{hi:04X}"),
+        };
+        let mut id = notes::slug(&name);
+        let base = id.clone();
+        let mut k = 2;
+        while self.notes.bookmarks.iter().any(|b| b.id == id) {
+            id = format!("{base}_{k}");
+            k += 1;
+        }
+        self.notes.set_bookmark(Bookmark { id, name, lo, hi, comment: String::new(), color: None, calibration: None });
+        self.save_notes();
+    }
+
+    /// Reads what this frame shows from the app.
+    fn read(&mut self, cx: &App) -> Option<()> {
+        let app = self.app.upgrade()?;
+        let app = app.read(cx);
+        let m = &app.machine;
+        let cpu = m.cpu.as_ref()?;
+        let map = m.region_map()?;
+        let bytes: Vec<u8> = (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect();
+        let (w, align) = if self.follow { hexmodel::follow(&map, self.sel.cursor) } else { (hexmodel::DEFAULT_WIDTH, 0) };
+        let rows = HexRows::new(0, 0xFFFF, w, align);
+        let tree = m.ledger.map(|l| hexmodel::ledger_rows(l, &map, cpu)).unwrap_or_default();
+        let a = self.sel.cursor;
+        let (b, word) = (cpu.bus.peek8(a), cpu.bus.peek16(a));
+        let r = map.at(a);
+        let mut inspector = vec![
+            ("at", map.describe(a)),
+            ("u8", b.to_string()),
+            ("s8", (b as i8).to_string()),
+            ("binary", format!("{b:08b}")),
+            ("u16", word.to_string()),
+            ("s16", (word as i16).to_string()),
+            ("hex", format!("{b:02X}  {word:04X}")),
+        ];
+        if let (eec_emu::regions::RegionKind::Table, Some(k)) = (r.kind, r.scale) {
+            let v = if r.signed { b as i8 as f64 } else { b as f64 } * k;
+            inspector.push(("value", hexmodel::compact(v)));
+        }
+        if let Some(row) = tree.iter().find(|t| t.section == "ram" && t.addr == a) {
+            inspector.push(("value", row.value.map(hexmodel::compact).unwrap_or_default()));
+        }
+        if m.region_map().is_some_and(|mm| mm.at(a).kind == eec_emu::regions::RegionKind::Code) {
+            inspector.push(("instruction", cpu.decode_at(a).to_string()));
+        }
+        let key = m.strategy_key();
+        let source = m.ledger.map(|l| l.source.clone());
+        self.frame = Some(Frame { bytes, map, rows, tree, inspector });
+        self.sync_notes(key, source);
+        Some(())
+    }
+
+    fn hex_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let Some(f) = &self.frame else { return Vec::new() };
+        let t = theme::tok();
+        let pal = RegionPalette::for_theme(theme::kind());
+        let (muted, sel_bg, sel_fg) = (t.c.muted, t.c.selected, t.c.on_selected);
+        let decode = self.decode;
+        let sel = self.sel;
+        range
+            .map(|r| {
+                let addrs = f.rows.row(r);
+                let start = f.rows.row_start(r);
+                let mut row = h_flex().id(("hex-row", r)).h(px(t.row)).font_family(theme::mono()).text_size(px(t.t_ui)).whitespace_nowrap();
+                row = row.child(div().w(px(t.t_ui * theme::MONO_ADVANCE * 6.0)).text_color(muted).child(format!("{:04X}", start.max(0))));
+                // Padding where the first row starts before 0.
+                let pad = (*addrs.start() as i64 - start) as usize;
+                for _ in 0..pad {
+                    row = row.child(div().w(px(t.t_ui * theme::MONO_ADVANCE * 3.0)));
+                }
+                let mut decoded = String::new();
+                for a in addrs.clone() {
+                    let a = a as u16;
+                    let b = f.bytes[a as usize];
+                    let region = f.map.at(a);
+                    let in_sel = sel.contains(a);
+                    decoded.push_str(&decode.cell(b, region));
+                    row = row.child(
+                        div()
+                            .id(("hex-byte", a as usize))
+                            .w(px(t.t_ui * theme::MONO_ADVANCE * 3.0))
+                            .text_color(if in_sel { sel_fg } else { pal.of(region.kind) })
+                            .when(in_sel, |d| d.bg(sel_bg))
+                            .child(format!(" {b:02X}"))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                                    if e.modifiers.shift {
+                                        this.sel.cursor = a;
+                                    } else {
+                                        this.sel = Selection::at(a);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                                if e.pressed_button == Some(MouseButton::Left) && this.sel.cursor != a {
+                                    this.sel.cursor = a;
+                                    cx.notify();
+                                }
+                            })),
+                    );
+                }
+                row.child(div().pl_3().text_color(muted).child(decoded))
+            })
+            .collect()
+    }
+
+    fn render_strip(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(f) = &self.frame else { return div().id("hex-strip") };
+        let pal = RegionPalette::for_theme(theme::kind());
+        let cells = hexmodel::strip(&f.map, 0, 0xFFFF, 512, &[], false);
+        let colours: Vec<Hsla> = cells.iter().map(|c| pal.of(c.kind).into()).collect();
+        let view = {
+            let top = top_row(&self.scroll);
+            let lo = f.rows.row_start(top).max(0) as f32 / 65536.0;
+            (lo, (lo + 0.02).min(1.0))
+        };
+        let accent: Hsla = theme::tok().c.accent.into();
+        let bounds = self.strip_bounds.clone();
+        let strip = canvas(
+            move |b, _, _| bounds.set(Some(b)),
+            move |b, _, window, _| {
+                let n = colours.len().max(1) as f32;
+                let h = b.size.height / n;
+                for (i, c) in colours.iter().enumerate() {
+                    let y = b.origin.y + h * i as f32;
+                    window.paint_quad(fill(Bounds { origin: point(b.origin.x, y), size: size(b.size.width, h.max(px(1.))) }, *c));
+                }
+                let (v0, v1) = view;
+                let y0 = b.origin.y + b.size.height * v0;
+                let vh = (b.size.height * (v1 - v0)).max(px(3.));
+                window.paint_quad(outline(Bounds { origin: point(b.origin.x, y0), size: size(b.size.width, vh) }, accent, BorderStyle::Solid));
+            },
+        )
+        .size_full();
+        let bounds = self.strip_bounds.clone();
+        div()
+            .id("hex-strip")
+            .w(px(STRIP_W))
+            .h_full()
+            .flex_none()
+            .cursor_pointer()
+            .tooltip(theme::gloss("hex.Overview"))
+            .child(strip)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                    if let Some(b) = bounds.get() {
+                        let fy = ((e.position.y - b.origin.y) / b.size.height).clamp(0.0, 1.0);
+                        let a = (fy * 65535.0) as u16;
+                        this.reveal(a, a);
+                        cx.notify();
+                    }
+                }),
+            )
+    }
+
+    fn render_side(&mut self, cx: &mut Context<Self>) -> Div {
+        let t = theme::tok();
+        let muted = t.c.muted;
+        let tabs = TabBar::new("hex-side-tabs")
+            .underline()
+            .xsmall()
+            .selected_index(self.tab)
+            .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                this.tab = *ix;
+                cx.notify();
+            }))
+            .child(Tab::new().label("Inspector").tooltip(theme::gloss("hex.Inspector")))
+            .child(Tab::new().label("Definition").tooltip(theme::gloss("hex.Definition")))
+            .child(Tab::new().label("Bookmarks").tooltip(theme::gloss("hex.Bookmarks")));
+        let mut body = v_flex().id("hex-side-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.side_scroll).p_2().gap(px(1.)).bg(t.c.list);
+        let Some(f) = &self.frame else { return v_flex().child(tabs) };
+        match self.tab {
+            0 => {
+                for (i, (k, v)) in f.inspector.iter().enumerate() {
+                    body = body.child(
+                        h_flex()
+                            .id(("insp", i))
+                            .gap_2()
+                            .child(div().w(px(80.)).flex_none().text_color(muted).child(*k))
+                            .child(div().font_family(theme::mono()).whitespace_nowrap().overflow_hidden().text_ellipsis().child(v.clone()))
+                            .tooltip(theme::gloss(&format!("hex.{k}"))),
+                    );
+                }
+            }
+            1 => {
+                if f.tree.is_empty() {
+                    body = body.child(div().text_color(muted).child("No definition"));
+                }
+                let mut section = "";
+                for (i, row) in f.tree.iter().enumerate() {
+                    if row.section != section {
+                        section = row.section;
+                        body = body.child(theme::section(section));
+                    }
+                    let (lo, hi) = (row.addr, (row.addr as u32 + row.len.max(1) - 1).min(0xFFFF) as u16);
+                    let selected = self.sel.lo() == lo && self.sel.hi() == hi;
+                    let value = row.value.map(|v| format!("{} {}", hexmodel::compact(v), row.unit)).unwrap_or_else(|| row.layout.clone());
+                    body = body.child(
+                        h_flex()
+                            .id(("tree", i))
+                            .gap_2()
+                            .px_1()
+                            .rounded(px(t.r))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(t.c.hover))
+                            .when(selected, |d| d.bg(t.c.selected).text_color(t.c.on_selected))
+                            .child(div().flex_1().whitespace_nowrap().overflow_hidden().text_ellipsis().child(row.name.clone()))
+                            .child(div().flex_none().font_family(theme::mono()).text_color(if selected { t.c.on_selected } else { muted }).child(value))
+                            .tooltip(theme::tip(format!("{}\n{:04X} {} ({} bytes)", row.entry, row.addr, row.layout, row.len)))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.reveal(lo, hi);
+                                cx.notify();
+                            })),
+                    );
+                }
+            }
+            _ => {
+                body = body.child(theme::tipped(
+                    "hex-add-bookmark-tip",
+                    Button::new("hex-add-bookmark").xsmall().label("Add bookmark").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.add_bookmark();
+                        cx.notify();
+                    })),
+                    theme::gloss("hex.Add bookmark"),
+                ));
+                if self.notes.bookmarks.is_empty() {
+                    body = body.child(div().text_color(muted).child("No bookmarks"));
+                }
+                for (i, b) in self.notes.bookmarks.clone().into_iter().enumerate() {
+                    let (lo, hi, id) = (b.lo, b.hi, b.id.clone());
+                    body = body.child(
+                        h_flex()
+                            .id(("bookmark", i))
+                            .gap_2()
+                            .px_1()
+                            .rounded(px(t.r))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(t.c.hover))
+                            .child(div().flex_1().whitespace_nowrap().overflow_hidden().text_ellipsis().child(b.name.clone()))
+                            .child(div().flex_none().font_family(theme::mono()).text_color(muted).child(format!("{lo:04X}-{hi:04X}")))
+                            .child(
+                                div()
+                                    .id(("bookmark-remove", i))
+                                    .flex_none()
+                                    .px_1()
+                                    .text_color(muted)
+                                    .child("✕")
+                                    .tooltip(theme::gloss("hex.Remove bookmark"))
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        this.notes.remove_bookmark(&id);
+                                        this.save_notes();
+                                        cx.stop_propagation();
+                                        cx.notify();
+                                    })),
+                            )
+                            .when(!b.comment.is_empty(), |d| d.tooltip(theme::tip(b.comment.clone())))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.reveal(lo, hi);
+                                cx.notify();
+                            })),
+                    );
+                }
+            }
+        }
+        v_flex().w(px(320.)).flex_none().h_full().border_l_1().border_color(theme::border()).child(h_flex().px_2().bg(t.c.surface).child(tabs)).child(body)
+    }
+}
+
+impl Render for HexWindow {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = theme::tok();
+        let c = t.c;
+        let has = self.read(cx).is_some();
+        let decode = self.decode;
+        let segs = Decode::ALL.iter().map(|d| theme::Segment::new(d.label()).about(glossary::text(&format!("hex.{}", d.label())))).collect();
+        let top = h_flex()
+            .px_2()
+            .py_1()
+            .gap_3()
+            .bg(c.surface)
+            .border_b_1()
+            .border_color(theme::border())
+            .child(theme::tipped(
+                "hex-follow-tip",
+                Checkbox::new("hex-follow").xsmall().tab_stop(false).label("Fit rows to entry").checked(self.follow).on_click(cx.listener(|this, on: &bool, _, cx| {
+                    this.follow = *on;
+                    cx.notify();
+                })),
+                theme::gloss("hex.Fit rows to entry"),
+            ))
+            .child(theme::segmented(
+                "hex-decode",
+                segs,
+                Decode::ALL.iter().position(|d| *d == decode),
+                true,
+                64.0,
+                cx.listener(|this, ix: &usize, _, cx| {
+                    this.decode = Decode::ALL[*ix];
+                    cx.notify();
+                }),
+            ));
+        let footer = self.frame.as_ref().map(|f| self.sel.footer(&f.map)).unwrap_or_default();
+        let count = self.frame.as_ref().map_or(0, |f| f.rows.count());
+        let list = uniform_list("hex-rows", count, cx.processor(Self::hex_rows)).track_scroll(&self.scroll).size_full();
+        let side = self.render_side(cx);
+        let strip = self.render_strip(cx);
+        let root = v_flex().id("hex-window").key_context("EecUi").track_focus(&self.focus).on_action(cx.listener(|this, _: &app::Blur, window, cx| window.focus(&this.focus, cx)));
+        app::forward_app_actions(root, &self.app)
+            .size_full()
+            .bg(c.bg)
+            .text_color(c.text)
+            .text_size(px(t.t_ui))
+            .child(top)
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .px_2()
+                            .bg(c.list)
+                            .when(!has, |d| d.child(div().text_color(c.muted).child("No ROM")))
+                            .child(list)
+                            .vertical_scrollbar(&self.scroll),
+                    )
+                    .child(strip)
+                    .child(side),
+            )
+            .child(div().id("hex-footer").px_2().h(px(t.row)).bg(c.surface).border_t_1().border_color(theme::border()).font_family(theme::mono()).text_color(c.text_2).whitespace_nowrap().child(footer).tooltip(theme::gloss("hex.Selection")))
+    }
+}

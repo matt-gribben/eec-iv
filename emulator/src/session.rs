@@ -2634,13 +2634,7 @@ impl Session {
 
     /// The differences left after `masks` (see [`Command::CompareBytes`]).
     fn masked_differences(al: &cmp::Alignment, ma: &RegionMap, mb: &RegionMap, masks: &Masks) -> Vec<cmp::DiffRange> {
-        let in_ranges = |x: u32| masks.ranges.iter().any(|&(lo, hi)| x >= lo as u32 && x <= hi as u32);
-        let is = |m: &RegionMap, x: u32, k: RegionKind| m.at(x as u16).kind == k;
-        al.differences(|kind, a, b| match kind {
-            DiffKind::OnlyB => in_ranges(b) || (masks.header && is(mb, b, RegionKind::Header)) || (masks.fill && is(mb, b, RegionKind::Fill)),
-            DiffKind::OnlyA => in_ranges(a) || (masks.header && is(ma, a, RegionKind::Header)) || (masks.fill && is(ma, a, RegionKind::Fill)),
-            _ => in_ranges(a) || (masks.header && is(ma, a, RegionKind::Header)) || (masks.fill && is(ma, a, RegionKind::Fill) && is(mb, b, RegionKind::Fill)),
-        })
+        cmp::masked_differences(al, ma, mb, masks.header, masks.fill, &masks.ranges)
     }
 
     fn compare_bytes(&self, masks: Masks, limit: usize) -> Response {

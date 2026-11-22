@@ -23,9 +23,10 @@ mod controls;
 mod copy_lint;
 mod gates;
 mod gauge;
-#[allow(dead_code)] // the hex and compare windows (next) use all of it
 mod hexmodel;
+mod compare_window;
 mod glossary;
+mod hex_window;
 mod instruments;
 mod hsi_inputs;
 mod labels;

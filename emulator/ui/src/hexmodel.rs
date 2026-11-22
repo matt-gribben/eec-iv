@@ -9,8 +9,6 @@
 //! changed bytes), and the region palette's only-A and only-B colours.
 
 use crate::theme::{RegionPalette, Tokens};
-#[cfg(test)]
-use crate::theme::ThemeKind;
 use gpui_kit::Rgba;
 
 /// A text colour (an alias, so a signature does not read as a colour literal to the theme lint).
@@ -172,16 +170,7 @@ impl Decode {
         }
     }
 
-    /// Characters each byte takes in the column.
-    pub fn cell_width(self) -> usize {
-        match self {
-            Decode::Ascii => 1,
-            Decode::Signed => 5,
-            Decode::Units => 7,
-        }
-    }
-
-    /// One byte's text, `cell_width` characters wide.
+    /// One byte's text: 1 character for ASCII, 5 for signed, 7 for units.
     pub fn cell(self, b: u8, region: &Region) -> String {
         match self {
             Decode::Ascii => (if (0x20..0x7F).contains(&b) { b as char } else { '.' }).to_string(),
@@ -384,6 +373,96 @@ pub fn layout_text(r: &Region) -> String {
     }
 }
 
+// ------------------------------------------------------------------------- compare
+
+/// One image of a compare: its bytes as the CPU maps them and what the core knows of them.
+#[derive(Clone)]
+pub struct Side {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    /// The addresses its file maps (inclusive).
+    pub first: u16,
+    pub last: u16,
+    pub map: RegionMap,
+    pub strategy: String,
+    pub calibration: String,
+    /// The short name of the ledger verified for it, if any.
+    pub ledger: Option<String>,
+}
+
+/// The addresses a file of `len` bytes maps to (the session's rule): a 64 KB file from 0x2000,
+/// anything up to 56 KB from 0x2000 for its length, a longer one 0x2000-0xFFFF.
+pub fn mapped_range(len: usize) -> (u16, u16) {
+    match len {
+        0x10000 => (0x2000, 0xFFFF),
+        n if n <= 0xE000 && n > 0 => (0x2000, (0x2000 + n - 1) as u16),
+        _ => (0x2000, 0xFFFF),
+    }
+}
+
+impl Side {
+    /// A side from a ROM file's bytes, matched against `registry`.
+    pub fn load(name: &str, image: &[u8], registry: &'static eec_emu::ledger::Registry) -> Result<Side, String> {
+        let mut bus = eec_emu::Bus::new();
+        bus.load_rom(image)?;
+        let map = eec_emu::identity::code_map(&bus);
+        let id = eec_emu::identity::identify_with(&bus, &map);
+        let ledger = registry.match_image(&bus, &map, &id).verified();
+        let regions = RegionMap::build(&bus, &map, ledger, None);
+        let (first, last) = mapped_range(image.len());
+        Ok(Side {
+            name: name.to_string(),
+            bytes: (0..=0xFFFFu32).map(|a| bus.peek8(a as u16)).collect(),
+            first,
+            last,
+            map: regions,
+            strategy: id.key().to_string(),
+            calibration: id.calibration.short(),
+            ledger: ledger.map(|l| l.short_name.clone()),
+        })
+    }
+
+    /// The side of a running machine (its ROM now, its recorded lookups in the map).
+    pub fn of_machine(name: &str, image_len: usize, cpu: &Cpu, map: RegionMap, strategy: String, ledger: Option<String>) -> Side {
+        let (first, last) = mapped_range(image_len);
+        Side { name: name.to_string(), bytes: (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect(), first, last, map, strategy, calibration: String::new(), ledger }
+    }
+
+    fn span(&self) -> &[u8] {
+        &self.bytes[self.first as usize..=self.last as usize]
+    }
+}
+
+/// A compare of two sides, masked.
+pub struct Comparison {
+    pub alignment: eec_emu::compare::Alignment,
+    pub diffs: Vec<DiffRange>,
+    pub regions: Vec<eec_emu::compare::RegionDiff>,
+    pub only_b: Vec<(Region, u32)>,
+    pub changed: u32,
+    pub only_a_bytes: u32,
+    pub only_b_bytes: u32,
+}
+
+pub fn compare(a: &Side, b: &Side, mask_header: bool, mask_fill: bool) -> Comparison {
+    let al = eec_emu::compare::align(a.span(), a.first as u32, b.span(), b.first as u32);
+    let diffs = eec_emu::compare::masked_differences(&al, &a.map, &b.map, mask_header, mask_fill, &[]);
+    let (regions, only_b) = eec_emu::compare::region_diffs(&diffs, &a.map, &b.map, &al, |x| a.bytes[x as usize], |x| b.bytes[x as usize]);
+    let sum = |k: DiffKind| -> u32 { diffs.iter().filter(|d| d.kind == k).map(|d| if k == DiffKind::OnlyB { d.b_len } else { d.a_len }).sum() };
+    Comparison { changed: sum(DiffKind::Changed), only_a_bytes: sum(DiffKind::OnlyA), only_b_bytes: sum(DiffKind::OnlyB), alignment: al, diffs, regions, only_b }
+}
+
+impl Comparison {
+    /// The first difference after `addr` on side A (or B for only-B ranges, by their A position),
+    /// wrapping; `back` for the one before.
+    pub fn step(&self, addr: u16, back: bool) -> Option<(u16, u16)> {
+        let starts: Vec<(u32, u16, u16)> = self.diffs.iter().map(|d| (d.a, d.a as u16, d.b as u16)).collect();
+        let a = addr as u32;
+        let pick = if back { starts.iter().rev().find(|s| s.0 < a).or(starts.last()) } else { starts.iter().find(|s| s.0 > a).or(starts.first()) };
+        pick.map(|s| (s.1, s.2))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,6 +539,53 @@ mod tests {
         let cells = strip(&map, 0x2000, 0x9FFF, 8, &[], false);
         assert_eq!(cells.len(), 8);
         assert_eq!(cells[7].kind, RegionKind::Fill);
+    }
+
+    #[test]
+    fn two_catch_codes_compare_in_calibration_only() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv");
+        let (Ok(a), Ok(b)) = (std::fs::read(root.join("openeec-A9L/A9L.bin")), std::fs::read(root.join("eecanalyzer/GUFB/A9M.BIN"))) else { return };
+        let reg = eec_emu::ledger::Registry::builtin();
+        let (sa, sb) = (Side::load("A9L.bin", &a, reg).unwrap(), Side::load("A9M.BIN", &b, reg).unwrap());
+        assert_eq!((sa.first, sa.last, sb.last), (0x2000, 0x9FFF, 0xFFFF));
+        assert_eq!(sa.strategy, sb.strategy);
+        let c = compare(&sa, &sb, true, true);
+        assert_eq!((c.changed, c.only_a_bytes, c.only_b_bytes), (43, 0, 0));
+        assert!(c.regions.iter().any(|r| r.region.entry.as_deref() == Some("table.spark_base") && r.cells == Some(6)));
+        // Next and previous difference walk the ranges in order and wrap.
+        let first = c.step(0x2000, false).unwrap().0;
+        assert_eq!(first, 0x92D0);
+        assert_eq!(c.step(first, true).unwrap().0, c.diffs.last().unwrap().a as u16);
+        // Unmasked, the header's checksum fix differs too.
+        assert_eq!(compare(&sa, &sb, false, true).changed, 45);
+    }
+
+    /// HX1: the Definition tree's live RPM is the dashboard's.
+    #[test]
+    fn the_tree_reads_rpm_as_the_dashboard_does() {
+        use eec_emu::session::{Command, EngineSettings, PlantKind, RunLength, Session};
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin");
+        let Ok(rom) = std::fs::read(path) else { return };
+        let mut s = Session::new();
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        s.execute(Command::Engine(EngineSettings { mode: Some(eec_emu::engine::EngineMode::Crank), temperature: Some(85.0), ..EngineSettings::default() })).unwrap();
+        s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+        let cpu = s.cpu().unwrap();
+        let map = s.region_map();
+        let bus = &cpu.bus;
+        let code = identity::code_map(bus);
+        let id = identity::identify_with(bus, &code);
+        let ledger = eec_emu::ledger::Registry::builtin().match_image(bus, &code, &id).verified().unwrap();
+        let rows = ledger_rows(ledger, &map, cpu);
+        let rpm = rows.iter().find(|r| r.entry == "ram.rpmx4").and_then(|r| r.value).unwrap();
+        let dash = eec_emu::engine::A9lReadings::read(cpu).rpm;
+        assert!(rpm > 500.0, "the engine runs: {rpm}");
+        assert_eq!(rpm, dash);
+        // Every row has a region of its entry's size.
+        for r in rows.iter().filter(|r| r.section == "tables") {
+            assert_eq!(map.at(r.addr).entry.as_deref(), Some(r.entry.as_str()));
+        }
     }
 
     #[test]

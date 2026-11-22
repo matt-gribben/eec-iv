@@ -1,7 +1,10 @@
 # Plan: strategy compare (two images side by side)
 
-**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. Nothing below is
-implemented except what "Already in place" lists.
+**Status:** planned, 2026-11-22; decisions agreed with the owner the same day. **CMP1 built**
+the same day (branch `claude/youthful-pascal-u5s7u8`), with analysis-workbench HX1: `src/compare.rs`,
+the session's `compare_load`, `compare_bytes` and `compare_regions`, and the UI's Compare window
+(File > Compare with…); see "CMP1 as built" under Phases. Nothing else below is implemented
+except what "Already in place" lists.
 **Scope:** `eec-emu` core (new `src/compare.rs`), the command layer, `eec-ui` (a Compare window).
 **Builds on:** [analysis-workbench.md](./analysis-workbench.md) (program database, hex view,
 debugger), [definition-workbench.md](./definition-workbench.md) (identity, remap),
@@ -181,6 +184,29 @@ and in the overview strip, and nothing decorative.
 | **CMP3** Calibration diff and copy | Entry list in units, table and curve diffs, copy across with relocation, export | CMP2; workbench phase 5 | Copying every differing entry of GUFB catch code B into A gives B's calibration bytes exactly (checksum word aside); a table copied GUFB to GUFA lands at the address GUFA's own census reads |
 | **CMP4** Behaviour | Lockstep runs, charts, first divergence, ddmin bisect, trace diff | DBG1 (last writer), AN1 (`slice`) | Two GUFB catch codes at idle: the bisect names the entries behind their spark difference, and setting just those in A reproduces B's spark |
 | **CMP5** Three-way and more (later) | Stock, tune 1, tune 2; a strategy family overview (all members of an id against its reference) | CMP3 | The 10 GUFB images as one family view: per entry, which members differ from the reference |
+
+### CMP1 as built (2026-11-22)
+
+- **Alignment.** Unique 16-byte windows as anchors, the longest chain in order, each extended to
+  a maximal block, and the gaps compared byte for byte (equal lengths) or by a bounded Myers diff.
+  For two images of one base and length the address-for-address diff is kept unless the anchors
+  at least halve the bytes left unexplained: D3D against X3Z (GUFB catch codes whose calibrations
+  differ in 1,371 bytes) read 24 bytes as "moved" through a coincidental match until this rule.
+- **Each side over the bytes its file maps**, so a 32 KB and a 56 KB copy compare over the 32 KB
+  they share plus what only the longer has; the junk some 56 KB copies carry above the
+  checksummed range is fill (`regions.rs`), masked by default.
+- **Proofs** (`tests/hex_compare_a9l.rs`): an image against itself has no difference; A9L with one
+  cell poked differs in that cell alone (`table.spark_base row 1 col 2`); three GUFB catch-code
+  pairs differ only in calibration, never in code, arguments, vectors or jump cells. In the two
+  A9L pairs every differing byte is in a ledger entry or one of seven listed undefined bytes (a
+  curve's sentinel padding at 0x9CBC-0x9CC7 and four self-test scalars SAD names); D3D against
+  X3Z differs in 87 ranges the ledger does not define, 41 of them read by the code as scalars (a
+  list of scalars to define).
+- **The UI's Compare window** shows A (the main window's image as it is now) and B side by side
+  with B's scroll locked to A's through the alignment, an overview strip each, the differing
+  regions (tables in cells and the largest difference in units), next and previous difference,
+  and the header and fill masks. Built and unit-tested on Linux (`hexmodel::tests`), not yet
+  looked at (the screenshot harness needs macOS).
 
 ## Decisions (agreed with the owner, 2026-11-22)
 

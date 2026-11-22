@@ -6,7 +6,10 @@ commands `program`, `functions`, `function`, `xrefs`, `ram_vars`, `cal_reads` an
 the proofs in `tests/program_a9l.rs` and `tests/program_corpus.rs` (see "AN0 as built" under
 Phases). **DBG1 built** the same day (same branch): `src/debug.rs`, the session and `eec-bench`
 debug commands, the UI's run loop on the core debugger, and `tests/debug_a9l.rs` (see "DBG1 as
-built"). Nothing else below is implemented except what "Already in place" lists.
+built"). **HX1 built** the same day, with CMP1 of strategy-compare.md: `src/regions.rs`,
+`src/notes.rs`, the session's `regions`, `inspect` and bookmark commands, and the UI's Hex window
+(`ui/src/hex_window.rs` over `ui/src/hexmodel.rs`; see "HX1 as built"). Nothing else below is
+implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
 **Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
@@ -397,6 +400,29 @@ What the proofs found, against the phase table:
   after `track_writes`; the plan's "under 3 %" bar for keeping it always on is not met.
 - **Not in DBG1:** watch expressions in the UI (the UI has no watchpoint or step-over controls
   yet; the core has them), the data inspector and hex view (HX1), reverse execution (DBG3).
+
+### HX1 as built (2026-11-22)
+
+- **Region map** (`src/regions.rs`): ledger entries first, then recorded lookups, then the
+  program database, then the address. All 24 GUFB tables and 99 curves are regions at their
+  ledger address and size, and a table's row width is its column count
+  (`tests/hex_compare_a9l.rs`).
+- **Hex window** (View > Hex, cmd-shift-H): bytes coloured by region (a palette per theme, each
+  colour 4.5:1 on the list colour), rows that fit the table at the cursor, a decoded column
+  (ASCII, signed, units), the overview strip with the rows in view outlined, the selection footer
+  (`0x9574 - 0x95C3 (0x50 | 80 bytes)  table.spark_base row 0 col 0`), and three side tabs:
+  Inspector, Definition (the ledger tree; its RAM values are live, and its RPM equals the
+  dashboard's, `hexmodel::tests::the_tree_reads_rpm_as_the_dashboard_does`) and Bookmarks.
+  The tab is "Definition", not "Ledger": the cockpit keeps provenance out (decision 2).
+- **Bookmarks** are the strategy's `notes.toml` (decisions 3 and 8): beside the ledger file when
+  it is on disk, else `eec-emu/notes/<strategy key>.toml` in the app's folder (`EEC_NOTES_DIR`
+  overrides). The session keeps them too (`bookmark`, `notes`).
+- **Not seen yet.** The screenshot harness renders through Metal, so it runs on macOS only; the
+  windows were built and unit-tested on Linux, not looked at. Taking shots of them is the next
+  check (`docs/plans/evidence/ui-shots/`).
+- **Not in HX1:** edits from the hex view (they need workbench phase 5's remap layer), keyboard
+  navigation in the hex view, a typed go-to field, and bookmark names other than the one given
+  when added (edit `notes.toml`).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

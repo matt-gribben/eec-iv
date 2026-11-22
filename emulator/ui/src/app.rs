@@ -25,7 +25,7 @@ use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::session::EngineSettings;
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, CompareWith, ToggleBreakpoint, Quit]);
 // The selection keys of the lists (Tables, Curves, Routines).
 actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 // The menu bar's commands (`menus.rs`).
@@ -52,6 +52,7 @@ pub fn key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new("cmd-k", KeyCycle, Some("EecUi")),
         KeyBinding::new("cmd-o", OpenRom, Some("EecUi")),
         KeyBinding::new("cmd-i", OpenInstruments, Some("EecUi")),
+        KeyBinding::new("cmd-shift-h", OpenHex, Some("EecUi")),
         KeyBinding::new("f9", ToggleBreakpoint, Some("EecUi && !Input")),
         KeyBinding::new("cmd-w", CloseWindow, Some("EecUi")),
         KeyBinding::new("cmd-m", Minimize, Some("EecUi")),
@@ -345,6 +346,8 @@ pub struct EecApp {
     pub(crate) routine_reveal: bool,
     /// The Instruments window, while open.
     instruments: Option<AnyWindowHandle>,
+    /// The Hex window, while open.
+    hex: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -503,6 +506,7 @@ impl EecApp {
             routine_list_scroll: ScrollHandle::new(),
             routine_reveal: false,
             instruments: None,
+            hex: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             title: window_title(None),
@@ -766,6 +770,86 @@ impl EecApp {
                 }
                 cx.notify();
             });
+        });
+    }
+
+    /// Opens the Hex window (the map as hex, by region, with the inspector, ledger tree and
+    /// bookmarks), or brings it to the front.
+    pub(crate) fn open_hex(&mut self, cx: &mut Context<Self>) {
+        if self.machine.cpu.is_none() {
+            return;
+        }
+        if let Some(h) = self.hex
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1180.), px(780.)), cx))),
+                window_min_size: Some(size(px(860.), px(480.))),
+                titlebar: Some(TitlebarOptions { title: Some("Hex".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::hex_window::HexWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.hex = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Hex: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Asks for a ROM and opens a Compare window of the loaded image against it.
+    pub(crate) fn compare_dialog(&mut self, cx: &mut Context<Self>) {
+        if self.machine.cpu.is_none() {
+            return;
+        }
+        let registry = self.machine.registry();
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Compare".into()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let detail = display_path(&path);
+            let side = cx
+                .background_executor()
+                .spawn(async move {
+                    let rom = Rom::from_path(path)?;
+                    crate::hexmodel::Side::load(&rom.name, &rom.image, registry).map_err(|e| format!("Can't compare with {}: {e}", rom.name))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match side {
+                    Ok(side) => this.open_compare(side, cx),
+                    Err(e) => this.set_banner_detail(BannerKind::Error, e, detail),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn open_compare(&mut self, side: crate::hexmodel::Side, cx: &mut Context<Self>) {
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1360.), px(800.)), cx))),
+                window_min_size: Some(size(px(1000.), px(480.))),
+                titlebar: Some(TitlebarOptions { title: Some(crate::compare_window::title(&side).into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::compare_window::CompareWindow::new(weak, side, window, cx)));
+            if let Err(e) = opened {
+                let _ = app.update(cx, |this, cx| {
+                    this.set_banner(BannerKind::Error, format!("Can't open Compare: {e}"));
+                    cx.notify();
+                });
+            }
         });
     }
 
@@ -1272,6 +1356,8 @@ impl Render for EecApp {
         let root = div().id("root").key_context("EecUi").track_focus(&self.focus);
         forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
+            .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
+            .on_action(cx.listener(|this, _: &CompareWith, _, cx| this.compare_dialog(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();

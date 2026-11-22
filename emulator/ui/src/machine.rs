@@ -845,6 +845,24 @@ impl Machine {
         }
     }
 
+    /// The region map of the loaded image as it is now (`eec_emu::regions`): its ledger's entries,
+    /// the lookups recorded so far, and the program the identity walk found.
+    pub fn region_map(&self) -> Option<eec_emu::regions::RegionMap> {
+        let cpu = self.cpu.as_ref()?;
+        let (map, _) = self.walk.as_ref()?;
+        Some(eec_emu::regions::RegionMap::build(&cpu.bus, map, self.ledger, Some(&self.cursor)))
+    }
+
+    /// The ledgers images are matched against.
+    pub fn registry(&self) -> &'static Registry {
+        self.registry
+    }
+
+    /// The loaded image's strategy key (`v3-...`).
+    pub fn strategy_key(&self) -> Option<String> {
+        self.walk.as_ref().map(|(_, id)| id.key().to_string())
+    }
+
     pub fn regs(&self) -> [u8; 256] {
         let mut r = [0u8; 256];
         if let Some(cpu) = &self.cpu {

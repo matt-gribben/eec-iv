@@ -400,6 +400,20 @@ impl Alignment {
     }
 }
 
+/// The differences left after the masks a compare offers: the header (`header`: the checksum
+/// fix and header words), fill (`fill`: bytes one side has only that are fill there, and changed
+/// bytes that are fill on both sides), and `ranges` (inclusive; A addresses, B addresses for
+/// bytes only B has). Each side is judged by its own region map.
+pub fn masked_differences(al: &Alignment, ma: &RegionMap, mb: &RegionMap, header: bool, fill: bool, ranges: &[(u16, u16)]) -> Vec<DiffRange> {
+    let in_ranges = |x: u32| ranges.iter().any(|&(lo, hi)| x >= lo as u32 && x <= hi as u32);
+    let is = |m: &RegionMap, x: u32, k: RegionKind| m.at(x as u16).kind == k;
+    al.differences(|kind, a, b| match kind {
+        DiffKind::OnlyB => in_ranges(b) || (header && is(mb, b, RegionKind::Header)) || (fill && is(mb, b, RegionKind::Fill)),
+        DiffKind::OnlyA => in_ranges(a) || (header && is(ma, a, RegionKind::Header)) || (fill && is(ma, a, RegionKind::Fill)),
+        _ => in_ranges(a) || (header && is(ma, a, RegionKind::Header)) || (fill && is(ma, a, RegionKind::Fill) && is(mb, b, RegionKind::Fill)),
+    })
+}
+
 /// One region of A with differences in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionDiff {
