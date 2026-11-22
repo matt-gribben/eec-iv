@@ -4,7 +4,7 @@ Revised after two reviews. This plan updates `emulator/docs/plans/ignition-switc
 
 - Line numbers are main's unless marked otherwise.
 - Labels: **FACT** (file:line, commit or ROM byte), **INFERENCE** (with the reason), **UNKNOWN** (host or hardware facts only, bounded by the code).
-- Decision IDs (D1-D18) and test IDs (T1-T29) are kept from the first version, because the E4 plan cites D2, T8 and T10-T14. New ones are appended (D19-D27, T30-T44).
+- Decision IDs (D1-D18) and test IDs (T1-T29) are kept from the first version, because the E4 plan cites D2, T8 and T10-T14. New ones are appended (D19-D28, T30-T44).
 
 The design is still the reference for:
 - the real car's and A9L's behaviour (§1);
@@ -74,13 +74,14 @@ The design is still the reference for:
 | D18 (new) | What a real power cycle does to the chip | **Off edge:** clear 0x0002..rom_start outside `kam`; `periph.reset()` (LSO 0, BIDI 0, HSO pins low, HSI mask 0); `int_mask = int_pending = 0`. **On edge:** `cpu.reset()` (PC, PSW, `irq_holdoff`, `periph.reset()`, `reset_8065`), then `int_mask = int_pending = 0` again. This is INFERENCE (power loss): `new()` starts both at 0, while `Periph::reset` keeps them, because the RESET pin leaves them "Not Cleared" (`periph.rs:358-366`). **No capture flag on `set_hsi_pins_at`**: with `hsi_mask = 0` nothing reaches the FIFO (`periph.rs:555`), and the HSI0/HSI1 pending bits that pile up while off are cleared at the on edge. The legacy `key_cycle` keeps `harness::key_cycle` exactly | Keeps the legacy cycle byte-identical, and keeps S1 out of the HSI capture code the 8065 work may touch |
 | D19 (new) | The plant follows the key | Four parts:<br>- `EngineSim::set_supply` sets `ctl.mode = Off` and `stalled = false` when the ignition goes off. The existing spin-down path (`free`, `:1144`) then applies, and the dyno target is 0 because the mode is not Run.<br>- As a backstop, `update` forces `ctl.mode = Off` while `!supply.key.ignition()`. `firing` also requires `ignition()`.<br>- Engine commands that set `mode: crank` or `run` while the key is Off/Acc are refused, through `power::engine_mode_allowed`, by the session `engine` command and `Machine::engine_command`. Routine `start` aborts at once with "Ignition off".<br>- Every plant swap pushes the current `Supply` into the new plant: session `plant`, UI `after_swap` and machine rebuilds | Without this the plant stays in Run at 0 rpm with the key off (§1 #6). `running()` stays true, `UntilRunning` hands back at once, and Start stays disabled (`panels/engine.rs:140`) |
 | D20 (new) | Run budgets while unpowered | Unpowered slots count against a state budget only. Session `run {instructions}` errors if the run starts unpowered. It **stops at a power-off edge** and reports `"stopped":"unpowered"`. `advance` keeps its own slot loop and exits on states or instructions, so a brown-out cannot hang it. The UI's `run(max_states, max_instructions, ..)` is bounded by `max_states` and the frame deadline | `advance` exits only on `t.instructions >= m` (`session.rs:1388`) |
-| D21 (new) | `reset` and `key_cycle` with the key Off/Acc | `reset` rebuilds the machine and keeps the key position. With the key Off/Acc the new machine stays unpowered. Any START hold is dropped and power's state anchors are re-based. `key_cycle` is refused while the key is Off/Acc ("Ignition off") | A RESET-pin reset does not turn the key, and a key cycle from Off has no meaning |
+| D21 (new) | `reset` and `key_cycle` with the key Off/Acc | `reset` rebuilds the machine and keeps the key position. With the key Off/Acc the new machine stays unpowered. Any START hold is dropped and power's state anchors are re-based: the run anchor (D28) goes, and the power history is cleared, because its state stamps belong to the old machine. `key_cycle` is refused while the key is Off/Acc ("Ignition off") | A RESET-pin reset does not turn the key, and a key cycle from Off has no meaning |
 | D22 (new) | What the UI log covers | UI and pad key commands are logged. Routine key changes are not, as routine engine writes are not (C2). The "UI log replays exactly" claim covers non-routine commands | `controller.md:3-10` |
 | D23 (new) | `generation` and power edges | **Power edges do not bump `generation`.** States keep counting through unpowered time, so nothing needs re-basing. The power-on housekeeping (STO decode restart, trace and cursor clear) runs without the bump. The legacy `key_cycle` keeps its bump (`machine.rs:549`) | `poll_routine` cancels a routine on any outside bump (`app.rs:817-819`). A brown-out during a routine's crank would otherwise abort it |
 | D24 (new) | UI copy and homes | `ui-polish.md` §6 (`:803-830`) is followed:<br>- labels `Off / Acc / On / Start`;<br>- a toolbar segmented control;<br>- Run menu: Key off, Key acc, Key on, Crank (hold);<br>- the rotary `key_switch.rs` at the left of the Vehicle header and of the dashboard's top row;<br>- C to crank;<br>- locked tooltip `Routine running`;<br>- Stop renamed `Stall`;<br>- the VPWR lamp;<br>- `Starter overrun`;<br>- a strip under the Vehicle header and in the dashboard's top row, plus a status-bar phase segment;<br>- chips: current ACCENT, passed MUTED with a mono duration, off-line phases WARN in the nearest chip;<br>- a region chip (`Idle`, `Part`, `WOT`);<br>- the detail line as data only.<br>Session and routine position names accept `off`, `acc`, `on`/`run`, `start` (and `i`, `ii`, `iii`). The core enum is `KeyPosition::{Off, Acc, On, Start}` | The owner's spec. "Run" would collide with the Run transport button |
 | D25 (new) | Keyboard hold-to-crank | **Press** through an action, `StarterPress` bound to `c` in `EecUi && !Input`. Repeats are harmless because it sets a Held START again. **Release** through a raw `on_key_up` listener for `c` on both window roots (`app.rs:1270`, `instruments.rs:328`), which acts only when the key pressed the starter. Typing "c" in a field therefore never cranks, and a key-up there never releases a press it did not make. Losing focus releases it too: `observe_window_activation` on both windows calls `starter(false)`. `[` and `]` step the key (free today). The menu's **Crank (hold)** cannot be held, so it sends START with `release: running` (10 s deadline), as the Start button does | `KeyBinding` actions fire on key-down only. The press goes through the `!Input` context; the raw listener needs no context |
 | D26 (new) | Phase sampling | `PhaseTracker` samples when `cpu.states >= next_sample`, on an absolute grid (`next_sample` a multiple of `STRIDE` = 5,000 states), not every N slots | Session, UI and bench histories agree for the same command times |
 | D27 (new) | Unpowered time quantum | `UNPOWERED_QUANTUM = 120` states. The last slot is **not** clamped to the run's end, so slot boundaries form one grid from the off edge however a run is sliced | Clamping would make results depend on how a run is sliced |
+| D28 (owner, after S1) | Where a timed run ends (run slicing, option B) | `ModulePower` keeps where the last timed run left the machine and where it was asked to end (`run_end`, `ran`). While the machine is still where that run left it, the next run counts from that **nominal end**, not from where the last slot overshot it. One run and the same time in slices then stop on the same first slot boundary at or after the final nominal end, powered or unpowered. `harness::run_seconds_sampled` (so `run_seconds_powered`) and `Session::advance_seconds` use it (S4); `BenchHost::run` (S5) and the UI's timed runs, where they take a length in seconds (S6), use it too. `rebuilt` forgets the anchor (D21). The legacy `harness::run_seconds` is unchanged | D27 alone keeps unpowered slots on one grid, but a powered slot is one instruction and overshoots the end, so a run counted from the overshoot ends later when sliced. The owner chose option B so T2b, T20's sliced key sequence and T34 can check exact equality |
 
 ### The chain format (D2)
 
@@ -197,7 +198,7 @@ pub struct PhaseProfile {
 - **Tests added** (unit, in `power.rs`, on a synthetic ROM with `ModulePower` driven directly):
   - T1 `key_positions`.
   - T2 `unpowered_time_advances_without_executing`: over 1 s, `cpu.states` and `periph.states` each advance by at least 5,000,000 and less than 5,000,120; `stats.instructions` is unchanged; a scheduled HSI edge changes the pin; after the on edge the FIFO is empty and `int_pending` is 0; the watchdog does not expire.
-  - T2b `unpowered_slots_do_not_depend_on_slicing`: 1 s in one run and in four runs of 0.25 s end on the same state.
+  - T2b `unpowered_slots_do_not_depend_on_slicing`: 1 s in one run and in four runs of 0.25 s end on the same state (exact, with D28's anchored run ends).
   - T3 `power_off_drops_outputs`: at the off edge LSO = 0, BIDI = 0, HSO pins are low and `int_pending` = 0.
   - T43 `apply_key_checks_values`: START without a release errors; START with a model that cannot crank errors; with `kam: None`, OFF never powers down at the gate.
   - `legacy_key_cycle_matches_harness`: RAM and CPU state after `power::key_cycle` equal those after `harness::key_cycle`.
@@ -337,9 +338,12 @@ pub struct PhaseProfile {
   - `dcl_refused_while_unpowered`.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --lib session::`; `cargo test -p eec-emu --test session_a9l --test dcl_session --test snapshot --test ledger_gufb --test ledger_format`; `cargo test -p eec-bench`.
 - **Acceptance.** With the key On:
-  - every existing session, bench and DCL assertion passes unchanged, with the engine JSON byte-identical;
+  - every existing session, bench and DCL assertion passes unchanged, with the engine JSON byte-identical, except the one D28 names below;
   - the gate tables are extended, not changed;
   - `consumers_match_the_gate_sites` passes.
+- **Changed by D28 (run ends anchored).** Back-to-back `run {seconds}` commands now end on the nominal grid, so:
+  - `session_a9l` `an_engine_run_by_commands_matches_the_harness` compares against `harness::run_seconds_powered` with one `ModulePower` carried across its runs, not the legacy `run_seconds`, which still counts each run from the overshoot;
+  - this build's own tests move with it: power T2 measures its 1 s from the nominal end of the 1 ms run before it; `key_a9l` T4 lets the pump flag and LSO b7 differ at a run end only where the flag has just changed (the strategy writes the port a few instructions after the flag); the two `start_held_cranks_*` crank-gate bounds are 0.5 s less one plant step (1 ms), since the gate counts plant steps from the first crank step.
 - **Size.** About 650 lines. L.
 
 ### S5. Routines
@@ -352,7 +356,7 @@ pub struct PhaseProfile {
     - `phase_history() -> Vec<(f64, StartPhase)>`, defaulting to empty.
 
     Gate comments: `CONSUMERS[key_cycle] "RoutineHost::set_key"` and `CONSUMERS[phase] "RoutineHost::phase"`.
-  - `Session`'s S4 inherent methods move into its impl. `BenchHost` (`:967`) gains `power` and `phase`, its `run` (`:980`) uses `power::slot`, and its `key_cycle` (`:1018`) uses `power::key_cycle`.
+  - `Session`'s S4 inherent methods move into its impl. `BenchHost` (`:967`) gains `power` and `phase`, its `run` (`:980`) uses `power::slot` and ends where `ModulePower::run_end` says (D28), and its `key_cycle` (`:1018`) uses `power::key_cycle`.
   - **Parser**, next to `"start"`/`"stop"` (`:387-388`) and `"key" if .. "cycle"` (`:417`). New lines:
     - `key off|acc|on|run`;
     - `key start for S`;
@@ -402,7 +406,7 @@ pub struct PhaseProfile {
     - `key_cycle` still errors without KAM (`:1698, :1759`) and works on A9L;
     - `step()` returns at once while unpowered.
   - T27 `key_commands_apply_and_log`: `Command::Key` values with `t_s`, and a pad press and release 50 ms apart give two entries.
-  - T34 `ui_key_log_replays_through_the_session`: export a UI key log with `run {seconds}` between entries, replay it through `Session`, and get identical `phase` history and `states`.
+  - T34 `ui_key_log_replays_through_the_session`: export a UI key log with `run {seconds}` between entries, replay it through `Session`, and get identical `phase` history and `states` (exact: both hosts end runs on D28's anchored nominal ends).
   - T35 `brownout_during_a_routine_crank_does_not_cancel_it`.
   - `each_capability_gates_exactly_its_controls` (`:1785`) gains `KeySwitch`.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-ui --lib machine::`; `cargo test -p eec-ui --lib glossary`; `cargo test -p eec-emu --test ledger_format`.
@@ -482,7 +486,7 @@ pub struct PhaseProfile {
 
 - **Goal.** The docs say what was built. No code changes. (`ledger-format.md` §4.17 changed in S2.)
 - **Files.**
-  - `docs/plans/ignition-switch.md`: Status (built, branch, merge) and a "What was built" list pointing to D1-D27, including the ROM-order chain that replaces §3.2 step 11.
+  - `docs/plans/ignition-switch.md`: Status (built, branch, merge) and a "What was built" list pointing to D1-D28, including the ROM-order chain that replaces §3.2 step 11.
   - `docs/plans/ledger-format.md`:
     - §6.1 (`:1102, :1107`): `key_cycle` gains "session key", "RoutineHost::set_key" and "ui key switch". `phase` gains "PhaseProfile::from_ledger", "session phase", "RoutineHost::phase" and "ui phase strip", with the `Estimated` fallback.
     - §6.2 note at `:1157-1159` ("the `phase` row is empty") is removed.
