@@ -538,11 +538,13 @@ expect fmem ect | expect not fmem tp # Fmem_flags bits by name
 
 ### 2.8 Interface notes for the other two requests (not designed here)
 
-- **Ignition switch** (OFF / I / II / START):
-  - Faults are wiring and outlive key positions, so they persist through key-off.
+- **Ignition switch** (Off / Acc / On / Start; built on branch `ignition-switch`, `ignition-switch.md`):
+  - Faults are wiring and outlive key positions, so they persist through key-off. The power layer (`src/power.rs`, `ModulePower`) clears only the module's RAM outside KAM and its outputs at the off edge, so a fault held outside the module survives a key-off, a brown-out and a key-on.
   - `kapwr` interrupted is applied by the key-off path (KAM lost, then 15).
-  - A future `vpwr` brown-out ties into the switch's power model.
-  - Start, crank and warm-up phases change when a fault is *noticed*: no `Chk_Sensors` while cranking (§1.2). The phase indicator and the FMEM chip should sit together.
+  - **Brown-out, as built.** `ModulePower` checks the plant's VPWR every slot against `brownout_v`, default `BROWNOUT_V` = 8.0 V (INFERENCE, unsourced: `signal-characteristics.md:50`). It does so only when the strategy has a KAM range (the `key_cycle` capability); without one the module never powers off. Below the threshold the module powers off with `OffCause::Brownout { volts }`, and when VPWR returns it powers up from reset. Whether a real 8061 resets cleanly there is UNKNOWN (hardware). The plant's VPWR is the battery while the key gives VPWR, else 0. A `vpwr` fault is a lower plant VPWR, read at this check. The threshold has no session command yet: tests set it through `Session::power_mut`, unlogged, so a fault command for it would make such runs replayable.
+  - **Battery, as built.** The mode-based battery is kept: 10.5 V cranking, 14.2 V charging above 500 RPM, 12.4 V at rest. The one change is that it charges only with the ignition on. The cranking 10.5 V stays above 8 V, so the stock battery never browns the module out.
+  - **Deferred to the fault build (this plan)** (ignition-switch D6): the load-dependent battery (starter current against internal resistance and state of charge) and the fuel rail (bleed-down after key-off, pump relay open). Both would move the G3 golden (`tests/ledger_gufb.rs`) and `a9l-config.txt`, and the rail acts in the injector fuel accounting that EDIS E4 rewrites.
+  - Start, crank and warm-up phases change when a fault is *noticed*: no `Chk_Sensors` while cranking (§1.2). The phase strip shows an `FMEM` badge from the strategy's failure-mode flags (0x00C5), so the phase and the FMEM indicator already sit together.
 - **Xbox controller**: bind preset faults (for example, D-pad or a chord) to the same `fault_add`/`fault_clear` calls. Controller input arrives in wall-clock time, so each command must be stamped with the emulated time at which it was applied. Otherwise a replay is not exact.
 
 ---

@@ -7,7 +7,7 @@ What C2 built (FACT, tests named):
 - `EngineSettings` gained `signature_pip`, `coolant` and `intake_air`, so every Vehicle-tab control can be sent as an engine command. Hot is coolant 90 °C and intake air 15 °C above ambient, applied after `temperature`. The bench parses, documents and round-trips all three (`bench/src/lib.rs` `every_engine_field_round_trips`, `bench/README.md`).
 - `Machine::engine_command(s, Origin)` and `Machine::log` (`ui/src/machine.rs`). A refused command is shown as an error toast. Settings that name no control are not logged. The clock is emulated seconds since the ROM was loaded: resets and key cycles do not restart it, and a load starts a new log. Pad commands for the same fields within 100 ms of the first coalesce into the last one. The cap is the session's `MAX_LOG` (`engine_commands_apply_and_log`, `pad_commands_coalesce_and_the_log_is_capped`).
 - Every UI engine write now goes through `engine_command(.., Origin::Ui)`: Start, Stop, the switches, gear, ignition, warm-up, Cold, Hot, the five sliders, the slider copy after `set_inputs`, and the hand-back when a routine lets go. The last two send only the controls whose value differs, so a copy that changes nothing logs nothing (`switches_and_hot_send_engine_commands`, `a_stopped_routine_gives_back_the_gear_and_the_dyno`).
-- Not in C2: `Origin::Routine`. Routines still drive the engine through `RoutineHost::engine`, unlogged. Only engine commands are logged so far; plant changes, resets, key cycles and STI are not, so the log cannot replay a whole session yet.
+- Not in C2: `Origin::Routine`. Routines still drive the engine through `RoutineHost::engine`, unlogged. Engine commands are logged, and so are key commands since the ignition-switch build (`Machine::key_command`, never coalesced); plant changes, resets, key cycles and STI are not, so the log cannot replay a whole session yet.
 
 Scope: drive the engine simulator, the ignition key and starter, and UI navigation from an Xbox One or Series controller, through the same command path as the UI's own controls. Claims are labelled FACT (with file:line or source), INFERENCE or UNKNOWN. Paths are relative to `emulator/`.
 
@@ -18,7 +18,7 @@ Scope: drive the engine simulator, the ignition key and starter, and UI navigati
 1. **The UI has no command layer today.** FACT: nothing in `ui/src` uses `eec_emu::session` (grep for `session|Session` finds only doc comments, `ui/src/main.rs:14`, `ui/src/machine.rs:1`). The Engine tab writes `e.ctl.*` directly through `machine.engine_mut()`: Start at `ui/src/panels/engine.rs:120-122`, Stop at `:138-140`, gear at `:156-161`, the sliders at `ui/src/app.rs:184-194`. Nothing the UI does is logged or replayable. The `Command` and `EngineSettings` types and the command log live only in `src/session.rs` (`EngineSettings` at `:197-217`, `Session::execute` logging at `:775-792`, `engine_cmd` at `:1215-1267`). "Route controller input through the same commands as the UI" therefore first needs one apply point in the UI (§3.2). The fault and ignition-switch designs need the same apply point.
 2. **The UI tick is 16 ms, not 50 Hz.** FACT: `TICK = 16 ms` (`ui/src/run_loop.rs:13`). The 50 Hz figure is the routine slice of emulated time (`ROUTINE_SLICE = STATES_PER_SECOND / 50`, `ui/src/app.rs:30`). `tick()` returns early when the emulator is paused or has no ROM (`ui/src/app.rs:659-661`), after the slider copy at `:646-658`.
 3. **There is no clutch control.** FACT: "The clutch is worked by the simulated driver" (`src/engine.rs:394-395`). The model is at `src/engine.rs:884-891`: it slips below about 900 RPM and engages otherwise. The UI shows `clutch NN %` as a readout only (`ui/src/panels/engine.rs:164`).
-4. **There is no key-off or ignition-position state.** FACT: `EngineMode::{Off, Crank, Run}` (`src/engine.rs:311-321`), and `Off` means "Key on, engine stopped: no PIP". The OFF/I/II/start key belongs to the sibling ignition-switch design. This design emits abstract intents (`KeyStepUp`, `KeyStepDown`, `KeyOff`, `Starter(bool)`), and which commands they bind to is UNKNOWN until that design lands.
+4. **There was no key-off or ignition-position state when this was written.** `EngineMode::{Off, Crank, Run}` (`src/engine.rs`), where `Off` means "key on, engine stopped: no PIP". The ignition-switch build (`ignition-switch.md`, branch `ignition-switch`) added the key: `KeyPosition::{Off, Acc, On, Start}` and one logged apply point, `Machine::key_command(KeyCommand, Origin)`. This design's intents (`KeyUp`, `KeyDown`, `KeyOff`, `Starter(bool)`) bind to it as C4 says (§4.4).
 
 ---
 
@@ -127,7 +127,7 @@ Today the UI mutates `EngineSim` directly in about a dozen places: the Start, St
    pub log: Vec<LoggedCommand>   // capped like session MAX_LOG (100 000, src/session.rs:545)
    ```
    It applies the settings through `apply_engine_settings` and records `Command::Engine(s).to_value()` (`session.rs:313`, `:355-375`) with the emulated time. The time lets a later exporter write `run {seconds}` between commands, so a bench replay reproduces the timing. The session log has no timestamps (FACT, `session.rs:775-792`).
-3. Move the Engine tab's listeners and slider subscriptions onto `engine_command(.., Origin::Ui)`. The controller uses `Origin::Pad`. Key/starter and fault commands from the sibling designs go through the same `Machine` method family (for example `ignition_command`), names UNKNOWN.
+3. Move the Engine tab's listeners and slider subscriptions onto `engine_command(.., Origin::Ui)`. The controller uses `Origin::Pad`. Key and starter commands go through `Machine::key_command(.., Origin::Pad)` (built by ignition-switch). Fault commands go through the same `Machine` method family, names UNKNOWN until the fault layer is built.
 4. **Log flood control** (FACT: analogue values at 60 Hz would fill 100 000 entries in about 28 minutes): the mapper emits only changes after quantising to the slider step (1 %). The `Machine` log also coalesces consecutive `Origin::Pad` engine commands for the same field within 100 ms into the last one. Both are unit tested.
 
 ### 3.3 Keeping the sliders honest
@@ -230,7 +230,7 @@ pub struct MapCtx { pub routine_running: bool, pub engine: bool, pub hold: bool,
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
     Engine(eec_emu::session::EngineSettings),   // throttle/brake/gear/hold/rpm, merged per tick
-    Starter(bool), KeyUp, KeyDown, KeyOff,      // bound to the ignition design's commands (UNKNOWN)
+    Starter(bool), KeyUp, KeyDown, KeyOff,      // bound to Machine::key_command (C4)
     RunPause, RunRoutine, StopRoutine, CancelRoutine(&'static str),
     InstrumentsTab(i8), FaultMenu(MenuInput),
 }
@@ -256,7 +256,12 @@ Safety rules inside `update`:
 - The starter is level-based: if A is held when focus returns, `Starter(true)` goes out again.
 - Gear intents are dropped when `ctx.hold`. With `RoutinePolicy::Ignore`, everything except navigation and StopRoutine is dropped while `ctx.routine_running`.
 
-The app turns intents into calls: `Intent::Engine(s)` → `machine.engine_command(s, Origin::Pad)`; `RunPause` → `toggle_run()` (`app.rs:389`); `RunRoutine` → `run_routine(cx)` (`app.rs:474`); `StopRoutine` → `cancel_routine(..)` (`app.rs:503`); `InstrumentsTab` → `open_instruments` (`app.rs:439`) plus a new `Instruments::step_tab(i8)`. Until the ignition design lands, there is an interim `Starter(true)` → `EngineSettings{mode: Crank}` and `KeyOff` → `{mode: Off}` (the existing Start and Stop semantics, `panels/engine.rs:121, 139`), and `KeyUp`/`KeyDown` are no-ops.
+The app turns intents into calls: `Intent::Engine(s)` → `machine.engine_command(s, Origin::Pad)`; `RunPause` → `toggle_run()` (`app.rs:389`); `RunRoutine` → `run_routine(cx)` (`app.rs:474`); `StopRoutine` → `cancel_routine(..)` (`app.rs:503`); `InstrumentsTab` → `open_instruments` (`app.rs:439`) plus a new `Instruments::step_tab(i8)`. The key intents (C4) go to `machine.key_command(KeyCommand { position, release }, Origin::Pad)`:
+- `Starter(true)` → `{ Start, Release::Held }`, and `Starter(false)` → `{ On, Release::None }` only while the pad's own press still holds the key at Start. This is the level starter the UI's `key_switch::Starter` gives the pointer and the C key. Its `Press` (`Pointer`, `Key`) gains a pad variant, so a pad release never lets go a press it did not make. Losing focus and a disconnect let it go too;
+- `KeyUp`/`KeyDown` → the next position from `key_switch::step(position, ±1)` along Off, Acc, On (never into Start), with `Release::None`;
+- `KeyOff` → `{ Off, Release::None }`, after letting the starter go.
+
+Off and Acc are refused without the key-cycle profile (`Control::KeySwitch`), and Start without the engine plant (`Control::Start`), as for the UI's controls.
 
 ### 4.5 Configurable mapping
 
@@ -346,7 +351,7 @@ Manual (step C0): the gilrs `ev` example with an Xbox Series pad over Bluetooth 
 | C1 | `ui/src/controller.rs`: types, `shape`, `Mapper::update`, config parser and default text | tests 1-17 pass; no gilrs, no GPUI |
 | C2 | Core `apply_engine_settings` refactor; `Machine::engine_command` and the UI command log; Engine tab listeners moved onto it | tests 18-19 pass; the UI behaves as before |
 | C3 | `pad/` backend (feature `gamepad`), drain in `tick()` before the early return, slider sync, focus gate, status item, PAD lamp, toasts | test 20 passes; manual drive with RT/LT/LB/RB/Menu |
-| C4 | Ignition intents bound to the ignition-switch design's commands; starter level semantics | waits on that design |
+| C4 | Ignition intents bound to `Machine::key_command(.., Origin::Pad)` (§4.4): the starter as a level (`Release::Held`, then On), the key steps along Off, Acc, On | key-command entries with `Origin::Pad` in the log; a press and release are two entries; a blur or disconnect lets the starter go |
 | C5 | Fault quick menu bound to the fault layer's presets | waits on that design |
 
 ---
@@ -354,7 +359,7 @@ Manual (step C0): the gilrs `ev` example with an Xbox Series pad over Bluetooth 
 ## 8. Open questions
 
 - Q1. **Does the UI move onto `Session` wholesale** (one command layer for UI, bench and pad), or keep `Machine` with a shared `apply_engine_settings` plus a UI log, as proposed here? The fault and ignition designs need the same answer.
-- Q2. **Ignition commands**: what the sibling design calls the key positions (OFF / I / II / III) and the starter. Is the starter a level (held) or a timed pulse? This design assumes a level, released on disconnect and on unfocus.
+- Q2. **Ignition commands**: answered by the ignition-switch build. The positions are `Off`, `Acc`, `On` and `Start` (`KeyPosition`), and the starter is a level: START held (`Release::Held`) until let go, back to On. The UI lets it go on key-up, pointer-up, blur and routine start.
 - Q3. **Xbox on macOS through gilrs** (UNKNOWN until C0): Bluetooth vs USB, Xbox One S vs Series, and the macOS version. Is a GameController-framework backend wanted anyway, to cover pads Apple's driver claims?
 - Q4. Should the pad work **while eec-ui is in the background** (focus `always`) by default? This design says no.
 - Q5. Routine policy default: `ignore` (proposed) or `takeover`?

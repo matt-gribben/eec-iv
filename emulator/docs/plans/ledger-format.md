@@ -787,7 +787,7 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
-| `vip` | `ram.<id>` | optional; no consumer in 4a (ignition-switch) | `"ram.vip"` |
+| `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the same entry through `[phase] vip` (§4.17) for its KOEO and KOER phases | `"ram.vip"` |
 
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
   FACT for the A9L encoder; INFERENCE that other strategies share it.
@@ -1135,12 +1135,12 @@ but the ledger does not define, and none will be added: the loader refuses unkno
 | `definition` | `identity.name`; at least one `[table.*]` or `[function.*]` with `definition` ≠ false; every axis reference resolves | `tables::match_definition`/`definition_for*`; session `info.definition`, `definition`, `lookups`; UI Instruments tables and curves | no definition; the raw "found by lookup" lists still work | none (not a disabled control) |
 | `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
-| `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`; routine `key cycle` in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K; `eec-run --prerun` | refused | `No key-cycle profile for this strategy` |
+| `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`, and `key` with `off` or `acc`; routine `key cycle` (`RoutineHost::key_cycle`) and `key off`/`key acc` (`RoutineHost::set_key`) in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K, routine key cycle, and the key switch's Off and Acc (toolbar, Run menu, rotary, `[`; site "ui key switch"); `eec-run --prerun` | refused; the key's On and Start need no KAM and stay available | `No key-cycle profile for this strategy` |
 | `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
-| `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
+| `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
 Notes:
@@ -1192,8 +1192,7 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
   - Each gate site's code carries a comment naming its row.
   - Step 2: one name per gate site (the UI rows are split: `ui Codes`, `ui Run KOEO`, `ui Run
     KOER`, `ui STI switch`, `ui CHECK ENGINE lamp`, `ui Dashboard`, `ui Vehicle: Engine`, `ui
-    Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
-    (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
+    Start`, `ui routine Run`, `ui routine key cycle`). Each site's comment is written `Gate: CONSUMERS[<capability>]
     "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
     those comments in production code to equal the table.
   - Step 2: the table also lists the sites that read a profile and fall back to a generic value
@@ -1258,7 +1257,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - `ui/src/gates.rs` (new) holds a pure function:
 
   ```rust
-  pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch }
+  pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch, KeySwitch }
   pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 
@@ -1269,7 +1268,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
   verdict); `Machine::routine_gate` gates Run by the routine's steps (`RoutineRunEngine` for one
   that drives the engine, `RunKoeo`/`RunKoer` for STI and `expect codes` steps without/with the
-  engine, `KeyCycle` for `key cycle`). The Dashboard tab is disabled without a dashboard profile
+  engine, `KeyCycle` for `key cycle`, `key off` and `key acc`). `KeySwitch` (ignition-switch) gates the key's Off and Acc on the same capability; its Start reuses `Start`. The Dashboard tab is disabled without a dashboard profile
   and carries the tooltip. FACT (source): gpui-component 0.8.1's `Tab` implements
   `StatefulInteractiveElement` (`tab/tab.rs`), and gpui-base's `Tab` gates only `on_click` on
   `disabled` (`tabs.rs:173-175`). INFERENCE: a disabled tab still shows the tooltip on hover;

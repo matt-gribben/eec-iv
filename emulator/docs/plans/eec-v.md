@@ -407,7 +407,7 @@ Every phase keeps the EEC-IV regression intact. All existing tests pass unchange
   `Component(Coil(n))` becomes the misfire stimulus.
 - **`ignition-switch.md`.**
   - The starter path can run through a starter relay held by the engine computer or by PATS.
-  - A `pats` input (valid key, none, wrong) joins the power layer.
+  - A `pats` input (valid key, none, wrong) joins the power layer. The ignition switch is built (branch `ignition-switch`), so the hook is a starter-enable on `power::Supply`, which the plant already takes from the key. It is gated where the key's starter is gated in `EngineSim` (`src/engine.rs`): `set_supply`'s Start edge, `run_mode`'s crank of a stopped engine, the starter torque in `physics` and `starter_overrun`. Each tests `ctl.supply.key.starter()` today and would also test the enable. PATS's other effect, no injector pulses (§3.7), comes through the strategy's own outputs, so it needs no plant gate (INFERENCE).
   - The PATS LED goes on the phase strip.
 - **`pinout-view.md`.** A 104-pin face for EEC-V profiles. Its pin map is compiled from vehicle pin charts in `research/05-hardware-io/boards/eec-v/connector-104.md` (2026-11-21).
 - **`strategy-engineering.md`.** The lifter decodes 8065 instructions (C2) and handles bank-qualified addresses. No other change.

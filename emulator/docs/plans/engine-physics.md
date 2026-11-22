@@ -1131,7 +1131,12 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
   - phases 2-4 (ledger with axes, `[plant]` and `[engine]` sections) for strategy assumptions beyond A9L;
   - phase 5 (remap and checksum) for EP6.
 - **faults:** plant-component faults (clogged injector, vacuum leak, stuck thermostat) act on the hardware layer and the manifold ODE. A vacuum leak becomes an extra orifice upstream of the cylinders and downstream of the MAF.
-- **ignition-switch:** cranking with a starter torque against the new friction (Chen-Flynn at low S_f) must still reach the start RPM; T14-style stall tests rerun after EP4.
+- **ignition-switch** (built, branch `ignition-switch`): cranking with a starter torque against the new friction (Chen-Flynn at low S_f) must still reach the start RPM; T14-style stall tests rerun after EP4. EP1's rewrite of `engine.rs` must keep the hooks the key added (build plan D19, D3):
+  - `firing` needs `ctl.supply.key.ignition()` as well as Run, and `update` forces the mode to Off while the ignition is off;
+  - the starter gate, `ctl.supply.key.starter()`: `set_supply`'s Start edge cranks, `run_mode` cranks a stopped engine while START is held, the starter torque in `physics` applies below 500 RPM while START is held, and `starter_overrun` is set when START is held more than 1 s after Run;
+  - the battery charges only with the ignition on;
+  - the crank gate's `mode_s` is zeroed on entry to Crank from any source (`prev_mode`);
+  - the `InputModel` supply methods (`set_supply`, `vpwr`, `running`, `can_crank`, `power_on`).
 
 ## 12. Risks and UNKNOWNs
 
