@@ -1,0 +1,50 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 300}
+{"cmd": "run", "seconds": 40}
+{"cmd": "read", "addr": "0x2a", "id": "stock:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "stock:bbe"}
+{"cmd": "read", "addr": "0x28", "id": "stock:b28"}
+{"cmd": "read", "addr": "0x217", "id": "stock:b217"}
+{"cmd": "read", "addr": "0x216", "id": "stock:b216"}
+{"cmd": "read_word", "addr": "0x224", "id": "stock:w224"}
+{"cmd": "read_word", "addr": "0x212", "id": "stock:w212"}
+{"cmd": "read_word", "addr": "0x504", "id": "stock:w504"}
+{"cmd": "read_word", "addr": "0x238", "id": "stock:w238"}
+{"cmd": "snapshot", "name": "e"}
+{"cmd": "poke_cal", "addr": "0xd894", "bytes": [128]}
+{"cmd": "poke_cal", "addr": "0xda1e", "bytes": [0, 32]}
+{"cmd": "run", "seconds": 20}
+{"cmd": "read", "addr": "0x2a", "id": "poke:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "poke:bbe"}
+{"cmd": "read", "addr": "0x28", "id": "poke:b28"}
+{"cmd": "read", "addr": "0x217", "id": "poke:b217"}
+{"cmd": "read", "addr": "0x216", "id": "poke:b216"}
+{"cmd": "read_word", "addr": "0x224", "id": "poke:w224"}
+{"cmd": "read_word", "addr": "0x212", "id": "poke:w212"}
+{"cmd": "read_word", "addr": "0x504", "id": "poke:w504"}
+{"cmd": "read_word", "addr": "0x238", "id": "poke:w238"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "e"}
+{"cmd": "poke_cal", "addr": "0xda1e", "bytes": [0, 32]}
+{"cmd": "run", "seconds": 20}
+{"cmd": "read", "addr": "0x2a", "id": "d9f8only:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "d9f8only:bbe"}
+{"cmd": "read", "addr": "0x28", "id": "d9f8only:b28"}
+{"cmd": "read", "addr": "0x217", "id": "d9f8only:b217"}
+{"cmd": "read", "addr": "0x216", "id": "d9f8only:b216"}
+{"cmd": "read_word", "addr": "0x224", "id": "d9f8only:w224"}
+{"cmd": "read_word", "addr": "0x212", "id": "d9f8only:w212"}
+{"cmd": "read_word", "addr": "0x504", "id": "d9f8only:w504"}
+{"cmd": "read_word", "addr": "0x238", "id": "d9f8only:w238"}

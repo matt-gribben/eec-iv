@@ -78,7 +78,7 @@ notes = [
   "[PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.",
   "[PF1]: sailorbob published a GHAJ0 definition with the ANTI code.",
   "[IGN] 'ANTI caveats': it needs its own input model before its fuel and spark can be judged.",
-  "Turbo clues from the definition census (research/05-hardware-io/anti-definition/): spark RPM axes run to 6700 rpm and load axes to 55706 counts (about 1.7 if 32768 is 1.0, so boost, INFERENCE); the spark limit 0xD5CC falls to 0-8 deg in its top load rows; open-loop lambda 0x032E is 25344 at WOT (about 0.77, INFERENCE); a closed-loop PI controller (0x7915-0x7E2E) takes the HSI2 frequency through 0xD2D2 and 0xC5C4 and writes duty 0x02E0 to HSO 6 or 7 (boost or wastegate control, INFERENCE). That HSI2 is BP or boost (MAP) is a CONFLICT between GHAJ0-ANTI.md section 4 and the census; 0x0757 did not move in an HSI2 sweep.",
+  "Turbo clues from the definition census (research/05-hardware-io/anti-definition/): spark RPM axes run to 6700 rpm and load axes to 55706 counts (about 1.7 if 32768 is 1.0, so boost, INFERENCE); the spark limit 0xD5CC falls to 0-8 deg in its top load rows; open-loop lambda 0x032E is 25344 at WOT (about 0.77, INFERENCE); a closed-loop PI controller (0x7915-0x7E2E) takes the HSI2 frequency through 0xD2D2 and 0xC5C4 and writes duty 0x02E0 to HSO 6 (HSO 7 when byte 0xD878 = 14), aiming at about 59.5 inHg abs (1 bar boost) at WOT (wastegate control and the inHg scale INFERENCE); overboost cuts fuel through fault 0x43 (FACT, run). HSI2 is a frequency MAP sensor (byte 0xC4D8 = 1): it is the measured value of that controller, and BP 0x0757 is MAP latched at key-on with the engine stopped (FACT, runs; research/05-hardware-io/anti-definition/trace-4.md).",
 ]
 
 # Definition entries from the ANTI lookup census (research/05-hardware-io/anti-definition/).
@@ -185,8 +185,8 @@ name   = "Load"
 unit   = "counts"
 values = [4915, 6554, 9830, 13107, 16384, 22938, 29491, 32768]
 source = "function.load_row8_c0f8"
-label  = "INFERENCE"
-src    = "anti-definition/trace-1.md §7 (breakpoints of 0xC0F8 on 0x031C: 4915 -> 0, 6554 -> 1, 16384 -> 4, 29491 -> 6, 32768 -> 7; rows 2, 3, 5 interpolated)"
+label  = "FACT"
+src    = "anti-definition/trace-1.md §7 (breakpoints of 0xC0F8 on 0x031C: 4915 -> 0, 6554 -> 1, 16384 -> 4, 29491 -> 6, 32768 -> 7; rows 2, 3, 5 interpolated); trace-7.md §2 (all 8 breakpoints inverted from the curve bytes)"
 
 # --- tables
 
@@ -215,10 +215,10 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. Weight 1 - blend weight vs 0x0757"
-note      = "Cells differ from table A at one cell only (row 5, column 6: 44 against 46)."
+used_when = "Running. Weight (255 - 0xD46E(0x0757)) / 255"
+note      = "Cells differ from table A at one cell only (row 5, column 6: 44 against 46). 0xD46E is a byte curve, flat 253, so the weight is 2/255 here; 0xD46E is table A's (0xD478) share."
 label     = "FACT"
-src       = "anti-definition/trace-1.md §1; call 0x236F (wrapper 0x263C); probe ab1 D4DB+16: 0x0504 4032 to 4040 (weight 2/255). Same routine as VET1 (50a1cbf8) table.spark_base_b"
+src       = "anti-definition/trace-1.md §1; trace-5.md §6, §9; call 0x236F (wrapper 0x263C); run g2-l: +16 at weight 253 -> 0x0504 +8; with 0xD46E Y = 0 -> +1024 (8 °); g2v-spk2: w = 128 -> +510 net of a +32 drift. Same routine as VET1 (50a1cbf8) table.spark_base_b"
 
 [table.spark_base_ect]
 addr      = "0xD53E"
@@ -266,18 +266,19 @@ label     = "FACT"
 src       = "anti-definition/trace-1.md §2; call 0x23DE (wrapper 0x263C, signed), cell << 6 into 0x0506; probe ab1 D5CC+16: 0x0506 7129 to 7961 (cells 114 clip at 127); boost run: 0x0506 = 980 sets the final spark (reason 0x053A = 2). As VET1 (50a1cbf8) table.spark_limit"
 
 [table.spark_limit_trans]
-addr      = "0xD689"
-name      = "Spark limit transient adder"
-group     = "spark"
-signed    = false
-scale     = 0.5
-unit      = "°"
-decimals  = 1
-rows      = "spk_load5"
-cols      = "spk_rpm6"
-used_when = "Running. x weight 0xD58E vs 0x0139"
-label     = "INFERENCE"
-src       = "anti-definition/trace-1.md §2; call 0x23EC (wrapper 0x2654, unsigned), times 0xD58E / 2 at 0x23FB; cells and weight 0, probe ab1 D689+16 did not move 0x0506. As VET1 (50a1cbf8) table.spark_limit_trans"
+addr         = "0xD689"
+name         = "Spark limit transient adder"
+group        = "spark"
+signed       = false
+scale        = 0.5
+unit         = "°"
+decimals     = 1
+rows         = "spk_load5"
+cols         = "spk_rpm6"
+used_when    = "Running. x weight 0xD58E(0x0139)"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-1.md §2; trace-5.md §6; call 0x23EC, x 0xD58E / 2; run g2-l: cells 16 with weight 64 -> 0x0506 +512 (4 °), weight -128 -> -1024, weight 0 -> no change. As VET1 (50a1cbf8) table.spark_limit_trans"
 
 [table.spark_limit_mod]
 addr      = "0xD66B"
@@ -414,20 +415,20 @@ field_labels = { name = "INFERENCE" }
 src       = "anti-definition/trace-1.md §5; call 0x2902 (wrapper 0x2654) after the compare at 0x28F8; read only in the census cold run. As VET1 (50a1cbf8) table.spark_limit_high_rpm"
 
 [table.table_04b8]
-addr      = "0xCB82"
-name      = "Load x RPM table to accumulator 0x04B8"
-group     = "air"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "cb82_load8"
-cols      = "cb82_rpm4"
-used_when = "Running, when R27.3 or R27.0 is set (not at stationary warm idle)"
-note      = "Cell x 0xF000 / RPM x 4 turns a per-revolution value into a per-time value. The sum 0x04B8 and its count 0x04BE are averaged into 0x04B0 and filtered into 0x04B2 (0x3105-0x3132); a second stream (R27.0, 0x04BA, 0x04C0) does the same. What the result is used for is not traced."
-label     = "INFERENCE"
+addr         = "0xCB82"
+name         = "Expected EGO switch interval (load x RPM)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "cb82_load8"
+cols         = "cb82_rpm4"
+used_when    = "Running; not when R27.3 and R27.0 are both set"
+note         = "Cell x 0xF000 / RPM x 4, summed into 0x04B8 (count 0x04BE) between EGO-1 switch events (R27.3: word 0x0114 = A/D 11 x 64 crossing 0x8BC0). At each event the mean goes to 0x04B0 and is filtered into 0x04B2, beside the filtered switch interval 0x03C2 (timer 0x03BE). Test 0x33C8-0x3426: 0x03C2 / 0x04B2 > [0xDC43] + 1 fails fault slot 0x10, 0x04B2 / 0x03C2 > [0xDC3C] + 1 fails slot 0x21 (call 0x40DF). EGO 2: R27.0, 0x0116, 0x04BA/0x04C0, 0x04B6, 0x03C4 (R27.0 needs byte 0xCF4B = 2; it is 1 here). EGO switch-rate monitor role: INFERENCE."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-1.md §7; call 0x30F8 (0x78B0, 4 columns, unsigned 8.8); cell x 0xF000 / (RPM x 4) summed into 0x04B8 (0x3183); probe ab1 CB82+16: 0x04B8 15186 to 18750"
+src          = "anti-definition/trace-1.md §7; trace-5.md §2 (read on every pass except with R27.3 and R27.0, 0x30D6-0x30D9); trace-6.md §1, §6; code 0x30D6-0x31A2, 0x33C8-0x342C, 0x87D8-0x8805; runs g3-ab9 (0x03C2 308, 0x04B2 337; cells 255: 0x04B2 1566), g3v-ego"
 
 # --- functions
 
@@ -663,59 +664,59 @@ src        = "anti-definition/trace-1.md §6; inline call 0x2680 (wrapper for th
 
 [function.ceil_cap_0528]
 addr       = "0xD6F6"
-name       = "Spark ceiling cap vs 0x0528 (R26.6 clear)"
+name       = "Spark ceiling cap vs idle time 0x0528 (R26.6 clear)"
 group      = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Word 0x0528"
+x_name     = "Word 0x0528 (s at idle with air flow R98 <= 0xD378)"
 x_scale    = 1
-x_unit     = "counts"
+x_unit     = "s"
 y_scale    = 0.25
 y_unit     = "°"
 y_decimals = 1
 reference  = [[65535, 52], [255, 52], [0, 255]]
-note       = "Replaces the fixed cap byte 0xD32D (220 = 55 °) when R26.6 is clear, as on the bench. What 0x0528 and R26.6 hold is not traced."
+note       = "0x0528: software timer (table 0xBA73 at 0xBB9C/0xBBA1), +1 s while Re9.7, -1 s while Re9.4; 0x2507: Re9.7 when byte 0x015B > 0 and R98 <= word 0xD378 (461), Re9.4 when R98 above, 0x0528 = 0 when 0x015B <= 0. R26.6 is always clear here (byte 0xCF43 = 0 clears Re1.7), so this curve always replaces the fixed cap 0xD32D. Falls from 255 (63.75 °) to 52 (13 °) over 255 s."
 label      = "FACT"
-src        = "anti-definition/trace-1.md §4; inline call 0x252B behind jb B6,R26 at 0x2528; cap compare at 0x257F, x 32 to 0x050C; 0x0528 = 0 gives cap 255 (ab1 pokes: 0x050C stops at 8160). As VET1 (50a1cbf8) function.ceil_cap_0528"
+src        = "anti-definition/trace-1.md §4; trace-5.md §1 (0x0528), §9; run g2v-d6f6 (0x0528 9/29/89 -> 0x050C 7936/7424/5920; 255 -> 1664 = 52 x 32). As VET1 (50a1cbf8) function.ceil_cap_0528"
 
 [function.ceil_ect_col]
-addr       = "0xD0A6"
-name       = "ECT to column (spark ceiling 0xD712)"
-group      = "spark"
-width      = "byte"
-x_signed   = true
-y_signed   = false
-x_name     = "ECT"
-x_scale    = 1
-x_unit     = "counts"
-y_scale    = "1/16"
-y_unit     = "column"
-y_decimals = 2
-reference  = [[127, 96], [95, 96], [75, 80], [40, 48], [30, 32], [246, 0], [128, 0]]
-note       = "Also read from 0xAAE6 (other batch; VET1 reads its twin from 0xA2C7)."
-label      = "FACT"
+addr         = "0xD0A6"
+name         = "ECT to column (spark ceiling 0xD712)"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/16"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[127, 96], [95, 96], [75, 80], [40, 48], [30, 32], [246, 0], [128, 0]]
+note         = "Also the column normaliser of the idle-air tables 0xD20A/0xD234 (0xAAE6). VET1 reads its twin from 0xA2C7."
+label        = "FACT"
 field_labels = { x_name = "INFERENCE" }
-src        = "anti-definition/trace-1.md §4; inline call 0x2546, input 0x00A7, column for the 0x78A1 lookup at 0x2569. As VET1 (50a1cbf8) function.ceil_ect_col"
+src          = "anti-definition/trace-1.md §4; inline call 0x2546, input 0x00A7, column for the 0x78A1 lookup at 0x2569. As VET1 (50a1cbf8) function.ceil_ect_col"
 
 [function.ceil_row_0141]
-addr       = "0xD092"
-name       = "Byte 0x0141 to row (spark ceiling 0xD712)"
-group      = "spark"
-width      = "word"
-x_signed   = false
-y_signed   = false
-x_name     = "Byte 0x0141"
-x_scale    = 1
-x_unit     = "counts"
-y_scale    = "1/256"
-y_unit     = "row"
-y_decimals = 2
-reference  = [[65535, 1280], [180, 1280], [40, 768], [10, 256], [0, 0]]
-note       = "Also read from 0xAAF7 (other batch). What 0x0141 holds is not traced (15-19 in the runs)."
-label      = "FACT"
+addr         = "0xD092"
+name         = "Byte 0x0141 to row (spark ceiling 0xD712)"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Byte 0x0141"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+reference    = [[65535, 1280], [180, 1280], [40, 768], [10, 256], [0, 0]]
+note         = "Also the row normaliser of the idle-air tables 0xD20A/0xD234 (0xAAF7). 0x0141 counts seconds since crank exit (timer entry 0xBA80, trace-6 §4)."
+label        = "FACT"
 field_labels = { x_name = "INFERENCE" }
-src        = "anti-definition/trace-1.md §4; inline call 0x2554, input R3c = byte 0x0141 ([R6a+c1], 0x2550), Y >> 4 to a 4.4 row at 0x255B; run ab1: 0x0141 = 15. As VET1 (50a1cbf8) function.ceil_row_013d"
+src          = "anti-definition/trace-1.md §4; inline call 0x2554, input R3c = byte 0x0141 ([R6a+c1], 0x2550), Y >> 4 to a 4.4 row at 0x255B; run ab1: 0x0141 = 15. As VET1 (50a1cbf8) function.ceil_row_013d"
 
 [function.mbt_rpm_col]
 addr       = "0xDB2A"
@@ -842,22 +843,23 @@ field_labels = { x_name = "INFERENCE" }
 src        = "anti-definition/trace-1.md §5; inline call 0x2609, input byte 0x0336 (51 at 2500 rpm and VSS 110 Hz, 102 at 55 Hz, 25 at 220 Hz, 90 at 4500 rpm and 110 Hz, 255 with no VSS: RPM over road speed, run ab2), sml2w with 0xD7D6, asrdw 2 into 0x0514; probe ab1 D7D6+16 gives 0x0514 = 512 (weight 128). As VET1 (50a1cbf8) function.spark_adder_weight (0x0328 there)"
 
 [function.spark_adder_split]
-addr       = "0xD7B4"
-name       = "Share of 0x0514 vs 0x052F"
-group      = "spark"
-width      = "byte"
-x_signed   = true
-y_signed   = true
-x_name     = "Byte 0x052F"
-x_scale    = 1
-x_unit     = "counts"
-y_scale    = "1/128"
-y_unit     = "× 0x0514"
-y_decimals = 3
-reference  = [[127, 0], [128, 0]]
-note       = "Flat 0. 0x0512 is added to the spark in use at 0x22D4; cleared while R9a.4 and byte 0xDCEF = 0."
-label      = "INFERENCE"
-src        = "anti-definition/trace-1.md §5; inline call 0x261B, input 0x052F (0 on the bench), times 0x0514 >> 7, stored 0x0512. As VET1 (50a1cbf8) function.spark_adder_split"
+addr         = "0xD7B4"
+name         = "Share of 0x0514 vs RPM rate 0x052F"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "Byte 0x052F (signed RPM rate, high byte of 0x052E)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "× 0x0514"
+y_decimals   = 3
+reference    = [[127, 0], [128, 0]]
+note         = "Flat 0. 0x052E = filtered (word 0xD380) (dRPM x 4 << 10) / dt, per PIP (0x8CAA-0x8D35). 0x0512 is added to the spark in use at 0x22D4; cleared while R9a.4 and byte 0xDCEF = 0."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-1.md §5; trace-5.md §1 (0x052F); inline call 0x261B, times 0x0514 >> 7, stored 0x0512; run g2-a: 0x052E 0 steady, 65510 in decel (0x052F = 255). As VET1 (50a1cbf8) function.spark_adder_split"
 
 [function.torque_term_weight]
 addr       = "0xD80C"
@@ -912,7 +914,7 @@ src        = "anti-definition/trace-1.md §7; inline call 0x30DC, input 0x00A4, 
 
 [function.load_row8_c0f8]
 addr       = "0xC0F8"
-name       = "Load to row (table 0xCB82; also 0x9D90)"
+name       = "Load to row (tables 0xCB82, 0xCBA2, 0xCBC2; KAM adaptive cells at 0x9D90)"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -925,7 +927,7 @@ y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 1792], [32768, 1792], [29491, 1536], [16384, 1024], [6554, 256], [4915, 0], [0, 0]]
 label      = "FACT"
-src        = "anti-definition/trace-1.md §7; inline call 0x30E6, input 0x031C, R32 for 0x78B0 at 0x30F8; also read from 0x9D90 (not traced)"
+src        = "anti-definition/trace-1.md §7; inline call 0x30E6, input 0x031C, R32 for 0x78B0 at 0x30F8; trace-7.md §3 (0x9D90: row of the KAM adaptive cells), §8"
 
 # ANTI (GHAJ0) census batch 2 "fuel-and-transient": 46 lookups. Evidence: anti-definition/trace-2.md.
 
@@ -937,19 +939,13 @@ source     = "function.boost_tp_row"
 label      = "INFERENCE"
 src        = "anti-definition/trace-2.md B1 (0xC294 breakpoints / 64)"
 
-[axis.boost_rpm11]
-name       = "RPM"
-unit       = "rpm"
-values     = [750, 1162, 1575, 1988, 2400, 3050, 3700, 4350, 5000, 5700, 6700]
-label      = "INFERENCE"
-src        = "anti-definition/trace-2.md B1 (column 0x0530 from 0xD6CC on RPM x 4 at 0x247E; breakpoints x 0.25, columns between breakpoints interpolated)"
 
 [axis.boost_acc9]
-name       = "Boost-time accumulator (0x02DC)"
-unit       = ""
-values     = [0, 8192, 16384, 24576, 32768, 40960, 49152, 57344, 65536]
-label      = "FACT"
-src        = "anti-definition/trace-2.md B5 (row = 0x02DC >> 5, /256 at 0x7CA5; 9 rows: 0xC71F - 0xC6BC = 99 = 9 x 11)"
+name   = "Boost-time accumulator 0x02DC (rises at WOT while 0x02F0 > [0xC500]; saturates 0xFFFF)"
+unit   = ""
+values = [0, 8192, 16384, 24576, 32768, 40960, 49152, 57344, 65536]
+label  = "FACT"
+src    = "anti-definition/trace-2.md B5 (row = 0x02DC >> 5, /256 at 0x7CA5; 9 rows: 0xC71F - 0xC6BC = 99 = 9 x 11); trace-4.md §2 (accumulator 0x7C66-0x7C9A, run g1v-acc)"
 
 [axis.tpl_rpm10]
 name       = "RPM"
@@ -1032,38 +1028,39 @@ src        = "anti-definition/trace-2.md A4 (0xCEB2 breakpoints x 2)"
 
 [function.map_freq]
 addr         = "0xD2D2"
-name         = "Boost sensor transfer (HSI2 frequency)"
+name         = "MAP sensor transfer (HSI2 frequency to 0x02F8)"
 group        = "sensor"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "HSI2 frequency (0x065B9AAB / period)"
+x_name       = "HSI2 frequency (0x065B9AAB / period in 2.4 us ticks)"
 x_scale      = "1/256"
 x_unit       = "Hz"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
-note         = "Below 115 Hz (X 29412) the output sits on the floor 2570. Unit of Y not traced."
+y_scale      = "1/512"
+y_unit       = "inHg"
+y_decimals   = 2
+note         = "Absolute manifold pressure 0x02F8. Floor 2570 (5.0 inHg) below 115 Hz, top 43008 (84 inHg) from 255 Hz; sea level is about 154 Hz. The same word, sampled with the engine stopped at key-on, is BP: 0x0756 = 0x041C << 2, so BP byte 0x0757 = 0x02F8 / 64 (1/8 inHg)."
 label        = "FACT"
-field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-2.md B2; 0x7EA2-0x7EB4 -> 0x02F8; poke Y/2 moved 0x02F8 2570->1285 (ab.out); HSI2 100/140/180/220 Hz gave 0x02F8 2570/11024/22305/30980 (ab2.out), matching X = Hz x 256"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md B2; trace-4.md §1, §3, §10; 0x7EA2-0x7EB4; key-on runs g1-bp2, g1v-bp2 (0x0757 = 0x02F8 / 64); default BP 0xD048 = 239 = 29.9 inHg x 8; A9L Bp is also 1/8 inHg (GUFB ram.bp)"
 
 [function.boost_meas]
 addr         = "0xC5C4"
-name         = "Boost to controller units (0x02F0)"
+name         = "MAP to boost-controller units (0x02F0)"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Boost (0x02F8, or filtered 0x041C)"
-x_scale      = 1
-x_unit       = "counts"
+x_name       = "MAP (0x02F8, or the filtered 0x041C when steady)"
+x_scale      = "1/512"
+x_unit       = "inHg"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
+note         = "Linear from (5 inHg, 3277) to (74 inHg, 65208), flat above: 0x02F0 = 897.55 x MAP(inHg) - 1211. Target 0x02E4 is in the same units (error 0x02E6 = 0x02E4/2 - 0x02F0/2, 0x7C2E). 0x02F0 is read only by the boost controller (0x7C2E, 0x7C69, 0xC53C, 0x7CDF, 0x7CFC)."
 label        = "FACT"
-field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-2.md B2; input R3C at 0x7D78, result stored 0x02F0 at 0x7935; follows the 0xD2D2 poke (3294->1644)"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md B2; trace-4.md §1, §3; 0x7D1A-0x7D7F; stored 0x02F0 at 0x7935; sweep g1-loop (0x02F8 2570..30980 -> 0x02F0 3294..53098)"
 
 [function.boost_tp_row]
 addr         = "0xC294"
@@ -1124,14 +1121,15 @@ width        = "byte"
 x_signed     = false
 y_signed     = false
 x_name       = "BP (0x0757)"
-x_scale      = 1
-x_unit       = "counts"
+x_scale      = 0.125
+x_unit       = "inHg"
 y_scale      = "1/128"
 y_unit       = "×"
 y_decimals   = 3
+note         = "Flat 128 (1.0): moving key-on BP 172 -> 252 left 0x02E4 at 39248 (g1-sweep)."
 label        = "FACT"
-field_labels = { x_name = "INFERENCE", name = "INFERENCE" }
-src          = "anti-definition/trace-2.md B1; << 8 x at 0x7A0C; flat 128"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md B1; << 8 x at 0x7A0C; trace-4.md §1, §3"
 
 [function.boost_int_tp]
 addr         = "0xC782"
@@ -1278,9 +1276,10 @@ x_unit       = "rpm"
 y_scale      = "1/64"
 y_unit       = "A/D counts"
 y_decimals   = 0
+note         = "TP R90 >= Y sets R94.0 (0x85B5), cleared below Y - [Rf4+24]. R94.0 skips the low-VPWR test at 0x85CB, so Re0.7 stays set and the air-charge path 0x85E4 is kept. Flat 65535 (never set)."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
-src          = "anti-definition/trace-2.md F2; compared with TP 0x0090 at 0x85B0, sets R94.0; flat 65535 (never set)"
+src          = "anti-definition/trace-2.md F2; trace-6.md §1 (R94.0); compared with TP 0x0090 at 0x85B0"
 
 [function.fuel_ect_03d0]
 addr         = "0xD068"
@@ -1301,8 +1300,8 @@ src          = "anti-definition/trace-2.md F3; x R14 >> 7 -> 0x03D0 at 0x86C1-0x
 
 [function.load_thresh_2c]
 addr         = "0xD302"
-name         = "Load threshold vs RPM (R2C.1)"
-group        = "fuel"
+name         = "Overboost load limit vs RPM (fault 0x0A, R92.7)"
+group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
@@ -1312,9 +1311,10 @@ x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
+note         = "Unless R92.7, Rdc.2 or byte 0x0185: load 0x031C below the curve re-arms a deadline 0x02FE = R66 + word 0xDE12 (100). Load at or above the curve past the deadline, or Rad.2 at once, sets R2C.1, the fail bit of the fault recorder call 0x40F8 slot 0x0A flag 0x80 (0x8067-0x8076), and counts byte 0x0186 to byte 0xD049 (5) -> R92.7, which turns the boost controller off (0x794F): duty 0x02E0 = 0. Overboost as the role is INFERENCE; stock 57344 at 4500 rpm was not reached on the bench (load caps at 53451)."
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE" }
-src          = "anti-definition/trace-2.md F4; compared with load 0x031C at 0x8055"
+field_labels = { x_scale = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md F4; trace-5.md §3, §9; trace-6.md §1 (R2C.1); code 0x803F-0x8098; runs g2-m, g2v-ob-ctl, g2v-ob-ob (curve 40000 at load 53451: R92 0x50 -> 0xD0, 0x0186 = 255, 0x02E0 16712 -> 0)"
 
 [function.crank_run_rpm]
 addr         = "0xDAAA"
@@ -1335,7 +1335,7 @@ src          = "anti-definition/trace-2.md F5; -> 0x03F6, compared with RPM x 4 
 
 [function.run_rpm_ect_812f]
 addr         = "0xDAC2"
-name         = "RPM threshold vs ECT (0x812F)"
+name         = "Low-RPM flag (Rda.2) RPM vs ECT"
 group        = "fuel"
 width        = "word"
 x_signed     = true
@@ -1346,9 +1346,10 @@ x_unit       = "°F"
 y_scale      = 0.25
 y_unit       = "rpm"
 y_decimals   = 0
-label        = "INFERENCE"
+note         = "RPM x 4 below it sets Rda.2 (0x8125-0x8134, set at 0x8151); above it + word 0xD888 (700) clears it (0x8147) unless Rc1.3. Rda.2 gives the fixed 10 ° SAW (0x6683), turns the boost loop off (0x7939) and selects crank fuel terms (0x88CB, 0x98F0). Flat 1200 (300 rpm). The routine 0x80BF runs in the background lists 0x21E6 and 0x223E, not in the R2a.5 list 0x226A. Running counterpart of 0xDAAA (crank exit)."
+label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
-src          = "anti-definition/trace-2.md F5; compared with RPM x 4 at 0x812F, then with [Rfa+16] hysteresis (FACT); flat 1200 (300 rpm); role not traced"
+src          = "anti-definition/trace-2.md F5; trace-5.md §2, §3, §8, §9; code 0x80BF-0x8155; runs g2-a, g2-q (crank 200 rpm: Rda = 0xA4), g2v-rda-vss110 (Rda.2 set at 280 rpm and below), g2v-rda-vss0"
 
 [function.maf]
 addr         = "0xC020"
@@ -1479,7 +1480,7 @@ src        = "anti-definition/trace-2.md F9; scall 0x8E9C then 0x0386; flat 1310
 
 [function.rpm_term_0312]
 addr         = "0xD3D2"
-name         = "Term vs RPM (0x0312)"
+name         = "HSO 9 delay vs RPM (0x0312)"
 group        = "fuel"
 width        = "byte"
 x_signed     = false
@@ -1490,13 +1491,14 @@ x_unit       = "rpm"
 y_scale      = 128
 y_unit       = "counts"
 y_decimals   = 0
+note         = "<< 7 + [Rf8+38] -> 0x0312, the HSO 9 set delay as a fraction (/32768) of the PIP period (0x6BEC-0x6C10; code reading, not run-tested). The HSO 9 output is off while byte 0xD35F = 0."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
-src          = "anti-definition/trace-2.md F10; << 7 + [Rf8+38] -> 0x0312 at 0x6C30; flat 0; gated by R60.7"
+src          = "anti-definition/trace-2.md F10; trace-6.md §1 (0x0312), §6; << 7 + [Rf8+38] -> 0x0312 at 0x6C30; run g3-ab1 E5"
 
 [function.rpm_term_0314]
 addr         = "0xD3AE"
-name         = "Term vs RPM (0x0314)"
+name         = "HSO 9 pulse width vs RPM (0x0314)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -1504,12 +1506,13 @@ y_signed     = false
 x_name       = "RPM (0x00A4)"
 x_scale      = 0.25
 x_unit       = "rpm"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
+y_scale      = 0.0024
+y_unit       = "ms"
+y_decimals   = 3
+note         = "+ [Rf8+3A] -> 0x0314, the HSO 9 pulse width in 2.4 us ticks, added to the set time for the clear (0x6C15). The HSO 9 output is off while byte 0xD35F = 0; with it on, pulses of 0x0314 ticks once per PIP."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
-src          = "anti-definition/trace-2.md F10; + [Rf8+3A] -> 0x0314 at 0x6C42"
+src          = "anti-definition/trace-2.md F10; trace-6.md §1 (0x0314), §6; + [Rf8+3A] -> 0x0314 at 0x6C42; runs g3-ab1 E5, g3v-hso9 (Y 200 -> 252-tick pulses)"
 
 [function.rpm_term_c6]
 addr         = "0xD3A2"
@@ -1578,37 +1581,39 @@ label      = "FACT"
 src        = "anti-definition/trace-2.md A3; 0x90F0; as VET1 as_load_scale 0xC94C"
 
 [function.crank_ect_cd5a]
-addr       = "0xCD5A"
-name       = "Cranking term vs ECT (0xCD5A)"
-group      = "fuel"
-width      = "byte"
-x_signed   = true
-y_signed   = false
-x_name     = "ECT (0x00A7)"
-x_scale    = 2
-x_unit     = "°F"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
-label      = "INFERENCE"
-src        = "anti-definition/trace-2.md A4; read only when Rda.2 (else 0x40), ml3b R1C,R40,R38 at 0x98FA; as VET1 crank_ect_c880"
+addr         = "0xCD5A"
+name         = "Fuel multiplier vs ECT below the crank-exit speed (Rda.2)"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (0x00A7)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/64"
+y_unit       = "×"
+y_decimals   = 2
+note         = "Read when Rda.2 (RPM below 0xDAC2(ECT), until 0xDAC2 + [Rfa+16]); else 64. R1c = R40 x Y (0x98FA), then x adaptive [R16+0x74E] x 0x042A x λ [R16+0x32E] -> per-bank fuel [R16+0x4EA] (0x992F), read by the pulse calc 0x6F16. Only bank 1 (0x04EA) is written here: [0xCF4B] = 1, so the R16 = 2 pass never runs and 0x04EC keeps its init value 2238 from table 0xBF36. A/B at 290 rpm (Rda.2 set): Y 128 moved 0x04EA 2238 to 4476, Y 32 to 1119."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "anti-definition/trace-2.md A4; trace-6.md §1 (store of 0xCD5A), §6; code 0x98ED-0x9934, 0x8125-0x8155; runs g3-ab4, g3v-cd5a"
 
 [function.cr_col_scale]
 addr         = "0xCE8A"
-name         = "Crank term to column (0xCF04)"
+name         = "PIP count since crank start to column (0xCF04)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "byte 0x030F"
+x_name       = "PIPs since crank start (byte 0x030F)"
 x_scale      = 1
-x_unit       = ""
+x_unit       = "PIPs"
 y_scale      = "1/256"
 y_unit       = "column"
 y_decimals   = 2
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-2.md A4; 0x993E; as VET1 cr_col_scale 0xC97C (0x030B there)"
+src          = "anti-definition/trace-2.md A4; trace-6.md §4 (0x030F); 0x993E; as VET1 cr_col_scale 0xC97C (0x030B there)"
 
 [function.cr_row_scale]
 addr         = "0xCEB2"
@@ -1645,20 +1650,22 @@ field_labels = { x_scale = "INFERENCE" }
 src          = "anti-definition/trace-2.md A4; x the 0xCF04 cell at 0x996F, then x 0xC902 -> 0x0382 (FACT); as VET1 crank_pw 0xC4B2"
 
 [function.crank_bp]
-addr       = "0xC902"
-name       = "Cranking multiplier vs BP (0x0757)"
-group      = "fuel"
-width      = "byte"
-x_signed   = true
-y_signed   = false
-x_name     = "BP (0x0757)"
-x_scale    = 1
-x_unit     = ""
-y_scale    = "1/64"
-y_unit     = "×"
-y_decimals = 3
-label      = "INFERENCE"
-src        = "anti-definition/trace-2.md A4; signed-byte stub 0x7768 on 0x0757, x at 0x9981 -> 0x0382 (FACT); 64 at 239 (run); scale from the table 0xCF04 use"
+addr         = "0xC902"
+name         = "Cranking multiplier vs BP (0x0757)"
+group        = "fuel"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "BP (0x0757)"
+x_scale      = 0.125
+x_unit       = "inHg"
+y_scale      = "1/64"
+y_unit       = "×"
+y_decimals   = 3
+note         = "6 pairs, 12 bytes (0xC90E is the next curve). The stub 0x7768 compares X signed, so the curve is right only for 0x0757 160-255 (20-32 inHg). 0-127 stop at the first pair (Y 64, the flat top); 128-159 run past the end into 0xC90E and return its Y (50 now). Run: 0x0382 = 721 at 0x0757 255/239/127/100/0, 484 at 160 (43), 563 at 128-159 (50); with 0xC90E's Y poked to 100, 563 -> 1126. Key-on BP is 128-255 or the default 239, so 128-159 (16-20 inHg, above about 10,000 ft) is the only reachable misread."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md A4; trace-4.md §9, §10; stub 0x7768-0x77DA (Re8.5 -> jge at 0x779F); runs g1-c902, g1v-c902, g1v-pk (crank 200 rpm, write_ram 0x0757)"
 
 [table.boost_target]
 addr         = "0xC5E0"
@@ -1669,25 +1676,28 @@ scale        = 1
 unit         = ""
 decimals     = 0
 rows         = "boost_tp10"
-cols         = "boost_rpm11"
-used_when    = "All running. Cell << 8 x ECT, ACT, BP and 0x02EA multipliers -> target 0x02E4 of the HSO 6 controller"
+cols         = "spk_rpm11"
+used_when    = "Running, unless Reb.1 (sensor fault) or [0xD446] != 0. Cell << 8 x the knock, ECT, ACT, RPM-switch and BP multipliers and 0x02EA x ramp 0x7BE7 -> target 0x02E4"
+note         = "0x02E4 is in 0x02F0 units: MAP inHg abs = (0x02E4 + 1211) / 897.55 (INFERENCE scale, trace-4 §3). Closed loop (HSI2 200 Hz): +40 moved 0x02E4 39248 -> 49248 and HSO 6 33.5 -> 35.0 % at part; at WOT 49982 -> 60450 put the error above 5734 and the duty to the fixed 51 %. WOT target 52220 = 59.5 inHg abs, about 1 bar boost (INFERENCE)."
 label        = "FACT"
-field_labels = { scale = "INFERENCE", name = "INFERENCE", used_when = "INFERENCE" }
-src          = "anti-definition/trace-2.md T1; poke +40 moved 0x02E4 26992->36992 at part, 52220->63157 at boost (ab.out)"
+field_labels = { scale = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-2.md T1; trace-4.md §2, §3; runs g1-ab p_c5e0p40, w_c5e0p40, w_c5e0m40; column 0x0530 (trace-5.md §4)"
 
 [table.boost_duty_base]
-addr       = "0xC64E"
-name       = "Wastegate base duty (TP x RPM)"
-group      = "air"
-signed     = false
-scale      = 1
-unit       = ""
-decimals   = 0
-rows       = "boost_tp10"
-cols       = "boost_rpm11"
-used_when  = "Running, with 0xC71F instead when R24.0 and 0x02DC != 0xFFFF. Cell x ACT term + PI term -> duty 0x02E0 (HSO 6 / 7 PWM)"
-label      = "INFERENCE"
-src        = "anti-definition/trace-2.md T2; listing 0x7AD5-0x7B37 (FACT); all 0 in the seen row; wastegate role INFERENCE"
+addr         = "0xC64E"
+name         = "Wastegate base duty (TP x RPM)"
+group        = "air"
+signed       = false
+scale        = "100/128"
+unit         = "% duty"
+decimals     = 1
+rows         = "boost_tp10"
+cols         = "spk_rpm11"
+used_when    = "R24.0 clear; or R24.0 with 0x02DC = 0xFFFF (after about 8 s of WOT with 0x02F0 > [0xC500]) or Reb.1. Cell << 8 x 0xC51E(ACT) + 4 x PI -> duty 0x02E0 on HSO 6"
+note         = "One cell count is 256 / 32768 of duty (100/128 %) with the ACT term at 1.0: +40 cells moved 0x02E0 by 10240. A/B at 2500 rpm, TP 380, HSI2 200 Hz (loop closed): +40 moved 0x02E0 11176 -> 21416 and HSO 6 33.5 -> 64.8 %. At WOT after 11 s (0x02DC 65535): all 0 cut 0x02E0 24504 -> 9912 (HSO 6 74.3 -> 29.7 %); after about 4 s of WOT it had no effect (0xC71F in use)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "anti-definition/trace-2.md T2; trace-4.md §2, §10; listing 0x7AD5-0x7B37, 0x7AE6-0x7B01; runs g1-ab p_c64ep40, g1v-w3, g1v-boost"
 
 [table.boost_mult]
 addr         = "0xC6BC"
@@ -1698,11 +1708,12 @@ scale        = "1/64"
 unit         = "×"
 decimals     = 3
 rows         = "boost_acc9"
-cols         = "boost_rpm11"
-used_when    = "When R24.0. Cell << 8 -> 0x02EA (else 0x4000 = 1.0), multiplies the boost target"
+cols         = "spk_rpm11"
+used_when    = "R24.0 (WOT: TP 0x0090 > [0xD880]). Cell << 8 -> 0x02EA (else 0x4000 = 1.0), multiplies the boost target"
+note         = "Closed loop at WOT 4500 rpm, HSI2 200 Hz: all 128 -> 0x02EA 32768, target 65535, duty fixed 51 %; all 32 -> 0x02EA 8192, target 23872, duty 7440 (HSO 6 23.1 %). No effect at part throttle."
 label        = "FACT"
-field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
-src          = "anti-definition/trace-2.md T3; poke all 128 at boost moved 0x02EA 17920->32768 and 0x02E4 52220->65535 (clamped)"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-2.md T3; trace-4.md §2; runs g1-ab w_c6bc128, w_c6bc32, p_c6bc128"
 
 [table.tp_load]
 addr         = "0xC314"
@@ -1788,208 +1799,206 @@ unit         = "×"
 decimals     = 3
 rows         = "cr_row5"
 cols         = "cr_col8"
-used_when    = "Crank (read also at part and decel; a poke there did not move 0x0382). x cranking pulse width 0xC8D6 -> 0x0382"
+used_when    = "Cranking (Rda.7). x cranking pulse width 0xC8D6 -> 0x0382"
+note         = "Only call site 0x995D, on the crank path 0x9935 (jb B7,Rda at 0x98DE). The census part and decel reads are the start and the crank pass after the 0x5149 software restart, which the scripts trigger by starting HSI5 at 10 s (road speed above [0xCFB8] while R2a.5 is set). So the steady 2500 rpm poke could not move 0x0382."
 label        = "FACT"
-field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
-src          = "anti-definition/trace-2.md T7; poke all 128 at crank doubled 0x0382 721->1442, at 2500 rpm no change (ab2.out p_cf04); as VET1 crank_mult 0xC9E2"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-2.md T7; trace-6.md §2 (lookup_details g3-s1: every return 0x9960; Rda samples g3-s2, g3-ab10, g3-ab11; restart path g3v-hsi5b); as VET1 crank_mult 0xC9E2"
 
 # GHAJ0/ANTI batch 3 'idle-boost-and-other' (48 lookups). Evidence: anti-definition/trace-3.md
 
 [axis.ol_row8]
-name   = "ECT/ACT blend row index (0xC118)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7]
-source = "function.ol_row_blend"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Word 0x031E (0xC15C rows of 0xCB12)"
+unit   = "counts"
+values = [3277, 9831, 16384, 22938, 29491, 36045, 42598, 49152]
+source = "function.ol_col_031e"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (stub 0x78A1: R32 = 0xC15C(0x031E) at 0x93B7 is the row; index = Y/16; breakpoints inverted from the 0xC15C bytes)"
 
 [axis.ol_col10]
-name   = "Word 0x031E column index (0xC15C)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-source = "function.ol_col_031e"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "ECT/ACT blend R30 (0xC118 columns)"
+unit   = "counts"
+values = [-10, 0, 10, 20, 30, 40, 50, 63, 77, 90]
+source = "function.ol_row_blend"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R30 = 0xC118 at 0x93AD is the column, R34 = 10; index = Y/16; bench column 9.0 = 0xC118 cap 144/16)"
 
-[axis.ols_col10]
-name   = "Byte Rbe column index (0xC0EA)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-source = "function.ols_col_rbe"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
 
 [axis.tf_row8]
-name   = "ECT row index (0xCBE2)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7]
-source = "function.tf_row_ect"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Load 0x031C (0xC140 rows)"
+unit   = "counts"
+values = [3277, 6554, 9830, 13107, 16384, 22938, 37684, 52429]
+source = "function.tf_col_load"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (wrapper 0x9FF3: R32 = Ra0 = 0xC140 (0x9E8A), 8.8, index = Y/256). Also the rows of 0xD3E8, 0xC43F, 0xD926 and 0xD976 (trace-4.md §6, trace-7.md §6, trace-5.md §1)"
 
 [axis.tf_col10]
-name   = "Load column index (0xC140)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-source = "function.tf_col_load"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "ECT Ra7 (0xCBE2 columns)"
+unit   = "counts"
+values = [-10, 0, 10, 20, 30, 40, 50, 75, 90, 105]
+source = "function.tf_row_ect"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R30 = R9E = 0xCBE2 << 4 (0x9E7D), R34 = 10; bench 0xCC52 column 8.44 at ECT byte 97)"
 
 [axis.c223_row8]
-name   = "RPM row index (0xC124)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7]
-source = "function.rpm_row_c124"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Load 0x031C (0xCD42 rows of 0xC223)"
+unit   = "counts"
+values = [3277, 10767, 18257, 25747, 33236, 40726, 48216, 55706]
+source = "function.load_col_c223"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R32 = 0xCD42 low byte (0xA0C1), index = Y/16; bench row 0.8125 at load 9558); trace-6.md §1"
 
 [axis.c223_col10]
-name   = "Load column index (0xCD42)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-source = "function.load_col_c223"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "RPM (0xC124 columns)"
+unit   = "rpm"
+values = [825, 1025, 1450, 1875, 2300, 2867, 3433, 4000, 5350, 6700]
+source = "function.rpm_row_c124"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R30 = 0xC124(Ra4) >> 4 (0xA0B4), R34 = 10; Ra4 = rpm x 4; bench column 0.3125 at Ra4 3596); trace-6.md §1. Also the columns of 0xD3E8, 0xC43F, 0xD926 and 0xD976 (0xC124 Y/256)"
 
 [axis.isc_row6]
-name   = "ECT row index (0xD0A6)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5]
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Byte 0x0141, seconds since crank exit (0xD092 rows)"
+unit   = "s"
+values = [0, 10, 25, 40, 110, 180]
+source = "function.ceil_row_0141"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R32 = 0xD092 (0xAAF7), 8.8, index = Y/256; as axis.ceil_row6); 0x0141 timer: trace-6.md §4"
 
 [axis.isc_col7]
-name   = "Byte 0x0141 column index (0xD092)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6]
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "ECT Ra7 (0xD0A6 columns)"
+unit   = "counts"
+values = [-10, 10, 30, 40, 58, 75, 95]
+source = "function.ceil_ect_col"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R30 = 0xD0A6 << 4 (0xAAE6), R34 = 7 (0xAAFA); as axis.ceil_ect7)"
 
 [axis.iscd_row6]
-name   = "Idle-air demand 0x0320 row index (0xD0D4)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5]
-source = "function.iscd_row_0320"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Word 0x03A8 (0xD0B4 rows)"
+unit   = "counts"
+values = [0, 16384, 19661, 22937, 26214, 32768]
+source = "function.iscd_col_03a8"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R32 = 0xD0B4 (0xB055), 8.8, index = Y/256)"
 
 [axis.iscd_col10]
-name   = "Word 0x03A8 column index (0xD0B4)"
-unit   = "index"
-values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-source = "function.iscd_col_03a8"
-label  = "INFERENCE"
-src    = "anti-definition/trace-3.md section 0 (index axis; breakpoints in the normaliser)"
+name   = "Idle-air demand word 0x0320 (0xD0D4 columns)"
+unit   = "counts"
+values = [0, 205, 410, 819, 1638, 3277, 4096, 4915, 5324, 5734]
+source = "function.iscd_row_0320"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R30 = 0xD0D4 (0xB04B), R34 = 10 (0xB058), index = Y/256)"
 
 [table.ol_lambda]
-addr      = "0xCB12"
-name      = "Open-loop fuel (λ) vs ECT/ACT blend and word 0x031E"
-group     = "fuel"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "ol_row8"
-cols      = "ol_col10"
-used_when = "Open-loop path 0x939E (Re9.2 and R26.2 not both set)"
-note      = "8 x 10 (0xCAC2 + 0x50). Cell x 0xC9AE(ACT) << 2, less the 0xCAC2 cell, x word 0x0158, to 0x032E/0x0330 (0x9494). A/B: all cells 200 moved 0x032E 32000 to 50432 at idle, part and WOT. Same role as VET1 table.ol_lambda (0xC6D4)."
-label     = "FACT"
+addr         = "0xCB12"
+name         = "Open-loop fuel (λ) vs word 0x031E and ECT/ACT blend"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "ol_row8"
+cols         = "ol_col10"
+used_when    = "Open-loop path 0x939E (Re9.2 and R26.2 not both set; else table.ol_lambda_b)"
+note         = "8 x 10 (0xCAC2 + 0x50). Cell x 0xC9AE(ACT) << 2, less the 0xCAC2 cell, x word 0x0158, to 0x032E/0x0330 (0x9494). A/B: all cells 200 moved 0x032E 32000 to 50432 at idle, part and WOT. Same role as VET1 table.ol_lambda (0xC6D4)."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-3.md section 1; return 0x93C5"
+src          = "anti-definition/trace-3.md section 1; return 0x93C5"
 
 [table.ol_enrich]
-addr      = "0xCAC2"
-name      = "Enrichment subtractor (Δλ) vs ECT/ACT blend and byte Rbe"
-group     = "fuel"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "ol_row8"
-cols      = "ols_col10"
-used_when = "Open-loop path 0x939E"
-note      = "8 x 10 (0xCB12 - 0x50). Cell subtracted from the 0xCB12 term at 0x9402 (floor 0). A/B: cells 0 moved 0x032E 32000 to 32768 (idle, part) and 25344 to 26112 (WOT). Rbe as time since start is INFERENCE (not traced)."
-label     = "FACT"
+addr         = "0xCAC2"
+name         = "Enrichment subtractor (Δλ) vs byte Rbe and ECT/ACT blend"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "ols_row8"
+cols         = "ol_col10"
+used_when    = "Open-loop path 0x939E"
+note         = "8 x 10 (0xCB12 - 0x50): rows 0xC0EA(Rbe), columns 0xC118(ECT/ACT blend). Cell subtracted from the 0xCB12 term at 0x9402 (floor 0). A/B: cells 0 moved 0x032E 32000 to 32768 (idle, part) and 25344 to 26112 (WOT). Rbe counts seconds since crank exit (timer entry 0xBA76, trace-5 §1)."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-3.md section 1; return 0x9402"
+src          = "anti-definition/trace-3.md section 1; trace-7.md §1; return 0x9402"
 
 [table.tf_target]
-addr      = "0xCC52"
-name      = "Transient-fuel target (to 0x04E6) vs ECT and load"
-group     = "fuel"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "tf_row8"
-cols      = "tf_col10"
-used_when = "Every pass in the 0x9E5D routine"
-note      = "8 x 10 (0xCCA2 - 0x50). Cell x [Rf4+56] x 0xCBFA(RPM) << 1 to 0x04E6 ([R70+66], 0x9EAF); 0x04E6 - 0x0236 picks the rising (0xCCF2) or falling (0xCCA2) time-constant table at 0x9EE7. 0x04E6 read 21 idle, 27 part, 276 WOT. A/B: 0xCBE2 = 0 moved 0x04E6 21 to 171. Transient-fuel (wall-wetting) role INFERENCE."
-label     = "FACT"
+addr         = "0xCC52"
+name         = "Transient-fuel target (to 0x04E6) vs load and ECT"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "tf_col10"
+used_when    = "Every pass in the 0x9E5D routine"
+note         = "8 x 10 (0xCCA2 - 0x50). Cell x [Rf4+56] x 0xCBFA(RPM) << 1 to 0x04E6 ([R70+66], 0x9EAF); 0x04E6 - 0x0236 picks the rising (0xCCF2) or falling (0xCCA2) time-constant table at 0x9EE7. 0x04E6 read 21 idle, 27 part, 276 WOT. A/B: 0xCBE2 = 0 moved 0x04E6 21 to 171. Transient-fuel (wall-wetting) role INFERENCE."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-3.md section 2; return 0x9E97"
+src          = "anti-definition/trace-3.md section 2; return 0x9E97"
 
 [table.tf_tau_fall]
-addr      = "0xCCA2"
-name      = "Transient-fuel time constant, falling (to 0x04E4)"
-group     = "fuel"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "tf_row8"
-cols      = "tf_col10"
-used_when = "When 0x04E6 < 0x0236 (0x9EEC)"
-note      = "8 x 10 (0xCCF2 - 0x50). Rows and columns from R9E/Ra0 as set at 0x9E80/0x9E8A (INFERENCE). Cell x [Rf4+55] x 0xCC12(RPM) >> 14 to 0x04E4 ([R70+64], 0x9F38); then R1c = R20 << 8 / 0x04E4."
-label     = "INFERENCE"
-src       = "anti-definition/trace-3.md section 2; return 0x9F23"
+addr         = "0xCCA2"
+name         = "Transient-fuel time constant, falling (to 0x04E4)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "tf_col10"
+used_when    = "When 0x04E6 < 0x0236 (0x9EEC)"
+note         = "8 x 10 (0xCCF2 - 0x50): rows 0xC140(load), columns 0xCBE2(ECT). Cell x [Rf4+55] x 0xCC12(RPM) >> 14 to 0x04E4 ([R70+64], 0x9F38); then R1c = R20 << 8 / 0x04E4. Pair of table.tf_tau_rise."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 2; trace-6.md §1 (0x04E6); trace-7.md §1; return 0x9F23"
 
 [table.air_c223]
-addr      = "0xC223"
-name      = "Load x RPM table at 0xA0CF"
-group     = "fuel"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "c223_row8"
-cols      = "c223_col10"
-used_when = "When Re9.3 is clear or [Rf2+e] = 0 (0xA094)"
-note      = "8 x 10 (INFERENCE: the next lookup 0xC274 is 81 bytes on). Cell << 7 x [Rf2+c] + [Rf2+a], clamped 0..0x2D00, << 2, compared with [Rf2+12] (0xA0D4-0xA0F5). The same shape as VET1 table at 0x98BE (load x RPM). Use not traced; poking its row normaliser 0xC124 moved none of the words read."
-label     = "INFERENCE"
-src       = "anti-definition/trace-3.md section 2; return 0xA0CF"
+addr         = "0xC223"
+name         = "Injection angle vs load and RPM"
+group        = "fuel"
+signed       = false
+scale        = 4
+unit         = "° crank"
+decimals     = 0
+rows         = "c223_row8"
+cols         = "c223_col10"
+used_when    = "Running, when Re9.3 is clear or [Rf2+e] = 0"
+note         = "8 x 10 (0xC223-0xC272): rows 0xCD42(load), columns 0xC124(RPM). Cell + 0xC8CA(ECT), clamped 0..180 (0xA138), x 0.5 x [Rf2+c] + [Rf2+a], clamped 0..0x2D00, << 2, floored at [Rf2+12] (0), filtered ([Rfa+70]) into 0x0304 = cell x 256, which wraps at 0xB400 = 720 x 64; 0x030A = (0x0304 + 0x280) x 2 / 720, which 0x7033 turns into the per-bank injection phase bytes 0x0246/0x0247 once the engine is synced (R2e.4). All cells 50. A/B: cells 100 moved 0x0304 12800 to 25600 and 0x030A 37 to 72; a column gradient with 0xC124 Y = 0 moved 0x0304 19200 to 2560. Start or end of injection is not told apart."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x0304, 0xC223 size), §6; code 0xA0AD-0xA133, 0x7033-0x70A9; runs g3-ab1 E1, g3-ab2 E2b, g3-ab5, g3v-c223; return 0xA0CF"
 
 [table.isc_air_base]
-addr      = "0xD20A"
-name      = "Idle-air base vs ECT and byte 0x0141 (R18.1 set)"
-group     = "air"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "isc_row6"
-cols      = "isc_col7"
-used_when = "When R18.1 is set (0xAAFD); else table 0xD234"
-note      = "6 x 7 (0xD234 - 42). Cell x 0xD14C(R30) >> 2 to R20 (0xAB0F-0xAB12), the idle-air sum stored as 0x014C (0xAFF7). Same shape as VET1 table.isc_air_crank (0xCE6E)."
-label     = "FACT"
+addr         = "0xD20A"
+name         = "Idle-air base vs byte 0x0141 and ECT (R18.1 set)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "isc_row6"
+cols         = "isc_col7"
+used_when    = "When R18.1 is set (0xAAFD); else table 0xD234"
+note         = "6 x 7 (0xD234 - 42): rows 0xD092(0x0141, seconds since crank exit), columns 0xD0A6(ECT). Cell x 0xD14C(R30) >> 2 to R20 (0xAB0F-0xAB12), the idle-air sum stored as 0x014C (0xAFF7). R18.1 is always set here (byte 0xCF43 = 0). Same shape as VET1 table.isc_air_crank (0xCE6E)."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-3.md section 4; return 0xAB0F"
+src          = "anti-definition/trace-3.md section 4; trace-7.md §1, §4; return 0xAB0F"
 
 [table.isc_duty]
-addr      = "0xD25E"
-name      = "ISC duty vs idle-air demand (to Rb0)"
-group     = "air"
-signed    = false
-scale     = 1
-unit      = "counts"
-decimals  = 0
-rows      = "iscd_row6"
-cols      = "iscd_col10"
-used_when = "Every pass (idle, part, WOT, decel, cold)"
-note      = "6 x 10 (0xD234 + 42; the curve 0xD29A follows 60 bytes on). Rb0 = cell x [Rf4+88] + [Rf4+8a], capped 0x8000 (0xB063-0xB07E). A/B: cells 0 gave Rb0 0, cells 255 gave 32640 at idle, part and WOT. Rb0 does not drive HSO 6: at part load ch6 ran at 51.0 %, matching the boost duty 0x02E0 (16712), while Rb0 read 19968 (anti-definition/probes/hso6.jsonl, FACT). Which pin Rb0 drives is not traced. Same place as VET1 table 0xCEC2 (ISC transfer to Rb2). Rb0 read 14720 idle, 19968 part, 32384 WOT."
-label     = "FACT"
+addr         = "0xD25E"
+name         = "ISC duty vs word 0x03A8 and idle-air demand (to Rb0, DCO0)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "iscd_row6"
+cols         = "iscd_col10"
+used_when    = "Every pass (idle, part, WOT, decel, cold)"
+note         = "6 x 10 (0xD234 + 42; the curve 0xD29A follows 60 bytes on): rows 0xD0B4(0x03A8), columns 0xD0D4(0x0320). Rb0 = cell x [Rf4+88] + [Rf4+8a], capped 0x8000 (0xB063-0xB07E). A/B: cells 0 gave Rb0 0, cells 255 gave 32640 at idle, part and WOT. Rb0 drives the DUCE DCO0 width 0x0942 = Rb0 x 1736 / 32768 (period 0x0940 = 1735) through 0xB121 -> 0xBC6B; HWREF names that pin 'DCO0/HLOS ISC' (ISC valve: INFERENCE). It does not drive HSO 6, which carries the boost duty 0x02E0. Same place as VET1 table 0xCEC2 (ISC transfer to Rb2)."
+label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src       = "anti-definition/trace-3.md section 4; return 0xB063"
+src          = "anti-definition/trace-3.md section 4; trace-4.md §5 (runs g1-gates e, g1v-cfg); trace-7.md §1; return 0xB063"
 
 [function.ol_step_ect]
 addr         = "0xC90E"
@@ -2010,7 +2019,7 @@ src          = "anti-definition/trace-3.md section 1; return 0x9279"
 
 [function.ol_row_blend]
 addr         = "0xC118"
-name         = "ECT/ACT blend to row (open-loop fuel 0xCB12, 0xCAC2)"
+name         = "ECT/ACT blend to column (open-loop fuel 0xCB12, 0xCAC2)"
 group        = "fuel"
 width        = "byte"
 x_signed     = true
@@ -2019,16 +2028,16 @@ x_name       = "ECT/ACT blend (R30, 0x9628)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/16"
-y_unit       = "row"
+y_unit       = "column"
 y_decimals   = 2
 note         = "Input R30 = (ACT x w + ECT x (128 - w)) >> 7, w = [Rf4+40] or [Rf4+41] (scall 0x9628). Called twice (0x93AD, 0x93EA)."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 1; return 0x93AD"
+src          = "anti-definition/trace-3.md section 1; trace-7.md §1 (R30, the column); return 0x93AD"
 
 [function.ol_col_031e]
 addr         = "0xC15C"
-name         = "Word 0x031E to column (open-loop fuel 0xCB12)"
+name         = "Word 0x031E to row (open-loop fuel 0xCB12)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2037,12 +2046,12 @@ x_name       = "Word 0x031E"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/16"
-y_unit       = "column"
+y_unit       = "row"
 y_decimals   = 2
-note         = "0x031E is also compared with the RPM/ECT thresholds at 0xB7BB-0xB7E9 (a load word, INFERENCE; not traced)."
+note         = "To R32, the row of 0xCB12. 0x031E is the load word of the fuel and flag code: a copy of the MAF load 0x031C here, because byte 0xCF3E = 1 (trace-5 §1)."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 1; return 0x93B7"
+src          = "anti-definition/trace-3.md section 1; trace-5.md §1; trace-7.md §1; return 0x93B7"
 
 [function.ol_mult_act]
 addr         = "0xC9AE"
@@ -2064,7 +2073,7 @@ src          = "anti-definition/trace-3.md section 1; return 0x93CF"
 
 [function.ols_col_rbe]
 addr         = "0xC0EA"
-name         = "Byte Rbe to column (0xCAC2)"
+name         = "Byte Rbe to row (0xCAC2)"
 group        = "fuel"
 width        = "byte"
 x_signed     = false
@@ -2073,12 +2082,12 @@ x_name       = "Byte Rbe"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/16"
-y_unit       = "column"
+y_unit       = "row"
 y_decimals   = 2
-note         = "Rbe also gates the start-ECT idle-air adder (0xA950). Rbe as time since start: INFERENCE, not traced."
+note         = "To R32, the row of 0xCAC2. Rbe counts seconds since crank exit (timer entry 0xBA76, saturating 255). Rbe also gates the start-ECT idle-air adder (0xA950)."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 1; return 0x93F4"
+src          = "anti-definition/trace-3.md section 1; trace-5.md §1 (Rbe); trace-7.md §1; return 0x93F4"
 
 [function.ol_mult_rpm_c9ba]
 addr         = "0xC9BA"
@@ -2099,7 +2108,7 @@ src          = "anti-definition/trace-3.md section 1; return 0x95C9"
 
 [function.ol_mult_rpm_wot]
 addr         = "0xC9D2"
-name         = "Open-loop multiplier vs RPM, WOT (R3c, 0x961C path)"
+name         = "Open-loop λ multiplier vs RPM, WOT"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2110,13 +2119,14 @@ x_unit       = "counts"
 y_scale      = "1/128"
 y_unit       = "ratio"
 y_decimals   = 2
-note         = "When Rce.7 is clear, Rce.0 set and [Rf4+46] <= word 0x04F6 (0x9608-0x9613); high byte non-zero caps 0xFF. Flat 128 (1.0). Census: the only WOT-only read besides 0xC6BC."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 1; return 0x961C"
+note         = "When Rce.7 is clear, Rce.0 set and [Rf4+46] <= word 0x04F6 (0x9608-0x9613); high byte non-zero caps 0xFF. R3c multiplies the open-loop λ word 0x032E. Flat 128 (1.0). A/B at WOT: Y 256 took 0x032E 25344 to 50432 and 0x04EA 2893 to 1454 (less fuel); Y 64 took them to 12800 and 5730."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 1; trace-6.md §3, §6; runs g3-ab3, g3v-c9d2; return 0x961C"
 
 [function.rpm_row_c124]
 addr         = "0xC124"
-name         = "RPM to row (0xC223; R9E at 0x9D86)"
+name         = "RPM to column (0xC223, 0xD3E8, 0xC43F, 0xD926/0xD976, KAM adaptive cells)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2125,16 +2135,16 @@ x_name       = "RPM x 4 (Ra4)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
-y_unit       = "row"
+y_unit       = "column"
 y_decimals   = 2
-note         = "At 0xA0B4 >> 4 to the row of 0xC223; at 0x9D86 to R9E for the table wrapper 0x9FF3. A/B: Y = 0 moved none of the words read (destinations not read)."
+note         = "The column (R30) at every call site. At 0xA0B4 >> 4, the column of 0xC223 (0x0304). At 0x9D86 to R9E, the column of the KAM adaptive-fuel grid (index = load row x 10 + column, remapped by bytes 0xCDE2, RAM cells 0x0694/0x06EA, + 0x80 -> 0x0750/0x074E, 0x0100 = 1.0). At 0x6C7F the column of table 0xD3E8 (gated); at 0xB595 of 0xC43F; at 0xA312 of 0xD926/0xD976. A/B (Y words only): 0x0304 19200 to 2560 with a column gradient in 0xC223; 0x074E 208 to 195 and 0x04EA 1862 to 1745 with a ramp in the adaptive cells."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 2; return 0xA0B4"
+src          = "anti-definition/trace-3.md section 2; trace-6.md §3; trace-7.md §1, §3; code 0xA0AD-0xA0CC, 0x9D7F-0x9E12, 0x6C78-0x6C94; runs g3-ab2 E2b, E3b; return 0xA0B4"
 
 [function.tf_row_ect]
 addr         = "0xCBE2"
-name         = "ECT to row (transient-fuel tables)"
+name         = "ECT to column (transient-fuel tables)"
 group        = "fuel"
 width        = "byte"
 x_signed     = true
@@ -2143,16 +2153,16 @@ x_name       = "ECT (Ra7)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/16"
-y_unit       = "row"
+y_unit       = "column"
 y_decimals   = 2
-note         = "<< 4 to R9E (0x9E7D), the row of 0xCC52 via wrapper 0x9FF3. A/B: flat 0 moved 0x04E6 21 to 171 (idle), 27 to 226 (part), 276 to 857 (WOT)."
+note         = "<< 4 to R9E (0x9E7D), the column of 0xCC52, 0xCCA2 and 0xCCF2 via wrapper 0x9FF3. A/B: flat 0 moved 0x04E6 21 to 171 (idle), 27 to 226 (part), 276 to 857 (WOT)."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 2; return 0x9E7D"
+src          = "anti-definition/trace-3.md section 2; trace-7.md §1; return 0x9E7D"
 
 [function.tf_col_load]
 addr         = "0xC140"
-name         = "Load to column (transient-fuel tables)"
+name         = "Load to row (transient-fuel tables; 0xD3E8, 0xC43F, 0xD926/0xD976)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2161,12 +2171,12 @@ x_name       = "Load (0x031C)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
-y_unit       = "column"
+y_unit       = "row"
 y_decimals   = 2
-note         = "To Ra0 (0x9E8A), the column of 0xCC52 via wrapper 0x9FF3."
+note         = "To Ra0 (0x9E8A), the row of 0xCC52 via wrapper 0x9FF3. Also the row of 0xD3E8 (0x6C89), 0xC43F (0xB59F) and the desired-EGR tables (0xA312)."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 2; return 0x9E8A"
+src          = "anti-definition/trace-3.md section 2; trace-7.md §1; return 0x9E8A"
 
 [function.tf_mult_rpm]
 addr         = "0xCBFA"
@@ -2223,7 +2233,7 @@ src          = "anti-definition/trace-3.md section 2; return 0xA072"
 
 [function.load_col_c223]
 addr         = "0xCD42"
-name         = "Load to column (0xC223)"
+name         = "Load to row (0xC223)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2232,46 +2242,46 @@ x_name       = "Load (0x031C)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/16"
-y_unit       = "column"
+y_unit       = "row"
 y_decimals   = 2
-note         = "Byte to R32 (0xA0C1), the column of 0xC223."
+note         = "Byte to R32 (0xA0C1), the row of 0xC223 (stub 0x78B0: R32 is the row). Max Y 112 = row 7.0."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 2; return 0xA0C1"
+src          = "anti-definition/trace-3.md section 2; trace-6.md §1 (0xC223 size); trace-7.md §1; return 0xA0C1"
 
 [function.bp_div]
-addr         = "0xD9C6"
-name         = "BP divisor vs BP (0x0757)"
-group        = "sensor"
-width        = "byte"
-x_signed     = false
-y_signed     = false
-x_name       = "BP byte (0x0757)"
-x_scale      = 1
-x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
-note         = "Y to R41, R40 = Y << 7 (0xA5DF-0xA5E4), the divisor of the 0xD9D0 term x 0xEF00 (239 x 256). 0x0757 = 239 in every run. Like VET1 function 'BP factor vs BP (0x0757)'."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 3; return 0xA5DF"
+addr       = "0xD9C6"
+name       = "BP divisor vs BP (0x0757)"
+group      = "sensor"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP byte (0x0757)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Y to R41, R40 = Y << 7 (0xA5DF-0xA5E4), the divisor of the 0xD9D0 term x 0xEF00 (239 x 256). 0x0757 is BP, the MAP sample latched at key-on, or the default 239 (ram.bp); every census run read 239. Like VET1 function 'BP factor vs BP (0x0757)'."
+label      = "INFERENCE"
+src        = "anti-definition/trace-3.md section 3; return 0xA5DF"
 
 [function.bp_air_term]
-addr         = "0xD9D0"
-name         = "Airflow term x BP ratio (R40 at 0xA5FA)"
-group        = "sensor"
-width        = "word"
-x_signed     = false
-y_signed     = false
-x_name       = "Airflow (0x0098)"
-x_scale      = 1
-x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
-note         = "Y x 0xEF00 / R40 (from 0xD9C6) to R40 (0xA5EE-0xA5FA). Flat 0, so R40 = 0 in ANTI. Use of R40 not traced."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 3; return 0xA5EE"
+addr       = "0xD9D0"
+name       = "Airflow term x BP ratio (R40 at 0xA5FA)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Airflow (0x0098)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Y x 0xEF00 / R40 (from 0xD9C6) to R40 (0xA5EE-0xA5FA). Flat 0, so R40 = 0 here. R40 is the set point of a loop on 0x022C / 0x0742 (outputs 0x0228, 0x022A, 0x0226, 0x021C; trace-4 §8). That it is A9L's EGR (EVP feedback) loop is INFERENCE."
+label      = "INFERENCE"
+src        = "anti-definition/trace-3.md section 3; trace-4.md §8; return 0xA5EE"
 
 [function.start_ect_isc]
 addr         = "0xD17A"
@@ -2363,37 +2373,38 @@ src          = "anti-definition/trace-3.md section 3; return 0xA95E"
 
 [function.isc_d438]
 addr         = "0xD438"
-name         = "RPM threshold vs byte 0x0138 (R24.1); idle-air adder"
+name         = "Stop-speed threshold vs byte 0x0138 (R24.1); idle-air adder"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Byte 0x0138"
+x_name       = "Seconds stopped while warm (byte 0x0138)"
 x_scale      = 1
-x_unit       = "counts"
+x_unit       = "s"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "At 0xB6D8: Y << 5 + [Rf6+30] compared with Ra4, sets R24.1. At 0xA932 (Re2.2): + R40. Flat 0. Like VET1 'RPM threshold vs byte 0x0134 (R24.1)'."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 4; return 0xB6D8"
+note         = "At 0xB6D8: RPM x 4 < Y << 5 + [Rf6+30] (200) sets R24.1 (engine stopped), cleared above + [Rf6+32]. R24.1 warm sets Re2.1/Re2.2, so 0x0138 counts up in seconds while stopped and down after restart (Re2.0). At 0xA932 (Re2.2): + R40, the idle-air sum. Flat 0."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 4; trace-6.md §1 (R24.1); run g3-ab7; return 0xB6D8"
 
 [function.isc_base_mult]
-addr         = "0xD14C"
-name         = "Idle-air base multiplier vs R30 (R18.1 set)"
-group        = "air"
-width        = "byte"
-x_signed     = false
-y_signed     = false
-x_name       = "R30 (0xFF loaded at 0xAAC6 on this path)"
-x_scale      = 1
-x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
-note         = "Y to R20, then x the 0xD20A cell >> 2 (0xAB0F). 0xD13A when R18.1 is clear. Like VET1 'Idle-air table multiplier vs R1a'."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 4; return 0xAAD3"
+addr       = "0xD14C"
+name       = "Idle-air base multiplier vs R30 (R18.1 set)"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Y to R20, then x the 0xD20A cell >> 2 (0xAB0F). Used whenever R18.1 is set, which is always here: R18.1 is clear only when R26.6 is set and byte 0xCF43 > 3 (0xA9D0-0xA9DE); then 0xD13A. Like VET1 'Idle-air table multiplier vs R1a'."
+label      = "INFERENCE"
+src        = "anti-definition/trace-3.md section 4; trace-7.md §4; return 0xAAD3"
 
 [function.isc_rpm_adder]
 addr         = "0xD186"
@@ -2603,7 +2614,7 @@ src          = "anti-definition/trace-3.md section 4; return 0xB02D"
 
 [function.iscd_row_0320]
 addr         = "0xD0D4"
-name         = "Idle-air demand 0x0320 to row (ISC duty 0xD25E)"
+name         = "Idle-air demand 0x0320 to column (ISC duty 0xD25E)"
 group        = "air"
 width        = "word"
 x_signed     = false
@@ -2612,16 +2623,16 @@ x_name       = "Idle-air demand (0x0320)"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
-y_unit       = "row"
+y_unit       = "column"
 y_decimals   = 2
-note         = "To R30 (0xB04B), the row of 0xD25E. 0x0320 read 1864 idle, 3714 part, 6194 WOT; moved with the 0xC0B4, 0xD0FC, 0xD186 pokes."
+note         = "To R30 (0xB04B), the column of 0xD25E. 0x0320 read 1864 idle, 3714 part, 6194 WOT; moved with the 0xC0B4, 0xD0FC, 0xD186 pokes."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 4; return 0xB04B"
+src          = "anti-definition/trace-3.md section 4; trace-7.md §1; return 0xB04B"
 
 [function.iscd_col_03a8]
 addr         = "0xD0B4"
-name         = "Word 0x03A8 to column (ISC duty 0xD25E)"
+name         = "Word 0x03A8 to row (ISC duty 0xD25E)"
 group        = "air"
 width        = "word"
 x_signed     = false
@@ -2630,16 +2641,16 @@ x_name       = "Word 0x03A8"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
-y_unit       = "column"
+y_unit       = "row"
 y_decimals   = 2
-note         = "To R32 (0xB055), the column of 0xD25E."
+note         = "To R32 (0xB055), the row of 0xD25E."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-3.md section 4; return 0xB055"
+src          = "anti-definition/trace-3.md section 4; trace-7.md §1; return 0xB055"
 
 [function.load_thr_rpm_e7]
 addr         = "0xD382"
-name         = "Load threshold vs RPM (Re7.7)"
+name         = "High-load threshold vs RPM (Re7.7, timer 0x0139)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2650,13 +2661,14 @@ x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Compared with load 0x031C (0xB782); Re7.7 and byte 0x0139 follow. Flat 0."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 5; return 0xB782"
+note         = "Load 0x031C > Y (or R24.0) sets Re7.7 (0xB782-0xB78B), which runs timer 0x0139 up in 1/8 s until [Rf8+8] (16), then clears; below Y 0x0139 is zeroed. 0x0139 weights the spark limit term 0xD58E. Flat 0."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 5; trace-6.md §1 (Re7.7), §4 (0x0139); return 0xB782"
 
 [function.load_thr_ect_e2]
 addr         = "0xC92A"
-name         = "Load threshold vs ECT (Re2.7)"
+name         = "Open-loop load threshold vs ECT (Re2.7)"
 group        = "fuel"
 width        = "word"
 x_signed     = true
@@ -2667,13 +2679,14 @@ x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Word 0x031E <= Y sets Re2.7; hysteresis [Rf4+38] (0xB7BB-0xB7D0). Flat 62259."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 5; return 0xB7BB"
+note         = "Word 0x031E >= Y sets Re2.7; cleared below Y - [Rf4+38] (0xB7BB-0xB7D0). Re2.7 with timer 0x0140 >= 0xC8B2(road speed) requests open loop (R69.5, 0x92BD). Flat 62259."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 5; trace-6.md §1 (Re2.7), §6; run g3v-re27 (Y = 0: Re2 0x19 -> 0x99); return 0xB7BB"
 
 [function.load_thr_rpm_db6]
 addr         = "0xC946"
-name         = "Load threshold vs RPM (Rdb.6)"
+name         = "Open-loop load threshold vs RPM (Rdb.6)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2684,13 +2697,14 @@ x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Word 0x031E <= Y sets Rdb.6; hysteresis [Rf4+38] (0xB7DA-0xB7F2). Falls from 52429 below 2250 rpm to 24576 from 6500 rpm."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 5; return 0xB7DA"
+note         = "Word 0x031E >= Y sets Rdb.6; cleared below Y - [Rf4+38] (0xB7DA-0xB7F2). Rdb.6 and R26.2 set Re2.6, which with timer 0x0140 >= 0xC8BE(road speed) requests open loop (0x92CD). Falls from 52429 below 2250 rpm to 24576 from 6500 rpm."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 5; trace-6.md §1 (Re2.7); return 0xB7DA"
 
 [function.load_thr_rpm_db5]
 addr         = "0xC962"
-name         = "Load threshold vs RPM (Rdb.5)"
+name         = "Low-load threshold vs RPM (Rdb.5)"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -2701,9 +2715,1411 @@ x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Compared with load 0x031C, sets Rdb.5; hysteresis [Rf4+3a] (0xB805-0xB81A). Flat 0."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 5; return 0xB805"
+note         = "Load 0x031C <= Y sets Rdb.5; cleared above Y + [Rf4+3a] (0xB805-0xB81A). Rdb.5, R29.0 (road speed above [Rf4+7b]) and timer 0x0134 >= [Rf4+7a] set Re2.5, which with timer 0x0140 >= [Rf4+3c] requests open loop (0x92DD). Flat 0: never set while running."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 5; trace-6.md §1 (Re2.7); return 0xB805"
+
+# Definition entries from the open-items traces (research/05-hardware-io/anti-definition/
+# trace-4.md to trace-7.md): gated lookups, boost and HSI2, scalars and RAM variables.
+
+[axis.ols_row8]
+name   = "Byte Rbe, seconds since crank exit (0xC0EA rows of 0xCAC2)"
+unit   = "s"
+values = [0, 2, 4, 12, 20, 28, 60, 255]
+source = "function.ols_col_rbe"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §1, §2 (R32 = 0xC0EA(Rbe) at 0x93F4; index = Y/16); Rbe timer: trace-5.md §1"
+
+[axis.hso4_load5]
+name   = "Load (0x031C)"
+unit   = "counts"
+values = [0, 16384, 32768, 49152, 65536]
+label  = "FACT"
+src    = "anti-definition/trace-4.md §7 (row = byte 0x031D >> 2 at 0xBE91-0xBE95, << 4 in the stub 0x789E: integer row = 0x031C / 16384)"
+
+[axis.hso4_rpm5]
+name   = "RPM"
+unit   = "rpm"
+values = [0, 2048, 4096, 6144, 8192]
+label  = "FACT"
+src    = "anti-definition/trace-4.md §7 (column = Ra5 >> 1 at 0xBE8B, << 4 in the stub 0x789E: integer column = RPM / 2048); lookup_details 0xC20A at 900 rpm gave column 0.438"
+
+[axis.ol2_row]
+name   = "Word 0x031E (0xC996 rows of 0xCA72)"
+unit   = "counts"
+values = [26214, 29491, 32768, 36044, 39321, 42598, 45875, 52429]
+source = "function.ol2_row_031e"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §4, §6 (R32 = 0xC996(0x031E) (0x943D), 8.8; 0xCA72 + 80 = 0xCAC2 gives 8 x 10)"
+
+[axis.ol2_col]
+name   = "RPM (0xC97E columns of 0xCA72)"
+unit   = "rpm"
+values = [1875, 2321, 2768, 3214, 3661, 4107, 4554, 5000, 5700, 6700]
+source = "function.ol2_col_rpm"
+label  = "FACT"
+src    = "anti-definition/trace-7.md §4, §6 (R30 = 0xC97E(Ra4) (0x9433), R34 = 10; bench column 1.398 at 2500 rpm)"
+
+[table.boost_duty_wot]
+addr         = "0xC71F"
+name         = "Wastegate base duty, first seconds of WOT boost (accumulator x RPM)"
+group        = "air"
+signed       = false
+scale        = "100/128"
+unit         = "% duty"
+decimals     = 1
+rows         = "boost_acc9"
+cols         = "spk_rpm11"
+used_when    = "R24.0 (WOT), Reb.1 clear and 0x02DC != 0xFFFF (about the first 8 s of WOT boost); then table.boost_duty_base. Cell << 8 x 0xC51E(ACT) + 4 x PI -> duty 0x02E0 on HSO 6"
+note         = "9 x 11 = 99 bytes: rows 0x02DC >> 5 (0..8), columns R34 = 11 at 0x7ADF, as 0xC6BC; it ends where function.boost_int_tp (0xC782, read at 0x7A69) starts. Address set by ad3w R38,Rf2,55B at 0x7B01. A/B at WOT 4500 rpm, HSI2 200 Hz, within the first seconds: +40 -> 0x02E0 25128 -> 32768 (HSO 6 77 -> 100 %); all 0 -> 10024 (30 %); after about 4 s (0x02DC 32436) all 0 cut 26168 -> 9528; after 11 s no effect; no effect at part throttle. Scale as table.boost_duty_base."
+label        = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src          = "anti-definition/trace-4.md §2, §10; runs g1-ab w_c71fp40, w_c71f0, p_c71fp40, g1v-w3, g1v-boost, g1v-acc; lookup_details 0xC71F (rows 0-6 read)"
+
+[table.knock_count_cap]
+addr         = "0xD3E8"
+name         = "Knock count cap (load x RPM)"
+group        = "spark"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "c223_col10"
+used_when    = "When the knock accumulator 0x03EE reaches function.knock_threshold (same gate): Rc7 = min(Rc7 + 1, cell)"
+note         = "8 x 10 = 80 bytes, ends at 0xD438 (function.isc_d438). Rows 0xC140(load), columns 0xC124(RPM x 4), 10 columns (0x6C78-0x6C8C). Rc7 and 0x03EE are cleared when R61.6 drops (0x6D32-0x6D38). All 0 here, so Rc7 stays 0 even with the gate open."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §6; call 0x6C94 (R38 = Rf8 + 0xCA), 0x6C9D-0x6CAB; run g1-gates f (0xD35F = 1, 0xD352 = 0, 0x03EE written 0x7FFF: read 25-54 times, rows 0-7)"
+
+[table.hso4_ect_on]
+addr         = "0xC20A"
+name         = "HSO 4 switch-on ECT (load x RPM)"
+group        = "sensor"
+signed       = true
+scale        = 2
+unit         = "°F"
+decimals     = 0
+rows         = "hso4_load5"
+cols         = "hso4_rpm5"
+used_when    = "Byte 0xC1CD = 2 and Re9.2 (time since start past the start-ECT limit of 0xC7C4). HSO 4 on when ECT >= cell, else off"
+note         = "5 x 5 = 25 bytes, ends at 0xC223 (table.air_c223). On: command 0x14, Re0.6 clear; off: 0x04, Re0.6 set (0xBEC1, queue 0xBF1E). 0xC1CD = 0 forces on, 1 forces off; 0xC1CC = 1 picks HSO 4, else LSO bit 0. Re9.2: start ECT >= [0xCF38] 75 needs Rbe >= 20 s; > [0xCF39] 33 needs Rbe >= 60 and Rbf >= 30; else Rbe >= 210 and Rbf >= 120 (0x8099, bytes 0xC7C4). Cells 127 (never) below load 16384 and below 4096 rpm, 75 above. What HSO 4 drives is not in the ROM."
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §7; listing 0xBE75-0xBED1, 0x91F8-0x9205, 0x8099; runs g1-gates h (Re9.2 set at about 20 s, read 4004 times), g1-c20a (2500 rpm: cell 121 > ECT 97 -> 0x04; cells 0 -> 0x14; 0xC1CD = 0 -> 0x14)"
+
+[table.tf_tau_rise]
+addr         = "0xCCF2"
+name         = "Transient-fuel time constant, rising (to 0x04E4)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "tf_col10"
+used_when    = "When 0x04E6 >= 0x0236"
+note         = "8 x 10: rows 0xC140(load), columns 0xCBE2(ECT). Cell x [Rf4+55] x 0xCC32(RPM) >> 14 to 0x04E4 (0x9F23-0x9F2D); 0x9EE7-0x9EEC pick it by the sign of 0x04E6 - 0x0236. Pair of table.tf_tau_fall (0xCCA2). Read once in the decel run (row 3.1, column 8.44); not a census row. Cells 80..240."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §4; return 0x9F23; run g4-decel"
+
+[table.ol_lambda_b]
+addr         = "0xCA72"
+name         = "Open-loop fuel, second table (word 0x031E x RPM)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "ol2_row"
+cols         = "ol2_col"
+used_when    = "Re9.2 (time since start past the start-ECT limit) and R26.2; else table.ol_lambda"
+note         = "Rows 0xC996(0x031E), columns 0xC97E(Ra4), 10 columns (0x943D-0x9448); cell x R3c (0x9556), x 0xCA2A(ECT) x 0xC9AE(ACT) (0x944E-0x9462). Read at cruise 2500 rpm, VSS 110 Hz, 120 s."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §4, §6; run g4-cruise"
+
+[table.cl_period]
+addr         = "0xCBA2"
+name         = "Divisor R1a vs load and RPM (0x96C2 routine)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "cb82_load8"
+cols         = "cb82_rpm4"
+used_when    = "Running; [0xDB0B] replaces it when [0x015B] < 0 and [0xDB0A] != 0"
+note         = "Rows 0xC0F8(load), columns 0xCB62(Ra4), 4 columns (0x971A-0x9728), as table.table_04b8. Cell -> R1a; R1c = (R1e << 5) / R1a capped 0xE6 (0x9742-0x9758). Cells 15..51. Read in any run of about 60 s or more (idle 300 s, cruise, decel)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §8; return 0x972B; run g4-idle600"
+
+[table.c43f_flag]
+addr         = "0xC43F"
+name         = "Re6.7 flag map (load x RPM)"
+group        = "fuel"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "c223_col10"
+used_when    = "R29.4 clear"
+note         = "Rows 0xC140(load), columns 0xC124(Ra4), 10 columns (0xB58E-0xB5AD, Rf2+0x27B). Cell above [0xC206] = 13 sets Re6.7, below [0xC207] = 0 clears it (0xB5B0-0xB5C1); 0xC4B4 and 0xC490 follow. Cells 0 except 128 in the high-RPM columns of the upper rows. Not read in any run. The row count (8) is taken from the normaliser, not checked against the ROM spacing."
+label        = "FACT"
+field_labels = { name = "INFERENCE", rows = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6, §8; listing 0xB586-0xB5C1"
+
+[table.egr_desired_a]
+addr         = "0xD926"
+name         = "Desired EGR A (load x RPM)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "c223_col10"
+used_when    = "R28.0 (EGR on). Weight 0x0329 = 0xD8FA(0x0757)"
+note         = "Rows 0xC140(load), columns 0xC124(RPM x 4)/256, 10 columns (0xA312-0xA334). Blended with 0xD976 (same cells) by 0x0329 and 0xD910(BP), x 0xD904(ECT) x 0xD91C(ACT), x byte 0xD894, / [0xD88D] -> byte 0x0217 (desired EGR); 0x0214 = R98 x 0x0217 (0xA3AF-0xA3C9). 0xD894 = 0 here, so 0x0217 = 0. R28.0: part throttle, no crank, no Rdc fault bits 2-7, Rdf.4, and Rbe >= [0xD88E] 35 s (0x8099). Read at cruise. EGR (rather than canister purge) is INFERENCE: desired and measured flow as a share of air flow, and the measured share 0x0216 drives the A9L-style spark adders."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1 (0x0216), §9; trace-7.md §8; runs g2-c (527 reads), g2-e, g2-f, g4-cruise"
+
+[table.egr_desired_b]
+addr         = "0xD976"
+name         = "Desired EGR B (load x RPM)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "tf_row8"
+cols         = "c223_col10"
+used_when    = "R28.0 (EGR on). Weight 0xD910(0x0757)"
+note         = "Second table of the 0xA312 blend; cells equal to 0xD926 here."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1; trace-7.md §8; call 0xA352; lookup_details run g2-c: 527 reads, row 2.23, column 4.35"
+
+[function.boost_limit_rpm]
+addr         = "0xC584"
+name         = "Overboost limit and fallback boost target vs RPM"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (0x00A4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts (0x02F0 units)"
+y_decimals   = 0
+reference    = [[65535, 24576], [0, 24576]]
+note         = "Two uses. (1) 0x7CF5: when RPM x 4 > [0xC4E8] 11000, TP > [0xC4EA] 19200 and the error < -[0xC4E6] 4260, Reb.3 (overboost) is set if Y < 0x02F0. Reb.3 raises R2c.1 and fault 0x43 (0x3F1F). Reb.3 alone does not cut fuel: with the error below [0xC4F0] and the fault 0x43 counter 0x01BF past [0xDD41], Reb.6 sets Rae.0 -> Re5.2, which skips the injector scheduling. (2) 0x796A: when Reb.1 (sensor fault: Rdc.4, Rdc.5 or Rdc.7) the target 0x02E4 is Y and 0x02DC = 0xFFFF. 24576 = 28.7 inHg abs by function.boost_meas."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §1, §6, §10; runs g1-gates b_250 (WOT 4500 rpm, HSI2 250 Hz: read 79 times, Reb.3 set), g1v-pk (Y alone 0xFFFF: Reb 0x00, fuel runs), g1v-cut"
+
+[function.boost_tgt_knock]
+addr         = "0xC560"
+name         = "Boost target multiplier vs knock count (Rc7)"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "Knock count (Rc7)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/32768"
+y_unit       = "×"
+y_decimals   = 3
+note         = "Read only when HSI mask bit 1 (R0C.1, the HSI1 knock input) is set, i.e. when 0xD35F != 0; else R40 = 0x8000 (0x7999). Y to 0x02DE and R40, multiplies the 0xC5E0 cell (0x79CC); 0x02DE also divides the overboost test. Flat 1.0."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §6; 0x799D-0x79AE; run g1-gates f (0xD35F = 1, 0xD352 = 0: R0C = 0xE7, read 504-544 times)"
+
+[function.boost_tgt_rpm_sw]
+addr         = "0xC5A8"
+name         = "Boost target multiplier vs RPM (switch input mode)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (0x00A4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/32768"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[65535, 32768], [0, 32768]]
+note         = "Read when Rc9.7 is set and byte 0xD362 != 0 (0x79EC-0x79F3). Rc9.7 is the debounced off-chip input port 0x0930 bit 3 (0x58F4-0x5929). 0xD362 = 0 here, so never used; the same gate adds function.spark_limit_switch (0xD5B8) to the spark limit. Flat 1.0."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §6; run g1-gates g (0xD362 = 1, port 0x0930 = 0x08: Rc9 = 0x80, read 40 times)"
+
+[function.knock_threshold]
+addr         = "0xD3DC"
+name         = "Knock threshold vs RPM"
+group        = "sensor"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM / 32 (Ra4 >> 7)"
+x_scale      = 32
+x_unit       = "rpm"
+y_scale      = 16
+y_unit       = "counts (0x03EE)"
+y_decimals   = 0
+reference    = [[255, 32], [0, 32]]
+note         = "Y << 4 is compared with the knock accumulator 0x03EE (0x6C64-0x6C74); when 0x03EE >= it, it is reduced by it and the knock count Rc7 steps up to the cap of table.knock_count_cap. Gate: R60.7 (set per PIP at 0x605C), R61.6 and RPM x 4 < [0xD34E] 20000. R61.6 needs 0xD35F != 0 (knock enable), ECT > [0xD352] 127, RPM x 4 > [0xD34C] 3200 and load > [0xD350] 16384 (0x6D0F-0x6D2B); 0xD35F = 0 and 0xD352 = 127 keep it off here."
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src          = "anti-definition/trace-4.md §6; run g1-gates f (0xD35F = 1, 0xD352 = 0, 0x03EE written 0x7FFF, WOT 4500 rpm: R61 = 0x40, read 327-356 times)"
+
+[function.spark_limit_switch]
+addr         = "0xD5B8"
+name         = "Spark limit adder vs RPM (switch input mode)"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "RPM (0x00A4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/128"
+y_unit       = "°"
+y_decimals   = 2
+reference    = [[65535, 0], [0, 0]]
+note         = "Read when Rc9.7 (debounced input port byte 0x0930 bit 3) and byte 0xD362 != 0 (0x2466-0x246D; 0xD362 = 0 here: never). Added to the spark limit 0x0506 at 0x2476. Flat 0. Same gate as function.boost_tgt_rpm_sw."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §5, §9; trace-4.md §6; code 0x2466-0x2479; runs g2-k (Y = -1024 moved 0x0506 7097 -> 6073), g2v-spk, g2v-spk2 (Y = +512: +512 net), g1-gates g"
+
+[function.spark_cap_vss]
+addr         = "0xD802"
+name         = "Spark limit over MBT vs road speed (R87.0)"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = true
+x_name       = "Road speed byte 0x04EF"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 0.5
+y_unit       = "°"
+y_decimals   = 1
+reference    = [[255, 0], [0, 0]]
+note         = "When R87.0 the 0x0516 limit is MBT 0x0510 + Y << 6 instead of byte 0xD32D x 32 (0x28CC-0x28DC). R87.0 needs HSI5 enabled and the speed byte 0x039B past bytes 0xD882-0xD885 (all 255 here: never) and not above 0xDADC (150). Flat 0: spark capped at MBT."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §5; trace-7.md §6, §9; runs g2-g (VSS 0-300 Hz: R87 = 0), g2-h (0xD884/0xD885 = 16: R87.0 set, 750 reads; Y = -32 -> 0x0516 = MBT - 2048), g4v-r87"
+
+[function.egr_bp_weight_b]
+addr         = "0xD910"
+name         = "Desired EGR B weight vs 0x0757 (BP)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP byte 0x0757"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[255, 0], [216, 0], [212, 128], [0, 128]]
+note         = "Complement of 0xD8FA (the weight of table A). Used with table.egr_desired_a (R28.0)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1; trace-7.md §8; call 0xA358, input 0x0757; run g2-c (527 reads), g4-cruise"
+
+[function.egr_ect_mult]
+addr         = "0xD904"
+name         = "Desired EGR multiplier vs ECT"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (0x00A7)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[127, 125], [128, 125]]
+note         = "Flat 125. Used with table.egr_desired_a (R28.0)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1; trace-7.md §8; signed-byte stub 0x7768 at 0xA365, input 0x00A7"
+
+[function.egr_act_mult]
+addr         = "0xD91C"
+name         = "Desired EGR multiplier vs ACT"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT (0x00A8)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+reference    = [[127, 128], [128, 128]]
+note         = "Flat 128. Used with table.egr_desired_a (R28.0)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1; trace-7.md §8; stub 0x7768 at 0xA36F, input 0x00A8"
+
+[function.egr_flow_valve]
+addr         = "0xD9F8"
+name         = "EGR flow vs valve feedback 0x0228"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Word 0x0228"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+reference    = [[65535, 18809], [32512, 18809], [20480, 16384], [10240, 11469], [5120, 8520], [3072, 6226], [1536, 4260], [768, 2949], [256, 1311], [0, 0]]
+note         = "Read when R69.2 (EGR commanded), Rdc & 0xE8 = 0 and byte 0x015B >= 0. x 0xDDD2(word 0x0756 x 256 / 0x3BC) -> 0x0224; 0x0216 = filtered 0x0224 x 100 / 0x0212, which scales the spark adders (0x0504 += 0x0216 x 32). 0x0228 is the filtered valve feedback (0 on the bench)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1, §9; call 0xA662; runs g2-f, g2v-egr (0xD894 = 0x80, Y at X=0 = 0x2000: 0x0224 = 8085, 0x0216 = 41, 0x0504 +1312)"
+
+[function.egr_flow_pressure]
+addr         = "0xDDD2"
+name         = "EGR flow vs pressure word 0x0756"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Word 0x0756 x 256 / 0x3BC"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+reference    = [[65535, 65533], [44973, 54289], [36700, 49042], [26214, 41448], [13107, 29308], [5243, 18537], [2621, 13106], [1311, 9322], [262, 4668], [0, 0]]
+note         = "As function.egr_flow_valve (R69.2). R74 = 0x07C0 at run time, so [R74+96] = 0x0756 (BP word)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1; call 0xA658; run g2-f"
+
+[function.bp_hsi2]
+addr         = "0xC0D2"
+name         = "HSI2 frequency to BP byte 0x0126 (BP-sensor mode)"
+group        = "sensor"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "HSI2 frequency x 256 (0x065B9AAB / edge period, 0x83B0-0x83B8)"
+x_scale      = "1/256"
+x_unit       = "Hz"
+y_scale      = "1/256"
+y_unit       = "counts (0x0126)"
+y_decimals   = 0
+note         = "Used only when byte 0xC4D8 = 0 (0x8537 skips the BP routine 0x81A8 otherwise; 0xC4D8 = 1 here), Rdc.2 clear, 0x0137 <= [0xDC9C] 154, period >= [0xDC8A] 1430 ticks, >= 2 edges. (Y + 0x80) >> 8 -> 0x0126 (0x83C2), filtered by 0x83D6 into 0x0756. Pairs (65535,63441) (41537,63441) (35414,47221) (29912,30883) (0,30883): 121 below 117 Hz, 248 at 162 Hz. Poke 0xC4D8 = 0: 0x0126 = 121 at 60/100 Hz, 189 at 140 Hz. With 0xC4D8 = 1 BP is the key-on MAP sample instead (ram.bp)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6, §9; listing 0x81A8, 0x8337-0x83D5, 0x8537; runs g4-exp c4d8_60/100/140, g4v-gates"
+
+[function.d076_r98]
+addr         = "0xD076"
+name         = "TP failure substitute vs airflow R98 (Rdc.4)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Word R98 (airflow)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Used when Rdc.4 (TP fault: 0x0118 outside [0xDB88] 3200 .. [0xDB86] 63360, 0x84EF-0x84FD), Rda.7 clear and R98 >= [0xD046] 614. Ra2 (TP word) = Y + [0xC002] (16000), cap 0xFFFF; Ra2 - Rca -> R90 (0x851A-0x8533). Read with ad7 = 0 or 1023 (Rdc = 16): R98 2224 gave Ra2 22659 = 16000 + 6659."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6, §9; runs g4-oor tp0/tp1023, g4-hiload, g4v-gates; return 0x851A"
+
+[function.ol_mult_load_rd8]
+addr       = "0xDDFA"
+name       = "Open-loop multiplier vs load (Rd8.7)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load 0x031C"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "First choice of R3c in 0x9556, when Rd8.7 (0x9559). Rd8.7 comes from 0x8BE4-0x8C07 ([0x01A4] <= [0xDD26] 100 and more); not driven, not read."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; listing 0x9556-0x9563, 0x8BE4-0x8C0F"
+
+[function.ol_mult_speed]
+addr       = "0xCA58"
+name       = "Open-loop multiplier vs road speed (R87.0)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Road speed 0x04EF"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Second choice of R3c in 0x9556 (after 0xDDFA on Rd8.7, before 0xC9F2 on Re3.1, else 0xC9BA/0xC9D2), when R87.0 (0x9565). R87.0 needs 0x039B past 0xD882-0xD885, all 0xFF here, so never as calibrated; read with 0xD884/0xD885 poked."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6, §9; listing 0x9556-0x9571, 0x9051-0x9098; run g4v-r87"
+
+[function.ol_mult_rpm_re3]
+addr         = "0xC9F2"
+name         = "Open-loop multiplier vs RPM (Re3.1)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM x 4 (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Third choice of R3c in 0x9556, when Re3.1 (0x9571). Re3.1 needs ECT inside [0xC7CF]..[0xC7CE] = 127..0, an empty window, and 0x0139 >= [0xC7D0] 40, which 0x0139 (capped at [0xD326] 16) never reaches, plus Re9.2 and Rce.0 clear: never as calibrated. R3c = Y x 0xD8FA(0x0757) (0x957B-0x9585); if no overflow, + 0xCA0E(RPM) x 0xD396(0x0757) (0x958D-0x95A6)."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6, §7; trace-6.md §4 (0x0139); listing 0x9208-0x9247, 0x9571-0x95A9; run g4-exp re3"
+
+[function.ol_mult_rpm_re3b]
+addr         = "0xCA0E"
+name         = "Open-loop multiplier vs RPM, second term (Re3.1)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM x 4 (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "As function.ol_mult_rpm_re3, when the first product did not overflow (0x9588). Never as calibrated."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6; listing 0x958D"
+
+[function.ol_mult_bp_re3b]
+addr       = "0xD396"
+name       = "BP factor on 0xCA0E (Re3.1)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "BP byte 0x0757"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "As function.ol_mult_rpm_re3b. Never as calibrated."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; listing 0x9597"
+
+[function.ol2_ect]
+addr       = "0xCA2A"
+name       = "ECT multiplier on the second open-loop table 0xCA72"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT Ra7"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Used with table.ol_lambda_b (Re9.2 and R26.2)."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §4; return 0x9455; run g4-cruise"
+
+[function.ol2_col_rpm]
+addr         = "0xC97E"
+name         = "RPM to column (second open-loop table 0xCA72)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM x 4 (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+note         = "To R30 (0x9433), the column of 0xCA72; used with table.ol_lambda_b."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "anti-definition/trace-7.md §4; return 0x9433; run g4-cruise"
+
+[function.ol2_row_031e]
+addr       = "0xC996"
+name       = "Word 0x031E to row (second open-loop table 0xCA72)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Word 0x031E"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+note       = "To R32 (0x943D), the row of 0xCA72; used with table.ol_lambda_b."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §4; return 0x943D; run g4-cruise"
+
+[function.tf_tau_rise_rpm]
+addr         = "0xCC32"
+name         = "RPM multiplier on the rising time constant (0x04E4)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM x 4 (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Used with table.tf_tau_rise (0x04E6 >= 0x0236). Pair of 0xCC12 (falling)."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "anti-definition/trace-7.md §4; return 0x9F03; run g4-decel"
+
+[function.tf_rise_ect]
+addr       = "0xCBEE"
+name       = "ECT byte R18 on the rising transient path"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT Ra7"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Used with table.tf_tau_rise; the falling path loads the constant [0xC7F2] instead (0x9F0C)."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §4; return 0x9EF9; run g4-decel"
+
+[function.isc_base_mult_b]
+addr       = "0xD13A"
+name       = "Idle-air base multiplier vs R30 (R18.1 clear)"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Alternative to 0xD14C when R18.1 is clear: R26.6 set and byte 0xCF43 > 3 (0xA9D0-0xA9DE), never as calibrated (0xCF43 = 0). Y -> R20, x 0xD234 cell >> 2 (0xAB07-0xAB12). Read with 0xCF43 poked to 4 or 5."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §4; runs g4-cf43_4, g4-cf43_5"
+
+[function.ol_step_ect_b]
+addr       = "0xC91C"
+name       = "Open-loop multiplier step interval vs ECT (Re1.0 set)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT Ra7"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Limit for counter 0x013C (0x9282); alternative to 0xC90E when Re1.0: byte 0xCF43 = 5, Rc9.4 set and Rc9.5 clear (0x8734-0x8742). Never as calibrated (0xCF43 = 0); not read."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §4; trace-5.md §8; listing 0x86E5-0x8747, 0x926F-0x929E"
+
+[function.c178_ratio]
+addr         = "0xC178"
+name         = "Correction term vs ratio R1c (0x976C)"
+group        = "fuel"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "R1c = (R1e << 5) / cell(0xCBA2), capped 0xE6"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Used with table.cl_period when Re8.0 (R27.0) is clear. Y x (R1e - R1a) << 4 / (cell(0xCB82) x 0xF000 / Ra4) into the per-bank word [R16+0x32A]; 0x100 - Y when R18.0 (0x9773-0x97A6)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §8; return 0x9773; run g4-idle600"
+
+[function.cbc2_speed]
+addr       = "0xCA66"
+name       = "Multiplier vs road speed on the signed table 0xCBC2 (to 0x0308)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Road speed 0x04EF"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 2
+note       = "Used with table.cl_period. Flat 128 (1.0). Y x signed cell(0xCBC2: rows 0xC0F8, columns 0xCB62, 4 columns) >> 7 -> 0x0308 (0x96E4-0x96F8)."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §8; return 0x96F1; run g4-idle600"
+
+[function.ol_cnt_limit_b]
+addr       = "0xC098"
+name       = "R26.6 time limit vs ECT (0xCF43 > 3)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT Ra7"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Used when Re1.7 is set, Re1.0 is clear and byte 0xCF43 > 3 (0x8779-0x878C); never as calibrated (0xCF43 = 0). R26.6 set when timer 0x0343 < Y (0x8793-0x8798). Flat 0. Read with 0xCF43 poked to 4."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; trace-5.md §8; run g4-cf43_4d"
+
+[function.isc_decel_cap_b]
+addr       = "0xD1CA"
+name       = "Decel idle-air cap (0xCF43 > 3, 0x03E2 below [0xCFE4])"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "R3c"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "Used when R9A.0, byte 0xCF43 > 3 and 0x03E2 < [0xCFE4] (0xAD57-0xAD68); never as calibrated. Alternative to 0xD1B6 (and 0xD1E6); min with R1c -> 0x0150 (0xAD83-0xAD8B). Flat 0. Read with 0xCF43 poked to 4."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; run g4-cf43_4d"
+
+[function.isc_decel_cap_c]
+addr       = "0xD1E6"
+name       = "Decel idle-air cap (0xCF43 > 3, 0x03E2 at or above [0xCFE4])"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "R3c"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "As function.isc_decel_cap_b with 0x03E2 >= [0xCFE4]. Not read."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; listing 0xAD5F-0xAD73"
+
+[function.da92_flow]
+addr         = "0xDA92"
+name         = "Re9.6 term vs airflow R98 (0xCF43 >= 3)"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "R98 (airflow)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Used when Re7.3, Rc2 >= [0xCF98] and (Rdb.4 clear or [0xCF97] != 0) (0xB261-0xB274), enabled by byte 0xCF43 >= 3; never as calibrated. 0 below 1229, 128 from 2765. Product 0xDA92 x 0xDA62 x 0xDA6E -> R34, sets Re9.6 (0xB27D-0xB2A0), filtered into 0x033A. Read with 0xCF43 poked to 3-5 in the trace-7 drive; a drive with VSS from the start did not read it."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-7.md §6, §9; runs g4-cf43_4d, g4v-cf43"
+
+[function.da62_013d]
+addr       = "0xDA62"
+name       = "Re9.6 term factor vs byte 0x013D"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x013D"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "As function.da92_flow. 0 at 0, 128 from 60."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; return 0xB28C"
+
+[function.da6e_013e]
+addr       = "0xDA6E"
+name       = "Re9.6 term factor vs byte 0x013E"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x013E"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "As function.da92_flow. 0 at 0, 128 from 32."
+label      = "FACT"
+src        = "anti-definition/trace-7.md §6; return 0xB299"
+
+[scalar.map_sensor_on_hsi2]
+name      = "MAP sensor on HSI2"
+addr      = "0xC4D8"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+note      = "Non-zero runs the MAP path 0x7E2F/0x7ECE/0x7D1A inside the boost routine (0x7920) and takes BP from MAP at key-on; 0 runs the BP-sensor path 0x81A8 (0x8537): HSI2 through 0xC0D2 when 0xC1E4 != 0 (0x8337), else BP inferred from MAF load (0x829C). With 0 the boost loop's measured value 0x02F0 is the MAF load 0x031C."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §1, §10; trace-7.md §6; runs g1v-bp (0xC4D8 = 0: 0x02F0 = 0x031C, BP 239), g4v-gates"
+
+[scalar.bp_default]
+name         = "Default BP"
+addr         = "0xD048"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "inHg"
+reference    = 239
+note         = "<< 8 into 0x0756 when the key-on MAP sample fails and the KAM flag 0x0744.7 is clear (0x7FE6-0x7FF3); also loaded at 0x8E09 in BP-sensor mode. 239 / 8 = 29.9 inHg."
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "anti-definition/trace-4.md §1, §3; trace-7.md §6"
+
+[scalar.output_config]
+name      = "Output configuration index"
+addr      = "0xD878"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 13
+note      = "x 2 indexes the word table 0x8AA6 into Rdf (0x8B09-0x8B30); 14 sets Re6.4 (0x8B33-0x8B38), which moves the boost PWM to HSO 7 (0x7D87, table 0x5432); it also selects the discrete outputs in 0xBE04 (13: HSO 7 from Re7.1 when [0x0419] != 0). 12 gives another output configuration (HSO 6 at 52.6 %), not traced."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §4, §10; runs g1-gates d, g1v-cfg (13: Re6 0x21, HSO 6 33.5 %; 14: Re6 0x71, HSO 7 33.5 %, HSO 6 steady)"
+
+[scalar.boost_p_gain]
+name      = "Boost P gain"
+addr      = "0xC4FC"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 819
+note      = "Error x it (sml2w at 0x7A45) -> 0x02E8."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §2, §10; runs g1-ab (doubled: 0x02E8 195 -> 391 at WOT), g1v-boost (83 -> 167)"
+
+[scalar.boost_i_gain]
+name      = "Boost I gain"
+addr      = "0xC4F2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 156
+note      = "Error x it added to the integral 0x02E2 (0x7A89-0x7ABD)."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §2; run g1-gates a (doubled with the WOT limit raised: 0x02E2 rose 2340 in 0.5 s against 1160)"
+
+[scalar.boost_i_max_wot]
+name      = "Boost integral upper limit (TP above 0xC782)"
+addr      = "0xC4F6"
+width     = "word"
+signed    = true
+scale     = 8
+unit      = "counts (0x02E2)"
+reference = 1229
+note      = "Limits [0xC4F6]/[0xC4F4] (1229 / -819, x 8) apply when TP > 0xC782(RPM), else [0xC4FA]/[0xC4F8] (0 / 0: no integral). 0x02E2 sat at 9832 = 1229 x 8 at WOT."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §2, §10; runs g1-ab w_ilimhi (4000: 0x02E2 15503, duty 30800, HSO 6 92 %), g1v-boost (4000: 0x02E2 9832 -> 11632)"
+
+[scalar.boost_err_open]
+name      = "Boost error for the fixed duty"
+addr      = "0xC4DE"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "counts (0x02E6)"
+reference = 5734
+note      = "Error 0x02E6 above it sets Reb.7 and the duty [0xC4E2] 16712 (51 %) with the PI cleared (0x7B91-0x7BE2); clears again below it less [0xC4DC] 410."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §2; run g1-loop (part closes from 160 Hz, WOT from 190 Hz)"
+
+[scalar.boost_acc_threshold]
+name      = "Boost-time accumulator threshold"
+addr      = "0xC500"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts (0x02F0)"
+reference = 39322
+note      = "0x02DC rises at WOT while 0x02F0 > it (about 8160/s, saturating 0xFFFF), else it decays (0x7C66-0x7C9A). 0x02DC = 0xFFFF switches the WOT base duty from 0xC71F to 0xC64E."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §2, §10; listing 0x7C6D; run g1v-acc"
+
+[scalar.overboost_cut_error]
+name      = "Overboost fuel-cut error"
+addr      = "0xC4F0"
+width     = "word"
+signed    = true
+scale     = 1
+unit      = "counts (0x02E6)"
+reference = 61276
+note      = "-4260 signed. Error 0x02E6 below it, with the fault 0x43 counter 0x01BF > [0xDD41], sets Reb.6 -> Rae.0 -> Re5.2, which skips the injector scheduling: the overboost fuel cut (0x3F33-0x3F49, 0x60A8, 0x721E, 0x724C)."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §1, §10; run g1v-cut (0x8000: Reb.6 stays clear and HSO 0 pulses)"
+
+[scalar.overboost_cut_hyst]
+name      = "Overboost fuel-cut hysteresis"
+addr      = "0xC4EE"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "counts (0x02E6)"
+reference = 819
+note      = "Reb.6 clears at 0x3F63 once the error is above [0xC4F0] + this."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §1"
+
+[scalar.fault43_threshold]
+name      = "Fault 0x43 (overboost) count threshold"
+addr      = "0xDD41"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "counts (0x01BF)"
+reference = 250
+note      = "[Rfe + 0x1AA + 0x43]. Past it the fault logger 0x40F8 sets code bit 0x0760.3 and Rd6.7, and the overboost test can set Reb.6 (fuel cut)."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §1, §10; run g1v-cut (255: no cut)"
+
+[scalar.knock_enable]
+name      = "Knock input (HSI1) and HSO 9 output enable"
+addr      = "0xD35F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+note      = "Non-zero sets HSI mask bit 1 (the HSI1 knock input) and allows R61.6 (0x6D25), which gates 0xC560, 0xD3DC and 0xD3E8. The HSO 9 routine 0x6BA8 also returns at once while it is 0."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §6 (run g1-gates f: R0C 0xE7); trace-6.md §1 (0x0312; run g3-ab1 E5: HSO 0x19/0x09 commands)"
+
+[scalar.knock_ect_min]
+name      = "Knock window minimum ECT"
+addr      = "0xD352"
+width     = "byte"
+signed    = true
+scale     = 1
+unit      = "counts"
+reference = 127
+note      = "R61.6 needs ECT > it (0x6D0F-0x6D2B); 127 is a value no signed ECT byte exceeds, so the knock path stays off even with 0xD35F set."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §6; run g1-gates f (0xD352 = 0 opened the window)"
+
+[scalar.switch_mode_enable]
+name      = "Switch-input mode enable"
+addr      = "0xD362"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+note      = "With Rc9.7 (port 0x0930 bit 3) reads 0xC5A8 (boost target) and 0xD5B8 (spark) (0x79EF, 0x2469)."
+label     = "FACT"
+src       = "anti-definition/trace-4.md §6; trace-5.md §5; runs g1-gates g, g2-k"
+
+[scalar.egr_gain]
+name         = "Desired EGR multiplier"
+addr         = "0xD894"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+reference    = 0
+note         = "Multiplies the desired-EGR blend into byte 0x0217 (0xA381), plus byte 0xD893 (0). At 0 desired EGR is 0, so the measured share 0x0216 stays 0: EGR is calibrated out."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1, §9; runs g2-e, g2v-egr (0x80: 0x0217 = 11)"
+
+[scalar.option_cf43]
+name      = "Strategy option byte 0xCF43"
+addr      = "0xCF43"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+note      = "Selects Re1.7 (trace-5 §8): 0 keeps it clear, so R26.6 is always clear and the spark ceiling always comes from 0xD6F6. Values above 3 enable 0xC098, 0xD13A, 0xD1CA/0xD1E6 and 0xCA38; 5 with Rc9.4/Rc9.5 enables 0xC0A6 and 0xC91C; 3 or more enables the 0xDA92 group and suppresses the R2a.5 latch (0x2B27, 0x2B6E)."
+label     = "FACT"
+src       = "anti-definition/trace-5.md §1, §8; trace-7.md §5, §6; code 0x86E5-0x8747; runs g4-cf43_3/4/5, g4v-cf43"
+
+[scalar.hiload_time_cap]
+name      = "High-load timer cap (0x0139)"
+addr      = "0xD326"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 16
+note      = "Re7.7 clears when 0x0139 reaches it (0xB78E-0xB79B)."
+label     = "FACT"
+src       = "anti-definition/trace-6.md §1 (Re7.7), §6; timer rate from table 0xBA73; run g3v-timers (0x0139 16 at 2.5 s)"
+
+[scalar.r2a5_exit_speed]
+name         = "Road speed that ends the R2a.5 mode with a software restart"
+addr         = "0xCFB8"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "counts (0x04EF)"
+reference    = 4
+note         = "Entry 0x2B4B-0x2B88 sets R2a.5 when road speed 0x04EF <= it (with Rc.5) about 6.2 s after start; exit test 0x2B1C-0x2B3F: 0x04EF > it with R2a.5 and Rc.5 -> jump 0x5149, the software restart (RAM clear 0x0016-0x0691)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §2; trace-7.md §5, §9; trace-5.md §8; single-step g3v-hsi5b; runs g3v-hsi5c, g4-istop, g4v-istop (07 runs, 08 stops at VSS 0x04EF = 8)"
+
+[ram.bp]
+name         = "BP"
+addr         = "0x0757"
+width        = "byte"
+signed       = false
+scale        = 0.125
+unit         = "inHg"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "anti-definition/trace-4.md §1, §10; trace-7.md §6, §9: high byte of 0x0756 = MAP 0x041C << 2 sampled with the engine stopped (R66 26-1999 ms after power-up), kept only when the key was on for 5 s before the engine turned (Rad.5 and 0x0744.7); else the retained 0x0756 when 0x0744.7 is set (KAM: INFERENCE), else 0xD048 (239); writers 0x7EF5, 0x7FF3 (MAP mode), 0x83FB, 0x8E0E/0x8E12 (BP-sensor mode)"
+
+[ram.map]
+name         = "MAP"
+addr         = "0x02F8"
+width        = "word"
+signed       = false
+scale        = "1/512"
+unit         = "inHg"
+label        = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src          = "anti-definition/trace-4.md §1, §3: function.map_freq output, stored 0x7EB4"
+
+[ram.boost_meas]
+name   = "Boost loop measured value"
+addr   = "0x02F0"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-4.md §3: function.boost_meas of 0x02F8 (or 0x041C)"
+
+[ram.boost_target]
+name   = "Boost target"
+addr   = "0x02E4"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "counts (0x02F0 units)"
+label  = "FACT"
+src    = "anti-definition/trace-2.md B1; trace-4.md §3"
+
+[ram.boost_duty]
+name         = "Wastegate duty (HSO 6)"
+addr         = "0x02E0"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §2: 0x02E0 / 32768 matched the HSO 6 duty in every closed-loop run (e.g. 12052 = 36.8 %, measured 36.2 %)"
+
+[ram.isc_duty]
+name         = "ISC duty (Rb0, to DCO0)"
+addr         = "0x00B0"
+width        = "word"
+signed       = false
+scale        = "100/32768"
+unit         = "%"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-4.md §5, §10: Rb0 x 1736 / 32768 -> DUCE DCO0 width 0x0942 (period 0x0940 = 1735) via 0xB121 -> 0xBC6B; runs g1-gates e, g1v-cfg"
+
+[ram.wot]
+name  = "WOT (R24.0)"
+addr  = "0x0024"
+bit   = 0
+label = "FACT"
+src   = "anti-definition/trace-4.md §2; trace-5.md §2: set with Rce = 1 when TP word R90 > [0xD880] 40000 (+ [0xD87C] 320) at 0x8194-0x8197, cleared at 0x819E/0x81A4"
+
+[ram.fault43_count]
+name   = "Fault 0x43 (overboost) counter"
+addr   = "0x01BF"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-4.md §1, §10: [0x017C + 0x43] in the fault logger 0x40F8, counts up and saturates at 0xFF (0x4160-0x41A7); 0 -> 255 at 245 Hz (g1v-obdiff)"
+
+[ram.rbe]
+name   = "Seconds since crank exit (Rbe)"
+addr   = "0x00BE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-5.md §1: timer entry 0xBA76 (1 s while Rda.7 is clear, saturating 255), cleared at 0xB655 while Rda.7; runs g2-b, g2-d"
+
+[ram.idle_time]
+name   = "Seconds at idle with low air flow (0x0528)"
+addr   = "0x0528"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-5.md §1: timer entries 0xBB9C/0xBBA1 (+1 s while Re9.7, -1 s while Re9.4), 0 when 0x015B <= 0 (0x2507-0x2520); runs g2-p, g2v-d6f6"
+
+[ram.load_fuel]
+name   = "Load for fuel and flags (0x031E)"
+addr   = "0x031E"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-5.md §1: byte 0xCF3E = 1 copies the MAF load 0x031C (0x8E6F-0x8E97); 0 would take 0x054E, 2 or more a pressure-based load; equal to 0x031C in all six g2-a points"
+
+[ram.bg_period]
+name         = "Background pass period (0x0260)"
+addr         = "0x0260"
+width        = "word"
+signed       = false
+scale        = 0.0009765625
+unit         = "s"
+label        = "FACT"
+field_labels = { scale = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1: timer difference << 7 / 0xCB73 (0xB999-0xB9B9); unit 1/1024 s from the 2.4 us tick; 8 idle, 29 part, 31 WOT (g2-a)"
+
+[ram.rpm_rate]
+name   = "Filtered RPM rate (0x052E)"
+addr   = "0x052E"
+width  = "word"
+signed = true
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-5.md §1: (RPM x 4 new - old) << 10 / dt, filtered by word 0xD380, per PIP (0x8CAA-0x8D35); 65510 (negative) in decel (g2-a)"
+
+[ram.idle_spark_state]
+name         = "Idle spark state (0x042E)"
+addr         = "0x042E"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = ""
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1: state machine 0..3 (0x2700-0x27A9); nonzero takes spark from 0x050A instead of 0x0508 (0x22C7); 0 then 2 at idle in the 0x21E6 list (g2v-d6f6)"
+
+[ram.egr_meas]
+name         = "Measured EGR share (0x0216)"
+addr         = "0x0216"
+width        = "byte"
+signed       = false
+scale        = 1
+unit         = "%"
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE" }
+src          = "anti-definition/trace-5.md §1, §9: filter(0x0216, 0x0224 x 100 / 0x0212) with word 0xD8A4 (0xA2AC-0xA41E); multiplies the three spark load adders (0x0504 += 0x0216 x 32); 0 in every stock run, 41 with the g2v-egr pokes"
+
+[ram.hiload_time]
+name   = "Time at high load (0x0139)"
+addr   = "0x0139"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §4, §6; timer entries 0xBAA1/0xBAA6 (up on Re7.7, down on Re7.6, 1/8 s); 16 in every running census state; g3v-timers"
+
+[ram.time_since_crank]
+name   = "Seconds since crank exit, above 475 rpm (0x0141)"
+addr   = "0x0141"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §4, §6; timer entry 0xBA80 (1 s while Rda.2 clear); runs g3-s1, g3-ab7, g3v-timers"
+
+[ram.time_since_pip]
+name   = "Time since last PIP (0x012E)"
+addr   = "0x012E"
+width  = "word"
+signed = false
+scale  = 0.0009765625
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §4, §6; timer entry 0xBAC2 (1/1024 s); cleared in the PIP handler 0x6022/0x644F; 1023 after 1 s with PIP off (g3-ab7), 2017 after 2 s (g3v-timers)"
+
+[ram.act_at_start]
+name   = "ACT at start (0x0417)"
+addr   = "0x0417"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §4: 0x84A5-0x84E8, high byte of the mean of the first 8 ACT samples (0x0412 / count 0x0416); Ra6 is the ECT pair"
+
+[ram.pips_since_crank]
+name   = "PIPs since crank start (0x030F)"
+addr   = "0x030F"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "PIPs"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §4: 0x030E incremented per PIP at 0x60D1 (saturating), copied to 0x030F while Rda.7 (0x91D7-0x91EE); 26 after 4 s at 200 rpm, 255 running"
+
+[ram.stop_time_warm]
+name   = "Seconds stopped while warm (0x0138)"
+addr   = "0x0138"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §1 (R24.1); timer entries 0xBAE8/0xBAED; run g3-ab7 (0 -> 5 after 6 s stopped, back to 0 after restart)"
+
+[ram.pe_time]
+name   = "Time in the open-loop load condition (0x0140)"
+addr   = "0x0140"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §1 (Re2.7), §6; timer entry 0xBADB (1/8 s); cleared at 0xB858 unless Re2.7/6/5; g3v-re27 (2 at 0.3 s, 26 at 3.3 s)"
+
+[ram.inj_angle]
+name         = "Injection angle (0x0304)"
+addr         = "0x0304"
+width        = "word"
+signed       = false
+scale        = 0.015625
+unit         = "° crank"
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x0304), §6: 0x0304 = cell x 256 (FACT, g3v-c223); clamp 0x2D00 << 2 = 0xB400 = 720 x 64 and the wrap at 0xA122 give the 1/64 ° reading (INFERENCE); 12800 at part"
+
+[ram.inj_phase]
+name         = "Injection angle in 1/128 cycle (0x030A)"
+addr         = "0x030A"
+width        = "byte"
+signed       = false
+scale        = 5.625
+unit         = "° crank"
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x0304), §6: (0x0304 + 0x280) x 2 / [0xD874] (720) at 0xA11D-0xA133; read at 0x7033"
+
+[ram.tf_target]
+name         = "Transient fuel target (0x04E6)"
+addr         = "0x04E6"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "counts"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 2; trace-6.md §1 (0x04E6; 0x9EAF; tip-in run g3-ab6)"
+
+[ram.tf_state]
+name         = "Transient fuel state (0x0236)"
+addr         = "0x0236"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "counts"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x04E6): follows 0x04E6 at rate R96 (0x9F3C-0x9FEE); tip-in 37 -> 97 while 0x04E6 108 -> 170 (g3-ab6)"
+
+[ram.tf_tau]
+name   = "Transient fuel time constant (0x04E4)"
+addr   = "0x04E4"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "counts"
+label  = "FACT"
+src    = "anti-definition/trace-6.md §1 (0x04E6): 0xCCF2 or 0xCCA2 by the sign of 0x04E6 - 0x0236 (0x9F38); divisor of the rate at 0x9F44"
+
+[ram.tf_fuel]
+name         = "Transient fuel correction (0x04D0)"
+addr         = "0x04D0"
+width        = "word"
+signed       = true
+scale        = 1
+unit         = "counts"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x04E6): stored 0x9FB4; >> 4 added to the per-bank fuel at 0x6F21; 944-1239 on tip-in (g3-ab6)"
+
+[ram.bank_fuel]
+name         = "Fuel quantity, bank 1 (0x04EA)"
+addr         = "0x04EA"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "counts"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (store of 0xCD5A), §6: [R16+0x4EA] at 0x992F, read [R4e+0x4EA] at 0x6F16; bank 2 (0x04EC) is not written here ([0xCF4B] = 1)"
+
+[ram.adapt_mult_1]
+name         = "Adaptive fuel multiplier, bank 1 (0x074E)"
+addr         = "0x074E"
+width        = "word"
+signed       = false
+scale        = "1/256"
+unit         = "×"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §3; trace-7.md §3: KAM cell interpolation + 0x80 at 0x9E0E; init 0x0100 at 0x4809; multiplies the fuel at 0x9909; a ramp in the cells gave 208 (g3-ab2 E3)"
+
+[ram.ego_sw_interval]
+name         = "Filtered EGO 1 switch interval (0x03C2)"
+addr         = "0x03C2"
+width        = "word"
+signed       = false
+scale        = 0.0009765625
+unit         = "s"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x04B2), §6: timer 0x03BE (1/1024 s, entry 0xBB8B) filtered at 0x313E-0x314D on R27.3; 308 at 0.3 s and 519 at 0.5 s toggles (g3-ab9, g3v-ego)"
+
+[ram.ego_sw_expected]
+name         = "Expected EGO 1 switch interval (0x04B2)"
+addr         = "0x04B2"
+width        = "word"
+signed       = false
+scale        = 1
+unit         = "counts"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (0x04B2), §6: filtered 0x04B0 (0x3123-0x312E); read by the switch-rate test 0x33E8/0x3417"
+
+[ram.re2_7]
+name         = "Open-loop load condition vs ECT (Re2.7)"
+addr         = "0x00E2"
+bit          = 7
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (Re2.7): set 0xB7C1, used 0x92BD, 0xB759, 0xB84F"
+
+[ram.rdb_6]
+name  = "Load above the 0xC946 threshold (Rdb.6)"
+addr  = "0x00DB"
+bit   = 6
+label = "FACT"
+src   = "anti-definition/trace-6.md §1 (Re2.7): set 0xB7E0; used 0xB7F5 for Re2.6"
+
+[ram.rdb_5]
+name  = "Load below the 0xC962 threshold (Rdb.5)"
+addr  = "0x00DB"
+bit   = 5
+label = "FACT"
+src   = "anti-definition/trace-6.md §1 (Re2.7): set 0xB80B; used 0xB83C for Re2.5"
+
+[ram.rdb_4]
+name  = "Open-loop fuel (Rdb.4)"
+addr  = "0x00DB"
+bit   = 4
+label = "FACT"
+src   = "anti-definition/trace-5.md §1 (0x032F and Rdb.4): set at 0x934B (R69.5, Re9.1, or byte 0x024C >= 0xC7C9) and 0x47E8, cleared at 0x94C7 and 0x4C53; with it the spark modifier 0x0538 = byte 0x032F, else 0x80 (0x23B3); run g2-a"
+
+[ram.re7_7]
+name  = "High load, timer 0x0139 running (Re7.7)"
+addr  = "0x00E7"
+bit   = 7
+label = "FACT"
+src   = "anti-definition/trace-6.md §1 (Re7.7): set 0xB78B; read only by timer entry 0xBAA1"
+
+[ram.r24_1]
+name         = "Engine stopped (R24.1)"
+addr         = "0x0024"
+bit          = 1
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §1 (R24.1): set 0xB6E4 below 50 rpm, used 0xB70A; set with PIP off (g3-ab7)"
+
+[ram.r94_0]
+name  = "TP above the 0xC892 threshold (R94.0)"
+addr  = "0x0094"
+bit   = 0
+label = "FACT"
+src   = "anti-definition/trace-6.md §1 (R94.0): set 0x85B5; used 0x85CB"
+
+[ram.rda_7]
+name         = "Cranking (Rda.7)"
+addr         = "0x00DA"
+bit          = 7
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §0, §2: set 0x8107 below 50 rpm, cleared 0x80E9 above 0xDAAA(ECT); also set at power-on and after the 0x5149 restart by init-bits table 0xBF36 (0xDA |= 0x84, walker 0x2056-0x2079); gates the crank fuel path 0x98DE and the pulse calc 0x6F13"
+
+[ram.rda_2]
+name  = "Below crank-exit speed (Rda.2)"
+addr  = "0x00DA"
+bit   = 2
+label = "FACT"
+src   = "anti-definition/trace-6.md §0; trace-5.md §2, §8, §9: set 0x8151 below 0xDAC2(ECT), cleared 0x8147 above 0xDAC2 + [0xD888]; changed nowhere else (0xB6AF/0xB6BB are Rda.1); gates 0xCD5A, timer 0x0141, the fixed 10 ° SAW and the boost loop"
+
+[ram.r2a_5]
+name         = "Post-start standstill mode (R2a.5)"
+addr         = "0x002A"
+bit          = 5
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-6.md §2; trace-5.md §8; trace-7.md §5: set 0x2B88 (conditions 0x2B4B-0x2B86), selects background list 0x226A (no spark block, EGR or 0x80BF), exit test 0x2B1C-0x2B3F, cleared in restart 0x5157-0x515D; R2a 0x34 -> 0x18 in g3v-hsi5c"
 
 [profile]
 capabilities = []

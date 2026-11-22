@@ -1,0 +1,27 @@
+{"cmd": "set_ad", "channel": 0, "counts": 1023}
+{"cmd": "set_ad", "channel": 3, "counts": 1023}
+{"cmd": "set_ad", "channel": 4, "counts": 1023}
+{"cmd": "set_ad", "channel": 5, "counts": 1023}
+{"cmd": "set_ad", "channel": 10, "counts": 1023}
+{"cmd": "set_ad", "channel": 12, "counts": 1023}
+{"cmd": "set_ad", "channel": 13, "counts": 1023}
+{"cmd": "set_ad", "channel": 14, "counts": 1023}
+{"cmd": "set_ad", "channel": 15, "counts": 1023}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 30}
+{"cmd": "read", "addr": 42, "len": 1}
+{"cmd": "read", "addr": 223, "len": 1}
+{"cmd": "read", "addr": 218, "len": 1}
+{"cmd": "read", "addr": 232, "len": 1}
+{"cmd": "read", "addr": 212, "len": 1}
+{"cmd": "read", "addr": 43, "len": 1}
+{"cmd": "inputs"}
+{"cmd": "lookups"}

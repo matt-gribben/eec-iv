@@ -14,9 +14,15 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 | Item | Count |
 |---|---|
 | Lookups read by the census runs (137 hooked, plus the MAF curve 0xC020) | 138 |
-| Rows with a ledger entry | 138 (106 functions, 32 tables) |
-| Axes written for the tables | 36 |
-| Rows with no entry (gated, static scan) | 52, a lower bound |
+| Gated rows read later by the open-items runs (trace-4 to trace-7, conditions or pokes) | 33 |
+| Census rows with a ledger entry | 178 of 190 (139 functions, 39 tables) |
+| Gated rows with an entry from the listing but never read | 7 (0xDDFA, 0xC9F2, 0xCA0E, 0xD396, 0xD1E6, 0xC43F, 0xC91C) |
+| Rows with no entry (gated; gate traced, not driven) | 12 |
+| Tables with an entry and no census row | 2: 0xC71F (address set by `ad3w` at 0x7B01) and 0xCCF2 (read once in a decel run) |
+| Axes | 39 |
+| Scalars and RAM variables (open items) | 18 scalars, 42 RAM entries |
+
+The gated list is still a lower bound (see Rows with no entry).
 
 The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
 have no effect yet. The GHAJ0 ledger declares no capability, so the session applies no
@@ -36,14 +42,19 @@ fuel and idle-air code follows VET1 too. Many entry names come from the 50a1cbf8
 | `census.tsv` | One row per lookup target. Read rows: address, kind, layout, conditions that read it, return addresses, lookup stub, base register and offset, read count, stores after the call, hint, batch, and `entry` (the ledger entry). Rows with an empty `entry` give an `undefined_reason`. |
 | `trace-1.md` | Batch 1, spark and ignition (44 rows): base spark A and B, spark limit and its adders, ceiling, MBT, torque terms, N/V weights, the 0xCB82 air accumulator. |
 | `trace-2.md` | Batch 2, fuel and transient (46 rows): the boost controller, TP-load and air terms, after-start and cranking fuel, MAF, thermistor and injector offset. |
-| `trace-3.md` | Batch 3, idle, boost and other (48 rows): open-loop λ, transient fuel, BP terms, idle air into Rb0, load-threshold flags. |
-| `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel` and `cold` are the census runs; `idle-stop` checks why reads stop at warm idle. `b1-ab1`, `b1-ab2`, `b2-ab` and `b2-ab2` are the batch pokes and sweeps the traces cite. |
+| `trace-3.md` | Batch 3, idle, boost and other (48 rows): open-loop λ, transient fuel, BP terms, idle air into Rb0, load-threshold flags. Its row and column sources are swapped; trace-7 §1 corrects them. |
+| `trace-4.md` | Open items 1, boost loop and HSI2: what HSI2 measures and where BP comes from, the closed loop and its gains, the overboost fuel cut, Re6.4, the Rb0 pin, 0xC902, the gated boost and knock lookups, the HSO 4 table 0xC20A. |
+| `trace-5.md` | Open items 2, spark and load inputs: 0x0216 (EGR), 0x0538, 0x031E, 0x0260, 0x0528, 0x052F, 0x042E, Rbe; the gates R24.0, R60.7, Rda.2, R27.3, R27.0; 0xDAC2, 0xD302; the boost axis; 0xD5B8, 0xD802; the background lists (§8). |
+| `trace-6.md` | Open items 3, fuel and transient consumers: the timer table 0xBA73, the EGO switch-rate test, HSO 9, R2C.1, the open-loop entry flags, transient fuel, the injection angle 0x0304 (0xC223), 0xCD5A, the cranking names and the 0x5149 software restart. |
+| `trace-7.md` | Open items 4, census gaps: the batch-3 row and column swap and breakpoints, the KAM adaptive caller, the post-start standstill latch, and the gated rows with their gates. |
+| `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel` and `cold` are the census runs; `idle-stop` checks why reads stop at idle with no VSS. `b1-ab1`, `b1-ab2`, `b2-ab` and `b2-ab2` are the batch pokes and sweeps the traces cite. `g1-*` to `g4-*` are the open-items runs of trace-4 to trace-7; `g1v-*`, `g2v-*`, `g3v-*` and `g4v-*` are the second-pass checks. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census; `stubs.py` and `inl.py` decode the inline lookup arguments; `vars.py` and `idle-var.py` find the RAM inputs and the idle gate; `gated.py` is the static scan behind `gated.tsv`. `b1-gen.py`, `b2-ab_gen.py` and `b3-ab3.py` make the batch pokes (batch 3 runs eec-bench directly, so it has no `.jsonl`); `b2-fdis.py` and `b3-sdis.py` are listing helpers; `b2-dump.py` and `b3-dump.py` dump reference pairs; `b1-mkdef.py`, `b2-mk.py` and `b3-gen3.py` wrote the entry drafts. |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
+| `probes/g*.py`, `probes/v3_*.py`, `probes/*.sh` | Generators and helpers of the open-items runs: `g1-gen.py`, `g1gen.py`, `g1v-gen.py`, `g1v-gen2.py`; `g2-lib.py`, `g2v-mk*.py`, `g2v-gen.py`; `g3_mk.py`, `g3-mk.py`, `v3_*.py`; `g4lib.py`, `g4vlib.py` and the `g4-*.py` / `g4v-*.py` drivers. Listing helpers: `g1-lst.py`, `g3-list.py`, `g3-annot.py`, `g4full.py`, `g4dis.py`; timer table decoder `g3-timers.py`. The single-step scripts `g3v-hsi5d`, `g3v-hsi5e` and `g3v-hsi5f` were too large to keep; `v3_hsi5d.py`, `v3_hsi5e.py` and `v3_hsi5f.py` write them. |
 
-Paths in the traces that name `b1/`, `b2/`, `b3/`, `ab*.out`, `L*.txt` or `dump.txt` are the
-scratch workspace of the runs. Only the files above were kept. The run outputs (`*.out`) were
-not kept.
+Paths in the traces that name `b1/`, `b2/`, `b3/`, `ab*.out`, `L*.txt`, `dump.txt`, `*.lst`, `*.ann`
+or `*.txt` are the scratch workspace of the runs. Only the files above were kept. The run outputs
+(`*.out`) were not kept. The scripts write paths relative to the repo root; run them from there.
 
 ## How the census was made
 
@@ -56,19 +67,32 @@ not kept.
 - `lookup_details` gave the return addresses and the inline arguments of each call.
 - The rows were split into three batches by calling code. Each batch was traced in the listing
   (`eec-dis`) and checked by A/B pokes.
+- The open items left by the batches were traced in four groups (trace-4 to trace-7). A second
+  pass re-ran the main claims of each group; each trace ends with its verdicts.
+- **Caveat for idle reads.** About 6.2 s after the engine starts with road speed 0x04EF at or below
+  [0xCFB8] = 4, the strategy sets R2a.5 and runs the background list 0x226A, which skips the spark
+  block, EGR and the Rda.2/crank routine 0x80BF (trace-5 §8, trace-7 §5). The census runs with no
+  HSI5 wave therefore read stale spark words, 0x050C and 0x042E at idle after that point. Starting
+  HSI5 later ends the latch with the software restart 0x5149, which clears RAM 0x0016-0x0691 and
+  passes through crank mode again (trace-6 §2); that is where the part and decel runs got their
+  cranking reads.
 
 ## Rows with no entry
 
 | `undefined_reason` | Rows |
 |---|---|
-| Gated: no census run read it (from `probes/gated.tsv`) | 52 |
+| Gated: not read by any run; gate traced in trace-7 §6-§7, flag setter not traced back to an input | 12: 0xDDB2, 0xC0A6, 0xCA38, 0xC8B2, 0xC8BE, 0xC190, 0xC182, 0xC19A, 0xDA28, 0xCD96, 0xC4B4, 0xC490 |
+
+The 40 gated rows that now have entries carry `trace-4`, `trace-5` or `trace-7` in `batch`. Their
+`read` and `conditions` columns still describe the census runs.
 
 The gated list is a lower bound. The scan (`probes/gated.py`) finds long calls to the function
 stubs and calls to the table stubs that follow an `ad3w`; it misses short calls to the function
 stubs and table calls whose address is set earlier than that `ad3w`. `gated.tsv` has one line per
 call site no run returned from, so it also lists unread call sites of lookups that were read
-(marked `ADDR-SEEN`). Table 0xC71F (the alternative boost duty
-table, address set by `ad3w` at 0x7B01) is in neither the census nor the gated list.
+(marked `ADDR-SEEN`). Table 0xC71F (the WOT boost duty table of the first seconds of boost,
+address set by `ad3w` at 0x7B01) is in neither the census nor the gated list; it has the entry
+`table.boost_duty_wot`. So does 0xCCF2 (`table.tf_tau_rise`), read once in a trace-7 decel run.
 
 0xC020 (`function.maf`) is read by an inline search at 0x8B8B, not a hooked stub, so
 `undefined` never lists it. Its row says so in `hint`.
@@ -85,17 +109,18 @@ otherwise, the trace wins:
 | 0xD854: cold-only read, a cold spark term | Read only when RPM is high for the road speed (standing or near it); the cold run had no VSS. Cells 240 sit above the 220 cap (trace-1) | FACT |
 | 0xCB82: batched with spark (batch spark-and-ignition) | Feeds an accumulator at 0x04B8; entered as group "air" (trace-1) | FACT |
 | Inputs "RAM 0x0014, 0x0018, 0x001C, 0x0030, 0x003C, 0x003E, 0x0042" | Scratch registers loaded just before each call; the real input per site is in trace-2 §0 and trace-3 §0 | FACT |
-| HSI2 is BP | See Conflicts | CONFLICT |
+| HSI2 is BP | HSI2 is a frequency MAP sensor; BP 0x0757 is its key-on, engine-stopped sample (Conflicts) | FACT |
+| 0xC20A: in the HSO 6/7 output routine, a boost/wastegate or ISC candidate | An ECT switch-on table for HSO 4 (load x RPM), gated by 0xC1CD = 2 and Re9.2 (trace-4 §7) | FACT |
+| 0xD3D2, 0xD3AE, 0xD3A2: read in the first 10 s at 900 rpm, then not at stationary warm idle | The stop is the R2a.5 standstill latch; 0xD3D2 and 0xD3AE set the HSO 9 delay and width (trace-6 §1, trace-7 §5) | FACT |
 
 ## Conflicts
 
-| Question | Batch 2 (trace-2 §B) | Batch 3 (trace-3 §4) and earlier docs | Evidence that weighs on it |
-|---|---|---|---|
-| What drives HSO 6 | **Settled: batch 2.** Boost duty 0x02E0, scheduled through HSO table 0x5422 (set and clear ch6), or 0x5432 (ch7) when Re6.4 (FACT, ROM bytes) | Rb0, the idle-air (ISC) duty (census hint, INFERENCE): ruled out | Run `probes/hso6.jsonl` (part load, 2500 rpm, HSI2 100 Hz): ch6 commands 0x16/0x06 alternate with 5312 of 10416 ticks in one state, 51.0 %. 0x02E0 read 16712 (51.0 %); Rb0 read 19968 (61 % on the census scale). So HSO 6 carries 0x02E0, not Rb0 (FACT, run). Which pin Rb0 drives is not traced. Re6.4 is not traced. |
-| What HSI2 measures | Boost (MAP): it feeds the measured value 0x02F0 of the pressure loop; X = Hz × 256 (FACT, sweep 100-220 Hz). Boost sensor is INFERENCE | BP (GHAJ0-ANTI.md §4, §5: A9L's BP handler shape, INFERENCE) | 0x0757, the byte the code uses as BP, stayed at 239 through the HSI2 sweep (3 s per point). Where 0x0757 comes from is not traced. |
+Both conflicts the batches left are settled.
 
-The HSI2 question is still open; both views keep their labels. The HSO 6 question is settled by
-the run above; `table.isc_duty` (0xD25E) no longer names HSO 6.
+| Question | Batch 2 (trace-2 §B) | Batch 3 (trace-3 §4) and earlier docs | Settled by |
+|---|---|---|---|
+| What drives HSO 6 | Boost duty 0x02E0, through HSO table 0x5422 (ch6), or 0x5432 (ch7) when Re6.4 | Rb0, the idle-air (ISC) duty (census hint, INFERENCE): ruled out | Run `probes/hso6.jsonl`: ch6 at 51.0 %, 0x02E0 = 16712 (51.0 %), Rb0 19968. Closed-loop runs (trace-4 §2) match 0x02E0 / 32768 at every point. Re6.4 is set only when byte 0xD878 = 14 (13 here) and moves the duty to HSO 7 (trace-4 §4, run). Rb0 drives the DUCE DCO0 width 0x0942 = Rb0 x 1736 / 32768 (trace-4 §5, run); that DCO0 is the ISC valve is INFERENCE from the HWREF pin name. FACT |
+| What HSI2 measures | Boost (MAP): the measured value 0x02F0 of the pressure loop | BP (GHAJ0-ANTI.md §4, A9L's BP handler shape) | Both views were half right: HSI2 is one frequency MAP sensor (byte 0xC4D8 = 1). Running, it is the measured value of the boost loop. At key-on with the engine stopped, the code samples it (0x7ECE) and latches 0x041C << 2 into BP word 0x0756, so BP 0x0757 = 0x02F8 / 64 (runs at 140-157 Hz). The sample needs the key on for 5 s before the engine turns; a start sooner, a sample out of range (the census's 100 Hz) or an unstable first period leaves the default [0xD048] = 239, which is why 0x0757 never moved in the census (trace-4 §1, §10; trace-7 §6). FACT. The 1/512 inHg scale and the sensor part are INFERENCE |
 
 ## Turbo and engine clues
 
@@ -106,10 +131,15 @@ None of the entries bounds the displacement. The vehicle cells in the ledger are
 | Spark RPM axes | Run to 6700 rpm (VET1 stops at 5000) | FACT (bytes) |
 | Spark load axes | Run to 55706 counts; the boost run reached 53451. At VET1's 32768 = 1.0 the top rows are about 1.7: boost | INFERENCE |
 | Spark limit 0xD5CC | Falls to 0-8° in the top load rows; at boost it set the final spark to 7.7°. Knock or boost limit | FACT (run); role INFERENCE |
-| 0xD586 | 2° off the limit when 0x0757 < 208 counts. BP (altitude) retard if 0x0757 is BP | FACT (bytes); role INFERENCE |
+| 0xD586 | 2° off the spark limit when BP 0x0757 < 208 counts (26 inHg on the 1/8 inHg reading) | FACT (bytes); altitude role INFERENCE |
 | Open-loop λ 0x032E | 25344 at WOT, about λ 0.77 at 32768 = 1.0: rich, as a turbo engine runs | INFERENCE |
-| Boost controller 0x7915-0x7E2E | Target 0x02E4 = 0xC5E0 (TP × RPM) × ECT, ACT and BP terms × 0x02EA; PI loop to duty 0x02E0; overboost accumulator 0x02DC sets the row of 0xC6BC and so 0x02EA | FACT (code, pokes); wastegate INFERENCE |
-| Fixed duty | 16712 (51 %) while the error is above 5734: every census run, because 100 Hz on HSI2 is below the 0xD2D2 range (115-255 Hz). At 220 Hz the loop closes | FACT (run) |
+| HSI2 | A frequency MAP sensor: 115 Hz = 5 inHg abs to 255 Hz = 84 inHg abs on the 1/512 inHg reading; sea level about 154 Hz | FACT (code, runs); scale INFERENCE |
+| Boost controller 0x7915-0x7E2E | Target 0x02E4 = 0xC5E0 (TP x RPM) x knock, ECT, ACT, BP and 0x02EA terms; PI loop (P 0xC4FC, I 0xC4F2) to duty 0x02E0 on HSO 6; base duty 0xC71F for the first ~8 s of WOT boost, then 0xC64E | FACT (code, pokes); wastegate INFERENCE |
+| Boost target | WOT target 52220 = 59.5 inHg abs, about 1 bar boost; part throttle 45.1 inHg abs | Arithmetic FACT; inHg scale INFERENCE |
+| Fixed duty | 16712 (51 %) while the error is above 5734: every census run, because 100 Hz on HSI2 is below the 0xD2D2 range. Part throttle closes from 160 Hz, WOT from 190 Hz | FACT (run) |
+| Overboost | Above 0xC584 (24576) at WOT the code logs fault 0x43; with the error below -4260 and the fault count past 250 it cuts fuel (Reb.6 -> Rae.0 -> Re5.2, from 236 Hz in the runs). Load above 0xD302(RPM) logs fault 0x0A and turns the boost loop off (R92.7) | FACT (code, runs); overboost name INFERENCE |
+| EGR | The desired-EGR multiplier byte 0xD894 = 0: no EGR, as a turbo YB has no EGR valve | FACT (byte, runs); EGR name INFERENCE |
+| Knock | HSI1 knock input off (0xD35F = 0) and its ECT window empty (0xD352 = 127) | FACT (bytes, runs) |
 | N/V weights | 0x0336 weights the spark adder 0xD7D6 and the torque term: both depend on gear and are zero in neutral | FACT (curve bytes) |
 
 These are also in the ledger's `[catalogue] notes`.
@@ -125,35 +155,41 @@ $B --ledgers research/09-calibrations $ROM --script research/05-hardware-io/anti
 ```
 
 Each census script ends with `undefined`. Send `{"cmd":"ledger"}` to see the entries loaded.
-To see the boost loop work, drive HSI2 at 140-220 Hz instead of 100 Hz.
+
+- To see the boost loop work, drive HSI2 at 160-220 Hz instead of 100 Hz.
+- To get a BP sample, leave HSI2 off at reset, turn it on (about 154 Hz for sea level) after a
+  few milliseconds, and keep PIP off for 5 s. Whether the bench accepts the sample depends on the
+  wave's phase (trace-4 §10).
+- To keep the normal background list at idle, drive HSI5 (VSS) from key-on, or before the 6 s
+  mark (trace-5 §8).
 
 ## Open items
 
+What is left, and why:
+
 - **Capability.** The entries apply only once the ledger declares `definition` (Status above).
-- **Conflicts.** Which pin Rb0 drives, the role of Re6.4, and what HSI2 measures (Conflicts above).
-- **Input variables not traced:** 0x0216 (multiplier on the three load adders, 0 in every run),
-  0x032F and Rdb.4 (source of the spark modifier 0x0538), 0x0139, 0x0141, 0x0528 and R26.6,
-  0x052F, 0x042E, 0x0757 (BP), word 0x0260, word 0x031E (likely load), byte Rbe (possibly time
-  since start), word 0x012E, bytes 0x0417 and 0x030F; gates R24.0, R60.7, Rda.2, R27.3, R27.0.
-- **Consumers not traced:** 0x04B0 and 0x04B2 (averages of the 0xCB82 accumulator); 0x0312,
-  0x0314, R2C.1, R94.0; the flags Re2.7, Re7.7, Rdb.5, Rdb.6 and R24.1; 0x04E6, 0x0236 and
-  0x04E4 after the transient-fuel code; 0xC223's result (0xA138 and the compare with
-  [Rf2+12]); R40 from the BP block; the store of 0xCD5A at [R16+0x4EA].
-- **Roles not traced:** 0xDAC2, 0xD302; the cranking names for the part and decel reads (a
-  0xCF04 poke doubled 0x0382 at 200 rpm but not at 2500 rpm).
-- **Scales:** units of 0x02F8 and 0x02E4 (raw counts); batch 3 axes are index axes (0..n-1),
-  with the breakpoints in the normaliser curves; display scales beyond raw counts. The full
-  decode of 0xC902 (signed-byte stub on unsigned 0x0757) needs a check.
-- **Sizes:** 0xC223 taken as 8 × 10 from ROM spacing (INFERENCE).
-- **Axes:** `axis.boost_rpm11` repeats `axis.spk_rpm11` (1162 against 1163 at column 1) and has
-  no `source`; both read column 0x0530.
-- **Callers outside the batches:** 0x9D90 (0xC0F8), 0xAAE6 (0xD0A6), 0xAAF7 (0xD092); the
-  curves next to batch 3 lookups: 0xD13A, 0xC91C, 0xCA2A, 0xCCF2, 0xCC32, 0xCBEE.
-- **Gated, not read:** 0xD5B8 (gated by byte 0xD362 = 0), 0xD802 (gated by R87.0, input road
-  speed), 0xC560, 0xC5A8, 0xC584, 0xD3DC, table 0xD3E8, table 0xC20A (in the HSO 6/7 output
-  routine 0xBE04, gate Re9.2) and the rest of `census.tsv`'s gated rows.
-- **Warm-idle stop:** several lookups are read in the first 10 s at 900 rpm, then not at
-  stationary warm idle (`probes/idle-stop.jsonl`). 0x04EF = 0 with no VSS may be the gate; not
-  checked.
-- **Pokes with no effect:** 0xC124 and 0xC9D2 (outputs not read); 0xD689 and 0xD4DB barely
-  moved (weights 0 and 2/255).
+- **Trouble-code numbers** of fault slots 0x0A (load limit), 0x10 and 0x21 (EGO switch rate) and
+  0x43 (overboost): they need the code table, which was not traced. The EGO test entry (0x3335)
+  was not driven.
+- **Knock accumulator 0x03EE:** its adder is an indirect store; only the subtract (0x6C74) and the
+  clear (0x6D38) are direct. That it is the HSI1 handler is INFERENCE.
+- **Flags with no traced reader or writer:** what reads Rad.3 (set at 0x7FFB); what writes Re8.6
+  and Re8.7 (they follow A/D 10 and A/D 11 in runs; not found in the linear listing).
+- **The R2a.5 latch:** what the mode is for (dispatch table 0x2DC0 not traced), and what it and
+  the R2a.6 key-on mode need on a real car, where the latch would otherwise follow every
+  standstill start. Named in the ledger only by its condition.
+- **KAM retention** of 0x0744/0x0756 across a key cycle: needs a `key_cycle` profile. INFERENCE for
+  now; the start restart stops at 0x0691, which supports it.
+- **Injection angle 0x0304:** start or end of injection needs cylinder-1 sync (R2e.4), which the
+  bench PIP does not give. The degree unit is INFERENCE.
+- **Code reading only:** 0x0312 as the HSO 9 delay fraction; the 0xC782 integral-limit gate; the
+  0xD878 = 12 output configuration; the R40 loop of trace-4 §8.
+- **EGR valve feedback:** 0x022C is input word 0x0110 filtered (trace-4 §8, listing); which pin
+  0x0110 is, and what 0x0742 learns, were not traced. EGR is calibrated out here.
+- **12 gated rows still unread** (Rows with no entry): each needs its flag setter traced back to an
+  input. 0xC9F2, 0xCA0E and 0xD396 cannot be read as calibrated (trace-7 §7).
+- **Bench oddity:** [0x041C] is not monotonic below 110 Hz (90 Hz reads 15296 against 2570 at
+  100-110 Hz). Below the BP sample range, so it does not change BP.
+- **Outputs not traced to an actuator:** 0x0224, 0x033A, 0x03C8/0x03DA, R2E.0, Re6.7, Re9.6.
+- **Hardware (UNKNOWN by rule):** what HSO 4, HSO 9, DCO0, port 0x0930 bit 3 (Rc9.7), the
+  input behind Rc9.4 and A/D 10 connect to; the MAP sensor part.

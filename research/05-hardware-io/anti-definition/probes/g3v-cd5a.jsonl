@@ -1,0 +1,48 @@
+{"cmd": "reset"}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 200, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 3}
+{"cmd": "set_pip_rpm", "rpm": 290, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x04EA", "id": "c0:0x04EA"}
+{"cmd": "read_word", "addr": "0x04EC", "id": "c0:0x04EC"}
+{"cmd": "read", "addr": "0x00DA", "id": "c0:0x00DA"}
+{"cmd": "reset"}
+{"cmd": "poke_cal", "addr": "0xCD5A", "bytes": [127, 32, 60, 32, 45, 32, 30, 32, 0, 32, 246, 32, 128, 32]}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 200, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 3}
+{"cmd": "set_pip_rpm", "rpm": 290, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x04EA", "id": "c1:0x04EA"}
+{"cmd": "read_word", "addr": "0x04EC", "id": "c1:0x04EC"}
+{"cmd": "read", "addr": "0x00DA", "id": "c1:0x00DA"}
+{"cmd": "undo_edits", "last": 1}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 300}
+{"cmd": "run", "seconds": 15}
+{"cmd": "snapshot", "name": "p"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x04EA", "id": "c2:0x04EA"}
+{"cmd": "read", "addr": "0x00DA", "id": "c2:0x00DA"}
+{"cmd": "poke_cal", "addr": "0xCD5A", "bytes": [127, 32, 60, 32, 45, 32, 30, 32, 0, 32, 246, 32, 128, 32]}
+{"cmd": "run", "seconds": 2}
+{"cmd": "read_word", "addr": "0x04EA", "id": "c3:0x04EA"}
