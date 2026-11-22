@@ -178,7 +178,8 @@ impl EecApp {
     }
 
     /// The status bar at the bottom edge, one 22 px row of fixed slots: the run chip, Time and
-    /// Speed; with the Engine vehicle a strip of RPM, λ, spark, load and the loop; the MIL; the
+    /// Speed; with the Engine vehicle a strip of RPM, λ, spark, load and the loop; the start
+    /// phase; the MIL; the
     /// running routine (a click shows it); then, right aligned, the debugger counters. Counters
     /// that do not fit `window_w` are left out, the least used first.
     pub(crate) fn render_status(&mut self, window_w: f32, cx: &mut Context<Self>) -> Div {
@@ -234,6 +235,11 @@ impl EecApp {
                     .child(item("status.loop", "", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
             );
             vehicle = true;
+        }
+
+        // The start phase, after the vehicle strip.
+        if let Some(m) = crate::phase_strip::of(&self.machine) {
+            bar = bar.child(theme::probe(crate::phase_strip::status_segment(&m), "status-phase"));
         }
 
         // The MIL, where the self-test profile names its bit (gated: off, with the reason).
@@ -386,7 +392,8 @@ fn vehicle_strip_width(size: f32) -> f32 {
 /// with or without the vehicle strip, the MIL and the routine segment to their left.
 pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> [bool; 6] {
     let w = |label: &str, chars: usize| status_item_width(label, chars, size);
-    let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + 2.0 * STATUS_GAP;
+    // The run chip, Time, Speed and the start phase.
+    let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + crate::phase_strip::status_w(size) + 3.0 * STATUS_GAP;
     if vehicle {
         left += STATUS_GAP + vehicle_strip_width(size);
     }
@@ -473,15 +480,15 @@ mod tests {
         assert_eq!(fit_counters(0.0, &widths, &order, STATUS_GAP), [false; 6]);
     }
 
-    /// The status bar at the main window's default width (1280 px) with the MIL: every counter
-    /// but Breakpoints fits.
+    /// The status bar at the main window's default width (1280 px) with the start phase and the
+    /// MIL: every counter but Breakpoints and Illegal fits.
     #[test]
     fn status_bar_fits_the_default_window() {
         use super::status_counters_shown;
         // The function the status bar is laid out with.
-        assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, true, true, false]);
-        // Everything left of the counters at once: Instructions still shows.
-        assert!(status_counters_shown(1280.0, 11.0, true, true, true)[0]);
+        assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, false, true, false]);
+        // Everything left of the counters at once: Instructions still shows in a 1440 px window.
+        assert!(status_counters_shown(1440.0, 11.0, true, true, true)[0]);
     }
 
     #[test]

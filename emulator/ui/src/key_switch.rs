@@ -147,6 +147,35 @@ const ROTARY_SPAN: f32 = 1.5;
 const VPWR_W: f32 = 48.0;
 /// The rotary key's dial in the Vehicle tab's header, px.
 pub const ROTARY_HEADER: f32 = 24.0;
+/// The rotary key's dial in the dashboard's key row, px: large enough for its labels.
+pub const ROTARY_DASH: f32 = 32.0;
+/// From this dial size up the positions are labelled, in a row under the dial, px.
+const LABELLED_FROM: f32 = 32.0;
+/// Height of the labels' row, and the width of each position's strip when labelled, px.
+const LABEL_H: f32 = 12.0;
+const LABEL_STRIP_W: f32 = 26.0;
+
+/// Whether a dial `size` px across has its positions labelled.
+fn labelled(size: f32) -> bool {
+    size >= LABELLED_FROM
+}
+
+/// The rotary key's width (its strips side by side) for a dial `size` px across.
+pub fn rotary_w(size: f32) -> f32 {
+    if labelled(size) { LABEL_STRIP_W * POSITIONS.len() as f32 } else { size * ROTARY_SPAN }
+}
+
+/// The rotary key's height for a dial `size` px across: the dial, and the labels' row when
+/// labelled.
+pub fn rotary_h(size: f32) -> f32 {
+    if labelled(size) { size + LABEL_H } else { size }
+}
+
+/// The rotary key and its VPWR lamp, side by side: their width, px.
+#[cfg(test)]
+pub fn switch_w(size: f32) -> f32 {
+    rotary_w(size) + 4.0 + VPWR_W
+}
 
 /// The point `frac` of the radius out along `deg` (clockwise from up) from `c`.
 fn polar(c: Point<Pixels>, r: f32, deg: f32, frac: f32) -> Point<Pixels> {
@@ -158,7 +187,8 @@ fn polar(c: Point<Pixels>, r: f32, deg: f32, frac: f32) -> Point<Pixels> {
 /// The barrel points at the key's position (in WARN at Start); each position has a mark on the
 /// rim (Start's in WARN), faint where `gates` disables it. Under each mark is a hit strip with
 /// the position's definition: a click on Off, Acc or On calls `on_select`, and Start is held as
-/// on the toolbar ([`segments`]). While a routine runs (`locked`) the key is an indicator: an
+/// on the toolbar ([`segments`]). From 32 px up each strip is wider and has its position's label
+/// under the dial. While a routine runs (`locked`) the key is an indicator: an
 /// INFO rim, no strips, and the tooltip `Routine running`.
 pub fn rotary(
     at: KeyPosition,
@@ -172,7 +202,8 @@ pub fn rotary(
     let t = theme::tok();
     let pal = t.c;
     let r = size / 2.0;
-    let w = size * ROTARY_SPAN;
+    let w = rotary_w(size);
+    let h = rotary_h(size);
     let current = POSITIONS.iter().position(|(p, _)| *p == at).unwrap_or(2);
     let live: [bool; 4] = std::array::from_fn(|i| !locked && gates[i].is_ok());
     let dial = canvas(
@@ -224,6 +255,29 @@ pub fn rotary(
     .h(px(size));
     let (on_select, on_start) = (Rc::new(on_select), Rc::new(on_start));
     let strip_w = w / POSITIONS.len() as f32;
+    // From LABELLED_FROM up, each position's label under its strip: the key's position in TEXT,
+    // Start in WARN, the others MUTED, faint where disabled.
+    let labels = POSITIONS.iter().enumerate().filter(|_| labelled(size)).map(move |(i, (_, label))| {
+        let colour: Hsla = match (live[i] || locked, i == current, i == 3) {
+            (_, true, _) => pal.text.into(),
+            (false, _, _) => pal.faint.into(),
+            (true, _, true) => pal.warn.into(),
+            (true, _, false) => pal.muted.into(),
+        };
+        div()
+            .absolute()
+            .top(px(size))
+            .left(px(strip_w * i as f32))
+            .w(px(strip_w))
+            .h(px(LABEL_H))
+            .flex()
+            .justify_center()
+            .text_size(px(t.t_micro))
+            .line_height(px(LABEL_H))
+            .whitespace_nowrap()
+            .text_color(colour)
+            .child(*label)
+    });
     let strips = POSITIONS.iter().zip(gates).enumerate().filter(|_| !locked).map(move |(i, (&(pos, label), gate))| {
         let strip = div()
             .id(("key-strip", i))
@@ -231,7 +285,7 @@ pub fn rotary(
             .top_0()
             .left(px(strip_w * i as f32))
             .w(px(strip_w))
-            .h(px(size))
+            .h(px(h))
             .when(live[i], |d| d.cursor_pointer());
         let text = about(label, gate.err());
         if pos == KeyPosition::Start {
@@ -249,7 +303,7 @@ pub fn rotary(
             strip.tooltip(theme::tip(text)).when(live[i] && i != current, |d| d.on_click(move |_, window, cx| f(&pos, window, cx)))
         }
     });
-    let dial_box = div().id("key-rotary").relative().flex_none().w(px(w)).h(px(size)).child(dial).children(strips);
+    let dial_box = div().id("key-rotary").relative().flex_none().w(px(w)).h(px(h)).child(dial).children(labels).children(strips);
     let dial_box = if locked { dial_box.tooltip(theme::tip(glossary::with("tb.Key", ROUTINE_RUNNING))) } else { dial_box };
     h_flex()
         .id("key-switch")

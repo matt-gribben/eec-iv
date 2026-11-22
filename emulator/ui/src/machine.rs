@@ -849,6 +849,12 @@ impl Machine {
         Some(phase::read(self.phase_profile.as_ref(), cpu, &self.power, self.engine()))
     }
 
+    /// The start-phase changes since the ECU last powered up, as (emulated seconds, phase), oldest
+    /// first: what the phase strip times its passed chips from.
+    pub fn phase_since_power_on(&self) -> Vec<(f64, StartPhase)> {
+        self.phase.since_power_on(&self.power)
+    }
+
     /// Adds `c` to the log, coalescing pad commands ([`PAD_COALESCE_S`]).
     fn record(&mut self, c: LoggedCommand) {
         if let Some(last) = self.log.last_mut() {

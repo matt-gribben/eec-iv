@@ -41,6 +41,9 @@ const SWITCH_CELL_W: f32 = CONTROLS_W / 2.0;
 const FAULTS_W: f32 = 156.0;
 /// Height of the tab's header row.
 const HEADER_H: f32 = 28.0;
+/// Height of the start-phase strip under the header (the bottom panel's default height grows by
+/// it, so the engine's controls stay above the fold).
+pub const PHASE_ROW_H: f32 = 24.0;
 /// Width of a Vehicle segment.
 pub const PLANT_SEG_W: f32 = 64.0;
 /// The engine's mode text slot, in mono glyphs ("Cranking 10.0 s").
@@ -76,7 +79,30 @@ impl EecApp {
             .child(left)
             .child(theme::probe(render_readouts(engine, ecu.as_ref()), "vehicle-readouts"))
             .overflow_y_scrollbar();
-        v_flex().flex_1().min_h_0().w_full().child(header).child(body).into_any_element()
+        v_flex().flex_1().min_h_0().w_full().child(header).children(self.render_phase_row()).child(body).into_any_element()
+    }
+
+    /// The start-phase strip, full width under the header: the chips and the region, the detail
+    /// line, and the badges at the right. Shown with a ROM, whatever the vehicle.
+    fn render_phase_row(&self) -> Option<Div> {
+        let m = crate::phase_strip::of(&self.machine)?;
+        let t = theme::tok();
+        Some(theme::probe(
+            h_flex()
+                .h(px(PHASE_ROW_H))
+                .flex_none()
+                .w_full()
+                .gap_3()
+                .px_2()
+                .overflow_hidden()
+                .border_b_1()
+                .border_color(t.c.border)
+                .child(crate::phase_strip::chips(&m, "veh-chip"))
+                .child(crate::phase_strip::detail(&m, "veh-detail"))
+                .child(div().flex_1())
+                .child(crate::phase_strip::badges(&m, "veh-badge")),
+            "veh-phase",
+        ))
     }
 
     /// The ignition key and its VPWR lamp, `Vehicle` with its choice, Start, Stall and the

@@ -175,6 +175,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("status.MIL", "Malfunction indicator lamp (check engine)\nDriven with the self-test output."),
     // emulator/ui/src/panels/routines.rs
     ("status.routine", "Running routine\nIts name and step; a click shows the Routines tab."),
+    // emulator/src/phase.rs (StartPhase)
+    ("sb.Phase", "Start phase\nWhere the ECU is between key-on and closed loop."),
     // emulator/src/cpu.rs (instruction count)
     ("counter.Instructions", "Instructions executed"),
     // 02-processors/8061/technical-notes.md §4.4 (serviced by a write to 0005)
@@ -498,6 +500,97 @@ pub const TERMS: &[(&str, &str)] = &[
     ("lamp.SELF-TEST", "Self-test\nThe self-test input is grounded."),
     // emulator/ui/src/panels/engine.rs
     ("lamp.DYNO", "Dyno\nThe dyno holds RPM and road speed."),
+    // ------------------------------------------------------------------- phase strip
+    // emulator/src/phase.rs (read, step 1: no VPWR)
+    ("phase.Unpowered", "Unpowered\nThe ECU has no VPWR; nothing runs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Putmr against TKYON2, then the start ECT samples)
+    ("phase.Power-up", "Power-up\nThe first moments after power-up, before the ECU samples its start coolant temperature."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Update_fpump: the pump on while Tslpip is under its timeout)
+    ("phase.Prime", "Fuel pump prime\nThe pump runs for a set time after power-up, before any PIP."),
+    // emulator/src/phase.rs (read, step 5: cranking with no PIP within Vpiptm)
+    ("phase.Key-on", "Key on, engine off\nThe ECU waits in crank mode with no PIP coming."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Crank mode, crank fuelling)
+    ("phase.Crank", "Crank\nThe starter turns the engine and the ECU fuels it from its crank tables."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Clear flood: cranking with Wot set, no fuel)
+    ("phase.Clear flood", "Clear flood\nCranking at wide-open throttle: the injectors stay off to clear a flooded engine."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Underspeed: Undsp below 200 RPM, cleared above 300)
+    ("phase.Underspeed", "Underspeed\nThe engine turns below its run speed after the crank, on underspeed fuel and spark."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Stall: Tslpip past the PIP timeout)
+    ("phase.Stalling", "Stalling\nNo PIP within the ECU's PIP timeout: the engine has stopped turning."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (After-start enrichment, Fn018 of Atmr1)
+    ("phase.After-start", "After-start enrichment\nExtra fuel after the start, tapering off as Atmr1 counts up."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Warm EGO latch, Check_Timers bands)
+    ("phase.Warm-up", "Warm-up\nOpen loop until the warm-up timers and the EGO switch count are met."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: the first test that fails opens the loop)
+    ("phase.Open loop", "Open loop\nFuel from the tables alone, for the reason the detail line gives."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry, Clflg)
+    ("phase.Closed loop", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Self-test: VIP_flags No_start)
+    ("phase.KOEO", "Self-test, key on engine off\nThe ECU runs its key-on, engine-off self-test."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Self-test: VIP_flags Self_test)
+    ("phase.KOER", "Self-test, engine running\nThe ECU runs its engine-running self-test."),
+    // emulator/src/phase.rs (read, step 2: the engine's mode with no phase profile)
+    ("phase.Running", "Running\nThe engine turns on its own."),
+    // emulator/src/phase.rs (PhaseSource::Plant, PhaseSource::PowerOnly)
+    ("phase.Estimated", "Estimated\nFrom the engine and the power, not the ECU's RAM: this strategy has no phase map."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Region: APT -1, 0, 1)
+    ("region.Idle", "Closed throttle\nThe ECU sees the throttle closed: idle or deceleration."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Region: APT 0)
+    ("region.Part", "Part throttle\nThe ECU sees the throttle between closed and wide open."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Region: APT 1)
+    ("region.WOT", "Wide-open throttle\nThe ECU sees the throttle fully open."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Failure modes, Fmem_flags)
+    ("badge.FMEM", "Failure mode effects management\nA sensor has failed and the ECU uses a substitute; its flags in hex."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Key-off: Kam_error after the KAM checks)
+    ("badge.KAM", "KAM error\nThe keep-alive memory failed its check at power-up."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (OBD warm-up cycle, Warm_up)
+    ("badge.Warm-up cycle", "Warm-up cycle counted\nThe engine warmed from cold since power-up, and the ECU counted it."),
+    // emulator/src/engine.rs (starter_overrun: Start held over a second after the engine runs)
+    ("badge.Starter overrun", "Starter overrun\nStart held more than a second after the engine runs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Fuel pump prime)
+    ("detail.Prime", "Prime time left\nSeconds of the fuel pump prime left."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (After-start enrichment ends where Fn018 reaches a zero row)
+    ("detail.After-start", "After-start time left\nSeconds of after-start enrichment left."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Run timers, Check_Timers bands)
+    ("detail.Atmr1", "Atmr1\nSeconds since the crank ended, against what this phase needs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Run timers: Atmr2 runs once the coolant is warm)
+    ("detail.Atmr2", "Atmr2\nSeconds since the coolant warmed up, against what the warm-up band needs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Warm EGO latch, Egosss against EGOCL1)
+    ("detail.EGO", "EGO switches\nRich-lean switches of the oxygen sensor, against the count closed loop needs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry, Chkair; restarts with Atmr1)
+    ("detail.Chkair", "Air check\nOn once the thermactor air timer lets the loop close."),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.5 (Iscflg)
+    ("detail.Iscflg", "Idle speed control mode\nThe ECU's idle air mode flag."),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.5 (Iscflg 0)
+    ("isc.0", "Idle speed control mode 0\nThe throttle is not closed: no idle speed control."),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.5 (Iscflg -1)
+    ("isc.-1", "Idle speed control mode -1\nThe idle air is held."),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.5 (Iscflg 1)
+    ("isc.1", "Idle speed control mode 1\nRPM closed loop, learning into KAM."),
+    // 05-hardware-io/a9l-tables-and-idle.md §6.5 (Iscflg 2)
+    ("isc.2", "Idle speed control mode 2\nRPM high and steady: the flare after a start, or a closed throttle above idle."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Qclol)
+    ("reason.Low load", "Low load\nThe load is outside the closed-loop window."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Qtpclol)
+    ("reason.Throttle", "Throttle\nThe throttle is outside the closed-loop window."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Wrmego)
+    ("reason.Warm-up", "Warm-up\nThe warm-up timers or the EGO switch count are not met."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Ppctr against Pipnum)
+    ("reason.PIPs", "PIP count\nThe PIP counter against the count the closed-loop test needs."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Chkair)
+    ("reason.Air", "Air\nThe thermactor air check holds the loop open."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Hspflg)
+    ("reason.Limiter", "Limiter\nThe high-speed limiter is on."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Ldflg)
+    ("reason.Lugging", "Lugging\nHigh load at low RPM."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: the Ctntmr check at APT)
+    ("reason.Closed throttle", "Closed throttle\nThe closed-throttle timer against its limit."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Mfa off)
+    ("reason.Economy", "Economy\nThe economy mode holds the loop open."),
+    // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Hltmr against Ol_time)
+    ("reason.High load", "High load\nTime at high load against the open-loop time."),
+    // emulator/src/phase.rs (OpenLoopReason::Other)
+    ("reason.Other", "Other\nThe open-loop flag is set before the ECU's next closed-loop pass."),
     // emulator/ui/src/panels/engine.rs
     ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
@@ -909,6 +1002,15 @@ mod tests {
         ("status bar", "CL / OL", "status.loop"),
         ("status bar", "MIL", "status.MIL"),
         ("status bar", "routine, Step a/b", "status.routine"),
+        ("status bar", "start phase", "sb.Phase"),
+        ("phase strip", "Estimated", "phase.Estimated"),
+        ("phase strip", "Prime n s", "detail.Prime"),
+        ("phase strip", "After-start n s", "detail.After-start"),
+        ("phase strip", "Atmr1 a/b", "detail.Atmr1"),
+        ("phase strip", "Atmr2 a/b", "detail.Atmr2"),
+        ("phase strip", "EGO a/b", "detail.EGO"),
+        ("phase strip", "Chkair on / off", "detail.Chkair"),
+        ("phase strip", "Iscflg n", "detail.Iscflg"),
         ("status bar", "Instructions", "counter.Instructions"),
         ("status bar", "WD kicks", "counter.WD kicks"),
         ("status bar", "WD resets", "counter.WD resets"),
@@ -1101,6 +1203,10 @@ mod tests {
         add("plant", &mut PLANTS.iter().map(|p| p.1.to_string()));
         add("speed", &mut crate::run_loop::Speed::ALL.iter().map(|s| s.label().to_string()));
         add("key", &mut crate::key_switch::POSITIONS.iter().map(|p| p.1.to_string()));
+        add("phase", &mut crate::phase_strip::PHASES.iter().map(|p| p.1.to_string()));
+        add("region", &mut crate::phase_strip::REGIONS.iter().map(|r| r.1.to_string()));
+        add("reason", &mut crate::phase_strip::REASONS.iter().map(|r| r.1.to_string()));
+        add("isc", &mut crate::phase_strip::ISC_MODES.iter().map(|n| n.to_string()));
         add("ecu", &mut ECU_LAMPS.iter().map(|l| l.0.to_string()));
         add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
@@ -1121,6 +1227,8 @@ mod tests {
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
         keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));
+        // The phase strip's badges, by key.
+        keys.extend(crate::phase_strip::BADGES.iter().map(|b| b.1.to_string()));
         keys
     }
 
