@@ -123,8 +123,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 49 | [`v3-c50e18b9`](#v3-c50e18b93ebbafe5) | UNKNOWN (0DDB) | 1 | Australian Falcon, model UNKNOWN | FACT | 6 (I) | TFI | none | load and run |
 | 50 | [`v3-ab468791`](#v3-ab46879191442a0f) | 87DA | 2 | EA Falcon 3.9 MPFI | FACT | 6 (F) | TFI | none | load and run |
 | 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | INFERENCE | 6 (I) | TFI | none | load and run |
-| 52 | [`v3-e4b612dc`](#v3-e4b612dc7e7c56d2) | 91DA | 3 | EB/ED Falcon, auto | FACT | 6 (F) | UNKNOWN | none | load and run |
-| 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | UNKNOWN | none | load and run |
+| 52 | [`v3-e4b612dc`](#v3-e4b612dc7e7c56d2) | 91DA | 3 | EB/ED Falcon, auto | FACT | 6 (F) | TFI | none | load and run |
+| 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | V1 core |
 | 55 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
 | 56 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | V1 core |
@@ -1420,13 +1420,13 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
 | Checksum | table not found in dantob/91DA/1DCD.56k.bin, dantob/93DA/3DBC.56k.bin; 2000-9ffe @7e38 sums to zero in 1 of 3 | FACT | CAT, RD |
-| Ignition | UNKNOWN: HSI0 is enabled but there is no PIP processing and no spark or injector output on the bench | UNKNOWN | IGN |
+| Ignition | TFI: SPOUT on HSO ch5 at 50 % duty, only after the HSI7 start gate opens (a code 0x09B received on HSI7); traced and run on all four 91DA/93DA images | FACT | IGN |
 | DCL / CART | none: no CART code; only the 092F/0930 ports and a 0C80 read | FACT | DCL |
 | DUCE | none | FACT | DCL |
-| PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN) | FACT | EMU, ID |
+| PATS | an HSI7 code receiver gates the PIP handler; its enable byte [Rf0+0x15] is non-zero in all three images (all three gate). INFERENCE: the vehicle-security (Smartlock) link; see research/06-diagnostics/pats.md section 4a | FACT | IGN |
+| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; ignores PIP until the HSI7 code 0x09B is sent (train7=09b:11:820) or the enable byte [Rf0+0x15] is set to 0 | FACT | EMU, ID |
 
-- The static PIPsC read gives an invalid 0x6c [IGN].
+- The static PIPsC read gives an invalid 0x6c (base registers not yet set when read) [IGN].
 - [TI] 'EB-ED Falcon': 6 Cyl Auto, definition 3DBC.
 
 #### v3-775a72c473e8b2c1
@@ -1451,14 +1451,14 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
 | Checksum | 2000-9ffe @6296 sums to zero in 1 of 1 | FACT | CAT, RD |
-| Ignition | UNKNOWN: no PIP processing on the bench | UNKNOWN | IGN |
+| Ignition | TFI: SPOUT on HSO ch5 at 50 % duty, only after the HSI7 start gate opens (a code 0x09B received on HSI7); traced and run on all four 91DA/93DA images | FACT | IGN |
 | DCL / CART | none: no CART code; only the 092F/0930 ports and a 0C80 read | FACT | DCL |
 | DUCE | none | FACT | DCL |
-| PATS | Smartlock (immobiliser) listed for a 3DAC car; no immobiliser routine identified in the ROM | FACT | FM, SPUD, SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN) | FACT | EMU, ID |
+| PATS | Smartlock (immobiliser) listed for a 3DAC car [FM]; the ROM has an HSI7 code receiver that gates the PIP handler (enable byte [Rf0+0x15] = 0x01). INFERENCE: that receiver is the Smartlock link; see research/06-diagnostics/pats.md section 4a | FACT | FM, SPUD, IGN |
+| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; ignores PIP until the HSI7 code 0x09B is sent (train7=09b:11:820) or the enable byte [Rf0+0x15] is set to 0 | FACT | EMU, ID |
 
 - [TI]: '6 Cyl Manual, definition 3DAC', a definition separate from 3DBC's, which agrees with the separate keys.
-- The static PIPsC read gives an invalid 0x00 [IGN].
+- The static PIPsC read gives an invalid 0x00 (base registers not yet set when read) [IGN].
 
 ### Vehicle not identified, and P3M
 

@@ -298,7 +298,7 @@ INFERENCE: a 1996-98 BOB "with separate PATS Module" ([eec-v.md](../../emulator/
 Not an EEC-V image, but the same kind of gate, found by the hardware-requirements runs ([`../09-calibrations/hw-requirements/README.md`](../09-calibrations/hw-requirements/README.md) item 8; [`../09-calibrations/ignition-by-strategy.md`](../09-calibrations/ignition-by-strategy.md) §C).
 
 - **FACT (traced and run, 4 images):** the PIP handler (93DA 3DAC at 0x289A) ignores every PIP until a code has been received on HSI7. The HSI7 handler times rising edges (a 0 bit is 775-864 timer counts, a 1 bit twice that) into an 11-bit word and compares it with [Rf0+0x10] = 0x09B. With that code sent (`train7=09b:11:820`) the engine fuels and fires. The enable byte [Rf0+0x15] (0x01 in 3DAC) at 0 never gates.
-- **INFERENCE:** a vehicle-security code receiver. The catalogue lists 3DAC as an ED Falcon "with Smartlock".
+- **INFERENCE:** a vehicle-security code receiver. A forum list in the catalogue gives 3DAC as '1994 XG 4.0L Manual. with Smartlock' (strategy-catalog.md, 93DA).
 - **Emulator route:** send the code on HSI7 at key-on, or set [Rf0+0x15] to 0.
 
 ## 5. Still unknown

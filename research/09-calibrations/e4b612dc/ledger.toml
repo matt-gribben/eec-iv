@@ -83,11 +83,11 @@ banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }
 checksum = { v = "table not found in dantob/91DA/1DCD.56k.bin, dantob/93DA/3DBC.56k.bin; 2000-9ffe @7e38 sums to zero in 1 of 3", label = "FACT", src = "S-CAT, S-RD" }
 box_code = { label = "UNKNOWN", src = "S-FM" }
 cylinders = { v = "6 (3DBC: '6 Cyl Auto' [TI]; 1DCD and 1DKD by INFERENCE from the shared strategy)", label = "FACT", src = "S-TI" }
-ignition = { label = "UNKNOWN", src = "S-IGN", note = "UNKNOWN: HSI0 is enabled but there is no PIP processing and no spark or injector output on the bench" }
+ignition = { v = "TFI: SPOUT on HSO ch5 at 50 % duty, only after the HSI7 start gate opens (a code 0x09B received on HSI7); traced and run on all four 91DA/93DA images", label = "FACT", src = "S-IGN" }
 fuel_metering = { v = "speed density: dantob's 3DBC directives name Volumetric_Efficiency_Table at 0x90A0 and Scaler_for_MAP at 0x89E8; no MAF-shaped curve in the ROM", label = "FACT", src = "S-DT, S-SCAN" }
 dcl = { v = "none: no CART code; only the 092F/0930 ports and a 0C80 read", label = "FACT", src = "S-DCL" }
 duce = { v = "none", label = "FACT", src = "S-DCL" }
-pats = { label = "UNKNOWN", src = "S-SCAN", note = "UNKNOWN: no VID block in the image and no PATS routine identified" }
+pats = { v = "an HSI7 code receiver gates the PIP handler; its enable byte [Rf0+0x15] is non-zero in all three images (all three gate). INFERENCE: the vehicle-security (Smartlock) link; see research/06-diagnostics/pats.md section 4a", label = "FACT", src = "S-IGN" }
 
 [catalogue]
 family = "EEC-IV"
@@ -95,9 +95,9 @@ row = 52
 section = "falcon"
 strategy_name = { v = "91DA (dantob folder name)", label = "INFERENCE", src = "S-DT" }
 catch_codes = { v = "1DCD, 3DBC (filed under 93DA but runs this strategy [ID]); 1DKD (file name only)", label = "FACT", src = "S-FM, S-TI, S-ID" }
-emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; does not respond to PIP on the bench (reason UNKNOWN)", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; ignores PIP until the HSI7 code 0x09B is sent (train7=09b:11:820) or the enable byte [Rf0+0x15] is set to 0", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
-  "The static PIPsC read gives an invalid 0x6c [IGN].",
+  "The static PIPsC read gives an invalid 0x6c (base registers not yet set when read) [IGN].",
   "[TI] 'EB-ED Falcon': 6 Cyl Auto, definition 3DBC.",
 ]
 
