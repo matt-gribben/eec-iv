@@ -13,6 +13,7 @@
 //! [`to_json`] and [`COMMANDS`].
 
 use eec_emu::engine::{EngineMode, IgnitionChoice};
+use eec_emu::power::KeyPosition;
 use eec_emu::session::{image_hash, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
@@ -99,6 +100,23 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "info", about: "The image (identity, definition, hooks) and the machine.", fields: &[] },
     CommandSpec { name: "reset", about: "Power-on reset: rebuilt from the image with the edits re-applied; inputs and plant stay.", fields: &[] },
     CommandSpec { name: "key_cycle", about: "Key off and on keeping Keep-Alive Memory (needs a key-cycle profile).", fields: &[] },
+    CommandSpec {
+        name: "key",
+        about: "Turns the ignition key. Start springs back to on, so it takes one of hold_s, hold, release or until, and needs the engine plant; off and acc power the module off (they need a key-cycle profile).",
+        fields: &[
+            f("position", "\"off\", \"acc\", \"on\" (or \"run\") or \"start\"; also \"i\", \"ii\", \"iii\"", Required, "the key position"),
+            f("hold_s", "number, 0 or more", Optional, "start: back to on after this many emulated seconds"),
+            f("hold", "true or false", Optional, "start: held until the next key command"),
+            f("release", "\"running\"", Optional, "start: back to on when the engine runs, or after max_s"),
+            f("until", "\"running\"", Optional, "start: as release, and runs the machine until the key is back; responds with the phase changes"),
+            f("max_s", "number, more than 0, at most 3600", Optional, "with release or until; default 10"),
+        ],
+    },
+    CommandSpec {
+        name: "phase",
+        about: "The start phase, from the strategy's RAM through its phase profile (estimated from the plant or the module's power without one), with the closed-loop checklist.",
+        fields: &[f("history", "true or false", Optional, "also the phase changes since the module last powered up")],
+    },
     CommandSpec {
         name: "run",
         about: "Runs for emulated seconds or a number of instructions.",
@@ -552,6 +570,17 @@ fn mode(v: &Json) -> Result<EngineMode, String> {
     }
 }
 
+fn key_position(v: &Json) -> Result<KeyPosition, String> {
+    v.as_str().and_then(KeyPosition::parse).ok_or_else(|| format!("must be \"off\", \"acc\", \"on\" (or \"run\") or \"start\", not {v}"))
+}
+
+fn running(v: &Json) -> Result<(), String> {
+    match v.as_str() {
+        Some("running") => Ok(()),
+        _ => Err(format!("must be \"running\", not {v}")),
+    }
+}
+
 fn numberless(v: &Json) -> Result<eec_emu::dcl::Numberless, String> {
     match v.as_str() {
         Some("hold") => Ok(eec_emu::dcl::Numberless::Hold),
@@ -597,6 +626,15 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "info" => Command::Info,
         "reset" => Command::Reset,
         "key_cycle" => Command::KeyCycle,
+        "key" => Command::Key {
+            position: a.req("position", key_position)?,
+            hold_s: a.opt("hold_s", num)?,
+            hold: a.opt("hold", boolean)?.unwrap_or(false),
+            release: a.opt("release", running)?.is_some(),
+            until: a.opt("until", running)?.is_some(),
+            max_s: a.opt("max_s", num)?,
+        },
+        "phase" => Command::Phase { history: a.opt("history", boolean)?.unwrap_or(false) },
         "run" => {
             a.one_of("seconds", "instructions")?;
             match a.opt("seconds", num)? {

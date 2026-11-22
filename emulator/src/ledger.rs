@@ -114,7 +114,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
     (Capability::Labels, &["ui Labels"]),
-    (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),
+    (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),
     (
         Capability::SelfTest,
         &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
@@ -125,7 +125,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         Capability::Engine,
         &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
-    (Capability::Phase, &["PhaseProfile::from_ledger"]),
+    (Capability::Phase, &["PhaseProfile::from_ledger", "session phase"]),
     (
         Capability::Dcl,
         &[

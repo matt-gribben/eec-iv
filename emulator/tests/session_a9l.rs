@@ -170,20 +170,23 @@ fn calibration_edits_undo_byte_for_byte() {
     assert_eq!(rom_in_memory, rom);
 }
 
-/// The engine run through commands is the run `harness::run_seconds` gives directly.
+/// The engine run through commands is the run `harness::run_seconds_powered` gives directly. Both
+/// end each run where `ModulePower::run_end` says (counted from the last run's nominal end when
+/// nothing moved the machine between), which the legacy `harness::run_seconds` does not.
 #[test]
 fn an_engine_run_by_commands_matches_the_harness() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let mut e = EngineSim::a9l();
+    let mut power = eec_emu::power::ModulePower::new(Some(harness::A9L_KAM));
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
-    harness::run_seconds(&mut cpu, &mut e, 2.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
     e.ctl.mode = EngineMode::Crank;
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.1;
-    harness::run_seconds(&mut cpu, &mut e, 3.0);
-    harness::run_seconds(&mut cpu, &mut e, 2.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 3.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
 
     let mut s = load(&rom);
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
