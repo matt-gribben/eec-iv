@@ -78,10 +78,7 @@ impl Conv {
 
     /// `v` converted, with `decimals` places and the unit ("71 °F", "21.7 °C").
     pub fn show(&self, v: f64, decimals: usize) -> String {
-        let x = self.apply(v);
-        // No negative zero.
-        let x = if x.abs() < 0.5 * 10f64.powi(-(decimals as i32)) { 0.0 } else { x };
-        format!("{x:.decimals$} {}", self.unit)
+        format!("{} {}", crate::theme::fixed(self.apply(v), decimals), self.unit)
     }
 }
 

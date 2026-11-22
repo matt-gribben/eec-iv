@@ -494,7 +494,7 @@ fn ignition_kind(e: &EngineSim) -> String {
 /// The module's spark output as the ignition reads it: a SAW width for an EDIS (`-` before the
 /// first read and after the crank stops), SPOUT for a TFI.
 fn spark_output(st: &eec_emu::ignition::IgnitionStatus) -> String {
-    let decoded = st.decoded_adv.map_or(NO_VALUE.into(), |a| format!("{a:.2}°"));
+    let decoded = st.decoded_adv.map_or(NO_VALUE.into(), |a| format!("{}°", fixed(a, 2)));
     match (st.kind, st.saw_us) {
         (IgnitionKind::Edis(_), Some(w)) => format!("SAW {w:.1} µs = {decoded}"),
         (IgnitionKind::Edis(_), None) => format!("SAW {NO_VALUE} = {decoded}"),
@@ -669,8 +669,11 @@ mod tests {
         let mut read = fresh.clone();
         (read.saw_us, read.decoded_adv) = (Some(1100.0), Some(17.03));
         assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
-        let tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
+        let mut tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
         assert_eq!(spark_output(&tfi), "SPOUT = --");
+        // Never a negative zero.
+        tfi.decoded_adv = Some(-0.001);
+        assert_eq!(spark_output(&tfi), "SPOUT = 0.00°");
     }
 
     /// The ignition rows show the kind alone and the state in sentence case; a torque that

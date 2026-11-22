@@ -12,7 +12,7 @@ use crate::gates::Control;
 use crate::machine::{Command, StopReason};
 use crate::gauge::Gauge;
 use crate::glossary;
-use crate::theme::{self, NO_VALUE, Tokens};
+use crate::theme::{self, NO_VALUE, Tokens, fixed};
 use crate::units;
 use crate::key_switch::{self, Let, Press};
 use crate::phase_strip::{self, StripModel};
@@ -505,23 +505,23 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         size: small,
         large: false,
     };
-    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| format!("{x:.0}")), size: big, large: true };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
     // Speed and ECT in the user's units (View > Units); the scales follow.
     let (sc, tc) = (units::speed_mph(), units::temp_f());
     let metric_speed = sc.unit != "mph";
     let mph = v.mph.map(|x| sc.apply(x));
     let (speed_label, speed_max, speed_major, speed_minor) = if metric_speed { ("km/h", 240.0, 40.0, 10.0) } else { ("mph", 140.0, 20.0, 5.0) };
-    let speedo = Gauge { label: speed_label, min: 0.0, max: speed_max, major: speed_major, minor: speed_minor, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|x| format!("{x:.0}")), size: big, large: true };
+    let speedo = Gauge { label: speed_label, min: 0.0, max: speed_max, major: speed_major, minor: speed_minor, label_div: 1.0, red_from: None, red_low: false, value: mph, readout: fmt(mph, &|x| fixed(x, 0)), size: big, large: true };
     let ect = v.ect.map(|x| tc.apply(x));
     let (ect_label, ect_scale, ect_red) = if tc.unit == "°C" { ("ECT °C", ECT_SCALE_C, 110.0) } else { ("ECT °F", ECT_SCALE, 230.0) };
     let small_dials = [
         // A cold start reads inside the scale: -40 °F (-40 °C) up.
-        dial(ect_label, ect_scale, Some(ect_red), false, ect, fmt(ect, &|x| format!("{x:.0}"))),
-        dial("Battery V", (8.0, 18.0, 2.0, 0.5), Some(11.0), true, v.vbat, fmt(v.vbat, &|x| format!("{x:.1}"))),
-        dial("AFR", (10.0, 20.0, 2.0, 0.5), Some(17.0), false, v.afr, fmt(v.afr, &|x| format!("{x:.1}"))),
+        dial(ect_label, ect_scale, Some(ect_red), false, ect, fmt(ect, &|x| fixed(x, 0))),
+        dial("Battery V", (8.0, 18.0, 2.0, 0.5), Some(11.0), true, v.vbat, fmt(v.vbat, &|x| fixed(x, 1))),
+        dial("AFR", (10.0, 20.0, 2.0, 0.5), Some(17.0), false, v.afr, fmt(v.afr, &|x| fixed(x, 1))),
         dial("Spark °BTDC", (0.0, 50.0, 10.0, 2.0), None, false, v.spark, v.spark_readout.clone()),
-        dial("Load %", (0.0, 100.0, 20.0, 5.0), None, false, v.load, fmt(v.load, &|x| format!("{x:.0}"))),
-        dial("ISC %", (0.0, 100.0, 20.0, 5.0), None, false, v.isc, fmt(v.isc, &|x| format!("{x:.0}"))),
+        dial("Load %", (0.0, 100.0, 20.0, 5.0), None, false, v.load, fmt(v.load, &|x| fixed(x, 0))),
+        dial("ISC %", (0.0, 100.0, 20.0, 5.0), None, false, v.isc, fmt(v.isc, &|x| fixed(x, 0))),
     ];
     (tach, speedo, small_dials)
 }
@@ -545,10 +545,7 @@ impl Instruments {
             vbat: e.map(|e| e.vbat).or(r.map(|r| r.vbat)),
             afr: e.filter(|e| e.lambda > 0.0).map(|e| e.lambda * e.stoich),
             spark: r.map(|r| r.spark_adv),
-            spark_readout: match (r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)) {
-                (Some(c), Some(f)) => format!("{c:.1} / {f:.1}"),
-                (c, _) => fmt(c, &|v| format!("{v:.1}")),
-            },
+            spark_readout: spark_readout(r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)),
             load: r.map(|r| r.load * 100.0),
             isc: e.map(|e| e.isc * 100.0),
         };
@@ -894,7 +891,7 @@ impl Instruments {
         let live = match hit {
             Some(h) => {
                 let v = shown(tables::interpolate(&s.cells, ncols, h.row, h.col));
-                let fmt_v = format!("{v:.prec$}", prec = dec.max(1));
+                let fmt_v = fixed(v, dec.max(1));
                 let (rv, cv) = match self.table {
                     Some(Sel::Defined(i)) => {
                         let t = &s.definition.as_ref().unwrap().tables[i];
@@ -954,7 +951,7 @@ impl Instruments {
                 let in_use = used.is_some_and(|(r0, c0)| (r0..=r0 + 1).contains(&r) && (c0..=c0 + 1).contains(&c));
                 let nearest = near == Some((r, c));
                 row = row.child(
-                    cell_box(format!("{v:.dec$}"))
+                    cell_box(fixed(v, dec))
                         .bg(tk.heat(t))
                         .border_1()
                         .border_color(if nearest { tk.c.live.into() } else if in_use { Hsla::from(tk.c.live).opacity(0.45) } else { border })
@@ -1023,10 +1020,19 @@ fn fmt_num(v: f64) -> String {
     if (v - v.round()).abs() < 1e-9 && v.abs() >= 1.0 {
         format!("{}", v.round() as i64)
     } else if v.abs() < 10.0 {
-        let s = format!("{v:.3}");
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
+        let s = fixed(v, 3);
+        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
     } else {
-        format!("{v:.1}")
+        fixed(v, 1)
+    }
+}
+
+/// The dashboard's Spark readout: the ECU's commanded advance, and the advance the coils fired at
+/// when the ignition reports one ("15.0 / 14.8"), never a negative zero.
+fn spark_readout(commanded: Option<f64>, fired: Option<f64>) -> String {
+    match (commanded, fired) {
+        (Some(c), Some(f)) => format!("{} / {}", fixed(c, 1), fixed(f, 1)),
+        (c, _) => c.map_or(NO_VALUE.to_string(), |v| fixed(v, 1)),
     }
 }
 
@@ -1270,7 +1276,7 @@ impl Instruments {
                 .id("curve-live")
                 .gap_3()
                 .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
-                .child(div().id("curve-lookup").font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&format!("{y:.prec$}", prec = y_dec.max(1)), &y_unit))).tooltip(theme::gloss("ins.lookup")))
+                .child(div().id("curve-lookup").font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&fixed(y, y_dec.max(1)), &y_unit))).tooltip(theme::gloss("ins.lookup")))
                 .child(div().id("curve-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count)).tooltip(theme::gloss("ins.reads"))),
             _ => h_flex().id("curve-not-read").text_color(muted).child("Not read since reset").tooltip(theme::gloss("ins.Not read since reset")),
         };
@@ -1286,7 +1292,7 @@ impl Instruments {
         let n_pts = pts.len();
         let sentinel = |i: usize| n_pts > 3 && (i == 0 || i == n_pts - 1);
         let xs = pts.iter().enumerate().map(|(i, p)| (fmt_num(p.0), sentinel(i))).collect();
-        let ys = pts.iter().map(|p| (format!("{:.prec$}", p.1, prec = y_dec), false)).collect();
+        let ys = pts.iter().map(|p| (fixed(p.1, y_dec), false)).collect();
         let span = |key: &'static str, t: String| div().id(key).font_family(theme::mono()).text_color(muted).child(t).tooltip(theme::gloss(key));
         out.child(
             h_flex()
@@ -1306,7 +1312,7 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{EcuMode, ecu_mode, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, fmt_num, spark_readout, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -1323,6 +1329,20 @@ mod tests {
         assert_eq!(ecu_mode(Some(&r(false, true, 250.0))), Some(EcuMode::Underspeed));
         assert_eq!(ecu_mode(Some(&r(false, false, 800.0))), Some(EcuMode::Run));
         assert_eq!(ecu_mode(Some(&r(false, false, 0.0))), None);
+    }
+
+    /// The Spark readout and the curve numbers never show a negative zero.
+    #[test]
+    fn readouts_have_no_negative_zero() {
+        assert_eq!(spark_readout(Some(-0.0), Some(-0.03)), "0.0 / 0.0");
+        assert_eq!(spark_readout(Some(0.0), None), "0.0");
+        assert_eq!(spark_readout(Some(12.5), Some(-2.0)), "12.5 / -2.0");
+        assert_eq!(spark_readout(None, Some(3.0)), "--");
+        assert_eq!(spark_readout(None, None), "--");
+        assert_eq!(fmt_num(-0.0001), "0");
+        assert_eq!(fmt_num(-0.25), "-0.25");
+        assert_eq!(fmt_num(-12.04), "-12.0");
+        assert_eq!(fmt_num(1600.0), "1600");
     }
 
     /// L11: the dials are sized from the window, and the lamp row, the key row, the large dials

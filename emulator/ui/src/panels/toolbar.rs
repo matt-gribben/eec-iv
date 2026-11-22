@@ -230,7 +230,7 @@ impl EecApp {
                     .gap(px(STATUS_GAP))
                     .child(item("status.rpm", "", format!("{:.0} rpm", e.state.rpm), 8))
                     .child(item("status.λ", "λ", format!("{lam}/{target}"), 9))
-                    .child(item("status.Spark", "Spark", ecu(&|r| format!("{:.1}°", r.spark_adv)), 6))
+                    .child(item("status.Spark", "Spark", status_spark(r.as_ref()), 6))
                     .child(item("status.Load", "Load", ecu(&|r| format!("{:.0} %", r.load * 100.0)), 5))
                     .child(item("status.loop", "", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
             );
@@ -472,6 +472,12 @@ pub fn group(n: u64) -> String {
     out
 }
 
+/// The status bar's Spark: the ECU's commanded advance with one decimal and never a negative
+/// zero, or `--` with no readings (the module unpowered, or no dashboard profile).
+pub(crate) fn status_spark(r: Option<&eec_emu::engine::A9lReadings>) -> String {
+    r.map_or(NO_VALUE.to_string(), |r| format!("{}°", theme::fixed(r.spark_adv, 1)))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -522,6 +528,19 @@ mod tests {
         assert!(!status_phase_shown(1280.0, 11.0, true, true, true));
         assert!(status_phase_shown(1500.0, 11.0, true, true, true));
         assert!(status_phase_shown(1440.0, 11.0, false, true, false));
+    }
+
+    /// Spark never reads as a negative zero; with no readings it is `--`.
+    #[test]
+    fn status_spark_has_no_negative_zero() {
+        use super::status_spark;
+        use eec_emu::engine::A9lReadings;
+        let r = |spark_adv| A9lReadings { spark_adv, ..Default::default() };
+        assert_eq!(status_spark(Some(&r(-0.0))), "0.0°");
+        assert_eq!(status_spark(Some(&r(-0.04))), "0.0°");
+        assert_eq!(status_spark(Some(&r(-2.5))), "-2.5°");
+        assert_eq!(status_spark(Some(&r(15.0))), "15.0°");
+        assert_eq!(status_spark(None), "--");
     }
 
     #[test]
