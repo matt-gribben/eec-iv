@@ -584,6 +584,23 @@ HSO mask #1 0x00FF; HSO mask #2 0x00C0. The 0x43E1 handler starts `jb B4,Re2`, t
 mask bit 1; the 0x40C3 handler starts with a test of IOS b2. With Table 6-20's bit order, the
 enabled bits are exactly the live vectors; with the chapter 6 prose order they would not be (C1).
 
+Cross-family check (FACT, traced 2026-11-22; full matrix, mask sites and the V2 oracle in
+[`../02-processors/8065/v2-groundwork/README.md`](../02-processors/8065/v2-groundwork/README.md)).
+Vectored handlers, by family:
+
+| Family | Vectored | Notes |
+|---|---|---|
+| CDAN4, CDAN6, CQAB1 | 0-7, 9, 17, 18, 30, 39 | p9 is never raised in CDAN6, CQAB1 and 21 of 23 CDAN4 members |
+| CCAQA | 0-7, 9, 17, 18, 30 | |
+| P3M | 0-7, 17, 18, 30, 31 | |
+| RZASA | 0-7, 17, 18, 30-34, 39 | |
+| NGIC9, NGICA2Z | 17, 18, 30, 31, 32 | p18 is masked in every pass |
+
+The masks enable exactly the vectored set, except NGIC's p18 and RZASA's p31-34 (unmasked only for
+one NOP per dispatcher pass, 8:304F). p17 is unmasked only after a companion probe at 0x0F00
+succeeds (in P3M, from calibration). No family enables a timer interrupt. The
+other vectors go to a lone RETEI, or to `pushp; popp; retei` in RZASA and NGIC.
+
 ### 6.2 8061 entry, exit and nesting
 
 - **Vectoring** (FACT, HWREF 5-3.11.1, PDF 97): the opcode is replaced by an internal `F7`; PC is
