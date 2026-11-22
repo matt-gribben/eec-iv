@@ -247,7 +247,12 @@ fn the_ignition_research_carries_current_strategy_keys() {
     }
     assert_eq!(tsvs, 6);
     let shorts: BTreeSet<String> = key.values().map(|k| k[..11].to_string()).collect();
-    for note in ["research/05-hardware-io/edis-research/2026-11-19-corpus-ignition-scan.md", "research/09-calibrations/ignition-by-strategy.md"] {
+    // The scan report is the 2026-11-19 snapshot; ignition-by-strategy.md later moved 91DA/93DA from
+    // its UNKNOWN list into the TFI table (one more row).
+    for (note, want_rows) in [
+        ("research/05-hardware-io/edis-research/2026-11-19-corpus-ignition-scan.md", 36),
+        ("research/09-calibrations/ignition-by-strategy.md", 37),
+    ] {
         let text = std::fs::read_to_string(format!("{root}/{note}")).unwrap();
         let mut seen = BTreeSet::new();
         // Every word of the form v<digits>-<hex>, whatever its scheme.
@@ -278,7 +283,7 @@ fn the_ignition_research_carries_current_strategy_keys() {
                 rows += 1;
             }
         }
-        assert_eq!(rows, 36, "{note}");
+        assert_eq!(rows, want_rows, "{note}");
         assert_eq!(seen.len(), 53, "{note}");
     }
 }

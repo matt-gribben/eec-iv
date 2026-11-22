@@ -1,0 +1,14 @@
+# any1run eec-iv/eecanalyzer/VET1/VET1.BIN 4 pips=3 rpm=0.3:2500 wr=023c wr=033c samp=023c:sw samp=033c:sw every=1
+t      023csw 033csw
+0.00        0      0
+1.00       81      0
+2.00       80      0
+3.00       79      0
+wr 023c by 203d: 1 changes, first t=0.344 28->00
+wr 023c by 50fd: 1 changes, first t=0.024 00->aa
+wr 023c by 5105: 1 changes, first t=0.024 aa->55
+wr 023c by 510d: 1 changes, first t=0.024 55->00
+wr 023c by 65eb: 6 changes, first t=0.304 00->28
+wr 033c by 50fd: 1 changes, first t=0.026 00->aa
+wr 033c by 5105: 1 changes, first t=0.026 aa->55
+wr 033c by 510d: 1 changes, first t=0.026 55->00

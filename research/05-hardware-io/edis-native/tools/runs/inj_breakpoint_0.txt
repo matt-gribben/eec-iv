@@ -1,0 +1,6 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 10 rpm=0.3:1500 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:100 hsi=ef samp=035c:w samp=035e:w samp=030e:w samp=0310:w samp=0312:w samp=0314:w samp=0366:b samp=0338:w samp=0360:w samp=00a6:w every=3 poke=cb5a:0 poke=cb5b:0 poke=cb5e:0 poke=cb5f:0 poke=cb62:0 poke=cb63:0 poke=cb66:0 poke=cb67:0
+t      035cw 035ew 030ew 0310w 0312w 0314w 0366b 0338w 0360w 00a6w
+0.00        0      0      0      0      0      0      0      0      0      0
+3.00      558    558    286      0  11409  12017    223    145  28928   6000
+6.00      549    549    286      0  11409  12017    223    145  29440   5992
+9.00      544    544    286      0  11409  12017    223    145  29696   6000

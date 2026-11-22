@@ -1,0 +1,10 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 40 rpm=0.3:200,1.5:2500 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:180 ad=7:180 hsi=ef freq=7:300 freq=5:80 samp=0228:w samp=00dc:xb samp=0046:xb every=5 lso lsomask=04 from=20
+t      0228w 00dcxb 0046xb
+0.00        0     00     00
+5.00        0     c0     c0
+10.00       0     c0     c0
+15.00       0     c0     c0
+20.00       0     c0     c0
+25.00       0     c0     c0
+30.00       0     c0     c0
+35.00       0     c0     c0

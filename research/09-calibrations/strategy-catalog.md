@@ -24,10 +24,10 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 36 | 7 | 43 |
+  | FACT | 37 | 7 | 44 |
   | INFERENCE | 7 | 0 | 7 |
   | CONFLICT | 1 | 1 | 2 |
-  | UNKNOWN | 9 | 0 | 9 |
+  | UNKNOWN | 8 | 0 | 8 |
   | Total | 53 | 8 | 61 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
@@ -111,7 +111,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 37 | [`v3-720e2415`](#v3-720e24152db9fbc4) | LHBL1 | 1 | Ford truck (model UNKNOWN) | FACT | 8 (F) | TFI | 19200 | load and run |
 | 38 | [`v3-d9f7c296`](#v3-d9f7c296a88b958c) | LHBL2 | 2 | '94-95 Ford truck 5.0/5.8 | FACT | 8 (F) | TFI | 19200 | load and run |
 | 39 | [`v3-d94354c3`](#v3-d94354c3d014a7d4) | ELK1 | 1 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
-| 40 | [`v3-50a1cbf8`](#v3-50a1cbf89b0f2180) | VET1 | 1 | UNKNOWN | UNKNOWN | 6 (F) | EDIS-6 | 9600 | load and run |
+| 40 | [`v3-50a1cbf8`](#v3-50a1cbf89b0f2180) | VET1 | 1 | 1994 Ford Explorer 4.0 OHV V6, automatic; native EDIS-6 with sequential injection (module SMD-331, part F47F-12A650-MB) | FACT | 6 (F) | EDIS-6 | 9600 | load and run |
 | 41 | [`v3-528b2196`](#v3-528b2196c5c96d8c) | VP1 | 1 | UNKNOWN | UNKNOWN | 8 (I) | TFI | none | load and run |
 | 42 | [`v3-961446d3`](#v3-961446d3e547ee7a) | UNKNOWN (L2L) | 1 | UNKNOWN | UNKNOWN | UNKNOWN (U) | TFI | none | load and run |
 | 43 | [`v3-7d3a056c`](#v3-7d3a056cd07a0da0) | UNKNOWN (300M) | 2 | UNKNOWN | UNKNOWN | 8 (F) | TFI | none | load and run |
@@ -1498,16 +1498,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 |---|---|---|---|
 | Strategy name | VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only)') | INFERENCE | EA, MS |
 | Catch codes | VET1 (file name) | INFERENCE | GOLD |
-| Vehicle | UNKNOWN | UNKNOWN | MS, MC, CT, XA |
-| Years | UNKNOWN | UNKNOWN | MC, CT |
-| Market | UNKNOWN | UNKNOWN | MC |
+| Vehicle | Ford Explorer | FACT | HWC |
+| Years | 1994 | FACT | HWC |
+| Market | US | INFERENCE | HWC |
 | Engine code | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Displacement (L) | UNKNOWN | UNKNOWN | MC, CT |
+| Displacement (L) | 4.0 | FACT | HWC |
 | Cylinders | 6 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | UNKNOWN | UNKNOWN | MC |
 | Fuel metering | MAF: MAF-shaped curve 0xBE22 changes a run when scaled; bench injectors: 6 ch once per cycle | INFERENCE | SCAN, SW |
-| Transmission | UNKNOWN | UNKNOWN | MC |
+| Transmission | automatic | FACT | HWC |
 | Part no. / module | UNKNOWN | UNKNOWN | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -1517,6 +1517,9 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
 | Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile | FACT | EMU, ID |
+
+- Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.
+- Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.
 
 #### v3-528b2196c5c96d8c
 
@@ -2201,6 +2204,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | CAT | ROM catalogue | [research/09-calibrations/roms/public/catalog.tsv](roms/public/catalog.tsv) | File paths, sizes, the A9L-style zero-sum checksum search and flags. Every EEC-V row says '8065 multi-bank (not validated)'. |
 | RD | Public ROM README | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | Sources and Validation sections: the OpenEEC and kvitek descriptions (e.g. '1988 Thunderbird 2.3 turbo', '1985 Granada 2.8 V6, 8 KB', kvitek 'Mustang 89-93, E9ZF-12A650-AA'), the kvitek checksum failure, dantob = Australian Falcons. |
 | ID | Strategy identity | [research/09-calibrations/strategy-identity.md](strategy-identity.md) | §3 the grouping (113 images, 53 ids), patched copies and instruction counts; §4 calibration ids and layouts; §5 why the A9L definition applies to GUFB only. |
+| HWC | EEC-IV hardware codes | [research/05-hardware-io/boards/eec-iv/hardware-codes.tsv](../05-hardware-io/boards/eec-iv/hardware-codes.tsv) | Module hardware codes, catch codes, part numbers and vehicles from labels, forum lists and the owner; graded per row by the sources in boards/eec-iv/sources.md. |
 | IGN | Ignition by strategy | [research/09-calibrations/ignition-by-strategy.md](ignition-by-strategy.md) | Classes A-D (EDIS SAW, SAW present but off, TFI, UNKNOWN), PIPsC cylinder counts (with research/05-hardware-io/edis-research/cyl.tsv), SAW channels and calibration bytes. |
 | SW | PIP sweeps | [research/05-hardware-io/edis-research/sweep_3_1500.tsv](../05-hardware-io/edis-research/sweep_3_1500.tsv) | HSO events per PIP per channel in the last second of a PIP-only run at 1500 RPM (files sweep_2/3/4_1500.tsv). Read as the bench injector pattern (method below). |
 | DCL | DCL by strategy | [research/06-diagnostics/dcl-research/dcl-by-strategy.md](../06-diagnostics/dcl-research/dcl-by-strategy.md) | §1-2 per-strategy DCL/CART code, Go CART CCR value and address, the 9600 (CCR 0x92, DUCE 0940-096E) and 19200 (CCR 0x93, port 092F, no DUCE) designs; scan.tsv and scan-8065.tsv beside it. |

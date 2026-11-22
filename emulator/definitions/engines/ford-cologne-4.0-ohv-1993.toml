@@ -1,0 +1,83 @@
+# Engine definition (schema engine/1): the physical engine only. Format: docs/plans/engine-physics.md §6.
+# Notes and the hardware facts this file does not hold: research/05-hardware-io/engine-4.0-ohv.md.
+
+schema = "engine/1"
+id     = "ford-cologne-4.0-ohv-1993"
+name   = "Ford 4.0 OHV (245) Cologne V6, 1993-94 Explorer and Ranger (strategy ANY1)"
+note   = "S-WM94-* pages are the 1994 Explorer 4.0 workshop manual (FACT for the target years). S-FORD2000 is Ford's MY2000 OHV sheet: INFERENCE for 1993-94 unless a 1993-94 source agrees."
+
+[geometry]
+cylinders        = { v = 6, label = "FACT", src = "S-WM94-FO diagram numbers cylinders 1-6; S-FORD2000 '60° Overhead Valve (OHV), V-6'; ANY1 ROM PIPsC idx 6 (research/09-calibrations/ignition-by-strategy.md:40)" }
+bank_angle       = { v = 60, unit = "deg", label = "FACT", src = "S-WIKI-COLOGNE 'a series of 60° cast iron block V6 engines produced by the Ford Motor Company from 1962 to 2011' (covers 1993-94); S-FORD2000 '60° Overhead Valve (OHV), V-6' (MY2000)" }
+bore             = { v = 100.33, unit = "mm", label = "FACT", src = "S-WIKI-COLOGNE 'bore and stroke of 100.33 mm × 84.33 mm (3.950 in × 3.320 in)'; S-FORD2000 '3.95 x 3.32'; S-AUTODATA-40 (1995-2003) '100 mm' (rounded). 100.33 is the nominal bore. S-WM94-PISTON 'Standard Piston Diameter ... 3.9524-3.9531' plus 'Piston-To-Bore Clearance 0.0008-0.0019' give a finished bore of 3.9532-3.9550 in (calc; 100.41-100.46 mm), about 0.1 mm over nominal; displacement with 100.43 mm is about 4008 cm3, inside the 1 % check" }
+stroke           = { v = 84.33, unit = "mm", label = "FACT", src = "S-WIKI-COLOGNE '84.33 mm'; S-FORD2000 '3.32'; S-F150HUB-40 '3.32\" (84.33 mm)'; S-TRS-40 '3.31' (CONFLICT, rounding); S-AUTODATA-40 (1995-2003) '84 mm' (rounded)" }
+displacement     = { v = 4000, unit = "cm3", label = "FACT", src = "calc: pi/4 * 10.033^2 * 8.433 * 6 = 4000.2; S-WIKI-COLOGNE '4.0 L (4,000 cc; 244.1 cu in)'; S-FORD2000 '4.0L (245)' (245 cu in = 4015 cm3, 0.4 %); S-AUTODATA-40 (1995-2003) '3958 cm3' (from its rounded 100 x 84)" }
+rod_length       = { v = 146.05, unit = "mm", label = "INFERENCE", src = "S-FORD2000 'Length Center-to-Center (in.) 5.75', calc 5.75 * 25.4; CONFLICT: S-WM94-ROD 'Connecting Rod Length (Center-To-Center) ... 5.1386-5.1413' (no unit; 130.5 mm). 5.75 chosen: calc deck 225 mm (S-F150HUB-40 '8.858\" (225 mm)') - 42.17 - 146.05 = 36.8 mm compression height fits S-FORD2000's 2.26 in piston with its 0.947 in pin; with 130.5 mm the pin centre would sit 52.3 mm down a 57.4 mm piston. Limits: S-F150HUB-40 marks its power and torque lines (OHV) and (SOHC) but not the deck height, and the page centres on the 1997+ engine; the 2.26 in piston and 0.947 in pin are MY2000 (S-FORD2000 blanks shared rows under SOHC too, so its first column is not shown OHV-only); S-WM94-PISTON (1994) prints no compression height and a pin bore of 0.9450-0.9452, under the MY2000 pin; no 1993-94 source gives deck height, compression height or a rod length in stated inches" }
+compression      = { v = 9.0, label = "FACT", src = "S-TRS-40 'Compression ratio: 9.0:1' (1990-2000 OHV); S-FORD2000 'Compression Ratio (to 1) Nominal 9.0' (OHV column); S-AUTODATA-40 (1995-2003) '9:1'. S-F150HUB-40's '9.0 : 1' is not marked OHV, so it is not cited as support" }
+firing_order     = { v = [1, 4, 2, 5, 3, 6], label = "FACT", src = "S-FORD2000 'Firing Order 1-4-2-5-3-6'; S-TRS-40 '1-4-2-5-3-6'; S-REREV; S-WM94-FO coil-pack terminal layout 5-6-4 / 3-2-1 agrees. That the terminals pair 1/5, 2/6, 3/4 is INFERENCE (cylinders 360° apart in this order; the diagram draws no coil boundaries)" }
+bank_of_cylinder = { v = [1, 1, 1, 2, 2, 2], label = "FACT", src = "S-WM94-FO diagram: cylinders 1, 2, 3 front to rear on one bank, 4, 5, 6 on the other (1-3 on the right of the front arrow: INFERENCE that the arrow is the front); S-REREV 'cylinders 1 to 3 on the left, and cylinders 4 to 6 on the right, looking from the radiator towards the rear end of the engine'" }
+valves_per_cyl   = { v = 2, label = "FACT", src = "several sources across the OHV's run: S-AUTODATA-40 (1995-2003) 'Number of valves per cylinder 2'; S-FORD2000 gives one 'VALVES, INTAKE' and one 'VALVES, EXHAUST' column for the OHV; S-WM94-VALVE (1994) gives one intake and one exhaust valve specification (the count is not printed)" }
+intake_valve_d   = { v = 43.5, unit = "mm", label = "FACT", src = "S-WM94-VALVE 'Intake Valve Head Diameter 43.5 mm (1.71 Inch)'; S-FORD2000 '1.7166'" }
+exhaust_valve_d  = { v = 34.5, unit = "mm", label = "FACT", src = "S-WM94-VALVE 'Exhaust Valve Head Diameter 34.5 mm (1.36 Inch)'; S-FORD2000 '1.36'" }
+
+[cam]
+lift_in  = { v = 10.22, unit = "mm", label = "FACT", src = "S-WM94-CAM 'Theoretical Intake Valve Lift @ Zero Lash 0.4024' (unit not printed; inches by size); calc 0.4024 * 25.4 = 10.22; S-FORD2000 '.405'" }
+lift_ex  = { v = 10.22, unit = "mm", label = "FACT", src = "S-WM94-CAM 'Theoretical Exhaust Valve Lift @ Zero Lash 0.4024'; calc 0.4024 * 25.4" }
+ivo      = { unit = "deg", label = "UNKNOWN", src = "not in S-WM94-CAM (both pages) nor S-FORD2000" }
+ivc_abdc = { unit = "deg", label = "UNKNOWN", src = "not in S-WM94-CAM (both pages) nor S-FORD2000" }
+evo_bbdc = { unit = "deg", label = "UNKNOWN", src = "not in S-WM94-CAM (both pages) nor S-FORD2000" }
+evc      = { unit = "deg", label = "UNKNOWN", src = "not in S-WM94-CAM (both pages) nor S-FORD2000" }
+drive    = { v = "chain", label = "FACT", src = "S-FORD2000 'CAMSHAFT DRIVE — Type Chain Drive'; S-WM94-INDEX lists 'Timing Chain, Service and Repair'" }
+
+[induction]
+aspiration      = { v = "NA", label = "INFERENCE", src = "S-F150HUB-40 'Naturally aspirated' (a 1997-on page whose rows mix OHV and SOHC); no 1993-94 source states it; matches ANY1's ledger (research/09-calibrations/58665f2f/ledger.toml, aspiration INFERENCE)" }
+manifold_volume = { unit = "L", label = "UNKNOWN", src = "no source found" }
+runner_length   = { unit = "mm", label = "UNKNOWN" }
+variable_intake = { label = "UNKNOWN" }
+
+[ratings]
+standard        = { v = "SAE net, flywheel", label = "INFERENCE", src = "S-FORD2000 footnote 'Representative 1999 Horsepower and Torque ratings adjusted to SAE J-1349 net. Ratings shown are typical and not precise for every model/engine calibration'; 'flywheel' is the inferred part; not stated by the 1993-94 sources" }
+peak_power      = { v = 160, unit = "hp", rpm = 4200, label = "FACT", src = "S-KBB-93 '160 @ 4200 RPM' (1993 Ranger); S-CARARAC '160 hp @ 4200 rpm' (1991-1994 Explorer); S-FORD2000 '160 @ 4200' (representative 1999 rating on the MY2000 sheet); S-TRS-40 '155hp ... for 1990-1992'" }
+peak_torque     = { v = 298.3, unit = "N*m", rpm = 2400, label = "INFERENCE", src = "S-KBB-93 '220 @ 2400 rpm' (1993 Ranger); calc 220 * 1.35582 = 298.3; CONFLICT: S-CARARAC '305 Nm @ 2800 rpm' (1991-1994 Explorer), S-FORD2000 '225 @ 2750' (representative 1999 rating), S-F150HUB-40 '225 lb-ft @ 2,400 rpm'; Explorer and Ranger may be rated apart" }
+bmep_at_peak_tq = { v = 9.37, unit = "bar", label = "INFERENCE", src = "calc: 4*pi*298.3 / 4.0002e-3 / 1e5 = 9.37 (9.58 with 305 N*m)" }
+max_rpm         = { unit = "rpm", label = "UNKNOWN", src = "no engine source; any rev limit is the strategy's (R1)" }
+idle_rpm        = { unit = "rpm", label = "UNKNOWN", src = "S-WM94-IDLE 'Curb and fast idle speeds are controlled by the Powertrain Control Module (PCM) and Idle Air Control (IAC) valve assembly'; 'The IAC valve and idle speed is not adjustable': the target is the strategy's" }
+
+[ratings.curve]
+label = "UNKNOWN"
+
+[fuel]
+octane_required = { unit = "AKI", label = "UNKNOWN", src = "no 1993-94 source fetched" }
+
+[friction]
+model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
+a       = { unit = "bar", label = "UNKNOWN", src = "fitted per engine (5.0: 0.81 from its idle balance); S-XENG's example 'A = 0.3 bar' is not this engine" }
+b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example 'B = 0.006'" }
+c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example 'C = 0.05 bar·s/m'" }
+d       = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "S-XENG example 'D = 85·10⁻⁵ bar·s²/m²'" }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "no source found" }
+
+[model]
+burn_ref       = { v = 62, unit = "deg", label = "INFERENCE", src = "prototype value for a 2-valve wedge (ford-302-ho-1989.toml); not fitted to this engine" }
+wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as ford-cosworth-boa-2.9-24v.toml); not fitted to this engine" }
+knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[sources]
+S-WM94-FO     = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/tune-up_and_engine_performance_checks/firing_order/component_information/specifications/ (diagram Page-547001.png)"
+S-WM94-ROD    = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/cylinder_block_assembly/connecting_rod_engine/component_information/specifications/general_specifications/"
+S-WM94-CAM    = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/camshaft_lifters_and_push_rods/camshaft_engine/component_information/specifications/general_specifications/ (and page_1517/)"
+S-WM94-VALVE  = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/cylinder_head_assembly/valve_intake/exhaust/component_information/specifications/"
+S-WM94-PISTON = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/cylinder_block_assembly/piston_engine/component_information/specifications/"
+S-WM94-IDLE   = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/powertrain_management/fuel_delivery_and_air_induction/idle_speed/system_information/adjustments/"
+S-WM94-INDEX  = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/fullindex/chapter-1498/ (1994 Explorer 2WD V6-245 4.0L, chapter 05 index)"
+S-FORD2000    = "https://www.therangerstation.com/forums/attachments/4l-specs-pdf.495/ (Ford '2000 ENGINES, Gasoline Engine Specifications', New or Revised 10/11/99, pp. 8-10)"
+S-WIKI-COLOGNE = "https://en.wikipedia.org/wiki/Ford_Cologne_V6_engine"
+S-TRS-40      = "https://www.therangerstation.com/tech/ford-ranger-4-0l-v6/"
+S-F150HUB-40  = "https://www.f150hub.com/specs/ford-4.0.html"
+S-KBB-93      = "https://www.kbb.com/ford/ranger-super-cab/1993/specs"
+S-CARARAC     = "https://cararac.com/spec/ford/explorer/off-road-vehicle-1991/"
+S-AUTODATA-40 = "https://auto-data.net/en/ford-explorer-ii-4.0-v6-4wd-160hp-7868"
+S-REREV       = "https://rerev.com/firing-orders/ford/4-0l/"
+S-XENG        = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

@@ -1,0 +1,81 @@
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 110}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 10}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 3}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 230}
+{"cmd": "run", "seconds": 15}
+{"cmd": "snapshot", "name": "p"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read", "addr": "0x0757", "id": "base b0x0757"}
+{"cmd": "read", "addr": "0x0135", "id": "base b0x0135"}
+{"cmd": "read", "addr": "0x0328", "id": "base b0x0328"}
+{"cmd": "read", "addr": "0x052F", "id": "base b0x052F"}
+{"cmd": "read", "addr": "0x0026", "id": "base b0x0026"}
+{"cmd": "read", "addr": "0x00A7", "id": "base b0x00A7"}
+{"cmd": "read", "addr": "0x00A8", "id": "base b0x00A8"}
+{"cmd": "read", "addr": "0x0020", "id": "base b0x0020"}
+{"cmd": "read", "addr": "0x0214", "id": "base b0x0214"}
+{"cmd": "read", "addr": "0x0257", "id": "base b0x0257"}
+{"cmd": "read", "addr": "0x0268", "id": "base b0x0268"}
+{"cmd": "read", "addr": "0x0325", "id": "base b0x0325"}
+{"cmd": "read", "addr": "0x013D", "id": "base b0x013D"}
+{"cmd": "read", "addr": "0x0442", "id": "base b0x0442"}
+{"cmd": "read", "addr": "0x00DD", "id": "base b0x00DD"}
+{"cmd": "read", "addr": "0x00CB", "id": "base b0x00CB"}
+{"cmd": "read", "addr": "0x009A", "id": "base b0x009A"}
+{"cmd": "read", "addr": "0x0530", "id": "base b0x0530"}
+{"cmd": "read", "addr": "0x0531", "id": "base b0x0531"}
+{"cmd": "read", "addr": "0x0532", "id": "base b0x0532"}
+{"cmd": "read", "addr": "0x0533", "id": "base b0x0533"}
+{"cmd": "read", "addr": "0x0534", "id": "base b0x0534"}
+{"cmd": "read", "addr": "0x0535", "id": "base b0x0535"}
+{"cmd": "read", "addr": "0x0536", "id": "base b0x0536"}
+{"cmd": "read", "addr": "0x0537", "id": "base b0x0537"}
+{"cmd": "read", "addr": "0x0538", "id": "base b0x0538"}
+{"cmd": "read", "addr": "0x0539", "id": "base b0x0539"}
+{"cmd": "read", "addr": "0x053A", "id": "base b0x053A"}
+{"cmd": "read", "addr": "0x053B", "id": "base b0x053B"}
+{"cmd": "read_word", "addr": "0x0506", "id": "base w0x0506"}
+{"cmd": "read_word", "addr": "0x0504", "id": "base w0x0504"}
+{"cmd": "read_word", "addr": "0x0510", "id": "base w0x0510"}
+{"cmd": "read_word", "addr": "0x050C", "id": "base w0x050C"}
+{"cmd": "read_word", "addr": "0x0508", "id": "base w0x0508"}
+{"cmd": "read_word", "addr": "0x0030", "id": "base w0x0030"}
+{"cmd": "read_word", "addr": "0x0520", "id": "base w0x0520"}
+{"cmd": "read_word", "addr": "0x0522", "id": "base w0x0522"}
+{"cmd": "read_word", "addr": "0x0524", "id": "base w0x0524"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "poke_cal", "addr": "0xD329", "bytes": [36, 16, 20, 20, 20, 20, 16, 16, 16, 8, 8, 8, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]}
+{"cmd": "run", "seconds": 1}
+{"cmd": "read_word", "addr": "0x0506", "id": "ab D329 w0x0506"}
+{"cmd": "undo_edits"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "set_ad", "channel": 8, "counts": 60}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00A7", "id": "ect60 b0x00A7"}
+{"cmd": "read_word", "addr": "0x0506", "id": "ect60 w0x0506"}
+{"cmd": "read", "addr": "0x0534", "id": "ect60 b0x0534"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "set_ad", "channel": 8, "counts": 20}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00A7", "id": "ect20 b0x00A7"}
+{"cmd": "read_word", "addr": "0x0506", "id": "ect20 w0x0506"}
+{"cmd": "read", "addr": "0x0534", "id": "ect20 b0x0534"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "set_ad", "channel": 8, "counts": 820}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00A7", "id": "ect820 b0x00A7"}
+{"cmd": "read_word", "addr": "0x0504", "id": "ect820 w0x0504"}
+{"cmd": "read_word", "addr": "0x050C", "id": "ect820 w0x050C"}
+{"cmd": "restore", "name": "p"}
+{"cmd": "set_ad", "channel": 9, "counts": 150}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x00A8", "id": "act150 b0x00A8"}

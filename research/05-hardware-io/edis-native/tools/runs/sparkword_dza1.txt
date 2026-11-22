@@ -1,0 +1,15 @@
+# any1run eec-iv/eecanalyzer/CZAJL/DZA1.bin 4 pips=4 rpm=0.3:1250 wr=0468 wr=0568 samp=0468:sw samp=0568:sw every=1
+t      0468sw 0568sw
+0.00        0      0
+1.00       17      0
+2.00       23      0
+3.00       23    485
+wr 0468 by 203d: 1 changes, first t=0.365 28->00
+wr 0468 by 4817: 1 changes, first t=0.032 00->aa
+wr 0468 by 481f: 1 changes, first t=0.032 aa->55
+wr 0468 by 4827: 1 changes, first t=0.032 55->00
+wr 0468 by 5f4d: 14 changes, first t=0.306 00->28
+wr 0568 by 4817: 1 changes, first t=0.034 00->aa
+wr 0568 by 481f: 1 changes, first t=0.034 aa->55
+wr 0568 by 4827: 1 changes, first t=0.034 55->00
+wr 0568 by 909f: 13 changes, first t=2.742 00->ed

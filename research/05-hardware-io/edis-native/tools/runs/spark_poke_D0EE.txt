@@ -1,0 +1,8 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 30 rpm=0.3:200,1.5:2500 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:180 ad=7:180 hsi=ef freq=7:300 samp=0258:sw samp=0153:b every=5 poke=d0ee:32 poke=d0ef:36 poke=d0f0:40 poke=d0f1:44 poke=d0f2:46 poke=d0f3:4a poke=d0f4:4a poke=d0f5:4a poke=d0f6:4c poke=d0f7:4c poke=d0f8:32 poke=d0f9:36 poke=d0fa:40 poke=d0fb:44 poke=d0fc:46 poke=d0fd:4a poke=d0fe:4a poke=d0ff:4a poke=d100:4c poke=d101:4c poke=d102:30 poke=d103:34 poke=d104:40 poke=d105:44 poke=d106:46 poke=d107:4a poke=d108:4a poke=d109:4a poke=d10a:4c poke=d10b:4c poke=d10c:2c poke=d10d:30 poke=d10e:3a poke=d10f:3e poke=d110:44 poke=d111:46 poke=d112:48 poke=d113:4a poke=d114:4a poke=d115:4a poke=d116:1a poke=d117:20 poke=d118:2a poke=d119:32 poke=d11a:3a poke=d11b:3a poke=d11c:3e poke=d11d:3e poke=d11e:42 poke=d11f:44 poke=d120:e poke=d121:12 poke=d122:1e poke=d123:22 poke=d124:2a poke=d125:2c poke=d126:30 poke=d127:38 poke=d128:3a poke=d129:3c poke=d12a:e poke=d12b:12 poke=d12c:18 poke=d12d:1c poke=d12e:22 poke=d12f:26 poke=d130:26 poke=d131:32 poke=d132:34 poke=d133:36 poke=d134:c poke=d135:e poke=d136:14 poke=d137:18 poke=d138:1e poke=d139:22 poke=d13a:24 poke=d13b:30 poke=d13c:34 poke=d13d:36
+t      0258sw 0153b
+0.00        0      0
+5.00      146      1
+10.00     146      1
+15.00     146      1
+20.00     146      1
+25.00     146      1

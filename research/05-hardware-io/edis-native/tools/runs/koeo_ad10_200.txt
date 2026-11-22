@@ -1,0 +1,6 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 12 kam=5 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=10:200 hsi=e7 occ=3:100:30:84:02 fpm=930:3:7 freq=7:2000 stob=7
+key cycle after 5 s; times below are from the start of the main run
+stob Fast t=0.01-0.04 pulses=1 codes=[10]
+stob Hyper t=0.31-0.32 pulses=2 codes=[]
+stob Fast t=8.29-8.58 pulses=13 codes=[225, 10, 111]
+stob Other t=11.89-12.00 pulses=1 codes=[]

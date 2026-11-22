@@ -1,0 +1,88 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 20 rpm=0.3:200,1.5:800 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:60 hsi=ef freq=7:300 samp=0310:w samp=0312:w samp=0314:w samp=031a:sb samp=00ac:sb samp=015d:b every=4 lookups from=18 ad=9:8c
+t      0310w 0312w 0314w 031asb 00acsb 015db
+0.00        0      0      0      0      0      0
+4.00     1024   9127   9613     93     93      2
+8.00     1024   9127   9613     93     93      6
+12.00    1024   9127   9613     93     93     10
+16.00    1024   9127   9613     93     93     14
+hooks: Hooks { table: Some(TableHook { pc: 25341, col: 49, row: 51, ncols: 52, base: 56 }), byte_fn: Some(FuncHook { entry: 25051, loop_back: 25068, end: 25070, ptr: 50, input: 52, word: false, flags: 238, x_signed_bit: 5, y_signed_bit: Some(4) }), word_fn: Some(FuncHook { entry: 25169, loop_back: 25186, end: 25188, ptr: 50, input: 52, word: true, flags: 238, x_signed_bit: 5, y_signed_bit: Some(4) }) }
+table c39a cols 10 count 174 row 9.0000 col 0.0000 callers 68d4 6949
+table c3fe cols 10 count 87 row 0.0000 col 0.0000 callers 68b6
+table c462 cols 11 count 87 row 4.0000 col 7.1992 callers 6900
+table c6f2 cols 5 count 87 row 0.0000 col 0.0000 callers 7125
+table c70b cols 5 count 87 row 1.8984 col 1.8984 callers 70ff
+table c908 cols 10 count 87 row 3.2500 col 7.5625 callers 748c
+table c958 cols 10 count 87 row 0.5000 col 7.5625 callers 744f
+table c9c8 cols 4 count 87 row 1.1484 col 0.0000 callers 2985
+table c9e8 cols 4 count 87 row 1.1484 col 0.0000 callers 2985
+table ca48 cols 10 count 87 row 0.0977 col 0.1953 callers 7320
+table ca98 cols 10 count 87 row 0.0625 col 7.5625 callers 8037
+table cae8 cols 10 count 87 row 0.0625 col 7.5625 callers 801b
+table cda2 cols 7 count 88 row 1.3984 col 6.0000 callers 9328
+table d1de cols 10 count 88 row 0.0000 col 0.1953 callers 8b80
+table d1fc cols 7 count 88 row 0.0977 col 4.3164 callers 8abd
+table d234 cols 7 count 88 row 0.0977 col 4.3164 callers 8d76
+func c0ce byte count 88 input 005d..005d callers 9192
+func c0de byte count 88 input 005d..005d callers 919c
+func c1f4 byte count 87 input 0011..0012 callers 747e
+func c20c word count 174 input 0dc4..0dc4 callers 78fe
+func c214 word count 1 input 0dc4..0dc4 callers 78fe
+func c22c byte count 261 input 005c..005c callers 7437 7474 7ffa
+func c238 word count 175 input 0c7c..0c80 callers 7308 8a87
+func c23c word count 1 input 0c7c..0c7c callers 8a87
+func c244 word count 2 input 0c7c..0c7c callers 7308
+func c248 word count 1 input 0c7c..0c7c callers 8a87
+func c268 word count 262 input 0dc4..0dc4 callers 7312 8004 8a91
+func c270 word count 1 input 0dc4..0dc4 callers 8a91
+func c284 word count 87 input 1353..1353 callers 7441
+func c2d8 byte count 174 input 0023..0023 callers 647f 64b4
+func c31a word count 87 input 0000..0000 callers 68a5
+func c31e word count 2 input 0000..0000 callers 68a5
+func c326 word count 1 input 0000..0000 callers 68a5
+func c33a word count 87 input 005d..005d callers 2d35
+func c356 word count 87 input 0c7c..0c80 callers 6898
+func c372 word count 87 input 400b..400b callers 68f2
+func c386 word count 87 input 4e19..4e65 callers 68e8
+func c5ac word count 87 input 0c7c..0c80 callers 6e26
+func c5d4 word count 87 input 0c7c..0c80 callers 6e7c
+func c610 word count 87 input 0dc4..0dc4 callers 6e66
+func c620 word count 87 input 0dc4..0dc4 callers 6e71
+func c672 word count 174 input 005d..005d callers 70e3 70f1
+func c67a word count 1 input 005d..005d callers 70e3
+func c68e word count 87 input 01d6..01d6 callers 7117
+func c6a6 word count 87 input 0011..0012 callers 710d
+func c762 byte count 87 input 005d..005d callers 72e1
+func c770 word count 87 input 005d..005d callers a2c5
+func c78c word count 87 input 0c7c..0c80 callers a2e4
+func c794 word count 2 input 0c7c..0c7c callers a2e4
+func c7a8 word count 87 input 0c7c..0c80 callers a30f
+func c7f4 byte count 87 input 005d..005d callers 7459
+func c800 word count 87 input 0c7c..0c80 callers 7653
+func c9a8 word count 174 input 0c7c..0c80 callers 78f4
+func c9b0 word count 1 input 0c7c..0c7c callers 78f4
+func cb38 byte count 87 input 0031..0032 callers 8022
+func cb58 word count 175 input 00df..00df callers 7a37
+func cb78 byte count 87 input 00df..00df callers 685a
+func ccda word count 88 input 0010..0012 callers 92fb
+func ccee byte count 88 input 005d..005d callers 92ea
+func ccfc word count 87 input 0eb3..0efd callers 96cf
+func cd2c byte count 87 input 000d..000d callers 96e1
+func cd38 byte count 88 input 005d..005d callers 91ca
+func cd5e word count 87 input 0000..0000 callers 9408
+func cd9a byte count 87 input 00e0..00e0 callers 9693
+func cdf6 byte count 88 input 003e..003f callers 9305
+func ce08 byte count 88 input 003e..003f callers 9317
+func cef2 word count 176 input 005d..005d callers 8aac 8d65
+func cef6 word count 1 input 005d..005d callers 8aac
+func cf16 word count 88 input 0dc4..0dc4 callers 8b6f
+func cf1a word count 1 input 0dc4..0dc4 callers 8b6f
+func cf2a word count 88 input 0c7c..0c80 callers 8b9c
+func cf36 word count 1 input 0c7c..0c7c callers 8b9c
+func cf4a byte count 88 input 005d..005d callers 8b92
+func cf58 word count 88 input 0c7c..0c80 callers 8acb
+func cf78 word count 87 input 0c7c..0c80 callers a28c
+func d056 byte count 87 input 0000..0000 callers a0e8
+func d2bc byte count 30 input 0018..0019 callers a82a
+func d2c8 byte count 30 input 0018..0019 callers a815
+func d2da byte count 30 input 0018..0019 callers a803
+func d4f6 byte count 87 input 00e0..00e0 callers 6872

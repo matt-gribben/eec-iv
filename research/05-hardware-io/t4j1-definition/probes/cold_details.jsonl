@@ -1,0 +1,13 @@
+{"cmd": "undefined"}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 820}
+{"cmd": "set_ad", "channel": 9, "counts": 780}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 159}
+{"cmd": "set_pip_rpm", "rpm": 200, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 3}
+{"cmd": "set_pip_rpm", "rpm": 1200, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 20}
+{"cmd":"undefined","details":true}

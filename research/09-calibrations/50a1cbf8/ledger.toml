@@ -1,6 +1,6 @@
 schema = "ledger/1"
 
-# Strategy ledger for 50a1cbf8: UNKNOWN.
+# Strategy ledger for 50a1cbf8: VET1, 1994 Ford Explorer 4.0.
 # A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
 # ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
 # tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
@@ -37,6 +37,7 @@ S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
 S-T = "Tools and community tables: research/07-tools-and-community/tables.md"
 S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
 S-IGN = "Ignition by strategy: research/09-calibrations/ignition-by-strategy.md"
+S-HWC = "EEC-IV hardware codes: research/05-hardware-io/boards/eec-iv/hardware-codes.tsv"
 S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
 S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
@@ -44,15 +45,15 @@ S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free
 S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
 
 [application.all]
-summary = "UNKNOWN"
-vehicle = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT, S-XA" }
-years = { label = "UNKNOWN", src = "S-MC, S-CT" }
-market = { label = "UNKNOWN", src = "S-MC" }
+summary = "1994 Ford Explorer 4.0 OHV V6, automatic; native EDIS-6 with sequential injection (module SMD-331, part F47F-12A650-MB)"
+vehicle = { v = "Ford Explorer", label = "FACT", src = "S-HWC", note = "two independent sources: teal95's hardware-code list (eectuning t=17455: SMD-331, VET1, 1994 Explorer 4.0 auto) and the owner's part number F47F-12A650-MB. Moates, CoreTuning and xanthe do not list VET1" }
+years = { v = "1994", label = "FACT", src = "S-HWC", note = "1994 per both sources; whether this is the 1994 or the 1995 model year (built in 1994) is not settled" }
+market = { v = "US", label = "INFERENCE", src = "S-HWC", note = "the Explorer and the SMD-331 board family are US; no source states the market" }
 engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
-displacement = { label = "UNKNOWN", src = "S-MC, S-CT" }
+displacement = { v = "4.0", label = "FACT", src = "S-HWC" }
 valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
 aspiration = { label = "UNKNOWN", src = "S-MC" }
-transmission = { label = "UNKNOWN", src = "S-MC" }
+transmission = { v = "automatic", label = "FACT", src = "S-HWC", note = "teal95's list only" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
@@ -73,6 +74,2730 @@ section = "unk"
 strategy_name = { v = "VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only)')", label = "INFERENCE", src = "S-EA, S-MS" }
 catch_codes = { v = "VET1 (file name)", label = "INFERENCE", src = "S-GOLD" }
 emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+notes = [
+  "Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.",
+  "Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.",
+]
+
+# Definition entries from the VET1 lookup census (research/05-hardware-io/vet1-definition/).
+# Entries citing `vet1-definition/trace-N.md` come from listing lines and A/B poke runs on the
+# emulator. Many names follow the CZAW0-e708e5b1 (T4J1) ledger where the routine is the same.
+# They take effect only when [profile] declares `definition` (section 6.1), which also needs
+# identity.name and identity.signature; this ledger declares no capability yet.
+
+[axis.spk_rpm11]
+name   = "RPM"
+unit   = "rpm"
+values = [750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]
+source = "function.spark_rpm_col11"
+label  = "FACT"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD38A on RPM x 4; run ab2: 2500 rpm gives column 5.0 in 0x0530)"
+
+[axis.spk_load9]
+name   = "Load"
+unit   = "counts"
+values = [4915, 6554, 9831, 13107, 16384, 18022, 19661, 21299, 22938]
+source = "function.spark_load_row9"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD366 on the load word 0x0312, rows interpolated between breakpoints)"
+
+[axis.spk_rpm6]
+name   = "RPM"
+unit   = "rpm"
+values = [832, 1472, 2496, 3264, 4032, 4992]
+source = "function.spark_rpm_col6"
+label  = "FACT"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD3A6 on byte 0x00A5 = RPM/64; run ab2: 2500 rpm gives column 2.0 in 0x0534)"
+
+[axis.spk_load5]
+name   = "Load"
+unit   = "counts"
+values = [3328, 9856, 16384, 19712, 23040]
+source = "function.spark_load_row5"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD37E on byte 0x0313, x 256 to the 0x0312 word)"
+
+[axis.spk_ect6]
+name   = "ECT"
+unit   = "counts"
+values = [-10, 12.5, 35, 57.5, 80, 127]
+source = "function.spark_ect_col6"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD11C on byte 0x00A7; column 4 holds from 80 to 115)"
+
+[axis.spk_mod5]
+name   = "Spark modifier 0x0538"
+unit   = "counts"
+values = [100, 114, 128, 141, 154]
+source = "function.spark_mod_row"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD12A; 128 is neutral)"
+
+[axis.ceil_ect7]
+name   = "ECT"
+unit   = "counts"
+values = [-10, 8, 13, 31.5, 50, 67.5, 85]
+source = "function.ceil_ect_col"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §4 (breakpoints of 0xCD16 on byte 0x00A7)"
+
+[axis.ceil_r13d]
+name   = "Byte 0x013D"
+unit   = "counts"
+values = [0, 5, 10, 35, 60, 255]
+source = "function.ceil_row_013d"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §4 (breakpoints of 0xCD02 on byte 0x013D, loaded into R3c at 0x255A; what 0x013D holds is not traced, 25 at part load)"
+
+[axis.mbt_rpm6]
+name   = "RPM"
+unit   = "rpm"
+values = [500, 1000, 1500, 2000, 3000, 4500]
+source = "function.mbt_rpm_col"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §3 (breakpoints of 0xD7B8 on RPM x 4)"
+
+[axis.mbt_load6]
+name   = "Load"
+unit   = "counts"
+values = [3277, 8520, 13763, 19005, 24248, 29491]
+source = "function.mbt_load_row"
+label  = "INFERENCE"
+src    = "vet1-definition/trace-1.md §3 (breakpoints of 0xD79C on the load word 0x0312)"
+
+[axis.tpl_rpm]
+name       = "RPM"
+unit       = "rpm"
+values     = [800, 1000, 1250, 1500, 1750, 2000, 2500, 3000, 4000, 5000]
+source     = "function.tpl_rpm_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A1 (fnC160 breakpoints x 0.25)"
+
+[axis.tpl_row]
+name       = "TP above closed"
+unit       = "A/D counts"
+values     = [0, 40, 80, 120, 160, 200, 250, 300, 400, 750]
+source     = "function.tpl_row_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A1 (fnC124 breakpoints / 64)"
+
+[axis.air_col]
+name       = "Air term (0x00B2)"
+unit       = ""
+values     = [0, 9830, 11469, 13107, 14746, 16384, 18022, 19661, 21299, 22938, 32768]
+source     = "function.air_col_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A2 (fnC190)"
+
+[axis.air_row]
+name       = "Air term (0x054E)"
+unit       = ""
+values     = [3277, 6554, 9830, 13107, 16384, 19661, 22938, 26214, 31130]
+source     = "function.air_row_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A2 (fnC17C)"
+
+[axis.hego_rpm]
+name       = "RPM"
+unit       = "rpm"
+values     = [750, 1400, 2000, 2600]
+source     = "function.hego_rpm_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A3 (fnC724 breakpoints x 0.25)"
+
+[axis.hego_load]
+name       = "Load (0x0312)"
+unit       = ""
+values     = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65]
+source     = "function.hego_load_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A3 (fnC028 breakpoints / 32768)"
+
+[axis.ol_ect]
+name       = "ECT"
+unit       = "°F"
+values     = [-20, 0, 20, 40, 70, 100, 130, 160, 200, 254]
+source     = "function.ol_ect_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A4 (fnC048 breakpoints x 2)"
+
+[axis.ol_load]
+name       = "Load (0x0314)"
+unit       = ""
+values     = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85]
+source     = "function.ol_load_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A4 (fnC08C breakpoints / 32768)"
+
+[axis.se_time]
+name       = "Time since start (0x00C0)"
+unit       = "s"
+values     = [0, 3, 6, 15, 25, 35, 60, 255]
+source     = "function.se_time_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A4 (fnC01A)"
+
+[axis.as_temp]
+name       = "ECT/ACT blend"
+unit       = "°F"
+values     = [170, 190, 210, 230, 250]
+source     = "function.as_temp_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A5 (fnC930 breakpoints x 2)"
+
+[axis.as_act]
+name       = "ACT copy (0x041D)"
+unit       = "°F"
+values     = [170, 190, 210, 230, 250]
+source     = "function.as_temp_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A5 (fnC930 breakpoints x 2)"
+
+[axis.as_time]
+name       = "After-start input (0x013D)"
+unit       = ""
+values     = [0, 5, 10, 50, 250]
+source     = "function.as_time_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A6 (fnC964)"
+
+[axis.as_load]
+name       = "After-start input (0x0098)"
+unit       = ""
+values     = [1536, 3072, 5120, 7168, 9216]
+source     = "function.as_load_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A6 (fnC94C)"
+
+[axis.cr_col]
+name       = "Crank term (byte 0x030B)"
+unit       = ""
+values     = [0, 12, 208, 210, 240]
+source     = "function.cr_col_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A7 (fnC97C)"
+
+[axis.cr_row]
+name       = "Crank row input (R3E)"
+unit       = ""
+values     = [-10, 15, 30, 55, 90]
+source     = "function.cr_row_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A7 (fnC994, raw signed X)"
+
+[axis.b835_tp]
+name       = "TP above closed"
+unit       = "A/D counts"
+values     = [0, 50, 75, 110, 175, 250, 300, 410, 500, 620]
+source     = "function.b835_tp_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A8 (fnCFFA breakpoints / 64)"
+
+[axis.b835_load]
+name       = "Load (0x0420)"
+unit       = ""
+values     = [0, 0.4, 0.8, 0.94, 1.03]
+source     = "function.b835_load_scale"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md A8 (fnD0EE breakpoints / 32768)"
+
+[axis.ect10_c7a4]
+name   = "ECT (0xC7A4 columns)"
+unit   = "°F"
+values = [-20, 10, 40, 70, 90, 110, 130, 160, 190, 220]
+source = "function.ect_col10"
+label  = "INFERENCE"
+src    = "C7A4 breakpoints ECT -10 -> 0, 35 -> 3, 65 -> 6, 110 -> 9 (x16), 2 °F per count; vet1-definition/trace-3.md section 0"
+
+[axis.load8_cb4e]
+name   = "Load (0xCB4E rows)"
+unit   = "Load"
+values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+source = "function.load_row8_a"
+label  = "INFERENCE"
+src    = "CB4E breakpoints 3277 -> 0, 26214 -> 7 (8.8), Load 1/32768; vet1-definition/trace-3.md section 0"
+
+[axis.rc0_8]
+name   = "Rc0 (0xC01A rows)"
+unit   = "counts"
+values = [0, 3, 6, 15, 25, 35, 60, 255]
+source = "function.se_time_scale"
+label  = "INFERENCE"
+src    = "C01A (not in this batch) breakpoints Rc0 0 -> 0, 6 -> 2, 15 -> 3, 35 -> 5, 60 -> 6, 255 -> 7 (x16 at 0x9779); vet1-definition/trace-3.md section 0"
+
+[axis.rpm10_c054]
+name   = "RPM (0xC054 columns)"
+unit   = "rpm"
+values = [750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4000, 4500]
+source = "function.rpm_col10"
+label  = "INFERENCE"
+src    = "C054 breakpoints Ra4 3000 -> 0, 6000 -> 3, 18000 -> 9 (8.8, used as 4.4 after shrw 4); vet1-definition/trace-3.md section 0"
+
+[axis.load8_c818]
+name   = "Load (0xC818 rows)"
+unit   = "Load"
+values = [0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+source = "function.load_row8_44"
+label  = "INFERENCE"
+src    = "C818 breakpoints 3277 -> 0, 6554 -> 2, 22938 -> 7 (4.4); vet1-definition/trace-3.md section 0"
+
+[axis.ect7_cd16]
+name   = "ECT (0xCD16 columns)"
+unit   = "°F"
+values = [-20, 16, 26, 63, 100, 135, 170]
+source = "function.ceil_ect_col"
+label  = "INFERENCE"
+src    = "CD16 (not in this batch) breakpoints ECT -10 -> 0, 8 -> 1, 13 -> 2, 50 -> 4, 85 -> 6 (x16 at 0xA2CA); vet1-definition/trace-3.md section 0"
+
+[axis.r13d_6]
+name   = "Byte 0x013D (0xCD02 rows)"
+unit   = "counts"
+values = [0, 5, 10, 35, 60, 255]
+source = "function.ceil_row_013d"
+label  = "INFERENCE"
+src    = "CD02 (not in this batch) breakpoints 0 -> 0, 10 -> 2, 60 -> 4, 255 -> 5; input [R6a+bd] = 0x013D at 0xA2CD; vet1-definition/trace-3.md section 0"
+
+[axis.isc_flow10]
+name   = "Idle-air demand 0x0316 (0xCD44 columns)"
+unit   = "counts"
+values = [0, 66, 524, 1147, 1905, 2560, 3359, 6144, 7987, 9830]
+source = "function.isc_col_0316"
+label  = "INFERENCE"
+src    = "CD44 breakpoints, one per column; vet1-definition/trace-3.md section 0"
+
+[axis.w03da_6]
+name   = "Word 0x03DA (0xCD24 rows)"
+unit   = "counts"
+values = [6554, 8192, 9830, 13107, 16384, 32768]
+source = "function.isc_row_03da"
+label  = "INFERENCE"
+src    = "CD24 breakpoints 6554 -> 0, 9830 -> 2, 16384 -> 4, 32768 -> 5; vet1-definition/trace-3.md section 0"
+
+[table.spark_base_a]
+addr      = "0xD14A"
+name      = "Base spark A"
+group     = "spark"
+signed    = true
+scale     = 0.5
+unit      = "° BTDC"
+decimals  = 1
+rows      = "spk_load9"
+cols      = "spk_rpm11"
+used_when = "Running. Blended with base spark B by the weight vs 0x0757"
+note      = "Blend at 0x239C: B + (A - B) x weight, cell x 64 into the 1/128 ° word 0x0504 (base spark). Same routine as T4J1 table.spark_base_a."
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §1; call 0x2374 (wrapper 0x2646, signed 8.8); probe ab1 D14A+16: 0x0504 4352 to 5375 (68 x 64 to 84 x 64)"
+
+[table.spark_base_b]
+addr      = "0xD1AD"
+name      = "Base spark B"
+group     = "spark"
+signed    = true
+scale     = 0.5
+unit      = "° BTDC"
+decimals  = 1
+rows      = "spk_load9"
+cols      = "spk_rpm11"
+used_when = "Running. Weight 1 - blend weight vs 0x0757"
+note      = "Cells equal table A in this calibration; the blend weight 0xD140 is 255 everywhere, so B has no effect."
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §1; call 0x237F (wrapper 0x2646); probe ab1 D1AD+16: 0x0504 unchanged (weight 255)"
+
+[table.spark_base_ect]
+addr      = "0xD210"
+name      = "Base spark ECT adder"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_ect6"
+used_when = "Running. Added to base spark"
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §1; wrapper 0x268A at 0x23AA (column 0xD11C of ECT, row 0x0535, signed), cell x 32; probe ab1 D210+16: 0x0504 +512"
+
+[table.spark_base_mod]
+addr      = "0xD22E"
+name      = "Base spark modifier adder"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "spk_mod5"
+cols      = "spk_rpm6"
+used_when = "Running. Added to base spark"
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §1; wrapper 0x2672 from 0x23E1 (row 0x0536, column 0x0534, signed), cell x 32; probe ab1 D22E+16: 0x0504 +512"
+
+[table.spark_limit]
+addr      = "0xD28A"
+name      = "Spark limit"
+group     = "spark"
+signed    = true
+scale     = 0.5
+unit      = "° BTDC"
+decimals  = 1
+rows      = "spk_load9"
+cols      = "spk_rpm11"
+used_when = "Running. The lower of this sum, 0x0516 and base spark is used"
+note      = "Spark = min(0x0506, 0x0516, base 0x0504) + 0x0514, capped by the ceiling 0x050C (0x24CD-0x250C). That it is a borderline (knock) limit is INFERENCE."
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §2; call 0x23EE (wrapper 0x2646, signed), cell x 64 into 0x0506; probe ab1 D28A+16: 0x0506 4352 to 5376"
+
+[table.spark_limit_trans]
+addr      = "0xD347"
+name      = "Spark limit transient adder"
+group     = "spark"
+signed    = false
+scale     = 0.5
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running. x weight vs 0x0135"
+label     = "INFERENCE"
+src       = "vet1-definition/trace-1.md §2; call 0x23FC (wrapper 0x265E, unsigned), times 0xD260 / 2 at 0x240B; weight 0 everywhere, probe ab1 D347+16 did not move 0x0506"
+
+[table.spark_limit_mod]
+addr      = "0xD329"
+name      = "Spark limit modifier adder"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "spk_mod5"
+cols      = "spk_rpm6"
+used_when = "Running. Added to the spark limit"
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §2; wrapper 0x2672 from 0x241A; probe ab2 D329+16: 0x0506 +512"
+
+[table.spark_limit_ect]
+addr      = "0xD2ED"
+name      = "Spark limit ECT base"
+group     = "spark"
+signed    = false
+scale     = 0.5
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running. x ECT weight"
+label     = "INFERENCE"
+src       = "vet1-definition/trace-1.md §2; call 0x2430 (wrapper 0x265E), times 0xD26E / 2 at 0x243F; cells all 0 here, ECT hot (0x00A7 = 123, weight -15) did not move 0x0506 (run ab2)"
+
+[table.spark_limit_act]
+addr      = "0xD30B"
+name      = "Spark limit ACT base"
+group     = "spark"
+signed    = false
+scale     = 0.5
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running. x ACT weight"
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §2; call 0x244E (wrapper 0x265E), times 0xD27C / 2 at 0x245D; run ab1 ACT hot (0x00A8 = 90, weight -21): 0x0506 4352 to 3543 = -809 = 77 x -21 / 2"
+
+[table.spark_ceiling_ect]
+addr      = "0xD3D0"
+name      = "Spark ceiling vs ECT"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "ceil_r13d"
+cols      = "ceil_ect7"
+used_when = "Running. Summed with 0xD3FA, capped, then caps the final spark"
+note      = "Sum with 0xD3FA capped by byte 0xCF67 (200 = 50 °), or by 0xD3B4 when R26.6 is clear, x 32 to 0x050C. Skipped (cap alone) when byte 0xCFBB = 0 and Rd0 is not 0xFF. On the bench at part load the ceiling sets the final spark (25 °)."
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §4; call 0x2573 (0x7819, 7 columns, unsigned); probe ab1 D3D0+16: 0x050C and 0x0508 3200 to 3712, Rbc 100 to 116"
+
+[table.spark_ceiling]
+addr      = "0xD3FA"
+name      = "Spark ceiling adder"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running. Added to the spark ceiling"
+label     = "FACT"
+src       = "vet1-definition/trace-1.md §4; scall 0x265E at 0x257E, added at 0x2583; probe ab1 D3FA+16: 0x050C 3200 to 3712"
+
+[table.mbt_spark]
+addr         = "0xCF26"
+name         = "MBT spark"
+group        = "spark"
+signed       = false
+scale        = 0.25
+unit         = "° BTDC"
+decimals     = 1
+rows         = "mbt_load6"
+cols         = "mbt_rpm6"
+used_when    = "Running"
+note         = "MBT is INFERENCE: 0x0510 minus the spark in use indexes the torque-ratio curve 0xD4B8 (as T4J1 table.mbt_spark)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §3; call 0x25CF (0x7828, 6 x 6, unsigned), cell x 32 into 0x0510; probe ab1 CF26+16: 0x0510 4800 to 5312"
+
+[table.mbt_spark_ect]
+addr         = "0xD430"
+name         = "MBT ECT adder"
+group        = "spark"
+signed       = true
+scale        = 0.125
+unit         = "°"
+decimals     = 2
+rows         = "spk_load5"
+cols         = "spk_ect6"
+used_when    = "Running. Added to MBT spark"
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §3; wrapper 0x268A at 0x25DB, cell x 16; probe ab1 D430+16: 0x0510 +256"
+
+[table.spark_adder_0328]
+addr      = "0xD470"
+name      = "Spark adder (x weight vs 0x0328)"
+group     = "spark"
+signed    = true
+scale     = 0.25
+unit      = "°"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running. x weight vs 0x0328, added to spark"
+label     = "INFERENCE"
+src       = "vet1-definition/trace-1.md §5; call 0x260D (wrapper 0x265C, signed), times 0xD45E / 4 at 0x261A into 0x0514; weight 0 here, probe ab1 D470+16 did not move it"
+
+[table.spark_limit_high_rpm]
+addr      = "0xD4EE"
+name      = "Spark limit above an RPM threshold"
+group     = "spark"
+signed    = false
+scale     = 0.25
+unit      = "° BTDC"
+decimals  = 1
+rows      = "spk_load5"
+cols      = "spk_rpm6"
+used_when = "Running, RPM x 4 above byte 0xCFBA x byte 0x0257 x 8 (clamped to 0xFFF8). One of the three terms of min 0x0516"
+note      = "0x0516 = min(byte 0xCF67 x 32, this table x 32 when above the threshold, a torque-limit term). With 0xCFBA = 255 the threshold saturates; cells are all 200 (50 °)."
+label     = "INFERENCE"
+src       = "vet1-definition/trace-1.md §5; call 0x290C (wrapper 0x265E) after the RPM compare at 0x2902; cells equal the cap 0xCF67 (200), so a +16 poke cannot show in the min 0x0516 (ab1: 6400); the census reads it every pass at idle, so the gate opens there"
+
+[table.tp_load]
+addr       = "0xC1A4"
+name       = "TP-load (throttle air) table"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "tpl_row"
+cols       = "tpl_rpm"
+used_when  = "All. Cell<<8 to 0x0544 less the subtractor; row 9 read as the WOT reference (0x054A, 0x03C8)"
+label      = "FACT"
+field_labels = { scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md T1; poke +20 moved 0x0544 61->81 (x256)"
+
+[table.tp_load_sub]
+addr       = "0xC208"
+name       = "TP-load subtractor table"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "tpl_row"
+cols       = "tpl_rpm"
+used_when  = "All. x [R6c+0x94] / 40, subtracted from the 0xC1A4 cell"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T1; poke +20 at part moved nothing"
+
+[table.air_c26c]
+addr       = "0xC26C"
+name       = "Air term table (0x0548)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "air_row"
+cols       = "air_col"
+used_when  = "All. Cell<<8 to 0x0548"
+label      = "FACT"
+field_labels = { scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md T2; poke +20 moved 0x0548 21760->25088"
+
+[table.ol_lambda]
+addr       = "0xC6D4"
+name       = "Open-loop fuel (λ)"
+group      = "fuel"
+signed     = false
+scale      = "1/128"
+unit       = "λ"
+decimals   = 3
+rows       = "ol_load"
+cols       = "ol_ect"
+used_when  = "Open loop. x the ACT multiplier 0xC570"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T3; shape as T4J1 0xE174 / GUFB ol_lambda; poke at part (closed loop) moved nothing"
+
+[table.startup_enrichment]
+addr       = "0xC684"
+name       = "Startup enrichment (Δλ)"
+group      = "fuel"
+signed     = false
+scale      = "1/128"
+unit       = "Δλ"
+decimals   = 3
+rows       = "se_time"
+cols       = "ol_ect"
+used_when  = "After start. Subtracted from λ (8AC6), x 0x015A"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T3; shape as T4J1 0xE124 / GUFB 0x9C40"
+
+[table.hego_bias]
+addr       = "0xC784"
+name       = "HEGO bias"
+group      = "fuel"
+signed     = true
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "hego_load"
+cols       = "hego_rpm"
+used_when  = "Closed loop (not WOT). x speed multiplier 0xC628 >> 7 -> 0x0304"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T4; order of use as T4J1 0xE230"
+
+[table.hego_delay]
+addr       = "0xC764"
+name       = "HEGO delay"
+group      = "fuel"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "hego_load"
+cols       = "hego_rpm"
+used_when  = "Closed loop (not WOT). To 0x0146"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T4; as T4J1 0xE210"
+
+[table.hego_amplitude]
+addr       = "0xC744"
+name       = "HEGO limit-cycle amplitude"
+group      = "fuel"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "hego_load"
+cols       = "hego_rpm"
+used_when  = "Running. Divides the ramp input (8E12); also read by spark-side code at 0x314B"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T4; as T4J1 0xE1F0"
+
+[table.afterstart_temp]
+addr       = "0xC9C9"
+name       = "After-start term vs temperature"
+group      = "fuel"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "as_act"
+cols       = "as_temp"
+used_when  = "All. x 0xC9B0 cell -> 0x0418"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T5; as T4J1 0xE6B3"
+
+[table.afterstart_time]
+addr       = "0xC9B0"
+name       = "After-start weight (0x0418)"
+group      = "fuel"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "as_load"
+cols       = "as_time"
+used_when  = "All. x 0xC9C9 cell -> 0x0418"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T5; as T4J1 0xE69A"
+
+[table.crank_mult]
+addr       = "0xC9E2"
+name       = "Cranking multiplier"
+group      = "fuel"
+signed     = false
+scale      = "1/64"
+unit       = "×"
+decimals   = 3
+rows       = "cr_row"
+cols       = "cr_col"
+used_when  = "Crank. x cranking pulse width 0xC4B2"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T6; as T4J1 crank_act 0xE6CC (axes swapped)"
+
+[table.b835_d026]
+addr       = "0xD026"
+name       = "TP-scheduled table 0xD026 (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "All; read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.b835_d058]
+addr       = "0xD058"
+name       = "TP-scheduled table 0xD058 (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "All; read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.b835_d0bc]
+addr       = "0xD0BC"
+name       = "TP-scheduled table 0xD0BC (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "All; read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.b835_d08a]
+addr       = "0xD08A"
+name       = "TP-scheduled table 0xD08A (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "Part load and decel (alternate of 0xD026); read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.b853_bee0]
+addr       = "0xBEE0"
+name       = "TP-scheduled table 0xBEE0 (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "All. Stored to 0x0706 via [R40++]; read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.b853_bf44]
+addr       = "0xBF44"
+name       = "TP-scheduled table 0xBF44 (0x0706 set)"
+group      = "air"
+signed     = false
+scale      = 1
+unit       = ""
+decimals   = 0
+rows       = "b835_load"
+cols       = "b835_tp"
+used_when  = "All. Stored to 0x0706 via [R40++]; read back by 0x94B8"
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
+
+[table.table_03e6]
+addr         = "0xCB96"
+name         = "Load x ECT table (to 0x03E6)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "load8_cb4e"
+cols         = "ect10_c7a4"
+used_when    = "When R16 >= [0x023A] (0x9747); else 0xCBE6"
+note         = "8 x 10 (0x50 to 0xCBE6). Cell x [Rf4+5f] >> 2 to 0x03E6 (0x9766-0x976E), read at 0x6DF0. A/B: all cells 200 moved 0x03E6 142 -> 200. Same place as T4J1 table.table_05ae."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x9766"
+
+[table.table_03e6_alt]
+addr         = "0xCBE6"
+name         = "Load x ECT table (to 0x03E6), alternate"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "load8_cb4e"
+cols         = "ect10_c7a4"
+used_when    = "When R16 < [0x023A] (0x9747); read off idle in the census"
+note         = "8 x 10. Same call 0x9763 as 0xCB96."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x9766"
+
+[table.table_04f6]
+addr         = "0xCC36"
+name         = "Rc0 x ECT table (to 0x04F6)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "rc0_8"
+cols         = "ect10_c7a4"
+used_when    = "When R16 >= [0x023A] (0x9747); else 0xCC86"
+note         = "8 x 10. Rows 0xC01A(Rc0) x 16, columns ECT. Cell x the 0xA110 x Rb4 term to 0x04F6 (0x978B-0x97A2), read at 0x6E0E. A/B: all cells 20 moved 0x04F6 273 -> 910. Same place as T4J1 table.isc_multiplier, but cells are 6-9, not 64."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x978B"
+
+[table.table_04f6_alt]
+addr         = "0xCC86"
+name         = "Rc0 x ECT table (to 0x04F6), alternate"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "rc0_8"
+cols         = "ect10_c7a4"
+used_when    = "When R16 < [0x023A] (0x9747); read off idle in the census"
+note         = "8 x 10. Same call 0x9788 as 0xCC36."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x978B"
+
+[table.table_04f0]
+addr         = "0xC7C8"
+name         = "Load x ECT table (to 0x04F0)"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "load8_cb4e"
+cols         = "ect10_c7a4"
+used_when    = "Running"
+note         = "8 x 10 (to 0xC818). Cell x [Rf4+60] x 0xC7B0 (RPM, flat 0.5), returned in R14:R16 by 0x97A7; R16 stored to 0x04F0 at 0x971A. Same place as T4J1 table.table_05a0. A/B not confirmed (0x04F0 not read)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x97CC"
+
+[table.table_98be]
+addr      = "0xC830"
+name      = "Load x RPM table at 0x98BE"
+group     = "air"
+signed    = false
+scale     = 1
+unit      = "counts"
+decimals  = 0
+rows      = "load8_c818"
+cols      = "rpm10_c054"
+used_when = "Running, when R26.6 is clear and the 0x9886 tests pass"
+note      = "8 x 10 (4.4 lookup). Cell to R3e, then x [Rf4+6e] + [Rf4+6c], clamped 0..0x2D00, << 2, compared with [Rf4+74] (0x98BE-0x98E4). Use not traced yet. Same place as T4J1 table.table_9810. A/B not confirmed (destination not read)."
+label     = "INFERENCE"
+src       = "vet1-definition/trace-3.md section 3; return 0x98BE"
+
+[table.isc_air_crank]
+addr         = "0xCE6E"
+name         = "Idle-air base vs ECT and byte 0x013D, crank"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "r13d_6"
+cols         = "ect7_cd16"
+used_when    = "When R18.1 (0xA2DE), KOEO/crank/cold"
+note         = "6 x 7 (0xCE6E + 42 = 0xCE98). Cell x 0xCDBC(R1a) >> 2 to R20 (0xA301), the idle-air demand that becomes 0x0316. Same place as T4J1 table.table_a236."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 6; return 0xA2E9"
+
+[table.isc_air_run]
+addr         = "0xCE98"
+name         = "Idle-air base vs ECT and byte 0x013D, run"
+group        = "air"
+signed       = false
+scale        = 1
+unit         = "counts"
+decimals     = 0
+rows         = "r13d_6"
+cols         = "ect7_cd16"
+used_when    = "When R18.1 is clear (0xA2DE), running"
+note         = "6 x 7. Cell x 0xCDAA(R1a) >> 2 to R20 (0xA301). A/B: all cells 200 moved 0x0316 3873 -> 13324 and Rb2 21760 -> 32640."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 6; return 0xA2FA"
+
+[table.isc_duty]
+addr         = "0xCEC2"
+name         = "Idle-air valve duty vs demand (ISC transfer)"
+group        = "air"
+signed       = false
+scale        = "1/256"
+unit         = "duty"
+decimals     = 2
+rows         = "w03da_6"
+cols         = "isc_flow10"
+used_when    = "Running"
+note         = "6 x 10 (to 0xCEFE). Cell x [Rf4+a2] + [Rf4+a4], clamped to 0x8000, to Rb2 (0xA7EA-0xA805), read at 0x468B, 0x4D22, 0x4D29. A/B: all cells 128 moved Rb2 21760 -> 16384 (Rb2 = cell x 128). Rb2 is also loaded by 0xCDEA at crank. Duty 0x8000 = 100% is INFERENCE."
+label        = "FACT"
+field_labels = { name = "INFERENCE", unit = "INFERENCE", scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 9; return 0xA7EA"
+
+[function.spark_base_blend]
+addr         = "0xD140"
+name         = "Base spark blend weight (A over B)"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Byte 0x0757"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/255"
+y_unit       = ""
+y_decimals   = 3
+reference    = [[255, 255], [0, 255]]
+note         = "255 everywhere: table A alone. 0x0757 (224 on the bench) is not traced."
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §1; inline call 0x2385, input 0x0757, Y duplicated into R36:R37 for the blend 0x77CD; probe ab1 D1AD+16 no effect"
+
+[function.spark_base_load_adder]
+addr       = "0xD136"
+name       = "Base spark adder vs load (x byte 0x0214)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load high byte"
+x_scale    = 256
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "° per count of 0x0214"
+y_decimals = 3
+reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [0, 40]]
+note       = "0x0214 ([R6c+94]) is not traced; 0 on the bench."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §1; inline call 0x23B5, input 0x0313, product with byte 0x0214 at 0x23BC added to R14; 0x0214 = 0 (run ab2)"
+
+[function.spark_mod_row]
+addr       = "0xD12A"
+name       = "Spark modifier to row (5-row modifier tables)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x0538"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 64], [154, 64], [128, 32], [100, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §6; inline call 0x23D1, input 0x0538 (0x80, or byte 0x0325 when Rdd.4, 0x23C3), stored 0x0536; run ab2: 0x0538 = 128, 0x0536 = 32"
+
+[function.spark_limit_trans_weight]
+addr       = "0xD260"
+name       = "Spark limit transient weight vs 0x0135"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Byte 0x0135"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "× 0xD347"
+y_decimals = 3
+reference  = [[255, 0], [0, 0]]
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §2; inline call 0x2402, input 0x0135 (6 on the bench); 0 everywhere"
+
+[function.spark_limit_load_adder]
+addr       = "0xD24C"
+name       = "Spark limit adder vs load (x byte 0x0214)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load high byte"
+x_scale    = 256
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "° per count of 0x0214"
+y_decimals = 3
+reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [38, 40], [0, 40]]
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §2; inline call 0x241D, input 0x0313, product with byte 0x0214 at 0x2424; 0x0214 = 0 on the bench"
+
+[function.spark_limit_ect_weight]
+addr         = "0xD26E"
+name         = "Spark limit ECT weight"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ECT"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "× 0xD2ED"
+y_decimals   = 3
+reference    = [[127, 241], [115, 241], [110, 251], [105, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §2; inline call 0x2436, input 0x00A7 (ad8 moves it: 130 counts 97, 60 counts 123, 820 counts 13, run ab2)"
+
+[function.spark_limit_act_weight]
+addr         = "0xD27C"
+name         = "Spark limit ACT weight"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = true
+x_name       = "ACT"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "× 0xD30B"
+y_decimals   = 3
+reference    = [[127, 211], [65, 251], [50, 0], [35, 0], [236, 70], [128, 70]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §2; inline call 0x2454, input 0x00A8 (ad9 560 gives 41, 150 gives 90); run ab1 ACT hot: -809 on 0x0506 matches weight -21"
+
+[function.spark_limit_adder_0757]
+addr       = "0xD258"
+name       = "Spark limit adder vs 0x0757"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Byte 0x0757"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 0], [196, 0], [136, 250], [0, 250]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §2; inline call 0x2467, Y sign-extended x 32 at 0x2470 into 0x0506; 0x0757 = 224 on the bench (0)"
+
+[function.spark_rpm_col11]
+addr       = "0xD38A"
+name       = "RPM to column (11-column spark tables)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 2560], [20000, 2560], [6000, 768], [3000, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §6; inline call 0x2488, input 0x00A4 (RPM x 4: 10001 at 2500 rpm), stored 0x0530 (0x0500 at 2500 rpm, run ab2)"
+
+[function.spark_rpm_col6]
+addr       = "0xD3A6"
+name       = "RPM to column (6-column spark tables)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 64
+x_unit     = "rpm"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[255, 80], [78, 80], [63, 64], [39, 32], [23, 16], [13, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §6; inline call 0x2493, input 0x00A5 (RPM / 64), stored 0x0534 (32 at 2500 rpm, run ab2)"
+
+[function.spark_load_row9]
+addr       = "0xD366"
+name       = "Load to row (9-row spark tables)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 2048], [22938, 2048], [16384, 1024], [6554, 256], [4915, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §6; inline call 0x249E, input 0x0312 (3652 at part load), stored 0x0532 (0)"
+
+[function.spark_load_row5]
+addr       = "0xD37E"
+name       = "Load to row (5-row spark tables)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load high byte"
+x_scale    = 256
+x_unit     = "counts"
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[255, 64], [90, 64], [64, 32], [13, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §6; inline call 0x24A9, input 0x0313, stored 0x0535 (0 at part load)"
+
+[function.spark_ect_col6]
+addr         = "0xD11C"
+name         = "ECT to column (0xD210, 0xD430)"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/16"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[127, 80], [115, 64], [80, 64], [246, 0], [128, 0]]
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §6; inline call 0x268A (wrapper for the ECT x load tables), input 0x00A7"
+
+[function.ceil_cap_0528]
+addr       = "0xD3B4"
+name       = "Spark ceiling cap vs 0x0528 (R26.6 clear)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Word 0x0528"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 1
+reference  = [[65535, 72], [400, 72], [120, 96], [0, 96]]
+note       = "Replaces the fixed cap byte 0xCF67 (200 = 50 °) when R26.6 is clear; read only in the cold run. What 0x0528 and R26.6 hold is not traced."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §4; inline call 0x2535 behind jb B6,R26 at 0x2532; cap compare at 0x2589, x 32 to 0x050C"
+
+[function.ceil_ect_col]
+addr         = "0xCD16"
+name         = "ECT to column (spark ceiling 0xD3D0)"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/16"
+y_unit       = "column"
+y_decimals   = 2
+reference    = [[127, 96], [85, 96], [50, 64], [13, 32], [8, 16], [246, 0], [128, 0]]
+note         = "Also read from 0xA2C7 (not in this batch)."
+label        = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §4; inline call 0x2550, input 0x00A7, column for the 0x7819 lookup at 0x2573"
+
+[function.ceil_row_013d]
+addr       = "0xCD02"
+name       = "Byte 0x013D to row (spark ceiling 0xD3D0)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x013D"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1280], [255, 1280], [60, 1024], [10, 512], [0, 0]]
+note       = "Input register R3c = byte 0x013D ([R6a+bd], 0x255A), zero-extended. Y >> 4 to a 4.4 row at 0x2565. Also read from 0xA2D8 (stores 0x0063). What 0x013D holds is not traced (25 at part load: row 2.6). Same role as T4J1 function.ceil_row_0139."
+label      = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src        = "vet1-definition/trace-1.md §4; inline call 0x255E, input R3c loaded from 0x013D at 0x255A; run ab2: 0x013D = 25; ECT 13 run: 0x050C = 1920 = 60 x 32 (row 2-3, column 2)"
+
+[function.mbt_rpm_col]
+addr       = "0xD7B8"
+name       = "RPM to column (MBT spark)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+reference  = [[65535, 1280], [18000, 1280], [12000, 1024], [8000, 768], [2000, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §3; inline call 0x25B3, input 0x00A4, column for 0xCF26"
+
+[function.mbt_load_row]
+addr       = "0xD79C"
+name       = "Load to row (MBT spark)"
+group      = "spark"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+reference  = [[65535, 1280], [29491, 1280], [3277, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §3; inline call 0x25BD, input 0x0312, row for 0xCF26"
+
+[function.mbt_load_adder]
+addr       = "0xD426"
+name       = "MBT adder vs load (x byte 0x0214)"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Load high byte"
+x_scale    = 256
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "° per count of 0x0214"
+y_decimals = 3
+reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [0, 40]]
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §3; inline call 0x25E6, input 0x0313, product with byte 0x0214 at 0x25ED; 0x0214 = 0 on the bench"
+
+[function.mbt_mod_adder]
+addr       = "0xD418"
+name       = "MBT adder vs spark modifier 0x0538"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Byte 0x0538"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 0.25
+y_unit     = "°"
+y_decimals = 2
+reference  = [[255, 28], [154, 28], [141, 8], [114, 251], [105, 252], [96, 0], [0, 0]]
+label      = "FACT"
+src        = "vet1-definition/trace-1.md §3; inline call 0x25F4, Y sign-extended x 32 at 0x25FB, sum stored 0x0510; 0x0538 = 128 on the bench"
+
+[function.torque_ratio_retard]
+addr         = "0xD4B8"
+name         = "Torque ratio vs spark retard from MBT"
+group        = "spark"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Retard from MBT"
+x_scale      = 0.25
+x_unit       = "°"
+y_scale      = "1/128"
+y_unit       = "ratio"
+y_decimals   = 3
+reference    = [[255, 46], [160, 46], [140, 59], [100, 87], [80, 100], [60, 111], [40, 120], [20, 127], [0, 128]]
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §3; subroutine 0x26A1 ((old MBT 0x050E - Rbc x 32) / 32 clamped 0-255, inline call 0x26B0 on R20), called from 0x25AD (stored byte 0x0537) and 0x2922, read 4 times per pass (2 callers not traced); run ab2: R20 = 50, 0x0537 = 116"
+
+[function.retard_for_torque]
+addr         = "0xD4CA"
+name         = "Spark retard from MBT vs torque ratio"
+group        = "spark"
+width        = "word"
+x_signed     = false
+y_signed     = true
+x_name       = "Torque ratio"
+x_scale      = "1/32768"
+x_unit       = "ratio"
+y_scale      = "1/128"
+y_unit       = "°"
+y_decimals   = 2
+reference    = [[65535, 0], [32768, 0], [32440, 64896], [30802, 64256], [28508, 63616], [25559, 62976], [22282, 62336], [15073, 61056], [0, 61056]]
+note         = "A second call at 0x2995 (input 0x051E) is skipped: it needs word R34 below 0xCFD4 = 0."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "vet1-definition/trace-1.md §3; inline call 0x26EB (input R30 from 0x0524/0x0520/0x0522, clamped to 0x8000) added to MBT 0x0510, floor 0xCFC8 = 1536, stored 0x050A; run ab2: R30 = 29696 gives 0x050A = 3211 = 4800 - 1589"
+
+[function.spark_adder_weight]
+addr       = "0xD45E"
+name       = "Spark adder weight vs 0x0328"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x0328"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "× 0xD470"
+y_decimals = 3
+reference  = [[255, 0], [0, 0]]
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §5; inline call 0x2613, input 0x0328 (50 on the bench); 0 everywhere"
+
+[function.spark_adder_split]
+addr       = "0xD44E"
+name       = "Share of 0x0514 vs 0x052F"
+group      = "spark"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "Byte 0x052F"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "× 0x0514"
+y_decimals = 3
+reference  = [[127, 127], [128, 127]]
+note       = "Result 0x0512 is added to the spark in use at 0x22E4; zero while R9a.4 and byte 0xD7E2+0x1B3 = 0."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §5; inline call 0x2625, input 0x052F (0 on the bench), times 0x0514 >> 7, stored 0x0512"
+
+[function.torque_term_weight]
+addr       = "0xD4A6"
+name       = "Torque term 0x051A weight vs 0x0328"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Byte 0x0328"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+reference  = [[255, 0], [0, 0]]
+note       = "0x051A = this x 0xD48E x word 0x0268 / 16, added to the 0x0518 accumulator that feeds 0x051E; 0 everywhere here."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §5; inline call 0x292F, input 0x0328; product at 0x2940-0x2947, stored 0x051A"
+
+[function.torque_term_rpm]
+addr       = "0xD48E"
+name       = "Torque term 0x051A factor vs RPM"
+group      = "spark"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM"
+x_scale    = 64
+x_unit     = "rpm"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+reference  = [[255, 255], [0, 255]]
+label      = "INFERENCE"
+src        = "vet1-definition/trace-1.md §5; inline call 0x2939, input 0x00A5, times 0xD4A6 at 0x2940"
+
+[function.tpl_rpm_scale]
+addr       = "0xC160"
+name       = "RPM to column (TP-load tables)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A1; as T4J1 tpl_rpm_scale 0xDC18"
+
+[function.tpl_row_scale]
+addr       = "0xC124"
+name       = "TP to row (TP-load tables)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed (0x0090)"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A1; 0x0090 = (TP - closed) x 64, FACT run; as T4J1 0xDBDC"
+
+[function.air_col_scale]
+addr       = "0xC190"
+name       = "0x00B2 to column (0xC26C)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "0x00B2"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A2; as T4J1 0xDC48"
+
+[function.air_row_scale]
+addr       = "0xC17C"
+name       = "0x054E to row (0xC26C)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "0x054E"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A2; as T4J1 0xDC34"
+
+[function.hego_rpm_scale]
+addr       = "0xC724"
+name       = "RPM to column (HEGO tables)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A3; also read at 0x3136 (spark-side); as T4J1 0xE1C4"
+
+[function.hego_load_scale]
+addr       = "0xC028"
+name       = "Load to row (HEGO tables)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load (0x0312)"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A3; also read at 0x3140; as T4J1 0xDAEE"
+
+[function.ol_ect_scale]
+addr       = "0xC048"
+name       = "ECT to column (open-loop fuel)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (byte 0x0030)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/16"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_name = "INFERENCE", x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A4; read at 8A71 and 8AAE; as T4J1 0xDB0E"
+
+[function.ol_load_scale]
+addr       = "0xC08C"
+name       = "Load to row (open-loop fuel)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load (0x0314)"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A4; as T4J1 0xDB52"
+
+[function.se_time_scale]
+addr       = "0xC01A"
+name       = "Time since start to row (startup enrichment)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Time since start (0x00C0)"
+x_scale    = 1
+x_unit     = "s"
+y_scale    = "1/16"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A4; 0x00C0 counts seconds, FACT run; also read at 0x9779; as T4J1 0xDAE0"
+
+[function.as_temp_scale]
+addr       = "0xC930"
+name       = "Temperature to index (after-start table)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT/ACT blend (R3E) or ACT copy (0x041D)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "index"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A5; as T4J1 0xE61A"
+
+[function.as_time_scale]
+addr       = "0xC964"
+name       = "0x013D to column (0xC9B0)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "byte 0x013D"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A6; T4J1 0xE64E reads time since start here (not traced on VET1)"
+
+[function.as_load_scale]
+addr       = "0xC94C"
+name       = "0x0098 to row (0xC9B0)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "0x0098"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A6; as T4J1 0xE636"
+
+[function.cr_col_scale]
+addr       = "0xC97C"
+name       = "Crank term to column (0xC9E2)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "byte 0x030B"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A7; as T4J1 0xE666 (there a row)"
+
+[function.cr_row_scale]
+addr       = "0xC994"
+name       = "R3E to row (0xC9E2)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "R3E (not traced)"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A7; X range -10..90 is ACT-shaped (T4J1 cr_act 0xE67E), not traced"
+
+[function.b835_tp_scale]
+addr       = "0xCFFA"
+name       = "TP to column (0xB835 tables)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "TP above closed (0x0090)"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+label      = "FACT"
+src        = "vet1-definition/trace-2.md A8"
+
+[function.b835_load_scale]
+addr       = "0xD0EE"
+name       = "0x0420 to row (0xB835 tables)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load (0x0420)"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md A8"
+
+[function.maf]
+addr       = "0xBE22"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = "1/4096"
+x_unit     = "V"
+y_scale    = 0.3168
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [[65535, 2983], [20480, 2983], [18842, 2416], [18022, 2163], [17203, 1930], [16384, 1714], [15565, 1515], [14746, 1332], [13926, 1165], [13107, 1013], [12288, 876], [11469, 751], [10650, 637], [9830, 537], [9011, 447], [8602, 406], [8192, 369], [7782, 332], [7373, 298], [6963, 267], [6554, 238], [6144, 211], [5734, 186], [5325, 163], [4915, 142], [4506, 122], [4096, 104], [3072, 67], [2048, 40], [0, 0]]
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F1; edis-native/VET1.md s5 (Rf0+0x22 at 0x830C)"
+
+[function.injector_offset]
+addr       = "0xC892"
+name       = "Injector offset vs battery"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Battery (VPWR 0x0329)"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = 0.03125
+y_unit     = "ms"
+y_decimals = 3
+role       = "injectors.dead_time"
+axes       = "as_role"
+reference  = [[255, 16], [208, 16], [192, 22], [176, 27], [160, 36], [144, 48], [128, 66], [120, 82], [112, 104], [96, 133], [0, 133]]
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F2; edis-native/VET1.md s5 (inline 0x452A at 0x80DF; x 0x0D06 at 0x80EF -> 0x0302)"
+
+[function.air_act_mult]
+addr       = "0xC144"
+name       = "Air-charge multiplier vs ACT"
+group      = "air"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT (0x00A8)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/32768"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F3; reads FACT (7AEC, 7F25, 3619); role from shape and use, as T4J1 0xDEF6"
+
+[function.crank_run_rpm]
+addr       = "0xD74E"
+name       = "Crank-to-run RPM vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 0.25
+y_unit     = "rpm"
+y_decimals = 0
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F4; compared with RPM x 4 at 7916 (FACT), crank/run meaning INFERENCE"
+
+[function.fn_cb36]
+addr       = "0xCB36"
+name       = "Term vs RPM (compared with Rc3)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F5; WOT only; use not traced"
+
+[function.fuel_act_7e87]
+addr       = "0xC48E"
+name       = "Fuel correction vs ACT (0x7E87)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ACT (0x00A8)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F6; all 0"
+
+[function.fuel_ect_7e91]
+addr       = "0xC49A"
+name       = "Fuel correction vs ECT (0x7E91)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F6; all 0"
+
+[function.fn_cb28]
+addr       = "0xCB28"
+name       = "Multiplier vs ECT (0x03C8)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F7; x R14 >> 7 -> 0x03C8 at 7F4A-7F58"
+
+[function.fn_be9a]
+addr       = "0xBE9A"
+name       = "Threshold vs ECT (Rc4)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F8; compared with Rc4 at 7FCE"
+
+[function.fn_d59e]
+addr       = "0xD59E"
+name       = "Multiplier vs 0x0757 (0x031F)"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "byte 0x0757 (BP estimate?)"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "FACT"
+field_labels = { x_name = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F9; 0x031F 0 at WOT, 128 otherwise (run); same shape as T4J1 fn_efe2"
+
+[function.ect_mult_0374]
+addr       = "0xCB0C"
+name       = "ECT multiplier (0x0374, 0x0376)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/2048"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F10; flat 2048; scale from the flat value"
+
+[function.load_term_0374]
+addr       = "0xC46E"
+name       = "Term vs Load (0x0374)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load (0x0312)"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F10; scall 8620 then 0x0374"
+
+[function.load_term_0376]
+addr       = "0xC47E"
+name       = "Term vs Load (0x0376)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "Load (0x0312)"
+x_scale    = "1/32768"
+x_unit     = ""
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F10; scall 8620 then 0x0376"
+
+[function.rpm_term_85d7]
+addr       = "0xC432"
+name       = "Term vs RPM (0x85D7, 0xA7B4)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F10; x [R74+95] / 0xEF at 85D7; also at A7B4 (-> 0x03DA)"
+
+[function.ol_fuel_act]
+addr       = "0xC570"
+name       = "Open-loop fuel multiplier vs ACT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ACT (0x00A8)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "× λ"
+y_decimals = 3
+label      = "FACT"
+field_labels = { x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F11; multiplies the 0xC6D4 cell at 8A93; as T4J1 0xE00E / GUFB 0x9B48"
+
+[function.se_mult_ect]
+addr       = "0xC5FA"
+name       = "Startup enrichment multiplier vs ECT (0x015A)"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/256"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F12; -> 0x015A at 8958, x Δλ at 8ACD-8AD7 (FACT); start value (read once at start) INFERENCE"
+
+[function.se_step_ect]
+addr       = "0xC4DE"
+name       = "Startup multiplier step interval vs ECT"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F12; compared with 0x0138 at 8963, then 0x015A +1 towards 256 (FACT); interval meaning INFERENCE"
+
+[function.fuel_rpm_c57c]
+addr       = "0xC57C"
+name       = "Fuel multiplier vs RPM (0xC57C)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F13; flat 128; as T4J1 0xE01A"
+
+[function.fuel_rpm_c594]
+addr       = "0xC594"
+name       = "Fuel multiplier vs RPM (0xC594)"
+group      = "fuel"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (0x00A4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F13; WOT only; -> R3C (8CE0-8CE8); as T4J1 0xE032"
+
+[function.hego_vss]
+addr       = "0xC628"
+name       = "HEGO bias multiplier vs speed"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "Vehicle speed (0x0257)"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "FACT"
+field_labels = { y_scale = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F14; x 0xC784 cell >> 7 -> 0x0304; 0x0257 follows VSS (run); as T4J1 0xE1E4"
+
+[function.hego_ramp_mult]
+addr       = "0xC0A8"
+name       = "HEGO multiplier vs bias / amplitude"
+group      = "fuel"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "R1C = 32 x R1E / amplitude"
+x_scale    = 1
+x_unit     = ""
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F14; input built at 8E0C-8E22 (FACT); as T4J1 0xDB6E"
+
+[function.crank_ect_c880]
+addr       = "0xC880"
+name       = "Cranking term vs ECT (0xC880)"
+group      = "fuel"
+width      = "byte"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F15; koeo/crank/cold only; as T4J1 0xE536"
+
+[function.crank_pw]
+addr       = "0xC4B2"
+name       = "Cranking pulse width vs ECT"
+group      = "fuel"
+width      = "word"
+x_signed   = true
+y_signed   = false
+x_name     = "ECT (0x00A7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = ""
+y_decimals = 0
+label      = "INFERENCE"
+src        = "vet1-definition/trace-2.md F15; x the 0xC9E2 cell at 9039 -> 0x0372 (FACT); koeo/crank/cold only; as T4J1 crank_pw 0xDF1A"
+
+[function.thermistor]
+addr       = "0xC0E0"
+name       = "ECT / ACT thermistor"
+group      = "sensor"
+width      = "byte"
+x_signed   = false
+y_signed   = true
+x_name     = "Sensor input"
+x_scale    = 4
+x_unit     = "A/D counts"
+y_scale    = 2
+y_unit     = "°F"
+y_decimals = 0
+role       = "thermistor.curve"
+axes       = "through_input_network"
+y_si       = "degF"
+reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]
+note       = "Same bytes as GUFB and T4J1 function.thermistor. Input byte 0x0031 (A/D / 4); Ra7 = 97 at ad8 130 and Ra8 = 41 at ad9 560 by run."
+label      = "FACT"
+src        = "vet1-definition/trace-3.md section 0; return 0x7BD3, 0x7C08"
+
+[function.adapt_row_load]
+addr         = "0xBFA8"
+name         = "Adaptive cell row vs Load"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load (0x0312)"
+x_scale      = "1/32768"
+x_unit       = "Load"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+note         = "Inline input 0x0312. Y + 0x80 to byte 0x0237 (0x92FD). As T4J1 function.adapt_row_load (0xDA8C)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 0; return 0x92EF, 0x95BD"
+
+[function.adapt_col_rpm]
+addr         = "0xBFC8"
+name         = "Adaptive cell column vs RPM"
+group        = "fuel"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+note         = "Inline input Ra4. Y + 0x80 to byte 0x0236 (0x9319), read at 0x9447. As T4J1 function.adapt_col_rpm (0xDAAC)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 0; return 0x930B, 0x95B3"
+
+[function.ect_term_04f8]
+addr         = "0xCB6E"
+name         = "ECT term (to 0x04F8)"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (Ra7)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Input R1a = ldsbw Ra7 (0x971E). Flat 0. R18 x Y, high word to 0x04F8 (0x9728-0x972B), read at 0x6D9A/0x6DAB."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x9728"
+
+[function.load_row8_a]
+addr         = "0xCB4E"
+name         = "Load row normaliser (8 rows)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load (0x0312)"
+x_scale      = "1/32768"
+x_unit       = "Load"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+note         = "Rows of 0xCB96/0xCBE6/0xCC36 group (0x9741) and of 0xC7C8 (0x97BB). As T4J1 function.load_row8_a."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x9741, 0x97BB"
+
+[function.ect_col10]
+addr         = "0xC7A4"
+name         = "ECT column normaliser (10 columns)"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (Ra7)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/16"
+y_unit       = "column"
+y_decimals   = 2
+note         = "Y << 4 to R9e, the column of 0xCB96, 0xCBE6, 0xCC36, 0xCC86 and 0xC7C8. As T4J1 function.ect_col10."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 1; return 0x97AE"
+
+[function.rpm_mult_04f0]
+addr       = "0xC7B0"
+name       = "RPM multiplier on the 0x04F0 term"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (Ra4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/32768"
+y_unit     = "×"
+y_decimals = 3
+note       = "Flat 16384 (0.5). Multiplies the 0xC7C8 term (0x97DB). As T4J1 function.rpm_mult_05a0."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-3.md section 1; return 0x97D8"
+
+[function.cold_ect_step]
+addr       = "0xC4A6"
+name       = "ECT step term (0 above 20 °F, -30 at or below 0 °F)"
+group      = "air"
+width      = "byte"
+x_signed   = true
+y_signed   = true
+x_name     = "ECT (Ra7)"
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 1
+y_unit     = "counts"
+y_decimals = 0
+note       = "ldsbw to R42 (0x9861). As T4J1 function.cold_ect_step (0xDF0E)."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-3.md section 2; return 0x9861"
+
+[function.rpm_col10]
+addr       = "0xC054"
+name       = "RPM column normaliser (10 columns)"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (Ra4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
+note       = "Y >> 4 to R30, the 4.4 column of 0xC830. As T4J1 function.rpm_col10."
+label      = "FACT"
+src        = "vet1-definition/trace-3.md section 3; return 0x98A3"
+
+[function.load_row8_44]
+addr         = "0xC818"
+name         = "Load row normaliser for 0xC830 (8 rows, 4.4)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Load (0x0312)"
+x_scale      = "1/32768"
+x_unit       = "Load"
+y_scale      = "1/16"
+y_unit       = "row"
+y_decimals   = 2
+note         = "Row of 0xC830. As T4J1 function.load_row8_44."
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 3; return 0x98B0"
+
+[function.start_ect_022e]
+addr         = "0xBEA8"
+name         = "Start-ECT term (to 0x022E)"
+group        = "spark"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT latched at start (Ra6)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Run only when [Rfa+6] bit 0 (0x9AAC). Y to 0x022E (0x9ACC); when Rdc.7, [0x022E] x 4 is compared with word 0x022C (0x9AD9-0x9AE0). Use not traced yet."
+label        = "INFERENCE"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 4; return 0x9ACC"
+
+[function.bp_factor]
+addr         = "0xD66A"
+name         = "BP factor vs BP (0x0757)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP (0x0757)"
+x_scale      = "1/8"
+x_unit       = "inHg"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Y to R41, Y << 7 to R40, the divisor of the 0xD674 term (0x9DE8-0x9E03); the result goes to R40 (0x0040), read in spark code 0x2BBC. 0x0757 held 224 in every run (VET1 has no BP input). As T4J1 function.bp_factor (0xF0AE)."
+label        = "INFERENCE"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 5; return 0x9DE8"
+
+[function.air_term_9df7]
+addr         = "0xD674"
+name         = "Airflow term at 0x9DF7"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Airflow (0x0098)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Flat 0. As T4J1 function.air_adder_9d5f."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 5; return 0x9DF7"
+
+[function.start_ect_rb2]
+addr         = "0xCDEA"
+name         = "Start-ECT idle-air duty (to Rb2)"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT latched at start (Ra6)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = "1/128"
+y_unit       = "duty"
+y_decimals   = 2
+note         = "KOEO/crank/cold. Y << 8 to Rb2 (0xA09F-0xA0B0), the ISC duty word that 0xCEC2 writes when running. Flat 127. As T4J1 function.start_ect_rbe."
+label        = "INFERENCE"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 7; return 0xA09F"
+
+[function.ect_adder_r40]
+addr         = "0xBFE4"
+name         = "ECT adder (R40 sum at 0xA136)"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (Ra7)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "First term of the R40 sum (0xA136); the sum is clamped by [Rfa+5a]. A/B: Y 100 moved 0x0316 3873 -> 4240 and Rb2 21760 -> 22144. As T4J1 function.ect_adder_r40."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 8; return 0xA136"
+
+[function.act_adder_r40]
+addr         = "0xBFF4"
+name         = "ACT adder (R40 sum at 0xA140)"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT (Ra8)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Added to R40 (0xA140). As T4J1 function.act_adder_r40."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 8; return 0xA140"
+
+[function.adder_041f]
+addr         = "0xD6FC"
+name         = "Adder vs byte 0x041F (R40 sum at 0xA150)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Byte 0x041F"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Added to R40 when Re4.2 (0xA150). 0x041F read 0 in every run. As T4J1 function.adder_0145."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 8; return 0xA150"
+
+[function.start_ect_adder_r40]
+addr         = "0xCD6C"
+name         = "Start-ECT adder (R40 sum at 0xA189)"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT latched at start (Ra6)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Added to R40 when Rc0 < [Rf6+b0] (0xA17B). As T4J1 function.start_ect_adder_r40."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 8; return 0xA189"
+
+[function.isc_mult_crank]
+addr       = "0xCDBC"
+name       = "Idle-air table multiplier vs R1a, crank"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "R1a (0xA2B2)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+note       = "Multiplies the 0xCE6E cell (>> 2 at 0xA305). R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD); its source not traced yet. As T4J1 function.curve_a1fc."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-3.md section 6; return 0xA2F0"
+
+[function.isc_mult_run]
+addr       = "0xCDAA"
+name       = "Idle-air table multiplier vs R1a, run"
+group      = "air"
+width      = "byte"
+x_signed   = false
+y_signed   = false
+x_name     = "R1a (0xA2B2)"
+x_scale    = 1
+x_unit     = "counts"
+y_scale    = "1/128"
+y_unit     = "×"
+y_decimals = 3
+note       = "Multiplies the 0xCE98 cell (>> 2 at 0xA305)."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-3.md section 6; return 0xA301"
+
+[function.rpm_act_isc]
+addr       = "0xCDF6"
+name       = "RPM factor on the ACT idle-air term"
+group      = "air"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "RPM (Ra4)"
+x_scale    = 0.25
+x_unit     = "rpm"
+y_scale    = "1/1024"
+y_unit     = "×"
+y_decimals = 3
+note       = "Y to R30, × the 0xCE0E output >> 7, added to R20 (0xA315-0xA325)."
+label      = "INFERENCE"
+src        = "vet1-definition/trace-3.md section 6; return 0xA315"
+
+[function.act_isc_term]
+addr         = "0xCE0E"
+name         = "ACT idle-air term"
+group        = "air"
+width        = "byte"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT (Ra8)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "× the 0xCDF6 output >> 7, added to R20 (0xA31F-0xA325)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 6; return 0xA31F"
+
+[function.decel_0152]
+addr         = "0xCDCE"
+name         = "Decel term vs word 0x0152"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Word 0x0152"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Subtracted from word 0x0152 (R6a+d2) into R1c, floored at 0 (0xA45B-0xA46E). As T4J1 function.decel_0152."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 10; return 0xA45B"
+
+[function.rpm_err_term]
+addr         = "0xCEFE"
+name         = "Term vs RPM above R40"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM above R40 (R14)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Input R14 = Ra4 - R40 (7118 at 2500 rpm, so R40 = 2880). × 0xCF1A >> 7, clamped to 0x1FD7 (0xA4A3-0xA4AF). As T4J1 function.rpm_err_term."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 10; return 0xA499"
+
+[function.vss_mult]
+addr         = "0xCF1A"
+name         = "VSS multiplier on the 0xCEFE term"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "VSS (0x0257)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/128"
+y_unit       = "×"
+y_decimals   = 3
+note         = "0x0257 read 99 at hsi5 110 Hz. As T4J1 function.vss_mult."
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 10; return 0xA4A3"
+
+[function.rpm_err_adder]
+addr         = "0xC8BC"
+name         = "Adder vs RPM above R40 (to R1c)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM above R40 (R14)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Y + R3e to R1c, capped by the 0xCEFE term (0xA4C3-0xA4CC). As T4J1 function.rpm_err_adder."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 10; return 0xA4C3"
+
+[function.limit_0152]
+addr         = "0xCE1A"
+name         = "Limit on R1c (to 0x0152)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "R3c"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "min(R1c, Y) to word 0x0152 (0xA52C-0xA534); 0x0152 read 3636 at part load. As T4J1 function.limit_0152."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 10; return 0xA52C"
+
+[function.isc_term_0478]
+addr         = "0xCD92"
+name         = "Idle-air term vs word 0x014C (to 0x0478)"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Word 0x014C"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Flat 0. Y to 0x0478 and R42, added to R20 (0xA747-0xA764)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 11; return 0xA747"
+
+[function.isc_term_047a]
+addr         = "0xCD7A"
+name         = "Idle-air term vs 0x0476 - 0x014C (to 0x047A)"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = true
+x_name       = "Word 0x0476 - word 0x014C"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Flat 0. Y to 0x047A, added with 0xCD92's to R20, clamped 0..0x7FFF (0xA75D-0xA776)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 11; return 0xA75D"
+
+[function.isc_bp_term]
+addr         = "0xCE66"
+name         = "Idle-air term vs BP (0x0757)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "BP (0x0757)"
+x_scale      = "1/8"
+x_unit       = "inHg"
+y_scale      = 16
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Flat 0. Y << 4 subtracted from R20 (0xA787-0xA78A); the result, less [Rf6+82], scaled by 0xA809 and capped by [Rf6+84], goes to 0x0316 (0xA7A9)."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 11; return 0xA787"
+
+[function.isc_col_0316]
+addr         = "0xCD44"
+name         = "Idle-air demand column normaliser for 0xCEC2"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Idle-air demand (0x0316)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/256"
+y_unit       = "column"
+y_decimals   = 2
+note         = "Column of 0xCEC2 (0xA7D2). 0x0316 read 3838 at idle and moved with the 0xCE98 and 0xBFE4 pokes."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 9; return 0xA7D2"
+
+[function.isc_row_03da]
+addr         = "0xCD24"
+name         = "Word 0x03DA row normaliser for 0xCEC2"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Word 0x03DA"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = "1/256"
+y_unit       = "row"
+y_decimals   = 2
+note         = "Row of 0xCEC2 (0xA7DC). 0x03DA read 5188 at idle MAF 110, 8250 at MAF 160 and 4995 at part load."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 9; return 0xA7DC"
+
+[function.air_term_0410]
+addr         = "0xDA9A"
+name         = "Airflow term (to 0x0410)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "Airflow (0x0098)"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Y << 5 + airflow is the divisor of airflow / 2; result to 0x0410 (0xA942-0xA958)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 12; return 0xA942"
+
+[function.act_d71e]
+addr         = "0xD71E"
+name         = "ACT term at 0xAAAE"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ACT (Ra8)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Input R42 = ACT (41 recorded). Flat 40960. Compared with words 0x0324/0x0326 (0xAAB6-0xAABF). As T4J1 function.act_f192."
+label        = "INFERENCE"
+field_labels = { x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 12; return 0xAAAE"
+
+[function.rpm_thresh_0134]
+addr         = "0xD10E"
+name         = "RPM threshold vs byte 0x0134 (R24.1)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "Byte 0x0134"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 8
+y_unit       = "rpm"
+y_decimals   = 0
+note         = "Y << 5 + [Rf6+32] is compared with Ra4; R24.1 set when RPM is below it, hysteresis [Rf6+34] (0xAF30-0xAF45)."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 13; return 0xAF30"
+
+[function.load_thresh_e9]
+addr         = "0xCFDA"
+name         = "Load threshold vs RPM (Re9.7)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/32768"
+y_unit       = "Load"
+y_decimals   = 3
+note         = "Flat 0. Compared with Load 0x0312 (0xAFD7); sets Re9.7."
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 13; return 0xAFD7"
+
+[function.thresh_0314_ect]
+addr         = "0xC4EC"
+name         = "Threshold on word 0x0314 vs ECT (Re4.7)"
+group        = "air"
+width        = "word"
+x_signed     = true
+y_signed     = false
+x_name       = "ECT (Ra7)"
+x_scale      = 2
+x_unit       = "°F"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Input R3c = ldsbw Ra7 (0xB006). Compared with word 0x0314 (0xB010); Re4.7, hysteresis [Rf4+40]."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 13; return 0xB010"
+
+[function.thresh_0314_rpm]
+addr         = "0xC508"
+name         = "Threshold on word 0x0314 vs RPM (Rdd.6)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Compared with word 0x0314 (0xB02F); Rdd.6, hysteresis [Rf4+40]."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 13; return 0xB02F"
+
+[function.load_thresh_dd5]
+addr         = "0xC524"
+name         = "Load threshold vs RPM (Rdd.5)"
+group        = "air"
+width        = "word"
+x_signed     = false
+y_signed     = false
+x_name       = "RPM (Ra4)"
+x_scale      = 0.25
+x_unit       = "rpm"
+y_scale      = "1/32768"
+y_unit       = "Load"
+y_decimals   = 3
+note         = "Flat 0. Compared with Load 0x0312 (0xB05A); Rdd.5, hysteresis [Rf4+46]."
+label        = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 13; return 0xB05A"
+
+[function.curve_b529]
+addr         = "0xD791"
+name         = "Curve at 0xB529 (input R1c)"
+group        = "air"
+width        = "byte"
+x_signed     = false
+y_signed     = false
+x_name       = "R1c"
+x_scale      = 1
+x_unit       = "counts"
+y_scale      = 1
+y_unit       = "counts"
+y_decimals   = 0
+note         = "Flat 1. Y to R17 (0xB529). Use not traced yet."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 14; return 0xB529"
 
 [profile]
 capabilities = []

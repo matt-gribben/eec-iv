@@ -1,0 +1,226 @@
+address	kind	dims	entry	read	conditions	returns	lookup_stub	region	count	stores_after	hint	batch	undefined_reason
+0xDF6E	function	byte pairs x signed	function.fn_df6e	y	koeo,crank,idle,part,wot,decel,cold	0x7A26		Rf4+0x1E6	3886			fuel-and-transient	
+0xE548	function	byte pairs	function.injector_offset	y	koeo,crank,idle,part,wot,decel,cold	0x7C0E	0x7A11	Rf4+0x7C0	3886	0x0304,0x10BC	FACT: injector dead time vs VPWR byte 0x032E (CZAW0.md s5; inline 0x47C0 at 0x7C07)	fuel-and-transient	
+0xEFE2	function	byte pairs	function.fn_efe2	y	koeo,crank,idle,part,wot,decel,cold	0x7C26		Rfa+0x9E	3886	0x032B		fuel-and-transient	
+0xDA1E	function	word pairs y signed	function.fn_da1e	y	koeo,crank,idle,part,wot,decel,cold	0x7C91		Rf0+0x8C	3887			fuel-and-transient	
+0xDC18	function	word pairs	function.tpl_rpm_scale	y	koeo,crank,idle,part,wot,decel,cold	0x7F20,0x83EF		Rf2+0x5E	6484			fuel-and-transient	
+0xDBDC	function	word pairs	function.tpl_row_scale	y	koeo,crank,idle,part,wot,decel,cold	0x7F2D		Rf2+0x22	3886			fuel-and-transient	
+0xDCC0	table	10 cols x >=10 rows seen, byte	table.tp_load_sub	y	koeo,crank,idle,part,wot,decel,cold	0x7F3E	0x75FD	Rf2+0x106	3886			fuel-and-transient	
+0xDC5C	table	10 cols x >=10 rows seen, byte	table.tp_load	y	koeo,crank,idle,part,wot,decel,cold	0x7F5C,0x7FD1,0x8401	0x75FD	Rf2+0xA2	10369	0x0350,0x0352	INFERENCE: 10x10 main table, row and column from the scaled RPM/load registers R22/R20; three call sites; stores 0x0352/0x0350; FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	fuel-and-transient	
+0xDC48	function	word pairs	function.dd24_col_scale	y	koeo,crank,idle,part,wot,decel,cold	0x7F70		Rf2+0x8E	3886			fuel-and-transient	
+0xDC34	function	word pairs	function.dd24_row_scale	y	koeo,crank,idle,part,wot,decel,cold	0x7F7A		Rf2+0x7A	3886	0x0340		fuel-and-transient	
+0xDD24	table	11 cols x >=9 rows seen, byte	table.air_dd24	y	koeo,crank,idle,part,wot,decel,cold	0x7F88	0x75FD	Rf2+0x16A	3886	0x0340	FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	fuel-and-transient	
+0xDAC8	function	word pairs	function.fn_dac8	y	koeo,crank,idle,part,wot,decel,cold	0x814E		Rf0+0x136	3882	0x033D,0x034A,0x034C		fuel-and-transient	
+0xE7D8	function	byte pairs x signed	function.tcorr_temp_scale	y	koeo,crank,idle,part,wot,decel,cold	0x83AF,0x83B9		Rf6+0xF2	5194			fuel-and-transient	
+0xE7E6	table	8 cols x >=7 rows seen, byte	table.temp_corr	y	koeo,crank,idle,part,wot,decel,cold	0x83C7	0x75EE	Rf6+0x100	2597			fuel-and-transient	
+0xDEF6	function	word pairs x signed	function.air_act_mult	y	koeo,crank,idle,part,wot,decel,cold	0x83DC		Rf4+0x16E	2597			fuel-and-transient	
+0xDEC2	function	word pairs x signed	function.start_air_ect	y	koeo,crank,cold	0x843F		Rf4+0x13A	4	0x036A,0x037E	INFERENCE: read only at key-on and crank/cold start (koeo, crank, cold)	fuel-and-transient	
+0xDEB2	function	byte pairs	function.fn_deb2	y	koeo,crank,idle,part,wot,decel,cold	0x853C		Rf4+0x12A	2597	0x0014,0x02DD,0x037A		fuel-and-transient	
+0xDEE6	function	byte pairs	function.fn_dee6	y	koeo,crank,idle,part,wot,decel,cold	0x8547		Rf4+0x15E	2597	0x0014,0x037A		fuel-and-transient	
+0xDEDA	function	byte pairs	function.fn_deda	y	koeo,crank,idle,part,wot,decel,cold	0x8551		Rf4+0x152	2597	0x037A		fuel-and-transient	
+0xE61A	function	word pairs x signed	function.as_temp_scale	y	koeo,crank,idle,part,wot,decel,cold	0x877D,0x878B		Rf4+0x892	7768	0x0000,0x0014		fuel-and-transient	
+0xE6B3	table	5 cols x >=1 rows seen, byte	table.afterstart_temp	y	koeo,crank,idle,part,wot,decel,cold	0x8799	0x75FD	Rf4+0x92B	3884	0x0000,0x0014		fuel-and-transient	
+0xE64E	function	word pairs	function.as_time_scale	y	koeo,crank,idle,part,wot,decel,cold	0x87A7		Rf4+0x8C6	3884	0x0528		fuel-and-transient	
+0xE636	function	word pairs	function.as_a0_scale	y	koeo,crank,idle,part,wot,decel,cold	0x87B1		Rf4+0x8AE	3884	0x0528		fuel-and-transient	
+0xE69A	table	5 cols x >=2 rows seen, byte	table.afterstart_time	y	koeo,crank,idle,part,wot,decel,cold	0x87BF	0x75FD	Rf4+0x912	3884	0x0528		fuel-and-transient	
+0xDF52	function	byte pairs x signed	function.fn_df52	y	koeo,crank,idle,part,wot,decel,cold	0x88C4		Rf4+0x1CA	3884			fuel-and-transient	
+0xDB0E	function	byte pairs x signed	function.ol_ect_scale	y	koeo,crank,idle,part,wot,decel,cold	0x89C8,0x8A0F		Rf0+0x17C	4196	0x0001		fuel-and-transient	
+0xDB52	function	word pairs	function.ol_load_scale	y	koeo,crank,idle,part,wot,decel,cold	0x89D2		Rf0+0x1C0	2098			fuel-and-transient	
+0xE174	table	10 cols x >=5 rows seen, byte	table.ol_lambda	y	koeo,crank,idle,part,wot,decel,cold	0x89EA	0x75EE	Rf4+0x3EC	2098		FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	fuel-and-transient	
+0xE00E	function	byte pairs x signed	function.ol_fuel_act	y	koeo,crank,idle,part,wot,decel,cold	0x89F4,0x8A84		Rf4+0x286	2320			fuel-and-transient	
+0xDAE0	function	byte pairs	function.se_time_scale	y	koeo,crank,idle,part,wot,decel,cold	0x8A19,0x9703		Rf0+0x14E	4478	0x0032		fuel-and-transient	
+0xE124	table	10 cols x >=6 rows seen, byte	table.startup_enrichment	y	koeo,crank,idle,part,wot,decel,cold	0x8A27	0x75EE	Rf4+0x39C	2098		FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	fuel-and-transient	
+0xDFDE	function	word pairs	function.wot_rpm_scale	y	wot	0x8A58		Rf4+0x256	222		INFERENCE: WOT-only read: power enrichment / WOT term	fuel-and-transient	
+0xDFF6	function	word pairs	function.wot_load_scale	y	wot	0x8A62		Rf4+0x26E	222		INFERENCE: WOT-only read: power enrichment / WOT term	fuel-and-transient	
+0xE0D4	table	10 cols x >=3 rows seen, byte	table.wot_fuel	y	wot	0x8A70	0x75FD	Rf4+0x34C	222		INFERENCE: WOT-only read: power enrichment / WOT term	fuel-and-transient	
+0xE08A	function	byte pairs x signed	function.wot_fuel_ect	y	wot	0x8A7A		Rf4+0x302	222		INFERENCE: WOT-only read: power enrichment / WOT term	fuel-and-transient	
+0xE01A	function	word pairs	function.fn_e01a	y	koeo,crank,idle,cold	0x8BD6		Rf4+0x292	2068		INFERENCE: read in koeo/crank/idle/cold but not part/wot/decel: closed-throttle or low-speed fuel term	fuel-and-transient	
+0xE032	function	word pairs	function.fn_e032	y	wot	0x8C29		Rf4+0x2AA	232		INFERENCE: WOT-only read: power enrichment / WOT term	fuel-and-transient	
+0xE230	table	4 cols x >=2 rows seen, byte	table.hego_bias	y	idle,part,wot,decel	0x8CF3	0x75FA	Rf4+0x4A8	2790	0x0306		fuel-and-transient	
+0xE1E4	function	byte pairs	function.hego_vss	y	idle,part,wot,decel	0x8CFD		Rf4+0x45C	2790	0x0306		fuel-and-transient	
+0xE210	table	4 cols x >=2 rows seen, byte	table.hego_delay	y	idle,part,wot,decel	0x8D32	0x8EE5	Rf4+0x488	2790	0x02F4		fuel-and-transient	
+0xE1F0	table	4 cols x >=2 rows seen, byte	table.hego_amplitude	y	idle,part,wot,decel	0x8D40	0x8EE5	Rf4+0x468	2790			fuel-and-transient	
+0xDB6E	function	byte pairs	function.hego_ramp_mult	y	idle,part,wot,decel	0x8D74		Rf0+0x1DC	2790			fuel-and-transient	
+0xE1C4	function	word pairs	function.hego_rpm_scale	y	idle,part,wot,decel	0x8ED7		Rf4+0x43C	2790	0x00A4,0x00A6		fuel-and-transient	
+0xDAEE	function	word pairs	function.hego_load_scale	y	idle,part,wot,decel	0x8EE1		Rf0+0x15C	2790	0x00A6		fuel-and-transient	
+0xDF1A	function	word pairs x signed	function.crank_pw	y	koeo,crank,cold	0x8F16		Rf4+0x192	1299	0x0020,0x0030	INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xDF46	function	byte pairs	function.crank_bp	y	koeo,crank,cold	0x8F20		Rf4+0x1BE	1299	0x0020	INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xE666	function	word pairs	function.cr_row_scale	y	koeo,crank,cold	0x8F34		Rf4+0x8DE	1299		INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xE67E	function	word pairs x signed	function.cr_act_scale	y	koeo,crank,cold	0x8F41		Rf4+0x8F6	1299		INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xE6CC	table	5 cols x >=4 rows seen, byte	table.crank_act	y	koeo,crank,cold	0x8F4F	0x75FD	Rf4+0x944	1299	0x05D4	INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xE536	function	byte pairs x signed	function.crank_ect_e536	y	koeo,crank,cold	0x8FA7		Rf4+0x7AE	1301		INFERENCE: read only koeo/crank/cold: cranking fuel	fuel-and-transient	
+0xDBFC	function	word pairs x signed	function.act_corr_0524	y	idle,part,wot,decel,cold	0x3686		Rf2+0x42	2420	0x0524		idle-air-and-other	
+0xDBA6	function	byte pairs y signed	function.thermistor	y	koeo,crank,idle,part,wot,decel,cold	0x7775,0x77AA		Rf0+0x214	7774	0x003B,0x05CD	FACT: thermistor curve shared by ECT (ad8) and ACT (ad9) (CZAW0.md s5; returns 0x7775/0x77AA)	idle-air-and-other	
+0xE83A	function	word pairs	function.wot_air_adder	y	wot	0x794A		Rf6+0x154	72		INFERENCE: WOT-only read: power enrichment / WOT term	idle-air-and-other	
+0xDAAC	function	word pairs	function.adapt_col_rpm	y	koeo,crank,idle,part,wot,decel,cold	0x9220,0x9509		Rf0+0x11A	5182	0x0462		idle-air-and-other	
+0xDA8C	function	word pairs	function.adapt_row_load	y	koeo,crank,idle,part,wot,decel,cold	0x9238,0x9513		Rf0+0xFA	5182	0x0463		idle-air-and-other	
+0xE2D2	function	byte pairs x signed	function.ect_col10	y	idle,part,wot,decel,cold	0x960A		Rf4+0x54A	2550			idle-air-and-other	
+0xDB36	function	word pairs	function.load_row8_a	y	idle,part,wot,decel,cold	0x9617,0x9A89		Rf0+0x1A4	2689			idle-air-and-other	
+0xE33E	table	10 cols x >=2 rows seen, byte	table.table_05a0	y	idle,part,wot,decel,cold	0x9628	0x75FD	Rf4+0x5B6	2550	0x05A0		idle-air-and-other	
+0xE326	function	word pairs	function.rpm_mult_05a0	y	idle,part,wot,decel,cold	0x9635		Rf4+0x59E	2550	0x05A0		idle-air-and-other	
+0xE2FE	function	word pairs x signed	function.act_mult_05a8	y	idle,part,wot,decel,cold	0x96BA		Rf4+0x576	2380	0x0032,0x05A8		idle-air-and-other	
+0xE2DE	function	word pairs	function.load_row8_b	y	idle,part,wot,decel,cold	0x96CB		Rf4+0x556	2380	0x0032		idle-air-and-other	
+0xE38E	table	10 cols x >=2 rows seen, byte	table.table_05ae	y	idle,part,wot,decel,cold	0x96F0	0x75FD	Rf4+0x606	2380	0x0032,0x05AE		idle-air-and-other	
+0xE42E	table	10 cols x >=7 rows seen, byte	table.isc_multiplier	y	idle,part,wot,decel,cold	0x9715	0x75FD	Rf4+0x6A6	2380	0x05A6	FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	idle-air-and-other	
+0xDF0E	function	byte pairs x signed y signed	function.cold_ect_step	y	idle,part,wot,decel,cold	0x97AD		Rf4+0x186	2585			idle-air-and-other	
+0xDB1A	function	word pairs	function.rpm_col10	y	idle,part,wot,decel,cold	0x97F5,0x9A7F		Rf0+0x188	2724			idle-air-and-other	
+0xE4CE	function	word pairs	function.load_row8_44	y	idle,part,wot,decel,cold	0x9802		Rf4+0x746	2585			idle-air-and-other	
+0xE4E6	table	10 cols x >=5 rows seen, byte	table.table_9810	y	idle,part,wot,decel,cold	0x9810	0x75EE	Rf4+0x75E	2585			idle-air-and-other	
+0xF00E	table	10 cols x >=1 rows seen, byte	table.egr_sea	y	part	0x9A9D	0x75FD	Rfa+0xCA	139		INFERENCE: part-load-only read	idle-air-and-other	
+0xF05E	table	10 cols x >=1 rows seen, byte	table.egr_alt	y	part	0x9ABB	0x75FD	Rfa+0x11A	139		INFERENCE: part-load-only read	idle-air-and-other	
+0xEFF8	function	byte pairs	function.egr_bp_weight	y	part	0x9AC5		Rfa+0xB4	139	0x00A0	INFERENCE: part-load-only read	idle-air-and-other	
+0xEFEC	function	byte pairs x signed	function.egr_ect	y	part	0x9AD2		Rfa+0xA8	139	0x00A0	INFERENCE: part-load-only read	idle-air-and-other	
+0xF004	function	byte pairs x signed	function.egr_act	y	part	0x9ADC		Rfa+0xC0	139		INFERENCE: part-load-only read	idle-air-and-other	
+0xF0AE	function	byte pairs	function.bp_factor	y	koeo,crank,idle,part,wot,decel,cold	0x9D50		Rfa+0x16A	2597	0x0041		idle-air-and-other	
+0xF0B8	function	word pairs	function.air_adder_9d5f	y	koeo,crank,idle,part,wot,decel,cold	0x9D5F		Rfa+0x174	2597	0x0040		idle-air-and-other	
+0xE932	function	byte pairs x signed	function.start_ect_rbe	y	koeo,crank,idle,part,wot,decel,cold	0x9F45		Rf6+0x24C	1333	0x00BE,0x0150,0x021E		idle-air-and-other	
+0xDA5E	function	byte pairs x signed	function.ect_adder_r40	y	koeo,crank,idle,part,wot,decel,cold	0xA035		Rf0+0xCC	2598			idle-air-and-other	
+0xDA7E	function	byte pairs x signed	function.act_adder_r40	y	koeo,crank,idle,part,wot,decel,cold	0xA03F		Rf0+0xEC	2598			idle-air-and-other	
+0xF170	function	byte pairs	function.adder_0145	y	koeo,crank,idle,part,wot,decel,cold	0xA056		Rfa+0x22C	2598	0x0040		idle-air-and-other	
+0xE8F0	function	byte pairs x signed	function.start_ect_adder_r40	y	koeo,crank,idle,part,wot,decel,cold	0xA090		Rf6+0x20A	1330			idle-air-and-other	
+0xEA08	function	byte pairs	function.curve_a1fc	y	koeo,crank,idle,part,wot,decel,cold	0xA1FC		Rf6+0x322	2598			idle-air-and-other	
+0xE9CC	table	7 cols x >=6 rows seen, byte	table.table_a236	y	koeo,crank,idle,part,wot,decel,cold	0xA236	0x75FD	Rf6+0x2E6	2598	0x03BC	INFERENCE: 2-D table in the Rf6 block, alternate table 0xE9F6/Rf6+0x2E6 chosen by R3e.1 at 0xA22B; FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	idle-air-and-other	
+0xE93E	function	word pairs	function.rpm_term_03bc	y	idle,part,wot,decel,cold	0xA248		Rf6+0x258	2070	0x03BC		idle-air-and-other	
+0xE8D0	function	word pairs	function.term_05b2	y	idle,part,wot,decel,cold	0xA293		Rf6+0x1EA	2585			idle-air-and-other	
+0xE916	function	word pairs	function.decel_0152	y	decel	0xA3B0		Rf6+0x230	263		INFERENCE: decel-only read; closed-throttle decel term	idle-air-and-other	
+0xEA1A	function	word pairs	function.rpm_err_term	y	part,wot,decel	0xA3EC		Rf6+0x334	1002			idle-air-and-other	
+0xEA36	function	byte pairs	function.vss_mult	y	part,wot,decel	0xA3F6		Rf6+0x350	1002			idle-air-and-other	
+0xE8FE	function	word pairs	function.rpm_err_adder	y	part,wot,decel	0xA416		Rf6+0x218	723			idle-air-and-other	
+0xE956	function	word pairs	function.limit_0152	y	part,wot,decel	0xA480		Rf6+0x270	1264	0x0152		idle-air-and-other	
+0xE894	function	word pairs	function.isc_flow	y	part,wot,decel	0xA6F9		Rf6+0x1AE	1265			idle-air-and-other	
+0xE8C4	function	byte pairs	function.isc_load_mult	y	part,wot,decel	0xA70B		Rf6+0x1DE	1265			idle-air-and-other	
+0xFFE4	function	word pairs	function.air_term_02ea	y	koeo,crank,idle,part,wot,decel,cold	0xA877		Rfe+0x2B8	2598	0x02EA		idle-air-and-other	
+0xF192	function	word pairs x signed	function.act_f192	y	koeo,crank,idle,part,wot,decel,cold	0xA9E1		Rfa+0x24E	2598			idle-air-and-other	
+0xEB18	function	byte pairs	function.rpm_term_030e	y	idle,part,wot,decel,cold	0xD62E		Rf8+0xD6	2004	0x030E		idle-air-and-other	
+0xEAC4	function	word pairs	function.rpm_col11	y	idle,part,wot,decel,cold	0xD640		Rf8+0x82	2004			idle-air-and-other	
+0xEAF0	function	word pairs	function.load_row7	y	idle,part,wot,decel,cold	0xD64A		Rf8+0xAE	2004	0x0310		idle-air-and-other	
+0xEB22	table	11 cols x >=2 rows seen, byte	table.inj_timing	y	idle,part,wot,decel,cold	0xD658	0x75FD	Rf8+0xE0	2004	0x0310		idle-air-and-other	
+0xEB0C	function	byte pairs	function.rpm_byte_0299	y	idle,part,wot,decel,cold	0xD66A		Rf8+0xCA	2004	0x0299		idle-air-and-other	
+0xE572	function	word pairs	function.rpm_word_0316	y	idle,part,wot,decel,cold	0xD675		Rf4+0x7EA	2004	0x0316,0x0584		idle-air-and-other	
+0xEB9D	table	11 cols x >=2 rows seen, byte	table.spark_base_a	y	idle,part,wot,decel,cold	0x2482	0x2771	Rf8+0x15B	2582		FACT (A/B run probes/ab.jsonl): +0x20 on the read rows moves spark word 0x0554 from 140 to 200 at 2500 rpm part load; base spark table (INFERENCE for the name)	spark-and-ignition	
+0xEC00	table	11 cols x >=2 rows seen, byte	table.spark_base_b	y	idle,part,wot,decel,cold	0x248D	0x2771	Rf8+0x1BE	2586		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEB93	function	byte pairs	function.spark_base_blend	y	idle,part,wot,decel,cold	0x2497		Rf8+0x151	2586		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEC63	table	6 cols x >=1 rows seen, byte	table.spark_base_ect	y	idle,part,wot,decel,cold	0x24B8	0x27B5	Rf8+0x221	2586		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEB89	function	byte pairs	function.spark_base_load_adder	y	idle,part,wot,decel,cold	0x24C7		Rf8+0x147	2586	0x058A	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEB7D	function	byte pairs	function.spark_mod_row	y	idle,part,wot,decel,cold	0x24E3		Rf8+0x13B	2586	0x055C,0x0587	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xECDD	table	11 cols x >=2 rows seen, byte	table.spark_limit	y	idle,part,wot,decel,cold	0x24FC	0x2771	Rf8+0x29B	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xED9A	table	6 cols x >=1 rows seen, byte	table.spark_limit_trans	y	idle,part,wot,decel,cold	0x250A	0x2789	Rf8+0x358	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xECB3	function	byte pairs y signed	function.spark_limit_trans_weight	y	idle,part,wot,decel,cold	0x2514		Rf8+0x271	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEC9F	function	byte pairs	function.spark_limit_load_adder	y	idle,part,wot,decel,cold	0x252F		Rf8+0x25D	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xED40	table	6 cols x >=1 rows seen, byte	table.spark_limit_ect	y	idle,part,wot,decel,cold	0x253E	0x2789	Rf8+0x2FE	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xECC1	function	byte pairs x signed y signed	function.spark_limit_ect_weight	y	idle,part,wot,decel,cold	0x2548		Rf8+0x27F	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xED5E	table	6 cols x >=1 rows seen, byte	table.spark_limit_act	y	idle,part,wot,decel,cold	0x255C	0x2789	Rf8+0x31C	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xECCF	function	byte pairs x signed y signed	function.spark_limit_act_weight	y	idle,part,wot,decel,cold	0x2566		Rf8+0x28D	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xECAB	function	byte pairs y signed	function.spark_limit_adder_07e3	y	idle,part,wot,decel,cold	0x2579		Rf8+0x269	2585	0x055E	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEDDC	function	word pairs	function.spark_rpm_col11	y	idle,part,wot,decel,cold	0x259A		Rf8+0x39A	2582	0x054A,0x0588	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEDF8	function	byte pairs	function.spark_rpm_col6	y	idle,part,wot,decel,cold	0x25A5		Rf8+0x3B6	2582	0x0588	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEDB8	function	word pairs	function.spark_load_row9	y	idle,part,wot,decel,cold	0x25B0		Rf8+0x376	2582	0x0548	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEDD0	function	byte pairs	function.spark_load_row5	y	idle,part,wot,decel,cold	0x25BB		Rf8+0x38E	2582	0x054E,0x0586	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xE886	function	byte pairs x signed	function.ceil_ect_col	y	koeo,crank,idle,part,wot,decel,cold	0x2682,0xA20F		Rf6+0x1A0	5183		INFERENCE: shared by spark block (0x2682) and 0xA20F (idle/air block)	spark-and-ignition	
+0xE872	function	word pairs	function.ceil_row_0139	y	koeo,crank,idle,part,wot,decel,cold	0x2690,0xA220		Rf6+0x18C	5183		INFERENCE: shared by spark block (0x2690) and 0xA220 (idle/air block)	spark-and-ignition	
+0xEE22	table	7 cols x >=6 rows seen, byte	table.spark_ceiling_ect	y	idle,part,wot,decel,cold	0x26A1	0x75EE	Rf8+0x3E0	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554); FACT (A/B run probes/ab.jsonl): +0x20 on the read rows leaves spark word 0x0554 at 140 at part load	spark-and-ignition	
+0xEE4C	table	6 cols x >=1 rows seen, byte	table.spark_ceiling	y	idle,part,wot,decel,cold	0x26AB	0x2789	Rf8+0x40A	2585	0x0564	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xFB34	function	word pairs	function.mbt_rpm_col	y	idle,part,wot,decel,cold	0x26E5		Rfc+0x95A	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xFAB0	function	word pairs	function.mbt_load_row	y	idle,part,wot,decel,cold	0x26EF		Rfc+0x8D6	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEE82	table	6 cols x >=2 rows seen, byte	table.mbt_spark	y	idle,part,wot,decel,cold	0x26FD	0x75FD	Rf8+0x440	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEEA6	table	6 cols x >=1 rows seen, byte	table.mbt_spark_ect	y	idle,part,wot,decel,cold	0x2708	0x27B5	Rf8+0x464	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEE78	function	byte pairs	function.mbt_load_adder	y	idle,part,wot,decel,cold	0x2718		Rf8+0x436	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEE6A	function	byte pairs y signed	function.mbt_mod_adder	y	idle,part,wot,decel,cold	0x2726		Rf8+0x428	2585	0x0568	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEEE6	table	6 cols x >=1 rows seen, byte	table.spark_adder_032d	y	idle,part,wot,decel,cold	0x273B	0x2787	Rf8+0x4A4	2582	0x056C	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEED4	function	byte pairs	function.spark_adder_weight	y	idle,part,wot,decel,cold	0x2745	0x2448	Rf8+0x492	2582	0x056C	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEEC4	function	byte pairs x signed y signed	function.spark_adder_split	y	idle,part,wot,decel,cold	0x2757		Rf8+0x482	2582	0x056A	INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEC81	table	6 cols x >=3 rows seen, byte	table.spark_base_mod	y	idle,part,wot,decel,cold	0x27AB	0x75EB	Rf8+0x23F	2586		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xED7C	table	6 cols x >=3 rows seen, byte	table.spark_limit_mod	y	idle,part,wot,decel,cold	0x27AB	0x75EB	Rf8+0x33A	2585		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEB6F	function	byte pairs x signed	function.spark_ect_col6	y	idle,part,wot,decel,cold	0x27BC		Rf8+0x12D	5171		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEF0E	function	byte pairs	function.torque_ratio_retard	y	idle,part,wot,decel,cold	0x27E2		Rf8+0x4CC	10340		INFERENCE: spark computation block 0x2482-0x281D (Rf8 spark calibration block; stores 0x0548-0x0588 beside spark word 0x0554)	spark-and-ignition	
+0xEF20	function	word pairs y signed	function.retard_for_torque	y	koeo,crank,idle,part,wot,decel,cold	0x281D,0xCE63		Rf8+0x4DE	5183		INFERENCE: Rfa word curve shared by the spark block (0x281D) and 0xCE63	spark-and-ignition	
+0xF140	function	word pairs x signed	function.crank_exit_rpm	y	koeo,crank,idle,part,wot,decel,cold	0x7695		Rfa+0x1FC	3887	0x05D2	INFERENCE: in the cranking/underspeed gate code 0x7690-0x7705 that sets Re1.2 (fixed 10 deg) and Re1.7 (CZAW0.md s1)	spark-and-ignition	
+0xF158	function	word pairs x signed	function.underspeed_rpm	y	idle,part,wot,decel,cold	0x76EE		Rfa+0x214	2584		INFERENCE: as 0xF140, same gate code	spark-and-ignition	
+0xEAB6	function	byte pairs	function.rpm_gate_0130	y	idle,part,wot,decel,cold	0xD201		Rf8+0x74	2585		INFERENCE: run-mode/RPM gate code that clears Re1.2 against Raa (0xD1CF-0xD1E4)	spark-and-ignition	
+0xEA96	function	word pairs	function.load_gate_rpm	y	idle,part,wot,decel,cold	0xD266		Rf8+0x54	2585	0x0131	INFERENCE: run-mode/RPM gate code that clears Re1.2 against Raa (0xD1CF-0xD1E4)	spark-and-ignition	
+0xDF8A	function	word pairs x signed	function.gate_0320_ect	y	idle,part,wot,decel,cold	0xD29F		Rf4+0x202	2585		INFERENCE: run-mode/RPM gate code that clears Re1.2 against Raa (0xD1CF-0xD1E4)	spark-and-ignition	
+0xDFA6	function	word pairs	function.gate_0320_rpm	y	idle,part,wot,decel,cold	0xD2BE		Rf4+0x21E	2585		INFERENCE: run-mode/RPM gate code that clears Re1.2 against Raa (0xD1CF-0xD1E4)	spark-and-ignition	
+0xDFC2	function	word pairs	function.load_gate_r29	y	idle,part,wot,decel,cold	0xD2E9		Rf4+0x23A	2585		INFERENCE: run-mode/RPM gate code that clears Re1.2 against Raa (0xD1CF-0xD1E4)	spark-and-ignition	
+0xD9A6	function	word pairs	function.maf	y(not hooked)	koeo,crank,idle,part,wot,decel,cold (INFERENCE: MAF read every pass)	0x20E3 (code site)	inline	Rf0+0x14			FACT: MAF transfer curve (CZAW0.md s5; code 0x20E3); its lookup does not go through the hooked routines, so 'undefined' does not report it	fuel-and-transient	
+0xDA4A	function			n							call sites 0x77cf	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDA6E	function			n							call sites 0xa025	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDB78	function			n							call sites 0x8e32	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDB86	function			n							call sites 0x8e27	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDB90	function			n							call sites 0x8e91	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDE76	function			n							call sites 0x856c	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDE92	function			n							call sites 0x848d	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDF60	function			n							call sites 0x88c6	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xDF7C	function			n							call sites 0x7a28	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE052	function			n							call sites 0x8b81	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE06E	function			n							call sites 0x8b9a	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE098	function			n							call sites 0x88a6	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE0B8	function			n							call sites 0x8b75	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE250	function			n							call sites 0x88af	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE270	function			n							call sites 0x8fa9	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE58E	function			n							call sites 0xa6a1	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE5A6	function			n							call sites 0xa68b	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE826	function			n							call sites 0x8b69	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE856	function			n							call sites 0xa82a	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE864	function			n							call sites 0xa836	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE96A	function			n							call sites 0xa467	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE986	function			n							call sites 0xa470	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE9F6	function			n							call sites 0xa1fe	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xEAAA	function			n							call sites 0x8ba4	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xEE06	function			n							call sites 0x2660	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xEF04	function			n							call sites 0x2a0d	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF0E0	function			n							call sites 0x9ddc	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF110	function			n							call sites 0x9df8	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF17A	function			n							call sites 0xa991	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF186	function			n							call sites 0xa99b	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF1AA	function			n							call sites 0xa982	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF1C2	function			n							call sites 0xa9ae	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF3E0	function			n							call sites 0xab21	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF3EC	function			n							call sites 0xac6d	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF404	function			n							call sites 0xaca2	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF41C	function			n							call sites 0xb088	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF430	function			n							call sites 0xb092	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF444	function			n							call sites 0xb06b	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF488	function			n							call sites 0xb075	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF49C	function			n							call sites 0xb03d	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF4E0	function			n							call sites 0xb047	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF4F4	function			n							call sites 0xb0a7	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF508	function			n							call sites 0xb0b1	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF51C	function			n							call sites 0xb0c6	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF530	function			n							call sites 0xb0d0	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF544	function			n							call sites 0xb0e5	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF558	function			n							call sites 0xb0ef	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF56C	function			n							call sites 0xb121	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF580	function			n							call sites 0xb109	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF59C	function			n							call sites 0xb4d6	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF5BC	function			n							call sites 0xc098	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF62C	function			n							call sites 0xc899	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF63C	function			n							call sites 0xc70e,0xc868	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF7E8	function			n							call sites 0xc1e1	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF808	function			n							call sites 0xc97b	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF828	function			n							call sites 0xc95b	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF848	function			n							call sites 0xc971	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF868	function			n							call sites 0xc951	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF888	function			n							call sites 0xc967	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF8A8	function			n							call sites 0xc947	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF8C8	table			n							call sites 0xc1fe	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF92A	function			n							call sites 0xc056	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xF950	function			n							call sites 0xbefe	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFA4C	function			n							call sites 0xbb9a,0xbc41	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFA5C	function			n							call sites 0xbc38	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFA6C	function			n							call sites 0xae8e,0xbb39,0xbc6e	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFA9C	function			n							call sites 0xae13	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFAA6	function			n							call sites 0xae20	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFACC	function			n							call sites 0xba74	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFAE4	function			n							call sites 0xba7e	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFB14	function			n							call sites 0xba5f	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFB50	function			n							call sites 0xadde	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFB64	function			n							call sites 0xaee2	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFB8C	table			n							call sites 0xadf6	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFBB0	table			n							call sites 0xae0d	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFBD4	table			n							call sites 0xbf1e	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFC14	table			n							call sites 0xbf1e	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xFFBC	function			n							call sites 0x9dd2	gated	gated: not read by any census run (static scan, lower bound); gate not traced
+0xE9A2	function			n								unread	sibling of a defined lookup, not read by any run
+0xE3DE	function			n								unread	sibling of a defined lookup, not read by any run
+0xE47E	function			n								unread	sibling of a defined lookup, not read by any run
+0x66E2	table			n								unread	launch table indexed by PIPsC at 0x6803; indexed array, not a lookup the record sees

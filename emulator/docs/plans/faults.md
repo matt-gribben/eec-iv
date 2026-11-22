@@ -1342,7 +1342,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | 23 | Owner's module: is there an 81C65 (DUCE/HLOS), and what crystal? | Read the chip and can markings; feed a PIP and scope the injector, ISC and J3-4 pins (a blank flash should leave a DUCE board in HLOS) |
 | 24 | Real power-up contents of R2a (a garbage R2a with bit 5 or 6 set keeps `Disable_nostart`) | Bench power-up with a logic analyser on the bus; low priority |
 
-**Ignition coil UNKNOWNs (§1.7).** These are outside the ROM. Each can be settled on the owner's EDIS-4/6 engines, packs and modules; the TFI items need a TFI distributor and module.
+**Ignition coil UNKNOWNs (§1.7).** These are outside the ROM. Each can be settled on the owner's EDIS-6 engine, pack and module (EDIS-4 items need an EDIS-4 pack and module); the TFI items need a TFI distributor and module.
 
 | Q | Question | Measurement |
 |---|---|---|
