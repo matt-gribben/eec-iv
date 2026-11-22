@@ -1,0 +1,5 @@
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 12\nsti ground\nwait until rpm >= 1350 timeout 30\nwait 82\nlog tip for cylinder balance\nthrottle 15 over 0.2\nwait 1\nthrottle 0 over 0.2\nwait 195\n", "max_seconds": 500}
+{"cmd": "codes"}
+{"cmd": "read", "addr": "0x0342", "len": 10}
+{"cmd": "read", "addr": "0x002B", "len": 1}
