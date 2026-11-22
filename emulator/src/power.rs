@@ -360,7 +360,7 @@ pub fn apply_key(power: &mut ModulePower, mut model: Option<&mut dyn InputModel>
     let before = power.supply();
     let view = model.as_deref().map_or_else(PlantView::default, PlantView::of);
     power.gate(cpu, view);
-    if let Some(m) = model.as_deref_mut() {
+    if let Some(m) = model {
         if power.supply() != before {
             m.set_supply(power.supply());
         }
