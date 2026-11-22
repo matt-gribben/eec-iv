@@ -1532,51 +1532,14 @@ impl Session {
         self.state.as_mut().map(|s| &mut s.power)
     }
 
-    /// Turn the key through the one apply point ([`power::apply_key`]), then do the host's
-    /// housekeeping for the power edge it made (on the On edge: the output history, lookups and
-    /// inputs restart, and the plant lines up its output bookkeeping again). Off and Acc power the
-    /// module off, so they need the key-cycle profile's Keep-Alive Memory range.
-    // Gate: CONSUMERS[key_cycle] "session key" (Off and Acc only; On and Start need no KAM).
-    pub fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
-        if self.state.is_none() {
-            return Err(NO_IMAGE.into());
-        }
-        if !position.vpwr() {
-            self.need(Capability::KeyCycle, "key", "; use reset")?;
-        }
-        let st = self.st_mut();
-        let applied = power::apply_key(&mut st.power, Some(&mut st.plant), &mut st.cpu, &KeyCommand { position, release })?;
-        if applied.edge == Some(PowerEdge::On) {
-            after_power(st);
-            st.plant.power_on(&mut st.cpu);
-        }
-        Ok(())
-    }
-
-    /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
-    /// engine plant's mode, else the module's power alone.
-    pub fn phase(&self) -> Option<PhaseReadout> {
-        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
-        Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
-    }
-
-    /// The phase changes since the module last powered up, as (emulated seconds, phase).
-    pub fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        let Some(st) = self.state.as_ref() else { return Vec::new() };
-        let on = st.power.events().iter().rev().find_map(|e| match e {
-            PowerEvent::On { state } => Some(*state),
-            _ => None,
-        });
-        st.phase.since_state(on.unwrap_or(0)).map(|&(s, p)| (s as f64 / STATES_PER_SECOND as f64, p)).collect()
-    }
-
     /// The `key` command: its fields as a release, the key turned, and for `until` the machine
     /// run until the key springs back (the engine runs, or `max_s` passes). A START that did not
     /// start the engine is reported (`started: false`), not refused, because the machine ran.
+    // Gate: CONSUMERS[key_cycle] "session key" (through RoutineHost::set_key: Off and Acc only).
     fn key_cmd(&mut self, position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Response {
         let rel = key_release(position, hold_s, hold, release, until, max_s)?;
         let t0 = self.st().cpu.states;
-        self.set_key(position, rel)?;
+        RoutineHost::set_key(self, position, rel)?;
         let mut out = self.key_status();
         if until {
             // The key may already be back: apply_key's gate hands it back at once when the engine
@@ -3119,6 +3082,38 @@ impl RoutineHost for Session {
             return Vec::new();
         }
         self.sto_blocks()
+    }
+    /// Turn the key through the one apply point ([`power::apply_key`]), then do the host's
+    /// housekeeping for the power edge it made (on the On edge: the output history, lookups and
+    /// inputs restart, and the plant lines up its output bookkeeping again). Off and Acc power the
+    /// module off, so they need the key-cycle profile's Keep-Alive Memory range. The `key`
+    /// command and routines both come here.
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        if self.state.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        if !position.vpwr() {
+            self.need(Capability::KeyCycle, "key", "; use reset")?;
+        }
+        let st = self.st_mut();
+        let applied = power::apply_key(&mut st.power, Some(&mut st.plant), &mut st.cpu, &KeyCommand { position, release })?;
+        if applied.edge == Some(PowerEdge::On) {
+            after_power(st);
+            st.plant.power_on(&mut st.cpu);
+        }
+        Ok(())
+    }
+    /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
+    /// engine plant's mode, else the module's power alone.
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
+        Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
+    }
+    /// The phase changes since the module last powered up, as (emulated seconds, phase).
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.state.as_ref().map_or_else(Vec::new, |st| st.phase.since_power_on(&st.power))
     }
 }
 

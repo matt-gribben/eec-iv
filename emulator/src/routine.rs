@@ -44,11 +44,13 @@
 //! The runner is driven by a [`RoutineHost`]: the UI's machine, or [`BenchHost`] here for tests
 //! and the command line.
 
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, Event};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
-use crate::harness;
+use crate::harness::{self, InputModel, RunSummary};
 use crate::periph::STATES_PER_SECOND;
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
 use crate::sto::{PulseClass, StoBlock};
 use std::fmt;
 
@@ -504,6 +506,19 @@ pub trait RoutineHost {
     fn key_cycle(&mut self) -> Result<(), String>;
     /// STO blocks decoded since the last load, reset or key cycle.
     fn codes(&mut self) -> Vec<StoBlock>;
+    /// Turn the ignition key ([`crate::power::apply_key`] on a host with module power). Off and
+    /// Acc power the module off, so they need a key-cycle profile.
+    fn set_key(&mut self, _position: KeyPosition, _release: Release) -> Result<(), String> {
+        Err("No key switch".into())
+    }
+    /// The start phase now (`None` on a host without module power).
+    fn phase(&self) -> Option<PhaseReadout> {
+        None
+    }
+    /// The phase changes since the module last powered up, as (emulated seconds, phase).
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -963,17 +978,28 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
     })
 }
 
-/// A module with the engine simulator, without the UI: for tests and `eec-run --routine`.
+/// A module with the engine simulator, without the UI: for tests and `eec-run --routine`. It has
+/// module power (the key starts On, powered) and the phase history, as the session does.
 pub struct BenchHost {
     pub cpu: Cpu,
     pub engine: EngineSim,
+    pub power: ModulePower,
+    pub phase: PhaseTracker,
+    /// The ledger's phase profile, when it declares one that resolves.
+    phase_profile: Option<PhaseProfile>,
 }
 
 impl BenchHost {
-    /// The STO log must cover a whole routine (the UI drains it after every run instead).
+    /// The STO log must cover a whole routine (the UI drains it after every run instead). With a
+    /// key-cycle profile the key can power the module off (its Keep-Alive Memory range); without
+    /// one the module never powers off.
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (the KAM range Off and Acc need).
     pub fn new(mut cpu: Cpu, engine: EngineSim) -> BenchHost {
         cpu.bus.periph.lso_log_limit = 5_000_000;
-        BenchHost { cpu, engine }
+        let l = engine.cfg.ledger.ledger();
+        let power = ModulePower::new(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()));
+        let phase_profile = PhaseProfile::from_ledger(l).ok();
+        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile }
     }
 
     /// Run `routine` to the end (or until `max_s` of emulated time), polling every 20 ms.
@@ -982,7 +1008,7 @@ impl BenchHost {
         let end = self.now_s() + max_s;
         run.poll(self);
         while run.is_running() && self.now_s() < end {
-            harness::run_seconds(&mut self.cpu, &mut self.engine, 0.02);
+            self.run_seconds(0.02);
             run.poll(self);
         }
         if run.is_running() {
@@ -990,11 +1016,42 @@ impl BenchHost {
         }
         run
     }
+
+    /// Run `seconds` of emulated time slot by slot ([`power::slot`]: the engine, the key and the
+    /// module's power, then an instruction or unpowered time, then the phase sample). The run ends
+    /// where [`ModulePower::run_end`] says, so runs sliced finer end where one run would.
+    pub fn run_seconds(&mut self, seconds: f64) -> RunSummary {
+        let end = self.power.run_end(self.cpu.states, seconds);
+        let mut s = RunSummary::default();
+        while self.cpu.states < end {
+            let mut sampler = Sampler { tracker: &mut self.phase, profile: self.phase_profile.as_ref() };
+            let slot = power::slot(&mut self.cpu, &mut self.engine, &mut self.power, Some(&mut sampler), Cpu::step);
+            match slot.event {
+                Some(Event::Illegal { .. }) => s.illegal += 1,
+                Some(Event::WatchdogReset) => s.watchdog_resets += 1,
+                _ => {}
+            }
+            s.instructions += slot.event.is_some() as u64;
+            if slot.edge == Some(PowerEdge::On) {
+                self.powered_up();
+            }
+        }
+        self.power.ran(self.cpu.states, end);
+        s
+    }
+
+    /// After a power-on edge: the engine lines up its output bookkeeping again, and the STO record
+    /// restarts, as after a key cycle.
+    fn powered_up(&mut self) {
+        self.engine.power_on(&mut self.cpu);
+        self.cpu.bus.periph.clear_lso_log();
+    }
 }
 
 /// The engine's ledger gates the hooks as the session's does: readings need a dashboard profile
-/// (always there, since `engine` requires it), STI and codes a self-test profile, and key cycles
-/// a key-cycle profile.
+/// (always there, since `engine` requires it), STI and codes a self-test profile, key cycles and
+/// key Off/Acc a key-cycle profile, and the strategy's phase a phase profile (estimated from the
+/// engine without one).
 impl RoutineHost for BenchHost {
     fn now_s(&self) -> f64 {
         self.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64
@@ -1004,7 +1061,8 @@ impl RoutineHost for BenchHost {
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        Some(A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
+        // An unpowered module has no readings (its RAM is lost), not zeros.
+        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
@@ -1014,14 +1072,19 @@ impl RoutineHost for BenchHost {
         let pins = if grounded { p.hsi_pins() & !m } else { p.hsi_pins() | m };
         p.set_hsi_pins(pins);
     }
+    /// The legacy zero-time key cycle; refused while the key is Off or Acc, before anything
+    /// changes.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle".
     fn key_cycle(&mut self) -> Result<(), String> {
         let l = self.engine.cfg.ledger.ledger();
         let Some(k) = l.profile.key_cycle.as_ref() else {
             return Err(format!("key cycle needs a key-cycle profile, and {} has none", l.title()));
         };
+        if !self.power.key().vpwr() {
+            return Err("Ignition off".into());
+        }
         self.engine.key_off(&mut self.cpu);
-        harness::key_cycle(&mut self.cpu, k.kam.clone());
+        power::key_cycle(&mut self.cpu, &mut self.power, k.kam.clone())?;
         self.cpu.bus.periph.clear_lso_log();
         Ok(())
     }
@@ -1031,6 +1094,25 @@ impl RoutineHost for BenchHost {
             Some(t) => harness::sto_blocks(&self.cpu, t.sto_bit),
             None => Vec::new(),
         }
+    }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        let l = self.engine.cfg.ledger.ledger();
+        if !position.vpwr() && l.profile.key_cycle.as_ref().is_none() {
+            return Err(format!("key {} needs a key-cycle profile, and {} has none", position.name(), l.title()));
+        }
+        let applied = power::apply_key(&mut self.power, Some(&mut self.engine), &mut self.cpu, &KeyCommand { position, release })?;
+        if applied.edge == Some(PowerEdge::On) {
+            self.powered_up();
+        }
+        Ok(())
+    }
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        Some(phase::read(self.phase_profile.as_ref(), &self.cpu, &self.power, Some(&self.engine)))
+    }
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.phase.since_power_on(&self.power)
     }
 }
 

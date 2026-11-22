@@ -16,7 +16,8 @@ use std::collections::VecDeque;
 use crate::cpu::Cpu;
 use crate::engine::{EngineMode, EngineSim};
 use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, RamLoc, StrategyLedger};
-use crate::power::{KeyPosition, ModulePower};
+use crate::periph::STATES_PER_SECOND;
+use crate::power::{KeyPosition, ModulePower, PowerEvent};
 use crate::tables::{FuncDef, TableDef, Width};
 
 /// Where the strategy is in starting the engine.
@@ -713,11 +714,17 @@ pub struct PhaseReadout {
 
 impl PhaseReadout {
     fn empty(phase: StartPhase, source: PhaseSource, power: &ModulePower) -> PhaseReadout {
+        PhaseReadout::bare(phase, source, power.key(), power.module_on())
+    }
+
+    /// A reading with only the phase, its source and the power filled in: for a host that has
+    /// no strategy RAM to read (a test stub).
+    pub fn bare(phase: StartPhase, source: PhaseSource, key: KeyPosition, module_on: bool) -> PhaseReadout {
         PhaseReadout {
             phase,
             source,
-            key: power.key(),
-            module_on: power.module_on(),
+            key,
+            module_on,
             region: None,
             open_reason: None,
             open_operands: None,
@@ -911,6 +918,17 @@ impl PhaseTracker {
     /// The changes at or after machine state `s`.
     pub fn since_state(&self, s: u64) -> impl Iterator<Item = &(u64, StartPhase)> {
         self.history.iter().filter(move |e| e.0 >= s)
+    }
+
+    /// The changes since the module last powered up (the last On event `power` keeps; all of
+    /// them when it has none), as (emulated seconds, phase). Every routine host's
+    /// `phase_history`.
+    pub fn since_power_on(&self, power: &ModulePower) -> Vec<(f64, StartPhase)> {
+        let on = power.events().iter().rev().find_map(|e| match e {
+            PowerEvent::On { state } => Some(*state),
+            _ => None,
+        });
+        self.since_state(on.unwrap_or(0)).map(|&(s, p)| (s as f64 / STATES_PER_SECOND as f64, p)).collect()
     }
 }
 
