@@ -4,7 +4,9 @@
 (2026-11-22, branch `claude/youthful-pascal-u5s7u8`): `src/program.rs`, the session and `eec-bench`
 commands `program`, `functions`, `function`, `xrefs`, `ram_vars`, `cal_reads` and `coverage`, and
 the proofs in `tests/program_a9l.rs` and `tests/program_corpus.rs` (see "AN0 as built" under
-Phases). Nothing else below is implemented except what "Already in place" lists.
+Phases). **DBG1 built** the same day (same branch): `src/debug.rs`, the session and `eec-bench`
+debug commands, the UI's run loop on the core debugger, and `tests/debug_a9l.rs` (see "DBG1 as
+built"). Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
 **Builds on:** [definition-workbench.md](./definition-workbench.md) (identity, discovery, probes,
@@ -374,6 +376,27 @@ What the proofs found, against the phase table:
 - **Not in AN0 yet:** names (no `[routine.<id>]` in the ledger until LW2), the dynamic overlay
   beyond execution counts (indirect targets, RAM value ranges, read heat: AN1 and HX2), and
   `slice`, `callgraph` and `find_*` (AN1).
+
+### DBG1 as built (2026-11-22)
+
+- **Core and front ends.** `src/debug.rs` holds the debugger; the session drives it in its run
+  loop (`run` stops at what is set, and the step commands), and the UI's `Machine` runs on it:
+  the bitmap of breakpoints, the break-on switches and the resume rule moved out of
+  `ui/src/machine.rs`, and the UI's 125 tests, its stepping tests among them, pass against the
+  core.
+- **Saftot.** A write watchpoint on 0x29A stops at 0x2AC8 (`stw R54,[R74+1c]`), twenty runs out
+  of twenty, the one writer the research names and the program database finds; `last_writer`
+  and `eval ram.saftot` agree.
+- **Step over and out by the stack pointer**, not the return address: step over stops after the
+  first `ret`/`reti` that leaves SP at or above where it was, step out after the first that
+  leaves it above. Over A9L's calls with inline arguments it lands after the arguments.
+- **Speed.** Out-of-line hooks keep a run with no tap as fast as before (best of 8 alternating
+  runs of 5M instructions: 0.204 s against 0.208 s for the previous commit; the machine varies
+  ±15 % run to run). A tap costs about 18 % (last writers on every write), more with a watch
+  range, so it is installed only while a breakpoint, watchpoint or interrupt stop is set, or
+  after `track_writes`; the plan's "under 3 %" bar for keeping it always on is not met.
+- **Not in DBG1:** watch expressions in the UI (the UI has no watchpoint or step-over controls
+  yet; the core has them), the data inspector and hex view (HX1), reverse execution (DBG3).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

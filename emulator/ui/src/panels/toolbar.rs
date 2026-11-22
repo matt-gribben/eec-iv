@@ -260,7 +260,7 @@ impl EecApp {
             group(cpu.stats.watchdog_resets),
             group(cpu.stats.illegal),
             group(interrupts),
-            group(self.machine.breakpoints.len() as u64),
+            group(self.machine.debugger.breakpoint_count() as u64),
         ];
         let shown = status_counters_shown(window_w, t.t_note, vehicle, mil, routine);
         let counters = h_flex().id("status-counters").flex_none().gap(px(STATUS_GAP)).children(

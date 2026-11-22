@@ -30,9 +30,9 @@ use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
 // The tests reach these through `use super::*`.
 #[cfg(test)]
 use eec_emu::{engine, harness::a9l_pins};
-use eec_emu::{Cpu, Event, Instr, machine_with_rom};
+use eec_emu::debug::{self, Debugger};
+use eec_emu::{Cpu, Instr, machine_with_rom};
 use std::collections::VecDeque;
-use std::fmt;
 use std::path::PathBuf;
 
 /// Instructions kept in the trace ring.
@@ -79,40 +79,11 @@ pub fn io_cause(e: &std::io::Error) -> String {
     }
 }
 
-/// Why a run stopped by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StopReason {
-    /// PC reached a breakpoint (checked before the instruction executes).
-    Breakpoint(u16),
-    /// An opcode the 8061 does not define. The CPU has already moved past it.
-    Illegal { addr: u16, op: u8 },
-    /// The watchdog expired after the instruction at `at`; the CPU is already reset.
-    WatchdogReset { at: u16 },
-}
-
-impl fmt::Display for StopReason {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc:04X}"),
-            StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr:04X}"),
-            StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at:04X}"),
-        }
-    }
-}
-
-/// Which events stop a run.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BreakOn {
-    pub breakpoints: bool,
-    pub illegal: bool,
-    pub watchdog: bool,
-}
-
-impl Default for BreakOn {
-    fn default() -> Self {
-        BreakOn { breakpoints: true, illegal: true, watchdog: true }
-    }
-}
+/// Why a run stopped by itself: the core debugger's stops (`eec_emu::debug`), which the
+/// session shares.
+pub use eec_emu::debug::Stop as StopReason;
+/// Which events stop a run (the core debugger's settings).
+pub use eec_emu::debug::BreakOn;
 
 /// PIP edges per crankshaft revolution for the PIP RPM control when the strategy has no engine
 /// profile: a V8's 4.
@@ -266,51 +237,6 @@ pub struct RunOutcome {
     pub stop: Option<StopReason>,
 }
 
-/// Breakpoints as a 64K bitmap: the per-instruction check is a shift and a mask.
-pub struct Breakpoints {
-    bits: Box<[u64; 1024]>,
-    count: usize,
-}
-
-impl Default for Breakpoints {
-    fn default() -> Self {
-        Breakpoints { bits: Box::new([0; 1024]), count: 0 }
-    }
-}
-
-impl Breakpoints {
-    #[inline]
-    pub fn contains(&self, addr: u16) -> bool {
-        self.bits[(addr >> 6) as usize] & (1 << (addr & 63)) != 0
-    }
-
-    /// Toggles the breakpoint at `addr`; returns whether it is now set.
-    pub fn toggle(&mut self, addr: u16) -> bool {
-        let w = &mut self.bits[(addr >> 6) as usize];
-        *w ^= 1 << (addr & 63);
-        let on = *w & (1 << (addr & 63)) != 0;
-        if on {
-            self.count += 1;
-        } else {
-            self.count -= 1;
-        }
-        on
-    }
-
-    pub fn clear(&mut self) {
-        self.bits.fill(0);
-        self.count = 0;
-    }
-
-    pub fn len(&self) -> usize {
-        self.count
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
-}
-
 /// Peripheral state copied out for one render (peek-only; no side effects).
 #[derive(Clone, Debug, Default)]
 pub struct PeriphView {
@@ -367,8 +293,8 @@ pub const PAD_COALESCE_S: f64 = 0.1;
 pub struct Machine {
     pub cpu: Option<Cpu>,
     pub rom: Option<Rom>,
-    pub breakpoints: Breakpoints,
-    pub break_on: BreakOn,
+    /// Breakpoints, what else stops a run, and where a run resumes (`eec_emu::debug`).
+    pub debugger: Debugger,
     pub trace_on: bool,
     pub trace: VecDeque<TraceEntry>,
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
@@ -402,13 +328,6 @@ pub struct Machine {
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
     pub generation: u64,
-    /// PC the machine came to rest at after a breakpoint stop or a step. A run started there
-    /// executes that instruction instead of reporting its breakpoint again. `None` after load and
-    /// reset: a fresh CPU never stopped at its reset vector, so a breakpoint there must fire.
-    resume_pc: Option<u16>,
-    /// Armed by [`Machine::begin_run`] / [`Machine::step`]: the first instruction of the next
-    /// [`Machine::run`] skips the breakpoint check when PC equals this address.
-    skip_bp_at: Option<u16>,
     /// The ledgers images are matched against: the built-in registry (tests give others).
     registry: &'static Registry,
     /// Commands that changed the engine, oldest first, since the ROM was loaded; at most
@@ -427,8 +346,7 @@ impl Default for Machine {
         Machine {
             cpu: None,
             rom: None,
-            breakpoints: Breakpoints::default(),
-            break_on: BreakOn::default(),
+            debugger: Debugger::default(),
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
@@ -446,8 +364,6 @@ impl Default for Machine {
             walk: None,
             baseline: [0; 256],
             generation: 0,
-            resume_pc: None,
-            skip_bp_at: None,
             registry: Registry::builtin(),
             log: Vec::new(),
             log_truncated: false,
@@ -537,8 +453,7 @@ impl Machine {
 
     fn after_swap(&mut self) {
         self.trace.clear();
-        self.resume_pc = None;
-        self.skip_bp_at = None;
+        self.debugger.machine_changed();
         // Load, reset and key cycle all leave LSO at 0, which is where decoding starts.
         if let Some(cpu) = self.cpu.as_mut() {
             cpu.bus.periph.clear_lso_log();
@@ -948,36 +863,38 @@ impl Machine {
     /// breakpoint (or where a step left it), that instruction runs without stopping again; a
     /// breakpoint anywhere else, including at the reset vector of a fresh CPU, still fires.
     pub fn begin_run(&mut self) {
-        self.skip_bp_at = self.resume_pc;
+        self.debugger.begin_run();
         self.mark_baseline();
     }
 
     /// Executes exactly one instruction (ignoring a breakpoint at PC).
     pub fn step(&mut self) -> RunOutcome {
         self.mark_baseline();
-        self.skip_bp_at = self.cpu.as_ref().map(|c| c.pc);
-        let out = self.run(u64::MAX, 1, || false);
-        if out.stop.is_none() {
-            self.resume_pc = self.cpu.as_ref().map(|c| c.pc);
+        if let Some(pc) = self.cpu.as_ref().map(|c| c.pc) {
+            self.debugger.begin_step(pc);
         }
-        out
+        self.run_inner(u64::MAX, 1, || false, true)
     }
 
     /// Runs until `max_states` machine states or `max_instructions` have executed, a stop
     /// condition fires, or `out_of_time()` returns true (polled every [`CHECK_EVERY`] instructions).
-    pub fn run(&mut self, max_states: u64, max_instructions: u64, mut out_of_time: impl FnMut() -> bool) -> RunOutcome {
+    pub fn run(&mut self, max_states: u64, max_instructions: u64, out_of_time: impl FnMut() -> bool) -> RunOutcome {
+        self.run_inner(max_states, max_instructions, out_of_time, false)
+    }
+
+    /// [`Machine::run`]; `stepping`: a step, after which a run resumes where it left off.
+    fn run_inner(&mut self, max_states: u64, max_instructions: u64, mut out_of_time: impl FnMut() -> bool, stepping: bool) -> RunOutcome {
         let Some(cpu) = self.cpu.as_mut() else { return RunOutcome::default() };
+        let ledger = self.ledger;
         let start_states = cpu.states;
         let mut n = 0u64;
         let mut stop = None;
         let mut since_check = 0u32;
-        let skip_bp_at = self.skip_bp_at.take();
         while n < max_instructions && cpu.states.saturating_sub(start_states) < max_states {
             let pc = cpu.pc;
-            if n == 0 && skip_bp_at == Some(pc) {
-                // Resuming from this address: run it rather than report it again.
-            } else if self.break_on.breakpoints && self.breakpoints.contains(pc) {
-                stop = Some(StopReason::Breakpoint(pc));
+            // A run resuming where it stopped runs that instruction rather than report it again.
+            if let Some(s) = self.debugger.before(cpu, n == 0, ledger) {
+                stop = Some(s);
                 break;
             }
             if self.trace_on {
@@ -996,18 +913,12 @@ impl Machine {
                 model.update(cpu);
             }
             self.cursor.observe(cpu);
+            let returned = debug::is_return(cpu, pc);
             let ev = cpu.step();
             n += 1;
-            match ev {
-                Event::Illegal { addr, op } if self.break_on.illegal => {
-                    stop = Some(StopReason::Illegal { addr, op });
-                    break;
-                }
-                Event::WatchdogReset if self.break_on.watchdog => {
-                    stop = Some(StopReason::WatchdogReset { at: pc });
-                    break;
-                }
-                _ => {}
+            if let Some(s) = self.debugger.after(cpu, pc, returned, ev, ledger) {
+                stop = Some(s);
+                break;
             }
             since_check += 1;
             if since_check >= CHECK_EVERY {
@@ -1017,12 +928,7 @@ impl Machine {
                 }
             }
         }
-        if n > 0 {
-            self.resume_pc = None;
-        }
-        if let Some(StopReason::Breakpoint(pc)) = stop {
-            self.resume_pc = Some(pc);
-        }
+        self.debugger.end(n, stop.as_ref(), cpu.pc, stepping);
         let states = cpu.states.saturating_sub(start_states);
         self.run_states += states;
         self.harvest_sto();
@@ -1143,10 +1049,10 @@ pub(crate) mod tests {
     #[test]
     fn breakpoint_stops_before_executing() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2001);
+        m.debugger.toggle_breakpoint(0x2001);
         m.begin_run();
         let out = m.run(u64::MAX, 100, || false);
-        assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2001)));
+        assert_eq!(out.stop, Some(StopReason::Breakpoint { addr: 0x2001 }));
         assert_eq!(out.instructions, 1);
         assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2001);
     }
@@ -1154,13 +1060,13 @@ pub(crate) mod tests {
     #[test]
     fn resuming_from_a_breakpoint_executes_it_once() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2002);
+        m.debugger.toggle_breakpoint(0x2002);
         m.begin_run();
-        assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(0x2002)));
+        assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint { addr: 0x2002 }));
         // Run again: leaves the breakpoint, loops, and stops on it the next time round.
         m.begin_run();
         let out = m.run(u64::MAX, 100, || false);
-        assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2002)));
+        assert_eq!(out.stop, Some(StopReason::Breakpoint { addr: 0x2002 }));
         assert_eq!(out.instructions, 1);
         // Without begin_run the check fires at once (a frame boundary is not a resume).
         let out = m.run(u64::MAX, 100, || false);
@@ -1170,10 +1076,10 @@ pub(crate) mod tests {
     #[test]
     fn breakpoint_at_the_reset_vector_fires_after_load_and_reset() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2000);
+        m.debugger.toggle_breakpoint(0x2000);
         m.begin_run();
         let out = m.run(u64::MAX, 100, || false);
-        assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2000)));
+        assert_eq!(out.stop, Some(StopReason::Breakpoint { addr: 0x2000 }));
         assert_eq!(out.instructions, 0);
         // Run again from the reported stop: it gets past the breakpoint.
         m.begin_run();
@@ -1183,19 +1089,19 @@ pub(crate) mod tests {
 
         // Reset while running (no begin_run) and reset while paused (then begin_run).
         m.reset().unwrap();
-        assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(0x2000)));
+        assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint { addr: 0x2000 }));
         m.step();
         m.reset().unwrap();
         m.begin_run();
         let out = m.run(u64::MAX, 100, || false);
-        assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2000)));
+        assert_eq!(out.stop, Some(StopReason::Breakpoint { addr: 0x2000 }));
         assert_eq!(out.instructions, 0);
     }
 
     #[test]
     fn run_after_a_step_resumes_where_the_step_left_off() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2001);
+        m.debugger.toggle_breakpoint(0x2001);
         assert_eq!(m.step().stop, None);
         assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2001);
         m.begin_run();
@@ -1207,21 +1113,21 @@ pub(crate) mod tests {
     #[test]
     fn breakpoint_after_an_illegal_stop_is_not_skipped() {
         let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
-        m.breakpoints.toggle(0x2002);
+        m.debugger.toggle_breakpoint(0x2002);
         m.begin_run();
         assert_eq!(m.run(u64::MAX, 10, || false).stop, Some(StopReason::Illegal { addr: 0x2001, op: 0xC1 }));
         m.begin_run();
         let out = m.run(u64::MAX, 10, || false);
-        assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2002)));
+        assert_eq!(out.stop, Some(StopReason::Breakpoint { addr: 0x2002 }));
         assert_eq!(out.instructions, 0);
     }
 
     #[test]
     fn breakpoints_can_be_switched_off() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2002);
-        m.break_on.breakpoints = false;
-        m.break_on.watchdog = false;
+        m.debugger.toggle_breakpoint(0x2002);
+        m.debugger.break_on.breakpoints = false;
+        m.debugger.break_on.watchdog = false;
         let out = m.run(u64::MAX, 100, || false);
         assert_eq!(out.stop, None);
         assert_eq!(out.instructions, 100);
@@ -1230,7 +1136,7 @@ pub(crate) mod tests {
     #[test]
     fn step_runs_exactly_one_instruction_even_on_a_breakpoint() {
         let mut m = machine(spin_rom());
-        m.breakpoints.toggle(0x2000);
+        m.debugger.toggle_breakpoint(0x2000);
         let out = m.step();
         assert_eq!(out.instructions, 1);
         assert_eq!(out.stop, None);
@@ -1239,15 +1145,15 @@ pub(crate) mod tests {
 
     #[test]
     fn breakpoint_toggle_and_count() {
-        let mut b = Breakpoints::default();
-        assert!(b.toggle(0xFFFF));
-        assert!(b.toggle(0x0000));
-        assert!(b.contains(0xFFFF) && b.contains(0) && !b.contains(1));
-        assert_eq!(b.len(), 2);
-        assert!(!b.toggle(0xFFFF));
-        assert_eq!(b.len(), 1);
-        b.clear();
-        assert!(b.is_empty() && !b.contains(0));
+        let mut b = Debugger::default();
+        assert!(b.toggle_breakpoint(0xFFFF));
+        assert!(b.toggle_breakpoint(0x0000));
+        assert!(b.has_breakpoint(0xFFFF) && b.has_breakpoint(0) && !b.has_breakpoint(1));
+        assert_eq!(b.breakpoint_count(), 2);
+        assert!(!b.toggle_breakpoint(0xFFFF));
+        assert_eq!(b.breakpoint_count(), 1);
+        b.clear_breakpoints();
+        assert!(b.breakpoint_count() == 0 && !b.has_breakpoint(0));
     }
 
     #[test]
@@ -1259,7 +1165,7 @@ pub(crate) mod tests {
         assert_eq!(out.instructions, 2);
 
         let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
-        m.break_on.illegal = false;
+        m.debugger.break_on.illegal = false;
         let out = m.run(u64::MAX, 10, || false);
         assert_eq!(out.stop, None);
         assert_eq!(out.instructions, 10);
@@ -1278,7 +1184,7 @@ pub(crate) mod tests {
         assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2000);
 
         let mut m = machine(spin_rom());
-        m.break_on.watchdog = false;
+        m.debugger.break_on.watchdog = false;
         let out = m.run(u64::MAX, 20_000, || false);
         assert_eq!(out.stop, None);
         assert!(m.cpu.as_ref().unwrap().stats.watchdog_resets >= 1);
@@ -1287,7 +1193,7 @@ pub(crate) mod tests {
     #[test]
     fn state_budget_and_time_check_end_a_slice() {
         let mut m = machine(spin_rom());
-        m.break_on.watchdog = false;
+        m.debugger.break_on.watchdog = false;
         let out = m.run(1000, u64::MAX, || false);
         assert!(out.states >= 1000 && out.states < 1000 + 64, "states {}", out.states);
 
@@ -1302,7 +1208,7 @@ pub(crate) mod tests {
     #[test]
     fn trace_records_only_when_on_and_is_bounded() {
         let mut m = machine(spin_rom());
-        m.break_on.watchdog = false;
+        m.debugger.break_on.watchdog = false;
         m.run(u64::MAX, 50, || false);
         assert!(m.trace.is_empty());
         m.trace_on = true;
@@ -1318,7 +1224,7 @@ pub(crate) mod tests {
         m.set_ad(6, 777);
         m.set_ad(99, 1); // out of range: ignored
         let g = m.generation;
-        m.break_on.watchdog = false;
+        m.debugger.break_on.watchdog = false;
         m.run(u64::MAX, 100, || false);
         m.reset().unwrap();
         let cpu = m.cpu.as_ref().unwrap();
@@ -1703,7 +1609,7 @@ pub(crate) mod tests {
     #[test]
     fn inputs_survive_reset_and_pip_follows_rpm() {
         let mut m = machine(spin_rom());
-        m.break_on.watchdog = false;
+        m.debugger.break_on.watchdog = false;
         m.set_inputs(|i| {
             i.sti_grounded = true;
             i.pip_rpm = 1500.0;
@@ -1758,8 +1664,8 @@ pub(crate) mod tests {
         for (name, rom, verdict_ok) in images {
             let mut m = Machine::default();
             m.load(rom).unwrap_or_else(|e| panic!("{name}: {e}"));
-            m.break_on.watchdog = false;
-            m.break_on.illegal = false;
+            m.debugger.break_on.watchdog = false;
+            m.debugger.break_on.illegal = false;
             assert!(m.ledger.is_none(), "{name}");
             assert_eq!(m.verdict_ok, verdict_ok, "{name}");
             for c in Control::ALL {

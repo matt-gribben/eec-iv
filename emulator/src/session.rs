@@ -59,6 +59,7 @@ use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
+use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Watchpoint};
 use crate::program::Program;
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
@@ -336,6 +337,40 @@ pub enum Command {
     CalReads,
     /// How much of the program the runs since the load executed; lists with `details`.
     Coverage { details: bool },
+    /// Sets (or replaces) a breakpoint (`crate::debug`): stops `run` and the steps before the
+    /// instruction at `addr`; with `log`, writes a line to the debug log instead of stopping.
+    Break { addr: u16, condition: Option<String>, log: Option<String>, temporary: bool, ignore: u64 },
+    /// Removes the breakpoint at `addr`, or every breakpoint.
+    Unbreak { addr: Option<u16> },
+    /// Sets (or replaces) a watchpoint on `addr..addr + len`: stops after an instruction that
+    /// accesses it the way `on` says.
+    Watch { addr: u16, len: u16, on: WatchOn, condition: Option<String> },
+    /// Removes the watchpoints starting at `addr`, or every watchpoint.
+    Unwatch { addr: Option<u16> },
+    /// Which events stop a run besides breakpoints and watchpoints (unset fields keep theirs).
+    BreakOn { illegal: Option<bool>, watchdog: Option<bool>, interrupts: Option<Vec<u8>> },
+    /// The breakpoints, watchpoints and stop events.
+    Breakpoints,
+    /// Runs `count` instructions (the first even on a breakpoint), stopping early as `run` does.
+    Step { count: u32 },
+    /// Runs until the instruction at PC is done: a call returns, or any other instruction ran.
+    StepOver { max_seconds: Option<f64> },
+    /// Runs until the routine now running returns to its caller.
+    StepOut { max_seconds: Option<f64> },
+    /// Runs until PC reaches `addr` (or another stop).
+    RunTo { addr: u16, max_seconds: Option<f64> },
+    /// The call stack: return addresses on the stack, with their calls and functions.
+    Stack,
+    /// The value of an expression now (`crate::debug::Expr`).
+    Eval { expr: String },
+    /// The last instruction that wrote each byte of `addr..addr + len` (below 0x2000).
+    LastWriter { addr: u16, len: u16 },
+    /// The lines log points wrote (the last `last`, default all kept).
+    DebugLog { last: Option<usize> },
+    /// Keep the last writer of every byte below 0x2000 from the next run on (`on`), or stop
+    /// keeping it (the record is dropped). It is kept anyway while a breakpoint, watchpoint or
+    /// interrupt stop is set.
+    TrackWrites { on: bool },
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -456,6 +491,8 @@ impl Command {
             | Command::Functions
             | Command::RamVars
             | Command::CalReads
+            | Command::Breakpoints
+            | Command::Stack
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -607,6 +644,68 @@ impl Command {
                 put("len", (*len).into());
             }
             Command::Coverage { details } => put("details", (*details).into()),
+            Command::Break { addr, condition, log, temporary, ignore } => {
+                put("addr", hex(*addr));
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+                if let Some(l) = log {
+                    put("log", l.clone().into());
+                }
+                if *temporary {
+                    put("temporary", true.into());
+                }
+                if *ignore > 0 {
+                    put("ignore", (*ignore).into());
+                }
+            }
+            Command::Unbreak { addr } | Command::Unwatch { addr } => {
+                if let Some(a) = addr {
+                    put("addr", hex(*a));
+                }
+            }
+            Command::Watch { addr, len, on, condition } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+                put("on", on.name().into());
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+            }
+            Command::BreakOn { illegal, watchdog, interrupts } => {
+                if let Some(b) = illegal {
+                    put("illegal", (*b).into());
+                }
+                if let Some(b) = watchdog {
+                    put("watchdog", (*b).into());
+                }
+                if let Some(v) = interrupts {
+                    put("interrupts", Value::List(v.iter().map(|&n| n.into()).collect()));
+                }
+            }
+            Command::Step { count } => put("count", (*count).into()),
+            Command::StepOver { max_seconds } | Command::StepOut { max_seconds } => {
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::RunTo { addr, max_seconds } => {
+                put("addr", hex(*addr));
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::Eval { expr } => put("expr", expr.clone().into()),
+            Command::LastWriter { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::DebugLog { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::TrackWrites { on } => put("on", (*on).into()),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -648,6 +747,11 @@ impl Command {
             | Command::RamVars
             | Command::CalReads
             | Command::Coverage { .. }
+            | Command::Breakpoints
+            | Command::Stack
+            | Command::Eval { .. }
+            | Command::LastWriter { .. }
+            | Command::DebugLog { .. }
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -668,6 +772,17 @@ impl Command {
             | Command::Restore { .. }
             | Command::DropSnapshot { .. }
             | Command::Routine { .. }
+            // Breakpoints and the like change what later runs do, so a replay needs them.
+            | Command::Break { .. }
+            | Command::Unbreak { .. }
+            | Command::Watch { .. }
+            | Command::Unwatch { .. }
+            | Command::BreakOn { .. }
+            | Command::Step { .. }
+            | Command::StepOver { .. }
+            | Command::StepOut { .. }
+            | Command::RunTo { .. }
+            | Command::TrackWrites { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -722,6 +837,21 @@ impl Command {
             Command::RamVars => "ram_vars",
             Command::CalReads => "cal_reads",
             Command::Coverage { .. } => "coverage",
+            Command::Break { .. } => "break",
+            Command::Unbreak { .. } => "unbreak",
+            Command::Watch { .. } => "watch",
+            Command::Unwatch { .. } => "unwatch",
+            Command::BreakOn { .. } => "break_on",
+            Command::Breakpoints => "breakpoints",
+            Command::Step { .. } => "step",
+            Command::StepOver { .. } => "step_over",
+            Command::StepOut { .. } => "step_out",
+            Command::RunTo { .. } => "run_to",
+            Command::Stack => "stack",
+            Command::Eval { .. } => "eval",
+            Command::LastWriter { .. } => "last_writer",
+            Command::DebugLog { .. } => "debug_log",
+            Command::TrackWrites { .. } => "track_writes",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -1071,6 +1201,9 @@ pub struct Session {
     /// `coverage` and the program database's counts. Not part of a snapshot: a restore does not
     /// take back what ran.
     executed: Vec<u32>,
+    /// Breakpoints, watchpoints and the debug log (`crate::debug`). Tool state, not machine
+    /// state: not part of a snapshot. The machine's tap (last writers) is in its bus.
+    debug: Debugger,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1188,7 +1321,11 @@ impl Session {
     pub fn execute(&mut self, cmd: Command) -> Response {
         let logged = cmd.changes_state().then(|| cmd.to_value());
         let is_load = matches!(cmd, Command::Load { .. });
+        let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
+        if rebuilds && r.is_ok() {
+            self.debug.machine_changed();
+        }
         if let (Ok(_), Some(v)) = (&r, logged) {
             if is_load {
                 self.log.clear();
@@ -1253,6 +1390,65 @@ impl Session {
             Command::RamVars => self.program().map(|p| p.ram_value()),
             Command::CalReads => self.program().map(|p| p.cal_value()),
             Command::Coverage { details } => self.program().map(|p| p.coverage_value(&self.executed, details)),
+            Command::Break { addr, condition, log, temporary, ignore } => self.set_break(addr, condition, log, temporary, ignore),
+            Command::Unbreak { addr } => {
+                let removed = match addr {
+                    Some(a) => self.debug.remove_breakpoint(a) as usize,
+                    None => {
+                        let n = self.debug.breakpoints().count();
+                        self.debug.clear_breakpoints();
+                        n
+                    }
+                };
+                Ok(map([("removed", removed.into())]))
+            }
+            Command::Watch { addr, len, on, condition } => self.set_watch(addr, len, on, condition),
+            Command::Unwatch { addr } => {
+                let removed = match addr {
+                    Some(a) => self.debug.remove_watchpoint(a),
+                    None => {
+                        let n = self.debug.watchpoints().len();
+                        self.debug.clear_watchpoints();
+                        n
+                    }
+                };
+                Ok(map([("removed", removed.into())]))
+            }
+            Command::BreakOn { illegal, watchdog, interrupts } => {
+                let b = &mut self.debug.break_on;
+                if let Some(v) = illegal {
+                    b.illegal = v;
+                }
+                if let Some(v) = watchdog {
+                    b.watchdog = v;
+                }
+                if let Some(v) = interrupts {
+                    check(v.iter().all(|&n| n < 8), || "interrupts are vector numbers 0-7 (cell 0x2010 + 2n)".into())?;
+                    b.interrupts = v.iter().fold(0, |m, &n| m | 1 << n);
+                }
+                Ok(self.breakpoints_value())
+            }
+            Command::Breakpoints => Ok(self.breakpoints_value()),
+            Command::Step { count } => self.step(count),
+            Command::StepOver { max_seconds } => self.step_over(max_seconds),
+            Command::StepOut { max_seconds } => self.step_out(max_seconds),
+            Command::RunTo { addr, max_seconds } => self.run_debug(debug::Goal::To(addr), max_seconds, false),
+            Command::Stack => self.stack(),
+            Command::Eval { expr } => {
+                let e = Expr::parse(&expr)?;
+                let v = e.eval(&self.st().cpu, self.img().ledger)?;
+                Ok(map([("expr", e.text.into()), ("value", v.into())]))
+            }
+            Command::LastWriter { addr, len } => self.last_writer(addr, len),
+            Command::DebugLog { last } => Ok(self.debug_log(last)),
+            Command::TrackWrites { on } => {
+                check(self.st().cpu.kind() == CpuKind::I8061, || "track_writes needs an 8061 image".into())?;
+                self.debug.track_writes = on;
+                if !on {
+                    self.st_mut().cpu.bus.tap = None;
+                }
+                Ok(map([("on", on.into())]))
+            }
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
@@ -1471,22 +1667,46 @@ impl Session {
 
     /// Runs until the state count reaches `end` or `max` instructions have run.
     fn advance(&mut self, end: Option<u64>, max: Option<u64>) -> RunTotals {
+        self.advance_with(end, max, false).0
+    }
+
+    /// Runs as [`Session::advance`]; with `debug`, the debugger checks before and after every
+    /// instruction and may stop the run (the stop is returned). Routines and DCL exchanges run
+    /// without it.
+    fn advance_with(&mut self, end: Option<u64>, max: Option<u64>, debug: bool) -> (RunTotals, Option<Stop>) {
         let sto_bit = self.sto_bit();
+        let ledger = self.image.as_ref().and_then(|i| i.ledger);
         let st = self.state.as_mut().expect("checked by execute");
         let executed = &mut self.executed;
+        let dbg = &mut self.debug;
+        // The tap (last writers, watch hits) costs run speed, so it is on the machine only while
+        // something is armed or writes are tracked; once on, it stays until `track_writes`
+        // turns it off, so the record is not lost when a breakpoint is removed.
+        if st.cpu.kind() == CpuKind::I8061 && (dbg.wants_tap() || st.cpu.bus.tap.is_some()) {
+            dbg.install(&mut st.cpu);
+        }
         let start = st.cpu.states;
         let mut t = RunTotals::default();
         let mut since_harvest = 0u64;
+        let mut stop = None;
         loop {
             if end.is_some_and(|e| st.cpu.states >= e) || max.is_some_and(|m| t.instructions >= m) {
                 break;
+            }
+            if debug {
+                if let Some(s) = dbg.before(&st.cpu, t.instructions == 0, ledger) {
+                    stop = Some(s);
+                    break;
+                }
             }
             // The same order as harness::run_seconds (and the UI): the plant, then the cursor
             // (read-only), then the instruction.
             st.plant.update(&mut st.cpu);
             st.cursor.observe(&st.cpu);
             count(executed, st.cpu.pc);
-            match st.cpu.step() {
+            let (pc, returned) = (st.cpu.pc, debug && debug::is_return(&st.cpu, st.cpu.pc));
+            let event = st.cpu.step();
+            match event {
                 Event::Illegal { addr, op } => {
                     t.illegal += 1;
                     t.first_illegal.get_or_insert((addr, op));
@@ -1504,10 +1724,16 @@ impl Session {
                 since_harvest = 0;
                 harvest(st, sto_bit);
             }
+            if debug {
+                if let Some(s) = dbg.after(&mut st.cpu, pc, returned, event, ledger) {
+                    stop = Some(s);
+                    break;
+                }
+            }
         }
         harvest(st, sto_bit);
         t.states = st.cpu.states - start;
-        t
+        (t, stop)
     }
 
     fn advance_seconds(&mut self, seconds: f64) -> RunTotals {
@@ -1517,18 +1743,34 @@ impl Session {
     }
 
     fn run(&mut self, len: RunLength) -> Response {
-        let t = match len {
+        // With a breakpoint, watchpoint or interrupt stop set, a run checks them (and the CPU
+        // events break_on lists); without, it runs as it always has.
+        let debug = self.debug.armed();
+        if debug {
+            self.debug.begin_run();
+        }
+        let log_before = self.debug.log.len() as u64 + self.debug.log_dropped;
+        let (t, stop) = match len {
             RunLength::Seconds(s) => {
                 check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
-                self.advance_seconds(s)
+                let end = self.st().cpu.states + (s * STATES_PER_SECOND as f64) as u64;
+                self.advance_with(Some(end), None, debug)
             }
             RunLength::Instructions(n) => {
                 check(n > 0 && n <= MAX_RUN_INSTRUCTIONS, || format!("instructions must be 1 to {MAX_RUN_INSTRUCTIONS}"))?;
-                self.advance(None, Some(n))
+                self.advance_with(None, Some(n), debug)
             }
         };
+        // Always: a run that ran forgets where the last stop rested.
+        let pc = self.st().cpu.pc;
+        self.debug.end(t.instructions, stop.as_ref(), pc, false);
+        Ok(self.run_value(&t, stop.as_ref(), log_before))
+    }
+
+    /// The response of `run` and of the steps.
+    fn run_value(&self, t: &RunTotals, stop: Option<&Stop>, log_before: u64) -> Value {
         let st = self.st();
-        Ok(map([
+        let mut v = vec![
             ("instructions", t.instructions.into()),
             ("seconds", (t.states as f64 / STATES_PER_SECOND as f64).into()),
             ("watchdog_resets", t.watchdog_resets.into()),
@@ -1536,7 +1778,19 @@ impl Session {
             ("first_illegal", t.first_illegal.map_or(Value::Null, |(a, op)| map([("addr", hex(a)), ("opcode", op.into())]))),
             ("time_s", self.now_s().into()),
             ("pc", hex(st.cpu.pc)),
-        ]))
+        ];
+        if let Some(s) = stop {
+            let mut sv = stop_value(s);
+            if let (Stop::ConditionError { .. }, Value::Map(m), Some(e)) = (s, &mut sv, &self.debug.last_error) {
+                m.push(("error".into(), e.clone().into()));
+            }
+            v.push(("stop", sv));
+        }
+        let logged = (self.debug.log.len() as u64 + self.debug.log_dropped).saturating_sub(log_before);
+        if logged > 0 {
+            v.push(("logged", logged.into()));
+        }
+        map_vec(v)
     }
 
     // -------------------------------------------------------------------------- inputs
@@ -2012,6 +2266,158 @@ impl Session {
         map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
     }
 
+    // -------------------------------------------------------------------------- debugger
+
+    fn set_break(&mut self, addr: u16, condition: Option<String>, log: Option<String>, temporary: bool, ignore: u64) -> Response {
+        let condition = condition.map(|c| Expr::parse(&c)).transpose().map_err(|e| format!("condition: {e}"))?;
+        let log = log.map(|l| Template::parse(&l)).transpose().map_err(|e| format!("log: {e}"))?;
+        Debugger::check_expressions(&self.st().cpu, self.img().ledger, condition.as_ref(), log.as_ref())?;
+        let bp = Breakpoint { addr, condition, log, temporary, ignore, hits: 0 };
+        let v = breakpoint_value(&bp);
+        self.debug.set_breakpoint(bp);
+        Ok(v)
+    }
+
+    fn set_watch(&mut self, addr: u16, len: u16, on: WatchOn, condition: Option<String>) -> Response {
+        check(self.st().cpu.kind() == CpuKind::I8061, || "watchpoints need an 8061 image".into())?;
+        check(len >= 1 && addr as u32 + len as u32 <= 0x10000, || "len must be 1 or more, within the address space".into())?;
+        let condition = condition.map(|c| Expr::parse(&c)).transpose().map_err(|e| format!("condition: {e}"))?;
+        Debugger::check_expressions(&self.st().cpu, self.img().ledger, condition.as_ref(), None)?;
+        let w = Watchpoint { lo: addr, hi: addr + (len - 1), on, condition, hits: 0 };
+        let v = watchpoint_value(&w);
+        self.debug.set_watchpoint(w);
+        Ok(v)
+    }
+
+    fn breakpoints_value(&self) -> Value {
+        let b = self.debug.break_on;
+        map([
+            ("breakpoints", Value::List(self.debug.breakpoints().map(breakpoint_value).collect())),
+            ("watchpoints", Value::List(self.debug.watchpoints().iter().map(watchpoint_value).collect())),
+            (
+                "break_on",
+                map([
+                    ("illegal", b.illegal.into()),
+                    ("watchdog", b.watchdog.into()),
+                    ("interrupts", Value::List((0..8u8).filter(|n| b.interrupts >> n & 1 == 1).map(Value::from).collect())),
+                ]),
+            ),
+        ])
+    }
+
+    /// The end state for a run of at most `max_seconds` (default `DEBUG_SECONDS`).
+    fn debug_end(&self, max_seconds: Option<f64>) -> Result<u64, String> {
+        let s = max_seconds.unwrap_or(DEBUG_SECONDS);
+        check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("max_seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+        Ok(self.st().cpu.states + (s * STATES_PER_SECOND as f64) as u64)
+    }
+
+    fn step(&mut self, count: u32) -> Response {
+        check((1..=MAX_STEP).contains(&count), || format!("count must be 1-{MAX_STEP}"))?;
+        let pc = self.st().cpu.pc;
+        self.debug.begin_step(pc);
+        let log_before = self.debug.log.len() as u64 + self.debug.log_dropped;
+        let (t, stop) = self.advance_with(None, Some(count as u64), true);
+        let pc = self.st().cpu.pc;
+        self.debug.end(t.instructions, stop.as_ref(), pc, true);
+        let mut v = self.run_value(&t, stop.as_ref(), log_before);
+        if let Value::Map(m) = &mut v {
+            m.push(("next".into(), self.st().cpu.decode_at(pc).to_string().into()));
+        }
+        Ok(v)
+    }
+
+    fn step_over(&mut self, max_seconds: Option<f64>) -> Response {
+        let cpu = &self.st().cpu;
+        match cpu.decode_at(cpu.pc).kind {
+            crate::decode::Kind::Call { .. } | crate::decode::Kind::Scall { .. } => {
+                let sp = cpu.sp();
+                self.run_debug(debug::Goal::Over { sp }, max_seconds, true)
+            }
+            _ => self.step(1),
+        }
+    }
+
+    fn step_out(&mut self, max_seconds: Option<f64>) -> Response {
+        let sp = self.st().cpu.sp();
+        self.run_debug(debug::Goal::Out { sp }, max_seconds, true)
+    }
+
+    /// Runs toward `goal` for at most `max_seconds`. `from_here`: the instruction at PC runs even
+    /// on a breakpoint (a step); otherwise a run resumes as `run` does.
+    fn run_debug(&mut self, goal: debug::Goal, max_seconds: Option<f64>, from_here: bool) -> Response {
+        let end = self.debug_end(max_seconds)?;
+        if from_here {
+            let pc = self.st().cpu.pc;
+            self.debug.begin_step(pc);
+        } else {
+            self.debug.begin_run();
+        }
+        self.debug.set_goal(goal);
+        let log_before = self.debug.log.len() as u64 + self.debug.log_dropped;
+        let (t, stop) = self.advance_with(Some(end), None, true);
+        let pc = self.st().cpu.pc;
+        self.debug.end(t.instructions, stop.as_ref(), pc, false);
+        Ok(self.run_value(&t, stop.as_ref(), log_before))
+    }
+
+    fn stack(&self) -> Response {
+        let p = self.program()?;
+        let cpu = &self.st().cpu;
+        let frames: Vec<Value> = debug::call_stack(cpu, p, STACK_WORDS)
+            .iter()
+            .map(|f| {
+                map([
+                    ("slot", hex(f.slot)),
+                    ("ret", hex(f.ret)),
+                    ("call", f.call.map(hex).into()),
+                    ("target", f.target.map(hex).into()),
+                    ("caller", Value::List(f.caller.iter().map(|&e| hex(e)).collect())),
+                ])
+            })
+            .collect();
+        Ok(map([
+            ("pc", hex(cpu.pc)),
+            ("sp", hex(cpu.sp())),
+            ("functions", Value::List(p.functions_at(cpu.pc).iter().map(|f| hex(f.entry)).collect())),
+            ("frames", Value::List(frames)),
+        ]))
+    }
+
+    fn last_writer(&self, addr: u16, len: u16) -> Response {
+        check((1..=256).contains(&len), || "len must be 1-256".into())?;
+        check((addr as usize + len as usize) <= debug::TAP_RANGE, || format!("the last writer is kept below 0x{:04X}", debug::TAP_RANGE))?;
+        let cpu = &self.st().cpu;
+        let tap = cpu.bus.tap.as_deref().ok_or("no last-writer record: send {\"cmd\":\"track_writes\",\"on\":true} (or set a breakpoint or watchpoint) and run")?;
+        let prog = self.program().ok();
+        let list: Vec<Value> = (addr..addr + len)
+            .map(|a| match tap.last_writer(a) {
+                None => map([("addr", hex(a)), ("pc", Value::Null)]),
+                Some((pc, states)) => {
+                    let vector = (0x2010..=0x201E).contains(&pc) && pc % 2 == 0;
+                    map([
+                        ("addr", hex(a)),
+                        ("pc", hex(pc)),
+                        ("time_s", (states as f64 / STATES_PER_SECOND as f64).into()),
+                        ("instruction", if vector { Value::from(format!("interrupt entry (vector 0x{pc:04X})")) } else { cpu.decode_at(pc).to_string().into() }),
+                        ("functions", Value::List(prog.map(|p| p.functions_at(pc).iter().map(|f| hex(f.entry)).collect()).unwrap_or_default())),
+                    ])
+                }
+            })
+            .collect();
+        Ok(map([("addr", hex(addr)), ("len", len.into()), ("writes", Value::List(list))]))
+    }
+
+    fn debug_log(&self, last: Option<usize>) -> Value {
+        let lines = &self.debug.log;
+        let from = last.map_or(0, |n| lines.len().saturating_sub(n));
+        let list: Vec<Value> = lines[from..]
+            .iter()
+            .map(|l| map([("addr", hex(l.addr)), ("time_s", (l.states as f64 / STATES_PER_SECOND as f64).into()), ("text", l.text.clone().into())]))
+            .collect();
+        map([("count", lines.len().into()), ("dropped", self.debug.log_dropped.into()), ("lines", Value::List(list))])
+    }
+
     /// The program database of the loaded image (built on first use, from the image as loaded:
     /// calibration edits do not change it).
     fn program(&self) -> Result<&Program, String> {
@@ -2345,6 +2751,61 @@ fn test_value(cpu: &Cpu, p: &DclProfile) -> Value {
 
 fn map_vec(pairs: Vec<(&str, Value)>) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// How long `step_over`, `step_out` and `run_to` run at most when not told (emulated seconds).
+const DEBUG_SECONDS: f64 = 10.0;
+/// Most instructions one `step` runs.
+const MAX_STEP: u32 = 100_000;
+/// Stack words `stack` reads.
+const STACK_WORDS: usize = 64;
+
+/// A stop as the protocol gives it.
+fn stop_value(s: &Stop) -> Value {
+    let mut v = vec![("kind", s.kind().into()), ("text", s.to_string().into())];
+    match s {
+        Stop::Breakpoint { addr } | Stop::Reached { addr } => v.push(("addr", hex(*addr))),
+        Stop::Watch { access } => {
+            v.push(("addr", hex(access.addr)));
+            v.push(("write", access.write.into()));
+            v.push(("old", access.old.into()));
+            v.push(("new", access.new.into()));
+            v.push(("by", hex(access.pc)));
+        }
+        Stop::Illegal { addr, op } => {
+            v.push(("addr", hex(*addr)));
+            v.push(("opcode", (*op).into()));
+        }
+        Stop::WatchdogReset { at } => v.push(("addr", hex(*at))),
+        Stop::Interrupt { vector, from } => {
+            v.push(("vector", hex(0x2010 + 2 * *vector as u16)));
+            v.push(("from", hex(*from)));
+        }
+        Stop::Returned => {}
+        Stop::ConditionError { addr } => v.push(("addr", hex(*addr))),
+    }
+    map_vec(v)
+}
+
+fn breakpoint_value(b: &Breakpoint) -> Value {
+    map([
+        ("addr", hex(b.addr)),
+        ("condition", b.condition.as_ref().map(|c| c.text.clone()).into()),
+        ("log", b.log.as_ref().map(|l| l.text.clone()).into()),
+        ("temporary", b.temporary.into()),
+        ("ignore", b.ignore.into()),
+        ("hits", b.hits.into()),
+    ])
+}
+
+fn watchpoint_value(w: &Watchpoint) -> Value {
+    map([
+        ("addr", hex(w.lo)),
+        ("len", (w.hi as u32 - w.lo as u32 + 1).into()),
+        ("on", w.on.name().into()),
+        ("condition", w.condition.as_ref().map(|c| c.text.clone()).into()),
+        ("hits", w.hits.into()),
+    ])
 }
 
 /// `info.dcl`: the link as the model has it, or null when detached.

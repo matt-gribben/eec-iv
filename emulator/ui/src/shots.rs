@@ -797,7 +797,7 @@ fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
 /// breaking on breakpoints off (the count follows).
 fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
-    let on = s.app(|a, _, _| a.machine.break_on);
+    let on = s.app(|a, _, _| a.machine.debugger.break_on);
     assert!(on.breakpoints && on.illegal && on.watchdog, "all three on at launch");
     let (x, y) = s.centre("@break-on");
     s.click((x, y));
@@ -806,7 +806,7 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // The menu opens under the button; its first row is Breakpoints.
     let b = s.draw(s.main)["@break-on"];
     s.click((x, (b[1] + b[3]) as f32 + 16.));
-    let after = s.app(|a, _, _| a.machine.break_on);
+    let after = s.app(|a, _, _| a.machine.debugger.break_on);
     assert!(!after.breakpoints && after.illegal && after.watchdog, "the first item turned breakpoints off: {after:?}");
     assert_eq!(crate::panels::disasm::break_on_count(after), 2);
 
@@ -822,13 +822,13 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
         s.cx.run_until_parked();
     };
     f9(&mut s);
-    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(sel)), "F9 set a breakpoint on the selected row");
+    assert!(s.app(|a, _, _| a.machine.debugger.has_breakpoint(sel)), "F9 set a breakpoint on the selected row");
     s.snap(out, "37-disasm-selected-breakpoint", main);
     f9(&mut s);
-    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains(sel)), "F9 again cleared it");
+    assert!(s.app(|a, _, _| !a.machine.debugger.has_breakpoint(sel)), "F9 again cleared it");
     s.app(|a, _, _| a.disasm_sel = None);
     f9(&mut s);
-    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
+    assert!(s.app(|a, _, _| a.machine.debugger.has_breakpoint(pc) && a.machine.debugger.breakpoint_count() == 1), "F9 with no row selected: the PC");
 }
 
 /// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
@@ -896,13 +896,13 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.pause());
     let pc = s.app(|a, _, _| {
         let pc = a.machine.cpu.as_ref().expect("ROM").pc;
-        a.machine.breakpoints.toggle(pc);
+        a.machine.debugger.toggle_breakpoint(pc);
         pc
     });
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
     let (stop, chip, banner) = s.app(|a, _, _| (a.stop, run_chip(a.has_rom(), a.running, a.stop.as_ref()).0, a.banner.is_some()));
-    assert_eq!(stop, Some(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    assert_eq!(stop, Some(StopReason::Breakpoint { addr: pc }), "the strategy came back to {pc:04X}");
     assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
     assert!(!banner, "a stop raised a banner");
     s.shot_main(out, "31-breakpoint-stop");
@@ -931,7 +931,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // A routine's result is a toast while its log is out of view.
     let shown = s.app(|a, _, _| a.toasts_shown);
     s.app(|a, window, cx| {
-        a.machine.breakpoints.toggle(pc);
+        a.machine.debugger.toggle_breakpoint(pc);
         a.routine_editor.update(cx, |t, cx| t.set_value("name Short check\nwait 1\n", window, cx));
         a.run_routine(cx);
     });

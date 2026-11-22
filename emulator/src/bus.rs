@@ -8,6 +8,7 @@
 //! `08-emulator-notes/technical-notes.md` §4.2 recommends a flat memory abstraction for v1.
 
 use crate::bus65::Ext65;
+use crate::debug::Tap;
 use crate::cpu::CpuKind;
 use crate::image::ImageInfo;
 use crate::periph::Periph;
@@ -42,6 +43,9 @@ pub struct Bus {
     /// The 8065 memory system, present when the image is 8065 code (`bus65.rs`). The 8061 path
     /// never touches it.
     pub x65: Option<Box<Ext65>>,
+    /// The debugger's hook on data accesses (`debug.rs`): the last writer of each byte below
+    /// 0x2000 and the accesses to watched ranges. `None` costs one branch per access.
+    pub tap: Option<Box<Tap>>,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -66,6 +70,7 @@ impl Bus {
             rom_data_windows: None,
             image: None,
             x65: None,
+            tap: None,
         }
     }
 
@@ -142,6 +147,46 @@ impl Bus {
 
     #[inline]
     pub fn read8(&mut self, addr: u16) -> u8 {
+        let v = self.read8_untapped(addr);
+        if self.tap.is_some() {
+            self.tap_read(addr, v);
+        }
+        v
+    }
+
+    /// Tells the debugger's tap which instruction is executing (`Cpu::step`).
+    #[cold]
+    #[inline(never)]
+    pub fn set_tap_pc(&mut self, pc: u16) {
+        if let Some(t) = self.tap.as_deref_mut() {
+            t.pc = pc;
+        }
+    }
+
+    /// The debugger's tap sees a data read (out of line: a run without a tap pays one branch).
+    #[cold]
+    #[inline(never)]
+    fn tap_read(&mut self, addr: u16, v: u8) {
+        if let Some(t) = self.tap.as_deref_mut() {
+            t.on_read(addr, v);
+        }
+    }
+
+    /// The debugger's tap sees a write, before it lands.
+    #[cold]
+    #[inline(never)]
+    fn tap_write(&mut self, addr: u16, v: u8) {
+        let Some(t) = self.tap.as_deref() else { return };
+        // The byte before the write is read only when a watch range needs it.
+        let old = if t.watching() { self.peek8(addr) } else { v };
+        let states = self.periph.states;
+        if let Some(t) = self.tap.as_deref_mut() {
+            t.on_write(addr, old, v, states);
+        }
+    }
+
+    #[inline(always)]
+    fn read8_untapped(&mut self, addr: u16) -> u8 {
         match addr {
             0x0000 | 0x0001 => 0,
             0x0002..=0x000F => self.periph.read_sfr(addr as u8),
@@ -217,6 +262,9 @@ impl Bus {
 
     #[inline]
     pub fn write8(&mut self, addr: u16, v: u8) {
+        if self.tap.is_some() {
+            self.tap_write(addr, v);
+        }
         match addr {
             0x0000 | 0x0001 => {}
             0x0002..=0x000F => self.periph.write_sfr(addr as u8, v),

@@ -12,6 +12,7 @@
 //! `help` prints it, so the two cannot drift. The future MCP server can reuse [`parse_command`],
 //! [`to_json`] and [`COMMANDS`].
 
+use eec_emu::debug::WatchOn;
 use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::session::{image_hash, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
@@ -239,6 +240,72 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "coverage",
         about: "How much of the program the runs since the load executed.",
         fields: &[f("details", "true or false", Optional, "include the unreached functions and lookup calls; default false")],
+    },
+    CommandSpec {
+        name: "break",
+        about: "Sets (or replaces) a breakpoint: run and the steps stop before the instruction at addr; with log, a line goes to the debug log instead.",
+        fields: &[
+            f("addr", ADDR, Required, "instruction address"),
+            f("condition", "expression", Optional, "stop only when it holds (e.g. \"ram.saftot > 20\")"),
+            f("log", "text with {expression} parts", Optional, "a log point: write this line and go on"),
+            f("temporary", "true or false", Optional, "removed when it stops a run; default false"),
+            f("ignore", "integer", Optional, "passes to ignore before stopping; default 0"),
+        ],
+    },
+    CommandSpec { name: "unbreak", about: "Removes the breakpoint at addr, or every breakpoint.", fields: &[f("addr", ADDR, Optional, "default: all")] },
+    CommandSpec {
+        name: "watch",
+        about: "Sets (or replaces) a watchpoint: stops after an instruction that accesses addr..addr+len.",
+        fields: &[
+            f("addr", ADDR, Required, "first byte"),
+            f("len", "integer 1-65535", Optional, "bytes; default 1"),
+            f("on", "\"write\", \"change\", \"read\" or \"access\"", Optional, "default \"write\""),
+            f("condition", "expression", Optional, "stop only when it holds (after the instruction)"),
+        ],
+    },
+    CommandSpec { name: "unwatch", about: "Removes the watchpoints starting at addr, or every watchpoint.", fields: &[f("addr", ADDR, Optional, "default: all")] },
+    CommandSpec {
+        name: "break_on",
+        about: "Which events stop a run besides breakpoints and watchpoints (fields left out keep their setting).",
+        fields: &[
+            f("illegal", "true or false", Optional, "an illegal opcode"),
+            f("watchdog", "true or false", Optional, "a watchdog reset"),
+            f("interrupts", "list of vector numbers 0-7", Optional, "interrupt entries to stop at (vector n is cell 0x2010 + 2n); [] for none"),
+        ],
+    },
+    CommandSpec { name: "breakpoints", about: "The breakpoints, watchpoints and stop events.", fields: &[] },
+    CommandSpec {
+        name: "step",
+        about: "Runs count instructions (the first even on a breakpoint), stopping early as run does.",
+        fields: &[f("count", "integer 1-100000", Optional, "default 1")],
+    },
+    CommandSpec {
+        name: "step_over",
+        about: "Runs the instruction at PC; a call runs until it returns.",
+        fields: &[f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec {
+        name: "step_out",
+        about: "Runs until the routine now running returns to its caller.",
+        fields: &[f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec {
+        name: "run_to",
+        about: "Runs until PC reaches addr (or another stop).",
+        fields: &[f("addr", ADDR, Required, "instruction address"), f("max_seconds", "number, more than 0, at most 3600", Optional, "default 10")],
+    },
+    CommandSpec { name: "stack", about: "The call stack: return addresses on the stack with their calls and functions (8061 images).", fields: &[] },
+    CommandSpec { name: "eval", about: "The value of an expression now.", fields: &[f("expr", "expression", Required, "e.g. \"R30\", \"word[0x29A]\", \"ram.saftot\"")] },
+    CommandSpec {
+        name: "last_writer",
+        about: "The last instruction that wrote each byte of addr..addr+len (below 0x2000).",
+        fields: &[f("addr", ADDR, Required, "first byte"), f("len", "integer 1-256", Optional, "bytes; default 1")],
+    },
+    CommandSpec { name: "debug_log", about: "The lines log points wrote.", fields: &[f("last", "integer", Optional, "only the last n lines")] },
+    CommandSpec {
+        name: "track_writes",
+        about: "Keep the last writer of every byte below 0x2000 from the next run on, or stop (dropping the record). Kept anyway while a breakpoint or watchpoint is set; costs run speed.",
+        fields: &[f("on", "true or false", Required, "")],
     },
     CommandSpec { name: "a9l_readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile).", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
@@ -576,6 +643,11 @@ fn pid_rows(v: &Json) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+fn watch_on(v: &Json) -> Result<WatchOn, String> {
+    let s = string(v)?;
+    WatchOn::parse(&s).ok_or_else(|| format!("must be \"write\", \"change\", \"read\" or \"access\", not \"{s}\""))
+}
+
 fn lookup_kind(v: &Json) -> Result<eec_emu::details::LookupKind, String> {
     let s = string(v)?;
     eec_emu::details::LookupKind::parse(&s).ok_or_else(|| format!("must be \"table\" or \"function\", not \"{s}\""))
@@ -706,6 +778,39 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "ram_vars" => Command::RamVars,
         "cal_reads" => Command::CalReads,
         "coverage" => Command::Coverage { details: a.opt("details", boolean)?.unwrap_or(false) },
+        "break" => Command::Break {
+            addr: a.req("addr", addr)?,
+            condition: a.opt("condition", string)?,
+            log: a.opt("log", string)?,
+            temporary: a.opt("temporary", boolean)?.unwrap_or(false),
+            ignore: a.opt("ignore", u64v)?.unwrap_or(0),
+        },
+        "unbreak" => Command::Unbreak { addr: a.opt("addr", addr)? },
+        "watch" => Command::Watch {
+            addr: a.req("addr", addr)?,
+            len: a.opt("len", u16v)?.unwrap_or(1).max(1),
+            on: a.opt("on", watch_on)?.unwrap_or(WatchOn::Write),
+            condition: a.opt("condition", string)?,
+        },
+        "unwatch" => Command::Unwatch { addr: a.opt("addr", addr)? },
+        "break_on" => Command::BreakOn {
+            illegal: a.opt("illegal", boolean)?,
+            watchdog: a.opt("watchdog", boolean)?,
+            interrupts: a.opt("interrupts", |v| match v {
+                Json::Array(items) => items.iter().map(|x| ranged(x, 0, 7)).collect(),
+                other => Err(format!("must be a list of vector numbers 0-7, not {other}")),
+            })?,
+        },
+        "breakpoints" => Command::Breakpoints,
+        "step" => Command::Step { count: a.opt("count", |v| ranged(v, 1, 100_000))?.unwrap_or(1) },
+        "step_over" => Command::StepOver { max_seconds: a.opt("max_seconds", num)? },
+        "step_out" => Command::StepOut { max_seconds: a.opt("max_seconds", num)? },
+        "run_to" => Command::RunTo { addr: a.req("addr", addr)?, max_seconds: a.opt("max_seconds", num)? },
+        "stack" => Command::Stack,
+        "eval" => Command::Eval { expr: a.req("expr", string)? },
+        "last_writer" => Command::LastWriter { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
+        "debug_log" => Command::DebugLog { last: a.opt("last", usizev)? },
+        "track_writes" => Command::TrackWrites { on: a.req("on", boolean)? },
         "a9l_readings" => Command::A9lReadings,
         "codes" => Command::Codes,
         "routine" => {

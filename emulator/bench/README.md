@@ -832,6 +832,55 @@ The program database (`src/program.rs`, `docs/plans/analysis-workbench.md` phase
 
 `cargo run --release --example program_stats` prints the summary of every public EEC-IV image (`--detail` adds the base registers, pointers and any function with no context; `--range lo hi` prints the blocks in a range).
 
+### Debugging: break, unbreak, watch, unwatch, break_on, breakpoints, step, step_over, step_out, run_to, stack, eval, last_writer, debug_log, track_writes
+
+The debugger (`src/debug.rs`, `docs/plans/analysis-workbench.md` phase DBG1), shared with the UI. Breakpoints and the like are tool settings, not machine state: a snapshot does not carry them, but the command log does, so a replay sets them again.
+
+- **`run` stops** at a breakpoint (before the instruction), a watchpoint (after the instruction that made the access) or an interrupt entry chosen with `break_on`, and then also at an illegal opcode or a watchdog reset if `break_on` says so (both on by default). Its response then has a `stop` (below) and rests where it stopped. With none of these set, `run` runs as it always has. A run that starts where the machine came to rest after a stop runs that instruction instead of stopping on it again. Routines and DCL exchanges ignore breakpoints.
+- **Expressions** (`condition`, `log` parts, `eval`): numbers (`1500`, `0x29A`, `12.5`); registers `R30` (word) and `R30.b` (byte); `pc`, `sp`, `psw`, `psw.z` `psw.n` `psw.v` `psw.vt` `psw.c` `psw.st` `psw.i`; memory `byte[a]`, `sbyte[a]`, `word[a]`, `sword[a]`; the strategy's ledger `ram.<id>` (in its units) and `ram.<id>.raw`, `scalar.<id>` and `scalar.<id>.raw`; `t` (emulated seconds) and `states`; operators `|| && == != < <= > >= | ^ & << >> + - * / %`, unary `- ! ~`, parentheses. A condition holds when its value is not 0. A name the ledger lacks is refused when the point is set.
+- **Step over** a `call` or `scall` stops after the first `ret`/`reti` that leaves the stack pointer at or above where it was (so inline arguments and routines that drop their own return address are handled); any other instruction is a single step. **Step out** stops after the first `ret`/`reti` that leaves it above where it was.
+- **The last writer** of each byte below 0x2000 is kept while a breakpoint, watchpoint or interrupt stop is set, or after `track_writes` with `on: true`; it costs about 18 % of run speed, so it is off otherwise. The PC an interrupt entry pushes is written by `interrupt entry (vector 0x2012)`.
+
+| Request | Fields | Returns |
+|---|---|---|
+| `break` | `addr` (required), `condition`, `log` (text with `{expression}` parts: a log point, which writes a line and goes on), `temporary`, `ignore` (passes to let by) | the breakpoint: `addr`, `condition`, `log`, `temporary`, `ignore`, `hits` |
+| `unbreak` | `addr` (default: all) | `removed` |
+| `watch` | `addr` (required), `len` (default 1), `on` (`write` default, `change`, `read`, `access`), `condition` | the watchpoint: `addr`, `len`, `on`, `condition`, `hits` |
+| `unwatch` | `addr` (default: all) | `removed` |
+| `break_on` | `illegal`, `watchdog`, `interrupts` (vector numbers 0-7; `[]` for none) | as `breakpoints` |
+| `breakpoints` | none | `breakpoints`, `watchpoints`, `break_on` |
+| `step` | `count` (default 1, at most 100000) | as `run`, plus `next` (the instruction now at PC) |
+| `step_over`, `step_out` | `max_seconds` (default 10) | as `run` |
+| `run_to` | `addr` (required), `max_seconds` (default 10) | as `run` |
+| `stack` | none | `pc`, `sp`, `functions` holding PC, `frames` innermost first: `slot`, `ret`, `call`, `target`, `caller` (a return address the code pushed as a constant has no `call`). 8061 images |
+| `eval` | `expr` (required) | `expr`, `value` |
+| `last_writer` | `addr` (required), `len` (1-256) | `writes`: `addr`, `pc` (null if nothing wrote it), `time_s`, `instruction`, `functions` |
+| `debug_log` | `last` | `count`, `dropped`, `lines`: `addr`, `time_s`, `text` |
+| `track_writes` | `on` (required) | `on`; `false` drops the record |
+
+A `stop` is `{"kind", "text", ...}`: `breakpoint` (`addr`), `watchpoint` (`addr`, `write`, `old`, `new`, `by`: the instruction), `illegal` (`addr`, `opcode`), `watchdog` (`addr`), `interrupt` (`vector`, `from`), `returned`, `reached` (`addr`), `condition_error` (`addr`, `error`). A run that wrote debug log lines has `logged`.
+
+```json
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":3}
+{"cmd":"watch","addr":"0x29A","len":2,"on":"write"}
+{"cmd":"run","seconds":1}
+{"ok":true,"cmd":"run","instructions":8043,...,"pc":"0x2ACC","stop":{"kind":"watchpoint","text":"Write of 029A at 2AC8","addr":"0x029A","write":true,"old":65,"new":65,"by":"0x2AC8"}}
+{"cmd":"last_writer","addr":"0x29A"}
+{"ok":true,"cmd":"last_writer","addr":"0x029A","len":1,"writes":[{"addr":"0x029A","pc":"0x2AC8","time_s":3.011557,"instruction":"stw   R54,[R74+1c]","functions":["0x2A4C"]}]}
+{"cmd":"stack"}
+{"ok":true,"cmd":"stack","pc":"0x2ACC","sp":"0x0068","functions":["0x2A4C"],"frames":[{"slot":"0x0068","ret":"0x29C8","call":"0x29C6","target":"0x2A4C","caller":["0x27CA"]},...]}
+{"cmd":"step_out"}
+{"ok":true,"cmd":"step_out","instructions":132,...,"pc":"0x29C8","stop":{"kind":"returned","text":"Returned"}}
+{"cmd":"unwatch"}
+{"cmd":"break","addr":"0x2AC8","log":"saftot {ram.saftot} deg, R54={R54}"}
+{"cmd":"run","seconds":0.2}
+{"ok":true,"cmd":"run",...,"logged":11}
+{"cmd":"debug_log","last":1}
+{"ok":true,"cmd":"debug_log","count":11,"dropped":0,"lines":[{"addr":"0x2AC8","time_s":3.2022312,"text":"saftot 15.75 deg, R54=64"}]}
+```
+
 ### a9l_readings
 
 The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).

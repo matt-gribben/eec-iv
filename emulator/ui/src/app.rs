@@ -126,9 +126,9 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<SpeedX1>(app, |a, _| a.set_speed(Speed::X1)))
         .on_action(on::<SpeedX10>(app, |a, _| a.set_speed(Speed::X10)))
         .on_action(on::<SpeedMax>(app, |a, _| a.set_speed(Speed::Max)))
-        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on.breakpoints ^= true))
-        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on.illegal ^= true))
-        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on.watchdog ^= true))
+        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.debugger.break_on.breakpoints ^= true))
+        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.debugger.break_on.illegal ^= true))
+        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.debugger.break_on.watchdog ^= true))
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
@@ -214,8 +214,10 @@ pub fn run_chip(has_rom: bool, running: bool, stop: Option<&StopReason>) -> (Str
         (true, true, _) => ("Running".into(), None),
         (true, false, Some(r)) => {
             let role = match r {
-                StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
+                StopReason::Breakpoint { .. } | StopReason::Illegal { .. } | StopReason::ConditionError { .. } => theme::Role::Error,
                 StopReason::WatchdogReset { .. } => theme::Role::Warn,
+                // Stops the UI does not set yet (watchpoints, interrupt stops, step over and out).
+                StopReason::Watch { .. } | StopReason::Interrupt { .. } | StopReason::Returned | StopReason::Reached { .. } => theme::Role::Error,
             };
             (format!("Stopped  {r}"), Some(role))
         }
@@ -676,7 +678,7 @@ impl EecApp {
             has_rom: self.has_rom(),
             can_key_cycle: self.machine.enabled(Command::KeyCycle),
             speed: self.speed,
-            break_on: self.machine.break_on,
+            break_on: self.machine.debugger.break_on,
             trace: self.machine.trace_on,
             theme: theme::kind(),
             units: crate::units::system(),
@@ -950,7 +952,7 @@ impl EecApp {
     /// F9: a breakpoint on or off at the selected row, or at the PC with no row selected.
     pub(crate) fn toggle_breakpoint(&mut self) {
         let Some(pc) = self.machine.cpu.as_ref().map(|c| c.pc) else { return };
-        self.machine.breakpoints.toggle(self.disasm_sel.unwrap_or(pc));
+        self.machine.debugger.toggle_breakpoint(self.disasm_sel.unwrap_or(pc));
     }
 
     pub(crate) fn goto_disasm(&mut self, addr: u16) {
@@ -1083,7 +1085,7 @@ impl EecApp {
     /// Resets in between are counted into the next toast (the status line shows the running total).
     fn toast_new_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
-        if self.machine.break_on.watchdog {
+        if self.machine.debugger.break_on.watchdog {
             self.seen_wd_resets = resets; // the run chip already says so
         } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| t.elapsed() >= WD_TOAST_EVERY) {
             let n = resets - self.seen_wd_resets;
@@ -1357,7 +1359,7 @@ mod tests {
     /// §3.1: the run state and the stop reason live in the run chip, coloured by severity.
     #[test]
     fn run_chip_states_and_stop_reasons() {
-        let bp = StopReason::Breakpoint(0x2A1C);
+        let bp = StopReason::Breakpoint { addr: 0x2A1C };
         let ill = StopReason::Illegal { addr: 0x2001, op: 0xC1 };
         let wd = StopReason::WatchdogReset { at: 0x2002 };
         assert_eq!(run_chip(false, false, Some(&bp)), ("No ROM".into(), None));
