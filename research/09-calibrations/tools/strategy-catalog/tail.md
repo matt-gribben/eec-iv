@@ -119,7 +119,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
 - **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
-- **PATS:** no PATS or immobiliser routine has been identified in any image; the meaning of VID byte 9:FF13.
+- **PATS:** traced in every EEC-V image ([PATS]); VID byte 9:FF13 is not a switch in any of them. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
 ## How the ROM columns were measured

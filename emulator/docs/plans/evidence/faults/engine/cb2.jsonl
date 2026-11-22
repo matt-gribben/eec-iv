@@ -1,0 +1,2 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nsti ground\nwait until rpm >= 1350 timeout 30\nwait 100\nexpect codes 11\nlog tip for cylinder balance\nthrottle 15 over 0.2\nwait 1\nthrottle 0 over 0.2\nwait 150\nexpect codes 90\nexpect not stalled\n", "max_seconds": 400}

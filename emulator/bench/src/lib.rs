@@ -181,6 +181,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("a", "string", Required, "snapshot name"), f("b", "string", Optional, "snapshot name, or \"current\" (the default)")],
     },
     CommandSpec { name: "lookups", about: "Every table and function lookup since the last load, reset or key cycle.", fields: &[] },
+    CommandSpec {
+        name: "lookup_details",
+        about: "Everything known about one table or curve the strategy reads (or the ledger defines), to define it from: layout, raw cells, call sites with their code and argument sources, stores after each call, and a ledger entry template; `text` is the same as Markdown.",
+        fields: &[f("addr", ADDR, Required, "table or curve address"), f("kind", "\"table\" or \"function\"", Optional, "needed only where a table and a curve share the address")],
+    },
+    CommandSpec {
+        name: "undefined",
+        about: "The lookups read since the last load, reset or key cycle that the verified definition does not have (every one, with no definition), with the return addresses of their calls.",
+        fields: &[f("details", "true or false", Optional, "include each one's lookup_details; default false")],
+    },
     CommandSpec { name: "definition", about: "The definition of the ledger verified for the image's strategy (its tables and functions, with what the run confirmed) and how the image matched.", fields: &[] },
     CommandSpec {
         name: "table_cells",
@@ -543,6 +553,11 @@ fn pid_rows(v: &Json) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+fn lookup_kind(v: &Json) -> Result<eec_emu::details::LookupKind, String> {
+    let s = string(v)?;
+    eec_emu::details::LookupKind::parse(&s).ok_or_else(|| format!("must be \"table\" or \"function\", not \"{s}\""))
+}
+
 fn mode(v: &Json) -> Result<EngineMode, String> {
     match v.as_str() {
         Some("off") => Ok(EngineMode::Off),
@@ -645,6 +660,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             Command::Diff { a: a_name, b }
         }
         "lookups" => Command::Lookups,
+        "lookup_details" => Command::LookupDetails { addr: a.req("addr", addr)?, kind: a.opt("kind", lookup_kind)? },
+        "undefined" => Command::Undefined { details: a.opt("details", boolean)?.unwrap_or(false) },
         "definition" => Command::Definition,
         "table_cells" => Command::TableCells {
             addr: a.req("addr", addr)?,

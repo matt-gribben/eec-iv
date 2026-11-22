@@ -75,7 +75,7 @@ Terms drawn from notes across `research/01`–`09`. Prefer corpus technical note
 | **NDS / CES** | Neutral drive switch / clutch engage switch class inputs. | Transmission/idle |
 | **Open loop** | Fuel/spark without HEGO closed-loop trim (cold, WOT, fault, etc.). | Closed loop |
 | **OTP** | One-time programmable program store used in later manufacturing. | ROM types |
-| **PATS** | Passive Anti-Theft System (later modules; not on BOA 1GAA/BABY field reports). | EEC-V era |
+| **PATS** | Passive Anti-Theft System (later modules; not on BOA 1GAA/BABY field reports). In the public EEC-V images it is a PCM flag that cuts fuel (or PIP processing) until the key is accepted. | `06-diagnostics/pats.md` |
 | **PCORG** | SAD/community convention: program origin `0x2000`. | `10-sources/SAD_core.h` |
 | **PIP** | Profile Ignition Pickup — crank/distributor position pulse into EEC (from TFI or EDIS). | SPOUT; SAW |
 | **PSW** | Program status word (I, Z, N, V, VT, C, ST, composites; 8065 bank fields). | `03-instruction-set/` |

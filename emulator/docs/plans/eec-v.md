@@ -252,19 +252,40 @@ The calibration mask is 0xE0 and the value 0x40, both in bank 1.
 
 **The Mondeo.** PATS pins exist on the Mk1 1.8 EEC-IV, from about 1995 (FACT, Autodata table in the engine-physics scratch). For the V6 this is INFERENCE.
 
-**UNKNOWN:**
-- the wire and protocol between the PATS module and the engine computer (SCP through the EBC, or a dedicated line);
-- whether 1998-on modules pair IDs with the engine computer.
+**What the public images do** (FACT, ROM addresses; the full trace is [`research/06-diagnostics/pats.md`](../../../research/06-diagnostics/pats.md)). There are three designs. In every one, a flag in the engine computer stops fuel (or all PIP processing). So the engine computer itself must accept the key, unless its ROM or RAM is changed:
 
-US "Type A/B" behaviour (validation during about 1 s of cranking) is a web summary from a US source. Nothing shows the European car follows it.
+| Family | Link | On/off | Immobilised flag and effect | DTCs |
+|---|---|---|---|---|
+| NGIC9 (9 images), NGICA (22VA) | Challenge/response on a dedicated pair: RX HSI4 (falling edges, 467-521 counts = 0, 934-1043 = 1), TX HSO channel 0x0F. The key and pairing are in a serial EEPROM at 0x0C80-0x0C8A | cal byte 1:20C3 = 01 in all 10 | `R9E.b6`: the PIP handler (8:3539) drops every edge, so no spark and no fuel | P1269/P1260/P1259, from self-test step 4 only |
+| RZASA (MPON), RZAU1 (CBR2) | Bit-banged serial line to the key transceiver: TX HSO channel 0x0A, RX 0x0C8C bit 1, CRC-16 0x8408/0x3791. SCP only reports the state (`41 93 06`) | always on | `0x1510.b7`: cuts the injectors (0:5780), drops output bit `R54.b0` (INFERENCE: starter relay) and sets the bank-9 limit input 0x1045 to 0 | eight B-codes, no P1260 |
+| CDAN4 (23), CDAN6 (JJE1), CQAB1 (XDT2) | SCP through the EBC: query message 0x28 (header 43 97), and the PATS module's in-frame response (7F = OK) is read from EBC register 0x00 | three code bytes; 01 only in the 15 F6ZF/F7ZF Mustang images | `RA4.b0`: cuts the injectors (1:7B30) and the fuel pump (8:EBB0) | P1260, U1451 |
+| CCAQA (A4X2, VML0) | no PATS code | n/a | n/a | n/a |
 
-**Plan. There are four routes, cheapest first:**
-1. **(a)** Use a non-PATS calibration or hardware variant.
-2. **(b)** Set the strategy's "PATS OK" state at runtime. Find its address with a workbench A/B run in which the injectors stop while PIP is present. Record the address in `[plant]`.
-3. **(c)** Use a calibration flag. The VID block has a PATS field (`research/01-eec-iv-system/strategy-vs-calibration.md:103`). Whether that flag disables the check is INFERENCE.
-4. **(d)** Emulate the PATS module's message. This only becomes possible once the link is known.
+FACT: the VID byte 9:FF13 (1:FF13 on 112 KB images) is 00 in every image with a VID block. No PATS logic reads it, so it is not a switch. The CDAN design is the one Ford's CDAN2 strategy book describes (function read to target 97h, P1260/U1451, SW_ANTI_THFT, a 1 s run limit).
 
-**Capability.** PATS is a profile capability (`Capability::Pats`). Its effect on the plant is that there are no injector pulses and possibly no starter.
+**The BOB.** There is no BOB image, so its link stays UNKNOWN. INFERENCE: a 1996-98 BOB "with separate PATS Module" whose module flags a "faulty link between PATS module and EECV" is closest to the CDAN design. Whether European modules use SCP is UNKNOWN. Whether 1998-on modules pair IDs with the engine computer is UNKNOWN for the BOB. NGIC9 (2000-02) does pair, through its serial EEPROM.
+
+US "Type A/B" behaviour (validation during about 1 s of cranking) is a web summary from a US source. Nothing shows the European car follows it. The CDAN code agrees with it: the immobilise timeout is 0x400 ticks, which is 1.0 s if the crystal is 18 MHz (INFERENCE).
+
+**Plan. There are four routes, cheapest first.** The concrete addresses per family are in pats.md §1.10, §2.5 and §3.6.
+1. **(a) A non-PATS variant.** CDAN4 FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5 and SPP5, CDAN6 JJE1 and CQAB1 XDT2 have PATS switched off, and CCAQA has none. These need nothing. NGIC9 and RZASA have no such variant.
+2. **(b) Set "PATS OK" at runtime** (`[machine] pats_state`):
+   - **RZASA/RZAU1:** hold `0x1510.b7`=0, `[0x1045]`=0x80 and `R54.b0`=1. Reset clears all three to 0.
+   - **CDAN Mustang images:** force every read of `[0x08E4]` to 0x7F, and give the callback's effect when message 0x28 is queued. Alternatively, KAM state `[0x08E2]`=1 never immobilises.
+   - **NGIC9:** after boot init, set `0x11F3 |= 0x80`, `[0x0206]`=0 and `R9E |= 0x80`. Re-apply it continuously, because the run-then-stop re-challenge (`[0x0222]` ≥ 0x3C) clears `R9E.b7` again.
+3. **(c) A calibration or code switch.**
+   - **NGIC9/NGICA:** 1:20C3 01 → 00 (file offset 0x120C3), then rebalance the code checksum by 0x0100 or accept P0605. This is the cheapest NGIC9 route.
+   - **CDAN Mustang images:** 1:8597, 1:7B2C and 8:23AC 01 → 00, then restore the checksum.
+   - **RZASA:** there is no switch. The untested static patch makes the SET helper jump to CLEAR (`20 13` at CBR2 1:B787, MPON 1:B817).
+   - Bank-1 edits are made to the file before load, because the session edits bank 8 only.
+4. **(d) Emulate the module.**
+   - **NGIC9:** answer the PCM's own expected response `[0x0216]:[0x0214]`, 24 bits MSB-first on HSI4, from an EEPROM whose byte 0x104 reads paired (b7=1, b5=0).
+   - **CDAN:** complete the 0x28 frame with IFR 0x7F. This needs the EBC model and priority-17 interrupts.
+   - **RZASA:** needs the transceiver protocol and probably the transponder cipher.
+
+**Every NGIC9 route** needs the EEPROM busy bit `[0x0C8A].b3` to read 0. The boot spins on it with interrupts off (8:F3F2).
+
+**Capability.** PATS is a profile capability (`Capability::Pats`). Its effect on the plant is that there are no injector pulses. On NGIC9 there is also no spark, because PIP is dropped. RZASA also drops an output bit, which is probably the starter relay.
 
 **Hard stop.** PATS is the only vehicle feature in the targets that can stop the engine outright (INFERENCE). The others in §3.8-§3.9 set codes or select failsafes.
 
@@ -500,7 +521,7 @@ Every phase keeps the EEC-IV regression intact. All existing tests pass unchange
 8. **CQAB1.** Why do 7 ROMBANK sites target bank 0 in a two-bank image: data decoded as code, or a real bank-0 probe? **Answered 2026-11-22 (FACT):** data decoded as code. The `10 00` pairs sit in a data block at 1:2A80-2AC0, reached only by a walk that ignores the 4 inline bytes after `1:c90d rombank 8; call 2f42`. The one reachable `rombank 0` (1:93FB) is a data read in the memory-read diagnostic service, used only for addresses below 0x2000. CDAN4 and CDAN6 do read bank-0 ROM, at `1:9a80 rombank 0; ldw R34,[R0+8000]` on the KAM re-initialise path; what a two-bank module returns there is UNKNOWN (hardware). Evidence: `research/02-processors/8065/v2-groundwork/` CQAB1-54 to -56, CDAN4-83/-84, CDAN6-08.
 9. **NGIC9 bank 0.** How is its code reached? **Answered 2026-11-22 (FACT):** through twelve `rombank 0; call` stubs at 8:FC8E-8:FCD0, which sit in the bank-1 background task table at 1:84B4, plus 8:AB27 in task 8:AA96. The checksum `0:450C` is state 0 of the bank-0 table 0:3C98 and runs only in the self-test started by diagnostic service 0x31 (routine 0x81). 8:FCAC runs only in a fourth task list chosen after diagnostic service 0xB1. Evidence: `research/02-processors/8065/v2-groundwork/` NGIC9-11/-12, NGICA2Z-56/-78.
 10. **BOB identity.** Is EXIT the catch code for ABAR0 modules? Is AMOK EEC-IV or EEC-V? How many oxygen sensors? Is line pressure driven by DUCE PWM or VFS? Is there a J3 edge on the 104-pin module?
-11. **BOB PATS.** The wire, the protocol, and the 1998-on ID pairing.
+11. **BOB PATS.** The wire, the protocol, and the 1998-on ID pairing are UNKNOWN for the BOB, which has no image. The public images bound the answer to three Ford designs (pats.md): an SCP query to a separate module (CDAN, 1996-97), a discrete challenge/response with a serial EEPROM (NGIC9, 2000-02), and a key transceiver driven by the PCM (RZASA, 2003-04). INFERENCE: a 1996-98 BOB with a separate module is the CDAN kind. Still open for the public images: the NGIC9 serial-EEPROM part, the RZASA transponder cipher, the EBC register semantics, and the crystal.
 12. **Mondeo Mk2 V6.** Is it EEC-V? Does it have a separate EDIS module or integrated ignition? What are its catch codes?
 13. **CDAN4 ignition.** Is it integrated (36-1 into the engine computer) or EDIS (EDIS-8 on the V8 builds, EDIS-6 on the V6 builds)? Settle it by V3/V4 discovery. CDAN4 is not only the 4.6 V8: 10 of its 23 public members (GLS0, HDD0, HYY1, JJT0, JPA1, KZA1, NNC1, NYC0, RCX5, SPP5) are V6 builds, with `ldzbw R58,6` at 1:7063 and 1:7F76 where the V8 builds have 8, and firing order 1,4,2,5,3,6 (FACT). The answer may differ between the V6 and V8 builds (INFERENCE: the builds differ in the cylinder-count immediate and the firing-order bytes at 1:2E65). Evidence: `research/02-processors/8065/v2-groundwork/README.md` §g.1 #12; CDAN4-75.
 14. **Read-out.** Is a memory read over SCP or ISO 9141 possible on EEC-V, and is it secured?

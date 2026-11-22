@@ -36,6 +36,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
 S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 
 [application.all]
 summary = "2003-04 Mercury Marauder 4.6 DOHC"
@@ -58,7 +59,7 @@ ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 806
 fuel_metering = { v = "MAF: the RZASA definition has 'Mass Air' and 'Fuel Injector' categories", label = "INFERENCE", src = "S-M64" }
 dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
 duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
-pats = { label = "UNKNOWN", src = "S-ROM, S-DT", note = "UNKNOWN: byte 9:FF13 = 0; PATS meaning INFERENCE from dantob's NGIC9 layout" }
+pats = { v = "PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"

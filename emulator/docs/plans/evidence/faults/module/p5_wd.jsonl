@@ -1,0 +1,15 @@
+{"cmd":"plant","plant":"bench"}
+{"cmd":"set_ad","channel":7,"counts":176}
+{"cmd":"set_ad","channel":10,"counts":704}
+{"cmd":"set_ad","channel":12,"counts":96}
+{"cmd":"set_ad","channel":2,"counts":450}
+{"cmd":"set_ad","channel":1,"counts":512}
+{"cmd":"set_ad","channel":0,"counts":700}
+{"cmd":"run","seconds":2}
+{"cmd":"poke_cal","addr":9985,"bytes":[255,255]}
+{"cmd":"reset"}
+{"cmd":"run","seconds":2}
+{"cmd":"outputs","last":8}
+{"cmd":"set_pip_rpm","rpm":800}
+{"cmd":"run","seconds":3}
+{"cmd":"outputs","last":4}
