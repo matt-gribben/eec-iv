@@ -881,6 +881,36 @@ A `stop` is `{"kind", "text", ...}`: `breakpoint` (`addr`), `watchpoint` (`addr`
 {"ok":true,"cmd":"debug_log","count":11,"dropped":0,"lines":[{"addr":"0x2AC8","time_s":3.2022312,"text":"saftot 15.75 deg, R54=64"}]}
 ```
 
+### Hex workspace and compare: regions, inspect, bookmark, unbookmark, bookmarks, notes, compare_load, compare_bytes, compare_regions
+
+The data behind the hex workspace (`src/regions.rs`, `src/notes.rs`; `docs/plans/analysis-workbench.md` Part 5, HX1) and the two-image compare (`src/compare.rs`; `docs/plans/strategy-compare.md`, CMP1).
+
+- **The region map** says what every byte is, highest priority first: a ledger entry (`table.<id>`, `function.<id>`, `scalar.<id>`, `flag.<id>`, `ram.<id>`), a lookup the run recorded with no entry (`lookup 0x9B88`), what the program database says (`code`, `args`, `jump cell`, `vector`, `header`: the 0x2000-0x200F bytes that are not code, the checksum fix among them), or the address alone (`zero register`, `sfr`, `register`, `memory`, `fill`: 16+ equal 00 or FF bytes, or above the checksummed range a 32-byte block that repeats; otherwise `data`). A table's `layout` gives its column count, the hex row width that lines its rows up.
+- **Bookmarks** are the strategy's notes (`notes.toml` beside its ledger, decision 3): a load starts them empty; `notes` gives the file text, and `notes` with `text` reads one back.
+- **Compare** aligns the loaded image (with its edits) and the one `compare_load` loads, each over the bytes its file maps. Two images of one base and length align address for address unless the anchored alignment (unique 16-byte windows, then a byte diff between them) at least halves the bytes left unexplained, as moved code does. By default the header (the checksum fix) and fill are masked.
+
+| Request | Fields | Returns |
+|---|---|---|
+| `regions` | `lo`, `hi` (default the whole map) | `regions`: `lo`, `hi`, `kind`, `entry`, `name`, `ledger` (from a ledger entry), `layout` (`cols`, `pair_bytes` or `element_bytes`) |
+| `inspect` | `addr` (required) | `u8`, `s8`, `binary`, `u16`, `s16` (the word as the bus reads it, odd addresses included), `region`, `at` (`table.spark_base row 1 col 7`), `value` (in the entry's units), `flags` (bits ledger flags name at this byte), `instruction` (if one starts here), `executed`, `last_writer`, `bookmarks` |
+| `bookmark` | `name`, `addr` (required), `len`, `id`, `comment`, `color`, `this_calibration` | the bookmark |
+| `unbookmark` | `id` (required) | `removed` |
+| `bookmarks` | none | `bookmarks` |
+| `notes` | `text` | `text` (the `notes.toml` text), `bookmarks` |
+| `compare_load` | `path` (required), `image_hash` | as `load`, for the second image |
+| `compare_bytes` | `mask_header`, `mask_fill` (both default true), `masks` (`[[lo, hi], ...]`), `limit` (default 200) | `a`, `b` (name, strategy, calibration, mapped range), `same_bytes`, `changed_bytes`, `only_a_bytes`, `only_b_bytes`, `count`, `truncated`, `ranges`: `kind` (`changed`, `only_a`, `only_b`), `a`, `a_len`, `b`, `b_len`, `at` |
+| `compare_regions` | `mask_header`, `mask_fill`, `masks` | `regions` of the loaded image with differences: the region fields plus `changed` (bytes), `b_lo`, `cells` (tables) and `max_delta` (B − A in the entry's units, tables and scalars); `only_b`: the compared image's regions with bytes only it has |
+
+```json
+{"cmd":"compare_load","path":"../eecanalyzer/GUFB/A9M.BIN"}
+{"cmd":"compare_bytes","limit":2}
+{"ok":true,"cmd":"compare_bytes","a":{"name":"A9L.bin",...,"first":"0x2000","last":"0x9FFF"},"b":{"name":"A9M.BIN",...,"first":"0x2000","last":"0xFFFF"},"same_bytes":32723,"changed_bytes":43,"only_a_bytes":0,"only_b_bytes":0,...,"count":24,"truncated":true,"ranges":[{"kind":"changed","a":"0x92D0","a_len":1,"b":"0x92D0","b_len":1,"at":"function.spkmul_dashpot point 1 x"},{"kind":"changed","a":"0x92D2","a_len":2,"b":"0x92D2","b_len":2,"at":"function.spkmul_dashpot point 2 x"}]}
+{"cmd":"compare_regions"}
+{"ok":true,"cmd":"compare_regions","count":11,"regions":[...,{"lo":"0x9574","hi":"0x95C3","kind":"table","entry":"table.spark_base","name":"Base part-throttle spark","ledger":true,"layout":{"cols":10},"changed":6,"b_lo":"0x9574","cells":6,"max_delta":-2.0},...],"only_b":[]}
+{"cmd":"inspect","addr":"0x9585"}
+{"ok":true,"cmd":"inspect","addr":"0x9585","u8":136,"s8":-120,"binary":"10001000","u16":34952,"s16":-30584,"region":{"lo":"0x9574","hi":"0x95C3","kind":"table","entry":"table.spark_base",...},"at":"table.spark_base row 1 col 7","value":34.0,"instruction":null,"executed":0,"last_writer":null,"bookmarks":[]}
+```
+
 ### a9l_readings
 
 The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).

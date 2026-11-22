@@ -222,6 +222,15 @@ fn every_command_round_trips_through_json() {
             C::LastWriter { .. } => "last_writer",
             C::DebugLog { .. } => "debug_log",
             C::TrackWrites { .. } => "track_writes",
+            C::Regions { .. } => "regions",
+            C::Inspect { .. } => "inspect",
+            C::Bookmark { .. } => "bookmark",
+            C::Unbookmark { .. } => "unbookmark",
+            C::Bookmarks => "bookmarks",
+            C::Notes { .. } => "notes",
+            C::CompareLoad { .. } => "compare_load",
+            C::CompareBytes { .. } => "compare_bytes",
+            C::CompareRegions { .. } => "compare_regions",
             C::A9lReadings => "a9l_readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -320,6 +329,15 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"last_writer","addr":"0x29A","len":2}),
         json!({"cmd":"debug_log","last":10}),
         json!({"cmd":"track_writes","on":true}),
+        json!({"cmd":"regions","lo":"0x9500","hi":"0x9600"}),
+        json!({"cmd":"inspect","addr":"0x9574"}),
+        json!({"cmd":"bookmark","id":"spark","name":"Spark","addr":"0x9574","len":80,"comment":"base","color":"orange","this_calibration":true}),
+        json!({"cmd":"unbookmark","id":"spark"}),
+        json!({"cmd":"bookmarks"}),
+        json!({"cmd":"notes","text":"[notes]\n"}),
+        json!({"cmd":"compare_load","path":path,"image_hash":image_hash(&bytes)}),
+        json!({"cmd":"compare_bytes","mask_header":false,"mask_fill":false,"masks":[["0x2004","0x200B"]],"limit":10}),
+        json!({"cmd":"compare_regions","mask_header":true,"mask_fill":true,"masks":[["0x9000","0x9001"]]}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
         json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
@@ -355,7 +373,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 73, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 82, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

@@ -23,6 +23,8 @@ mod controls;
 mod copy_lint;
 mod gates;
 mod gauge;
+#[allow(dead_code)] // the hex and compare windows (next) use all of it
+mod hexmodel;
 mod glossary;
 mod instruments;
 mod hsi_inputs;

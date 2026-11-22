@@ -60,7 +60,10 @@ use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, Ledger
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Watchpoint};
+use crate::compare::{self as cmp, DiffKind};
+use crate::notes::{self, Notes};
 use crate::program::Program;
+use crate::regions::{Region, RegionKind, RegionMap};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
@@ -371,6 +374,29 @@ pub enum Command {
     /// keeping it (the record is dropped). It is kept anyway while a breakpoint, watchpoint or
     /// interrupt stop is set.
     TrackWrites { on: bool },
+    /// The region map (`crate::regions`) over `lo..=hi`: what every byte is.
+    Regions { lo: u16, hi: u16 },
+    /// The data inspector at `addr`: the byte read every way, the region and entry it belongs
+    /// to with the value in units, the instruction there, its last writer and execution count.
+    Inspect { addr: u16 },
+    /// Adds (or replaces, by id) a bookmark in the strategy's notes (`crate::notes`).
+    Bookmark { id: Option<String>, name: String, addr: u16, len: u16, comment: String, color: Option<String>, this_calibration: bool },
+    Unbookmark { id: String },
+    Bookmarks,
+    /// The notes as `notes.toml` text; with `text`, replaces them from that text first.
+    Notes { text: Option<String> },
+    /// Loads a second image to compare the loaded one with (`crate::compare`), into a session of
+    /// its own with the same ledgers.
+    CompareLoad { path: String, image: Vec<u8> },
+    /// The bytes that differ between the loaded image (as edited) and the compared one, aligned.
+    /// `mask_header`: leave out the image header (the checksum fix); `mask_fill`: leave out bytes
+    /// only one side has that are fill there, and changed bytes that are fill on both sides;
+    /// `masks`: more ranges to leave out (inclusive; loaded-image addresses, compared-image
+    /// addresses for bytes only it has); at most `limit` ranges listed.
+    CompareBytes { mask_header: bool, mask_fill: bool, masks: Vec<(u16, u16)>, limit: usize },
+    /// The regions of the loaded image with differences in them, and the compared image's
+    /// regions with bytes only it has.
+    CompareRegions { mask_header: bool, mask_fill: bool, masks: Vec<(u16, u16)> },
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -493,6 +519,7 @@ impl Command {
             | Command::CalReads
             | Command::Breakpoints
             | Command::Stack
+            | Command::Bookmarks
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -706,6 +733,49 @@ impl Command {
                 }
             }
             Command::TrackWrites { on } => put("on", (*on).into()),
+            Command::Regions { lo, hi } => {
+                put("lo", hex(*lo));
+                put("hi", hex(*hi));
+            }
+            Command::Inspect { addr } => put("addr", hex(*addr)),
+            Command::Bookmark { id, name, addr, len, comment, color, this_calibration } => {
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+                put("name", name.clone().into());
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+                if !comment.is_empty() {
+                    put("comment", comment.clone().into());
+                }
+                if let Some(c) = color {
+                    put("color", c.clone().into());
+                }
+                if *this_calibration {
+                    put("this_calibration", true.into());
+                }
+            }
+            Command::Unbookmark { id } => put("id", id.clone().into()),
+            Command::Notes { text } => {
+                if let Some(t) = text {
+                    put("text", t.clone().into());
+                }
+            }
+            Command::CompareLoad { path, image } => {
+                put("path", path.clone().into());
+                put("image_hash", image_hash(image).into());
+            }
+            Command::CompareBytes { mask_header, mask_fill, masks, limit } => {
+                put("mask_header", (*mask_header).into());
+                put("mask_fill", (*mask_fill).into());
+                put("masks", mask_list(masks));
+                put("limit", (*limit).into());
+            }
+            Command::CompareRegions { mask_header, mask_fill, masks } => {
+                put("mask_header", (*mask_header).into());
+                put("mask_fill", (*mask_fill).into());
+                put("masks", mask_list(masks));
+            }
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -725,6 +795,7 @@ impl Command {
     pub fn changes_state(&self) -> bool {
         match self {
             Command::Engine(s) => *s != EngineSettings::default(),
+            Command::Notes { text } => text.is_some(),
             Command::Info
             | Command::Inputs
             | Command::Outputs { .. }
@@ -752,6 +823,11 @@ impl Command {
             | Command::Eval { .. }
             | Command::LastWriter { .. }
             | Command::DebugLog { .. }
+            | Command::Regions { .. }
+            | Command::Inspect { .. }
+            | Command::Bookmarks
+            | Command::CompareBytes { .. }
+            | Command::CompareRegions { .. }
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -783,6 +859,9 @@ impl Command {
             | Command::StepOut { .. }
             | Command::RunTo { .. }
             | Command::TrackWrites { .. }
+            | Command::Bookmark { .. }
+            | Command::Unbookmark { .. }
+            | Command::CompareLoad { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -852,6 +931,15 @@ impl Command {
             Command::LastWriter { .. } => "last_writer",
             Command::DebugLog { .. } => "debug_log",
             Command::TrackWrites { .. } => "track_writes",
+            Command::Regions { .. } => "regions",
+            Command::Inspect { .. } => "inspect",
+            Command::Bookmark { .. } => "bookmark",
+            Command::Unbookmark { .. } => "unbookmark",
+            Command::Bookmarks => "bookmarks",
+            Command::Notes { .. } => "notes",
+            Command::CompareLoad { .. } => "compare_load",
+            Command::CompareBytes { .. } => "compare_bytes",
+            Command::CompareRegions { .. } => "compare_regions",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -1204,6 +1292,10 @@ pub struct Session {
     /// Breakpoints, watchpoints and the debug log (`crate::debug`). Tool state, not machine
     /// state: not part of a snapshot. The machine's tap (last writers) is in its bus.
     debug: Debugger,
+    /// The strategy's notes (bookmarks), cleared by a load.
+    notes: Notes,
+    /// The image the loaded one is compared with (`compare_load`), in its own session.
+    compare: Option<Box<Session>>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1441,6 +1533,48 @@ impl Session {
             }
             Command::LastWriter { addr, len } => self.last_writer(addr, len),
             Command::DebugLog { last } => Ok(self.debug_log(last)),
+            Command::Regions { lo, hi } => {
+                check(lo <= hi, || "lo must not be above hi".into())?;
+                let m = self.region_map();
+                Ok(map([("regions", Value::List(m.overlapping(lo, hi).iter().map(region_value).collect()))]))
+            }
+            Command::Inspect { addr } => Ok(self.inspect(addr)),
+            Command::Bookmark { id, name, addr, len, comment, color, this_calibration } => {
+                check(len >= 1 && addr as u32 + len as u32 <= 0x10000, || "len must be 1 or more, within the address space".into())?;
+                check(!name.trim().is_empty(), || "a bookmark needs a name".into())?;
+                let id = id.unwrap_or_else(|| notes::slug(&name));
+                check(!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), || "id: letters, digits and _ only".into())?;
+                let calibration = this_calibration.then(|| self.img().identity.calibration.short());
+                let b = notes::Bookmark { id, name, lo: addr, hi: addr + (len - 1), comment, color, calibration };
+                let v = bookmark_value(&b);
+                self.notes.set_bookmark(b);
+                Ok(v)
+            }
+            Command::Unbookmark { id } => Ok(map([("removed", self.notes.remove_bookmark(&id).into())])),
+            Command::Bookmarks => Ok(map([("bookmarks", Value::List(self.notes.bookmarks.iter().map(bookmark_value).collect()))])),
+            Command::Notes { text } => {
+                if let Some(t) = text {
+                    let mut n = Notes::from_toml(&t)?;
+                    let key = self.img().identity.key().to_string();
+                    if let Some(k) = &n.strategy {
+                        check(*k == key, || format!("the notes are for strategy {k}, the loaded image is {key}"))?;
+                    }
+                    n.strategy = Some(key);
+                    self.notes = n;
+                }
+                Ok(map([("text", self.notes.to_toml().into()), ("bookmarks", self.notes.bookmarks.len().into())]))
+            }
+            Command::CompareLoad { path, image } => {
+                let mut b = Box::new(match self.registry {
+                    Some(r) => Session::with_registry(r),
+                    None => Session::new(),
+                });
+                let info = b.execute(Command::Load { path, image })?;
+                self.compare = Some(b);
+                Ok(info)
+            }
+            Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
+            Command::CompareRegions { mask_header, mask_fill, masks } => self.compare_regions(Masks { header: mask_header, fill: mask_fill, ranges: masks }),
             Command::TrackWrites { on } => {
                 check(self.st().cpu.kind() == CpuKind::I8061, || "track_writes needs an 8061 image".into())?;
                 self.debug.track_writes = on;
@@ -1570,6 +1704,7 @@ impl Session {
             program: std::sync::OnceLock::new(),
         });
         self.executed = vec![0; 0x10000];
+        self.notes = Notes { strategy: Some(self.img().identity.key().to_string()), bookmarks: Vec::new() };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
         let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None };
@@ -2418,6 +2553,164 @@ impl Session {
         map([("count", lines.len().into()), ("dropped", self.debug.log_dropped.into()), ("lines", Value::List(list))])
     }
 
+    // -------------------------------------------------------------------------- hex and compare
+
+    /// The region map of the machine's ROM as it is now (edits included), with the verified
+    /// ledger and the lookups recorded so far.
+    pub fn region_map(&self) -> RegionMap {
+        let (img, st) = (self.img(), self.st());
+        RegionMap::build(&st.cpu.bus, &img.code, img.ledger, Some(&st.cursor))
+    }
+
+    /// The strategy's notes (bookmarks).
+    pub fn notes(&self) -> &Notes {
+        &self.notes
+    }
+
+    fn inspect(&self, addr: u16) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let bus = &st.cpu.bus;
+        let m = self.region_map();
+        let r = m.at(addr);
+        let b = bus.peek8(addr);
+        let w = bus.peek16(addr);
+        let mut v = vec![
+            ("addr", hex(addr)),
+            ("u8", b.into()),
+            ("s8", (b as i8).into()),
+            ("binary", format!("{b:08b}").into()),
+            ("u16", w.into()),
+            ("s16", (w as i16).into()),
+            ("region", region_value(r)),
+            ("at", m.describe(addr).into()),
+        ];
+        // The value in units of the entry's element at `addr`.
+        let value = match (r.kind, r.scale) {
+            (RegionKind::Table, Some(k)) => Some(if r.signed { b as i8 as f64 } else { b as f64 } * k),
+            (RegionKind::Scalar, Some(k)) => {
+                let size = match r.layout {
+                    crate::regions::Layout::Array { size } => size,
+                    _ => (r.len() as u16).min(2),
+                };
+                let first = r.lo + (addr - r.lo) / size.max(1) * size.max(1);
+                let raw = if size == 2 { if r.signed { bus.peek16(first) as i16 as f64 } else { bus.peek16(first) as f64 } } else if r.signed { bus.peek8(first) as i8 as f64 } else { bus.peek8(first) as f64 };
+                Some(raw * k)
+            }
+            (RegionKind::Ram, _) => r.entry.as_ref().and_then(|e| e.strip_prefix("ram.")).and_then(|id| img.ledger?.ram(id)).map(|e| crate::ledger::read_ram(e, &st.cpu)),
+            _ => None,
+        };
+        v.push(("value", value.into()));
+        // Flags at this byte: every bit an entry names.
+        if let Some(l) = img.ledger {
+            let flags: Vec<Value> = l.flags.iter().filter(|f| f.addr == addr).map(|f| map([("bit", f.bit.into()), ("flag", format!("flag.{}", f.id).into()), ("name", f.name.clone().into()), ("set", (b >> f.bit & 1 == 1).into())])).collect();
+            if !flags.is_empty() {
+                v.push(("flags", Value::List(flags)));
+            }
+        }
+        v.push(("instruction", img.code.is_start(addr).then(|| st.cpu.decode_at(addr).to_string()).into()));
+        v.push(("executed", self.executed.get(addr as usize).copied().unwrap_or(0).into()));
+        let writer = bus.tap.as_deref().and_then(|t| t.last_writer(addr));
+        v.push(("last_writer", writer.map_or(Value::Null, |(pc, _)| hex(pc))));
+        v.push(("bookmarks", Value::List(self.notes.bookmarks_at(addr).map(|b| b.id.clone().into()).collect())));
+        map_vec(v)
+    }
+
+    /// The compared session, or the refusal.
+    fn other(&self) -> Result<&Session, String> {
+        self.compare.as_deref().filter(|s| s.state.is_some()).ok_or_else(|| "no image to compare with (send compare_load first)".into())
+    }
+
+    /// The two images aligned over the bytes each maps (`image_first..=image_last`), with both
+    /// region maps.
+    fn alignment(&self) -> Result<(cmp::Alignment, RegionMap, RegionMap), String> {
+        let other = self.other()?;
+        let rom = |s: &Session| -> (Vec<u8>, u32) {
+            let (img, bus) = (s.img(), &s.st().cpu.bus);
+            ((img.first as u32..=img.last as u32).map(|a| bus.peek8(a as u16)).collect(), img.first as u32)
+        };
+        let ((a, a0), (b, b0)) = (rom(self), rom(other));
+        Ok((cmp::align(&a, a0, &b, b0), self.region_map(), other.region_map()))
+    }
+
+    /// The differences left after `masks` (see [`Command::CompareBytes`]).
+    fn masked_differences(al: &cmp::Alignment, ma: &RegionMap, mb: &RegionMap, masks: &Masks) -> Vec<cmp::DiffRange> {
+        let in_ranges = |x: u32| masks.ranges.iter().any(|&(lo, hi)| x >= lo as u32 && x <= hi as u32);
+        let is = |m: &RegionMap, x: u32, k: RegionKind| m.at(x as u16).kind == k;
+        al.differences(|kind, a, b| match kind {
+            DiffKind::OnlyB => in_ranges(b) || (masks.header && is(mb, b, RegionKind::Header)) || (masks.fill && is(mb, b, RegionKind::Fill)),
+            DiffKind::OnlyA => in_ranges(a) || (masks.header && is(ma, a, RegionKind::Header)) || (masks.fill && is(ma, a, RegionKind::Fill)),
+            _ => in_ranges(a) || (masks.header && is(ma, a, RegionKind::Header)) || (masks.fill && is(ma, a, RegionKind::Fill) && is(mb, b, RegionKind::Fill)),
+        })
+    }
+
+    fn compare_bytes(&self, masks: Masks, limit: usize) -> Response {
+        let (al, ma, mb) = self.alignment()?;
+        let diffs = Self::masked_differences(&al, &ma, &mb, &masks);
+        let sum = |k: DiffKind| -> u32 { diffs.iter().filter(|d| d.kind == k).map(|d| if k == DiffKind::OnlyB { d.b_len } else { d.a_len }).sum() };
+        let same: u32 = al.ranges.iter().filter(|r| r.kind == DiffKind::Same).map(|r| r.a_len).sum();
+        let list: Vec<Value> = diffs
+            .iter()
+            .take(limit)
+            .map(|d| {
+                let only_b = d.kind == DiffKind::OnlyB;
+                map([
+                    ("kind", d.kind.name().into()),
+                    ("a", if only_b { Value::Null } else { hex(d.a as u16) }),
+                    ("a_len", d.a_len.into()),
+                    ("b", if d.kind == DiffKind::OnlyA { Value::Null } else { hex(d.b as u16) }),
+                    ("b_len", d.b_len.into()),
+                    ("at", if only_b { mb.describe(d.b as u16) } else { ma.describe(d.a as u16) }.into()),
+                ])
+            })
+            .collect();
+        let other = self.other()?;
+        let side = |s: &Session| {
+            let img = s.img();
+            map([("name", img.name.clone().into()), ("strategy", img.identity.key().to_string().into()), ("calibration", img.identity.calibration.short().into()), ("first", hex(img.first)), ("last", hex(img.last))])
+        };
+        Ok(map([
+            ("a", side(self)),
+            ("b", side(other)),
+            ("same_bytes", same.into()),
+            ("changed_bytes", sum(DiffKind::Changed).into()),
+            ("only_a_bytes", sum(DiffKind::OnlyA).into()),
+            ("only_b_bytes", sum(DiffKind::OnlyB).into()),
+            ("mask_header", masks.header.into()),
+            ("mask_fill", masks.fill.into()),
+            ("masks", mask_list(&masks.ranges)),
+            ("count", diffs.len().into()),
+            ("truncated", (diffs.len() > limit).into()),
+            ("ranges", Value::List(list)),
+        ]))
+    }
+
+    fn compare_regions(&self, masks: Masks) -> Response {
+        let (al, ma, mb) = self.alignment()?;
+        let diffs = Self::masked_differences(&al, &ma, &mb, &masks);
+        let (ba, bb) = (&self.st().cpu.bus, &self.other()?.st().cpu.bus);
+        let (in_a, only_b) = cmp::region_diffs(&diffs, &ma, &mb, &al, |x| ba.peek8(x), |x| bb.peek8(x));
+        let list: Vec<Value> = in_a
+            .iter()
+            .map(|d| {
+                let Value::Map(mut m) = region_value(&d.region) else { unreachable!() };
+                m.push(("changed".into(), d.changed.into()));
+                m.push(("b_lo".into(), d.b_lo.map(hex).into()));
+                m.push(("cells".into(), d.cells.into()));
+                m.push(("max_delta".into(), d.max_delta.into()));
+                Value::Map(m)
+            })
+            .collect();
+        let only: Vec<Value> = only_b
+            .iter()
+            .map(|(r, n)| {
+                let Value::Map(mut m) = region_value(r) else { unreachable!() };
+                m.push(("bytes".into(), (*n).into()));
+                Value::Map(m)
+            })
+            .collect();
+        Ok(map([("count", list.len().into()), ("regions", Value::List(list)), ("only_b", Value::List(only))]))
+    }
+
     /// The program database of the loaded image (built on first use, from the image as loaded:
     /// calibration edits do not change it).
     fn program(&self) -> Result<&Program, String> {
@@ -2751,6 +3044,48 @@ fn test_value(cpu: &Cpu, p: &DclProfile) -> Value {
 
 fn map_vec(pairs: Vec<(&str, Value)>) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+/// What a compare leaves out (see [`Command::CompareBytes`]).
+struct Masks {
+    header: bool,
+    fill: bool,
+    ranges: Vec<(u16, u16)>,
+}
+
+fn mask_list(masks: &[(u16, u16)]) -> Value {
+    Value::List(masks.iter().map(|&(lo, hi)| Value::List(vec![hex(lo), hex(hi)])).collect())
+}
+
+/// A region as the protocol gives it.
+fn region_value(r: &Region) -> Value {
+    let layout = match r.layout {
+        crate::regions::Layout::Plain => Value::Null,
+        crate::regions::Layout::Grid { cols } => map([("cols", cols.into())]),
+        crate::regions::Layout::Pairs { width } => map([("pair_bytes", (if width == Width::Word { 4u8 } else { 2 }).into())]),
+        crate::regions::Layout::Array { size } => map([("element_bytes", size.into())]),
+    };
+    map([
+        ("lo", hex(r.lo)),
+        ("hi", hex(r.hi)),
+        ("kind", r.kind.name().into()),
+        ("entry", r.entry.clone().into()),
+        ("name", r.name.clone().into()),
+        ("ledger", r.from_ledger.into()),
+        ("layout", layout),
+    ])
+}
+
+fn bookmark_value(b: &notes::Bookmark) -> Value {
+    map([
+        ("id", b.id.clone().into()),
+        ("name", b.name.clone().into()),
+        ("addr", hex(b.lo)),
+        ("len", (b.hi as u32 - b.lo as u32 + 1).into()),
+        ("comment", b.comment.clone().into()),
+        ("color", b.color.clone().into()),
+        ("calibration", b.calibration.clone().into()),
+    ])
 }
 
 /// How long `step_over`, `step_out` and `run_to` run at most when not told (emulated seconds).

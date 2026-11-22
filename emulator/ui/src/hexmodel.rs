@@ -1,0 +1,472 @@
+//! The hex workspace's model (`docs/plans/analysis-workbench.md` Part 5, HX1;
+//! `docs/plans/strategy-compare.md` CMP1): rows, colours, the overview strip, the selection
+//! footer, the decoded column and the ledger tree. No GPUI here, so all of it is unit-tested; the
+//! windows (`hex_window.rs`, `compare_window.rs`) only draw what this computes.
+//!
+//! Colours (`theme::RegionPalette`): a byte's text takes its region's colour (a ledger entry's kind, else what the program
+//! database says), the way ImHex colours bytes by the pattern that covers them. In a compare,
+//! a byte that differs takes the diff colour instead: `live` for changed (the palette's role for
+//! changed bytes), and the region palette's only-A and only-B colours.
+
+use crate::theme::{RegionPalette, Tokens};
+#[cfg(test)]
+use crate::theme::ThemeKind;
+use gpui_kit::Rgba;
+
+/// A text colour (an alias, so a signature does not read as a colour literal to the theme lint).
+type Colour = Rgba;
+use eec_emu::compare::{DiffKind, DiffRange};
+use eec_emu::ledger::{self, RamLoc, StrategyLedger};
+use eec_emu::regions::{Layout, Region, RegionKind, RegionMap};
+use eec_emu::tables::Width;
+use eec_emu::Cpu;
+
+// ------------------------------------------------------------------------- colours
+
+/// The hex workspace's use of the region palette (`theme::RegionPalette`).
+pub trait RegionColours {
+    fn of(&self, kind: RegionKind) -> Colour;
+    fn of_diff(&self, t: &Tokens, diff: Option<DiffKind>, kind: RegionKind) -> Colour;
+}
+
+impl RegionColours for RegionPalette {
+    /// The text colour of a byte in a region of `kind`.
+    fn of(&self, kind: RegionKind) -> Colour {
+        match kind {
+            RegionKind::Table => self.table,
+            RegionKind::Curve => self.curve,
+            RegionKind::Scalar => self.scalar,
+            RegionKind::Flag => self.flag,
+            RegionKind::Ram => self.ram,
+            RegionKind::Code => self.code,
+            RegionKind::Args => self.args,
+            RegionKind::JumpCell => self.jump,
+            RegionKind::Vector | RegionKind::Header => self.header,
+            RegionKind::Data | RegionKind::Register | RegionKind::Memory => self.data,
+            RegionKind::Fill | RegionKind::ZeroRegister | RegionKind::Sfr => self.fill,
+        }
+    }
+
+    /// The text colour of a compared byte: its diff's, else its region's.
+    fn of_diff(&self, t: &Tokens, diff: Option<DiffKind>, kind: RegionKind) -> Colour {
+        match diff {
+            Some(DiffKind::Changed) => t.c.live,
+            Some(DiffKind::OnlyA) => self.only_a,
+            Some(DiffKind::OnlyB) => self.only_b,
+            _ => self.of(kind),
+        }
+    }
+}
+
+// ------------------------------------------------------------------------- rows
+
+/// Bytes per row when nothing sets it.
+pub const DEFAULT_WIDTH: u16 = 16;
+
+/// The rows of a hex view over `lo..=hi`, `width` bytes each, aligned so that a row starts at
+/// `align` (a table's first cell, so each table row is one hex row).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HexRows {
+    pub lo: u16,
+    pub hi: u16,
+    pub width: u16,
+    /// The first row's start (at or before `lo`; below 0 when `lo` is near 0).
+    pub origin: i64,
+}
+
+impl HexRows {
+    pub fn new(lo: u16, hi: u16, width: u16, align: u16) -> HexRows {
+        let width = width.clamp(1, 64);
+        let w = width as i64;
+        let origin = lo as i64 - (lo as i64 - align as i64).rem_euclid(w);
+        HexRows { lo, hi, width, origin }
+    }
+
+    pub fn count(&self) -> usize {
+        ((self.hi as i64 - self.origin) / self.width as i64 + 1) as usize
+    }
+
+    /// The addresses of row `r` that are in range.
+    pub fn row(&self, r: usize) -> std::ops::RangeInclusive<u32> {
+        let start = self.row_start(r);
+        (start.max(self.lo as i64) as u32)..=((start + self.width as i64 - 1).min(self.hi as i64) as u32)
+    }
+
+    /// The row's first address (before `lo` on the first row when it does not line up).
+    pub fn row_start(&self, r: usize) -> i64 {
+        self.origin + r as i64 * self.width as i64
+    }
+
+    /// The row holding `addr`.
+    pub fn row_of(&self, addr: u16) -> usize {
+        ((addr as i64 - self.origin).max(0) / self.width as i64) as usize
+    }
+}
+
+/// The row width and alignment the view uses when it follows the entry at `addr`: a table's
+/// column count from its first cell, else 16 from 0.
+pub fn follow(map: &RegionMap, addr: u16) -> (u16, u16) {
+    match map.row_width(addr) {
+        Some(w) => (w, map.at(addr).lo),
+        None => (DEFAULT_WIDTH, 0),
+    }
+}
+
+// ------------------------------------------------------------------------- selection
+
+/// A selection: where it was started and where it is now (inclusive either way).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub anchor: u16,
+    pub cursor: u16,
+}
+
+impl Selection {
+    pub fn at(addr: u16) -> Selection {
+        Selection { anchor: addr, cursor: addr }
+    }
+
+    pub fn lo(&self) -> u16 {
+        self.anchor.min(self.cursor)
+    }
+
+    pub fn hi(&self) -> u16 {
+        self.anchor.max(self.cursor)
+    }
+
+    pub fn contains(&self, a: u16) -> bool {
+        a >= self.lo() && a <= self.hi()
+    }
+
+    pub fn len(&self) -> u32 {
+        self.hi() as u32 - self.lo() as u32 + 1
+    }
+
+    /// `0x9574 - 0x95C3 (0x50 | 80 bytes)` and what the cursor is (`table.spark_base row 0 col 0`).
+    pub fn footer(&self, map: &RegionMap) -> String {
+        let n = self.len();
+        let span = if n == 1 { format!("0x{:04X} (1 byte)", self.lo()) } else { format!("0x{:04X} - 0x{:04X} (0x{n:X} | {n} bytes)", self.lo(), self.hi()) };
+        format!("{span}  {}", map.describe(self.cursor))
+    }
+}
+
+// ------------------------------------------------------------------------- decoded column
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decode {
+    Ascii,
+    /// Each byte as a signed number.
+    Signed,
+    /// Table and scalar cells in the entry's units; other bytes as dots.
+    Units,
+}
+
+impl Decode {
+    pub const ALL: [Decode; 3] = [Decode::Ascii, Decode::Signed, Decode::Units];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Decode::Ascii => "ASCII",
+            Decode::Signed => "Signed",
+            Decode::Units => "Units",
+        }
+    }
+
+    /// Characters each byte takes in the column.
+    pub fn cell_width(self) -> usize {
+        match self {
+            Decode::Ascii => 1,
+            Decode::Signed => 5,
+            Decode::Units => 7,
+        }
+    }
+
+    /// One byte's text, `cell_width` characters wide.
+    pub fn cell(self, b: u8, region: &Region) -> String {
+        match self {
+            Decode::Ascii => (if (0x20..0x7F).contains(&b) { b as char } else { '.' }).to_string(),
+            Decode::Signed => format!("{:>5}", b as i8),
+            Decode::Units => match (region.kind, region.scale) {
+                (RegionKind::Table, Some(k)) => {
+                    let v = if region.signed { b as i8 as f64 } else { b as f64 } * k;
+                    format!("{:>7}", compact(v))
+                }
+                _ => format!("{:>7}", "."),
+            },
+        }
+    }
+}
+
+/// A number in at most 6 characters: `34`, `-2.5`, `0.023`.
+pub fn compact(v: f64) -> String {
+    for d in 0..4 {
+        let s = format!("{v:.d$}");
+        let back: f64 = s.parse().unwrap_or(v);
+        if (back - v).abs() < 1e-9 || d == 3 {
+            return if s.len() > 6 { format!("{v:.0}") } else { s };
+        }
+    }
+    unreachable!()
+}
+
+// ------------------------------------------------------------------------- overview strip
+
+/// One cell of the overview strip: the kind most of its bytes are (calibration kinds win over
+/// code and data when present, so tables show in a strip of thousands of bytes per cell), and
+/// in a compare whether any of its bytes differ.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StripCell {
+    pub kind: RegionKind,
+    pub diff: Option<DiffKind>,
+}
+
+/// The overview strip of `lo..=hi` in `cells` cells.
+pub fn strip(map: &RegionMap, lo: u16, hi: u16, cells: usize, diffs: &[DiffRange], side_b: bool) -> Vec<StripCell> {
+    let span = hi as u32 - lo as u32 + 1;
+    let cells = cells.clamp(1, span as usize);
+    (0..cells)
+        .map(|i| {
+            let a = lo as u32 + (i as u64 * span as u64 / cells as u64) as u32;
+            let b = lo as u32 + ((i as u64 + 1) * span as u64 / cells as u64) as u32 - 1;
+            let mut counts: Vec<(RegionKind, u32)> = Vec::new();
+            for r in map.overlapping(a as u16, b as u16) {
+                let n = (r.hi as u32).min(b) - (r.lo as u32).max(a) + 1;
+                match counts.iter_mut().find(|c| c.0 == r.kind) {
+                    Some(c) => c.1 += n,
+                    None => counts.push((r.kind, n)),
+                }
+            }
+            let kind = counts
+                .iter()
+                .filter(|c| c.0.is_calibration())
+                .max_by_key(|c| c.1)
+                .or_else(|| counts.iter().max_by_key(|c| c.1))
+                .map_or(RegionKind::Data, |c| c.0);
+            let diff = diffs
+                .iter()
+                .filter(|d| (d.kind == DiffKind::OnlyB) == side_b || d.kind == DiffKind::Changed)
+                .find(|d| {
+                    let (s, n) = if side_b { (d.b, d.b_len) } else { (d.a, d.a_len) };
+                    n > 0 && s <= b && s + n - 1 >= a
+                })
+                .map(|d| d.kind);
+            StripCell { kind, diff }
+        })
+        .collect()
+}
+
+/// The diff a byte is in, on one side of a compare.
+pub fn diff_at(diffs: &[DiffRange], addr: u16, side_b: bool) -> Option<DiffKind> {
+    let a = addr as u32;
+    diffs
+        .iter()
+        .find(|d| {
+            let (s, n) = if side_b { (d.b, d.b_len) } else { (d.a, d.a_len) };
+            n > 0 && a >= s && a < s + n && (d.kind == DiffKind::Changed || (d.kind == DiffKind::OnlyB) == side_b)
+        })
+        .map(|d| d.kind)
+}
+
+// ------------------------------------------------------------------------- ledger tree
+
+/// One row of the ledger tree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeRow {
+    /// `tables`, `curves`, `scalars`, `flags`, `ram`.
+    pub section: &'static str,
+    pub entry: String,
+    pub name: String,
+    pub addr: u16,
+    pub len: u32,
+    /// `table 10x8 u8`, `curve 9 byte pairs`, `word s`, `bit 3`, `word s ×0.25`.
+    pub layout: String,
+    /// The value now: a RAM variable or scalar in its units, a flag 0 or 1; `None` for tables
+    /// and curves.
+    pub value: Option<f64>,
+    pub unit: String,
+}
+
+/// The ledger's entries as tree rows, RAM values read live from `cpu`.
+pub fn ledger_rows(l: &StrategyLedger, map: &RegionMap, cpu: &Cpu) -> Vec<TreeRow> {
+    let mut v = Vec::new();
+    let len_of = |id: &str| map.regions().iter().find(|r| r.entry.as_deref() == Some(id)).map_or(1, |r| r.len());
+    for t in &l.tables {
+        let d = &t.def;
+        let id = format!("table.{}", t.id);
+        v.push(TreeRow {
+            section: "tables",
+            len: len_of(&id),
+            entry: id,
+            name: d.name.clone(),
+            addr: d.addr,
+            layout: format!("table {}x{} {}", d.ncols(), d.nrows(), if d.signed { "s8" } else { "u8" }),
+            value: None,
+            unit: d.unit.clone(),
+        });
+    }
+    for f in &l.functions {
+        let d = &f.def;
+        let id = format!("function.{}", f.id);
+        let len = len_of(&id);
+        let pair = if d.width == Width::Word { 4 } else { 2 };
+        v.push(TreeRow {
+            section: "curves",
+            entry: id,
+            name: d.name.clone(),
+            addr: d.addr,
+            len,
+            layout: format!("curve {} {} pairs", len / pair, if d.width == Width::Word { "word" } else { "byte" }),
+            value: None,
+            unit: d.y_unit.clone(),
+        });
+    }
+    for s in &l.scalars {
+        let Some(addr) = s.addr else { continue };
+        let w = s.width.unwrap_or(Width::Byte);
+        let raw = match (w, s.signed) {
+            (Width::Byte, false) => cpu.bus.peek8(addr) as f64,
+            (Width::Byte, true) => cpu.bus.peek8(addr) as i8 as f64,
+            (Width::Word, false) => cpu.bus.peek16(addr) as f64,
+            (Width::Word, true) => cpu.bus.peek16(addr) as i16 as f64,
+        };
+        v.push(TreeRow {
+            section: "scalars",
+            entry: format!("scalar.{}", s.id),
+            name: s.name.clone(),
+            addr,
+            len: (if w == Width::Word { 2 } else { 1 }) * s.count.max(1) as u32,
+            layout: format!("{}{}{}", if w == Width::Word { "word" } else { "byte" }, if s.signed { " s" } else { "" }, if s.count > 1 { format!(" x{}", s.count) } else { String::new() }),
+            value: Some(raw * s.scale.unwrap_or(1.0)),
+            unit: s.unit.clone().unwrap_or_default(),
+        });
+    }
+    for f in &l.flags {
+        v.push(TreeRow {
+            section: "flags",
+            entry: format!("flag.{}", f.id),
+            name: f.name.clone(),
+            addr: f.addr,
+            len: 1,
+            layout: format!("bit {}", f.bit),
+            value: Some((cpu.bus.peek8(f.addr) >> f.bit & 1) as f64),
+            unit: String::new(),
+        });
+    }
+    for e in &l.ram {
+        let (addr, len, layout) = match &e.loc {
+            RamLoc::Bit { addr, bit } => (*addr, 1, format!("bit {bit}")),
+            RamLoc::Value { addr, width, signed, .. } => (*addr, if *width == Width::Word { 2 } else { 1 }, format!("{}{}", if *width == Width::Word { "word" } else { "byte" }, if *signed { " s" } else { "" })),
+            RamLoc::Sum(terms) => (terms.first().map_or(0, |t| t.addr), terms.len() as u32, format!("sum of {}", terms.len())),
+        };
+        let scale = e.scale.filter(|k| *k != 1.0).map(|k| format!(" ×{k}")).unwrap_or_default();
+        v.push(TreeRow {
+            section: "ram",
+            entry: format!("ram.{}", e.id),
+            name: e.name.clone(),
+            addr,
+            len,
+            layout: format!("{layout}{scale}"),
+            value: Some(ledger::read_ram(e, cpu)),
+            unit: e.unit.clone().unwrap_or_default(),
+        });
+    }
+    v
+}
+
+/// The `kind` of a layout for people.
+pub fn layout_text(r: &Region) -> String {
+    match r.layout {
+        Layout::Grid { cols } => format!("{cols} columns"),
+        Layout::Pairs { width: Width::Word } => "word pairs".into(),
+        Layout::Pairs { width: Width::Byte } => "byte pairs".into(),
+        Layout::Array { size } => format!("{size}-byte elements"),
+        Layout::Plain => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::ThemeKind;
+    use eec_emu::identity;
+    use eec_emu::Bus;
+
+    fn contrast(a: Rgba, b: Rgba) -> f64 {
+        let lum = |c: Rgba| {
+            let f = |x: f32| {
+                let x = x as f64;
+                if x <= 0.03928 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn region_colours_meet_the_contrast_floor() {
+        for k in ThemeKind::ALL {
+            let (p, list) = (RegionPalette::for_theme(k), k.tokens().c.list);
+            for (n, c) in [
+                ("table", p.table),
+                ("curve", p.curve),
+                ("scalar", p.scalar),
+                ("flag", p.flag),
+                ("ram", p.ram),
+                ("code", p.code),
+                ("args", p.args),
+                ("jump", p.jump),
+                ("header", p.header),
+                ("data", p.data),
+                ("fill", p.fill),
+                ("only_a", p.only_a),
+                ("only_b", p.only_b),
+            ] {
+                let r = contrast(c, list);
+                assert!(r >= 4.5, "{k:?} {n} on list: {r:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn rows_align_to_a_table() {
+        // A 10-column table at 0x9574 in a view from 0x9500.
+        let rows = HexRows::new(0x9500, 0x96FF, 10, 0x9574);
+        assert_eq!(rows.row_start(rows.row_of(0x9574)), 0x9574);
+        assert_eq!(rows.row_start(rows.row_of(0x957E)), 0x957E);
+        // The first row starts at or before lo, and the last holds hi.
+        assert!(rows.origin <= 0x9500 && 0x9500 - rows.origin < 10);
+        // Near address 0 the first row starts below it.
+        let low = HexRows::new(0, 0x40, 10, 0x15);
+        assert_eq!((low.origin, low.row_start(low.row_of(0x15))), (-9, 0x15));
+        assert_eq!(low.row(0), 0..=0);
+        assert!(rows.row(rows.count() - 1).contains(&0x96FF));
+        // Sixteen from 0 over the whole map.
+        let all = HexRows::new(0, 0xFFFF, 16, 0);
+        assert_eq!((all.count(), all.row_start(1), *all.row(4095).end()), (4096, 16, 0xFFFF));
+    }
+
+    #[test]
+    fn selection_footer() {
+        let mut rom = vec![0xFF; 0x8000];
+        rom[0] = 0x27;
+        rom[1] = 0xFE;
+        let mut bus = Bus::new();
+        bus.load_rom(&rom).unwrap();
+        let map = RegionMap::build(&bus, &identity::code_map(&bus), None, None);
+        let s = Selection { anchor: 0x3050, cursor: 0x3000 };
+        assert_eq!(s.footer(&map), "0x3000 - 0x3050 (0x51 | 81 bytes)  fill");
+        assert_eq!(Selection::at(0x2000).footer(&map), "0x2000 (1 byte)  code");
+        let cells = strip(&map, 0x2000, 0x9FFF, 8, &[], false);
+        assert_eq!(cells.len(), 8);
+        assert_eq!(cells[7].kind, RegionKind::Fill);
+    }
+
+    #[test]
+    fn compact_numbers() {
+        assert_eq!(compact(34.0), "34");
+        assert_eq!(compact(-2.5), "-2.5");
+        assert_eq!(compact(0.0234375), "0.023");
+        assert_eq!(compact(1234567.0), "1234567");
+    }
+}

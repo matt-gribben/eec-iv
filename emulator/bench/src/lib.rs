@@ -303,6 +303,60 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec { name: "debug_log", about: "The lines log points wrote.", fields: &[f("last", "integer", Optional, "only the last n lines")] },
     CommandSpec {
+        name: "regions",
+        about: "The region map over lo..hi: what every byte is (ledger entry, recorded lookup, code, arguments, jump cell, vector, header, fill, data, RAM).",
+        fields: &[f("lo", ADDR, Optional, "default 0x0000"), f("hi", ADDR, Optional, "default 0xFFFF")],
+    },
+    CommandSpec {
+        name: "inspect",
+        about: "The data inspector at addr: the byte read every way, its region and entry with the value in units, the instruction there, its last writer.",
+        fields: &[f("addr", ADDR, Required, "")],
+    },
+    CommandSpec {
+        name: "bookmark",
+        about: "Adds (or replaces, by id) a bookmark in the strategy's notes.",
+        fields: &[
+            f("name", "string", Required, ""),
+            f("addr", ADDR, Required, "first byte"),
+            f("len", "integer 1-65535", Optional, "bytes; default 1"),
+            f("id", "letters, digits and _", Optional, "default: from the name"),
+            f("comment", "string", Optional, ""),
+            f("color", "string", Optional, "a colour name or #rrggbb"),
+            f("this_calibration", "true or false", Optional, "only for the loaded image's calibration; default false"),
+        ],
+    },
+    CommandSpec { name: "unbookmark", about: "Removes a bookmark.", fields: &[f("id", "string", Required, "")] },
+    CommandSpec { name: "bookmarks", about: "The strategy's bookmarks.", fields: &[] },
+    CommandSpec {
+        name: "notes",
+        about: "The strategy's notes as notes.toml text; with text, replaces them from it first.",
+        fields: &[f("text", "notes.toml text", Optional, "")],
+    },
+    CommandSpec {
+        name: "compare_load",
+        about: "Loads a second image to compare the loaded one with (same ledgers, a session of its own).",
+        fields: &[f("path", "file path", Required, "relative to the script or working directory"), f("image_hash", "string", Optional, "the expected image hash (replay)")],
+    },
+    CommandSpec {
+        name: "compare_bytes",
+        about: "The bytes that differ between the loaded image (as edited) and the compared one, aligned on the CPU map.",
+        fields: &[
+            f("mask_header", "true or false", Optional, "leave out the image header (the checksum fix); default true"),
+            f("mask_fill", "true or false", Optional, "leave out fill only one side has, or fill on both sides; default true"),
+            f("masks", "list of [lo, hi] address pairs", Optional, "more ranges to leave out"),
+            f("limit", "integer", Optional, "ranges listed; default 200"),
+        ],
+    },
+    CommandSpec {
+        name: "compare_regions",
+        about: "The regions of the loaded image with differences in them (tables with cells and the largest difference in units), and the compared image's regions with bytes only it has.",
+        fields: &[
+            f("mask_header", "true or false", Optional, "default true"),
+            f("mask_fill", "true or false", Optional, "default true"),
+            f("masks", "list of [lo, hi] address pairs", Optional, ""),
+        ],
+    },
+    CommandSpec {
         name: "track_writes",
         about: "Keep the last writer of every byte below 0x2000 from the next run on, or stop (dropping the record). Kept anyway while a breakpoint or watchpoint is set; costs run speed.",
         fields: &[f("on", "true or false", Required, "")],
@@ -643,6 +697,24 @@ fn pid_rows(v: &Json) -> Result<Vec<Vec<u8>>, String> {
     }
 }
 
+/// `[[lo, hi], ...]` inclusive address pairs.
+fn masks(v: &Json) -> Result<Vec<(u16, u16)>, String> {
+    let Json::Array(items) = v else { return Err(format!("must be a list of [lo, hi] pairs, not {v}")) };
+    items
+        .iter()
+        .map(|p| match p {
+            Json::Array(x) if x.len() == 2 => {
+                let (lo, hi) = (addr(&x[0])?, addr(&x[1])?);
+                if lo > hi {
+                    return Err(format!("mask [{lo:#06X}, {hi:#06X}]: lo is above hi"));
+                }
+                Ok((lo, hi))
+            }
+            other => Err(format!("each mask must be [lo, hi], not {other}")),
+        })
+        .collect()
+}
+
 fn watch_on(v: &Json) -> Result<WatchOn, String> {
     let s = string(v)?;
     WatchOn::parse(&s).ok_or_else(|| format!("must be \"write\", \"change\", \"read\" or \"access\", not \"{s}\""))
@@ -811,6 +883,43 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "last_writer" => Command::LastWriter { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
         "debug_log" => Command::DebugLog { last: a.opt("last", usizev)? },
         "track_writes" => Command::TrackWrites { on: a.req("on", boolean)? },
+        "regions" => Command::Regions { lo: a.opt("lo", addr)?.unwrap_or(0), hi: a.opt("hi", addr)?.unwrap_or(0xFFFF) },
+        "inspect" => Command::Inspect { addr: a.req("addr", addr)? },
+        "bookmark" => Command::Bookmark {
+            id: a.opt("id", string)?,
+            name: a.req("name", string)?,
+            addr: a.req("addr", addr)?,
+            len: a.opt("len", u16v)?.unwrap_or(1).max(1),
+            comment: a.opt("comment", string)?.unwrap_or_default(),
+            color: a.opt("color", string)?,
+            this_calibration: a.opt("this_calibration", boolean)?.unwrap_or(false),
+        },
+        "unbookmark" => Command::Unbookmark { id: a.req("id", string)? },
+        "bookmarks" => Command::Bookmarks,
+        "notes" => Command::Notes { text: a.opt("text", string)? },
+        "compare_load" => {
+            let path = a.req("path", string)?;
+            let full = base.join(&path);
+            let image = std::fs::read(&full).map_err(|e| format!("compare_load: cannot read {}: {e}", full.display()))?;
+            if let Some(want) = a.opt("image_hash", string)? {
+                let got = image_hash(&image);
+                if got != want {
+                    return Err(format!("compare_load: {} has image_hash {got}, but the request expects {want}", full.display()));
+                }
+            }
+            Command::CompareLoad { path, image }
+        }
+        "compare_bytes" => Command::CompareBytes {
+            mask_header: a.opt("mask_header", boolean)?.unwrap_or(true),
+            mask_fill: a.opt("mask_fill", boolean)?.unwrap_or(true),
+            masks: a.opt("masks", masks)?.unwrap_or_default(),
+            limit: a.opt("limit", usizev)?.unwrap_or(200),
+        },
+        "compare_regions" => Command::CompareRegions {
+            mask_header: a.opt("mask_header", boolean)?.unwrap_or(true),
+            mask_fill: a.opt("mask_fill", boolean)?.unwrap_or(true),
+            masks: a.opt("masks", masks)?.unwrap_or_default(),
+        },
         "a9l_readings" => Command::A9lReadings,
         "codes" => Command::Codes,
         "routine" => {

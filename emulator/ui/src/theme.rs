@@ -337,6 +337,66 @@ impl ThemeKind {
     }
 }
 
+/// Text colours for each region kind and the compare's one-sided bytes, per theme. Each reads at
+/// 4.5:1 on the theme's `list` colour (`hexmodel::tests::region_colours_meet_the_contrast_floor`).
+#[derive(Clone, Copy, Debug)]
+pub struct RegionPalette {
+    pub table: Rgba,
+    pub curve: Rgba,
+    pub scalar: Rgba,
+    pub flag: Rgba,
+    pub ram: Rgba,
+    pub code: Rgba,
+    pub args: Rgba,
+    pub jump: Rgba,
+    pub header: Rgba,
+    pub data: Rgba,
+    pub fill: Rgba,
+    pub only_a: Rgba,
+    pub only_b: Rgba,
+}
+
+pub const MODERN_REGIONS: RegionPalette = RegionPalette {
+    table: hex(0x5AC8FA),
+    curve: hex(0xBF8CFF),
+    scalar: hex(0xFFB86B),
+    flag: hex(0xFF7EB6),
+    ram: hex(0x7EE0A1),
+    code: hex(0xB4B5BB),
+    args: hex(0xD8C88A),
+    jump: hex(0x9FD7D0),
+    header: hex(0xE0E0A0),
+    data: hex(0xECECEF),
+    fill: hex(0x8E8F96),
+    only_a: hex(0xFF9F0A),
+    only_b: hex(0x64D2FF),
+};
+
+pub const RETRO_REGIONS: RegionPalette = RegionPalette {
+    table: hex(0x00507A),
+    curve: hex(0x5B2A99),
+    scalar: hex(0x8A4B00),
+    flag: hex(0x99004D),
+    ram: hex(0x006B2E),
+    code: hex(0x202020),
+    args: hex(0x5E5200),
+    jump: hex(0x00605A),
+    header: hex(0x5E5E00),
+    data: hex(0x000000),
+    fill: hex(0x6D6D6D),
+    only_a: hex(0x6B3E00),
+    only_b: hex(0x004C78),
+};
+
+impl RegionPalette {
+    pub fn for_theme(kind: ThemeKind) -> &'static RegionPalette {
+        match kind {
+            ThemeKind::Modern => &MODERN_REGIONS,
+            ThemeKind::Retro => &RETRO_REGIONS,
+        }
+    }
+}
+
 /// Every theme's tokens (the tests run over all of them).
 #[cfg(test)]
 pub const THEMES: &[&Tokens] = &[&MODERN, &RETRO];
