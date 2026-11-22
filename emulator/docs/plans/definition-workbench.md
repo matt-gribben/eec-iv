@@ -5,11 +5,18 @@
 the format is [ledger-format.md](./ledger-format.md)). For A9L the work of phases 2 and 3 was done by
 hand, with a patched census build of `eec-bench` rather than tool commands: every calibration
 lookup traced, run and defined in the GUFB ledger (`f11f35f`;
-`research/05-hardware-io/a9l-definition/`, census rows 137 of 139, the other two RAM). Not built:
-phases 2, 3, 4b, 5 and 6 as tool features. Queued, not built: a "copy details" action for a lookup
-with no definition (ledger-format.md §4.20) with the phase 2 discovery, and the same census and
-definition for other strategies, ANY1 next. Nothing else below is implemented except what
-"Already in place" lists.
+`research/05-hardware-io/a9l-definition/`, census rows 137 of 139, the other two RAM). Built on
+branch `copy-details` (2026-11-22): the "copy details" action (ledger-format.md §4.20) and the
+phase 2 minimum below it. The lookup record keeps each lookup's call sites (the return address on
+the stack, `TableCursor::callers`; every A9L call site a held run records is in the census);
+`src/details.rs` builds one table's or curve's details (layout, raw cells, each call with the code
+around it and where each argument comes from, the stores after it, a ledger entry template); the
+session and `eec-bench` answer `lookup_details` and `undefined` (the lookups read that the
+definition lacks, each with its details on request); the UI has a Copy button on each table and
+curve. Not built: the rest of phase 2 (static call sites, coverage, axis breakpoints, scalars and
+flags), and phases 3, 4b, 5 and 6 as tool features. Queued: the same census and definition for
+other strategies, ANY1 next. Nothing else below is implemented except what "Already in place" and
+this paragraph list.
 **Scope:** `eec-emu` core (`src/`), a new front-end crate for the agent interface, `eec-ui`.
 
 ## Goal
@@ -205,5 +212,6 @@ the repo. The blind test (phase 6) is on a strategy with no notes.
 
 ## Next step
 
-Phase 1 and 4a are built, and A9L is defined by hand (Status). Next: the phase 2 discovery report
-with the "copy details" action for undefined lookups, and the census and definition of ANY1.
+Phase 1 and 4a are built, A9L is defined by hand, and the "copy details" action with the
+`undefined` list is built (Status). Next: the census and definition of ANY1, driven from
+`undefined` and `lookup_details`, and the rest of the phase 2 discovery report.

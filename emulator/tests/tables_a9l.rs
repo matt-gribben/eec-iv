@@ -248,3 +248,49 @@ fn other_strategies_record_their_lookups() {
         }
     }
 }
+
+/// Each lookup keeps the call sites it was called from (the return address on the stack, and
+/// the call instruction before it). Every call site a held A9L run records is one the A9L census
+/// lists for that address (`research/05-hardware-io/a9l-definition/census.tsv`, `call_pcs`, which
+/// the census build recorded the same way), and the injector-timing table 0x9160 is called from
+/// 4d58 through UTabLu16 (36db), as the listing shows.
+#[test]
+fn lookups_keep_their_call_sites() {
+    let Some(rom) = common::a9l_image() else { return };
+    let census = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../research/05-hardware-io/a9l-definition/census.tsv")).expect("census.tsv");
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let mut e = EngineSim::a9l();
+    let mut cursor = TableCursor::for_image(&cpu.bus);
+    e.ctl.hold_rpm = true;
+    e.set_temperature(88.0);
+    run(&mut cpu, &mut e, &mut cursor, 1.0);
+    e.ctl.mode = EngineMode::Crank;
+    run(&mut cpu, &mut e, &mut cursor, 3.0);
+    e.ctl.rpm = 2000.0;
+    e.ctl.throttle = 0.15;
+    run(&mut cpu, &mut e, &mut cursor, 4.0);
+    let hooks = cursor.hooks();
+    let table_hook = hooks.table.unwrap().pc;
+    let fn_hook = |word: bool| if word { hooks.word_fn.unwrap().entry } else { hooks.byte_fn.unwrap().entry };
+    let tables = cursor.tables().into_iter().map(|t| (t.0, table_hook));
+    let functions = cursor.functions().into_iter().map(|(a, h)| (a, fn_hook(h.word)));
+    let mut checked = 0;
+    for (addr, hook) in tables.chain(functions) {
+        let listed: Vec<u16> = census
+            .lines()
+            .find(|l| l.starts_with(&format!("0x{addr:04X}\t")))
+            .map(|l| l.split('\t').nth(7).unwrap_or("").split_whitespace().filter_map(|c| u16::from_str_radix(c.split(['(', '*']).next().unwrap(), 16).ok()).collect())
+            .unwrap_or_default();
+        let callers = cursor.callers(addr);
+        assert!(!callers.is_empty(), "{addr:04X}: no call site recorded");
+        for ret in callers {
+            let (pc, _) = tables::call_site(&cpu, ret, hook).unwrap_or_else(|| panic!("{addr:04X}: no call before {ret:04X}"));
+            assert!(listed.contains(&pc), "{addr:04X}: call at {pc:04X} is not in the census ({listed:04X?})");
+            checked += 1;
+        }
+    }
+    eprintln!("{checked} call sites checked against the census");
+    assert!(checked > 40, "{checked}");
+    let injector: Vec<_> = cursor.callers(0x9160).iter().map(|&r| tables::call_site(&cpu, r, table_hook)).collect();
+    assert_eq!(injector, vec![Some((0x4D58, 0x36DB))]);
+}

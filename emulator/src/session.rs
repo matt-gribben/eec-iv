@@ -52,6 +52,7 @@ use crate::cpu::{Cpu, Event};
 use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::harness::{self, A9lBench, InputModel};
+use crate::details::{self, LookupKind};
 use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
 use crate::machine_with_rom;
@@ -302,6 +303,14 @@ pub enum Command {
     /// current machine when `b` is `None`).
     Diff { a: String, b: Option<String> },
     Lookups,
+    /// Everything known about one table or curve the strategy reads (or the ledger defines), to
+    /// define it from: layout, raw cells, call sites with their code and argument sources, the
+    /// stores after each call, and a ledger entry template ([`crate::details`]). `kind` is needed
+    /// only where a table and a curve share the address.
+    LookupDetails { addr: u16, kind: Option<LookupKind> },
+    /// The lookups read since the last load, reset or key cycle that the verified definition does
+    /// not have (all of them with no definition), with each one's details when `details`.
+    Undefined { details: bool },
     /// The built-in definition verified for the image's strategy: its tables and functions, and
     /// how the image matched (verified, related to a verified strategy, or neither).
     Definition,
@@ -445,6 +454,13 @@ impl Command {
                 put("nibble", (*nibble).into());
                 put("param", (*param).into());
             }
+            Command::LookupDetails { addr, kind } => {
+                put("addr", hex(*addr));
+                if let Some(k) = kind {
+                    put("kind", k.name().into());
+                }
+            }
+            Command::Undefined { details } => put("details", (*details).into()),
             Command::DclBaud { baud } => put("baud", (*baud).into()),
             Command::DclPids { rows } => put("pids", Value::List(rows.iter().map(|r| Value::List(r.iter().map(|p| (*p).into()).collect())).collect())),
             Command::DclKoeo { max_blocks, numberless } => {
@@ -590,6 +606,8 @@ impl Command {
             | Command::Snapshots
             | Command::Diff { .. }
             | Command::Lookups
+            | Command::LookupDetails { .. }
+            | Command::Undefined { .. }
             | Command::Definition
             | Command::TableCells { .. }
             | Command::FunctionPoints { .. }
@@ -655,6 +673,8 @@ impl Command {
             Command::Snapshots => "snapshots",
             Command::Diff { .. } => "diff",
             Command::Lookups => "lookups",
+            Command::LookupDetails { .. } => "lookup_details",
+            Command::Undefined { .. } => "undefined",
             Command::Definition => "definition",
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
@@ -938,6 +958,8 @@ struct Image {
     offset: usize,
     /// The image's identity, computed once at load (`identity::identify`).
     identity: identity::Identity,
+    /// The code the identity walk reached (instruction starts), for lookup details.
+    code: identity::CodeMap,
     /// How the session's ledgers relate to it on the definition side: `Registry::match_image`,
     /// or `Registry::related` when the verified ledger has no definition (a stub).
     ledger_match: LedgerMatch,
@@ -1159,6 +1181,8 @@ impl Session {
             Command::Snapshots => Ok(self.snapshot_list()),
             Command::Diff { a, b } => self.diff(&a, b.as_deref()),
             Command::Lookups => Ok(self.lookups()),
+            Command::LookupDetails { addr, kind } => self.lookup_details(addr, kind).map(|d| d.value()),
+            Command::Undefined { details } => Ok(self.undefined(details)),
             Command::Definition => Ok(self.definition()),
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
@@ -1276,6 +1300,7 @@ impl Session {
             last: (0x2000 + len - 1) as u16,
             offset,
             identity: id,
+            code: map,
             ledger_match,
             matched,
             definition,
@@ -1806,6 +1831,46 @@ impl Session {
             })
             .collect();
         map([("tables", Value::List(tables)), ("functions", Value::List(functions))])
+    }
+
+    /// What [`crate::details`] builds bundles from: this session's machine, lookup record, code
+    /// map, identity and verified ledger.
+    fn details_scope(&self) -> details::Scope<'_> {
+        let (img, st) = (self.img(), self.st());
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, image: &img.name }
+    }
+
+    fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {
+        details::details(&self.details_scope(), addr, kind)
+    }
+
+    // Gate: CONSUMERS[definition] "session undefined" (undefined against the verified definition).
+    fn undefined(&self, with_details: bool) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let scope = self.details_scope();
+        let list: Vec<Value> = details::undefined(&st.cursor, img.definition.as_ref())
+            .into_iter()
+            .map(|(kind, addr)| {
+                let mut v = vec![("kind".to_string(), Value::from(kind.name())), ("addr".to_string(), hex(addr))];
+                match kind {
+                    LookupKind::Table => {
+                        let h = st.cursor.get(addr).expect("listed from the record");
+                        v.extend([("cols".to_string(), h.ncols.into()), ("rows_seen".to_string(), (h.max_row as u16 + 1).into()), ("count".to_string(), h.count.into())]);
+                    }
+                    LookupKind::Function => {
+                        let h = st.cursor.get_fn(addr).expect("listed from the record");
+                        v.extend([("word".to_string(), h.word.into()), ("x_signed".to_string(), h.x_signed.into()), ("y_signed".to_string(), h.y_signed.into()), ("count".to_string(), h.count.into())]);
+                    }
+                }
+                let calls: Vec<Value> = st.cursor.callers(addr).into_iter().map(hex).collect();
+                v.push(("returns".to_string(), Value::List(calls)));
+                if with_details {
+                    v.push(("details".to_string(), details::details(&scope, addr, Some(kind)).map_or_else(Value::Str, |d| d.value())));
+                }
+                Value::Map(v)
+            })
+            .collect();
+        map([("strategy", img.identity.key().to_string().into()), ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()), ("count", list.len().into()), ("lookups", Value::List(list))])
     }
 
     // Gate: CONSUMERS[definition] "session definition" (the verified ledger's definition only).

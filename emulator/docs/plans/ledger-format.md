@@ -1021,10 +1021,14 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   site, routine, signs, input, XDF title, gate and `undefined_reason`.
 - **What the running emulator knows comes from the lookup record**, which needs no ledger:
   `lookups` gives each address with `definition` unset, its width, signs and last input (curves)
-  or column count, rows seen and cursor (tables), its read count and last time. A "copy for
-  analysis" action in the UI or session builds its text from that record plus the image's
-  strategy key, calibration id and the listing lines that load the address (the record has no
-  call site); it reads nothing new from the ledger. That action is UI and session code (§6.6, §8), outside this format, and is not built yet (queued with the workbench phase 2 discovery).
+  or column count, rows seen and cursor (tables), and its read count and last time; since
+  `copy-details` (2026-11-22) `lookup_details` and `undefined` also give the return addresses
+  of the calls that made it. The "copy details" action builds its text from that record plus
+  the image's strategy key, calibration id and the code around each call (`src/details.rs`: the
+  session's `lookup_details` and `undefined`, the UI's Copy button on each table and curve). Its
+  entry template is in this format: the ledger's own entry when there is one, otherwise every
+  value the record does not give left as a commented line for the author; it writes nothing to
+  the ledger. That action is UI and session code (§6.6, §8), outside this format.
 
 ---
 

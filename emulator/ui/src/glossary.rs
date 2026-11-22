@@ -558,6 +558,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ins.col axis", "Column axis"),
     // emulator/ui/src/instruments.rs
     ("ins.Not read since reset", "Not read since reset\nThe strategy has not looked it up."),
+    // emulator/src/details.rs (the lookup details bundle)
+    ("ins.Copy details", "Copy details\nCopies what is known about it as text: layout, raw values, calling code, a definition to fill in."),
     // 09-calibrations/GUFB/ledger.toml (relation.lom_blend)
     ("ins.blend", "How this table is blended with another"),
     // 00-index/GLOSSARY.md (Table (cal), Function (cal))
@@ -1049,6 +1051,8 @@ mod tests {
         ("Curves", "n points", "ins.points"),
         ("Tables", "addr  rows+ × columns", "ins.found table"),
         ("Curves", "addr  byte / word", "ins.found curve"),
+        ("Tables", "Copy", "ins.Copy details"),
+        ("Curves", "Copy", "ins.Copy details"),
     ];
 
     #[test]
