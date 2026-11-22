@@ -631,6 +631,66 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     split(kind, rom, out);
     break_on(kind, rom, out);
     key_switch(kind, rom, out);
+    phases(kind, rom, out);
+}
+
+/// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
+/// wall time), then pauses it. Panics if it never holds, naming `what`.
+fn run_until(s: &mut Session, wall: f64, what: &str, done: impl Fn(&EecApp) -> bool) {
+    let step = crate::run_loop::TICK.as_secs_f64();
+    let mut waited = 0.0;
+    while !s.app(|a, _, _| done(a)) {
+        assert!(waited < wall, "{what}: not reached in {wall} s");
+        s.run(step);
+        waited += step;
+    }
+    s.app(|a, _, _| a.pause());
+}
+
+/// The start-phase strip on the dashboard (49-51), from the key Off: priming after the key goes
+/// On, cranking on Start, and warming up with its checklist.
+fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use eec_emu::phase::StartPhase;
+    use eec_emu::power::KeyPosition;
+    let phase = |a: &EecApp| a.machine.phase().map(|r| r.phase);
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(0.5);
+    // The Dashboard, shown with no time run (show() runs a second, longer than the prime).
+    let (win, ins) = s.instruments();
+    let view = ins.clone();
+    s.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(0, Pick::Default, Pick::Default, false, cx))).expect("Instruments");
+    s.app(|a, _, _| a.set_key(KeyPosition::Off));
+    s.run(0.5);
+    assert_eq!(s.app(|a, _, _| phase(a)), Some(StartPhase::Unpowered), "the key Off");
+    s.app(|a, _, _| a.set_key(KeyPosition::On));
+    run_until(&mut s, 2.0, "priming", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::Prime && r.prime_left_s.is_some_and(|l| l < 0.5)));
+    let b = s.draw(win);
+    assert!(b.contains_key("dash-key-row") && b.contains_key("@dash-key"), "the dashboard's key row");
+    let ([_, ly, _, lh], [_, ky, _, _]) = (b["dash-lamps"], b["dash-key-row"]);
+    assert!(ky >= ly + lh, "the key row under the lamps");
+    s.shot(out, "49-dash-prime", win);
+    // Start until the engine runs; the strip while it cranks.
+    s.app(|a, _, _| a.start_engine());
+    run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
+    s.shot(out, "50-dash-crank", win);
+    // At 10x until warm-up, after the after-start enrichment.
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+    });
+    run_until(&mut s, 20.0, "warm-up", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::WarmUp && r.atmr1.is_some_and(|t| t >= 50.0)));
+    s.shot(out, "51-dash-warm-up", win);
+    // The main window's strip and status segment, with the Vehicle tab.
+    s.tab(BottomTab::Vehicle);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "the Vehicle tab's strip and the status bar's phase");
 }
 
 /// The ignition key (47, 48): the toolbar's key and the Vehicle header's rotary, by clicks, a

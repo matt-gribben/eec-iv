@@ -90,6 +90,10 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   the ECU off and one on On back up; a pointer held on the toolbar's Start keeps the key at Start
   and let go outside the control springs it back to On; C down presses the starter and C up lets
   it go; `[` steps to Acc and `]` back to On; Start runs the engine and leaves the key at On.
+- Phase checks (49-51): from the key Off the phase is Unpowered; the dashboard's key row is
+  drawn under its lamps; each shot is taken in the phase it names (Prime with under 0.5 s of the
+  prime left, Crank, Warm-up past Atmr1 50); the Vehicle tab has its phase strip and the status
+  bar its phase.
 - Routine list check (14): a click on the selected routine gives the list the keys; Down, End and
   Home move the selection.
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
@@ -169,6 +173,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 42 | Instruments opened from 45, Dashboard, the mouse on a lamp (taken last in this launch) |
 | 47 | A fresh launch: Run 2 s, Vehicle tab, Engine (a click); the key Off and On by clicks on the toolbar's key, Start held there and let go outside it, C down and up, `[` and `]`; Start, 6 s, running with the key back at On, paused (the rotary key and VPWR lamp at the left of the header) |
 | 48 | 47 with the mouse on the rotary key's Start (its definition tooltip, with C) |
+| 49 | A fresh launch: Run 2 s, Engine, Instruments on the Dashboard; the key Off, 0.5 s, On, run a frame at a time until the prime has under 0.5 s left, paused (the key row: the labelled rotary key, the strip with Power-up passed and Prime current) |
+| 50 | 49, then Start (until running), run a frame at a time until the phase is Crank, paused |
+| 51 | 50, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
