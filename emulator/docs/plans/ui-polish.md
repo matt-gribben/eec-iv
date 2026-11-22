@@ -826,7 +826,7 @@ As specified:
 - **Labels.** Each of the 15 phases has its own label and `phase.<label>` glossary key. The two self-test phases read `KOEO` and `KOER`, not `Self-test`. `Unpowered` shows in the status-bar segment while the ECU is off.
 - **The chip an off-line phase takes.** Key-on, Clear flood, Underspeed and KOEO take Crank's (the engine is not yet running). Open loop, KOER and the estimate's Running take Closed loop's. Stalling takes the place of the last chip phase before it (After-start if none). Unpowered lights no chip and shows no times.
 - **Passed times.** Prime reads about 0.89 s after a full prime from key-on, not 1.00 s: the pump's 1 s counts from power-up, and its first 0.11 s is Power-up.
-- **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). At the default 1280 px window, with the Engine vehicle, the MIL and a running routine all showing, the status bar has no room left for a counter. Instructions stays to the last from about 1440 px.
+- **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). The status-bar segment takes only the room the counters leave, so it gives way before any counter. At the default 1280 px window it shows with the Engine vehicle and the MIL, but not with the MIL alone or while a routine runs.
 
 As specified:
 - **Home:** below the Vehicle tab header, full width, and in the dashboard's top row. The current phase also appears as a status-bar segment after the vehicle strip.

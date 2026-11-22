@@ -179,9 +179,9 @@ impl EecApp {
 
     /// The status bar at the bottom edge, one 22 px row of fixed slots: the run chip, Time and
     /// Speed; with the Engine vehicle a strip of RPM, λ, spark, load and the loop; the start
-    /// phase; the MIL; the
-    /// running routine (a click shows it); then, right aligned, the debugger counters. Counters
-    /// that do not fit `window_w` are left out, the least used first.
+    /// phase; the MIL; the running routine (a click shows it); then, right aligned, the debugger
+    /// counters. Counters that do not fit `window_w` are left out, the least used first; the start
+    /// phase gives way before any of them.
     pub(crate) fn render_status(&mut self, window_w: f32, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         // A status item with the definition of `key` in its tooltip.
@@ -237,8 +237,12 @@ impl EecApp {
             vehicle = true;
         }
 
-        // The start phase, after the vehicle strip.
-        if let Some(m) = crate::phase_strip::of(&self.machine) {
+        // The start phase, after the vehicle strip, in the room the counters leave.
+        let mil_shows = self.machine.mil_bit().is_some() || self.machine.gate(crate::gates::Control::Codes).is_err();
+        let routine_shows = self.routine.as_ref().is_some_and(|r| r.is_running());
+        if status_phase_shown(window_w, t.t_note, vehicle, mil_shows, routine_shows)
+            && let Some(m) = crate::phase_strip::of(&self.machine)
+        {
             bar = bar.child(theme::probe(crate::phase_strip::status_segment(&m), "status-phase"));
         }
 
@@ -392,8 +396,15 @@ fn vehicle_strip_width(size: f32) -> f32 {
 /// with or without the vehicle strip, the MIL and the routine segment to their left.
 pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> [bool; 6] {
     let w = |label: &str, chars: usize| status_item_width(label, chars, size);
-    // The run chip, Time, Speed and the start phase.
-    let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + crate::phase_strip::status_w(size) + 3.0 * STATUS_GAP;
+    fit_counters(status_counters_avail(window_w, size, vehicle, mil, routine), &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP)
+}
+
+/// The room the counters have, px: the window less the bar's side padding (`px_2`), the run chip,
+/// Time, Speed, the vehicle strip, the MIL and the routine segment, and the gap before the
+/// counters.
+fn status_counters_avail(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> f32 {
+    let w = |label: &str, chars: usize| status_item_width(label, chars, size);
+    let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + 2.0 * STATUS_GAP;
     if vehicle {
         left += STATUS_GAP + vehicle_strip_width(size);
     }
@@ -403,9 +414,16 @@ pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool,
     if routine {
         left += STATUS_GAP + ROUTINE_W;
     }
-    // The bar's side padding (`px_2`) and the gap before the counters.
-    let avail = window_w - 16.0 - left - STATUS_GAP;
-    fit_counters(avail, &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP)
+    window_w - 16.0 - left - STATUS_GAP
+}
+
+/// Whether the start-phase segment shows: it takes only the room the counters that show leave,
+/// so it gives way before any of them.
+pub fn status_phase_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> bool {
+    let shown = status_counters_shown(window_w, size, vehicle, mil, routine);
+    let used: Vec<f32> = COUNTERS.iter().zip(shown).filter(|(_, on)| *on).map(|((l, c, _), _)| status_item_width(l, *c, size)).collect();
+    let counters_w = used.iter().sum::<f32>() + STATUS_GAP * used.len().saturating_sub(1) as f32;
+    status_counters_avail(window_w, size, vehicle, mil, routine) - counters_w >= crate::phase_strip::status_w(size) + STATUS_GAP
 }
 
 /// Which counters fit in `avail` px, given their `widths` and the order they give way in
@@ -480,15 +498,28 @@ mod tests {
         assert_eq!(fit_counters(0.0, &widths, &order, STATUS_GAP), [false; 6]);
     }
 
-    /// The status bar at the main window's default width (1280 px) with the start phase and the
-    /// MIL: every counter but Breakpoints and Illegal fits.
+    /// The status bar at the main window's default width (1280 px) with the MIL: every counter
+    /// but Breakpoints fits.
     #[test]
     fn status_bar_fits_the_default_window() {
         use super::status_counters_shown;
         // The function the status bar is laid out with.
-        assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, false, true, false]);
-        // Everything left of the counters at once: Instructions still shows in a 1440 px window.
-        assert!(status_counters_shown(1440.0, 11.0, true, true, true)[0]);
+        assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, true, true, false]);
+        // Everything left of the counters at once: Instructions still shows.
+        assert!(status_counters_shown(1280.0, 11.0, true, true, true)[0]);
+    }
+
+    /// The start-phase segment gives way before any counter: at 1280 px it shows with the vehicle
+    /// strip and the MIL, but not with the MIL alone (every counter but Breakpoints takes the room)
+    /// or with a routine running as well; at 1500 px it shows with everything.
+    #[test]
+    fn the_phase_segment_gives_way_first() {
+        use super::status_phase_shown;
+        assert!(status_phase_shown(1280.0, 11.0, true, true, false));
+        assert!(!status_phase_shown(1280.0, 11.0, false, true, false));
+        assert!(!status_phase_shown(1280.0, 11.0, true, true, true));
+        assert!(status_phase_shown(1500.0, 11.0, true, true, true));
+        assert!(status_phase_shown(1440.0, 11.0, false, true, false));
     }
 
     #[test]
