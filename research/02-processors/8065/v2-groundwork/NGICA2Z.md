@@ -7,7 +7,7 @@
 4. The tick is HSO code 0x16 in reserved slot 0 every 250 ticks. It polls the HSI FIFO and kicks the watchdog every eighth tick. HSO also drives six injectors, an HSO9 spark pulse, HSO6/HSO8/HSOC outputs and a bit stream on HSOF. There is no timed A/D, alternate timer or event counter (NGICA2Z-19, 21, 45-54, 70).
 5. V2 proof 2 cannot pass as worded: no HSI or timer interrupt is ever enabled. The image's own time constants assume a 4 µs tick, i.e. 24 MHz, above HWREF's 20 MHz limit (NGICA2Z-66 to 68, 77).
 
-Every number and address below traces to a row of [`NGICA2Z.tsv`](./NGICA2Z.tsv) (ids NGICA2Z-01 to NGICA2Z-88, plus critic rows NGICA2Z-c1 to -c3). Its `verified` column records the independent byte check: 79 rows confirmed, 9 corrected (07, 15, 33, 36, 52, 55, 56, 80, 84; 07, 36 and 56 were re-corrected in the synthesis check of 2026-11-22, because the RAM addresses had been computed with unsigned displacements). The sibling note [`NGIC9.md`](./NGIC9.md) covers the same code from NGIC9A5. This note checks it against NGICA2Z and records where they differ (NGICA2Z-83).
+Every number and address below traces to a row of [`NGICA2Z.tsv`](./NGICA2Z.tsv) (ids NGICA2Z-01 to NGICA2Z-88, plus critic rows NGICA2Z-c1 to -c3, and follow-up rows NGICA2Z-h2-1, -h8-1 and -h8-2 of 2026-11-22, which supersede NGICA2Z-c2). Its `verified` column records the independent byte check: before the follow-up of 2026-11-22 (the README's claim-count table has the current totals), 79 rows confirmed, 9 corrected (07, 15, 33, 36, 52, 55, 56, 80, 84; 07, 36 and 56 were re-corrected in the synthesis check of 2026-11-22, because the RAM addresses had been computed with unsigned displacements). The sibling note [`NGIC9.md`](./NGIC9.md) covers the same code from NGIC9A5. This note checks it against NGICA2Z and records where they differ (NGICA2Z-83).
 
 ## Members
 
@@ -253,7 +253,7 @@ Prio 17 and prio 32 never reference 0x05 (NGICA2Z-69).
 2. **Expander responses** to the loopback and the 0xE0/0x40 handshake: UNKNOWN, as in eec-v.md §10 q1 (NGICA2Z-86).
 3. **Crystal:** the ROM's constants point to 24 MHz, and HWREF caps the 8065 at 20 MHz. A measured AU-Falcon module would settle it.
 4. **Device at 0x1f00/0x1fff and code at 0x1f1c:** UNKNOWN; it may be RAM or a strobe (NGICA2Z-87).
-5. **Bank-0 inline helpers:** some bank-0 inline lengths depend on RAM flag R86 bit 6 (0:42e5 and 0:42e8). The walk treats 0:42e8 as 6 bytes, so a few bank-0 self-test paths may be false decodes. None changes the findings above.
+5. **Bank-0 inline helpers:** the walk's choice of 6 bytes for 0:42e8 is right at every reachable site, on the same base case as NGIC9-h2-8 (R86 bit 6 clear on entry to bank 0, INFERENCE). 0:42e5 takes 4 (NGICA2Z-h2-1). None changes the findings above.
 6. **First 250 ticks:** each sends HSO command 0x00 (HSO0 low) from the cleared [0x0958] while the HSOF coroutine waits for Rb6 ≥ 250. V2 should check that this does not cut across the HSO0 injector events in reserved slots 2 and 3 (NGICA2Z-23).
 
 ## Critic pass (2026-11-22)
@@ -261,5 +261,12 @@ Prio 17 and prio 32 never reference 0x05 (NGICA2Z-69).
 Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic pass section.
 
 - All four banks: every vector resolves to the handlers above (NGICA2Z-c1).
-- p31 period: 6,000 ticks for about the first 1,531,250 ticks after reset, then 2,000, by the same code at 0:21c2-21d5 (stub 8:fc9a) and the same timer list (NGICA2Z-c2).
+- p31 period: 6,000 ticks for about the first 1,531,250 ticks after reset, then 2,000, by the same code at 0:21c2-21d5 (stub 8:fc9a) and the same timer list (NGICA2Z-c2, -h8-1). The other run-time writers of 0x0B77 are 0:2797, the self-test warm restart 8:20f7 and service 0x36, all behind the companion, as in NGIC9 (NGIC9-h8-1 to -3, -h8-10, -h8-15, -h8-16; NGICA2Z-h8-2).
 - No 0x1C or 0x1E reference (NGICA2Z-c3).
+
+## Follow-up traces (2026-11-22)
+
+Rows NGICA2Z-h2-1, -h8-1 and -h8-2. See NGIC9.md's follow-up section and the README's.
+
+- Bank 0 differs from NGIC9A5 in 19 bytes, all rombank-8 call offsets raised by 0xC. The corrected walk gives the same 54 helper sites and lengths (0:42e8 6 bytes, 0:42e5 4 bytes) and the same 83 R86 writers (NGICA2Z-h2-1).
+- The 0x0B77 writers, the R99 bit 7 gate, the warm restart 0:363a -> 0:5262 -> 8:24fc -> 8:20ea, the service-0x31 self-test gate and download mode (list 0xBC = fcac, fcb8, 2639) are as in NGIC9. NGICA2Z sites: stub 8:fcac -> 0:22e1, R99 bit 7 set at 8:ad24, timer-list store 8:e9e6, 0:3616 stub 8:fcc4 (NGICA2Z-h8-1, -h8-2).
