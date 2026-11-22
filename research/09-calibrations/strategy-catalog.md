@@ -154,7 +154,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Cylinders | 4 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | WP-ESC |
 | Aspiration | turbocharged (Garrett T25) | FACT | XA, WP-ESC |
-| Fuel metering | UNKNOWN: a MAF-shaped curve at 0xC020 is read in a run but scaling it moved only 16 RAM bytes and no output [SCAN]; [IGN] says ANTI may need a MAP frequency input; no injector pulses on the bare bench [SW] | UNKNOWN | SCAN, IGN, SW |
+| Fuel metering | MAF: fuel and spark follow A/D 6 once HSI2 has edges; with no edges on HSI2 it sends no injector pulses (the bare bench [SW]) | FACT | IGN, SW |
 | Transmission | 5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units) | FACT | WP-ESC |
 | Part no. / module | ANTI = V95AB-12A650-AB, SMD-490 (COSY V95AB-12A650-AA; CARD V93AB-12A650-CA, SMD-190; QUIK SMD-190) | FACT | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
@@ -169,6 +169,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 - [PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.
 - [PF1]: sailorbob published a GHAJ0 definition with the ANTI code.
 - [IGN] 'ANTI caveats': it needs its own input model before its fuel and spark can be judged.
+- Turbo clues from the definition census (research/05-hardware-io/anti-definition/): spark RPM axes run to 6700 rpm and load axes to 55706 counts (about 1.7 if 32768 is 1.0, so boost, INFERENCE); the spark limit 0xD5CC falls to 0-8 deg in its top load rows; open-loop lambda 0x032E is 25344 at WOT (about 0.77, INFERENCE); a closed-loop PI controller (0x7915-0x7E2E) takes the HSI2 frequency through 0xD2D2 and 0xC5C4 and writes duty 0x02E0 to HSO 6 or 7 (boost or wastegate control, INFERENCE). That HSI2 is BP or boost (MAP) is a CONFLICT between GHAJ0-ANTI.md section 4 and the census; 0x0757 did not move in an HSI2 sweep.
 
 #### v3-a32e7c74e0f01d4c
 
