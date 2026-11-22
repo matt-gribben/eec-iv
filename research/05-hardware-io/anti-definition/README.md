@@ -54,7 +54,9 @@ fuel and idle-air code follows VET1 too. Many entry names come from the 50a1cbf8
 
 Paths in the traces that name `b1/`, `b2/`, `b3/`, `ab*.out`, `L*.txt`, `dump.txt`, `*.lst`, `*.ann`
 or `*.txt` are the scratch workspace of the runs. Only the files above were kept. The run outputs
-(`*.out`) were not kept. The scripts write paths relative to the repo root; run them from there.
+(`*.out`) were not kept. Absolute paths in the scripts were made relative to the repo root; some
+generators write their scripts and outputs into the current directory, so run them from a scratch
+folder and pass the bench and ROM paths as the scripts expect.
 
 ## How the census was made
 
@@ -115,7 +117,8 @@ otherwise, the trace wins:
 
 ## Conflicts
 
-Both conflicts the batches left are settled.
+Both conflicts the batches left are settled. One new disagreement, on when 0xCB82 is read, is
+under Open items.
 
 | Question | Batch 2 (trace-2 §B) | Batch 3 (trace-3 §4) and earlier docs | Settled by |
 |---|---|---|---|
@@ -188,6 +191,13 @@ What is left, and why:
   0x0110 is, and what 0x0742 learns, were not traced. EGR is calibrated out here.
 - **12 gated rows still unread** (Rows with no entry): each needs its flag setter traced back to an
   input. 0xC9F2, 0xCA0E and 0xD396 cannot be read as calibrated (trace-7 §7).
+- **No fuel without HSI2 edges:** which test stops the injectors when HSI2 has no edges was not
+  traced (GHAJ0-ANTI.md §4).
+- **BP sample limits:** [0xD2C6] ([Rf6+392]), the second stability limit of the key-on sample, is
+  not decoded.
+- **0xCB82 read condition:** trace-5 §2 and trace-6 §1 read 0x30D6-0x30D9 differently (every pass
+  except with R27.3 and R27.0 both set, against only when R27.3 is set). No run tested it; the
+  ledger takes trace-5's reading, labels it INFERENCE and records the conflict.
 - **Bench oddity:** [0x041C] is not monotonic below 110 Hz (90 Hz reads 15296 against 2570 at
   100-110 Hz). Below the BP sample range, so it does not change BP.
 - **Outputs not traced to an actuator:** 0x0224, 0x033A, 0x03C8/0x03DA, R2E.0, Re6.7, Re9.6.

@@ -158,7 +158,7 @@ into 0x0757 (0x8E09: when R28.7, or 0x0756 outside [0xC1E0]..[0xC1E2]). The 239 
 
 **Checked: HSI2 does give BP on this calibration** (refutes "BP is not measured"; `g4v-bpmap2.py`, `g4v-bpmap3.py`).
 0x7ED1 tests 0xC4D8; nonzero takes the 0x7F0E-0x7FC1 path. At low R66 it checks the stability of the pressure word
-against [Rf6+390] / [Rf6+392] (0xD2C4 = 77, decoded in trace-4 §1), sets Rad.6 and then Rad.4, and 0x7EEE-0x7EF5
+against [Rf6+390] / [Rf6+392] ([Rf6+390] = 0xD2C4 = 77 is the stability band of trace-4 §1; [Rf6+392] = 0xD2C6 is not decoded), sets Rad.6 and then Rad.4, and 0x7EEE-0x7EF5
 stores [0x041C] << 2 to 0x0756. 0x7FE0 rejects a result at or below 0x8000 and loads the default [0xD048] (0x7FE6).
 With HSI2 at 140 Hz and 5 s key-on, engine stopped: Rad = 0xD0 and 0x0756 = 44072 = 11018 x 4 = [0x041C] << 2. At
 150 Hz 0x0756 = 56476 = 14119 x 4. At 90-130 Hz [0x041C] << 2 is 0x8000 or less, so the default stays. With PIP from

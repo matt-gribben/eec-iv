@@ -63,8 +63,9 @@ HSI2 it fuels:
   BP: 0x0757 = 0x02F8 / 64. The sample needs the key on for 5 s before the engine turns and a value of
   16-32 inHg; otherwise BP is the default byte 0xD048 = 239. Both views in the earlier conflict
   were half right; see [`../anti-definition/README.md`](../anti-definition/README.md#conflicts).
-- Why 100 and 159 Hz gave the same fuel and spark: the key-on sample accepts only about 131-157 Hz (16-32 inHg;
-  0x041C << 2 above 0x8000 without wrapping), so both left BP at the default 239; and running,
+- Why 100 and 159 Hz gave the same fuel and spark: the key-on sample needs 0x041C << 2 above 0x8000
+  without wrapping (16-32 inHg). In the runs 130 Hz was rejected, 140-157 Hz accepted and 158 Hz
+  rejected, so both left BP at the default 239; and running,
   the frequency moves only the boost loop (HSO 6), not fuel or spark below overboost (trace-4 §1
   sweep).
 - With no HSI2 edges the injectors stay silent; which test stops them was not traced.

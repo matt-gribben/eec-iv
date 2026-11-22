@@ -64,7 +64,10 @@ are too large to keep; `v3_hsi5*.py` write them again.
     R42 + 1).
   - `call 0x40DF` at 0x342C with five slot pairs (0d,18) (0e,19) (0f,1a) (10,1b) (21,28): R39 =
     4 fails slot 0x10 (flag 0x1B), R39 = 5 fails slot 0x21 (flag 0x28). FACT (code, bytes).
-- What the two averages are (FACT, code): the 0x30D6-0x3132 block runs when R27.3 is set.
+- What the two averages are (FACT, code): the 0x30D6-0x3132 block runs when R27.3 is set. (trace-5 §2
+  reads 0x30D6-0x30D9 differently: 0xCB82 is read on every pass except when R27.3 and R27.0 are both set,
+  and R27.3 ends the averaging window. Neither reading was tested by a run; the ledger takes trace-5's and
+  labels `used_when` INFERENCE.)
   R27.3 is set at 0x87FC when the state of word 0x0114 (A/D 11 x 64: `g3-ab8`, ad11 900 ->
   57600) changes (scall 0x88F5, state bit Re4.7). 0x88F5 bands: state 1 below 0x6B00 and in
   0x8BC0-0xD5FF, state 0 in 0x6B00-0x8BBF and from 0xD600; carry set from 0x8BC0. 0x03BE is a 1/1024 s

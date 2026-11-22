@@ -427,7 +427,8 @@ cols         = "cb82_rpm4"
 used_when    = "Running; not when R27.3 and R27.0 are both set"
 note         = "Cell x 0xF000 / RPM x 4, summed into 0x04B8 (count 0x04BE) between EGO-1 switch events (R27.3: word 0x0114 = A/D 11 x 64 crossing 0x8BC0). At each event the mean goes to 0x04B0 and is filtered into 0x04B2, beside the filtered switch interval 0x03C2 (timer 0x03BE). Test 0x33C8-0x3426: 0x03C2 / 0x04B2 > [0xDC43] + 1 fails fault slot 0x10, 0x04B2 / 0x03C2 > [0xDC3C] + 1 fails slot 0x21 (call 0x40DF). EGO 2: R27.0, 0x0116, 0x04BA/0x04C0, 0x04B6, 0x03C4 (R27.0 needs byte 0xCF4B = 2; it is 1 here). EGO switch-rate monitor role: INFERENCE."
 label        = "FACT"
-field_labels = { name = "INFERENCE" }
+field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
+conflict     = "used_when: trace-5 section 2 has it read on every pass except with R27.3 and R27.0 both set (0x30D6-0x30D9); trace-6 section 1 has the averaging block 0x30D6-0x3132 run when R27.3 is set. Neither was tested by a run."
 src          = "anti-definition/trace-1.md §7; trace-5.md §2 (read on every pass except with R27.3 and R27.0, 0x30D6-0x30D9); trace-6.md §1, §6; code 0x30D6-0x31A2, 0x33C8-0x342C, 0x87D8-0x8805; runs g3-ab9 (0x03C2 308, 0x04B2 337; cells 255: 0x04B2 1566), g3v-ego"
 
 # --- functions
@@ -3854,7 +3855,7 @@ signed       = false
 scale        = 1
 unit         = ""
 label        = "FACT"
-field_labels = { name = "INFERENCE" }
+field_labels = { name = "INFERENCE", width = "INFERENCE" }
 src          = "anti-definition/trace-5.md §1: state machine 0..3 (0x2700-0x27A9); nonzero takes spark from 0x050A instead of 0x0508 (0x22C7); 0 then 2 at idle in the 0x21E6 list (g2v-d6f6)"
 
 [ram.egr_meas]
