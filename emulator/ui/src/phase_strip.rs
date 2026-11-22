@@ -116,7 +116,7 @@ pub enum Role {
     Current,
     /// Passed since power-up (MUTED, with its time).
     Passed,
-    /// A phase off the line, now, in this chip's place (WARN).
+    /// A phase off the line, now, in this chip's place (WARN; MUTED when estimated).
     OffLine,
 }
 
@@ -333,12 +333,38 @@ fn chip(c: &Chip, w: f32, estimated: bool, id: (&'static str, usize), t: &Tokens
         .overflow_hidden()
         .tooltip(theme::tip(about(&key(c.phase), estimated)));
     let row = h_flex().gap(px(CHIP_GAP)).child(label(c.phase));
-    match c.role {
-        Role::Current if estimated => base.border_color(p.muted).text_color(p.muted).child(row),
-        Role::Current => base.bg(p.accent).border_color(p.accent).text_color(p.on_accent).child(row),
-        Role::OffLine => base.border_color(p.warn).text_color(p.warn).child(row),
-        Role::Passed => base.border_color(p.border).text_color(p.muted).child(row.when_some(c.secs, |d, s| d.child(div().font_family(t.mono).child(secs(s))))),
-        Role::Idle => base.border_color(p.border).text_color(p.disabled).child(row),
+    match tone(c.role, estimated) {
+        Tone::Estimated => base.border_color(p.muted).text_color(p.muted).child(row),
+        Tone::Accent => base.bg(p.accent).border_color(p.accent).text_color(p.on_accent).child(row),
+        Tone::Warn => base.border_color(p.warn).text_color(p.warn).child(row),
+        Tone::Passed => base.border_color(p.border).text_color(p.muted).child(row.when_some(c.secs, |d, s| d.child(div().font_family(t.mono).child(secs(s))))),
+        Tone::Idle => base.border_color(p.border).text_color(p.disabled).child(row),
+    }
+}
+
+/// How a chip is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tone {
+    /// The phase now: ACCENT fill.
+    Accent,
+    /// The phase now when estimated, on the line or off it: MUTED, as the status bar shows it.
+    Estimated,
+    /// An off-line phase: WARN.
+    Warn,
+    /// Passed since power-up: MUTED with its time.
+    Passed,
+    /// Not reached.
+    Idle,
+}
+
+/// The tone of a chip in `role`: the phase now, on the line or off it, is MUTED when estimated.
+fn tone(role: Role, estimated: bool) -> Tone {
+    match role {
+        Role::Current | Role::OffLine if estimated => Tone::Estimated,
+        Role::Current => Tone::Accent,
+        Role::OffLine => Tone::Warn,
+        Role::Passed => Tone::Passed,
+        Role::Idle => Tone::Idle,
     }
 }
 
@@ -555,6 +581,23 @@ mod tests {
         assert!(m.estimated);
         assert_eq!(m.chips[5], super::Chip { phase: Running, role: Role::OffLine, secs: None });
         assert_eq!(m.chips[2].role, Role::Passed);
+    }
+
+    /// An estimated phase is MUTED wherever it is drawn: the current chip and an off-line phase
+    /// in its chip alike, as the status bar draws it; a strategy's phase keeps ACCENT and WARN.
+    #[test]
+    fn an_estimated_phase_is_muted() {
+        use super::{Tone, tone};
+        assert_eq!(tone(Role::Current, true), Tone::Estimated);
+        assert_eq!(tone(Role::OffLine, true), Tone::Estimated);
+        assert_eq!(tone(Role::Current, false), Tone::Accent);
+        assert_eq!(tone(Role::OffLine, false), Tone::Warn);
+        assert_eq!(tone(Role::Passed, true), Tone::Passed);
+        assert_eq!(tone(Role::Idle, true), Tone::Idle);
+        // The estimate's Running, off the line in Closed loop's chip, is drawn MUTED.
+        let r = PhaseReadout::bare(Running, PhaseSource::Plant, KeyPosition::On, true);
+        let m = model(&r, &[(0.0, KeyOn), (1.0, Crank), (1.5, Running)], 2.0, false);
+        assert_eq!(tone(m.chips[5].role, m.estimated), Tone::Estimated);
     }
 
     /// On the A9L machine from the key Off: the strip of the machine primes after power-up, with
