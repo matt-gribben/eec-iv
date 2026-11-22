@@ -290,7 +290,8 @@ pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine:
         Some((s, r)) => (s.to_string(), Some(r.to_string())),
         None => (text, None),
     };
-    let about = glossary::text(&format!("run.{state}"));
+    // A step with no power names why; every other state has its own definition.
+    let about = if has_rom && !running && stop == Some(&crate::machine::StopReason::Unpowered) { glossary::text("status.No power") } else { glossary::text(&format!("run.{state}")) };
     theme::probe(
         h_flex()
             .id(probe)

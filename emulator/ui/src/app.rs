@@ -215,7 +215,7 @@ pub fn run_chip(has_rom: bool, running: bool, stop: Option<&StopReason>) -> (Str
         (true, false, Some(r)) => {
             let role = match r {
                 StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
-                StopReason::WatchdogReset { .. } => theme::Role::Warn,
+                StopReason::WatchdogReset { .. } | StopReason::Unpowered => theme::Role::Warn,
             };
             (format!("Stopped  {r}"), Some(role))
         }

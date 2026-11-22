@@ -582,7 +582,7 @@ fn every_profile_read_is_a_listed_consumer() {
     let reads: [(Capability, &[&str]); 7] = [
         (Capability::Dcl, &[".dcl.as_ref()", "Capability::Dcl"]),
         (Capability::Phase, &[".phase.as_ref()", "Capability::Phase"]),
-        (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle"]),
+        (Capability::KeyCycle, &[".key_cycle.as_ref()", "Capability::KeyCycle", "Control::KeyCycle", "Control::KeySwitch"]),
         (
             Capability::SelfTest,
             &[".self_test.as_ref()", "Capability::SelfTest", "Control::Codes", "Control::RunKoeo", "Control::RunKoer", "Control::StiSwitch"],

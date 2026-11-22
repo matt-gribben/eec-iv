@@ -135,6 +135,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("run.Paused", "Paused\nThe emulator is stopped; Run or Step goes on."),
     // emulator/ui/src/app.rs (run_chip); 02-processors/8061/technical-notes.md §4.4
     ("run.Stopped", "Stopped\nA breakpoint, an illegal opcode or a watchdog reset ended the run."),
+    // emulator/src/power.rs (VPWR from the EEC power relay in On and Start; brown-out)
+    ("status.No power", "No power\nThe ECU has no VPWR: the key is Off or Acc, or the battery is too low. Nothing executes."),
     // 02-processors/8061/tables.md §1 (machine states and crystal)
     ("status.Time", "Emulated time\nTime on the emulated clock."),
     // emulator/ui/src/run_loop.rs (effective speed)
@@ -873,6 +875,7 @@ mod tests {
         ("status bar", "Running", "run.Running"),
         ("status bar", "Paused", "run.Paused"),
         ("status bar", "Stopped  reason", "run.Stopped"),
+        ("status bar", "Stopped  No power", "status.No power"),
         ("status bar", "Time", "status.Time"),
         ("status bar", "Speed", "status.Speed"),
         ("status bar", "N rpm", "status.rpm"),

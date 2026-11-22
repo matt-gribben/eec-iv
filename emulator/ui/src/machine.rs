@@ -20,17 +20,20 @@ use crate::labels::{self, Labels};
 use eec_emu::engine::{A9lReadings, EngineSim};
 use eec_emu::ledger::{Profile, Registry, StrategyLedger};
 use eec_emu::routine::RoutineHost;
-use eec_emu::harness::{self, A9lBench, InputModel};
+use eec_emu::harness::{A9lBench, InputModel, Static};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
-use eec_emu::session::{self, Command as SessionCommand, EngineSettings, MAX_LOG};
+use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release, Supply};
+use eec_emu::session::{self, Command as SessionCommand, EngineSettings, DEFAULT_START_MAX_S, MAX_LOG};
 use eec_emu::sto::{self, StoBlock};
 use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
 // The tests reach these through `use super::*`.
 #[cfg(test)]
-use eec_emu::{engine, harness::a9l_pins};
+use eec_emu::{engine, harness::{self, a9l_pins}};
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 /// Instructions kept in the trace ring.
@@ -86,6 +89,9 @@ pub enum StopReason {
     Illegal { addr: u16, op: u8 },
     /// The watchdog expired after the instruction at `at`; the CPU is already reset.
     WatchdogReset { at: u16 },
+    /// The module has no power (the key is Off or Acc, or VPWR browned out), so a step or an
+    /// instruction-bounded run has nothing to execute.
+    Unpowered,
 }
 
 impl fmt::Display for StopReason {
@@ -94,6 +100,7 @@ impl fmt::Display for StopReason {
             StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc:04X}"),
             StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr:04X}"),
             StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at:04X}"),
+            StopReason::Unpowered => f.write_str("No power"),
         }
     }
 }
@@ -175,7 +182,9 @@ enum Model {
     Engine(Box<EngineSim>),
 }
 
-impl Model {
+/// Every method forwards to the plant, so the key, brown-out, spring return and the phase see
+/// the bench or the engine as the session's plant does.
+impl InputModel for Model {
     #[inline]
     fn update(&mut self, cpu: &mut Cpu) {
         match self {
@@ -198,6 +207,53 @@ impl Model {
         }
     }
 
+    fn set_supply(&mut self, supply: Supply) {
+        match self {
+            Model::Bench(b) => b.set_supply(supply),
+            Model::Engine(e) => e.set_supply(supply),
+        }
+    }
+
+    #[inline]
+    fn vpwr(&self) -> Option<f64> {
+        match self {
+            Model::Bench(b) => b.vpwr(),
+            Model::Engine(e) => e.vpwr(),
+        }
+    }
+
+    #[inline]
+    fn running(&self) -> bool {
+        match self {
+            Model::Bench(b) => b.running(),
+            Model::Engine(e) => e.running(),
+        }
+    }
+
+    fn can_crank(&self) -> bool {
+        match self {
+            Model::Bench(b) => b.can_crank(),
+            Model::Engine(e) => e.can_crank(),
+        }
+    }
+
+    fn power_on(&mut self, cpu: &mut Cpu) {
+        match self {
+            Model::Bench(b) => b.power_on(cpu),
+            Model::Engine(e) => e.power_on(cpu),
+        }
+    }
+
+    #[inline]
+    fn engine(&self) -> Option<&EngineSim> {
+        match self {
+            Model::Bench(b) => b.engine(),
+            Model::Engine(e) => Some(e),
+        }
+    }
+}
+
+impl Model {
     fn plant(&self) -> Plant {
         match self {
             Model::Bench(_) => Plant::Bench,
@@ -416,6 +472,15 @@ pub struct Machine {
     run_states: u64,
     /// When the pad entry at the end of the log was first written ([`PAD_COALESCE_S`]).
     coalesce_from: f64,
+    /// The ignition key and the module's power. A load starts it with the key On, powered; a
+    /// reset keeps the key where it is.
+    power: ModulePower,
+    /// The start-phase history, sampled on the absolute grid of machine states as every host
+    /// samples it, so the same commands at the same times give the same history.
+    phase: PhaseTracker,
+    /// The ledger's phase profile, when it declares one that resolves (the phase is estimated
+    /// from the plant or the module's power otherwise).
+    phase_profile: Option<PhaseProfile>,
 }
 
 impl Default for Machine {
@@ -448,6 +513,9 @@ impl Default for Machine {
             log_truncated: false,
             run_states: 0,
             coalesce_from: 0.0,
+            power: ModulePower::new(None),
+            phase: PhaseTracker::default(),
+            phase_profile: None,
         }
     }
 }
@@ -491,6 +559,11 @@ impl Machine {
         }
         self.cpu = Some(cpu);
         self.rom = Some(rom);
+        // The key On, powered, as a session's `load` starts it. With a Keep-Alive Memory range
+        // the key can power the module off; without one it never powers off.
+        self.power = ModulePower::new(self.kam());
+        self.phase = PhaseTracker::default();
+        self.phase_profile = self.ledger.and_then(|l| PhaseProfile::from_ledger(l).ok());
         // A new image starts a new log, as a session's `load` does.
         self.log.clear();
         self.log_truncated = false;
@@ -508,25 +581,38 @@ impl Machine {
         Ok(())
     }
 
-    /// Reloads the current ROM image (a power-on reset). A running engine stops.
+    /// Reloads the current ROM image (a power-on reset). A running engine stops. The key stays
+    /// where it is (a RESET-pin reset does not turn it): with it Off or Acc the new machine stays
+    /// unpowered. The machine's states restart, so a START hold and the run anchor go, and the
+    /// power and phase histories start again (build plan D21).
     pub fn reset(&mut self) -> Result<(), String> {
         let Some(rom) = &self.rom else { return Err("no ROM loaded".into()) };
         self.cpu = Some(machine_with_rom(&rom.image)?);
+        self.power.rebuilt();
+        self.phase = PhaseTracker::default();
         self.after_swap();
         Ok(())
     }
 
     /// Power off and on again keeping Keep-Alive Memory (RAM outside KAM is lost), like turning
     /// the key. A running engine stops with the power. The STO log restarts, so the codes panel
-    /// shows only this key cycle.
+    /// shows only this key cycle. Refused while the key is Off or Acc, before anything changes.
     pub fn key_cycle(&mut self) -> Result<(), String> {
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         self.gate(Control::KeyCycle)?;
         let kam = self.profile().and_then(|p| p.key_cycle.as_ref()).expect("gated").kam.clone();
         let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
-        harness::key_cycle(cpu, kam);
+        power::key_cycle(cpu, &mut self.power, kam)?;
         self.after_swap();
         Ok(())
+    }
+
+    /// The Keep-Alive Memory range the key-cycle profile gives, which the key needs to power the
+    /// module off. Without it the module never powers off: nothing says which RAM would survive.
+    // Gate: CONSUMERS[key_cycle] "ui key switch" (the KAM range Off and Acc need).
+    fn kam(&self) -> Option<RangeInclusive<u16>> {
+        self.gate(Control::KeySwitch).ok()?;
+        self.profile()?.key_cycle.as_ref().map(|k| k.kam.clone())
     }
 
     fn after_swap(&mut self) {
@@ -541,6 +627,10 @@ impl Machine {
                 e.key_off(cpu);
             }
         }
+        // The plant learns where the key is (build plan D19).
+        if let Some(m) = self.model.as_mut() {
+            m.set_supply(self.power.supply());
+        }
         self.sto_edges.clear();
         self.sto_level = false;
         self.sto_gap = None;
@@ -548,6 +638,31 @@ impl Machine {
         self.cursor.clear();
         self.generation += 1;
         self.apply_inputs();
+        self.mark_baseline();
+    }
+
+    /// The module powered up by itself in a run (VPWR back above the brown-out threshold) or by
+    /// the key: the trace, the resume point, the STO record and the lookups restart and the
+    /// inputs re-apply, as after a load, then the plant lines its output bookkeeping up with the
+    /// reset CPU, as the session does. The engine keeps turning, and `generation` stays (build
+    /// plan D23): states keep counting through unpowered time, so nothing needs re-basing, and a
+    /// routine running across the edge goes on.
+    fn powered_up(&mut self) {
+        self.trace.clear();
+        self.resume_pc = None;
+        self.skip_bp_at = None;
+        if let Some(cpu) = self.cpu.as_mut() {
+            cpu.bus.periph.clear_lso_log();
+        }
+        self.sto_edges.clear();
+        self.sto_level = false;
+        self.sto_gap = None;
+        self.sto_cache = None;
+        self.cursor.clear();
+        self.apply_inputs();
+        if let (Some(m), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
+            m.power_on(cpu);
+        }
         self.mark_baseline();
     }
 
@@ -682,10 +797,52 @@ impl Machine {
         let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_ref()) else {
             return Err("the vehicle is not the engine".into());
         };
+        // Nothing cranks or runs the engine with the ignition off (build plan D19).
+        if let Some(m) = s.mode {
+            power::engine_mode_allowed(self.power.key(), m)?;
+        }
         session::apply_engine_settings(e, cpu, &s)?;
         let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
         self.record(LoggedCommand { t_s, origin, cmd: SessionCommand::Engine(s).to_value() });
         Ok(())
+    }
+
+    /// Turns the key: the one logged apply point for the key, wherever the UI or the controller
+    /// sends it. Applied through [`power::apply_key`] (Off and Acc need the key-cycle profile),
+    /// then logged in the non-blocking form the session's `key` command takes, with its time.
+    /// Key entries are never coalesced: a pad press and release, however close, are two entries
+    /// (build plan D4). A refused command changes and logs nothing.
+    #[allow(dead_code)] // sent by the key controls and the controller backend
+    pub fn key_command(&mut self, k: KeyCommand, origin: Origin) -> Result<(), String> {
+        self.turn_key(k)?;
+        let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
+        self.push_log(LoggedCommand { t_s, origin, cmd: key_log_command(&k).to_value() });
+        Ok(())
+    }
+
+    /// Turns the key through [`power::apply_key`] and does the housekeeping of the power-on edge
+    /// it made ([`Machine::powered_up`]). Off and Acc power the module off, so they need the
+    /// key-cycle profile; On and Start need none. Routines come here too, unlogged (build plan
+    /// D22).
+    // Gate: CONSUMERS[key_cycle] "ui key switch" (Off and Acc only; On and Start need no KAM).
+    fn turn_key(&mut self, k: KeyCommand) -> Result<(), String> {
+        if !k.position.vpwr() {
+            self.gate(Control::KeySwitch)?;
+        }
+        let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
+        let model = self.model.as_mut().map(|m| m as &mut dyn InputModel);
+        let applied = power::apply_key(&mut self.power, model, cpu, &k)?;
+        if applied.edge == Some(PowerEdge::On) {
+            self.powered_up();
+        }
+        Ok(())
+    }
+
+    /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
+    /// engine plant's mode, else the module's power alone. `None` with no ROM.
+    pub fn phase(&self) -> Option<PhaseReadout> {
+        let cpu = self.cpu.as_ref()?;
+        Some(phase::read(self.phase_profile.as_ref(), cpu, &self.power, self.engine()))
     }
 
     /// Adds `c` to the log, coalescing pad commands ([`PAD_COALESCE_S`]).
@@ -700,6 +857,11 @@ impl Machine {
                 return;
             }
         }
+        self.push_log(c);
+    }
+
+    /// Adds `c` to the log as its own entry, up to [`MAX_LOG`].
+    fn push_log(&mut self, c: LoggedCommand) {
         if self.log.len() >= MAX_LOG {
             self.log_truncated = true;
             return;
@@ -774,6 +936,11 @@ impl Machine {
                 Plant::Bench => profile.and_then(|p| p.bench.as_ref()).map(|b| Model::Bench(A9lBench::from_profile(b))),
                 Plant::Engine => self.ledger.and_then(EngineSim::for_ledger).map(|e| Model::Engine(Box::new(e))),
             };
+            // The new plant learns where the key is (build plan D19).
+            let supply = self.power.supply();
+            if let Some(m) = self.model.as_mut() {
+                m.set_supply(supply);
+            }
         }
         let owned = self.owned_ad();
         let owned_hsi = self.owned_hsi();
@@ -823,7 +990,8 @@ impl Machine {
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
-        self.cpu.as_ref().map(|c| A9lReadings::read_with(d, c))
+        // An unpowered module has no readings (its RAM is lost), not zeros.
+        self.cpu.as_ref().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, c))
     }
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
@@ -937,8 +1105,12 @@ impl Machine {
         self.mark_baseline();
     }
 
-    /// Executes exactly one instruction (ignoring a breakpoint at PC).
+    /// Executes exactly one instruction (ignoring a breakpoint at PC). While the module is
+    /// unpowered there is none to execute: it returns at once with [`StopReason::Unpowered`].
     pub fn step(&mut self) -> RunOutcome {
+        if self.cpu.is_some() && !self.power.module_on() {
+            return RunOutcome { stop: Some(StopReason::Unpowered), ..RunOutcome::default() };
+        }
         self.mark_baseline();
         self.skip_bp_at = self.cpu.as_ref().map(|c| c.pc);
         let out = self.run(u64::MAX, 1, || false);
@@ -949,57 +1121,94 @@ impl Machine {
     }
 
     /// Runs until `max_states` machine states or `max_instructions` have executed, a stop
-    /// condition fires, or `out_of_time()` returns true (polled every [`CHECK_EVERY`] instructions).
+    /// condition fires, or `out_of_time()` returns true (polled every [`CHECK_EVERY`] slots).
+    ///
+    /// Slot by slot through [`power::slot`], as every host runs: the plant, the key and the
+    /// module's power, then an instruction or unpowered time, then the phase sample. Breakpoints
+    /// and the trace apply only to executed instructions. Unpowered slots count against
+    /// `max_states` only, so an instruction-bounded run (a step) ends with
+    /// [`StopReason::Unpowered`] when the module is unpowered, and a run bounded by states (the
+    /// run loop's frames) lets unpowered time pass. A power-on edge inside the run gets its
+    /// housekeeping at once ([`Machine::powered_up`]).
     pub fn run(&mut self, max_states: u64, max_instructions: u64, mut out_of_time: impl FnMut() -> bool) -> RunOutcome {
-        let Some(cpu) = self.cpu.as_mut() else { return RunOutcome::default() };
-        let start_states = cpu.states;
+        let Some(start_states) = self.cpu.as_ref().map(|c| c.states) else { return RunOutcome::default() };
+        let by_instructions = max_instructions != u64::MAX;
         let mut n = 0u64;
         let mut stop = None;
         let mut since_check = 0u32;
-        let skip_bp_at = self.skip_bp_at.take();
-        while n < max_instructions && cpu.states.saturating_sub(start_states) < max_states {
-            let pc = cpu.pc;
-            if n == 0 && skip_bp_at == Some(pc) {
-                // Resuming from this address: run it rather than report it again.
-            } else if self.break_on.breakpoints && self.breakpoints.contains(pc) {
-                stop = Some(StopReason::Breakpoint(pc));
+        let mut out_of_time_now = false;
+        let mut skip_bp_at = self.skip_bp_at.take();
+        loop {
+            // The machine's fields are borrowed apart for the slot loop, which leaves it at a
+            // power-on edge (its housekeeping needs the whole machine) or at the end.
+            let mut powered_up = false;
+            {
+                let cpu = self.cpu.as_mut().expect("checked above");
+                let mut sampler = Sampler { tracker: &mut self.phase, profile: self.phase_profile.as_ref() };
+                while n < max_instructions && cpu.states.saturating_sub(start_states) < max_states {
+                    let on = self.power.module_on();
+                    if by_instructions && !on {
+                        stop = Some(StopReason::Unpowered);
+                        break;
+                    }
+                    let pc = cpu.pc;
+                    if !on || (n == 0 && skip_bp_at == Some(pc)) {
+                        // Unpowered, or resuming from this address: run it rather than report it again.
+                    } else if self.break_on.breakpoints && self.breakpoints.contains(pc) {
+                        stop = Some(StopReason::Breakpoint(pc));
+                        break;
+                    }
+                    let (trace_on, trace, cursor) = (self.trace_on, &mut self.trace, &mut self.cursor);
+                    let exec = |cpu: &mut Cpu| {
+                        if trace_on {
+                            if trace.len() >= TRACE_LEN {
+                                trace.pop_front();
+                            }
+                            trace.push_back(TraceEntry { n: cpu.stats.instructions, states: cpu.states, sp: cpu.sp(), psw: cpu.f.psw(), instr: cpu.decode_at(pc) });
+                        }
+                        cursor.observe(cpu);
+                        cpu.step()
+                    };
+                    let slot = match self.model.as_mut() {
+                        Some(m) => power::slot(cpu, m, &mut self.power, Some(&mut sampler), exec),
+                        None => power::slot(cpu, &mut Static, &mut self.power, Some(&mut sampler), exec),
+                    };
+                    powered_up = slot.edge == Some(PowerEdge::On);
+                    if let Some(ev) = slot.event {
+                        n += 1;
+                        match ev {
+                            Event::Illegal { addr, op } if self.break_on.illegal => {
+                                stop = Some(StopReason::Illegal { addr, op });
+                                break;
+                            }
+                            Event::WatchdogReset if self.break_on.watchdog => {
+                                stop = Some(StopReason::WatchdogReset { at: pc });
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                    since_check += 1;
+                    if since_check >= CHECK_EVERY {
+                        since_check = 0;
+                        if out_of_time() {
+                            out_of_time_now = true;
+                            break;
+                        }
+                    }
+                    if powered_up {
+                        break;
+                    }
+                }
+            }
+            if !powered_up {
                 break;
             }
-            if self.trace_on {
-                if self.trace.len() >= TRACE_LEN {
-                    self.trace.pop_front();
-                }
-                self.trace.push_back(TraceEntry {
-                    n: cpu.stats.instructions,
-                    states: cpu.states,
-                    sp: cpu.sp(),
-                    psw: cpu.f.psw(),
-                    instr: cpu.decode_at(pc),
-                });
-            }
-            if let Some(model) = self.model.as_mut() {
-                model.update(cpu);
-            }
-            self.cursor.observe(cpu);
-            let ev = cpu.step();
-            n += 1;
-            match ev {
-                Event::Illegal { addr, op } if self.break_on.illegal => {
-                    stop = Some(StopReason::Illegal { addr, op });
-                    break;
-                }
-                Event::WatchdogReset if self.break_on.watchdog => {
-                    stop = Some(StopReason::WatchdogReset { at: pc });
-                    break;
-                }
-                _ => {}
-            }
-            since_check += 1;
-            if since_check >= CHECK_EVERY {
-                since_check = 0;
-                if out_of_time() {
-                    break;
-                }
+            // The reset CPU starts at its reset vector, where a breakpoint must fire.
+            self.powered_up();
+            skip_bp_at = None;
+            if stop.is_some() || out_of_time_now {
+                break;
             }
         }
         if n > 0 {
@@ -1008,7 +1217,7 @@ impl Machine {
         if let Some(StopReason::Breakpoint(pc)) = stop {
             self.resume_pc = Some(pc);
         }
-        let states = cpu.states.saturating_sub(start_states);
+        let states = self.cpu.as_ref().map_or(0, |c| c.states.saturating_sub(start_states));
         self.run_states += states;
         self.harvest_sto();
         RunOutcome { instructions: n, states, stop }
@@ -1053,8 +1262,28 @@ impl Machine {
     }
 }
 
+/// A key command as the session's `key` command takes it, in its non-blocking form: START's
+/// release as `hold_s`, `hold` or `release: running` (with `max_s` when it is not the session's
+/// default). The other positions take no release fields.
+fn key_log_command(k: &KeyCommand) -> SessionCommand {
+    let (mut hold_s, mut hold, mut release, mut max_s) = (None, false, false, None);
+    if k.position == KeyPosition::Start {
+        match k.release {
+            Release::None => {}
+            Release::For(s) => hold_s = Some(s),
+            Release::Held => hold = true,
+            Release::Running { max_s: m } => {
+                release = true;
+                max_s = (m != DEFAULT_START_MAX_S).then_some(m);
+            }
+        }
+    }
+    SessionCommand::Key { position: k.position, hold_s, hold, release, until: false, max_s }
+}
+
 /// Routines drive the machine through the same paths as the controls: STI through
-/// [`Machine::set_inputs`] (so the switch shows it), key cycles through [`Machine::key_cycle`].
+/// [`Machine::set_inputs`] (so the switch shows it), key cycles through [`Machine::key_cycle`],
+/// the key through the key command's apply point (unlogged, as routine engine writes are).
 impl RoutineHost for Machine {
     fn now_s(&self) -> f64 {
         self.cpu.as_ref().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
@@ -1077,6 +1306,17 @@ impl RoutineHost for Machine {
     }
     fn codes(&mut self) -> Vec<StoBlock> {
         self.sto_blocks().to_vec()
+    }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only, through Machine::turn_key).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        self.turn_key(KeyCommand { position, release })
+    }
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        Machine::phase(self)
+    }
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.phase.all()
     }
 }
 
