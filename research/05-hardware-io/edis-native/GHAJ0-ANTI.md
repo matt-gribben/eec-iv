@@ -4,6 +4,7 @@
 Vehicle: INFERENCE, a late Escort RS Cosworth 2.0 turbo
 ([`../../09-calibrations/ignition-by-strategy.md`](../../09-calibrations/ignition-by-strategy.md)).
 Method, tools and labels: [README.md](./README.md).
+Lookup census and definition entries: [`../anti-definition/`](../anti-definition/README.md).
 
 Base registers at run time (FACT): Rf0 = C000, Rf2 = C1C4, Rf4 = C79E, Rf6 = CF34, Rf8 = D31E,
 Rfa = D872, Rfc = DADA, Rfe = DB54.
@@ -55,6 +56,9 @@ HSI2 it fuels:
   Rab and flags R60.6: A9L's BP handler shape. INFERENCE: HSI2 is the BP sensor, and its absence
   puts ANTI in a no-fuel failure mode.
 - Fuel and spark follow ad6: ANTI meters air by **MAF** (FACT for these runs).
+- Competing INFERENCE: the definition census traces HSI2 into a closed-loop pressure controller
+  (0x7915-0x7E2E) whose duty goes to HSO 6 or 7, so HSI2 may be the boost (MAP) sensor, not BP; 0x0757
+  did not move in an HSI2 sweep. See [`../anti-definition/README.md`](../anti-definition/README.md#conflicts).
 
 ## 5. Pin map for the engine plant
 
