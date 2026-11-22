@@ -237,7 +237,9 @@ impl EecApp {
             vehicle = true;
         }
 
-        // The start phase, after the vehicle strip, in the room the counters leave.
+        // The start phase, after the vehicle strip, in the room the counters leave (the MIL below
+        // counts as shown whether lit or gated off).
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
         let mil_shows = self.machine.mil_bit().is_some() || self.machine.gate(crate::gates::Control::Codes).is_err();
         let routine_shows = self.routine.as_ref().is_some_and(|r| r.is_running());
         if status_phase_shown(window_w, t.t_note, vehicle, mil_shows, routine_shows)
