@@ -503,6 +503,30 @@ pub fn button(b: gpui_kit::component::button::Button, default: bool) -> AnyEleme
     }
 }
 
+/// The kit's `.xsmall()` checkbox indicator: a 0.75 rem (12 px) square, 0.125 of its size (1.5 px)
+/// below the top of its row. [`checkbox`] draws its well over exactly that box.
+const CHECKBOX_BOX: f32 = 12.0;
+const CHECKBOX_TOP: f32 = 1.5;
+
+/// A kit checkbox (`.xsmall()`) in the theme's frame: Retro draws a white well in the sunken
+/// bevel over the kit's indicator, with a black tick when `checked`; Modern leaves it as it is.
+/// The well has no listeners, so a click on the box or the label still reaches the checkbox.
+pub fn checkbox(cb: gpui_kit::component::checkbox::Checkbox, checked: bool) -> AnyElement {
+    use gpui_kit::component::{IconName, IconNamed as _};
+    let Some(frame) = bevel(Frame::Sunken) else { return cb.into_any_element() };
+    let c = tok().c;
+    // The bevel takes 2 px a side, so the 8 px tick fills the inside.
+    let well = div()
+        .absolute()
+        .left_0()
+        .top(px(CHECKBOX_TOP))
+        .size(px(CHECKBOX_BOX))
+        .bg(c.list)
+        .child(frame)
+        .when(checked, |d| d.child(svg().path(IconName::Check.path()).absolute().top(px(2.)).left(px(2.)).size(px(CHECKBOX_BOX - 4.)).text_color(c.text)));
+    div().relative().flex_none().child(cb).child(well).into_any_element()
+}
+
 /// A region's main action (Run, Start, Use Engine, the routine's Run, Open ROM in the empty
 /// state): filled in the accent while enabled. Disabled, it is drawn as every disabled button is
 /// (border and a muted label), because the accent at the kit's disabled alpha all but vanishes

@@ -639,6 +639,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     koeo(kind, rom, out);
     split(kind, rom, out);
     break_on(kind, rom, out);
+    checkboxes(kind, rom);
     key_switch(kind, rom, out);
     phases(kind, rom, out);
 }
@@ -770,6 +771,9 @@ fn copy_details_checks(s: &mut Session, out: &mut Out, win: AnyWindowHandle, ins
     assert_eq!(s.app(|a, _, _| a.toasts_shown), shown + 1, "the copy was toasted");
     assert!(notes(s) > before, "in the Instruments window");
     s.shot(out, "46-tables-copy-details", win);
+    // The toast sits over the Copy buttons until it times out, which the test clock never lets
+    // it do: dismiss it, as the time would.
+    s.cx.update_window(win, |_, w, cx| w.clear_notifications(cx)).expect("Instruments");
     s.show(win, ins, 2, Pick::Named("Injector timing (end of injection)"), Pick::Named("Closed-throttle spark vs RPM"), false);
     let at = s.centre_in(win, "@copy-details-curve");
     s.click_in(win, at);
@@ -983,6 +987,57 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.disasm_sel = None);
     f9(&mut s);
     assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
+}
+
+/// The colour of the main window's pixel at `at` (points), from the 2x render.
+fn pixel(s: &mut Session, at: (f32, f32)) -> [u8; 3] {
+    let main = s.main;
+    s.draw(main);
+    let img = s.cx.capture_screenshot(main).expect("offscreen capture");
+    let p = img.get_pixel((at.0 * 2.0).round() as u32, (at.1 * 2.0).round() as u32).0;
+    [p[0], p[1], p[2]]
+}
+
+fn rgb(c: Rgba) -> [u8; 3] {
+    [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
+}
+
+/// The two checkboxes (Follow PC, Record) in the theme's frame: in Retro a white well in the
+/// sunken bevel (never the accent fill), in Modern the kit's accent box; a click on the box or on
+/// its label toggles it through the well drawn over it.
+fn checkboxes(kind: ThemeKind, rom: &Path) {
+    let mut s = Session::launch(kind, rom);
+    assert!(s.app(|a, _, _| a.follow_pc), "Follow PC is on at launch");
+    let [x, y, w, h] = s.draw(s.main)["@follow"];
+    let (x, y) = (x as f32, y as f32);
+    let t = theme::tok();
+    let accent = rgb(t.c.accent);
+    let centre = pixel(&mut s, (x + 6.0, y + 7.5));
+    match t.bevel {
+        Some(b) => {
+            assert_ne!(centre, accent, "Retro: the checked box is not the accent fill");
+            assert_eq!(pixel(&mut s, (x + 0.25, y + 1.75)), rgb(b.shadow), "Retro: the well's outer top-left edge");
+            let inside = pixel(&mut s, (x + 2.75, y + 3.75));
+            assert!(inside == rgb(t.c.list) || inside == rgb(t.c.text) || inside.iter().all(|&v| v < 0x60) || inside.iter().all(|&v| v > 0xC0), "Retro: inside the well {inside:?}");
+        }
+        // Clear of the tick (8 px from the box's top-left corner).
+        None => assert_eq!(pixel(&mut s, (x + 10.0, y + 11.0)), accent, "Modern: the checked box is the accent"),
+    }
+    // A click on the box, then on the middle of the label, each toggles Follow PC.
+    s.click((x + 6.0, y + 7.5));
+    assert!(s.app(|a, _, _| !a.follow_pc), "a click on the box turned Follow PC off");
+    s.click((x + 20.0 + (w as f32 - 20.0) / 2.0, y + h as f32 / 2.0));
+    assert!(s.app(|a, _, _| a.follow_pc), "a click on the label turned it back on");
+    // Record, on the Trace tab.
+    s.tab(BottomTab::Trace);
+    assert!(s.app(|a, _, _| !a.machine.trace_on), "Record is off at launch");
+    let [x, y, _, _] = s.draw(s.main)["@trace-record"];
+    let (x, y) = (x as f32, y as f32);
+    if t.bevel.is_some() {
+        assert_eq!(pixel(&mut s, (x + 6.0, y + 7.5)), rgb(t.c.list), "Retro: the unchecked well is the list colour");
+    }
+    s.click((x + 6.0, y + 7.5));
+    assert!(s.app(|a, _, _| a.machine.trace_on), "a click on the box turned Record on");
 }
 
 /// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
