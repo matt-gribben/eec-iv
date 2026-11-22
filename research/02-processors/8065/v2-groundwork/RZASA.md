@@ -9,7 +9,7 @@
 6. Every tick runs an expander loopback that writes 0xE4 to LSO A and waits for LSI A = 0x64. The §3.4 echo model returns 0xE4 and would hang the first tick (RZASA-78).
 7. The HSO9 pulse in slots 0x15/0x17 takes its delay and width from two bank-1 tables (1:4626 and 1:45d6), which supports reading it as the ignition output (RZASA-38, -39).
 
-Claims are in [`RZASA.tsv`](./RZASA.tsv), numbered RZASA-01 to RZASA-87. The `verified` column records the independent check: confirmed or corrected. Every number and address below traces to a row there. Addresses are CBR2 unless MPON is named.
+Claims are in [`RZASA.tsv`](./RZASA.tsv), numbered RZASA-01 to RZASA-87, with critic rows RZASA-c1 to -c6 and follow-up rows RZASA-h1-*, -h6-*, -h7-* and -a-* (2026-11-22). The `verified` column records the independent check: confirmed or corrected, with the extra values the README defines for the later rows. Every number and address below traces to a row there. Addresses are CBR2 unless MPON is named.
 
 ## Members
 
@@ -166,7 +166,7 @@ Task 8:fd2a runs its body only when [Rf8+3c] ≠ 0 (1:44e6 = 1). It holds the on
 ## 6. I/O expander (§3.4)
 
 - **Boot writes.** Routine 8:243a writes all four ports on each call: A, D, C, B, then A again. Three boot calls send:
-  - A 0xEE→0x6E, B 0x24, with C/D left from earlier boot code;
+  - A 0xEE→0x6E, B 0x24, C 0x00, D 0x08 (C and D are left in R37/R38 by 9:2128 from the boot call 8:21fb; RZASA-h1-8);
   - A 0xE8→0x68, B 0xAC, C 0xFE, D 0x03;
   - A 0xE9→0x69, B 0x01, with C/D sent again as 0xFE/0x03 (RZASA-58).
 - **Task 8:31ac.** This task is first in the init list and also runs on every main pass.
@@ -227,7 +227,7 @@ Task 8:fd2a runs its body only when [Rf8+3c] ≠ 0 (1:44e6 = 1). It holds the on
 
 ## Open points
 
-Points 1-9 are facts outside the ROM. Point 10 is a ROM trace still to finish.
+All points are facts outside the ROM. The ROM traces still open are listed under the follow-up section below.
 
 1. **Channel 0x10.** What does HSO channel 0x10 do on this board when the ROM writes 0x30 then 0x10 with no timed-A/D set-up (RZASA-80)?
 2. **Reserved slots.** Does a command in a reserved CAM slot fire again on each timer wrap (RZASA-81)?
@@ -238,7 +238,7 @@ Points 1-9 are facts outside the ROM. Point 10 is a ROM trace still to finish.
 7. **0x0C00 device.** What are the registers at 0x0C14-0x0C3F and 0x0C80-0x0C96 (RZASA-64)?
 8. **Console page.** Is there anything at 0x1F00/0x1FFF on a production module (RZASA-67)?
 9. **LSO3.** What does the counted LSO3 pulse train drive on the board (RZASA-82)?
-10. **First boot expander call (ROM trace).** Which values do C and D get in the first boot call (8:221c)? They are whatever R37/R38 hold after the boot call 8:21fb (`call c731`), whose paths write them. That path still has to be traced (RZASA-58).
+10. **Power-up keep-alive RAM.** What does RAM that the boot neither clears nor presets hold at power-up: byte 0x07A1 (the gear at boot) and bit 7 of bytes 0x0A00, 0x0A04 and 0x0A06? A drive code on the first pass with a 0x07A1 above the first commanded gear would arm p33 from the tick; README §f.1 H12 is the harness choice (RZASA-h7-13, -h7-22).
 
 ## Critic pass (2026-11-22)
 
@@ -246,8 +246,18 @@ Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic p
 
 - All four banks, both members: every vector resolves to the handlers above (RZASA-c1).
 - **p32 is armed with no stimulus.** The periodic list 0xAAF8 holds task 8:fcf4 twice (1:ab04, 1:ab3e); it calls 9:5eb2, which writes 0x98 at timer + 6,474 with no branch. So p32 is taken on a dispatcher NOP once the periodic schedule reaches those slices (INFERENCE, RZASA-c2).
-- **p33** is armed in task 8:fcfa when byte 0x0482 < 0x80, at 0:2c55 at the end of the 0x0C00-device routine, and at 9:8e91 on the HSI0 path (RZASA-c3).
-- **p31** is armed only on the HSI0 path (0:2dde), and only while byte 0x0374 bit 7 is set. It is cleared at boot and this pass did not find what sets it (RZASA-c4).
+- **p33** is armed in task 8:fcfa when byte 0x0482 < 0x80, at 0:2c55 at the end of the 0x0C00-device routine, and at 9:8e91 on the HSI0 path (RZASA-c3; superseded by the follow-up below).
+- **p31** is armed only on the HSI0 path (0:2dde), and only while byte 0x0374 bit 7 is set. It is cleared at boot and this pass did not find what sets it (RZASA-c4; the setter was found in the follow-up below, RZASA-h6-1).
 - The command value at each of the 31 0x0D write sites is listed in RZASA-c5. The 8-cylinder period table in use is round at 18 MHz (1.5 ms tick, 12.000 ms prio 39); the unused default table is round at 24 or 16 MHz (INFERENCE, weak, RZASA-c6).
-- Open (ROM trace): the writer of 0x0374, and what 9:5d1c computes into 0x0482 (README §h.2 #6, #7).
+- Open at the end of this pass (ROM trace): the writer of 0x0374, and what 9:5d1c computes into 0x0482 (README §h.2 #6, #7). Both are answered in the follow-up below.
 - Byte quote corrected in RZASA-13 (0:5f52).
+
+## Follow-up traces (2026-11-22)
+
+Rows RZASA-h1-1 to -h1-10, -h6-1 to -h6-16, -h7-1 to -h7-22 and -a-1 to -a-4. RZASA-58, -c3 and -c4 are superseded. See the README's follow-up section.
+
+- **First boot expander frame (8:221c).** It sends A 0xEE, then D 0x08, C 0x00, B 0x24, then A 0x6E, in both members. 0:c731 always calls 9:2128 (R34 = 3), which takes the bit-0 arm with [0xF310] = 0x01 from the init table; its unsigned DIVW overflows and sets V, so R34 = 0xFFFF. The last writers are 9:21c5 `decw R36` and 9:21c7 `shrdw R38,d`. 9:6c0f is not called at boot, because 9:6bbd clears byte 0x1049 first (RZASA-h1-1 to -h1-9). The D byte depends on data-bank-1 RAM keeping writes (0x08) and on DIVW setting V (0x0F without it); the current eec-run gives 0x0A (INFERENCE, RZASA-h1-10).
+- **Byte 0x0374 bit 7 (the p31 gate).** Set only at 0:36e4 `orb R74,80` under BANK3, in the load-rise detector 0:3643. The detector runs only on HSI0 events that leave HSI0 at level 0 (1:319D = 1). It needs word 0x01A6 to rise at least 0x7E (MPON 0x93) above the reference 0x03DC that task 8:fe68 re-captures every main pass, byte 0xF220 = 3, and byte 0x063A non-zero, which needs signed R79 in 0x3D-0x7F (MPON 0x15-0x7F). Word 0x01A6 is an air quantity per HSI0 event (flow sum x period sum), not a speed. Task 8:fe44 clears the bit. So p31 is not taken with a steady HSI0 rate and steady analogue inputs (INFERENCE); a step up in the flow input at a fixed HSI0 rate should arm it (RZASA-h6-1 to -h6-16).
+- **p33 in an idle run.** Never armed, so count(33) = 0, under H4 and README H12 (INFERENCE, RZASA-h7-16). 9:5f22 needs byte 0x0482 < 0x80; with engine-speed word R21 = 0, 9:5d1c stores 0x80 or more, and under H4 R93 bit 4 is never set either, because word timer 0x1540 is cleared only by a 0x0F00-device message of type 5 with byte 2 = 0x0C (handler 0:759f) (RZASA-h7-1 to -h7-7, -h7-17). 0:2c55 needs a downward change of the commanded gear [0x1288]; an upward one cannot arm while word 0x03F0 is 0. With selector code 0x0E the gear stays 2 from the first pass (RZASA-h7-8 to -h7-12, -h7-18 to -h7-22). 9:8e91 is on the HSI0 path only.
+- **Address fix.** The 0:29e3-0:2b5c path reads word [Rd4+70] = 0x03F0, not 0x0370 (RZASA-a-1). Nothing else in this note carries an unsigned short-index sum (RZASA-a-2, -a-3).
+- **Still open (ROM traces).** p33 with HSI0 edges: the gates of 9:8d49-9:8e91. p33 with a drive selector code (6, 8 or 0x0A): the desired-gear schedule 8:d2af / 9:6c0f / 8:d4ac at standstill, and the run-time writers of 0x0A00/0x0A04/0x0A06 and R91 bit 6 (README §h.2 #7). The scale of word 0x01A6 against the flow input and the period, the run-time values of the CBR2 clamp limits Ra1, [0x136E], [0x028C] and [0x0286] (RZASA-h6-14), and the triggers of R8c bit 3, byte 0x064F bit 3 and R9a bit 0, which also switch word 0x01A6 to [0x0296] (RZASA-h6-16; README §h.2 row 6).

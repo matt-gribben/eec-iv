@@ -8,7 +8,7 @@
 5. V2 proof 2: use priority 30 for the HSO source and priority 18 (HSI0) for the second. HSI0 needs edges from the harness, because no timer-class source is ever enabled. The tick's expander check defeats the §3.4 echo model, but a fixed reply rule meets every check (CDAN4-66, 67, 70 to 72).
 6. Nesting: only priority 17 opens a window, at 1:88d4. The EI at 1:993a is undone at once by POPP (CDAN4-90).
 
-Every number and address below traces to a row of [`CDAN4.tsv`](./CDAN4.tsv) (ids CDAN4-01 to CDAN4-95).
+Every number and address below traces to a row of [`CDAN4.tsv`](./CDAN4.tsv) (ids CDAN4-01 to CDAN4-95, critic rows CDAN4-c1 and -c2, and follow-up rows CDAN4-h5-1 to -h5-23 of 2026-11-22).
 
 ## Members
 
@@ -40,7 +40,7 @@ The 40-entry vector tables of both banks are byte-identical in all 23 members (C
 | RCX5 | I | 6 | 0xC1 | no | 28,214 | 14 |
 | SPP5 | I | 6 | 0xC1 | no | 28,214 | 14 |
 
-The member walks use the same roots as BBS4 except the five message handlers, which add no SFR access. With them, BBS4 walks 28,527 instructions (CDAN4-04). Counts and switch differences: CDAN4-92.
+The member walks use the same roots as BBS4 except the message handlers (1:73c5 from table 1:5dd4; 1:8f41, 8dfc, 9719 and 973c from table 1:5e02; CDAN4-h5-2, -h5-5), which add no SFR access. With them, BBS4 walks 28,527 instructions (CDAN4-04). Counts and switch differences: CDAN4-92.
 
 - **Cylinders.** V6 builds have `ldzbw R58,6` at 1:7063 and 1:7f76, where the V8 builds have 8, and firing order 1,4,2,5,3,6 (CDAN4-75).
 - **CCA1 and LLX4.** They flip three interrupt-relevant switches: 8:243e (HSI mask), 1:64f3 (HSI1 action) and 1:8395 (HSO9 arm) (CDAN4-76).
@@ -89,7 +89,7 @@ Every trampoline is a bare `10 01 e7 ..` with no PUSHP in bank 8. The bank-1 tar
 |---|---|---|---|---|---|---|
 | 0-7 | 1:7fef-801f, then 1:7e6a | Injector n has opened. Reads the per-cylinder pulse word, the 24-bit timer (0x13, 0x06) and the output state (0x18) | Writes the closing command 0x00+n into slot 2n. If the end is 65,536 or more ticks away, arms 0x9F instead | No (the next opening comes from the injector scheduler) | no | `popp; retei` 1:801e-801f (CDAN4-17, 18) |
 | 9 | 1:848c | HSO9 pulse. Reads the timer | 0x29 into slot 0x15 and 0x09 into slot 0x17, neither with T | No. The 0x89 arm is reachable only in CCA1 and LLX4, and only when word 0x1370 is non-zero | no | exit 1:6a4f (CDAN4-20, 21, 95) |
-| 17 | 1:8724 | Device at 0x0F00 (registers 0x44, 0x45), message dispatch through 1:5dd4. Dismissed at once when Ra8 bit 5 is clear | — | — | no | `popp; retei` 1:8848-8849; may run with I = 1 after 1:88d4 (CDAN4-22, 90) |
+| 17 | 1:8724 | Device at 0x0F00 (registers 0x44, 0x45), message dispatch through 1:5dd4, whose only target for the ids the ROM queues is 1:73c5 (CDAN4-h5-2). Dismissed at once when Ra8 bit 5 is clear | — | — | no | `popp; retei` 1:8848-8849; may run with I = 1 after 1:88d4 (CDAN4-22, 90) |
 | 18 | 1:64c9 | HSI FIFO: time 0x0E, then data 0x0D, masked with 0x0C. HSI0 to 1:6b25, HSI7 to 1:6a75, HSI6 to 1:707b. Also runs the HSO8 and injector schedulers | HSO8 and injector commands | — | 1:7b9c (conditional) | exit 1:6a4f, or `popp; retei` 1:64c7 if the FIFO is empty (CDAN4-24, 61) |
 | 30 | 1:6513 | Tick. Entry time to 0x202. Watchdog. LSO port 0x02. HSI FIFO (`scall 64d0`). Expander exchange. Byte 0x62 + 1. Sub-tasks on R62 bits (DUCE at 0x0F40, device at 0x0C00-0x0C91) | 0x96 at [0x202] + 0xBB | Yes, at 1:662f | 1:6531 (gated by R77) | exit 1:6a4f (CDAN4-26 to 28, 91) |
 | 39 | 1:7fea, then 1:7f6b | Long injector pulses. Reads byte 0x18 and byte 0x10 | Calls 1:7e6a for each channel that is high and not pending | No | no | `popp; retei` 1:7fed-7fee (CDAN4-19) |
@@ -267,9 +267,9 @@ The compares at 1:6cf9 and 1:6d05 never run. 1:6cd2 loads R50 = 0xAF, so 1:6cd5 
 7. **Code outside the walk.** Three kinds of code fall outside it:
    - RAM-resident code at 0x1F1C (CDAN4-85);
    - the RAM-pointer jumps at 1:89c6 and 1:9992 (CDAN4-86);
-   - the 0x0F00 device's message handlers beyond the five tabled ones (CDAN4-04).
+   - the 0x0F00 device's message handlers beyond the five tabled ones (CDAN4-04). Resolved in the follow-up: see below (CDAN4-h5-1 to -h5-23).
 
-   None of the reached handlers touches an SFR, but RAM-supplied code could.
+   None of the reached handlers touches an SFR, but RAM-supplied code could, and so can host data on the 0x0F00 message paths (CDAN4-h5-10, -h5-18 to -h5-21).
 
 ## Critic pass (2026-11-22)
 
@@ -277,3 +277,12 @@ Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic p
 
 - All 23 members, both banks: every vector resolves to the same handlers; p17 enters through gate stubs 8:20AF / 1:64B7 (CDAN4-c1).
 - The SFR census has no 0x1C or 0x1E reference (CDAN4-c2).
+
+## Follow-up traces (2026-11-22)
+
+Rows CDAN4-h5-1 to -h5-23; CDAN4-04 and -86 are superseded. See the README's follow-up section.
+
+- **Two dispatch tables.** p17 dispatches the queued message id through 1:5dd4. Of its 23 records only id 0x28's has a handler, 1:73c5, which writes no SFR (CDAN4-h5-1 to -h5-4). The other four tabled handlers (1:8f41, 8dfc, 9719, 973c) are entries 0-3 of a second table, 1:5e02, dispatched by frame byte 0 in the receive routine 1:8d8c, which bg27 and bg70 call. 1:8f41 is a diagnostic dispatcher for 18 services at 1:5e12 (CDAN4-h5-5, -h5-6). Everything runs behind Ra8 bit 5, so under H4 none of it runs (CDAN4-h5-15).
+- **ROM-fixed code.** A walk from the 24 message roots reaches 1,004 bank-1 instructions with no SFR write and every I change paired (CDAN4-h5-7, -h5-8).
+- **Host-driven writes.** The ROM does not validate device or tester data. Services 0x34/0x36 write any address, service 0xB1 sets the RAM jump word 0x1004, frame byte 0 of 4 or more indexes 1:5e02 out of range (0xAE writes 0x0011/0x0012; 0xB7 plants a queue entry), the bg27 resend at 1:892b reuses the last 0x0F02 word as a 1:5dd4 index, frames over 36 bytes run on past 0x0600, and a service 0x2A request of 16 bytes or more overwrites its own loop counter and pointer. Any of these can reach masks, pending registers or 0x0D/0x0E (CDAN4-h5-9 to -h5-13, -h5-18 to -h5-21). The safe limits are in README §f.1 H4 (CDAN4-h5-23).
+- **Members.** These findings hold for all 23 members and for CDAN6 (CDAN4-h5-17).
