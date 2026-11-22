@@ -680,6 +680,49 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     assert_eq!(e.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
 }
 
+/// START held through a natural stall: the engine runs past its first second, its speed falls
+/// under the stall speed (only the speed is changed; the plant's own stall rule drops it to Off),
+/// and the starter, still turning, cranks it again and it restarts through its crank gate.
+#[test]
+fn start_held_cranks_an_engine_that_stalls() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.5);
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 2.0);
+    g.turn(&mut e, KeyPosition::Start, Release::Held);
+    let t0 = g.cpu.states;
+    while e.ctl.mode != EngineMode::Run {
+        g.run(&mut e, 0.005);
+        assert!(g.since(t0) < 3.0, "started with START held");
+    }
+    g.run(&mut e, 1.2);
+    assert_eq!(e.ctl.mode, EngineMode::Run, "running with START held");
+    e.state.rpm = 0.0;
+    let stall = g.cpu.states;
+    let mut stalled = false;
+    while e.ctl.mode == EngineMode::Run {
+        g.run(&mut e, 0.001);
+        stalled |= e.state.stalled;
+        assert!(g.since(stall) < 0.05, "the stall rule stops it: {} RPM", e.state.rpm);
+    }
+    g.run(&mut e, 0.01);
+    assert_eq!(g.power.key(), KeyPosition::Start);
+    assert_eq!(e.ctl.mode, EngineMode::Crank, "START held cranks the stalled engine (stall flag seen: {stalled})");
+    assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+    while e.ctl.mode != EngineMode::Run {
+        g.run(&mut e, 0.005);
+        assert_eq!(g.power.key(), KeyPosition::Start);
+        assert!(g.since(stall) < 3.0, "restarted with START held: {:?} at {} RPM", e.ctl.mode, e.state.rpm);
+    }
+    let again = g.since(stall);
+    eprintln!("Run again {again:.3} s after the stall");
+    assert!(again >= 0.5, "the crank gate: {again:.3} s");
+}
+
 /// T19: with a test-only brown-out threshold of 11.0 V, a cold crank pulls VPWR under it 0.4 s
 /// in: the module powers off (cause Brownout) with START still held and the starter turning. As
 /// run, the plant then reaches Run at its 0.5 s crank gate (fuel and spark came before the
