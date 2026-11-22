@@ -100,7 +100,7 @@ Execution needs correct **bytes at addresses**. Knowing strategy vs cal **bounda
 | 112 KiB | 2 |
 | 256 KiB | 4 |
 
-Each bank ≈ **56 KiB** in BE’s model. **VID** (VIN, axle ratio, PATS) appears on **2- and 4-bank** tunes.
+Each bank ≈ **56 KiB** in BE’s model. **VID** (VIN, axle ratio, PATS) appears on **2- and 4-bank** tunes. In the public EEC-V images the VID PATS byte (FF13) is 00, and no PATS logic reads it. PATS is switched elsewhere ([`06-diagnostics/pats.md`](../06-diagnostics/pats.md)).
 
 ### FACT / INFERENCE
 

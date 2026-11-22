@@ -80,6 +80,7 @@ Paths are relative to `research/`.
 | DTC code lists (2-/3-digit) | `06-diagnostics/tables.md` | sources |
 | DCL streaming / CART / PIDs | `06-diagnostics/technical-notes.md` §14; `06-diagnostics/dcl-research/README.md` (ROM scan, register map); `dcl-research/resolved/README.md` (part 2: every rate, KOER, commands, PIDs, error bits) | `06-diagnostics/tables.md` §13–16; `emulator/docs/plans/dcl.md`; local `10-sources/pdfs/DCL_communication_map.pdf`; babroval + doncreat0r tools |
 | EEC-V reflash / SCP download-execute / DMR | `06-diagnostics/scp-flash-and-debug.md` | `06-diagnostics/scp-flash/tools/` (static scan of the 39 EEC-V images: no flash erase/program routine in the strategy images) |
+| EEC-V PATS / immobiliser | `06-diagnostics/pats.md` | `06-diagnostics/pats/tools/`; `emulator/docs/plans/eec-v.md` §3.7 |
 
 ### Tools & community
 
