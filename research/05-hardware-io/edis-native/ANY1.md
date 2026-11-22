@@ -613,8 +613,23 @@ its alignment with A9L's ECT_AM_Mult call (A9L 0x5AA5), which feeds A9L's idle a
 product feeds only the injector slopes. The draft entry is now `table.inj_slope_trim`, with the
 conflict recorded in it.
 
+**Check of the lb/h unit on ANY1's own run.** A9L's unit assumes A9L's pulse pattern, and ANY1
+doubles 0x035C and fires each bank once per revolution. So the unit is checked here against run
+`inj_ref` at 9 s: 1500 rpm, 0x035C = 522, MAF 0x0338 = 145, Lambse1 0x0360 = 29696.
+- Air: 145 × 0.3168 = 45.94 kg/h (§9.2 unit, INFERENCE).
+- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64 as A9L's,
+  INFERENCE).
+- Each injector opens 2 × 522 × 2.4 µs = 2505.6 µs past its offset, 25 times a second (§8.6):
+  0.06264 of the time.
+- Six injectors therefore flow 7.634 / (6 × 0.06264) = **20.31 lb/h** each.
+- The ROM's two slopes weighted by their share of the pulse (393 counts low, about 130 high) give
+  20.37 lb/h.
+
+calc: the two agree within 0.3 %, so A9L's unit carries over to ANY1's slopes. They are not off
+by the factor of 2 that ANY1's different pulse pattern could have caused.
+
 R2 (`research/05-hardware-io/engine-4.0-ohv.md`) found no source for the injector flow. What the
-ROM believes is 20.63 lb/h below the breakpoint and 19.59 lb/h above it, in A9L's unit.
+ROM believes is 20.63 lb/h below the breakpoint and 19.59 lb/h above it.
 
 ### 11.2 The Load divisor (A9L's Engdisp)
 
@@ -631,7 +646,7 @@ ROM believes is 20.63 lb/h below the breakpoint and 19.59 lb/h above it, in A9L'
 |---|---|---|---|
 | PIP-period floor | **[0xC026] = 1282 ticks**, 3.077 ms, which is **6500 rpm** at 3 PIPs per rev (`scalar.min_pip_period`) | [Rf0 + 0x24 + PIPsC − 4] into 0x03D4 at 0x6DCA-0x6DDF (A9L's Min_pip table 0x8C12, aligned at 0x6DDC ↔ A9L 0x3E67); 0xC024 = 1923 and 0xC028 = 961 are the 4- and 8-PIP entries. A PIP whose period is under it (and under 65536 ticks) is dropped at 0x5363-0x5370 (A9L 0x280B-0x2815, "time too small - ignore it") | FACT |
 | Runs | `pip_floor_6000` RPM × 4 23968 and `pip_floor_6450` 25792, both steady. `pip_floor_6550` and `pip_floor_7000`: 16800-23968, changing from sample to sample. `pip_floor_6000_c026_1480` (floor 1480 ticks, 5630 rpm): 6000 rpm reads 15488-16512 | | FACT |
-| Half fuel | R2f.0 is set on a PIP when this period and the last are both under **[0xC316] = 1602 ticks** (5202 rpm), and cleared when both are over 1602 + **[0xC318] = 118** = 1720 ticks (4845 rpm) (0x5382-0x53A5). R2f.2 = R2f.0 while R2f.3 is clear (0x53B9); 0x5EDA then schedules no HSO 7 pulse (bank 2, the EGO2 bank, §8.6) | `rev_5000` R2f 0x10, HSO 6 and 7 167 sets each; `rev_5300` R2f 0x15, HSO 6 only; `rev_5300_5000` (5300 then 5000): still HSO 6 only; `rev_5300_4700`: R2f 0x10, both again | FACT |
+| Half fuel | R2f.0 is set on a PIP when this period and the last are both under **[0xC316] = 1602 ticks** (5202 rpm), and cleared when both are at least 1602 + **[0xC318] = 118** = 1720 ticks (4845 rpm) (0x5382-0x53A5). R2f.2 = R2f.0 while R2f.3 is clear (0x53B9); 0x5EDA then schedules no HSO 7 pulse (bank 2, the EGO2 bank, §8.6) | `rev_5000` R2f 0x10, HSO 6 and 7 167 sets each; `rev_5300` R2f 0x15, HSO 6 only; `rev_5300_5000` (5300 then 5000): still HSO 6 only; `rev_5300_4700`: R2f 0x10, both again | FACT |
 | Fuel cut | R2f.3 when both periods are under **[0xC314] = 1543 ticks** (**5400 rpm**) (0x53A8-0x53B4); 0x5EBB then schedules no injection at all | `rev_5500`: R2f 0x19, no pulse on HSO 6 or 7; the SAW goes on (550 sets, 847 µs) | FACT |
 | Vehicle-speed limiter | Fofflg Re7.0 above Ra9 = **[0xD45E] = 208**, cleared below [0xD45F] = 200; [0xD460]/[0xD461] = 255 for Hspflg (`scalar.speed_limits`); 0x5EDD skips the HSO 7 pulse while Fofflg is set | 0x6F13-0x6F61 (A9L's Check_spd_lim, aligned 0x6F28-0x6F4D ↔ A9L 0x4167-0x418F); `vss_limit_260`: Ra9 234, Re7 0x01, HSO 6 only; `vss_limit_200`: Ra9 180, both | FACT. Ra9 is 0.9 per Hz of VSS (runs `vss_limit_*`, `ra9_vss_*`); in mph it needs the pulses per mile, a vehicle fact |
 
@@ -668,13 +683,13 @@ Code 0x6399-0x640F (A9L 0x3786-0x37E6 aligned); thresholds against RPM × 4.
 | Cranking set | not cranking and Ra6 < [0xD46C] (`scalar.crank_enter`) | 320 = 80 rpm | set at 70 rpm (Re2 0xCE), not at 100 | FACT |
 | Cranking cleared | Ra6 > [0xD46A] (`scalar.crank_exit`), Ectcnt 0x0269 ≥ 8 and Pipcnt Raf ≥ [0xD464] (`scalar.crank_pips`) | 1200 = 300 rpm; 4 | 0x84 to 0x4E between 280 and 320 rpm | FACT |
 | Underspeed set | Ra6 < [0xD466] (`scalar.undsp_on`), and always while cranking | 1200 = 300 rpm | set again at 280 rpm | FACT |
-| Underspeed cleared | Ra6 ≥ [0xD466] + [0xD468] (`scalar.undsp_hyst`) | 1200 + 1400 = 2600 = 650 rpm | still set at 640 rpm, clear at 670, still clear at 500 | FACT |
+| Underspeed cleared | Ra6 > [0xD466] + [0xD468] (`scalar.undsp_hyst`; `jc` at 0x63F8 keeps the flag while 2600 ≥ Ra6) | 1200 + 1400 = 2600 = 650 rpm | still set at 640 rpm, clear at 670, still clear at 500 | FACT |
 
 ### 11.6 The after-start end at a 186 °F start
 
 The startup enrichment is table 0xC908 (rows fn 0xC1F4 of Atmr1, columns fn 0xC22C of ECT, §9.6).
 Its lookup result is in R3a:R3b at 0x748C, and the byte R3b is subtracted from the open-loop λ.
-At a 186 °F start (ad8 0x8C, Rab 93) the column is **7.5625** (lookup record in runs
+At a 186 °F start (ad8 0x8C; Tcstrt Raa = 93, i.e. 186 °F, in run `closed_loop`) the column is **7.5625** (lookup record in runs
 `inj_slope_trim_act_*`). Three findings, kept apart:
 
 1. **The enrichment at 186 °F, as calibrated** (run `after_start_186`). R3b is 13 at 1.6 s, then
@@ -693,10 +708,17 @@ At a 186 °F start (ad8 0x8C, Rab 93) the column is **7.5625** (lookup record in
    all-zero row either. LAG0, M3Y and RAT1 have row 7 all zero, which their fn 0xC1F4 ([120, 104],
    [255, 112]) reaches only at Atmr1 = 255. FACT (bytes).
 
-So at 186 °F the ROM's own end is non-zero: the enrichment applies through the whole open-loop
-time after the start, and would last to Atmr1 ≈ 94-120 s if the loop stayed open. The whole-row
-rule gives none. The two disagree on whether ANY1 has an AfterStart phase, and S10's phase order
-has to say which one it follows.
+So at 186 °F the ROM's own enrichment is non-zero: it applies through the whole open-loop time
+after the start, and would last to Atmr1 ≈ 94-120 s if the loop stayed open.
+
+**Answer for S10.** The build plan's "end" is the ignition switch's `after_start_end`, derived from
+fn018 and the startup table by the whole-row rule (finding 3). On ANY1.bin's bytes that rule finds
+**no end**, so S10's hot-start order has **no AfterStart**: PowerUp, Prime, KeyOn, Crank, WarmUp,
+ClosedLoop. A per-column end (findings 1 and 2) would not fit S10's listed order anyway. It is
+94-120 s, so AfterStart would last until the loop closes at 20-25 s, and WarmUp would never be
+shown. The ROM fact stands beside the answer: the enrichment is active during all of WarmUp.
+Whether the phase model should follow the per-column end instead is a design choice for the owner,
+not a ROM fact.
 
 ### 11.7 E4 proof P2b: one cell of 0xD0EE at the spark test point
 

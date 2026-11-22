@@ -986,7 +986,7 @@ unit      = "lb/h"
 reference = 12017
 label     = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0314 at 0x20BA and 0x7130-0x713D, which 0x7A40 divides the fuel up to the breakpoint by (A9L's Low_slope 0x901C read at 0x4BE9, aligned); run inj_low_slope_half: 6008 raises 0x035C from 522 to 915 at 1500 rpm. Unit from A9L's listing (0.00171662 lb/h per count): 20.63 lb/h"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0314 at 0x20BA and 0x7130-0x713D, which 0x7A40 divides the fuel up to the breakpoint by (A9L's Low_slope 0x901C read at 0x4BE9, aligned); run inj_low_slope_half: 6008 raises 0x035C from 522 to 915 at 1500 rpm. Unit from A9L's listing (0.00171662 lb/h per count): 20.63 lb/h; checked on run inj_ref (MAF, Lambse1 and the pulse give 20.31 lb/h per injector against 20.37 from the two slopes, section 11.1)"
 
 [scalar.inj_high_slope]
 name      = "Injector high slope"
@@ -1047,7 +1047,7 @@ scale     = 0.0024
 unit      = "ms"
 reference = 1602
 label     = "FACT"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.3: R2f.0 is set when this PIP and the last are both shorter, cleared when both are longer than it plus scalar.rev_half_hyst (0x5382-0x53A5); R2f.2 = R2f.0 when R2f.3 is clear (0x53B9), and 0x5EDA then skips the HSO 7 pulse. 3.845 ms = 5202 rpm; runs rev_5300 (R2f = 0x15, HSO 6 only), rev_5300_5000 (still HSO 6 only), rev_5300_4700 (both again)"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.3: R2f.0 is set when this PIP and the last are both shorter, cleared when both are at least it plus scalar.rev_half_hyst (0x5382-0x53A5); R2f.2 = R2f.0 when R2f.3 is clear (0x53B9), and 0x5EDA then skips the HSO 7 pulse. 3.845 ms = 5202 rpm; runs rev_5300 (R2f = 0x15, HSO 6 only), rev_5300_5000 (still HSO 6 only), rev_5300_4700 (both again)"
 note      = "HAG0 = 1346, KIP0 = 1694."
 
 [scalar.rev_half_hyst]
@@ -1152,7 +1152,7 @@ scale     = 0.25
 unit      = "rpm"
 reference = 1400
 label     = "FACT"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.5: Re2.2 cleared when Ra6 reaches scalar.undsp_on plus this (0x63F1-0x63FF): 2600 = 650 rpm; run crank_thresholds: still set at 640 rpm, clear at 670 and staying clear at 500"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.5: Re2.2 cleared when Ra6 is above scalar.undsp_on plus this (0x63F1-0x63FF; jc at 0x63F8): 2600 = 650 rpm; run crank_thresholds: still set at 640 rpm, clear at 670 and staying clear at 500"
 note      = "KIP0 = 2000; LAG0, M3Y, RAT1 = 1120."
 # ----------------------------------------------------------------------------------------- RAM
 # Addresses of short-indexed operands are sign-extended (ANY1.md section 8).

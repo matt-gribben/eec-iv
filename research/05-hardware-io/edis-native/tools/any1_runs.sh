@@ -128,7 +128,7 @@ run spark_clamp_max_50 $A/ANY1.bin 3 $SW poke=ce99:50
 run spark_clamp_min_7f $A/ANY1.bin 3 $SW poke=ce98:7f
 # injector slopes [0xC54E] (low) and [0xC54C] (high), copied to 0x0314/0x0312; breakpoint fn 0xCB58 of
 # Vbat x 16, times RPM x 4 / 2. Halving a slope, and the breakpoint at 0 (all high) or 0xFFFF (all low)
-PW="rpm=0.3:1500 $KAD ad=6:100 $RUNHSI samp=035c:w samp=035e:w samp=030e:w samp=0310:w samp=0312:w samp=0314:w samp=0366:b every=3"
+PW="rpm=0.3:1500 $KAD ad=6:100 $RUNHSI samp=035c:w samp=035e:w samp=030e:w samp=0310:w samp=0312:w samp=0314:w samp=0366:b samp=0338:w samp=0360:w samp=00a6:w every=3"
 BP0="poke=cb5a:0 poke=cb5b:0 poke=cb5e:0 poke=cb5f:0 poke=cb62:0 poke=cb63:0 poke=cb66:0 poke=cb67:0"
 BPF="poke=cb5a:ff poke=cb5b:ff poke=cb5e:ff poke=cb5f:ff poke=cb62:ff poke=cb63:ff poke=cb66:ff poke=cb67:ff"
 LOWH="poke=c54e:78 poke=c54f:17"; HIGHH="poke=c54c:48 poke=c54d:16"
