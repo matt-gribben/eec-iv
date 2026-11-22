@@ -16,7 +16,14 @@
   - Moates: polish "to a nice crosshatch, not down to the copper."
 - **FACT:** The fingers are conformal-coated and greased at the factory, behind a black plastic cover in the case slot. Remove the goo, then cross-hatch lightly (Moates, eectuning t=13989).
 - **FACT (anecdotal):** Some cases need the slot ground out for an add-on to seat. The QuarterHorse sits mostly inside the case with ~¼" protruding, and nearby components may need bending aside.
-- **UNKNOWN:** PCB thickness at J3, and keying. No source states them. **Measure with calipers before ordering a connector.**
+- **INFERENCE: PCB thickness at J3 is 0.054–0.070" (1.37–1.78 mm), most likely standard 0.062" (1.6 mm).** No source states the thickness directly. It follows from the connectors known to work:
+  - The 2×17 IDC floppy plug (see below) was made for 5.25" floppy-drive card edges, which are 0.062" board. Card-edge sockets of this class (3M/AMP IDC, Sullins EBC) are rated for 0.062" ± 0.008".
+  - A thinner board (e.g. 0.031") would not get enough spring contact, and a thicker one (e.g. 0.093") would not go in without spreading the contacts.
+  - March used that plug to log the bus over J3 on EEC-IV (SD20) and on a '98 EEC-V (VFA2). Those captures need clean contact on all 30 lines.
+  - Moates F3/QuarterHorse and TI Performance chips grip J3 with their own female card-edge connectors. They are sold as fitting nearly every J3-equipped box from 1987 to 2004, which points to one standard thickness.
+  - Limits: this proves the thickness is in range, not the exact figure. It does not cover European 104-pin boxes, where J3 itself is barely reported. Tinning, coating and sanding change the effective thickness by a few thousandths, well inside the tolerance.
+  - **Order any 0.1" card-edge rated for 0.062" board.** A caliper check is still worth doing, mainly to confirm the module has a J3 edge at all.
+- **UNKNOWN:** keying. No source mentions a key slot or blocked position. Polarise the mating connector yourself (see below).
 
 ### Mating connector
 
@@ -25,7 +32,7 @@
 | **2×17 (34-way) 0.1" IDC card-edge connector** (the classic floppy-drive cable connector) | **FACT — proven** | Timmermann/March J3 adaptor PL1 is 34-way, with every J3 pin at PL1 position = J3 pin + 2. J3 occupies positions 3–32, leaving one empty pair at each end. March's EECSucka used a floppy-cable edge connector with the ribbon peeled off and a right-angle header soldered to the IDC knives. |
 | 2×15 0.1" card-edge (e.g. AMP 650118-1 R/A, 0.15" row spacing) | FACT (March notes) | Hard to source in small quantities. March's PCB expected 0.2" row spacing. |
 | Ford XF-251351-C "SMP Remote Box Edgecard Connector Assembly" | FACT (Ford 1988 course text) | Ford tooling. Not obtainable. |
-| Modern 2×15 or 2×17 0.1" card-edge, PCB-mount (e.g. Sullins EBC-series; choose 0.062"/1.6 mm board) | **INFERENCE** | Not cited by any J3 source. Confirm board thickness first. Cut-down longer connectors also work. |
+| Modern 2×15 or 2×17 0.1" card-edge, PCB-mount (e.g. Sullins EBC-series; choose 0.062"/1.6 mm board) | **INFERENCE** | Not cited by any J3 source. Thickness rating matches the inferred 0.062" J3 board (above). Cut-down longer connectors also work. |
 
 **INFERENCE, recommended for the interface PCB:**
 - Use a **2×17 0.1" IDC card-edge on a short (≤150 mm) ribbon** to a 2×17 box header on the interface. This copies the proven Timmermann layout and uses cheap floppy-style parts.
