@@ -1997,6 +1997,7 @@ pub(crate) mod tests {
                 assert!(m.engine().is_none() && !m.bench_active(), "{name} {p:?}");
             }
             assert!(m.key_cycle().is_err(), "{name}");
+            assert!(m.key_command(KeyCommand { position: KeyPosition::Off, release: Release::None }, Origin::Ui).is_err(), "{name}");
             assert_eq!(m.sti_pin(), None, "{name}");
             RoutineHost::set_sti(&mut m, true);
             assert!(!m.inputs().sti_grounded, "{name}: a routine's sti step does nothing");
@@ -2085,6 +2086,10 @@ pub(crate) mod tests {
             ];
             assert_eq!(got, want, "{cap}: engine plant, bench plant, key cycle, STI, lamp, readings, blend line, Run KOEO, Run drive, Run key cycle");
             assert_eq!(m.key_cycle().is_ok(), on(Capability::KeyCycle), "{cap}");
+            // The key switch: Off powers the module off only with the key-cycle profile.
+            let off = m.key_command(KeyCommand { position: KeyPosition::Off, release: Release::None }, Origin::Ui);
+            assert_eq!(off.is_ok(), on(Capability::KeyCycle), "{cap}: {off:?}");
+            assert_eq!(m.power.module_on(), !on(Capability::KeyCycle), "{cap}");
         }
     }
 
@@ -2098,5 +2103,269 @@ pub(crate) mod tests {
         m.load(spin_rom()).unwrap();
         assert!(!m.inputs().sti_grounded);
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0x08, "HSI3 is high again");
+    }
+
+    fn key(position: KeyPosition, release: Release) -> KeyCommand {
+        KeyCommand { position, release }
+    }
+
+    /// The A9L image with Engine as the vehicle from the start (no bench presets in the A/D
+    /// values), as a session that loads it and sends `plant engine` has it.
+    fn a9l_engine() -> Option<Machine> {
+        let rom = a9l()?.rom.take()?;
+        let mut m = Machine::default();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).expect("A9L loads");
+        assert_eq!(m.plant(), Plant::Engine);
+        Some(m)
+    }
+
+    fn states(m: &Machine) -> u64 {
+        m.cpu.as_ref().unwrap().states
+    }
+
+    /// T22: the key's power edges leave `generation` alone (build plan D23), whether the key
+    /// command or a routine turns it: Off, then START held (one power-on edge), then On (none).
+    /// The legacy key cycle still bumps it, and is refused while the key is Off.
+    #[test]
+    fn key_power_edges_keep_the_generation() {
+        let Some(mut m) = a9l_engine() else { return };
+        m.run(STATES_PER_SECOND / 2, u64::MAX, || false);
+        let (g, cycles) = (m.generation, m.power.power_cycles());
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        assert!(!m.power.module_on());
+        assert!(m.readings().is_none(), "no readings while unpowered");
+        assert_eq!(m.key_cycle().unwrap_err(), "Ignition off", "a key cycle from Off has no meaning");
+        assert!(!m.power.module_on(), "the refused key cycle changed nothing");
+        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.key_command(key(KeyPosition::Start, Release::Held), Origin::Ui).unwrap();
+        assert!(m.power.module_on() && m.power.key() == KeyPosition::Start);
+        assert_eq!(m.engine().unwrap().ctl.mode, engine::EngineMode::Crank, "the starter turns");
+        assert_eq!(m.power.power_cycles(), cycles + 1, "one power-on edge");
+        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        assert_eq!(m.power.power_cycles(), cycles + 1, "On from Start is no edge");
+        assert_eq!(m.generation, g, "power edges do not bump the generation");
+        // Through the routine host: the same edges, unlogged (build plan D22).
+        let logged = m.log.len();
+        RoutineHost::set_key(&mut m, KeyPosition::Acc, Release::None).unwrap();
+        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        RoutineHost::set_key(&mut m, KeyPosition::On, Release::None).unwrap();
+        assert_eq!((m.power.power_cycles(), m.generation, m.log.len()), (cycles + 2, g, logged));
+        // The legacy key cycle keeps its bump.
+        m.key_cycle().unwrap();
+        assert_eq!((m.power.power_cycles(), m.generation), (cycles + 3, g + 1));
+    }
+
+    /// T22: while unpowered nothing executes, but time passes: a frame's state budget is spent in
+    /// unpowered slots (a breakpoint at PC does not fire), the clock poll still ends a frame with
+    /// no state budget, and a routine's clock advances. A step, and any instruction-bounded run,
+    /// returns at once with `StopReason::Unpowered`.
+    #[test]
+    fn unpowered_time_passes_and_steps_return_at_once() {
+        use eec_emu::routine::{self, RunStatus, RoutineRun};
+        let Some(mut m) = a9l_engine() else { return };
+        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        let ran = m.cpu.as_ref().unwrap().stats.instructions;
+        let (s0, t0) = (states(&m), m.run_states);
+        let out = m.step();
+        assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
+        let out = m.run(u64::MAX, 100, || false);
+        assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
+        m.breakpoints.toggle(m.cpu.as_ref().unwrap().pc);
+        m.begin_run();
+        let out = m.run(1000, u64::MAX, || false);
+        assert_eq!((out.instructions, out.stop), (0, None));
+        assert!(out.states >= 1000 && out.states < 1000 + power::UNPOWERED_QUANTUM as u64, "{out:?}");
+        let mut polls = 0;
+        let out = m.run(u64::MAX, u64::MAX, || {
+            polls += 1;
+            polls == 3
+        });
+        assert_eq!((out.instructions, out.states), (0, 3 * CHECK_EVERY as u64 * power::UNPOWERED_QUANTUM as u64));
+        assert_eq!(states(&m) - s0, m.run_states - t0, "the log's clock counts unpowered time");
+        // A routine's wait ends on the unpowered clock.
+        let mut run = RoutineRun::new(routine::parse("wait 0.5\nlog done\n").unwrap());
+        run.poll(&mut m);
+        for _ in 0..100 {
+            if !run.is_running() {
+                break;
+            }
+            m.run(100_000, u64::MAX, || false);
+            run.poll(&mut m);
+        }
+        assert_eq!(run.status, RunStatus::Finished, "{:?}", run.log);
+        assert_eq!(m.cpu.as_ref().unwrap().stats.instructions, ran, "nothing executed");
+        assert!(!m.power.module_on());
+    }
+
+    /// T27: key commands apply through the one apply point and log the session's non-blocking
+    /// `key` command with their time; they are never coalesced (a pad press and release 50 ms
+    /// apart, and a pad Off and On with no time between, are two entries each); a refused one
+    /// changes and logs nothing.
+    #[test]
+    fn key_commands_apply_and_log() {
+        use eec_emu::session::Value;
+        let Some(mut m) = a9l_engine() else { return };
+        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        let e = m.key_command(key(KeyPosition::Start, Release::None), Origin::Ui).unwrap_err();
+        assert_eq!(e, power::START_NEEDS_RELEASE);
+        assert!(m.log.is_empty() && m.power.key() == KeyPosition::On);
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        assert_eq!(m.log.len(), 1);
+        let c = &m.log[0];
+        assert!(c.origin == Origin::Ui && (c.t_s - 0.25).abs() < 1e-4, "{c:?}");
+        assert_eq!(c.cmd, SessionCommand::Key { position: KeyPosition::Off, hold_s: None, hold: false, release: false, until: false, max_s: None }.to_value());
+        assert_eq!(c.cmd.get("cmd"), Some(&Value::Str("key".into())));
+        // A pad Off and On with no time between: two entries, not one.
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Pad).unwrap();
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Pad).unwrap();
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Pad).unwrap();
+        assert_eq!(m.log.len(), 4, "{:?}", m.log);
+        // A pad press and release 50 ms apart.
+        m.key_command(key(KeyPosition::Start, Release::Held), Origin::Pad).unwrap();
+        m.run(STATES_PER_SECOND / 20, u64::MAX, || false);
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Pad).unwrap();
+        assert_eq!(m.log.len(), 6, "{:?}", m.log);
+        assert_eq!(m.log[4].cmd.get("hold"), Some(&Value::Bool(true)));
+        assert!((m.log[5].t_s - m.log[4].t_s - 0.05).abs() < 1e-4, "{:?}", m.log);
+        // The other releases, as the session's fields: max_s only when it is not the default.
+        m.key_command(key(KeyPosition::Start, Release::For(0.3)), Origin::Ui).unwrap();
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: 4.0 }), Origin::Ui).unwrap();
+        let tail: Vec<&session::Value> = m.log[6..].iter().map(|c| &c.cmd).collect();
+        let start = |hold_s, release, max_s| SessionCommand::Key { position: KeyPosition::Start, hold_s, hold: false, release, until: false, max_s }.to_value();
+        assert_eq!(tail, [&start(Some(0.3), false, None), &start(None, true, None), &start(None, true, Some(4.0))]);
+        // The engine command refuses to crank with the ignition off.
+        m.key_command(key(KeyPosition::Acc, Release::None), Origin::Ui).unwrap();
+        let crank = EngineSettings { mode: Some(engine::EngineMode::Crank), ..EngineSettings::default() };
+        assert_eq!(m.engine_command(crank, Origin::Ui).unwrap_err(), "Ignition off");
+        assert_eq!(m.log.len(), 10);
+    }
+
+    /// The emulated seconds whose `run` ends exactly `d` states on (the session counts a run's
+    /// states as `seconds × 5e6`, truncated), so an exported log cannot fall one state short.
+    fn seconds_for(d: u64) -> f64 {
+        let per_s = STATES_PER_SECOND as f64;
+        let mut s = d as f64 / per_s;
+        while ((s * per_s) as u64) < d {
+            s = f64::from_bits(s.to_bits() + 1);
+        }
+        assert_eq!((s * per_s) as u64, d);
+        s
+    }
+
+    /// The session command a logged key entry is (the inverse of the log's form, checked).
+    fn replayed_key(v: &session::Value) -> SessionCommand {
+        use eec_emu::session::Value;
+        assert_eq!(v.get("cmd"), Some(&Value::Str("key".into())), "{v:?}");
+        let c = SessionCommand::Key {
+            position: KeyPosition::parse(v.get("position").and_then(Value::as_str).unwrap()).unwrap(),
+            hold_s: v.get("hold_s").and_then(Value::as_f64),
+            hold: v.get("hold").and_then(Value::as_bool).unwrap_or(false),
+            release: v.get("release").is_some(),
+            until: v.get("until").is_some(),
+            max_s: v.get("max_s").and_then(Value::as_f64),
+        };
+        assert_eq!(&c.to_value(), v);
+        c
+    }
+
+    /// T34: a UI key log, the machine run in uneven frame slices between its entries, exported
+    /// with `run {seconds}` between entries and replayed through the session, gives the same
+    /// machine: the same states, phase history, PC and RAM. Exact: the log stamps the states the
+    /// UI applied each command at, and the session's runs end on their anchored nominal ends
+    /// (build plan D28), which are those states.
+    #[test]
+    fn ui_key_log_replays_through_the_session() {
+        use eec_emu::session::{PlantKind, RunLength, Session};
+        let Some(mut m) = a9l_engine() else { return };
+        let image = m.rom.as_ref().unwrap().image.clone();
+        let mut slice = 0u64;
+        let mut run_for = |m: &mut Machine, secs: f64| {
+            let end = states(m) + (secs * STATES_PER_SECOND as f64) as u64;
+            while states(m) < end {
+                // Frame-like slices of uneven lengths.
+                slice = (slice * 7 + 123_457) % 900_001 + 1;
+                let out = m.run(slice.min(end - states(m)), u64::MAX, || false);
+                assert_eq!(out.stop, None);
+            }
+        };
+        run_for(&mut m, 0.5);
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        run_for(&mut m, 0.7);
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        run_for(&mut m, 1.3);
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_for(&mut m, 2.5);
+        m.key_command(key(KeyPosition::Start, Release::Held), Origin::Pad).unwrap();
+        run_for(&mut m, 0.05);
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Pad).unwrap();
+        run_for(&mut m, 1.0);
+        m.key_command(key(KeyPosition::Acc, Release::None), Origin::Ui).unwrap();
+        run_for(&mut m, 0.3);
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        m.key_command(key(KeyPosition::Start, Release::For(0.4)), Origin::Ui).unwrap();
+        run_for(&mut m, 2.0);
+        assert_eq!(m.log.len(), 8);
+
+        // The export: `run {seconds}` up to each entry's state, then the entry.
+        let mut s = Session::new();
+        s.execute(SessionCommand::Load { path: "A9L.bin".into(), image }).unwrap();
+        s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
+        let mut at = 0u64;
+        let mut to = |s: &mut Session, state: u64| {
+            if state > at {
+                s.execute(SessionCommand::Run(RunLength::Seconds(seconds_for(state - at)))).unwrap();
+                assert_eq!(s.cpu().unwrap().states, state, "the session reached the state the UI was at");
+                at = state;
+            }
+        };
+        for c in &m.log {
+            to(&mut s, (c.t_s * STATES_PER_SECOND as f64).round() as u64);
+            s.execute(replayed_key(&c.cmd)).unwrap();
+        }
+        to(&mut s, states(&m));
+
+        let (sc, mc) = (s.cpu().unwrap(), m.cpu.as_ref().unwrap());
+        assert_eq!((sc.states, sc.pc, sc.stats.instructions), (mc.states, mc.pc, mc.stats.instructions));
+        let ram = |c: &Cpu| c.bus.mem[..c.bus.rom_start as usize].to_vec();
+        assert!(ram(sc) == ram(mc), "RAM identical");
+        let history = RoutineHost::phase_history(&m);
+        assert_eq!(RoutineHost::phase_history(&s), history);
+        assert!(history.iter().any(|h| h.1 == StartPhase::Unpowered) && history.iter().any(|h| h.1 == StartPhase::Crank), "{history:?}");
+        assert_eq!(s.power().unwrap().events(), m.power.events());
+    }
+
+    /// T35: a brown-out during a routine's crank (a test-only threshold of 11 V on a cold engine,
+    /// as power's T19) powers the module off and on again inside the machine's runs without
+    /// bumping `generation`, so the Routines tab, which cancels a routine on a bump it did not
+    /// make, lets the routine run to its end.
+    #[test]
+    fn brownout_during_a_routine_crank_does_not_cancel_it() {
+        use eec_emu::power::{OffCause, PowerEvent};
+        use eec_emu::routine::{self, RunStatus, RoutineRun};
+        let Some(mut m) = a9l_engine() else { return };
+        m.power.set_brownout_v(11.0);
+        let e = m.engine_mut().unwrap();
+        e.set_temperature(-7.0);
+        e.ctl.ambient_c = -7.0;
+        let g = m.generation;
+        let mut run = RoutineRun::new(routine::parse("key off\nwait 0.5\nkey on\nwait 2\nkey start for 1\nwait 2\n").unwrap());
+        run.poll(&mut m);
+        for _ in 0..1000 {
+            if !run.is_running() {
+                break;
+            }
+            m.run(100_000, u64::MAX, || false);
+            assert_eq!(m.generation, g, "the Routines tab would cancel the routine here");
+            run.poll(&mut m);
+        }
+        assert_eq!((run.status.clone(), run.failed), (RunStatus::Finished, 0), "{:?}", run.log);
+        let events: Vec<PowerEvent> = m.power.events().iter().copied().collect();
+        let brownout = events.iter().position(|e| matches!(e, PowerEvent::Off { cause: OffCause::Brownout { .. }, .. })).expect("browned out");
+        assert!(events[brownout..].iter().any(|e| matches!(e, PowerEvent::On { .. })), "powered up again: {events:?}");
+        assert!(m.power.module_on() && m.log.is_empty(), "routine key changes are not logged");
     }
 }

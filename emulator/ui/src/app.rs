@@ -1366,6 +1366,7 @@ mod tests {
         assert_eq!(run_chip(true, false, Some(&bp)), ("Stopped  Breakpoint at 2A1C".into(), Some(Role::Error)));
         assert_eq!(run_chip(true, false, Some(&ill)), ("Stopped  Illegal opcode C1 at 2001".into(), Some(Role::Error)));
         assert_eq!(run_chip(true, false, Some(&wd)), ("Stopped  Watchdog reset at 2002".into(), Some(Role::Warn)));
+        assert_eq!(run_chip(true, false, Some(&StopReason::Unpowered)), ("Stopped  No power".into(), Some(Role::Warn)));
     }
 
     /// A routine's result is a toast, unless its log is in view; a running routine raises none.
