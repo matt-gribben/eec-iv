@@ -8,7 +8,7 @@
 4. The watchdog has ten 0x05 sites. The tick's kick is gated by a software watchdog (R6f) that the background loop must reload (CCAQA-62, CCAQA-63).
 5. V2 proof 2 for this strategy: p30 (HSO, observable R5b) and p18 (HSI0, which needs a harness edge on HSI0). No timer source is ever enabled (CCAQA-69 to CCAQA-71).
 
-Labels: FACT, INFERENCE and UNKNOWN as in the claim table [`CCAQA.tsv`](./CCAQA.tsv). Each number or address below carries the claim id that backs it. The table's `verified` column records independent re-derivation from the bytes: 74 rows confirmed, 17 corrected. One verifier point, that p30 reaches an EI through 1:5c57, is disputed in the CCAQA-27 evidence: that path reaches 1:8137 only with R3a = 0xC0, which takes the write path (CCAQA-29).
+Labels: FACT, INFERENCE and UNKNOWN as in the claim table [`CCAQA.tsv`](./CCAQA.tsv). Each number or address below carries the claim id that backs it. The table's `verified` column records independent re-derivation from the bytes: 74 rows confirmed, 17 corrected, before the follow-up of 2026-11-22 (the README's claim-count table has the current totals). One verifier point, that p30 reaches an EI through 1:5c57, is disputed in the CCAQA-27 evidence: that path reaches 1:8137 only with R3a = 0xC0, which takes the write path (CCAQA-29).
 
 Short-index displacements are signed, so `[Rd2+82]` with Rd2 = 0x0280 is 0x0202. RAM addresses in this note follow that rule.
 
@@ -186,7 +186,7 @@ The bank-1 table holds the handlers. In bank 8, each live entry is a 5-byte `rom
 **A/D** (CCAQA-59)
 
 - Immediate conversions only: channel 6 on HSI0 changes and in task 5; a table scan in task 4; channels 0x0B and 0x04 every 4th tick.
-- The tick scan runs only while [Rec+a9] bit 5 is set. Background task 0x22 sets that bit when its engine-state tests pass (CCAQA-88).
+- The tick scan runs only while [Rec+a9] bit 5 is set. Task 0x22 sets that bit only after engine-run, vehicle-speed and steady-state tests; it is never set in an idle run (CCAQA-h4-4 to -h4-18).
 - Completion is polled on IOS bit 3.
 - Timed A/D and the A/D interrupts are never used.
 
@@ -208,7 +208,7 @@ The bank-1 table holds the handlers. In bank 8, each live entry is a 5-byte `rom
 | 1:5fe3, 1:644f | A/D high-byte read | HSI path (p18 and p30 trees) | CCAQA-62 |
 | 8:3617 | A/D high-byte read | background task 4 | CCAQA-62 |
 | 8:3fee | A/D high-byte read | background task 5 | CCAQA-62 |
-| 8:f225 | A/D high-byte read | tick, every 4th, while [Rec+a9] bit 5 is set | CCAQA-62, CCAQA-88 |
+| 8:f225 | A/D high-byte read | tick, every 4th, while [Rec+a9] bit 5 is set; never in an idle run | CCAQA-62, CCAQA-h4-3, CCAQA-h4-18 |
 
 **Software watchdog** (CCAQA-63, CCAQA-64)
 
@@ -281,3 +281,13 @@ No conflict with tables.md §5b. The CCAQA bank-8 stubs differ in form from its 
 Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic pass section.
 
 - Both members, both banks: every vector resolves to the handlers above; p17 enters through a gate stub in each bank (8:20AA, 1:5981) (CCAQA-c1).
+
+## Follow-up traces (2026-11-22)
+
+Rows CCAQA-h4-1 to -h4-20; CCAQA-88 is superseded. See the README's follow-up section.
+
+- **Tick A/D scan gate (byte 0x1629 = [Rec+a9], bit 5).** Shut for the whole of an idle run in both members, whatever the A/D inputs are. Bit 5 is set only at 8:f016, reached only through 8:ef98 (R89 bit 5). R89 bit 5 is set only at 8:7a82, once the engine-running flag (Ra4 bit 2 clear) has been clear for a total of at least 4 s since power-up; Ra4 is 0x84 from the boot OR table, and clearing bit 2 needs engine speed (word 0x017E) from HSI0 edges. The gate also needs [Rec+a4] bit 3, which needs vehicle speed (word 0x1202) from HSI5 pulses (CCAQA-h4-4 to -h4-10, -h4-12, -h4-18).
+- **What the gate changes.** Only one immediate A/D conversion every 4th tick, alternating channels 0x0B and 0x04, and a read of 0x05. No HSO, mask or pending write (CCAQA-h4-1 to -h4-3).
+- **The limits [Rf4+12c..13a]** are windows and change limits on filtered load (0x1372), engine speed (word 0x017E) and vehicle speed (word 0x1202), not on an A/D channel. The ECT and ACT tests sit in the 8:f450 entry test (CCAQA-h4-12 to -h4-16). The stimulus that would open the gate is in the README's §f notes.
+- **Scaling (INFERENCE at 187,500 ticks per second).** Word 0x017E is about rpm x 4, and word 0x1202 about mph x 512 (CCAQA-h4-8, -h4-11).
+- **Run-time RAM test.** Task 0x38's RAM test (8:99e4) writes and reads back 0x1000-0x17FF under DI and restores each word (CCAQA-h4-19).

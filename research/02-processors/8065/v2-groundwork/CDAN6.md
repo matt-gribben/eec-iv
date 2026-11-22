@@ -219,3 +219,8 @@ Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic p
 - Both banks: every vector resolves to the CDAN4 handlers (CDAN6-c1).
 - Pending registers are written only by the boot clears 8:23d9-23dd; no 0x1C or 0x1E reference (CDAN6-c2).
 - Byte quotes corrected in CDAN6-20 and CDAN6-46 (the claims stand).
+
+## Follow-up traces (2026-11-22)
+
+- The CDAN4 follow-up on the 0x0F00 message paths holds for JJE1: its walked message, receive and timeout code is byte-identical to BBS4's apart from three rombank-8 helper call offsets and the shifted bank-8 inserts (CDAN4-h5-17). So prio 17's 1:5dd4 dispatch reaches only 1:73c5 for the ids the ROM queues, and host data on those paths can write masks, pending registers or 0x0D/0x0E (CDAN4-h5-1 to -h5-23; README §f.1 H4). This extends open point 2.
+- CDAN6-94 reworded: the writers it names, 1:8966 and 1:9678, are those of word 0x100A, not of the init-table byte 0x110A (CDAN6-a-1).

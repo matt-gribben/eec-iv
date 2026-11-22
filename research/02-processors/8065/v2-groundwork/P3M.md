@@ -36,7 +36,7 @@ Labels: FACT, INFERENCE and UNKNOWN as in the claim table [`P3M.tsv`](./P3M.tsv)
   - call 0x1F1C (8:A36E) when a write to 0xE002 sticks and [0x1F1C] = 0xF2;
   - push [0xA2D6] = 0xE012; ret (8:A30A) and the p31 chain to 0xE015, both only when [0x0D01] = 0x2A.
   - The two calls are skipped on the boot call of task 0xA2DE (Rde.4 set) but tested on every later pass.
-- Every linear-sweep SFR write, EI, DI, RETEI or BANK hit that the walk does not reach was checked: 137 lie below 0xA500 and 256 lie in calibration data. Of the 340 unreached gaps in the code area, 313 are exactly the inline bytes after a helper call; the rest are data tables (including 0x5714 and 0x6738/0x673E), CPU self-test filler and five small unreferenced fragments with no SFR write: 0x3E27, 0x4DAB, 0x5C0E, 0x7E24, 0x9DF2 (P3M-80). The sfrscan-8065 rows are reconciled in P3M-81.
+- Every linear-sweep SFR write, EI, DI, RETEI or BANK hit that the walk does not reach was checked: 137 lie below 0xA500 and 256 lie in calibration data. Of the 340 unreached gaps in the code area, 313 are exactly the inline bytes after a helper call; the rest are data tables (including 0x5714 and the speed constant table 0x673C-0x6747, with words for 4, 6 and 8 cylinders; 0x6738-0x673B is code, 8:6738 an2b Re6,fd and 8:673B ret, P3M-h3-6), CPU self-test filler and five small unreferenced fragments with no SFR write: 0x3E27, 0x4DAB, 0x5C0E, 0x7E24, 0x9DF2 (P3M-80). The sfrscan-8065 rows are reconciled in P3M-81.
 
 ## 1. Vector tables
 
@@ -103,7 +103,7 @@ No handler uses ALT, and no handler executes EI, so interrupts never nest (P3M-2
 - The dispatcher at 8:21D8 runs one of three task lists from table 0x2274 (list 0 = indices 0x00-0x5C, list 1 = 0x5E-0x84, list 2 = 0x86-0xC0). Task 0x21F7 picks the next list from R92.6 and R92.5.
 - List 0 is the reset default (R92 = 0). R92.6 is set only at 8:32C0, after state 0 of the 0x2716 table (RAM test and checksum), and R92.5 only on entry to the 0x272C table (8:2516).
 - The boot OR table sets Re0.7 (0xE0 |= 0x84), so at key-on with the engine stopped the 0x2716 table is entered whenever Ree.7 is set and R92.4 is clear. Ree.7 is A/D channel 11 below 0x8BC0, or Re2.1 (INT command 0x25). So whether the module leaves list 0 after key-on depends on the channel 11 level, which is external (P3M-69, P3M-70).
-- The 0x272C table needs Re0.7 clear (engine turning) and a list of further RAM and cal tests; it sets R92.5, which selects list 2 (P3M-70).
+- The 0x272C table needs Re0.7 clear (engine turning) and a list of further RAM and cal tests; it sets R92.5, which selects list 2 (P3M-70). List 2 lacks task 0x5CBC. The table's exit at 8:3EF4-3F1B (states 26 and 29, with Rd6.3 and R93.2 clear) resets SP, reruns the RAM clear 0x2073, clears R92.5 and R92.6, and jumps to the dispatcher at index 0 (P3M-h3-14, -h3-16).
 - The mask refresh (task 0x5F73) and the A/D scan (task 0x3F4D) are in all three lists, so the conclusions above hold in every mode (P3M-23).
 
 ## 3. HSO
@@ -182,7 +182,7 @@ No handler uses ALT, and no handler executes EI, so interrupts never nest (P3M-2
 - **ROM checksum** (P3M-64 to P3M-66, P3M-70, P3M-71).
   - 8:32F4-3319 sums words 0x2000-0xDFFE (the sum is 0x0000). Its loop 8:3305-330B has no 0x05 reference.
   - It is called only from 8:32B8 in state 0 of the 0x2716 table, after R94.5 clear, the RAM test (returns with EI, 8:3E7D) and R92.4 clear. So on a module the tick ISR's kick at 8:4380 covers it (P3M-65, P3M-89).
-  - That table is the key-on engine-off self-test (INFERENCE, P3M-71). It is entered when Re0.7 is set (the boot OR table sets it; it stays set while Ra2 < 0x00C8), Ree.7 is set (A/D channel 11 word 0x03A4 below 0x8BC0, or Re2.1 from INT command 0x25) and R92.4 is clear. So whether the checksum runs at key-on depends on the channel 11 level, which is external. The other state table, 0x272C, needs Re0.7 clear and selects task list 2 (P3M-70).
+  - That table is the key-on engine-off self-test (INFERENCE, P3M-71). It is entered when Re0.7 is set (the boot OR table sets it. Re0.7 has hysteresis: once set, it stays set until Ra2 > 0x04B0 and the gates at 8:5CC8-5CD5 pass ([0x0436] >= 8 and Rab >= [RFA+0x1C]); once clear, it is set again when Ra2 < 0x00C8. Only task 0x5CBC updates it, and that task is in task lists 0 and 1 only, P3M-h3-14), Ree.7 is set (A/D channel 11 word 0x03A4 below 0x8BC0, or Re2.1 from INT command 0x25) and R92.4 is clear. So whether the checksum runs at key-on depends on the channel 11 level, which is external. The other state table, 0x272C, needs Re0.7 clear and selects task list 2 (P3M-70).
   - The 2 s eec-run log fits this path being taken at every boot with low A/D inputs (P3M-72).
 
 ## 6. I/O expander
@@ -220,7 +220,7 @@ No timer source is enabled: the alternate-timer overflow (p23) is masked and the
 - What 0x0D01 reads on a bare module (host fact, P3M-07). V2 should present neither 0x2A nor 0x3B. Whether a write to 0xE002 sticks is also a host fact (P3M-20).
 - What LSSI D returns, and which pins LSO and LSSO A drive (host facts, P3M-75).
 - Whether HSO8 is SPOUT on this module (P3M-42; a connector map settles it). HSO9 is never driven by this calibration (P3M-93).
-- The scaling of Ra2 (taken here as the engine-speed word) is not traced to rpm. The thresholds 0x00C8 and 0x04B0 are FACT (P3M-70).
+- Closed in the follow-up: Ra2 = 4 x rpm at 18 MHz (P3M-h3-5 to -9). The thresholds 0x00C8 and 0x04B0 are 50 and 300 rpm. The crystal and one PIP per firing are the INFERENCE parts.
 - For V2: the HSI0 interrupt can arrive before its FIFO entry shows (38-70 states), and p18 gives up after one short retry. The tick drain then picks the entry up, so a model with a slow FIFO still works (P3M-16, P3M-17, P3M-91).
 
 ## Critic pass (2026-11-22)
@@ -228,3 +228,12 @@ No timer source is enabled: the alternate-timer overflow (p23) is masked and the
 Rows added with ids `-c1` ... (`verified` = `critic`). See the README's Critic pass section.
 
 - Vector table 8:2010-205F re-read from the file bytes: the same live set (P3M-c1).
+
+## Follow-up traces (2026-11-22)
+
+Rows P3M-h3-1 to -h3-17. See the README's follow-up section.
+
+- **Ra2.** Task 0x6748 writes it at 8:67BA: Ra2 = ((K div hi16(P<<n)) << n) >> 16, with P the 24-bit time between accepted rising HSI0 edges (Rb8 with Rba), n the normalise count, and K = 0x00ABAC0F = 11,250,703 for 8 cylinders from the table at 0x673C. Its only other writers are the stall branch 8:6767 and the RAM clear 0x2073 (P3M-h3-1, -h3-4 to -h3-7). Ra2 is about 4.00025 x rpm at 18 MHz with 4 PIPs per revolution (INFERENCE, P3M-h3-8, -h3-9).
+- **When Ra2 moves.** Task 0x6748 recomputes it on the pass after an accepted rising edge that came with R95.4 set, normally the second one after boot or a stall, with one race exception (P3M-h3-10, -h3-15). The stall branch clears it once word 0x060A reaches 0x333 units, about 0.80 s (P3M-h3-11). With no PIP, Ra2 = 0 and Re0.7 = 1 for the whole run (P3M-h3-12).
+- **Thresholds in ticks** (model over every P from 172 to 200,000): Ra2 > 0x04B0 exactly for P <= 9,344; Ra2 < 0x00C8 exactly for P >= 56,254; Ra2 > 0x0708 exactly for P <= 6,222 (P3M-h3-13).
+- **INT-link override.** Task 0x764C can copy a companion-supplied value into Ra2 (table 0x4992 entry 12); under H5 it stores nothing (P3M-h3-2).
