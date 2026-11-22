@@ -1139,6 +1139,6 @@ fn dcl_time_springs_the_key_back() {
     });
     let back = back.expect("START sprang back") - t0;
     let end = s.cpu().unwrap().states - t0;
-    assert!(back >= 1_000_000 && back < 1_000_000 + 1_000, "back {back} states after the turn");
+    assert!((1_000_000..1_000_000 + 1_000).contains(&back), "back {back} states after the turn");
     assert!(end > back + 1_000_000, "inside the command: it ran {end} states");
 }
