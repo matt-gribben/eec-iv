@@ -672,6 +672,18 @@ impl Periph {
 
     // ------------------------------------------------------------------------------- timing
 
+    /// Advance time by `states` machine states while the module is unpowered
+    /// ([`crate::Cpu::idle`]). Only what lies outside the chip moves: the HSI generators and the
+    /// scheduled edges still change the pin levels. The chip itself does nothing: no master
+    /// timer, HSO, A/D, watchdog or CART work. The pin edges still set the HSI0/HSI1 pending
+    /// bits and could reach the FIFO if the transition mask were set, so the power layer clears
+    /// the mask at the off edge and the pending bits at the on edge (`crate::power`).
+    pub fn tick_unpowered(&mut self, states: u32) {
+        self.states += states as u64;
+        self.run_hsi_generators();
+        self.run_hsi_schedule();
+    }
+
     /// Advance peripherals by `states` machine states.
     pub fn tick(&mut self, states: u32) {
         self.states += states as u64;

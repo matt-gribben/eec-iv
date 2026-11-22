@@ -412,6 +412,15 @@ impl Cpu {
 
     // ---------------------------------------------------------------- execution
 
+    /// Let `n` machine states pass with the module unpowered: nothing executes, and only the
+    /// signals outside the chip move ([`crate::periph::Periph::tick_unpowered`]). Both clocks
+    /// (`states`, `bus.periph.states`) advance together, as `step` keeps them. The same on
+    /// either processor.
+    pub fn idle(&mut self, n: u32) {
+        self.states += n as u64;
+        self.bus.periph.tick_unpowered(n);
+    }
+
     /// Execute one instruction (plus any interrupt entry it allows).  Returns the event, if any.
     pub fn step(&mut self) -> Event {
         if self.bus.x65.is_some() {
