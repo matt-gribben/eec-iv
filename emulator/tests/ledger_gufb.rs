@@ -9,7 +9,7 @@ mod common;
 use eec_emu::engine::{self, A9lReadings, EngineConfig, EngineMode, EngineSim, IoMap};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
-use eec_emu::power::KeyPosition;
+use eec_emu::power::{KeyPosition, Release};
 use eec_emu::session::{Command, Session, Value};
 use std::path::PathBuf;
 
@@ -1101,6 +1101,11 @@ fn each_capability_gates_exactly_its_consumers() {
         RoutineHost::set_sti(&mut s, false);
         assert_eq!(RoutineHost::readings(&s).is_some(), !removed.contains(&Capability::Dashboard), "without {cap}: readings");
         assert_eq!(RoutineHost::key_cycle(&mut s).is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: key_cycle");
+        // Routine `key off` ("RoutineHost::set_key"), as the key command.
+        let r = RoutineHost::set_key(&mut s, KeyPosition::Off, Release::None);
+        assert_eq!(r.is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: set_key off: {r:?}");
+        RoutineHost::set_key(&mut s, KeyPosition::On, Release::None).unwrap();
+        assert!(s.power().unwrap().module_on());
         // The engine and BenchHost.
         let l = &reg.ledgers[0];
         let engine = eec_emu::engine::EngineSim::for_ledger(l);
@@ -1109,6 +1114,11 @@ fn each_capability_gates_exactly_its_consumers() {
             let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), e);
             assert!(host.readings().is_some(), "without {cap}: BenchHost readings");
             assert_eq!(host.key_cycle().is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: BenchHost key_cycle");
+            let r = host.set_key(KeyPosition::Off, Release::None);
+            assert_eq!(r.is_ok(), !removed.contains(&Capability::KeyCycle), "without {cap}: BenchHost set_key off: {r:?}");
+            assert_eq!(host.power.module_on(), removed.contains(&Capability::KeyCycle), "without {cap}: BenchHost key off");
+            host.set_key(KeyPosition::On, Release::None).unwrap();
+            assert!(host.power.module_on());
             let before = host.cpu.bus.periph.hsi_pins();
             host.set_sti(true);
             assert_eq!(host.cpu.bus.periph.hsi_pins(), if st { before } else { before & !0x08 }, "without {cap}: BenchHost set_sti");
@@ -1144,10 +1154,17 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     assert_eq!(phase(&mut s), ("strategy".to_string(), false));
     let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && *c != Capability::Dcl).collect();
     let mut s = Session::with_registry(registry_with(&keep));
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
     assert_eq!(phase(&mut s), ("power".to_string(), true));
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     assert_eq!(phase(&mut s), ("plant".to_string(), true));
+    // Routines ("RoutineHost::phase"): the session's hook and BenchHost's, with and without it.
+    use eec_emu::phase::PhaseSource;
+    use eec_emu::routine::{BenchHost, RoutineHost};
+    assert_eq!(RoutineHost::phase(&s).unwrap().source, PhaseSource::Plant);
+    let bench = |l: &'static StrategyLedger| BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(l).unwrap());
+    assert_eq!(bench(eec_emu::ledger::builtin_gufb()).phase().unwrap().source, PhaseSource::Strategy);
+    assert_eq!(bench(&registry_with(&keep).ledgers[0]).phase().unwrap().source, PhaseSource::Plant);
 }
 
 /// The §6.4 refusal for an image with no verified ledger, as the built-in registry words it.

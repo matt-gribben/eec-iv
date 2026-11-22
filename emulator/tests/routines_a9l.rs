@@ -181,3 +181,25 @@ fn routines_run_back_to_back() {
         assert_eq!((run.status, run.failed), (RunStatus::Finished, 0), "{file} after the routines before it");
     }
 }
+
+/// T44: with the key off, `start` ends the routine at once with "Ignition off", rather than
+/// cranking an engine that cannot run until the start timeout; on BenchHost and in the session.
+#[test]
+fn start_with_the_ignition_off_aborts_at_once() {
+    use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
+    let Some(rom) = common::a9l_image() else { return };
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let t0 = host.now_s();
+    let run = host.run(routine::parse("key off\nstart\nwait 30\n").unwrap(), 60.0);
+    assert_eq!(run.status, RunStatus::Aborted("Ignition off".into()));
+    assert_eq!(run.log.last().map(|l| (l.line, l.text.as_str())), Some((2, "start: Ignition off")));
+    assert_eq!(host.now_s(), t0, "no time passed");
+    assert!(!host.power.module_on());
+
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let v = s.execute(Command::Routine { source: RoutineSource::Text("key off\nstart\nwait 30\n".into()), max_seconds: None }).unwrap();
+    assert_eq!((v.get("status"), v.get("reason")), (Some(&Value::from("aborted")), Some(&Value::from("Ignition off"))));
+    assert_eq!(v.get("seconds").and_then(Value::as_f64), Some(0.0));
+}
