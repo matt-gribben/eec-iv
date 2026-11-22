@@ -862,10 +862,12 @@ becomes optional when `output` is `"saw"`, with the ignition kind read from `out
 (grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
 output.
 
-### 4.17 `[phase]`: ignition-switch phase flags (mapping lines)
+### 4.17 `[phase]`: ignition-switch phase flags (mapping lines and the closed-loop chain)
 
-The roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from
-the `ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
+`[phase]` holds 31 mapping lines (the roles, `ledger::PHASE_ROLES`) and one `chain`, the
+closed-loop tests in the strategy's own order. `PhaseProfile::from_ledger` resolves both. The
+roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from the
+`ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
 
 | Role | Target | GUFB entry |
 |---|---|---|
@@ -885,11 +887,7 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 | `olflg`, `wrmego` | ram | 0x00EE b2, 0x00EF b2 |
 | `egosss` | ram | 0x02A4 |
 | `egocl1` | scalar | 0x9A98 |
-| `chkair`, `qclol`, `qtpclol`, `hspflg`, `ldflg` | ram | 0x0025 b6, 0x00EE b3, 0x0029 b2, 0x00E7 b2, 0x00E9 b1 |
-| `hltmr`, `hltmr_off` | ram | 0x014C, byte, 1/8 s; 0x0029 b0 (FACT, `testdata/A9L_lst.txt`:138, 569) |
-| `ol_time` | scalar | 0x9AA0, byte, 1/8 s, reference 16 (2 s) |
-| `ppctr` | ram | 0x00B3, byte (FACT, `A9L_lst.txt`:324) |
-| `pipnum` | scalar | 0x9AD1, byte, reference 4 |
+| `chkair` | ram | 0x0025 b6 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
 | `fn018` | function | 0x8C90 |
@@ -902,9 +900,47 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 
 - `PhaseProfile.pump_timeout_imm` is named `pump_timeout` here, because the `region` key carries
   "immediate".
-- `hltmr`, `hltmr_off`, `ol_time`, `ppctr` and `pipnum` are the inputs of the open-loop reasons
-  HighLoad and Pips (`ignition-switch.md` §3.2 step 11) and of `ClosedLoopGate.not_limited`.
-  The first draft of `PhaseProfile` left them out; it now lists them.
+- `wrmego` and `chkair` stay roles although the chain tests them too, because the warm-up
+  checklist shows them.
+
+**`chain`: the closed-loop tests, in the ROM's order.** An array of single-line inline tables,
+one per test, in the order the strategy runs them. The first item that fails is the reason the
+strategy takes for open loop (`PhaseReadout.open_reason`), so the order is FACT data from the
+strategy's own listing, not a choice. Keys of an item:
+
+| Key | Value | Meaning |
+|---|---|---|
+| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load` | the open-loop reason when the item fails |
+| `need` | `"ram.<id>"` | passes while the bit is set (a value entry counts as set when non-zero) |
+| `clear` | `"ram.<id>"` | passes while the bit is clear |
+| `a`, `cmp`, `b` | `a` and `b`: `"ram.<id>"`, `"scalar.<id>"` or an integer; `cmp`: `eq`, `ne`, `lt`, `le`, `gt`, `ge` | passes while `a cmp b` holds (the condition that keeps the loop closed). Each side is read raw, with its entry's width and sign |
+| `when` | `"ram.<id>"` | the item is tested only while the bit is set (it passes otherwise) |
+| `unless` | `"ram.<id>"` | the item is tested only while the bit is clear |
+
+- An item has exactly one test (`need`, `clear`, or `a`/`cmp`/`b`) and at most one guard.
+- The loader refuses an unknown reason, an unknown `cmp`, both `when` and `unless`, a target of
+  the wrong kind, an unknown key, and (with the `phase` capability) a missing or empty `chain`.
+  Each refusal names `phase.chain[<i>]` and the `chain` line.
+- `PhaseProfile::from_ledger` refuses what has no single address (a scalar with no `addr`, a
+  `sum` RAM entry), a bit where a value is compared, and a compare whose two entry sides differ
+  in sign. Its error names the role or `phase.chain[<i>].<key>`.
+- GUFB's chain (`A9L_lst.txt` 4267-42b6; 42b3 is Olflg's only writer):
+
+| # | ROM | reason | test |
+|---|---|---|---|
+| 0 | 4267 | `low_load` | `need = "ram.qclol"` (0x00EE b3) |
+| 1 | 426a | `throttle` | `need = "ram.qtpclol"` (0x0029 b2) |
+| 2 | 426d | `warm_up` | `need = "ram.wrmego"` (0x00EF b2) |
+| 3 | 4270-4274 | `pips` | `ram.ppctr` (0x00B3) `eq` `scalar.pipnum` (0x9AD1, reference 4) |
+| 4 | 4276 | `air` | `need = "ram.chkair"` (0x0025 b6) |
+| 5 | 4279 | `limiter` | `clear = "ram.hspflg"` (0x00E7 b2) |
+| 6 | 427c | `lugging` | `clear = "ram.ldflg"` (0x00E9 b1) |
+| 7 | 427f-428a | `closed_throttle` | `when = "ram.apt_b0"` (0x00D0 b0): `ram.ctntmr` (0x0144) `le` `scalar.niold` (0x9048, reference 0xFF; `jgtu`, unsigned) |
+| 8 | 428c-4293 | `economy` | `when = "ram.mfa_on"` (0x00EC b0): `scalar.mfasw` (0x8FDD, reference 1) `eq` 0 |
+| 9 | 4295-42a0 | `high_load` | `unless = "ram.hltmr_off"` (0x0029 b0): `ram.hltmr` (0x014C, 1/8 s) `le` `scalar.ol_time` (0x9AA0, reference 16 = 2 s; `jgtu`, unsigned) |
+
+- `ram.apt_b0`, `scalar.niold` and `scalar.mfasw` were added for the chain (FACT, listing 427f,
+  12508 and 12414). The ROM tests APT's bit 0 at 427f, so the guard names that bit, not APT.
 - The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
   Where that plan gives none, label the entry INFERENCE and say so in `src`.
 

@@ -266,6 +266,38 @@ fn declared_capability_needs_its_fields() {
     assert!(l.profile.engine.is_some());
 }
 
+/// T37: `[phase] chain` items are checked at load (§4.17): an unknown reason, an unknown `cmp`,
+/// both guards, a target of the wrong kind, and a missing chain are refused, each naming the
+/// item and the `chain` line.
+#[test]
+fn phase_chain_items_are_checked() {
+    let t = text();
+    let line = format!("line {}:", line_of(t, "chain = ["));
+    let cases: Vec<(String, &str, &str)> = vec![
+        (edit(t, "reason = \"low_load\"", "reason = \"low_loads\""), "phase.chain[0].reason", "unknown reason \"low_loads\""),
+        (edit(t, "cmp = \"eq\", b = \"scalar.pipnum\"", "cmp = \"is\", b = \"scalar.pipnum\""), "phase.chain[3].cmp", "unknown cmp \"is\""),
+        (edit(t, "when = \"ram.mfa_on\",", "when = \"ram.mfa_on\", unless = \"ram.hltmr_off\","), "phase.chain[8]", "when or unless, not both"),
+        (edit(t, "need = \"ram.qclol\"", "need = \"scalar.pipnum\""), "phase.chain[0].need", "\"scalar.pipnum\" is not a ram entry"),
+        (edit(t, "b = \"scalar.niold\"", "b = \"table.startup_enrichment\""), "phase.chain[7].b", "is not a ram or scalar entry"),
+        (edit(t, "unless = \"ram.hltmr_off\"", "unless = \"scalar.ol_time\""), "phase.chain[9].unless", "is not a ram entry"),
+        (edit(t, "need = \"ram.chkair\" }", "need = \"ram.chkair\", clear = \"ram.ldflg\" }"), "phase.chain[4]", "one test"),
+    ];
+    for (text, field, reason) in &cases {
+        let r = refused(text, field, reason);
+        assert!(r.problems.iter().any(|p| p.field == *field && p.reason.starts_with(&line)), "{field} names the chain line:\n{r}");
+    }
+    // A missing chain (the whole array cut) is what the phase capability needs.
+    let start = t.find("# The closed-loop tests of Update_clolp").unwrap();
+    let end = start + t[start..].find("\n]\n").unwrap() + 3;
+    let no_chain = format!("{}{}", &t[..start], &t[end..]);
+    assert!(!no_chain.contains("chain = ["));
+    refused(&no_chain, "capability.phase", "phase.chain");
+    // Without the capability, the chain is not needed.
+    let undeclared = edit(&no_chain, "\"engine\", \"phase\"]", "\"engine\"]");
+    let l = parse(&undeclared).unwrap_or_else(|r| panic!("{r}"));
+    assert!(l.profile.phase.is_none());
+}
+
 /// §5.2: the member an image file is. A file whose sha256 a member gives is that member; else the
 /// one member with its calibration id, narrowed by size; a tie the ledger cannot break is none.
 #[test]

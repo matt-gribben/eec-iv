@@ -3034,6 +3034,28 @@ reference = 4
 label     = "FACT"
 src       = "emulator/testdata/A9L_lst.txt:13786 (9ad1 Pipnum = 4), 4270-4274 (cmpb Rb3,[Rfc+53]: Ppctr = Pipnum gates closed loop); engine-sim-a9l.md:497"
 
+[scalar.niold]
+name      = "Niold"
+addr      = "0x9048"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "emulator/testdata/A9L_lst.txt:12508 (9048 Niold = 0xFF, neutral idle open loop delay, secs), 4282-428a (cmpb Ctntmr,[Rf4+72]; jgtu 42b3: closed loop needs Ctntmr <= Niold while B0_Apt is set), 66b0"
+
+[scalar.mfasw]
+name      = "Mfasw"
+addr      = "0x8FDD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "emulator/testdata/A9L_lst.txt:12414 (8fdd Mfasw = 1, allow MFA fuel economy mode), 428c-4293 (with Mfa_on set, closed loop needs Mfasw = 0), 462f"
+
 [scalar.cthigh]
 name         = "CThigh"
 addr         = "0x9E5E"
@@ -4067,6 +4089,13 @@ unit   = ""
 label  = "FACT"
 src    = "ignition-switch.md:95,346 (-1 closed throttle, 0 part, 1 WOT; GUFB 5894; probe)"
 
+[ram.apt_b0]
+name  = "B0_Apt"
+addr  = "0x00D0"
+bit   = 0
+label = "FACT"
+src   = "emulator/testdata/A9L_lst.txt 427f (jnb B0,Rd0,428c: the closed-throttle open-loop test runs only while APT bit 0 is set)"
+
 [ram.wot]
 name  = "Wot"
 addr  = "0x0024"
@@ -4578,15 +4607,6 @@ wrmego        = "ram.wrmego"
 egosss        = "ram.egosss"
 egocl1        = "scalar.egocl1"
 chkair        = "ram.chkair"
-qclol         = "ram.qclol"
-qtpclol       = "ram.qtpclol"
-hspflg        = "ram.hspflg"
-ldflg         = "ram.ldflg"
-hltmr         = "ram.hltmr"
-hltmr_off     = "ram.hltmr_off"
-ol_time       = "scalar.ol_time"
-ppctr         = "ram.ppctr"
-pipnum        = "scalar.pipnum"
 cthigh        = "scalar.cthigh"
 ctlow         = "scalar.ctlow"
 cl_timers     = "scalar.cl_timers"
@@ -4598,3 +4618,17 @@ fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# The closed-loop tests of Update_clolp (41a1), in the ROM's order: the first that fails sets
+# Olflg and clears Clflg (42b3, Olflg's only writer). A9L_lst.txt 4267-42b6.
+chain = [
+  { reason = "low_load",        need = "ram.qclol" },                                                         # 4267
+  { reason = "throttle",        need = "ram.qtpclol" },                                                       # 426a
+  { reason = "warm_up",         need = "ram.wrmego" },                                                        # 426d
+  { reason = "pips",            a = "ram.ppctr", cmp = "eq", b = "scalar.pipnum" },                           # 4270-4274 (jne)
+  { reason = "air",             need = "ram.chkair" },                                                        # 4276
+  { reason = "limiter",         clear = "ram.hspflg" },                                                       # 4279
+  { reason = "lugging",         clear = "ram.ldflg" },                                                        # 427c
+  { reason = "closed_throttle", when = "ram.apt_b0", a = "ram.ctntmr", cmp = "le", b = "scalar.niold" },      # 427f-428a (jgtu)
+  { reason = "economy",         when = "ram.mfa_on", a = "scalar.mfasw", cmp = "eq", b = 0 },                 # 428c-4293 (jne)
+  { reason = "high_load",       unless = "ram.hltmr_off", a = "ram.hltmr", cmp = "le", b = "scalar.ol_time" }, # 4295-42a0 (jgtu)
+]

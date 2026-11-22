@@ -468,16 +468,19 @@ fn bench_models_equal_the_frozen_rust() {
     }
 }
 
-/// The phase roles name the addresses, bits and widths of `ignition-switch.md` §3.2 (there is
-/// no Rust for them yet, so the plan's table is the reference).
+/// The phase roles name the addresses, bits and widths of `ignition-switch.md` §3.2 (the plan's
+/// table is the reference). The nine closed-loop inputs that were roles (qclol, qtpclol, hspflg,
+/// ldflg, hltmr, hltmr_off, ol_time, ppctr, pipnum) moved into `[phase] chain`, in the ROM's
+/// test order (ignition-switch build plan D2); their addresses and bits are checked there,
+/// unchanged, with the chain's two new scalars.
 #[test]
 fn phase_flags_match_the_plan() {
-    use eec_emu::ledger::RamLoc;
+    use eec_emu::ledger::{ChainGuard, ChainOperand, ChainSpecTest, RamLoc};
     use eec_emu::tables::Width::{Byte, Word};
     let l = gufb();
     let ph = l.profile.phase.as_ref().unwrap();
     // (role, address, bit or None, width or None)
-    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 40] = [
+    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 31] = [
         ("cranking", 0x00A1, Some(7), None),
         ("underspeed", 0x00A1, Some(2), None),
         ("rpmx4", 0x00AE, None, Some(Word)),
@@ -498,15 +501,6 @@ fn phase_flags_match_the_plan() {
         ("egosss", 0x02A4, None, Some(Byte)),
         ("egocl1", 0x9A98, None, Some(Byte)),
         ("chkair", 0x0025, Some(6), None),
-        ("qclol", 0x00EE, Some(3), None),
-        ("qtpclol", 0x0029, Some(2), None),
-        ("hspflg", 0x00E7, Some(2), None),
-        ("ldflg", 0x00E9, Some(1), None),
-        ("hltmr", 0x014C, None, Some(Byte)),
-        ("hltmr_off", 0x0029, Some(0), None),
-        ("ol_time", 0x9AA0, None, Some(Byte)),
-        ("ppctr", 0x00B3, None, Some(Byte)),
-        ("pipnum", 0x9AD1, None, Some(Byte)),
         ("cthigh", 0x9E5E, None, Some(Byte)),
         ("ctlow", 0x9E5F, None, Some(Byte)),
         ("cl_timers", 0x9A8C, None, Some(Byte)),
@@ -541,6 +535,65 @@ fn phase_flags_match_the_plan() {
             k => panic!("{role}: kind {k}"),
         };
         assert_eq!(got, (addr, bit, width), "{role} ({t})");
+    }
+    // The chain: the ROM's order (A9L_lst.txt 4267-42a0), each entry where it was as a role.
+    let loc = |id: &str| -> (u16, Option<u8>, Option<eec_emu::tables::Width>) {
+        match id.split_once('.').unwrap() {
+            ("ram", id) => match &l.ram(id).unwrap_or_else(|| panic!("no ram.{id}")).loc {
+                RamLoc::Bit { addr, bit } => (*addr, Some(*bit), None),
+                RamLoc::Value { addr, width, .. } => (*addr, None, Some(*width)),
+                RamLoc::Sum(_) => panic!("{id} is a sum"),
+            },
+            ("scalar", id) => {
+                let s = l.scalar(id).unwrap_or_else(|| panic!("no scalar.{id}"));
+                (s.addr.unwrap(), None, s.width)
+            }
+            (k, _) => panic!("kind {k}"),
+        }
+    };
+    let bit = |a: u16, b: u8| (a, Some(b), None);
+    let byte = |a: u16| (a, None, Some(Byte));
+    let reasons: Vec<&str> = ph.chain.iter().map(|c| c.reason).collect();
+    assert_eq!(reasons, ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load"]);
+    let entry = |o: &ChainOperand| match o {
+        ChainOperand::Entry(e) => loc(e),
+        ChainOperand::Int(n) => panic!("operand {n}"),
+    };
+    let bit_of = |t: &ChainSpecTest| match t {
+        ChainSpecTest::Need(e) => (true, loc(e)),
+        ChainSpecTest::Clear(e) => (false, loc(e)),
+        t => panic!("{t:?}"),
+    };
+    let cmp_of = |t: &ChainSpecTest| match t {
+        ChainSpecTest::Cmp { a, cmp, b } => (entry(a), *cmp, b.clone()),
+        t => panic!("{t:?}"),
+    };
+    let c = &ph.chain;
+    assert_eq!(bit_of(&c[0].test), (true, bit(0x00EE, 3)), "qclol");
+    assert_eq!(bit_of(&c[1].test), (true, bit(0x0029, 2)), "qtpclol");
+    assert_eq!(bit_of(&c[2].test), (true, bit(0x00EF, 2)), "wrmego");
+    let (a, cmp, b) = cmp_of(&c[3].test);
+    assert_eq!((a, cmp, entry(&b)), (byte(0x00B3), "eq", byte(0x9AD1)), "ppctr = pipnum");
+    assert_eq!(bit_of(&c[4].test), (true, bit(0x0025, 6)), "chkair");
+    assert_eq!(bit_of(&c[5].test), (false, bit(0x00E7, 2)), "hspflg");
+    assert_eq!(bit_of(&c[6].test), (false, bit(0x00E9, 1)), "ldflg");
+    assert_eq!(c[7].guard, Some(ChainGuard::When("ram.apt_b0".into())));
+    assert_eq!(loc("ram.apt_b0"), bit(0x00D0, 0));
+    let (a, cmp, b) = cmp_of(&c[7].test);
+    assert_eq!((a, cmp, entry(&b)), (byte(0x0144), "le", byte(0x9048)), "ctntmr <= niold");
+    assert_eq!(c[8].guard, Some(ChainGuard::When("ram.mfa_on".into())));
+    assert_eq!(loc("ram.mfa_on"), bit(0x00EC, 0));
+    let (a, cmp, b) = cmp_of(&c[8].test);
+    assert_eq!((a, cmp, b), (byte(0x8FDD), "eq", ChainOperand::Int(0)), "mfasw = 0");
+    assert_eq!(c[9].guard, Some(ChainGuard::Unless("ram.hltmr_off".into())));
+    assert_eq!(loc("ram.hltmr_off"), bit(0x0029, 0));
+    let (a, cmp, b) = cmp_of(&c[9].test);
+    assert_eq!((a, cmp, entry(&b)), (byte(0x014C), "le", byte(0x9AA0)), "hltmr <= ol_time");
+    assert!(c[..7].iter().all(|i| i.guard.is_none()));
+    // The two new scalars (listing lines 12508 and 12414).
+    for (id, addr, reference) in [("niold", 0x9048, 0xFF), ("mfasw", 0x8FDD, 1)] {
+        let s = l.scalar(id).unwrap();
+        assert_eq!((s.addr, s.width, s.signed, s.reference.as_deref()), (Some(addr), Some(Byte), false, Some(&[reference][..])), "{id}");
     }
     // Shared with the readings: one entry each.
     assert_eq!(ph.get("clflg"), Some("ram.clflg"));
