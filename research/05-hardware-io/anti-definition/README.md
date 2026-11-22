@@ -63,8 +63,11 @@ not kept.
 |---|---|
 | Gated: no census run read it (from `probes/gated.tsv`) | 52 |
 
-The gated list is a lower bound. The scan misses short calls and table calls whose address is
-set earlier than the `ad3w` just before the call. Table 0xC71F (the alternative boost duty
+The gated list is a lower bound. The scan (`probes/gated.py`) finds long calls to the function
+stubs and calls to the table stubs that follow an `ad3w`; it misses short calls to the function
+stubs and table calls whose address is set earlier than that `ad3w`. `gated.tsv` has one line per
+call site no run returned from, so it also lists unread call sites of lookups that were read
+(marked `ADDR-SEEN`). Table 0xC71F (the alternative boost duty
 table, address set by `ad3w` at 0x7B01) is in neither the census nor the gated list.
 
 0xC020 (`function.maf`) is read by an inline search at 0x8B8B, not a hooked stub, so
@@ -77,10 +80,10 @@ otherwise, the trace wins:
 
 | Hint | Trace finding | Label |
 |---|---|---|
-| 0x0336 is VPWR | RPM / road speed (N/V), a gear indicator: 102, 51, 25 at HSI5 55, 110, 220 Hz; 255 with no VSS (trace-1) | FACT |
-| 0x04EF not traced | Road speed: 49, 98, 197 at HSI5 55, 110, 220 Hz; 0 with no VSS (trace-1) | FACT |
-| 0xD854 is a cold spark term | Read only when RPM is high for the road speed (standing or near it); the cold run had no VSS. Cells 240 sit above the 220 cap (trace-1) | FACT |
-| 0xCB82 is spark | Feeds an accumulator at 0x04B8; entered as group "air" (trace-1) | FACT |
+| 0xD7C4, 0xD80C: input word 0x0336, read as VPWR (its high byte 0x0337 is VPWR) | RPM / road speed (N/V), a gear indicator: 102, 51, 25 at HSI5 55, 110, 220 Hz; 255 with no VSS (trace-1) | FACT |
+| 0xD2B6: input RAM 0x04EF, role not given | Road speed: 49, 98, 197 at HSI5 55, 110, 220 Hz; 0 with no VSS (trace-1) | FACT |
+| 0xD854: cold-only read, a cold spark term | Read only when RPM is high for the road speed (standing or near it); the cold run had no VSS. Cells 240 sit above the 220 cap (trace-1) | FACT |
+| 0xCB82: batched with spark (batch spark-and-ignition) | Feeds an accumulator at 0x04B8; entered as group "air" (trace-1) | FACT |
 | Inputs "RAM 0x0014, 0x0018, 0x001C, 0x0030, 0x003C, 0x003E, 0x0042" | Scratch registers loaded just before each call; the real input per site is in trace-2 §0 and trace-3 §0 | FACT |
 | HSI2 is BP | See Conflicts | CONFLICT |
 
