@@ -1,0 +1,5 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 3 ad=8:300 ad=9:080 rpm=0.5:800 samp=00ab:sb samp=00ac:sb every=1
+t      00absb 00acsb
+0.00        0      0
+1.00       19     97
+2.00       19     97

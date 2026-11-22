@@ -1,0 +1,14 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 8 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=6:180 ad=7:180 hsi=ef freq=7:300 rpm=0.3:200,1.5:2500 freq=5:200 hso from=6 samp=00e7:xb samp=00a9:b samp=0025:xb every=2
+t      00e7xb 00a9b 0025xb
+0.00       00      0     00
+2.00       20    180     cc
+4.00       20    180     cc
+6.00       20    180     cc
+hso ch2: sets 71 | high us n=71 min=1006 med=1006 max=1541 | low us n=71 min=1006 med=26755 max=54662
+hso ch5: sets 250 | high us n=250 min=655 med=655 max=655 | low us n=249 min=6977 med=7337 max=7656
+hso ch6: sets 83 | high us n=83 min=3960 med=3960 max=3960 | low us n=83 min=19865 med=20050 max=20150
+hso ch7: sets 83 | high us n=83 min=3960 med=3960 max=3960 | low us n=83 min=19865 med=20050 max=20153
+hso ch8: sets 320 | high us n=319 min=3787 med=3838 max=3905 | low us n=320 min=2345 med=2412 max=2462
+hso ch9: sets 0 | high us - | low us -
+hso cha: sets 0 | high us - | low us -
+hso set order: 5@6.0006 8@6.0055 5@6.0086 8@6.0118 5@6.0164 8@6.0180 6@6.0207 7@6.0209 8@6.0243 5@6.0246 8@6.0305 5@6.0326 8@6.0368 5@6.0406 8@6.0430 6@6.0448 7@6.0449 2@6.0465 5@6.0485 2@6.0488 8@6.0493 8@6.0555 5@6.0565 8@6.0618 5@6.0644 8@6.0680 6@6.0687 7@6.0688 2@6.0722 5@6.0727

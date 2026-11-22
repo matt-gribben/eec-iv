@@ -1,0 +1,10 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 330 hsi=f7 stob=7 stoh=9
+stob Fast t=0.01-0.03 pulses=1 codes=[10]
+stob Hyper t=0.31-0.31 pulses=2 codes=[]
+stob Fast t=4.26-5.78 pulses=96 codes=[591, 211, 225, 395, 262, 655, 565, 10, 125]
+stob Slow t=9.07-249.88 pulses=191 codes=[159, 121, 522, 539, 226, 565, 556, 159, 121, 522, 539, 226, 565, 556, 10, 512, 512]
+stoh ch9: 326773 commands, 580 level changes
+stoh Fast t=0.01-0.01 pulses=1 codes=[10]
+stoh Hyper t=0.31-0.31 pulses=2 codes=[]
+stoh Fast t=4.26-5.78 pulses=96 codes=[591, 211, 225, 395, 262, 655, 565, 10, 125]
+stoh Slow t=9.07-249.88 pulses=191 codes=[159, 121, 522, 539, 226, 565, 556, 159, 121, 522, 539, 226, 565, 556, 10, 512, 512]

@@ -1,0 +1,4 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 12 lso from=0
+0.0056 lso 10000000 bidi 00000000
+0.0056 lso 10000000 bidi 10001001
+1.0049 lso 00000000 bidi 10001001

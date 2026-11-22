@@ -1,0 +1,14 @@
+# any1run eec-iv/eecanalyzer/ANY1/LAG0.bin 30 rpm=0.3:1800 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 ad=7:140 ad=6:180 hsi=ef freq=5:80 cam from=1
+cam cmd 01 (ch1 clear) loaded at 4b6c (stack top 0180) x1149
+cam cmd 02 (ch2 clear) loaded at 4af6 (stack top 0180) x27658
+cam cmd 05 (ch5 clear) loaded at 485c (stack top 48b7) x2610
+cam cmd 06 (ch6 clear) loaded at 485c (stack top 60b5) x869
+cam cmd 07 (ch7 clear) loaded at 485c (stack top 60b5) x868
+cam cmd 08 (ch8 clear) loaded at 485c (stack top 48b7) x4640
+cam cmd 09 (ch9 clear) loaded at 4ad1 (stack top 0180) x28516
+cam cmd 12 (ch2 set) loaded at 4af6 (stack top 0180) x855
+cam cmd 15 (ch5 set) loaded at 485c (stack top 48a5) x2610
+cam cmd 16 (ch6 set) loaded at 485c (stack top 605e) x866
+cam cmd 17 (ch7 set) loaded at 485c (stack top 605e) x870
+cam cmd 18 (ch8 set) loaded at 485c (stack top 48a5) x4638
+cam cmd 2a (cha clear) loaded at 4b9f (stack top 0180) x28517

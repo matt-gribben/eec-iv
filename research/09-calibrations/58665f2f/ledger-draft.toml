@@ -218,19 +218,19 @@ source = "function.atmr1_norm"
 label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC1F4 (Atmr1 to row x 16): 6 -> 2, 15 -> 3, 35 -> 5, 60 -> 6, 120 -> 7"
 
-[axis.am_isc]
+[axis.am_trim]
 name   = "Air mass (AM)"
 unit   = ""
 values = [1024, 4096, 7168, 8704, 10240]
-source = "function.am_isc_norm"
+source = "function.am_trim_norm"
 label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC68E (AM R9E to row x 256): 1024 -> 0, 7168 -> 2, 10240 -> 4"
 
-[axis.atmr3_isc]
+[axis.atmr3_trim]
 name   = "Atmr3"
 unit   = ""
 values = [50, 100, 150, 200, 250]
-source = "function.atmr3_isc_norm"
+source = "function.atmr3_trim_norm"
 label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC6A6 (Atmr3 0x015D to column x 256): 50 -> 0, 250 -> 4"
 # -------------------------------------------------------------------------------------- tables
@@ -364,12 +364,12 @@ signed       = false
 scale        = 1
 unit         = ""
 decimals     = 0
-rows         = "am_isc"
-cols         = "atmr3_isc"
-used_when    = "Multiplies the byte from table 0xC70B (0x7125) into 0x0310, which divides both injector slopes by (4096 + [0x0310]) / 4096 (0x712C-0x714E): pulse widths grow by [0x0310] / 4096. 0x0310 has no other reader."
+rows         = "am_trim"
+cols         = "atmr3_trim"
+used_when    = "Multiplies the byte from table 0xC70B (0x7125); the product (register R14, also stored to 0x0310 at 0x7128) divides both injector slopes by (4096 + product) / 4096 (0x712C-0x714E). The fuel part of each pulse (2 x [0x035C]) grows by that factor; the offset [0x030E] does not. Nothing reads 0x0310 back; the slopes in use are also read at 0x702D-0x706E and 0x71E9."
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
-conflict     = "research/05-hardware-io/edis-native/ANY1.md section 11.1: drafted first as an idle-air multiplier from its alignment with A9L's ECT_AM_Mult call (0x5AA5); in ANY1 the product 0x0310 feeds only the injector slopes. Run inj_slope_trim_act_8c: ACT 186 deg F at 800 rpm, 0xC70B at row and column 1.90, this table at (0, 0) = 64, 0x0310 = 1024, slopes 9613 and 9127; inj_slope_trim_act_268: 0xC70B at (0, 0) = 0, 0x0310 = 0"
+conflict     = "research/05-hardware-io/edis-native/ANY1.md section 11.1: drafted first as an idle-air multiplier from its alignment with A9L's ECT_AM_Mult call (0x5AA5); in ANY1 the product feeds only the injector slopes. Run inj_slope_trim_act_8c: ACT 186 deg F at 800 rpm, 0xC70B at row and column 1.90, this table at (0, 0) = 64, 0x0310 = 1024, slopes 9613 and 9127; inj_slope_trim_act_268: 0xC70B at (0, 0) = 0, 0x0310 = 0"
 src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLookUp at 0x7122 (Rf4 + 0x22C, 5 columns), aligned with A9L 0x5AA5 (A9L's ECT_AM_Mult 0x9366, whose inputs differ); column fn 0xC6A6 of Atmr3 0x015D, row fn 0xC68E of AM (R9E, A9L's AM)"
 # ----------------------------------------------------------------------------------- functions
 
@@ -560,10 +560,10 @@ reference  = [[255, 112], [120, 112], [60, 96], [35, 80], [15, 48], [6, 32], [0,
 label      = "FACT"
 src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7477 with input Rc0 (A9L's Atmr1)"
 
-[function.am_isc_norm]
+[function.am_trim_norm]
 addr       = "0xC68E"
-name       = "Air-mass normaliser (idle multiplier rows)"
-group      = "air"
+name       = "Air-mass normaliser (injector slope trim rows)"
+group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
@@ -577,10 +577,10 @@ reference  = [[65535, 1024], [10240, 1024], [7168, 512], [1024, 0], [0, 0]]
 label      = "FACT"
 src        = "research/05-hardware-io/edis-native/ANY1.md section 9.6: inline call at 0x7110 with input R9E (A9L's AM, aligned 0x6E46)"
 
-[function.atmr3_isc_norm]
+[function.atmr3_trim_norm]
 addr       = "0xC6A6"
-name       = "Atmr3 normaliser (idle multiplier columns)"
-group      = "air"
+name       = "Atmr3 normaliser (injector slope trim columns)"
+group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
@@ -704,7 +704,7 @@ y_decimals = 3
 reference  = [[65535, 17282], [224, 17282], [208, 18790], [0, 18790]]
 label      = "FACT"
 field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "research/05-hardware-io/edis-native/ANY1.md section 11.1: inline call 0x7A30 (word, unsigned) on Vbat x 16 (0x0366); breakpoint = Y x RPM x 4 / 2 against the bank fuel flow (0x7A37-0x7A47, A9L's 0x4BD4-0x4BF0 aligned): low slope below it, both slopes above; runs inj_breakpoint_0 (all fuel on the high slope: 0x035C 544, predicted 543) and inj_breakpoint_ffff (all on the low slope: 516, predicted 515.5), and halving the slope that should no longer count leaves them unchanged (inj_breakpoint_0_low_half, inj_breakpoint_ffff_high_half). Also read at 0x7031. Y unit as GUFB's function.inj_breakpoint"
+src        = "research/05-hardware-io/edis-native/ANY1.md section 11.1: inline call 0x7A30 (word, unsigned) on Vbat x 16 (0x0366); breakpoint = Y x RPM x 4 / 2 against the bank fuel flow (0x7A37-0x7A47; the pulse-width code 0x7A2C-0x7A68 is aligned with A9L 0x4BD9-0x4C11): low slope below it, both slopes above. The split is taken only when high16(fuel) > high16(breakpoint), unsigned (cmpw R42,R3a at 0x7A44); the low words are ignored, and the sum saturates at 0xFFFF (0x7A63-0x7A65). Runs inj_breakpoint_0 (all fuel on the high slope: 0x035C 544, predicted 543-546) and inj_breakpoint_ffff (all on the low slope: 516, predicted 515-518), and halving the slope that should no longer count leaves them unchanged (inj_breakpoint_0_low_half, inj_breakpoint_ffff_high_half). Also called at 0x7031 (the second split, 0x702D-0x706E). Y unit as GUFB's function.inj_breakpoint"
 note       = "KIP0 and LAG0, M3Y, RAT1 have their own curves."
 # ------------------------------------------------------------------------------------- scalars
 
@@ -986,7 +986,7 @@ unit      = "lb/h"
 reference = 12017
 label     = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0314 at 0x20BA and 0x7130-0x713D, which 0x7A40 divides the fuel up to the breakpoint by (A9L's Low_slope 0x901C read at 0x4BE9, aligned); run inj_low_slope_half: 6008 raises 0x035C from 522 to 915 at 1500 rpm. Unit from A9L's listing (0.00171662 lb/h per count): 20.63 lb/h; checked on run inj_ref (MAF, Lambse1 and the pulse give 20.31 lb/h per injector against 20.37 from the two slopes, section 11.1)"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0314 at 0x20BA and 0x7130-0x713D, loaded at 0x7A40 as the divisor of subroutine 0x7B06/0x7B0E (divw at 0x7B17) for the fuel up to the breakpoint (A9L's Low_slope 0x901C read at 0x4BE9, aligned); run inj_low_slope_half: 6008 raises 0x035C from 522 to 915 at 1500 rpm. Unit from A9L's listing (0.00171662 lb/h per count): 20.63 lb/h; checked on run inj_ref (MAF, Lambse1 and the pulse give 20.31 lb/h per injector against 20.37 from the two slopes, section 11.1)"
 
 [scalar.inj_high_slope]
 name      = "Injector high slope"
@@ -998,7 +998,7 @@ unit      = "lb/h"
 reference = 11409
 label     = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0312 at 0x20C3 and 0x7141-0x714E, which 0x7A4E divides the fuel above the breakpoint by (A9L's Hi_slope 0x901E, aligned); run inj_high_slope_half: 5704 raises 0x035C from 522 to 654. Unit from A9L's listing: 19.59 lb/h"
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.1: copied to 0x0312 at 0x20C3 and 0x7141-0x714E, loaded at 0x7A4E as the divisor of subroutine 0x7B06 (divw at 0x7B17) for the fuel above the breakpoint (A9L's Hi_slope 0x901E, aligned); run inj_high_slope_half: 5704 raises 0x035C from 522 to 654. Unit from A9L's listing: 19.59 lb/h"
 note      = "LAG0, M3Y and RAT1 = 11400."
 
 [scalar.engdisp]
@@ -1024,7 +1024,7 @@ unit      = "ms"
 reference = 1282
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 11.3: [Rf0 + 0x24 + PIPsC - 4] at 0x6DCA-0x6DDF (A9L's Min_pip 0x8C12 table, aligned), into 0x03D4; a PIP edge sooner than this after the last is dropped (0x5363-0x5370). 3.077 ms = 6500 rpm at 3 PIPs per rev. Runs pip_floor_6450 (RPM x 4 steady at 25792) and pip_floor_6550 / pip_floor_7000 (erratic, 16800-23968); pip_floor_6000_c026_1480 drops 6000 rpm PIPs (16512 instead of 23968)"
-note      = "0xC024 = 1923 and 0xC028 = 961 are the 4- and 8-PIP entries."
+note      = "0xC024 = 1923 and 0xC028 = 961 are the PIPsC = 4 and 8 entries (4 and 8 cylinders, 2 and 4 PIPs per rev), each also 6500 rpm."
 
 [scalar.rev_cut_period]
 name      = "Fuel-cut PIP period"
@@ -1072,8 +1072,8 @@ scale     = 1
 unit      = ""
 reference = [208, 200, 255, 255]
 label     = "FACT"
-src       = "research/05-hardware-io/edis-native/ANY1.md section 11.3: 0x6F13-0x6F61 (A9L's Check_spd_lim 0x4163-0x41A0, aligned) compare Ra9 with [Rfa + 0x12] onward; Slq1 sets Fofflg Re7.0 above the first and clears below the second, and 0x5EDD skips the HSO 7 pulse while Fofflg is set; run vss_limit_260: Ra9 234, Re7 = 0x01, HSO 6 only (vss_limit_200: Ra9 180, both)"
-note      = "Ra9 is 0.9 per Hz of VSS (runs ra9_vss_*); its speed unit needs the pulses per mile, a vehicle fact. HAG0 = [255, 255, 255, 255] (off); KIP0 = [208, 198, 254, 254]; LAG0 and RAT1 = [208, 208, 255, 255]; M3Y = [212, 212, 255, 255]."
+src       = "research/05-hardware-io/edis-native/ANY1.md section 11.3: 0x6F13-0x6F61 (A9L's Check_spd_lim 0x4163-0x41A0, aligned) compare Ra9 with [Rfa + 0x12] onward, when enabled by [0xC2EE] (0x6F18; 0 clears Re7.2 and Re7.0 and returns at 0x6F1E-0x6F24; 1 in all 8 members); the compare sets the Slq1 latch R25.5 above the first and clears it below the second (0x6F28-0x6F35), and 0x6F4A-0x6F4D copy R25.5 to Fofflg Re7.0; and 0x5EDD skips the HSO 7 pulse while Fofflg is set; run vss_limit_260: Ra9 234, Re7 = 0x01, HSO 6 only (vss_limit_200: Ra9 180, both)"
+note      = "Ra9 is 0.9 per Hz of VSS: 0x6BD9-0x6BE1 divide 96,000,000 by the 2.4 us ticks per VSS pulse, so the word is 230.4 x Hz (runs ra9_vss_* agree); its speed unit needs the pulses per mile, a vehicle fact. HAG0 = [255, 255, 255, 255] (off); KIP0 = [208, 198, 254, 254]; LAG0 and RAT1 = [208, 208, 255, 255]; M3Y = [212, 212, 255, 255]."
 
 [scalar.spark_min]
 name      = "Spark-word minimum"
@@ -1291,7 +1291,7 @@ scale  = 0.00171662
 unit   = "lb/h"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src    = "research/05-hardware-io/edis-native/ANY1.md section 11.1: scalar.inj_low_slope x 4096 / (4096 + [0x0310]) at 0x712C-0x713D; runs inj_slope_trim_act_8c (9613 with 0x0310 = 1024) and inj_slope_trim_act_268 (12017 with 0x0310 = 0)"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 11.1: scalar.inj_low_slope x 4096 / (4096 + [0x0310]) at 0x712C-0x713D; read by the pulse width (0x7A40), the second split (0x703E) and 0x71E9; runs inj_slope_trim_act_8c (9613 with 0x0310 = 1024) and inj_slope_trim_act_268 (12017 with 0x0310 = 0)"
 
 [ram.inj_high_slope]
 name   = "Injector high slope in use"
@@ -1302,7 +1302,7 @@ scale  = 0.00171662
 unit   = "lb/h"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
-src    = "research/05-hardware-io/edis-native/ANY1.md section 11.1: scalar.inj_high_slope x 4096 / (4096 + [0x0310]) at 0x7141-0x714E; runs inj_slope_trim_act_8c (9127) and inj_slope_trim_act_268 (11409)"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 11.1: scalar.inj_high_slope x 4096 / (4096 + [0x0310]) at 0x7141-0x714E; read by the pulse width (0x7A4E) and the second split (0x705F); runs inj_slope_trim_act_8c (9127) and inj_slope_trim_act_268 (11409)"
 
 [ram.pw_total]
 name  = "Fuel pulse width, bank 1"
