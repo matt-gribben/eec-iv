@@ -75,9 +75,18 @@ Fetched 2026-11-22. Source keys are the file's `[sources]`.
   leaves the compression height. With 146.05 mm it is 36.8 mm (1.45 in), inside a 57.4 mm (2.26 in)
   piston with a 24.1 mm pin. With 130.5 mm it is 52.3 mm, which puts the pin centre 5.1 mm above
   the skirt of that piston, less than the pin's radius.
-- So the file carries 146.05 mm, labelled INFERENCE, with the CONFLICT in its `src`. It holds if the
-  1993-94 piston is the MY2000 one; the 1994 piston page prints no height. The 1994 figure may be
-  another engine's row; that is not established.
+- Limits of the check. The 225 mm deck height is not marked OHV: S-F150HUB-40 marks its power and
+  torque lines "(OHV)" and "(SOHC)" but not "Deck height", and the page centres on the later engine
+  ("introduced for the 1997 model year in the Ford Explorer"; applications from 1997). The 2.26 in
+  piston and 0.947 in pin are MY2000 figures, and S-FORD2000's first column does not show them
+  OHV-only, since the sheet also leaves shared rows such as "Bore and Stroke 3.95 x 3.32" blank under
+  SOHC. S-WM94-PISTON (1994, both pages) prints no compression height, and its "Piston Pin Bore
+  Diameter 0.9450-0.9452" is under the MY2000 pin's 0.947, so no 1993-94 dimension ties the 1993-94
+  piston to the MY2000 one. No 1993-94 source gives deck height, compression height or a rod length
+  in stated inches.
+- So the file carries 146.05 mm, labelled INFERENCE, with the CONFLICT and these limits in its
+  `src`. It holds if the deck height is the OHV's and the 1993-94 piston is the MY2000 one. The 1994
+  figure may be another engine's row; that is not established.
 
 ## 4. Facts outside the engine file
 
