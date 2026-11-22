@@ -1,0 +1,266 @@
+//! The ignition key in the window: the hold-to-crank starter that the Start controls, the C key
+//! and the window's focus share.
+//!
+//! Every key change goes through [`Machine::key_command`], logged as the UI's. The starter is
+//! held while a pointer is down on a Start control or C is down, and let go when that pointer or
+//! key comes up, when the window loses focus, or when a routine starts. Only the source that
+//! pressed it can let it go, so a stray mouse-up or a key-up in a text field never drops a START
+//! that something else holds.
+
+use crate::glossary;
+use crate::machine::{Machine, Origin};
+use crate::theme;
+use eec_emu::power::{Hold, KeyCommand, KeyPosition, Release};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use std::rc::Rc;
+
+/// The tooltip of a key control while a routine runs: the routine drives the key.
+pub const ROUTINE_RUNNING: &str = "Routine running";
+
+/// What pressed the starter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// A pointer held down on a Start control.
+    Pointer,
+    /// The C key.
+    Key,
+}
+
+/// Why the starter is let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Let {
+    /// The pointer came up, on the control or outside it.
+    PointerUp,
+    /// The C key came up.
+    KeyUp,
+    /// The window lost focus.
+    Blur,
+    /// A routine starts, and drives the key from now on.
+    Routine,
+}
+
+/// The window's hold on START: who pressed it, while the machine still holds it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Starter {
+    by: Option<Press>,
+}
+
+/// Whether the machine's key is at START held until the next key command (the window's hold).
+pub fn held(m: &Machine) -> bool {
+    m.power().key() == KeyPosition::Start && m.power().hold() == Some(Hold::Held)
+}
+
+impl Starter {
+    /// What pressed the starter, while the window holds it.
+    #[cfg(test)]
+    pub fn by(&self) -> Option<Press> {
+        self.by
+    }
+
+    /// Turns the key to START, held until let go. A second press while it is held (key repeat,
+    /// or the pointer and C together) changes and logs nothing. Returns whether the key moved.
+    pub fn press(&mut self, by: Press, m: &mut Machine) -> Result<bool, String> {
+        if self.by.is_some() && held(m) {
+            return Ok(false);
+        }
+        m.key_command(KeyCommand { position: KeyPosition::Start, release: Release::Held }, Origin::Ui)?;
+        self.by = Some(by);
+        Ok(true)
+    }
+
+    /// Lets the starter go for `why`: the key springs back to On. A pointer-up lets go only a
+    /// pointer's press and a key-up only the key's; losing focus and a routine starting let go
+    /// either. Nothing happens unless the window pressed the starter and the machine still holds
+    /// it (a reset, a key cycle or another position may have moved the key since). Returns
+    /// whether the key moved.
+    pub fn release(&mut self, why: Let, m: &mut Machine) -> Result<bool, String> {
+        let Some(by) = self.by else { return Ok(false) };
+        let ours = match why {
+            Let::PointerUp => by == Press::Pointer,
+            Let::KeyUp => by == Press::Key,
+            Let::Blur | Let::Routine => true,
+        };
+        if !ours {
+            return Ok(false);
+        }
+        self.by = None;
+        if !held(m) {
+            return Ok(false);
+        }
+        m.key_command(KeyCommand { position: KeyPosition::On, release: Release::None }, Origin::Ui)?;
+        Ok(true)
+    }
+}
+
+/// The key's positions and their labels, in the switch's order. Each label's definition is
+/// `key.LABEL`.
+pub const POSITIONS: [(KeyPosition, &str); 4] = [(KeyPosition::Off, "Off"), (KeyPosition::Acc, "Acc"), (KeyPosition::On, "On"), (KeyPosition::Start, "Start")];
+
+/// Width of a segment of the toolbar's key, px.
+pub const KEY_SEG_W: f32 = 40.0;
+
+/// The definition of a position's label, then `why` it is disabled (when it is).
+fn about(label: &str, why: Option<&str>) -> String {
+    glossary::with(&format!("key.{label}"), why.unwrap_or(""))
+}
+
+/// The toolbar's key: `Off | Acc | On | Start`, the key's position selected. `gates[i]` says
+/// whether position `i` of [`POSITIONS`] may be chosen (else the tooltip line why not).
+/// `on_select` gets Off, Acc or On on a click; Start is momentary: `on_start(true)` when the
+/// pointer goes down on it, `on_start(false)` when a pointer comes up anywhere (on it or
+/// outside it), so the starter is let go however the press ends.
+pub fn segments(
+    at: KeyPosition,
+    gates: [Result<(), &'static str>; 4],
+    on_select: impl Fn(&KeyPosition, &mut Window, &mut App) + 'static,
+    on_start: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let id: SharedString = "key".into();
+    let (on_select, on_start) = (Rc::new(on_select), Rc::new(on_start));
+    let n = POSITIONS.len();
+    theme::segment_group(id.clone()).children(POSITIONS.iter().zip(gates).enumerate().map(move |(i, (&(pos, label), gate))| {
+        let (sel, live) = (pos == at, gate.is_ok());
+        let cell = theme::segment_cell(&id, i, n, label.into(), sel, live, KEY_SEG_W);
+        let text = about(label, gate.err());
+        if pos == KeyPosition::Start {
+            let (down, up, out) = (on_start.clone(), on_start.clone(), on_start.clone());
+            // Live, the tooltip also shows the hold-to-crank key.
+            let cell = if live { cell.tooltip(theme::tip_action(text, Box::new(crate::app::StarterPress))) } else { cell.tooltip(theme::tip(text)) };
+            cell.when(live, |d| d.on_mouse_down(MouseButton::Left, move |_, window, cx| down(&true, window, cx)))
+                .on_mouse_up(MouseButton::Left, move |_, window, cx| up(&false, window, cx))
+                .on_mouse_up_out(MouseButton::Left, move |_, window, cx| out(&false, window, cx))
+        } else {
+            let f = on_select.clone();
+            cell.tooltip(theme::tip(text)).when(live && !sel, |d| d.on_click(move |_, window, cx| f(&pos, window, cx)))
+        }
+    }))
+}
+
+/// The key one step from `from` towards Off (`dir` < 0) or On (`dir` > 0): Off, Acc and On, never
+/// into Start (the starter is held, not stepped into). Start steps as On.
+pub fn step(from: KeyPosition, dir: i8) -> KeyPosition {
+    const LINE: [KeyPosition; 3] = [KeyPosition::Off, KeyPosition::Acc, KeyPosition::On];
+    let at = LINE.iter().position(|p| *p == from).unwrap_or(2);
+    let to = if dir < 0 { at.saturating_sub(1) } else if dir > 0 { (at + 1).min(2) } else { at };
+    LINE[to]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Let, Press, Starter, held, step};
+    use crate::machine::tests::a9l_engine;
+    use crate::machine::{Machine, Origin};
+    use eec_emu::periph::STATES_PER_SECOND;
+    use eec_emu::power::{KeyCommand, KeyPosition, Release};
+
+    fn run(m: &mut Machine, s: f64) {
+        m.run((s * STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
+    }
+
+    fn key(m: &Machine) -> KeyPosition {
+        m.power().key()
+    }
+
+    /// A pointer held on Start cranks until it comes up, whether on the control or outside it
+    /// (`on_mouse_up_out`); a key-up or a press repeated while held does nothing.
+    #[test]
+    fn a_pointer_holds_the_starter_until_it_comes_up() {
+        let Some(mut m) = a9l_engine() else { return };
+        run(&mut m, 0.2);
+        let mut s = Starter::default();
+        let logged = m.log.len();
+        assert_eq!(s.press(Press::Pointer, &mut m), Ok(true));
+        assert!(held(&m) && s.by() == Some(Press::Pointer));
+        assert_eq!(s.press(Press::Pointer, &mut m), Ok(false), "a repeat while held");
+        assert_eq!(s.press(Press::Key, &mut m), Ok(false), "C while the pointer holds it");
+        assert_eq!(m.log.len(), logged + 1, "one entry for the press");
+        run(&mut m, 0.3);
+        assert_eq!(key(&m), KeyPosition::Start, "held while the pointer is down");
+        assert_eq!(s.release(Let::KeyUp, &mut m), Ok(false), "a key-up does not let a pointer's press go");
+        assert_eq!(key(&m), KeyPosition::Start);
+        // The pointer comes up outside the control.
+        assert_eq!(s.release(Let::PointerUp, &mut m), Ok(true));
+        assert_eq!((key(&m), s.by()), (KeyPosition::On, None));
+        assert_eq!(m.log.len(), logged + 2, "and one for the release");
+        assert_eq!(s.release(Let::PointerUp, &mut m), Ok(false), "a second mouse-up does nothing");
+        assert_eq!(m.log.len(), logged + 2);
+    }
+
+    /// C held cranks until C comes up; a pointer-up elsewhere does not let it go.
+    #[test]
+    fn the_c_key_holds_the_starter_until_it_comes_up() {
+        let Some(mut m) = a9l_engine() else { return };
+        run(&mut m, 0.2);
+        let mut s = Starter::default();
+        assert_eq!(s.press(Press::Key, &mut m), Ok(true));
+        assert_eq!(s.release(Let::PointerUp, &mut m), Ok(false), "a click elsewhere");
+        run(&mut m, 0.1);
+        assert_eq!(key(&m), KeyPosition::Start);
+        assert_eq!(s.release(Let::KeyUp, &mut m), Ok(true));
+        assert_eq!(key(&m), KeyPosition::On);
+    }
+
+    /// Losing focus lets go whatever pressed the starter.
+    #[test]
+    fn losing_focus_lets_the_starter_go() {
+        let Some(mut m) = a9l_engine() else { return };
+        for by in [Press::Pointer, Press::Key] {
+            let mut s = Starter::default();
+            assert_eq!(s.press(by, &mut m), Ok(true));
+            run(&mut m, 0.1);
+            assert_eq!(s.release(Let::Blur, &mut m), Ok(true), "{by:?}");
+            assert_eq!((key(&m), s.by()), (KeyPosition::On, None), "{by:?}");
+        }
+    }
+
+    /// A routine starting lets go whatever pressed the starter, and once let go no late key-up
+    /// or mouse-up touches a START the routine holds.
+    #[test]
+    fn a_routine_starting_lets_the_starter_go() {
+        let Some(mut m) = a9l_engine() else { return };
+        let mut s = Starter::default();
+        assert_eq!(s.press(Press::Key, &mut m), Ok(true));
+        assert_eq!(s.release(Let::Routine, &mut m), Ok(true));
+        assert_eq!(key(&m), KeyPosition::On);
+        // The routine turns the key to START itself, held.
+        eec_emu::routine::RoutineHost::set_key(&mut m, KeyPosition::Start, Release::Held).unwrap();
+        assert_eq!(s.release(Let::KeyUp, &mut m), Ok(false));
+        assert_eq!(s.release(Let::Blur, &mut m), Ok(false));
+        assert_eq!(key(&m), KeyPosition::Start, "the routine's START is left alone");
+    }
+
+    /// A START the window did not hold (the Start button's until-running crank) is not let go by
+    /// a stray release, and a key the machine moved since the press leaves nothing to let go.
+    #[test]
+    fn only_the_windows_hold_is_let_go() {
+        let Some(mut m) = a9l_engine() else { return };
+        let mut s = Starter::default();
+        m.key_command(KeyCommand { position: KeyPosition::Start, release: Release::Running { max_s: 10.0 } }, Origin::Ui).unwrap();
+        for why in [Let::PointerUp, Let::KeyUp, Let::Blur, Let::Routine] {
+            assert_eq!(s.release(why, &mut m), Ok(false), "{why:?}");
+        }
+        assert_eq!(key(&m), KeyPosition::Start, "the crank goes on until the engine runs");
+        m.key_command(KeyCommand { position: KeyPosition::On, release: Release::None }, Origin::Ui).unwrap();
+        // Pressed, then the key moved by another control: the release finds nothing held.
+        assert_eq!(s.press(Press::Pointer, &mut m), Ok(true));
+        m.key_command(KeyCommand { position: KeyPosition::On, release: Release::None }, Origin::Ui).unwrap();
+        let logged = m.log.len();
+        assert_eq!(s.release(Let::PointerUp, &mut m), Ok(false));
+        assert_eq!((s.by(), m.log.len()), (None, logged));
+    }
+
+    /// `[` and `]` step between Off, Acc and On, never into Start.
+    #[test]
+    fn key_steps_stop_at_off_and_on() {
+        use KeyPosition::*;
+        assert_eq!(step(On, -1), Acc);
+        assert_eq!(step(Acc, -1), Off);
+        assert_eq!(step(Off, -1), Off);
+        assert_eq!(step(Off, 1), Acc);
+        assert_eq!(step(Acc, 1), On);
+        assert_eq!(step(On, 1), On, "never into Start");
+        assert_eq!(step(Start, -1), Acc, "Start steps as On");
+        assert_eq!(step(Start, 1), On);
+    }
+}

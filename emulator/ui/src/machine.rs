@@ -771,6 +771,11 @@ impl Machine {
         self.plant() == Plant::Bench
     }
 
+    /// The ignition key, the module's power and the START hold, which the key controls draw.
+    pub fn power(&self) -> &ModulePower {
+        &self.power
+    }
+
     /// The engine simulator, while it is the plant.
     pub fn engine(&self) -> Option<&EngineSim> {
         match self.model.as_ref()? {
@@ -812,7 +817,6 @@ impl Machine {
     /// then logged in the non-blocking form the session's `key` command takes, with its time.
     /// Key entries are never coalesced: a pad press and release, however close, are two entries
     /// (build plan D4). A refused command changes and logs nothing.
-    #[allow(dead_code)] // sent by the key controls and the controller backend
     pub fn key_command(&mut self, k: KeyCommand, origin: Origin) -> Result<(), String> {
         self.turn_key(k)?;
         let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
@@ -2111,7 +2115,7 @@ pub(crate) mod tests {
 
     /// The A9L image with Engine as the vehicle from the start (no bench presets in the A/D
     /// values), as a session that loads it and sends `plant engine` has it.
-    fn a9l_engine() -> Option<Machine> {
+    pub(crate) fn a9l_engine() -> Option<Machine> {
         let rom = a9l()?.rom.take()?;
         let mut m = Machine::default();
         m.set_inputs(|i| i.plant = Plant::Engine);

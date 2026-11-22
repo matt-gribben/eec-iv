@@ -3,12 +3,14 @@
 
 use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::glossary;
+use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
+use eec_emu::power::KeyPosition;
 use gpui_kit::*;
 
 impl EecApp {
@@ -105,6 +107,27 @@ impl EecApp {
                     None => d.tooltip(theme::tip_action(glossary::text("tb.Key cycle"), Box::new(KeyCycle))),
                 }),
                 "@tb-key-cycle",
+            ))
+            // The ignition key; Start is held while the pointer is down on it. A pointer coming up
+            // anywhere lets go only the starter a pointer pressed, and takes no focus.
+            .child(theme::probe(
+                key_switch::segments(
+                    self.machine.power().key(),
+                    key_switch::POSITIONS.map(|(p, _)| self.key_gate(p)),
+                    cx.listener(move |this, p: &KeyPosition, window, cx| {
+                        this.set_key(*p);
+                        refocus(this, window, cx);
+                    }),
+                    cx.listener(move |this, down: &bool, window, cx| {
+                        if *down {
+                            this.starter_press(Press::Pointer);
+                            refocus(this, window, cx);
+                        } else if this.starter_let(Let::PointerUp) {
+                            cx.notify();
+                        }
+                    }),
+                ),
+                "@tb-key",
             ))
             .child(theme::vsep())
             .child(theme::segmented(

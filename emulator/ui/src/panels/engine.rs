@@ -214,14 +214,10 @@ impl EecApp {
             .child(theme::probe(div().w(px(CONTROLS_W)).flex_none().child(row.text_size(px(t.t_note))), "pip-row"))
     }
 
-    /// Cranks the engine, running the emulator if it was paused.
+    /// Cranks the engine with the key: Start until it runs ([`EecApp::crank`]), running the
+    /// emulator if it was paused.
     pub(crate) fn start_engine(&mut self) {
-        if self.machine.engine().is_some() {
-            self.engine_ui(EngineSettings { mode: Some(EngineMode::Crank), ..EngineSettings::default() });
-        }
-        if !self.running {
-            self.start_run();
-        }
+        self.crank();
     }
 
     /// Whether a running routine drives the engine (its controls are then the routine's).

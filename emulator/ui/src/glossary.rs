@@ -116,6 +116,22 @@ pub const TERMS: &[(&str, &str)] = &[
     ("tb.Reset", "Reset\nRestarts the CPU and clears KAM, the keep-alive memory of learned values and stored codes."),
     // 00-index/GLOSSARY.md (KAM, KAPWR)
     ("tb.Key cycle", "Key cycle\nIgnition off and on: restarts the CPU and keeps KAM, the keep-alive memory."),
+    // emulator/src/power.rs (KeyPosition: no VPWR, no ignition; KAM is kept on KAPWR)
+    ("key.Off", "Off\nNo VPWR and no ignition: the ECU is unpowered and keeps only KAM."),
+    // emulator/src/power.rs (KeyPosition::accessory; no VPWR)
+    ("key.Acc", "Accessory\nThe accessories are live; the ECU is unpowered, as in Off."),
+    // emulator/src/power.rs (KeyPosition::vpwr, ignition)
+    ("key.On", "On\nThe EEC power relay gives the ECU VPWR, and the ignition is live."),
+    // emulator/src/power.rs (KeyPosition::starter; Hold, spring return to On)
+    ("key.Start", "Start\nOn with the starter turning, while held; it springs back to On when let go."),
+    // emulator/ui/src/menus.rs (Run > Key off)
+    ("menu.Key off", "Key off\nTurns the key to Off: the ECU loses VPWR."),
+    // emulator/ui/src/menus.rs (Run > Key acc)
+    ("menu.Key acc", "Key acc\nTurns the key to Acc: the ECU loses VPWR."),
+    // emulator/ui/src/menus.rs (Run > Key on)
+    ("menu.Key on", "Key on\nTurns the key to On: the ECU powers up."),
+    // emulator/ui/src/app.rs (EecApp::crank: Start until the engine runs)
+    ("menu.Crank (hold)", "Crank\nTurns the key to Start until the engine runs, then back to On."),
     // emulator/ui/src/run_loop.rs (Speed)
     ("speed.1x", "Real time\nOne emulated second per second."),
     // emulator/ui/src/run_loop.rs (Speed)
@@ -866,6 +882,10 @@ mod tests {
         ("toolbar", "Step", "tb.Step"),
         ("toolbar", "Reset", "tb.Reset"),
         ("toolbar", "Key cycle", "tb.Key cycle"),
+        ("toolbar", "Off", "key.Off"),
+        ("toolbar", "Acc", "key.Acc"),
+        ("toolbar", "On", "key.On"),
+        ("toolbar", "Start", "key.Start"),
         ("toolbar", "1x", "speed.1x"),
         ("toolbar", "10x", "speed.10x"),
         ("toolbar", "Max", "speed.Max"),
@@ -1074,6 +1094,7 @@ mod tests {
         add("pane", &mut crate::app::RightPane::ALL.iter().map(|p| p.0.to_string()));
         add("plant", &mut PLANTS.iter().map(|p| p.1.to_string()));
         add("speed", &mut crate::run_loop::Speed::ALL.iter().map(|s| s.label().to_string()));
+        add("key", &mut crate::key_switch::POSITIONS.iter().map(|p| p.1.to_string()));
         add("ecu", &mut ECU_LAMPS.iter().map(|l| l.0.to_string()));
         add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));

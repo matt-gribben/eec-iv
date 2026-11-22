@@ -49,6 +49,8 @@ pub struct Instruments {
     /// Show λ tables as air/fuel ratio.
     afr: bool,
     _refresh: Task<()>,
+    /// Lets the starter go when this window loses focus.
+    _activation: Subscription,
 }
 
 /// What a frame needs from the machine, copied out so rendering does not hold the app borrowed.
@@ -111,6 +113,14 @@ impl Instruments {
         });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // A blur here lets the starter go too, as in the main window (C held in this window).
+        let activation = cx.observe_window_activation(window, |this: &mut Instruments, window, cx| {
+            if !window.is_window_active() {
+                this.on_app(cx, |a, _| {
+                    a.starter_let(crate::key_switch::Let::Blur);
+                });
+            }
+        });
         Instruments {
             app,
             focus,
@@ -124,6 +134,7 @@ impl Instruments {
             reveal: false,
             afr: false,
             _refresh: refresh,
+            _activation: activation,
         }
     }
 

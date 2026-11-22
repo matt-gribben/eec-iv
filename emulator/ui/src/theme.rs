@@ -838,46 +838,57 @@ pub fn segmented(
     seg_w: f32,
     on_select: impl Fn(&usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let t = tok();
-    let c = t.c;
     let id: SharedString = id.into();
     let on_select = std::rc::Rc::new(on_select);
     let n = items.len();
+    segment_group(id.clone()).children(items.into_iter().enumerate().map(move |(i, s)| {
+        let sel = selected == Some(i);
+        let live = enabled && !s.disabled;
+        let f = on_select.clone();
+        segment_cell(&id, i, n, s.label, sel, live, seg_w)
+            .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
+            .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
+    }))
+}
+
+/// The frame of a [`segmented`] control, for its cells ([`segment_cell`]).
+pub fn segment_group(id: SharedString) -> Stateful<Div> {
+    let t = tok();
     h_flex()
-        .id(ElementId::Name(id.clone()))
+        .id(ElementId::Name(id))
         .flex_none()
         .h(px(20.))
         .rounded(px(t.r))
         .border_1()
-        .border_color(c.border)
+        .border_color(t.c.border)
         .overflow_hidden()
         .text_size(px(t.t_ui))
-        .children(items.into_iter().enumerate().map(move |(i, s)| {
-            let sel = selected == Some(i);
-            let live = enabled && !s.disabled;
-            let f = on_select.clone();
-            div()
-                .id(ElementId::NamedInteger(id.clone(), i as u64))
-                .w(px(seg_w))
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .whitespace_nowrap()
-                .relative()
-                .when(i > 0, |d| d.border_l_1().border_color(c.border))
-                .when(i + 1 == n, |d| d.flex_1())
-                .map(|d| match (sel, live) {
-                    (true, true) => d.bg(c.accent).text_color(c.on_accent),
-                    (true, false) => d.bg(Hsla::from(c.accent).opacity(0.35)).text_color(c.on_accent),
-                    (false, true) => d.text_color(c.text).cursor_pointer().hover(|h| h.bg(c.hover)).active(|a| a.bg(c.selected)),
-                    (false, false) => d.text_color(c.faint),
-                })
-                .child(s.label)
-                .children(bevel(if sel { Frame::Sunken } else { Frame::Raised }))
-                .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
-                .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
-        }))
+}
+
+/// Cell `i` of `n` in a [`segment_group`], `seg_w` px wide (the last one takes what is left):
+/// `sel` filled in the accent, `live` (enabled) with its hover and press states. No tooltip and
+/// no handler: the caller adds them.
+pub fn segment_cell(group: &SharedString, i: usize, n: usize, label: SharedString, sel: bool, live: bool, seg_w: f32) -> Stateful<Div> {
+    let c = tok().c;
+    div()
+        .id(ElementId::NamedInteger(group.clone(), i as u64))
+        .w(px(seg_w))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .whitespace_nowrap()
+        .relative()
+        .when(i > 0, |d| d.border_l_1().border_color(c.border))
+        .when(i + 1 == n, |d| d.flex_1())
+        .map(|d| match (sel, live) {
+            (true, true) => d.bg(c.accent).text_color(c.on_accent),
+            (true, false) => d.bg(Hsla::from(c.accent).opacity(0.35)).text_color(c.on_accent),
+            (false, true) => d.text_color(c.text).cursor_pointer().hover(|h| h.bg(c.hover)).active(|a| a.bg(c.selected)),
+            (false, false) => d.text_color(c.faint),
+        })
+        .child(label)
+        .children(bevel(if sel { Frame::Sunken } else { Frame::Raised }))
 }
 
 /// A read-only box in a segmented control's footprint (`width`), standing in for a choice a
