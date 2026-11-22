@@ -641,6 +641,45 @@ fn a_plant_swap_keeps_the_key() {
     assert!(!swapped.state.starter_overrun);
 }
 
+/// START held while the engine is stopped from outside (a routine's `stop`, or a stall): the
+/// starter is still turning, so the plant cranks again at once and restarts through its crank
+/// gate, with START still held.
+#[test]
+fn start_held_cranks_an_engine_stopped_from_outside() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.5);
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 2.0);
+    g.turn(&mut e, KeyPosition::Start, Release::Held);
+    let t0 = g.cpu.states;
+    while e.ctl.mode != EngineMode::Run {
+        g.run(&mut e, 0.005);
+        assert!(g.since(t0) < 3.0, "started with START held");
+    }
+    g.run(&mut e, 0.2);
+    e.ctl.mode = EngineMode::Off;
+    let stop = g.cpu.states;
+    g.run(&mut e, 0.01);
+    assert_eq!(g.power.key(), KeyPosition::Start);
+    assert_eq!(e.ctl.mode, EngineMode::Crank, "START held cranks the stopped engine");
+    assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+    while e.ctl.mode != EngineMode::Run {
+        g.run(&mut e, 0.005);
+        assert_eq!(g.power.key(), KeyPosition::Start);
+        assert!(g.since(stop) < 3.0, "restarted with START held: {:?} at {} RPM", e.ctl.mode, e.state.rpm);
+    }
+    let again = g.since(stop);
+    eprintln!("Run again {again:.3} s after the stop");
+    assert!(again >= 0.5, "the crank gate: {again:.3} s");
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 0.5);
+    assert_eq!(e.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
+}
+
 /// T19: with a test-only brown-out threshold of 11.0 V, a cold crank pulls VPWR under it 0.4 s
 /// in: the module powers off (cause Brownout) with START still held and the starter turning. As
 /// run, the plant then reaches Run at its 0.5 s crank gate (fuel and spark came before the

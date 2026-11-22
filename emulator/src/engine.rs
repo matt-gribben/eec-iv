@@ -907,6 +907,11 @@ impl EngineSim {
     }
 
     fn run_mode(&mut self, dt: f64) {
+        // The key held in Start cranks a stopped engine, whatever stopped it (a stall, or a host
+        // setting Off): the starter is turning, so the plant is cranking (build plan D19).
+        if self.ctl.supply.key.starter() && self.ctl.mode == EngineMode::Off {
+            self.ctl.mode = EngineMode::Crank;
+        }
         let s = &mut self.state;
         // The crank gate counts from the crank: an entry to Crank from any other mode, whoever
         // made it (the key, a routine, a test setting `ctl.mode`), starts the mode time again.
@@ -1321,7 +1326,8 @@ impl InputModel for EngineSim {
     /// The key's edges drive the plant (build plan D19): the Start edge engages the starter
     /// (`Crank`, unless the engine already runs); leaving Start before it fired drops it to Off
     /// and the engine spins down; losing the ignition stops combustion (`Off`, and a stall is
-    /// forgotten), so a running engine coasts to a stop. A change of module power alone (a
+    /// forgotten), so a running engine coasts to a stop. While START stays held, an engine that
+    /// stops for any other reason cranks again (`run_mode`). A change of module power alone (a
     /// brown-out with the key still in Start) changes nothing here.
     fn set_supply(&mut self, supply: Supply) {
         let was = self.ctl.supply.key;
