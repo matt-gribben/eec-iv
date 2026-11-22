@@ -921,14 +921,25 @@ impl PhaseTracker {
     }
 
     /// The changes since the module last powered up (the last On event `power` keeps; all of
-    /// them when it has none), as (emulated seconds, phase). Every routine host's
-    /// `phase_history`.
+    /// them when it has none), as (emulated seconds, phase). The session's `phase` command with
+    /// history.
     pub fn since_power_on(&self, power: &ModulePower) -> Vec<(f64, StartPhase)> {
         let on = power.events().iter().rev().find_map(|e| match e {
             PowerEvent::On { state } => Some(*state),
             _ => None,
         });
-        self.since_state(on.unwrap_or(0)).map(|&(s, p)| (s as f64 / STATES_PER_SECOND as f64, p)).collect()
+        Self::seconds(self.since_state(on.unwrap_or(0)))
+    }
+
+    /// Every change kept (at most [`HISTORY_LIMIT`], across power cycles), as (emulated seconds,
+    /// phase). Every routine host's `phase_history`, which `expect phases` cuts at the routine's
+    /// start.
+    pub fn all(&self) -> Vec<(f64, StartPhase)> {
+        Self::seconds(self.history.iter())
+    }
+
+    fn seconds<'a>(it: impl Iterator<Item = &'a (u64, StartPhase)>) -> Vec<(f64, StartPhase)> {
+        it.map(|&(s, p)| (s as f64 / STATES_PER_SECOND as f64, p)).collect()
     }
 }
 

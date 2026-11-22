@@ -220,3 +220,29 @@ fn start_with_the_ignition_off_aborts_at_once() {
     assert_eq!((v.get("status"), v.get("reason")), (Some(&Value::from("aborted")), Some(&Value::from("Ignition off"))));
     assert_eq!(v.get("seconds").and_then(Value::as_f64), Some(0.0));
 }
+
+/// `expect phases` sees every phase since the routine started, also those before a key off and
+/// on or a key cycle part-way through it, on BenchHost and in the session.
+#[test]
+fn expect_phases_reaches_back_past_a_power_cycle() {
+    use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
+    let Some(rom) = common::a9l_image() else { return };
+    let texts = [
+        "key start\nwait 3\nkey off\nwait 1\nkey on\nwait 2\nexpect phases crank after-start unpowered power-up prime\n",
+        "key start\nwait 3\nkey cycle\nwait 2\nexpect phases crank after-start power-up prime\n",
+    ];
+    for text in texts {
+        let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+        let run = host.run(routine::parse(text).unwrap(), 60.0);
+        for l in &run.log {
+            eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+        }
+        assert_eq!((run.status, run.passed, run.failed), (RunStatus::Finished, 1, 0), "BenchHost: {text}");
+
+        let mut s = Session::new();
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        let v = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: None }).unwrap();
+        assert_eq!((v.get("status"), v.get("failed")), (Some(&Value::from("finished")), Some(&Value::from(0))), "session: {text}: {v:?}");
+    }
+}

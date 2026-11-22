@@ -1594,7 +1594,8 @@ impl Session {
         let mut v = phase_value(&r);
         if history {
             if let Value::Map(m) = &mut v {
-                let list = self.phase_history().into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
+                let st = self.state.as_ref().expect("a state");
+                let list = st.phase.since_power_on(&st.power).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
                 m.push(("transitions".into(), Value::List(list)));
             }
         }
@@ -3111,9 +3112,9 @@ impl RoutineHost for Session {
         let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
         Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
     }
-    /// The phase changes since the module last powered up, as (emulated seconds, phase).
+    /// The phase changes the session keeps, across power cycles, as (emulated seconds, phase).
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.state.as_ref().map_or_else(Vec::new, |st| st.phase.since_power_on(&st.power))
+        self.state.as_ref().map_or_else(Vec::new, |st| st.phase.all())
     }
 }
 

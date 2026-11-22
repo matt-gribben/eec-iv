@@ -583,7 +583,7 @@ pub trait RoutineHost {
     fn phase(&self) -> Option<PhaseReadout> {
         None
     }
-    /// The phase changes since the module last powered up, as (emulated seconds, phase).
+    /// The phase changes the host keeps, across power cycles, as (emulated seconds, phase).
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
         Vec::new()
     }
@@ -1262,7 +1262,7 @@ impl RoutineHost for BenchHost {
         Some(phase::read(self.phase_profile.as_ref(), &self.cpu, &self.power, Some(&self.engine)))
     }
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.phase.since_power_on(&self.power)
+        self.phase.all()
     }
 }
 
