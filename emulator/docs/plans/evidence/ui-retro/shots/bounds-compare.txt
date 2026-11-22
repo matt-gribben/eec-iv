@@ -43,3 +43,5 @@
 43-tooltip-status-counter: same (19 panels)
 44-tooltip-driven-pin: same (19 panels)
 45-tooltip-pin-rate: same (19 panels)
+47-vehicle-key: same (19 panels)
+48-key-tooltip: same (19 panels)
