@@ -1,7 +1,7 @@
 # 09 — Calibrations
 
 **Topic ID:** `calibrations`  
-**Status:** Research partial (BOA IDs identified; BOA ROM dumps **not** obtained; 113 EEC-IV + 39 EEC-V public images stored under [roms/public/](./roms/public/))  
+**Status:** Research partial (BOA IDs identified; BOA ROM dumps **not** obtained; 113 EEC-IV + 50 EEC-V public images stored under [roms/public/](./roms/public/))  
 **Last updated:** 2026-11-21  
 **Depth:** deep for target IDs; dump integrity pending physical/community acquisition
 

@@ -1,6 +1,7 @@
 //! EEC-V (8065) phase V1 proofs on the public images (`docs/plans/eec-v.md` §5, V1 row):
-//! - proof 2: the loader maps all 39 public EEC-V images and P3M; the code-derived checksum sums
-//!   to 0 for 39 of 39; XDT2 (file order [8, 1]) and A4X2 (sjmp reset stub) are detected;
+//! - proof 2: the loader maps all 50 public EEC-V images and P3M; the code-derived checksum sums
+//!   to 0 for 50 of 50 (39 at the proof, 2026-11-20; 11 pcmhacking images added 2026-11-23);
+//!   XDT2 (file order [8, 1]) and A4X2 (sjmp reset stub) are detected;
 //! - proof 3: BBS4, XDT2, NGIC9A5 and CBR2 run from reset through banking to the I/O-expander
 //!   poll, with no illegal opcode and no fetch outside code;
 //! - proof 4: BBS4 `8:2155`/`8:217d` (ROMBANK calls), CBR2 `9:4259` (odd word-direct write into
@@ -55,13 +56,13 @@ fn run_to(cpu: &mut Cpu, bank: u8, pc: u16, limit: u64) -> u64 {
 // ------------------------------------------------------------------------------------ proof 2
 
 #[test]
-fn all_39_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
+fn all_50_eec_v_images_map_and_their_code_checksum_sums_to_zero() {
     let paths = eec_v_catalog();
     if paths.is_empty() {
         eprintln!("corpus catalog missing; skipped");
         return;
     }
-    assert_eq!(paths.len(), 39, "the catalog lists 39 EEC-V images");
+    assert_eq!(paths.len(), 50, "the catalog lists 50 EEC-V images");
     let mut summary = Vec::new();
     for p in &paths {
         let rom = common::rom(p).unwrap_or_else(|| panic!("{p} missing"));
@@ -109,7 +110,7 @@ fn a_wrong_bank_map_fails_the_code_checksum_on_every_112k_image() {
         n += 1;
     }
     if n > 0 {
-        assert_eq!(n, 27, "27 of the 39 images are 112 KB");
+        assert_eq!(n, 27, "27 of the 50 images are 112 KB");
     }
 }
 
