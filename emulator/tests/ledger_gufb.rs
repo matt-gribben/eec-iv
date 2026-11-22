@@ -9,6 +9,7 @@ mod common;
 use eec_emu::engine::{self, A9lReadings, EngineConfig, EngineMode, EngineSim, IoMap};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
+use eec_emu::power::KeyPosition;
 use eec_emu::session::{Command, Session, Value};
 use std::path::PathBuf;
 
@@ -1077,6 +1078,19 @@ fn each_capability_gates_exactly_its_consumers() {
                 r.unwrap_or_else(|e| panic!("without {cap}: {c} refused: {e}"));
             }
         }
+        // The key: Off powers the module off, which needs the key-cycle profile's Keep-Alive
+        // Memory range ("session key"); On needs nothing.
+        let off = |position| Command::Key { position, hold_s: None, hold: false, release: false, until: false, max_s: None };
+        let r = s.execute(off(KeyPosition::Off));
+        if removed.contains(&Capability::KeyCycle) {
+            assert_eq!(r.unwrap_err(), format!("key needs a key-cycle profile, and no strategy has one ({describe}); use reset"), "without {cap}: key off");
+            assert!(s.power().unwrap().module_on());
+        } else {
+            r.unwrap_or_else(|e| panic!("without {cap}: key off refused: {e}"));
+            assert!(!s.power().unwrap().module_on(), "without {cap}: key off");
+        }
+        s.execute(off(KeyPosition::On)).unwrap();
+        assert!(s.power().unwrap().module_on());
         s.execute(Command::Plant(PlantKind::None)).unwrap();
         // The session's routine hooks.
         let hsi = |s: &Session| s.cpu().unwrap().bus.periph.hsi_pins();
@@ -1113,6 +1127,27 @@ fn each_capability_gates_exactly_its_consumers() {
             assert_eq!(host.codes(), if st { Vec::new() } else { want }, "without {cap}: BenchHost codes");
         }
     }
+}
+
+/// The phase capability ("session phase"): with the ledger's phase profile the phase comes from
+/// the strategy's RAM; without it, from the engine plant or the module's power alone, marked
+/// estimated.
+#[test]
+fn the_phase_command_is_estimated_without_the_phase_profile() {
+    let Some(rom) = common::required(A9L) else { return };
+    let phase = |s: &mut Session| {
+        let v = s.execute(Command::Phase { history: false }).unwrap();
+        (v.get("source").and_then(Value::as_str).unwrap().to_string(), v.get("estimated").and_then(Value::as_bool).unwrap())
+    };
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    assert_eq!(phase(&mut s), ("strategy".to_string(), false));
+    let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && *c != Capability::Dcl).collect();
+    let mut s = Session::with_registry(registry_with(&keep));
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    assert_eq!(phase(&mut s), ("power".to_string(), true));
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert_eq!(phase(&mut s), ("plant".to_string(), true));
 }
 
 /// The §6.4 refusal for an image with no verified ledger, as the built-in registry words it.

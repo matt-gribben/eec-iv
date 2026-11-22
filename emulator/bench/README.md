@@ -265,6 +265,73 @@ first, so that the strategy finds a valid Keep-Alive Memory signature.
 {"ok":true,"cmd":"key_cycle","time_s":10.0001162}
 ```
 
+Refused with `Ignition off` while the key (see `key`) is off or at acc.
+
+### key
+
+Turns the ignition key: `off`, `acc`, `on` (or `run`) or `start` (also `i`, `ii`, `iii`). The key
+starts at `on` after `load`, and `reset` leaves it where it is. With the key at `off` or `acc` the
+module is unpowered: RAM outside Keep-Alive Memory is lost at that moment, the outputs drop, and
+`run {"seconds"}` lets time pass with no instruction run (the engine plant coasts to a stop).
+Turning it back to `on` powers the module up from reset. `off` and `acc` need a key-cycle profile
+(its Keep-Alive Memory range). `start` needs the engine plant and springs back to `on`, so it
+takes exactly one of:
+
+| Field | |
+|---|---|
+| `hold_s` | back to `on` after this many emulated seconds |
+| `hold` | `true`: held until the next `key` command |
+| `release` | `"running"`: back to `on` when the engine runs, or after `max_s` (default 10) |
+| `until` | `"running"`: as `release`, and the command runs the machine until the key is back |
+
+The key springs back as the machine runs (in `run`, routines and DCL commands), so a replayed log
+does the same. The response gives the key, the module's power, the starter and the phase now;
+with `until` also whether the engine `started`, `crank_s` (from the turn to the hand-back) and the
+phase `transitions` meanwhile. An `until` that does not start the engine within `max_s` still
+answers `ok`, with `started:false` and a `reason`, because the machine ran.
+
+While the key is off or at acc, `run {"instructions"}` and the DCL commands that run the machine
+are refused (`the ECU is unpowered`), `engine` refuses `mode` `crank` and `run` (`Ignition off`),
+and `key_cycle` is refused. A run bounded by instructions that loses power on the way (a
+brown-out) stops there, with `"stopped":"unpowered"`.
+
+```json
+{"cmd":"key","position":"off"}
+{"ok":true,"cmd":"key","position":"off","module_on":false,"starter":false,"phase":"unpowered","time_s":0.0}
+{"cmd":"key","position":"on"}
+{"ok":true,"cmd":"key","position":"on","module_on":true,"starter":false,"phase":"power-up","time_s":0.500016}
+{"cmd":"key","position":"start","until":"running"}
+{"ok":true,"cmd":"key","position":"on","module_on":true,"starter":false,"phase":"crank","time_s":2.9998646,"started":true,"crank_s":0.4998638,"transitions":[{"t":2.6540004,"phase":"crank"}]}
+{"cmd":"key","position":"start"}
+{"ok":false,"cmd":"key","error":"START springs back; give hold_s, hold:true, release:\"running\" or until:\"running\""}
+```
+
+### phase
+
+Where the strategy is in starting the engine, read from its RAM through the ledger's phase profile:
+`unpowered`, `power-up`, `prime`, `key-on`, `crank`, `clear-flood`, `underspeed`, `stalling`,
+`after-start`, `warm-up`, `open-loop`, `closed-loop`, `self-test-koeo`, `self-test-koer`. Without a
+phase profile the phase comes from the engine plant (`running` once it runs) or the module's power
+alone, with `estimated:true` and `source` `plant` or `power`. The phase is sampled every 1 ms of
+emulated time on a fixed grid of machine states, so every front end sees the same history. Not
+logged.
+
+| Response field | Meaning |
+|---|---|
+| `phase`, `source`, `estimated` | the phase, and where it came from (`strategy`, `plant`, `power`) |
+| `key`, `module_on`, `starter` | the key and the module's power |
+| `region` | `idle`, `part` or `wot`, once the engine runs |
+| `open_reason`, `open_operands` | the first closed-loop test that fails, in the strategy's own order, and its compared values |
+| `pump_on`, `prime_left_s`, `after_start_left_s` | the fuel pump, and what is left of the prime and the after-start enrichment |
+| `closed_loop` | the warm-up band and timers, the EGO switches, and every closed-loop test with whether it passes |
+| `iscflg`, `start_ect_f`, `putmr_s`, `tslpip_s`, `atmr1`, `atmr2`, `apt`, `egosss`, `wrmego`, `chkair`, `fmem`, `warm_up_cycle_counted`, `kam_error` | the strategy's values behind the phase |
+| `transitions` | with `history:true`: `{t, phase}` for each change since the module last powered up |
+
+```json
+{"cmd":"phase","history":true}
+{"ok":true,"cmd":"phase","phase":"crank","source":"strategy","estimated":false,"key":"on","module_on":true,"starter":false,"region":null,"open_reason":"warm_up",...,"transitions":[{"t":0.5010006,"phase":"power-up"},{"t":0.615001,"phase":"prime"},{"t":1.504,"phase":"key-on"},{"t":2.6540004,"phase":"crank"}]}
+```
+
 ### run
 
 Runs for a number of emulated seconds or a number of instructions. Give exactly one.
@@ -281,6 +348,11 @@ Runs for a number of emulated seconds or a number of instructions. Give exactly 
 | `illegal` | illegal opcodes executed (a healthy strategy has 0) |
 | `first_illegal` | `{"addr","opcode"}` of the first one, or `null` |
 | `time_s`, `pc` | emulated time and program counter afterwards |
+| `stopped` | `"unpowered"` when a run bounded by instructions lost power (see `key`) |
+
+A run of seconds that follows the last one with nothing else run between counts from where that
+run was asked to end, not from the instruction it ended on, so runs sliced finer end where one run
+of their total length would.
 
 ```json
 {"cmd":"run","seconds":2}

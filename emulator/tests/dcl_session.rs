@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 use eec_emu::dcl::ECHO_MODULE_ID;
 use eec_emu::ledger::{Registry, StrategyLedger};
 use eec_emu::dcl::Numberless;
+use eec_emu::power::{KeyPosition, ModulePower, PowerEvent, Release};
 use eec_emu::session::{Command, DclMessage, RunLength, Session, Value};
 
 const X1L: &str = "public/eec-iv/openeec-X1L/X1L.bin";
@@ -1077,4 +1078,67 @@ fn command_replies_and_error_bits_decoded() {
         assert_eq!(str_of(r.get("reply").unwrap(), "kind"), Some("dmr_bytes"));
         assert_eq!(int(list(&r, "blocks")[1].get("status").unwrap(), "dmr_base"), Some(0x200));
     }
+}
+
+/// The module's power on a DCL strategy, for the two tests below. No ledger declares both `dcl`
+/// and `key_cycle` (CBAZA and X1L declare only `dcl`; GUFB has no DCL profile), so the session's
+/// power is given a Keep-Alive Memory range directly: with none the module never powers off.
+fn power_with_kam(s: &mut Session) -> &mut ModulePower {
+    let p = s.power_mut().unwrap();
+    if p.kam().is_none() {
+        *p = ModulePower::new(Some(0x0700..=0x07FF));
+    }
+    p
+}
+
+/// Every DCL command that runs the machine is refused up front while the module is unpowered
+/// (ignition-switch build plan D10); nothing runs. `dcl_detach` and `dcl_frames` run nothing.
+#[test]
+fn dcl_refused_while_unpowered() {
+    let Some(mut s) = connected(&ZA0_S) else { return };
+    let now = s.cpu().unwrap().states;
+    power_with_kam(&mut s).set_key(KeyPosition::Off, Release::None, now).unwrap();
+    run(&mut s, 0.01);
+    assert!(!s.power().unwrap().module_on());
+    let states = s.cpu().unwrap().states;
+    for (what, c) in [
+        ("dcl_attach", Command::DclAttach),
+        ("dcl_handshake", Command::DclHandshake),
+        ("dcl_send", Command::DclSend(DclMessage::Uart { bytes: ECHO_MODULE_ID.to_vec(), listen_s: 1.0 })),
+        ("dcl_command", Command::DclCommand { code: 3, nibble: 1, param: 0 }),
+        ("dcl_baud", Command::DclBaud { baud: 2400 }),
+        ("dcl_pids", Command::DclPids { rows: vec![vec![1]] }),
+        ("dcl_faults", Command::DclFaults),
+        ("dcl_koeo", koeo(None)),
+    ] {
+        assert_eq!(refused(&mut s, c), format!("{what}: the ECU is unpowered"));
+    }
+    assert_eq!(s.cpu().unwrap().states, states, "nothing ran");
+    ok(&mut s, Command::DclFrames { last: None });
+    ok(&mut s, Command::DclDetach);
+}
+
+/// T40: a START held for a time springs back inside a DCL command, because the client runs the
+/// machine through the same run slot as `run` (D10): the key is back at On 0.2 s after it was
+/// turned, in the middle of a 1 s listen.
+#[test]
+fn dcl_time_springs_the_key_back() {
+    let Some(mut s) = session(ZA0) else { return };
+    ok(&mut s, Command::DclAttach);
+    // Start-up puts the CART in UART mode, as raw_messages does.
+    run(&mut s, 1.0);
+    let t0 = s.cpu().unwrap().states;
+    // START with no engine is refused at the apply point; the hold itself is what is tested.
+    s.power_mut().unwrap().set_key(KeyPosition::Start, Release::For(0.2), t0).unwrap();
+    ok(&mut s, Command::DclSend(DclMessage::Uart { bytes: ECHO_MODULE_ID.to_vec(), listen_s: 1.0 }));
+    let p = s.power().unwrap();
+    assert_eq!(p.key(), KeyPosition::On);
+    let back = p.events().iter().find_map(|e| match *e {
+        PowerEvent::Key { state, from: KeyPosition::Start, to: KeyPosition::On } => Some(state),
+        _ => None,
+    });
+    let back = back.expect("START sprang back") - t0;
+    let end = s.cpu().unwrap().states - t0;
+    assert!(back >= 1_000_000 && back < 1_000_000 + 1_000, "back {back} states after the turn");
+    assert!(end > back + 1_000_000, "inside the command: it ran {end} states");
 }
