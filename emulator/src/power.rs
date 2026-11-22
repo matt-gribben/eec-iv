@@ -246,14 +246,17 @@ impl ModulePower {
     /// machine is still where the last timed run left it, the run counts from that run's nominal
     /// end rather than from where it overshot it, so slicing a run cannot change where it ends:
     /// one run and the same time in slices stop on the same first slot boundary at or after the
-    /// last nominal end, powered or unpowered (owner's decision, run slicing option B). The host
-    /// records the run with [`ModulePower::ran`].
+    /// last nominal end, powered or unpowered (owner's decision, run slicing option B). Each run's
+    /// length is `seconds` rounded to the nearest state, so this holds exactly for slices that are
+    /// whole numbers of states (any whole number of microseconds, for one), whatever their binary rounding; slices
+    /// shorter than a state each add their own rounding. The host records the run with
+    /// [`ModulePower::ran`].
     pub fn run_end(&self, now: u64, seconds: f64) -> u64 {
         let from = match self.last_run {
             Some((left, nominal)) if left == now => nominal,
             _ => now,
         };
-        from + (seconds * STATES_PER_SECOND as f64) as u64
+        from + states(seconds)
     }
 
     /// A timed run asked to end at `nominal` left the machine at `left`.
@@ -280,7 +283,6 @@ impl ModulePower {
     /// machine states; leaving START drops the hold. The supply changes at the next
     /// [`ModulePower::gate`].
     pub fn set_key(&mut self, to: KeyPosition, release: Release, now: u64) -> Result<(), String> {
-        let states = |s: f64| (s * STATES_PER_SECOND as f64) as u64;
         self.hold = if to == KeyPosition::Start {
             Some(match release {
                 Release::None => return Err(START_NEEDS_RELEASE.into()),
@@ -442,6 +444,12 @@ pub fn engine_mode_allowed(key: KeyPosition, mode: EngineMode) -> Result<(), Str
         EngineMode::Crank | EngineMode::Run if !key.ignition() => Err("Ignition off".into()),
         _ => Ok(()),
     }
+}
+
+/// `seconds` of machine time in states, rounded to the nearest state (a decimal such as 0.043 s
+/// is 214999.99... states in binary).
+fn states(seconds: f64) -> u64 {
+    (seconds * STATES_PER_SECOND as f64).round() as u64
 }
 
 /// Why [`key_cycle`] is refused: the key is Off or Acc.
@@ -625,6 +633,46 @@ mod tests {
         let before = b.states;
         run_seconds_powered(&mut b, &mut Static, &mut pb, 0.001);
         assert!(b.states >= before + 5_000);
+    }
+
+    #[test]
+    fn decimal_slices_end_where_one_run_ends() {
+        // 0.043 s is not a whole number of states in binary (0.043 × 5e6 = 214999.99...), so each
+        // slice's length is rounded to the nearest state: 20 slices of 0.043 s and one 0.86 s run
+        // have the same nominal end, and so end on the same state.
+        let nominal = |slices: &[f64]| {
+            let mut p = ModulePower::new(Some(KAM));
+            let mut now = 0;
+            for &s in slices {
+                now = p.run_end(now, s);
+                p.ran(now, now);
+            }
+            now
+        };
+        assert_eq!(nominal(&[0.043; 20]), 4_300_000);
+        assert_eq!(nominal(&[0.0043; 100]), nominal(&[0.43]));
+        assert_eq!(nominal(&[0.86]), 4_300_000);
+
+        // Powered: on the instruction one run ends on.
+        let (mut a, mut b) = (machine(), machine());
+        let (mut pa, mut pb) = (ModulePower::new(Some(KAM)), ModulePower::new(Some(KAM)));
+        run_seconds_powered(&mut a, &mut Static, &mut pa, 0.86);
+        for _ in 0..20 {
+            run_seconds_powered(&mut b, &mut Static, &mut pb, 0.043);
+        }
+        assert_eq!((a.states, a.stats.instructions), (b.states, b.stats.instructions));
+
+        // Unpowered: on the same slot of the grid from the off edge.
+        for (c, p) in [(&mut a, &mut pa), (&mut b, &mut pb)] {
+            key(p, None, c, KeyPosition::Off, Release::None).unwrap();
+        }
+        let e = a.states;
+        run_seconds_powered(&mut a, &mut Static, &mut pa, 0.86);
+        for _ in 0..20 {
+            run_seconds_powered(&mut b, &mut Static, &mut pb, 0.043);
+        }
+        assert_eq!((a.states, a.bus.periph.states), (b.states, b.bus.periph.states));
+        assert_eq!((a.states - e) % UNPOWERED_QUANTUM as u64, 0, "on the grid from the off edge");
     }
 
     #[test]

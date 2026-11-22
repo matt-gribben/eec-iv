@@ -2278,16 +2278,11 @@ pub(crate) mod tests {
         assert_eq!(m.log.len(), 10);
     }
 
-    /// The emulated seconds whose `run` ends exactly `d` states on (the session counts a run's
-    /// states as `seconds × 5e6`, truncated), so an exported log cannot fall one state short.
+    /// The emulated seconds of `d` states, as an exporter writes a log's time differences: plain
+    /// `d / 5e6`. The session rounds a run's length to the nearest state, so the run is exactly
+    /// `d` states however the division rounds in binary.
     fn seconds_for(d: u64) -> f64 {
-        let per_s = STATES_PER_SECOND as f64;
-        let mut s = d as f64 / per_s;
-        while ((s * per_s) as u64) < d {
-            s = f64::from_bits(s.to_bits() + 1);
-        }
-        assert_eq!((s * per_s) as u64, d);
-        s
+        d as f64 / STATES_PER_SECOND as f64
     }
 
     /// The session command a logged key entry is (the inverse of the log's form, checked).
