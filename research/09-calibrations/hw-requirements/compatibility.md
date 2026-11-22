@@ -98,7 +98,7 @@ UNKNOWN.
 None of the 2.9 or RS2000 images is in the corpus, so what those strategies drive is not known
 here. A dump of 0GHB and 1AGB would settle it.
 
-### The owner's EDIS-4 and EDIS-6 engines: best strategy and module pairings
+### EDIS-6 (the owner's engine) and EDIS-4 engines: best strategy and module pairings
 
 | Engine | First choice | Module | Why | Alternatives |
 |---|---|---|---|---|
