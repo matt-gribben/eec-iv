@@ -73,7 +73,7 @@ original. That makes the routine's C a FACT, by the same standard the rest of th
 
 ### Candidate features (roughly easiest first)
 
-1. **TFI to EDIS conversion on a TFI strategy.** On GUFB/A9L this is two calibration bytes (Hphidres 0x9449, PIPsC 0x9E61) plus CID for sequential fuel. It is already shown in the emulator ([ignition-by-strategy.md](../../../research/09-calibrations/ignition-by-strategy.md)), and it is directly useful for EDIS cars.
+1. **TFI to EDIS conversion on a TFI strategy.** On GUFB/A9L this is two calibration bytes (Hphidres 0x9449, PIPsC 0x9E61) plus CID for sequential fuel. It is already shown in the emulator ([ignition-by-strategy.md](../../../research/09-calibrations/ignition-by-strategy.md)), and it is directly useful for EDIS cars. It enables A9L's dormant EDIS mode, which sends no SAW while cranking ([ignition-edis.md, "Two kinds of EDIS strategy"](./ignition-edis.md#two-kinds-of-edis-strategy)); whether cars were converted this way in practice is not sourced.
 2. **Spark and fuel cuts:** rev-limiter style, launch control, flat shift.
 3. **Wideband closed loop** on a spare A/D input, with a λ target table.
 4. **Boost control** on a spare output driver.
