@@ -223,7 +223,7 @@ impl TableCursor {
 
     #[cold]
     fn add_caller(&mut self, addr: u16, ret: u16) {
-        if self.callers.iter().any(|&c| c == (addr, ret)) {
+        if self.callers.contains(&(addr, ret)) {
             return;
         }
         if self.callers.iter().filter(|c| c.0 == addr).count() < MAX_CALLERS {

@@ -597,7 +597,7 @@ fn lookup_details_and_undefined_through_json() {
     let Some(rom) = a9l() else { return };
     let mut s = Session::new();
     let base = Path::new(".");
-    let mut send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
+    let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
     send(&mut s, &json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string());
     for line in SCRIPT.lines().filter(|l| l.contains("\"engine\"") || l.contains("\"plant\"") || l.contains("\"run\"")) {
         send(&mut s, line);
@@ -622,7 +622,7 @@ fn lookup_details_and_undefined_through_json() {
 
     let Some(a9p) = common_rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
     let mut s = Session::new();
-    let mut send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
+    let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
     send(&mut s, &json!({"cmd":"load","path":a9p.to_str().unwrap()}).to_string());
     send(&mut s, r#"{"cmd":"run","seconds":3}"#);
     let u = send(&mut s, r#"{"cmd":"undefined","details":true}"#);
