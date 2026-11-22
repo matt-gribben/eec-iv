@@ -20,8 +20,8 @@ impl EecApp {
         let muted = theme::muted();
         // The ROM chip: name, size and strategy (when known), the full path in its tooltip.
         let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name)));
-        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
-        let key_gate = self.machine.gate(crate::gates::Control::KeyCycle);
+        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle" (and the key, which must give VPWR).
+        let key_gate = self.machine.key_cycle_gate();
         let rom_path: Option<SharedString> =
             self.machine.rom.as_ref().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
         // gpui-component buttons and checkboxes prevent the root's focus-on-mouse-down, so each

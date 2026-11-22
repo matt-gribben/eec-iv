@@ -444,13 +444,16 @@ pub fn engine_mode_allowed(key: KeyPosition, mode: EngineMode) -> Result<(), Str
     }
 }
 
+/// Why [`key_cycle`] is refused: the key is Off or Acc.
+pub const IGNITION_OFF: &str = "Ignition off";
+
 /// The legacy zero-time key cycle: exactly [`crate::harness::key_cycle`], recorded as an Off and
 /// an On event with a power cycle. No edge is left for `take_edge`, because the caller does the
 /// legacy housekeeping (and calls `EngineSim::key_off` before or after). Refused while the key
 /// is Off or Acc: a key cycle from there has no meaning.
 pub fn key_cycle(cpu: &mut Cpu, power: &mut ModulePower, kam: RangeInclusive<u16>) -> Result<(), String> {
     if !power.key.vpwr() {
-        return Err("Ignition off".into());
+        return Err(IGNITION_OFF.into());
     }
     crate::harness::key_cycle(cpu, kam);
     let state = cpu.states;

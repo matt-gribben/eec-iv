@@ -759,13 +759,15 @@ impl EecApp {
 
     /// Power off and on keeping Keep-Alive Memory (the self-test needs a valid KAM to pass).
     pub(crate) fn key_cycle(&mut self) {
-        // Cmd-K does nothing while Key cycle is disabled.
+        // Cmd-K does nothing while Key cycle is disabled (no key-cycle profile, or the key Off or
+        // Acc), and so leaves a running routine alone.
         if !self.machine.enabled(Command::KeyCycle) {
             return;
         }
         self.cancel_routine("Key cycle");
-        if self.machine.key_cycle().is_ok() {
-            self.after_key_cycle();
+        match self.machine.key_cycle() {
+            Ok(()) => self.after_key_cycle(),
+            Err(e) => self.toast(BannerKind::Error, e),
         }
     }
 

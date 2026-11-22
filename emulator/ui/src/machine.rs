@@ -1021,8 +1021,6 @@ impl Machine {
         Some(format!("Blend  {:04X} {:.0} %  {:04X} {:.0} %  {} {v}/{full}", a.def.addr, 100.0 - pct, b.def.addr, pct, w.name))
     }
 
-    /// Whether Key cycle does anything now: a ROM is loaded and the strategy has a key-cycle
-    /// profile. Cmd-K is a no-op otherwise.
     /// Whether `cmd`'s toolbar button is enabled. Its shortcut and its menu item do nothing while
     /// it is not: the button and the action handler both ask here.
     pub fn enabled(&self, cmd: Command) -> bool {
@@ -1032,9 +1030,19 @@ impl Machine {
         }
     }
 
+    /// Whether Key cycle does anything now: a ROM is loaded, the strategy has a key-cycle
+    /// profile and the key gives VPWR. Cmd-K is a no-op otherwise.
     pub fn can_key_cycle(&self) -> bool {
+        self.cpu.is_some() && self.key_cycle_gate().is_ok()
+    }
+
+    /// Whether Key cycle may run, else the tooltip of the disabled control: the strategy's
+    /// key-cycle profile first, then the key, which must be On or Start (a key cycle from Off or
+    /// Acc has no meaning, and [`power::key_cycle`] refuses it).
+    pub fn key_cycle_gate(&self) -> Result<(), &'static str> {
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
-        self.cpu.is_some() && self.gate(Control::KeyCycle).is_ok()
+        self.gate(Control::KeyCycle)?;
+        if self.power.key().vpwr() { Ok(()) } else { Err(power::IGNITION_OFF) }
     }
 
     /// Moves STO-line transitions out of the core's LSO log and empties it (see `sto_edges`).
@@ -2132,6 +2140,22 @@ pub(crate) mod tests {
 
     fn states(m: &Machine) -> u64 {
         m.cpu.as_ref().unwrap().states
+    }
+
+    /// Key cycle is enabled only while the key gives VPWR: with the key Off or Acc its button,
+    /// menu item and Cmd-K are disabled with the reason, as `power::key_cycle` refuses it.
+    #[test]
+    fn key_cycle_needs_the_key_on() {
+        let Some(mut m) = a9l_engine() else { return };
+        assert!(m.enabled(Command::KeyCycle), "the key On");
+        for pos in [KeyPosition::Off, KeyPosition::Acc] {
+            m.key_command(key(pos, Release::None), Origin::Ui).unwrap();
+            assert!(!m.enabled(Command::KeyCycle), "{pos:?}");
+            assert_eq!(m.key_cycle_gate(), Err(power::IGNITION_OFF), "{pos:?}");
+            assert_eq!(m.key_cycle().unwrap_err(), power::IGNITION_OFF, "{pos:?}");
+        }
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        assert!(m.enabled(Command::KeyCycle) && m.key_cycle_gate().is_ok(), "the key On again");
     }
 
     /// T22: the key's power edges leave `generation` alone (build plan D23), whether the key
