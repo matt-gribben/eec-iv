@@ -1,7 +1,7 @@
-//! The ignition key and the start phase on A9L (ignition-switch build plan S2): the module is
+//! The ignition key and the start phase on A9L (ignition-switch build plan S2, S3): the module is
 //! driven by `ModulePower` from Off, the phase is read from the strategy's RAM through the GUFB
-//! ledger's `[phase]` profile, and the engine starts with the legacy crank (`ctl.mode = Crank`).
-//! Skips only when the research corpus is absent.
+//! ledger's `[phase]` profile, and the engine starts with the legacy crank (`ctl.mode = Crank`)
+//! or with the key's START, which the plant obeys. Skips only when the research corpus is absent.
 mod common;
 
 use eec_emu::cpu::Cpu;
@@ -11,7 +11,8 @@ use eec_emu::ledger::{builtin_gufb, Registry, StrategyLedger, BUILTIN};
 use eec_emu::machine_with_rom;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Region, Sampler, StartPhase};
-use eec_emu::power::{apply_key, KeyCommand, KeyPosition, ModulePower, Release};
+use eec_emu::phase::TempBand;
+use eec_emu::power::{self, apply_key, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 
 const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
 
@@ -51,6 +52,20 @@ impl Rig {
 
     fn key(&mut self, position: KeyPosition) {
         apply_key(&mut self.power, None, &mut self.cpu, &KeyCommand { position, release: Release::None }).unwrap();
+    }
+
+    /// Turn the key with the engine told, as every host's apply point does.
+    fn turn(&mut self, e: &mut EngineSim, position: KeyPosition, release: Release) -> Option<PowerEdge> {
+        let a = apply_key(&mut self.power, Some(e), &mut self.cpu, &KeyCommand { position, release }).unwrap();
+        if a.edge == Some(PowerEdge::On) {
+            e.power_on(&mut self.cpu);
+        }
+        a.edge
+    }
+
+    /// The machine state now, in seconds since `from`.
+    fn since(&self, from: u64) -> f64 {
+        secs(self.cpu.states - from)
     }
 
     /// The phase changes at or after state `from`, in seconds from `from`.
@@ -219,4 +234,409 @@ fn without_the_phase_capability_the_plant_decides() {
     // With no plant either, only the module's power is known.
     let r = g.read(None);
     assert_eq!((r.phase, r.source), (StartPhase::KeyOn, PhaseSource::PowerOnly));
+}
+
+// ------------------------------------------------------------------- the plant obeys the key (S3)
+
+/// `want` appears in `got` in order (other entries may come between).
+fn in_order(got: &[StartPhase], want: &[StartPhase]) -> bool {
+    let mut it = got.iter();
+    want.iter().all(|w| it.any(|g| g == w))
+}
+
+/// From Off: key On (the on edge at the returned `.0`), `wait` seconds with the engine stopped,
+/// then START until running (given at the returned `.1`).
+fn key_on_then_start(g: &mut Rig, e: &mut EngineSim, wait: f64) -> (u64, u64) {
+    g.turn(e, KeyPosition::Off, Release::None);
+    g.run(e, 0.5);
+    assert_eq!(g.turn(e, KeyPosition::On, Release::None), Some(PowerEdge::On));
+    let on = g.cpu.states;
+    g.run(e, wait);
+    g.turn(e, KeyPosition::Start, Release::Running { max_s: 10.0 });
+    (on, g.cpu.states)
+}
+
+/// T6: START held for 0.15 s, too short to fire (the crank gate is 0.5 s): the starter turns the
+/// engine only while START is held, the key springs back to On, the engine never runs and stops
+/// within 2 s. The battery sags towards its cranking voltage while START is held (measured:
+/// 12.40 V to 11.65 V in 0.15 s, the battery block's 0.3 s lag towards 10.5 V).
+#[test]
+fn start_cranks_only_while_held() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.set_temperature(20.0);
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.5);
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 2.0);
+    let rest = e.state.vbat;
+    let t0 = g.cpu.states;
+    g.turn(&mut e, KeyPosition::Start, Release::For(0.15));
+    assert_eq!(e.ctl.mode, EngineMode::Crank, "the Start edge cranks");
+    let mut low = f64::MAX;
+    while g.power.key() == KeyPosition::Start {
+        g.run(&mut e, 0.001);
+        low = low.min(e.state.vbat);
+        if g.power.key() == KeyPosition::Start {
+            assert_eq!(e.ctl.mode, EngineMode::Crank);
+            assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+        }
+        assert!(g.since(t0) < 0.2, "START springs back");
+    }
+    let held = g.since(t0);
+    assert!((0.15..0.152).contains(&held), "held {held:.4} s");
+    assert_eq!(g.power.key(), KeyPosition::On);
+    assert_eq!(e.ctl.mode, EngineMode::Off, "released before it fired");
+    eprintln!("vbat {rest:.2} V at rest, {low:.2} V lowest while START was held; phases {:?}", g.changes(t0));
+    assert!(low < rest - 0.5, "the battery sags while cranking: {low:.2} V from {rest:.2} V");
+    let mut stopped = None;
+    for i in 1..=200 {
+        g.run(&mut e, 0.01);
+        assert_ne!(e.ctl.mode, EngineMode::Run, "it never fires");
+        if stopped.is_none() && e.state.rpm == 0.0 {
+            stopped = Some(i as f64 * 0.01);
+        }
+    }
+    let stopped = stopped.expect("the engine stops within 2 s");
+    eprintln!("stopped {stopped:.2} s after the release");
+}
+
+/// T7: a hot engine (85 °C), START until running: it starts in under 3 s and the key hands back
+/// to On as it runs. The strategy's Cranking flag clears 0.6-1.2 s after the starter engages
+/// (probe `restart.txt`, with the crank gate counted from the crank: 0.9 s).
+#[test]
+fn start_until_running_hands_back_to_on() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let cranking = g.profile.as_ref().unwrap().cranking;
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    let (_, t0) = key_on_then_start(&mut g, &mut e, 2.0);
+    let (mut ran, mut cleared) = (None, None);
+    while g.since(t0) < 3.0 && (ran.is_none() || cleared.is_none()) {
+        g.run(&mut e, 0.005);
+        if ran.is_none() && g.power.key() == KeyPosition::On {
+            assert_eq!(e.ctl.mode, EngineMode::Run, "handed back as it runs");
+            ran = Some(g.since(t0));
+        }
+        if cleared.is_none() && !cranking.read(&g.cpu) {
+            cleared = Some(g.since(t0));
+        }
+    }
+    eprintln!("Run and key On at {ran:?} s, Cranking clear at {cleared:?} s after START");
+    let ran = ran.expect("started in under 3 s");
+    assert!(ran >= 0.5, "the crank gate: {ran:.3} s");
+    let cleared = cleared.expect("Cranking cleared");
+    assert!((0.6..=1.2).contains(&cleared), "Cranking cleared {cleared:.3} s after START");
+    assert!(g.power.events().iter().any(|ev| matches!(ev, PowerEvent::Key { from: KeyPosition::Start, to: KeyPosition::On, .. })));
+    assert_eq!(e.ctl.supply.key, KeyPosition::On, "the plant was told");
+    assert!(!e.state.starter_overrun);
+}
+
+/// T9: key Off with the engine running: the plant goes to Off at the edge and coasts to a stop;
+/// RAM outside KAM (Clflg 0x0210, the crank flags 0xA1) is 0 straight after the edge; KAM (the
+/// GUFB key-cycle range) survives 10 s off; and Putmr restarts at the next key On. The legacy
+/// key cycle in the same state still stops the engine at once.
+#[test]
+fn key_off_stops_the_plant_and_keeps_kam() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let kam = builtin_gufb().profile.key_cycle.as_ref().unwrap().kam.clone();
+    let putmr = g.profile.as_ref().unwrap().putmr;
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    key_on_then_start(&mut g, &mut e, 2.0);
+    g.run(&mut e, 8.0);
+    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert!(e.state.rpm > 500.0);
+    assert_ne!(g.cpu.bus.mem[0x00A1], 0, "something to lose in RAM");
+
+    // The legacy zero-time key cycle, on a copy: the engine stops at once.
+    let (mut cpu2, mut e2, mut p2) = (g.cpu.clone(), e.clone(), g.power.clone());
+    e2.key_off(&mut cpu2);
+    power::key_cycle(&mut cpu2, &mut p2, kam.clone()).unwrap();
+    assert_eq!((e2.ctl.mode, e2.state.rpm), (EngineMode::Off, 0.0));
+
+    let saved: Vec<u8> = kam.clone().map(|a| g.cpu.bus.mem[a as usize]).collect();
+    assert_eq!(g.turn(&mut e, KeyPosition::Off, Release::None), Some(PowerEdge::Off(power::OffCause::Key)));
+    let off = g.cpu.states;
+    assert_eq!(e.ctl.mode, EngineMode::Off, "the plant follows the key at the edge");
+    assert!(e.state.rpm > 500.0, "no instant stop");
+    assert_eq!((g.cpu.bus.mem[0x0210], g.cpu.bus.mem[0x00A1]), (0, 0), "RAM outside KAM is lost at the edge");
+    g.run(&mut e, 0.1);
+    assert!(e.state.rpm > 0.0, "still coasting at +0.1 s");
+    g.run(&mut e, 2.9);
+    assert_eq!(e.state.rpm, 0.0, "stopped by +3 s");
+    g.run(&mut e, 7.0);
+    assert!(g.since(off) >= 10.0);
+    assert_eq!(g.turn(&mut e, KeyPosition::On, Release::None), Some(PowerEdge::On));
+    let back: Vec<u8> = kam.clone().map(|a| g.cpu.bus.mem[a as usize]).collect();
+    assert!(saved == back, "KAM changed across 10 s off");
+    g.run(&mut e, 0.05);
+    let p = putmr.value(&g.cpu);
+    assert!(p < 0.06, "Putmr restarted: {p} s");
+    assert_eq!(e.ctl.mode, EngineMode::Off);
+}
+
+/// T31: on the dyno (RPM held), key Off still stops the engine: the plant's mode goes to Off, so
+/// the dyno's target is 0, and a legacy `ctl.mode = Run` set while the ignition is off is put
+/// back to Off.
+#[test]
+fn key_off_on_the_dyno_holds_no_rpm() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.ctl.hold_rpm = true;
+    e.ctl.rpm = 1500.0;
+    e.set_temperature(85.0);
+    key_on_then_start(&mut g, &mut e, 1.0);
+    g.run(&mut e, 3.0);
+    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert!((e.state.rpm - 1500.0).abs() < 1.0);
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    assert_eq!(e.ctl.mode, EngineMode::Off);
+    g.run(&mut e, 1.0);
+    assert_eq!(e.state.rpm, 0.0, "the dyno holds no RPM with the key off");
+    e.ctl.mode = EngineMode::Run;
+    g.run(&mut e, 0.5);
+    assert_eq!((e.ctl.mode, e.state.rpm), (EngineMode::Off, 0.0), "no running with the ignition off");
+}
+
+/// One start, polled every 0.25 s from key On: (the phase history from the on edge, Atmr1 when
+/// after-start first gave way, Atmr1 at closed loop, the closed-loop gate at the first warm-up
+/// reading). Stops 2 s after closed loop, or at `limit` seconds after START.
+struct Start {
+    phases: Vec<(f64, StartPhase)>,
+    after_start_end: Option<f64>,
+    closed_at: Option<f64>,
+    warm_up_gate: Option<eec_emu::phase::ClosedLoopGate>,
+}
+
+fn start_and_watch(rom: &[u8], temp: f64, warmup_rate: f64, limit: f64) -> Start {
+    let mut g = Rig::new(rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.set_temperature(temp);
+    e.ctl.ambient_c = temp;
+    e.ctl.warmup_rate = warmup_rate;
+    let (on, t0) = key_on_then_start(&mut g, &mut e, 2.0);
+    let mut out = Start { phases: Vec::new(), after_start_end: None, closed_at: None, warm_up_gate: None };
+    let mut was = None;
+    let mut closed_state = None;
+    while g.since(t0) < limit {
+        g.run(&mut e, 0.25);
+        let r = g.read(Some(&e));
+        if was == Some(StartPhase::AfterStart) && r.phase != StartPhase::AfterStart && out.after_start_end.is_none() {
+            out.after_start_end = r.atmr1;
+        }
+        if r.phase == StartPhase::WarmUp && out.warm_up_gate.is_none() {
+            out.warm_up_gate = r.closed_loop.clone();
+        }
+        if r.phase == StartPhase::ClosedLoop && out.closed_at.is_none() {
+            out.closed_at = r.atmr1;
+            closed_state = Some(g.cpu.states);
+        }
+        if closed_state.is_some_and(|s| secs(g.cpu.states - s) >= 2.0) {
+            break;
+        }
+        was = Some(r.phase);
+    }
+    out.phases = g.changes(on);
+    out
+}
+
+/// T10: a hot start (85 °C) with the key. The phases come in the strategy's order; power-up lasts
+/// TKYON2 (about 0.11 s); the pump primes for 1 s from the on edge, so power-up and Prime together
+/// last 1 s (Prime itself about 0.89 s); after-start ends at Atmr1 = 45 (fn018 and the table at
+/// 0x9C40) and closed loop comes at Atmr1 60-66 (hot band, 60 s; probe `hot85.txt`).
+#[test]
+fn phase_follows_a9l_flags_through_a_hot_start() {
+    let Some(rom) = common::required(A9L) else { return };
+    let s = start_and_watch(&rom, 85.0, 1.0, 80.0);
+    eprintln!("{:?}; after-start ended at Atmr1 {:?}, closed loop at Atmr1 {:?}", s.phases, s.after_start_end, s.closed_at);
+    use StartPhase::*;
+    let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
+    assert!(in_order(&phases, &[PowerUp, Prime, KeyOn, Crank, AfterStart, WarmUp, ClosedLoop]), "{:?}", s.phases);
+    let at = |p: StartPhase| s.phases.iter().find(|c| c.1 == p).unwrap().0;
+    let power_up = at(Prime) - at(PowerUp);
+    let pumped = at(KeyOn) - at(PowerUp);
+    assert!((0.09..=0.13).contains(&power_up), "power-up {power_up:.3} s");
+    assert!((0.99..=1.02).contains(&pumped), "power-up and prime {pumped:.3} s, the 1 s prime");
+    assert_eq!(s.after_start_end, Some(45.0));
+    let closed = s.closed_at.expect("closed loop");
+    assert!((60.0..=66.0).contains(&closed), "closed loop at Atmr1 {closed}");
+    assert_eq!(s.warm_up_gate.unwrap().band, TempBand::Hot);
+}
+
+/// T11: a cold start (−7 °C, warm-up 10× faster): after-start, then warm-up in the cold band
+/// (Atmr2 ≥ 3 once ECT passes 136 °F), then closed loop (probe `coldm7w.txt`: Atmr1 ≈ 68).
+#[test]
+fn phase_follows_a9l_flags_through_a_cold_start() {
+    let Some(rom) = common::required(A9L) else { return };
+    let s = start_and_watch(&rom, -7.0, 10.0, 150.0);
+    eprintln!("{:?}; after-start ended at Atmr1 {:?}, closed loop at Atmr1 {:?}, warm-up gate {:?}", s.phases, s.after_start_end, s.closed_at, s.warm_up_gate);
+    use StartPhase::*;
+    let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
+    assert!(in_order(&phases, &[Crank, AfterStart, WarmUp, ClosedLoop]), "{:?}", s.phases);
+    let gate = s.warm_up_gate.expect("a warm-up reading");
+    assert_eq!((gate.band, gate.atmr2_need), (TempBand::Cold, Some(3.0)));
+    assert!(s.closed_at.is_some(), "closed loop");
+}
+
+/// T12: a mid-band start (20 °C, warm-up 10× faster): closed loop not before Atmr1 = 100 (probe
+/// `cold20w.txt`: exactly 100).
+#[test]
+fn mid_band_waits_for_atmr1_100() {
+    let Some(rom) = common::required(A9L) else { return };
+    let s = start_and_watch(&rom, 20.0, 10.0, 130.0);
+    eprintln!("{:?}; closed loop at Atmr1 {:?}, warm-up gate {:?}", s.phases, s.closed_at, s.warm_up_gate);
+    let gate = s.warm_up_gate.expect("a warm-up reading");
+    assert_eq!((gate.band, gate.atmr1_need), (TempBand::Mid, 100.0));
+    let closed = s.closed_at.expect("closed loop");
+    assert!((100.0..=106.0).contains(&closed), "closed loop at Atmr1 {closed}");
+}
+
+/// T13: cranking at wide-open throttle is the strategy's clear-flood mode: START held 1.5 s at
+/// 100 % throttle gives ClearFlood, Fuelpw1 0 and no injector pulse; with the throttle closed
+/// (START still held) the phase is Crank and Fuelpw1 is non-zero (probe `flood.txt`).
+#[test]
+fn clear_flood_at_wot_cranking() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let fpw1 = match builtin_gufb().ram("fuelpw1").unwrap().loc {
+        eec_emu::ledger::RamLoc::Value { addr, .. } => addr,
+        ref l => panic!("{l:?}"),
+    };
+    let mut e = EngineSim::a9l();
+    e.set_temperature(20.0);
+    e.ctl.ambient_c = 20.0;
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.5);
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 1.0);
+    e.ctl.throttle = 1.0;
+    let t0 = g.cpu.states;
+    let pulses = e.out.inj_pulses;
+    g.turn(&mut e, KeyPosition::Start, Release::Held);
+    g.run(&mut e, 1.5);
+    eprintln!("at WOT: {:?}", g.changes(t0));
+    assert_eq!(g.read(Some(&e)).phase, StartPhase::ClearFlood);
+    assert!(g.changes(t0).iter().any(|c| c.1 == StartPhase::ClearFlood));
+    assert_eq!(g.cpu.bus.peek16(fpw1), 0, "no fuel at WOT while cranking");
+    assert_eq!(e.out.inj_pulses, pulses, "no injector pulse");
+    assert_eq!(e.ctl.mode, EngineMode::Crank, "cranking, not fired");
+    e.ctl.throttle = 0.0;
+    let t1 = g.cpu.states;
+    g.run(&mut e, 0.1);
+    eprintln!("throttle closed: {:?}", g.changes(t1));
+    assert_eq!(g.read(Some(&e)).phase, StartPhase::Crank);
+    assert!(g.cpu.bus.peek16(fpw1) > 0, "crank fuel once the throttle closes");
+    g.turn(&mut e, KeyPosition::On, Release::None);
+}
+
+/// T14: a stall with the key On (a warm engine stopped from outside, as routine `stop` does):
+/// the phase shows Stalling, then KeyOn once the strategy's stall rule runs (Tslpip 0.8 s); the
+/// pump stops 1 s after the last PIP (Tslpip 0x400) and the phase never shows Prime then (Putmr is
+/// long past the prime). A restart in the same power cycle shows after-start again with Wrmego still
+/// latched and Chkair clear, and after Atmr1 = 45 the reason is Air (OpenLoop) until Chkair
+/// comes back, not warm-up and not closed loop.
+#[test]
+fn stall_with_key_on_returns_to_key_on_and_stops_pump() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let pump = g.profile.as_ref().unwrap().pump;
+    let mut e = EngineSim::a9l();
+    e.set_temperature(88.0);
+    key_on_then_start(&mut g, &mut e, 1.0);
+    // Run until closed loop latches Wrmego.
+    let t0 = g.cpu.states;
+    while g.read(Some(&e)).phase != StartPhase::ClosedLoop {
+        g.run(&mut e, 0.5);
+        assert!(g.since(t0) < 80.0, "closed loop");
+    }
+    g.run(&mut e, 2.0);
+    // The stall.
+    e.ctl.mode = EngineMode::Off;
+    let stop = g.cpu.states;
+    let tslpip = g.profile.as_ref().unwrap().tslpip;
+    let (mut pump_off, mut since_pip) = (None, 0.0);
+    while g.since(stop) < 3.0 {
+        g.run(&mut e, 0.005);
+        if pump_off.is_none() && !pump.read(&g.cpu) {
+            pump_off = Some(g.since(stop));
+            since_pip = tslpip.value(&g.cpu);
+        }
+    }
+    let changes = g.changes(stop);
+    eprintln!("stall: {changes:?}, pump off at {pump_off:?} s, {since_pip:.3} s after the last PIP");
+    let stalling = changes.iter().find(|c| c.1 == StartPhase::Stalling).unwrap_or_else(|| panic!("{changes:?}")).0;
+    assert!((0.1..=0.8).contains(&stalling), "Stalling at {stalling:.3} s: {changes:?}");
+    assert_eq!(changes.last().map(|c| c.1), Some(StartPhase::KeyOn), "{changes:?}");
+    assert!(!changes.iter().any(|c| c.1 == StartPhase::Prime), "{changes:?}");
+    assert!(pump_off.is_some(), "the pump stopped");
+    assert!((1.0..=1.1).contains(&since_pip), "pump off {since_pip:.3} s after the last PIP");
+    // The restart.
+    let t1 = g.cpu.states;
+    g.turn(&mut e, KeyPosition::Start, Release::Running { max_s: 10.0 });
+    let mut air = None;
+    while g.since(t1) < 75.0 {
+        g.run(&mut e, 0.5);
+        let r = g.read(Some(&e));
+        if r.phase == StartPhase::AfterStart {
+            assert_eq!((r.wrmego, r.chkair), (Some(true), Some(false)), "{r:?}");
+        }
+        if r.atmr1.is_some_and(|a| a > 45.0) && r.chkair == Some(false) {
+            assert_eq!((r.phase, r.open_reason), (StartPhase::OpenLoop, Some(eec_emu::phase::OpenLoopReason::Air)), "{r:?}");
+            air.get_or_insert(r.atmr1.unwrap());
+        }
+        if r.chkair == Some(true) {
+            eprintln!("Chkair back at Atmr1 {:?}", r.atmr1);
+            break;
+        }
+    }
+    let phases: Vec<StartPhase> = g.changes(t1).iter().map(|c| c.1).collect();
+    eprintln!("restart: {:?}", g.changes(t1));
+    assert!(in_order(&phases, &[StartPhase::AfterStart, StartPhase::OpenLoop]), "{phases:?}");
+    assert!(!phases.contains(&StartPhase::WarmUp), "Wrmego stays latched: {phases:?}");
+    assert!(air.is_some(), "open loop for Air after Atmr1 45");
+}
+
+/// T42: the plant obeys the supply it is given: a fresh plant swapped in while the key is Off
+/// (every host pushes the current supply into a new plant) cannot be cranked or run from
+/// outside, and one swapped in while START is held cranks, starts, and shows the starter overrun
+/// once START is held more than 1 s after it runs.
+#[test]
+fn a_plant_swap_keeps_the_key() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.2);
+    let mut fresh = EngineSim::a9l();
+    fresh.set_supply(g.power.supply());
+    assert_eq!(fresh.ctl.supply, g.power.supply());
+    fresh.ctl.mode = EngineMode::Crank;
+    g.run(&mut fresh, 0.5);
+    assert_eq!((fresh.ctl.mode, fresh.state.rpm), (EngineMode::Off, 0.0), "no crank with the ignition off");
+    assert!(fresh.vpwr() == Some(0.0) && !fresh.running());
+
+    g.turn(&mut fresh, KeyPosition::On, Release::None);
+    g.run(&mut fresh, 1.0);
+    g.turn(&mut fresh, KeyPosition::Start, Release::Held);
+    let mut swapped = EngineSim::a9l();
+    swapped.set_temperature(85.0);
+    swapped.set_supply(g.power.supply());
+    assert_eq!(swapped.ctl.mode, EngineMode::Crank, "START held cranks the new plant");
+    g.run(&mut swapped, 0.2);
+    assert!(swapped.state.rpm >= swapped.cfg.crank_rpm);
+    g.run(&mut swapped, 0.6);
+    assert_eq!(swapped.ctl.mode, EngineMode::Run);
+    assert!(!swapped.state.starter_overrun, "not yet 1 s after Run");
+    g.run(&mut swapped, 1.5);
+    assert!(swapped.state.starter_overrun, "START held more than 1 s after Run");
+    g.turn(&mut swapped, KeyPosition::On, Release::None);
+    g.run(&mut swapped, 0.01);
+    assert_eq!(swapped.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
+    assert!(!swapped.state.starter_overrun);
 }
