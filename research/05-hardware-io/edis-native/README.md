@@ -7,6 +7,13 @@ The question: what must a native EDIS strategy's ledger give so that it can decl
 §6.1)? The proposed format change is in
 [ignition-edis.md, "Proposal for E4"](../../../emulator/docs/plans/ignition-edis.md#proposal-for-e4-ignition-in-the-ledger-for-native-edis-strategies).
 
+A **native EDIS strategy** is one Ford wrote for an engine built with EDIS. It computes the spark
+advance and sends it to the EDIS module as a SAW, from the first crank. This folder covers the
+five in the public set. The other EDIS case in this project is A9L in EDIS mode: a TFI strategy
+with a dormant EDIS path, enabled by one calibration byte, which sends no SAW while cranking. See
+[ignition-edis.md, "Two kinds of EDIS strategy"](../../../emulator/docs/plans/ignition-edis.md#two-kinds-of-edis-strategy).
+"Native" is this project's word, not Ford's.
+
 | Group | Representative image | Notes |
 |---|---|---|
 | ANY1 (8 members), EDIS-6 | `eecanalyzer/ANY1/ANY1.bin` | [ANY1.md](./ANY1.md); against the Cosworth BOA and BOB: [ANY1-vs-BOA.md](./ANY1-vs-BOA.md); draft ledger `../../09-calibrations/58665f2f/ledger-draft.toml` |

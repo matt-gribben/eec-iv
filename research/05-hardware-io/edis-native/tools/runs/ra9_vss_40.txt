@@ -1,0 +1,8 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 6 rpm=0.3:1500 ad=1:200 ad=2:200 ad=3:100 ad=4:20 ad=6:10 ad=7:b0 ad=8:8c ad=9:268 ad=10:100 ad=11:20 ad=12:60 hsi=ef freq=5:40 samp=00a9:b samp=0288:w every=1
+t      00a9b 0288w
+0.00        0      0
+1.00       36   9216
+2.00       35   9215
+3.00       35   9215
+4.00       36   9216
+5.00       35   9215

@@ -1,0 +1,14 @@
+# any1run eec-iv/eecanalyzer/CZAW0/W4D2.bin 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
+t      0554sw 0654sw
+0.00        0      0
+1.00      150      0
+2.00      145      0
+3.00      142      0
+wr 0554 by 2042: 1 changes, first t=0.376 28->00
+wr 0554 by 5117: 1 changes, first t=0.035 00->aa
+wr 0554 by 511f: 1 changes, first t=0.035 aa->55
+wr 0554 by 5127: 1 changes, first t=0.035 55->00
+wr 0554 by 6798: 5 changes, first t=0.304 00->28
+wr 0654 by 5117: 1 changes, first t=0.036 00->aa
+wr 0654 by 511f: 1 changes, first t=0.036 aa->55
+wr 0654 by 5127: 1 changes, first t=0.036 55->00

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerate every headless run cited in ../ANY1.md sections 8 and 9 and in
+# Regenerate every headless run cited in ../ANY1.md sections 8, 9 and 11 and in
 # research/09-calibrations/58665f2f/ledger-draft.toml.
 # usage: any1_runs.sh BIN_DIR OUT_DIR
 #   BIN_DIR holds any1run and fdump built from this folder (see README.md); OUT_DIR receives one
@@ -119,4 +119,62 @@ run sparkword_vet1 $E/VET1/VET1.BIN 4 pips=3 rpm=0.3:2500 wr=023c wr=033c samp=0
 run sparkword_t4j1 $E/CZAW0/T4J1.BIN 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
 run sparkword_w4d2 $E/CZAW0/W4D2.bin 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
 run sparkword_dza1 $E/CZAJL/DZA1.bin 4 pips=4 rpm=0.3:1250 wr=0468 wr=0568 samp=0468:sw samp=0568:sw every=1
+# ---- EDIS E4 step R1: ANY1's ROM-held engine constants and the E4 proof's runs (../ANY1.md section 11)
+# spark-word clamp 0x58B2-0x58C9: min = [0xCE98] sign-extended (0), max = [0xCE99] zero-extended
+# (200 quarter-degrees); 0x0258 is stored before it, the SAW after it
+SW="rpm=0.3:2500 samp=0258:sw samp=00a6:w every=1 hso from=2.5"
+run spark_clamp_ref $A/ANY1.bin 3 $SW
+run spark_clamp_max_50 $A/ANY1.bin 3 $SW poke=ce99:50
+run spark_clamp_min_7f $A/ANY1.bin 3 $SW poke=ce98:7f
+# injector slopes [0xC54E] (low) and [0xC54C] (high), copied to 0x0314/0x0312; breakpoint fn 0xCB58 of
+# Vbat x 16, times RPM x 4 / 2. Halving a slope, and the breakpoint at 0 (all high) or 0xFFFF (all low)
+PW="rpm=0.3:1500 $KAD ad=6:100 $RUNHSI samp=035c:w samp=035e:w samp=030e:w samp=0310:w samp=0312:w samp=0314:w samp=0366:b samp=0338:w samp=0360:w samp=00a6:w every=3"
+BP0="poke=cb5a:0 poke=cb5b:0 poke=cb5e:0 poke=cb5f:0 poke=cb62:0 poke=cb63:0 poke=cb66:0 poke=cb67:0"
+BPF="poke=cb5a:ff poke=cb5b:ff poke=cb5e:ff poke=cb5f:ff poke=cb62:ff poke=cb63:ff poke=cb66:ff poke=cb67:ff"
+LOWH="poke=c54e:78 poke=c54f:17"; HIGHH="poke=c54c:48 poke=c54d:16"
+run inj_ref $A/ANY1.bin 10 $PW
+run inj_low_slope_half $A/ANY1.bin 10 $PW $LOWH
+run inj_high_slope_half $A/ANY1.bin 10 $PW $HIGHH
+run inj_breakpoint_0 $A/ANY1.bin 10 $PW $BP0
+run inj_breakpoint_0_low_half $A/ANY1.bin 10 $PW $BP0 $LOWH
+run inj_breakpoint_ffff $A/ANY1.bin 10 $PW $BPF
+run inj_breakpoint_ffff_high_half $A/ANY1.bin 10 $PW $BPF $HIGHH
+# the slopes in use are divided by (4096 + [0x0310]) / 4096; 0x0310 = table 0xC70B x table 0xC6F2
+TR="rpm=0.3:200,1.5:800 $KAD ad=6:60 $RUNHSI freq=7:300 samp=0310:w samp=0312:w samp=0314:w samp=031a:sb samp=00ac:sb samp=015d:b every=4 lookups from=18"
+run inj_slope_trim_act_8c $A/ANY1.bin 20 $TR ad=9:8c
+run inj_slope_trim_act_268 $A/ANY1.bin 20 $TR
+# Load = Archg x 8192 / [0xC4D2] (A9L's Engdisp): halving it doubles Load and Perload, MAF unchanged
+ED="rpm=0.3:1500 $KAD ad=6:100 $RUNHSI samp=0344:w samp=0348:w samp=0338:w samp=00a6:w every=3"
+run engdisp_ref $A/ANY1.bin 10 $ED
+run engdisp_half $A/ANY1.bin 10 $ED poke=c4d2:99 poke=c4d3:e
+# PIP-period floor [0xC026] = 1282 ticks of 2.4 us (6500 rpm at 3 PIPs/rev): shorter PIPs are dropped
+PF="$KAD ad=6:180 ad=7:180 $RUNHSI freq=7:300 samp=00a6:w samp=03d4:w every=0.25"
+for x in 6000 6450 6550 7000; do run pip_floor_$x $A/ANY1.bin 5 rpm=0.3:200,1.5:2500,3:$x $PF; done
+run pip_floor_6000_c026_1480 $A/ANY1.bin 5 rpm=0.3:200,1.5:2500,3:6000 $PF poke=c026:c8 poke=c027:5
+# RPM limiter in the PIP handler: R2f.0 (half fuel: no HSO 7 pulse) below a PIP period of [0xC316] = 1602
+# ticks, cleared above 1602 + [0xC318] = 1720; R2f.3 (no injection) below [0xC314] = 1543
+RL="$KAD ad=6:180 ad=7:180 $RUNHSI freq=7:300 hso samp=002f:xb samp=00a6:w every=1"
+run rev_5000 $A/ANY1.bin 6.5 $RL rpm=0.3:200,1.5:2500,3:5000 from=4.5
+run rev_5300 $A/ANY1.bin 6.5 $RL rpm=0.3:200,1.5:2500,3:5300 from=4.5
+run rev_5500 $A/ANY1.bin 6.5 $RL rpm=0.3:200,1.5:2500,3:5500 from=4.5
+run rev_5300_5000 $A/ANY1.bin 6.5 $RL rpm=0.3:200,1.5:2500,3:5300,4.5:5000 from=5.5
+run rev_5300_4700 $A/ANY1.bin 6.5 $RL rpm=0.3:200,1.5:2500,3:5300,4.5:4700 from=5.5
+# vehicle-speed limiter: Fofflg Re7.0 above Ra9 [0xD45E] = 208 (no HSO 7 pulse)
+for f in 200 260; do run vss_limit_$f $A/ANY1.bin 8 $KAD ad=6:180 ad=7:180 $RUNHSI freq=7:300 rpm=0.3:200,1.5:2500 freq=5:$f hso from=6 samp=00e7:xb samp=00a9:b samp=0025:xb every=2; done
+# cranking Re2.7 and underspeed Re2.2 against RPM x 4: [0xD46C] 320, [0xD46A] 1200, [0xD466] 1200, + [0xD468] 1400
+run crank_thresholds $A/ANY1.bin 26 $KAD ad=6:60 $RUNHSI freq=7:300 \
+  rpm=0.3:200,3:280,5:320,7:500,9:640,11:670,13:500,15:280,17:100,19:70,21:200,23:320 \
+  samp=00e2:xb samp=00a6:w samp=0269:b every=1
+# after-start enrichment after a 186 deg F start: the 0xC908 lookup result (word at 0x003A: R3b is the byte
+# subtracted at 0x748C) against Atmr1 Rc0; as calibrated, and with the hot closed-loop timer [0xC4EC] at 255
+AS="rpm=0.3:200,1.5:1500 $KAD ad=6:a0 ad=7:c0 $RUNHSI freq=7:300 watch=748c:003a samp=00c0:b samp=0098:xb samp=00ef:xb samp=0026:xb every=5"
+run after_start_186 $A/ANY1.bin 130 $AS wgap=5
+run after_start_186_open $A/ANY1.bin 130 $AS wgap=2 poke=c4ec:ff
+# E4 proof P2b: +8 counts on the heaviest cell of 0xD0EE at the spark test point (row 2, col 5 = 0xD107)
+SPKL="$SPK samp=02fb:b samp=0024:xb samp=0344:w samp=00a6:w lookups hso from=25"
+run spark_ref_lookups $A/ANY1.bin 30 $SPKL
+run spark_poke_D0EE_cell $A/ANY1.bin 30 $SPKL poke=d107:4e
+# KOEO with no bench decoded from HSO 9 (stoh) beside the latch bit (stob)
+run koeo_default_hso9 $A/ANY1.bin 60 hsi=f7 stob=7 stoh=9
+run koeo_default_long_hso9 $A/ANY1.bin 330 hsi=f7 stob=7 stoh=9
 echo "logs in $O"

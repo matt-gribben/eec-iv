@@ -1,0 +1,13 @@
+# any1run eec-iv/eecanalyzer/ANY1/ANY1.bin 4 rpm=0.3:2500 ad=8:8c ad=9:268 ad=7:b0 cam from=3
+cam cmd 02 (ch2 clear) loaded at 4af6 (stack top 0180) x914
+cam cmd 05 (ch5 clear) loaded at 485c (stack top 48b7) x125
+cam cmd 06 (ch6 clear) loaded at 485c (stack top 60b5) x42
+cam cmd 07 (ch7 clear) loaded at 485c (stack top 60b5) x42
+cam cmd 08 (ch8 clear) loaded at 485c (stack top 48b7) x159
+cam cmd 09 (ch9 clear) loaded at 4ad1 (stack top 0180) x979
+cam cmd 12 (ch2 set) loaded at 4af6 (stack top 0180) x65
+cam cmd 15 (ch5 set) loaded at 485c (stack top 48a5) x125
+cam cmd 16 (ch6 set) loaded at 485c (stack top 605e) x42
+cam cmd 17 (ch7 set) loaded at 485c (stack top 605e) x42
+cam cmd 18 (ch8 set) loaded at 485c (stack top 48a5) x160
+cam cmd 2a (cha clear) loaded at 4b9f (stack top 0180) x979

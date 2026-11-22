@@ -1,0 +1,14 @@
+# any1run eec-iv/eecanalyzer/GHAJ0/ANTI.bin 4 pips=2 rpm=0.3:2500 ad=6:200 freq=2:159 wr=0238 wr=0338 samp=0238:sw samp=0338:sw every=1
+t      0238sw 0338sw
+0.00        0      0
+1.00       92      0
+2.00       92      0
+3.00       92      0
+wr 0238 by 203d: 1 changes, first t=0.389 28->00
+wr 0238 by 5074: 1 changes, first t=0.023 00->aa
+wr 0238 by 507c: 1 changes, first t=0.023 aa->55
+wr 0238 by 5084: 1 changes, first t=0.023 55->00
+wr 0238 by 6660: 3 changes, first t=0.306 00->28
+wr 0338 by 5074: 1 changes, first t=0.025 00->aa
+wr 0338 by 507c: 1 changes, first t=0.025 aa->55
+wr 0338 by 5084: 1 changes, first t=0.025 55->00
