@@ -749,7 +749,8 @@ const VIP_KOER: u32 = 5;
 
 /// The phase now, in the design's order (§3.2 steps 1-10, step 11 as build plan D2 gives it):
 /// 1. unpowered; 2. no profile: the plant fallback; 3. self-test; 4. power-up; 5. cranking:
-///    prime, key-on, clear flood or crank; 6. underspeed; 7. stalling; 8. closed loop;
+///    prime or key-on while no PIP comes (Rpmx4 0, or Tslpip past Vpiptm), else clear flood or
+///    crank; 6. underspeed; 7. stalling; 8. closed loop;
 ///    9. after-start; 10. warm-up (the EGO latch is unset); 11. warm-up while the chain's
 ///    `warm_up` item fails, else open loop with the first failing item's reason.
 pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plant: Option<&EngineSim>) -> PhaseReadout {
@@ -818,6 +819,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     r.closed_loop = Some(gate);
 
     let vip = p.vip.raw(cpu);
+    let vpiptm = p.vpiptm.value(cpu);
     r.phase = if vip >> VIP_KOEO & 1 != 0 {
         StartPhase::SelfTestKoeo
     } else if vip >> VIP_KOER & 1 != 0 {
@@ -825,7 +827,11 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     } else if putmr < p.tkyon2.value(cpu) {
         StartPhase::PowerUp
     } else if p.cranking.read(cpu) {
-        if p.rpmx4.raw(cpu) == 0 {
+        // No PIP yet: Rpmx4 is 0, or no PIP came within the strategy's own PIP timeout. The
+        // second test is needed at key-on, where the reset init list starts Rpmx4 at 400 RPM
+        // (FACT, A9L listing 863a-863c: 0x0640) and only the stall rule clears it, 0.8 s later
+        // (Update_rpm 3dac). Vpiptm is what the strategy itself tests for a missing PIP (763d).
+        if p.rpmx4.raw(cpu) == 0 || tslpip > vpiptm {
             let timeout = p.pump_timeout.value(cpu);
             if r.pump_on && putmr < timeout {
                 r.prime_left_s = Some((timeout - tslpip).max(0.0));
@@ -840,7 +846,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
         }
     } else if p.underspeed.read(cpu) {
         StartPhase::Underspeed
-    } else if tslpip > p.vpiptm.value(cpu) {
+    } else if tslpip > vpiptm {
         StartPhase::Stalling
     } else {
         r.region = Some(match apt {
@@ -1152,13 +1158,17 @@ mod tests {
         assert_eq!(read(&cpu).phase, StartPhase::Underspeed);
         cpu.bus.mem[0x0300] = 1 << 7 | 1 << 2;
         cpu.bus.mem[0x0302] = 4;
+        cpu.bus.mem[0x0306..0x0308].copy_from_slice(&10u16.to_le_bytes());
         let r = read(&cpu);
         assert_eq!((r.phase, r.region), (StartPhase::Crank, None));
         cpu.bus.mem[0x030C] = 1;
         assert_eq!(read(&cpu).phase, StartPhase::ClearFlood);
-        cpu.bus.mem[0x0302] = 0;
+        // Rpmx4 non-zero with no PIP inside the PIP timeout (its reset value at key-on): no crank.
+        cpu.bus.mem[0x0306..0x0308].copy_from_slice(&100u16.to_le_bytes());
         cpu.bus.mem[0x0308] = 1 << 7;
         cpu.bus.mem[0x0304..0x0306].copy_from_slice(&500u16.to_le_bytes());
+        assert_eq!(read(&cpu).phase, StartPhase::Prime);
+        cpu.bus.mem[0x0302] = 0;
         let r = read(&cpu);
         assert_eq!(r.phase, StartPhase::Prime);
         assert!((r.prime_left_s.unwrap() - (1024.0 - 100.0) / 1024.0).abs() < 1e-9);
