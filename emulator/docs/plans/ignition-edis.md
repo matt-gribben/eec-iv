@@ -24,6 +24,11 @@ TFI, EDIS-4 and EDIS-6 (and EDIS-8): the module computes a spark angle, sends a 
 decodes it and fires a wasted-spark coil pair at the crank angle it asked for, and the IDM
 pulses back.
 
+## Two kinds of EDIS strategy
+
+- **Native EDIS strategy.** A strategy Ford wrote for an engine built with EDIS: ANY1 (EDIS-6), GHAJ0/ANTI (EDIS-4), VET1 and CZAW0 (EDIS-6), CZAJL/DZA1 (EDIS-8). It computes the spark advance and sends it to the EDIS module as a SAW, from the first crank: a 10° SAW (1284 µs) in four of them, and DZA1's 2048 µs multi-spark code (Proposal for E4, (f)). These are phase E4. "Native" is this project's word, not Ford's.
+- **A9L in EDIS mode.** A9L is a TFI strategy, but it has a dormant EDIS path: with Hphidres (0x9449) set to 1 it sends a SAW instead of SPOUT, and PIPsC (0x9E61) sets 4, 6 or 8 cylinders. It sends no SAW while cranking, so the EDIS module cranks on its 10° LOS. Phase E3 runs it on EDIS engine models because A9L is the best-understood strategy. Whether production or converted cars ran A9L this way is not sourced here.
+
 ## What we already know (2026-11-19)
 
 - **Real EDIS strategies are in the public set** (FACT, run in the emulator):
@@ -91,7 +96,7 @@ pub struct SparkEvent { state: u64, cyl: u8, partner: Option<u8>, coil: u8, adv_
 | PIP | N/2 per rev, rise at 10° BTDC, 50% duty, no signature pulse. Phase, duty and polarity are parameters |
 | SAW decode | Width from the HSO edges, quantised to 4 µs. count = width/4 µs; whole = count >> 6; fraction = (count & 63)/64; fire at marker 6 − whole plus fraction × the last tooth period. Valid 64-1792 µs. The module's 1536 µs zero against the strategies' 1540 µs is kept as found |
 | Read point | Accumulator latched and cleared at about 10° ATDC. A SAW spanning it is split, so a strategy timing bug shows up as wrong advance. The window is a parameter |
-| Invalid or missing SAW | Reuse the last valid SAW, then go to 10° BTDC LOS after N bad or missing reads (default 5, from [DAI]). The model starts in LOS, since A9L-based EDIS cars crank on LOS (native EDIS strategies send a SAW while cranking: Proposal for E4, (f)) |
+| Invalid or missing SAW | Reuse the last valid SAW, then go to 10° BTDC LOS after N bad or missing reads (default 5, from [DAI]). The model starts in LOS, because A9L in EDIS mode sends no SAW while cranking, so the module cranks on LOS; the native EDIS strategies send a SAW while cranking (Proposal for E4, (f)) |
 | Multi-spark | The 2048 ±64 µs enable code, then a +2048 µs offset, below a parameter RPM (default 1200), up to 3-4 sparks ending by TDC. Whether the counter wraps or saturates is a parameter |
 | Coils | N/2 coils. Each fires a cylinder pair 360° apart (wasted spark). Pairs from the firing order; coil drive order A,B / A,C,B / A,B,C,D. Per-coil open fault: no spark, no IDM |
 | IDM | A 512 µs pulse per coil firing into the configured HSI line. Key on with the engine stopped: 64 µs every 262.144 ms |
@@ -155,7 +160,7 @@ Both are already demonstrated by the scan tools in `research/05-hardware-io/edis
 | E2. EDIS model | `src/ignition.rs` EDIS-4/6/8 as above, unit-tested without a ROM | SAW 64 / 793.6 / 1536 / 1792 µs decode to 57.5° / 29° / 0° / −10°; 4 µs quantisation; +2048 decodes with multi-spark; 1900 µs rejected; 2/3/4 PIPs per rev; no PIP before the gap; LOS after N bad reads; wasted-spark pairs; IDM per firing and none for an open coil; a SAW across the read point is split |
 | E3. A9L through EDIS, end to end | A9L with Hphidres = 1 on an EDIS-8 profile; synthetic EDIS-4 and EDIS-6 by PIPsC | Fired advance matches Saftot within 0.4° from 800 to 6000 RPM; the engine starts on LOS timing; unplugging SAW gives LOS at 10° with the engine still running and IDM still pulsing; routine `edis-los.routine` |
 | E4. Native EDIS strategies | Plant profiles (provisional, then ledger `[plant]`), per-image HSO tick, 4- and 6-cylinder engines, ANY1 (EDIS-6) and ANTI (EDIS-4) profiles | ANY1 at 3 PIPs per rev: the fired advance equals the spark its own table gives (via the workbench lookup records); DZA1's +2048 µs below its RPM threshold decodes as multi-spark at the same advance; W4D2's SAW reads 1540 real µs at 0° |
-| E5. UI | Ignition panel, firing strip, LOS lamp, routine signals and built-in EDIS routines | Screenshots on A9L-EDIS and ANY1; routine checks pass |
+| E5. UI | Ignition panel, firing strip, LOS lamp, routine signals and built-in EDIS routines | Screenshots on A9L in EDIS mode and ANY1; routine checks pass |
 | E6. Real-car validation | Scope captures from [edis.md §10](../../../research/05-hardware-io/edis.md), preferably a BOA EDIS-6; parameters updated from them | Each UNKNOWN parameter becomes FACT or is narrowed; the EMA-100 profile once the J3 dump exists |
 
 E1-E3 can start now; they need nothing from the workbench. E4 needs a sensor model for each
