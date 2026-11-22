@@ -56,7 +56,7 @@ use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice}
 use crate::ignition::{Faults, IgnitionKind};
 use crate::harness::{self, InputModel, RunSummary};
 use crate::periph::STATES_PER_SECOND;
-use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
 use crate::sto::{PulseClass, StoBlock};
 use std::fmt;
@@ -1083,7 +1083,9 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
     match signal {
         Signal::Phase => return host.phase().map(|r| phase_code(r.phase)),
         Signal::Powered => return host.phase().map(|r| flag(r.module_on)),
-        Signal::FuelPump => return host.phase().map(|r| flag(r.pump_on)),
+        // The pump's output bit is only read through the phase profile; an estimated phase
+        // has none.
+        Signal::FuelPump => return host.phase().filter(|r| r.source == PhaseSource::Strategy).map(|r| flag(r.pump_on)),
         Signal::Starter => return host.phase().map(|r| flag(r.key.starter())),
         Signal::Atmr1 => return host.phase().and_then(|r| r.atmr1),
         _ => {}
@@ -1458,11 +1460,12 @@ mod tests {
         key: KeyPosition,
         history: Vec<(f64, StartPhase)>,
         keys: Vec<(KeyPosition, Release)>,
+        source: PhaseSource,
     }
 
     impl KeyHost {
         fn new() -> KeyHost {
-            KeyHost { t: 10.0, engine: EngineSim::a9l(), key: KeyPosition::On, history: Vec::new(), keys: Vec::new() }
+            KeyHost { t: 10.0, engine: EngineSim::a9l(), key: KeyPosition::On, history: Vec::new(), keys: Vec::new(), source: PhaseSource::Strategy }
         }
     }
 
@@ -1490,7 +1493,7 @@ mod tests {
         }
         fn phase(&self) -> Option<PhaseReadout> {
             let phase = self.history.last().map_or(StartPhase::KeyOn, |h| h.1);
-            Some(PhaseReadout::bare(phase, crate::phase::PhaseSource::Strategy, self.key, self.key.vpwr()))
+            Some(PhaseReadout::bare(phase, self.source, self.key, self.key.vpwr()))
         }
         fn phase_history(&self) -> Vec<(f64, StartPhase)> {
             self.history.clone()
@@ -1559,6 +1562,28 @@ mod tests {
             (LogKind::Fail, "phases: wanted crank crank, saw power-up prime key-on crank"),
             (LogKind::Pass, "phase crank: crank"),
         ]);
+    }
+
+    /// The fuel pump is a strategy RAM read: on a host whose phase is estimated (from the engine
+    /// plant or the module's power) it is not available, rather than a confident "clear".
+    #[test]
+    fn fuel_pump_needs_the_strategy_phase() {
+        let text = "expect not fuel-pump\nexpect fuel-pump\n";
+        let checks = |source: PhaseSource| {
+            let mut host = KeyHost::new();
+            host.source = source;
+            let mut run = RoutineRun::new(parse(text).unwrap());
+            run.poll(&mut host);
+            run.log.iter().filter(|l| l.kind != LogKind::Step && l.line > 0).map(|l| (l.kind, l.text.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(checks(PhaseSource::Strategy), [(LogKind::Pass, "fuel-pump clear: clear".to_string()), (LogKind::Fail, "fuel-pump set: clear".to_string())]);
+        for source in [PhaseSource::Plant, PhaseSource::PowerOnly] {
+            assert_eq!(
+                checks(source),
+                [(LogKind::Fail, "fuel-pump clear: not available".to_string()), (LogKind::Fail, "fuel-pump set: not available".to_string())],
+                "{source:?}"
+            );
+        }
     }
 
     #[test]

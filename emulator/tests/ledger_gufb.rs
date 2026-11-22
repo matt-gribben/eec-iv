@@ -1165,6 +1165,11 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     let bench = |l: &'static StrategyLedger| BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(l).unwrap());
     assert_eq!(bench(eec_emu::ledger::builtin_gufb()).phase().unwrap().source, PhaseSource::Strategy);
     assert_eq!(bench(&registry_with(&keep).ledgers[0]).phase().unwrap().source, PhaseSource::Plant);
+    // The fuel pump is read through the phase profile only: not available when estimated.
+    use eec_emu::routine::{value, Signal};
+    assert_eq!(value(&mut bench(eec_emu::ledger::builtin_gufb()), Signal::FuelPump), Some(0.0));
+    assert_eq!(value(&mut bench(&registry_with(&keep).ledgers[0]), Signal::FuelPump), None);
+    assert_eq!(value(&mut s, Signal::FuelPump), None);
 }
 
 /// The §6.4 refusal for an image with no verified ledger, as the built-in registry words it.
