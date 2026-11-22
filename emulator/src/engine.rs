@@ -575,8 +575,11 @@ pub struct EngineState {
     /// Air into the cylinders, kg/h.
     pub cyl_air_kgh: f64,
     pub vbat: f64,
-    /// Seconds in the current Crank or Run mode.
+    /// Seconds in the current Crank or Run mode. Zeroed on entry to Crank from any other mode
+    /// (whoever set it) and at Crank to Run.
     pub mode_s: f64,
+    /// The mode at the end of the previous step, to see an entry to Crank made from outside.
+    pub prev_mode: EngineMode,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
@@ -691,6 +694,7 @@ impl EngineSim {
                 cyl_air_kgh: 0.0,
                 vbat: cfg.vbat_rest,
                 mode_s: 0.0,
+                prev_mode: EngineMode::Off,
                 thermostat: 0.0,
                 lambda: PerBank::new(banks),
                 lambda_exh: PerBank::new(banks),
@@ -765,6 +769,7 @@ impl EngineSim {
         self.ctl.mode = EngineMode::Off;
         self.state.rpm = 0.0;
         self.state.mode_s = 0.0;
+        self.state.prev_mode = EngineMode::Off;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
         self.attached = false;
     }
@@ -887,6 +892,13 @@ impl EngineSim {
 
     fn run_mode(&mut self, dt: f64) {
         let s = &mut self.state;
+        // The crank gate counts from the crank: an entry to Crank from any other mode, whoever
+        // made it (the key, a routine, a test setting `ctl.mode`), starts the mode time again.
+        // Zeroing before the add keeps a crank set before the first step at `dt`, as before.
+        // Other mode changes keep their time, so a direct Off to Run gets no starter help.
+        if self.ctl.mode == EngineMode::Crank && s.prev_mode != EngineMode::Crank {
+            s.mode_s = 0.0;
+        }
         s.mode_s += dt;
         if self.ctl.mode == EngineMode::Crank {
             let fired = self.fuel_since_crank > 0 && self.sparks_since_crank > 0;
@@ -913,6 +925,7 @@ impl EngineSim {
             }
         }
         // Otherwise `physics` integrates the torque balance.
+        s.prev_mode = self.ctl.mode;
     }
 
     /// The ignition's PIP edges and firings for the window to `end`. Each edge is scheduled

@@ -1,7 +1,11 @@
-//! Stock A9L (TFI) on the dyno: the PIP, IDM and SPOUT edge trace is pinned to the one main
-//! produced before the ignition models were generalised. The expected counts and hashes were
-//! recorded by running this same test at 4b52fdb (with `Periph::hsi_edge_log` added there), so a
+//! Stock A9L (TFI) on the dyno: the PIP, IDM and SPOUT edge traces of two runs are pinned, so a
 //! change to the crank clock, the TFI decode or the IDM timing of the stock engine fails here.
+//! - The run with a 1 s wait before the crank (`GOLDEN`) was recorded at 614d947 plus the crank
+//!   gate fix (build plan D3, in the commit that adds this line): Run now comes 0.5 s or more
+//!   after the crank starts, where main's engine let the wait count towards that gate.
+//! - The run cranked at t = 0 (`GOLDEN_T0`) is still main's: recorded at 9958288, before the fix,
+//!   which cannot move it. That engine code passed the old `GOLDEN` (recorded at 4b52fdb, before
+//!   the ignition models were generalised), so this keeps the pin to that TFI decode.
 //! Skips if the A9L image is not in the research corpus.
 mod common;
 
@@ -57,7 +61,7 @@ fn stock_a9l_dyno_edge_trace_matches_main() {
     let Some(rom) = common::a9l_image() else { return };
     let got = dyno_trace(&rom, 1.0);
     eprintln!("PIP, IDM, SPOUT: {got:?}");
-    assert_eq!(got, GOLDEN, "the stock A9L dyno trace (PIP, IDM, SPOUT) differs from main's");
+    assert_eq!(got, GOLDEN, "the stock A9L dyno trace (PIP, IDM, SPOUT) differs from the recorded one");
 }
 
 /// T33: the same run cranked at t = 0, with no wait before the crank. The engine's first step
@@ -71,8 +75,8 @@ fn stock_a9l_dyno_edge_trace_from_t0() {
     assert_eq!(got, GOLDEN_T0, "the stock A9L dyno trace cranked at t = 0 differs from main's");
 }
 
-/// Recorded at 4b52fdb: (edges, FNV-1a hash) for PIP, IDM and SPOUT.
-const GOLDEN: [(usize, u64); 3] = [(1386, 13659929055144404771), (1384, 6364077183429672150), (1385, 240305582454613333)];
+/// Recorded at 614d947 plus the crank gate fix: (edges, FNV-1a hash) for PIP, IDM and SPOUT.
+const GOLDEN: [(usize, u64); 3] = [(1355, 14361000547692163304), (1354, 5327513320362983410), (1355, 2053099999670061872)];
 
 /// Recorded at 9958288 (main's engine code) for the run cranked at t = 0.
 const GOLDEN_T0: [(usize, u64); 3] = [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355, 13612275399909798381)];
