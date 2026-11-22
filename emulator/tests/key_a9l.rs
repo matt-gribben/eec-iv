@@ -640,3 +640,52 @@ fn a_plant_swap_keeps_the_key() {
     assert_eq!(swapped.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
     assert!(!swapped.state.starter_overrun);
 }
+
+/// T19: with a test-only brown-out threshold of 11.0 V, a cold crank pulls VPWR under it 0.4 s
+/// in: the module powers off (cause Brownout) with START still held and the starter turning. As
+/// run, the plant then reaches Run at its 0.5 s crank gate (fuel and spark came before the
+/// brown-out), so the battery leaves its cranking voltage, VPWR recovers, the module powers up
+/// again and the phase starts over at PowerUp, all before START springs back at 1 s.
+#[test]
+fn brownout_resets_the_module() {
+    let Some(rom) = common::required(A9L) else { return };
+    let mut g = Rig::new(&rom, Some(profile()));
+    g.power.set_brownout_v(11.0);
+    let mut e = EngineSim::a9l();
+    e.set_temperature(-7.0);
+    e.ctl.ambient_c = -7.0;
+    g.turn(&mut e, KeyPosition::Off, Release::None);
+    g.run(&mut e, 0.5);
+    g.turn(&mut e, KeyPosition::On, Release::None);
+    g.run(&mut e, 2.0);
+    let t0 = g.cpu.states;
+    let cycles = g.power.power_cycles();
+    g.turn(&mut e, KeyPosition::Start, Release::For(1.0));
+    let mut off_at = None;
+    while g.since(t0) < 3.0 {
+        g.run(&mut e, 0.005);
+        if off_at.is_none() && !g.power.module_on() {
+            off_at = Some(g.since(t0));
+            assert_eq!(g.power.key(), KeyPosition::Start);
+            assert_eq!(e.ctl.mode, EngineMode::Crank, "the starter keeps turning");
+        }
+    }
+    let events: Vec<PowerEvent> = g.power.events().iter().copied().filter(|ev| ev_state(ev) >= t0).collect();
+    eprintln!("brown-out at {off_at:?} s; {events:?}; phases {:?}", g.changes(t0));
+    let off_at = off_at.expect("browned out");
+    assert!(off_at < 1.0, "while START was held");
+    let i_off = events.iter().position(|ev| matches!(ev, PowerEvent::Off { cause: power::OffCause::Brownout { volts }, .. } if *volts < 11.0)).expect("an Off{Brownout} event");
+    let i_on = events.iter().position(|ev| matches!(ev, PowerEvent::On { .. })).expect("powered up again");
+    assert!(i_off < i_on, "{events:?}");
+    assert!(events.iter().any(|ev| matches!(ev, PowerEvent::Key { from: KeyPosition::Start, to: KeyPosition::On, .. })), "START sprang back");
+    assert!(g.power.module_on());
+    assert_eq!(g.power.power_cycles(), cycles + 1);
+    let phases: Vec<StartPhase> = g.changes(t0).iter().map(|c| c.1).collect();
+    assert!(in_order(&phases, &[StartPhase::Unpowered, StartPhase::PowerUp]), "{phases:?}");
+}
+
+fn ev_state(ev: &PowerEvent) -> u64 {
+    match *ev {
+        PowerEvent::Key { state, .. } | PowerEvent::On { state } | PowerEvent::Off { state, .. } => state,
+    }
+}

@@ -28,6 +28,11 @@ use crate::phase::Sampler;
 /// one grid from the off edge however a run is sliced.
 pub const UNPOWERED_QUANTUM: u32 = 120;
 
+/// The module resets below this VPWR, volts. INFERENCE: `signal-characteristics.md:50` gives
+/// "brownout ~8 V" with no source; whether the 8061 resets cleanly there is a hardware fact
+/// (UNKNOWN).
+pub const BROWNOUT_V: f64 = 8.0;
+
 /// How many [`PowerEvent`]s [`ModulePower`] keeps; the oldest is dropped first.
 pub const EVENT_LIMIT: usize = 256;
 
@@ -180,6 +185,7 @@ pub struct ModulePower {
     key: KeyPosition,
     hold: Option<Hold>,
     kam: Option<RangeInclusive<u16>>,
+    brownout_v: f64,
     on: bool,
     edge: Option<PowerEdge>,
     events: VecDeque<PowerEvent>,
@@ -191,7 +197,16 @@ impl ModulePower {
     /// range the strategy's key-cycle profile gives. With `None` the module never powers off:
     /// nothing says which RAM would survive, so no path may clear it all.
     pub fn new(kam: Option<RangeInclusive<u16>>) -> ModulePower {
-        ModulePower { key: KeyPosition::On, hold: None, kam, on: true, edge: None, events: VecDeque::new(), power_cycles: 0 }
+        ModulePower { key: KeyPosition::On, hold: None, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0 }
+    }
+
+    /// The VPWR below which the module resets ([`BROWNOUT_V`] unless set).
+    pub fn brownout_v(&self) -> f64 {
+        self.brownout_v
+    }
+
+    pub fn set_brownout_v(&mut self, volts: f64) {
+        self.brownout_v = volts;
     }
 
     pub fn key(&self) -> KeyPosition {
@@ -249,7 +264,9 @@ impl ModulePower {
 
     /// Run once per slot, after the plant's update and before the slot executes:
     /// 1. START springs back to On when its hold ends (the deadline passed, or the plant runs).
-    /// 2. The module is powered while the key gives VPWR (always, without a KAM range).
+    /// 2. The module is powered while the key gives VPWR and the plant's VPWR (when it models a
+    ///    battery) is at least [`ModulePower::brownout_v`]: below it the module browns out. Without
+    ///    a KAM range it is always powered, and brown-out is not evaluated (build plan D9).
     /// 3. **Off edge** (INFERENCE, power loss): RAM 0x0002..ROM outside KAM is lost (cleared,
     ///    really indeterminate), the chip's outputs drop as at RESET (`Periph::reset`: LSO,
     ///    BIDI and HSO pins low, HSI transition mask 0), and the interrupt mask and pending
@@ -265,12 +282,19 @@ impl ModulePower {
         if self.key == KeyPosition::Start {
             self.spring_return(cpu.states, view);
         }
-        let want = self.kam.is_none() || self.key.vpwr();
+        let low = view.vpwr.filter(|&v| v < self.brownout_v);
+        let want = self.kam.is_none() || self.key.vpwr() && low.is_none();
         if want != self.on {
             if want {
                 self.power_up(cpu);
             } else {
-                self.power_down(cpu, OffCause::Key);
+                // The key decides first: with the key off the plant reports 0 V, but the cause is
+                // the key.
+                let cause = match low {
+                    Some(volts) if self.key.vpwr() => OffCause::Brownout { volts },
+                    _ => OffCause::Key,
+                };
+                self.power_down(cpu, cause);
             }
         }
         if self.on {
@@ -646,6 +670,41 @@ mod tests {
         assert!(engine_mode_allowed(KeyPosition::Off, EngineMode::Run).is_err());
         assert!(engine_mode_allowed(KeyPosition::Off, EngineMode::Off).is_ok());
         assert!(engine_mode_allowed(KeyPosition::On, EngineMode::Crank).is_ok());
+    }
+
+    /// A model with a battery at a set voltage.
+    struct Battery(Option<f64>);
+
+    impl InputModel for Battery {
+        fn update(&mut self, _cpu: &mut Cpu) {}
+        fn vpwr(&self) -> Option<f64> {
+            self.0
+        }
+    }
+
+    #[test]
+    fn brownout_powers_the_module_down_below_its_threshold() {
+        let mut cpu = machine();
+        let mut power = ModulePower::new(Some(KAM));
+        assert_eq!(power.brownout_v(), BROWNOUT_V);
+        run_seconds_powered(&mut cpu, &mut Battery(Some(8.0)), &mut power, 0.001);
+        assert!(power.module_on(), "at the threshold it stays up");
+        run_seconds_powered(&mut cpu, &mut Battery(Some(7.4)), &mut power, 0.001);
+        assert!(!power.module_on());
+        assert!(matches!(power.events().back(), Some(PowerEvent::Off { cause: OffCause::Brownout { volts }, .. }) if *volts == 7.4));
+        run_seconds_powered(&mut cpu, &mut Battery(Some(12.0)), &mut power, 0.001);
+        assert!(power.module_on() && power.power_cycles() == 1, "back up when VPWR returns");
+        // The key off with the plant at 0 V is a key-off, not a brown-out.
+        key(&mut power, Some(&mut Battery(Some(0.0))), &mut cpu, KeyPosition::Off, Release::None).unwrap();
+        assert!(matches!(power.events().back(), Some(PowerEvent::Off { cause: OffCause::Key, .. })));
+        // No battery model, or no KAM range: no brown-out.
+        let mut power = ModulePower::new(Some(KAM));
+        power.set_brownout_v(11.0);
+        run_seconds_powered(&mut cpu, &mut Static, &mut power, 0.001);
+        assert!(power.module_on());
+        let mut power = ModulePower::new(None);
+        run_seconds_powered(&mut cpu, &mut Battery(Some(1.0)), &mut power, 0.001);
+        assert!(power.module_on());
     }
 
     #[test]
