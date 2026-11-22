@@ -59,15 +59,15 @@ for p, scheme, strat, *_ in gold:
 assert len(gold) == 113, len(gold)
 assert len(by_key) == 53, len(by_key)
 eecv_paths = [r[1] for r in cat if r[0] == "eec-v"]
-assert len(eecv_paths) == 50
-# EEC-V images catalogued on 2026-11-23 (owner-supplied, pcmhacking.net) that no group ledger lists
+assert len(eecv_paths) == 51
+# EEC-V images catalogued on 2026-11-23 (owner-supplied: pcmhacking.net, and RUTH from eecforum) that no group ledger lists
 # yet. The 39 others are the census images the group ledgers cover.
 EECV_UNGROUPED = sorted("eec-v/pcmhacking/" + f for f in (
     "12BE AU3 (NGIC9B3).bin", "12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin",
     "12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin", "12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin",
     "DNL0_256k.bin", "Drosos_Stock.bin", "JCOL_170919c2_NW.bin", "Roger_Stock.bin", "Stock_Read_Cesar.bin",
-    "WADC (updated to WADE)(N9XJ6D7).bin", "WANA AU1 (N9XL1N6).bin"))
-assert len(EECV_UNGROUPED) == 11 and set(EECV_UNGROUPED) <= set(eecv_paths)
+    "WADC (updated to WADE)(N9XJ6D7).bin", "WANA AU1 (N9XL1N6).bin")) + ["eec-v/eecforum/RUTH/RUTH.bin"]
+assert len(EECV_UNGROUPED) == 12 and set(EECV_UNGROUPED) <= set(eecv_paths)
 
 # ------------------------------------------------------------------ rows, from the ledgers
 def cell(f, ledger_path):
@@ -358,7 +358,7 @@ w("## How it was built")
 w("")
 w("- **Rows.**")
 w(f"  - EEC-IV: one row per identity scheme 3 key in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (113 images, 53 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
-w(f"  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 39 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. That gives 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 11 EEC-V images catalogued on 2026-11-23 (eec-v/pcmhacking/) are in no group yet.")
+w(f"  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 39 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. That gives 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 EEC-V images catalogued on 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH) are in no group yet.")
 w("- **Inputs.** Three surveys of 2026-11-20, merged here:")
 w("  - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);")
 w("  - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);")

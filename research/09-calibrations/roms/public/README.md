@@ -13,8 +13,8 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 | Path | Contents |
 |---|---|
 | `eec-iv/<source>/…` | **113 unique EEC-IV (8061, single-bank) images** (~100 distinct catch-code names). 56 KB (file offset 0 = 0x2000) unless noted. 32 KB = 0x2000–0x9FFF. 8 KB = early strategy. |
-| `eec-v/<source>/…` | 50 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
-| `unknown-layout/` | 3× 90,112 B (HWAD 6DBD/6DNB, NVMG8 6DFD): FF fill, `FF FA` first at 0x8000. Unclassified. Plus 2 EEC-V images the emulator cannot map (2026-11-23, see below): `eecforum/RUTH/RUTH.bin` and `pcmhacking/12ND … (NGIC9N6).bin`. |
+| `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
+| `unknown-layout/` | 3× 90,112 B (HWAD 6DBD/6DNB, NVMG8 6DFD): FF fill, `FF FA` first at 0x8000. Unclassified. Plus 1 EEC-V image the emulator cannot map (2026-11-23, see below): `pcmhacking/12ND … (NGIC9N6).bin`. |
 | `catalog.tsv` | One row per file: family, path, size, **sha256**, validation result, flags, **exact source URL** (owner-supplied files say where they came from and that the URL was not recorded) |
 | `skipped.tsv` | Files deliberately not imported, with the reason (layout duplicates, modified working copies, corrupt) |
 | `../test-programs/sfr-0x100/` | **Synthetic 8061/8065 CPU test programs** (SFR + 0x100 offset, "all address modes", Rev 2 2021) with SAD listings, directive files and **logged results from real ECUs (P3M, VILE)**. Best first emulator conformance tests. `*_mercury64-variant.bin` are differing copies from the PocketSim repo. |
@@ -28,7 +28,7 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 | `mercury64/` | https://github.com/mercury64/EEC-IV_8061_PocketSim @c4102a7 | Bins bundled with a **Java 8061 simulator** (worth reading alongside our emulator notes). Patched/working copies were skipped. |
 | `openeec-*/` | https://github.com/OpenEEC-Project (EEC-IV_A9L, LA3, X1L, M0M2, SD8A, AA repos) | A9L (32K), LA3 (1988 T-bird 2.3T), X1L (1991 Ranger 3.0), M0M2 (1990 Ranger), 8SD (1988 Ranger 2.3 SD), **aa.bin (1985 Granada 2.8 V6, 8 KB, starts with `E7` ljmp)** |
 | `pcmhacking/` | Owner-supplied (2026-11-23), from the pcmhacking.net forum. **Download URLs not recorded**; `catalog.tsv` says so. | 12 × 256 KB EEC-V. VID strategies NGIC9, NGICA, N9XL1, N9XJ6, CVAF1, MPAL6 (FACT). NGIC9/NGICA/N9XL1/N9XJ6 are AU Falcon (INFERENCE: file names and the dantob NGIC9 match). File names are the poster's. |
-| `eecforum/` | Owner-supplied (2026-11-23), from eecforum. **Download URL not recorded**. | RUTH.bin, 216 KB EEC-V (VID ATAFFE2). |
+| `eecforum/` | Owner-supplied (2026-11-23), from eecforum. **Download URL not recorded**. | RUTH.bin, EEC-V (VID ATAFFE2); supplied as 216 KB, padded to 256 KB (below). |
 | `kvitek/` | http://www.kvitek.com/ford/a9l_dump.zip | "Classic A9L ROM image (Mustang 89-93, E9ZF-12A650-AA)". **Fails checksum (sum 8D90).** It differs from the three agreeing A9L copies by 2 bytes at file offset 0x72C3. Prefer `dantob/0A9L/A9L.BIN` = `eecanalyzer/GUFB/A9L.BIN` (sha256 `befde83d…`, checksum OK). |
 
 ## 2026-11-23 additions (owner-supplied)
@@ -47,9 +47,9 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 | `eec-v/pcmhacking/JCOL_170919c2_NW.bin` | CVAF1XX | CVAF1 code with tuner edits (INFERENCE: VID name plus a small diff). Banks 0 and 8 differ from the other three CVAF1 images by 193 and 168 bytes, bank 9 by 84 to 98. Tuner text in the VID block (FACT). Code checksum still sums to 0. |
 | `eec-v/pcmhacking/Roger_Stock.bin` | MPAL6D2 | new |
 | `unknown-layout/pcmhacking/12ND … (NGIC9N6).bin` | NGIC9N6 | NGIC9 by VID name only (INFERENCE). Banks 0 and 8 are all FF: calibration and VID only, no code. The emulator cannot map it. |
-| `unknown-layout/eecforum/RUTH/RUTH.bin` | ATAFFE2 | new. 221,184 B: banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). Padded with FF to 4 × 64 KB it maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). The emulator does not load the 216 KB file itself. |
+| `eec-v/eecforum/RUTH/RUTH.bin` | ATAFFE2 | new. Supplied as 221,184 B (sha256 e247ad26…5b3b): banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). The repo copy is padded with FF to the 4 × 64 KB layout of the other 256 KB images (each bank at 0x2000 of its block; bank 1 0xE000-0xFFFF is FF). It maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). That the missing bank-1 top 8 KB was blank on the module is INFERENCE. |
 
-No group ledger lists the new images yet. `tools/strategy-catalog/gen.py` names the 11 ungrouped `eec-v/pcmhacking/` rows.
+No group ledger lists the new images yet. `tools/strategy-catalog/gen.py` names the 12 ungrouped rows (11 `eec-v/pcmhacking/` and RUTH).
 
 ## Validation
 

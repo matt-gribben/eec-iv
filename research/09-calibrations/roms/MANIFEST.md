@@ -16,8 +16,8 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
 **2026-11-23 update — owner-supplied images catalogued:**
 - 13 images from two new sources, both supplied by the owner. Download URLs were not recorded.
   - pcmhacking.net forum: 12 × 256 KB EEC-V. 11 are in `public/eec-v/pcmhacking/`. `12ND … (NGIC9N6).bin` is in `public/unknown-layout/pcmhacking/` because banks 0 and 8 are blank.
-  - eecforum: `RUTH.bin` (221,184 B, VID ATAFFE2), in `public/unknown-layout/eecforum/RUTH/` because the emulator does not take its 216 KB layout.
-- The catalog now lists 113 EEC-IV, 50 EEC-V and 5 unknown-layout images.
+  - eecforum: `RUTH.bin` (VID ATAFFE2), in `public/eec-v/eecforum/RUTH/`. Supplied as 221,184 B with bank 1 cut at 0xDFFF; the repo copy is padded with FF to 256 KB so the emulator loads it (original sha256 in `public/catalog.tsv`).
+- The catalog now lists 113 EEC-IV, 51 EEC-V and 4 unknown-layout images.
 - No new file is a byte duplicate. Two are near-duplicates of dantob NGIC9 images (12BE, 12NC/12ZE): they differ only in the bank-9 VID block.
 - None is 1GAA/1GAB/BABY.
 - Details and strategy groups: [`public/README.md`](./public/README.md) "2026-11-23 additions".

@@ -6,7 +6,7 @@ Binary ROM/calibration dumps live in this directory. Do not commit unverified du
 
 ## Current status (2026-11-21)
 
-**Public images stored (since 2026-11-18):** [`public/`](./public/) holds 113 EEC-IV, 50 EEC-V and 5 unknown-layout `.bin` files (13 owner-supplied ones added 2026-11-23), each with size, sha256, validation result and source URL in [`public/catalog.tsv`](./public/catalog.tsv) ([`public/README.md`](./public/README.md)). Synthetic CPU test programs are in [`test-programs/`](./test-programs/). None of them is a BOA image.
+**Public images stored (since 2026-11-18):** [`public/`](./public/) holds 113 EEC-IV, 51 EEC-V and 4 unknown-layout `.bin` files (13 owner-supplied ones added 2026-11-23), each with size, sha256, validation result and source URL in [`public/catalog.tsv`](./public/catalog.tsv) ([`public/README.md`](./public/README.md)). Synthetic CPU test programs are in [`test-programs/`](./test-programs/). None of them is a BOA image.
 
 **BOA (2026-08-03 hunt, unchanged):** Priority catch codes **1GAA**, **1GAB**, and **BABY** (Ford Scorpio Cosworth BOA EMA-100) have **no known public direct-download binaries** after an expanded hunt (web, GitHub, archive.org CDX, eectuning Wayback threads, Moates strategy list). Historical **private** TwEECer J3 dumps of **1GAA** are documented on eectuning but never hosted. Acquisition path remains: J3 read from physical EMA-100 modules (TwEECer / Moates). See [MANIFEST.md](./MANIFEST.md) for query log, owner leads, and anti-substitution rules (no ANTI/GHAJ0).
 
