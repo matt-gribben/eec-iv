@@ -12,6 +12,7 @@
 use crate::cpu::{Cpu, Event};
 use crate::ledger::{BenchProfile, LedgerRef, Pin, SelfTestProfile};
 use crate::periph::STATES_PER_SECOND;
+use crate::power::{self, ModulePower, PowerEdge, Supply};
 use crate::sto::{self, StoBlock};
 
 /// Something that updates module inputs from module outputs.  Called before every instruction.
@@ -29,6 +30,28 @@ pub trait InputModel {
     fn owned_hsi(&self) -> u8 {
         0
     }
+
+    /// The module's supply changed (key position, or the module powered on or off).
+    fn set_supply(&mut self, _supply: Supply) {}
+
+    /// Volts at the module's VPWR pins, when the model has a battery.
+    fn vpwr(&self) -> Option<f64> {
+        None
+    }
+
+    /// The engine runs (a START held until running springs back to On).
+    fn running(&self) -> bool {
+        false
+    }
+
+    /// The model has a starter, so the key may go to START.
+    fn can_crank(&self) -> bool {
+        false
+    }
+
+    /// The module just powered up (its CPU was reset with the plant attached): re-sync whatever
+    /// the model tracks of the module's outputs, without stopping the plant.
+    fn power_on(&mut self, _cpu: &mut Cpu) {}
 }
 
 /// No reactive inputs.
@@ -174,6 +197,27 @@ pub fn run_seconds(cpu: &mut Cpu, model: &mut dyn InputModel, seconds: f64) -> R
             _ => {}
         }
         s.instructions += 1;
+    }
+    s
+}
+
+/// [`run_seconds`] with module power: each slot goes through [`power::slot`], so the key's
+/// spring return and unpowered time apply. `instructions` counts only executed slots. On a power-on
+/// edge the model is told ([`InputModel::power_on`]).
+pub fn run_seconds_powered<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, seconds: f64) -> RunSummary {
+    let end = cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
+    let mut s = RunSummary::default();
+    while cpu.states < end {
+        let slot = power::slot(cpu, model, power, Cpu::step);
+        match slot.event {
+            Some(Event::Illegal { .. }) => s.illegal += 1,
+            Some(Event::WatchdogReset) => s.watchdog_resets += 1,
+            _ => {}
+        }
+        s.instructions += slot.event.is_some() as u64;
+        if slot.edge == Some(PowerEdge::On) {
+            model.power_on(cpu);
+        }
     }
     s
 }

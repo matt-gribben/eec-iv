@@ -32,6 +32,7 @@ pub mod ignition;
 pub mod image;
 pub mod ledger;
 pub mod periph;
+pub mod power;
 pub mod routine;
 pub mod session;
 pub mod sha256;
