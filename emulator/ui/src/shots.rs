@@ -50,6 +50,8 @@ struct Out {
     dir: PathBuf,
     keep: Option<Vec<String>>,
     bounds: BTreeMap<String, Panels>,
+    /// The machine at each main-window shot: its state count and the PC the panels show.
+    machine: BTreeMap<String, (u64, u16)>,
 }
 
 impl Out {
@@ -326,6 +328,12 @@ impl Session {
         std::fs::write(out.dir.join("bounds").join(format!("{name}.txt")), bounds_text(&bounds)).expect("bounds file");
         println!("{} ({}x{})", path.display(), img.width(), img.height());
         out.bounds.insert(name.to_string(), bounds);
+        if win == self.main {
+            let at = self.app(|a, _, _| a.machine.cpu.as_ref().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running, a.pc_mark, c.pc))));
+            if let Some(at) = at {
+                out.machine.insert(name.to_string(), at);
+            }
+        }
     }
 
     fn shot_main(&mut self, out: &mut Out, name: &str) {
@@ -1119,7 +1127,7 @@ fn shots() {
             ThemeKind::Modern => base.join("ui-after"),
             ThemeKind::Retro => base.join("ui-retro/shots"),
         };
-        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new() };
+        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new(), machine: BTreeMap::new() };
         shoot_all(kind, &rom, other.as_deref(), &mut out);
         sets.push((kind, out));
     }
@@ -1148,7 +1156,17 @@ fn shots() {
             entries.insert(name.clone(), entry);
         }
         std::fs::write(&file, entries.into_values().collect::<String>()).expect("comparison file");
-        assert!(differ.is_empty(), "panel bounds differ between the themes in {differ:?}");
+        // The run is driven in simulated time only, so both themes reach every main-window shot
+        // with the same machine: the same state count and the same PC shown.
+        let mut machine = Vec::new();
+        for (name, m) in &modern.machine {
+            if let Some(r) = retro.machine.get(name).filter(|r| *r != m) {
+                let line = format!("{name}: states {} PC {:04X} (Modern), states {} PC {:04X} (Retro)", m.0, m.1, r.0, r.1);
+                println!("{line}");
+                machine.push(line);
+            }
+        }
+        assert!(differ.is_empty() && machine.is_empty(), "panel bounds differ between the themes in {differ:?}; the machine differs in {machine:?}");
     }
 }
 

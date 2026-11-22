@@ -309,6 +309,10 @@ pub struct EecApp {
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
+    /// The screenshot harness's simulated time: the `now` of the frame it last drove, which
+    /// [`EecApp::now`] returns in place of the wall clock.
+    #[cfg(all(test, feature = "shots"))]
+    sim_now: Option<Instant>,
     pub(crate) banner: Option<Banner>,
     /// Why the emulator last stopped by itself (breakpoint, illegal opcode, watchdog reset), for
     /// the run chip; Run, Step, Reset, Key cycle and Open clear it.
@@ -498,6 +502,8 @@ impl EecApp {
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
+            #[cfg(all(test, feature = "shots"))]
+            sim_now: None,
             banner: None,
             stop: None,
             toasts: Vec::new(),
@@ -644,10 +650,20 @@ impl EecApp {
         }
     }
 
+    /// The app's clock: the wall clock, or under the screenshot harness the simulated time of the
+    /// frame it drives, so no timestamp the app takes reads the wall clock inside a simulated run.
+    fn now(&self) -> Instant {
+        #[cfg(all(test, feature = "shots"))]
+        if let Some(t) = self.sim_now {
+            return t;
+        }
+        Instant::now()
+    }
+
     pub(crate) fn rebase_clock(&mut self) {
         self.pacer.reset();
         self.meter.reset();
-        self.last_tick = Instant::now();
+        self.last_tick = self.now();
     }
 
     pub(crate) fn start_run(&mut self) {
@@ -774,7 +790,10 @@ impl EecApp {
     fn after_key_cycle(&mut self) {
         self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
         self.stop = None;
-        self.rebase_clock();
+        // Inside a frame (a routine's key cycle) `last_tick` is that frame's start, and from Cmd-K
+        // under one tick old: only the pacer and meter restart, so no catch-up burst follows.
+        self.pacer.reset();
+        self.meter.reset();
         self.show_pc(true);
     }
 
@@ -1117,6 +1136,11 @@ impl EecApp {
     // ------------------------------------------------------------------ run loop
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Under the harness a timer wake (a hover's test clock) runs a frame at the simulated time.
+        #[cfg(all(test, feature = "shots"))]
+        if let Some(t) = self.sim_now {
+            return self.frame(t, &move || t, window, cx);
+        }
         self.frame(Instant::now(), &Instant::now, window, cx);
     }
 
@@ -1216,10 +1240,10 @@ impl EecApp {
         let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
         if self.machine.break_on.watchdog {
             self.seen_wd_resets = resets; // the run chip already says so
-        } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| t.elapsed() >= WD_TOAST_EVERY) {
+        } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| self.now().duration_since(t) >= WD_TOAST_EVERY) {
             let n = resets - self.seen_wd_resets;
             self.seen_wd_resets = resets;
-            self.last_wd_toast = Some(Instant::now());
+            self.last_wd_toast = Some(self.now());
             struct WdToast;
             window.push_notification(
                 Notification::warning(watchdog_toast(n, resets)).id::<WdToast>(),
@@ -1234,12 +1258,14 @@ impl EecApp {
 impl EecApp {
     /// Runs the loop for `wall` of simulated wall time, one [`TICK`] frame at a time, as the
     /// timer task would with every frame on time: the same budgets, routine polling and slider
-    /// syncs, but reproducible.
+    /// syncs, but reproducible. Inside, [`EecApp::now`] is the frame's own time, so a rebase (a
+    /// routine's key cycle, a speed change) never reads the wall clock into the run.
     pub(crate) fn run_for(&mut self, wall: Duration, window: &mut Window, cx: &mut Context<Self>) {
-        let mut t = self.last_tick;
+        let mut t = self.sim_now.unwrap_or(self.last_tick);
         for _ in 0..wall.as_millis() / TICK.as_millis() {
             t = t.max(self.last_tick) + TICK;
             let now = t;
+            self.sim_now = Some(now);
             self.frame(now, &move || now, window, cx);
         }
     }
