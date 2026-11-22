@@ -55,10 +55,10 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   without it a shot would show the underline still under the previous tab.
 - Every launch but one deletes the scratch settings file first, so each starts at the default
   split (the split launch's second half reads back what its first half saved).
-- Tooltip shots (26, 28, 29 and 38-45) rest the mouse on the centre of the control's probe
+- Tooltip shots (26, 28, 29, 38-45 and 48) rest the mouse on the centre of the control's probe
   (`@tb-open`, `@tb-key-cycle`, the Engine segment of `vehicle-select`; `@mask-08`, `@bidi-3`,
-  `@readout-ect`, `@ad-meter-8`, `@dash-lamp`; or a point inside `status-counters` or the `@hsi-0`
-  row), advance the test clock past the tooltip delay and wait 0.5 s for the fade. The clock also
+  `@readout-ect`, `@ad-meter-8`, `@dash-lamp`, `@key-start`; or a point inside `status-counters`
+  or the `@hsi-0` row), advance the test clock past the tooltip delay and wait 0.5 s for the fade. The clock also
   wakes the app's timer task, so they are taken last in their launch, with the emulator paused. The harness binds the app's keys
   (`app::bind_keys`), so tooltips show the bindings.
 - Checks the run makes (it fails otherwise): the Vehicle tab's controls column and fault switches
@@ -91,6 +91,14 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   segments, Ctrl-1 to 3 the speed; Cmd-L puts the keys in go-to (Space there does not run), Esc
   gives them back to the window (Space runs again); View > Theme switches the theme and the menu
   marks it.
+- Key checks (47): the toolbar's key and the Vehicle header's are drawn; a click on Off powers
+  the ECU off and one on On back up; a pointer held on the toolbar's Start keeps the key at Start
+  and let go outside the control springs it back to On; C down presses the starter and C up lets
+  it go; `[` steps to Acc and `]` back to On; Start runs the engine and leaves the key at On.
+- Phase checks (49-51): from the key Off the phase is Unpowered; the dashboard's key row is
+  drawn under its lamps; each shot is taken in the phase it names (Prime with under 0.5 s of the
+  prime left, Crank, Warm-up past Atmr1 50); the Vehicle tab has its phase strip and the status
+  bar its phase.
 - Routine list check (14): a click on the selected routine gives the list the keys; Down, End and
   Home move the selection.
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
@@ -169,6 +177,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 44 | 43 with the right column scrolled, the mouse on the name of HSI pin 0, PIP, which the engine drives (the definition with the pin, then the source) |
 | 45 | 44 with the mouse on that pin's frequency and duty |
 | 42 | Instruments opened from 45, Dashboard, the mouse on a lamp (taken last in this launch) |
+| 47 | A fresh launch: Run 2 s, Vehicle tab, Engine (a click); the key Off and On by clicks on the toolbar's key, Start held there and let go outside it, C down and up, `[` and `]`; Start, 6 s, running with the key back at On, paused (the rotary key and VPWR lamp at the left of the header) |
+| 48 | 47 with the mouse on the rotary key's Start (its definition tooltip, with C) |
+| 49 | A fresh launch: Run 2 s, Engine, Instruments on the Dashboard; the key Off, 0.5 s, On, run a frame at a time until the prime has under 0.5 s left, paused (the key row: the labelled rotary key, the strip with Power-up passed and Prime current) |
+| 50 | 49, then Start (until running), run a frame at a time until the phase is Crank, paused |
+| 51 | 50, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

@@ -1,0 +1,17 @@
+name Cold start by key
+about Start at -7 °C with the key and warm up at 10x until the loop closes
+ambient -7
+engine-temp -7
+warmup 10
+key off
+wait 2
+key on
+wait 2
+key start
+expect running
+wait until phase warm-up timeout 120
+expect phase warm-up
+wait until phase closed-loop timeout 180
+expect closed-loop
+expect phases crank after-start warm-up closed-loop
+warmup 1

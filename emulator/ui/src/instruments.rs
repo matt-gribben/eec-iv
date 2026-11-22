@@ -14,8 +14,11 @@ use crate::gauge::Gauge;
 use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens};
 use crate::units;
+use crate::key_switch::{self, Let, Press};
+use crate::phase_strip::{self, StripModel};
 use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::A9lReadings;
+use eec_emu::power::KeyPosition;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -52,6 +55,8 @@ pub struct Instruments {
     /// Show λ tables as air/fuel ratio.
     afr: bool,
     _refresh: Task<()>,
+    /// Lets the starter go when this window loses focus.
+    _activation: Subscription,
 }
 
 /// What a frame needs from the machine, copied out so rendering does not hold the app borrowed.
@@ -82,6 +87,14 @@ struct Snap {
     points: Vec<(f64, f64)>,
     /// Lookup positions for the selected function.
     func_hit: Option<FuncHit>,
+    /// The ignition key, whether the ECU has VPWR, and whether a routine drives the key (it is
+    /// then an indicator); each position's gate.
+    key: KeyPosition,
+    module_on: bool,
+    locked: bool,
+    key_gates: [Result<(), &'static str>; 4],
+    /// The start-phase strip: the reading and the history since the ECU last powered up.
+    phase: Option<StripModel>,
 }
 
 struct EngineSnap {
@@ -114,6 +127,14 @@ impl Instruments {
         });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // A blur here lets the starter go too, as in the main window (C held in this window).
+        let activation = cx.observe_window_activation(window, |this: &mut Instruments, window, cx| {
+            if !window.is_window_active() {
+                this.on_app(cx, |a, _| {
+                    a.starter_let(crate::key_switch::Let::Blur);
+                });
+            }
+        });
         Instruments {
             app,
             focus,
@@ -127,6 +148,7 @@ impl Instruments {
             reveal: false,
             afr: false,
             _refresh: refresh,
+            _activation: activation,
         }
     }
 
@@ -235,6 +257,12 @@ impl Instruments {
             cells,
             points,
             func_hit,
+            key: m.power().key(),
+            module_on: m.power().module_on(),
+            locked: app.routine_running(),
+            key_gates: crate::key_switch::POSITIONS.map(|(p, _)| app.key_gate(p)),
+            // Gate: CONSUMERS[phase] "ui phase strip" (Estimated without it).
+            phase: crate::phase_strip::of(m),
         })
     }
 }
@@ -341,7 +369,7 @@ impl Render for Instruments {
             None => div().into_any_element(),
             Some(s) if !s.has_rom => div().into_any_element(),
             Some(s) => match self.tab {
-                0 => self.render_dash(&s, window).into_any_element(),
+                0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
                 _ => self.render_curves(&s, cx).into_any_element(),
             },
@@ -414,6 +442,8 @@ pub(crate) struct DashValues {
 const DASH_PAD: f32 = 12.0;
 const DASH_CENTRE_W: f32 = 250.0;
 pub(crate) const DASH_LAMPS_H: f32 = 24.0;
+/// The key row under the lamps: the rotary key (labelled) beside the start-phase strip, px.
+pub(crate) const DASH_KEY_H: f32 = 44.0;
 const DASH_GAP_BIG: f32 = 16.0;
 const DASH_GAP_SMALL: f32 = 12.0;
 const DASH_ROW_GAP: f32 = 12.0;
@@ -444,14 +474,14 @@ fn ecu_mode(r: Option<&A9lReadings>) -> Option<EcuMode> {
     }
 }
 
-/// The dial diameters for a dashboard body `w` x `h` px: the tachometer and speedometer, and the
-/// six small dials. The small dials share the width; the large ones take what is left of the
+/// The dial diameters for a dashboard body `w` x `h` px (less the lamp row and the key row): the
+/// tachometer and speedometer, and the six small dials. The small dials share the width; the large ones take what is left of the
 /// height, at most 1.8 times a small one.
 pub(crate) fn dial_sizes(w: f32, h: f32) -> (f32, f32) {
     let inner = w - 2.0 * DASH_PAD;
     let small_w = (inner - 5.0 * DASH_GAP_SMALL) / 6.0;
     let big_w = (inner - DASH_CENTRE_W - 2.0 * DASH_GAP_BIG) / 2.0;
-    let avail_h = h - 2.0 * DASH_PAD - DASH_LAMPS_H - 2.0 * DASH_ROW_GAP;
+    let avail_h = h - 2.0 * DASH_PAD - DASH_LAMPS_H - DASH_KEY_H - 3.0 * DASH_ROW_GAP;
     let small = small_w.min(avail_h * 0.38).clamp(110.0, 200.0).floor();
     let big = big_w.min(avail_h - small).min(small * 1.8).clamp(180.0, 360.0).floor();
     (big, small)
@@ -502,7 +532,7 @@ pub(crate) const ECT_SCALE: (f64, f64, f64, f64) = (-40.0, 260.0, 60.0, 20.0);
 pub(crate) const ECT_SCALE_C: (f64, f64, f64, f64) = (-40.0, 140.0, 40.0, 10.0);
 
 impl Instruments {
-    fn render_dash(&self, s: &Snap, window: &Window) -> Stateful<Div> {
+    fn render_dash(&self, s: &Snap, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = theme::tok();
         let c = t.c;
         let e = s.engine.as_ref();
@@ -578,8 +608,48 @@ impl Instruments {
             .items_center()
             .bg(c.bg)
             .child(theme::probe(lamps, "dash-lamps"))
+            .child(theme::probe(self.render_key_row(s, cx), "dash-key-row"))
             .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(dial(tach, 6, t)).child(centre).child(dial(speedo, 7, t)))
             .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| dial(g, i, t))))
+    }
+}
+
+impl Instruments {
+    /// The key row under the lamps: the rotary key (labelled) and its VPWR lamp, then the
+    /// start-phase strip: the chips and the region, and under them the detail line and the badges.
+    /// The key acts on the main window's machine; Start is held while the pointer is down on it.
+    // Gate: CONSUMERS[phase] "ui phase strip" (the snapshot's strip; Estimated without it).
+    fn render_key_row(&self, s: &Snap, cx: &mut Context<Self>) -> Div {
+        let key = key_switch::rotary(
+            s.key,
+            s.module_on,
+            key_switch::ROTARY_DASH,
+            s.key_gates,
+            s.locked,
+            cx.listener(|this, p: &KeyPosition, window, cx| {
+                let p = *p;
+                this.on_app(cx, |a, _| a.set_key(p));
+                window.focus(&this.focus, cx);
+            }),
+            cx.listener(|this, down: &bool, window, cx| {
+                if *down {
+                    this.on_app(cx, |a, _| a.starter_press(Press::Pointer));
+                    window.focus(&this.focus, cx);
+                } else {
+                    this.on_app(cx, |a, _| {
+                        a.starter_let(Let::PointerUp);
+                    });
+                }
+            }),
+        );
+        let strip = s.phase.as_ref().map(|m| {
+            v_flex()
+                .flex_none()
+                .gap_1()
+                .child(phase_strip::chips(m, "dash-chip"))
+                .child(h_flex().gap_3().child(phase_strip::detail(m, "dash-detail")).child(phase_strip::badges(m, "dash-badge")))
+        });
+        h_flex().w_full().h(px(DASH_KEY_H)).flex_none().justify_center().items_start().gap_3().child(theme::probe(key, "@dash-key")).children(strip)
     }
 }
 
@@ -1236,7 +1306,7 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{EcuMode, ecu_mode, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -1255,8 +1325,8 @@ mod tests {
         assert_eq!(ecu_mode(Some(&r(false, false, 0.0))), None);
     }
 
-    /// L11: the dials are sized from the window, and the lamp row, the large dials with the
-    /// centre column and the six small dials fit its width and height.
+    /// L11: the dials are sized from the window, and the lamp row, the key row, the large dials
+    /// with the centre column and the six small dials fit its width and height.
     #[test]
     fn dials_fit_the_window() {
         for (w, h) in WINDOWS {
@@ -1265,11 +1335,28 @@ mod tests {
             let inner = w - 2.0 * DASH_PAD;
             assert!(2.0 * big + DASH_CENTRE_W + 2.0 * DASH_GAP_BIG <= inner, "{w}x{h}: large row {big}");
             assert!(6.0 * small + 5.0 * DASH_GAP_SMALL <= inner, "{w}x{h}: small row {small}");
-            assert!(DASH_LAMPS_H + big + small + 2.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: {big} + {small} too tall");
+            assert!(DASH_LAMPS_H + DASH_KEY_H + big + small + 3.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: {big} + {small} too tall");
             assert!(big > small, "{w}x{h}: the tachometer is the larger dial");
         }
         // Not fixed: a wider window gets larger dials.
         assert!(dial_sizes(1240., 730.).1 > dial_sizes(900., 530.).1);
+    }
+
+    /// The key row fits the narrowest window: the labelled rotary key and its VPWR lamp, then
+    /// the six chips and the region chip at their widest, `gap_3` apart; and the key's height
+    /// (the dial and its labels) and two lines of the strip fit the row.
+    #[test]
+    fn the_key_row_fits_the_window() {
+        use crate::key_switch::{ROTARY_DASH, rotary_h, switch_w};
+        use crate::phase_strip::chips_row_w;
+        let t = crate::theme::tok();
+        for (w, _) in WINDOWS {
+            let inner = w - 2.0 * DASH_PAD;
+            let row = switch_w(ROTARY_DASH) + 12.0 + chips_row_w(t.t_note);
+            assert!(row <= inner, "{w}: key row {row} in {inner}");
+        }
+        assert!(rotary_h(ROTARY_DASH) <= DASH_KEY_H);
+        assert!(2.0 * (t.t_note * 1.3 + 2.0 * t.chip_py + 2.0) + 4.0 <= DASH_KEY_H, "two strip lines");
     }
 
     fn worst_case() -> DashValues {

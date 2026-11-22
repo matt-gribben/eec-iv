@@ -13,7 +13,9 @@
 //! a substring of the offending string); an entry that allows nothing fails the test, so the
 //! list only shrinks as the copy is fixed.
 
-use eec_emu::engine::EngineSim;
+use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::phase::{PhaseReadout, PhaseSource, StartPhase};
+use eec_emu::power::{KeyPosition, Release};
 use eec_emu::routine::{self, RoutineHost, RoutineRun};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -307,10 +309,28 @@ fn is_cfg_test(toks: &[(Tok, usize)], i: usize) -> bool {
 // --------------------------------------------------------------------------------- the values
 
 /// A routine host with a fake clock: no CPU, an engine that is never stepped (it "starts" as soon
-/// as it is cranked), no module readings, no codes.
+/// as it is cranked), no module readings, no codes. It has a key, and a phase that follows the key
+/// and the engine's mode, so the key and phase lines run as far as on a real host.
 struct StubHost {
     t: f64,
     engine: Option<EngineSim>,
+    key: KeyPosition,
+    history: Vec<(f64, StartPhase)>,
+}
+
+impl StubHost {
+    fn new(engine: Option<EngineSim>) -> StubHost {
+        StubHost { t: 0.0, engine, key: KeyPosition::On, history: Vec::new() }
+    }
+
+    fn stub_phase(&self) -> StartPhase {
+        match (self.key.vpwr(), self.engine.as_ref().map(|e| e.ctl.mode)) {
+            (false, _) => StartPhase::Unpowered,
+            (true, Some(EngineMode::Crank)) => StartPhase::Crank,
+            (true, Some(EngineMode::Run)) => StartPhase::Running,
+            _ => StartPhase::KeyOn,
+        }
+    }
 }
 
 impl RoutineHost for StubHost {
@@ -330,6 +350,25 @@ impl RoutineHost for StubHost {
     fn codes(&mut self) -> Vec<eec_emu::sto::StoBlock> {
         Vec::new()
     }
+    /// Records the position; START cranks the stub engine, as `start` does.
+    fn set_key(&mut self, position: KeyPosition, _: Release) -> Result<(), String> {
+        match (position, self.engine.as_mut()) {
+            (KeyPosition::Start, None) => return Err("START needs an engine to crank".into()),
+            (KeyPosition::Start, Some(e)) if e.ctl.mode != EngineMode::Run => e.ctl.mode = EngineMode::Crank,
+            (p, Some(e)) if !p.ignition() => e.ctl.mode = EngineMode::Off,
+            _ => {}
+        }
+        self.key = position;
+        self.history.push((self.t, self.stub_phase()));
+        Ok(())
+    }
+    fn phase(&self) -> Option<PhaseReadout> {
+        let source = if self.engine.is_some() { PhaseSource::Plant } else { PhaseSource::PowerOnly };
+        Some(PhaseReadout::bare(self.stub_phase(), source, self.key, self.key.vpwr()))
+    }
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.history.clone()
+    }
 }
 
 /// An engine of the first built-in ledger that declares one.
@@ -344,12 +383,12 @@ fn routine_strings() -> BTreeSet<String> {
     for (file, text) in routine::BUILTIN {
         let r = routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
         for with_engine in [true, false] {
-            let mut host = StubHost { t: 0.0, engine: with_engine.then(any_engine) };
+            let mut host = StubHost::new(with_engine.then(any_engine));
             let mut run = RoutineRun::new(r.clone());
             while run.is_running() && host.t < 5000.0 {
                 run.poll(&mut host);
-                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == eec_emu::engine::EngineMode::Crank) {
-                    e.ctl.mode = eec_emu::engine::EngineMode::Run;
+                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == EngineMode::Crank) {
+                    e.ctl.mode = EngineMode::Run;
                 }
                 host.t += 0.25;
             }
@@ -358,7 +397,7 @@ fn routine_strings() -> BTreeSet<String> {
                 out.insert(why.clone());
             }
         }
-        let mut host = StubHost { t: 0.0, engine: Some(any_engine()) };
+        let mut host = StubHost::new(Some(any_engine()));
         let mut run = RoutineRun::new(r.clone());
         run.poll(&mut host);
         run.cancel(&mut host);
@@ -489,6 +528,11 @@ fn routine_strings_cover_the_built_ins() {
     let s = routine_strings();
     assert!(s.len() >= 60, "only {} distinct routine log lines", s.len());
     assert!(s.iter().any(|l| l.starts_with("gear ")), "gear steps ran");
+    // The key routines run past their key steps on the stub: the starter, the phase checks and
+    // what follows them.
+    for start in ["key off", "key start: cranking", "key start for ", "phases", "phase warm-up", "wait until phase closed-loop", "throttle 0 %"] {
+        assert!(s.iter().any(|l| l.starts_with(start)), "no routine line starts with {start:?}");
+    }
 }
 
 #[test]

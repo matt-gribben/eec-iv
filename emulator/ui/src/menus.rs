@@ -14,6 +14,12 @@ use gpui_kit::*;
 pub struct MenuState {
     pub has_rom: bool,
     pub can_key_cycle: bool,
+    /// The key may go to Off and Acc (the key-cycle profile, no routine running).
+    pub can_key_off: bool,
+    /// The key may go to On (a ROM, no routine running).
+    pub can_key_on: bool,
+    /// The key may go to Start (the engine profile and vehicle, no routine running).
+    pub can_crank: bool,
     pub speed: Speed,
     pub break_on: BreakOn,
     pub trace: bool,
@@ -35,6 +41,11 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Step", StepOnce).disabled(!s.has_rom),
             item("Reset", ResetMachine).disabled(!s.has_rom),
             item("Key cycle", KeyCycle).disabled(!s.can_key_cycle),
+            MenuItem::separator(),
+            item("Key off", KeyOff).disabled(!s.can_key_off),
+            item("Key acc", KeyAcc).disabled(!s.can_key_off),
+            item("Key on", KeyOn).disabled(!s.can_key_on),
+            item("Crank (hold)", CrankHold).disabled(!s.can_crank),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Speed").items([
                 speed(Speed::X1.label(), Box::new(SpeedX1), Speed::X1),
@@ -100,7 +111,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -116,6 +127,10 @@ mod tests {
             ("Run > Step", Some("f10")),
             ("Run > Reset", Some("cmd-r")),
             ("Run > Key cycle", Some("cmd-k")),
+            ("Run > Key off", None),
+            ("Run > Key acc", None),
+            ("Run > Key on", None),
+            ("Run > Crank (hold)", None),
             ("Run > Speed > 1x", Some("ctrl-1")),
             ("Run > Speed > 10x", Some("ctrl-2")),
             ("Run > Speed > Max", Some("ctrl-3")),
@@ -161,6 +176,20 @@ mod tests {
         }
     }
 
+    /// The key's items, which run what the key controls do, have definitions (`menu.NAME`).
+    #[test]
+    fn key_items_have_definitions() {
+        let bar = menus(&state());
+        let run = bar.iter().find(|m| m.name.as_ref() == "Run").expect("Run");
+        let mut all = Vec::new();
+        items(run, "Run", &mut all);
+        let keys: Vec<_> = all.iter().filter_map(|(p, _)| p.strip_prefix("Run > ")).filter(|n| n.starts_with("Key ") || n.starts_with("Crank")).collect();
+        assert_eq!(keys, ["Key cycle", "Key off", "Key acc", "Key on", "Crank (hold)"]);
+        for name in &keys[1..] {
+            assert!(crate::glossary::def(&format!("menu.{name}")).is_some(), "{name}");
+        }
+    }
+
     /// The check marks and enabled states follow the state.
     #[test]
     fn menus_follow_the_state() {
@@ -188,8 +217,8 @@ mod tests {
         assert_eq!(find(&on, "View > Theme > Modern"), (false, false));
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
-        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
-        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
+        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
@@ -199,6 +228,10 @@ mod tests {
         for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "View > Instruments"] {
             assert!(!find(&no_kam, p).1, "{p} stays enabled with a ROM");
         }
+        // The key items follow their own gates: Off and Acc together, On, and the crank.
+        let key = marks(&MenuState { can_key_off: false, can_crank: false, ..state() });
+        assert!(find(&key, "Run > Key off").1 && find(&key, "Run > Key acc").1 && find(&key, "Run > Crank (hold)").1);
+        assert!(!find(&key, "Run > Key on").1, "On needs no profile");
         assert_eq!(find(&off, "Run > Speed > Max"), (true, false));
         assert_eq!(find(&off, "Run > Record trace"), (false, false));
         assert_eq!(find(&off, "View > Theme > Modern"), (true, false));

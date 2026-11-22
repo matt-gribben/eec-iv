@@ -26,11 +26,14 @@ pub enum Control {
     RunKoer,
     /// The STI switch.
     StiSwitch,
+    /// The ignition key's Off and Acc, which power the module off (On and Start need no profile;
+    /// the starter is [`Control::Start`]).
+    KeySwitch,
 }
 
 impl Control {
     #[cfg(test)]
-    pub const ALL: [Control; 10] = [
+    pub const ALL: [Control; 11] = [
         Control::VehicleBench,
         Control::VehicleEngine,
         Control::Start,
@@ -41,6 +44,7 @@ impl Control {
         Control::RunKoeo,
         Control::RunKoer,
         Control::StiSwitch,
+        Control::KeySwitch,
     ];
 
     /// The capability the control needs.
@@ -49,7 +53,7 @@ impl Control {
             Control::VehicleBench => Capability::Bench,
             Control::VehicleEngine | Control::Start | Control::RoutineRunEngine => Capability::Engine,
             Control::Dashboard => Capability::Dashboard,
-            Control::KeyCycle => Capability::KeyCycle,
+            Control::KeyCycle | Control::KeySwitch => Capability::KeyCycle,
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => Capability::SelfTest,
         }
     }
@@ -92,7 +96,7 @@ mod tests {
         let want = |c: Control| match c {
             Control::VehicleBench | Control::VehicleEngine | Control::Start | Control::RoutineRunEngine => "No engine profile for this strategy",
             Control::Dashboard => "No dashboard profile for this strategy",
-            Control::KeyCycle => "No key-cycle profile for this strategy",
+            Control::KeyCycle | Control::KeySwitch => "No key-cycle profile for this strategy",
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",
         };
         let gufb = &Registry::builtin().ledgers[0].profile;

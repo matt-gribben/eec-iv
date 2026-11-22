@@ -1,7 +1,7 @@
 # eec-ui polish spec
 
 
-**Status:** S0 to S8 implemented on branch `ui-polish` (2026-11-21), merged to main `7d3a207`. Built on main since: dashboard lamps show the ECU's own Crank / Underspeed / Run state (`4711ae9`); View > Units (Imperial, Metric, UK), remembered across launches (`0ac22df`, `units.rs`); a definition tooltip on every term, register, bit, pin and readout, from `glossary.rs` (`ce3dc26`). S0 to S8 covered copy, tokens and the Retro theme, message routing, layout L0 to L13, the native menu bar (L10) and the §5.4 shortcuts. Not built: the L14 identity chip popover (no §7 step names it), S9 (each §6 home lands with its feature) and S10 (L15 workspaces). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/); after: [`evidence/ui-after/`](./evidence/ui-after/) (Modern) and [`evidence/ui-retro/shots/`](./evidence/ui-retro/shots/) (Retro), taken by the headless harness ([`evidence/ui-shots/`](./evidence/ui-shots/)).
+**Status:** S0 to S8 implemented on branch `ui-polish` (2026-11-21), merged to main `7d3a207`. Built on main since: dashboard lamps show the ECU's own Crank / Underspeed / Run state (`4711ae9`); View > Units (Imperial, Metric, UK), remembered across launches (`0ac22df`, `units.rs`); a definition tooltip on every term, register, bit, pin and readout, from `glossary.rs` (`ce3dc26`). S0 to S8 covered copy, tokens and the Retro theme, message routing, layout L0 to L13, the native menu bar (L10) and the §5.4 shortcuts. The §6 homes of the ignition switch and the phase strip are built on branch `ignition-switch` (2026-11-22), as recorded in §6. Not built: the L14 identity chip popover (no §7 step names it), the other §6 homes (S9: each lands with its feature) and S10 (L15 workspaces). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/); after: [`evidence/ui-after/`](./evidence/ui-after/) (Modern) and [`evidence/ui-retro/shots/`](./evidence/ui-retro/shots/) (Retro), taken by the headless harness ([`evidence/ui-shots/`](./evidence/ui-shots/)).
 **Basis:**
 - Repo `/Users/matthew/Development/Personal/EEC-IV-Stuff`, main at `6b0f05f`, crate `emulator/ui` (eec-ui, gpui-kit / gpui-component 0.8.1).
 - Merges four audits: copy, visual (24 screenshots in `evidence/ui-before/`), design system, and workflow/IA.
@@ -638,7 +638,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | # | Sev | Change | Files |
 |---|---|---|---|
 | L0 | H | **Strategy identity from the code, not the file name.** Today `labels::for_rom` (labels.rs:51-53, called at machine.rs:367) picks the A9L labels, bench, engine, KAM and MIL bit when the *file name* contains "A9L", while the table definition already comes from the code (`identity::identify(bus).strategy`, tables.rs:540). A renamed A9L file loses the Vehicle modes and Key cycle; a non-A9L file named "A9L" gains them. Pick `Labels` from `identity::identify(bus).strategy`, the same call the definition uses. **Every profile gate (1.1) depends on this, so it lands with or before S1b.** The identity chip (L7, L14) shows the same strategy. | labels.rs:50-53, machine.rs:360-372 |
-| L1 | H | **One bottom-panel height, user resizable.** Replace the fixed `HEIGHT 210` (bottom.rs:16) and the Routines `HEIGHT 360` (routines.rs:17) with `v_resizable` (gpui-component `resizable.rs:34`) between the columns and the bottom panel. Default 300, minimum 180, maximum 60 % of the window. Keep the size for the session (persist it once a settings file exists). This removes the 150 px jump between tabs (shots 12 vs 14) and the clipped Engine controls. | app.rs:799-840, panels/bottom.rs:54-66, panels/routines.rs:17 |
+| L1 | H | **One bottom-panel height, user resizable.** Replace the fixed `HEIGHT 210` (bottom.rs:16) and the Routines `HEIGHT 360` (routines.rs:17) with `v_resizable` (gpui-component `resizable.rs:34`) between the columns and the bottom panel. Default 300 (324 since the ignition switch: 300 plus the Vehicle tab's 24 px phase strip, `settings::BOTTOM_DEFAULT`; a settings file that saved 300 keeps 300), minimum 180, maximum 60 % of the window. Keep the size for the session (persist it once a settings file exists). This removes the 150 px jump between tabs (shots 12 vs 14) and the clipped Engine controls. | app.rs:799-840, panels/bottom.rs:54-66, panels/routines.rs:17 |
 | L2 | H | **Fixed tab labels.** `Memory  HSO log  Trace  Vehicle  Routines`. Counts and state move into each tab's own header row, right aligned, mono, grouped: `10,000 events`, `1,000 instructions`. Routine running state goes to the status bar (L3). | panels/bottom.rs:47-52, 70-80 |
 | L3 | H | **Status bar at the bottom edge, fixed slots.** Move `render_status` below the bottom panel (SURFACE, 22 px, T_NOTE). Details in the three rows below. | panels/toolbar.rs:181-221, app.rs:836-840 |
 | | | Slots, left to right: run chip (fixed width; `No ROM`, `Running`, `Paused`, `Stopped  {reason}` in ERROR for breakpoint or illegal, WARN for watchdog); `Time`; `Speed`; then, when Vehicle is Engine, a vehicle strip `{rpm} rpm  λ {a}/{t}  Spark {s}°  Load {l} %  CL/OL`; `MIL` indicator; routine segment `{name}  Step {a}/{b}` while running (click opens Routines); then right aligned the debugger counters `Instructions  WD kicks  WD resets  Illegal  Interrupts  Breakpoints`. | |
@@ -802,7 +802,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 - Homes are specified here only. **Nothing is rendered before its feature ships:** no placeholder tab, no disabled stub, no `Faults 0` segment.
 - Where the plan docs in `emulator/docs/plans/` propose copy that breaks the rules, the replacement is given.
 
-**Ignition switch** (`ignition-switch.md` section 3.6):
+**Ignition switch** (`ignition-switch.md` section 3.6). **Built** (branch `ignition-switch`, 2026-11-22; shots 47 and 48) as specified here, except:
+- The rotary in the Vehicle header is 24 px across, with no position labels and no spring arrow, because the 28 px header row cannot grow. Labels show from 32 px up, so only the dashboard's rotary has them. The toolbar control is the precise one.
+- `[` and `]` step the key along Off, Acc, On (never into Start). The Run menu's Crank (hold) cannot be held, so it cranks until the engine runs (10 s at most), as the Vehicle tab's Start does.
+- While a routine runs, the key is an indicator with the tooltip `Routine running`, and the Vehicle tab's Start is disabled for any routine.
+
+As specified:
 - **Home:**
   - A compact segmented control in the toolbar transport group: `Off | Acc | On | Start`. Start is momentary: held while the mouse is down, spring return on release or on window blur.
   - The full rotary `key_switch.rs` widget goes at the left of the Vehicle tab header, and at the left of the dashboard's top row (as the plan says).
@@ -817,7 +822,13 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - The "VPWR" lamp is kept.
   - Starter overrun badge: `Starter overrun`.
 
-**Phase strip** (`phase_strip.rs`):
+**Phase strip** (`phase_strip.rs`). **Built** (branch `ignition-switch`, 2026-11-22; shots 49-51) as specified here, with these choices the spec left open:
+- **Labels.** Each of the 15 phases has its own label and `phase.<label>` glossary key. The two self-test phases read `KOEO` and `KOER`, not `Self-test`. `Unpowered` shows in the status-bar segment while the ECU is off.
+- **The chip an off-line phase takes.** Key-on, Clear flood, Underspeed and KOEO take Crank's (the engine is not yet running). Open loop, KOER and the estimate's Running take Closed loop's. Stalling takes the place of the last chip phase before it (After-start if none). Unpowered lights no chip and shows no times.
+- **Passed times.** Prime reads about 0.89 s after a full prime from key-on, not 1.00 s: the pump's 1 s counts from power-up, and its first 0.11 s is Power-up.
+- **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). The status-bar segment takes only the room the counters leave, so it gives way before any counter. At the default 1280 px window it shows with the Engine vehicle and the MIL, but not with the MIL alone or while a routine runs.
+
+As specified:
 - **Home:** below the Vehicle tab header, full width, and in the dashboard's top row. The current phase also appears as a status-bar segment after the vehicle strip.
 - **Chips:** `Power-up  Prime  Crank  After-start  Warm-up  Closed loop`.
   - Separated by `gap_2`, with no arrows.

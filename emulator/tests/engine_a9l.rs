@@ -173,8 +173,10 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
     let plan: [(f64, f64, f64, f64); 6] =
         // (seconds, rpm, throttle, mph)
         [(60.0, 700.0, 0.0, 0.0), (40.0, 1800.0, 0.15, 30.0), (60.0, 2500.0, 0.25, 40.0), (40.0, 1200.0, 0.05, 20.0), (60.0, 700.0, 0.0, 0.0), (40.0, 3000.0, 0.3, 55.0)];
-    // `started` has already run 5 s since the engine started (Cranking cleared within the first
-    // half second of that).
+    // `started` cranks in a 3 s window, where Run comes 0.5 s or more after the crank starts (the
+    // crank gate) and Cranking clears soon after, then runs 5 s more. So `t` starts at 5 while
+    // Atmr1 (seconds since Cranking cleared) is already a couple of seconds ahead of it; the
+    // window below allows for that (measured: closed loop at t = 58).
     let mut t = 5.0;
     for (secs, rpm, throttle, mph) in plan {
         e.ctl.rpm = rpm;
@@ -448,4 +450,45 @@ fn pulling_spout_gives_ten_degrees_and_the_engine_keeps_running() {
     let r = run(&mut cpu, &mut e, 3.0);
     let adv = e.out.spark_adv.unwrap();
     assert!(!e.ignition_status().los && (adv - r.spark_adv).abs() <= 1.0, "SPOUT back: fired {adv:.1} vs Saftot {}", r.spark_adv);
+}
+
+/// T8 (regression for the crank gate, build plan D3): after 2.5 s powered with the engine
+/// stopped, a legacy crank (`ctl.mode = Crank`) takes at least half a second to become Run. The
+/// gate counts from the crank, not from when the machine was built.
+#[test]
+fn crank_needs_half_a_second_of_firing() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    run(&mut cpu, &mut e, 2.5);
+    e.ctl.mode = EngineMode::Crank;
+    let mut t = 0.0;
+    while e.ctl.mode == EngineMode::Crank && t < 3.0 {
+        run(&mut cpu, &mut e, 0.01);
+        t += 0.01;
+    }
+    eprintln!("Crank to Run in {t:.2} s");
+    assert_eq!(e.ctl.mode, EngineMode::Run, "started within 3 s");
+    assert!(t >= 0.5, "Crank to Run in {t:.2} s, before the 0.5 s gate");
+}
+
+/// T30: a stopped engine set straight to Run (no crank) gets no starter help and stalls, as it
+/// always has: the crank gate fix zeroes the mode time only on entry to Crank.
+#[test]
+fn off_to_run_direct_does_not_self_start() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let mut e = EngineSim::a9l();
+    e.set_temperature(85.0);
+    run(&mut cpu, &mut e, 2.0);
+    e.ctl.mode = EngineMode::Run;
+    let mut top = 0.0f64;
+    for _ in 0..100 {
+        run(&mut cpu, &mut e, 0.01);
+        top = top.max(e.state.rpm);
+    }
+    assert_eq!(top, 0.0, "no starter help on Off to Run");
+    assert_eq!(e.ctl.mode, EngineMode::Off, "it stalls back to Off");
+    assert!(e.state.stalled);
 }

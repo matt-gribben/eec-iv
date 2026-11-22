@@ -389,6 +389,19 @@ impl Cart {
         self.csr_err = 0;
     }
 
+    /// Move the CART's clock to machine state `states` without running anything in between: the
+    /// on edge after unpowered time ([`crate::power`]). Call it before the reset that follows.
+    ///
+    /// INFERENCE (the CART is on the companion chip, which shares the module's supply): while
+    /// the module is unpowered the port runs no frames, sends nothing and hears nothing, so no
+    /// event of the off time may fire, and a host character queued meanwhile can start no
+    /// earlier than the on edge.
+    pub fn rebase(&mut self, states: u64) {
+        self.last_states = states;
+        self.host.uart_free_at = self.host.uart_free_at.max(xtal_at(states));
+        self.next_due = 0;
+    }
+
     /// Software reset, started by writing the CCR with bit 7 set.
     ///
     /// FACT (HWREF §16-3.2.13, Table 16-6): the written CCR value is kept; FLR 0x0F, SC 0, TCR

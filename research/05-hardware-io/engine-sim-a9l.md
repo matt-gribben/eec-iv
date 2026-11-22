@@ -487,20 +487,20 @@ There is no table; the raw value is compared against a single threshold (§7).
 
 ### 7.2 Closed-loop entry (Update_clolp 41a1-42b6 → Clflg 0x210 = 1)
 
-All of these must hold:
+All of these must hold. The rows are in the ROM's test order (4267-42a0, FACT, listing). The first test that fails jumps to 42b3, which sets Olflg (Ree.2) = 1 and Clflg = 0. When every test passes, 42a2-42ae clear Olflg, set Ol_cl_transition (Reb.0) if Olflg was set, and set Clflg = 1. These are Olflg's only writes (42b3 sets it, 42a8 clears it; FACT, grep of the listing for writes to Ree bit 2, indirect writes not excluded). So the first failing row is the reason the strategy takes for open loop, and the emulator reports it that way: the GUFB ledger's `[phase] chain` lists these rows in this order (`emulator/docs/plans/ledger-format.md` §4.17). **INFERENCE**: there is no direct minimum ECT or RPM. Warm-up enters only through the start-temperature timers in row 3.
 
-| # | Condition | Values | Label |
-|---|---|---|---|
-| 1 | **Wrmego** (Ref.2) latched: Check_Timers(0x9a8c) passes **and** Egosss ≥ EGOCL1 [0x9a98] = 1 (at least one EGO crossing) | Start ECT Tcstrt ≥ CThigh [0x9e5e] = 0x55 (**170 °F**) → Atmr1 ≥ **60 s**. 56-170 °F → Atmr1 ≥ **100 s**. ≤ CtLow [0x9e5f] = 0x1C (**56 °F**) → Atmr2 ≥ 3 s after ECT first exceeds TEMPFB [0x9e60] = 0x44 (**136 °F**). Atmr1 = seconds since Cranking cleared | FACT |
-| 2 | Qclol: Load (0x25C) > Min_cl_ld [0x9a9a] = 0xA4 | Any running load | FACT / INFERENCE |
-| 3 | Qtpclol: TP ≤ TPS_Min + Openlpv [0x9a92] = 0x8AC0 | TP less than 555 counts above closed (not WOT) | FACT |
-| 4 | Ppctr = Pipnum [0x9ad1] = 4 | At least 4 PIPs since the last decel event | FACT |
-| 5 | Chkair (R25.6) = 1: thermactor logic 61ca-62b4, Check_Timers(0x93ce) | Hot start Atmr1 ≥ 56 s, mid ≥ 95 s. Dropped during long closed-throttle decels and briefly after high power demand | FACT |
-| 6 | Hspflg = 0, Ldflg = 0 | Not on the RPM/speed limiter; not lugging | FACT |
-| 7 | Mfa_on = 0 (Mfasw [0x8fdd] = 1) | Managed-fuel-air cruise mode off | FACT |
-| 8 | High-load timer: Hltmr_Off, or Hltmr ≤ Ol_time [0x9aa0] = 2 s | | FACT |
+| # | Code | Condition (passes when) | Values | Label |
+|---|---|---|---|---|
+| 1 | 4267 | Qclol (Ree.3) = 1: Load (0x25C) > Min_cl_ld [0x9a9a] = 0xA4 | Any running load | FACT / INFERENCE |
+| 2 | 426a | Qtpclol (R29.2) = 1: TP ≤ TPS_Min + Openlpv [0x9a92] = 0x8AC0 | TP less than 555 counts above closed (not WOT) | FACT |
+| 3 | 426d | **Wrmego** (Ref.2) latched: Check_Timers(0x9a8c) passes **and** Egosss ≥ EGOCL1 [0x9a98] = 1 (at least one EGO crossing) | Start ECT Tcstrt ≥ CThigh [0x9e5e] = 0x55 (**170 °F**) → Atmr1 ≥ [0x9a8c] = **60 s**. 56-170 °F → Atmr1 ≥ [0x9a8d] = **100 s** and Atmr2 ≥ [0x9a8e] (= 0). ≤ CtLow [0x9e5f] = 0x1C (**56 °F**) → Atmr1 ≥ [0x9a8f] (= 0) and Atmr2 ≥ [0x9a90] = 3 s, Atmr2 counting once ECT first exceeds TEMPFB [0x9e60] = 0x44 (**136 °F**). Atmr1 = seconds since Cranking cleared | FACT |
+| 4 | 4270-4274 | Ppctr = Pipnum [0x9ad1] = 4 (`jne`) | At least 4 PIPs since the last decel event | FACT |
+| 5 | 4276 | Chkair (R25.6) = 1: thermactor logic 61ca-62b4, Check_Timers(0x93ce) | Hot start Atmr1 ≥ 56 s, mid ≥ 95 s. Dropped during long closed-throttle decels and briefly after high power demand | FACT |
+| 6 | 4279, 427c | Hspflg (Re7.2) = 0, then Ldflg (Re9.1) = 0 (two tests, in this order) | Not on the RPM/speed limiter; not lugging | FACT |
+| 7 | 427f-428a | Only while APT (0xD0) bit 0 is set: Ctntmr (0x144) ≤ Niold [0x9048] = 0xFF (`jgtu`, unsigned) | APT is −1, 0 or 1, so bit 0 is set at closed throttle (−1 = 0xFF) and at WOT (1), and the test is skipped at part throttle. Ctntmr is a byte, so with stock Niold = 0xFF this row always passes | FACT |
+| 8 | 428c-4293 | Mfa_on (Rec.0) = 0, or Mfasw [0x8fdd] = 0 (`jne`) | Stock Mfasw = 1 (byte at 8fdd), so while managed-fuel-air cruise (MFA) is on the loop opens | FACT |
+| 9 | 4295-42a0 | Hltmr_Off (R29.0) = 1, or Hltmr (0x14C, 1/8 s) ≤ Ol_time [0x9aa0] (`jgtu`, unsigned) | Ol_time = 0x10 = 2 s in Hltmr's 1/8 s units: open loop after 2 s at high load | FACT |
 
-- **INFERENCE**: there is no direct minimum ECT or RPM. Warm-up enters only through the start-temperature timers in row 1.
 - **Recipe for a quick closed loop**:
   1. Start hot: ECT ≤ 180 counts (≥ 170 °F) at crank.
   2. Idle at about 700 RPM with steady TP.

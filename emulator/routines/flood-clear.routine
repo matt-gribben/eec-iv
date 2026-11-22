@@ -1,0 +1,14 @@
+name Flood clear
+about Crank with the throttle wide open: the strategy cuts the fuel, so the engine does not start
+ambient 20
+warmup 1
+engine-temp 20
+key off
+wait 1
+key on
+wait 2
+throttle 100
+key start for 1.5
+expect phases clear-flood
+expect not running
+throttle 0

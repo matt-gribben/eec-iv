@@ -183,6 +183,36 @@ impl Session {
         self.cx.run_until_parked();
     }
 
+    /// Lets `keys` up (one keystroke) in window `win`: the raw key-up a held key ends with.
+    fn key_up(&mut self, win: AnyWindowHandle, keys: &'static str) {
+        self.draw(win);
+        let keystroke = Keystroke::parse(keys).expect("keystroke");
+        self.cx.update_window(win, move |_, w, cx| w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx)).expect("window");
+        self.cx.run_until_parked();
+    }
+
+    /// The left button goes down (`down`) or up at `at` in the main window, with the mouse moved
+    /// there first, drawing before each event as frames would.
+    fn button(&mut self, at: (f32, f32), down: bool) {
+        let p = point(px(at.0), px(at.1));
+        let main = self.main;
+        let pressed = (!down).then_some(MouseButton::Left);
+        let ev = if down {
+            MouseDownEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input()
+        } else {
+            MouseUpEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input()
+        };
+        for ev in [MouseMoveEvent { position: p, pressed_button: pressed, modifiers: Modifiers::default() }.to_platform_input(), ev] {
+            self.draw(main);
+            self.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            self.cx.run_until_parked();
+        }
+        self.draw(main);
+    }
+
     /// Presses the left button at `from`, drags to `to` in steps and releases it, drawing between
     /// events as frames would.
     fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
@@ -601,6 +631,122 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     koeo(kind, rom, out);
     split(kind, rom, out);
     break_on(kind, rom, out);
+    key_switch(kind, rom, out);
+    phases(kind, rom, out);
+}
+
+/// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
+/// wall time), then pauses it. Panics if it never holds, naming `what`.
+fn run_until(s: &mut Session, wall: f64, what: &str, done: impl Fn(&EecApp) -> bool) {
+    let step = crate::run_loop::TICK.as_secs_f64();
+    let mut waited = 0.0;
+    while !s.app(|a, _, _| done(a)) {
+        assert!(waited < wall, "{what}: not reached in {wall} s");
+        s.run(step);
+        waited += step;
+    }
+    s.app(|a, _, _| a.pause());
+}
+
+/// The start-phase strip on the dashboard (49-51), from the key Off: priming after the key goes
+/// On, cranking on Start, and warming up with its checklist.
+fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use eec_emu::phase::StartPhase;
+    use eec_emu::power::KeyPosition;
+    let phase = |a: &EecApp| a.machine.phase().map(|r| r.phase);
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(0.5);
+    // The Dashboard, shown with no time run (show() runs a second, longer than the prime).
+    let (win, ins) = s.instruments();
+    let view = ins.clone();
+    s.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(0, Pick::Default, Pick::Default, false, cx))).expect("Instruments");
+    s.app(|a, _, _| a.set_key(KeyPosition::Off));
+    s.run(0.5);
+    assert_eq!(s.app(|a, _, _| phase(a)), Some(StartPhase::Unpowered), "the key Off");
+    s.app(|a, _, _| a.set_key(KeyPosition::On));
+    run_until(&mut s, 2.0, "priming", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::Prime && r.prime_left_s.is_some_and(|l| l < 0.5)));
+    let b = s.draw(win);
+    assert!(b.contains_key("dash-key-row") && b.contains_key("@dash-key"), "the dashboard's key row");
+    let ([_, ly, _, lh], [_, ky, _, _]) = (b["dash-lamps"], b["dash-key-row"]);
+    assert!(ky >= ly + lh, "the key row under the lamps");
+    s.shot(out, "49-dash-prime", win);
+    // Start until the engine runs; the strip while it cranks.
+    s.app(|a, _, _| a.start_engine());
+    run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
+    s.shot(out, "50-dash-crank", win);
+    // At 10x until warm-up, after the after-start enrichment.
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+    });
+    run_until(&mut s, 20.0, "warm-up", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::WarmUp && r.atmr1.is_some_and(|t| t >= 50.0)));
+    s.shot(out, "51-dash-warm-up", win);
+    // The main window's strip and status segment, with the Vehicle tab.
+    s.tab(BottomTab::Vehicle);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "the Vehicle tab's strip and the status bar's phase");
+}
+
+/// The ignition key (47, 48): the toolbar's key and the Vehicle header's rotary, by clicks, a
+/// pointer held on Start and let go outside it, C down and up, and `[` and `]`; then Start to a
+/// running engine (47) and the tooltip of the rotary's Start (48).
+fn key_switch(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::key_switch::KEY_SEG_W;
+    use eec_emu::power::KeyPosition::{self, *};
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("@tb-key") && b.contains_key("@veh-key"), "the toolbar's key and the Vehicle header's");
+    let key = |s: &mut Session| -> (KeyPosition, bool) { s.app(|a, _, _| (a.machine.power().key(), a.machine.power().module_on())) };
+    // Off and back to On by clicks on the toolbar's key.
+    s.click_segment("@tb-key", 0, KEY_SEG_W);
+    assert_eq!(key(&mut s), (Off, false), "Off by a click");
+    s.run(0.5);
+    s.click_segment("@tb-key", 2, KEY_SEG_W);
+    assert_eq!(key(&mut s), (On, true), "On by a click");
+    s.run(0.5);
+    // Start held on the toolbar: the starter turns while the pointer is down, and a pointer let
+    // go outside the control lets it go.
+    let start = s.segment_centre("@tb-key", 3, KEY_SEG_W);
+    s.button(start, true);
+    assert_eq!(key(&mut s).0, Start, "held while the pointer is down");
+    s.run(0.2);
+    assert_eq!(key(&mut s).0, Start, "still held");
+    s.button((640., 300.), false);
+    assert_eq!(key(&mut s).0, On, "a pointer let go outside lets the starter go");
+    // C held: the starter turns until C comes up.
+    let main = s.main;
+    s.key(main, "c");
+    assert_eq!(key(&mut s).0, Start, "C presses the starter");
+    s.run(0.2);
+    s.key_up(main, "c");
+    assert_eq!(key(&mut s).0, On, "C up lets it go");
+    s.key(main, "[");
+    assert_eq!(key(&mut s), (Acc, false), "[ steps to Acc");
+    s.key(main, "]");
+    assert_eq!(key(&mut s), (On, true), "] steps back to On");
+    // Start until the engine runs; the key springs back to On.
+    s.run(1.0);
+    s.app(|a, _, _| a.start_engine());
+    s.run(6.0);
+    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.ctl.mode));
+    assert_eq!((key(&mut s), running), ((On, true), Some(eec_emu::engine::EngineMode::Run)), "running, the key back at On");
+    s.app(|a, _, _| a.pause());
+    s.shot_main(out, "47-vehicle-key");
+    let at = s.centre("@key-start");
+    s.hover(at);
+    s.snap(out, "48-key-tooltip", main);
 }
 
 /// Copy details: the Copy button of a table and of a curve puts its lookup details on the
