@@ -73,7 +73,7 @@ HSI2 it fuels:
 | HSI mask | 0xE5 (0, 2, 5, 6, 7) | FACT |
 | `saw` | hso:8 | FACT |
 | `inj1`…`inj4` | hso:0, hso:1, hso:2, hso:3; set in the order 0, 2, 3, 1 | FACT (run). INFERENCE: channel n is cylinder n + 1, which gives the 1-3-4-2 firing order |
-| other HSO | ch6 at 40 Hz, 51 % duty, in some runs; ch4 and ch7 commanded low only | FACT that they run; function UNKNOWN (ch6: boost or idle control, INFERENCE weak) |
+| other HSO | ch6 at 40 Hz, 51 % duty, in some runs; ch4 and ch7 commanded low only | FACT that they run. ch6 carries the boost-controller duty 0x02E0 (FACT, run: [`../anti-definition/`](../anti-definition/README.md#conflicts)); that it drives the wastegate solenoid is INFERENCE. ch4, ch7: function UNKNOWN |
 | A/D converted | 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 15; not 0 or 5 | FACT |
 | `maf` | ad:6 | FACT (Vmaf code 0x6D73-0x6D84; fuel and spark follow it) |
 | `ect`, `act` | ad:8, ad:9 | FACT that both feed the thermistor curve (§6). INFERENCE that ad8 is ECT and ad9 is ACT: the curve is shared, so the runs cannot tell coolant from air; the split is A9L's layout (ch8 ECT, ch9 ACT) |

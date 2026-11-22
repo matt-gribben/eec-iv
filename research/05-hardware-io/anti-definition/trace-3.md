@@ -19,7 +19,7 @@ and prints curve and input). Pokes: `b3/ab3.py` (output `b3/ab3.out`). Generator
 
 | Word | idle | part | WOT | Meaning |
 |---|---|---|---|---|
-| Rb0 | 14720 | 19968 | 32384 | HSO 6 duty word (0x8000 = 100 %, census) |
+| Rb0 | 14720 | 19968 | 32384 | ISC duty word (0x8000 = 100 %); not the HSO 6 duty (README, Conflicts: run hso6.jsonl) |
 | 0x032E = 0x0330 | 32000 | 32000 | 25344 | open-loop λ word (32768 = 1.0, INFERENCE) |
 | 0x0320 | 1864 | 3714 | 6194 | idle-air demand (BP-corrected 0x014C) |
 | 0x03A8 | 11947 | 7521 | 37118 | load << 15 / f(RPM) |
@@ -73,7 +73,7 @@ and prints curve and input). Pokes: `b3/ab3.py` (output `b3/ab3.out`). Generator
 - 0xAFBC: D122(0x014A) → 0x0464, D10A(0x0462 - 0x014A) → 0x0466, sum into R20; 0xAFF7: R20 << 1 → 0x014C.
 - 0xAFFC: R30 = R20 - D202(BP) << 4 - [Rf6+7a], scall 0xB082 (x 0xEF / [R74+97]: BP ratio), cap [Rf6+7c] → 0x0320. C846(RPM): 0x03A8 = (0x031C << 15) / Y.
 - D0D4(0x0320) row, D0B4(0x03A8) column, table D25E (Rf6+0x32A) → Rb0 = cell x [Rf4+88] + [Rf4+8a], cap 0x8000 (0xB063-0xB07E).
-- Verdict: the HSO 6 duty Rb0 is written by an idle-air chain with VET1's layout (0x014C sum, BP term, transfer table, start-ECT duty): ISC, INFERENCE (strong). It reaches 32384 (99 %) at WOT because the demand row and column follow load (0x0320, 0x03A8). No wastegate output found in this batch.
+- Verdict (pin corrected afterwards: HSO 6 carries 0x02E0, see README Conflicts): the duty Rb0 is written by an idle-air chain with VET1's layout (0x014C sum, BP term, transfer table, start-ECT duty): ISC, INFERENCE (strong). It reaches 32384 (99 %) at WOT because the demand row and column follow load (0x0320, 0x03A8). No wastegate output found in this batch.
 
 ## 5. Load thresholds, 0xB6D1-0xB81A
 

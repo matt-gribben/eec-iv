@@ -1986,7 +1986,7 @@ decimals  = 0
 rows      = "iscd_row6"
 cols      = "iscd_col10"
 used_when = "Every pass (idle, part, WOT, decel, cold)"
-note      = "6 x 10 (0xD234 + 42; the curve 0xD29A follows 60 bytes on). Rb0 = cell x [Rf4+88] + [Rf4+8a], capped 0x8000 (0xB063-0xB07E). A/B: cells 0 gave Rb0 0, cells 255 gave 32640 at idle, part and WOT. Which pin Rb0 drives is a CONFLICT: the census hint links it to the 40 Hz HSO 6 PWM (0x46FA-0x470D, 0x57CF-0x5806, INFERENCE), but trace-2.md B5 schedules HSO 6 from the boost duty 0x02E0 (16712 = 51 %, the census duty); Rb0 read 45 % at idle. Same place as VET1 table 0xCEC2 (ISC transfer to Rb2). Rb0 read 14720 idle, 19968 part, 32384 WOT."
+note      = "6 x 10 (0xD234 + 42; the curve 0xD29A follows 60 bytes on). Rb0 = cell x [Rf4+88] + [Rf4+8a], capped 0x8000 (0xB063-0xB07E). A/B: cells 0 gave Rb0 0, cells 255 gave 32640 at idle, part and WOT. Rb0 does not drive HSO 6: at part load ch6 ran at 51.0 %, matching the boost duty 0x02E0 (16712), while Rb0 read 19968 (anti-definition/probes/hso6.jsonl, FACT). Which pin Rb0 drives is not traced. Same place as VET1 table 0xCEC2 (ISC transfer to Rb2). Rb0 read 14720 idle, 19968 part, 32384 WOT."
 label     = "FACT"
 field_labels = { name = "INFERENCE" }
 src       = "anti-definition/trace-3.md section 4; return 0xB063"

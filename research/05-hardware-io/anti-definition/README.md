@@ -91,11 +91,11 @@ otherwise, the trace wins:
 
 | Question | Batch 2 (trace-2 §B) | Batch 3 (trace-3 §4) and earlier docs | Evidence that weighs on it |
 |---|---|---|---|
-| What drives HSO 6 | Boost duty 0x02E0, scheduled through HSO table 0x5422 (set and clear ch6), or 0x5432 (ch7) when Re6.4 (FACT, ROM bytes) | Rb0, the idle-air (ISC) duty; the link from Rb0 to ch6 is the census hint (0x46FA-0x470D, 0x57CF-0x5806, Rde.6; INFERENCE) | GHAJ0-ANTI.md §5 saw ch6 at 40 Hz, 51 %. 0x02E0 held 16712 (51 %) in every census run. Rb0 read 14720 (45 %) at idle, 19968 (61 %) part load, 32384 (99 %) WOT. Re6.4 is not traced. |
+| What drives HSO 6 | **Settled: batch 2.** Boost duty 0x02E0, scheduled through HSO table 0x5422 (set and clear ch6), or 0x5432 (ch7) when Re6.4 (FACT, ROM bytes) | Rb0, the idle-air (ISC) duty (census hint, INFERENCE): ruled out | Run `probes/hso6.jsonl` (part load, 2500 rpm, HSI2 100 Hz): ch6 commands 0x16/0x06 alternate with 5312 of 10416 ticks in one state, 51.0 %. 0x02E0 read 16712 (51.0 %); Rb0 read 19968 (61 % on the census scale). So HSO 6 carries 0x02E0, not Rb0 (FACT, run). Which pin Rb0 drives is not traced. Re6.4 is not traced. |
 | What HSI2 measures | Boost (MAP): it feeds the measured value 0x02F0 of the pressure loop; X = Hz × 256 (FACT, sweep 100-220 Hz). Boost sensor is INFERENCE | BP (GHAJ0-ANTI.md §4, §5: A9L's BP handler shape, INFERENCE) | 0x0757, the byte the code uses as BP, stayed at 239 through the HSI2 sweep (3 s per point). Where 0x0757 comes from is not traced. |
 
-Both entries keep their own labels. The ISC table `table.isc_duty` (0xD25E) no longer names
-HSO 6; its note states the conflict.
+The HSI2 question is still open; both views keep their labels. The HSO 6 question is settled by
+the run above; `table.isc_duty` (0xD25E) no longer names HSO 6.
 
 ## Turbo and engine clues
 
