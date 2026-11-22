@@ -6,7 +6,8 @@ Sources: `emulator/docs/plans/ignition-edis.md` (Phases E4 row, "Proposal for E4
 §5.2, §6.1, §10.4), the sibling plan `plans/ignition-switch-build.md`, and the code on main.
 Main is `24e454d`, one docs commit after `5e4c89e` with no code change, so every line number below
 holds on both. This is a read-only plan: no cargo was run. Revised after two reviews; the
-dispositions are at the end.
+dispositions are at the end. Re-checked against main 24e454d, copy-details `e7343ee` and the
+existing worktrees before the build restarts (§1 items 21-24).
 
 ## Standing rules (every step below repeats the ones that apply to it)
 
@@ -73,7 +74,10 @@ them started E4 work.
 | 18 | **Gate lint.** `consumers_match_the_gate_sites` (`ledger_format.rs:514`) and `every_profile_read_is_a_listed_consumer` (`:548`) scan production code. The `mechanism` table (`:566-582`) has rows `("src/session.rs","sto_bit",SelfTest,…)` (`:576`) and `("src/engine.rs","physics",Engine,SIM)`. A stale row fails the test | code | R-gate; S3 and S7 change rows |
 | 19 | **Member definitions.** `definition_checked` is only reported (`ledger.rs:1816`, parsed `:2817`). Matching is per key (`Registry::match_image`, `ledger.rs:1603-1608`). GUFB has eight members with `definition_checked = false` (`GUFB/ledger.toml:43-131`) that are Verified today. The session finds the member with `member_for` (`ledger.rs:1339`) only for `ledger_value` (`session.rs:1062`); the definition side is decided at `session.rs:1259-1270` | code | D10, S1 |
 | 20 | **Generated GUFB items.** `build.rs` reads the GUFB ledger text: `scalar_addr("plant.ignition.selector")` (`:222`) and the pins `pin_on(r, "isc", "lso")` (`:245`) | code | S2 and S6 must leave `build.rs`'s output unchanged |
-| 21 | **copy-details** (worktree `.claude/worktrees/wf_e998c08d-ad8-1`, branch `copy-details`) is now 7 commits, `51db973`..`9fd227a`, 18 files, +1762/−29, clean tree. It adds `src/details.rs`, `tests/details_a9l.rs`, `TableCursor::callers(addr)` and `tables::call_site(cpu, ret, hook)`, and session `Command::LookupDetails`/`Undefined` gated on `definition` | `git -C <worktree> diff main...HEAD --stat` | §5.1 |
+| 21 | **copy-details** (worktree `.claude/worktrees/wf_e998c08d-ad8-1`, branch `copy-details`) is now 8 commits, `51db973`..`e7343ee` (the last merges main 24e454d into it), 18 files against main, +1762/−29, clean tree. It adds `src/details.rs`, `tests/details_a9l.rs`, `TableCursor::callers(addr)` and `tables::call_site(cpu, ret, hook)`, and session `Command::LookupDetails`/`Undefined` gated on `definition` | `git -C <worktree> diff main...HEAD --stat` | §5.1 |
+| 22 | **Worktrees already made.** `edis-e4` (`.claude/worktrees/edis-e4`) and `ignition-switch` (`.claude/worktrees/ignition-switch`) are at 24e454d with no commits; `v2-groundwork` is at 5e4c89e with no commits. The `edis-e4` worktree holds an untracked copy of the previous revision of this plan, `emulator/docs/plans/evidence/edis-e4/build-plan.md` | `git worktree list`; `git log main..<branch>`; `git status` in each | §3 preamble: build in that worktree, and replace that copy with this file first |
+| 23 | **Other tests on the research registry.** `tests/dcl_session.rs:35` loads `../research/09-calibrations`. Its refusal tail is built from each image's own `definition_match` text (`:427-430`) and names only dcl ledgers, so ANY1 needs no edit there. `ledger_format.rs:827, :941` load `tests/data/ledgers`, and `ui/src/labels.rs:181` a temp dir; neither sees ANY1. `cal_ledgers()` has no production caller beyond `defs::DefSet::build` | code | S1 names only the catalogue tests as changing |
+| 24 | **Definition consumers take `None`.** `session info.definition` (`session.rs:1360`), `lookups` (`:1766`) and `definition` (`:1814`) read `img.definition` as an `Option`, as copy-details' `undefined` does (`details::undefined(&st.cursor, img.definition.as_ref())`). A member with its definition withheld therefore gives the no-definition answers, not a panic | code; copy-details diff | F14 (D10) needs no consumer edit |
 
 ---
 
@@ -254,7 +258,7 @@ shows it is E5.
   (`periph.rs:769-771`). ISC on HSO 8 runs at 160 Hz (period 6.25 ms, ANY1.md §8.3), so one 1 ms
   step can receive 6.2 ms of high time and the next ones 0. The LSO `duty` closure clamps per step
   (`engine.rs:1009-1012`) and would read every duty above about 16 % as about 16 %.
-- So the HSO path reads `p.hso_edges[ch].rate(now, window)` (`periph.rs:142`), which already gives
+- So the HSO path reads `p.hso_edges[ch].rate(now, window)` (`periph.rs:143`), which already gives
   duty over whole cycles from the 32-edge ring (16 cycles, 100 ms at 160 Hz). Window: 50 ms. When
   it returns `None` (no edge in the window: 0 % or 100 %), the duty is the pin's level, 0 or 1,
   from `hso_pins`. The 0.1 s smoothing is unchanged. The pin kind of `isc` (lso or hso) decides the
@@ -264,8 +268,14 @@ shows it is E5.
 - With `[plant] injector_cylinders`, every pulse counts. `EngineSim` keeps, per channel, a small
   ring of (clear state, grams) for the pulses that ended. Fuel per cycle on a channel = its
   cylinders × Σ grams of the pulses whose clear lies in (now − one cycle, now].
-- Grams per pulse come from that pulse's width (`last_clear − last_set`) less the dead time. When
-  more than one pulse ended in a step, the step's `high_states` delta is split evenly between them.
+- Each pulse's width comes from the channel's edge ring `p.hso_edges[ch]` (`periph.rs:110-170`):
+  a per-channel cursor on `total()` gives the edges pushed since the last step, and each falling
+  edge is paired with the rising edge before it. Grams = `injector_grams(width − dead time)`. A
+  short asynchronous pulse and a scheduled one that end in the same step are each charged their
+  own dead time.
+- If more than 32 edges arrived since the cursor (the ring overwrote some; not expected at 1 ms
+  steps), the step's `high_states` delta is split evenly over `clears − seen_clears` pulses
+  instead, and a counter on `EngineSim` records it. The unit test asserts that counter stays 0.
 - No rounding or clamping is needed, and an asynchronous accel pulse adds only its own grams.
 - Without the key the model stays as today: the latest pulse, once per cycle.
 - A9L's own cranking fuel count is not revisited (unresolved note, risk 5.9).
@@ -336,7 +346,10 @@ its build lands without one, S10 adds it:
 
 ## 3. Build steps
 
-Branch `edis-e4` from main for R1, R2 and S1 (parallel-safe, D13). Before S2, merge main (with the
+Build in the existing worktree `.claude/worktrees/edis-e4` (branch `edis-e4`, at 24e454d with no
+commits; §1 item 22). First replace its untracked `emulator/docs/plans/evidence/edis-e4/build-plan.md`
+with this file, which supersedes it. R1, R2 and S1 run there alongside the ignition-switch build
+(parallel-safe, D13). Before S2, merge main (with the
 ignition switch) into it and run the full suite. Each step lists the crate tests to run between its
 sub-commits. At its end every step runs `cargo test --release --workspace` and
 `cargo clippy --workspace --all-targets -- -D warnings` once (under R-release), then commits and
@@ -466,7 +479,9 @@ declares <capability>").
       accepted; 0x0700-0x07FF is kept; 0x0024-0x06FF is cleared.
     - `a_member_whose_definition_differs_gets_no_definition`: KIP0, LAG0, M3Y and RAT1 in a dir
       session give `definition_match.kind` ≠ "verified" and a null `definition`, while `ledger`
-      still names ANY1's key and member; ANY1.bin gives "verified".
+      still names ANY1's key and member; ANY1.bin gives "verified". For those four, `definition`
+      gives its no-definition answer and `lookups` names no table (the consumers take `None`, §1
+      item 24); neither panics.
   - `ledger_format.rs::definition_differs_is_refused_on_the_reference_member_or_when_checked`.
 - **Tests changed (why).**
   - `ledger_catalogue.rs::catalogue_ledgers_load`:
@@ -486,6 +501,11 @@ declares <capability>").
     verified: GUFB")`. If ANY1's signature changes `definition_match` for LA3, A9P or P3M, record the
     new nearest with its similarity as the reason.
   - `catalogue_is_generated_from_the_ledgers`: passes after regeneration (no code change).
+  - Not changed, checked: `dcl_session.rs` (its refusal tail comes from each image's own
+    `definition_match` text, so an EDIS image such as ANTI that now reports "related: 58665f2f"
+    still passes), `ledger_format.rs:827, :941` and `ui/src/labels.rs:181` (they never load the
+    research folder). Any other image whose `definition_match` turns related to ANY1 is listed in
+    the report; a related match serves no definition, so only the report text changes.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test ledger_any1
   --test ledger_catalogue --test ledger_format --test ledger_gufb --test identity`.
 - **Acceptance.**
@@ -563,7 +583,7 @@ declares <capability>").
   `code_table`, `stored_codes`, `vip` and `fast_digit_order = [2, 3, 1]`. STO is decoded from
   HSO 9 in the session, in routines and in eec-run, and the fast block is put back in order.
 - **Files and symbols.**
-  - `src/ledger.rs`: `SelfTestProfile` (`:519-532`): `sto_bit: u8` becomes `sto_line: Pin` (Lso or
+  - `src/ledger.rs`: `SelfTestProfile` (`:520-532`): `sto_bit: u8` becomes `sto_line: Pin` (Lso or
     Hso), plus `fast_digit_order: [u8; 3]` and `fn sto_lso(&self) -> Option<u8>`; `mil_bit`
     unchanged. The check at `:3612-3614` accepts lso or hso and refuses port_out (F10). The
     `self_test` keys (`:3365`) gain `fast_digit_order`.
@@ -610,8 +630,11 @@ declares <capability>").
     - `any1_codes_through_the_session`: the dir registry's `codes` returns the same, with
       `hso_lost` 0.
     - `any1_codes_through_a_routine`: `RoutineHost::codes` on a `BenchHost` returns the same.
-  - `eec_run_gates.rs::eec_run_decodes_any1_codes_from_hso`: `eec-run --ledgers <research>` on
-    ANY1.bin prints the seven codes.
+  - `eec_run_gates.rs::eec_run_decodes_any1_codes_from_hso`: `eec-run <ANY1.bin> --ledgers
+    <research> --hsi F7 --seconds 60` prints the seven codes. `--hsi` defaults to FF, which leaves
+    STI open; F7 grounds HSI 3, ANY1's STI (`signal.sti`, hsi:3). `--a9l-koeo` is not used, since
+    it needs `bench` (S4). The test runs the debug binary (`CARGO_BIN_EXE_eec-run`), so it stays
+    off the release stream.
 - **Tests changed (why).**
   - `ledger_gufb.rs:353`: `st.sto_bit` becomes `st.sto_lso()`, still `Some(5)`. `:355` (`mil_bit`)
     and `ui/src/labels.rs:149` are unchanged.
@@ -747,11 +770,12 @@ declares <capability>").
     `sccs_counts` alone no longer refuses `engine` when the signal and its count go together; the
     cases become "tar_counts without signal.tar" and "signal.tar without tar_counts". `spout` is
     found through `output`.
-  - `ledger_gufb.rs:315` and `:728-732` (the two `[a.tar, …, a.evp]` arrays): `a.tar` and `a.sccs`
+  - `ledger_gufb.rs:316` and `:728-732` (the two `[a.tar, …, a.evp]` arrays): `a.tar` and `a.sccs`
     are `Some(0x0)`/`Some(0x4)`; the generated `gufb::pins::TAR`/`SCCS` compare against the unwrapped
     values.
-  - `ledger_gufb.rs:318` and `:733`: `e.lso_isc` becomes `e.isc`, which equals `Pin::Lso(3)` and
-    `pins::LSO_ISC`. `lso_evr` is unchanged.
+  - `ledger_gufb.rs:318` and `:734`: `e.lso_isc` becomes `e.isc`. `:318` expects `Pin::Lso(3)`; `:734`
+    compares `(pins::LSO_EVR, Pin::Lso(pins::LSO_ISC))` with `(e.lso_evr, e.isc)`. `lso_evr` is
+    unchanged.
   - `ledger_gufb.rs:320`: `bidi_am1`/`bidi_am2` become `am1`/`am2`, equal to `Pin::Bidi(3)` and
     `Pin::Bidi(4)`.
   - `ledger_gufb.rs:330`: `tar_counts` and `sccs_counts` read `Some(700)` and `Some(690)`.
@@ -795,7 +819,9 @@ declares <capability>").
       100 % at 160 Hz;
     - `bank_fire_pulses_each_fuel_their_cylinders`: a channel at 2 pulses per cycle × 3 cylinders =
       6 × one pulse's grams;
-    - `an_extra_pulse_adds_only_its_own_fuel`: an asynchronous short pulse adds its own grams × 3;
+    - `an_extra_pulse_adds_only_its_own_fuel`: an asynchronous short pulse that ends in the same
+      step as a scheduled one adds its own grams × 3, each pulse less its own dead time, and the
+      ring-overrun counter stays 0 (D12);
     - `air_management_on_a_port_out_pin`;
     - `no_tar_or_sccs_channel_is_left_to_the_inputs`;
     - `maf_zero_flow_from_the_profile`: below the curve the plant writes the profile's count; GUFB
@@ -1020,9 +1046,10 @@ withholds a known-wrong definition until then (D10).
 
 ## 5. Risks and conflicts
 
-1. **copy-details** (`.claude/worktrees/wf_e998c08d-ad8-1`, branch `copy-details`, 7 commits
-   `51db973`..`9fd227a`, 18 files, +1762/−29, clean tree). Re-run `git -C <worktree> diff
-   main...copy-details --stat` when `edis-e4` is branched and before each merge. Against E4:
+1. **copy-details** (`.claude/worktrees/wf_e998c08d-ad8-1`, branch `copy-details`, 8 commits
+   `51db973`..`e7343ee`, the last a merge of main 24e454d; 18 files against main, +1762/−29, clean
+   tree). Re-run `git -C <worktree> diff main...copy-details --stat` when the build starts and
+   before each merge. Against E4:
    - `src/tables.rs`, `tests/tables_a9l.rs`, `src/details.rs`, `tests/details_a9l.rs`: E4 edits
      none of them.
    - `src/session.rs` (+65: `Command::LookupDetails`/`Undefined`, `Image.code`): E4 adds no command.
@@ -1111,8 +1138,8 @@ Every finding was checked against main 24e454d and the branches.
   tested at 0/40/99/100 %.
 - 7 (no IDM pin): accepted (`BenchProfile.idm_hsi`; `engine.rs:1278-1280` ORs only the rest-low
   lines, so GUFB's owned lines do not move).
-- 8 (copy-details stale): accepted, and re-baselined further. The branch is now 7 commits to
-  `9fd227a` with a clean tree (the review saw 5).
+- 8 (copy-details stale): accepted, and re-baselined further. The branch is now 8 commits to
+  `e7343ee` (a merge of main) with a clean tree (the review saw 5).
 - 9 (`[bench]` FACT): accepted; S1 says bench is deferred by choice.
 - 10 (`eec-ui` bin-only): accepted; `cargo test -p eec-ui machine::`.
 - 11 (shot invocation): accepted; §4.3 names `shoot.sh` and its command.
@@ -1131,7 +1158,7 @@ Every finding was checked against main 24e454d and the branches.
 
 **Reviewer 2**
 - 1 (`defs_files`): accepted (R2). `ledger_gufb.rs:640` only loads `definitions/` and is run.
-- 2 (S6 compile; `ledger_gufb.rs:315`): accepted. The second array at `:728-732` and `:733` also
+- 2 (S6 compile; `ledger_gufb.rs:315`): accepted. The array is at `:316`; the second array at `:728-732` and the `LSO_ISC` check at `:734` also
   break, and are listed.
 - 3 (catalogue): accepted (as reviewer 1, 1). The exact capability set is pinned in
   `ledger_any1.rs` instead, so the catalogue test does not change per step.
@@ -1140,7 +1167,7 @@ Every finding was checked against main 24e454d and the branches.
   would make "fired > len" report a false truncation. There are six `harvest` call sites, not five
   (`:1929` too).
 - 5 (CONSUMERS and gate comments): accepted (R-gate).
-- 6 (copy-details): accepted, re-baselined to 7 commits. S8's bench test moves to
+- 6 (copy-details): accepted, re-baselined to 8 commits (tip `e7343ee`). S8's bench test moves to
   `bench_any1.rs`. The optional assertion uses `call_site(cpu, ret, hook)` on each return
   address from `callers(0xD0EE)`, because a return address itself need not lie inside
   0x8D4B-0x8D5A.
@@ -1169,7 +1196,7 @@ Every finding was checked against main 24e454d and the branches.
   `:101` (S2 for the crystal wording, S9 for status).
 - 18 (identical screenshots): accepted; dropped for a source check and the UI test suite.
 - 19 (R1 compiles Rust): accepted.
-- 20 (bank-fire estimate): accepted; D12 sums the grams of the pulses that ended in the window.
+- 20 (bank-fire estimate): accepted; D12 sums the grams of the pulses that ended in the window, each pulse timed from the channel's edge ring so two pulses ending in one step are charged separately.
 - 21 (test profile): accepted; debug for S3/S4 between sub-commits, release for S8/S9 under
   R-release.
 - 22 (drop S11): accepted.
