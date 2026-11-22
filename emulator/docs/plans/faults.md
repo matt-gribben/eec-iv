@@ -1,14 +1,14 @@
 # Fault-injection layer: design report
 
-**Status:** design; not implemented. First written 2026-11-19 at `9a59d46`. Re-baselined 2026-11-22 against main `3452c32`, and extended with engine hardware faults (§1.5) and module (ECU component) faults (§1.6). The build waits for the ignition switch (branch `ignition-switch`, read at `281e4aa`) and EDIS E4 S7 (branch `edis-e4`, read at `fa401e2`) to merge; §5 gives the order. What has merged since the first text is in §0.1. Evidence (run scripts, probe output) is in [`evidence/faults/`](./evidence/faults/).
+**Status:** design; not implemented. First written 2026-11-19 at `9a59d46`. Re-baselined 2026-11-22 against main `3452c32`, and extended with engine hardware faults (§1.5), module (ECU component) faults (§1.6) and ignition coil faults (§1.7). The build waits for the ignition switch (branch `ignition-switch`, read at `281e4aa`) and EDIS E4 S7 (branch `edis-e4`, read at `fa401e2`) to merge; §5 gives the order. What has merged since the first text is in §0.1. Evidence (run scripts, probe output) is in [`evidence/faults/`](./evidence/faults/).
 
-Scope: the fault layer (core, session/API, routines, UI) and the four fault families it carries: wiring and pins, outputs and loads, engine hardware, and module components. The ignition switch and the Xbox controller come in only as interface notes (§2.8). Paths are relative to `/Users/matthew/Development/Personal/EEC-IV-Stuff`. Line numbers are at main `3452c32` unless a branch and hash are given. Labels: **FACT** (with a file:line, a ROM/listing address, or a measured run), **INFERENCE**, **UNKNOWN** (hardware facts only, each with the measurement that would settle it).
+Scope: the fault layer (core, session/API, routines, UI) and the four fault families it carries: wiring and pins, outputs and loads, engine hardware (including ignition coils), and module components. The ignition switch and the Xbox controller come in only as interface notes (§2.8). Paths are relative to `/Users/matthew/Development/Personal/EEC-IV-Stuff`. Line numbers are at main `3452c32` unless a branch and hash are given. Labels: **FACT** (with a file:line, a ROM/listing address, or a measured run), **INFERENCE**, **UNKNOWN** (hardware facts only, each with the measurement that would settle it).
 
 "Measured" means a run of the release `emulator/target/release/eec-bench` on `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin`. Faults were applied with `set_ad`, `set_pip_rpm`, `set_hsi_wave`, `poke_cal` and `write_ram`, so no code was changed.
 
 - The first runs (2026-11-19) are in `evidence/faults/*.jsonl`. Every KOEO run used the bench plant with TP 176, NDS 704, EVP 96, KeyPwr 450, VCAL 512 and TAR 700. It ran 5 s, did a `key_cycle` (KAM kept), grounded STI and ran 60 s.
 - "Running" runs used the bench plant, an 800 RPM PIP square wave, a 53.3 Hz IDM wave, ECT 124, ACT 565, MAF 150 and EGO 800. They ran 5 s, did a `key_cycle`, then started the PIP **at once** (`run_ect.jsonl:13-16`, `tpd_2.0.jsonl:13-16`, `tpe.jsonl:13-16`). So "at start" means at power-up, and the PIP and the fault began together. "Settled" means the fault was applied 15 s after the PIP started. The MAF runs were done "at start".
-- The 2026-11-22 runs are in `evidence/faults/rebaseline/` (re-runs of the first scripts, the start-up gate, the pass count, EVP), `evidence/faults/engine/` (cylinder balance, `cb*.jsonl`) and `evidence/faults/module/` (P1-P8; `pre.txt` is the common prefix). The binary's mtime is 2026-11-22 02:31; the commit it was built from is UNKNOWN, because another session owns release builds. The probes depend only on ROM behaviour and the 8061 core, which no merge since `9a59d46` changed (INFERENCE). A rebuild from `3452c32` would settle it. P3b and P8 (verifier probes) have scripts but no saved output.
+- The 2026-11-22 runs are in `evidence/faults/rebaseline/` (re-runs of the first scripts, the start-up gate, the pass count, EVP), `evidence/faults/engine/` (cylinder balance, `cb*.jsonl`) and `evidence/faults/module/` (P1-P8; `pre.txt` is the common prefix). The ignition coil probes are in `evidence/faults/coils/` (§1.7.6). The binary's mtime is 2026-11-22 02:31; the commit it was built from is UNKNOWN, because another session owns release builds. The probes depend only on ROM behaviour and the 8061 core, which no merge since `9a59d46` changed (INFERENCE). A rebuild from `3452c32` would settle it. P3b and P8 (verifier probes) have scripts but no saved output.
 - The first runs still reproduce on that binary (FACT, re-run): base `11 10 11`; ECT open `51 10 11`; TP ground `63 10 11`; VPWR low `19 10 11`; running ECT open gives Fmem 0x80, monitor 0x0008, KAM 0x7C4 = 0x80 and then `11 10 14 51`; a 0.15 s PIP gap gives KAM 0x7C5 = 0x40.
 
 ---
@@ -22,6 +22,7 @@ Scope: the fault layer (core, session/API, routines, UI) and the four fault fami
 | Wiring and pins | ECT open, TP short to ground, PIP missing pulses, VREF drift | pin overlay in the core | §1.1-§1.3 |
 | Outputs and loads | fuel-pump relay open, injector driver shorted | load overlay (what each load receives) | §1.4 |
 | Engine hardware | ISC sticky or stuck, injector clogged or leaking, low compression, misfire, vacuum leak, stuck thermostat, weak fuel pump | plant (`PlantFaults`) | §1.5 |
+| Engine hardware: ignition coils | TFI coil, TFI module (heat cut-out), cap, rotor and leads; EDIS-4/6/8 wasted-spark packs | plant: today's primary gate (`coil_open`) and a new per-cylinder burn gate | §1.7 |
 | Module components | bad capacitors, regulator, drivers, ROM/RAM bits, crashes, crystal | their effects at pins, rails, memory and clock; not as circuits | §1.6 |
 
 **Architecture.** One `FaultSet`, owned beside the harness inputs, compiles into four overlays.
@@ -177,8 +178,8 @@ In §1.3 and §1.4 cells, bare § numbers (§2, §6.x-§9.x) are engine-sim-a9l.
 | **OCC** (ad 3), **VCAL** (ad 1), **TAR** (ad 0) | internal | raw targets only | | | | VCAL 0: max airflow; TAR < 654: false accel enrichment (§6.7) | Internal to the module: raw `ad:N` only |
 | **BP** (HSI2, frequency; INFERENCE: sensor fed from VREF) | 117-174 Hz, edges ≤ 154 ms apart | no edges → **22** (KOEO 788f-78a8; cont. 7403) | stuck low → 22 | stuck high → 22 | stuck → 22 | Wrong but in-range frequency (e.g. 140 Hz ≈ 23 inHg): no code, wrong altitude spark and fuel (§6.5). Measured: 199 Hz → 22; 127 Hz → no 22 (`module/p7_*`) | Bfmflag |
 | **PIP** (HSI0, Hall via TFI) | 4 per rev; signature 35 % | stuck → no RPM, stall after 0.8 s (engine-sim-a9l.md §1.5); a dead stop above 500 RPM → **14** | stuck low | stuck high | | Missing pulses: a gap > 90 ms at ≥ 500 RPM → **14** (763d; measured 150 ms → 14, 60 ms → none). Edge filter FACT: a rising edge < `Min_pip_dly`/4 after the last accepted one is ignored (ledger `scalar.min_pip_period`, 291D-2928; engine-sim-a9l.md §1.3: 961 ticks, 2.306 ms; a high time < 240 ticks, 0.577 ms, is ignored). RPM and sync effect of single missing or extra pulses: ROM-decided, run as test 18. Signature lost (50 % duty): fuel never syncs (FACT, test `without_a_signature_pip_fuel_never_syncs`, tests/engine_a9l.rs:75) | |
-| **IDM** (HSI7) | edge ≤ 130 ms at ≥ 500 RPM | → **18** (7659) | → 18 | → 18 | | Extra pulses: run with the IDM generator (test 22) | |
-| **VSS** (HSI6) | | no code: 29 disabled on A9L (FACT, Vsssw [0x8ed3] = 0) | | | | wrong frequency: plant/strategy effects only | |
+| **IDM** (HSI7) | edge ≤ 130 ms at ≥ 500 RPM | → **18** (7659) | → 18 | → 18 | | Extra pulses: run with the IDM generator (test 22) | Continuous 18 needs about 205-240 ms with no rising edge (INFERENCE, §1.7.3). Below 500 RPM the check is skipped and Tslidm zeroed (763b → 7673, FACT), so an engine that stalls gives no 18. A PIP gap > 90 ms sets Idm_bypass (7646): 14, not 18. Coil faults: §1.7 |
+| **VSS** (HSI6) | | no signal with the engine at ≥ 1500 RPM → continuous **29** (KAM 0x7C7 b7) | | | | wrong frequency: plant/strategy effects only | **29 is enabled on A9L** (FACT). 74e2 `b3,79,f9,00,42` is long-indexed (odd base byte 0x79, 16-bit offset 0x00F9), so it reads Vsssw at 0x8EDA + 0xF9 = **0x8FD3 = 1**, not 0x8ED3. Then Rpmx4 ≥ Vsmmin [0x8FD0] = 0x1770 (1500 RPM), Vsstmr ≥ Vsstim and Mph_FiltH ≤ Vssmn1 set the error (7528-754c; the Vstype, TRLOAD, load and neutral gates at 74ea-7520 were not re-read). Measured: held at 1500 RPM with 0 mph → 0x7C7 = 0x80; held at 1400 → nothing; 0x8FD3 poked to 0 → nothing (`coils/vss_hold`, `vss_1400`, `vss_off`). engine-sim-a9l.md:182-184, :615 and :634 say the opposite (§4) |
 | **CID** (HSI5), **KI** (HSI1) | unused on A9L (FACT §2, §9.1) | no effect | | | | | Negative tests |
 | **STI** (HSI3) | | open = normal | ground = self-test requested (KOEO at key-on, KOER when running ≥ 300 RPM) | | | | `sti ground` already exists; as a fault it can be intermittent |
 | **FPM** (port 0x0930 b2) | follows the pump | reads 0 → **96** while the pump is on | 0 → 96 | 1 → **95** while the pump is off | | | (hsi-sti-sto.md §4.5) |
@@ -207,7 +208,7 @@ The 8061 reads back its own LSO latch, not the pin (`peek_sfr`, periph.rs:421-43
 | AM2 (R47 b4) | | | KOEO **81** (Test_IO 7a00 mask 0x10) |
 | ISC (LSO b3, 1 ms delta-sigma) | bypass air at leakage only, idle drops or stalls | high idle | **Not output-checked**: no Test_IO/OpenCChk on LSO b3 in 79f9-7a6b (FACT by absence). Plant effects only (INFERENCE): KOER **12/13** (§1.5.2) |
 | Injectors 1-8 (HSO 6,7,0,1,4,2,3,8) | cylinder unfuelled: bank lean, torque loss | cylinder flooded: bank rich | **No injector monitoring**: no injector code in 0x7143, no HSO in any output check (FACT by absence). Closed loop trims the bank (INFERENCE). KOER cylinder balance reports **n0** (e.g. 30 for cylinder 3) after a throttle tip (§1.5.2) |
-| SPOUT (`spout`, alias `saw`; HSO 5) | TFI LOS: spark at PIP rise, 10° (signal-characteristics.md; ignition-edis.md E1). Built as `ctl.faults.spark_out_open` (§2.7) | | Not seen directly; IDM continues. INFERENCE: with spark fixed at 10°, the KOER spark test (steps 15-17, needs ≥ 150 RPM rise) fails → **18** (§1.5.2); untested |
+| SPOUT (`spout`, alias `saw`; HSO 5) | TFI LOS: spark at PIP rise, 10° (signal-characteristics.md; ignition-edis.md E1). Built as `ctl.faults.spark_out_open` (§2.7) | | Not seen directly; IDM continues. INFERENCE: with spark fixed at 10°, the KOER spark test (steps 15-17, needs ≥ 150 RPM rise) fails → KOER **18** (§1.5.2); untested. This is the KOER spark-test 18, not the continuous IDM 18 (KAM 0x7C5 b5, §1.7.3) |
 | STO (LSO b5) | no codes on the tool; the module is unaware | MIL/STO stuck on | none |
 | Fans (R47 b5/b6) | | | 88/83 checks exist (7a3d-7a69) but are **disabled on A9L** (FACT): Hedfhp [0x941D] = 0 and Fan_enble [0x941C] = 0 (ROM bytes `00 00`); poking the OCC limit words 0x8F80 and 0x8F88 to 0xFFFF posts nothing (trace-4 §12, run p23) |
 
@@ -215,7 +216,7 @@ The 8061 reads back its own LSO latch, not the pin (`peek_sfr`, periph.rs:421-43
 
 ### 1.5 Engine hardware faults
 
-Faults in the engine's mechanical, hydraulic and air-path hardware: the ISC valve, injectors, cylinders, the air path and exhaust, cooling, fuel supply and knock. They are plant faults (`PlantFaults`, §2.3). They are built in stages against engine-physics.md: first on today's mean-value model (phase **FE**), then given richer models by EP3 (breathing), EP4 (per-event combustion) and EP5 (knock), behind the same `FaultKind` (§5).
+Faults in the engine's mechanical, hydraulic and air-path hardware: the ISC valve, injectors, cylinders, the air path and exhaust, cooling, fuel supply and knock. They are plant faults (`PlantFaults`, §2.3). They are built in stages against engine-physics.md: first on today's mean-value model (phase **FE**), then given richer models by EP3 (breathing), EP4 (per-event combustion) and EP5 (knock), behind the same `FaultKind` (§5). Ignition coil, module, cap, rotor and lead faults are in §1.7.
 
 #### 1.5.1 What today's plant can and cannot carry (FACT, `emulator/src/engine.rs`)
 
@@ -224,10 +225,10 @@ engine-physics.md §2 and the D6 row in ignition-switch cite older engine.rs lin
 | Plant path | Today | What it means for engine faults |
 |---|---|---|
 | Fuel | `measure` (:964-1019) takes each injector's latest pulse, subtracts the dead time (:980), converts it to grams with the two-slope `injector_grams` (:379-382), and adds it to **its bank's** `fuel_step` (:996-999). The dead time is the ROM's own table (`injector_dead_time`, :191 → ledger.rs:767), read at the plant's `vbat` | **Per-cylinder fuel is lost.** A dead injector only leans its bank: λ = bank air ÷ (bank fuel · burned · stoich), :1081-1086. Closed loop then restores bank λ, and torque comes back with it, because torque uses only the mean λ (:1113, :1138). Combustion scales with total air (`air_g_cycle`, :1114), not with fuel. INFERENCE: once closed loop acts, an injector fault becomes nearly invisible. Engine faults need per-cylinder λ |
-| Firing | `cyl_spark` holds each cylinder's latest firing. `fired` counts slots fresher than max(1.5 cycles, 0.1 s) (:1124, :1127). `f_spark` is the mean efficiency of the latest n/4 firings (at least one; :1128-1129) × fired/n (:1133) | A cylinder that misses one event still counts as fired, because its previous slot is under 1.5 cycles old. Occasional misfire cannot be expressed. A dead coil works (`Faults::coil_open`) |
+| Firing | `cyl_spark` holds each cylinder's latest firing, stamped in `apply_ignition` for `s.cyl` only, not the wasted-spark partner (:948-950). `fired` counts slots fresher than `fresh` = max(1.5 cycles, 0.1 s) (:1125, :1127). `f_spark` is the mean efficiency of the latest n/4 firings (at least one; :1128-1129) × fired/n (:1133) | After one missed event the slot is stale from 1.5 cycles after its last firing until the next firing at 2 cycles. Below 1800 RPM (1.5 cycles ≥ 0.1 s) a single miss therefore costs about half its real torque; between 1800 and 2400 RPM less; above 2400 RPM (2 cycles ≤ 0.1 s) nothing (arithmetic on :1125). Occasional misfire cannot be expressed. A dead coil works (`Faults::coil_open`) |
 | Idle air | LSO duty, smoothed with τ 0.1 s (:1017), then `area = 0.01 + 0.10·isc_duty + 2.0·throttle^1.5` (:1048) | A valve-position state slots in between duty and area |
 | MAF | `meter = cyl_air + manifold filling` (:1059-1062) | The meter sees **all** air. A vacuum leak needs a split between metered and unmetered air |
-| Exhaust and EGO | Per-bank λ ring. Thermactor air multiplies λ by (1 + `air_injection`) when AM1 and AM2 are both on (:1096-1099). Narrowband target 0.45 + 0.4·tanh (:1107), 60 ms lag (:1108) | An exhaust leak upstream of the HEGO can reuse the thermactor path |
+| Exhaust and EGO | Per-bank λ = air ÷ (fuel · burned · stoich), where `burned` is only the cold-fuel loss (:1080-1086). Per-bank λ ring. Thermactor air multiplies λ by (1 + `air_injection`) when AM1 and AM2 are both on (:1096-1099). Narrowband target 0.45 + 0.4·tanh (:1107), 60 ms lag (:1108) | An exhaust leak upstream of the HEGO can reuse the thermactor path. **λ has no spark term**: a misfire sends no O₂ to the EGO. Measured: every spark dead at 1500 RPM moves λ only 0.864 → 0.886, through fuelling (`coils/tfi_hold.out`). The misfire O₂ term is in §1.7.8 |
 | EGR | No gas effect. EVP = 96 + 400·(EVR duty − 0.12) counts, from duty only (:1240) | Only the EVP side of an EGR fault can be modelled today |
 | Coolant | `s.thermostat` is computed from ECT on every step (:1193) | A stuck thermostat overrides one variable |
 | Battery | Mode-based target (:1204-1210) | Battery under load is handed to this plan by ignition-switch D6. Because the plant uses the ROM's own dead-time table, a low battery gives **no** λ error today (§1.5.3, fuel supply) |
@@ -304,14 +305,14 @@ Phase keys: **FE** = the engine-fault build on today's mean-value model (after f
 | Slow opening | `DeadTime{extra_us}`: grams from (pw − dead − extra) | Lean at short pulses, none at WOT. Idle cell 82 (borrowed by rows 0-1) learns rich while mid-load cells stay near 128: a signature KAM pattern | FE | 35 |
 | Poor atomisation | `Atomisation{loss}`: that cylinder's burned share reduced (the `cold_fuel_loss` term, :1080) | Seen as lean → bank richened, with unburnt HC | FE (approx.); EP4 (port film, slower burn) | 35 |
 
-**Cylinders** (`Component(Cylinder(n))`, `Plug(n)`, `Lead(n)`). Plant change: a per-cylinder weight `w_i` (default 1) in the torque sum; a per-cylinder `burn_i` for the latest event (1 burned, 0 misfired) replaces the bare freshness count (:1127); misfire draws from an xorshift in `Clone` state seeded from `Fault.seed`, with no draw at all while no misfire fault is active.
+**Cylinders** (`Component(Cylinder(n))`, `Plug(n)`, `Lead(n)`). Plant change: a per-cylinder weight `w_i` (default 1) in the torque sum; a per-cylinder `burn_i` for the latest event (1 burned, 0 misfired) replaces the bare freshness count (:1127). This is the one burn gate: `Misfire` and the ignition faults of §1.7 (lead, cap, rotor, coil secondary) all feed it (§1.7.8). Misfire draws from an xorshift in `Clone` state seeded from `Fault.seed`, with no draw at all while no misfire fault is active.
 
 | Fault | Model | A9L response | Earliest | Test |
 |---|---|---|---|---|
 | Low compression (rings, valve) | `Compression{factor}` → `w_i = factor`. Metered air unchanged (INFERENCE: blow-by returns through the PCV, after the MAF). EP4: leak-down as mass loss in the closed cycle, lower effective CR and IMEP | Mean RPM held by ISC and Spkmul; no code. Rough idle only with EP4. Balance: n0 when the cut drop falls below 1.5 % | FE (mean torque); EP4 (per event) | 36 |
 | Head gasket between neighbours | Two `Compression` faults with a shared factor. Leak to coolant is out of scope | Two n0 codes | FE | 36 |
-| Misfire (plug, lead, coil) | `Misfire{p, load_slope}`: p_eff = clamp(p + load_slope·Load), drawn per event; a missed event sends its fuel and air to the exhaust | IDM still pulses for plug and lead faults (IDM is on the primary side, INFERENCE), so no 18. Unburnt O₂ → EGO reads lean → bank richened. KOER rich test may give 41/91 at high p; balance n0 at high p | FE (fraction); EP4 (per-event crank speed) | 36 |
-| Coil open (EDIS) | Exists: `ctl.faults.coil_open` (§2.7) | Pair lost; IDM lost for that coil | F6 | 28 |
+| Misfire (cause not modelled) | `Misfire{p, load_slope}` on `Cylinder(n)`, `Plug(n)` or `Lead(n)`: p_eff = clamp(p + load_slope·Load), drawn per event, that cylinder only; a missed event sends its fuel and air to the exhaust. Physical lead, cap and coil models are in §1.7 | IDM still pulses for plug and lead faults (IDM is on the primary side, INFERENCE, §1.7.5), so no continuous 18. Unburnt O₂ → EGO reads lean → bank richened (§1.7.8 term). KOER rich test may give 41/91 at high p; balance n0 at high p | FE (fraction); EP4 (per-event crank speed) | 36 |
+| Coil primary open (TFI and EDIS) | Exists: `ctl.faults.coil_open` (§2.7); catalogue in §1.7.7 | TFI: no spark at all, engine dies. EDIS: that coil's pair lost, no IDM from it. Continuous 18 only for a whole TFI coil or pack with RPM held ≥ 500 (measured, §1.7.6) | F6 | 28, 63-66 |
 
 **Air path, exhaust, cam.**
 
@@ -349,7 +350,7 @@ Phase keys: **FE** = the engine-fault build on today's mean-value model (after f
 | Torque share of a weak or dead cylinder | Yes: Σ w_i·burn_i·f_λ(λ_i)/n | Shape within the cycle |
 | A9L cylinder balance (mean RPM over 3 s) | **Yes.** Today's plant already passes (90, measured); weights make n0 reachable | — |
 | Per-cylinder λ with bank closed loop | Yes: fuel_i from S7's ring | Port film per cylinder |
-| Misfire O₂ to the HEGO | Yes, as a fraction per step | Event-by-event O₂ slugs |
+| Misfire O₂ to the HEGO | Yes, as a fraction per step (the exhaust O₂ term, §2.3) | Event-by-event O₂ slugs |
 | Idle roughness and crank-speed ripple | No: the crank is uniform | **Yes:** spreader → ω per event → PIP/CKP edge timing |
 | Compression loss as charge loss, effective CR | No (weight only) | Yes |
 | Cranking-speed variation (relative compression) | No | Yes, with Chen-Flynn at low speed |
@@ -492,6 +493,162 @@ Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 
 
 **J3-4 on EEC-IV.** On E7 the LOS line reaches J3-4 (FACT, schematic:145). Its direction is UNKNOWN (Q20). The emulator shows it as a read-only "LOS" indicator, never a toggle.
 
+### 1.7 Ignition coil faults
+
+Faults in the ignition hardware after the module's spark output: the TFI coil, the TFI module, the cap, rotor and leads, and the EDIS-4/6/8 wasted-spark coil packs and EDIS module. They are plant faults (`PlantFaults`, §2.3). Hard faults are built on today's model (phases F6 and FE). Faults that act with a probability, or depend on cylinder pressure, wait for EP4 (§5). Evidence is in [`evidence/faults/coils/`](./evidence/faults/coils/). Line numbers are at main `3452c32` (the branch has not changed `src`).
+
+#### 1.7.1 Two gates
+
+Every coil fault falls into one of two groups.
+
+| Gate | Faults | What happens | Where |
+|---|---|---|---|
+| **Primary gate**: the primary stops switching | open primary, dead coil driver, TFI module cut-out, whole pack | No spark and no IDM pulse for that coil | Built: `Faults::coil_open` (ignition.rs:137-145), checked at ignition.rs:388 (TFI) and :893 (EDIS) |
+| **Burn gate**: the primary still switches, the plug does not burn | coil wire, lead, cap tower, rotor, tracking, weak coil, shorted turns | IDM keeps coming (INFERENCE, §1.7.5); only combustion fails | New: per cylinder, in the plant (§2.3). The same gate `Misfire` uses (§1.5.3) |
+
+#### 1.7.2 What the plant does today (FACT)
+
+| Item | Where | Behaviour |
+|---|---|---|
+| `Faults { spark_out_open, coil_open: u8 }` | ignition.rs:137-145 | bit n = coil n open (A = bit 0). The session refuses bits beyond the ignition's coil count (session.rs:3060-3066) |
+| TFI fire gate | ignition.rs:387-402 | `coil_open & 1` → `misses += 1; return`: no `SparkEvent`, no IDM pulse. Otherwise one IDM pulse per firing (`idm_delay` 50 states, `idm_width` 2500 states; defaults ignition.rs:341) |
+| EDIS fire gate | ignition.rs:886-911 | coil = `drive_order[k % (N/2)]` (:887-889). An open coil gives `misses += 1; return` (:893-896) before the `SparkEvent` (which carries `partner`, :902) and before the 512 µs IDM pulse (FACT [DAI], `idm_us` :633). On EDIS-4 the CTO pulse still counts for the missed event (:890-892) |
+| Coil drive order and pairs | ignition.rs:508-515; test `coil_pairs_for_every_variant` (:1600-1616) | EDIS-4 A,B; EDIS-6 A,C,B (single source [MM]); EDIS-8 round robin. Pairs: EDIS-4 A = 1/4, B = 3/2; EDIS-6 A = 1/5, C = 4/3, B = 2/6; EDIS-8 A = 1/6, B = 3/5, C = 7/4, D = 2/8 |
+| Burn record | engine.rs:647 `cyl_spark`, stamped in `apply_ignition` (:934) at :948-950 | Only `s.cyl` is stamped, not the partner. Torque counts fresh slots (§1.5.1) |
+| λ and EGO | engine.rs:1080-1086 | No spark term: a misfire has no exhaust O₂ effect (§1.5.1) |
+
+#### 1.7.3 What A9L sees
+
+Listing `emulator/testdata/A9L_lst.txt`. A9L has IDM on HSI7.
+
+| Item | Label | Evidence |
+|---|---|---|
+| An IDM rising edge resets Tslidm (0x1C4, 1/1024 s) while Idm_bypass = 0. Falling edges are ignored | FACT | engine-sim-a9l.md:150-153 (8485, 848f) |
+| Continuous 18: with Rpmx4 ≥ Vlorpm (0x8ED4 = 2000, 500 RPM), `Compare(Tslidm, Vidmtm)` (0x8ED2 = 130 ticks, 127 ms), then `updTCodes(01,20,15)`: KAM 0x7C5 b5, filter index 0x15 at 200/50 | FACT | 7635-7661; ROM words; §1.2 |
+| Below Vlorpm the check is skipped and Tslidm is zeroed (763b → 7673), with no `updTCodes` call | FACT | 7639-763b, 7673 |
+| A PIP gap above Vpiptm (0x8ED6 = 90) sets Idm_bypass and zeroes Tslidm (7643-764d). Then 14 is logged and 18 is not, until Tslidm's high byte passes Vidmst (0x8ED0 = 0x10) | FACT | 763d-764d, 7666-7673 |
+| IDM is used for nothing else: no fuel or spark fallback | FACT | engine-sim-a9l.md:159, 163 |
+| The filter sets only when the counter exceeds 200, so 18 needs 5 failing passes (5 × 50 = 250). At 20-22 ms per pass (§1.2), it latches about 205-240 ms after the last IDM rising edge. A shorter IDM cut latches nothing | INFERENCE (strictly greater is FACT, 7761) | §1.2; test 22 |
+| No count of IDM against spark events, so a missing pulse from one coil of N is invisible while the gap stays under 127 ms. At 500 RPM: EDIS-8 with one coil open gives a 60 ms gap; EDIS-4 gives 120 ms, just under the limit | FACT for EDIS-8 (measured `e8_hold`); INFERENCE for EDIS-4 (arithmetic); engine-sim-a9l.md:160 is INFERENCE in its source | §1.7.6 |
+| A TFI coil opened at free idle: the engine stalls before 18 latches | FACT (measured `tfi_free`) | §1.7.6 |
+| Secondary faults (burn gate) are never coded: IDM keeps coming | INFERENCE (§1.7.5) | |
+
+**Two different 18s.** The continuous 18 above is IDM (KAM 0x7C5 b5). KOER 18 is the spark test (steps 15-17, §1.5.2). "No 18" in this section means the continuous code.
+
+#### 1.7.4 What ANY1 sees (EDIS-6, type ≥ 4)
+
+Addresses are in `research/09-calibrations/roms/public/eec-iv/eecanalyzer/ANY1/ANY1.bin` (base 0x2000). The linear listing is `coils/any1.dis`, in the format of `eec-dis` (`src/bin/eec-dis.rs`).
+
+**Bases (FACT).** R78 = 0x0480 (`ldw R78,480` at 0x2173). Short-indexed offsets are signed (decode.rs:384), so [R78+f4] = **0x0474**. R7e = Rfe + 0xFF = 0xD80F (0x25C6; ANY1.md:357); Rfe = 0xD710 (ANY1.md:8). The type byte [0xD712] = 4 gives R4f.4 (0x25E3-0x2613). Measured R4f = 0x10 at run time (`coils/any1.out`).
+
+| Item | Label | Evidence |
+|---|---|---|
+| IDM handler 0x44CA (type ≥ 4 only). The path at 0x44F5 (R4f.5 clear, R89.7 clear; INFERENCE: the pulse end) decrements the PIP/IDM balance 0x0474 (stops at 0x80) and sets R4e.5, "IDM since the last PIP" | FACT (code) | 0x44E5-0x4507 |
+| PIP handler 0x5523. While cranking (Re2.7, ANY1.md:247) it zeroes 0x0474-0x0477 and skips the check (0x552B-0x5532). It adds 1 to the balance per PIP (cap 0x7F, 0x5575-0x557A). The check runs only with R4f.4 (0x557C) | FACT | listing |
+| With R4e.5 set it clears R4e.4/5 and counts good PIPs at 0x0483. Without IDM it clears the good count, sets R4e.4 on the first miss, and sets R4e.6 when the consecutive-miss count reaches [0xD7EA] × [0xD71F] / 2 = 2 × 6 / 2 = **6 PIPs in a row without IDM** | FACT | 0x5581-0x55C0; bytes [0xD7EA] = 2, [0xD71F] = 6 |
+| Missing-IDM counter: `[0x0478 + idx]++` per PIP without IDM (saturates at 255). idx = ((Rd1 >> 4) mod [0xD71F]) >> 1 only when [0xD715] ≠ 0 and R2b.1. **[0xD715] = 0, so idx is always 0** | FACT (code, byte) | 0x55C3-0x55EA |
+| Slots 0x0478-0x047B clear after ≥ 6 good PIPs in a row (0x559E/0x55A2) and on the fail path (0x34E5/0x34E9). Nothing reads them | FACT (search of every `[R78+f4..fb]`, `[R54+f8]` and absolute 0x474-0x47B access) | `coils/any1.dis` |
+| The type-2 path (R4f.5) at 0x342F-0x34A3 sets codes 222/218/223/224. ANY1 skips it (0x342A `jb B5,R4f`, else `sjmp 34a8`) | FACT | 0x342A-0x342D; table 0x231A |
+| The EDIS path 0x34A8-0x34F1 sets CM bit 37 = **code 212** (inline args 0x25,0x80 after `call 3669` at 0x34F1; table word 0x231A + 74 = 0x0212) | FACT (code, bytes) | below |
+| Diagnostic IDM widths 1536/768/1025 µs are gated off in all 8 family members (0xD7DA-0xD7DF = 0). The 768 µs width counts per cylinder at 0x047C + cyl | FACT | ANY1.md:215 |
+| KOEO with no IDM heartbeat → 226 | FACT (run) | ANY1.md:361 |
+| Codes 215 (CM bit 39), 216 (40), 217 (41), 232 (50) and 238 (56) are **never set** on ANY1 | FACT (listing) | below; `coils/sites.txt` |
+
+**The 212 path, 0x34A8-0x34F1 (FACT).**
+
+- The signed-below arm is calibrated off. 0x34C5 compares the balance with [R7e+d6] = [0xD7E5] = 0x80 (−128) using `jlt`. A signed byte cannot be below −128.
+- Balance ≤ 1 goes to 0x34F1: a pass, with no clear.
+- Balance ≥ 2 with R4f.4 (0x34D0): if R4e.6 is clear the pass is good, with no clear. If R4e.6 is set, it clears R4e.6, sets the fail flag R4f.1 (0x34E2), then clears 0x0474/0x0475 and 0x0478-0x047B (0x34E5-0x34ED).
+- R4f.0 hold-off: R4f.0 is set at 0x3409. While it is set the arm is bypassed and the slots are cleared. It ends when the high byte of [0x01D2] > [0xD7E9] = 0x10 (0x34AC-0x34C3).
+- Filter (0x3687-0x36DB): +[0xD95A] = 50 per failing pass against [0xD90F] = 200, set only when the counter exceeds it (`cmpb R32,R30; jc 3709` at 0x36D8), so **5 failing passes**. It counts down by 1 per pass without a fail (0x36AE-0x36B3).
+
+**Why 215/216/217/232/238 are never set (FACT).** The only writers of CM bits 0x0724-0x072D are 0x36FA (in the routine at 0x3669/0x3673) and 0x4690 (table 0x4646: bits 46-49 and 51). The routine at 0x3669 is reached from 32 `call 3669` and 2 `call 3657` sites with inline args (`coils/sites.txt`: bits 4-73, none of them 39-41, 50 or 56), and from the list setter at 0x3791 (called from 0x2C7A and 0x2F71; lists at 0x2C8E, 0x2C99, 0x2F9A, 0x2FA3 hold bits 14-25 and 30-35, codes 171-195).
+
+**Consequences (INFERENCE, traced, not run).**
+
+- One coil of three open: IDM is missing on 1 PIP in 3, so 6 in a row never happens, R4e.6 never sets, and there is **no 212**. The balance climbs to 0x7F and stays there.
+- All primaries or the whole pack dead while running: R4e.6 sets after 6 PIPs and the next pass fails. 212 needs 5 failing passes, each needing 6 new missing PIPs above cranking speed (≥ 30 PIPs, 10 revs). A pack that dies at idle probably stalls first, so no 212, as on A9L. With the vehicle driving the engine it probably sets 212.
+- A cut of ≥ 6 consecutive PIPs (80 ms at 1500 RPM) fails one pass. Five such cuts before the filter decays give 212.
+
+**Code names.** The numbers are FACT from table 0x231A. edis.md:170 calls 215-217 and 238 per-coil codes on "later 3-digit strategies" and names 213. Nothing in the repo names 212.
+
+#### 1.7.5 The module side of IDM (outside the ROM)
+
+| Item | Label | Source |
+|---|---|---|
+| "If a coil primary opens or does not fire, the IDM signal is not emitted … The IDM signal is triggered by the flyback voltage of the coil being fired" | FACT [DAI] | research/10-sources/edis/dainst-edis-technical-info.txt:68-70 |
+| TFI-era IDM: "The reduced voltage plateau 31 is the voltage during conduction in the primary coil or dwell"; buffer 21 "is responsive to the plateau 31" | FACT [P778] | research/10-sources/edis/US4661778-idm-patent.txt:24 |
+| The module sets "coil turn-on for zero excess dwell" | FACT [P676] | research/10-sources/edis/US5014676-hdr-dis-module-patent.txt:38 |
+| IDM "passes diagnostic information to engine control module 16 through a series of variable pulse width codes" | FACT [P676] | US5014676-hdr-dis-module-patent.txt:43 |
+| IDM still pulses with the secondary open or tracking, because the primary still switches and gives flyback | INFERENCE | quotes above; Q28 |
+| IDM pulse, current limit and dwell with shorted primary turns | UNKNOWN | Q25-Q27 |
+
+#### 1.7.6 Measured runs (FACT)
+
+On A9L.bin with the release `eec-bench` (mtime 2026-11-22 02:31; the commit it was built from is UNKNOWN, §0 header). Setup: 90 °C crank start, then 15 s running, then the fault through the engine command's `coil_open`. A forced EDIS-8 on A9L runs the module on LOS at 10° (`los: true`, `fired_adv: 10.0`). KAM 0x7C7 = 0x80 (29) was set before the fault in every run held at 1500 RPM: the dyno hold gives 1500 RPM with no road speed, which is the A9L VSS fault (§1.3 VSS row). Tests assert 0x7C5 b5 only.
+
+| Run (`coils/`) | Fault | Result (difference only) |
+|---|---|---|
+| `tfi_hold` | TFI, `coil_open` 1, RPM held at 1500, 12 s | KAM 0x7C5: 0x00 → **0x20 (18)**. Tslidm 0x2FF0 (12.0 s). `misses` 1200 (100 events/s); `coil_fires` and `idm_pulses` stay at 1813. λ 0.864 → 0.886 |
+| `tfi_free` | TFI, `coil_open` 1, free idle at 767 RPM | Stalled within 2 s (`mode: off`, 12 misses). KAM 0x7C4-0x7C8 all 0: **no 18** |
+| `e8_hold` | EDIS-8, coil A (cylinders 1/6) open, held at 1500, 12 s | KAM unchanged, Tslidm 0. `coil_fires` [445, 744, 744, 744], `misses` 300, IDM 2677. **No code** |
+| `e8_pack` | EDIS-8, `coil_open` 15 (all coils), held at 1500, 12 s | KAM 0x7C5 → **0x20 (18)**. Tslidm 0x2FEB. `misses` 1200, IDM frozen at 1777 |
+| `e8_free` | EDIS-8, coil A open, free idle | 774 → about 623-638 RPM. λ 0.87 → 0.93, through fuelling only. KAM unchanged |
+| `any1` (failed probe) | ANY1 | `plant engine` refused (it needs E4's profile). It read 0x0570-0x057B, the wrong address (0x0474 is right, §1.7.4). Only R4f = 0x10 is usable |
+
+#### 1.7.7 Catalogue
+
+**Primary gate** is today's `coil_open` path: no `SparkEvent`, no IDM. **Burn gate** keeps the `SparkEvent` and the IDM pulse, records the cylinder as not burned, and feeds the exhaust O₂ term (§1.7.8, §2.3). Phase keys are in §5. Spec text is the `parse_spec` form (§2.2). Coils count from 1 in specs (`coil1` = A), cylinders from 1.
+
+**A. Single coil and distributor (TFI, A9L).** ANY1 is EDIS-only, so it has no column here.
+
+| Fault | Model | IDM | A9L sees | Engine | Earliest | Test |
+|---|---|---|---|---|---|---|
+| Coil primary open | `Coil(1)` `ComponentFailed` → primary gate, all cylinders | none | Continuous 18 (0x7C5 b5) only if RPM is held ≥ 500 (measured `tfi_hold`); stalls at idle with no 18 (measured `tfi_free`; 763b → 7673) | dies (measured) | F6 (today's switch) | 63, 64 |
+| TFI module driver dead | `TfiModule` `TfiModuleFailed{pip_too: false}` → primary gate; PIP continues | none | as above | dies | F6 | 63, 64 (through the module target) |
+| TFI module dead, PIP too | `TfiModuleFailed{pip_too: true}` → primary gate plus the PIP `Dropout` overlay (F1) | none | 14 (0x7C5 b6) if the gap is > 90 ms at ≥ 500 RPM; Idm_bypass, so no 18 (FACT, 7643-764d) | dies | F6 with F1 | 68 |
+| TFI module cuts out when hot | either kind above with `Pattern::Thermal{on_above_c, off_below_c, source}` (§2.2) | none while cut | 18 only if a cut lasts about 205-240 ms or more at ≥ 500 RPM (INFERENCE, §1.7.3) | cuts out hot, restarts cool | FE | 70 |
+| Coil secondary open (coil tower, coil wire, or the cap centre) | `CoilWire` or `DistributorCap` `SecondaryOpen{gap_kv: None}` → burn gate, all cylinders | **yes** (INFERENCE, §1.7.5) | **nothing: no 18** | dies, no code | FE | 67 |
+| One plug lead or cap tower open | `Lead(n)` or `CapTower(n)` `SecondaryOpen{gap_kv: None}` → burn gate for **that cylinder only** | yes | nothing (KOER cylinder balance n0 once the burn gate sets the torque share, §1.5.2) | one dead cylinder, rough; bank EGO lean once the O₂ term lands | FE | 69 |
+| Lead or tower bridged by a gap | `SecondaryOpen{gap_kv: Some(kv)}`: required kV += gap_kv | yes | nothing | misfire at high load | EP4 | 71 |
+| Insulation breakdown or tracking (coil, cap, rotor) | `Breakdown{kv_limit, spread_kv, temp_slope_kv_per_c, damp_kv}` → burn gate per event when V_req > V_avail (§2.3) | yes | nothing | load- and RPM-dependent misfire, worse hot or damp | EP4 | 71 |
+| Rotor tracking to the shaft | `Rotor` `Breakdown` → burn gate, all cylinders | yes | nothing | like a weak coil on every cylinder | EP4 | 71 |
+| Weak coil | `Coil(1)` `WeakSpark{energy_factor}`: V_avail × √energy_factor (INFERENCE); lean limit lowered | yes | nothing | misfire at high load or lean | EP4 | 72 |
+| Primary shorted turns or low R | `PrimaryShort{r_ohms}` → energy factor from L'/L (INFERENCE: L ∝ N², R ∝ N); current limit reached sooner, so it acts as `WeakSpark`. IDM kept unless below `idm_min_factor` (UNKNOWN, Q27) | yes (INFERENCE) | nothing | misfire at high load or lean | EP4 | 72 |
+| Cap crossfire (tower to tower) | `CapTower(n)` `Crossfire{to_cyl, p}`: the burn moves to `to_cyl` at the wrong angle | yes | nothing | misfire plus a mistimed burn | EP4 | (EP4) |
+
+**B. EDIS wasted-spark packs (EDIS-4: 2 coils; EDIS-6: 3; EDIS-8: 4).**
+
+- **Companion pair.** A coil fires cylinder k and its partner k + N/2 (`SparkEvent.partner`, ignition.rs:902) in series. A series fault on either lead stops the arc for **both** cylinders of the pair (INFERENCE: series circuit). So `Lead(n)` on EDIS acts on n and its partner, while `Misfire` on `Lead(n)` stays one cylinder (a statistical shortcut, §1.5.3).
+- **Polarity.** Each coil fires one plug centre-negative and its companion centre-positive. Reverse polarity needs more voltage, so a weak pack misses first on the reverse-polarity cylinder (INFERENCE). Which tower is which, and the factor, are UNKNOWN (Q29, Q31).
+- **Which cylinders a coil kills** follows the drive order and pairs in §1.7.2. EDIS-6's A,C,B order rests on one source (Q36).
+
+| Fault | Model | IDM | A9L sees (forced EDIS) | ANY1 sees (EDIS-6) | Engine | Earliest | Test |
+|---|---|---|---|---|---|---|---|
+| Coil n primary open, or EDIS driver n dead | `Coil(n)` `ComponentFailed` → the existing `coil_open` bit | none for coil n | nothing (measured `e8_hold`; EDIS-4 gap 120 ms at 500 RPM, INFERENCE) | no 212 for 1 of 3 (INFERENCE, §1.7.4); the miss count goes to slot 0x0478, which nothing reads | that pair dead: 2 of N cylinders (measured `e8_free`) | F6 (today's switch) | 65, 73 |
+| Whole pack (all coils) | `CoilPack` `ComponentFailed` → primary gate on every coil | none | 18 (0x7C5 b5) while held ≥ 500 RPM (measured `e8_pack`); at free idle a stall with no 18 (INFERENCE from `tfi_free`) | 212 (CM bit 37) only after 5 failing passes (INFERENCE, traced); probably a stall first at idle | dies, PIP continues | F6 | 66, 73 |
+| EDIS module dead | `EdisModule` `ComponentFailed` → no PIP, no IDM. The same effect as VR lost (§2.7) | none | 14 at ≥ 500 RPM | not traced: with no PIP the 0x5523 check never runs (INFERENCE) | dies | F6, with the VR-lost decision (§4) | 28, 76 |
+| One lead or pack tower open | `Lead(n)` `SecondaryOpen{gap_kv: None}` → burn gate on n **and its partner** | yes (INFERENCE) | nothing | nothing (IDM present) | that pair dead; the pack may then track inside (then `Breakdown`, INFERENCE) | FE | 69 |
+| Coil or module cuts out when hot | any kind above with `Pattern::Thermal` | per kind | per kind | per kind | per kind | FE | 70 |
+| Insulation breakdown or tracking | `Coil(n)` `Breakdown{…}` → per event, both plugs | yes | nothing | nothing | load- and RPM-dependent misfire on that pair; the reverse-polarity cylinder misses first (INFERENCE) | EP4 | 71 |
+| Weak coil | `Coil(n)` `WeakSpark{energy_factor}` | yes | nothing | nothing | pair misfires lean or at high load | EP4 | 72 |
+| Primary shorted turns or low R | `Coil(n)` `PrimaryShort{r_ohms}`: adaptive dwell shortens; energy as in A; overcurrent behaviour UNKNOWN (Q26) | yes, lower flyback (INFERENCE); threshold UNKNOWN (Q27) | nothing unless IDM drops out (then as primary open) | as A9L | pair misfires at high load | EP4 | 72 |
+
+#### 1.7.8 Plant changes and strategy response
+
+Today's plant cannot show the two main engine signs of a misfire: λ has no spark term, and torque counts freshness, not events (§1.5.1). The design is in §2.3 (ignition block).
+
+| Change | Why | Phase |
+|---|---|---|
+| Burn gate per cylinder event, shared with `Misfire` | Secondary faults keep IDM and spark but lose combustion | FE |
+| Exhaust O₂ term on the exhaust-side λ | λ ignores spark (measured `tfi_hold`), so "the strategy richens" cannot happen | FE; engine-physics.md §4.8 / EP4 refine it |
+| Per-event torque accounting | A single miss costs about half its torque below 1800 RPM and nothing above 2400 RPM (§1.5.1) | FE |
+| Wasted-spark partner in the series circuit | Uses `SparkEvent.partner` | FE |
+| Module temperature for `Pattern::Thermal` | Heat cut-out | FE |
+| Pressure at the spark (V_req), per-event crank speed, KOER cylinder balance per event, crossfire | Breakdown and weak-spark faults depend on cylinder pressure | EP4 |
+
+**Expected strategy response** (INFERENCE until test 69 runs it). The bank's EGO reads lean, closed loop richens Lambse, and KAM adapts rich. With a dead cylinder the bank is then truly rich. Continuous 41/91 needs ≥ 240 s warm, more than Vptcnt throttle cycles and fewer than 8 EGO crossings (§1.5.2). A sensor held lean by a misfire could meet the crossing condition.
+
 ---
 
 ## 2. Software design
@@ -532,11 +689,11 @@ pub enum Wire { Signal, Vref, Return }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Component {
-    Coil(u8), Vr,                // EDIS (§2.7)
+    Coil(u8), Vr,                // "coil1" = coil A (from 1, like cylinders); TFI has coil1 only. Also "EDIS driver n" (§1.7, §2.7)
     Isc,                         // "isc"
     Injector(u8),                // "cyl3 injector": physical cylinder, 1-based; not the HSO wire (Signal("inj3"))
     Cylinder(u8),                // "cyl5": compression, head gasket
-    Plug(u8), Lead(u8),          // misfire sources (same model, labelled cause)
+    Plug(u8), Lead(u8),          // misfire sources; Lead also takes the §1.7 secondary kinds (on EDIS, with its partner)
     IntakeLeak,                  // "intake-leak"
     Egr,                         // "egr"
     Thermostat,                  // "thermostat"
@@ -545,6 +702,14 @@ pub enum Component {
     Cam,                         // "cam"
     FuelPump, FuelRegulator, FuelFilter, Battery,
     Fuel,                        // EP5: octane
+    // Ignition (§1.7)
+    CoilPack,                    // "coil-pack": every coil of an EDIS pack (primary gate)
+    TfiModule,                   // "tfi-module": TFI only
+    EdisModule,                  // "edis-module": EDIS only; failed = no PIP, no IDM (as Vr)
+    CoilWire,                    // "coil-wire": TFI coil-to-cap lead
+    DistributorCap,              // "cap": TFI, all towers
+    CapTower(u8),                // "cap3": TFI, one tower (cylinder number)
+    Rotor,                       // "rotor": TFI
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -609,6 +774,13 @@ pub enum FaultKind {
     Restriction { kpa_at_ref: f64 },      // exhaust, fuel filter
     CamOffset { teeth: i8 },
     Pressure { kpa: f64 },                // fuel regulator
+    // Ignition (§1.7); ComponentFailed is the primary gate
+    TfiModuleFailed { pip_too: bool },    // false: spark only; true: PIP dropout too (F1 overlay)
+    SecondaryOpen { gap_kv: Option<f64> }, // burn gate; None never bridges (FE), Some bridges at V_req + gap_kv (EP4)
+    Breakdown { kv_limit: f64, spread_kv: f64, temp_slope_kv_per_c: f64, damp_kv: f64 }, // EP4
+    WeakSpark { energy_factor: f64 },     // 0..1; EP4
+    PrimaryShort { r_ohms: f64 },         // against the plant's primary R (UNKNOWN default, Q25); EP4
+    Crossfire { to_cyl: u8, p: f64 },     // CapTower only; EP4
     // Module (§1.6)
     BrownoutAt { volts: f64 },            // Module(Supply): overrides power.rs brownout_v
     ClockScale { factor: f64 },           // Module(Clock)
@@ -635,7 +807,10 @@ pub enum Pattern {
     Random { slot: u64, p_on: f64 },              // each slot on with p_on, from the seed
     RpmBand { lo: f64, hi: f64, slot: u64, p_on: f64 },  // cracked joint: active in an RPM band
     Burst { mean_on: u64, mean_off: u64 },        // seeded
+    Thermal { on_above_c: f64, off_below_c: f64, source: HeatSource }, // §1.7: component targets on the engine plant only
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HeatSource { Coolant, UnderHood }        // UnderHood: the module temperature model (§2.3)
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fault {
@@ -667,7 +842,9 @@ pub fn parse_spec(text: &str) -> Result<FaultSpec, String>;
 pub fn apply(set: &mut FaultSet, map: &TargetMap, spec: FaultSpec, now: u64, plant: PlantKind) -> Result<FaultId, String>;
 ```
 
-Reconciled names: `Flow{factor}` is **< 1 only** for injectors (clogged); a leak flows with no pulse and is `Leak`. The first text's Component examples `"inj3-flow"`, `"vacuum-leak"` and `"thermostat stuck"` become `cyl3 injector flow`, `intake-leak` and `thermostat stuck` (`StuckAt` on `Component(Thermostat)`).
+Reconciled names: `Flow{factor}` is **< 1 only** for injectors (clogged); a leak flows with no pulse and is `Leak`. A plug lead is the existing `Lead(n)` for both the misfire and the §1.7 secondary kinds. `Misfire` stays the cause-free kind; the §1.7 kinds model the physical cause.
+
+`Pattern::Thermal` is not a pure function of states, so it does not fit the periph `Window` (§2.3). It is refused on pin, load and module targets. On a component target the plant evaluates it each 1 ms step, with the hysteresis latch in the plant's `FaultRuntime` entry (`Clone` state), so snapshot and replay stay exact. The first text's Component examples `"inj3-flow"`, `"vacuum-leak"` and `"thermostat stuck"` become `cyl3 injector flow`, `intake-leak` and `thermostat stuck` (`StuckAt` on `Component(Thermostat)`).
 
 **Target map.** There is already an `engine::IoMap` (engine.rs:134-170, `IoMap::a9l()` at :158) with five fields (`pip_hsi`, `idm_hsi`, `spark_hso`, `inj_hso`, `inj_bank`). Its Debug is the golden `tests/data/a9l-config.txt` (tests/ledger_gufb.rs:94-123), and E4 D3 forbids new fields in `EngineConfig`, `IoMap` and `A9lReadings`. So the fault map is a separate type, **`faults::TargetMap`**, built from data, not Rust constants:
 
@@ -705,7 +882,7 @@ impl TargetMap { pub fn from_profile(ledger: &StrategyLedger, prof: &EngineProfi
 
 The result is clamped to 0..1023. Raw `ad:N` targets take counts directly.
 
-**Spec examples** (one grammar for the session, routines and the UI): `ect open for 2`, `tp short-ground`, `isc stuck 0.2`, `isc sticky 0.03 slip 0.06`, `cyl3 injector flow 0.5`, `cyl3 injector leak 0.3`, `cyl3 injector deadtime 300`, `cyl5 compression 0.4`, `cyl2 misfire 0.1 load 0.3`, `intake-leak 4`, `egr stuck open`, `exhaust1 restricted 20`, `exhaust-leak1 0.1`, `thermostat stuck 0`, `cam 1`, `fuel-pump flow 0.7`, `vref ripple 0.2V 120Hz`, `rom:9ff0 xor 01`, `ram:0400 bit 3 stuck 1`, `kam corrupt 0.001`, `cpu crash isr-dead`, `clock x0.8`, `act crosstalk vref 0.5`, `pip duty +0.1`.
+**Spec examples** (one grammar for the session, routines and the UI): `ect open for 2`, `tp short-ground`, `isc stuck 0.2`, `isc sticky 0.03 slip 0.06`, `cyl3 injector flow 0.5`, `cyl3 injector leak 0.3`, `cyl3 injector deadtime 300`, `cyl5 compression 0.4`, `cyl2 misfire 0.1 load 0.3`, `intake-leak 4`, `egr stuck open`, `exhaust1 restricted 20`, `exhaust-leak1 0.1`, `thermostat stuck 0`, `cam 1`, `fuel-pump flow 0.7`, `vref ripple 0.2V 120Hz`, `rom:9ff0 xor 01`, `ram:0400 bit 3 stuck 1`, `kam corrupt 0.001`, `cpu crash isr-dead`, `clock x0.8`, `act crosstalk vref 0.5`, `pip duty +0.1`, `coil1 open`, `coil-pack failed`, `lead3 open`, `coil-wire open`, `tfi-module failed pip-too`, `tfi-module failed when hot 95..85`, `coil2 breakdown kv 18 spread 2 temp 0.05`, `coil1 weak 0.4`.
 
 ### 2.3 Periph and bus changes (pin, load and module overlays)
 
@@ -779,6 +956,7 @@ pub struct PlantFaults {
     pub coil_open: u8, pub spark_out_open: bool, pub vr_lost: bool, pub pip_no_signature: bool,
     pub isc: Option<IscFault>,                 // StuckAt / Sticky / FlowGain
     pub cyl: Vec<CylFault>,                    // per physical cylinder: flow, leak, dead time, atomisation, compression, misfire
+    pub ign: IgnFaults,                        // §1.7: burn gate, thermal cut-outs (below)
     pub intake_leak: f64, pub egr: Option<f64>, pub thermostat: Option<f64>,
     pub exhaust: Vec<ExhaustFault>, pub cam_offset: i8,
     pub fuel: Option<FuelSupplyFault>, pub battery: Option<BatteryFault>,
@@ -791,8 +969,29 @@ fn set_plant_faults(&mut self, _f: &PlantFaults) {}
 - `EngineSim` stores a copy and evaluates the windows at each 1 ms step (`step`, engine.rs:876).
 - `ignition::Faults` (`ctl.faults`) is fed from `coil_open` and `spark_out_open` according to the §2.7 decision.
 - `pip_no_signature` maps onto the existing `ctl.signature_pip` path (field engine.rs:534, read :922). It is an input to the scheduler; `ctl` is not overwritten, so clearing restores it.
-- A component fault with no engine plant is refused at `add` ("coil2 needs the engine plant").
+- A component fault with no engine plant is refused at `add` ("coil2 needs the engine plant"). Ignition targets are also checked against the ignition kind: `TfiModule`, `CoilWire`, `DistributorCap`, `CapTower` and `Rotor` only on TFI; `CoilPack` and `EdisModule` only on EDIS; `Coil(n)` up to `IgnitionKind::coils()` (ignition.rs:1045); `Lead(n)` and `CapTower(n)` up to the cylinder count. A change of ignition kind that leaves a fault without its part reports it as inactive, as `coil_open` bits do today (ignition.rs:141-143).
 - `set_plant_faults` is pushed at the same sites where ignition-switch D19 pushes `Supply`: session `plant`, UI `after_swap`, machine rebuilds.
+
+**Ignition plant changes (§1.7).**
+
+```rust
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IgnFaults {
+    pub per_coil: Vec<CoilState>,        // energy factor, breakdown parameters, primary R (EP4)
+    pub per_cyl: Vec<CylIgnState>,       // lead, cap tower: burn inhibit, gap_kv, breakdown
+    pub all_cyl: Option<CylIgnState>,    // coil wire, cap, rotor (TFI): every cylinder
+    pub reverse_polarity: Vec<bool>,     // per cylinder, from the pack wiring (UNKNOWN default, Q29)
+    pub thermal: Vec<(FaultId, ThermalRule)>, // Pattern::Thermal, evaluated in the plant
+}
+```
+
+1. **Primary gate.** Unchanged code (ignition.rs:388, :893). `Coil(n)` counts from 1 and sets mask bit n − 1 (coil A = bit 0). `PlantFaults.coil_open` is compiled from `Coil(n)` and `CoilPack` `ComponentFailed`, and from `TfiModule` `TfiModuleFailed` (bit 0). It reaches `ctl.faults` as §2.7 decides; under option (a) the engine setting's `coil_open` is an alias that adds or clears these faults. `pip_too` also installs a PIP `Dropout` in the pin overlay (F1). `EdisModule` failed writes `vr_lost`.
+2. **Burn gate.** One gate per cylinder event, decided in `EngineSim::apply_ignition` (engine.rs:934) for each `SparkEvent` from `s.cyl`, `s.partner` and `s.coil`. `Misfire` (§1.5.3) and the §1.7 secondary kinds feed it. A non-burning event keeps its IDM edges (they were already scheduled), is not stamped as burned, and adds to a new counter `burn_misses[cyl]`. On EDIS a series fault on the lead of `s.cyl` or of `s.partner` stops the event.
+   - FE: hard kinds only (`SecondaryOpen{gap_kv: None}`, `ComponentFailed` on a lead, tower, wire, cap or rotor), so no RNG draw.
+   - EP4: the voltage test. V_avail = V_nom × √energy_factor × f(vbat, dwell), capped at kv_limit − temp_slope × (T − 20) − damp_kv × humidity. V_req = V_p(p_spark, gap) × (reverse ? `reverse_polarity_factor` : 1) + gap_kv + V_waste (the partner plug at exhaust pressure). It burns if V_req ≤ V_avail; with a spread, with probability 1 − Φ((V_req − V_avail)/σ), drawn from `splitmix64(seed ^ event k)`. p_spark is the cycle.rs pressure at the spark angle. The V_p form is INFERENCE (Paschen-like); its constants are UNKNOWN (Q30).
+3. **Per-event torque accounting.** The burn record holds the outcome of each cylinder's latest *expected* event, taken from the crank. An expected event with no `SparkEvent` by its TDC (primary gate, SPOUT lost) counts as a miss, as does a burn-gate miss. Torque uses Σ burn_i in place of `fired` (:1127). This is the `burn_i` of §1.5.3. With no fault installed the legacy freshness count stays on that branch (§1.5.5).
+4. **Exhaust O₂ term.** Per bank, m_b = burn misses ÷ expected events over the last cycle. It acts on the exhaust-side λ, beside the thermactor term (:1096-1099), not on `s.lambda`, which feeds torque: `lambda_exh = l / (1 − w·m_b)` (unburnt charge reads as excess air), with the divisor clamped at 0.25 and the result capped at λ 4 like the existing cap (:1083), so every cylinder dead (m_b = 1, w = 1, as in test 63) reads full lean and never divides by zero. w ∈ [0, 1] is UNKNOWN (Q35): a hot zirconia sensor partly re-equilibrates HC and O₂ on its electrode. With m_b = 0 the branch is skipped, so no-fault numbers do not move. It also applies to today's `coil_open` misses, so the coil-open λ figures (`e8_free`, `edis_a9l` λ assertions) will move (§3).
+5. **Module temperature** for `HeatSource::UnderHood`: T_mod = ambient + k × (ECT − ambient) + run_heat, first order with τ about 5 min, scaled by `warmup_rate`. The form is INFERENCE; real TFI and EDIS module temperatures are UNKNOWN (Q33). `Coolant` uses ECT directly.
 
 **Module overlay (§1.6).**
 
@@ -896,6 +1095,8 @@ fault fp open                        # output
 fault inj3 open
 fault vref open
 fault coil2 open                     # component: needs the engine plant
+fault lead3 open                     # ignition secondary (§1.7): burn gate, IDM continues
+fault tfi-module failed when hot 95..85   # Pattern::Thermal, °C on/off
 fault isc sticky 0.03 slip 0.06      # engine hardware (§1.5)
 fault cyl5 compression 0.4
 fault kam corrupt 0.001              # module (§1.6)
@@ -940,7 +1141,7 @@ The UI rules are enforced by code (ui-polish `7d3a207`, ui-tips `ce3dc26`): a gl
 - **Faults view**: a tab in the Instruments window (instruments.rs: the tab is `tab: usize` at :42; `render` :274), mirrored as a bottom tab (`TABS`, panels/bottom.rs:20).
   - List rows: id, target → pin, kind, schedule, a **status** chip (pending/active/expired) and a **module** chip (FMEM bit, stored code). Clear and "clear all" buttons.
   - Add form: a target picker grouped Inputs / Outputs / Rails / Engine / Module (from `FaultTargets`); a kind picker filtered by class; parameters; schedule.
-  - Presets as named data that controller C5's fault quick menu can read (controller.md:186, :350): ECT open, TP short to ground, PIP dropout, fuel-pump relay open, injector 3 open, VREF lost, ISC sticky, cylinder 5 low compression, KAM lost. Also a free-text spec box using `parse_spec`.
+  - Presets as named data that controller C5's fault quick menu can read (controller.md:186, :350): ECT open, TP short to ground, PIP dropout, fuel-pump relay open, injector 3 open, VREF lost, ISC sticky, cylinder 5 low compression, KAM lost, coil 1 open, plug lead 3 open, TFI module cuts out hot. Also a free-text spec box using `parse_spec`.
 - **Gauge badges**: `Gauge` (gauge.rs:10) gains `badge: Option<(String, u32)>`. Amber "FAULT" means a fault is active on a signal behind the gauge; red "FMEM" means the module flagged it. The gauge values come from `DashValues` (instruments.rs:399, built in `render_dash` at :511): Coolant ← ect; Volts ← vpwr; Load ← maf, tp; RPM ← pip; Spark ← spout, idm; AFR ← inj*, ego*, cylinder faults.
 - **Lamps.** `DASH_LAMPS` (instruments.rs:390) is a `[&str; 10]`, lamp row :542; ignition-switch D7 keeps it, `ecu_mode` and CHECK ENGINE unchanged. An `FMEM` or `FAULTS n` lamp changes the array length and its tests (including the glossary, glossary.rs:1079), so it is an owner decision (§4). The alternative is a chip in the Faults view and beside the phase indicator. A read-only "LOS" indicator appears only when a board LOS model is installed.
 - **Engine panel.** The fault-switch column already exists (`render_engine_controls` panels/engine.rs:235; faults column :290-296, :387; ui/src/controls.rs:338-340). Under §2.7 option (a) it stays and writes through `fault_command`.
@@ -953,7 +1154,9 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | EDIS fault | Status | Proposal |
 |---|---|---|
 | SAW/SPOUT disconnected | Built as `ctl.faults.spark_out_open`. Test `pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running` (tests/edis_a9l.rs:201) | Owner decision. (a) `fault spout open` compiles to `PlantFaults` and writes `ctl.faults`; the engine command's two fields stay as aliases that add or clear a fault. (b) The HSO load view feeds `SparkOut`, and `spark_out_open` is retired. (a) keeps `edis_a9l` and the engine-panel switches unchanged and is smaller (INFERENCE) |
-| Coil n open | Built as `ctl.faults.coil_open`, checked against the coil count (session.rs:3060-3066). Tests `an_open_coil_loses_its_cylinders` (edis_a9l.rs:258), `idm_per_firing_and_none_for_an_open_coil` (ignition.rs:1642) | A component fault (`Component(Coil(n))`) that writes the mask |
+| Coil n open (TFI and EDIS) | Built as `ctl.faults.coil_open`, checked against the coil count (session.rs:3060-3066). The TFI gate is ignition.rs:388, the EDIS gate :893. Tests `an_open_coil_loses_its_cylinders` (edis_a9l.rs:258), `idm_per_firing_and_none_for_an_open_coil` (ignition.rs:1642) | A component fault (`Component(Coil(n))`, `CoilPack`, `TfiModule`) that writes the mask (§2.3, ignition block) |
+| Secondary and breakdown faults (lead, cap, rotor, coil wire, tracking, weak coil) | Not built | The burn gate in the plant (§1.7, §2.3). Coils are driven by the TFI or EDIS module, not by a module pin, so every coil fault is a plant fault under **both** (a) and (b); the (a)/(b) choice only concerns SPOUT/SAW |
+| EDIS module dead | Not built | `EdisModule` failed = no PIP and no IDM, the same effect as VR lost: it follows the VR-lost decision |
 | VR lost | Deferred to E5 (ignition-edis.md:11) | Owner decision: a fault-layer component fault (`Component(Vr)`), or left in E5 |
 | N cylinders | Profile `inj*` signals and `IgnitionKind::coils()` (ignition.rs:1045) | Targets are built from these |
 
@@ -1024,7 +1227,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 19. **Injector 3 wire open** (`inj3 open`, engine plant, warm closed-loop idle): no stored code, no FMEM and KOEO `[11,10,11]` (the strategy cannot see it). The plant shows bank-1 λ lean and lower torque; closed-loop correction moves (INFERENCE, asserted as a direction only).
 20. Fuel-pump relay open → KOEO list contains 87 and/or 96. Driver shorted → contains 95 and/or 87. Membership asserts, because the order is detection order (FACT 6f93) but untested.
 21. EVR open → 84; CANP open → 85; AM1 → 82; AM2 → 81 (FACT masks; first runs confirm). EVP: ground → 31; 50 counts → 32; 200-600 → 34; 1023 → 35 (measured). Also run 39/41, 59/61, 137/139 and 984/986 counts to confirm the ROM boundaries.
-22. IDM dropout `for 0.2` at ≥ 500 RPM → stored 18. BP dropout → KOEO 22 and stored 22. CID or KI faults → no change (negative).
+22. IDM dropout `for 0.4` at ≥ 500 RPM → stored 18; `for 0.15` → nothing. The latch needs about 205-240 ms with no IDM rising edge (§1.7.3), so 0.2 s sits on the edge and is not used. BP dropout → KOEO 22 and stored 22. CID or KI faults → no change (negative).
 23. **Determinism**:
     - snapshot; add intermittent, random and noise faults on ECT, PIP and MAF, and a misfire; run 20 s; record a RAM hash and the codes;
     - restore and rerun: identical;
@@ -1084,6 +1287,23 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 61. `clock stop` → `watchdog_resets` = 0, module outputs frozen, the plant keeps running; with a board LOS model installed, LOS after its timeout.
 62. Board LOS installed: a normal run is unchanged (CPU_OK alive). `cpu crash isr-dead` → after the timeout, FP on, injectors a fixed width per PIP rise, ISC, EGR and AM off, the "LOS" indicator on. The timeout and width are labelled parameters (Q16, Q20).
 
+**Ignition coils (new `tests/ignition_faults_a9l.rs`; §1.7).** Assert KAM 0x7C5 b5 (continuous 18) alone, never the whole KAM block: a hold at 1500 RPM with no road speed also stores 29 (0x7C7 = 0x80, §1.3 VSS row). Tests 63-66 can run now through the engine command's `coil_open`, and later through `fault_add`; their basis is the measured runs in `coils/`. Once the exhaust O₂ term (§2.3) lands, the λ figures of today's coil-open runs and any λ assertion in `edis_a9l.rs` move; update them on that commit, labelled, while the no-fault goldens stay byte-identical.
+
+63. A9L TFI, held at 1500 RPM, `coil1 open` → 0x7C5 b5 within 15 s; `misses` > 0 and `idm_pulses` frozen (`tfi_hold`).
+64. A9L TFI, free idle, `coil1 open` → stall within 2 s and 0x7C5 b5 clear (`tfi_free`; 763b → 7673).
+65. A9L forced EDIS-8, held at 1500, `coil1 open` → 0x7C5 b5 clear, Tslidm (0x1C4) under 130 counts, `coil_fires[0]` frozen, `misses` a quarter of the events, cylinders 1 and 6 lost (`e8_hold`).
+66. A9L forced EDIS-8, held at 1500, every coil (`coil_open` 15 today, `coil-pack failed` later) → 0x7C5 b5 (`e8_pack`).
+67. TFI `coil-wire open`, held at 1500 → no combustion (`burn_misses` rising on every cylinder, torque 0), `idm_pulses` still rising, 0x7C5 b5 clear.
+68. TFI `tfi-module failed pip-too`, held at 2000 RPM → 14 (0x7C5 b6), not 18 (Idm_bypass, 7643-764d).
+69. `lead1 open` on A9L forced EDIS-8 → cylinders 1 and 6 (`SparkEvent.partner`) never burn, the other 6 do; IDM count equals coil firings; with the O₂ term, the bank EGO shifts lean and Lambse richens. On TFI, `lead3 open` → only cylinder 3 is lost. On an EDIS-6 profile (after E4) the pair is 1 and 5.
+70. `Pattern::Thermal` on `tfi-module`, `warmup_rate` 50: `misses` = 0 below `on_above_c`, > 0 above it, and 0 again below `off_below_c`. A snapshot taken while latched restores latched.
+71. (EP4) Seeded `coil1 breakdown` on EDIS-8: the miss rate rises strictly with MAP across 3 points; the same seed gives identical counters; the reverse-polarity cylinder of each pair has the higher rate.
+72. (EP4) `coil1 weak 0.4`: the miss rate is higher at λ 1.3 than at λ 1.0 at equal MAP. `PrimaryShort` gives the same ordering.
+73. ANY1 (after E4), held ≥ 1500 RPM: one coil open → CM 0x0728 b5 (bit 37, code 212) clear after 30 s and 0x0474 at 0x7F; the whole pack held → set after 5 failing passes. Read 0x0474/0x0475/0x0478 every 10 ms.
+74. Specs and routines: `fault lead3 open`, `fault coil2 breakdown kv 18 spread 2 temp 0.05`, `fault tfi-module failed when hot 95..85` parse; a `Lead` beyond the cylinder count, `tfi-module` on EDIS and `coil-pack` on TFI are refused; a `Breakdown` before EP4 is refused, naming the phase.
+75. Per-event torque accounting: an isolated miss on cylinder 3 once every 8 cycles (a test hook in the burn gate) → the torque loss is about 1/64 at both 1000 and 3000 RPM; today's freshness count shows about half that at 1000 and none at 3000.
+76. `edis-module failed` (if the VR-lost decision keeps it in this plan) → no PIP, no IDM; A9L stores 14 at ≥ 500 RPM.
+
 ---
 
 ## 4. Open questions
@@ -1122,6 +1342,23 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | 23 | Owner's module: is there an 81C65 (DUCE/HLOS), and what crystal? | Read the chip and can markings; feed a PIP and scope the injector, ISC and J3-4 pins (a blank flash should leave a DUCE board in HLOS) |
 | 24 | Real power-up contents of R2a (a garbage R2a with bit 5 or 6 set keeps `Disable_nostart`) | Bench power-up with a logic analyser on the bus; low priority |
 
+**Ignition coil UNKNOWNs (§1.7).** These are outside the ROM. Each can be settled on the owner's EDIS-4/6 engines, packs and modules; the TFI items need a TFI distributor and module.
+
+| Q | Question | Measurement |
+|---|---|---|
+| 25 | Primary R and L of the EDIS-4/6 packs and the TFI E-core coil (`PrimaryShort` reference) | Milliohm meter and LCR meter at the pack or coil connector |
+| 26 | EDIS module current limit and adaptive dwell against vbat; behaviour with a low-R primary | Current clamp on each coil feed, 1000-4000 RPM, 11-14.5 V |
+| 27 | IDM with shorted primary turns: is the pulse still there, and how wide (`idm_min_factor`)? | A shunt across one primary to emulate low R; scope IDM next to the coil current |
+| 28 | IDM with the secondary open (is it really kept?) | Pull one pack lead, with a spark gap to ground for safety; scope IDM and the primary flyback |
+| 29 | Which tower of each pair fires centre-negative (`reverse_polarity` per cylinder) | Inductive kV probe polarity on each tower |
+| 30 | Available and required kV at idle and WOT (`Breakdown` defaults, the V_p constants) | kV probe on the leads under load (dyno or road), logged against MAP |
+| 31 | `reverse_polarity_factor` | The same probe on both plugs of one pair |
+| 32 | Does a hot TFI or EDIS module lose spark only, or PIP too (`pip_too`)? | Heat-gun a known-bad module on the bench with a VR or Hall simulator; scope PIP, SPOUT/SAW and the coil |
+| 33 | TFI and EDIS module temperature against ECT and ambient (`HeatSource::UnderHood` k and τ) | Thermocouple on the module body through warm-up, idle heat soak and a drive |
+| 34 | IDM diagnostic width codes (P676) and what triggers the 768 µs width | Scope IDM under each fault above |
+| 35 | EGO response to a misfire (O₂ weight w) | Pull one lead at warm idle; log EGO and Lambse (DCL or scope) |
+| 36 | EDIS-6 drive order A,C,B (single source [MM]) and which pack tower fires which pair (edis.md §8); both decide which cylinders a coil fault kills | Inductive pickup on each lead against coil feed A, B and C on the owner's EDIS-6 |
+
 **ROM-decided items to trace or run** (not UNKNOWN; each is a listing read or a run):
 
 - EVP boundaries between probe points (39/41, 59/61, 137/139, 984/986 counts; test 21).
@@ -1137,13 +1374,19 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 - `BackgroundHang` exit: P2 stayed hung for 30 s; the 8440 reboot is reached from `Sub119` (8434) and 6e74.
 - Second STI in one power cycle: after the end-of-test reboot `Disable_nostart` = 1 (P8), yet the second request did not hang at 781c. Trace whether `Do_KOEO` is reached (`Disable_eolt` R2c.5, tasklist selection 2174-2188).
 - What posters say leaking capacitors did (S4 threads): symptom quotes were not fetched.
+- **Resolved:** A9L code 29 is enabled. 74e2 reads Vsssw long-indexed at 0x8FD3 = 1, and the held runs store 29 (§1.3 VSS row, measured `coils/vss_*`). This contradicts engine-sim-a9l.md:182-184, :615 and :634, which read 0x8ED3 (= 0, the high byte of Vidmtm) and call 29 disabled; that file needs the same correction. Still to re-read: the Vstype, TRLOAD, load and neutral gates at 74ea-7520.
+- A9L continuous-18 latch time: run IDM dropouts of 0.15 s and 0.4 s at 800 RPM to bound the 205-240 ms inference (test 22).
+- ANY1 0x34A8 pass rate: how often the chain that ends at 0x34F1 runs. It follows the bit-36 (211) `call 3669` at 0x3425; its caller is not traced.
+- ANY1 R4f.0: set at 0x3409 when [0x0146] > [0xD7D6]; its meaning is not traced. Settle this and the pass rate with test 73, or on main with `set_pip_rpm` plus an IDM wave that misses 1 pulse in 3, or all of them, reading 0x0474-0x047B, 0x004E and 0x0728 every 10 ms.
+- ANY1 Rd1 wrap: Rd1 resets only when [0xD715] = 1 (0x547A-0x5487) or at 0x5662/0x57CC/0x57D5, so "slot index = coil" is unproven. Moot while [0xD715] = 0.
+- ANY1 with no PIP (`edis-module failed`): which codes follow, if any.
 
 **Owner decisions:**
 
 - §2.7 option (a) or (b) for SPOUT/coil faults; INFERENCE: (a) is smaller.
 - The gate for fault targets: a new `Capability::Faults`, or `labels` + `self_test`.
 - An `FMEM`/`FAULTS n` lamp (changes `DASH_LAMPS`) or a chip.
-- Whether VR lost belongs to faults or to E5.
+- Whether VR lost belongs to faults or to E5. `EdisModule` failed (§1.7) has the same effect and follows the same decision.
 - Sequencing against `v2-groundwork`, which owns `periph.rs`, `bus65.rs` and `cpu65.rs` (edis-e4 build-plan.md:1083); faults F1 edits periph.rs and bus.rs.
 
 ## 5. Phases
@@ -1157,13 +1400,13 @@ Default order: after the ignition switch **and** E4 S7 merge. E4 edits no periph
 | **F2** | Session commands via `faults::apply`; `clock_base`; install at `after_power`, `set_plant` and power edges; `kapwr` in `power_down` and the four legacy `key_cycle` callers; the `vpwr` rail to `PlantView`; bench JSON and help. Module memory and crash faults: `Rom`, `Ram`, `Kam` `Corrupt`, `Crash{IsrDead, BackgroundHang}`; the status names the address from the ledger. Tests 12-18, 22-24, 27, 29, 31, 32, 42-47, 58, 59 | ignition-switch |
 | **M3** | Supply faults through `ModulePower::gate`: `Dip`, `Collapse`, `BrownoutAt`, `Kam` `LossOnDip`. Tests 30, 51, 52 | F2 |
 | **F3** | Load overlay accessors and twins (`hso_load_records`/`_edges`/`_pins`, `load_output_on`); A9lBench and engine readers; `PlantFaults` via a defaulted `InputModel::set_plant_faults`. Tests 19-21 | **E4 S7** |
-| **F4** | Routine steps; defaulted `RoutineHost` methods on the four hosts; built-in fault routines through the copy lint. Test 25 | ignition-switch S5 |
+| **F4** | Routine steps; defaulted `RoutineHost` methods on the four hosts; built-in fault routines through the copy lint. Tests 25, 74 | ignition-switch S5 |
 | **F5** | UI: `Machine::fault_command(spec, Origin)` logged with `t_s`; Faults view; badges; the lamp decision; glossary; shots from 52; preset list for controller C5. Test 26 | ignition-switch S6-S7 (shots 47-51, `machine.rs` hunks) |
-| **F6** | EDIS: reconcile `ctl.faults` with the fault layer (§2.7 option a or b); VR lost if it is not left to E5. Test 28 | E4 |
-| **FE** | Engine hardware faults on today's mean-value model (§1.5): `isc_pos`; per-cylinder fuel, λ, torque weights and burn; seeded misfire; injector flow, leak, dead time and atomisation; compression; intake leak; EGR (EVP side); exhaust restriction (approx.) and exhaust leak; cam offset (ignition); thermostat; the D6 hand-over (load-dependent battery, fuel rail, a plant dead-time curve parameter defaulting to the ROM table; EP1 supplies the real curve), all outside `EngineConfig`. Tests 33-39, 41 | F3 and E4 S7 |
+| **F6** | Ignition primary faults: reconcile `ctl.faults` with the fault layer (§2.7 option a or b); `Coil(n)`, `CoilPack` and `TfiModule` compiled into the primary mask, `pip_too` through F1's PIP `Dropout`; VR lost and `EdisModule` if they are not left to E5. Tests 28, 63-66 (runnable now on the engine setting), 68, 73 (ANY1 needs E4's profile), 76 | E4; F1 for `pip_too` |
+| **FE** | Engine hardware faults on today's mean-value model (§1.5): `isc_pos`; per-cylinder fuel, λ, torque weights and burn; seeded misfire; injector flow, leak, dead time and atomisation; compression; intake leak; EGR (EVP side); exhaust restriction (approx.) and exhaust leak; cam offset (ignition); thermostat; the D6 hand-over (load-dependent battery, fuel rail, a plant dead-time curve parameter defaulting to the ROM table; EP1 supplies the real curve), all outside `EngineConfig`. Ignition hard faults (§1.7): the burn gate shared with misfire, secondary open on the coil wire, leads, cap towers, cap and rotor, the wasted-spark partner, per-event torque accounting, the exhaust O₂ term, `Pattern::Thermal` with the module temperature. Tests 33-39, 41, 67, 69, 70, 75 | F3 and E4 S7 |
 | **M4** | `BoardLos`, `ClockStop`, `Crash{Halt}`, `DriverWeak` on the load view. Tests 53, 60-62 | F3; E2 for EDIS LOS |
 | **EP3** (engine-physics) | Breathing versions of FE faults: vacuum leak as an orifice with Ψ(pr) after the MAF; EGR gas (orifice, dilution); exhaust restriction as exhaust pressure in VE and residual; carboned ISC as an orifice scaled on fn9256; cam timing in valve events | engine-physics EP3 |
-| **EP4** (engine-physics) | Per-event versions: compression as charge loss and effective CR; misfire and roughness as crank-speed ripple in PIP/CKP edge times; port film per cylinder (atomisation); cranking-speed variation | engine-physics EP4 |
+| **EP4** (engine-physics) | Per-event versions: compression as charge loss and effective CR; misfire and roughness as crank-speed ripple in PIP/CKP edge times; port film per cylinder (atomisation); cranking-speed variation. Ignition faults that depend on probability or cylinder pressure (§1.7): `Breakdown`, `WeakSpark`, `PrimaryShort`, wasted-spark polarity, bridged gaps (`gap_kv`) and `Crossfire`, with V_req from the cycle.rs pressure at the spark; KOER cylinder balance per event. Tests 71, 72 | engine-physics EP4 |
 | **EP5** (engine-physics) | Knock faults: octane, carbon (`Compression{factor > 1}`), hot spot; KI faults for knock-enabled strategies. Test 40 | engine-physics EP5 |
 | **M5** | `ClockScale`: the timebase through every `STATES_PER_SECOND` user. Test 48 | engine-physics EP1 (it touches the same plant code) |
 | **EEC-V** | HLOS countdown and state; misfire monitor stimulus; fuel-trim codes | eec-v.md X3; V2-V4; EP4 for the misfire monitor |
