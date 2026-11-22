@@ -190,6 +190,9 @@ pub struct ModulePower {
     edge: Option<PowerEdge>,
     events: VecDeque<PowerEvent>,
     power_cycles: u64,
+    /// Where the last timed run left the machine and where it was asked to end, in machine
+    /// states (see [`ModulePower::run_end`]).
+    last_run: Option<(u64, u64)>,
 }
 
 impl ModulePower {
@@ -197,7 +200,7 @@ impl ModulePower {
     /// range the strategy's key-cycle profile gives. With `None` the module never powers off:
     /// nothing says which RAM would survive, so no path may clear it all.
     pub fn new(kam: Option<RangeInclusive<u16>>) -> ModulePower {
-        ModulePower { key: KeyPosition::On, hold: None, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0 }
+        ModulePower { key: KeyPosition::On, hold: None, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, last_run: None }
     }
 
     /// The VPWR below which the module resets ([`BROWNOUT_V`] unless set).
@@ -237,6 +240,37 @@ impl ModulePower {
     /// Power-on edges so far, including those of [`key_cycle`].
     pub fn power_cycles(&self) -> u64 {
         self.power_cycles
+    }
+
+    /// The machine state a run of `seconds` starting at `now` stops at or after. While the
+    /// machine is still where the last timed run left it, the run counts from that run's nominal
+    /// end rather than from where it overshot it, so slicing a run cannot change where it ends:
+    /// one run and the same time in slices stop on the same first slot boundary at or after the
+    /// last nominal end, powered or unpowered (owner's decision, run slicing option B). The host
+    /// records the run with [`ModulePower::ran`].
+    pub fn run_end(&self, now: u64, seconds: f64) -> u64 {
+        let from = match self.last_run {
+            Some((left, nominal)) if left == now => nominal,
+            _ => now,
+        };
+        from + (seconds * STATES_PER_SECOND as f64) as u64
+    }
+
+    /// A timed run asked to end at `nominal` left the machine at `left`.
+    pub fn ran(&mut self, left: u64, nominal: u64) {
+        self.last_run = Some((left, nominal));
+    }
+
+    /// The machine was rebuilt (its states restart): a START hold, whose deadline is a machine
+    /// state, is dropped, so the key springs back to On, and the run anchor is forgotten. The
+    /// key position and the module's power stay (build plan D21).
+    pub fn rebuilt(&mut self) {
+        if self.key == KeyPosition::Start {
+            self.key = KeyPosition::On;
+        }
+        self.hold = None;
+        self.edge = None;
+        self.last_run = None;
     }
 
     /// Move the key at machine state `now`. START needs a release, which becomes a hold in
@@ -520,15 +554,19 @@ mod tests {
         let mut cpu = machine();
         let mut power = ModulePower::new(Some(KAM));
         let mut model = Static;
+        // The 1 s run below follows this one with nothing run between, so it ends one second
+        // after this run's nominal end (ModulePower::run_end), which is where it is measured from.
+        let (c0, q0) = (cpu.states, cpu.bus.periph.states);
         run_seconds_powered(&mut cpu, &mut model, &mut power, 0.001);
         let a = key(&mut power, None, &mut cpu, KeyPosition::Off, Release::None).unwrap();
         assert_eq!(a.edge, Some(PowerEdge::Off(OffCause::Key)));
         assert!(!power.module_on());
-        let (s0, p0, i0) = (cpu.states, cpu.bus.periph.states, cpu.stats.instructions);
+        let (s0, i0) = (cpu.states, cpu.stats.instructions);
+        let (n0, p0) = (c0 + 5_000, q0 + 5_000);
         // An HSI0 edge while off: it moves the pin and sets the HSI0 pending bit.
         cpu.bus.periph.schedule_hsi_edge(s0 + 1_000, 0, false);
         run_seconds_powered(&mut cpu, &mut model, &mut power, 1.0);
-        for (what, d) in [("cpu", cpu.states - s0), ("periph", cpu.bus.periph.states - p0)] {
+        for (what, d) in [("cpu", cpu.states - n0), ("periph", cpu.bus.periph.states - p0)] {
             assert!((5_000_000..5_000_000 + UNPOWERED_QUANTUM as u64).contains(&d), "{what} advanced {d}");
         }
         assert_eq!(cpu.stats.instructions, i0, "nothing executes while unpowered");
@@ -545,11 +583,9 @@ mod tests {
 
     #[test]
     fn unpowered_slots_do_not_depend_on_slicing() {
-        // The plan's literal check (one 1 s run and four 0.25 s runs end on the same state)
-        // cannot hold without clamping: 1,250,000 states is not a multiple of the quantum, so
-        // each unclamped slice ends up to 119 states late. What the unclamped grid guarantees
-        // is checked instead: every slice ends on the grid from the off edge, and topped up to
-        // the same state the two machines are identical.
+        // One 1 s run and four 0.25 s runs end on the same state: each slice counts from the
+        // last one's nominal end (ModulePower::run_end), and the unpowered slots form one grid
+        // from the off edge.
         let off = |cpu: &mut Cpu, power: &mut ModulePower| {
             key(power, None, cpu, KeyPosition::Off, Release::None).unwrap();
             cpu.bus.periph.set_hsi_square_wave(2, 3_333);
@@ -561,19 +597,28 @@ mod tests {
         let e1 = off(&mut one, &mut p1);
         let e4 = off(&mut sliced, &mut p4);
         assert_eq!(e1, e4);
-        let q = UNPOWERED_QUANTUM as u64;
         run_seconds_powered(&mut one, &mut Static, &mut p1, 1.0);
-        assert_eq!((one.states - e1) % q, 0);
         for _ in 0..4 {
             run_seconds_powered(&mut sliced, &mut Static, &mut p4, 0.25);
-            assert_eq!((sliced.states - e4) % q, 0, "a slice ends on the grid");
-        }
-        assert!(sliced.states >= one.states);
-        while one.states < sliced.states {
-            slot(&mut one, &mut Static, &mut p1, None, Cpu::step);
         }
         let view = |c: &Cpu| (c.states, c.bus.periph.states, c.bus.periph.hsi_pins(), c.bus.periph.hsi_scheduled(), c.bus.periph.int_pending, c.bus.periph.hsi_edges.iter().map(|r| r.iter().collect::<Vec<_>>()).collect::<Vec<_>>());
         assert_eq!(view(&one), view(&sliced));
+        assert_eq!((one.states - e1) % UNPOWERED_QUANTUM as u64, 0, "on the grid from the off edge");
+        assert!((e1 + 5_000_000..e1 + 5_000_000 + UNPOWERED_QUANTUM as u64).contains(&one.states));
+
+        // Powered too: a run sliced unevenly ends on the instruction one run ends on.
+        let (mut a, mut b) = (machine(), machine());
+        let (mut pa, mut pb) = (ModulePower::new(Some(KAM)), ModulePower::new(Some(KAM)));
+        run_seconds_powered(&mut a, &mut Static, &mut pa, 0.01);
+        for s in [0.0013, 0.0041, 0.0046] {
+            run_seconds_powered(&mut b, &mut Static, &mut pb, s);
+        }
+        assert_eq!((a.states, a.stats.instructions), (b.states, b.stats.instructions));
+        // Anything else that moves the machine starts the next run afresh.
+        b.step();
+        let before = b.states;
+        run_seconds_powered(&mut b, &mut Static, &mut pb, 0.001);
+        assert!(b.states >= before + 5_000);
     }
 
     #[test]

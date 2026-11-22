@@ -90,11 +90,16 @@ fn prime(rom: &[u8]) -> (f64, Vec<(f64, StartPhase)>, f64) {
     g.key(KeyPosition::On);
     let on = g.cpu.states;
     let mut was_on = false;
+    let mut prev = false;
     let mut off = None;
     while secs(g.cpu.states - on) < 3.0 {
         g.run(&mut A9lBench::new(), 0.001);
         let p = pump.read(&g.cpu);
-        assert_eq!(p, g.cpu.bus.periph.lso >> 7 & 1 != 0, "the pump bit is LSO b7");
+        // The strategy writes the port a few instructions after the flag, so a run that ends
+        // between the two sees them differ, only where the flag has just changed.
+        let lso = g.cpu.bus.periph.lso >> 7 & 1 != 0;
+        assert!(p == lso || p != prev, "the pump bit is LSO b7 ({:.4} s)", secs(g.cpu.states - on));
+        prev = p;
         if was_on && !p && off.is_none() {
             off = Some(secs(g.cpu.states - on));
         }
@@ -674,7 +679,9 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     }
     let again = g.since(stop);
     eprintln!("Run again {again:.3} s after the stop");
-    assert!(again >= 0.5, "the crank gate: {again:.3} s");
+    // The gate counts 0.5 s of plant steps (1 ms each) from the first crank step, which comes
+    // up to one step after the stop.
+    assert!(again >= 0.5 - secs(eec_emu::engine::STEP_STATES), "the crank gate: {again:.6} s");
     g.turn(&mut e, KeyPosition::On, Release::None);
     g.run(&mut e, 0.5);
     assert_eq!(e.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
@@ -720,7 +727,8 @@ fn start_held_cranks_an_engine_that_stalls() {
     }
     let again = g.since(stall);
     eprintln!("Run again {again:.3} s after the stall");
-    assert!(again >= 0.5, "the crank gate: {again:.3} s");
+    // As above: 0.5 s of plant steps from the first crank step, up to one step after the stall.
+    assert!(again >= 0.5 - secs(eec_emu::engine::STEP_STATES), "the crank gate: {again:.6} s");
 }
 
 /// T19: with a test-only brown-out threshold of 11.0 V, a cold crank pulls VPWR under it 0.4 s

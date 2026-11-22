@@ -216,9 +216,11 @@ pub fn run_seconds_powered<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M,
     run_seconds_sampled(cpu, model, power, None, seconds)
 }
 
-/// [`run_seconds_powered`] that also samples the start phase into `phase` on its grid.
+/// [`run_seconds_powered`] that also samples the start phase into `phase` on its grid. The run
+/// ends where [`ModulePower::run_end`] says, so back-to-back runs end where one run of their total
+/// length would.
 pub fn run_seconds_sampled<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, mut phase: Option<&mut Sampler<'_>>, seconds: f64) -> RunSummary {
-    let end = cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
+    let end = power.run_end(cpu.states, seconds);
     let mut s = RunSummary::default();
     while cpu.states < end {
         let slot = power::slot(cpu, model, power, phase.as_deref_mut(), Cpu::step);
@@ -232,6 +234,7 @@ pub fn run_seconds_sampled<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M,
             model.power_on(cpu);
         }
     }
+    power.ran(cpu.states, end);
     s
 }
 
