@@ -614,6 +614,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/session.rs", "info", Capability::Bench, "info reports the capability list (a9l_features, §6.5)"),
         ("src/session.rs", "info", Capability::Engine, "info reports the capability list (a9l_features, §6.5)"),
         ("ui/src/instruments.rs", "render_dash", Capability::Engine, "the snapshot's engine state (s.engine), not a profile"),
+        ("ui/src/copy_lint.rs", "stub_phase", Capability::Engine, "the copy lint's stub host's own engine (self.engine), not a profile"),
     ];
     // The files that define the profile and the gates.
     let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
