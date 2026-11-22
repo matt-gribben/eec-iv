@@ -331,14 +331,14 @@ Phase keys: **FE** = the engine-fault build on today's mean-value model (after f
 | Thermostat stuck open | `StuckAt{pos}` on `Component(Thermostat)`: overrides `s.thermostat` (:1193) | ECT low at road speed; open-loop enrichment and closed-loop entry delayed (cited). KOER **21** if ECT is above 235 counts (step 3). No thermostat code (FACT by absence) | FE | 38 |
 | Thermostat stuck closed | `StuckAt{0}` | ECT rises until the grounded limit (raw < 40 counts → 61, Cfmflag; cited). Overheat damage out of scope | FE | 38 |
 
-**Fuel supply and battery (handed over by ignition-switch D6).** Plant model (INFERENCE design): a rail pressure state from a regulator target (manifold-referenced, INFERENCE), a pump flow-vs-pressure curve scaled by voltage, and filter Δp ∝ flow²; injector grams × √(Δp/Δp_rated) (engine-physics.md §4.4), applied in S7's per-channel ring; a load-dependent battery (alternator against the load, with the starter and fuel pump as loads). **Today the plant's dead time is the ROM's table** (engine.rs:980 → :191 → ledger.rs:767, at the plant's `vbat`). The plant needs its own injector dead-time curve against real volts before a sagging battery or a wrong ROM table can give a real λ error; it defaults to the ROM table so no-fault identity holds. All of these sit outside `EngineConfig` (E4 D3). EP0's `defs.rs` already has `fuel_regulator.base_pressure` and `injectors.rated_pressure` (defs.rs:1068, :1081, :1099-1100), but nothing reads `defs::` until EP1; until then a rail fault is a flow factor in the injector-grams path that E4 D12 rewrites (INFERENCE).
+**Fuel supply and battery (handed over by ignition-switch D6).** Plant model (INFERENCE design): a rail pressure state from a regulator target (manifold-referenced, INFERENCE), a pump flow-vs-pressure curve scaled by voltage, and filter Δp ∝ flow²; injector grams × √(Δp/Δp_rated) (engine-physics.md §4.4), applied in S7's per-channel ring; a load-dependent battery (alternator against the load, with the starter and fuel pump as loads). **Today the plant's dead time is the ROM's table** (engine.rs:980 → :191 → ledger.rs:767, at the plant's `vbat`). A sagging battery or a wrong ROM table gives a real λ error only once the plant has its own injector dead-time curve against real volts. FE adds that curve as a plant parameter that defaults to the ROM table, so no-fault identity holds and there is no λ shift by default; EP1 supplies the real curve from the hardware layer (`injectors` in the definition files). All of these sit outside `EngineConfig` (E4 D3). EP0's `defs.rs` already has `fuel_regulator.base_pressure` and `injectors.rated_pressure` (defs.rs:1068, :1081, :1099-1100), but nothing reads `defs::` until EP1; until then a rail fault is a flow factor in the injector-grams path that E4 D12 rewrites (INFERENCE).
 
 | Fault | Model | A9L response | Earliest | Test |
 |---|---|---|---|---|
 | Weak pump | `Flow{factor}` on `Component(FuelPump)` | Pressure falls at high flow → lean at WOT (open loop, no correction); part load: KAM up. FPM follows pump power, not pressure, so no 95/96 | FE | 39 |
 | Regulator | `Pressure{kpa}` on `Component(FuelRegulator)` | High → rich everywhere, KAM down; low → lean, KAM up; outside ×0.68-×1.49 → 41/91 | FE | 39 |
 | Clogged filter | `Restriction{kpa_at_ref}` on `Component(FuelFilter)` | Like a weak pump, worst at WOT | FE | 39 |
-| Battery under load | The load model above, `Component(Battery)` | Vbat feeds the ROM's dead time (KeyPwr); the plant uses its own curve, so a λ shift appears at low Vbat | FE | 39 |
+| Battery under load | The load model above, `Component(Battery)` | Vbat feeds the ROM's dead time (KeyPwr). A λ shift at low Vbat appears only when the plant's dead-time curve differs from the ROM table (EP1, or a non-default curve) | FE (load); EP1 (real curve) | 39 |
 
 **Knock (EP5).** Faults: octane below spec (`Component(Fuel)`), carbon (`Compression{factor > 1}`), a hot spot. A9L's knock code is present but disabled: Kihp [0x947A] = 0 (FACT, re-read), tested at 2108, 2599, 6C96 and 7F8A, so spark does not react; the effects are plant only (KI, lost torque, damage counter). Knock-sensor faults (KI open or noisy) are pin faults on HSI1 and matter only for knock-enabled strategies (LA3, X1L; INFERENCE). Test 40.
 
@@ -436,10 +436,10 @@ Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 
 | Failure | Simulate | A9L response | Earliest | Test / open question |
 |---|---|---|---|---|
 | Dried 5 V bulk capacitor → VREF ripple | `Rail(Vref)` `Ripple{volts_pp, hz}`, evaluated at each A/D sample as a pure function of `states`. Absolute-class channels get counts × 5/V(t); ratiometric channels are unchanged | VCAL corrects MAF and KeyPwr but is sampled at a different instant from MAF (MAF in the PIP handler), so ripple does not cancel: MAF load and fuel jitter, and VPWR dead-time jitter. HEGO is not corrected. Out-of-window channels give the §1.3 codes. No module code | F1 | 49; Q15 |
-| Dried VPWR input capacitor | As above, plus `Module(Supply)` `BrownoutAt{volts}` raising the effective threshold | See brown-out | M3 | Q14 |
+| Dried VPWR input capacitor | As above, plus `Module(Supply)` `BrownoutAt{volts}` raising the effective threshold | See brown-out | M3 | 51; Q14 |
 | Dried KA5V hold-up (C111-type) | `Module(Kam)` `Corrupt{p_bit}` at each power-off edge (seeded), or `LossOnDip{below_v}` with a battery model | Signature byte hit → full KAM clear + continuous 15 in that power cycle only (P3, P3b); table byte hit → tables reset to 0x80 at power-up, no code (P4; a ±1 difference tolerated); code byte hit → phantom stored code (P6) | F2 (`Corrupt`); M3 (`LossOnDip`) | 44, 45, 46; Q17 |
 | 5 V regulator drift | `Rail(Vref)` `RailVolts` (exists) | Ratiometric unchanged; MAF and VPWR × 5/VREF then VCAL-corrected; HEGO not (§1.1) | F1 | 2 |
-| 5 V regulator collapse or VREF hard short | `Rail(Vref)` `Collapse`: module power off through the power gate (on an E7-class board, not "channels read 0") | Outputs drop (LSO 0, HSO low); TFI fires at base timing; injectors stop, so the engine stalls unless LOS is powered separately (on E7 the LOS logic shares the 5 V) | M3 | Q16 |
+| 5 V regulator collapse or VREF hard short | `Rail(Vref)` `Collapse`: module power off through the power gate (on an E7-class board, not "channels read 0") | Outputs drop (LSO 0, HSO low); TFI fires at base timing; injectors stop, so the engine stalls unless LOS is powered separately (on E7 the LOS logic shares the 5 V) | M3 | 52; Q16 |
 | KAPWR open | `Rail(Kapwr)` (exists): KAM cleared at power-off | Continuous 15 at the next KOEO, adaptive values lost (§1.3) | F2 | 29 |
 | Brown-out reset | `Rail(Vpwr)` `Dip{volts, ms}`, once or with a `Pattern`, through `ModulePower::gate` (`brownout_v`: on → off clears non-KAM RAM and `periph.reset()`; off → on `cpu.reset()`) | Power-up path: `Reset_All` 2032 clears 0x16-0x48A; `Check_Kam_1/2`; KAM kept, so no 15. Then `First_pip` init, Cranking = 1 and crank fuelling until RPM > 225, Ectcnt ≥ 8, Pipcnt ≥ 8 (ignition-switch.md §1.2). The 8061 has no reset-cause bit (silicon.md §8), so no code. A dip during a self-test that keeps RAM would restore R2a with `Disable_nostart` set (2048-2053) | M3 | 30; Q14; recovery time to run (§4) |
 
@@ -449,25 +449,25 @@ Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 
 |---|---|---|---|---|
 | Driver open | `Hso/Lso/Bidi` `LoadOpen` (exists) | §1.4 (OCC 8x, FPM 95/96; no injector monitoring) | F3 | 20, 21 |
 | Driver shorted (C-E) | `DriverShorted` (exists) | §1.4 | F3 | 20 |
-| Weak or slow driver | `DriverWeak{on_delay_us, off_delay_us}` on the load overlay: delays the load's edges. For injectors, an extra dead time | The strategy corrects dead time only from KeyPwr (`INJ_OFFSET`, FN 0x9B30), not from driver drop, so that cylinder runs lean; closed loop trims the bank; no code. Weak FP relay driver: the relay may not pull in → FPM 96 | M4 (delay); EP1 for dead time against volts | Q18 |
-| Partial on (leakage) | `DriverWeak` with an on-level fraction: plant only (a solenoid half on) | Plant effect only | M4 | |
+| Weak or slow driver | `DriverWeak{on_delay_us, off_delay_us}` on the load overlay: delays the load's edges. For injectors, an extra dead time | The strategy corrects dead time only from KeyPwr (`INJ_OFFSET`, FN 0x9B30), not from driver drop, so that cylinder runs lean; closed loop trims the bank; no code. Weak FP relay driver: the relay may not pull in → FPM 96 | M4 (delay); EP1 for dead time against volts | 53; Q18 |
+| Partial on (leakage) | `DriverWeak` with an on-level fraction: plant only (a solenoid half on) | Plant effect only | M4 | 53 |
 | Driver diagnostic pin (QDD, E7) | — | A9L reads no driver diagnostics; outputs are checked only through OCC | — | |
 
 **Input conditioning.**
 
 | Failure | Simulate | A9L response | Earliest | Test / open question |
 |---|---|---|---|---|
-| A/D gain or offset | `Module(Adc)` `Gain`/`Offset` on **all** channels at periph.rs:697 | VCAL-scaled channels (MAF, KeyPwr) cancel the gain; ratiometric channels, HEGO and NDS shift; out-of-window → §1.3 codes | F1 | |
-| A/D mux address line stuck | `Module(AdMux)` `BitStuck{bit, level}`: the selected channel becomes `(ch & !m) \| v` before the `ch >= 13` test | Pairs of channels alias; the code is that of whichever channel reads out of window. The per-bit map is computable (to run, §4) | F1 | |
-| One channel stuck or offset (input hybrid drift, leaking clamp) | `Ad(n)` with the existing kinds | §1.3 per signal | F1 | |
-| PIP/IDM comparator threshold drift | `Hsi(n)` `DutyShift{fraction}` (moves both edges by ± fraction × period) and `Glitch{rate_hz, width_us}` (seeded) | Duty outside 45-55 % fails the signature clamp → fuel never syncs (FACT test). A glitch < 2.306 ms after a real rise is rejected; a later one is accepted as a PIP (filter FACT; downstream effect Q8). For EDIS the VR comparator is in the EDIS module (E2 plant) | F1 | Q19 |
+| A/D gain or offset | `Module(Adc)` `Gain`/`Offset` on **all** channels at periph.rs:697 | VCAL-scaled channels (MAF, KeyPwr) cancel the gain; ratiometric channels, HEGO and NDS shift; out-of-window → §1.3 codes | F1 | 54 |
+| A/D mux address line stuck | `Module(AdMux)` `BitStuck{bit, level}`: the selected channel becomes `(ch & !m) \| v` before the `ch >= 13` test | Pairs of channels alias; the code is that of whichever channel reads out of window. The per-bit map is computable (to run, §4) | F1 | 55 |
+| One channel stuck or offset (input hybrid drift, leaking clamp) | `Ad(n)` with the existing kinds | §1.3 per signal | F1 | 12, 13 |
+| PIP/IDM comparator threshold drift | `Hsi(n)` `DutyShift{fraction}` (moves both edges by ± fraction × period) and `Glitch{rate_hz, width_us}` (seeded) | Duty outside 45-55 % fails the signature clamp → fuel never syncs (FACT test). A glitch < 2.306 ms after a real rise is rejected; a later one is accepted as a PIP (filter FACT; downstream effect Q8). For EDIS the VR comparator is in the EDIS module (E2 plant) | F1 | 56; Q19 |
 | HSI noise | `Hsi(n)` `Glitch`, or the existing `ExtraPulses`/`DropProbability` | As above; BP glitches move the BP frequency (22 outside 117-174 Hz) | F1 | 22 |
 
 **Intermittents and leakage.**
 
 | Failure | Simulate | A9L response | Earliest | Test / open question |
 |---|---|---|---|---|
-| Cracked solder joint | Any existing kind (`Open`, `LoadOpen`, `Collapse`, `Dip`) with `Pattern::RpmBand{lo, hi, slot, p_on}` (RPM from periph's own PIP edge rate, `hsi_edges[0].rate`, so it works with every plant) or `Pattern::Burst{mean_on, mean_off}` | Per target. Short opens are filtered (TP ≤ 30 ms latches nothing, measured). A VPWR joint gives brown-out resets; a VREF joint drops TP to 0 (63) and BP (22) | F1 (pattern); M3 (supply) | |
+| Cracked solder joint | Any existing kind (`Open`, `LoadOpen`, `Collapse`, `Dip`) with `Pattern::RpmBand{lo, hi, slot, p_on}` (RPM from periph's own PIP edge rate, `hsi_edges[0].rate`, so it works with every plant) or `Pattern::Burst{mean_on, mean_off}` | Per target. Short opens are filtered (TP ≤ 30 ms latches nothing, measured). A VPWR joint gives brown-out resets; a VREF joint drops TP to 0 (63) and BP (22) | F1 (pattern); M3 (supply) | 57 |
 | Coating or corrosion leakage | `Ad(n)` `Crosstalk{from: Node, coupling}`, Node = `Ad(m) \| Vref \| Ground \| Vbat`: counts_n += coupling × (counts_from − counts_n). Coupling is given directly, because source impedances are UNKNOWN | In-range shifts give no code (no rationality checks found). Examples: ACT toward VREF reads colder and richer, or 54 above 935; TP toward SIG RTN reads low, 63 below 40; STI toward SIG RTN requests self-test at key-on | F1 | 50; Q22 |
 
 **Clock.**
@@ -475,7 +475,7 @@ Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 
 | Failure | Simulate | A9L response | Earliest | Test / open question |
 |---|---|---|---|---|
 | Crystal wrong or off frequency (wrong part, overtone or spurious mode; ageing drift is ppm and negligible) | `Module(Clock)` `ClockScale{factor}`: module states per world second = 5e6·k | Every module time scales by 1/k in the world (1 ms tick, injector widths, STO timing); measured frequencies read ×1/k. BP leaves 117-174 Hz for k < 0.914 or k > 1.36 at 159 Hz → **22** (arithmetic; measured: 199 Hz, about k 0.8, gives 22; 127 Hz, about k 1.25, does not). IDM (18) and PIP (14) gaps are in the same ticks, so no code from the ratio. Ratio terms cancel; absolute-time terms (dead time, crank timers, RPM-indexed tables) shift, so the sign of each fuel and spark error is to trace (§4) | M5 | 48; Q23 |
-| Crystal dead | `Module(Clock)` `ClockStop`: stop `cpu.step` and periph `tick`; the plant keeps running | The 8061 watchdog cannot fire (same clock). Outputs freeze at their last levels (latches hold; a pulse in progress never ends). The external RC watchdog times out → LOS | M4 | Q20 |
+| Crystal dead | `Module(Clock)` `ClockStop`: stop `cpu.step` and periph `tick`; the plant keeps running | The 8061 watchdog cannot fire (same clock). Outputs freeze at their last levels (latches hold; a pulse in progress never ends). The external RC watchdog times out → LOS | M4 | 61; Q20 |
 
 **Memory, crash and limp-home.**
 
@@ -483,11 +483,11 @@ Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 
 |---|---|---|---|---|
 | ROM byte corruption (EPROM charge loss, socket, bad flash) | `Module(Rom{bank, addr})` `ByteXor{mask}` or `BitStuck{bit, level}`, written into `mem` at install and restored on clear | KOEO hard **15**, no hyper pulse (FACT, measured P1). Running: no check. A code byte gives arbitrary execution, possibly a watchdog reset loop; a calibration byte changes the calibration silently (the status names it from the ledger) | F2 | 42 |
 | RAM stuck bit (0x0100-0x08FF) | `Module(Ram{addr})` `BitStuck`, forced in `write8` and at install | KOEO: `RAM_test` fails at any address → no code, STO held on, KOEO hangs. Running (no check): 0x700/0x7B0/0x7E2 → `check_KAM` clears KAM on every pass, so no codes are kept and idle KAM is never used; 0x704-0x7AF → tables reset at every power-up (bit 0 tolerated); 0x7C4-0x7C8 → a permanent phantom code, visible only by reading KAM; stack region → crash → reset loop | F2 | 43, 45 |
-| Register file (0x00-0xFF) stuck bit | Same kind, `Ram{addr < 0x100}` | Not covered by `RAM_test`. The CPU tests use R30-R3C and the stack at 0x58; a stuck bit there → `Disable_nostart` → KOEO hang | F2 | |
+| Register file (0x00-0xFF) stuck bit | Same kind, `Ram{addr < 0x100}` | Not covered by `RAM_test`. The CPU tests use R30-R3C and the stack at 0x58; a stuck bit there → `Disable_nostart` → KOEO hang | F2 | 58 |
 | CPU crash, ISR dead | `Module(Cpu)` `Crash{IsrDead}`: interrupts masked | The 8061 watchdog resets every ~9.8 ms + boot. Measured P5 (only the ISR's `incb R5` at 2701 removed): **130 resets in 2 s**, LSO 0 between CPU_OK pulses. FP relay drops, so no fuel, base spark. In P5 CPU_OK still pulses; with a real dead ISR the pulses stop too, and past the RC timeout the board goes to LOS | F2 (`IsrDead`); M4 (LOS) | 47 |
-| Background hang, ISR alive | `Crash{BackgroundHang}`: PC parked in a self-loop, interrupts on | Both watchdogs kept alive by the ISR; the 1 ms I/O runs but List A does not, so fuel and spark stay at their last values. P2 shows the same pattern. How it exits is to trace (§4) | F2 | |
-| CPU halt, clock running | `Crash{Halt}` | As `ClockStop`, but the timer runs, so the 8061 watchdog fires | M4 | |
-| External watchdog → LOS (EEC-IV boards) | Board model `BoardLos{timeout, inj_pw}` on the load view (§2.3) | LOS outputs: injector banks fixed width per PIP rise (E7 ≈ 3.0 ms, INFERENCE); FP and STO on; EGR, ISC, AM off. SPOUT undriven → TFI base timing or EDIS LOS (E2) | M4 | Q16, Q20 |
+| Background hang, ISR alive | `Crash{BackgroundHang}`: PC parked in a self-loop, interrupts on | Both watchdogs kept alive by the ISR; the 1 ms I/O runs but List A does not, so fuel and spark stay at their last values. P2 shows the same pattern. How it exits is to trace (§4) | F2 | 59 |
+| CPU halt, clock running | `Crash{Halt}` | As `ClockStop`, but the timer runs, so the 8061 watchdog fires | M4 | 60 |
+| External watchdog → LOS (EEC-IV boards) | Board model `BoardLos{timeout, inj_pw}` on the load view (§2.3) | LOS outputs: injector banks fixed width per PIP rise (E7 ≈ 3.0 ms, INFERENCE); FP and STO on; EGR, ISC, AM off. SPOUT undriven → TFI base timing or EDIS LOS (E2) | M4 | 62; Q16, Q20 |
 | HLOS (81C65, EEC-V) | eec-v.md X3 countdown and HLOS state | The ROM decides the HLOS values: the strategy writes HLOS INJ PW, HLOS ISC and control (0x0962-0x096E; hw-requirements/strategies.md:40) | with eec-v X3 | Q23 |
 
 **J3-4 on EEC-IV.** On E7 the LOS line reaches J3-4 (FACT, schematic:145). Its direction is UNKNOWN (Q20). The emulator shows it as a read-only "LOS" indicator, never a toggle.
@@ -1017,7 +1017,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
     - settled, from 300 counts: within 10 ms, TP (0xAA) = TPS_Min (measured);
     - settled `for 0.02` → no Tfmflag and no stored 63; `for 0.1` → Tfmflag and stored 63 (measured: ≤ 30 ms nothing, ≥ 50 ms latched). Assert at these margins, not at the 45-65 ms edge;
     - fault present from power-up: no Tfmflag before Putmr reaches 4.0 s (`Vip_enable`, 6E51-6E5D); a PIP and fault started 6 s after power-up latch within 0.3 s (measured).
-17. MAF, any fault, KOEO engine off → `[11,10,11]` (FACT negative). Running: short to ground → stored 66; B+ → stored 56 (measured with `set_ad`, fault present from engine start; latched within 10 s).
+17. MAF, any fault, KOEO engine off → `[11,10,11]` (FACT negative). Running: short to ground → stored 66; B+ → stored 56 (measured with `set_ad`, fault present from power-up, PIP started at once; latched within 10 s).
 18. **PIP missing pulses**:
     - `pip dropout for 0.15` at 800 RPM → stored 14; `for 0.06` → nothing (measured with `set_pip_rpm`);
     - `pip missing 1/8` and a single extra pulse with the engine plant: record RPM (0xAE), `synced` and stall. The result is ROM-decided; the first run records it, labelled (Q8).
@@ -1056,7 +1056,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 36. **Cylinders.** `cyl5 compression 0` → balance `50`, otherwise 90; sweep the factor for the n0 threshold (labelled on the first run). Head gasket → two n0 codes. `cyl2 misfire 1.0` → `20` and a lean bank-1 EGO; `misfire 0.1 load 0.3` → a seed-identical replay gives an identical RAM hash.
 37. **Air and exhaust.** Small vacuum leak: cell 82 > 140, codes 11. Large leak: idle above target + 150 with KAM_isc unchanged; KOER 13. EGR stuck shut → 33; EGR stuck open → an EVP code. Exhaust restriction: WOT peak airflow and torque fall with k, idle unchanged. Exhaust leak → bank λ < 0.98 while the EGO switches. `cam 1` → `spark_landed − spark_adv` = −18° ± 1° on TFI, 0 on EDIS.
 38. **Cooling.** Thermostat stuck open, cold ambient, 60 mph: ECT stays below 70 °C; KOER contains 21. Stuck closed: ECT passes 110 °C; record when Cfmflag sets.
-39. **Fuel and battery.** Weak pump or clogged filter → WOT λ above commanded Lambse by > 5 %, codes 11. Regulator high/low → KAM direction follows the sign. Battery under load → Vbat follows the load during cranking; λ shift at low Vbat.
+39. **Fuel and battery.** Weak pump or clogged filter → WOT λ above commanded Lambse by > 5 %, codes 11. Regulator high/low → KAM direction follows the sign. Battery under load → Vbat follows the load during cranking. The λ shift at low Vbat is asserted only with a non-default plant dead-time curve (with the default ROM-table curve, λ is unchanged).
 40. **Knock (EP5).** ON 85 on stock A9L at WOT 3000 RPM → KI > 0 and a rising damage counter, codes unchanged.
 41. **Cylinder balance baseline.** Healthy → `90`, fast block about 170 s after the throttle closes (measured, `engine/cb5.jsonl`), guarding the 166 s timing. Routines wait ≥ 185 s after the tip, plus about 20 s if they read the slow block. Assert that Serv_code_tab's KOER codes are overwritten (R30 cleared in the setup).
 
@@ -1071,6 +1071,18 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 48. `clock x0.8` at KOEO → 22 (P7 arithmetic; measured as BP at 199 Hz).
 49. `vref ripple` leaves TP counts unchanged and moves MAF counts.
 50. `act crosstalk vref 0.5` → 54 at KOEO.
+51. `supply brownout-at 10` with the `vpwr` rail held at 9.5 V → brown-out and the power-up path; the same supply with no fault does not brown out.
+52. `vref collapse` while running → module off (LSO 0, HSO idle, injectors stop) and the engine stalls; clearing it runs the power-up path, KAM kept.
+53. `inj3 weak on 300us` → the load record's edges lag the module record's by 300 µs; cylinder 3 (by the profile's channel map) runs lean; codes 11. An on-level fraction gives a partial load in the plant only.
+54. `adc gain 1.1` → TP, ECT and EVP counts × 1.1 at the conversion; MAF and KeyPwr after VCAL correction unchanged. The KOEO result is recorded on the first run, labelled.
+55. `admux bit 0 stuck 1` → channel 8 reads channel 9's input; the per-bit alias and code map is recorded on the first run, labelled.
+56. `pip duty +0.2` (engine plant) → signature lost and fuel never syncs (as `without_a_signature_pip_fuel_never_syncs`). `pip glitch 5Hz 50us`: glitches under 2.306 ms after a real rise are not captured as PIPs; the RPM and sync effect is recorded on the first run, labelled (Q8).
+57. `tp short-ground rpm 1500-2500`: no Tfmflag at idle; Tfmflag and stored 63 after a sweep through the band. A `Burst` pattern replays seed-identically.
+58. A register-file stuck bit used by `HW_Check` (for example in R30-R3C) → KOEO hang, `Disable_nostart` set, no codes. Which register bits the CPU tests catch is recorded on the first run, labelled.
+59. `cpu crash background-hang` → `watchdog_resets` = 0, CPU_OK still pulsing, outputs held at their last values; how it exits is recorded on the first run, labelled.
+60. `cpu crash halt` → `watchdog_resets` > 0.
+61. `clock stop` → `watchdog_resets` = 0, module outputs frozen, the plant keeps running; with a board LOS model installed, LOS after its timeout.
+62. Board LOS installed: a normal run is unchanged (CPU_OK alive). `cpu crash isr-dead` → after the timeout, FP on, injectors a fixed width per PIP rise, ISC, EGR and AM off, the "LOS" indicator on. The timeout and width are labelled parameters (Q16, Q20).
 
 ---
 
@@ -1141,15 +1153,15 @@ Default order: after the ignition switch **and** E4 S7 merge. E4 edits no periph
 | Phase | Content | Depends on |
 |---|---|---|
 | **F0** | Ledger data and gates: `[ram.fmem_monitor]` 0x382 with bit names (b0-b10, b4/b5 → 31/35); Fmem bit names to FACT (resolve the `[ram.fmem]` conflict); the `Vip_enable` bit in `ram.vip`; "exceeds" in `scalar.fault_thresholds`; per-signal class and bias with labels; the capability and `CONSUMERS` rows. No golden moves | main |
-| **F1** | `faults.rs` types, `TargetMap`, compile, `parse_spec`, `apply`. Periph A/D and HSI overlay (driven/seen, the `hsi_edges` choice, the `tick_unpowered` boundary). Bus port overlay. Module input kinds: `Ripple`, `RailVolts` on absolute channels, `Adc`, `AdMux`, `Crosstalk`, `DutyShift`, `Glitch`, `Pattern::RpmBand`/`Burst`. Tests 1-11b, 49, 50 | ignition-switch merged (`tick_unpowered`); v2-groundwork coordination (periph.rs) |
-| **F2** | Session commands via `faults::apply`; `clock_base`; install at `after_power`, `set_plant` and power edges; `kapwr` in `power_down` and the four legacy `key_cycle` callers; the `vpwr` rail to `PlantView`; bench JSON and help. Module memory and crash faults: `Rom`, `Ram`, `Kam` `Corrupt`, `Crash{IsrDead, BackgroundHang}`; the status names the address from the ledger. Tests 12-18, 22-24, 27, 29, 31, 32, 42-47 | ignition-switch |
-| **M3** | Supply faults through `ModulePower::gate`: `Dip`, `Collapse`, `BrownoutAt`, `Kam` `LossOnDip`. Test 30 | F2 |
+| **F1** | `faults.rs` types, `TargetMap`, compile, `parse_spec`, `apply`. Periph A/D and HSI overlay (driven/seen, the `hsi_edges` choice, the `tick_unpowered` boundary). Bus port overlay. Module input kinds: `Ripple`, `RailVolts` on absolute channels, `Adc`, `AdMux`, `Crosstalk`, `DutyShift`, `Glitch`, `Pattern::RpmBand`/`Burst`. Tests 1-11b, 49, 50, 54-57 | ignition-switch merged (`tick_unpowered`); v2-groundwork coordination (periph.rs) |
+| **F2** | Session commands via `faults::apply`; `clock_base`; install at `after_power`, `set_plant` and power edges; `kapwr` in `power_down` and the four legacy `key_cycle` callers; the `vpwr` rail to `PlantView`; bench JSON and help. Module memory and crash faults: `Rom`, `Ram`, `Kam` `Corrupt`, `Crash{IsrDead, BackgroundHang}`; the status names the address from the ledger. Tests 12-18, 22-24, 27, 29, 31, 32, 42-47, 58, 59 | ignition-switch |
+| **M3** | Supply faults through `ModulePower::gate`: `Dip`, `Collapse`, `BrownoutAt`, `Kam` `LossOnDip`. Tests 30, 51, 52 | F2 |
 | **F3** | Load overlay accessors and twins (`hso_load_records`/`_edges`/`_pins`, `load_output_on`); A9lBench and engine readers; `PlantFaults` via a defaulted `InputModel::set_plant_faults`. Tests 19-21 | **E4 S7** |
 | **F4** | Routine steps; defaulted `RoutineHost` methods on the four hosts; built-in fault routines through the copy lint. Test 25 | ignition-switch S5 |
 | **F5** | UI: `Machine::fault_command(spec, Origin)` logged with `t_s`; Faults view; badges; the lamp decision; glossary; shots from 52; preset list for controller C5. Test 26 | ignition-switch S6-S7 (shots 47-51, `machine.rs` hunks) |
 | **F6** | EDIS: reconcile `ctl.faults` with the fault layer (§2.7 option a or b); VR lost if it is not left to E5. Test 28 | E4 |
-| **FE** | Engine hardware faults on today's mean-value model (§1.5): `isc_pos`; per-cylinder fuel, λ, torque weights and burn; seeded misfire; injector flow, leak, dead time and atomisation; compression; intake leak; EGR (EVP side); exhaust restriction (approx.) and exhaust leak; cam offset (ignition); thermostat; the D6 hand-over (load-dependent battery, fuel rail, the plant's own dead-time curve defaulting to the ROM table), all outside `EngineConfig`. Tests 33-39, 41 | F3 and E4 S7 |
-| **M4** | `BoardLos`, `ClockStop`, `Crash{Halt}`, `DriverWeak` on the load view | F3; E2 for EDIS LOS |
+| **FE** | Engine hardware faults on today's mean-value model (§1.5): `isc_pos`; per-cylinder fuel, λ, torque weights and burn; seeded misfire; injector flow, leak, dead time and atomisation; compression; intake leak; EGR (EVP side); exhaust restriction (approx.) and exhaust leak; cam offset (ignition); thermostat; the D6 hand-over (load-dependent battery, fuel rail, a plant dead-time curve parameter defaulting to the ROM table; EP1 supplies the real curve), all outside `EngineConfig`. Tests 33-39, 41 | F3 and E4 S7 |
+| **M4** | `BoardLos`, `ClockStop`, `Crash{Halt}`, `DriverWeak` on the load view. Tests 53, 60-62 | F3; E2 for EDIS LOS |
 | **EP3** (engine-physics) | Breathing versions of FE faults: vacuum leak as an orifice with Ψ(pr) after the MAF; EGR gas (orifice, dilution); exhaust restriction as exhaust pressure in VE and residual; carboned ISC as an orifice scaled on fn9256; cam timing in valve events | engine-physics EP3 |
 | **EP4** (engine-physics) | Per-event versions: compression as charge loss and effective CR; misfire and roughness as crank-speed ripple in PIP/CKP edge times; port film per cylinder (atomisation); cranking-speed variation | engine-physics EP4 |
 | **EP5** (engine-physics) | Knock faults: octane, carbon (`Compression{factor > 1}`), hot spot; KI faults for knock-enabled strategies. Test 40 | engine-physics EP5 |
