@@ -1234,7 +1234,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // A banner is a chip in the toolbar's free space: no panel moves and nothing is covered. Each
     // comes from Open ROM on a file that is not there, while the loaded ROM runs on.
     let before = s.draw(s.main);
-    open_missing(&mut s, "A9L-tune.bin");
+    open_missing(&mut s, "base-tune.bin");
     assert!(s.app(|a, _, _| a.running && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
     s.shot_main(out, "52-banner-with-rom");
     // A long message is cut short on its one line; the close button stays in the toolbar.

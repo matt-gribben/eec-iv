@@ -213,7 +213,7 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 50 | 49, then Start (until running), run a frame at a time until the phase is Crank, paused |
 | 53 | 50 with State scrolled to its end, run a frame at a time through the crank; 10 frames in, paused (the HSO lamps while cranking) |
 | 51 | 53, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
-| 52 | The launch of 31, before it: Run 2 s, Open ROM on a missing `A9L-tune.bin` (the error chip in the toolbar, A9L still running) |
+| 52 | The launch of 31, before it: Run 2 s, Open ROM on a missing `base-tune.bin` (the error chip in the toolbar, A9L still running) |
 | 54 | A fresh launch at 1100 x 820 with A9L copied to `12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`: Run 2 s, Open ROM on a missing file with a long name (the ROM name cut short, the banner at its least width) |
 | 55 | A fresh launch: Inputs (a click), no vehicle, PIP at 50 rpm, Run 1 s, then a frame at a time; half way, paused (HSI0 lit at 3.3 Hz with its duty) |
 | 56 | A fresh launch: Run 3 s, Bench, Codes, Run KOEO, 10x, a frame at a time; the first frame whose MIL pulse had already ended, running (the status bar's MIL lit) |
