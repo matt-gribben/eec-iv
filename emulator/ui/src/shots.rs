@@ -13,10 +13,12 @@
 //!
 //! - `EEC_ROUTINES_DIR`, `EEC_UI_SETTINGS`: required, so the user's saved routines and settings are
 //!   never read or written.
-//! - `EEC_LEDGERS_DIR`: the ledger folder the app reads (`shoot.sh` gives the repository's); no
-//!   ledger is compiled into the app.
-//! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy with no ledger
-//!   profile (shot 27, skipped without it).
+//! - `EEC_LEDGER_INDEX`: required, so the user's own index of ledgers is never read or written.
+//! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
+//!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
+//! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
+//! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy whose ledger
+//!   declares no capability (shots 27-29 and 57, skipped without it).
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
 //!   `ui-after/`, Retro to `ui-retro/shots/`, each with `bounds/NAME.txt` beside the PNGs.
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
@@ -71,18 +73,25 @@ struct Session {
 }
 
 impl Session {
-    /// A launch with no settings file, so every launch starts at the default split.
+    /// A launch with fresh settings (the default split) and the harness's library folder, so
+    /// every launch starts the same.
     fn launch(kind: ThemeKind, rom: &Path) -> Session {
-        if let Some(p) = crate::settings::path() {
-            let _ = std::fs::remove_file(p);
-        }
-        Session::relaunch(kind, rom)
+        Session::launch_with(kind, rom, shots_library().as_deref(), MAIN_SIZE)
     }
 
-    /// A launch with no settings file and a main window `size` points.
+    /// A [`Session::launch`] with a main window `size` points.
     fn launch_sized(kind: ThemeKind, rom: &Path, size: (f32, f32)) -> Session {
+        Session::launch_with(kind, rom, shots_library().as_deref(), size)
+    }
+
+    /// A launch with fresh settings whose one library folder is `library` (none: a fresh
+    /// install's), and a main window `size` points.
+    fn launch_with(kind: ThemeKind, rom: &Path, library: Option<&Path>, size: (f32, f32)) -> Session {
         if let Some(p) = crate::settings::path() {
-            let _ = std::fs::remove_file(p);
+            let _ = std::fs::remove_file(&p);
+            if let Some(l) = library {
+                crate::settings::save(&crate::settings::Settings { library: vec![l.to_path_buf()], ..Default::default() });
+            }
         }
         Session::open(kind, rom, size)
     }
@@ -621,7 +630,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.snap(out, "26-open-rom-tooltip", main);
     drop(s);
 
-    // Another strategy with no ledger profile: the gated controls are disabled.
+    // Another strategy, whose ledger declares no capability: the gated controls are disabled.
     if let Some(other) = other {
         let mut s = Session::launch(kind, other);
         s.app(|a, _, _| a.start_run());
@@ -659,6 +668,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     checkboxes(kind, rom);
     key_switch(kind, rom, out);
     phases(kind, rom, out);
+    identity(kind, rom, other, out);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -1335,8 +1345,7 @@ fn scratch_dir() -> PathBuf {
 /// row and the banner keeps its least width, its close button inside it (54).
 fn banner_narrow(kind: ThemeKind, rom: &Path, out: &mut Out) {
     use crate::panels::toolbar::{BANNER_MIN, ROM_NAME_MAX};
-    let dir = scratch_dir().join("long-names");
-    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let dir = beside_dir("long-names");
     let long = dir.join("12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin");
     std::fs::copy(rom, &long).expect("a copy of the ROM under a long name");
     let mut s = Session::launch_sized(kind, &long, crate::MIN_SIZE);
@@ -1364,6 +1373,122 @@ fn banner_narrow(kind: ThemeKind, rom: &Path, out: &mut Out) {
     assert_eq!(before, with, "a banner moved the panels");
 }
 
+/// The harness's library folder (`EEC_SHOTS_LIBRARY`; `shoot.sh` gives the repository's).
+fn shots_library() -> Option<PathBuf> {
+    env_path("EEC_SHOTS_LIBRARY")
+}
+
+/// An empty folder `name` under the scratch folder's `shots-beside/` for copies of the ROM: what
+/// a ledger written beside an earlier copy left there is gone (made writable first).
+fn beside_dir(name: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = scratch_dir().join("shots-beside").join(name);
+    if dir.exists() {
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+        std::fs::remove_dir_all(&dir).expect("an earlier copy's folder");
+    }
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    dir
+}
+
+/// A copy of `rom`, under its own file name, in the empty folder `dir` ([`beside_dir`]).
+fn copy_rom(rom: &Path, dir: &str) -> PathBuf {
+    let to = beside_dir(dir).join(rom.file_name().expect("a file name"));
+    std::fs::copy(rom, &to).expect("a copy of the ROM");
+    to
+}
+
+/// The file `<stem>.<ext>` beside the ROM copy `rom` (what the app writes there).
+fn beside_file(rom: &Path, ext: &str) -> PathBuf {
+    rom.with_file_name(format!("{}.{ext}", rom.file_stem().expect("a stem").to_string_lossy()))
+}
+
+/// Opens the identity card and lets a frame draw it.
+fn card(s: &mut Session) {
+    s.app(|a, _, cx| {
+        a.show_identity(true);
+        cx.notify();
+    });
+    s.run(0.1);
+}
+
+/// The identity card (57-60), and the strategy file's states the chip marks (61) or toasts (62).
+fn identity(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
+    use crate::machine::LedgerState;
+    let state = |s: &mut Session| s.app(|a, _, _| (a.machine.found.state, crate::gates::identity_rows(&a.machine)));
+    // A strategy whose ledger declares no capability: every capability row is off.
+    if let Some(other) = other {
+        let mut s = Session::launch(kind, other);
+        card(&mut s);
+        let (st, rows) = state(&mut s);
+        assert_eq!(st, LedgerState::Beside, "57: the stub beside its ROM");
+        assert!(rows[4..].iter().all(|r| r.value == crate::theme::NO_VALUE), "57: {rows:?}");
+        s.shot_main(out, "57-identity-stub");
+    }
+    // A strategy that declares DCL only, run 3 s.
+    if let Some(dcl) = env_path("EEC_SHOTS_DCL_ROM").filter(|p| p.is_file()) {
+        let mut s = Session::launch(kind, &dcl);
+        s.app(|a, _, _| a.start_run());
+        s.run(3.0);
+        s.app(|a, _, _| a.pause());
+        card(&mut s);
+        let (_, rows) = state(&mut s);
+        let dcl_row = rows.iter().find(|r| r.label == "DCL").expect("a DCL row");
+        assert_eq!(dcl_row.value, crate::gates::HAS, "58: {rows:?}");
+        s.shot_main(out, "58-identity-dcl");
+    }
+    // A fresh install (no library folder, an empty index): a base ledger is written beside a
+    // copy of the ROM. The index has recorded the ledgers read beside the repository's ROMs.
+    if let Some(index) = env_path("EEC_LEDGER_INDEX") {
+        let _ = std::fs::remove_file(index);
+    }
+    let fresh = copy_rom(rom, "fresh");
+    let mut s = Session::launch_with(kind, &fresh, None, MAIN_SIZE);
+    card(&mut s);
+    let (st, rows) = state(&mut s);
+    assert_eq!(st, LedgerState::Written, "59: {rows:?}");
+    assert!(beside_file(&fresh, "ledger.toml").is_file() && beside_file(&fresh, "code.sig").is_file(), "59: the base ledger and its signature");
+    s.shot_main(out, "59-identity-written-base");
+    drop(s);
+    // With the library: an extends ledger is written, and the copy gets the library's profile.
+    let copy = copy_rom(rom, "copy");
+    let mut s = Session::launch(kind, &copy);
+    s.tab(BottomTab::Vehicle);
+    card(&mut s);
+    let (st, rows) = state(&mut s);
+    assert_eq!(st, LedgerState::Written, "60: {rows:?}");
+    assert!(rows.iter().all(|r| r.label == "DCL" || !r.value.starts_with('-')), "60: the library's profile: {rows:?}");
+    s.shot_main(out, "60-identity-written-extends");
+    drop(s);
+    // Another strategy's ledger beside the ROM: the chip's mark, the mouse on it.
+    if let Some(stub) = other.and_then(|o| o.parent()?.parent().map(|d| d.join("ledger.toml"))).filter(|p| p.is_file()) {
+        let copy = copy_rom(rom, "mismatch");
+        std::fs::copy(&stub, copy.with_file_name("ledger.toml")).expect("a copy of the other ledger");
+        let mut s = Session::launch(kind, &copy);
+        assert_eq!(s.app(|a, _, _| a.machine.found.state), LedgerState::Mismatch, "61");
+        let at = s.centre("@rom-mark");
+        s.hover(at);
+        let main = s.main;
+        s.snap(out, "61-ledger-mismatch", main);
+        drop(s);
+    }
+    // A folder that cannot be written: the ledger is kept for the session, and toasted once.
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let copy = copy_rom(rom, "read-only");
+        let dir = copy.parent().expect("its folder").to_path_buf();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("a read-only folder");
+        let mut s = Session::launch(kind, &copy);
+        s.run(0.1);
+        let (st, toasts) = s.app(|a, _, _| (a.machine.found.state, a.toasts_shown));
+        assert_eq!((st, toasts), (LedgerState::Memory, 1), "62");
+        assert!(!beside_file(&copy, "ledger.toml").exists(), "62: nothing written");
+        s.shot_main(out, "62-ledger-in-memory");
+        drop(s);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("writable again");
+    }
+}
+
 fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
@@ -1371,7 +1496,7 @@ fn env_path(name: &str) -> Option<PathBuf> {
 #[::core::prelude::v1::test]
 #[ignore = "writes the screenshot sets; run through evidence/ui-shots/shoot.sh"]
 fn shots() {
-    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS"] {
+    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS", "EEC_LEDGER_INDEX"] {
         assert!(env_path(var).is_some(), "set {var} to a scratch path, so the user's own files are never read or written");
     }
     let rom = env_path("EEC_SHOTS_ROM").unwrap_or_else(|| PathBuf::from(crate::app::DEFAULT_ROM));

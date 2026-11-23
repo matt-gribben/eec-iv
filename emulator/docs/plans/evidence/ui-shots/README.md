@@ -19,7 +19,9 @@ SCRATCH=... SHOTS="12 25 30" THEMES=modern zsh shoot.sh             # part of a 
 
 ```sh
 CARGO_TARGET_DIR=$SCRATCH/target EEC_ROUTINES_DIR=$SCRATCH/shots-routines \
-EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
+EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_LEDGER_INDEX=$SCRATCH/shots-ledger-index \
+EEC_LEDGERS_DIR= EEC_SHOTS_LIBRARY=$LIBRARY EEC_SHOTS_DCL_ROM=$DCL_ROM \
+EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
     cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
 ```
 
@@ -27,8 +29,16 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - `EEC_ROUTINES_DIR` and `EEC_UI_SETTINGS` must be set (the test refuses to run otherwise), so the
   user's saved routines and settings are never read or written. The harness selects the theme
   with `theme::apply`, never from the settings file.
+- `EEC_LEDGER_INDEX` must be set too (the test refuses to run otherwise), so the user's own
+  index of ledgers is never read or written. `shoot.sh` deletes it, and the copies of the ROM in
+  `$SCRATCH/shots-beside/`, before each run.
+- Each launch's settings file names one library folder, `LIBRARY` (default: the repository's
+  `research/09-calibrations`), except shot 59's, which has none; `EEC_LEDGERS_DIR` is left empty
+  so it adds none.
 - `ROM` defaults to `research/09-calibrations/GUFB/roms/A9L.BIN`,
-  `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../d444a58c/roms/A9P.BIN`.
+  `OTHER_ROM` (a strategy whose ledger declares no capability, shots 27-29 and 57) to
+  `.../d444a58c/roms/A9P.BIN`, `DCL_ROM` (a strategy that declares DCL only, shot 58) to
+  `.../b35a6967/roms/X1L.bin`.
 - `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
   `retro` or both (the default). The test reports about 2 minutes for both themes (113 s and
   132 s on 2026-11-21); under heavy machine load the same run took 50 minutes of wall time.
@@ -58,9 +68,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   without it a shot would show the underline still under the previous tab.
 - Every launch but one deletes the scratch settings file first, so each starts at the default
   split (the split launch's second half reads back what its first half saved).
-- Tooltip shots (26, 28, 29, 38-45 and 48) rest the mouse on the centre of the control's probe
+- Tooltip shots (26, 28, 29, 38-45, 48 and 61) rest the mouse on the centre of the control's probe
   (`@tb-open`, `@tb-key-cycle`, the Engine segment of `vehicle-select`; `@mask-08`, `@bidi-3`,
-  `@readout-ect`, `@ad-meter-8`, `@dash-lamp`, `@key-start`; or a point inside `status-counters`
+  `@readout-ect`, `@ad-meter-8`, `@dash-lamp`, `@key-start`, `@rom-mark`; or a point inside `status-counters`
   or the `@hsi-0` row), advance the test clock past the tooltip delay and wait 0.5 s for the fade. The clock also
   wakes the app's timer task, so they are taken last in their launch, with the emulator paused. The harness binds the app's keys
   (`app::bind_keys`), so tooltips show the bindings.
@@ -189,9 +199,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 23 | A fresh launch: Run 12 s, vehicle Engine, brake and rollers set, "Stall and restart" run, 1 s, then 25 s at 10x (finished) |
 | 24 | Launch with `/nonexistent/rom.bin` |
 | 26 | 24 with the mouse on Open ROM (tooltip with the binding) |
-| 27 | Launch with the other ROM, Run 3 s, Vehicle tab (gated controls disabled) |
-| 28 | 27 paused, with the mouse on Key cycle (its definition and the profile tooltip) |
-| 29 | 28 with the mouse on the Engine segment (its definition and the profile tooltip) |
+| 27 | Launch with the other ROM (A9P, beside its stub ledger: the chip reads "A9P"), Run 3 s, Vehicle tab (gated controls disabled: the stub declares no capability) |
+| 28 | 27 paused, with the mouse on Key cycle (its definition and the stub's missing-profile tooltip) |
+| 29 | 28 with the mouse on the Engine segment (its definition and the stub's missing-profile tooltip) |
 | 31 | A fresh launch: Run 2 s, pause, a breakpoint at the PC, Run until it stops there (run chip) |
 | 32 | 31 with `zz` entered in the disassembly go-to field (inline error) |
 | 33 | 32 with a one-step routine run from the editor on the Memory tab, 3 s (its result as a toast) |
@@ -214,9 +224,15 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 53 | 50 with State scrolled to its end, run a frame at a time through the crank; 10 frames in, paused (the HSO lamps while cranking) |
 | 51 | 53, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
 | 52 | The launch of 31, before it: Run 2 s, Open ROM on a missing `base-tune.bin` (the error chip in the toolbar, A9L still running) |
-| 54 | A fresh launch at 1100 x 820 with A9L copied to `12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`: Run 2 s, Open ROM on a missing file with a long name (the ROM name cut short, the banner at its least width) |
+| 54 | A fresh launch at 1100 x 820 with A9L copied to `shots-beside/long-names/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin` (an extends ledger is written beside the copy; the chip still reads "A9L"): Run 2 s, Open ROM on a missing file with a long name (the ROM name cut short, the banner at its least width) |
 | 55 | A fresh launch: Inputs (a click), no vehicle, PIP at 50 rpm, Run 1 s, then a frame at a time; half way, paused (HSI0 lit at 3.3 Hz with its duty) |
 | 56 | A fresh launch: Run 3 s, Bench, Codes, Run KOEO, 10x, a frame at a time; the first frame whose MIL pulse had already ended, running (the status bar's MIL lit) |
+| 57 | A fresh launch with the other ROM (A9P) and the identity card open: its stub, every capability `--` |
+| 58 | A fresh launch with X1L, Run 3 s, paused, the identity card open: DCL ticked, every other capability `--` |
+| 59 | A9L copied to `shots-beside/fresh/`, launched with no library folder and an empty index: a base ledger is written beside it; the card reads Strategy `2c550ab8`, Vehicle `--`, Ledger Written, Library 0 |
+| 60 | A9L copied to `shots-beside/copy/`, launched with the library: an extends ledger is written; Vehicle tab (Engine enabled), the card reads A9L (GUFB), Ledger Written, GUFB's capabilities |
+| 61 | A9L copied to `shots-beside/mismatch/` beside a copy of A9P's `ledger.toml`: the chip's mark, with the mouse on it ("Ledger does not match this ROM" and the file) |
+| 62 | A9L copied to `shots-beside/read-only/`, a folder made read-only (0555), launched with the library: the "Ledger kept for this session" toast |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
