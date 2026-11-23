@@ -62,3 +62,20 @@ fn write_ledger_flag() {
     assert!(dir.join("A9L-base.code.sig").is_file());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A relative ROM path finds the ledger beside the file as an absolute one does (ledger-format.md
+/// §5.1), with no ledger folder: a bare name from inside `roms/`, and `roms/<file>` from the
+/// strategy folder (whose name the folder check reads).
+#[test]
+fn relative_rom_path_finds_its_ledger_beside() {
+    if common::a9l_image().is_none() {
+        return;
+    }
+    let gufb = common::corpus().join("GUFB");
+    for (dir, rom) in [(gufb.join("roms"), "A9L.bin"), (gufb.clone(), "roms/A9L.bin")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_eec-run")).current_dir(&dir).env_remove("EEC_LEDGERS_DIR").args([rom, "--no-ledgers", "--seconds", "0.01"]).output().expect("eec-run starts");
+        let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.status.code(), Some(0), "{stderr}");
+        assert!(stdout.contains("ledger: GUFB (A9L) (v3-2c550ab8f545f046)\n"), "{rom} from {}: {stdout}{stderr}", dir.display());
+    }
+}

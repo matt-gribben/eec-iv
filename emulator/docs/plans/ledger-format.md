@@ -137,7 +137,7 @@ corpus key, member hash or code-signature slice.
     read (`library::default_folder`: `EEC_LEDGERS_DIR`, where an empty value means none, else
     the first `research/09-calibrations` holding a strategy ledger above the current directory or
     the executable) and logged as an absolute `ledgers` request, with no response line.
-    `--no-ledgers` reads none.
+    `--no-ledgers` reads none. A `load` still reads the ledger beside the image (§5.1).
   - Step 2: `ledgers` and `ledger` are not `session::Command` variants. The unchanged test
     `bench/tests/bench_a9l.rs` `every_command_round_trips_through_json` matches `Command` with no
     catch-all arm, counts 35 variants, and wants a sample for every `COMMANDS` row, so a new

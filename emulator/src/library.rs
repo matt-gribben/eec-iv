@@ -562,9 +562,13 @@ pub fn write_beside(rom: &Path, lt: &LedgerText) -> Result<PathBuf, WriteError> 
 /// The files that may be the ledger beside the ROM `rom` (D4), in lookup order, each with
 /// whether it is the image's own (per-image) file: `S.ledger.toml` and `S.group.toml` in its
 /// folder, then `ledger.toml` and `group.toml` there, then in the parent folder when the ROM's
-/// folder is named `roms`.
+/// folder is named `roms`. A relative `rom` is taken from the current directory, and the paths
+/// returned are absolute.
 pub fn beside_candidates(rom: &Path) -> Vec<(PathBuf, bool)> {
-    let dir = rom.parent().filter(|d| !d.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    // Absolute (not canonical) first, so a bare file name has a folder name to test for `roms`
+    // and a strategy folder's file has its folder name for the folder check.
+    let rom = std::path::absolute(rom).unwrap_or_else(|_| rom.to_path_buf());
+    let dir = rom_dir(&rom);
     let stem = rom.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mut out = vec![(dir.join(format!("{stem}.ledger.toml")), true), (dir.join(format!("{stem}.group.toml")), true), (dir.join("ledger.toml"), false), (dir.join("group.toml"), false)];
     if dir.file_name().is_some_and(|n| n == "roms") {
@@ -814,7 +818,7 @@ pub fn locate(rom: Option<&Path>, image: &[u8], lib: &dyn Library) -> Located {
 /// [`locate`] with the image's probe already made.
 pub fn locate_probe(rom: Option<&Path>, probe: &Probe, lib: &dyn Library) -> Located {
     if let Some(rom) = rom {
-        let dir = rom_dir(rom);
+        let dir = rom_dir(&std::path::absolute(rom).unwrap_or_else(|_| rom.to_path_buf()));
         if let Some((path, own)) = beside_candidates(rom).into_iter().find(|(p, _)| p.is_file()) {
             // A strategy folder's own file (above `roms/`) is a library file: its folder is named
             // after its strategy (D10).

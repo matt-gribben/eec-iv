@@ -49,7 +49,9 @@ printf '%s\n' '{"cmd":"run","seconds":3}' '{"cmd":"lookup_details","addr":"0x916
 ledger folder `--ledgers DIR` names; without it, the folder `EEC_LEDGERS_DIR` names (an empty value
 means none), else the repository's `research/09-calibrations`, found above the current directory
 or the executable, so they match A9L to GUFB when run from the repository. `--no-ledgers` reads
-none. The UI reads the library folders of its settings file (`library = <path>` lines in
+no folder. Either way a ledger beside the ROM file is read first (`<stem>.ledger.toml`, else
+`ledger.toml` in its folder, else in the folder above a `roms` folder), so a repository image
+finds its strategy's ledger with no folder at all. The UI reads the library folders of its settings file (`library = <path>` lines in
 `ui-settings`) and `EEC_LEDGERS_DIR`. The tests read the repository folder at run time.
 `eec-run <rom> --write-ledger` writes a ledger beside the ROM file and exits: `<stem>.ledger.toml`
 extending the ledger of the image's strategy when the ledgers have one, else a base ledger from the
