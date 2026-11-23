@@ -44,9 +44,28 @@ def lines_of(path):
             out.append((n, line.rstrip("\n").split("\t")))
     return out
 
-gold = lines_of(GOLDEN)
+# The rows below work on each image's catalogue path from before the move beside the ledgers
+# (eec-iv/<collection>/...; member ids and catch codes come from it). roms/MOVED.tsv maps it to
+# today's path (relative to research/09-calibrations/), whose part after the folder is the member's
+# image (ledger-format.md section 4.2).
+NEW = {}
+with open(os.path.join(CAL, "roms/MOVED.tsv")) as f:
+    for line in f.read().splitlines()[1:]:
+        old, new, _ = line.split("\t")
+        NEW[old[len("public/"):]] = new
+OLD = {new: old for old, new in NEW.items()}
+
+def old_of(p):
+    """Catalogue path p as it was before the move (images that did not move keep theirs)."""
+    return OLD.get(p, p.removeprefix("roms/public/"))
+
+def image_of(p):
+    """The member image written for catalogue path p: relative to the ledger's folder."""
+    return NEW[p].split("/", 1)[1]
+
+gold = [(n, [old_of(r[0])] + r[1:]) for n, r in lines_of(GOLDEN)]
 cat = lines_of(os.path.join(PUB, "catalog.tsv"))
-cat_hdr, cat = cat[0][1], cat[1:]
+cat_hdr, cat = cat[0][1], [(n, [r[0], old_of(r[1])] + r[2:]) for n, r in cat[1:]]
 catd = {r[1]: (n, r) for n, r in cat}
 by_key = collections.OrderedDict()
 for n, (p, scheme, strat, calib, verdict, fp) in gold:
@@ -325,7 +344,7 @@ def stub(r):
         w(f"[members.{mid}]")
         if catch:
             w(f"catch              = {q(catch)}")
-        w(f"image              = {q('public/' + p)}")
+        w(f"image              = {q(image_of(p))}")
         w(f"size               = {int(crow[2])}")
         w(f"sha256             = {q(crow[3])}")
         w(f"calibration        = {q(calib)}")
@@ -370,7 +389,7 @@ def group(r):
         w(f"[members.{mid}]")
         if catch:
             w(f"catch  = {q(catch)}")
-        w(f"image  = {q('public/' + p)}")
+        w(f"image  = {q(image_of(p))}")
         w(f"size   = {int(crow[2])}")
         w(f"sha256 = {q(crow[3])}")
         w('label  = "FACT"')

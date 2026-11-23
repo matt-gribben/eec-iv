@@ -39,7 +39,7 @@ fn hx(s: &str) -> u64 {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let path = &a[1];
-    let p = if path.starts_with('/') { path.clone() } else { format!("{}/{}", edisscan::ROOT, path) };
+    let p = edisscan::resolve(path);
     let mut rom = std::fs::read(&p).unwrap();
     let secs: f64 = a[2].parse().unwrap();
     let sps = STATES_PER_SECOND as f64;

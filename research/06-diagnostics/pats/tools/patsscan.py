@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Print the PATS values of every public EEC-V image (research/06-diagnostics/pats.md).
 
-Run from the repo root:  python3 research/06-diagnostics/pats/tools/patsscan.py [eec-v image dir]
+Run from the repo root:  python3 research/06-diagnostics/pats/tools/patsscan.py [research/09-calibrations]
 
 It only reads the images. Addresses are bank:addr. 256 KB images are four 64 KB slots in bank
 order [0, 1, 8, 9]. 112 KB images are two 0xE000 slots holding 2000-FFFF, in order [1, 8], except
 XDT2, which is [8, 1].
 """
-import glob
+import fnmatch
 import os
 import re
 import sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else "research/09-calibrations/roms/public/eec-v"
+ROOT = sys.argv[1] if len(sys.argv) > 1 else "research/09-calibrations"
 
 
 class Img:
@@ -46,7 +46,13 @@ class Img:
 
 
 def imgs(sub):
-    return [Img(p) for p in sorted(glob.glob(os.path.join(ROOT, sub)))]
+    """The EEC-V images whose catalogue path of 2026-11-22 (under roms/public/eec-v/) matches the
+    glob sub, in that path's order; each is read where it is now, beside its ledger, as
+    roms/MOVED.tsv gives it."""
+    with open(os.path.join(ROOT, "roms/MOVED.tsv")) as f:
+        rows = [l.split("\t") for l in f.read().splitlines()[1:]]
+    old = sorted((o[len("public/eec-v/"):], n) for o, n, _ in rows if o.startswith("public/eec-v/"))
+    return [Img(os.path.join(ROOT, n)) for o, n in old if fnmatch.fnmatchcase(o, sub)]
 
 
 def sum_words(im, bank, lo, hi):

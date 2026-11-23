@@ -22,8 +22,10 @@ pub fn repo() -> PathBuf {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     p.canonicalize().unwrap_or(p)
 }
+/// `research/09-calibrations/`: catalog column 2 is relative to it (each member image sits beside
+/// its ledger, as `<strategy folder>/roms/<file>`).
 pub fn roms() -> PathBuf {
-    repo().join("research/09-calibrations/roms/public")
+    repo().join("research/09-calibrations")
 }
 pub fn out_dir() -> PathBuf {
     repo().join("research/06-diagnostics/dcl-research")
@@ -41,14 +43,22 @@ pub struct Entry {
 
 /// Catalog rows of `family` (`eec-iv` or `eec-v`), in catalog order.
 pub fn catalog(family: &str) -> Vec<Entry> {
-    let cat = std::fs::read_to_string(roms().join("catalog.tsv")).expect("catalog.tsv");
+    let cat = std::fs::read_to_string(roms().join("roms/public/catalog.tsv")).expect("catalog.tsv");
+    // Source and folder come from the image's catalog path before it moved beside its ledger
+    // (roms/MOVED.tsv; images that did not move keep theirs).
+    let moved = std::fs::read_to_string(roms().join("roms/MOVED.tsv")).expect("roms/MOVED.tsv");
+    let old: HashMap<&str, &str> = moved.lines().skip(1).filter_map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        (f.len() >= 2).then(|| (f[1], f[0].trim_start_matches("public/")))
+    }).collect();
     let mut v = Vec::new();
     for line in cat.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
         if f[0] != family {
             continue;
         }
-        let parts: Vec<&str> = f[1].split('/').collect();
+        let was = old.get(f[1]).copied().unwrap_or_else(|| f[1].trim_start_matches("roms/public/"));
+        let parts: Vec<&str> = was.split('/').collect();
         let bytes = std::fs::read(roms().join(f[1])).unwrap_or_default();
         v.push(Entry {
             family: f[0].into(),
