@@ -56,6 +56,10 @@ Labels in this document:
      it (§12.1).
 8. **Conflicts are labelled, not resolved.** Three are recorded: AM1/AM2, the Fmem bit names and
    Ectcnt (§11).
+9. **An image's own ledger may extend its strategy's** (2026-11-23, `ledger-beside-rom.md` U3).
+   An extends file beside a ROM names its parent by key (`extends = "v3-…"` or `"eecv-…"`) and
+   holds only that image's members, sources and vehicles. Everything else comes from the parent,
+   so a later fix to the parent reaches every child (§4.21).
 
 ---
 
@@ -104,6 +108,8 @@ corpus key, member hash or code-signature slice.
      in every file is listed.
   6. (ledger-ext, §14.8) Read every `root/*/group.toml` into `Registry::groups`, apart from the
      ledgers. A folder may hold one of the two files, not both.
+  7. An extends file (§4.21) as `ledger.toml` or `group.toml` is refused with "an extends
+     ledger lives beside its ROM".
 - `Registry::scan_dirs(roots) -> (&'static Registry, Vec<Refusal>)` reads several roots the same
   way, in the order given, but skips and reports what does not load: a bad file, and a key (or
   group id) already taken from an earlier root, which keeps the first. The UI's library folders
@@ -295,7 +301,8 @@ and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with
 A ledger has these sections, in this order. Only `[identity]`, one `[members.*]` and
 `[profile]` are required. Anything else is required only by a declared capability (§6).
 `[application.*]`, `[features]` and `[catalogue]` (ledger-ext, §14) follow `[sources]`; they
-describe the strategy and its vehicles and are never required.
+describe the strategy and its vehicles and are never required. An extends ledger holds
+`[identity]`, `[members.*]`, `[sources]` and `[application.*]` only (§4.21).
 
 ```
 schema = "ledger/1"
@@ -1038,6 +1045,95 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   value the record does not give left as a commented line for the author; it writes nothing to
   the ledger. That action is UI and session code (§6.6, §8), outside this format.
 
+### 4.21 Extends ledgers (2026-11-23)
+
+An extends ledger names a strategy ledger (or an EEC-V group file) as its parent and adds one
+image's member entry, or a few. It lives beside its ROM, never in a library folder. The
+beside-ROM lookup writes it when the library already knows the image's strategy
+(`ledger-beside-rom.md` D4, D5).
+
+```toml
+schema = "ledger/1"
+
+[identity]
+extends = "v3-2c550ab8f545f046"      # or "eecv-NGIC9" in a group-style file
+label   = "FACT"
+src     = "the image's identity scheme 3 key equals the parent's (computed by eec-emu)"
+
+[members.a9l-copy]
+image              = "A9L-copy.bin"
+size               = 32768
+sha256             = "…"
+calibration        = "74a5214be4686901"
+fingerprint        = "ck@786a-resete15f86ff41b9fc5a"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image by eec-emu"
+```
+
+**The file** (`ExtendsFile::parse(text, source)`):
+- **Sections.** `[identity]`, `[members.*]`, `[sources]` and `[application.*]` only. Every other
+  known section is refused at its line with "an extends ledger takes [<section>] from its parent".
+  This covers `[profile]`, `[signals]`, every definition section, `[plant*]`, `[self_test]`,
+  `[bench]`, `[readings]`, `[phase]`, `[dcl*]`, `[features]` and `[catalogue]`. A reserved section
+  (§4.18) and an unknown one are refused as in a ledger.
+- **Identity.** `extends`, plus the Form A keys (`label` and `src` required as in §4.1).
+  - `key`, `group`, `strategy`, `name`, `short_name`, `signature` and `reference` are refused
+    with "an extends ledger takes its identity from <extends>".
+  - `extends` is a strategy key of this build's scheme (another scheme is refused as
+    `identity.key` is, §1.5) or an EEC-V group id `eecv-<strategy>`.
+- **Members.** At least one. Under a strategy key they take the §4.2 form, so `calibration`,
+  `fingerprint` and `definition_checked` are required. Under a group id they take the §14.8
+  form, where those three are refused. `image` is relative to the extends file's own folder.
+- **Sources and `src`.** Every `S-…` token in a `src` names an entry of this file's own
+  `[sources]`. The parent is not read when the file is checked.
+- **Applications.** An application's `members` may name this file's members only.
+- **Read alone.** `StrategyLedger::parse` and `StrategyGroup::parse` refuse an extends file with
+  one problem at `identity.extends`. In a library folder (`load_dir`, `scan_dirs`) the problem
+  reads "an extends ledger lives beside its ROM". `ledger::extends_of(text)` tells an extends
+  file apart without walking it.
+
+**The merge** (`StrategyLedger::with_parent(&child, &parent)`, and
+`StrategyGroup::with_parent` for a group-style child):
+
+| What | Merged value |
+|---|---|
+| Key (or group id), `strategy`, `name`, `short_name`, signature, identity label and `src` | the parent's |
+| Definition, every entry, `[profile]` and its capabilities, `[features]`, `[catalogue]` | the parent's |
+| Members | the child's, then the parent's. The reference member stays the parent's, so `member_for` (§5.2) finds the child's member first for an image both list |
+| `[sources]` | the parent's, then the child's tokens the parent lacks |
+| Applications | the parent's, then the child's. One with no `members` is given its own file's members, so neither file's vehicle facts claim the other's images |
+| Conflicts | the child members', then the parent's |
+| `source`, `origin`, the file (`file()`, the `file` JSON) | the child's |
+
+`tree` stays the parent's parsed file, where the entries are, for copy-details. The merged ledger's
+`extends` is `Some(Extension { key, parent: ParentState::Found(<parent source>), file })`.
+
+**Refused merges**, each naming the child file and the parent's:
+- The parent is not the strategy `extends` names.
+- The parent is an extends ledger itself: "extends is one level".
+- The kinds differ: a strategy key needs a ledger and a group id needs a group file.
+- A child member id is also a parent member id. A child member may repeat a parent member's
+  `sha256`.
+- An application id is in both files.
+- A source token is in both files with different texts.
+
+**No overrides.** A child changes nothing the parent defines, so a later fix to the parent reaches
+every child.
+
+**Orphan** (`StrategyLedger::orphan(&child)`, `StrategyGroup::orphan`, used when no parent is
+found):
+- A ledger orphan has the key from `extends`, and its `strategy` and `short_name` are the key's
+  first 8 hex digits.
+- A group orphan has the group id, with the group's name as `strategy` and `short_name`.
+- It holds the child's members (the first is the reference), its sources and its applications.
+- It has no signature, definition, entry, features or catalogue, and no capability.
+- `extends.parent` is `ParentState::Missing`.
+
+**JSON.** The `ledger` response (§8) gains `"extends": { "key", "parent_source" }` after `origin`,
+only for an extends ledger. `parent_source` is `null` for an orphan. Every other ledger's
+response keeps its keys.
+
 ---
 
 ## 5. Identity and matching
@@ -1085,6 +1181,10 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   FACT: GUFB needs this rule. openeec-a9l and dantob-a9l share calibration `74a5214be4686901`
   (sizes 32768 and 57344), and a3m and a3m1 share `53f9894cb8c250bc` (both 57344; only the
   `sha256` tells them apart).
+- **A child's members** (§4.21). An extends ledger's members are its own, then its parent's, so
+  rule 1 finds the child's member for an image both list. The child member carries the image's
+  own `calibration`, and the parent's definition applies by key, as for every member.
+  `definition_checked = false` says no test has seen that image look the tables up.
 
 ### 5.3 `Definition` from a ledger
 
@@ -1319,7 +1419,8 @@ pub struct StrategyLedger {
     pub profile: Profile,
     pub conflicts: Vec<(String, String)>,         // (entry path, text), file order
     pub description: Description,                 // vehicles, features, catalogue (§14)
-    pub tree: toml::Table,                        // the parsed file, for JSON (§8)
+    pub tree: toml::Table,                        // the parsed file of the entries (the parent's for an extends ledger)
+    pub extends: Option<Extension>,               // Some for an extends ledger (§4.21): key, parent state, its own file
 }
 
 pub struct Registry {
@@ -1379,6 +1480,9 @@ forms (`EngineSim::for_ledger`, `A9lReadings::read_with`, `A9lBench::from_profil
     be set (A9L2 with the research ledgers loaded: its stub's key, and GUFB's).
   - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
     keys are the same in every response.
+  - An extends ledger (§4.21) adds `"extends": { "key", "parent_source" }` after `origin`.
+    `parent_source` is `null` for an orphan, and `file` is the extends file itself. No other
+    ledger has the key.
 - **Tree mapping** (lossless, file order):
 
   | TOML | JSON |
