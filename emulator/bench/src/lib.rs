@@ -775,6 +775,8 @@ pub fn command_json(c: &Command) -> Json {
 
 /// Handles one request object: `help` here, everything else through the session.
 fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
+    // A load looks for the ledger beside the image, with its path resolved as the bench reads it.
+    session.set_base(base);
     let name = request.get("cmd").and_then(Json::as_str);
     let id = request.get("id");
     if name == Some("help") {

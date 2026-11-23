@@ -40,6 +40,7 @@
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
 use eec_emu::ledger::{Profile, Registry};
+use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
@@ -184,7 +185,7 @@ fn main() {
         },
     };
     if write_ledger {
-        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &eec_emu::library::RegistryLibrary(registry), false) {
+        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &RegistryLibrary(registry), false) {
             Ok(w) => {
                 println!("ledger written ({}): {}", w.form.name(), w.path.display());
                 std::process::exit(0)
@@ -198,9 +199,15 @@ fn main() {
     let profile: Option<&'static Profile> = if is65 {
         None
     } else {
+        // The ledger beside the image's file, else the library's of its key (ledger-format.md
+        // §5.1).
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        registry.match_image(&cpu.bus, &map, &id).verified().map(|l| {
+        let located = locate_probe(Some(std::path::Path::new(&args[1])), &Probe::with_identity(&image, &id), &RegistryLibrary(registry));
+        if let Located::Mismatch { reason, .. } | Located::MismatchStop { reason, .. } = &located {
+            eprintln!("note: the ledger beside the image is not used: {reason}");
+        }
+        located.ledger().map(|l| {
             println!("ledger: {} ({})", l.title(), l.key);
             &l.profile
         })

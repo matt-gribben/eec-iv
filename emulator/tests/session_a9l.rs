@@ -1097,3 +1097,40 @@ fn reset_and_key_cycle_with_the_key_off() {
     let history = s.phase_history();
     assert!(!history.is_empty() && history[0].0 < 0.3, "{history:?}");
 }
+
+/// `info.ledger_source` and `info.ledger_state` (ledger-format.md §5.1): the repository image by
+/// its real path finds GUFB's ledger beside it, with no library and with the library (where it is
+/// the library's own ledger); a bare name finds it in the library; a copy with no ledger beside
+/// it and no library finds none; a shared file of another strategy beside a copy is a mismatch.
+#[test]
+fn session_info_names_the_ledger_source() {
+    let Some(rom) = common::a9l_image() else { return };
+    let real = common::corpus().join("GUFB/roms/A9L.bin");
+    let gufb_file = std::path::Path::new(&common::gufb().source).canonicalize().unwrap();
+    let info = |mut s: Session, path: &std::path::Path| s.execute(Command::Load { path: path.to_str().unwrap().into(), image: rom.clone() }).unwrap();
+    let field = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+    let source = |v: &Value| std::path::PathBuf::from(v.get("ledger_source").and_then(Value::as_str).unwrap()).canonicalize().unwrap();
+    for s in [Session::new(), common::session()] {
+        let i = info(s, &real);
+        assert_eq!((field(&i, "ledger_state"), field(&i, "ledger")), (Value::Str("beside".into()), Value::Str(common::gufb_key().to_string())));
+        assert_eq!(source(&i), gufb_file);
+        assert_eq!(field(&i, "a9l_features"), Value::Bool(true));
+    }
+    let i = info(common::session(), std::path::Path::new("A9L.bin"));
+    assert_eq!(field(&i, "ledger_state"), Value::Str("library".into()));
+    assert_eq!(source(&i), gufb_file);
+    let dir = std::env::temp_dir().join(format!("eec-session-ledger-source-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("A9L.bin"), &rom).unwrap();
+    let i = info(Session::new(), &dir.join("A9L.bin"));
+    assert_eq!((field(&i, "ledger_state"), field(&i, "ledger_source"), field(&i, "ledger")), (Value::Str("none".into()), Value::Null, Value::Null));
+    std::fs::copy(common::corpus().join("d444a58c/ledger.toml"), dir.join("ledger.toml")).unwrap();
+    let mut s = common::session();
+    s.set_base(&dir);
+    let i = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    assert_eq!(field(&i, "ledger_state"), Value::Str("mismatch".into()));
+    assert_eq!(source(&i), dir.join("ledger.toml").canonicalize().unwrap());
+    assert_eq!(field(&i, "ledger"), Value::Str(common::gufb_key().to_string()), "the library's ledger of the key is used");
+    let _ = std::fs::remove_dir_all(&dir);
+}

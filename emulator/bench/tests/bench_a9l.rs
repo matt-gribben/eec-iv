@@ -528,16 +528,20 @@ fn a_rom_argument_is_logged_with_an_absolute_path() {
 /// the load, so the log replays with the same ledgers from anywhere. `--no-ledgers`, and an empty
 /// `EEC_LEDGERS_DIR`, give none, logged as a `ledgers` request with `dir` null, so a replay of
 /// that log has none even where the default folder is found; `EEC_LEDGERS_DIR` names another
-/// folder.
+/// folder. Those halves load a temp copy of A9L, which has no ledger beside it.
 #[test]
 fn default_ledgers_are_logged_for_replay() {
     let Some(rom) = a9l() else { return };
-    let run = |c: &mut Command| {
-        let mut child = c.arg(&rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let copy_dir = TempDir::new("default-ledgers-copy");
+    let copy = copy_dir.0.join("A9L.bin");
+    std::fs::copy(&rom, &copy).unwrap();
+    let run_on = |c: &mut Command, rom: &Path| {
+        let mut child = c.arg(rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
         child.stdin.take().unwrap().write_all(b"{\"cmd\":\"log\"}\n").unwrap();
         parse_lines(&String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap())
     };
-    let lines = run(&mut bench());
+    let run = |c: &mut Command| run_on(c, &copy);
+    let lines = run_on(&mut bench(), &rom);
     assert_eq!(lines.len(), 2, "the load and the log: no line for the default folder");
     assert_eq!((lines[0]["cmd"].clone(), lines[0]["ledger"].clone(), lines[0]["a9l_features"].clone()), (json!("load"), json!("v3-2c550ab8f545f046"), json!(true)));
     let logged = &lines[1]["commands"][0];
@@ -604,8 +608,12 @@ fn ledger_requests_through_json_and_replay() {
     assert_eq!(refused["error"], "load ledgers before the image");
     assert!(handle_line(&mut s, r#"{"cmd":"ledger","bogus":1}"#, base).unwrap()["error"].as_str().unwrap().contains("unknown field"));
 
-    // A directory of ledgers, logged and replayed.
+    // A directory of ledgers, logged and replayed, with a temp copy of A9L (the repository
+    // image has GUFB's own ledger beside it, which a load uses before any library's).
     let dir = TempDir::new("ledgers");
+    let copy = dir.0.join("A9L.bin");
+    std::fs::copy(&rom, &copy).unwrap();
+    let load = json!({"cmd":"load","path":copy.to_str().unwrap()}).to_string();
     let gufb = dir.0.join("GUFB");
     std::fs::create_dir_all(&gufb).unwrap();
     let source = PathBuf::from(&library().ledgers.iter().find(|l| l.strategy == "GUFB").unwrap().source);
@@ -629,7 +637,7 @@ fn ledger_requests_through_json_and_replay() {
     let l = handle_line(&mut fresh, r#"{"cmd":"ledger"}"#, &dir.0).unwrap();
     assert_eq!(l["short_name"], "A9X");
     // The binary's --ledgers.
-    let out = bench().arg("--ledgers").arg(&dir.0).arg(&rom).stdin(Stdio::null()).output().unwrap();
+    let out = bench().arg("--ledgers").arg(&dir.0).arg(&copy).stdin(Stdio::null()).output().unwrap();
     let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
     assert_eq!(out.status.code(), Some(0), "{lines:?}");
     assert_eq!((lines[0]["cmd"].clone(), lines[0]["ok"].clone()), (json!("ledgers"), json!(true)));
@@ -639,8 +647,8 @@ fn ledger_requests_through_json_and_replay() {
 
 /// `ledger_write` (ledger-format.md §14.12) on a temp copy of A9L: with the repository's
 /// ledgers it writes an extends ledger of GUFB beside the copy, and with `force_base` (on a
-/// second copy) a base ledger and its code signature; the base ledger loads in a fresh bench
-/// session with no refusal. It is not logged.
+/// second copy) a base ledger and its code signature; a later load reads each beside its image,
+/// the base ledger with no refusal. It is not logged.
 #[test]
 fn ledger_write_writes_beside_a_temp_copy() {
     let Some(rom) = a9l() else { return };
@@ -664,19 +672,17 @@ fn ledger_write_writes_beside_a_temp_copy() {
     let w = handle_line(&mut s, r#"{"cmd":"ledger_write","force_base":true}"#, base).unwrap();
     assert_eq!((w["ok"].clone(), w["form"].clone()), (json!(true), json!("base")), "{w}");
     assert!(dir.0.join("A9L-base.code.sig").is_file());
-    // The base ledger loads in a bench session: a folder of strategy folders holding it.
-    let lib = TempDir::new("ledger-write-lib");
-    let folder = lib.0.join("2c550ab8");
-    std::fs::create_dir_all(&folder).unwrap();
-    let written = std::fs::read_to_string(dir.0.join("A9L-base.ledger.toml")).unwrap();
-    std::fs::write(folder.join("ledger.toml"), written.replace("A9L-base.code.sig", "code.sig")).unwrap();
-    std::fs::copy(dir.0.join("A9L-base.code.sig"), folder.join("code.sig")).unwrap();
+    // A fresh session with no ledgers reads each written file beside its image: the base
+    // ledger with no refusal, and the extends ledger merged with nothing (an orphan).
     let mut fresh = Session::new();
-    let r = handle_line(&mut fresh, r#"{"cmd":"ledgers","dir":"."}"#, &lib.0).unwrap();
-    assert_eq!((r["ok"].clone(), r["ledgers"][0]["strategy"].clone()), (json!(true), json!("2c550ab8")), "{r}");
-    let load = json!({"cmd":"load","path":dir.0.join("A9L-base.bin").to_str().unwrap()}).to_string();
-    let info = handle_line(&mut fresh, &load, &lib.0).unwrap();
-    assert_eq!((info["ledger"].clone(), info["capabilities"].clone()), (json!("v3-2c550ab8f545f046"), json!([])), "{info}");
+    let info = handle_line(&mut fresh, r#"{"cmd":"load","path":"A9L-base.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger"].clone(), info["capabilities"].clone(), info["ledger_state"].clone()), (json!("v3-2c550ab8f545f046"), json!([]), json!("beside")), "{info}");
+    assert_eq!(PathBuf::from(info["ledger_source"].as_str().unwrap()), dir.0.join("A9L-base.ledger.toml"));
+    let info = handle_line(&mut fresh, r#"{"cmd":"load","path":"A9L-copy.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger"].clone(), info["ledger_state"].clone()), (json!("v3-2c550ab8f545f046"), json!("orphan")), "{info}");
+    // With the repository's ledgers, the extends ledger takes GUFB's profile.
+    let info = handle_line(&mut session(), r#"{"cmd":"load","path":"A9L-copy.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger_state"].clone(), info["a9l_features"].clone()), (json!("beside"), json!(true)), "{info}");
 }
 
 /// `ledger_write` is refused when a ledger is already beside the image, and when the load path

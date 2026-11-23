@@ -65,7 +65,7 @@ use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // ------------------------------------------------------------------------------ values
 
@@ -1086,6 +1086,9 @@ struct Image {
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
     ledger: Option<&'static StrategyLedger>,
+    /// Where that ledger (or EEC-V group) was found: beside the image's file, in the session's
+    /// ledgers, or nowhere ([`library::locate`]).
+    located: library::Located,
     /// The start-phase profile from that ledger, or why there is none (no ledger, no `phase`
     /// capability, or an entry that does not resolve). Built at load; a failure does not fail
     /// the load.
@@ -1147,6 +1150,9 @@ pub struct Session {
     /// ahead of every `load` so a replay loads the same ledgers. `None` only for a session that
     /// never chose: a plain [`Session::new`] or [`Session::with_registry`].
     ledgers_request: Option<Value>,
+    /// The folder relative `load` paths resolve against when the session looks beside the image
+    /// for its ledger; `None` is the current directory.
+    base: Option<PathBuf>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1163,6 +1169,12 @@ impl Session {
     /// A session that matches images against `registry` (a plain session has no ledgers).
     pub fn with_registry(registry: &'static Registry) -> Session {
         Session { registry: Some(registry), ..Session::default() }
+    }
+
+    /// The folder a relative `load` path is relative to, for finding the ledger beside the
+    /// image (eec-bench's script folder). Not logged: a replay gives its own.
+    pub fn set_base(&mut self, base: &Path) {
+        self.base = Some(base.to_path_buf());
     }
 
     /// The strategy ledgers images are matched against.
@@ -1458,15 +1470,18 @@ impl Session {
         // the definition match.
         let map = identity::code_map(&cpu.bus);
         let id = identity::identify_with(&cpu.bus, &map);
+        // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
+        // group): ledger-format.md §5.1.
         let registry = self.registry();
-        let verified = registry.match_image(&cpu.bus, &map, &id);
-        let ledger = verified.verified();
+        let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
+        let located = library::locate_probe(Some(&file), &library::Probe::with_identity(&bytes, &id), &library::RegistryLibrary(registry));
+        let ledger = located.ledger();
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
         // (ledger-format.md §14.7).
         let ledger_match = match ledger {
-            Some(l) if l.definition.is_none() => registry.related(&cpu.bus, &map, &id),
-            _ => verified,
+            Some(l) if l.definition.is_some() => LedgerMatch::Verified(l),
+            _ => registry.related(&cpu.bus, &map, &id),
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
@@ -1484,6 +1499,7 @@ impl Session {
             matched,
             definition,
             ledger,
+            located,
             phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
         });
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
@@ -1578,6 +1594,8 @@ impl Session {
             ("definition_match", match_value(&img.matched)),
             ("a9l_features", [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine].iter().all(|c| img.has(*c)).into()),
             ("ledger", img.ledger.map(|l| l.key.to_string()).into()),
+            ("ledger_source", img.located.source().into()),
+            ("ledger_state", img.located.state().into()),
             ("capabilities", Capability::ALL.iter().filter(|c| img.has(**c)).map(|c| c.name()).collect::<Vec<_>>().into()),
             ("identity", identity_value(&img.identity)),
             ("dcl", link_value(st)),
