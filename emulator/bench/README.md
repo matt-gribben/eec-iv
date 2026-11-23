@@ -985,9 +985,9 @@ given and the image's `image_hash`. It takes no fields.
 {"ok":true,"cmd":"log","count":7,"truncated":false,"commands":[{"cmd":"load","path":"A9L.bin","image_hash":"fnv1a64:462e617b0005711e"},{"cmd":"set_pip_rpm","rpm":800.0,"pips_per_rev":4},{"cmd":"set_hsi_wave","pin":5,"hz":20.0},{"cmd":"set_ad","channel":1,"counts":600},{"cmd":"run","seconds":1.0},{"cmd":"snapshot","name":"a"},{"cmd":"drop_snapshot","name":"a"}]}
 ```
 
-### ledgers, ledger
+### ledgers, ledger, ledger_write
 
-These two are answered beside `help` (`help` lists them under `ledger_commands`).
+These three are answered beside `help` (`help` lists them under `ledger_commands`).
 
 `ledgers` loads strategy ledgers: every `<dir>/*/ledger.toml` (each folder
 named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
@@ -1017,6 +1017,25 @@ so a patched A9L2 shows its stub's `key` and GUFB as `related`.
 {"cmd":"ledger"}
 {"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"/.../research/09-calibrations/GUFB/ledger.toml","origin":"library","match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
 ```
+
+`ledger_write` writes a ledger beside the loaded image's file (`docs/plans/ledger-format.md`
+§14.12): `<stem>.ledger.toml` that extends the session's ledger for the image's strategy key (or
+an EEC-V group with a member of the image's sha256, as `<stem>.group.toml`), else a base ledger
+computed from the image's bytes, with its `<stem>.code.sig` (an 8065 image: a group-style
+`<stem>.group.toml`, no signature). `force_base: true` writes a base ledger even when the
+strategy is known. The load path is resolved against the bench's base folder; the request is
+refused when that file is gone or no longer holds the loaded bytes, when a ledger is already
+beside the image (its own file, or a `ledger.toml` there that names it, so a repository image is
+always refused), and for an 8061 image whose identity verdict is not ok. It never overwrites a
+file and is not logged. The session goes on with the ledgers it has.
+
+```json
+{"cmd":"load","path":"/tmp/roms/A9X.bin"}
+{"cmd":"ledger_write"}
+{"ok":true,"cmd":"ledger_write","path":"/tmp/roms/A9X.ledger.toml","form":"base","origin":"written"}
+```
+
+`form` is `base`, `group` or `extends`; `origin` is always `written`.
 
 ### strategies, strategy
 
@@ -1233,6 +1252,47 @@ which tables and functions it reads and what it drives:
 {"cmd":"outputs","last":200}
 {"cmd":"table_cells","addr":"0x....","rows":8,"cols":10}
 ```
+
+### A base ledger for an unknown strategy
+
+An image no ledger knows can be given a ledger of its own, then filled from runs. Load it from
+its own folder (not the repository) and write the base ledger:
+
+```json
+{"cmd":"load","path":"/tmp/roms/A9X.bin"}
+{"cmd":"ledger_write"}
+```
+
+The file holds the image's identity, its member entry, what the bytes show (`[features]`
+processor, banks, checksum and `lookups`, the lookup routines found), an UNKNOWN vehicle, no
+capability, and a commented list of the 2-D table calls the code reaches. Then run the image and
+collect what it reads:
+
+```json
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":4}
+{"cmd":"run","seconds":5}
+{"cmd":"undefined","details":true}
+{"cmd":"lookup_details","addr":"0x9bf0"}
+```
+
+Each lookup's details carry its call sites, the argument sources and a ledger entry template.
+To see what a cell drives, compare two runs from one snapshot, one with the cell poked:
+
+```json
+{"cmd":"snapshot","name":"a"}
+{"cmd":"run","seconds":3}
+{"cmd":"outputs","last":50}
+{"cmd":"restore","name":"a"}
+{"cmd":"poke_cal","addr":"0x9bf0","bytes":[128]}
+{"cmd":"run","seconds":3}
+{"cmd":"outputs","last":50}
+```
+
+Add the entries to the base ledger by hand, with their labels (`docs/plans/ledger-format.md`
+§3, §4), and a capability to `[profile]` once its entries are there (§6). To use them in a
+session, copy the file into a folder of strategy folders as `<strategy>/ledger.toml`, with its
+signature beside it as `code.sig` (and `signature = "code.sig"`), and load that folder with
+`ledgers`.
 
 ## Limits
 

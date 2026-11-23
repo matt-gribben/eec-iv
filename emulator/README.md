@@ -51,6 +51,11 @@ means none), else the repository's `research/09-calibrations`, found above the c
 or the executable, so they match A9L to GUFB when run from the repository. `--no-ledgers` reads
 none. The UI reads the library folders of its settings file (`library = <path>` lines in
 `ui-settings`) and `EEC_LEDGERS_DIR`. The tests read the repository folder at run time.
+`eec-run <rom> --write-ledger` writes a ledger beside the ROM file and exits: `<stem>.ledger.toml`
+extending the ledger of the image's strategy when the ledgers have one, else a base ledger from the
+image's bytes (with `<stem>.code.sig`; `<stem>.group.toml` for 8065 code). It prints the path, and
+never overwrites a file (`docs/plans/ledger-format.md` §14.12; eec-bench's `ledger_write` does the
+same).
 
 `eec-run` ends with `verdict: OK` or `verdict: FAIL <reasons>`. It exits with status 3 on FAIL and status 1 if the image cannot be loaded. 56 KB images with a short trailer (eecanalyzer's `X2P.bin` has +16 bytes) are mapped using the first 0xE000 bytes.
 

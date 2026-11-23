@@ -61,6 +61,11 @@ Labels in this document:
    holds only that image's members, sources and vehicles. Everything else comes from the parent,
    so a later fix to the parent reaches every child (§4.21).
 
+10. **A ledger can be written beside a ROM** (2026-11-23, `ledger-beside-rom.md` U4). eec-bench's
+    `ledger_write` and `eec-run --write-ledger` write `<stem>.ledger.toml` beside the image: an
+    extends file when the library knows its strategy, else a base ledger computed from the
+    image's bytes, with its `<stem>.code.sig` (§14.12).
+
 ---
 
 ## 1. Files
@@ -344,7 +349,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | Key | Type | Required | Notes |
 |---|---|---|---|
 | `catch` | string, ASCII alphanumeric | no (§14.7); `cal` needs it on the reference member | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). Left out when the file name is not a catch code. |
-| `image` | string | yes | Path relative to the ledger's own folder, with no `..` component and no leading `/` (the loader refuses both). A repo image lives in the strategy folder's `roms/`, so it reads `roms/A9L.bin`. `research/09-calibrations/roms/MOVED.tsv` maps each image's earlier path under `roms/public/`. |
+| `image` | string | yes | Path relative to the ledger's own folder, with no `..` component and no leading `/` (the loader refuses both). A repo image lives in the strategy folder's `roms/`, so it reads `roms/A9L.bin`. `research/09-calibrations/roms/MOVED.tsv` maps each image's earlier path under `roms/public/`. A ledger written beside its image (§14.12) sits in the image's folder, so its member reads just the file name (`image = "A9L-copy.bin"`). |
 | `size` | integer | yes | Bytes. |
 | `sha256` | string, 64 lowercase hex | yes for the reference member, else optional | |
 | `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
@@ -1962,7 +1967,10 @@ Facts only (Form D). Every key is optional.
 | `duce` | DUCE or HLOS window use | `duce` |
 | `pats` | immobiliser evidence | `pats` |
 | `transmission_control` | whether and how the ECU controls the gearbox | none |
+| `lookups` | the table and function lookup routines found by their instruction pattern (`tables::find_hooks`): each routine's address and argument registers | none |
 
+- `lookups` is written by the base-ledger writer (§14.12), FACT by pattern. It has no catalogue
+  column; `gen.py` reads only the keys it shows and ignores it.
 - `injection` and `transmission_control` have no catalogue column. The catalogue's
   `fuel_metering` cell holds the bench injector pattern, and its `transmission` column is the
   vehicle's gearbox (§14.3). So the import writes neither key, and a later survey fills them. An
@@ -2218,3 +2226,70 @@ registry order, then the groups. Each item:
 | E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub (the `dcl_*` refusals differ by construction: the directory's list names X1L and CBAZA; `tests/dcl_session.rs` pins them) | let a verified stub suppress the related search |
 | E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
 | E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |
+
+### 14.12 Base ledgers written beside a ROM (2026-11-23)
+
+`library::write_ledger_for` writes a ledger beside a ROM file, for an image the library does not
+know or knows only by its strategy. eec-bench's `ledger_write` and `eec-run --write-ledger` call
+it; nothing writes one without an explicit request (the UI's open-ROM flow is
+`ledger-beside-rom.md` U6). `library::base_ledger` and `library::extends_ledger` make the text
+(pure functions of the image's bytes and file name); `library::write_beside` writes it.
+
+**Files.** For an image `S.bin`, in its own folder:
+- `S.ledger.toml` and `S.code.sig`: a base ledger of an 8061 image;
+- `S.ledger.toml`: an extends ledger (§4.21) of a library ledger with the image's key;
+- `S.group.toml`: a group-style base file of an 8065 image, or an extends file of an EEC-V
+  group with a member of the image's sha256.
+
+The signature is written before the ledger, so a ledger never names a missing signature. A file
+that is already there is never overwritten: nothing is written then. A ledger is "already beside"
+the image when `S.ledger.toml` or `S.group.toml` exists, or a shared `ledger.toml` or `group.toml`
+in its folder (or in the strategy folder above a `roms/` folder) names it by key or member sha256.
+A shared file of another strategy is passed over. A folder that cannot be written is reported
+(`WriteError::ReadOnly`).
+
+**What a base ledger holds** (every value from the bytes, label FACT unless said):
+
+| Entry | Source |
+|---|---|
+| `[identity] key` | `identity::identify` (scheme 3) |
+| `strategy`, `short_name` | the key's first 8 hex digits (§14.7 rule 3) |
+| `signature = "S.code.sig"` | `CodeSignature::of`, named after `strategy` |
+| `reference` | the one member |
+| member id | the file stem, lower case, other characters `-`, starting with a letter (`image-` is put before a digit); in an extends file, `-2`, `-3`… when the parent has the id |
+| member `image`, `size`, `sha256`, `calibration`, `fingerprint` | the file and its identity; `definition_checked = false`; no `catch` (no catalogue confirms the stem) |
+| `[application.all]` | `summary = "UNKNOWN"`, `vehicle` UNKNOWN: vehicle facts are not in the ROM |
+| `[features] processor`, `banks` | `image::classify` (`banks = "1 (32 KB image)"`, as the catalogue writes it) |
+| `[features] checksum` | 8061: the A9L-style table's range and address (`2000-9ffe @7826 sums to zero`) or `table not found`; 8065: `image::code_checksum` under the detected bank order, with its ranges |
+| `[features] lookups` | `tables::find_hooks` (§14.4) |
+| `[profile] capabilities = []` | |
+
+- **No `ignition`.** The ignition selector byte is decided by the ROM, so it is never written
+  UNKNOWN. No pattern finds it in every strategy without strategy-specific input: the
+  2026-11-19 scan located each type byte by hand through a base register (`[Rf6+2]` on ANTI,
+  `[Rfe+2]` on ANY1), the GUFB family has a different guard (`cmpb R0,[Rf8+19]`), and CZAW0 has
+  none (`research/09-calibrations/ignition-by-strategy.md`). So the key is left out.
+- **No table or curve entries** (§4.20 stands). A commented block at the end lists the 2-D table
+  lookups the walk reaches, found without a run (`details::static_table_calls`): each call and
+  the routine entry it calls, the table address and column count where the code before the call
+  gives them as constants, and otherwise the instruction that forms the address from a base
+  register (`ad3w R38,Rfc,172`), whose value is not known without a run. A table in RAM (A9L's
+  KAM cells at 0x0040) is marked so.
+- **No `[catalogue]`** (optional in the loader).
+
+**An 8065 image** gets a group-style file (§14.8): `group = "eecv-<first 8 hex of sha256>"`,
+`strategy` the same 8 hex, `short_name` the file stem when it is ASCII letters and digits (else
+the 8 hex), one member (`image`, `size`, `sha256`), `[application.all]` as above, and
+`[features] processor`, `banks` and `checksum`. 8065 code has no key, so there is no signature.
+
+**An extends ledger** (§4.21) holds `extends` (the parent's key or group id), `label = "FACT"`, a
+`src` saying how the image matched, and the image's one member in the parent's form.
+
+**Refused (nothing is written):** an image that does not load, an 8061 image whose identity
+verdict is not ok (an extends ledger is still written for one whose key a library ledger has, as
+`match_image` matches P3M), and an image whose ledger is already beside it.
+
+**Filling a base ledger.** The bench's `undefined` and `lookup_details` give the tables and
+curves a run reads, with their call sites and a ledger entry template; `poke_cal` A/B runs show
+what a cell drives. Entries go into the base ledger by hand (or by an agent), with their labels,
+and a profile capability once its entries are there (§6). `bench/README.md` has a walk-through.
