@@ -233,10 +233,10 @@ pub const LEDGERS_REFUSED: &str = "Some ledgers did not load";
 /// does not load is skipped and reported on stderr. Whether any was.
 pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Registry, bool) {
     let mut roots = folders.to_vec();
-    if let Some(d) = std::env::var_os(eec_emu::library::LEDGERS_ENV).filter(|d| !d.is_empty()).map(PathBuf::from) {
-        if !roots.contains(&d) {
-            roots.push(d);
-        }
+    if let Some(d) = std::env::var_os(eec_emu::library::LEDGERS_ENV).filter(|d| !d.is_empty()).map(PathBuf::from)
+        && !roots.contains(&d)
+    {
+        roots.push(d);
     }
     let (reg, bad) = eec_emu::ledger::Registry::scan_dirs(&roots);
     for r in &bad {

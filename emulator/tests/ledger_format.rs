@@ -164,6 +164,9 @@ fn refusals_name_the_line_and_field() {
     // The folder must be named after the strategy.
     let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
+    // Beside a ROM the folder may be named anything (D10), and the origin says where it was read.
+    let beside = StrategyLedger::parse_with(text(), "/roms/GUFX/ledger.toml", common::gufb_sig(), eec_emu::ledger::Where::Beside).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(beside.origin, eec_emu::ledger::Origin::Beside);
     // The signature must be the ledger's.
     let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");

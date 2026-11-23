@@ -22,6 +22,13 @@ use eec_emu::harness::InputModel;
 use eec_emu::{machine_with_rom, Cpu, Event};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The GUFB (A9L) ledger of the repository's ledger folder, found above this tool's folder.
+fn gufb() -> Option<&'static eec_emu::ledger::StrategyLedger> {
+    let dir = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))?;
+    let reg = eec_emu::ledger::Registry::load_dir(&dir).ok()?;
+    reg.ledgers.iter().find(|l| l.strategy == "GUFB")
+}
+
 #[derive(Default, Clone)]
 struct Samples(Vec<u64>);
 impl Samples {
@@ -326,7 +333,9 @@ fn main() {
     let mut dyno: Option<(f64, f64)> = None;
     let mut last_ramp = 0u64;
     if let Some(e) = &o.engine {
-        let mut sim = EngineSim::a9l();
+        // GUFB's ledger, read at run time from the repository (nothing is compiled in).
+        let sim = gufb().and_then(EngineSim::for_ledger);
+        let mut sim = sim.expect("the GUFB ledger (research/09-calibrations) declares an engine profile");
         sim.set_temperature(90.0);
         sim.ctl.mode = EngineMode::Crank;
         sim.ctl.auto_start = true;
@@ -671,7 +680,7 @@ fn main() {
         println!("peek {:04x} = {:04x}", a, cpu.bus.peek16(*a));
     }
     if let Some(e) = &eng {
-        let r = eec_emu::engine::A9lReadings::read(&cpu);
+        let r = eec_emu::engine::A9lReadings::read_with(e.cfg.ledger.dashboard(), &cpu);
         println!("engine: sim rpm {:.0}  module rpm {:.0}  synced {}  spark {:.1}  pw {:.2} ms  mode {:?}", e.state.rpm, r.rpm, r.synced, r.spark_adv, r.pw_ms, e.ctl.mode);
     }
     let names = ["HSO2 0x2010", "TIMER_OVF 0x2012", "AD_DONE 0x2014", "HSI_DATA 0x2016", "EXT_INT 0x2018", "HSO1 0x201A", "HSI1 0x201C", "HSI0 0x201E"];

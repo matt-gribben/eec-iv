@@ -1285,7 +1285,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   `ParseError`, `parse_toml`.
   - `defs.rs` adds `pub use crate::toml::{…}`, so `defs::parse_toml` and the other paths still
     work.
-  - The module must not use `crate::`, because `build.rs` includes it.
+  - The module uses only `std` (a `build.rs` once included it; it is deleted, §1.4).
 - **`src/ledger.rs`.** It holds:
   - the walker;
   - `StrategyLedger`, `Registry`, `LedgerMatch`, `Capability`, `Profile`, `Addr` and `Pin`;

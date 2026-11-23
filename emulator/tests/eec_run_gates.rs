@@ -6,7 +6,7 @@ mod common;
 use std::process::Command;
 
 fn eec_run(rom: &std::path::Path, args: &[&str]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_eec-run")).arg(rom).args(args).output().expect("eec-run starts");
+    let out = Command::new(env!("CARGO_BIN_EXE_eec-run")).env_remove("EEC_LEDGERS_DIR").arg(rom).args(args).output().expect("eec-run starts");
     (out.status.code().unwrap_or(-1), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 

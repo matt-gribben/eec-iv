@@ -77,7 +77,7 @@ fn scan_dirs_skips_and_reports_a_bad_file() {
     copy_ledger(&t.0, "GUFB");
     std::fs::create_dir_all(t.0.join("BAD")).unwrap();
     std::fs::write(t.0.join("BAD/ledger.toml"), "schema = \"ledger/1\"\n[identity\n").unwrap();
-    let (reg, bad) = Registry::scan_dirs(&[t.0.clone()]);
+    let (reg, bad) = Registry::scan_dirs(std::slice::from_ref(&t.0));
     assert_eq!(reg.ledgers.iter().map(|l| l.strategy.as_str()).collect::<Vec<_>>(), ["GUFB"]);
     assert_eq!(bad.len(), 1, "{bad:?}");
     assert!(bad[0].what.ends_with("BAD/ledger.toml"), "{}", bad[0].what);

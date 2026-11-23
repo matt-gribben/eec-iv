@@ -21,6 +21,10 @@ pub fn needles(root: &Path) -> Vec<Vec<u8>> {
     let sig = std::fs::read(root.join("GUFB/code.sig")).expect("GUFB's code.sig");
     assert!(n.contains(&sig[8..72].to_vec()), "GUFB's code.sig is a needle");
     assert!(n.iter().all(|x| x.len() >= 8), "every needle is at least 8 bytes");
+    // The search finds them where they are: in the ledger file and in the code signature.
+    let text = std::fs::read(root.join("GUFB/ledger.toml")).expect("GUFB's ledger");
+    assert!(found(&text, &n).len() > 2, "the key and the member hashes are found in GUFB's ledger");
+    assert_eq!(found(&sig, &n).len(), 1, "the slice is found in GUFB's code.sig");
     n
 }
 
