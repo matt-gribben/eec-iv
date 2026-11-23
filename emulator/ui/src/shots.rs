@@ -651,6 +651,8 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     koeo(kind, rom, out);
     split(kind, rom, out);
     banner_narrow(kind, rom, out);
+    slow_pip(kind, rom, out);
+    koeo_mil(kind, rom, out);
     break_on(kind, rom, out);
     checkboxes(kind, rom);
     key_switch(kind, rom, out);
@@ -997,6 +999,93 @@ fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
     assert!(codes > 0, "the Codes segment has codes to show");
     s.app(|a, _, _| a.pause());
     s.shot_main(out, "36-koeo-codes");
+}
+
+/// The PIP generator at its lowest step (50 rpm), a signal slower than the least window: from
+/// the second rise on, HSI0 is lit with its rate on every frame across several periods, where a
+/// fixed 0.5 s window would lose the rate between rises (55, Inputs).
+fn slow_pip(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::controls::{Activity, Kind, MAX_PERIOD, RATE_WINDOW};
+    let mut s = Session::launch(kind, rom);
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    // No vehicle: the PIP control's generator drives HSI0.
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 50.0;
+        });
+        a.start_run();
+        cx.notify();
+    });
+    s.run(1.0);
+    assert!(s.app(|a, _, _| a.machine.pip_generated()), "the PIP generator drives HSI0");
+    let pin = |a: &EecApp| {
+        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        let ring = &p.hsi_edges[0];
+        let act = match crate::controls::hsi_pin(&a.machine, 0, false).kind {
+            Kind::Pulse(act) => act,
+            k => panic!("HSI0 under the PIP generator: {k:?}"),
+        };
+        (act, ring.last_period(), ring.rate(p.states, RATE_WINDOW).is_some())
+    };
+    let period = s.app(|a, _, _| pin(a).1).expect("HSI0 has a period");
+    assert!(period > RATE_WINDOW / 2 && period <= MAX_PERIOD, "a period of {period} states: slower than half the least window, at most MAX_PERIOD");
+    println!("slow PIP: {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / period as f64);
+    let frames = (3 * period / (eec_emu::periph::STATES_PER_SECOND * crate::run_loop::TICK.as_millis() as u64 / 1000)) as usize;
+    let mut fixed_missed = 0;
+    for f in 0..frames {
+        let (act, _, fixed): (Activity, _, _) = s.app(|a, _, _| pin(a));
+        assert!(act.lit && act.rate.is_some(), "frame {f}: HSI0 at 50 rpm unlit or without its rate: {act:?}");
+        fixed_missed += usize::from(!fixed);
+        if f == frames / 2 {
+            s.app(|a, _, _| a.pause());
+            s.shot_main(out, "55-pip-slow");
+            s.app(|a, _, _| a.start_run());
+        }
+        s.run(crate::run_loop::TICK.as_secs_f64());
+    }
+    println!("slow PIP: lit with its rate in {frames} frames; a fixed 0.5 s window had no rate in {fixed_missed}");
+    assert!(fixed_missed > 0, "the case is slow enough that a fixed 0.5 s window loses the rate");
+}
+
+/// KOEO at 10x, a frame at a time: the status bar's MIL lights for a pulse that began and ended
+/// inside one frame (lit while the latch is already clear) during code output (56).
+fn koeo_mil(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "Run KOEO runs the self-test");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    let bit = s.app(|a, _, _| a.machine.mil_bit()).expect("the self-test profile names the MIL");
+    let (mut lit, mut after_latch, mut shot) = (0, 0, false);
+    let step = crate::run_loop::TICK.as_secs_f64();
+    let mut frames = 0;
+    while s.app(|a, _, _| a.routine_running()) {
+        assert!(frames < 3000, "KOEO at 10x: not finished in {frames} frames");
+        s.run(step);
+        frames += 1;
+        let (on, latch) = s.app(|a, _, _| (a.machine.lso_lit(a.lamp_since) >> bit & 1 == 1, a.machine.cpu.as_ref().expect("ROM").bus.periph.lso >> bit & 1 == 1));
+        lit += usize::from(on);
+        if on && !latch {
+            after_latch += 1;
+            if !shot {
+                // Running, so the lamps count from this frame's start (a pause shows the latch).
+                s.shot_main(out, "56-koeo-mil-10x");
+                shot = true;
+            }
+        }
+    }
+    println!("KOEO 10x: MIL lit in {lit} of {frames} frames, {after_latch} of them with the latch already clear");
+    assert!(after_latch > 0, "the MIL lit for a pulse that ended inside a frame");
 }
 
 /// L7: the Break on menu in the disassembly header opens on a click, and its first item turns
