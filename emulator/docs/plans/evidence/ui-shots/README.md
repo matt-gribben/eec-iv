@@ -221,3 +221,11 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
 taller than the harness's and its timings are wall-clock.
+
+## On Linux
+
+`ui/shoot-linux.sh ROM OUT_DIR STEPS` drives the real app with no desktop: Xvfb, Mesa's software
+Vulkan (lavapipe), xdotool to click, hover and type, and ImageMagick's `import` to capture each
+window by title. `EEC_UI_OPEN` (default `hex,authoring,program`; `instruments` too) opens windows
+at start, and the script spreads them because there is no window manager. The step language is
+in the script's header. It is for seeing a change; the evidence shots stay with `shoot.sh`.

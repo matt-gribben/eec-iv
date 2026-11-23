@@ -609,14 +609,22 @@ What the proofs found (`tests/analysis_a9l.rs`, `ui/src/program_window.rs` tests
   what does at one operating point.
 - **UI:** the Program window (View > Program): the functions list with what enters each and how
   often it ran while the window is open (the machine counts executions only then); for the
-  selected function, its callers and callees (the call graph around it), the references to its
-  entry and its blocks tinted by how often they ran, each a click from the code in the main
-  window; a Slice panel and a "Find a RAM value" panel (start, changed, same, up, down, times,
-  equals). Model tests only here (the headless harness needs macOS).
-- **Not in AN1:** a drawn call graph (the window lists the neighbours of one function), a
-  references popover on the main disassembly (the Program window lists references), a coverage
-  tint in the main disassembly, and a slice at one operating point (a dynamic slice through the
-  tap's last writers would narrow it).
+  selected function, a drawn call graph (its callers, the function and its callees as nodes,
+  each a click away), the call sites, the references to its entry and its blocks tinted by how
+  often they ran, each a click from the code in the main window; a Slice panel and a "Find a
+  RAM value" panel (start, changed, same, up, down, times, equals). In the main disassembly an
+  address with references carries an arrow, and hovering it lists them ("call from 7AE6", up to
+  16); View > Coverage (or the Program window being open) adds a strip beside the gutter
+  coloured by how often each instruction ran, on a log scale against the busiest row in view.
+- **Seen on screen:** `ui/shoot-linux.sh` drives the real app on Linux with no desktop (Xvfb,
+  Mesa's software Vulkan, xdotool, ImageMagick); `EEC_UI_OPEN` opens the Hex, Authoring, Program
+  and Instruments windows at start. It found what the model tests could not: the Linux mono
+  font fell back to a proportional face (now DejaVu Sans Mono and Liberation Mono off macOS), a
+  clipped Hex tab, overlapping labels, a stretched segmented control, and a coverage checkbox
+  that crowded the disassembly header (it is now View > Coverage). The macOS `src/shots.rs`
+  stays the harness for the evidence shots.
+- **Not in AN1:** a slice at one operating point (a dynamic slice through the tap's last
+  writers would narrow it).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

@@ -21,6 +21,8 @@ use gpui_kit::*;
 use std::time::Duration;
 
 const REFRESH: Duration = Duration::from_millis(250);
+/// The most callers or callees the call graph draws a side.
+const GRAPH_MAX: usize = 12;
 
 /// A function as the list shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,7 +119,11 @@ impl ProgramWindow {
         }
         cx.on_release(|this: &mut ProgramWindow, cx: &mut App| {
             if let Some(a) = this.app.upgrade() {
-                a.update(cx, |a, _| a.machine.set_coverage(false));
+                // The disassembly's coverage bar may still want the counts.
+                a.update(cx, |a, _| {
+                    let keep = a.coverage_on;
+                    a.machine.set_coverage(keep);
+                });
             }
         })
         .detach();
@@ -213,6 +219,8 @@ impl ProgramWindow {
         };
         side = side
             .child(div().font_family(theme::mono()).child(format!("{:04X}  {} instructions, {} bytes", d.entry, d.instructions, d.bytes)))
+            .child(theme::section_tip("Call graph", "prog-graph", glossary::text("prog.Call graph")))
+            .child(self.graph(&d, cx))
             .child(theme::section_tip("Called from", "prog-callers", glossary::text("prog.Called from")));
         if d.callers.is_empty() {
             side = side.child(div().text_color(muted).child("Not called (an entry)"));
@@ -253,6 +261,97 @@ impl ProgramWindow {
         side
     }
 
+    /// The call graph around the function: its callers in a column on the left, it in the middle,
+    /// its callees on the right, a line from each caller to it and from it to each callee. Up to
+    /// [`GRAPH_MAX`] a side; a click on a node selects that function.
+    fn graph(&self, d: &SideData, cx: &mut Context<Self>) -> Div {
+        let t = theme::tok();
+        let c = t.c;
+        let mut callers: Vec<u16> = d.callers.iter().map(|x| x.0).collect();
+        callers.dedup();
+        let mut callees: Vec<(u16, String)> = d.callees.iter().map(|x| (x.0, x.2.trim().to_string())).collect();
+        callees.dedup_by_key(|x| x.0);
+        let (more_l, more_r) = (callers.len().saturating_sub(GRAPH_MAX), callees.len().saturating_sub(GRAPH_MAX));
+        callers.truncate(GRAPH_MAX);
+        callees.truncate(GRAPH_MAX);
+        const ROW: f32 = 24.0;
+        const NODE_W: f32 = 150.0;
+        const COL: [f32; 3] = [0.0, 210.0, 420.0];
+        let rows = callers.len().max(callees.len()).max(1) + usize::from(more_l > 0 || more_r > 0);
+        let h = rows as f32 * ROW + 4.0;
+        let mid_y = (h - ROW) / 2.0;
+        let y = move |i: usize, n: usize| (h - n as f32 * ROW) / 2.0 + i as f32 * ROW;
+        let (nl, nr) = (callers.len(), callees.len());
+        let line: Hsla = c.border_strong.into();
+        let edges = canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                let at = |x: f32, yy: f32| point(b.origin.x + px(x), b.origin.y + px(yy + ROW / 2.0 - 2.0));
+                let mut draw = |from: Point<Pixels>, to: Point<Pixels>| {
+                    let mut p = PathBuilder::stroke(px(1.));
+                    p.move_to(from);
+                    p.line_to(to);
+                    if let Ok(path) = p.build() {
+                        window.paint_path(path, line);
+                    }
+                };
+                for i in 0..nl {
+                    draw(at(COL[0] + NODE_W, y(i, nl)), at(COL[1], mid_y));
+                }
+                for i in 0..nr {
+                    draw(at(COL[1] + NODE_W, mid_y), at(COL[2], y(i, nr)));
+                }
+            },
+        )
+        .absolute()
+        .size_full();
+        let node = |id: (&'static str, usize), x: f32, yy: f32, text: String, target: Option<u16>, strong: bool, cx: &mut Context<Self>| {
+            div()
+                .id(id)
+                .absolute()
+                .left(px(x))
+                .top(px(yy))
+                .w(px(NODE_W))
+                .h(px(ROW - 4.0))
+                .px_1()
+                .rounded(px(t.r))
+                .border_1()
+                .border_color(if strong { c.accent } else { c.border_strong })
+                .bg(if strong { c.selected } else { c.raised })
+                .font_family(theme::mono())
+                .text_size(px(t.t_note))
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(text)
+                .when_some(target, |el, a| {
+                    el.cursor_pointer().hover(|s| s.border_color(c.accent)).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.sel = Some(a);
+                        this.goto(a, cx);
+                        cx.notify();
+                    }))
+                })
+        };
+        let mut g = div().relative().w(px(COL[2] + NODE_W)).h(px(h)).child(edges);
+        for (i, a) in callers.iter().enumerate() {
+            g = g.child(node(("prog-g-caller", i), COL[0], y(i, nl), format!("{a:04X}"), Some(*a), false, cx));
+        }
+        g = g.child(node(("prog-g-self", 0), COL[1], mid_y, format!("{:04X}", d.entry), None, true, cx));
+        for (i, (a, role)) in callees.iter().enumerate() {
+            g = g.child(node(("prog-g-callee", i), COL[2], y(i, nr), format!("{a:04X} {role}"), Some(*a), false, cx));
+        }
+        if more_l > 0 {
+            g = g.child(node(("prog-g-more-l", 0), COL[0], h - ROW, format!("+{more_l} more"), None, false, cx));
+        }
+        if more_r > 0 {
+            g = g.child(node(("prog-g-more-r", 0), COL[2], h - ROW, format!("+{more_r} more"), None, false, cx));
+        }
+        if nl == 0 {
+            g = g.child(div().absolute().left(px(COL[0])).top(px(mid_y)).text_color(c.muted).child("an entry"));
+        }
+        div().child(g)
+    }
+
     fn tools(&self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let (c, muted) = (t.c, t.c.muted);
@@ -261,7 +360,7 @@ impl ProgramWindow {
         tools = tools.child(
             h_flex()
                 .gap_2()
-                .child(div().w(px(110.)).child(theme::section_tip("Slice", "prog-slice", glossary::text("prog.Slice"))))
+                .child(div().w(px(150.)).flex_none().child(theme::section_tip("Slice", "prog-slice", glossary::text("prog.Slice"))))
                 .child(div().w(px(100.)).child(Input::new(&self.slice_input).xsmall().font_family(t.mono)))
                 .child(theme::tipped(
                     "prog-slice-go-tip",
@@ -291,7 +390,7 @@ impl ProgramWindow {
         // RAM value search.
         let mut ops = h_flex()
             .gap_1()
-            .child(div().w(px(110.)).child(theme::section_tip("Find a RAM value", "prog-scan", glossary::text("prog.Find a RAM value"))))
+            .child(div().w(px(150.)).flex_none().child(theme::section_tip("Find a RAM value", "prog-scan", glossary::text("prog.Find a RAM value"))))
             .child(theme::segmented(
                 "prog-scan-width",
                 vec![theme::Segment::new("Byte"), theme::Segment::new("Word")],

@@ -23,6 +23,8 @@ pub struct MenuState {
     pub speed: Speed,
     pub break_on: BreakOn,
     pub trace: bool,
+    /// View > Coverage: the disassembly shows how often each instruction ran.
+    pub coverage: bool,
     pub theme: ThemeKind,
     pub units: UnitSystem,
 }
@@ -77,6 +79,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Hex", OpenHex).disabled(!s.has_rom),
             item("Authoring", OpenAuthoring).disabled(!s.has_rom),
             item("Program", OpenProgram).disabled(!s.has_rom),
+            item("Coverage", ToggleCoverage).checked(s.coverage).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -114,7 +117,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, units: UnitSystem::Uk }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -156,6 +159,7 @@ mod tests {
             ("View > Hex", Some("cmd-shift-h")),
             ("View > Authoring", None),
             ("View > Program", None),
+            ("View > Coverage", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),

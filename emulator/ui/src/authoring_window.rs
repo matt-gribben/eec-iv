@@ -564,7 +564,7 @@ impl AuthoringWindow {
                 }
             }
         }
-        v_flex().gap_1().p_1().border_t_1().border_color(theme::border()).child(head).child(body)
+        v_flex().gap_1().p_1().border_t_1().border_color(theme::border()).child(h_flex().child(head)).child(body)
     }
 }
 

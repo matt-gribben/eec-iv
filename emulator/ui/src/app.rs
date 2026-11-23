@@ -35,7 +35,7 @@ actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 actions!(eec_ui, [
     CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
     ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
-    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur,
+    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur, ToggleCoverage,
 ]);
 
 /// The key context of a focusable list (Tables, Curves, Routines).
@@ -157,6 +157,12 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.debugger.break_on.watchdog ^= true))
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
+        .on_action(on::<ToggleCoverage>(app, |a, _| {
+            a.coverage_on ^= true;
+            // The Program window counts while it is open, whatever the menu says.
+            let keep = a.coverage_on || a.program_window_open();
+            a.machine.set_coverage(keep);
+        }))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
         .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
         .on_action(on::<UnitsMetric>(app, |a, cx| a.set_units(crate::units::UnitSystem::Metric, cx)))
@@ -345,6 +351,8 @@ pub struct EecApp {
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
+    /// The disassembly's coverage bar is on (the machine counts executions).
+    pub(crate) coverage_on: bool,
     /// When the disassembly last re-centred on the PC while running, and the PC then: the row
     /// marked as the PC while running (it moves with the list, at most every FOLLOW_EVERY).
     last_follow: Option<Instant>,
@@ -533,6 +541,7 @@ impl EecApp {
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
+            coverage_on: false,
             last_follow: None,
             pc_mark: None,
             disasm_sel: None,
@@ -574,6 +583,19 @@ impl EecApp {
         }
         if args.run && app.machine.cpu.is_some() {
             app.start_run();
+        }
+        // Windows to open at start (`EEC_UI_OPEN=hex,authoring,program,instruments`): for
+        // screenshots and scripted checks, where there is no menu bar to click.
+        if let Ok(list) = std::env::var("EEC_UI_OPEN") {
+            for w in list.split(',').map(str::trim) {
+                match w {
+                    "hex" => app.open_hex(cx),
+                    "authoring" => app.open_authoring(cx),
+                    "program" => app.open_program(cx),
+                    "instruments" => cx.dispatch_action(&OpenInstruments),
+                    _ => {}
+                }
+            }
         }
         app
     }
@@ -763,6 +785,7 @@ impl EecApp {
             speed: self.speed,
             break_on: self.machine.debugger.break_on,
             trace: self.machine.trace_on,
+            coverage: self.coverage_on,
             theme: theme::kind(),
             units: crate::units::system(),
         }
@@ -973,6 +996,11 @@ impl EecApp {
                 cx.notify();
             });
         });
+    }
+
+    /// Whether the Program window is open.
+    pub(crate) fn program_window_open(&self) -> bool {
+        self.program.is_some()
     }
 
     /// Opens (or raises) the Program window.

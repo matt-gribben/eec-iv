@@ -124,6 +124,11 @@ impl EecApp {
         let c = theme::tok().c;
         // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
         let pc = shown_pc(self.running, self.pc_mark, cpu.pc);
+        let prog = self.machine.program();
+        // The coverage bar: executions on a log scale against the busiest row in view.
+        // Shown whenever the machine counts (View > Coverage, or the Program window open).
+        let cov = self.machine.coverage.as_deref();
+        let busiest = cov.map_or(0, |c| range.clone().filter_map(|i| self.listing.rows.get(i)).map(|&a| c[a as usize]).max().unwrap_or(0));
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -181,7 +186,22 @@ impl EecApp {
                     }),
                 )
                 .child(div().id("pc-mark").w(px(14.)).child(if here { "\u{25B6}" } else { "" }).when(here, |d| d.tooltip(theme::gloss("cpu.PC"))))
-                .child(div().w(px(44.)).child(format!("{addr:04X}")))
+                .child({
+                    // The references to this address (calls, jumps, reads), as a popover.
+                    let refs = prog.map_or(&[][..], |p| p.xrefs_to(addr, 1));
+                    let mut cell = div().id(("dis-addr", i)).w(px(56.)).flex_none().child(format!("{addr:04X}{}", if refs.is_empty() { "" } else { " \u{2190}" }));
+                    if !refs.is_empty() {
+                        let mut text = format!("{} reference{} to {addr:04X}", refs.len(), if refs.len() == 1 { "" } else { "s" });
+                        for x in refs.iter().take(16) {
+                            let _ = write!(text, "\n{} from {:04X}", x.kind.name(), x.from);
+                        }
+                        if refs.len() > 16 {
+                            let _ = write!(text, "\n{} more", refs.len() - 16);
+                        }
+                        cell = cell.tooltip(theme::tip(text));
+                    }
+                    cell
+                })
                 .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
                 .child(ins.to_string());
             out.push(
@@ -193,6 +213,11 @@ impl EecApp {
                     .text_size(px(theme::tok().t_ui))
                     .whitespace_nowrap()
                     .child(if here { theme::probe(gutter, "pc-gutter") } else { gutter })
+                    .when_some(cov, |d, c| {
+                        let n = c[addr as usize];
+                        let bar = div().w(px(4.)).h_full().flex_none();
+                        d.child(if n > 0 { bar.bg(theme::tok().heat(((n as f64).ln_1p() / (busiest.max(1) as f64).ln_1p()).clamp(0.0, 1.0))) } else { bar })
+                    })
                     .child(if here { theme::probe(line, "pc-fill") } else { line }),
             );
         }

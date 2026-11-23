@@ -917,7 +917,7 @@ impl HexWindow {
                 }
             }
         }
-        v_flex().w(px(320.)).flex_none().h_full().border_l_1().border_color(theme::border()).child(h_flex().px_2().bg(t.c.surface).child(tabs)).child(body)
+        v_flex().w(px(380.)).flex_none().h_full().border_l_1().border_color(theme::border()).child(h_flex().px_2().bg(t.c.surface).child(tabs)).child(body)
     }
 }
 
