@@ -10,7 +10,16 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 
 ## Layout
 
-| Path | Contents |
+**Images live beside their ledgers (since 2026-11-23).** Every EEC-IV and EEC-V image that a strategy
+ledger or EEC-V group file lists sits in that strategy's folder, as
+`research/09-calibrations/<strategy folder>/roms/<file>`, and the member names it relative to the
+folder (`roms/<file>`). `catalog.tsv` column 2 gives each image's path relative to
+`research/09-calibrations/`, in the same row order as before. [`../MOVED.tsv`](../MOVED.tsv) maps
+every earlier path (the `eec-iv/<source>/…` and `eec-v/<source>/…` paths of the table and the
+notes below, under this folder) to its place now, with its sha256. Only `unknown-layout/` is still
+here. The table describes the collection as it was imported.
+
+| Path (until 2026-11-23) | Contents |
 |---|---|
 | `eec-iv/<source>/…` | **113 unique EEC-IV (8061, single-bank) images** (~100 distinct catch-code names). 56 KB (file offset 0 = 0x2000) unless noted. 32 KB = 0x2000–0x9FFF. 8 KB = early strategy. |
 | `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |

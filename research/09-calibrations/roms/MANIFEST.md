@@ -22,6 +22,8 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
 - None is 1GAA/1GAB/BABY.
 - Details and strategy groups: [`public/README.md`](./public/README.md) "2026-11-23 additions".
 
+**2026-11-23 update — images moved beside their ledgers:** every image a strategy ledger or EEC-V group file lists now sits in `../<strategy folder>/roms/`. The rows above and below keep the paths of their day; [`MOVED.tsv`](./MOVED.tsv) maps each to its place now (see [`README.md`](./README.md)).
+
 | id | filename | size_bytes | sha256 | source | notes |
 |----|----------|------------|--------|--------|-------|
 | 1GAA | — | — | — | — | **Not found** — no public file. Strategy **GTAS4** (sailorbob, eectuning t=17477). Owner J3 dumps **exist privately** (Paul NL TwEECer RT; Marc NL TwEECer) but were never attached/hosted. Obtain via J3 from EMA-100 marked **1GAA** / **91GB-12A650-AA**. |

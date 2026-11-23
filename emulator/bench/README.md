@@ -32,7 +32,7 @@ checks requests against), or `{"cmd":"help","command":"run"}` for one.
 ```bash
 cd emulator
 cargo build --release -p eec-bench
-ROM=../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
+ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 
 # Interactive: one request per line on stdin, one response per line on stdout.
 ./target/release/eec-bench $ROM
@@ -1056,7 +1056,7 @@ citation]` pairs) and `conflicts` (as in `ledger`).
 {"cmd":"strategies"}
 {"ok":true,"cmd":"strategies","strategies":[{"key":"v3-2c550ab8f545f046","form":"ledger","strategy":"GUFB","short_name":"A9L","family":"EEC-IV","source":"./../research/09-calibrations/GUFB/ledger.toml","builtin":false,"capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"members":10,"summary":"Mustang 5.0 Fox, MAF, manual","vehicle":{"v":"Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra","label":"FACT","src":"S-MS, S-MX, S-MC","note":null},"years":{"v":"88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]","label":"CONFLICT","src":"S-MX, S-MC, S-CT, S-XA, S-RD, S-T","note":null},...},...]}
 {"cmd":"strategy","key":"eecv-CCAQA"}
-{"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
+{"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"roms/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
 ```
 
 ### dcl_attach, dcl_detach, dcl_handshake, dcl_send, dcl_command, dcl_baud, dcl_pids, dcl_faults, dcl_koeo, dcl_frames

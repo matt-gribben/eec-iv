@@ -70,7 +70,7 @@ Also use: [00-index/CROSS-REFERENCE.md](./00-index/CROSS-REFERENCE.md) (topic ma
 | **1GAB** | unknown (same family) | **No** | Physical EMA-100 modules still in hobbyist hands |
 | **BABY** | unknown (same family) | **No** | Field units common on late BOA |
 
-**Present under `roms/`:** no BOA image. Since 2026-11-18, [`roms/public/`](./09-calibrations/roms/public/README.md) holds 113 EEC-IV, 51 EEC-V and 4 unknown-layout public images (size, sha256, validation and source URL in `public/catalog.tsv`), and `roms/test-programs/` holds synthetic CPU tests. Do **not** substitute Escort Cosworth ANTI/GHAJ0 or US A9L for BOA validation of EDIS-6 Cosworth tables.
+**Present under `roms/`:** no BOA image. Since 2026-11-18 the repo holds 113 EEC-IV, 51 EEC-V and 4 unknown-layout public images (size, sha256, validation and source URL in [`roms/public/catalog.tsv`](./09-calibrations/roms/public/README.md)); each EEC-IV and EEC-V image sits beside its strategy ledger, in `09-calibrations/<strategy>/roms/`, and `roms/test-programs/` holds synthetic CPU tests. Do **not** substitute Escort Cosworth ANTI/GHAJ0 or US A9L for BOA validation of EDIS-6 Cosworth tables.
 
 **ISA / emulator practice bins:** GUFB strategy text + XDF live under `10-sources/` (`pdfs/GUFB-strategy-book.txt`, `GUFB.xdf`). Public A9L-class images are the usual community practice target until a BOA dump is acquired via physical EMA-100 J3 read.
 
@@ -82,7 +82,7 @@ See [09-calibrations/roms/MANIFEST.md](./09-calibrations/roms/MANIFEST.md) for t
 
 Ranked for a dump-running emulator (detail: [08-emulator-notes/open-questions.md](./08-emulator-notes/open-questions.md)):
 
-1. **Genuine test dumps** — Priority BOA bins (1GAA/1GAB/BABY) are missing. Public images (113 EEC-IV, 51 EEC-V; checksum-verified A9L) are in `09-calibrations/roms/public/` and run on the emulator; a BOA dump still needs a J3 read.
+1. **Genuine test dumps** — Priority BOA bins (1GAA/1GAB/BABY) are missing. Public images (113 EEC-IV, 51 EEC-V; checksum-verified A9L) are in `09-calibrations/<strategy>/roms/` and run on the emulator; a BOA dump still needs a J3 read.
 2. **Full per-opcode state-time table** — Pocket guide has many timings; cycle-accurate (T3) mode still needs measurement or complete handbook extraction.
 3. **8061 vs 8096 semantic deltas** — Opcode map is solid; SFR POR values, undefined-opcode behavior, and exact IRQ micro-sequence need hardware/ROM corroboration in places.
 4. **8065 multi-bank bring-up validation** — Table 6-6 / 40-vector map transcribed; still needs multi-bank BIN validation and ROMBANK interaction tests.
@@ -115,6 +115,6 @@ Full inventory: [00-index/SOURCE-CATALOG.md](./00-index/SOURCE-CATALOG.md).
 | Primary manuals under `10-sources/8065/` | Present (large full scans) |
 | Pocket guide page scans | Present (`EEC-IV_hbook/`) |
 | Priority BOA ROM dumps | **Not obtained** |
-| Public reference ROMs | 113 EEC-IV + 51 EEC-V + 4 unknown-layout (`09-calibrations/roms/public/`) |
+| Public reference ROMs | 113 EEC-IV + 51 EEC-V beside their ledgers (`09-calibrations/<strategy>/roms/`) + 4 unknown-layout (`09-calibrations/roms/public/unknown-layout/`); catalogue `09-calibrations/roms/public/catalog.tsv` |
 | Emulator implementation | **In this repository** at [`../emulator/`](../emulator/README.md) (Rust; 8061 core, A9L KOEO/KOER, engine sim, DCL; 8065 V1) |
 | Readiness report | [08-emulator-notes/readiness-report.md](./08-emulator-notes/readiness-report.md) |

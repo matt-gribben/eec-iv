@@ -27,8 +27,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - `EEC_ROUTINES_DIR` and `EEC_UI_SETTINGS` must be set (the test refuses to run otherwise), so the
   user's saved routines and settings are never read or written. The harness selects the theme
   with `theme::apply`, never from the settings file.
-- `ROM` defaults to `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN`,
-  `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../eecanalyzer/GUF1/A9P.BIN`.
+- `ROM` defaults to `research/09-calibrations/GUFB/roms/A9L.BIN`,
+  `OTHER_ROM` (a strategy with no ledger profile, shots 27-29) to `.../d444a58c/roms/A9P.BIN`.
 - `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
   `retro` or both (the default). The test reports about 2 minutes for both themes (113 s and
   132 s on 2026-11-21); under heavy machine load the same run took 50 minutes of wall time.

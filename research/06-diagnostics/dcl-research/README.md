@@ -90,7 +90,7 @@ $B/hexdump X1L 452d 51            # command table
 $B/probe DC/DC.BIN 21be 3 Rf4+2   # run to 21be (max 3 s), print [Rf4+2], the DC/LUX0 CART enable byte
 ```
 
-Image arguments are substrings of the catalog path (`research/09-calibrations/roms/public/catalog.tsv`); the first match is used. The images themselves are under `research/09-calibrations/roms/public/`.
+Image arguments are substrings of the catalog path (`research/09-calibrations/roms/public/catalog.tsv`); the first match is used. The catalog path is relative to `research/09-calibrations/`, where each image sits beside its ledger (`<strategy folder>/roms/<file>`, for example `b35a6967/roms/X1L.bin`). The `path` column of the scan TSVs here holds the catalog paths of their day (under `roms/public/`); `research/09-calibrations/roms/MOVED.tsv` maps them, and the `source` and `folder` columns still name the collection the image came from.
 
 ## Limits that apply to every report
 

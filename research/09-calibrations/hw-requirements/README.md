@@ -28,7 +28,7 @@ the tables keep the behaviour and the name apart.
 | [compatibility.md](./compatibility.md) | Which strategies can run on which module: this survey's driver demand joined with the board catalogue's module families, the 4-to-6-cylinder answer, and EDIS-4/EDIS-6 pairings |
 | `runs/whatif/` | Base-run reports of patched copies (type byte, guard byte, PIPsC) used by compatibility.md section 6; the patched images are not kept |
 | `runs/base/` | The base-run part of every image's `hwscan` report (the full 47-run reports are about 50 MB; `tools/` rebuilds them) |
-| `runs/static.txt`, `runs/eecv/`, `runs/list.tsv` | The static I/O census (`hwstatic`), the 8065 foreground runs (`hwscan65`), and the image list the runs used |
+| `runs/static.txt`, `runs/eecv/`, `runs/list.tsv` | The static I/O census (`hwstatic`), the 8065 foreground runs (`hwscan65`), and the image list the runs used (image paths of their day, under `roms/public/`; `../roms/MOVED.tsv` maps each to its place beside its ledger) |
 | `tools/` | The scanner crate (`hwscan`, `hwstatic`, `hwscan65`, `peek`, `rpmscan`) and the Python steps: `gen_list.py`, `parse.py`, `classify.py`, `report.py` |
 
 ## 1. Answers
@@ -505,9 +505,9 @@ substance: the code decides them, and this survey did not get them out of it.
 # from the repo root; CARGO_TARGET_DIR outside the tree
 cd research/09-calibrations/hw-requirements/tools && cargo build --release && cd -
 python3 research/09-calibrations/hw-requirements/tools/gen_list.py > list.tsv
-$T/hwscan run list.tsv research/09-calibrations/roms/public out 15      # 47 runs per image
-$T/hwstatic list.tsv research/09-calibrations/roms/public > static.txt
-$T/hwscan65 research/09-calibrations/roms/public eec-v/eecanalyzer/CDAN4/BBS4.BIN 5   # each 8065 image
+$T/hwscan run list.tsv research/09-calibrations out 15      # 47 runs per image
+$T/hwstatic list.tsv research/09-calibrations > static.txt
+$T/hwscan65 research/09-calibrations CDAN4/roms/BBS4.BIN 5   # each 8065 image
 python3 research/09-calibrations/hw-requirements/tools/classify.py out static.txt list.tsv cls.json
 python3 research/09-calibrations/hw-requirements/tools/report.py cls.json <eecv dir> research/09-calibrations/hw-requirements
 ```

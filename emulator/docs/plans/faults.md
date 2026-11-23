@@ -4,7 +4,7 @@
 
 Scope: the fault layer (core, session/API, routines, UI) and the four fault families it carries: wiring and pins, outputs and loads, engine hardware (including ignition coils), and module components. The ignition switch and the Xbox controller come in only as interface notes (§2.8). Paths are relative to `/Users/matthew/Development/Personal/EEC-IV-Stuff`. Line numbers are at main `3452c32` unless a branch and hash are given. Labels: **FACT** (with a file:line, a ROM/listing address, or a measured run), **INFERENCE**, **UNKNOWN** (hardware facts only, each with the measurement that would settle it).
 
-"Measured" means a run of the release `emulator/target/release/eec-bench` on `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin`. Faults were applied with `set_ad`, `set_pip_rpm`, `set_hsi_wave`, `poke_cal` and `write_ram`, so no code was changed.
+"Measured" means a run of the release `emulator/target/release/eec-bench` on `research/09-calibrations/GUFB/roms/A9L.bin`. Faults were applied with `set_ad`, `set_pip_rpm`, `set_hsi_wave`, `poke_cal` and `write_ram`, so no code was changed.
 
 - The first runs (2026-11-19) are in `evidence/faults/*.jsonl`. Every KOEO run used the bench plant with TP 176, NDS 704, EVP 96, KeyPwr 450, VCAL 512 and TAR 700. It ran 5 s, did a `key_cycle` (KAM kept), grounded STI and ran 60 s.
 - "Running" runs used the bench plant, an 800 RPM PIP square wave, a 53.3 Hz IDM wave, ECT 124, ACT 565, MAF 150 and EGO 800. They ran 5 s, did a `key_cycle`, then started the PIP **at once** (`run_ect.jsonl:13-16`, `tpd_2.0.jsonl:13-16`, `tpe.jsonl:13-16`). So "at start" means at power-up, and the PIP and the fault began together. "Settled" means the fault was applied 15 s after the PIP started. The MAF runs were done "at start".
@@ -236,7 +236,7 @@ engine-physics.md §2 and the D6 row in ignition-switch cite older engine.rs lin
 
 #### 1.5.2 What A9L does in response (traced)
 
-Listing `emulator/testdata/A9L_lst.txt`; ROM `openeec-A9L/A9L.bin`. Decode note (FACT): the cal base R78 = 0x8EDA and indexed offsets are signed bytes, so [R78+0xD8] = 0x8EB2 (Vnmin) and [R78+0x18] = 0x8EF2 (Vcbpct). GetWord (7E3B) compares the 1/8 s byte timer R18 against **one byte** (`cmpb` at 7E44), so a "word" label read through GetWord means its low byte.
+Listing `emulator/testdata/A9L_lst.txt`; ROM `research/09-calibrations/GUFB/roms/A9L.bin`. Decode note (FACT): the cal base R78 = 0x8EDA and indexed offsets are signed bytes, so [R78+0xD8] = 0x8EB2 (Vnmin) and [R78+0x18] = 0x8EF2 (Vcbpct). GetWord (7E3B) compares the 1/8 s byte timer R18 against **one byte** (`cmpb` at 7E44), so a "word" label read through GetWord means its low byte.
 
 **Idle speed control and its KAM values.**
 
@@ -537,7 +537,7 @@ Listing `emulator/testdata/A9L_lst.txt`. A9L has IDM on HSI7.
 
 #### 1.7.4 What ANY1 sees (EDIS-6, type ≥ 4)
 
-Addresses are in `research/09-calibrations/roms/public/eec-iv/eecanalyzer/ANY1/ANY1.bin` (base 0x2000). The linear listing is `coils/any1.dis`, in the format of `eec-dis` (`src/bin/eec-dis.rs`).
+Addresses are in `research/09-calibrations/58665f2f/roms/ANY1.bin` (base 0x2000). The linear listing is `coils/any1.dis`, in the format of `eec-dis` (`src/bin/eec-dis.rs`).
 
 **Bases (FACT).** R78 = 0x0480 (`ldw R78,480` at 0x2173). Short-indexed offsets are signed (decode.rs:384), so [R78+f4] = **0x0474**. R7e = Rfe + 0xFF = 0xD80F (0x25C6; ANY1.md:357); Rfe = 0xD710 (ANY1.md:8). The type byte [0xD712] = 4 gives R4f.4 (0x25E3-0x2613). Measured R4f = 0x10 at run time (`coils/any1.out`).
 

@@ -28,7 +28,7 @@ A static scanner for EEC-V (8065) images, built on the emulator's `decode_8065` 
 cargo build --release
 target/release/flashscan [-v] [--no-tables] <image.bin> ...
 # every public EEC-V image:
-find ../../../09-calibrations/roms/public/eec-v -iname '*.bin' -print0 | xargs -0 target/release/flashscan
+for g in ../../../09-calibrations/*/group.toml; do find "$(dirname "$g")/roms" -iname '*.bin' -print0; done | xargs -0 target/release/flashscan
 ```
 
 `-v` lists every hit, not just those in reached code. `--no-tables` turns off jump-table discovery.

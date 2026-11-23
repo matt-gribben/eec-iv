@@ -1,6 +1,6 @@
 # PATS in the public EEC-V images
 
-**Status:** 2026-11-22. A static trace of every public EEC-V image (39 files in `research/09-calibrations/roms/public/eec-v/`). Each family was traced once and then checked by a second, independent pass. Where the check corrected or refuted a claim, this page gives the corrected version, and refuted claims are left out.
+**Status:** 2026-11-22. A static trace of every public EEC-V image (39 files, then in `research/09-calibrations/roms/public/eec-v/`; each now sits beside its group file, as `research/09-calibrations/roms/MOVED.tsv` maps it). Each family was traced once and then checked by a second, independent pass. Where the check corrected or refuted a claim, this page gives the corrected version, and refuted claims are left out.
 
 **Method:** `eec-dis` listings, dantob's SAD listing `NGIC9_lst.txt` (made from 12AF; its sha256 matches), byte reads of every image, and small scanners. [`pats/tools/patsscan.py`](./pats/tools/README.md) prints every per-image value on this page.
 

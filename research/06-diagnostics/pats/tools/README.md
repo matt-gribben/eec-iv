@@ -2,7 +2,7 @@
 
 **Status:** 2026-11-22. A research tool for [`../../pats.md`](../../pats.md).
 
-It reads the public EEC-V images in `research/09-calibrations/roms/public/eec-v/`. It does not disassemble them. For each family it prints the PATS values that pats.md tabulates:
+It reads the public EEC-V images beside their group files (`research/09-calibrations/<group>/roms/`), choosing them by their earlier catalogue path through `research/09-calibrations/roms/MOVED.tsv`. It does not disassemble them. For each family it prints the PATS values that pats.md tabulates:
 
 - **NGIC9 / NGICA:** the VID byte 9:FF13, the enable byte 1:20C3 and the other PATS calibration bytes, the addresses of the two `cmpb R0,[Rf0+63]` readers of 1:20C3, and the code checksum of Sub_0:450C. 0000 means the image is consistent. Patching 1:20C3 to 00 gives FF00.
 - **RZASA / RZAU1:** 9:FF13, the bytes of the fuel-cut test at 0:577C, the SET and CLEAR helpers (found by their byte pattern), and the B-code DTC config bytes 1:5430-5437.

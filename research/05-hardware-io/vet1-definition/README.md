@@ -87,7 +87,7 @@ From the repo root, with a release build of `eec-bench`:
 
 ```sh
 B=emulator/target/release/eec-bench
-ROM=research/09-calibrations/roms/public/eec-iv/eecanalyzer/VET1/VET1.BIN
+ROM=research/09-calibrations/50a1cbf8/roms/VET1.BIN
 $B --ledgers research/09-calibrations $ROM --script research/05-hardware-io/vet1-definition/probes/idle.jsonl
 ```
 

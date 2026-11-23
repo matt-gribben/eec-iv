@@ -10,8 +10,8 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 EMU=$(cd "$HERE/../../../.." && pwd)
 ROOT=$(cd "$EMU/.." && pwd)
-ROM=${ROM:-$ROOT/research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.BIN}
-OTHER_ROM=${OTHER_ROM:-$ROOT/research/09-calibrations/roms/public/eec-iv/eecanalyzer/GUF1/A9P.BIN}
+ROM=${ROM:-$ROOT/research/09-calibrations/GUFB/roms/A9L.BIN}
+OTHER_ROM=${OTHER_ROM:-$ROOT/research/09-calibrations/d444a58c/roms/A9P.BIN}
 mkdir -p "$SCRATCH/shots-routines"
 cd "$EMU"
 # The scratch target directory, never the shared emulator/target; the routines folder and the

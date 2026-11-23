@@ -74,7 +74,7 @@ From the repo root, with a release build of `eec-bench`:
 
 ```sh
 B=emulator/target/release/eec-bench
-ROM=research/09-calibrations/roms/public/eec-iv/eecanalyzer/CZAW0/T4J1.BIN
+ROM=research/09-calibrations/CZAW0-e708e5b1/roms/T4J1.BIN
 $B --ledgers research/09-calibrations $ROM --script research/05-hardware-io/t4j1-definition/probes/idle.jsonl
 ```
 

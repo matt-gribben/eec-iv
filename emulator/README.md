@@ -32,13 +32,13 @@ Speed: A9L runs at roughly **20× real time** in a release build (5M instruction
 ```bash
 cargo test                       # decode oracle + semantics + A9L checksum + A9L boot
 cargo build --release
-./target/release/eec-dis ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin 2000 40
-./target/release/eec-run ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin --steps 5000000
+./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 40
+./target/release/eec-run ../research/09-calibrations/GUFB/roms/A9L.bin --steps 5000000
 ./target/release/eec-run <rom> --trace 200 --odd-report --no-watchdog
 # A9L KOEO self-test with a valid KAM; prints the decoded trouble codes
-./target/release/eec-run ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin --a9l-koeo --prerun 3 --seconds 57
+./target/release/eec-run ../research/09-calibrations/GUFB/roms/A9L.bin --a9l-koeo --prerun 3 --seconds 57
 # Drive it with JSON lines (for scripts and AI agents); protocol and commands: bench/README.md
-echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
+echo '{"cmd":"run","seconds":2}' | ./target/release/eec-bench ../research/09-calibrations/GUFB/roms/A9L.bin
 # The lookups a run read that have no ledger entry, each with its details (any EEC-IV image)
 printf '%s\n' '{"cmd":"run","seconds":3}' '{"cmd":"undefined","details":true}' | ./target/release/eec-bench <rom>
 # Everything known about one table or curve, to define it from (`text` is Markdown)

@@ -1,7 +1,7 @@
 # 09 — Calibrations
 
 **Topic ID:** `calibrations`  
-**Status:** Research partial (BOA IDs identified; BOA ROM dumps **not** obtained; 113 EEC-IV + 51 EEC-V public images stored under [roms/public/](./roms/public/))  
+**Status:** Research partial (BOA IDs identified; BOA ROM dumps **not** obtained; 113 EEC-IV + 51 EEC-V public images, each beside its strategy ledger in `<strategy>/roms/`, catalogued in [roms/public/catalog.tsv](./roms/public/catalog.tsv))  
 **Last updated:** 2026-11-21  
 **Depth:** deep for target IDs; dump integrity pending physical/community acquisition
 
