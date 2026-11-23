@@ -85,7 +85,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   "Injector timing (end of injection)" (`@copy-details-table`) puts its lookup details on the
   clipboard (`# Table 0x9160`, with the ledger entry `[table.inj_timing]`) and raises one toast
   in the Instruments window; a click on the Copy button of "Closed-throttle spark vs RPM" on the
-  Curves tab (`@copy-details-curve`) puts `# Curve 0x94AC` there.
+  Curves tab (`@copy-details-curve`) puts `# Curve 0x94AC` there. The first toast is dismissed
+  before that click, as its timeout would (the test clock never runs it out, and it covers the
+  button).
 - Shortcut checks (a launch of their own, no shot): the menu bar is set with the app menu, File,
   Run, View and Window; Cmd-1 to Cmd-5 select the bottom tabs, Alt-Cmd-1 to 3 the right column's
   segments, Ctrl-1 to 3 the speed; Cmd-L puts the keys in go-to (Space there does not run), Esc
@@ -95,6 +97,14 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   the ECU off and one on On back up; a pointer held on the toolbar's Start keeps the key at Start
   and let go outside the control springs it back to On; C down presses the starter and C up lets
   it go; `[` steps to Acc and `]` back to On; Start runs the engine and leaves the key at On.
+- Checkbox checks (a launch of their own, no shot): in Retro the checked Follow PC box
+  (`@follow`) is not the accent, its well has the sunken bevel's grey outer edge, and the
+  unchecked Record box (`@trace-record`) is the list colour; in Modern the checked box is the
+  accent. A click on the box and one on the label each toggle Follow PC; a click on Record turns
+  it on.
+- Crank check (53): from the first Crank frame, a frame at a time, every HSO channel switching
+  with a period up to 1.2 s is lit with its frequency and duty on every frame; the run prints
+  the rates.
 - Phase checks (49-51): from the key Off the phase is Unpowered; the dashboard's key row is
   drawn under its lamps; each shot is taken in the phase it names (Prime with under 0.5 s of the
   prime left, Crank, Warm-up past Atmr1 50); the Vehicle tab has its phase strip and the status
@@ -104,7 +114,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 - Right column checks (07, 08, 36): Inputs and Codes are each one click on their segment.
 - KOEO check (36): a click on Run KOEO with the Bench vehicle starts the built-in self-test and
   shows its log; at 10x it finishes with no failed check, and the STO line has codes to show.
-- Message checks (31-33): a banner moves no panel and spans the window (`@banner`); a breakpoint stop shows as
+- Message checks (31-33, 52): a banner is a chip in the toolbar. With a long error message it and
+  its close button (`@banner`, `@banner-close`) lie inside the toolbar, no probed box meets it, no
+  panel moves, a click on Inputs still works and the close button clears it; a breakpoint stop shows as
   `Stopped  Breakpoint at XXXX` in the run chip and raises no banner; `zz` in go-to marks the
   field, raises no banner, moves no panel and stays selected (typing replaces it, and that edit
   clears the mark); a routine that ends with its log out of view raises one toast and no banner.
@@ -126,6 +138,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   because a button's width follows its label in the theme's face). `bounds/NAME.txt`
   beside each PNG holds `name x y w h` per panel in window points. With both themes in one run
   the harness writes `ui-retro/shots/bounds-compare.txt` and fails if any shot's panels differ.
+- Same machine in both themes: the run is driven in simulated time only (`EecApp::now` is the
+  frame's time inside `run_for`), so each main-window shot must have the same state count and the
+  same PC shown in both themes. The harness fails otherwise, naming the shots.
 
 ## The views
 
@@ -181,7 +196,9 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
 | 48 | 47 with the mouse on the rotary key's Start (its definition tooltip, with C) |
 | 49 | A fresh launch: Run 2 s, Engine, Instruments on the Dashboard; the key Off, 0.5 s, On, run a frame at a time until the prime has under 0.5 s left, paused (the key row: the labelled rotary key, the strip with Power-up passed and Prime current) |
 | 50 | 49, then Start (until running), run a frame at a time until the phase is Crank, paused |
-| 51 | 50, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
+| 53 | 50 with State scrolled to its end, run a frame at a time through the crank; 10 frames in, paused (the HSO lamps while cranking) |
+| 51 | 53, then 10x until warm-up with Atmr1 past 50, paused (the warm-up checklist) |
+| 52 | The launch of 31, before it: Run 2 s, a ROM size notice as a banner (the chip in the toolbar, running) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

@@ -1,4 +1,5 @@
 @break-on 722 37 69 20
+@follow 602 39 72 15
 @routine-sel 8 600 190 16
 @run-koeo 929 69 66 20
 @run-koer 1003 69 65 20
@@ -17,6 +18,5 @@ periph 921 33 359 441
 right-select 929 37 194 20
 run-chip 8 801 232 18
 status 0 799 1280 21
-status-counters 712 801 560 18
-status-phase 502 801 67 18
+status-counters 619 801 653 18
 toolbar 0 0 1280 32

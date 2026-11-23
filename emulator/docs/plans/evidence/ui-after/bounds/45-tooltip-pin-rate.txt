@@ -1,6 +1,7 @@
 @ad-meter-8 1001 25 139 16
 @break-on 712 37 72 20
 @engine-hot 295 740 31 20
+@follow 601 39 76 15
 @hsi-0 929 264 181 22
 @key-start 35 503 9 24
 @readout-ect 518 610 72 20
