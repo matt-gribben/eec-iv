@@ -40,6 +40,8 @@ pub mod ledger;
 pub mod ledger_edit;
 pub mod notes;
 pub mod periph;
+pub mod phase;
+pub mod power;
 pub mod program;
 pub mod regions;
 pub mod routine;

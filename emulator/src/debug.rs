@@ -733,6 +733,9 @@ pub enum Stop {
     /// A condition could not be evaluated (stops so the problem is seen); the error is in
     /// [`Debugger::last_error`].
     ConditionError { addr: u16 },
+    /// The module has no power (the key is Off or Acc, or VPWR browned out), so a step or an
+    /// instruction-bounded run has nothing to execute. Set by the host, not the debugger.
+    Unpowered,
 }
 
 impl fmt::Display for Stop {
@@ -749,6 +752,7 @@ impl fmt::Display for Stop {
             Stop::Returned => write!(f, "Returned"),
             Stop::Reached { addr } => write!(f, "Reached {addr:04X}"),
             Stop::ConditionError { addr } => write!(f, "Condition at {addr:04X} failed"),
+            Stop::Unpowered => f.write_str("No power"),
         }
     }
 }
@@ -765,6 +769,7 @@ impl Stop {
             Stop::Returned => "returned",
             Stop::Reached { .. } => "reached",
             Stop::ConditionError { .. } => "condition_error",
+            Stop::Unpowered => "unpowered",
         }
     }
 }
@@ -1114,7 +1119,7 @@ impl Debugger {
         match stop {
             Some(Stop::Breakpoint { addr }) => self.resume_pc = Some(*addr),
             Some(Stop::Watch { .. } | Stop::Interrupt { .. } | Stop::Returned | Stop::Reached { .. } | Stop::ConditionError { .. }) => self.resume_pc = Some(pc),
-            Some(Stop::Illegal { .. } | Stop::WatchdogReset { .. }) => {}
+            Some(Stop::Illegal { .. } | Stop::WatchdogReset { .. } | Stop::Unpowered) => {}
             None if stepped => self.resume_pc = Some(pc),
             None => {}
         }

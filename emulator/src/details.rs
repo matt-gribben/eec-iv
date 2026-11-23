@@ -847,7 +847,7 @@ fn template(s: &Scope, d: &Details) -> String {
             todo(&mut t, "decimals", "0-6");
             line(&mut t, "rows", q(&format!("{id}_rows")));
             line(&mut t, "cols", q(&format!("{id}_cols")));
-            todo(&mut t, "used_when", "the condition only, one short line");
+            todo(&mut t, "used_when", "the condition only, one short line, no RAM names or addresses");
             todo(&mut t, "label", "FACT, INFERENCE or UNKNOWN for the whole entry");
             line(&mut t, "src", q(&evidence));
         }

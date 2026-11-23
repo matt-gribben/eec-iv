@@ -1,0 +1,26 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 10}
+{"cmd": "info", "id": "pre info"}
+{"cmd": "read_word", "addr": "0x04EC", "id": "pre 04EC"}
+{"cmd": "read", "addr": "0x0417", "id": "pre 0417"}
+{"cmd": "read", "addr": "0x0416", "id": "pre 0416"}
+{"cmd": "read_word", "addr": "0x012A", "id": "pre 012A"}
+{"cmd": "read_word", "addr": "0x01D0", "id": "pre 01D0"}
+{"cmd": "read", "addr": "0x0142", "id": "pre 0142"}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 110}
+{"cmd": "run", "seconds": 0.2}
+{"cmd": "info", "id": "post info"}
+{"cmd": "read_word", "addr": "0x04EC", "id": "post 04EC"}
+{"cmd": "read", "addr": "0x0417", "id": "post 0417"}
+{"cmd": "read", "addr": "0x0416", "id": "post 0416"}
+{"cmd": "read_word", "addr": "0x012A", "id": "post 012A"}
+{"cmd": "read_word", "addr": "0x01D0", "id": "post 01D0"}
+{"cmd": "read", "addr": "0x0142", "id": "post 0142"}

@@ -314,6 +314,8 @@ and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with
    ledger's `source` path appear only in session output and in the file (ui-polish §1; K13).
    - `used_when` is shown in the UI today. So it must hold only the condition, with no
      provenance, no strategy name and no mention of what is not known.
+   - It is plain words: no addresses, ledger ids, flag bits or RAM, scalar and flag names
+     the glossary does not define. A copy lint test checks the built-in ledgers.
    - §10.1 step 0 fixes the three `used_when` strings that break this.
 
 ---
@@ -787,7 +789,7 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
-| `vip` | `ram.<id>` | optional; no consumer in 4a (ignition-switch) | `"ram.vip"` |
+| `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the same entry through `[phase] vip` (§4.17) for its KOEO and KOER phases | `"ram.vip"` |
 
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
   FACT for the A9L encoder; INFERENCE that other strategies share it.
@@ -862,10 +864,12 @@ becomes optional when `output` is `"saw"`, with the ignition kind read from `out
 (grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
 output.
 
-### 4.17 `[phase]`: ignition-switch phase flags (mapping lines)
+### 4.17 `[phase]`: ignition-switch phase flags (mapping lines and the closed-loop chain)
 
-The roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from
-the `ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
+`[phase]` holds 31 mapping lines (the roles, `ledger::PHASE_ROLES`) and one `chain`, the
+closed-loop tests in the strategy's own order. `PhaseProfile::from_ledger` resolves both. The
+roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from the
+`ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
 
 | Role | Target | GUFB entry |
 |---|---|---|
@@ -885,11 +889,7 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 | `olflg`, `wrmego` | ram | 0x00EE b2, 0x00EF b2 |
 | `egosss` | ram | 0x02A4 |
 | `egocl1` | scalar | 0x9A98 |
-| `chkair`, `qclol`, `qtpclol`, `hspflg`, `ldflg` | ram | 0x0025 b6, 0x00EE b3, 0x0029 b2, 0x00E7 b2, 0x00E9 b1 |
-| `hltmr`, `hltmr_off` | ram | 0x014C, byte, 1/8 s; 0x0029 b0 (FACT, `testdata/A9L_lst.txt`:138, 569) |
-| `ol_time` | scalar | 0x9AA0, byte, 1/8 s, reference 16 (2 s) |
-| `ppctr` | ram | 0x00B3, byte (FACT, `A9L_lst.txt`:324) |
-| `pipnum` | scalar | 0x9AD1, byte, reference 4 |
+| `chkair` | ram | 0x0025 b6 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
 | `fn018` | function | 0x8C90 |
@@ -902,9 +902,47 @@ the `ignition-switch.md` table (FACT, listing plus probe; widths from the same p
 
 - `PhaseProfile.pump_timeout_imm` is named `pump_timeout` here, because the `region` key carries
   "immediate".
-- `hltmr`, `hltmr_off`, `ol_time`, `ppctr` and `pipnum` are the inputs of the open-loop reasons
-  HighLoad and Pips (`ignition-switch.md` §3.2 step 11) and of `ClosedLoopGate.not_limited`.
-  The first draft of `PhaseProfile` left them out; it now lists them.
+- `wrmego` and `chkair` stay roles although the chain tests them too, because the warm-up
+  checklist shows them.
+
+**`chain`: the closed-loop tests, in the ROM's order.** An array of single-line inline tables,
+one per test, in the order the strategy runs them. The first item that fails is the reason the
+strategy takes for open loop (`PhaseReadout.open_reason`), so the order is FACT data from the
+strategy's own listing, not a choice. Keys of an item:
+
+| Key | Value | Meaning |
+|---|---|---|
+| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load` | the open-loop reason when the item fails |
+| `need` | `"ram.<id>"` | passes while the bit is set (a value entry counts as set when non-zero) |
+| `clear` | `"ram.<id>"` | passes while the bit is clear |
+| `a`, `cmp`, `b` | `a` and `b`: `"ram.<id>"`, `"scalar.<id>"` or an integer; `cmp`: `eq`, `ne`, `lt`, `le`, `gt`, `ge` | passes while `a cmp b` holds (the condition that keeps the loop closed). Each side is read raw, with its entry's width and sign |
+| `when` | `"ram.<id>"` | the item is tested only while the bit is set (it passes otherwise) |
+| `unless` | `"ram.<id>"` | the item is tested only while the bit is clear |
+
+- An item has exactly one test (`need`, `clear`, or `a`/`cmp`/`b`) and at most one guard.
+- The loader refuses an unknown reason, an unknown `cmp`, both `when` and `unless`, a target of
+  the wrong kind, an unknown key, and (with the `phase` capability) a missing or empty `chain`.
+  Each refusal names `phase.chain[<i>]` and the `chain` line.
+- `PhaseProfile::from_ledger` refuses what has no single address (a scalar with no `addr`, a
+  `sum` RAM entry), a bit where a value is compared, and a compare whose two entry sides differ
+  in sign. Its error names the role or `phase.chain[<i>].<key>`.
+- GUFB's chain (`A9L_lst.txt` 4267-42b6; 42b3 is Olflg's only writer):
+
+| # | ROM | reason | test |
+|---|---|---|---|
+| 0 | 4267 | `low_load` | `need = "ram.qclol"` (0x00EE b3) |
+| 1 | 426a | `throttle` | `need = "ram.qtpclol"` (0x0029 b2) |
+| 2 | 426d | `warm_up` | `need = "ram.wrmego"` (0x00EF b2) |
+| 3 | 4270-4274 | `pips` | `ram.ppctr` (0x00B3) `eq` `scalar.pipnum` (0x9AD1, reference 4) |
+| 4 | 4276 | `air` | `need = "ram.chkair"` (0x0025 b6) |
+| 5 | 4279 | `limiter` | `clear = "ram.hspflg"` (0x00E7 b2) |
+| 6 | 427c | `lugging` | `clear = "ram.ldflg"` (0x00E9 b1) |
+| 7 | 427f-428a | `closed_throttle` | `when = "ram.apt_b0"` (0x00D0 b0): `ram.ctntmr` (0x0144) `le` `scalar.niold` (0x9048, reference 0xFF; `jgtu`, unsigned) |
+| 8 | 428c-4293 | `economy` | `when = "ram.mfa_on"` (0x00EC b0): `scalar.mfasw` (0x8FDD, reference 1) `eq` 0 |
+| 9 | 4295-42a0 | `high_load` | `unless = "ram.hltmr_off"` (0x0029 b0): `ram.hltmr` (0x014C, 1/8 s) `le` `scalar.ol_time` (0x9AA0, reference 16 = 2 s; `jgtu`, unsigned) |
+
+- `ram.apt_b0`, `scalar.niold` and `scalar.mfasw` were added for the chain (FACT, listing 427f,
+  12508 and 12414). The ROM tests APT's bit 0 at 427f, so the guard names that bit, not APT.
 - The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
   Where that plan gives none, label the entry INFERENCE and say so in `src`.
 
@@ -1103,12 +1141,12 @@ but the ledger does not define, and none will be added: the loader refuses unkno
 | `definition` | `identity.name`; at least one `[table.*]` or `[function.*]` with `definition` ≠ false; every axis reference resolves | `tables::match_definition`/`definition_for*`; session `info.definition`, `definition`, `lookups`; UI Instruments tables and curves | no definition; the raw "found by lookup" lists still work | none (not a disabled control) |
 | `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
-| `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`; routine `key cycle` in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K; `eec-run --prerun` | refused | `No key-cycle profile for this strategy` |
+| `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`, and `key` with `off` or `acc`; routine `key cycle` (`RoutineHost::key_cycle`) and `key off`/`key acc` (`RoutineHost::set_key`) in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K, routine key cycle, and the key switch's Off and Acc (toolbar, Run menu, rotary, `[`; site "ui key switch"); `eec-run --prerun` | refused; the key's On and Start need no KAM and stay available | `No key-cycle profile for this strategy` |
 | `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
-| `phase` | `[phase]` with every role of §4.17, each target of the right kind | none on main; ignition-switch builds `PhaseProfile` from it | ignition-switch falls back to "estimated" (not disabled) | none in 4a (ignition-switch renders `Estimated`) |
+| `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
 Notes:
@@ -1160,8 +1198,7 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
   - Each gate site's code carries a comment naming its row.
   - Step 2: one name per gate site (the UI rows are split: `ui Codes`, `ui Run KOEO`, `ui Run
     KOER`, `ui STI switch`, `ui CHECK ENGINE lamp`, `ui Dashboard`, `ui Vehicle: Engine`, `ui
-    Start`, `ui routine Run`, `ui routine key cycle`); the `phase` row is empty
-    (no consumer on main). Each site's comment is written `Gate: CONSUMERS[<capability>]
+    Start`, `ui routine Run`, `ui routine key cycle`). Each site's comment is written `Gate: CONSUMERS[<capability>]
     "<site>"`, and `consumers_match_the_gate_sites` (`tests/ledger_format.rs`) requires the set of
     those comments in production code to equal the table.
   - Step 2: the table also lists the sites that read a profile and fall back to a generic value
@@ -1226,7 +1263,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - `ui/src/gates.rs` (new) holds a pure function:
 
   ```rust
-  pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch }
+  pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch, KeySwitch }
   pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 
@@ -1237,7 +1274,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
   verdict); `Machine::routine_gate` gates Run by the routine's steps (`RoutineRunEngine` for one
   that drives the engine, `RunKoeo`/`RunKoer` for STI and `expect codes` steps without/with the
-  engine, `KeyCycle` for `key cycle`). The Dashboard tab is disabled without a dashboard profile
+  engine, `KeyCycle` for `key cycle`, `key off` and `key acc`). `KeySwitch` (ignition-switch) gates the key's Off and Acc on the same capability; its Start reuses `Start`. The Dashboard tab is disabled without a dashboard profile
   and carries the tooltip. FACT (source): gpui-component 0.8.1's `Tab` implements
   `StatefulInteractiveElement` (`tab/tab.rs`), and gpui-base's `Tab` gates only `on_click` on
   `disabled` (`tabs.rs:173-175`). INFERENCE: a disabled tab still shows the tooltip on hover;
@@ -2028,7 +2065,8 @@ regenerated golden file. The folders are not renamed.
 
 ### 14.8 EEC-V groups (interim, until EEC-V V3)
 
-8065 code has no scheme-3 identity yet, so the 8 EEC-V groups of the catalogue have no key.
+8065 code has no scheme-3 identity yet, so the EEC-V groups of the catalogue (8 at the import, 14
+since 2026-11-23) have no key.
 **Decision: an interim file the loader accepts but never matches to an image.**
 
 - **File:** `research/09-calibrations/<NAME>/group.toml`, beside where the ledger will go. `<NAME>`
@@ -2130,7 +2168,7 @@ registry order, then the groups. Each item:
 | E2 | `description_refusals_name_the_line_and_field`, `load_dir_refuses_a_ledger_and_a_group_in_one_folder` (`tests/ledger_format.rs`) | one case each: bad fact label; FACT fact without `v` or `src`; a `src` naming no `[sources]` key; UNKNOWN fact with `v`; CONFLICT `v` without `" \| "`; unknown fact key; a bare value for a fact; application without `vehicle` or `summary`; unknown application key; application `members` naming no member, naming one twice, or empty; bad `engine` id; unknown `[features]` key; `[catalogue]` bad `family`, `row` or `section`, or no `strategy_name`; a capability declared with no `signature`; a catch code that is not letters and digits; a group file with `[profile]`, a definition section, `key`, a wrong `group` id, a member `calibration` or no member `sha256`; a ledger with `group`; a folder holding both files; two groups with one id | drop one rule |
 | E3 | `stub_ledger_matches_the_golden` (`tests/ledger_format.rs`) | the `strategy` response for the stub fixture `tests/data/ledgers/CBAZA/ledger.toml` (a frozen copy of the imported CBAZA stub; `CCAQA/group.toml` beside it is the group fixture) equals `tests/data/strategy-cbaza.txt`, one `path = value` line per leaf | change one fact in the fixture |
 | E4 | `strategy_commands_answer_without_an_image` (`tests/ledger_gufb.rs`) | `strategies` lists GUFB with its built-in registry, and the directory's stubs and groups when loaded; `strategy` gives the detail and refuses an unknown key | drop the groups from `strategies` |
-| E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 8 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability, except `dcl` on X1L (`b35a6967`) and CBAZA (dcl part 2) | add a capability to one stub, or `dcl` to a third |
+| E5 | `catalogue_ledgers_load` (`tests/ledger_catalogue.rs`) | `Registry::load_dir("research/09-calibrations")` loads; it holds the 53 EEC-IV keys of `identity-golden.tsv` and the 14 groups; GUFB's capabilities and profile equal the built-in ledger's; no other ledger declares a capability, except `dcl` on X1L (`b35a6967`) and CBAZA (dcl part 2) | add a capability to one stub, or `dcl` to a third |
 | E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub (the `dcl_*` refusals differ by construction: the directory's list names X1L and CBAZA; `tests/dcl_session.rs` pins them) | let a verified stub suppress the related search |
 | E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
 | E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |

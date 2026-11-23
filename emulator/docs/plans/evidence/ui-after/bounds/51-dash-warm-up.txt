@@ -1,0 +1,8 @@
+@dash-key 186 75 156 44
+@dash-lamp 219 38 101 26
+@key-start 264 75 26 44
+dash-key-row 12 75 1216 44
+dash-lamps 12 39 1216 24
+ins-body 0 27 1240 733
+ins-run-chip 868 3 232 20
+ins-tabs 0 0 1240 26

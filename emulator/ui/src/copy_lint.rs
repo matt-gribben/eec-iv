@@ -13,7 +13,9 @@
 //! a substring of the offending string); an entry that allows nothing fails the test, so the
 //! list only shrinks as the copy is fixed.
 
-use eec_emu::engine::EngineSim;
+use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::phase::{PhaseReadout, PhaseSource, StartPhase};
+use eec_emu::power::{KeyPosition, Release};
 use eec_emu::routine::{self, RoutineHost, RoutineRun};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -307,10 +309,28 @@ fn is_cfg_test(toks: &[(Tok, usize)], i: usize) -> bool {
 // --------------------------------------------------------------------------------- the values
 
 /// A routine host with a fake clock: no CPU, an engine that is never stepped (it "starts" as soon
-/// as it is cranked), no module readings, no codes.
+/// as it is cranked), no module readings, no codes. It has a key, and a phase that follows the key
+/// and the engine's mode, so the key and phase lines run as far as on a real host.
 struct StubHost {
     t: f64,
     engine: Option<EngineSim>,
+    key: KeyPosition,
+    history: Vec<(f64, StartPhase)>,
+}
+
+impl StubHost {
+    fn new(engine: Option<EngineSim>) -> StubHost {
+        StubHost { t: 0.0, engine, key: KeyPosition::On, history: Vec::new() }
+    }
+
+    fn stub_phase(&self) -> StartPhase {
+        match (self.key.vpwr(), self.engine.as_ref().map(|e| e.ctl.mode)) {
+            (false, _) => StartPhase::Unpowered,
+            (true, Some(EngineMode::Crank)) => StartPhase::Crank,
+            (true, Some(EngineMode::Run)) => StartPhase::Running,
+            _ => StartPhase::KeyOn,
+        }
+    }
 }
 
 impl RoutineHost for StubHost {
@@ -330,6 +350,25 @@ impl RoutineHost for StubHost {
     fn codes(&mut self) -> Vec<eec_emu::sto::StoBlock> {
         Vec::new()
     }
+    /// Records the position; START cranks the stub engine, as `start` does.
+    fn set_key(&mut self, position: KeyPosition, _: Release) -> Result<(), String> {
+        match (position, self.engine.as_mut()) {
+            (KeyPosition::Start, None) => return Err("START needs an engine to crank".into()),
+            (KeyPosition::Start, Some(e)) if e.ctl.mode != EngineMode::Run => e.ctl.mode = EngineMode::Crank,
+            (p, Some(e)) if !p.ignition() => e.ctl.mode = EngineMode::Off,
+            _ => {}
+        }
+        self.key = position;
+        self.history.push((self.t, self.stub_phase()));
+        Ok(())
+    }
+    fn phase(&self) -> Option<PhaseReadout> {
+        let source = if self.engine.is_some() { PhaseSource::Plant } else { PhaseSource::PowerOnly };
+        Some(PhaseReadout::bare(self.stub_phase(), source, self.key, self.key.vpwr()))
+    }
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.history.clone()
+    }
 }
 
 /// An engine of the first built-in ledger that declares one.
@@ -344,12 +383,12 @@ fn routine_strings() -> BTreeSet<String> {
     for (file, text) in routine::BUILTIN {
         let r = routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
         for with_engine in [true, false] {
-            let mut host = StubHost { t: 0.0, engine: with_engine.then(any_engine) };
+            let mut host = StubHost::new(with_engine.then(any_engine));
             let mut run = RoutineRun::new(r.clone());
             while run.is_running() && host.t < 5000.0 {
                 run.poll(&mut host);
-                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == eec_emu::engine::EngineMode::Crank) {
-                    e.ctl.mode = eec_emu::engine::EngineMode::Run;
+                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == EngineMode::Crank) {
+                    e.ctl.mode = EngineMode::Run;
                 }
                 host.t += 0.25;
             }
@@ -358,7 +397,7 @@ fn routine_strings() -> BTreeSet<String> {
                 out.insert(why.clone());
             }
         }
-        let mut host = StubHost { t: 0.0, engine: Some(any_engine()) };
+        let mut host = StubHost::new(Some(any_engine()));
         let mut run = RoutineRun::new(r.clone());
         run.poll(&mut host);
         run.cancel(&mut host);
@@ -403,6 +442,98 @@ fn value_strings() -> Vec<(String, String)> {
         }
     }
     out
+}
+
+// ------------------------------------------------------------------------- used_when lines
+
+/// The strategy's own identifiers in a table's `used_when` line, which the Instruments window
+/// shows under the table's title: an address (`0x...`, or four hex digits with a letter, in either
+/// case), a bracketed operand, a ledger id (`table.`, `axis.`, `function.`, `ram.`, `scalar.`,
+/// `flag.`), a flag bit (`R24.0`), a function (`fn9C90`), or a RAM, scalar or flag name from
+/// `names` (the strategy's own mnemonics). A name passes only as an abbreviation the glossary
+/// defines, in capitals (ECT, ACT, BP): a mnemonic such as Atmr1 does not, even where the glossary
+/// defines it for an axis, because the line's tooltip never shows that definition. Four digits
+/// alone pass as a number (1600 RPM); an address of digits only is not caught.
+fn raw_identifiers(text: &str, names: &BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in ["0x", "[", "]", "table.", "axis.", "function.", "ram.", "scalar.", "flag."] {
+        if text.contains(b) {
+            out.push(b.to_string());
+        }
+    }
+    let hex = |c: char| c.is_ascii_digit() || ('A'..='F').contains(&c);
+    for word in text.split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '_')).filter(|w| !w.is_empty()) {
+        let word = word.trim_end_matches('.');
+        let chars: Vec<char> = word.chars().collect();
+        let address = chars.len() == 4 && chars.iter().all(|c| c.is_ascii_hexdigit()) && chars.iter().any(|c| c.is_ascii_digit()) && chars.iter().any(|c| c.is_ascii_alphabetic());
+        let flag_bit = word.strip_prefix('R').and_then(|r| r.split_once('.')).is_some_and(|(reg, bit)| {
+            (1..=2).contains(&reg.len()) && reg.chars().all(|c| c.is_ascii_hexdigit()) && bit.len() == 1 && ('0'..='7').contains(&bit.chars().next().unwrap_or('9'))
+        });
+        let function = word.strip_prefix("fn").is_some_and(|f| f.len() == 4 && f.chars().all(hex));
+        for part in word.split(['.', '_']).filter(|p| !p.is_empty()) {
+            let abbreviation = part.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) && crate::glossary::term(part).is_some();
+            if names.contains(part) && !abbreviation {
+                out.push(part.to_string());
+            }
+        }
+        if address || flag_bit || function {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
+/// The RAM, scalar and flag names of `l`, as the strategy spells them.
+fn strategy_names(l: &eec_emu::ledger::StrategyLedger) -> BTreeSet<String> {
+    l.ram.iter().map(|r| r.name.clone()).chain(l.scalars.iter().map(|s| s.name.clone())).chain(l.flags.iter().map(|f| f.name.clone())).collect()
+}
+
+/// Every built-in table's `used_when` line is plain words: no addresses, ledger ids, flag bits or
+/// strategy mnemonics.
+#[test]
+fn used_when_lines_have_no_strategy_identifiers() {
+    let reg = eec_emu::ledger::Registry::builtin();
+    let mut bad = Vec::new();
+    for l in &reg.ledgers {
+        let names = strategy_names(l);
+        let Some(d) = &l.definition else { continue };
+        for t in &d.tables {
+            let ids = raw_identifiers(&t.used_when, &names);
+            if !ids.is_empty() {
+                bad.push(format!("{}: {:?} in {:?}", t.name, ids, t.used_when));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "used_when lines with the strategy's own identifiers:\n{}", bad.join("\n"));
+}
+
+/// The detector finds each kind of identifier and passes plain words, numbers and the glossary's
+/// abbreviations.
+#[test]
+fn raw_identifiers_are_found() {
+    let names: BTreeSet<String> = ["Lugtmr", "Egract", "Bp", "ECT", "Mfamul", "Atmr1"].map(String::from).into();
+    let found = |t: &str| raw_identifiers(t, &names);
+    // The old GUFB lines.
+    assert_eq!(found("Part throttle. Weight 1 - Lugtmr/32"), ["Lugtmr"]);
+    assert_eq!(found("Part throttle. × Egract/64"), ["Egract"]);
+    assert_eq!(found("MAF failed, TP good. × Bp/239, plus bypass air"), ["Bp"]);
+    // A mnemonic the glossary defines for another surface (the warm-up checklist's Atmr1) does
+    // not pass: the line's tooltip does not show that definition.
+    assert_eq!(found("Open loop. Subtracted from λ, decays over 45 s (Atmr1)"), ["Atmr1"]);
+    // Four hex digits with a letter, in either case.
+    assert_eq!(found("Blend c51e"), ["c51e"]);
+    // Lines of the ledgers not built in.
+    assert!(!found("R24.0 (WOT), Reb.1 clear and 0x02DC != 0xFFFF; Cell << 8 x 0xC51E(ACT)").is_empty());
+    assert!(found("R24.0 (WOT)").contains(&"R24.0".to_string()));
+    assert_eq!(found("Re9.2 and R26.2; else table.ol_lambda"), ["table.", "Re9.2", "R26.2"]);
+    assert!(found("When R16 >= [0x023A] (0x9747); else 0xCBE6").contains(&"[".to_string()));
+    assert_eq!(found("x fnDEF6(ACT) / 0x7780"), ["0x", "fnDEF6"]);
+    assert_eq!(found("Blend 95C4"), ["95C4"]);
+    // Plain words, numbers and defined abbreviations pass.
+    assert!(found("Part throttle. Gives way to load-management spark above 1600 RPM").is_empty());
+    assert!(found("Part throttle with EGR enabled. × BP weight, ECT and ACT multipliers").is_empty());
+    assert!(found("Open loop. Subtracted from λ, fades over 45 s after start").is_empty());
+    assert!(found("Fade the face of the cafe").is_empty());
 }
 
 // ------------------------------------------------------------------------------------ the test
@@ -489,6 +620,11 @@ fn routine_strings_cover_the_built_ins() {
     let s = routine_strings();
     assert!(s.len() >= 60, "only {} distinct routine log lines", s.len());
     assert!(s.iter().any(|l| l.starts_with("gear ")), "gear steps ran");
+    // The key routines run past their key steps on the stub: the starter, the phase checks and
+    // what follows them.
+    for start in ["key off", "key start: cranking", "key start for ", "phases", "phase warm-up", "wait until phase closed-loop", "throttle 0 %"] {
+        assert!(s.iter().any(|l| l.starts_with(start)), "no routine line starts with {start:?}");
+    }
 }
 
 #[test]

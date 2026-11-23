@@ -156,6 +156,17 @@ impl HsoEdgeRing {
         Some(((rises.len() - 1) as f64 / span as f64, high as f64 / span as f64))
     }
 
+    /// Machine states between the last two rising edges held, the pin's latest period; `None`
+    /// before its second rise.
+    pub fn last_period(&self) -> Option<u64> {
+        let mut rises = self.iter().filter(|e| e.high).map(|e| e.state);
+        let (mut a, mut b) = (None, None);
+        for r in rises.by_ref() {
+            (a, b) = (b, Some(r));
+        }
+        Some(b?.saturating_sub(a?))
+    }
+
     /// Whether every edge since the ring was made is still held.
     pub fn complete(&self) -> bool {
         self.total <= HSO_EDGE_RING as u64
@@ -672,6 +683,18 @@ impl Periph {
 
     // ------------------------------------------------------------------------------- timing
 
+    /// Advance time by `states` machine states while the module is unpowered
+    /// ([`crate::Cpu::idle`]). Only what lies outside the chip moves: the HSI generators and the
+    /// scheduled edges still change the pin levels. The chip itself does nothing: no master
+    /// timer, HSO, A/D, watchdog or CART work. The pin edges still set the HSI0/HSI1 pending
+    /// bits and could reach the FIFO if the transition mask were set, so the power layer clears
+    /// the mask at the off edge and the pending bits at the on edge (`crate::power`).
+    pub fn tick_unpowered(&mut self, states: u32) {
+        self.states += states as u64;
+        self.run_hsi_generators();
+        self.run_hsi_schedule();
+    }
+
     /// Advance peripherals by `states` machine states.
     pub fn tick(&mut self, states: u32) {
         self.states += states as u64;
@@ -964,6 +987,21 @@ mod tests {
         let (f, d) = r.rate(7_500, 10_000).unwrap();
         assert!((f * 1000.0 - 1.0).abs() < 1e-9, "{f}");
         assert!((d - 0.25).abs() < 1e-9, "a 25 % duty, not its complement: {d}");
+    }
+
+    /// The latest period is the gap between the last two rises; one rise is no period.
+    #[test]
+    fn last_period_is_the_gap_between_the_last_two_rises() {
+        let mut r = HsoEdgeRing::default();
+        assert_eq!(r.last_period(), None);
+        r.push(HsoEdge { state: 100, high: true });
+        r.push(HsoEdge { state: 300, high: false });
+        assert_eq!(r.last_period(), None, "one rise");
+        r.push(HsoEdge { state: 1_100, high: true });
+        assert_eq!(r.last_period(), Some(1_000));
+        r.push(HsoEdge { state: 1_200, high: false });
+        r.push(HsoEdge { state: 1_600, high: true });
+        assert_eq!(r.last_period(), Some(500), "the latest gap, not the first");
     }
 
     #[test]

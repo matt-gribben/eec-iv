@@ -1,6 +1,6 @@
 # Design: ignition switch (OFF / I / II / START) and engine start-phase indicator
 
-**Status:** design, 2026-11-19; not implemented. Builds after the EDIS E1-E3 branch merges (merged 2026-11-19, `f8a02eb`). Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
+**Status:** built, 2026-11-22, on branch `ignition-switch` (steps S1-S8 of the build plan, [`evidence/ignition-switch/build-plan.md`](./evidence/ignition-switch/build-plan.md)); not yet merged into main. The design below is dated 2026-11-19 and kept as written. Where the build differs, the build plan's decisions D1-D28 hold, and §6 at the end says what was built. Evidence (run scripts, probe output) is in [`evidence/`](./evidence/).
 
 Scope: the ignition key, module power, the starter, and a phase readout taken from the strategy's own RAM. Faults and the Xbox controller are covered only as interfaces this design exposes for them (§3.9).
 
@@ -66,7 +66,7 @@ Labels:
 
   None is a shutdown handler (FACT: grep of the listing for `Vbat`/`Key_Pwr`; indirect access is not excluded). KAM is ordinary RAM on KAPWR, written while running (e.g. code bits at 0x7C5 from 763d). INFERENCE: nothing needs saving at key-off.
 - **Brown-out.** `research/05-hardware-io/signal-characteristics.md:50` gives "VPWR 10–14 V run; brownout ~8 V" with no source, so INFERENCE. It is a parameter.
-- **MIL at key-on.** It lights as a bulb check and goes out when PIP arrives (FACT, Ford service, `06-diagnostics/technical-notes.md:448-449`). Not yet checked on A9L in the emulator; see test T15.
+- **MIL at key-on.** It lights as a bulb check and goes out when PIP arrives (FACT, Ford service, `06-diagnostics/technical-notes.md:448-449`). Checked on A9L in the emulator, and it agrees (FACT, run): `tests/key_a9l.rs` `mil_bulb_check_at_key_on` (T15) finds LSO b5 lit 0.1 s after key-on and still lit 2 s later with the engine stopped. It is out 0.5 s after the crank starts and stays out while the engine runs.
 
 ### 1.2 What A9L does from power-on (all FACT unless marked)
 
@@ -632,3 +632,69 @@ These are core unless marked; A9L tests skip cleanly without the ROM (`tests/com
    - §7.2 row 1 should add "Atmr2 ≥ [0x9A8E] (= 0)" for the mid band.
 9. **Non-A9L KAM.** For images without a known KAM range, should `key off/on` clear all RAM (this design) or refuse, as `key_cycle` does today?
 10. **Merge order with EDIS E1-E3**, which touches `run_mode`, `schedule_crank`, `physics` and `EngineConfig`. Land the power layer and phase module first, since they do not touch the engine. Land the `EngineSim` starter, battery and coast-down changes after E1.
+
+---
+
+## 6. What was built
+
+Each item names the build plan decision it follows. Paths are relative to `emulator/`.
+
+- **Core power layer, `src/power.rs`.**
+  - `KeyPosition::{Off, Acc, On, Start}` (names `off`, `acc`/`i`, `on`/`run`/`ii`, `start`/`iii`; D24), `KeyCommand { position, release }`, `ModulePower` and `Supply`.
+  - One slot helper, `power::slot`, runs every run loop: the session's `advance` and DCL stepper, `harness::run_seconds_powered`, `BenchHost::run` and the UI `Machine::run` (D10).
+  - Unpowered time advances the machine states in quanta of 120 states (`UNPOWERED_QUANTUM`, D27) through `Cpu::idle` and `Periph::tick_unpowered`, with no instruction run and nothing done by the CART.
+  - Off edge: RAM outside KAM is cleared, the outputs drop and the interrupt mask and pending registers clear. On edge: a power-up reset (D18).
+  - START springs back through `Hold` (D16).
+  - Brown-out below `BROWNOUT_V` = 8.0 V, evaluated only with a KAM range (D6, D9).
+  - Timed runs end on anchored nominal ends, so one run and the same time in slices end on the same state (D28).
+  - One apply point, `power::apply_key`, refuses START without a release and START with no engine to crank (D4, D1).
+- **The plant follows the key, `src/engine.rs`** (D19, D3).
+  - `EngineSim` takes the `Supply`. With the ignition off the mode is Off and the engine coasts down. A Start edge, or START held over a stopped engine, cranks it, and `firing` needs the ignition.
+  - The starter helps below 500 RPM while START is held, and `starter_overrun` is set when START is held more than 1 s after Run.
+  - The battery charges only with the ignition on. Otherwise the mode-based battery model is unchanged (D6).
+  - The crank gate counts from the crank: `mode_s` is zeroed on entry to Crank from any source (D3). `tests/tfi_golden.rs`'s first `GOLDEN` was re-recorded for it, and the trace with the crank at t = 0 (T33) is pinned unchanged.
+- **Phase readout, `src/phase.rs`.**
+  - `PhaseProfile::from_ledger` builds the profile from the ledger's `[phase]` section: 31 roles and the closed-loop `chain`, the ROM's tests in the ROM's own order (D2, `ledger-format.md` §4.17).
+  - **The chain replaces §3.2 step 11.** The readout is ClosedLoop when the strategy's closed test holds. Otherwise it is WarmUp while the chain's warm-up item fails, and otherwise OpenLoop with the first failing item's reason, in ledger order. That reason is the one the ROM takes, and `open_reason` and the failing item's operands carry it.
+  - `phase::read` follows design steps 1-10. No crank phase shows before the first PIP.
+  - `PhaseTracker` samples every 5,000 states (1 ms) on an absolute grid, so every host sees the same history (D26).
+  - Without a phase profile the phase is estimated from the engine plant or the module's power alone (`source` `plant` or `power`).
+  - `A9lReadings` is unchanged (D15).
+- **Session and bench** (`src/session.rs`, `bench/`).
+  - The `key` command takes `hold_s`, `hold:true`, `release:"running"` or the blocking `until:"running"` (D1, D4). `until` on an engine that does not start answers `ok` with `started:false` and a `reason`.
+  - The `phase` command takes `history`.
+  - While unpowered, `run {instructions}` and the DCL commands that run the machine are refused, and `engine` refuses crank and run (D19, D20). A run bounded by instructions stops at a power-off edge with `"stopped":"unpowered"`.
+  - `reset` keeps the key position, and `key_cycle` is refused while the key is Off or Acc (D21).
+  - Snapshots and command-log replays carry power and phase. The protocol is in `bench/README.md` (`key`, `phase`).
+- **Routines, `src/routine.rs`.**
+  - New lines: `key off|acc|on`, `key start for S`, `key start` (until the engine runs), `expect phase NAME`, `wait until phase NAME [timeout S]` and `expect phases A B C`.
+  - New signals: `phase`, `powered`, `fuel-pump`, `starter` and `atmr1`.
+  - `start` aborts at once with the ignition off. `stop` keeps its meaning (D5).
+  - New built-ins: `key-start`, `cold-start-key` and `flood-clear`.
+  - `key off` and `key acc` need the key-cycle profile, as `key cycle` does.
+  - Routine key changes are not logged (D22).
+- **UI** (`ui/src`, following `ui-polish.md` §6, D24).
+  - The key is a toolbar segmented control `Off | Acc | On | Start`. It also has Run menu items (Key off, Key acc, Key on, Crank (hold)) and a rotary key with a VPWR lamp at the left of the Vehicle header and of the dashboard's top row.
+  - C is hold-to-crank, and `[` and `]` step the key (D25). A key-up, a pointer-up, a lost focus or a routine start lets the starter go.
+  - The engine's Stop button is now Stall. `Machine::key_command` is the one logged apply point, never coalesced (D4).
+  - Power edges do not bump `generation`, so a brown-out does not cancel a routine (D23). Gated on `Control::KeySwitch` (KeyCycle) and `Control::Start`.
+  - The start-phase strip (`phase_strip.rs`) shows below the Vehicle header, in the dashboard's top row and as a status-bar segment. The ECU lamps are unchanged (D7).
+  - Shots 47-51.
+- **Open questions (§5), as decided.**
+  - Q1, D1.
+  - Q2, D5.
+  - Q3 and Q4, D6: the fuel rail and the load-dependent battery are deferred to the faults build.
+  - Q5, D8.
+  - Q6, D11: closed by research, `a9l-tables-and-idle.md` §6.5.
+  - Q7, D12: out of scope.
+  - Q8, D13: `engine-sim-a9l.md` §7.2 is fixed and in the ROM's test order. §1.5's Ectcnt was fixed on 2026-11-21.
+  - Q9, D9.
+  - Q10, D14.
+- **Built differently from the plan's text.**
+  - The UI's run loop takes state budgets from the pacer, not seconds, so D28 has nothing to anchor there. T34 is exact because the UI log stamps each command with the state it was applied at.
+  - In the UI, every run bounded by instructions stops with `StopReason::Unpowered` while the module is off, not only `step`.
+  - The Prime phase reads about 0.89 s from key-on, not 1.00 s. The pump's 1 s counts from the on edge, and its first 0.11 s shows as Power-up.
+  - The self-test phases are labelled `KOEO` and `KOER`. The rotary in the Vehicle header is 24 px and unlabelled; the dashboard's is labelled.
+  - The UI methods are `starter_press`, `starter_let`, `crank`, `set_key` and `key_step`.
+  - The routine signals `powered` and `starter` need the Engine vehicle. `expect phases` counts from the routine's start, back past any power cycle on the way.
+  - The DCL commands `dcl_detach` and `dcl_frames` run nothing, so they are not refused while unpowered.

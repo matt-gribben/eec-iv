@@ -449,7 +449,7 @@ pub fn install(cx: &mut App) {
 }
 
 /// Makes `kind` the active theme and pushes its tokens into the kit theme, so kit widgets use the
-/// same roles: `.primary()` buttons, checked switches and checkboxes, the focus ring and the tab
+/// same roles: `.primary()` buttons, checked switches and (in Modern) checkboxes, the focus ring and the tab
 /// underline in the accent; hover and selected rows apart; banners in the status colours. The
 /// kit's own base (dark for Modern, light for Retro) is reloaded first, so nothing of the other
 /// theme is left behind.
@@ -561,6 +561,39 @@ pub fn button(b: gpui_kit::component::button::Button, default: bool) -> AnyEleme
         Some(frame) => div().relative().flex_none().child(b).child(frame).into_any_element(),
         None => b.into_any_element(),
     }
+}
+
+/// The kit's `.xsmall()` checkbox indicator: a 0.75 rem (12 px) square, 0.125 of its size (1.5 px)
+/// below the top of its row. [`checkbox`] draws its well over exactly that box.
+pub const CHECKBOX_BOX: f32 = 12.0;
+pub const CHECKBOX_TOP: f32 = 1.5;
+
+/// The Retro tick, 7 x 7 px: the top row of each 3 px column, left to right.
+pub const TICK_COLUMNS: [f32; 7] = [2., 3., 4., 3., 2., 1., 0.];
+/// Where the tick starts inside the well (inside its 2 px bevel, with 1 px clear on the right and
+/// at the bottom of the 8 px inside).
+pub const TICK_AT: (f32, f32) = (2., 2.);
+
+/// A kit checkbox (`.xsmall()`) in the theme's frame: Retro draws a white well in the sunken
+/// bevel over the kit's indicator, with a solid black tick when `checked` (Win98's, seven
+/// columns 3 px tall); Modern leaves it as it is. The well has no listeners, so a click on the box
+/// or the label still reaches the checkbox.
+pub fn checkbox(cb: gpui_kit::component::checkbox::Checkbox, checked: bool) -> AnyElement {
+    let Some(frame) = bevel(Frame::Sunken) else { return cb.into_any_element() };
+    let c = tok().c;
+    let ink = c.text;
+    let tick = TICK_COLUMNS.iter().enumerate().map(move |(i, &top)| {
+        div().absolute().left(px(TICK_AT.0 + i as f32)).top(px(TICK_AT.1 + top)).w(px(1.)).h(px(3.)).bg(ink)
+    });
+    let well = div()
+        .absolute()
+        .left_0()
+        .top(px(CHECKBOX_TOP))
+        .size(px(CHECKBOX_BOX))
+        .bg(c.list)
+        .child(frame)
+        .when(checked, |d| d.children(tick));
+    div().relative().flex_none().child(cb).child(well).into_any_element()
 }
 
 /// A region's main action (Run, Start, Use Engine, the routine's Run, Open ROM in the empty
@@ -676,7 +709,7 @@ pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
 }
 
 /// The banner's background for a message in `role_text` (ERROR, WARN or INFO): a light tint of
-/// the role over the list colour, opaque, so nothing under the banner shows through it.
+/// the role over the list colour, opaque.
 pub fn banner_fill(t: &Tokens, role_text: Rgba) -> Rgba {
     mix(role_text, t.c.list, 0.08)
 }
@@ -898,46 +931,57 @@ pub fn segmented(
     seg_w: f32,
     on_select: impl Fn(&usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let t = tok();
-    let c = t.c;
     let id: SharedString = id.into();
     let on_select = std::rc::Rc::new(on_select);
     let n = items.len();
+    segment_group(id.clone()).children(items.into_iter().enumerate().map(move |(i, s)| {
+        let sel = selected == Some(i);
+        let live = enabled && !s.disabled;
+        let f = on_select.clone();
+        segment_cell(&id, i, n, s.label, sel, live, seg_w)
+            .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
+            .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
+    }))
+}
+
+/// The frame of a [`segmented`] control, for its cells ([`segment_cell`]).
+pub fn segment_group(id: SharedString) -> Stateful<Div> {
+    let t = tok();
     h_flex()
-        .id(ElementId::Name(id.clone()))
+        .id(ElementId::Name(id))
         .flex_none()
         .h(px(20.))
         .rounded(px(t.r))
         .border_1()
-        .border_color(c.border)
+        .border_color(t.c.border)
         .overflow_hidden()
         .text_size(px(t.t_ui))
-        .children(items.into_iter().enumerate().map(move |(i, s)| {
-            let sel = selected == Some(i);
-            let live = enabled && !s.disabled;
-            let f = on_select.clone();
-            div()
-                .id(ElementId::NamedInteger(id.clone(), i as u64))
-                .w(px(seg_w))
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .whitespace_nowrap()
-                .relative()
-                .when(i > 0, |d| d.border_l_1().border_color(c.border))
-                .when(i + 1 == n, |d| d.flex_1())
-                .map(|d| match (sel, live) {
-                    (true, true) => d.bg(c.accent).text_color(c.on_accent),
-                    (true, false) => d.bg(Hsla::from(c.accent).opacity(0.35)).text_color(c.on_accent),
-                    (false, true) => d.text_color(c.text).cursor_pointer().hover(|h| h.bg(c.hover)).active(|a| a.bg(c.selected)),
-                    (false, false) => d.text_color(c.faint),
-                })
-                .child(s.label)
-                .children(bevel(if sel { Frame::Sunken } else { Frame::Raised }))
-                .when_some(s.tooltip, |d, text| d.tooltip(tip(text)))
-                .when(live && !sel, |d| d.on_click(move |_, window, cx| f(&i, window, cx)))
-        }))
+}
+
+/// Cell `i` of `n` in a [`segment_group`], `seg_w` px wide (the last one takes what is left):
+/// `sel` filled in the accent, `live` (enabled) with its hover and press states. No tooltip and
+/// no handler: the caller adds them.
+pub fn segment_cell(group: &SharedString, i: usize, n: usize, label: SharedString, sel: bool, live: bool, seg_w: f32) -> Stateful<Div> {
+    let c = tok().c;
+    div()
+        .id(ElementId::NamedInteger(group.clone(), i as u64))
+        .w(px(seg_w))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .whitespace_nowrap()
+        .relative()
+        .when(i > 0, |d| d.border_l_1().border_color(c.border))
+        .when(i + 1 == n, |d| d.flex_1())
+        .map(|d| match (sel, live) {
+            (true, true) => d.bg(c.accent).text_color(c.on_accent),
+            (true, false) => d.bg(Hsla::from(c.accent).opacity(0.35)).text_color(c.on_accent),
+            (false, true) => d.text_color(c.text).cursor_pointer().hover(|h| h.bg(c.hover)).active(|a| a.bg(c.selected)),
+            (false, false) => d.text_color(c.faint),
+        })
+        .child(label)
+        .children(bevel(if sel { Frame::Sunken } else { Frame::Raised }))
 }
 
 /// A read-only box in a segmented control's footprint (`width`), standing in for a choice a

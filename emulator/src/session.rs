@@ -53,7 +53,7 @@
 use crate::cpu::{Cpu, CpuKind, Event};
 use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
-use crate::harness::{self, A9lBench, InputModel};
+use crate::harness::{A9lBench, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
@@ -67,6 +67,8 @@ use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
 use crate::program::Program;
 use crate::regions::{Region, RegionKind, RegionMap};
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
 use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
@@ -346,6 +348,14 @@ pub enum Command {
     Reset,
     /// Power off and on keeping Keep-Alive Memory (the key-cycle profile's range).
     KeyCycle,
+    /// Turn the ignition key (`off`, `acc`, `on`, `start`). START springs back to On, so it needs
+    /// exactly one release: `hold_s` (back after that many emulated seconds), `hold` (held until
+    /// the next key command), `release` ("running": back when the engine runs, or after `max_s`)
+    /// or `until` ("running": as `release`, and the command runs the machine until the key is
+    /// back). Off and Acc power the module off (they need a key-cycle profile).
+    Key { position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64> },
+    /// The start phase now; with `history`, its changes since the module last powered up.
+    Phase { history: bool },
     Run(RunLength),
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
@@ -687,6 +697,29 @@ impl Command {
             Command::DclFrames { last } => {
                 if let Some(n) = last {
                     put("last", (*n).into());
+                }
+            }
+            Command::Key { position, hold_s, hold, release, until, max_s } => {
+                put("position", position.name().into());
+                if let Some(s) = hold_s {
+                    put("hold_s", Value::Num(*s));
+                }
+                if *hold {
+                    put("hold", true.into());
+                }
+                if *release {
+                    put("release", RUNNING.into());
+                }
+                if *until {
+                    put("until", RUNNING.into());
+                }
+                if let Some(s) = max_s {
+                    put("max_s", Value::Num(*s));
+                }
+            }
+            Command::Phase { history } => {
+                if *history {
+                    put("history", true.into());
                 }
             }
             Command::Run(RunLength::Seconds(s)) => put("seconds", Value::Num(*s)),
@@ -1089,10 +1122,12 @@ impl Command {
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
+            | Command::Phase { .. }
             | Command::DclFrames { .. } => false,
             Command::Load { .. }
             | Command::Reset
             | Command::KeyCycle
+            | Command::Key { .. }
             | Command::Run(_)
             | Command::SetAd { .. }
             | Command::SetHsi { .. }
@@ -1149,6 +1184,8 @@ impl Command {
             Command::Info => "info",
             Command::Reset => "reset",
             Command::KeyCycle => "key_cycle",
+            Command::Key { .. } => "key",
+            Command::Phase { .. } => "phase",
             Command::Run(_) => "run",
             Command::SetAd { .. } => "set_ad",
             Command::SetHsi { .. } => "set_hsi",
@@ -1286,6 +1323,11 @@ pub const MAX_LOG: usize = 100_000;
 const HARVEST_EVERY: u64 = 1_000_000;
 /// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
 const ROUTINE_POLL_S: f64 = 0.02;
+/// The value of a `key` command's `release` and `until`: back to On once the engine runs.
+pub const RUNNING: &str = "running";
+/// How long START with `release` or `until` waits for the engine to run unless `max_s` says,
+/// emulated seconds (as a routine's `start`).
+pub const DEFAULT_START_MAX_S: f64 = 10.0;
 
 /// Half period, in machine states, of a PIP square wave for `rpm` with
 /// [`default_pips_per_rev`] pulses per revolution (0 = off).
@@ -1323,6 +1365,30 @@ impl Plant {
         }
     }
 
+    /// HSI pins the plant drives, including the bench's BP generator (which the session runs
+    /// for the bench, see [`apply_inputs`]).
+    fn driven_hsi(&self) -> u8 {
+        match self {
+            Plant::Bench(b) => self.owned_hsi() | 1 << b.profile().bp_hsi,
+            _ => self.owned_hsi(),
+        }
+    }
+
+    /// External input ports (`Bus::input_ports`) the plant sets: the bench profile's fuel-pump
+    /// monitor port (the engine simulator includes the bench model). They must go when the plant
+    /// does, or the strategy keeps reading the plant's last value.
+    fn owned_ports(&self) -> &'static [u16] {
+        match self {
+            Plant::None => &[],
+            Plant::Bench(b) => std::slice::from_ref(&b.profile().fpm_port),
+            Plant::Engine(e) => std::slice::from_ref(&e.cfg.ledger.bench().fpm_port),
+        }
+    }
+}
+
+/// The plant as the run slot and the key's apply point see it: each call goes to the bench or
+/// the engine; with no plant the defaults apply (no battery, nothing to crank).
+impl InputModel for Plant {
     #[inline]
     fn update(&mut self, cpu: &mut Cpu) {
         match self {
@@ -1348,23 +1414,53 @@ impl Plant {
         }
     }
 
-    /// HSI pins the plant drives, including the bench's BP generator (which the session runs
-    /// for the bench, see [`apply_inputs`]).
-    fn driven_hsi(&self) -> u8 {
+    fn set_supply(&mut self, supply: power::Supply) {
         match self {
-            Plant::Bench(b) => self.owned_hsi() | 1 << b.profile().bp_hsi,
-            _ => self.owned_hsi(),
+            Plant::None => {}
+            Plant::Bench(b) => b.set_supply(supply),
+            Plant::Engine(e) => e.set_supply(supply),
         }
     }
 
-    /// External input ports (`Bus::input_ports`) the plant sets: the bench profile's fuel-pump
-    /// monitor port (the engine simulator includes the bench model). They must go when the plant
-    /// does, or the strategy keeps reading the plant's last value.
-    fn owned_ports(&self) -> &'static [u16] {
+    #[inline]
+    fn vpwr(&self) -> Option<f64> {
         match self {
-            Plant::None => &[],
-            Plant::Bench(b) => std::slice::from_ref(&b.profile().fpm_port),
-            Plant::Engine(e) => std::slice::from_ref(&e.cfg.ledger.bench().fpm_port),
+            Plant::None => None,
+            Plant::Bench(b) => b.vpwr(),
+            Plant::Engine(e) => e.vpwr(),
+        }
+    }
+
+    #[inline]
+    fn running(&self) -> bool {
+        match self {
+            Plant::None => false,
+            Plant::Bench(b) => b.running(),
+            Plant::Engine(e) => e.running(),
+        }
+    }
+
+    fn can_crank(&self) -> bool {
+        match self {
+            Plant::None => false,
+            Plant::Bench(b) => b.can_crank(),
+            Plant::Engine(e) => e.can_crank(),
+        }
+    }
+
+    fn power_on(&mut self, cpu: &mut Cpu) {
+        match self {
+            Plant::None => {}
+            Plant::Bench(b) => b.power_on(cpu),
+            Plant::Engine(e) => e.power_on(cpu),
+        }
+    }
+
+    #[inline]
+    fn engine(&self) -> Option<&EngineSim> {
+        match self {
+            Plant::Engine(e) => Some(e),
+            _ => None,
         }
     }
 }
@@ -1450,6 +1546,10 @@ struct State {
     edits: Vec<CalEdit>,
     /// The DCL link, while attached (`dcl_attach`).
     link: Option<DclLink>,
+    /// The ignition key and the module's power (with the run anchor, `ModulePower::run_end`).
+    power: ModulePower,
+    /// The start-phase history, sampled as the machine runs.
+    phase: PhaseTracker,
 }
 
 /// The DCL link: the CART's page and the host at the other end of its wire (the host keeps its
@@ -1473,6 +1573,7 @@ impl DclLink {
 struct Stepper<'a> {
     st: &'a mut State,
     executed: &'a mut Vec<u32>,
+    profile: Option<&'a PhaseProfile>,
     sto_bit: Option<u8>,
     since_harvest: u64,
 }
@@ -1489,16 +1590,29 @@ impl dcl::Machine for Stepper<'_> {
     fn cpu(&mut self) -> &mut Cpu {
         &mut self.st.cpu
     }
+    /// One run slot ([`power::slot`]), so the key springs back, the module browns out and the
+    /// phase is sampled inside DCL commands as in `run`.
     fn step_one(&mut self) {
         let st = &mut *self.st;
-        st.plant.update(&mut st.cpu);
-        st.cursor.observe(&st.cpu);
-        count(self.executed, st.cpu.pc);
-        st.cpu.step();
-        self.since_harvest += 1;
-        if self.since_harvest >= HARVEST_EVERY {
-            self.since_harvest = 0;
-            harvest(st, self.sto_bit);
+        let slot = {
+            let mut sampler = Sampler { tracker: &mut st.phase, profile: self.profile };
+            let executed = &mut *self.executed;
+            power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
+                st.cursor.observe(cpu);
+                count(executed, cpu.pc);
+                cpu.step()
+            })
+        };
+        if slot.edge == Some(PowerEdge::On) {
+            after_power(st);
+            st.plant.power_on(&mut st.cpu);
+        }
+        if slot.event.is_some() {
+            self.since_harvest += 1;
+            if self.since_harvest >= HARVEST_EVERY {
+                self.since_harvest = 0;
+                harvest(st, self.sto_bit);
+            }
         }
     }
 }
@@ -1529,6 +1643,10 @@ struct Image {
     ledger: Option<&'static StrategyLedger>,
     /// The program database of the image as loaded (no edits), built on first use.
     program: std::sync::OnceLock<Result<Program, String>>,
+    /// The start-phase profile from that ledger, or why there is none (no ledger, no `phase`
+    /// capability, or an entry that does not resolve). Built at load; a failure does not fail
+    /// the load.
+    phase_profile: Result<PhaseProfile, String>,
 }
 
 impl Image {
@@ -1554,6 +1672,20 @@ struct RunTotals {
     illegal: u64,
     watchdog_resets: u64,
     first_illegal: Option<(u16, u8)>,
+    /// An instruction-bounded run stopped because the module lost power.
+    stopped_unpowered: bool,
+}
+
+/// When [`Session::advance`] stops.
+#[derive(Clone, Copy, Debug, Default)]
+struct RunLimit {
+    /// At this machine state.
+    end: Option<u64>,
+    /// After this many executed instructions; also at a power-off edge (unpowered slots run no
+    /// instructions, so the run would never end).
+    max: Option<u64>,
+    /// Once the key is no longer in START (it sprang back).
+    key_back: bool,
 }
 
 /// A machine, its plant and its history, driven by [`Command`]s.
@@ -1788,6 +1920,8 @@ impl Session {
             Command::Info => Ok(self.info()),
             Command::Reset => self.reset(),
             Command::KeyCycle => self.key_cycle().map(|()| map([("time_s", self.now_s().into())])),
+            Command::Key { position, hold_s, hold, release, until, max_s } => self.key_cmd(position, hold_s, hold, release, until, max_s),
+            Command::Phase { history } => self.phase_cmd(history),
             Command::Run(len) => self.run(len),
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
@@ -2084,13 +2218,17 @@ impl Session {
             definition,
             ledger,
             program: std::sync::OnceLock::new(),
+            phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
         });
         self.executed = vec![0; 0x10000];
         self.heat = Vec::new();
         self.notes = Notes { strategy: Some(self.img().identity.key().to_string()), bookmarks: Vec::new() };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None };
+        // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
+        // without one it never powers off (nothing says which RAM would survive).
+        let power = ModulePower::new(self.kam().ok());
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default() };
         after_power(&mut st);
         self.state = Some(st);
         self.snapshots.clear();
@@ -2111,6 +2249,12 @@ impl Session {
             cpu.bus.attach_cart(l.page);
         }
         st.cpu = cpu;
+        // The key stays where it is (a RESET-pin reset does not turn it): with it Off or Acc the
+        // new machine stays unpowered. The machine's states restart, so a START hold and the run
+        // anchor go, and the power and phase histories start again (build plan D21).
+        st.power.rebuilt();
+        st.phase = PhaseTracker::default();
+        st.plant.set_supply(st.power.supply());
         after_power(st);
         Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
     }
@@ -2133,13 +2277,16 @@ impl Session {
         self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
     }
 
+    /// The legacy zero-time key cycle; refused while the key is Off or Acc (build plan D21),
+    /// before anything changes.
     fn key_cycle(&mut self) -> Result<(), String> {
         let kam = self.kam()?;
         let st = self.st_mut();
+        check(st.power.key().vpwr(), || "Ignition off".into())?;
         if let Plant::Engine(e) = &mut st.plant {
             e.key_off(&mut st.cpu);
         }
-        harness::key_cycle(&mut st.cpu, kam);
+        power::key_cycle(&mut st.cpu, &mut st.power, kam)?;
         after_power(st);
         Ok(())
     }
@@ -2181,25 +2328,109 @@ impl Session {
         ])
     }
 
+    // -------------------------------------------------------------------------- the key and the phase
+
+    /// The ignition key and the module's power.
+    pub fn power(&self) -> Option<&ModulePower> {
+        self.state.as_ref().map(|s| &s.power)
+    }
+
+    /// The same, to change what no command sets (a test's brown-out threshold).
+    pub fn power_mut(&mut self) -> Option<&mut ModulePower> {
+        self.state.as_mut().map(|s| &mut s.power)
+    }
+
+    /// The `key` command: its fields as a release, the key turned, and for `until` the machine
+    /// run until the key springs back (the engine runs, or `max_s` passes). A START that did not
+    /// start the engine is reported (`started: false`), not refused, because the machine ran.
+    // Gate: CONSUMERS[key_cycle] "session key" (through RoutineHost::set_key: Off and Acc only).
+    fn key_cmd(&mut self, position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Response {
+        let rel = key_release(position, hold_s, hold, release, until, max_s)?;
+        let t0 = self.st().cpu.states;
+        RoutineHost::set_key(self, position, rel)?;
+        let mut out = self.key_status();
+        if until {
+            // The key may already be back: apply_key's gate hands it back at once when the engine
+            // runs, or when max_s is under one machine state. Then no time runs.
+            if let Some(power::Hold::UntilRunning { deadline }) = self.st().power.hold() {
+                // The key springs back at the gate once the deadline passes; the end is a backstop.
+                self.advance(RunLimit { end: Some(deadline + STATES_PER_SECOND), key_back: true, ..RunLimit::default() });
+            }
+            let st = self.st();
+            let started = st.plant.running();
+            let back = st.power.events().iter().rev().find_map(|e| match *e {
+                PowerEvent::Key { state, from: KeyPosition::Start, to: KeyPosition::On } if state >= t0 => Some(state),
+                _ => None,
+            });
+            let crank_s = back.map(|b| (b - t0) as f64 / STATES_PER_SECOND as f64);
+            let transitions: Vec<Value> = st.phase.since_state(t0).map(|&(s, p)| transition(s, p)).collect();
+            out = self.key_status();
+            if let Value::Map(m) = &mut out {
+                m.push(("started".into(), started.into()));
+                m.push(("crank_s".into(), if started { crank_s.into() } else { Value::Null }));
+                m.push(("transitions".into(), Value::List(transitions)));
+                if !started {
+                    m.push(("reason".into(), format!("the engine did not run within {} s", max_s.unwrap_or(DEFAULT_START_MAX_S)).into()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The `key` response: where the key is, the module's power, the starter and the phase now.
+    fn key_status(&self) -> Value {
+        let st = self.st();
+        let r = self.phase().expect("a state");
+        map([
+            ("position", st.power.key().name().into()),
+            ("module_on", st.power.module_on().into()),
+            ("starter", st.power.key().starter().into()),
+            ("phase", r.phase.name().into()),
+            ("time_s", self.now_s().into()),
+        ])
+    }
+
+    /// The `phase` command. Without the ledger's phase profile the phase comes from the engine
+    /// plant or the module's power, marked `estimated`.
+    // Gate: CONSUMERS[phase] "session phase" (Estimated without it).
+    fn phase_cmd(&self, history: bool) -> Response {
+        let img = self.img();
+        if let (true, Err(e)) = (img.has(Capability::Phase), &img.phase_profile) {
+            return Err(format!("phase: the phase profile does not resolve: {e}"));
+        }
+        let r = self.phase().expect("a state");
+        let mut v = phase_value(&r);
+        if history {
+            if let Value::Map(m) = &mut v {
+                let st = self.state.as_ref().expect("a state");
+                let list = st.phase.since_power_on(&st.power).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
+                m.push(("transitions".into(), Value::List(list)));
+            }
+        }
+        Ok(v)
+    }
+
     // -------------------------------------------------------------------------- running
 
-    /// Runs until the state count reaches `end` or `max` instructions have run.
-    fn advance(&mut self, end: Option<u64>, max: Option<u64>) -> RunTotals {
-        self.advance_with(end, max, false).0
+    /// Runs slot by slot ([`power::slot`]: the plant, the key and the module's power, then the
+    /// table cursor and the instruction, or unpowered time) until `limit` says stop.
+    fn advance(&mut self, limit: RunLimit) -> RunTotals {
+        self.advance_with(limit, false).0
     }
 
     /// Runs as [`Session::advance`]; with `debug`, the debugger checks before and after every
     /// instruction and may stop the run (the stop is returned). Routines and DCL exchanges run
     /// without it.
-    fn advance_with(&mut self, end: Option<u64>, max: Option<u64>, debug: bool) -> (RunTotals, Option<Stop>) {
+    fn advance_with(&mut self, limit: RunLimit, debug: bool) -> (RunTotals, Option<Stop>) {
         let sto_bit = self.sto_bit();
+        let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
         let ledger = self.image.as_ref().and_then(|i| i.ledger);
         let st = self.state.as_mut().expect("checked by execute");
         let executed = &mut self.executed;
         let dbg = &mut self.debug;
-        // The tap (last writers, watch hits) costs run speed, so it is on the machine only while
-        // something is armed or writes are tracked; once on, it stays until `track_writes`
-        // turns it off, so the record is not lost when a breakpoint is removed.
+        // The tap (last writers, watch hits, read heat) costs run speed, so it is on the machine
+        // only while something is armed or writes or reads are tracked; once on, it stays until
+        // `track_writes` turns it off, so the record is not lost when a breakpoint is removed.
         if st.cpu.kind() == CpuKind::I8061 && (dbg.wants_tap() || st.cpu.bus.tap.is_some()) {
             dbg.install(&mut st.cpu);
         }
@@ -2208,10 +2439,10 @@ impl Session {
         let mut since_harvest = 0u64;
         let mut stop = None;
         loop {
-            if end.is_some_and(|e| st.cpu.states >= e) || max.is_some_and(|m| t.instructions >= m) {
+            if limit.end.is_some_and(|e| st.cpu.states >= e) || limit.max.is_some_and(|m| t.instructions >= m) || limit.key_back && st.power.key() != KeyPosition::Start {
                 break;
             }
-            if debug {
+            if debug && st.power.module_on() {
                 if let Some(s) = dbg.before(&st.cpu, t.instructions == 0, ledger) {
                     stop = Some(s);
                     break;
@@ -2219,34 +2450,56 @@ impl Session {
             }
             // The same order as harness::run_seconds (and the UI): the plant, then the cursor
             // (read-only), then the instruction.
-            st.plant.update(&mut st.cpu);
-            st.cursor.observe(&st.cpu);
-            count(executed, st.cpu.pc);
-            let (pc, returned) = (st.cpu.pc, debug && debug::is_return(&st.cpu, st.cpu.pc));
-            let event = st.cpu.step();
-            match event {
-                Event::Illegal { addr, op } => {
-                    t.illegal += 1;
-                    t.first_illegal.get_or_insert((addr, op));
+            // Unpowered time runs no instruction, so there is nothing to check before it.
+            let mut stepped: Option<(u16, bool)> = None;
+            let slot = {
+                let mut sampler = Sampler { tracker: &mut st.phase, profile };
+                let cursor = &mut st.cursor;
+                let executed = &mut *executed;
+                let stepped = &mut stepped;
+                power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
+                    cursor.observe(cpu);
+                    count(executed, cpu.pc);
+                    *stepped = Some((cpu.pc, debug && debug::is_return(cpu, cpu.pc)));
+                    cpu.step()
+                })
+            };
+            if let Some(event) = slot.event {
+                match event {
+                    Event::Illegal { addr, op } => {
+                        t.illegal += 1;
+                        t.first_illegal.get_or_insert((addr, op));
+                    }
+                    Event::WatchdogReset => t.watchdog_resets += 1,
+                    _ => {}
                 }
-                Event::WatchdogReset => t.watchdog_resets += 1,
-                _ => {}
+                // An attached DCL host follows the wire while the module runs (and drains the CART).
+                if let (Some(l), Some(c)) = (st.link.as_mut(), st.cpu.bus.cart_mut()) {
+                    l.client.host.service(c);
+                }
+                t.instructions += 1;
+                since_harvest += 1;
+                if since_harvest >= HARVEST_EVERY {
+                    since_harvest = 0;
+                    harvest(st, sto_bit);
+                }
+                if let (true, Some((pc, returned))) = (debug, stepped) {
+                    if let Some(s) = dbg.after(&mut st.cpu, pc, returned, event, ledger) {
+                        stop = Some(s);
+                        break;
+                    }
+                }
             }
-            // An attached DCL host follows the wire while the module runs (and drains the CART).
-            if let (Some(l), Some(c)) = (st.link.as_mut(), st.cpu.bus.cart_mut()) {
-                l.client.host.service(c);
-            }
-            t.instructions += 1;
-            since_harvest += 1;
-            if since_harvest >= HARVEST_EVERY {
-                since_harvest = 0;
-                harvest(st, sto_bit);
-            }
-            if debug {
-                if let Some(s) = dbg.after(&mut st.cpu, pc, returned, event, ledger) {
-                    stop = Some(s);
+            match slot.edge {
+                Some(PowerEdge::On) => {
+                    after_power(st);
+                    st.plant.power_on(&mut st.cpu);
+                }
+                Some(PowerEdge::Off(_)) if limit.max.is_some() => {
+                    t.stopped_unpowered = true;
                     break;
                 }
+                _ => {}
             }
         }
         harvest(st, sto_bit);
@@ -2262,10 +2515,21 @@ impl Session {
         (t, stop)
     }
 
+    /// Runs `seconds` of emulated time, ending where [`ModulePower::run_end`] says (so runs
+    /// sliced finer end where one run would, as `harness::run_seconds_powered` does).
     fn advance_seconds(&mut self, seconds: f64) -> RunTotals {
-        // As harness::run_seconds, so the two agree state for state.
-        let end = self.st().cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
-        self.advance(Some(end), None)
+        self.advance_seconds_with(seconds, false).0
+    }
+
+    /// [`Session::advance_seconds`] with the debugger's checks when `debug` (a stop ends it early).
+    fn advance_seconds_with(&mut self, seconds: f64, debug: bool) -> (RunTotals, Option<Stop>) {
+        let st = self.st();
+        let end = st.power.run_end(st.cpu.states, seconds);
+        let (t, stop) = self.advance_with(RunLimit { end: Some(end), ..RunLimit::default() }, debug);
+        let st = self.st_mut();
+        let left = st.cpu.states;
+        st.power.ran(left, end);
+        (t, stop)
     }
 
     fn run(&mut self, len: RunLength) -> Response {
@@ -2279,12 +2543,13 @@ impl Session {
         let (t, stop) = match len {
             RunLength::Seconds(s) => {
                 check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
-                let end = self.st().cpu.states + (s * STATES_PER_SECOND as f64) as u64;
-                self.advance_with(Some(end), None, debug)
+                self.advance_seconds_with(s, debug)
             }
             RunLength::Instructions(n) => {
                 check(n > 0 && n <= MAX_RUN_INSTRUCTIONS, || format!("instructions must be 1 to {MAX_RUN_INSTRUCTIONS}"))?;
-                self.advance_with(None, Some(n), debug)
+                // Unpowered time runs no instructions (build plan D20).
+                check(self.st().power.module_on(), || "the ECU is unpowered; run by seconds".into())?;
+                self.advance_with(RunLimit { max: Some(n), ..RunLimit::default() }, debug)
             }
         };
         // Always: a run that ran forgets where the last stop rested.
@@ -2305,6 +2570,9 @@ impl Session {
             ("time_s", self.now_s().into()),
             ("pc", hex(st.cpu.pc)),
         ];
+        if t.stopped_unpowered {
+            v.push(("stopped", "unpowered".into()));
+        }
         if let Some(s) = stop {
             let mut sv = stop_value(s);
             if let (Stop::ConditionError { .. }, Value::Map(m), Some(e)) = (s, &mut sv, &self.debug.last_error) {
@@ -2471,6 +2739,8 @@ impl Session {
                 }
                 PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.expect("declared")).expect("declared"))),
             };
+            // The new plant learns where the key is (build plan D19).
+            st.plant.set_supply(st.power.supply());
             apply_inputs(st);
         }
         Ok(map([
@@ -2485,6 +2755,10 @@ impl Session {
         let Plant::Engine(e) = &mut st.plant else {
             return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
         };
+        // Nothing cranks or runs the engine with the ignition off (build plan D19).
+        if let Some(m) = s.mode {
+            power::engine_mode_allowed(st.power.key(), m)?;
+        }
         apply_engine_settings(e, &st.cpu, &s)?;
         let st = self.st();
         let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
@@ -2843,7 +3117,8 @@ impl Session {
         let pc = self.st().cpu.pc;
         self.debug.begin_step(pc);
         let log_before = self.debug.log.len() as u64 + self.debug.log_dropped;
-        let (t, stop) = self.advance_with(None, Some(count as u64), true);
+        check(self.st().power.module_on(), || "the ECU is unpowered; run by seconds".into())?;
+        let (t, stop) = self.advance_with(RunLimit { max: Some(count as u64), ..RunLimit::default() }, true);
         let pc = self.st().cpu.pc;
         self.debug.end(t.instructions, stop.as_ref(), pc, true);
         let mut v = self.run_value(&t, stop.as_ref(), log_before);
@@ -2881,7 +3156,7 @@ impl Session {
         }
         self.debug.set_goal(goal);
         let log_before = self.debug.log.len() as u64 + self.debug.log_dropped;
-        let (t, stop) = self.advance_with(Some(end), None, true);
+        let (t, stop) = self.advance_with(RunLimit { end: Some(end), ..RunLimit::default() }, true);
         let pc = self.st().cpu.pc;
         self.debug.end(t.instructions, stop.as_ref(), pc, false);
         Ok(self.run_value(&t, stop.as_ref(), log_before))
@@ -4267,7 +4542,7 @@ fn stop_value(s: &Stop) -> Value {
             v.push(("vector", hex(0x2010 + 2 * *vector as u16)));
             v.push(("from", hex(*from)));
         }
-        Stop::Returned => {}
+        Stop::Returned | Stop::Unpowered => {}
         Stop::ConditionError { addr } => v.push(("addr", hex(*addr))),
     }
     map_vec(v)
@@ -4449,16 +4724,23 @@ impl Session {
     /// the outputs. The caller has checked that the link is attached.
     fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
         let sto_bit = self.sto_bit();
+        let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
         let st = self.state.as_mut().expect("checked by execute");
         let executed = &mut self.executed;
         let mut link = st.link.take().expect("checked by the caller");
         let r = {
-            let mut m = Stepper { st: &mut *st, executed, sto_bit, since_harvest: 0 };
+            let mut m = Stepper { st: &mut *st, executed, profile, sto_bit, since_harvest: 0 };
             f(&mut link.client, &mut m)
         };
         harvest(st, sto_bit);
         st.link = Some(link);
         r
+    }
+
+    /// DCL commands run the machine (or power it on again), so they are refused while the module
+    /// is unpowered (build plan D10). `dcl_detach` and `dcl_frames` run nothing.
+    fn dcl_powered(&self, what: &str) -> Result<(), String> {
+        check(self.st().power.module_on(), || format!("{what}: the ECU is unpowered"))
     }
 
     /// The machine's state count, to tell whether a failed DCL step ran it.
@@ -4469,6 +4751,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_attach".
     fn dcl_attach(&mut self) -> Response {
         let p = self.dcl_profile("dcl_attach")?;
+        self.dcl_powered("dcl_attach")?;
         check(self.st().link.is_none(), || "dcl_attach: the DCL link is already attached".into())?;
         self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
         // The self-test line open from power-on (the profile's `sti`), unless the user set that
@@ -4513,6 +4796,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_handshake".
     fn dcl_handshake(&mut self) -> Response {
         let p = self.dcl_profile("dcl_handshake")?;
+        self.dcl_powered("dcl_handshake")?;
         let c = self.dcl_cart("dcl_handshake")?;
         // CART mode with a CCR the strategy wrote (not the hardware-reset 0x00, which start-up
         // replaces with UART mode within milliseconds): the module takes no UART message now
@@ -4552,6 +4836,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_send".
     fn dcl_send(&mut self, msg: DclMessage) -> Response {
         let p = self.dcl_profile("dcl_send")?;
+        self.dcl_powered("dcl_send")?;
         let c = self.dcl_cart("dcl_send")?;
         match msg {
             DclMessage::Uart { bytes, listen_s } => {
@@ -4596,6 +4881,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_command".
     fn dcl_command(&mut self, code: u8, nibble: u8, param: u16) -> Response {
         let p = self.dcl_profile("dcl_command")?;
+        self.dcl_powered("dcl_command")?;
         self.dcl_cart_mode("dcl_command")?;
         check(nibble <= 0xF && param <= 0x0FFF, || "dcl_command: nibble is 0-15 and param 0-4095".into())?;
         check(code != dcl::cmd::SET_BAUD.code, || "dcl_command: command 0x81 changes the rate; use dcl_baud".into())?;
@@ -4664,6 +4950,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_baud".
     fn dcl_baud(&mut self, baud: u32) -> Response {
         let p = self.dcl_profile("dcl_baud")?;
+        self.dcl_powered("dcl_baud")?;
         self.dcl_cart_mode("dcl_baud")?;
         let bits = crate::ledger::DCL_RATES.iter().position(|&b| b == baud).ok_or_else(|| format!("dcl_baud: baud is 2400, 4800, 9600 or 19200, not {baud}"))? as u8;
         let r = self.with_dcl(|d, m| d.set_baud(m, bits));
@@ -4679,6 +4966,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_pids".
     fn dcl_pids(&mut self, rows: Vec<Vec<u8>>) -> Response {
         let p = self.dcl_profile("dcl_pids")?;
+        self.dcl_powered("dcl_pids")?;
         self.dcl_cart_mode("dcl_pids")?;
         check(rows.iter().any(|r| !r.is_empty()), || "dcl_pids: no PID in the map".into())?;
         check(rows.len() <= 16 && rows.iter().flatten().all(|&p| p != 0), || "dcl_pids: up to 16 rows of PIDs 1-255".into())?;
@@ -4732,6 +5020,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_faults".
     fn dcl_faults(&mut self) -> Response {
         let p = self.dcl_profile("dcl_faults")?;
+        self.dcl_powered("dcl_faults")?;
         let baud = self.dcl_cart_mode("dcl_faults")?;
         let r = self.with_dcl(|d, m| d.read_faults(m));
         let (codes, err) = match r {
@@ -4757,6 +5046,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_koeo".
     fn dcl_koeo(&mut self, max_blocks: Option<usize>, numberless: Option<Numberless>) -> Response {
         let p = self.dcl_profile("dcl_koeo")?;
+        self.dcl_powered("dcl_koeo")?;
         let baud = self.dcl_cart_mode("dcl_koeo")?;
         let koer = self.dcl_predict(p, "dcl_koeo")?;
         let n = max_blocks.unwrap_or(if koer == Some(true) { DEFAULT_DCL_KOER_BLOCKS } else { DEFAULT_DCL_KOEO_BLOCKS });
@@ -4876,7 +5166,8 @@ impl RoutineHost for Session {
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
         let d = self.image.as_ref()?.profile()?.dashboard.as_ref()?;
-        self.state.as_ref().map(|s| A9lReadings::read_with(d, &s.cpu))
+        // An unpowered module has no readings (its RAM is lost), not zeros.
+        self.state.as_ref().filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, &s.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
@@ -4900,6 +5191,38 @@ impl RoutineHost for Session {
             return Vec::new();
         }
         self.sto_blocks()
+    }
+    /// Turn the key through the one apply point ([`power::apply_key`]), then do the host's
+    /// housekeeping for the power edge it made (on the On edge: the output history, lookups and
+    /// inputs restart, and the plant lines up its output bookkeeping again). Off and Acc power the
+    /// module off, so they need the key-cycle profile's Keep-Alive Memory range. The `key`
+    /// command and routines both come here.
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        if self.state.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        if !position.vpwr() {
+            self.need(Capability::KeyCycle, "key", "; use reset")?;
+        }
+        let st = self.st_mut();
+        let applied = power::apply_key(&mut st.power, Some(&mut st.plant), &mut st.cpu, &KeyCommand { position, release })?;
+        if applied.edge == Some(PowerEdge::On) {
+            after_power(st);
+            st.plant.power_on(&mut st.cpu);
+        }
+        Ok(())
+    }
+    /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
+    /// engine plant's mode, else the module's power alone.
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
+        Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
+    }
+    /// The phase changes the session keeps, across power cycles, as (emulated seconds, phase).
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.state.as_ref().map_or_else(Vec::new, |st| st.phase.all())
     }
 }
 
@@ -4934,6 +5257,83 @@ fn after_power(st: &mut State) {
         l.client = l.fresh_client();
     }
     apply_inputs(st);
+}
+
+/// A `key` command's release fields as a [`Release`]. START needs exactly one (none is left to
+/// [`power::apply_key`], whose refusal every host shares); the other positions take none.
+fn key_release(position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Result<Release, String> {
+    let given = hold_s.is_some() as u8 + hold as u8 + release as u8 + until as u8;
+    if position != KeyPosition::Start {
+        check(given == 0 && max_s.is_none(), || format!("key: hold_s, hold, release, until and max_s go with start, not {}", position.name()))?;
+        return Ok(Release::None);
+    }
+    check(given <= 1, || "key: give one of hold_s, hold, release or until".into())?;
+    check(max_s.is_none() || release || until, || "key: max_s goes with release or until".into())?;
+    let max_s = max_s.unwrap_or(DEFAULT_START_MAX_S);
+    check(max_s.is_finite() && max_s > 0.0 && max_s <= MAX_RUN_SECONDS, || format!("key: max_s must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+    Ok(match (hold_s, hold, release || until) {
+        (Some(s), _, _) => Release::For(s),
+        (_, true, _) => Release::Held,
+        (_, _, true) => Release::Running { max_s },
+        _ => Release::None,
+    })
+}
+
+/// One phase change as responses show it: `{t, phase}`, `t` in emulated seconds.
+fn transition(state: u64, p: StartPhase) -> Value {
+    map([("t", (state as f64 / STATES_PER_SECOND as f64).into()), ("phase", p.name().into())])
+}
+
+/// A phase reading as the `phase` command shows it.
+fn phase_value(r: &PhaseReadout) -> Value {
+    let opt_i = |v: Option<i8>| v.map_or(Value::Null, Value::from);
+    let closed = r.closed_loop.as_ref().map_or(Value::Null, |g| {
+        let band = match g.band {
+            phase::TempBand::Hot => "hot",
+            phase::TempBand::Mid => "mid",
+            phase::TempBand::Cold => "cold",
+        };
+        let chain = g.chain.iter().map(|(reason, ok)| map([("reason", reason.name().into()), ("ok", (*ok).into())])).collect();
+        map([
+            ("band", band.into()),
+            ("atmr1", g.atmr1.into()),
+            ("atmr1_need", g.atmr1_need.into()),
+            ("atmr2", g.atmr2.into()),
+            ("atmr2_need", g.atmr2_need.into()),
+            ("timers_met", g.timers_met.into()),
+            ("ego_switches", g.ego_switches.into()),
+            ("ego_need", g.ego_need.into()),
+            ("chain", Value::List(chain)),
+        ])
+    });
+    map([
+        ("phase", r.phase.name().into()),
+        ("source", r.source.name().into()),
+        ("estimated", (r.source != phase::PhaseSource::Strategy).into()),
+        ("key", r.key.name().into()),
+        ("module_on", r.module_on.into()),
+        ("starter", r.key.starter().into()),
+        ("region", r.region.map(|g| g.name()).into()),
+        ("open_reason", r.open_reason.map(|o| o.name()).into()),
+        ("open_operands", r.open_operands.map_or(Value::Null, |(a, b)| map([("a", a.into()), ("b", b.into())]))),
+        ("pump_on", r.pump_on.into()),
+        ("prime_left_s", r.prime_left_s.into()),
+        ("after_start_left_s", r.after_start_left_s.into()),
+        ("closed_loop", closed),
+        ("iscflg", opt_i(r.isc_mode)),
+        ("start_ect_f", r.start_ect_f.into()),
+        ("putmr_s", r.putmr_s.into()),
+        ("tslpip_s", r.tslpip_s.into()),
+        ("atmr1", r.atmr1.into()),
+        ("atmr2", r.atmr2.into()),
+        ("apt", opt_i(r.apt)),
+        ("egosss", r.egosss.into()),
+        ("wrmego", r.wrmego.into()),
+        ("chkair", r.chkair.into()),
+        ("fmem", r.fmem.into()),
+        ("warm_up_cycle_counted", r.warm_up_cycle_counted.into()),
+        ("kam_error", r.kam_error.into()),
+    ])
 }
 
 /// Pins driven by a square-wave generator or by the plant (their level entries do nothing).

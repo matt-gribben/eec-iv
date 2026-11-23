@@ -22,11 +22,15 @@
 //!
 //! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0-5`,
 //! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `ambient C`,
-//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`,
+//! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `key off|acc|on` (also `run`,
+//! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
+//! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok` (all three put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
-//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `log TEXT`,
+//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect phase NAME`
+//! and `wait until phase NAME [timeout S]`, `expect phases A B C ...` (the phases seen since the
+//! routine started include these, in this order), `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
 //! Values are checked as the text is read: engine controls against the ranges of the session's
@@ -38,17 +42,22 @@
 //! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`,
 //! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
 //! the dashboard profile's `spark_adv`), `saw` (EDIS: SAW high time in the latest read window, µs);
-//! flags `running`, `stalled`, `cranking`, `synced`, `closed-loop`, `ign-los` (the ignition is
-//! on its limp-home timing), `msd` (EDIS multi-spark), `edis-synced` (an EDIS has crank sync).
+//! `atmr1` (the strategy's after-start timer, s); flags `running`, `stalled`, `cranking`, `synced`,
+//! `closed-loop`, `ign-los` (the ignition is on its limp-home timing), `msd` (EDIS multi-spark),
+//! `edis-synced` (an EDIS has crank sync), `powered` (the module has VPWR), `fuel-pump` (the
+//! strategy runs the pump), `starter` (the key is at START); and `phase`, the start phase
+//! (`crate::phase::StartPhase` names, e.g. `prime`, `crank`, `closed-loop`).
 //!
 //! The runner is driven by a [`RoutineHost`]: the UI's machine, or [`BenchHost`] here for tests
 //! and the command line.
 
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, Event};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
-use crate::harness;
+use crate::harness::{self, InputModel, RunSummary};
 use crate::periph::STATES_PER_SECOND;
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
+use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
 use crate::sto::{PulseClass, StoBlock};
 use std::fmt;
 
@@ -64,6 +73,9 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("hot-restart.routine", include_str!("../routines/hot-restart.routine")),
     ("stall.routine", include_str!("../routines/stall.routine")),
     ("edis-los.routine", include_str!("../routines/edis-los.routine")),
+    ("key-start.routine", include_str!("../routines/key-start.routine")),
+    ("cold-start-key.routine", include_str!("../routines/cold-start-key.routine")),
+    ("flood-clear.routine", include_str!("../routines/flood-clear.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -105,10 +117,15 @@ pub enum Signal {
     IgnLos,
     Msd,
     EdisSynced,
+    Phase,
+    Powered,
+    FuelPump,
+    Starter,
+    Atmr1,
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 26] = [
+    const NAMES: [(&'static str, Signal); 31] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -135,6 +152,11 @@ impl Signal {
         ("ign-los", Signal::IgnLos),
         ("msd", Signal::Msd),
         ("edis-synced", Signal::EdisSynced),
+        ("phase", Signal::Phase),
+        ("powered", Signal::Powered),
+        ("fuel-pump", Signal::FuelPump),
+        ("starter", Signal::Starter),
+        ("atmr1", Signal::Atmr1),
     ];
 
     fn parse(s: &str) -> Option<Signal> {
@@ -147,11 +169,14 @@ impl Signal {
 
     /// Read from the module's RAM, so available without the engine simulator.
     fn module_only(self) -> bool {
-        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd)
+        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd | Signal::Phase | Signal::FuelPump | Signal::Atmr1)
     }
 
     fn is_flag(self) -> bool {
-        matches!(self, Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced)
+        matches!(
+            self,
+            Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced | Signal::Powered | Signal::FuelPump | Signal::Starter
+        )
     }
 }
 
@@ -165,6 +190,18 @@ pub enum Cmp {
     Range(f64, f64),
     /// A flag is set (or, with `false`, clear).
     Is(bool),
+    /// The start phase is this one (the `phase` signal's value is [`phase_code`]).
+    Phase(StartPhase),
+}
+
+/// The `phase` signal's value for `p`: its index in [`StartPhase::ALL`].
+pub fn phase_code(p: StartPhase) -> f64 {
+    StartPhase::ALL.iter().position(|&q| q == p).expect("every phase is in ALL") as f64
+}
+
+/// The phase a `phase` signal value stands for.
+pub fn phase_of(v: f64) -> Option<StartPhase> {
+    (v >= 0.0 && v.fract() == 0.0).then(|| StartPhase::ALL.get(v as usize).copied()).flatten()
 }
 
 impl Cmp {
@@ -177,6 +214,7 @@ impl Cmp {
             Cmp::Eq(x) => (v - x).abs() < 1e-9,
             Cmp::Range(a, b) => v >= a && v <= b,
             Cmp::Is(b) => (v != 0.0) == b,
+            Cmp::Phase(p) => phase_of(v) == Some(p),
         }
     }
 }
@@ -192,6 +230,7 @@ impl fmt::Display for Cmp {
             Cmp::Range(a, b) => write!(f, "in {a}..{b}"),
             Cmp::Is(true) => write!(f, "set"),
             Cmp::Is(false) => write!(f, "clear"),
+            Cmp::Phase(p) => f.write_str(p.name()),
         }
     }
 }
@@ -217,6 +256,10 @@ pub enum Action {
     Warmup(f64),
     Sti(bool),
     KeyCycle,
+    /// The key to Off, Acc or On.
+    Key(KeyPosition),
+    /// The key to START: springing back after this many seconds, or (`None`) when the engine runs.
+    KeyStart(Option<f64>),
     /// The ignition module (`auto`: from the calibration).
     Ignition(IgnitionChoice),
     /// The module's spark output wire: true = disconnected.
@@ -227,6 +270,8 @@ pub enum Action {
     WaitUntil { signal: Signal, cmp: Cmp, timeout: f64 },
     Expect { signal: Signal, cmp: Cmp },
     ExpectCodes(Vec<u16>),
+    /// The phases seen since the routine started include these, in this order.
+    ExpectPhases(Vec<StartPhase>),
     Log(String),
 }
 
@@ -299,6 +344,9 @@ fn parse_cmp(line: usize, signal: Signal, words: &[&str], negate: bool) -> Resul
         return Ok((Cmp::Is(!negate), 0));
     }
     let err = |m: String| ParseError { line, message: m };
+    if signal == Signal::Phase {
+        return Ok((Cmp::Phase(parse_phase(line, words.first().copied())?), 1));
+    }
     let first = words.first().ok_or_else(|| err(format!("{} needs a comparison, e.g. '>= 30' or '650..900'", signal.name())))?;
     if let Some((a, b)) = first.split_once("..") {
         let (a, b) = (num(line, Some(a), "range start")?, num(line, Some(b), "range end")?);
@@ -314,6 +362,15 @@ fn parse_cmp(line: usize, signal: Signal, words: &[&str], negate: bool) -> Resul
         op => return Err(err(format!("unknown comparison '{op}' (use <, <=, >, >=, == or A..B)"))),
     };
     Ok((cmp, 2))
+}
+
+/// A start phase by name.
+fn parse_phase(line: usize, s: Option<&str>) -> Result<StartPhase, ParseError> {
+    let s = s.ok_or_else(|| ParseError { line, message: "phase needs a name, e.g. 'closed-loop'".into() })?;
+    StartPhase::parse(s).ok_or_else(|| ParseError {
+        line,
+        message: format!("unknown phase '{s}' (known: {})", StartPhase::ALL.iter().map(|p| p.name()).collect::<Vec<_>>().join(", ")),
+    })
 }
 
 fn parse_signal(line: usize, s: Option<&str>) -> Result<Signal, ParseError> {
@@ -415,6 +472,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 _ => return Err(err("sti: use 'sti ground' or 'sti open'".into())),
             },
             "key" if words.get(1) == Some(&"cycle") => Action::KeyCycle,
+            "key" => match (words.get(1).copied().and_then(KeyPosition::parse), &words[2.min(words.len())..]) {
+                (Some(KeyPosition::Start), []) => Action::KeyStart(None),
+                (Some(KeyPosition::Start), ["for", s]) => Action::KeyStart(Some(seconds(line, Some(s), "START hold")?)),
+                (Some(p), []) if p != KeyPosition::Start => Action::Key(p),
+                _ => return Err(err("key: use 'key off', 'key acc', 'key on', 'key start', 'key start for SECONDS' or 'key cycle'".into())),
+            },
             "ignition" => match words.get(1).copied().and_then(IgnitionChoice::parse) {
                 Some(i) => Action::Ignition(i),
                 None => return Err(err("ignition: use auto, tfi, edis-4, edis-6 or edis-8".into())),
@@ -448,6 +511,13 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Action::WaitUntil { signal, cmp, timeout }
             }
             "wait" => Action::Wait(seconds(line, words.get(1).copied(), "seconds")?),
+            "expect" if words.get(1) == Some(&"phases") => {
+                let phases = words[2..].iter().map(|w| parse_phase(line, Some(w))).collect::<Result<Vec<_>, _>>()?;
+                if phases.is_empty() {
+                    return Err(err("expect phases needs at least one phase".into()));
+                }
+                Action::ExpectPhases(phases)
+            }
             "expect" if words.get(1) == Some(&"codes") => {
                 let codes = words[2..]
                     .iter()
@@ -504,6 +574,19 @@ pub trait RoutineHost {
     fn key_cycle(&mut self) -> Result<(), String>;
     /// STO blocks decoded since the last load, reset or key cycle.
     fn codes(&mut self) -> Vec<StoBlock>;
+    /// Turn the ignition key ([`crate::power::apply_key`] on a host with module power). Off and
+    /// Acc power the module off, so they need a key-cycle profile.
+    fn set_key(&mut self, _position: KeyPosition, _release: Release) -> Result<(), String> {
+        Err("No key switch".into())
+    }
+    /// The start phase now (`None` on a host without module power).
+    fn phase(&self) -> Option<PhaseReadout> {
+        None
+    }
+    /// The phase changes the host keeps, across power cycles, as (emulated seconds, phase).
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -560,6 +643,8 @@ pub struct RoutineRun {
     pub current_line: usize,
     /// STI is grounded by this routine (released if it ends early).
     sti_held: bool,
+    /// A `key start` step of this routine holds the key at START (released if it ends early).
+    starter_held: bool,
     /// The warm-up rate the routine found, if it changed it (put back when it ends).
     warmup_was: Option<f64>,
     /// The ignition fault switches and ignition choice the routine found, if it changed them
@@ -581,6 +666,7 @@ impl RoutineRun {
             pending: Pending::None,
             current_line: 0,
             sti_held: false,
+            starter_held: false,
             warmup_was: None,
             faults_was: None,
             ignition_was: None,
@@ -615,12 +701,21 @@ impl RoutineRun {
     }
 
     /// Ends the run, putting back what it should not leave behind: a grounded STI (the module
-    /// would stay in self-test), a sped-up warm-up, ignition faults and a forced ignition.
-    /// Throttle, gear and the rest stay as they are, like a driver taking their hands off.
+    /// would stay in self-test), the key held at START, a sped-up warm-up, ignition faults and a
+    /// forced ignition. Throttle, gear and the rest stay as they are, like a driver taking their
+    /// hands off.
     pub fn end(&mut self, host: &mut dyn RoutineHost, status: RunStatus) {
         if self.sti_held {
             host.set_sti(false);
             self.sti_held = false;
+        }
+        if self.starter_held {
+            // Only while the key is still at START: once it has sprung back, or a later step moved
+            // it, turning it to On would undo that.
+            if host.phase().is_some_and(|r| r.key == KeyPosition::Start) {
+                let _ = host.set_key(KeyPosition::On, Release::None);
+            }
+            self.starter_held = false;
         }
         if let (Some(rate), Some(e)) = (self.warmup_was.take(), host.engine()) {
             e.ctl.warmup_rate = rate;
@@ -673,7 +768,7 @@ impl RoutineRun {
                     if now < deadline {
                         return;
                     }
-                    let shown = value(host, signal).map_or(NO_VALUE.into(), |v| format!("{v:.1}"));
+                    let shown = value(host, signal).map_or(NO_VALUE.into(), |v| if signal == Signal::Phase { shown(signal, v) } else { format!("{v:.1}") });
                     let msg = format!("Timeout: {} {cmp} ({shown})", signal.name());
                     self.push(t, self.current_line, LogKind::Fail, msg.clone());
                     if abort_on_timeout {
@@ -684,6 +779,8 @@ impl RoutineRun {
             }
         }
         self.pending = Pending::None;
+        // A `key start` step is over: the key has sprung back (or springs back at the next slot).
+        self.starter_held = false;
         // Start steps until one waits.
         while let Some(step) = self.routine.steps.get(self.next).cloned() {
             self.next += 1;
@@ -711,6 +808,13 @@ impl RoutineRun {
         let note = |r: &mut RoutineRun, s: String| r.push(t, line, LogKind::Step, s);
         match &step.action {
             Action::Start => {
+                // With the key Off or Acc the engine cannot crank (build plan D19): stop at once
+                // rather than wait out the timeout.
+                if host.phase().is_some_and(|r| !r.key.ignition()) {
+                    self.push(t, line, LogKind::Fail, "start: Ignition off".into());
+                    self.end(host, RunStatus::Aborted("Ignition off".into()));
+                    return false;
+                }
                 if let Some(e) = host.engine() {
                     if e.ctl.mode != EngineMode::Run {
                         e.ctl.mode = EngineMode::Crank;
@@ -837,6 +941,33 @@ impl RoutineRun {
                     self.end(host, RunStatus::Aborted(e));
                 }
             },
+            &Action::Key(position) => match host.set_key(position, Release::None) {
+                Ok(()) => note(self, format!("key {}", position.name())),
+                Err(e) => {
+                    self.push(t, line, LogKind::Fail, format!("key {}: {e}", position.name()));
+                    self.end(host, RunStatus::Aborted(e));
+                }
+            },
+            &Action::KeyStart(hold) => {
+                let release = hold.map_or(Release::Running { max_s: START_TIMEOUT_S }, Release::For);
+                if let Err(e) = host.set_key(KeyPosition::Start, release) {
+                    self.push(t, line, LogKind::Fail, format!("key start: {e}"));
+                    self.end(host, RunStatus::Aborted(e));
+                    return false;
+                }
+                self.starter_held = true;
+                match hold {
+                    Some(s) => {
+                        note(self, format!("key start for {s} s"));
+                        self.pending = Pending::Until(now + s);
+                    }
+                    None => {
+                        note(self, "key start: cranking".into());
+                        self.pending = Pending::Condition { signal: Signal::Running, cmp: Cmp::Is(true), deadline: now + START_TIMEOUT_S, abort_on_timeout: true };
+                    }
+                }
+                return true;
+            }
             &Action::Wait(s) => {
                 note(self, format!("wait {s} s"));
                 self.pending = Pending::Until(now + s);
@@ -865,6 +996,23 @@ impl RoutineRun {
                     None => self.push(t, line, LogKind::Fail, format!("codes: wanted {want_s}, none sent")),
                 }
             }
+            Action::ExpectPhases(want) => {
+                let names = |ps: &[StartPhase]| ps.iter().map(|p| p.name()).collect::<Vec<_>>().join(" ");
+                let want_s = names(want);
+                if host.phase().is_none() {
+                    self.push(t, line, LogKind::Fail, format!("phases {want_s}: not available"));
+                } else {
+                    let t0 = self.t0.unwrap_or(now);
+                    let seen: Vec<StartPhase> = host.phase_history().into_iter().filter(|&(at, _)| at >= t0).map(|(_, p)| p).collect();
+                    let mut rest = seen.iter();
+                    if want.iter().all(|w| rest.any(|p| p == w)) {
+                        self.push(t, line, LogKind::Pass, format!("phases {want_s}"));
+                    } else {
+                        let seen_s = if seen.is_empty() { "none".to_string() } else { names(&seen) };
+                        self.push(t, line, LogKind::Fail, format!("phases: wanted {want_s}, saw {seen_s}"));
+                    }
+                }
+            }
             Action::Log(s) => self.push(t, line, LogKind::Info, s.clone()),
         }
         false
@@ -882,24 +1030,32 @@ impl Routine {
         self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_)))
     }
 
-    /// Whether any step is a key cycle (a key-cycle profile).
+    /// Whether any step is a key cycle or turns the key to Off or Acc, which power the module off
+    /// (a key-cycle profile).
     pub fn uses_key_cycle(&self) -> bool {
-        self.steps.iter().any(|s| matches!(s.action, Action::KeyCycle))
+        self.steps.iter().any(|s| matches!(s.action, Action::KeyCycle | Action::Key(KeyPosition::Off | KeyPosition::Acc)))
     }
 }
 
 /// Steps that mean nothing without the engine simulator. (`stop` does nothing without one, so a
-/// self-test routine that starts with it also runs on the bench.)
+/// self-test routine that starts with it also runs on the bench.) The key needs it only for
+/// START (a starter to crank); the start phase is the strategy's.
 fn needs_engine(a: &Action) -> bool {
     match a {
-        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Wait(_) | Action::ExpectCodes(_) | Action::Log(_) => false,
+        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPhases(_) | Action::Log(_) => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }
 }
 
 fn shown(signal: Signal, v: f64) -> String {
-    if signal.is_flag() { if v != 0.0 { "set".into() } else { "clear".into() } } else { format!("{v:.1}") }
+    if signal == Signal::Phase {
+        phase_of(v).map_or(NO_VALUE.into(), |p| p.name().into())
+    } else if signal.is_flag() {
+        if v != 0.0 { "set".into() } else { "clear".into() }
+    } else {
+        format!("{v:.1}")
+    }
 }
 
 fn control(host: &mut dyn RoutineHost, what: Ramp) -> f64 {
@@ -922,8 +1078,19 @@ fn set_control(host: &mut dyn RoutineHost, what: Ramp, v: f64) {
 
 /// Current value of `signal` (flags are 1 or 0).
 pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
-    let r = host.readings();
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
+    // The start phase and the key, from the host's phase reading.
+    match signal {
+        Signal::Phase => return host.phase().map(|r| phase_code(r.phase)),
+        Signal::Powered => return host.phase().map(|r| flag(r.module_on)),
+        // The pump's output bit is only read through the phase profile; an estimated phase
+        // has none.
+        Signal::FuelPump => return host.phase().filter(|r| r.source == PhaseSource::Strategy).map(|r| flag(r.pump_on)),
+        Signal::Starter => return host.phase().map(|r| flag(r.key.starter())),
+        Signal::Atmr1 => return host.phase().and_then(|r| r.atmr1),
+        _ => {}
+    }
+    let r = host.readings();
     match signal {
         Signal::EcuRpm => return r.map(|r| r.rpm),
         Signal::EcuEctF => return r.map(|r| r.ect_f),
@@ -963,17 +1130,28 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
     })
 }
 
-/// A module with the engine simulator, without the UI: for tests and `eec-run --routine`.
+/// A module with the engine simulator, without the UI: for tests and `eec-run --routine`. It has
+/// module power (the key starts On, powered) and the phase history, as the session does.
 pub struct BenchHost {
     pub cpu: Cpu,
     pub engine: EngineSim,
+    pub power: ModulePower,
+    pub phase: PhaseTracker,
+    /// The ledger's phase profile, when it declares one that resolves.
+    phase_profile: Option<PhaseProfile>,
 }
 
 impl BenchHost {
-    /// The STO log must cover a whole routine (the UI drains it after every run instead).
+    /// The STO log must cover a whole routine (the UI drains it after every run instead). With a
+    /// key-cycle profile the key can power the module off (its Keep-Alive Memory range); without
+    /// one the module never powers off.
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (the KAM range Off and Acc need).
     pub fn new(mut cpu: Cpu, engine: EngineSim) -> BenchHost {
         cpu.bus.periph.lso_log_limit = 5_000_000;
-        BenchHost { cpu, engine }
+        let l = engine.cfg.ledger.ledger();
+        let power = ModulePower::new(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()));
+        let phase_profile = PhaseProfile::from_ledger(l).ok();
+        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile }
     }
 
     /// Run `routine` to the end (or until `max_s` of emulated time), polling every 20 ms.
@@ -982,7 +1160,7 @@ impl BenchHost {
         let end = self.now_s() + max_s;
         run.poll(self);
         while run.is_running() && self.now_s() < end {
-            harness::run_seconds(&mut self.cpu, &mut self.engine, 0.02);
+            self.run_seconds(0.02);
             run.poll(self);
         }
         if run.is_running() {
@@ -990,11 +1168,42 @@ impl BenchHost {
         }
         run
     }
+
+    /// Run `seconds` of emulated time slot by slot ([`power::slot`]: the engine, the key and the
+    /// module's power, then an instruction or unpowered time, then the phase sample). The run ends
+    /// where [`ModulePower::run_end`] says, so runs sliced finer end where one run would.
+    pub fn run_seconds(&mut self, seconds: f64) -> RunSummary {
+        let end = self.power.run_end(self.cpu.states, seconds);
+        let mut s = RunSummary::default();
+        while self.cpu.states < end {
+            let mut sampler = Sampler { tracker: &mut self.phase, profile: self.phase_profile.as_ref() };
+            let slot = power::slot(&mut self.cpu, &mut self.engine, &mut self.power, Some(&mut sampler), Cpu::step);
+            match slot.event {
+                Some(Event::Illegal { .. }) => s.illegal += 1,
+                Some(Event::WatchdogReset) => s.watchdog_resets += 1,
+                _ => {}
+            }
+            s.instructions += slot.event.is_some() as u64;
+            if slot.edge == Some(PowerEdge::On) {
+                self.powered_up();
+            }
+        }
+        self.power.ran(self.cpu.states, end);
+        s
+    }
+
+    /// After a power-on edge: the engine lines up its output bookkeeping again, and the STO record
+    /// restarts, as after a key cycle.
+    fn powered_up(&mut self) {
+        self.engine.power_on(&mut self.cpu);
+        self.cpu.bus.periph.clear_lso_log();
+    }
 }
 
 /// The engine's ledger gates the hooks as the session's does: readings need a dashboard profile
-/// (always there, since `engine` requires it), STI and codes a self-test profile, and key cycles
-/// a key-cycle profile.
+/// (always there, since `engine` requires it), STI and codes a self-test profile, key cycles and
+/// key Off/Acc a key-cycle profile, and the strategy's phase a phase profile (estimated from the
+/// engine without one).
 impl RoutineHost for BenchHost {
     fn now_s(&self) -> f64 {
         self.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64
@@ -1004,7 +1213,8 @@ impl RoutineHost for BenchHost {
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        Some(A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
+        // An unpowered module has no readings (its RAM is lost), not zeros.
+        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
@@ -1014,14 +1224,19 @@ impl RoutineHost for BenchHost {
         let pins = if grounded { p.hsi_pins() & !m } else { p.hsi_pins() | m };
         p.set_hsi_pins(pins);
     }
+    /// The legacy zero-time key cycle; refused while the key is Off or Acc, before anything
+    /// changes.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle".
     fn key_cycle(&mut self) -> Result<(), String> {
         let l = self.engine.cfg.ledger.ledger();
         let Some(k) = l.profile.key_cycle.as_ref() else {
             return Err(format!("key cycle needs a key-cycle profile, and {} has none", l.title()));
         };
+        if !self.power.key().vpwr() {
+            return Err("Ignition off".into());
+        }
         self.engine.key_off(&mut self.cpu);
-        harness::key_cycle(&mut self.cpu, k.kam.clone());
+        power::key_cycle(&mut self.cpu, &mut self.power, k.kam.clone())?;
         self.cpu.bus.periph.clear_lso_log();
         Ok(())
     }
@@ -1031,6 +1246,25 @@ impl RoutineHost for BenchHost {
             Some(t) => harness::sto_blocks(&self.cpu, t.sto_bit),
             None => Vec::new(),
         }
+    }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        let l = self.engine.cfg.ledger.ledger();
+        if !position.vpwr() && l.profile.key_cycle.as_ref().is_none() {
+            return Err(format!("key {} needs a key-cycle profile, and {} has none", position.name(), l.title()));
+        }
+        let applied = power::apply_key(&mut self.power, Some(&mut self.engine), &mut self.cpu, &KeyCommand { position, release })?;
+        if applied.edge == Some(PowerEdge::On) {
+            self.powered_up();
+        }
+        Ok(())
+    }
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        Some(phase::read(self.phase_profile.as_ref(), &self.cpu, &self.power, Some(&self.engine)))
+    }
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.phase.all()
     }
 }
 
@@ -1135,6 +1369,220 @@ mod tests {
         assert!(Signal::SparkCmd.module_only() && !Signal::Saw.module_only());
         for (text, part) in [("ignition dis\n", "edis-4"), ("coil E open\n", "A, B, C or D"), ("coil A\n", "coil B open"), ("spark-out\n", "spark-out open")] {
             assert!(parse(text).unwrap_err().message.contains(part), "{text:?}");
+        }
+    }
+
+    /// T21: the key and phase lines parse to their actions.
+    #[test]
+    fn key_and_phase_lines_parse() {
+        let text = "key off\nkey acc\nkey run\nkey ii\nkey start for 2\nkey start\nkey iii\nexpect phase closed-loop\nwait until phase prime timeout 3\nexpect phases power-up prime key-on\nexpect powered\nexpect not fuel-pump\nexpect starter\nexpect atmr1 >= 45\nkey cycle\n";
+        let actions: Vec<_> = parse(text).unwrap().steps.into_iter().map(|s| s.action).collect();
+        use StartPhase::*;
+        assert_eq!(actions, [
+            Action::Key(KeyPosition::Off),
+            Action::Key(KeyPosition::Acc),
+            Action::Key(KeyPosition::On),
+            Action::Key(KeyPosition::On),
+            Action::KeyStart(Some(2.0)),
+            Action::KeyStart(None),
+            Action::KeyStart(None),
+            Action::Expect { signal: Signal::Phase, cmp: Cmp::Phase(ClosedLoop) },
+            Action::WaitUntil { signal: Signal::Phase, cmp: Cmp::Phase(Prime), timeout: 3.0 },
+            Action::ExpectPhases(vec![PowerUp, Prime, KeyOn]),
+            Action::Expect { signal: Signal::Powered, cmp: Cmp::Is(true) },
+            Action::Expect { signal: Signal::FuelPump, cmp: Cmp::Is(false) },
+            Action::Expect { signal: Signal::Starter, cmp: Cmp::Is(true) },
+            Action::Expect { signal: Signal::Atmr1, cmp: Cmp::Ge(45.0) },
+            Action::KeyCycle,
+        ]);
+    }
+
+    /// T21: a negative or non-finite START hold, an unknown position or phase, and stray words
+    /// are refused with the line.
+    #[test]
+    fn key_and_phase_lines_are_checked() {
+        for (text, part) in [
+            ("key start for -1\n", "must not be negative"),
+            ("key start for nan\n", "not a finite number"),
+            ("key sideways\n", "key: use"),
+            ("key\n", "key: use"),
+            ("key on now\n", "key: use"),
+            ("key start in 2\n", "key: use"),
+            ("expect phase idling\n", "unknown phase 'idling'"),
+            ("wait until phase crank-ish timeout 2\n", "unknown phase 'crank-ish'"),
+            ("expect phases crank flying\n", "unknown phase 'flying'"),
+            ("expect phases\n", "at least one phase"),
+            ("wait until phase\n", "phase needs a name"),
+            ("expect phase crank now\n", "unexpected 'now'"),
+            ("expect not phase crank\n", "only applies to flags"),
+        ] {
+            let e = parse(text).unwrap_err();
+            assert!(e.message.contains(part) && e.line == 1, "{text:?}: {e}");
+        }
+    }
+
+    /// T39: `key off` and `key acc` power the module off, so a routine with them needs the
+    /// key-cycle profile, as `key cycle` does; `key on` and START do not. Only START needs the
+    /// engine (a starter to crank), and the phase lines read the strategy.
+    #[test]
+    fn key_off_lines_need_key_cycle() {
+        for (text, uses) in [("key off\n", true), ("key acc\n", true), ("key i\n", true), ("key cycle\n", true), ("key on\n", false), ("key start for 1\n", false), ("key start\n", false)] {
+            assert_eq!(parse(text).unwrap().uses_key_cycle(), uses, "{text:?}");
+        }
+        for (text, engine) in [
+            ("key start\n", true),
+            ("key start for 1\n", true),
+            ("key off\nkey acc\nkey on\nexpect phases prime\nexpect phase crank\nwait until fuel-pump timeout 2\nexpect atmr1 > 1\n", false),
+        ] {
+            assert_eq!(parse(text).unwrap().needs_engine(), engine, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn phase_values_round_trip() {
+        for p in StartPhase::ALL {
+            assert_eq!(phase_of(phase_code(p)), Some(p));
+            assert!(Cmp::Phase(p).test(phase_code(p)));
+            assert_eq!(shown(Signal::Phase, phase_code(p)), p.name());
+            assert_eq!(Cmp::Phase(p).to_string(), p.name());
+        }
+        assert!(!Cmp::Phase(StartPhase::Prime).test(phase_code(StartPhase::Crank)));
+        for v in [-1.0, 0.5, StartPhase::ALL.len() as f64] {
+            assert_eq!(phase_of(v), None, "{v}");
+        }
+    }
+
+    /// A host with a key and a phase history but no machine: the clock moves only when the test
+    /// says so.
+    struct KeyHost {
+        t: f64,
+        engine: EngineSim,
+        key: KeyPosition,
+        history: Vec<(f64, StartPhase)>,
+        keys: Vec<(KeyPosition, Release)>,
+        source: PhaseSource,
+    }
+
+    impl KeyHost {
+        fn new() -> KeyHost {
+            KeyHost { t: 10.0, engine: EngineSim::a9l(), key: KeyPosition::On, history: Vec::new(), keys: Vec::new(), source: PhaseSource::Strategy }
+        }
+    }
+
+    impl RoutineHost for KeyHost {
+        fn now_s(&self) -> f64 {
+            self.t
+        }
+        fn engine(&mut self) -> Option<&mut EngineSim> {
+            Some(&mut self.engine)
+        }
+        fn readings(&self) -> Option<A9lReadings> {
+            None
+        }
+        fn set_sti(&mut self, _: bool) {}
+        fn key_cycle(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn codes(&mut self) -> Vec<StoBlock> {
+            Vec::new()
+        }
+        fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+            self.keys.push((position, release));
+            self.key = position;
+            Ok(())
+        }
+        fn phase(&self) -> Option<PhaseReadout> {
+            let phase = self.history.last().map_or(StartPhase::KeyOn, |h| h.1);
+            Some(PhaseReadout::bare(phase, self.source, self.key, self.key.vpwr()))
+        }
+        fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+            self.history.clone()
+        }
+    }
+
+    /// T44 (unit): `start` with the key off ends the routine at once with "Ignition off".
+    #[test]
+    fn start_with_the_ignition_off_aborts_at_once() {
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("key off\nstart\nwait 5\n").unwrap());
+        run.poll(&mut host);
+        assert_eq!(run.status, RunStatus::Aborted("Ignition off".into()));
+        assert_eq!(run.log.last().map(|l| (l.line, l.kind, l.text.as_str())), Some((2, LogKind::Fail, "start: Ignition off")));
+        assert_eq!(host.engine.ctl.mode, EngineMode::Off, "nothing cranked");
+    }
+
+    /// `key start` holds START until the engine runs (with START_TIMEOUT_S as the key's own
+    /// deadline); a routine stopped while the key is still at START turns it back to On, and one
+    /// stopped after the key left START leaves the key alone.
+    #[test]
+    fn a_stopped_routine_releases_the_starter() {
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("key start\nwait 1\n").unwrap());
+        run.poll(&mut host);
+        assert_eq!(host.keys, [(KeyPosition::Start, Release::Running { max_s: START_TIMEOUT_S })]);
+        host.t += 1.0;
+        run.poll(&mut host);
+        run.cancel(&mut host);
+        assert_eq!(host.keys.last(), Some(&(KeyPosition::On, Release::None)));
+        assert_eq!(host.key, KeyPosition::On);
+
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("key start for 3\nwait 1\n").unwrap());
+        run.poll(&mut host);
+        assert_eq!(host.keys, [(KeyPosition::Start, Release::For(3.0))]);
+        host.key = KeyPosition::On; // sprang back
+        run.cancel(&mut host);
+        assert_eq!(host.keys.len(), 1, "the key had left START");
+
+        // Once the step is over the routine no longer holds the key.
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("key start for 0.5\nwait 5\n").unwrap());
+        run.poll(&mut host);
+        host.t += 0.5;
+        run.poll(&mut host);
+        run.cancel(&mut host);
+        assert_eq!(host.keys.len(), 1);
+    }
+
+    /// `expect phases` looks at the phases since the routine started, in order, and allows
+    /// others between them.
+    #[test]
+    fn expect_phases_is_an_ordered_subsequence_since_the_start() {
+        let mut host = KeyHost::new();
+        host.history = vec![(9.0, StartPhase::Crank), (10.5, StartPhase::PowerUp), (11.0, StartPhase::Prime), (12.0, StartPhase::KeyOn), (13.0, StartPhase::Crank)];
+        let text = "wait 5\nexpect phases power-up prime crank\nexpect phases prime power-up\nexpect phases crank crank\nexpect phase crank\n";
+        let mut run = RoutineRun::new(parse(text).unwrap());
+        run.poll(&mut host);
+        host.t += 5.0;
+        run.poll(&mut host);
+        let checks: Vec<(LogKind, &str)> = run.log.iter().filter(|l| l.kind != LogKind::Step && l.line > 0).map(|l| (l.kind, l.text.as_str())).collect();
+        assert_eq!(checks, [
+            (LogKind::Pass, "phases power-up prime crank"),
+            (LogKind::Fail, "phases: wanted prime power-up, saw power-up prime key-on crank"),
+            (LogKind::Fail, "phases: wanted crank crank, saw power-up prime key-on crank"),
+            (LogKind::Pass, "phase crank: crank"),
+        ]);
+    }
+
+    /// The fuel pump is a strategy RAM read: on a host whose phase is estimated (from the engine
+    /// plant or the module's power) it is not available, rather than a confident "clear".
+    #[test]
+    fn fuel_pump_needs_the_strategy_phase() {
+        let text = "expect not fuel-pump\nexpect fuel-pump\n";
+        let checks = |source: PhaseSource| {
+            let mut host = KeyHost::new();
+            host.source = source;
+            let mut run = RoutineRun::new(parse(text).unwrap());
+            run.poll(&mut host);
+            run.log.iter().filter(|l| l.kind != LogKind::Step && l.line > 0).map(|l| (l.kind, l.text.clone())).collect::<Vec<_>>()
+        };
+        assert_eq!(checks(PhaseSource::Strategy), [(LogKind::Pass, "fuel-pump clear: clear".to_string()), (LogKind::Fail, "fuel-pump set: clear".to_string())]);
+        for source in [PhaseSource::Plant, PhaseSource::PowerOnly] {
+            assert_eq!(
+                checks(source),
+                [(LogKind::Fail, "fuel-pump clear: not available".to_string()), (LogKind::Fail, "fuel-pump set: not available".to_string())],
+                "{source:?}"
+            );
         }
     }
 

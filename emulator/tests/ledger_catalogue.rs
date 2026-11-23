@@ -63,7 +63,7 @@ fn profile_side(l: &StrategyLedger) -> String {
 }
 
 /// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
-/// golden file, with exactly its images as members, and the 8 EEC-V groups; GUFB's capabilities
+/// golden file, with exactly its images as members, and the 14 EEC-V groups; GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; no other ledger
 /// declares a capability, has a profile, a definition or a signature, except the DCL profile of
 /// X1L and CBAZA (their only capability).
@@ -75,10 +75,15 @@ fn catalogue_ledgers_load() {
     assert_eq!(keys.len(), 53);
     assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     assert_eq!(reg.ledgers.len(), 53, "one ledger per key");
-    assert_eq!(reg.groups.len(), 8);
+    assert_eq!(reg.groups.len(), 14);
     assert_eq!(
         reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
-        ["eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-NGIC9", "eecv-NGICA", "eecv-RZASA", "eecv-RZAU1"].into_iter().collect()
+        [
+            "eecv-ATAFF", "eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-CVAF1", "eecv-JCOL", "eecv-MPAL6", "eecv-N9XJ6", "eecv-N9XL1", "eecv-NGIC9",
+            "eecv-NGICA", "eecv-RZASA", "eecv-RZAU1"
+        ]
+        .into_iter()
+        .collect()
     );
 
     // GUFB: the directory copy replaces the built-in one and differs only in its description.

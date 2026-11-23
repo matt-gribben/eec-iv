@@ -1,0 +1,27 @@
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 100}
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 10}
+{"cmd": "read", "addr": "0x2a", "id": "idle10:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "idle10:bbe"}
+{"cmd": "read_word", "addr": "0x12a", "id": "idle10:w12a"}
+{"cmd": "read", "addr": "0xda", "id": "idle10:bda"}
+{"cmd": "set_pip_rpm", "rpm": 2500, "pips_per_rev": 2}
+{"cmd": "set_ad", "channel": 7, "counts": 380}
+{"cmd": "set_ad", "channel": 6, "counts": 300}
+{"cmd": "run", "seconds": 0.3}
+{"cmd": "read", "addr": "0x2a", "id": "rpmonly:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "rpmonly:bbe"}
+{"cmd": "read_word", "addr": "0x12a", "id": "rpmonly:w12a"}
+{"cmd": "read", "addr": "0xda", "id": "rpmonly:bda"}
+{"cmd": "run", "seconds": 3}
+{"cmd": "read", "addr": "0x2a", "id": "rpm3s:b2a"}
+{"cmd": "read", "addr": "0xbe", "id": "rpm3s:bbe"}
+{"cmd": "read_word", "addr": "0x12a", "id": "rpm3s:w12a"}
+{"cmd": "read", "addr": "0xda", "id": "rpm3s:bda"}

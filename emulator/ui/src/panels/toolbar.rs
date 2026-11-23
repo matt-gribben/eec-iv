@@ -1,15 +1,24 @@
 //! Toolbar (ROM, run control, speed, Instruments, the ROM chip) and the status bar at the bottom
 //! edge.
 
-use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
+use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::glossary;
+use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
+use eec_emu::power::KeyPosition;
 use gpui_kit::*;
+
+/// The least width of the banner and of its slot in the toolbar while it shows: border, icon,
+/// about eight characters and the close button.
+pub const BANNER_MIN: f32 = 96.0;
+/// The widest the ROM chip's file name is drawn (cut short with an ellipsis; the path is in its
+/// tooltip), so a long name leaves the banner its room at the window's least width.
+pub const ROM_NAME_MAX: f32 = 160.0;
 
 impl EecApp {
     pub(crate) fn render_toolbar(&mut self, cx: &mut Context<Self>) -> Div {
@@ -18,8 +27,8 @@ impl EecApp {
         let muted = theme::muted();
         // The ROM chip: name, size and strategy (when known), the full path in its tooltip.
         let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name)));
-        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
-        let key_gate = self.machine.gate(crate::gates::Control::KeyCycle);
+        // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle" (and the key, which must give VPWR).
+        let key_gate = self.machine.key_cycle_gate();
         let rom_path: Option<SharedString> =
             self.machine.rom.as_ref().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
         // gpui-component buttons and checkboxes prevent the root's focus-on-mouse-down, so each
@@ -106,6 +115,27 @@ impl EecApp {
                 }),
                 "@tb-key-cycle",
             ))
+            // The ignition key; Start is held while the pointer is down on it. A pointer coming up
+            // anywhere lets go only the starter a pointer pressed, and takes no focus.
+            .child(theme::probe(
+                key_switch::segments(
+                    self.machine.power().key(),
+                    key_switch::POSITIONS.map(|(p, _)| self.key_gate(p)),
+                    cx.listener(move |this, p: &KeyPosition, window, cx| {
+                        this.set_key(*p);
+                        refocus(this, window, cx);
+                    }),
+                    cx.listener(move |this, down: &bool, window, cx| {
+                        if *down {
+                            this.starter_press(Press::Pointer);
+                            refocus(this, window, cx);
+                        } else if this.starter_let(Let::PointerUp) {
+                            cx.notify();
+                        }
+                    }),
+                ),
+                "@tb-key",
+            ))
             .child(theme::vsep())
             .child(theme::segmented(
                 "speed",
@@ -120,7 +150,13 @@ impl EecApp {
                     refocus(this, window, cx);
                 }),
             ))
-            .child(div().flex_1())
+            // The free space: the banner, when one shows, as one line in the toolbar (so the
+            // panels never move and nothing covers them). While it shows the slot keeps
+            // BANNER_MIN, so its icon, a few characters and its close button are never clipped.
+            .child({
+                let slot = h_flex().flex_1().min_w_0().overflow_hidden().children(self.render_banner(cx));
+                if self.banner.is_some() { theme::probe(slot.min_w(px(BANNER_MIN)), "@banner-slot") } else { slot }
+            })
             .child(theme::tipped(
                 "instruments-tip",
                 theme::button(Button::new("instruments")
@@ -135,19 +171,71 @@ impl EecApp {
                 theme::tip_action(glossary::text("tb.Instruments"), Box::new(OpenInstruments)),
             ))
             .when_some(rom, |d, (name, size, strategy)| {
-                d.child(
+                d.child(theme::probe(
                     h_flex()
                         .id("rom-name")
                         .gap_3()
                         .text_color(muted)
                         .whitespace_nowrap()
-                        .child(name)
+                        .child(div().max_w(px(ROM_NAME_MAX)).overflow_hidden().text_ellipsis().child(name))
                         .child(div().font_family(theme::mono()).child(size))
                         .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
                         .tooltip(theme::tip(glossary::with("tb.rom", rom_path.as_deref().unwrap_or("")))),
-                )
+                    "@rom-name",
+                ))
             });
         theme::probe(toolbar, "toolbar")
+    }
+
+    /// The banner (§3.1): a load failure or a ROM size notice as a one-line chip in the toolbar,
+    /// at the controls' height, in its role's colour, cut short with an ellipsis where the
+    /// toolbar has no room; the whole text (and the path, if any) in its tooltip. It is at least
+    /// [`BANNER_MIN`] wide, as its slot is, so the close button always shows.
+    fn render_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use gpui_kit::component::{Icon, IconName};
+        let b = self.banner.as_ref()?;
+        let t = theme::tok();
+        let (icon, role) = match b.kind {
+            BannerKind::Info => (IconName::Info, t.c.info),
+            BannerKind::Warning => (IconName::TriangleAlert, t.c.warn),
+            BannerKind::Error => (IconName::CircleX, t.c.error),
+        };
+        let about = glossary::join(&b.text, b.detail.as_deref().unwrap_or(""));
+        // A bare icon inside the chip's border (an xsmall button is the chip's full height).
+        let close = div()
+            .id("banner-close")
+            .flex_none()
+            .size(px(16.))
+            .mr(px(1.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.r))
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::mix(role, t.c.list, 0.16)))
+            .child(Icon::new(IconName::Close).xsmall().text_color(role))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.banner = None;
+                this.refocus(window, cx);
+                cx.notify();
+            }));
+        let chip = h_flex()
+            .id("banner")
+            .h(px(20.))
+            .flex_shrink(1.)
+            .min_w(px(BANNER_MIN))
+            .gap_1()
+            .pl(px(t.chip_px))
+            .rounded(px(t.r))
+            .border_1()
+            .border_color(role)
+            .bg(theme::banner_fill(t, role))
+            .text_color(role)
+            .text_size(px(t.t_ui))
+            .child(Icon::new(icon).xsmall().flex_none().text_color(role))
+            .child(div().id("banner-text").flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(b.text.clone()).tooltip(theme::tip(about)))
+            .child(theme::probe(close, "@banner-close"));
+        Some(theme::probe(chip, "@banner").into_any_element())
     }
 
     fn render_run_chip(&self) -> Stateful<Div> {
@@ -155,9 +243,10 @@ impl EecApp {
     }
 
     /// The status bar at the bottom edge, one 22 px row of fixed slots: the run chip, Time and
-    /// Speed; with the Engine vehicle a strip of RPM, λ, spark, load and the loop; the MIL; the
-    /// running routine (a click shows it); then, right aligned, the debugger counters. Counters
-    /// that do not fit `window_w` are left out, the least used first.
+    /// Speed; with the Engine vehicle a strip of RPM, λ, spark, load and the loop; the start
+    /// phase; the MIL; the running routine (a click shows it); then, right aligned, the debugger
+    /// counters. Counters that do not fit `window_w` are left out, the least used first; the start
+    /// phase gives way before any of them.
     pub(crate) fn render_status(&mut self, window_w: f32, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         // A status item with the definition of `key` in its tooltip.
@@ -206,16 +295,27 @@ impl EecApp {
                     .gap(px(STATUS_GAP))
                     .child(item("status.rpm", "", format!("{:.0} rpm", e.state.rpm), 8))
                     .child(item("status.λ", "λ", format!("{lam}/{target}"), 9))
-                    .child(item("status.Spark", "Spark", ecu(&|r| format!("{:.1}°", r.spark_adv)), 6))
+                    .child(item("status.Spark", "Spark", status_spark(r.as_ref()), 6))
                     .child(item("status.Load", "Load", ecu(&|r| format!("{:.0} %", r.load * 100.0)), 5))
                     .child(item("status.loop", "", ecu(&|r| if r.closed_loop { "CL".into() } else { "OL".into() }), 2)),
             );
             vehicle = true;
         }
 
+        // The start phase, after the vehicle strip, in the room the counters leave (the MIL below
+        // counts as shown whether lit or gated off).
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        let mil_shows = self.machine.mil_bit().is_some() || self.machine.gate(crate::gates::Control::Codes).is_err();
+        let routine_shows = self.routine.as_ref().is_some_and(|r| r.is_running());
+        if status_phase_shown(window_w, t.t_note, vehicle, mil_shows, routine_shows)
+            && let Some(m) = crate::phase_strip::of(&self.machine)
+        {
+            bar = bar.child(theme::probe(crate::phase_strip::status_segment(&m), "status-phase"));
+        }
+
         // The MIL, where the self-test profile names its bit (gated: off, with the reason).
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        let lso = cpu.bus.periph.lso;
+        let lso = self.machine.lso_lit(self.lamp_since);
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 let about = glossary::with("status.MIL", &glossary::identity(glossary::Port::Lso, b as usize));
@@ -290,7 +390,8 @@ pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine:
         Some((s, r)) => (s.to_string(), Some(r.to_string())),
         None => (text, None),
     };
-    let about = glossary::text(&format!("run.{state}"));
+    // A step with no power names why; every other state has its own definition.
+    let about = if has_rom && !running && stop == Some(&crate::machine::StopReason::Unpowered) { glossary::text("status.No power") } else { glossary::text(&format!("run.{state}")) };
     theme::probe(
         h_flex()
             .id(probe)
@@ -362,6 +463,14 @@ fn vehicle_strip_width(size: f32) -> f32 {
 /// with or without the vehicle strip, the MIL and the routine segment to their left.
 pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> [bool; 6] {
     let w = |label: &str, chars: usize| status_item_width(label, chars, size);
+    fit_counters(status_counters_avail(window_w, size, vehicle, mil, routine), &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP)
+}
+
+/// The room the counters have, px: the window less the bar's side padding (`px_2`), the run chip,
+/// Time, Speed, the vehicle strip, the MIL and the routine segment, and the gap before the
+/// counters.
+fn status_counters_avail(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> f32 {
+    let w = |label: &str, chars: usize| status_item_width(label, chars, size);
     let mut left = RUN_CHIP_W + w("Time", 11) + w("Speed", 13) + 2.0 * STATUS_GAP;
     if vehicle {
         left += STATUS_GAP + vehicle_strip_width(size);
@@ -372,9 +481,16 @@ pub fn status_counters_shown(window_w: f32, size: f32, vehicle: bool, mil: bool,
     if routine {
         left += STATUS_GAP + ROUTINE_W;
     }
-    // The bar's side padding (`px_2`) and the gap before the counters.
-    let avail = window_w - 16.0 - left - STATUS_GAP;
-    fit_counters(avail, &COUNTERS.map(|(l, c, _)| w(l, c)), &COUNTERS.map(|c| c.2), STATUS_GAP)
+    window_w - 16.0 - left - STATUS_GAP
+}
+
+/// Whether the start-phase segment shows: it takes only the room the counters that show leave,
+/// so it gives way before any of them.
+pub fn status_phase_shown(window_w: f32, size: f32, vehicle: bool, mil: bool, routine: bool) -> bool {
+    let shown = status_counters_shown(window_w, size, vehicle, mil, routine);
+    let used: Vec<f32> = COUNTERS.iter().zip(shown).filter(|(_, on)| *on).map(|((l, c, _), _)| status_item_width(l, *c, size)).collect();
+    let counters_w = used.iter().sum::<f32>() + STATUS_GAP * used.len().saturating_sub(1) as f32;
+    status_counters_avail(window_w, size, vehicle, mil, routine) - counters_w >= crate::phase_strip::status_w(size) + STATUS_GAP
 }
 
 /// Which counters fit in `avail` px, given their `widths` and the order they give way in
@@ -421,6 +537,12 @@ pub fn group(n: u64) -> String {
     out
 }
 
+/// The status bar's Spark: the ECU's commanded advance with one decimal and never a negative
+/// zero, or `--` with no readings (the module unpowered, or no dashboard profile).
+pub(crate) fn status_spark(r: Option<&eec_emu::engine::A9lReadings>) -> String {
+    r.map_or(NO_VALUE.to_string(), |r| format!("{}°", theme::fixed(r.spark_adv, 1)))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -458,6 +580,32 @@ mod tests {
         assert_eq!(status_counters_shown(1280.0, 11.0, false, true, false), [true, true, true, true, true, false]);
         // Everything left of the counters at once: Instructions still shows.
         assert!(status_counters_shown(1280.0, 11.0, true, true, true)[0]);
+    }
+
+    /// The start-phase segment gives way before any counter: at 1280 px it shows with the vehicle
+    /// strip and the MIL, but not with the MIL alone (every counter but Breakpoints takes the room)
+    /// or with a routine running as well; at 1500 px it shows with everything.
+    #[test]
+    fn the_phase_segment_gives_way_first() {
+        use super::status_phase_shown;
+        assert!(status_phase_shown(1280.0, 11.0, true, true, false));
+        assert!(!status_phase_shown(1280.0, 11.0, false, true, false));
+        assert!(!status_phase_shown(1280.0, 11.0, true, true, true));
+        assert!(status_phase_shown(1500.0, 11.0, true, true, true));
+        assert!(status_phase_shown(1440.0, 11.0, false, true, false));
+    }
+
+    /// Spark never reads as a negative zero; with no readings it is `--`.
+    #[test]
+    fn status_spark_has_no_negative_zero() {
+        use super::status_spark;
+        use eec_emu::engine::A9lReadings;
+        let r = |spark_adv| A9lReadings { spark_adv, ..Default::default() };
+        assert_eq!(status_spark(Some(&r(-0.0))), "0.0°");
+        assert_eq!(status_spark(Some(&r(-0.04))), "0.0°");
+        assert_eq!(status_spark(Some(&r(-2.5))), "-2.5°");
+        assert_eq!(status_spark(Some(&r(15.0))), "15.0°");
+        assert_eq!(status_spark(None), "--");
     }
 
     #[test]

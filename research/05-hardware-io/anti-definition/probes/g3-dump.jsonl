@@ -1,0 +1,6 @@
+{"cmd":"table_cells","addr":"0xC223","rows":9,"cols":10,"signed":false}
+{"cmd":"function_points","addr":"0xC124","word":true,"x_signed":false,"y_signed":false}
+{"cmd":"function_points","addr":"0xCD42","word":true,"x_signed":false,"y_signed":false}
+{"cmd":"function_points","addr":"0xC9D2","word":false,"x_signed":false,"y_signed":false}
+{"cmd":"function_points","addr":"0xC9BA","word":false,"x_signed":false,"y_signed":false}
+{"cmd":"function_points","addr":"0xC8CA","word":false,"x_signed":true,"y_signed":true}

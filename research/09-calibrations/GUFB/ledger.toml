@@ -359,7 +359,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle. Weight 1 - Lugtmr/32"
+used_when = "Part throttle. Gives way to load-management spark above 1600 RPM"
 note      = "Part throttle. Blended towards the load-management table by Lugtmr (0x145) / 32, which counts up whenever Load is above about 0.02 at 1600 RPM and over."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:54 and section 2.2; lookups seen with 10 columns (emulator/tests/tables_a9l.rs)"
@@ -374,7 +374,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle. Weight Lugtmr/32"
+used_when = "Part throttle. Takes over from base spark above 1600 RPM"
 note      = "Part throttle, weight Lugtmr/32 (0x145): the table in use when cruising above 1600 RPM, 4 s after any light-load moment."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:55 and section 2.2"
@@ -389,7 +389,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle. Weighted by baro"
+used_when = "Part throttle. Weighted by barometric pressure"
 note      = "As the sea-level table, weighted by barometric pressure (no weight at sea level)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:56 and section 2.2"
@@ -404,7 +404,7 @@ unit      = "°"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle. × Egract/64"
+used_when = "Part throttle. Scaled by EGR activity"
 note      = "Part throttle, times the EGR activity Egract (0x16E) / 64."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:57"
@@ -449,7 +449,7 @@ unit      = "Δλ"
 decimals  = 3
 rows      = "atmr1"
 cols      = "ect_fuel"
-used_when = "Open loop. Subtracted from λ, decays over 45 s (Atmr1)"
+used_when = "Open loop. Subtracted from λ, fades over 45 s after start"
 note      = "Open loop; subtracted from the open-loop λ, fading out over 45 s from the start (Atmr1, 0xC8)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:62; emulator/docs/plans/ignition-switch.md:87"
@@ -479,7 +479,7 @@ unit         = "lb/min"
 decimals     = 4
 rows         = "ect_accel"
 cols         = "tar"
-used_when    = "Throttle rate above Aetar. × TP and BP multipliers and Gaclmult/128"
+used_when    = "Throttle opening fast, not cranking. × TP and BP multipliers"
 note         = "Throttle opening faster than Aetar (Tar 20), not while cranking. Aefuel (0x018C, 1/512 lb/min of fuel) = ((cell x fn91C1(TP) x fn8DA6(Bp) x 8) >> 16) x Gaclmult x 0x222 >> 16, added as Aefuel/2 to the fuel word; one cell count is 546/131072 lb/min with the three multipliers at 1.0 (Gaclmult is 51 in A9L)."
 label        = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
@@ -495,7 +495,7 @@ unit      = "°"
 decimals  = 1
 rows      = "mfa_load"
 cols      = "mfa_rpm"
-used_when = "MFA mode. × baro, Mfamul"
+used_when = "Economy mode. Scaled by barometric pressure"
 note      = "Economy (MFA) mode only; times barometric pressure and Mfamul (0 otherwise)."
 label     = "FACT"
 src       = "a9l-tables-and-idle.md:58"
@@ -555,7 +555,7 @@ unit      = "g/cyl"
 decimals  = 3
 rows      = "tp_maf"
 cols      = "rpm"
-used_when = "MAF failed, TP good. × Bp/239, plus bypass air"
+used_when = "MAF failed, TP good. Scaled by BP, plus bypass air"
 xdf_title = "Failed MAF Sensor"
 note      = "Archg = (cell + Debyma_fm x 256 / Rpmx4 / PIPsC) x 128 x Bp / 239, written to Archg and Archfg each background pass while Imfmflg (R26.0) is set and Tfmflag (Rc5.4) is clear. Cell unit 2^-17 lb per cylinder event at Bp 239."
 label        = "FACT"
@@ -577,7 +577,7 @@ unit      = "g"
 decimals  = 2
 rows      = "load"
 cols      = "ect_fuel"
-used_when = "Running, Atmr1 above Tfctm. × Mteisf/32"
+used_when = "Running, after the start delay"
 xdf_title = "Equilibrium Intake Surface Fuel"
 note      = "Target for Aisf (0x0294): target = cell x Mteisf / 2 counts of 2^-16 lb. Aisf moves toward it at Eftr (0x009E) = 2 Kft (target - Aisf) / (T9D38 x Mteftc) counts per second; the fuel added each pass is Eftr x Meftra (or Meftrd) / 128 in the same mass per second, plus Aefuel / 2. With Mteisf = 2 a cell is 6.9 mg."
 label        = "FACT"
@@ -601,7 +601,7 @@ unit      = "s"
 decimals  = 2
 rows      = "load"
 cols      = "ect_fuel"
-used_when = "Running, Atmr1 above Tfctm. × (Mteftc/32) ÷ (Kft/128)"
+used_when = "Running, after the start delay"
 xdf_title = "Equilibrium Fuel Time Constant"
 note      = "Time constant of Aisf toward the surface-fuel target: tau = cell x Mteftc / (2 Kft) s, which is cell/8 s when Mteftc/32 and Kft/128 are 1. In A9L (Mteftc 16, Kft 77) tau = cell x 0.104 s."
 label        = "FACT"
@@ -688,7 +688,7 @@ unit      = ""
 decimals  = 0
 rows      = "adapt_row"
 cols      = "rpm"
-used_when = "Running. Row 8 by Isflag at idle"
+used_when = "Running. Row 8 at idle"
 xdf_title = "Adaptive Control Learning Table"
 note      = "Indexed directly (row x 10 + column), never interpolated. Positive or zero: the KAM cell of that index is read and learned; it steps one count after more than 2 x value qualifying passes. Negative: not learned, and the KAM cell -value is read instead. KAM cells at 0x0704 (bank 1) and 0x075A (bank 2); Kamrf = cell + 128 (256 = 1.0), bilinear over the four cells around Load (fn8CB2) and RPM (fn8CDE), or the row 8 cell alone when Refflg (Rec.3) is set."
 label        = "FACT"
@@ -757,7 +757,7 @@ unit      = "× λ"
 decimals  = 3
 rows      = "perload"
 cols      = "rpm"
-used_when = "MFA mode. 1 + cell × baro × Mfamul"
+used_when = "Economy mode. Adds to the open-loop λ multiplier"
 xdf_title = "MFA Fuel Multiplier Table"
 note      = "MFA (economy) mode with Mfasw [0x8FDD] set: the open-loop λ multiplier is 128 + ((cell × Mult_bp311 >> 8) × Mfamul × 4 >> 8) in 1/128 (clamped at 255), that is 1 + cell/128 × Mult_bp311/128 × Mfamul/128, in place of 1.0. A9L cells are all 128, so at full Mfamul the multiplier is the 255/128 clamp. MFA cannot start with the stock calibration in nine members (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (Mfanlo 6000 < Mfanhi 28000, Mfall 23593, Vsmpg 0), though MFA was not seen to start in a 100 s X3Z road run, and X3Z has Mfasw = 0, which skips this table."
 label     = "FACT"
@@ -778,7 +778,7 @@ unit      = "of EGR removed"
 decimals  = 3
 rows      = "mfa_load"
 cols      = "mfa_rpm"
-used_when = "MFA mode. EGR × (1 - cell × baro × Mfamul)"
+used_when = "Economy mode. Reduces desired EGR"
 xdf_title = "MFA EGR Multiplier"
 note      = "MFA (economy) mode (Mfa_on Rec.0; no Mfasw test): Egrate x (0x2000 - (cell x Mult_bp311 >> 8) x Mfamul) / 0x2000, that is x (1 - cell/128 x Mult_bp311/128 x Mfamul/128), floored at 0, before the Egrate adder. Row 0 (lowest load) is 128 in A9L, which removes all EGR at full Mfamul. Reached only in MFA mode, which the stock calibration of nine members blocks (a9l-definition/trace-1.md section 4.3); X3Z's MFA window bytes are open (MFA not seen to start in a 100 s road run), and its cells are all 0 (no reduction)."
 label     = "FACT"
@@ -3034,6 +3034,28 @@ reference = 4
 label     = "FACT"
 src       = "emulator/testdata/A9L_lst.txt:13786 (9ad1 Pipnum = 4), 4270-4274 (cmpb Rb3,[Rfc+53]: Ppctr = Pipnum gates closed loop); engine-sim-a9l.md:497"
 
+[scalar.niold]
+name      = "Niold"
+addr      = "0x9048"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 255
+label     = "FACT"
+src       = "emulator/testdata/A9L_lst.txt:12508 (9048 Niold = 0xFF, neutral idle open loop delay, secs), 4282-428a (cmpb Ctntmr,[Rf4+72]; jgtu 42b3: closed loop needs Ctntmr <= Niold while B0_Apt is set), 66b0"
+
+[scalar.mfasw]
+name      = "Mfasw"
+addr      = "0x8FDD"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "emulator/testdata/A9L_lst.txt:12414 (8fdd Mfasw = 1, allow MFA fuel economy mode), 428c-4293 (with Mfa_on set, closed loop needs Mfasw = 0), 462f"
+
 [scalar.cthigh]
 name         = "CThigh"
 addr         = "0x9E5E"
@@ -4067,6 +4089,13 @@ unit   = ""
 label  = "FACT"
 src    = "ignition-switch.md:95,346 (-1 closed throttle, 0 part, 1 WOT; GUFB 5894; probe)"
 
+[ram.apt_b0]
+name  = "B0_Apt"
+addr  = "0x00D0"
+bit   = 0
+label = "FACT"
+src   = "emulator/testdata/A9L_lst.txt 427f (jnb B0,Rd0,428c: the closed-throttle open-loop test runs only while APT bit 0 is set)"
+
 [ram.wot]
 name  = "Wot"
 addr  = "0x0024"
@@ -4578,15 +4607,6 @@ wrmego        = "ram.wrmego"
 egosss        = "ram.egosss"
 egocl1        = "scalar.egocl1"
 chkair        = "ram.chkair"
-qclol         = "ram.qclol"
-qtpclol       = "ram.qtpclol"
-hspflg        = "ram.hspflg"
-ldflg         = "ram.ldflg"
-hltmr         = "ram.hltmr"
-hltmr_off     = "ram.hltmr_off"
-ol_time       = "scalar.ol_time"
-ppctr         = "ram.ppctr"
-pipnum        = "scalar.pipnum"
 cthigh        = "scalar.cthigh"
 ctlow         = "scalar.ctlow"
 cl_timers     = "scalar.cl_timers"
@@ -4598,3 +4618,17 @@ fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# The closed-loop tests of Update_clolp (41a1), in the ROM's order: the first that fails sets
+# Olflg and clears Clflg (42b3, Olflg's only writer). A9L_lst.txt 4267-42b6.
+chain = [
+  { reason = "low_load",        need = "ram.qclol" },                                                         # 4267
+  { reason = "throttle",        need = "ram.qtpclol" },                                                       # 426a
+  { reason = "warm_up",         need = "ram.wrmego" },                                                        # 426d
+  { reason = "pips",            a = "ram.ppctr", cmp = "eq", b = "scalar.pipnum" },                           # 4270-4274 (jne)
+  { reason = "air",             need = "ram.chkair" },                                                        # 4276
+  { reason = "limiter",         clear = "ram.hspflg" },                                                       # 4279
+  { reason = "lugging",         clear = "ram.ldflg" },                                                        # 427c
+  { reason = "closed_throttle", when = "ram.apt_b0", a = "ram.ctntmr", cmp = "le", b = "scalar.niold" },      # 427f-428a (jgtu)
+  { reason = "economy",         when = "ram.mfa_on", a = "scalar.mfasw", cmp = "eq", b = 0 },                 # 428c-4293 (jne)
+  { reason = "high_load",       unless = "ram.hltmr_off", a = "ram.hltmr", cmp = "le", b = "scalar.ol_time" }, # 4295-42a0 (jgtu)
+]

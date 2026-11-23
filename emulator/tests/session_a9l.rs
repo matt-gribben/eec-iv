@@ -9,6 +9,10 @@ use eec_emu::harness;
 use eec_emu::identity;
 use eec_emu::machine_with_rom;
 use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::ledger::builtin_gufb;
+use eec_emu::phase::{Bit, ClosedTest, PhaseProfile, StartPhase};
+use eec_emu::power::{KeyPosition, OffCause, PowerEvent};
+use eec_emu::routine::RoutineHost;
 use eec_emu::session::{Command, EngineSettings, PlantKind, RoutineSource, RunLength, Session, Value, MAX_OUTPUT_HISTORY};
 use eec_emu::tables;
 
@@ -170,20 +174,23 @@ fn calibration_edits_undo_byte_for_byte() {
     assert_eq!(rom_in_memory, rom);
 }
 
-/// The engine run through commands is the run `harness::run_seconds` gives directly.
+/// The engine run through commands is the run `harness::run_seconds_powered` gives directly. Both
+/// end each run where `ModulePower::run_end` says (counted from the last run's nominal end when
+/// nothing moved the machine between), which the legacy `harness::run_seconds` does not.
 #[test]
 fn an_engine_run_by_commands_matches_the_harness() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let mut e = EngineSim::a9l();
+    let mut power = eec_emu::power::ModulePower::new(Some(harness::A9L_KAM));
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
-    harness::run_seconds(&mut cpu, &mut e, 2.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
     e.ctl.mode = EngineMode::Crank;
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.1;
-    harness::run_seconds(&mut cpu, &mut e, 3.0);
-    harness::run_seconds(&mut cpu, &mut e, 2.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 3.0);
+    harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
 
     let mut s = load(&rom);
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
@@ -808,4 +815,286 @@ fn engine_ignition_settings_and_status() {
     assert!(num(&ign, "los_fires") > 0.0 && num(&ign, "missing") >= 5.0, "{ign:?}");
     assert!(num(&ign, "commanded_adv") > 0.0 && (num(&ign, "fired_adv") - num(&ign, "commanded_adv")).abs() < 1.0, "{ign:?}");
     assert!((num(&ign, "landed_adv") - num(&ign, "fired_adv")).abs() < 0.05, "the spark landed where it was decided: {ign:?}");
+}
+
+// ------------------------------------------------------------------- the key and the phase (S4)
+
+/// A `key` command with no release.
+fn key(position: KeyPosition) -> Command {
+    Command::Key { position, hold_s: None, hold: false, release: false, until: false, max_s: None }
+}
+
+/// START with one release field set by `f`.
+fn start(f: impl FnOnce(&mut Command)) -> Command {
+    let mut c = key(KeyPosition::Start);
+    f(&mut c);
+    c
+}
+
+fn text<'a>(v: &'a Value, k: &str) -> &'a str {
+    v.get(k).and_then(Value::as_str).unwrap_or_else(|| panic!("no string '{k}' in {v:?}"))
+}
+
+fn flag(v: &Value, k: &str) -> bool {
+    v.get(k).and_then(Value::as_bool).unwrap_or_else(|| panic!("no bool '{k}' in {v:?}"))
+}
+
+/// A9L with the engine plant, hot, the key Off for 0.5 s and then On for 2 s.
+fn keyed_engine(rom: &[u8]) -> Session {
+    let mut s = load(rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(engine(|e| e.temperature = Some(85.0))).unwrap();
+    s.execute(key(KeyPosition::Off)).unwrap();
+    s.execute(secs(0.5)).unwrap();
+    s.execute(key(KeyPosition::On)).unwrap();
+    s.execute(secs(2.0)).unwrap();
+    s
+}
+
+/// T5: with the key at Acc the module is unpowered: RAM outside Keep-Alive Memory is lost at the
+/// off edge (Clflg, the closed-loop flag, among it), there are no readings, module-only routine
+/// signals are not available, and time passes with no instruction run.
+#[test]
+fn key_acc_does_not_power_the_module() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(secs(0.5)).unwrap();
+    let clflg = match PhaseProfile::from_ledger(builtin_gufb()).unwrap().closed {
+        ClosedTest::Set(Bit::Flag(f)) => f.addr,
+        ClosedTest::Set(Bit::NonZero(v)) => v.addr,
+        other => panic!("GUFB's closed test is Clflg: {other:?}"),
+    };
+    assert!(!harness::A9L_KAM.contains(&clflg));
+    s.execute(Command::WriteRam { addr: clflg, bytes: vec![0xFF] }).unwrap();
+    assert!(RoutineHost::readings(&s).is_some());
+    let r = s.execute(key(KeyPosition::Acc)).unwrap();
+    assert_eq!((text(&r, "position"), flag(&r, "module_on"), flag(&r, "starter"), text(&r, "phase")), ("acc", false, false, "unpowered"));
+    assert_eq!(s.cpu().unwrap().bus.peek8(clflg), 0, "Clflg is lost at the off edge");
+    assert!(RoutineHost::readings(&s).is_none(), "an unpowered module has no readings");
+    let out = s_routine(&mut s, "expect closed-loop\n", 1.0);
+    let fails: Vec<&str> = out.get("log").and_then(Value::as_list).unwrap().iter().filter(|l| text(l, "kind") == "fail").map(|l| text(l, "text")).collect();
+    assert_eq!(fails[0], "closed-loop set: not available", "{fails:?}");
+    let r = s.execute(secs(1.0)).unwrap();
+    assert_eq!(num(&r, "instructions"), 0.0, "nothing runs while unpowered");
+    assert!(num(&r, "seconds") >= 1.0);
+    assert_eq!(s.cpu().unwrap().bus.peek8(clflg), 0);
+}
+
+/// T20: the key and phase commands through the session: their request form, START's release,
+/// `until: running` returning the phase changes (and answering at once when the key is already
+/// back), a key sequence giving the same phase output however its runs are sliced, a snapshot
+/// taken while Off, the unchanged `key_cycle` response, and `run {instructions}` refused while
+/// unpowered.
+#[test]
+fn key_and_phase_commands() {
+    let Some(rom) = common::a9l_image() else { return };
+    // The request form.
+    let c = start(|c| if let Command::Key { hold_s, .. } = c { *hold_s = Some(1.5) });
+    assert_eq!(c.to_value(), Value::Map(vec![("cmd".into(), "key".into()), ("position".into(), "start".into()), ("hold_s".into(), Value::Num(1.5))]));
+    let c = start(|c| if let Command::Key { until, max_s, .. } = c { (*until, *max_s) = (true, Some(8.0)) });
+    assert_eq!(c.to_value().get("until"), Some(&Value::Str("running".into())));
+    assert!(c.changes_state());
+    let p = Command::Phase { history: true };
+    assert_eq!(p.to_value(), Value::Map(vec![("cmd".into(), "phase".into()), ("history".into(), true.into())]));
+    assert!(!p.changes_state() && !Command::Phase { history: false }.changes_state());
+
+    // START needs a release, and an engine to crank; refusals change nothing and are not logged.
+    let mut s = load(&rom);
+    let logged = s.log().len();
+    assert_eq!(s.execute(key(KeyPosition::Start)).unwrap_err(), eec_emu::power::START_NEEDS_RELEASE);
+    assert_eq!(s.execute(start(|c| if let Command::Key { hold, .. } = c { *hold = true })).unwrap_err(), "START needs an engine to crank");
+    assert!(s.execute(start(|c| if let Command::Key { hold, release, .. } = c { (*hold, *release) = (true, true) })).unwrap_err().contains("one of"));
+    assert!(s.execute(Command::Key { position: KeyPosition::On, hold_s: Some(1.0), hold: false, release: false, until: false, max_s: None }).unwrap_err().contains("go with start"));
+    assert_eq!((s.log().len(), s.power().unwrap().key()), (logged, KeyPosition::On));
+
+    // until: running cranks and hands back to On once the engine runs.
+    let mut s = keyed_engine(&rom);
+    let r = s.execute(start(|c| if let Command::Key { until, .. } = c { *until = true })).unwrap();
+    assert!(flag(&r, "started"), "{r:?}");
+    assert_eq!((text(&r, "position"), flag(&r, "starter")), ("on", false));
+    let crank_s = num(&r, "crank_s");
+    // The plant's crank gate: 0.5 s of its 1 ms steps, counted from the first step after START.
+    assert!((0.499..3.0).contains(&crank_s), "crank {crank_s} s");
+    let phases: Vec<&str> = r.get("transitions").and_then(Value::as_list).unwrap().iter().map(|t| text(t, "phase")).collect();
+    assert!(phases.contains(&"crank"), "{phases:?}");
+    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Run);
+    let ph = s.execute(Command::Phase { history: true }).unwrap();
+    assert_eq!((text(&ph, "source"), flag(&ph, "estimated"), text(&ph, "key")), ("strategy", false, "on"));
+    let history: Vec<&str> = ph.get("transitions").and_then(Value::as_list).unwrap().iter().map(|t| text(t, "phase")).collect();
+    assert_eq!(&history[..3], ["power-up", "prime", "key-on"], "since the power-up: {history:?}");
+    // Sent again with the engine running, the key springs back in the same gate: no time runs.
+    let states = s.cpu().unwrap().states;
+    let r = s.execute(start(|c| if let Command::Key { until, .. } = c { *until = true })).unwrap();
+    assert!(flag(&r, "started"), "{r:?}");
+    assert_eq!((text(&r, "position"), flag(&r, "starter"), num(&r, "crank_s")), ("on", false, 0.0));
+    assert_eq!(r.get("transitions").and_then(Value::as_list).map(<[Value]>::len), Some(0));
+    assert_eq!(s.cpu().unwrap().states, states);
+    // A max_s under one machine state springs the key back at once on a stopped engine.
+    let mut s = keyed_engine(&rom);
+    let r = s.execute(start(|c| if let Command::Key { until, max_s, .. } = c { (*until, *max_s) = (true, Some(1e-9)) })).unwrap();
+    assert!(!flag(&r, "started"), "{r:?}");
+    assert_eq!((text(&r, "position"), r.get("crank_s")), ("on", Some(&Value::Null)));
+    assert!(text(&r, "reason").starts_with("the engine did not run within"), "{r:?}");
+
+    // A key sequence gives the same phase output and machine whether its runs are whole or
+    // sliced (each slice counts from the last one's nominal end).
+    let sequence = |slices: usize| {
+        let mut s = keyed_engine(&rom);
+        s.execute(start(|c| if let Command::Key { hold_s, .. } = c { *hold_s = Some(1.2) })).unwrap();
+        for _ in 0..slices {
+            s.execute(secs(2.4 / slices as f64)).unwrap();
+        }
+        s.execute(key(KeyPosition::Off)).unwrap();
+        for _ in 0..slices {
+            s.execute(secs(0.6 / slices as f64)).unwrap();
+        }
+        let phase = s.execute(Command::Phase { history: true }).unwrap();
+        let c = s.cpu().unwrap();
+        (phase, c.states, c.stats.instructions, ram(c), s.phase_history())
+    };
+    let whole = sequence(1);
+    assert_eq!(whole, sequence(1), "the same commands give the same phase output");
+    assert_eq!(whole, sequence(4), "sliced runs end where whole runs do");
+
+    // A snapshot taken while Off restores Off.
+    let mut s = keyed_engine(&rom);
+    s.execute(key(KeyPosition::Off)).unwrap();
+    s.execute(Command::Snapshot { name: "off".into() }).unwrap();
+    s.execute(key(KeyPosition::On)).unwrap();
+    s.execute(secs(0.2)).unwrap();
+    s.execute(Command::Restore { name: "off".into() }).unwrap();
+    assert_eq!((s.power().unwrap().key(), s.power().unwrap().module_on()), (KeyPosition::Off, false));
+    assert_eq!(text(&s.execute(Command::Phase { history: false }).unwrap(), "phase"), "unpowered");
+
+    // run {instructions} is refused while unpowered; key_cycle is refused while Off.
+    assert_eq!(s.execute(Command::Run(RunLength::Instructions(1000))).unwrap_err(), "the ECU is unpowered; run by seconds");
+    assert_eq!(s.execute(Command::KeyCycle).unwrap_err(), "Ignition off");
+    // With the key On the key_cycle response is unchanged: only the time.
+    s.execute(key(KeyPosition::On)).unwrap();
+    let r = s.execute(Command::KeyCycle).unwrap();
+    let Value::Map(m) = &r else { panic!("{r:?}") };
+    assert_eq!(m.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["time_s"]);
+}
+
+/// T26: the value refusals of the key command are `power::apply_key`'s own, word for word, and
+/// leave the key, the power and the engine as they were.
+#[test]
+fn apply_key_refuses_what_the_key_command_refuses() {
+    use eec_emu::power::{apply_key, KeyCommand, Release};
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    for plant in [PlantKind::None, PlantKind::Engine] {
+        s.execute(Command::Plant(plant)).unwrap();
+        for (cmd, release) in [
+            (key(KeyPosition::Start), Release::None),
+            (start(|c| if let Command::Key { hold_s, .. } = c { *hold_s = Some(-1.0) }), Release::For(-1.0)),
+            (start(|c| if let Command::Key { hold_s, .. } = c { *hold_s = Some(f64::NAN) }), Release::For(f64::NAN)),
+            (start(|c| if let Command::Key { hold, .. } = c { *hold = true }), Release::Held),
+        ] {
+            let mut power = s.power().unwrap().clone();
+            let mut cpu = s.cpu().unwrap().clone();
+            let mut e = s.engine().cloned();
+            let model: Option<&mut dyn harness::InputModel> = e.as_mut().map(|e| e as &mut dyn harness::InputModel);
+            let direct = apply_key(&mut power, model, &mut cpu, &KeyCommand { position: KeyPosition::Start, release });
+            let via_session = s.execute(cmd);
+            match direct {
+                Err(d) => {
+                    assert_eq!(via_session.unwrap_err(), d, "{plant:?} {release:?}");
+                    assert_eq!(s.power().unwrap().key(), KeyPosition::On);
+                    assert_eq!(power.key(), KeyPosition::On, "a refusal leaves the key alone");
+                }
+                // START held on the engine is a valid command: both take it.
+                Ok(_) => {
+                    assert!(via_session.is_ok() && plant == PlantKind::Engine && release == Release::Held);
+                    s.execute(key(KeyPosition::On)).unwrap();
+                }
+            }
+        }
+    }
+}
+
+/// T32: with the ignition off the engine command may not crank or run the engine; other
+/// settings still apply.
+#[test]
+fn engine_crank_refused_with_ignition_off() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    for position in [KeyPosition::Off, KeyPosition::Acc] {
+        s.execute(key(position)).unwrap();
+        for mode in [EngineMode::Crank, EngineMode::Run] {
+            let before = format!("{:?}", s.engine().unwrap().ctl);
+            assert_eq!(s.execute(engine(|e| { e.mode = Some(mode); e.throttle = Some(30.0); })).unwrap_err(), "Ignition off");
+            assert_eq!(format!("{:?}", s.engine().unwrap().ctl), before, "nothing applied");
+        }
+        s.execute(engine(|e| { e.mode = Some(EngineMode::Off); e.throttle = Some(30.0); })).unwrap();
+        assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Off);
+    }
+    s.execute(key(KeyPosition::On)).unwrap();
+    s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
+}
+
+/// T36: a brown-out during a held START stops a run bounded by instructions at the off edge
+/// (unpowered slots run none, so it would never end), and says so.
+#[test]
+fn instruction_bounded_run_stops_at_power_off() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = keyed_engine(&rom);
+    // Cranking holds the battery near 10.5 V: under this threshold the module browns out.
+    s.power_mut().unwrap().set_brownout_v(11.0);
+    s.execute(start(|c| if let Command::Key { hold, .. } = c { *hold = true })).unwrap();
+    let r = s.execute(Command::Run(RunLength::Instructions(100_000_000))).unwrap();
+    assert_eq!(text(&r, "stopped"), "unpowered", "{r:?}");
+    assert!(num(&r, "instructions") < 100_000_000.0);
+    let p = s.power().unwrap();
+    assert!(!p.module_on());
+    assert!(matches!(p.events().back(), Some(PowerEvent::Off { cause: OffCause::Brownout { .. }, .. })), "{:?}", p.events().back());
+    // A run that did not lose power carries no `stopped`.
+    s.execute(key(KeyPosition::On)).unwrap();
+    s.execute(secs(0.5)).unwrap();
+    let r = s.execute(Command::Run(RunLength::Instructions(1000))).unwrap();
+    assert_eq!(r.get("stopped"), None);
+}
+
+/// T41: `reset` keeps the key where it is (Off: the new machine stays unpowered) and drops a
+/// START hold and the old machine's power history; `key_cycle` is refused while the key is Off
+/// or Acc.
+#[test]
+fn reset_and_key_cycle_with_the_key_off() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = load(&rom);
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    s.execute(key(KeyPosition::Off)).unwrap();
+    s.execute(secs(0.2)).unwrap();
+    s.execute(Command::Reset).unwrap();
+    assert_eq!((s.power().unwrap().key(), s.power().unwrap().module_on()), (KeyPosition::Off, false));
+    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Off);
+    let r = s.execute(secs(0.3)).unwrap();
+    assert_eq!(num(&r, "instructions"), 0.0, "the rebuilt machine stays unpowered");
+    assert!(s.phase_history().iter().all(|(_, p)| *p == StartPhase::Unpowered), "{:?}", s.phase_history());
+    for position in [KeyPosition::Off, KeyPosition::Acc] {
+        s.execute(key(position)).unwrap();
+        let log = s.log().len();
+        assert_eq!(s.execute(Command::KeyCycle).unwrap_err(), "Ignition off");
+        assert_eq!(s.log().len(), log);
+    }
+    s.execute(key(KeyPosition::On)).unwrap();
+    assert!(s.power().unwrap().module_on());
+    assert!(num(&s.execute(secs(0.1)).unwrap(), "instructions") > 0.0);
+    // START held, then reset: the hold goes and the key is back at On.
+    s.execute(start(|c| if let Command::Key { hold, .. } = c { *hold = true })).unwrap();
+    s.execute(secs(0.1)).unwrap();
+    s.execute(Command::Reset).unwrap();
+    assert_eq!((s.power().unwrap().key(), s.power().unwrap().hold()), (KeyPosition::On, None));
+    s.execute(Command::KeyCycle).unwrap();
+    // The power history goes with the old machine: after a key cycle late in its run, a reset
+    // and a short run give the new machine's phase history, not an empty one.
+    let mut s = load(&rom);
+    s.execute(secs(1.0)).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    s.execute(secs(0.2)).unwrap();
+    s.execute(Command::Reset).unwrap();
+    s.execute(secs(0.3)).unwrap();
+    let history = s.phase_history();
+    assert!(!history.is_empty() && history[0].0 < 0.3, "{history:?}");
 }

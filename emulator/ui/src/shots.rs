@@ -50,6 +50,8 @@ struct Out {
     dir: PathBuf,
     keep: Option<Vec<String>>,
     bounds: BTreeMap<String, Panels>,
+    /// The machine at each main-window shot: its state count and the PC the panels show.
+    machine: BTreeMap<String, (u64, u16)>,
 }
 
 impl Out {
@@ -75,8 +77,20 @@ impl Session {
         Session::relaunch(kind, rom)
     }
 
+    /// A launch with no settings file and a main window `size` points.
+    fn launch_sized(kind: ThemeKind, rom: &Path, size: (f32, f32)) -> Session {
+        if let Some(p) = crate::settings::path() {
+            let _ = std::fs::remove_file(p);
+        }
+        Session::open(kind, rom, size)
+    }
+
     /// A launch that reads the settings the last one saved.
     fn relaunch(kind: ThemeKind, rom: &Path) -> Session {
+        Session::open(kind, rom, MAIN_SIZE)
+    }
+
+    fn open(kind: ThemeKind, rom: &Path, main_size: (f32, f32)) -> Session {
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(gpui_headless_apple::AppleTextSystem::new()),
             Arc::new(gpui_kit::assets::Assets),
@@ -94,7 +108,7 @@ impl Session {
         });
         let args = Args { rom: Some(rom.to_path_buf()), run: false, speed: Speed::X1 };
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(MAIN_SIZE.0), px(MAIN_SIZE.1)) })),
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(main_size.0), px(main_size.1)) })),
             focus: false,
             show: false,
             ..Default::default()
@@ -181,6 +195,36 @@ impl Session {
         let k = Keystroke::parse(keys).expect("keystroke");
         self.cx.update_window(win, move |_, w, cx| w.dispatch_keystroke(k, cx)).expect("window");
         self.cx.run_until_parked();
+    }
+
+    /// Lets `keys` up (one keystroke) in window `win`: the raw key-up a held key ends with.
+    fn key_up(&mut self, win: AnyWindowHandle, keys: &'static str) {
+        self.draw(win);
+        let keystroke = Keystroke::parse(keys).expect("keystroke");
+        self.cx.update_window(win, move |_, w, cx| w.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx)).expect("window");
+        self.cx.run_until_parked();
+    }
+
+    /// The left button goes down (`down`) or up at `at` in the main window, with the mouse moved
+    /// there first, drawing before each event as frames would.
+    fn button(&mut self, at: (f32, f32), down: bool) {
+        let p = point(px(at.0), px(at.1));
+        let main = self.main;
+        let pressed = (!down).then_some(MouseButton::Left);
+        let ev = if down {
+            MouseDownEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }.to_platform_input()
+        } else {
+            MouseUpEvent { button: MouseButton::Left, position: p, modifiers: Modifiers::default(), click_count: 1 }.to_platform_input()
+        };
+        for ev in [MouseMoveEvent { position: p, pressed_button: pressed, modifiers: Modifiers::default() }.to_platform_input(), ev] {
+            self.draw(main);
+            self.cx.update_window(main, |_, w, cx| {
+                w.dispatch_event(ev, cx);
+            })
+            .expect("main window");
+            self.cx.run_until_parked();
+        }
+        self.draw(main);
     }
 
     /// Presses the left button at `from`, drags to `to` in steps and releases it, drawing between
@@ -296,6 +340,12 @@ impl Session {
         std::fs::write(out.dir.join("bounds").join(format!("{name}.txt")), bounds_text(&bounds)).expect("bounds file");
         println!("{} ({}x{})", path.display(), img.width(), img.height());
         out.bounds.insert(name.to_string(), bounds);
+        if win == self.main {
+            let at = self.app(|a, _, _| a.machine.cpu.as_ref().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running, a.pc_mark, c.pc))));
+            if let Some(at) = at {
+                out.machine.insert(name.to_string(), at);
+            }
+        }
     }
 
     fn shot_main(&mut self, out: &mut Out, name: &str) {
@@ -600,7 +650,162 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     messages(kind, rom, out);
     koeo(kind, rom, out);
     split(kind, rom, out);
+    banner_narrow(kind, rom, out);
+    slow_pip(kind, rom, out);
+    koeo_mil(kind, rom, out);
     break_on(kind, rom, out);
+    checkboxes(kind, rom);
+    key_switch(kind, rom, out);
+    phases(kind, rom, out);
+}
+
+/// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
+/// wall time), then pauses it. Panics if it never holds, naming `what`.
+fn run_until(s: &mut Session, wall: f64, what: &str, done: impl Fn(&EecApp) -> bool) {
+    let step = crate::run_loop::TICK.as_secs_f64();
+    let mut waited = 0.0;
+    while !s.app(|a, _, _| done(a)) {
+        assert!(waited < wall, "{what}: not reached in {wall} s");
+        s.run(step);
+        waited += step;
+    }
+    s.app(|a, _, _| a.pause());
+}
+
+/// The start-phase strip on the dashboard (49-51), from the key Off: priming after the key goes
+/// On, cranking on Start, and warming up with its checklist.
+fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use eec_emu::phase::StartPhase;
+    use eec_emu::power::KeyPosition;
+    let phase = |a: &EecApp| a.machine.phase().map(|r| r.phase);
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| i.plant = Plant::Engine);
+        cx.notify();
+    });
+    s.run(0.5);
+    // The Dashboard, shown with no time run (show() runs a second, longer than the prime).
+    let (win, ins) = s.instruments();
+    let view = ins.clone();
+    s.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(0, Pick::Default, Pick::Default, false, cx))).expect("Instruments");
+    s.app(|a, _, _| a.set_key(KeyPosition::Off));
+    s.run(0.5);
+    assert_eq!(s.app(|a, _, _| phase(a)), Some(StartPhase::Unpowered), "the key Off");
+    s.app(|a, _, _| a.set_key(KeyPosition::On));
+    run_until(&mut s, 2.0, "priming", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::Prime && r.prime_left_s.is_some_and(|l| l < 0.5)));
+    let b = s.draw(win);
+    assert!(b.contains_key("dash-key-row") && b.contains_key("@dash-key"), "the dashboard's key row");
+    let ([_, ly, _, lh], [_, ky, _, _]) = (b["dash-lamps"], b["dash-key-row"]);
+    assert!(ky >= ly + lh, "the key row under the lamps");
+    s.shot(out, "49-dash-prime", win);
+    // Start until the engine runs; the strip while it cranks.
+    s.app(|a, _, _| a.start_engine());
+    run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
+    s.shot(out, "50-dash-crank", win);
+    // Through the crank, a frame at a time: every HSO channel that switches with a period up to
+    // MAX_PERIOD is lit with its rate. (A9L fires its injectors every PIP while cranking, 13.3 Hz
+    // at 200 rpm, so they are lit at any window; the slow cases are the unit tests'.)
+    let hso = |a: &EecApp| {
+        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        (0..crate::controls::HSO_CHANNELS)
+            .map(|ch| {
+                let r = &p.hso_edges[ch];
+                let act = crate::controls::Activity::of(r, p.states);
+                (ch, r.last_period().filter(|&t| t <= crate::controls::MAX_PERIOD), act.lit && act.rate.is_some())
+            })
+            .collect::<Vec<_>>()
+    };
+    // The HSO lamps while cranking (State, scrolled to its end), shot 10 frames in.
+    s.scroll("periph", 0., -100.);
+    s.app(|a, _, _| a.start_run());
+    let mut frames = 0;
+    while s.app(|a, _, _| phase(a) == Some(StartPhase::Crank)) && frames < 60 {
+        if frames == 10 {
+            s.app(|a, _, _| a.pause());
+            s.shot_main(out, "53-crank-hso");
+            s.app(|a, _, _| a.start_run());
+        }
+        let chans = s.app(|a, _, _| hso(a));
+        if frames == 0 {
+            let periods: Vec<String> = chans.iter().filter_map(|(ch, t, _)| t.map(|t| format!("HSO{ch} {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / t as f64))).collect();
+            println!("crank: {}", periods.join(", "));
+        }
+        let unlit: Vec<usize> = chans.iter().filter(|(_, t, lit)| t.is_some() && !lit).map(|c| c.0).collect();
+        assert!(unlit.is_empty(), "crank frame {frames}: HSO {unlit:?} switching but unlit");
+        s.run(crate::run_loop::TICK.as_secs_f64());
+        frames += 1;
+    }
+    println!("crank: {frames} frames checked");
+    assert!(frames > 10, "the crank lasted {frames} frames");
+    // At 10x until warm-up, after the after-start enrichment.
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+    });
+    run_until(&mut s, 20.0, "warm-up", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::WarmUp && r.atmr1.is_some_and(|t| t >= 50.0)));
+    s.shot(out, "51-dash-warm-up", win);
+    // The main window's strip and status segment, with the Vehicle tab.
+    s.tab(BottomTab::Vehicle);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "the Vehicle tab's strip and the status bar's phase");
+}
+
+/// The ignition key (47, 48): the toolbar's key and the Vehicle header's rotary, by clicks, a
+/// pointer held on Start and let go outside it, C down and up, and `[` and `]`; then Start to a
+/// running engine (47) and the tooltip of the rotary's Start (48).
+fn key_switch(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::key_switch::KEY_SEG_W;
+    use eec_emu::power::KeyPosition::{self, *};
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("@tb-key") && b.contains_key("@veh-key"), "the toolbar's key and the Vehicle header's");
+    let key = |s: &mut Session| -> (KeyPosition, bool) { s.app(|a, _, _| (a.machine.power().key(), a.machine.power().module_on())) };
+    // Off and back to On by clicks on the toolbar's key.
+    s.click_segment("@tb-key", 0, KEY_SEG_W);
+    assert_eq!(key(&mut s), (Off, false), "Off by a click");
+    s.run(0.5);
+    s.click_segment("@tb-key", 2, KEY_SEG_W);
+    assert_eq!(key(&mut s), (On, true), "On by a click");
+    s.run(0.5);
+    // Start held on the toolbar: the starter turns while the pointer is down, and a pointer let
+    // go outside the control lets it go.
+    let start = s.segment_centre("@tb-key", 3, KEY_SEG_W);
+    s.button(start, true);
+    assert_eq!(key(&mut s).0, Start, "held while the pointer is down");
+    s.run(0.2);
+    assert_eq!(key(&mut s).0, Start, "still held");
+    s.button((640., 300.), false);
+    assert_eq!(key(&mut s).0, On, "a pointer let go outside lets the starter go");
+    // C held: the starter turns until C comes up.
+    let main = s.main;
+    s.key(main, "c");
+    assert_eq!(key(&mut s).0, Start, "C presses the starter");
+    s.run(0.2);
+    s.key_up(main, "c");
+    assert_eq!(key(&mut s).0, On, "C up lets it go");
+    s.key(main, "[");
+    assert_eq!(key(&mut s), (Acc, false), "[ steps to Acc");
+    s.key(main, "]");
+    assert_eq!(key(&mut s), (On, true), "] steps back to On");
+    // Start until the engine runs; the key springs back to On.
+    s.run(1.0);
+    s.app(|a, _, _| a.start_engine());
+    s.run(6.0);
+    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.ctl.mode));
+    assert_eq!((key(&mut s), running), ((On, true), Some(eec_emu::engine::EngineMode::Run)), "running, the key back at On");
+    s.app(|a, _, _| a.pause());
+    s.shot_main(out, "47-vehicle-key");
+    let at = s.centre("@key-start");
+    s.hover(at);
+    s.snap(out, "48-key-tooltip", main);
 }
 
 /// Copy details: the Copy button of a table and of a curve puts its lookup details on the
@@ -616,6 +821,9 @@ fn copy_details_checks(s: &mut Session, out: &mut Out, win: AnyWindowHandle, ins
     assert_eq!(s.app(|a, _, _| a.toasts_shown), shown + 1, "the copy was toasted");
     assert!(notes(s) > before, "in the Instruments window");
     s.shot(out, "46-tables-copy-details", win);
+    // The toast sits over the Copy buttons until it times out, which the test clock never lets
+    // it do: dismiss it, as the time would.
+    s.cx.update_window(win, |_, w, cx| w.clear_notifications(cx)).expect("Instruments");
     s.show(win, ins, 2, Pick::Named("Injector timing (end of injection)"), Pick::Named("Closed-throttle spark vs RPM"), false);
     let at = s.centre_in(win, "@copy-details-curve");
     s.click_in(win, at);
@@ -793,6 +1001,93 @@ fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.shot_main(out, "36-koeo-codes");
 }
 
+/// The PIP generator at its lowest step (50 rpm), a signal slower than the least window: from
+/// the second rise on, HSI0 is lit with its rate on every frame across several periods, where a
+/// fixed 0.5 s window would lose the rate between rises (55, Inputs).
+fn slow_pip(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::controls::{Activity, Kind, MAX_PERIOD, RATE_WINDOW};
+    let mut s = Session::launch(kind, rom);
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    // No vehicle: the PIP control's generator drives HSI0.
+    s.app(|a, _, cx| {
+        a.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 50.0;
+        });
+        a.start_run();
+        cx.notify();
+    });
+    s.run(1.0);
+    assert!(s.app(|a, _, _| a.machine.pip_generated()), "the PIP generator drives HSI0");
+    let pin = |a: &EecApp| {
+        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        let ring = &p.hsi_edges[0];
+        let act = match crate::controls::hsi_pin(&a.machine, 0, false).kind {
+            Kind::Pulse(act) => act,
+            k => panic!("HSI0 under the PIP generator: {k:?}"),
+        };
+        (act, ring.last_period(), ring.rate(p.states, RATE_WINDOW).is_some())
+    };
+    let period = s.app(|a, _, _| pin(a).1).expect("HSI0 has a period");
+    assert!(period > RATE_WINDOW / 2 && period <= MAX_PERIOD, "a period of {period} states: slower than half the least window, at most MAX_PERIOD");
+    println!("slow PIP: {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / period as f64);
+    let frames = (3 * period / (eec_emu::periph::STATES_PER_SECOND * crate::run_loop::TICK.as_millis() as u64 / 1000)) as usize;
+    let mut fixed_missed = 0;
+    for f in 0..frames {
+        let (act, _, fixed): (Activity, _, _) = s.app(|a, _, _| pin(a));
+        assert!(act.lit && act.rate.is_some(), "frame {f}: HSI0 at 50 rpm unlit or without its rate: {act:?}");
+        fixed_missed += usize::from(!fixed);
+        if f == frames / 2 {
+            s.app(|a, _, _| a.pause());
+            s.shot_main(out, "55-pip-slow");
+            s.app(|a, _, _| a.start_run());
+        }
+        s.run(crate::run_loop::TICK.as_secs_f64());
+    }
+    println!("slow PIP: lit with its rate in {frames} frames; a fixed 0.5 s window had no rate in {fixed_missed}");
+    assert!(fixed_missed > 0, "the case is slow enough that a fixed 0.5 s window loses the rate");
+}
+
+/// KOEO at 10x, a frame at a time: the status bar's MIL lights for a pulse that began and ended
+/// inside one frame (lit while the latch is already clear) during code output (56).
+fn koeo_mil(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "Run KOEO runs the self-test");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    let bit = s.app(|a, _, _| a.machine.mil_bit()).expect("the self-test profile names the MIL");
+    let (mut lit, mut after_latch, mut shot) = (0, 0, false);
+    let step = crate::run_loop::TICK.as_secs_f64();
+    let mut frames = 0;
+    while s.app(|a, _, _| a.routine_running()) {
+        assert!(frames < 3000, "KOEO at 10x: not finished in {frames} frames");
+        s.run(step);
+        frames += 1;
+        let (on, latch) = s.app(|a, _, _| (a.machine.lso_lit(a.lamp_since) >> bit & 1 == 1, a.machine.cpu.as_ref().expect("ROM").bus.periph.lso >> bit & 1 == 1));
+        lit += usize::from(on);
+        if on && !latch {
+            after_latch += 1;
+            if !shot {
+                // Running, so the lamps count from this frame's start (a pause shows the latch).
+                s.shot_main(out, "56-koeo-mil-10x");
+                shot = true;
+            }
+        }
+    }
+    println!("KOEO 10x: MIL lit in {lit} of {frames} frames, {after_latch} of them with the latch already clear");
+    assert!(after_latch > 0, "the MIL lit for a pulse that ended inside a frame");
+}
+
 /// L7: the Break on menu in the disassembly header opens on a click, and its first item turns
 /// breaking on breakpoints off (the count follows).
 fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
@@ -829,6 +1124,66 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.disasm_sel = None);
     f9(&mut s);
     assert!(s.app(|a, _, _| a.machine.debugger.has_breakpoint(pc) && a.machine.debugger.breakpoint_count() == 1), "F9 with no row selected: the PC");
+}
+
+/// The colour of the main window's pixel at `at` (points), from the 2x render.
+fn pixel(s: &mut Session, at: (f32, f32)) -> [u8; 3] {
+    let main = s.main;
+    s.draw(main);
+    let img = s.cx.capture_screenshot(main).expect("offscreen capture");
+    let p = img.get_pixel((at.0 * 2.0).round() as u32, (at.1 * 2.0).round() as u32).0;
+    [p[0], p[1], p[2]]
+}
+
+fn rgb(c: Rgba) -> [u8; 3] {
+    [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
+}
+
+/// The two checkboxes (Follow PC, Record) in the theme's frame: in Retro a white well in the
+/// sunken bevel (never the accent fill), in Modern the kit's accent box; a click on the box or on
+/// its label toggles it through the well drawn over it.
+fn checkboxes(kind: ThemeKind, rom: &Path) {
+    let mut s = Session::launch(kind, rom);
+    assert!(s.app(|a, _, _| a.follow_pc), "Follow PC is on at launch");
+    let [x, y, w, h] = s.draw(s.main)["@follow"];
+    let (x, y) = (x as f32, y as f32);
+    let t = theme::tok();
+    let accent = rgb(t.c.accent);
+    let centre = pixel(&mut s, (x + 6.0, y + 7.5));
+    // The middle of the tick's column `i`, row `r` of its 3, and a point inside the well clear of
+    // the tick (above column 0).
+    let tick_at = |i: usize, r: f32| (x + theme::TICK_AT.0 + i as f32 + 0.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + theme::TICK_COLUMNS[i] + r + 0.5);
+    let clear_at = (x + theme::TICK_AT.0 + 0.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + 0.5);
+    match t.bevel {
+        Some(b) => {
+            assert_ne!(centre, accent, "Retro: the checked box is not the accent fill");
+            assert_eq!(pixel(&mut s, (x + 0.25, y + 1.75)), rgb(b.shadow), "Retro: the well's outer top-left edge");
+            assert_eq!(pixel(&mut s, clear_at), rgb(t.c.list), "Retro: the well clear of the tick");
+            for (i, r) in [(0, 1.), (2, 1.), (2, 2.), (4, 0.), (6, 1.)] {
+                let p = pixel(&mut s, tick_at(i, r));
+                assert_eq!(p, rgb(t.c.text), "Retro: the tick at column {i} row {r}");
+            }
+        }
+        // Clear of the tick (8 px from the box's top-left corner).
+        None => assert_eq!(pixel(&mut s, (x + 10.0, y + 11.0)), accent, "Modern: the checked box is the accent"),
+    }
+    // A click on the box, then on the middle of the label, each toggles Follow PC.
+    s.click((x + 6.0, y + 7.5));
+    assert!(s.app(|a, _, _| !a.follow_pc), "a click on the box turned Follow PC off");
+    s.click((x + 20.0 + (w as f32 - 20.0) / 2.0, y + h as f32 / 2.0));
+    assert!(s.app(|a, _, _| a.follow_pc), "a click on the label turned it back on");
+    // Record, on the Trace tab.
+    s.tab(BottomTab::Trace);
+    assert!(s.app(|a, _, _| !a.machine.trace_on), "Record is off at launch");
+    let [x, y, _, _] = s.draw(s.main)["@trace-record"];
+    let (x, y) = (x as f32, y as f32);
+    if t.bevel.is_some() {
+        assert_eq!(pixel(&mut s, (x + 6.0, y + 7.5)), rgb(t.c.list), "Retro: the unchecked well is the list colour");
+        let at = (x + theme::TICK_AT.0 + 2.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + theme::TICK_COLUMNS[2] + 1.5);
+        assert_eq!(pixel(&mut s, at), rgb(t.c.list), "Retro: no tick in the unchecked well");
+    }
+    s.click((x + 6.0, y + 7.5));
+    assert!(s.app(|a, _, _| a.machine.trace_on), "a click on the box turned Record on");
 }
 
 /// L1: drag the split between the columns and the bottom panel; every tab keeps the new height,
@@ -876,21 +1231,32 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
-    // A banner is an overlay: no panel moves when one shows.
+    // A banner is a chip in the toolbar's free space: no panel moves and nothing is covered. Each
+    // comes from Open ROM on a file that is not there, while the loaded ROM runs on.
     let before = s.draw(s.main);
-    s.app(|a, _, cx| {
-        a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
-        cx.notify();
-    });
+    open_missing(&mut s, "base-tune.bin");
+    assert!(s.app(|a, _, _| a.running && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
+    s.shot_main(out, "52-banner-with-rom");
+    // A long message is cut short on its one line; the close button stays in the toolbar.
+    open_missing(&mut s, "a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
     let mut with = s.draw(s.main);
-    // The banner's own box (opaque, over the header bars; theme::banner_fill) spans the window.
     let banner = with.remove("@banner").expect("the banner shows");
-    assert_eq!(banner[2], MAIN_SIZE.0 as i32, "the banner spans the window: {banner:?}");
+    let close = with.remove("@banner-close").expect("its close button shows");
+    let slot = with.remove("@banner-slot").expect("its slot shows");
+    let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
+    let tb = with["toolbar"];
+    assert!(inside(banner, slot) && inside(slot, tb) && inside(close, banner), "the banner {banner:?} in its slot {slot:?} and its close button {close:?} inside the toolbar {tb:?}");
+    let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    let covered: Vec<_> = with.iter().filter(|(n, b)| **n != "toolbar" && meets(**b, banner)).map(|(n, _)| *n).collect();
+    assert!(covered.is_empty(), "the banner {banner:?} meets {covered:?}");
     assert_eq!(before, with, "a banner moved the panels");
-    s.app(|a, _, cx| {
-        a.banner = None;
-        cx.notify();
-    });
+    // The controls under the toolbar still take clicks, and the close button clears the banner.
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Inputs, "a click on Inputs with the banner up");
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    let at = s.centre("@banner-close");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.banner.is_none()), "the close button clears the banner");
 
     // A breakpoint stop: the run chip says so, no banner.
     s.app(|a, _, _| a.pause());
@@ -945,6 +1311,57 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.shot_main(out, "33-routine-toast");
 }
 
+/// Open ROM on `name` in the scratch folder, where no such file is (the dialog's read, then
+/// [`EecApp::opened`]).
+fn open_missing(s: &mut Session, name: &str) {
+    let path = scratch_dir().join("missing").join(name);
+    assert!(!path.exists(), "{} is there", path.display());
+    s.app(|a, _, cx| {
+        let rom = crate::machine::Rom::from_path(path.clone());
+        a.opened(&path, rom);
+        cx.notify();
+    });
+}
+
+/// The harness's scratch folder (the one the settings file is in).
+fn scratch_dir() -> PathBuf {
+    env_path("EEC_UI_SETTINGS").and_then(|p| p.parent().map(Path::to_path_buf)).expect("EEC_UI_SETTINGS in a scratch folder")
+}
+
+/// The window's least width (main.rs) with a ROM whose file name is long, as many forum images'
+/// are, and a failed open of another: the ROM chip's name is cut short, so the toolbar stays one
+/// row and the banner keeps its least width, its close button inside it (54).
+fn banner_narrow(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::panels::toolbar::{BANNER_MIN, ROM_NAME_MAX};
+    let dir = scratch_dir().join("long-names");
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let long = dir.join("12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin");
+    std::fs::copy(rom, &long).expect("a copy of the ROM under a long name");
+    let mut s = Session::launch_sized(kind, &long, crate::MIN_SIZE);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    let before = s.draw(s.main);
+    open_missing(&mut s, "12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin");
+    s.shot_main(out, "54-banner-narrow");
+    let mut with = s.draw(s.main);
+    let banner = with.remove("@banner").expect("the banner shows");
+    let close = with.remove("@banner-close").expect("its close button shows");
+    let chip = with["@rom-name"];
+    let slot = with["@banner-slot"];
+    let tb = with["toolbar"];
+    let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
+    assert_eq!(tb[2], crate::MIN_SIZE.0 as i32, "the window's least width");
+    assert!(tb[3] < 2 * banner[3], "the toolbar {tb:?} is one row");
+    assert!(inside(banner, slot) && inside(slot, tb) && inside(close, banner) && inside(chip, tb), "the banner {banner:?} in its slot {slot:?}, its close button {close:?} and the ROM chip {chip:?} inside the toolbar {tb:?}");
+    assert!(banner[2] >= BANNER_MIN as i32 - 1, "the banner {banner:?} at least {BANNER_MIN} wide");
+    assert!(banner[0] + banner[2] <= chip[0], "the banner {banner:?} left of the ROM chip {chip:?}");
+    assert!((chip[2] as f32) < ROM_NAME_MAX + 160.0, "the ROM chip {chip:?}: its name cut short");
+    with.retain(|n, _| !n.starts_with('@'));
+    let mut before = before;
+    before.retain(|n, _| !n.starts_with('@'));
+    assert_eq!(before, with, "a banner moved the panels");
+}
+
 fn env_path(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
@@ -973,7 +1390,7 @@ fn shots() {
             ThemeKind::Modern => base.join("ui-after"),
             ThemeKind::Retro => base.join("ui-retro/shots"),
         };
-        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new() };
+        let mut out = Out { dir, keep: keep.clone(), bounds: BTreeMap::new(), machine: BTreeMap::new() };
         shoot_all(kind, &rom, other.as_deref(), &mut out);
         sets.push((kind, out));
     }
@@ -1002,7 +1419,17 @@ fn shots() {
             entries.insert(name.clone(), entry);
         }
         std::fs::write(&file, entries.into_values().collect::<String>()).expect("comparison file");
-        assert!(differ.is_empty(), "panel bounds differ between the themes in {differ:?}");
+        // The run is driven in simulated time only, so both themes reach every main-window shot
+        // with the same machine: the same state count and the same PC shown.
+        let mut machine = Vec::new();
+        for (name, m) in &modern.machine {
+            if let Some(r) = retro.machine.get(name).filter(|r| *r != m) {
+                let line = format!("{name}: states {} PC {:04X} (Modern), states {} PC {:04X} (Retro)", m.0, m.1, r.0, r.1);
+                println!("{line}");
+                machine.push(line);
+            }
+        }
+        assert!(differ.is_empty() && machine.is_empty(), "panel bounds differ between the themes in {differ:?}; the machine differs in {machine:?}");
     }
 }
 

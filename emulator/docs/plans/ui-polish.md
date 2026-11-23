@@ -1,7 +1,7 @@
 # eec-ui polish spec
 
 
-**Status:** S0 to S8 implemented on branch `ui-polish` (2026-11-21), merged to main `7d3a207`. Built on main since: dashboard lamps show the ECU's own Crank / Underspeed / Run state (`4711ae9`); View > Units (Imperial, Metric, UK), remembered across launches (`0ac22df`, `units.rs`); a definition tooltip on every term, register, bit, pin and readout, from `glossary.rs` (`ce3dc26`). S0 to S8 covered copy, tokens and the Retro theme, message routing, layout L0 to L13, the native menu bar (L10) and the §5.4 shortcuts. Not built: the L14 identity chip popover (no §7 step names it), S9 (each §6 home lands with its feature) and S10 (L15 workspaces). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/); after: [`evidence/ui-after/`](./evidence/ui-after/) (Modern) and [`evidence/ui-retro/shots/`](./evidence/ui-retro/shots/) (Retro), taken by the headless harness ([`evidence/ui-shots/`](./evidence/ui-shots/)).
+**Status:** S0 to S8 implemented on branch `ui-polish` (2026-11-21), merged to main `7d3a207`. Built on main since: dashboard lamps show the ECU's own Crank / Underspeed / Run state (`4711ae9`); View > Units (Imperial, Metric, UK), remembered across launches (`0ac22df`, `units.rs`); a definition tooltip on every term, register, bit, pin and readout, from `glossary.rs` (`ce3dc26`). S0 to S8 covered copy, tokens and the Retro theme, message routing, layout L0 to L13, the native menu bar (L10) and the §5.4 shortcuts. The §6 homes of the ignition switch and the phase strip are built on branch `ignition-switch` (2026-11-22), as recorded in §6. Not built: the L14 identity chip popover (no §7 step names it), the other §6 homes (S9: each lands with its feature) and S10 (L15 workspaces). Before screenshots: [`evidence/ui-before/`](./evidence/ui-before/); after: [`evidence/ui-after/`](./evidence/ui-after/) (Modern) and [`evidence/ui-retro/shots/`](./evidence/ui-retro/shots/) (Retro), taken by the headless harness ([`evidence/ui-shots/`](./evidence/ui-shots/)).
 **Basis:**
 - Repo `/Users/matthew/Development/Personal/EEC-IV-Stuff`, main at `6b0f05f`, crate `emulator/ui` (eec-ui, gpui-kit / gpui-component 0.8.1).
 - Merges four audits: copy, visual (24 screenshots in `evidence/ui-before/`), design system, and workflow/IA.
@@ -347,7 +347,7 @@ A second, optional theme for fun: the look of late-1990s / early-2000s dealer di
 | Run state and stop reason | Status-bar run chip (`Running`, `Paused`, `Stopped` plus the reason) and the PC highlight. **No banner** |
 | Input error | Inline on the field: ERROR border, tooltip, text kept selected, cleared on the next edit |
 | Routine result, save | Toast |
-| Load failure, ROM size notice | Banner. The banner is an **overlay** under the toolbar and does not push the panels (app.rs:839) |
+| Load failure, ROM size notice | Banner. The banner is a one-line **chip in the toolbar's free space**, between the speed segment and Instruments. It never moves or covers the panels. A long message is cut short with an ellipsis; its tooltip has the whole text and the path. The close button always shows |
 | Routine parse error | Inline in the editor only |
 
 ### 3.2 String changes, high and medium (every one)
@@ -448,8 +448,8 @@ The **Gate** column names the state change that must land in the **same commit**
 | instruments.rs:580 | X label "{x_name} ({x_unit})", which renders "RPM (rpm)" | Use `axis_title()` as tables do, giving `RPM` | |
 | instruments.rs:581 | "Function at {a:04X}", "X (raw)", "Y (raw)" | `Curve {a:04X}`, `X raw`, `Y raw` | |
 | labels.rs:33 | BIDI names "?" (b0, b7) | `BIDI0`, `BIDI7` | |
-| emulator/src/tables.rs:587 | used_when 9574 (long) | `Part throttle. Weight 1 - Lugtmr/32` | The long text moves to `notes` |
-| emulator/src/tables.rs:589 | used_when 95C4 (long) | `Part throttle. Weight Lugtmr/32` | |
+| emulator/src/tables.rs:587 | used_when 9574 (long) | `Part throttle. Gives way to load-management spark above 1600 RPM` | The long text moves to `notes` |
+| emulator/src/tables.rs:589 | used_when 95C4 (long) | `Part throttle. Takes over from base spark above 1600 RPM` | |
 | emulator/src/tables.rs:595 | used_when 9BF0 (long) | `Open loop. × ACT and WOT multipliers, minus startup enrichment` | |
 | emulator/src/routine.rs:574 | Log "needs the engine simulator (Vehicle: Engine)" | `Requires Engine vehicle` | Shared with the session's routine runner (session.rs:1617-1633). Agents read it too, which is fine |
 | emulator/src/routine.rs:575 | Abort "this routine needs the engine simulator as the vehicle" | `Requires Engine vehicle` | In the UI, Run is also disabled when `needs_engine()` and Vehicle is not Engine, tooltip `Requires Engine vehicle` |
@@ -605,10 +605,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - Update the test at labels.rs:95.
 - **Core, emulator/src:**
   - tables.rs `used_when` (the long text moves to `notes`):
-    - 591: `Part throttle. Weighted by baro`.
-    - 592: `Part throttle. × Egract/64`.
-    - 597: `Open loop. Subtracted from λ, decays over 45 s (Atmr1)`.
-    - 602: `MFA mode. × baro, Mfamul`.
+    - 591: `Part throttle. Weighted by barometric pressure`.
+    - 592: `Part throttle. Scaled by EGR activity`.
+    - 597: `Open loop. Subtracted from λ, fades over 45 s after start`.
+    - 602: `Economy mode. Scaled by barometric pressure`.
+    - Every `used_when` is plain words: no RAM, scalar or flag names (Lugtmr, Mfamul, Bp),
+      addresses or ledger ids. The copy lint checks it (`used_when_lines_have_no_strategy_identifiers`).
     - 604: `Subtracted when stationary or above 510 rpm/mph`.
   - routine.rs:
     - 343, 424: `More than {N} steps`.
@@ -638,12 +640,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | # | Sev | Change | Files |
 |---|---|---|---|
 | L0 | H | **Strategy identity from the code, not the file name.** Today `labels::for_rom` (labels.rs:51-53, called at machine.rs:367) picks the A9L labels, bench, engine, KAM and MIL bit when the *file name* contains "A9L", while the table definition already comes from the code (`identity::identify(bus).strategy`, tables.rs:540). A renamed A9L file loses the Vehicle modes and Key cycle; a non-A9L file named "A9L" gains them. Pick `Labels` from `identity::identify(bus).strategy`, the same call the definition uses. **Every profile gate (1.1) depends on this, so it lands with or before S1b.** The identity chip (L7, L14) shows the same strategy. | labels.rs:50-53, machine.rs:360-372 |
-| L1 | H | **One bottom-panel height, user resizable.** Replace the fixed `HEIGHT 210` (bottom.rs:16) and the Routines `HEIGHT 360` (routines.rs:17) with `v_resizable` (gpui-component `resizable.rs:34`) between the columns and the bottom panel. Default 300, minimum 180, maximum 60 % of the window. Keep the size for the session (persist it once a settings file exists). This removes the 150 px jump between tabs (shots 12 vs 14) and the clipped Engine controls. | app.rs:799-840, panels/bottom.rs:54-66, panels/routines.rs:17 |
+| L1 | H | **One bottom-panel height, user resizable.** Replace the fixed `HEIGHT 210` (bottom.rs:16) and the Routines `HEIGHT 360` (routines.rs:17) with `v_resizable` (gpui-component `resizable.rs:34`) between the columns and the bottom panel. Default 300 (324 since the ignition switch: 300 plus the Vehicle tab's 24 px phase strip, `settings::BOTTOM_DEFAULT`; a settings file that saved 300 keeps 300), minimum 180, maximum 60 % of the window. Keep the size for the session (persist it once a settings file exists). This removes the 150 px jump between tabs (shots 12 vs 14) and the clipped Engine controls. | app.rs:799-840, panels/bottom.rs:54-66, panels/routines.rs:17 |
 | L2 | H | **Fixed tab labels.** `Memory  HSO log  Trace  Vehicle  Routines`. Counts and state move into each tab's own header row, right aligned, mono, grouped: `10,000 events`, `1,000 instructions`. Routine running state goes to the status bar (L3). | panels/bottom.rs:47-52, 70-80 |
 | L3 | H | **Status bar at the bottom edge, fixed slots.** Move `render_status` below the bottom panel (SURFACE, 22 px, T_NOTE). Details in the three rows below. | panels/toolbar.rs:181-221, app.rs:836-840 |
 | | | Slots, left to right: run chip (fixed width; `No ROM`, `Running`, `Paused`, `Stopped  {reason}` in ERROR for breakpoint or illegal, WARN for watchdog); `Time`; `Speed`; then, when Vehicle is Engine, a vehicle strip `{rpm} rpm  λ {a}/{t}  Spark {s}°  Load {l} %  CL/OL`; `MIL` indicator; routine segment `{name}  Step {a}/{b}` while running (click opens Routines); then right aligned the debugger counters `Instructions  WD kicks  WD resets  Illegal  Interrupts  Breakpoints`. | |
 | | | Every value is in a fixed-width, right-aligned mono slot (Instructions 13 ch, Time 11 ch). CUT `frame`. Gives the tuner a persistent engine summary next to the debugger (visual H). | |
-| | | The banner becomes an overlay under the toolbar (no layout push). | |
+| | | The banner becomes a message chip in the toolbar's free space: never over or pushing the panels. | |
 | L4 | H | **Vehicle tab** (replaces the Engine tab and the right-panel Vehicle block). Layout in the four rows below. Removes the duplicate plant selector and the duplicate RPM control (IA-04). | panels/engine.rs, hsi_inputs.rs:66-113, panels/bottom.rs, machine.rs (Plant labels only) |
 | | | Header row: `Vehicle` segmented `Manual | Bench | Engine` (Bench and Engine disabled with the 1.1 tooltip when there is no engine I/O map in the profile); in Engine mode, `Start` (primary) and `Stop` and the mode text (`Running 12 s`, mono). | |
 | | | Left column (controls, `slider_row`, ROW_CTRL): Manual shows `PIP` (the generator, moved from hsi_inputs.rs:69). Engine shows Throttle, Gear, Clutch readout, Brake, Dyno, RPM, Rollers, Ambient, Warm-up, Cold/Hot, Signature PIP. Bench shows no controls. | |
@@ -736,6 +738,8 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - a bit (HSI pin, STI, LSO, a flag) becomes a `theme::lamp`;
   - an analog value (A/D channel, RPM) becomes a read-only bar or meter with its number.
 - A signal that switches faster than the display can show (PIP, the spark output, an HSO channel) is shown as activity, not level: a lamp lit while edges arrive, plus frequency and duty (for example `PIP  53.3 Hz  50 %`), from the edge log (`Periph::hsi_edge_log`, the HSO edge ring). A level lamp sampled at the frame rate aliases and is not used for these.
+  - "While edges arrive" follows the signal: the lamp, frequency and duty are measured over 2.5 of the pin's latest periods (at least 0.5 s, at most 3 s). A slow signal (VSS at walking pace, PIP at the generator's lowest step, an injector fired once per engine cycle at a slow crank) stays lit with its numbers down to about 0.8 Hz. A lone pulse lights the lamp for 0.5 s with no numbers.
+  - The MIL and the LSO bit lamps light for a bit that was high at any time since the last frame (the core's LSO change log), so a code pulse shorter than a frame, or one at 10x, still shows. The LSO (02) readout stays the latch.
 - The indicator carries an INFO dot and the tooltip `Driven by Engine`, `Driven by Bench` or `Driven by Routine`. When the source lets go, the user's control returns with the user's last value.
 - It is never replaced by prose (periph.rs:51-55 today swaps the slider out and shifts the row).
 - Audit while running (S2d, S5): with the Engine vehicle running and a routine active, no switch, checkbox or slider thumb on screen changes state unless the user clicks it.
@@ -780,7 +784,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 - **Errors:**
   - Inline on the go-to inputs.
   - The routine parse error appears inline only, prefixed `line {n}:`. CUT the duplicate banner at app.rs:483.
-  - Load errors use the overlay banner, `Can't open {name}: {cause}`, with the path in the tooltip.
+  - Load errors use the toolbar banner, `Can't open {name}: {cause}`, with the path in the tooltip.
 - **Focus:**
   - `ring = ACCENT`.
   - **Conflict resolved: one tab-order rule.** Every button, checkbox, switch, slider and segmented control is `tab_stop(false)`. Text inputs, lists and the routine editor stay focusable. Esc blurs any input and returns focus to the root.
@@ -802,7 +806,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 - Homes are specified here only. **Nothing is rendered before its feature ships:** no placeholder tab, no disabled stub, no `Faults 0` segment.
 - Where the plan docs in `emulator/docs/plans/` propose copy that breaks the rules, the replacement is given.
 
-**Ignition switch** (`ignition-switch.md` section 3.6):
+**Ignition switch** (`ignition-switch.md` section 3.6). **Built** (branch `ignition-switch`, 2026-11-22; shots 47 and 48) as specified here, except:
+- The rotary in the Vehicle header is 24 px across, with no position labels and no spring arrow, because the 28 px header row cannot grow. Labels show from 32 px up, so only the dashboard's rotary has them. The toolbar control is the precise one.
+- `[` and `]` step the key along Off, Acc, On (never into Start). The Run menu's Crank (hold) cannot be held, so it cranks until the engine runs (10 s at most), as the Vehicle tab's Start does.
+- While a routine runs, the key is an indicator with the tooltip `Routine running`, and the Vehicle tab's Start is disabled for any routine.
+
+As specified:
 - **Home:**
   - A compact segmented control in the toolbar transport group: `Off | Acc | On | Start`. Start is momentary: held while the mouse is down, spring return on release or on window blur.
   - The full rotary `key_switch.rs` widget goes at the left of the Vehicle tab header, and at the left of the dashboard's top row (as the plan says).
@@ -817,7 +826,13 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - The "VPWR" lamp is kept.
   - Starter overrun badge: `Starter overrun`.
 
-**Phase strip** (`phase_strip.rs`):
+**Phase strip** (`phase_strip.rs`). **Built** (branch `ignition-switch`, 2026-11-22; shots 49-51) as specified here, with these choices the spec left open:
+- **Labels.** Each of the 15 phases has its own label and `phase.<label>` glossary key. The two self-test phases read `KOEO` and `KOER`, not `Self-test`. `Unpowered` shows in the status-bar segment while the ECU is off.
+- **The chip an off-line phase takes.** Key-on, Clear flood, Underspeed and KOEO take Crank's (the engine is not yet running). Open loop, KOER and the estimate's Running take Closed loop's. Stalling takes the place of the last chip phase before it (After-start if none). Unpowered lights no chip and shows no times.
+- **Passed times.** Prime reads about 0.89 s after a full prime from key-on, not 1.00 s: the pump's 1 s counts from power-up, and its first 0.11 s is Power-up.
+- **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). The status-bar segment takes only the room the counters leave, so it gives way before any counter. At the default 1280 px window it shows with the Engine vehicle and the MIL, but not with the MIL alone or while a routine runs.
+
+As specified:
 - **Home:** below the Vehicle tab header, full width, and in the dashboard's top row. The current phase also appears as a status-bar segment after the vehicle strip.
 - **Chips:** `Power-up  Prime  Crank  After-start  Warm-up  Closed loop`.
   - Separated by `gap_2`, with no arrows.
@@ -909,7 +924,7 @@ Small, reviewable steps. Copy and tokens land first. Every gated cut lands with 
 | S2c | **Type and controls:** everything `.xsmall()`, the type tokens, gauge text snapped, BOLD becomes SEMIBOLD, mono for every number (the 2.3 list). | Shot 02 vs the old 02: the toolbar is 12 px, and a status line recorded at 10 fps for 5 s shows no horizontal jitter |
 | S2d | **Primitives:** `indicator`, `header_bar`, `empty`, `slider_row`, `table::*`, `goto_input`, `vsep`; lamps and badges migrated. | Shots 01, 12, 16: one lamp style. Disabled sliders are dim, not white (shot 24) |
 | S2e | **Retro theme (§2.5):** references collected, `ThemeKind`, the Retro value set for every token, bevel drawing in the shared primitives, View > Theme (with S8; until S8 a settings toggle), the kit theme follows. | Retro and Modern screenshot sets of every main view; identical layout at the same window size; contrast and copy tests pass for both |
-| S3 | **Message routing:** status run chip, overlay banner, toasts for routine results and saves, inline go-to error. | Hit a breakpoint: the chip reads `Stopped  Breakpoint at XXXX` and no banner appears. Type `zz` in go-to: red border, no banner. Panels never move when a message appears |
+| S3 | **Message routing:** status run chip, toolbar banner, toasts for routine results and saves, inline go-to error. | Hit a breakpoint: the chip reads `Stopped  Breakpoint at XXXX` and no banner appears. Type `zz` in go-to: red border, no banner. Panels never move when a message appears |
 | S4 | **L1 (resizable bottom panel), L2 (fixed tabs), L3 (status bar at the bottom), L7 (toolbar regroup, Break on menu, Record in Trace).** | Switching every tab never changes the panel height. Shots 03, 04 and 15: tab x-positions are identical while running. Drag the split, switch tabs, and the size holds |
 | S5 | **L4 Vehicle tab and L5 State/Inputs/Codes.** | Shots 05, 07, 10-13 retaken: one Vehicle selector, one RPM control at a time, Ambient to Hot visible at height 300, ECU/Engine disagreement in WARN. Codes reachable in 1 click, and `Run KOEO` produces codes in the Codes segment |
 | S6 | **L6 CPU and L8 disassembly.** | While running (shot 02): fewer than 20 % of cells are yellow, PC/SP/PSW never scroll away, the breakpoint dot on the PC row is visible. F9 toggles the selected row |

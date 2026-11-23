@@ -12,8 +12,9 @@
 //! Keys and the native menu bar (`menus.rs`, bindings in `app::key_bindings`): Space run/pause,
 //! S or F10 step, Cmd-R power-on reset (KAM lost), Cmd-K key cycle (KAM kept), Cmd-O open, Cmd-I
 //! Instruments window (dashboard, tables and curves: `instruments.rs`), Ctrl-1/2/3 speed,
-//! Cmd-1..5 bottom tabs, Alt-Cmd-1..3 State / Inputs / Codes, Cmd-L go to, F9 breakpoint, Esc
-//! back to the window, Cmd-W close, Cmd-Q quit.
+//! Cmd-1..5 bottom tabs, Alt-Cmd-1..3 State / Inputs / Codes, Cmd-L go to, F9 breakpoint, [ and ]
+//! the ignition key one step, C held the starter (`key_switch.rs`), Esc back to the window, Cmd-W
+//! close, Cmd-Q quit.
 //! The emulator session and its stepping logic (`machine.rs`, `run_loop.rs`, `listing.rs`) are
 //! GPUI-free and unit-tested.
 
@@ -31,11 +32,13 @@ mod glossary;
 mod hex_window;
 mod instruments;
 mod hsi_inputs;
+mod key_switch;
 mod labels;
 mod listing;
 mod machine;
 mod menus;
 mod panels;
+mod phase_strip;
 mod routines;
 mod run_loop;
 mod settings;
@@ -46,6 +49,9 @@ mod units;
 
 use app::{Args, EecApp, Quit};
 use gpui_kit::*;
+
+/// The main window's least size, points.
+pub const MIN_SIZE: (f32, f32) = (1100., 640.);
 
 fn main() {
     let args = match Args::parse(std::env::args().skip(1)) {
@@ -74,7 +80,7 @@ fn main() {
 
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
-            window_min_size: Some(size(px(1100.), px(640.))),
+            window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             titlebar: Some(TitlebarOptions { title: Some(app::window_title(None).into()), ..Default::default() }),
             ..Default::default()
         };

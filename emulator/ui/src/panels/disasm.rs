@@ -21,22 +21,28 @@ impl EecApp {
 
         let header = theme::header_bar_tip("Disassembly", "disasm-title", crate::glossary::text("disasm.Disassembly"))
             .child(theme::goto_input("goto", &self.goto_input, self.goto_invalid, has_rom))
-            .child(theme::tipped(
-                "follow-tip",
-                Checkbox::new("follow")
-                    .xsmall()
-                    .tab_stop(false)
-                    .label("Follow PC")
-                    .checked(self.follow_pc)
-                    .on_click(cx.listener(|this, on: &bool, window, cx| {
-                        this.follow_pc = *on;
-                        if *on {
-                            this.follow_now();
-                        }
-                        this.refocus(window, cx);
-                        cx.notify();
-                    })),
-                theme::gloss("disasm.Follow PC"),
+            .child(theme::probe(
+                theme::tipped(
+                    "follow-tip",
+                    theme::checkbox(
+                        Checkbox::new("follow")
+                            .xsmall()
+                            .tab_stop(false)
+                            .label("Follow PC")
+                            .checked(self.follow_pc)
+                            .on_click(cx.listener(|this, on: &bool, window, cx| {
+                                this.follow_pc = *on;
+                                if *on {
+                                    this.follow_now();
+                                }
+                                this.refocus(window, cx);
+                                cx.notify();
+                            })),
+                        self.follow_pc,
+                    ),
+                    theme::gloss("disasm.Follow PC"),
+                ),
+                "@follow",
             ))
             .child(div().flex_1())
             .child(theme::probe(div().id("break-on-tip").flex_none().child(self.render_break_on(cx)).tooltip(theme::gloss("disasm.Break on")), "@break-on"))

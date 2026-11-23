@@ -1,11 +1,12 @@
 //! Vehicle tab: what drives the ECU's inputs (Manual, Bench or Engine), the controls of that
-//! source (the PIP generator in Manual; start, stop, throttle, gear, brake, a dyno with RPM held
+//! source (the PIP generator in Manual; the key, start, stall, throttle, gear, brake, a dyno with RPM held
 //! and the rest in Engine) and the engine's readouts beside the ECU's own (its RAM, through the
 //! strategy's dashboard profile).
 
 use crate::app::EecApp;
 use crate::gates::Control;
 use crate::glossary;
+use crate::key_switch::{self, Let, Press};
 use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
@@ -14,6 +15,7 @@ use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use eec_emu::session::EngineSettings;
 use eec_emu::Cpu;
+use eec_emu::power::KeyPosition;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
@@ -39,6 +41,9 @@ const SWITCH_CELL_W: f32 = CONTROLS_W / 2.0;
 const FAULTS_W: f32 = 156.0;
 /// Height of the tab's header row.
 const HEADER_H: f32 = 28.0;
+/// Height of the start-phase strip under the header (the bottom panel's default height grows by
+/// it, so the engine's controls stay above the fold).
+pub const PHASE_ROW_H: f32 = 24.0;
 /// Width of a Vehicle segment.
 pub const PLANT_SEG_W: f32 = 64.0;
 /// The engine's mode text slot, in mono glyphs ("Cranking 10.0 s").
@@ -74,10 +79,34 @@ impl EecApp {
             .child(left)
             .child(theme::probe(render_readouts(engine, ecu.as_ref()), "vehicle-readouts"))
             .overflow_y_scrollbar();
-        v_flex().flex_1().min_h_0().w_full().child(header).child(body).into_any_element()
+        v_flex().flex_1().min_h_0().w_full().child(header).children(self.render_phase_row()).child(body).into_any_element()
     }
 
-    /// `Vehicle` with its choice, Start, Stop and the engine's mode, then the ECU's state lamps.
+    /// The start-phase strip, full width under the header: the chips and the region, the detail
+    /// line, and the badges at the right. Shown with a ROM, whatever the vehicle.
+    fn render_phase_row(&self) -> Option<Div> {
+        let m = crate::phase_strip::of(&self.machine)?;
+        let t = theme::tok();
+        Some(theme::probe(
+            h_flex()
+                .h(px(PHASE_ROW_H))
+                .flex_none()
+                .w_full()
+                .gap_3()
+                .px_2()
+                .overflow_hidden()
+                .border_b_1()
+                .border_color(t.c.border)
+                .child(crate::phase_strip::chips(&m, "veh-chip"))
+                .child(crate::phase_strip::detail(&m, "veh-detail"))
+                .child(div().flex_1())
+                .child(crate::phase_strip::badges(&m, "veh-badge")),
+            "veh-phase",
+        ))
+    }
+
+    /// The ignition key and its VPWR lamp, `Vehicle` with its choice, Start, Stall and the
+    /// engine's mode, then the ECU's state lamps.
     fn render_vehicle_header(&self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let has_rom = self.has_rom();
@@ -124,6 +153,9 @@ impl EecApp {
             EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
             EngineMode::Run => format!("Running {:.0} s", e.state.mode_s),
         });
+        // Start turns the key to Start until the engine runs (the key's own gate: no routine, the
+        // engine profile and vehicle).
+        let key_start = self.key_gate(KeyPosition::Start);
         let start = theme::main_action(
             Button::new("engine-start")
                 .xsmall()
@@ -136,13 +168,14 @@ impl EecApp {
                     this.refocus(window, cx);
                     cx.notify();
                 })),
-            mode == Some(EngineMode::Off) && has_rom && start_gate.is_ok() && !scripted,
+            mode == Some(EngineMode::Off) && start_gate.is_ok() && key_start.is_ok() && !scripted,
         );
         let start = theme::tipped_about("engine-start-tip", start, glossary::text("veh.Start"), start_gate.err().filter(|_| has_rom));
+        // Stall: the engine stops with the key left where it is.
         let stop = theme::button(
-            Button::new("engine-stop")
+            Button::new("engine-stall")
                 .xsmall()
-                .label("Stop")
+                .label("Stall")
                 .tab_stop(false)
                 .disabled(mode.is_none_or(|m| m == EngineMode::Off) || !has_rom || scripted)
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -154,7 +187,32 @@ impl EecApp {
                 })),
             false,
         );
-        let stop = theme::tipped("engine-stop-tip", stop, theme::gloss("veh.Stop"));
+        let stop = theme::tipped("engine-stall-tip", stop, theme::gloss("veh.Stall"));
+        // The ignition key, at the left; Start is held while the pointer is down on it.
+        let key = theme::probe(
+            key_switch::rotary(
+                self.machine.power().key(),
+                self.machine.power().module_on() && has_rom,
+                key_switch::ROTARY_HEADER,
+                key_switch::POSITIONS.map(|(p, _)| self.key_gate(p)),
+                has_rom && self.routine_running(),
+                cx.listener(|this, p: &KeyPosition, window, cx| {
+                    this.set_key(*p);
+                    this.refocus(window, cx);
+                    cx.notify();
+                }),
+                cx.listener(|this, down: &bool, window, cx| {
+                    if *down {
+                        this.starter_press(Press::Pointer);
+                        this.refocus(window, cx);
+                        cx.notify();
+                    } else if this.starter_let(Let::PointerUp) {
+                        cx.notify();
+                    }
+                }),
+            ),
+            "@veh-key",
+        );
         // The ECU's own state bits, driven by the strategy: lamps. Without a dashboard profile
         // they are disabled, with the profile's reason under each one's definition (no state is
         // claimed).
@@ -179,6 +237,7 @@ impl EecApp {
             .px_2()
             .border_b_1()
             .border_color(t.c.border)
+            .child(key)
             .child(div().id("vehicle-label").w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle").tooltip(theme::gloss("veh.Vehicle")))
             .child(theme::probe(div().flex_none().child(select), "vehicle-select"))
             .child(div().w_2())
@@ -214,14 +273,10 @@ impl EecApp {
             .child(theme::probe(div().w(px(CONTROLS_W)).flex_none().child(row.text_size(px(t.t_note))), "pip-row"))
     }
 
-    /// Cranks the engine, running the emulator if it was paused.
+    /// Cranks the engine with the key: Start until it runs ([`EecApp::crank`]), running the
+    /// emulator if it was paused.
     pub(crate) fn start_engine(&mut self) {
-        if self.machine.engine().is_some() {
-            self.engine_ui(EngineSettings { mode: Some(EngineMode::Crank), ..EngineSettings::default() });
-        }
-        if !self.running {
-            self.start_run();
-        }
+        self.crank();
     }
 
     /// Whether a running routine drives the engine (its controls are then the routine's).
@@ -439,7 +494,7 @@ fn ignition_kind(e: &EngineSim) -> String {
 /// The module's spark output as the ignition reads it: a SAW width for an EDIS (`-` before the
 /// first read and after the crank stops), SPOUT for a TFI.
 fn spark_output(st: &eec_emu::ignition::IgnitionStatus) -> String {
-    let decoded = st.decoded_adv.map_or(NO_VALUE.into(), |a| format!("{a:.2}°"));
+    let decoded = st.decoded_adv.map_or(NO_VALUE.into(), |a| format!("{}°", fixed(a, 2)));
     match (st.kind, st.saw_us) {
         (IgnitionKind::Edis(_), Some(w)) => format!("SAW {w:.1} µs = {decoded}"),
         (IgnitionKind::Edis(_), None) => format!("SAW {NO_VALUE} = {decoded}"),
@@ -614,8 +669,11 @@ mod tests {
         let mut read = fresh.clone();
         (read.saw_us, read.decoded_adv) = (Some(1100.0), Some(17.03));
         assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
-        let tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
+        let mut tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
         assert_eq!(spark_output(&tfi), "SPOUT = --");
+        // Never a negative zero.
+        tfi.decoded_adv = Some(-0.001);
+        assert_eq!(spark_output(&tfi), "SPOUT = 0.00°");
     }
 
     /// The ignition rows show the kind alone and the state in sentence case; a torque that

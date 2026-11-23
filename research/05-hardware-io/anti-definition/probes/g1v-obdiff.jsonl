@@ -1,0 +1,37 @@
+{"cmd": "set_ad", "channel": 1, "counts": 512}
+{"cmd": "set_ad", "channel": 2, "counts": 700}
+{"cmd": "set_ad", "channel": 8, "counts": 130}
+{"cmd": "set_ad", "channel": 9, "counts": 560}
+{"cmd": "set_ad", "channel": 7, "counts": 180}
+{"cmd": "set_ad", "channel": 6, "counts": 130}
+{"cmd": "set_ad", "channel": 11, "counts": 200}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 0}
+{"cmd": "set_pip_rpm", "rpm": 0, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 0}
+{"cmd": "reset"}
+{"cmd": "run", "seconds": 0.012}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 153}
+{"cmd": "run", "seconds": 6.0}
+{"cmd": "set_pip_rpm", "rpm": 900, "pips_per_rev": 2}
+{"cmd": "run", "seconds": 5}
+{"cmd": "set_pip_rpm", "rpm": 4500, "pips_per_rev": 2}
+{"cmd": "set_hsi_wave", "pin": 5, "hz": 150}
+{"cmd": "set_ad", "channel": 7, "counts": 920}
+{"cmd": "set_ad", "channel": 6, "counts": 850}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 225}
+{"cmd": "run", "seconds": 8}
+{"cmd": "snapshot", "name": "o"}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 230}
+{"cmd": "run", "seconds": 3}
+{"cmd": "snapshot", "name": "a"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "snapshot", "name": "a2"}
+{"cmd": "restore", "name": "o"}
+{"cmd": "set_hsi_wave", "pin": 2, "hz": 245}
+{"cmd": "run", "seconds": 3}
+{"cmd": "snapshot", "name": "b"}
+{"cmd": "run", "seconds": 1}
+{"cmd": "snapshot", "name": "b2"}
+{"cmd": "diff", "a": "a", "b": "a2", "id": "aa"}
+{"cmd": "diff", "a": "b", "b": "b2", "id": "bb"}
+{"cmd": "diff", "a": "a2", "b": "b2", "id": "ab"}

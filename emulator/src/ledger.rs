@@ -110,12 +110,11 @@ impl fmt::Display for Capability {
 /// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
 /// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
-/// `phase` has no consumer on main (ignition-switch reads it).
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "session undefined", "ui instruments tables and curves"]),
     (Capability::Cal, &["defs::DefSet::build through Registry::cal_ledgers"]),
     (Capability::Labels, &["ui Labels"]),
-    (Capability::KeyCycle, &["session key_cycle", "RoutineHost::key_cycle", "ui toolbar Key cycle", "ui routine key cycle", "eec-run --prerun"]),
+    (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "eec-run --prerun"]),
     (
         Capability::SelfTest,
         &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
@@ -126,7 +125,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         Capability::Engine,
         &["session plant engine", "session set_pip_rpm default", "session census wiring", "session census engine conditions", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
     ),
-    (Capability::Phase, &[]),
+    (Capability::Phase, &["PhaseProfile::from_ledger", "session phase", "RoutineHost::phase", "ui phase strip"]),
     (
         Capability::Dcl,
         &[
@@ -783,7 +782,8 @@ impl EngineProfile {
 }
 
 /// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes.
-pub const PHASE_ROLES: [(&str, &str); 40] = [
+/// The closed-loop tests are not roles: they are `[phase] chain`, in the strategy's own order.
+pub const PHASE_ROLES: [(&str, &str); 31] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
@@ -804,15 +804,6 @@ pub const PHASE_ROLES: [(&str, &str); 40] = [
     ("egosss", "ram"),
     ("egocl1", "scalar"),
     ("chkair", "ram"),
-    ("qclol", "ram"),
-    ("qtpclol", "ram"),
-    ("hspflg", "ram"),
-    ("ldflg", "ram"),
-    ("hltmr", "ram"),
-    ("hltmr_off", "ram"),
-    ("ol_time", "scalar"),
-    ("ppctr", "ram"),
-    ("pipnum", "scalar"),
     ("cthigh", "scalar"),
     ("ctlow", "scalar"),
     ("cl_timers", "scalar"),
@@ -826,10 +817,50 @@ pub const PHASE_ROLES: [(&str, &str); 40] = [
     ("ectcnt", "ram"),
 ];
 
-/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, in [`PHASE_ROLES`] order.
+/// The open-loop reasons a `[phase] chain` item may give (`ledger-format.md` §4.17).
+pub const CHAIN_REASONS: [&str; 10] = ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load"];
+
+/// The comparisons a `[phase] chain` item may make (`a cmp b`, the condition that keeps the loop
+/// closed).
+pub const CHAIN_CMPS: [&str; 6] = ["eq", "ne", "lt", "le", "gt", "ge"];
+
+/// One side of a chain compare: an entry (`ram.*` or `scalar.*`) or an integer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChainOperand {
+    Entry(String),
+    Int(i64),
+}
+
+/// When a chain item is tested: while its guard bit (`ram.*`) is set, or while it is clear.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChainGuard {
+    When(String),
+    Unless(String),
+}
+
+/// What a chain item tests: a bit set (`need`) or clear (`clear`), or `a cmp b`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChainSpecTest {
+    Need(String),
+    Clear(String),
+    Cmp { a: ChainOperand, cmp: &'static str, b: ChainOperand },
+}
+
+/// One `[phase] chain` item, as written: the reason the loop opens when it fails, its guard and
+/// its test. Entries are named (`ram.qclol`), and `PhaseProfile::from_ledger` resolves them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChainSpec {
+    pub reason: &'static str,
+    pub guard: Option<ChainGuard>,
+    pub test: ChainSpecTest,
+}
+
+/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, in [`PHASE_ROLES`] order,
+/// and the closed-loop chain in the strategy's own test order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseMap {
     pub roles: Vec<(&'static str, String)>,
+    pub chain: Vec<ChainSpec>,
 }
 
 impl PhaseMap {
@@ -3361,8 +3392,9 @@ impl<'t> Walker<'t> {
         };
 
         // Mapping sections: check every line names an entry of the right kind.
-        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &exists);
-        let phase_map = self.mapping("phase", &PHASE_ROLES, &exists);
+        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &exists);
+        let phase_map = self.mapping("phase", &PHASE_ROLES, &["chain"], &exists);
+        let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
         self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip"], false);
@@ -3856,10 +3888,11 @@ impl<'t> Walker<'t> {
                     _ => need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry")),
                 }
             }
-            if roles.len() == PHASE_ROLES.len() {
-                Some(PhaseMap { roles })
-            } else {
-                None
+            let chain = phase_chain.filter(|c| !c.is_empty());
+            need(self, Capability::Phase, chain.is_some(), "a phase.chain of the closed-loop tests in ROM order".into());
+            match chain {
+                Some(chain) if roles.len() == PHASE_ROLES.len() => Some(PhaseMap { roles, chain }),
+                _ => None,
             }
         } else {
             None
@@ -4487,12 +4520,136 @@ impl<'t> Walker<'t> {
         }
     }
 
+    /// `[phase] chain` (`ledger-format.md` §4.17): an array of inline tables, one per closed-loop
+    /// test in the ROM's order. Each item gives a known `reason`, at most one guard (`when` or
+    /// `unless`, a `ram.*` bit), and one test: `need` or `clear` (a `ram.*` bit), or `a`, `cmp`,
+    /// `b` (each side a `ram.*` or `scalar.*` entry or an integer). `None` when there is no chain;
+    /// a malformed item is refused here and left out.
+    fn chain(&mut self, exists: &dyn Fn(&str) -> bool) -> Option<Vec<ChainSpec>> {
+        let (t, _) = self.section("phase")?;
+        let e = t.entries.iter().find(|e| e.key == "chain")?;
+        let line = e.line;
+        let Value::Array(items) = &e.value else {
+            self.add("phase.chain", line, "chain is an array of inline tables { reason = …, … }");
+            return None;
+        };
+        let mut out = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let path = format!("phase.chain[{i}]");
+            let Value::Table(it) = item else {
+                self.add(&path, line, "a chain item is an inline table { reason = …, … }");
+                continue;
+            };
+            let before = self.pr.len();
+            for k in &it.entries {
+                if !["reason", "need", "clear", "a", "cmp", "b", "when", "unless"].contains(&k.key.as_str()) {
+                    self.add(format!("{path}.{}", k.key), line, format!("unknown key '{}'", k.key));
+                }
+            }
+            let reason = match it.get("reason").and_then(Value::as_str) {
+                Some(r) => match CHAIN_REASONS.iter().find(|n| **n == r) {
+                    Some(n) => Some(*n),
+                    None => {
+                        self.add(format!("{path}.reason"), line, format!("unknown reason {r:?} (one of {})", CHAIN_REASONS.join(", ")));
+                        None
+                    }
+                },
+                None => {
+                    self.add(format!("{path}.reason"), line, "an item needs reason = \"<open-loop reason>\"");
+                    None
+                }
+            };
+            // A bit target (`need`, `clear`, `when`, `unless`): a RAM entry.
+            let ram_ref = |w: &mut Walker, key: &str| -> Option<String> {
+                let v = it.get(key)?;
+                match v.as_str() {
+                    Some(r) if r.starts_with("ram.") && exists(r) => Some(r.to_string()),
+                    Some(r) if exists(r) => {
+                        w.add(format!("{path}.{key}"), line, format!("{r:?} is not a ram entry"));
+                        None
+                    }
+                    Some(r) => {
+                        w.add(format!("{path}.{key}"), line, format!("{r:?} names no entry"));
+                        None
+                    }
+                    None => {
+                        w.add(format!("{path}.{key}"), line, format!("{key} is \"ram.<id>\""));
+                        None
+                    }
+                }
+            };
+            let guard = match (it.get("when").is_some(), it.get("unless").is_some()) {
+                (true, true) => {
+                    self.add(&path, line, "an item has when or unless, not both");
+                    None
+                }
+                (true, false) => ram_ref(self, "when").map(ChainGuard::When),
+                (false, true) => ram_ref(self, "unless").map(ChainGuard::Unless),
+                (false, false) => None,
+            };
+            let operand = |w: &mut Walker, key: &str| -> Option<ChainOperand> {
+                match it.get(key) {
+                    Some(Value::Int(n)) => Some(ChainOperand::Int(*n)),
+                    Some(Value::Str(r)) if (r.starts_with("ram.") || r.starts_with("scalar.")) && exists(r) => Some(ChainOperand::Entry(r.clone())),
+                    Some(Value::Str(r)) if exists(r) => {
+                        w.add(format!("{path}.{key}"), line, format!("{r:?} is not a ram or scalar entry"));
+                        None
+                    }
+                    Some(Value::Str(r)) => {
+                        w.add(format!("{path}.{key}"), line, format!("{r:?} names no entry"));
+                        None
+                    }
+                    _ => {
+                        w.add(format!("{path}.{key}"), line, format!("{key} is \"ram.<id>\", \"scalar.<id>\" or an integer"));
+                        None
+                    }
+                }
+            };
+            let forms = [it.get("need").is_some(), it.get("clear").is_some(), it.get("a").is_some() || it.get("cmp").is_some() || it.get("b").is_some()];
+            let test = if forms.iter().filter(|f| **f).count() != 1 {
+                self.add(&path, line, "an item has one test: need, clear, or a, cmp and b");
+                None
+            } else if forms[0] {
+                ram_ref(self, "need").map(ChainSpecTest::Need)
+            } else if forms[1] {
+                ram_ref(self, "clear").map(ChainSpecTest::Clear)
+            } else {
+                let cmp = match it.get("cmp").and_then(Value::as_str) {
+                    Some(c) => match CHAIN_CMPS.iter().find(|n| **n == c) {
+                        Some(n) => Some(*n),
+                        None => {
+                            self.add(format!("{path}.cmp"), line, format!("unknown cmp {c:?} (one of {})", CHAIN_CMPS.join(", ")));
+                            None
+                        }
+                    },
+                    None => {
+                        self.add(format!("{path}.cmp"), line, format!("cmp is one of {}", CHAIN_CMPS.join(", ")));
+                        None
+                    }
+                };
+                let (a, b) = (operand(self, "a"), operand(self, "b"));
+                match (a, cmp, b) {
+                    (Some(a), Some(cmp), Some(b)) => Some(ChainSpecTest::Cmp { a, cmp, b }),
+                    _ => None,
+                }
+            };
+            if let (Some(reason), Some(test), true) = (reason, test, self.pr.len() == before) {
+                out.push(ChainSpec { reason, guard, test });
+            }
+        }
+        Some(out)
+    }
+
     /// A mapping section (`role = "<kind>.<id>"`): unknown roles and dangling or wrong-kind
-    /// references are refused. `None` when the section is absent.
-    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
+    /// references are refused. `None` when the section is absent. Keys in `skip` are not roles
+    /// (the section's other lines, read elsewhere).
+    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
         let (t, _) = self.section(sec)?;
         let mut out = Vec::new();
         for e in &t.entries {
+            if skip.contains(&e.key.as_str()) {
+                continue;
+            }
             let path = format!("{sec}.{}", e.key);
             let Some((role, kind)) = roles.iter().find(|(r, _)| *r == e.key) else {
                 self.add(&path, e.line, format!("unknown role '{}'", e.key));

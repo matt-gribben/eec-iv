@@ -169,6 +169,8 @@ fn every_command_round_trips_through_json() {
             C::Info => "info",
             C::Reset => "reset",
             C::KeyCycle => "key_cycle",
+            C::Key { .. } => "key",
+            C::Phase { .. } => "phase",
             C::Run(eec_emu::session::RunLength::Seconds(_)) => "run seconds",
             C::Run(eec_emu::session::RunLength::Instructions(_)) => "run instructions",
             C::SetAd { .. } => "set_ad",
@@ -279,6 +281,15 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"info"}),
         json!({"cmd":"reset"}),
         json!({"cmd":"key_cycle"}),
+        json!({"cmd":"key","position":"off"}),
+        json!({"cmd":"key","position":"run"}),
+        json!({"cmd":"key","position":"start","hold_s":1.5}),
+        json!({"cmd":"key","position":"start","hold":true}),
+        json!({"cmd":"key","position":"iii","release":"running","max_s":8}),
+        json!({"cmd":"key","position":"start","until":"running","max_s":10}),
+        json!({"cmd":"key","position":"start","until":"running"}),
+        json!({"cmd":"phase"}),
+        json!({"cmd":"phase","history":true}),
         json!({"cmd":"run","seconds":0.1}),
         json!({"cmd":"run","seconds":1.0e-7}),
         json!({"cmd":"run","instructions":12345}),
@@ -419,7 +430,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 104, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 106, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -451,6 +462,12 @@ fn proof_script(rom: &Path, poke: &str) -> String {
 {{"cmd":"restore","name":"edited"}}
 {{"cmd":"write_ram","addr":"0x0300","bytes":[9,8,7]}}
 {{"cmd":"run","instructions":300000}}
+{{"cmd":"key","position":"off"}}
+{{"cmd":"run","seconds":0.5}}
+{{"cmd":"key","position":"on"}}
+{{"cmd":"run","seconds":0.3}}
+{{"cmd":"key","position":"start","release":"running"}}
+{{"cmd":"run","seconds":1}}
 {{"cmd":"lookups"}}
 "#
     )
@@ -485,7 +502,10 @@ fn a_replayed_log_gives_the_same_machine() {
     let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();
     let log: Json = serde_json::from_str(&log_line).unwrap();
     let names: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
-    assert_eq!(names, ["load", "set_ad", "plant", "engine", "run", "engine", "routine", "snapshot", "poke_cal", "run", "snapshot", "restore", "run", "restore", "write_ram", "run"]);
+    assert_eq!(
+        names,
+        ["load", "set_ad", "plant", "engine", "run", "engine", "routine", "snapshot", "poke_cal", "run", "snapshot", "restore", "run", "restore", "write_ram", "run", "key", "run", "key", "run", "key", "run"]
+    );
     assert_eq!(log["commands"][0]["image_hash"], image_hash(&std::fs::read(&rom).unwrap()));
     let want = machine_state(&mut original);
 
@@ -495,7 +515,7 @@ fn a_replayed_log_gives_the_same_machine() {
         let mut fresh = Session::new();
         let mut out = Vec::new();
         let r = replay(&mut fresh, text.as_bytes(), &mut out, Path::new(".")).unwrap();
-        assert_eq!((r.responses, r.errors), (16, 0), "{}", String::from_utf8_lossy(&out));
+        assert_eq!((r.responses, r.errors), (22, 0), "{}", String::from_utf8_lossy(&out));
         let got = machine_state(&mut fresh);
         assert!(got.0 == want.0, "RAM differs after replay");
         assert_eq!(got.1, want.1, "registers (pc, states, instructions, sp)");
