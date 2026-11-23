@@ -316,7 +316,8 @@ impl Render for Instruments {
         let (bg, fg) = (c.bg, c.text);
         let border = theme::border();
         if let Some(app) = self.app.upgrade() {
-            self.lamp_since = self.lamp.draw(app.read(cx).machine.lamp_clock());
+            let a = app.read(cx);
+            self.lamp_since = self.lamp.draw(a.machine.lamp_clock(), a.running);
         }
         let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is

@@ -153,14 +153,10 @@ impl EecApp {
             // The free space: the banner, when one shows, as one line in the toolbar (so the
             // panels never move and nothing covers them). While it shows the slot keeps
             // BANNER_MIN, so its icon, a few characters and its close button are never clipped.
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .when(self.banner.is_some(), |d| d.min_w(px(BANNER_MIN)))
-                    .overflow_hidden()
-                    .children(self.render_banner(cx)),
-            )
+            .child({
+                let slot = h_flex().flex_1().min_w_0().overflow_hidden().children(self.render_banner(cx));
+                if self.banner.is_some() { theme::probe(slot.min_w(px(BANNER_MIN)), "@banner-slot") } else { slot }
+            })
             .child(theme::tipped(
                 "instruments-tip",
                 theme::button(Button::new("instruments")

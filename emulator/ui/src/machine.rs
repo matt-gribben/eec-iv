@@ -1409,8 +1409,9 @@ impl LampAnchor {
 
     /// A draw at machine state `now`: the state the lamps it draws count from. After a load,
     /// reset or key cycle (the clock starts again, and so do the lamps' records) it counts from
-    /// the restart.
-    pub fn draw(&mut self, now: u64) -> u64 {
+    /// the restart. With the machine stopped (`running` false: paused, at a stop) this draw still
+    /// shows what was high since the last one, and the draws after it the latch.
+    pub fn draw(&mut self, now: u64, running: bool) -> u64 {
         if now < self.last {
             self.since = 0;
             self.last = now;
@@ -1418,7 +1419,11 @@ impl LampAnchor {
             self.since = self.last;
             self.last = now;
         }
-        self.since
+        let since = self.since;
+        if !running {
+            self.since = now;
+        }
+        since
     }
 }
 
@@ -1503,7 +1508,7 @@ pub(crate) mod tests {
         m.begin_run();
         m.run(10_000, u64::MAX, || false);
         let mut anchor = LampAnchor::at(m.lamp_clock());
-        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock())), 0, "nothing high yet");
+        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock(), true)), 0, "nothing high yet");
         // Frame 1: MIL (bit 5) on for 1 ms and off again. Frame 2: nothing. No draw between.
         {
             let p = &mut m.cpu.as_mut().unwrap().bus.periph;
@@ -1513,13 +1518,17 @@ pub(crate) mod tests {
         }
         m.run(20_000, u64::MAX, || false);
         m.run(20_000, u64::MAX, || false);
-        let since = anchor.draw(m.lamp_clock());
+        let since = anchor.draw(m.lamp_clock(), true);
         assert_eq!(m.lso_lit(since) & 0x20, 0x20, "the pulse two frames back shows on the next draw");
-        assert_eq!(anchor.draw(m.lamp_clock()), since, "a redraw counts from the same state");
+        assert_eq!(anchor.draw(m.lamp_clock(), true), since, "a redraw counts from the same state");
+        // Stopped there: the first draw still shows it, the redraws after it the latch.
+        let mut stopped = anchor;
+        assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0x20, "the draw at the stop");
+        assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0, "a redraw while stopped shows the latch");
         m.run(20_000, u64::MAX, || false);
-        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock())) & 0x20, 0, "the draw after next moves on");
+        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock(), true)) & 0x20, 0, "the draw after next moves on");
         // A window opened now shows the latch only, not what was high before it opened.
-        let fresh = LampAnchor::at(m.lamp_clock()).draw(m.lamp_clock());
+        let fresh = LampAnchor::at(m.lamp_clock()).draw(m.lamp_clock(), true);
         assert_eq!(m.lso_lit(fresh), 0);
         assert_eq!(m.lso_lit(0) & 0x20, 0x20, "counting from 0 would light it");
     }

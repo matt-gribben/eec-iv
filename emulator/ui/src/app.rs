@@ -1283,7 +1283,7 @@ impl EecApp {
             let now = t;
             self.sim_now = Some(now);
             // A draw before every frame, as the harness's shots take one frame per draw.
-            self.lamp_since = self.lamp.draw(self.machine.lamp_clock());
+            self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
             self.frame(now, &move || now, window, cx);
         }
     }
@@ -1363,7 +1363,7 @@ impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
-        self.lamp_since = self.lamp.draw(self.machine.lamp_clock());
+        self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
         let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);

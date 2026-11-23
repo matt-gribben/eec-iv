@@ -1346,11 +1346,12 @@ fn banner_narrow(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let banner = with.remove("@banner").expect("the banner shows");
     let close = with.remove("@banner-close").expect("its close button shows");
     let chip = with["@rom-name"];
+    let slot = with["@banner-slot"];
     let tb = with["toolbar"];
     let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
     assert_eq!(tb[2], crate::MIN_SIZE.0 as i32, "the window's least width");
     assert!(tb[3] < 2 * banner[3], "the toolbar {tb:?} is one row");
-    assert!(inside(banner, tb) && inside(close, banner) && inside(chip, tb), "the banner {banner:?}, its close button {close:?} and the ROM chip {chip:?} inside the toolbar {tb:?}");
+    assert!(inside(banner, slot) && inside(slot, tb) && inside(close, banner) && inside(chip, tb), "the banner {banner:?} in its slot {slot:?}, its close button {close:?} and the ROM chip {chip:?} inside the toolbar {tb:?}");
     assert!(banner[2] >= BANNER_MIN as i32 - 1, "the banner {banner:?} at least {BANNER_MIN} wide");
     assert!(banner[0] + banner[2] <= chip[0], "the banner {banner:?} left of the ROM chip {chip:?}");
     assert!((chip[2] as f32) < ROM_NAME_MAX + 160.0, "the ROM chip {chip:?}: its name cut short");
