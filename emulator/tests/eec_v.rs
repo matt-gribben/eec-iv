@@ -26,7 +26,10 @@ const P3M: &str = "P3MA/roms/P3M.bin";
 
 /// The EEC-V images in the catalog (paths under `research/09-calibrations/`).
 fn eec_v_catalog() -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")) else { return vec![] };
+    if !common::corpus().is_dir() {
+        return vec![];
+    }
+    let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("roms/public/catalog.tsv is in the repository");
     text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0] == "eec-v").map(|f| f[1].to_string()).collect()
 }
 

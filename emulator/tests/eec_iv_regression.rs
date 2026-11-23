@@ -94,7 +94,10 @@ fn run(cpu: &mut Cpu) -> (String, u64, u64) {
 
 /// Every EEC-IV image in the catalog (path relative to `research/09-calibrations/`).
 fn catalog() -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")) else { return vec![] };
+    if !common::corpus().is_dir() {
+        return vec![];
+    }
+    let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("roms/public/catalog.tsv is in the repository");
     text.lines()
         .skip(1)
         .map(|l| l.split('\t').collect::<Vec<_>>())
@@ -159,6 +162,8 @@ fn eec_iv_images_match_the_pre_8065_baseline() {
         return;
     }
     let pins = pinned();
+    assert_eq!(paths.len(), 113, "the catalog lists 113 EEC-IV images");
+    assert_eq!(pins.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), paths, "the baseline lists the catalog's EEC-IV images, in catalog order");
     let healthy: Vec<_> = pins.iter().filter(|p| p.1 == "OK").collect();
     assert_eq!(healthy.len(), 112, "the baseline has 112 healthy EEC-IV images");
     let paths: Vec<String> = healthy.iter().map(|p| p.0.clone()).collect();

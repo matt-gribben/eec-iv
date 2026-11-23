@@ -34,6 +34,9 @@ pub fn out_dir() -> PathBuf {
 pub struct Entry {
     pub family: String,
     pub path: String,
+    /// The catalog path before the image moved beside its ledger (roms/MOVED.tsv), as the dated
+    /// scan TSVs in this folder name it.
+    pub old: String,
     /// Source folder (dantob, mercury64, eecanalyzer, ...).
     pub source: String,
     /// The folder below the source (catch code or strategy folder as the source named it).
@@ -63,6 +66,7 @@ pub fn catalog(family: &str) -> Vec<Entry> {
         v.push(Entry {
             family: f[0].into(),
             path: f[1].into(),
+            old: was.to_string(),
             source: parts.get(1).unwrap_or(&"").to_string(),
             folder: if parts.len() > 3 { parts[2].to_string() } else { String::new() },
             bytes,
