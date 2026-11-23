@@ -77,8 +77,20 @@ impl Session {
         Session::relaunch(kind, rom)
     }
 
+    /// A launch with no settings file and a main window `size` points.
+    fn launch_sized(kind: ThemeKind, rom: &Path, size: (f32, f32)) -> Session {
+        if let Some(p) = crate::settings::path() {
+            let _ = std::fs::remove_file(p);
+        }
+        Session::open(kind, rom, size)
+    }
+
     /// A launch that reads the settings the last one saved.
     fn relaunch(kind: ThemeKind, rom: &Path) -> Session {
+        Session::open(kind, rom, MAIN_SIZE)
+    }
+
+    fn open(kind: ThemeKind, rom: &Path, main_size: (f32, f32)) -> Session {
         let mut cx = HeadlessAppContext::with_platform(
             Arc::new(gpui_headless_apple::AppleTextSystem::new()),
             Arc::new(gpui_kit::assets::Assets),
@@ -96,7 +108,7 @@ impl Session {
         });
         let args = Args { rom: Some(rom.to_path_buf()), run: false, speed: Speed::X1 };
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(MAIN_SIZE.0), px(MAIN_SIZE.1)) })),
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Point::default(), size: size(px(main_size.0), px(main_size.1)) })),
             focus: false,
             show: false,
             ..Default::default()
@@ -638,6 +650,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     messages(kind, rom, out);
     koeo(kind, rom, out);
     split(kind, rom, out);
+    banner_narrow(kind, rom, out);
     break_on(kind, rom, out);
     checkboxes(kind, rom);
     key_switch(kind, rom, out);
@@ -1129,18 +1142,14 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
-    // A banner is a chip in the toolbar's free space: no panel moves and nothing is covered.
+    // A banner is a chip in the toolbar's free space: no panel moves and nothing is covered. Each
+    // comes from Open ROM on a file that is not there, while the loaded ROM runs on.
     let before = s.draw(s.main);
-    s.app(|a, _, cx| {
-        a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
-        cx.notify();
-    });
+    open_missing(&mut s, "A9L-tune.bin");
+    assert!(s.app(|a, _, _| a.running && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
     s.shot_main(out, "52-banner-with-rom");
     // A long message is cut short on its one line; the close button stays in the toolbar.
-    s.app(|a, _, cx| {
-        a.set_banner_detail(BannerKind::Error, "Can't open a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin: file not found", "/some/path/a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
-        cx.notify();
-    });
+    open_missing(&mut s, "a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
     let mut with = s.draw(s.main);
     let banner = with.remove("@banner").expect("the banner shows");
     let close = with.remove("@banner-close").expect("its close button shows");
@@ -1210,6 +1219,56 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     assert!(notes >= 1, "the toast is in the window's notification list");
     assert!(s.app(|a, _, _| a.banner.is_none()), "and no banner");
     s.shot_main(out, "33-routine-toast");
+}
+
+/// Open ROM on `name` in the scratch folder, where no such file is (the dialog's read, then
+/// [`EecApp::opened`]).
+fn open_missing(s: &mut Session, name: &str) {
+    let path = scratch_dir().join("missing").join(name);
+    assert!(!path.exists(), "{} is there", path.display());
+    s.app(|a, _, cx| {
+        let rom = crate::machine::Rom::from_path(path.clone());
+        a.opened(&path, rom);
+        cx.notify();
+    });
+}
+
+/// The harness's scratch folder (the one the settings file is in).
+fn scratch_dir() -> PathBuf {
+    env_path("EEC_UI_SETTINGS").and_then(|p| p.parent().map(Path::to_path_buf)).expect("EEC_UI_SETTINGS in a scratch folder")
+}
+
+/// The window's least width (main.rs) with a ROM whose file name is long, as many forum images'
+/// are, and a failed open of another: the ROM chip's name is cut short, so the toolbar stays one
+/// row and the banner keeps its least width, its close button inside it (54).
+fn banner_narrow(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::panels::toolbar::{BANNER_MIN, ROM_NAME_MAX};
+    let dir = scratch_dir().join("long-names");
+    std::fs::create_dir_all(&dir).expect("scratch folder");
+    let long = dir.join("12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin");
+    std::fs::copy(rom, &long).expect("a copy of the ROM under a long name");
+    let mut s = Session::launch_sized(kind, &long, crate::MIN_SIZE);
+    s.app(|a, _, _| a.start_run());
+    s.run(2.0);
+    let before = s.draw(s.main);
+    open_missing(&mut s, "12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin");
+    s.shot_main(out, "54-banner-narrow");
+    let mut with = s.draw(s.main);
+    let banner = with.remove("@banner").expect("the banner shows");
+    let close = with.remove("@banner-close").expect("its close button shows");
+    let chip = with["@rom-name"];
+    let tb = with["toolbar"];
+    let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
+    assert_eq!(tb[2], crate::MIN_SIZE.0 as i32, "the window's least width");
+    assert!(tb[3] < 2 * banner[3], "the toolbar {tb:?} is one row");
+    assert!(inside(banner, tb) && inside(close, banner) && inside(chip, tb), "the banner {banner:?}, its close button {close:?} and the ROM chip {chip:?} inside the toolbar {tb:?}");
+    assert!(banner[2] >= BANNER_MIN as i32 - 1, "the banner {banner:?} at least {BANNER_MIN} wide");
+    assert!(banner[0] + banner[2] <= chip[0], "the banner {banner:?} left of the ROM chip {chip:?}");
+    assert!((chip[2] as f32) < ROM_NAME_MAX + 160.0, "the ROM chip {chip:?}: its name cut short");
+    with.retain(|n, _| !n.starts_with('@'));
+    let mut before = before;
+    before.retain(|n, _| !n.starts_with('@'));
+    assert_eq!(before, with, "a banner moved the panels");
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {

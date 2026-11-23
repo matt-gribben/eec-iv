@@ -13,6 +13,13 @@ use gpui_kit::prelude::FluentBuilder as _;
 use eec_emu::power::KeyPosition;
 use gpui_kit::*;
 
+/// The least width of the banner and of its slot in the toolbar while it shows: border, icon,
+/// about eight characters and the close button.
+pub const BANNER_MIN: f32 = 96.0;
+/// The widest the ROM chip's file name is drawn (cut short with an ellipsis; the path is in its
+/// tooltip), so a long name leaves the banner its room at the window's least width.
+pub const ROM_NAME_MAX: f32 = 160.0;
+
 impl EecApp {
     pub(crate) fn render_toolbar(&mut self, cx: &mut Context<Self>) -> Div {
         let has_rom = self.has_rom();
@@ -143,9 +150,17 @@ impl EecApp {
                     refocus(this, window, cx);
                 }),
             ))
-            // The free space: the banner, when one shows, as one line that never wraps the
-            // toolbar (so the panels never move and nothing covers them).
-            .child(h_flex().flex_1().min_w_0().overflow_hidden().children(self.render_banner(cx)))
+            // The free space: the banner, when one shows, as one line in the toolbar (so the
+            // panels never move and nothing covers them). While it shows the slot keeps
+            // BANNER_MIN, so its icon, a few characters and its close button are never clipped.
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .when(self.banner.is_some(), |d| d.min_w(px(BANNER_MIN)))
+                    .overflow_hidden()
+                    .children(self.render_banner(cx)),
+            )
             .child(theme::tipped(
                 "instruments-tip",
                 theme::button(Button::new("instruments")
@@ -160,25 +175,26 @@ impl EecApp {
                 theme::tip_action(glossary::text("tb.Instruments"), Box::new(OpenInstruments)),
             ))
             .when_some(rom, |d, (name, size, strategy)| {
-                d.child(
+                d.child(theme::probe(
                     h_flex()
                         .id("rom-name")
                         .gap_3()
                         .text_color(muted)
                         .whitespace_nowrap()
-                        .child(name)
+                        .child(div().max_w(px(ROM_NAME_MAX)).overflow_hidden().text_ellipsis().child(name))
                         .child(div().font_family(theme::mono()).child(size))
                         .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
                         .tooltip(theme::tip(glossary::with("tb.rom", rom_path.as_deref().unwrap_or("")))),
-                )
+                    "@rom-name",
+                ))
             });
         theme::probe(toolbar, "toolbar")
     }
 
     /// The banner (§3.1): a load failure or a ROM size notice as a one-line chip in the toolbar,
     /// at the controls' height, in its role's colour, cut short with an ellipsis where the
-    /// toolbar has no room; the whole text (and the path, if any) in its tooltip; the close
-    /// button always shows.
+    /// toolbar has no room; the whole text (and the path, if any) in its tooltip. It is at least
+    /// [`BANNER_MIN`] wide, as its slot is, so the close button always shows.
     fn render_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         use gpui_kit::component::{Icon, IconName};
         let b = self.banner.as_ref()?;
@@ -211,7 +227,7 @@ impl EecApp {
             .id("banner")
             .h(px(20.))
             .flex_shrink(1.)
-            .min_w_0()
+            .min_w(px(BANNER_MIN))
             .gap_1()
             .pl(px(t.chip_px))
             .rounded(px(t.r))

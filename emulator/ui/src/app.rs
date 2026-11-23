@@ -557,11 +557,8 @@ impl EecApp {
 
         let path = args.rom.clone().or_else(|| Some(PathBuf::from(DEFAULT_ROM)).filter(|p| p.is_file()));
         if let Some(path) = path {
-            let detail = display_path(&path);
-            match Rom::from_path(path) {
-                Ok(rom) => app.load_rom(rom),
-                Err(e) => app.set_banner_detail(BannerKind::Error, e, detail),
-            }
+            let rom = Rom::from_path(path.clone());
+            app.opened(&path, rom);
         }
         if args.run && app.machine.cpu.is_some() {
             app.start_run();
@@ -614,6 +611,15 @@ impl EecApp {
     }
 
     // ------------------------------------------------------------------ commands
+
+    /// A ROM read from `path` (the command line, Open ROM): loaded, or the read error as a banner
+    /// with the path in its tooltip (the machine, if any, carries on).
+    pub(crate) fn opened(&mut self, path: &Path, rom: Result<Rom, String>) {
+        match rom {
+            Ok(rom) => self.load_rom(rom),
+            Err(e) => self.set_banner_detail(BannerKind::Error, e, display_path(path)),
+        }
+    }
 
     pub(crate) fn load_rom(&mut self, rom: Rom) {
         let (name, size) = (rom.name.clone(), rom.image.len());
@@ -1124,13 +1130,10 @@ impl EecApp {
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let detail = display_path(&path);
-            let rom = cx.background_executor().spawn(async move { Rom::from_path(path) }).await;
+            let read = path.clone();
+            let rom = cx.background_executor().spawn(async move { Rom::from_path(read) }).await;
             let _ = this.update(cx, |this, cx| {
-                match rom {
-                    Ok(rom) => this.load_rom(rom),
-                    Err(e) => this.set_banner_detail(BannerKind::Error, e, detail),
-                }
+                this.opened(&path, rom);
                 cx.notify();
             });
         })
