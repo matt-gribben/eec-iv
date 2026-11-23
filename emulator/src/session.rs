@@ -61,6 +61,7 @@ use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Watchpoint};
 use crate::census;
+use crate::draft::{self, Draft};
 use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
 use crate::program::Program;
@@ -89,6 +90,37 @@ pub enum Value {
 }
 
 impl Value {
+    /// The value as JSON text (one line).
+    pub fn json(&self) -> String {
+        match self {
+            Value::Null => "null".into(),
+            Value::Bool(b) => b.to_string(),
+            Value::Int(i) => i.to_string(),
+            Value::Num(f) => {
+                let t = f.to_string();
+                if t.contains(['.', 'e', 'E']) { t } else { t + ".0" }
+            }
+            Value::Str(s) => {
+                let mut o = String::from("\"");
+                for c in s.chars() {
+                    match c {
+                        '"' => o.push_str("\\\""),
+                        '\\' => o.push_str("\\\\"),
+                        '\n' => o.push_str("\\n"),
+                        '\t' => o.push_str("\\t"),
+                        '\r' => o.push_str("\\r"),
+                        c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+                        c => o.push(c),
+                    }
+                }
+                o.push('"');
+                o
+            }
+            Value::List(l) => format!("[{}]", l.iter().map(Value::json).collect::<Vec<_>>().join(",")),
+            Value::Map(m) => format!("{{{}}}", m.iter().map(|(k, v)| format!("{}:{}", Value::Str(k.clone()).json(), v.json())).collect::<Vec<_>>().join(",")),
+        }
+    }
+
     /// The field `key` of a map.
     pub fn get(&self, key: &str) -> Option<&Value> {
         match self {
@@ -438,6 +470,32 @@ pub enum Command {
     /// position comes from, and the input values where the position is a whole row or column.
     /// The table must have been read since the load.
     Axis { addr: u16 },
+    /// Opens a draft of a strategy ledger (analysis-workbench LW2, §4.3): the file at `path`, or
+    /// the ledger verified for the loaded image. Refused while another draft has changes.
+    DraftOpen { path: Option<String> },
+    /// The draft's status: entries changed, problems, logs waiting to be written; with `entry`,
+    /// that entry's keys as the draft has them.
+    Draft { entry: Option<String> },
+    /// Defines or changes the entry `kind.id`: each field set, a null removing the key; with
+    /// `replace`, the entry is written afresh from `fields`.
+    Define { entry: String, fields: Vec<(String, Value)>, replace: bool },
+    /// Defines the table or curve at `addr` from the run's lookup record: its address and layout,
+    /// labelled FACT by the record's `lookup` evidence, the rest for the author.
+    DefineLookup { addr: u16, kind: Option<LookupKind>, id: Option<String> },
+    /// Sets an entry's label, or a field's (`label` null removes the field's).
+    SetLabel { entry: String, field: Option<String>, label: Option<String> },
+    /// Appends evidence to an entry. With `measured`, the last probe, sweep or axis run is the
+    /// evidence: its command log is written beside the census and its result is the `expect`
+    /// that `reverify` checks.
+    AttachEvidence { entry: String, kind: String, src: Option<String>, label: Option<String>, result: Option<String>, field: Option<String>, measured: bool },
+    /// Removes an entry from the draft.
+    DropEntry { entry: String },
+    /// The draft's changes as unified-diff hunks against the file.
+    DraftDiff,
+    /// Writes the draft (and its evidence logs); refused while the draft has problems.
+    DraftWrite { path: Option<String> },
+    /// Closes the draft without writing it.
+    DraftDiscard,
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -831,6 +889,55 @@ impl Command {
                 put("seconds", Value::Num(*seconds));
             }
             Command::Axis { addr } => put("addr", hex(*addr)),
+            Command::DraftOpen { path } | Command::DraftWrite { path } => {
+                if let Some(p) = path {
+                    put("path", p.clone().into());
+                }
+            }
+            Command::Draft { entry } => {
+                if let Some(e) = entry {
+                    put("entry", e.clone().into());
+                }
+            }
+            Command::DraftDiff | Command::DraftDiscard => {}
+            Command::Define { entry, fields, replace } => {
+                put("entry", entry.clone().into());
+                put("fields", Value::Map(fields.clone()));
+                if *replace {
+                    put("replace", true.into());
+                }
+            }
+            Command::DefineLookup { addr, kind, id } => {
+                put("addr", hex(*addr));
+                if let Some(k) = kind {
+                    put("kind", k.name().into());
+                }
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+            }
+            Command::SetLabel { entry, field, label } => {
+                put("entry", entry.clone().into());
+                if let Some(f) = field {
+                    put("field", f.clone().into());
+                }
+                if let Some(l) = label {
+                    put("label", l.clone().into());
+                }
+            }
+            Command::AttachEvidence { entry, kind, src, label, result, field, measured } => {
+                put("entry", entry.clone().into());
+                put("kind", kind.clone().into());
+                for (k, v) in [("src", src), ("label", label), ("result", result), ("field", field)] {
+                    if let Some(v) = v {
+                        put(k, v.clone().into());
+                    }
+                }
+                if *measured {
+                    put("measured", true.into());
+                }
+            }
+            Command::DropEntry { entry } => put("entry", entry.clone().into()),
             Command::Census { wiring, conditions, plant } => {
                 if *plant != CensusPlant::Bench {
                     put("plant", plant.name().into());
@@ -901,6 +1008,12 @@ impl Command {
             | Command::Probe { .. }
             | Command::Sweep { .. }
             | Command::Axis { .. }
+            | Command::Draft { .. }
+            | Command::DraftDiff
+            | Command::DraftWrite { .. }
+            // The probe it takes is not logged either (it changes nothing), so a replay could not
+            // repeat it; the evidence keeps its own log.
+            | Command::AttachEvidence { measured: true, .. }
             | Command::A9lReadings
             | Command::Codes
             | Command::Log
@@ -935,6 +1048,14 @@ impl Command {
             | Command::Bookmark { .. }
             | Command::Unbookmark { .. }
             | Command::CompareLoad { .. }
+            // The draft's edits: a replay rebuilds the same draft (writing it is not replayed).
+            | Command::DraftOpen { .. }
+            | Command::Define { .. }
+            | Command::DefineLookup { .. }
+            | Command::SetLabel { .. }
+            | Command::AttachEvidence { measured: false, .. }
+            | Command::DropEntry { .. }
+            | Command::DraftDiscard
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -1017,6 +1138,16 @@ impl Command {
             Command::Probe { .. } => "probe",
             Command::Sweep { .. } => "sweep",
             Command::Axis { .. } => "axis",
+            Command::DraftOpen { .. } => "draft_open",
+            Command::Draft { .. } => "draft",
+            Command::Define { .. } => "define",
+            Command::DefineLookup { .. } => "define_lookup",
+            Command::SetLabel { .. } => "set_label",
+            Command::AttachEvidence { .. } => "attach_evidence",
+            Command::DropEntry { .. } => "drop_entry",
+            Command::DraftDiff => "draft_diff",
+            Command::DraftWrite { .. } => "draft_write",
+            Command::DraftDiscard => "draft_discard",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -1373,9 +1504,15 @@ pub struct Session {
     notes: Notes,
     /// The image the loaded one is compared with (`compare_load`), in its own session.
     compare: Option<Box<Session>>,
+    /// The ledger being written (`draft_open`); kept across loads.
+    draft: Option<Box<Draft>>,
+    /// The last probe, sweep or axis run since the load: its request and response, for
+    /// `attach_evidence` with `measured`.
+    last_measure: Option<(Value, Value)>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
+const NO_DRAFT: &str = "no draft open (send draft_open first)";
 
 fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
     if ok { Ok(()) } else { Err(msg()) }
@@ -1489,11 +1626,18 @@ impl Session {
     /// (a `load` starts a new log).
     pub fn execute(&mut self, cmd: Command) -> Response {
         let logged = cmd.changes_state().then(|| cmd.to_value());
+        let measure = matches!(cmd, Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. }).then(|| cmd.to_value());
         let is_load = matches!(cmd, Command::Load { .. });
         let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
+        }
+        if is_load {
+            self.last_measure = None;
+        }
+        if let (Ok(v), Some(req)) = (&r, measure) {
+            self.last_measure = Some((req, v.clone()));
         }
         if let (Ok(_), Some(v)) = (&r, logged) {
             if is_load {
@@ -1514,9 +1658,49 @@ impl Session {
         if let Command::Load { path, image } = cmd {
             return self.load(path, image);
         }
-        if self.state.is_none() {
-            return Err(NO_IMAGE.into());
+        // The draft works on a ledger file, with or without an image.
+        match cmd {
+            Command::DraftOpen { path } => return self.draft_open(path),
+            Command::Draft { entry } => {
+                let d = self.draft_ref()?;
+                let mut v = d.status();
+                if let (Some(e), Value::Map(m)) = (entry, &mut v) {
+                    let keys = d.entry(&e).ok_or_else(|| format!("the draft has no {e}"))?;
+                    m.push(("entry".into(), Value::Map(keys.iter().map(|(k, t)| (k.clone(), draft::value_of(t))).collect())));
+                }
+                return Ok(v);
+            }
+            Command::Define { entry, fields, replace } => {
+                let fields = fields.iter().map(|(k, v)| (k.clone(), crate::draft::toml_of(v))).collect();
+                return self.draft_edit(|d| d.define(&entry, fields, replace));
+            }
+            Command::SetLabel { entry, field, label } => return self.draft_edit(|d| d.set_label(&entry, field.as_deref(), label.as_deref())),
+            Command::DropEntry { entry } => return self.draft_edit(|d| d.drop_entry(&entry)),
+            Command::DraftDiff => {
+                let d = self.draft_ref()?;
+                let changes = d.changes().into_iter().map(|(e, how)| map([("entry", e.into()), ("change", how.into())])).collect();
+                return Ok(map([("changes", Value::List(changes)), ("diff", d.diff().into())]));
+            }
+            Command::DraftWrite { path } => {
+                let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
+                let written = d.write(path.as_deref().map(Path::new))?;
+                return Ok(map([("written", Value::List(written.into_iter().map(Value::from).collect())), ("draft", d.status())]));
+            }
+            Command::DraftDiscard => {
+                let d = self.draft.take().ok_or(NO_DRAFT)?;
+                let n = d.changes().len();
+                return Ok(map([("discarded", d.source.into()), ("changes", n.into())]));
+            }
+            cmd => {
+                if self.state.is_none() {
+                    return Err(NO_IMAGE.into());
+                }
+                return self.dispatch_loaded(cmd);
+            }
         }
+    }
+
+    fn dispatch_loaded(&mut self, cmd: Command) -> Response {
         match cmd {
             Command::Load { .. } => unreachable!("handled above"),
             Command::Info => Ok(self.info()),
@@ -1655,6 +1839,16 @@ impl Session {
             Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
             Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
             Command::Axis { addr } => self.axis(addr),
+            Command::DefineLookup { addr, kind, id } => self.define_lookup(addr, kind, id),
+            Command::AttachEvidence { entry, kind, src, label, result, field, measured } => self.attach_evidence(&entry, kind, src, label, result, field, measured),
+            Command::DraftOpen { .. }
+            | Command::Draft { .. }
+            | Command::Define { .. }
+            | Command::SetLabel { .. }
+            | Command::DropEntry { .. }
+            | Command::DraftDiff
+            | Command::DraftWrite { .. }
+            | Command::DraftDiscard => unreachable!("handled before the image check"),
             Command::CompareRegions { mask_header, mask_fill, masks } => self.compare_regions(Masks { header: mask_header, fill: mask_fill, ranges: masks }),
             Command::TrackWrites { on } => {
                 check(self.st().cpu.kind() == CpuKind::I8061, || "track_writes needs an 8061 image".into())?;
@@ -2979,6 +3173,229 @@ impl Session {
             ]));
         }
         Ok(map([("addr", hex(addr)), ("rows", nrows.into()), ("cols", ncols.into()), ("axes", Value::List(axes))]))
+    }
+
+    // -------------------------------------------------------------------------- draft
+
+    fn draft_ref(&self) -> Result<&Draft, String> {
+        self.draft.as_deref().ok_or_else(|| NO_DRAFT.into())
+    }
+
+    /// Applies one edit to the draft and gives its status.
+    fn draft_edit(&mut self, f: impl FnOnce(&mut Draft) -> Result<(), String>) -> Response {
+        let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
+        f(d)?;
+        Ok(d.status())
+    }
+
+    fn draft_open(&mut self, path: Option<String>) -> Response {
+        if let Some(d) = &self.draft {
+            let n = d.changes().len();
+            check(n == 0, || format!("the draft of {} has {n} changed entr{} (draft_write or draft_discard it first)", d.source, if n == 1 { "y" } else { "ies" }))?;
+        }
+        let d = match path {
+            Some(p) => Draft::open_file(Path::new(&p)).map_err(|e| format!("draft_open: {e}"))?,
+            None => {
+                let l = self.image.as_ref().and_then(|i| i.ledger).ok_or("no ledger is verified for the loaded image (or no image is loaded): give draft_open the ledger's path")?;
+                Draft::open_ledger(l).map_err(|e| format!("draft_open: {e}"))?
+            }
+        };
+        let v = d.status();
+        self.draft = Some(Box::new(d));
+        Ok(v)
+    }
+
+    /// `[identity]` keys of the draft: (short_name, reference member id) and that member's keys.
+    fn draft_reference(d: &Draft) -> Result<(String, String, Vec<(String, crate::toml::Value)>), String> {
+        let id = d.entry("identity").ok_or("the draft has no [identity]")?;
+        let get = |k: &str| id.iter().find(|(n, _)| n == k).and_then(|(_, v)| v.as_str()).map(str::to_string);
+        let short = get("short_name").or_else(|| get("strategy")).ok_or("the draft's [identity] has no short_name")?;
+        let reference = get("reference").ok_or("the draft's [identity] has no reference member")?;
+        let member = d.entry(&format!("members.{reference}")).ok_or_else(|| format!("the draft has no [members.{reference}]"))?;
+        Ok((short, reference, member))
+    }
+
+    fn define_lookup(&mut self, addr: u16, kind: Option<LookupKind>, id: Option<String>) -> Response {
+        let det = self.lookup_details(addr, kind)?;
+        if let Some((e, _)) = &det.entry {
+            return Err(format!("0x{addr:04X} is already defined in the ledger as {e}"));
+        }
+        let id = id.unwrap_or_else(|| draft::default_id(det.kind, addr));
+        let entries = draft::lookup_entries(&det, &id);
+        let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
+        for (e, _) in &entries {
+            check(d.entry(e).is_none(), || format!("the draft already has {e}"))?;
+        }
+        if let Some(e) = d.entry_at(det.kind, addr) {
+            return Err(format!("0x{addr:04X} is already defined in the draft as {e}"));
+        }
+        let saved = d.clone();
+        for (e, fields) in entries {
+            if let Err(err) = d.define(&e, fields, true) {
+                **d = *saved;
+                return Err(err);
+            }
+        }
+        let mut v = d.status();
+        if let Value::Map(m) = &mut v {
+            m.insert(0, ("entry".into(), format!("{}.{id}", if det.kind == LookupKind::Table { "table" } else { "function" }).into()));
+        }
+        Ok(v)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn attach_evidence(&mut self, entry: &str, kind: String, src: Option<String>, label: Option<String>, result: Option<String>, field: Option<String>, measured: bool) -> Response {
+        use crate::toml::Value as T;
+        let mut ev: Vec<(String, T)> = vec![("kind".into(), T::Str(kind.clone()))];
+        let mut log = None;
+        if measured {
+            let (req, resp) = self.last_measure.clone().ok_or("no probe, sweep or axis has run since the load")?;
+            let cmd = req.get("cmd").and_then(Value::as_str).unwrap_or("probe").to_string();
+            let d = self.draft_ref()?;
+            let (short, reference, member) = Self::draft_reference(d)?;
+            // The run must be on the reference member: evidence is FACT for that image only.
+            let img = self.img();
+            let want_sha = member.iter().find(|(k, _)| k == "sha256").and_then(|(_, v)| v.as_str());
+            let want_size = member.iter().find(|(k, _)| k == "size").and_then(|(_, v)| v.as_f64());
+            let ok = match want_sha {
+                Some(h) => crate::sha256::hex(&img.bytes) == h,
+                None => want_size == Some(img.bytes.len() as f64),
+            };
+            check(ok, || format!("the loaded image ({}) is not the reference member {reference}: measured evidence runs on the reference member", img.name))?;
+            let skip = ["load", "ledgers", "draft_open", "define", "define_lookup", "set_label", "attach_evidence", "drop_entry", "draft_discard"];
+            let mut lines: Vec<String> = self.log.iter().filter(|c| !c.get("cmd").and_then(Value::as_str).is_some_and(|n| skip.contains(&n))).map(Value::json).collect();
+            check(!self.log_truncated, || "the session's command log is truncated, so the run cannot be replayed".into())?;
+            lines.push(req.json());
+            let path = d.new_log_path(&short, entry);
+            let summary = draft::measure_summary(&cmd, &resp);
+            let text = format!("{}\n", lines.join("\n"));
+            ev.push(("src".into(), T::Str(src.unwrap_or_else(|| format!("{cmd} on {reference} ({})", img.name)))));
+            ev.push(("label".into(), T::Str(label.unwrap_or_else(|| "FACT".into()))));
+            ev.push(("log".into(), T::Str(path.clone())));
+            ev.push(("result".into(), T::Str(result.unwrap_or_else(|| summary.clone()))));
+            ev.push(("expect".into(), T::Str(summary)));
+            log = Some((path, text));
+        } else {
+            ev.push(("src".into(), T::Str(src.ok_or("evidence needs a src (or measured: the last probe, sweep or axis)")?)));
+            if let Some(l) = label {
+                ev.push(("label".into(), T::Str(l)));
+            }
+            if let Some(r) = result {
+                ev.push(("result".into(), T::Str(r)));
+            }
+        }
+        let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
+        d.attach(entry, ev, field.as_deref(), log)?;
+        Ok(d.status())
+    }
+
+    /// Re-checks a ledger against what it claims (analysis-workbench §4.3): the reference
+    /// member's size and hash; every function, scalar and flag `reference` against its bytes;
+    /// every table inside the image; and, with `logs`, every evidence log replayed on the
+    /// reference member in a fresh session (`replay` runs a log's request lines and gives the
+    /// last response's command name and value, or the first error), its result compared with
+    /// the evidence's `expect` where it has one. The ledger is the file at `path`, else the open
+    /// draft (whose logs not yet written are replayed from it), else the loaded image's. `only`
+    /// limits the checks to those entries (`kind.id`); empty checks all.
+    pub fn reverify(&self, path: Option<&str>, logs: bool, only: &[String], replay: &(dyn Fn(&mut Session, &str, &Path) -> Result<(String, Value), String> + Sync)) -> Response {
+        let owned: StrategyLedger;
+        let l: &StrategyLedger = match (path, &self.draft) {
+            (Some(p), _) => {
+                let file = Path::new(p);
+                let text = std::fs::read_to_string(file).map_err(|e| format!("reverify: cannot read {p}: {e}"))?;
+                let sig = draft::signature_beside(&text, file);
+                owned = StrategyLedger::parse(&text, p, &sig, false).map_err(|r| r.to_string())?;
+                &owned
+            }
+            (None, Some(d)) => {
+                owned = d.ledger().map_err(|r| format!("the draft does not load, so it cannot be re-checked: {r}"))?;
+                &owned
+            }
+            (None, None) => self.image.as_ref().and_then(|i| i.ledger).ok_or("reverify: give a ledger path, open a draft, or load an image with a verified ledger")?,
+        };
+        let m = &l.members[l.reference];
+        let rom_rel = format!("research/09-calibrations/roms/{}", m.image);
+        let bytes = std::fs::read(draft::resolve(&rom_rel)).map_err(|e| format!("reverify: the reference member's image {rom_rel} cannot be read: {e}"))?;
+        let fresh = || -> Result<Session, String> {
+            let mut s = Session::with_registry(self.registry());
+            s.execute(Command::Load { path: draft::resolve(&rom_rel).display().to_string(), image: bytes.clone() })?;
+            Ok(s)
+        };
+        let base = fresh()?;
+        let wanted = |e: &str| only.is_empty() || only.iter().any(|o| o == e);
+        let mut checks = draft::image_checks(l, &bytes, &base.st().cpu.bus, base.img().first);
+        checks.retain(|c| wanted(&c.entry) || (c.entry.starts_with("members.") && only.is_empty()));
+        // Each log once (several entries can cite one), replayed in parallel in fresh sessions.
+        let mut jobs: Vec<(String, String, std::path::PathBuf)> = Vec::new();
+        let mut uses: Vec<(String, usize, Option<String>)> = Vec::new();
+        for kind in draft::ENTRY_KINDS {
+            let Some(crate::toml::Value::Table(sec)) = l.tree.get(kind) else { continue };
+            for e in &sec.entries {
+                let crate::toml::Value::Table(t) = &e.value else { continue };
+                let Some(crate::toml::Value::Array(items)) = t.get("evidence") else { continue };
+                for it in items {
+                    let crate::toml::Value::Table(ev) = it else { continue };
+                    let Some(log) = ev.get("log").and_then(|v| v.as_str()) else { continue };
+                    let entry = format!("{kind}.{}", e.key);
+                    if !wanted(&entry) {
+                        continue;
+                    }
+                    let file = draft::resolve(log);
+                    // A draft's logs not written yet are replayed from the draft.
+                    let pending = self.draft.as_ref().filter(|_| path.is_none()).and_then(|d| d.logs.iter().find(|(p, _)| p == log)).map(|(_, t)| t.clone());
+                    match pending.map_or_else(|| std::fs::read_to_string(&file), Ok) {
+                        Err(_) => checks.push(draft::Check { entry, check: "log", ok: false, detail: format!("{log} cannot be read") }),
+                        Ok(_) if !logs => checks.push(draft::Check { entry, check: "log", ok: true, detail: format!("{log} present (not replayed)") }),
+                        Ok(text) => {
+                            let j = jobs.iter().position(|(p, _, _)| p == log).unwrap_or_else(|| {
+                                jobs.push((log.to_string(), text, file.parent().unwrap_or(Path::new(".")).to_path_buf()));
+                                jobs.len() - 1
+                            });
+                            uses.push((entry, j, ev.get("expect").and_then(|v| v.as_str()).map(str::to_string)));
+                        }
+                    }
+                }
+            }
+        }
+        let logs_run = jobs.len();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let results: std::sync::Mutex<Vec<Option<Result<(String, Value), String>>>> = std::sync::Mutex::new(vec![None; jobs.len()]);
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len().max(1));
+        std::thread::scope(|sc| {
+            for _ in 0..workers {
+                sc.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((_, text, dir)) = jobs.get(i) else { break };
+                    let r = fresh().and_then(|mut s| replay(&mut s, text, dir));
+                    results.lock().expect("no worker panics holding it")[i] = Some(r);
+                });
+            }
+        });
+        let results = results.into_inner().expect("workers finished");
+        for (entry, j, expect) in uses {
+            let log = &jobs[j].0;
+            let c = match (results[j].as_ref().expect("every job ran"), expect) {
+                (Err(err), _) => draft::Check { entry, check: "log", ok: false, detail: format!("{log}: {err}") },
+                (Ok(_), None) => draft::Check { entry, check: "log", ok: true, detail: format!("{log} replays") },
+                (Ok((cmd, v)), Some(want)) => {
+                    let got = draft::measure_summary(cmd, v);
+                    let ok = got == want;
+                    draft::Check { entry, check: "expect", ok, detail: if ok { format!("{log}: {got}") } else { format!("{log}: now {got}; the ledger expects {want}") } }
+                }
+            };
+            checks.push(c);
+        }
+        let failed: Vec<&draft::Check> = checks.iter().filter(|c| !c.ok).collect();
+        let check_value = |c: &draft::Check| map([("entry", c.entry.clone().into()), ("check", c.check.into()), ("ok", c.ok.into()), ("detail", c.detail.clone().into())]);
+        Ok(map([
+            ("ledger", l.source.clone().into()),
+            ("member", m.id.clone().into()),
+            ("checks", checks.len().into()),
+            ("logs_replayed", logs_run.into()),
+            ("passed", failed.is_empty().into()),
+            ("failed", Value::List(failed.iter().map(|c| check_value(c)).collect())),
+            ("all", Value::List(checks.iter().map(check_value).collect())),
+        ]))
     }
 
     // -------------------------------------------------------------------------- census

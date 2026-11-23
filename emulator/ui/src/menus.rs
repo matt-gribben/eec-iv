@@ -64,6 +64,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             item("Instruments", OpenInstruments).disabled(!s.has_rom),
             item("Hex", OpenHex).disabled(!s.has_rom),
+            item("Authoring", OpenAuthoring).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -137,6 +138,7 @@ mod tests {
             ("View > Toggle breakpoint", Some("f9")),
             ("View > Instruments", Some("cmd-i")),
             ("View > Hex", Some("cmd-shift-h")),
+            ("View > Authoring", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),

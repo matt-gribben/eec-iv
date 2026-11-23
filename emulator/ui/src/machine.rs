@@ -485,9 +485,15 @@ impl Machine {
     /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
     /// (not the display units of [`Machine::definition`]).
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
+        self.details(kind, addr).map(|d| d.text())
+    }
+
+    /// The `kind` lookup at `addr` as [`details::details`] gives it (the Authoring window defines
+    /// entries from it).
+    pub fn details(&self, kind: LookupKind, addr: u16) -> Result<details::Details, String> {
         let (Some(cpu), Some(rom), Some((code, identity))) = (self.cpu.as_ref(), self.rom.as_ref(), self.walk.as_ref()) else { return Err("No ROM".into()) };
         let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
-        details::details(&scope, addr, Some(kind)).map(|d| d.text())
+        details::details(&scope, addr, Some(kind))
     }
 
     /// Whether the loaded strategy allows control `c`; otherwise the tooltip of the disabled

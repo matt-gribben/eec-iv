@@ -18,6 +18,8 @@
 //! GPUI-free and unit-tested.
 
 mod app;
+mod authoring;
+mod authoring_window;
 mod controls;
 #[cfg(test)]
 mod copy_lint;

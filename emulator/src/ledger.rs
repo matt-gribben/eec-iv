@@ -2368,7 +2368,7 @@ impl<'t> Walker<'t> {
                             self.add(&p, l, "evidence is an array of inline tables");
                             continue;
                         };
-                        self.keys(&p, et, &["kind", "src", "label", "log", "result"], false);
+                        self.keys(&p, et, &["kind", "src", "label", "log", "result", "expect"], false);
                         match self.str_(&p, et, l, "kind", true) {
                             Some(k) if !EVIDENCE_KINDS.contains(&k.as_str()) => self.add(format!("{p}.kind"), l, format!("evidence kind is one of {}", EVIDENCE_KINDS.join(", "))),
                             _ => {}
@@ -2379,6 +2379,9 @@ impl<'t> Walker<'t> {
                         }
                         self.str_(&p, et, l, "log", false);
                         self.str_(&p, et, l, "result", false);
+                        if self.str_(&p, et, l, "expect", false).is_some() && et.get("log").is_none() {
+                            self.add(format!("{p}.expect"), l, "expect is the result of replaying log, so it needs a log");
+                        }
                     }
                 }
                 v => self.add(format!("{path}.evidence"), l, format!("expected an array, found {}", v.kind())),

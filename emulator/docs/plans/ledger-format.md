@@ -258,7 +258,7 @@ functions, scalars, flags, RAM variables and relations. It has plain keys, plus:
 | `label` | `"FACT"`, `"INFERENCE"` or `"UNKNOWN"` | Required on every entry. It labels the entry's main claim: that this address holds this thing with this layout. |
 | `src` | string | Required unless `label = "UNKNOWN"`. File and line, listing address, test name or probe. `S-…` tokens must be `[sources]` keys (the `check_sources` rule of `defs.rs`). |
 | `field_labels` | inline table `{ <key> = "<LABEL>", … }` | Optional. Overrides the label for the keys it names (for example `{ y_unit = "INFERENCE" }`). The values must be FACT or INFERENCE: an unknown value is left out of the file, never written as a guess. Every named key must exist in the entry. |
-| `evidence` | array of inline tables | Optional in 4a. Phases 2 and 3 write it. Each element has keys from `kind` (`listing`, `research`, `rom`, `lookup`, `probe`, `static`, `dynamic`, `xdf`, `test`), `src`, `label`, `log` (a command-log path) and `result`. `kind` and `src` are required. |
+| `evidence` | array of inline tables | Optional in 4a. Phases 2 and 3 write it. Each element has keys from `kind` (`listing`, `research`, `rom`, `lookup`, `probe`, `static`, `dynamic`, `xdf`, `test`), `src`, `label`, `log` (a command-log path), `result` and `expect` (LW2: the result as `reverify` writes it, compared with a replay of `log`, which it needs). `kind` and `src` are required. |
 | `conflict` | string | Optional. The entry disagrees with other evidence: say with what. Consumers still use the entry's values. The value is never shown in the UI. |
 | `note` | string | Optional free text, for the session and the file only. |
 

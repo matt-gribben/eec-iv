@@ -10,6 +10,9 @@ built"). **HX1 built** the same day, with CMP1 of strategy-compare.md: `src/regi
 `src/notes.rs`, the session's `regions`, `inspect` and bookmark commands, and the UI's Hex window
 (`ui/src/hex_window.rs` over `ui/src/hexmodel.rs`; see "HX1 as built"). **LW1 built** the same
 day: `src/census.rs` and the session's `census`, `probe`, `sweep` and `axis` (see "LW1 as built").
+**LW2 built** 2026-11-23: `src/ledger_edit.rs` (the in-place writer), `src/draft.rs` (the draft,
+label rules and `reverify`'s checks), the session's draft commands and `reverify`, and the UI's
+Authoring window (`ui/src/authoring_window.rs` over `ui/src/authoring.rs`; see "LW2 as built").
 Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
@@ -463,6 +466,54 @@ What the proofs found, against the phase table:
   read heat of HX2 would find them), names and hints (the hand census's `hint` and `batch` columns stay the author's), and probes that set a
   normaliser's output to settle an ambiguous axis (the hand traces did this; a `probe` with a
   `poke_cal` on the curve does it today).
+
+### LW2 as built (2026-11-23)
+
+What the proofs found, against the phase table:
+
+- **The in-place writer** (`src/ledger_edit.rs`) keeps the file's text and an overlay of edited
+  sections. Rendering walks the original lines: an unchanged key keeps its bytes, a changed key
+  keeps its `key   = ` prefix, a removed key loses its lines, a new key goes after the last key
+  that ranks at or before it in its kind's key order (so `field_labels` follows `label`, as
+  GUFB writes it), aligned with its neighbours, and a new entry goes after the last entry of its
+  kind. A section dropped takes the comment lines directly above its header. Diffs are per
+  section (a line LCS) with the file's line numbers.
+- **Byte-identical rewrite** (`tests/ledger_draft.rs`): in GUFB, T4J1 and VET1 every entry is
+  changed (207, 148 and 150 dropped; the 79, 34 and 33 that something else needs, such as an axis
+  a table uses, RAM a profile reads or the curve a capability needs, get a key added instead,
+  because the draft refuses to drop them), then each is defined again from its values. The
+  files come back byte for byte. The proof does not have the draft write an entry from nothing
+  in the file's own formatting: a new entry is aligned to its longest key, and multi-line
+  arrays are wrapped at 100 columns.
+- **Checked as it is made:** after every edit the draft is loaded by `StrategyLedger::parse`; an
+  edit that adds a problem other than a missing key is refused (an unknown key, a wrong type, a
+  dangling reference, a capability's data). Missing keys are listed and block `draft_write`.
+  The label rule is enforced on what the draft raises: FACT needs `rom`, `listing`, `static`,
+  `lookup`, `probe`, `dynamic` or `test` evidence on the entry; labels the file has are not
+  re-judged.
+- **`reverify` passes on GUFB, T4J1 and VET1** (`bench/tests/ledger_lw2.rs`): GUFB 245 checks
+  (164 references, 24 tables, 28 probe logs replayed, member size and hash), T4J1 109 and VET1 72
+  (references and tables; they have no logs). The hand-written logs have no machine-checkable
+  result, so they pass when they replay without an error; evidence the draft attaches from a
+  `probe`, `sweep` or `axis` carries `expect` (a new evidence key, ledger-format §2.3), which is
+  compared exactly. Logs replay in parallel, each once: GUFB takes about 80 s on 4 cores (222 s
+  one at a time).
+- **Measured evidence end to end:** on A9L, +4 on both part-throttle spark tables moves Saftot
+  37.25 to 38.25 °; attached to `table.spark_base` with `field: scale`, the scale becomes FACT,
+  the diff is the two lines of `field_labels` and `evidence`, `reverify` replays the draft's log
+  (not yet written) and gets the same result, and a changed `expect` fails.
+- **UI:** the Authoring window (View > Authoring) shows the census board (live lookups, or a
+  census run on the bench or both plants in the background) with each row's state, the work
+  queue first and progress; the define panel defines a lookup from the run's record
+  (`draft::lookup_entries`, as `define_lookup`), sets keys in the file's value syntax, sets the
+  label, attaches code, ROM or cross-reference evidence, and drops entries; the draft's changes
+  and problems are below it, with Write and Discard. It was checked by its model tests and the UI
+  rules (copy, glossary, theme); the headless screenshot harness needs macOS, so it has not been
+  seen on screen here.
+- **Not in LW2:** measured evidence from the UI (the window has no probe yet; the bench's
+  `attach_evidence` with `measured` does it), a census check of each table's column count in
+  `reverify` (the census does it, at 10 to 50 s), and the define panel's axis proposal from
+  `axis` (HX3 adds the live editor and visualisers).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

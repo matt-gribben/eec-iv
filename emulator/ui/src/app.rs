@@ -25,7 +25,7 @@ use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::session::EngineSettings;
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, CompareWith, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, CompareWith, ToggleBreakpoint, Quit]);
 // The selection keys of the lists (Tables, Curves, Routines).
 actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 // The menu bar's commands (`menus.rs`).
@@ -348,6 +348,7 @@ pub struct EecApp {
     instruments: Option<AnyWindowHandle>,
     /// The Hex window, while open.
     hex: Option<AnyWindowHandle>,
+    authoring: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -507,6 +508,7 @@ impl EecApp {
             routine_reveal: false,
             instruments: None,
             hex: None,
+            authoring: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             title: window_title(None),
@@ -798,6 +800,36 @@ impl EecApp {
                 match opened {
                     Ok((h, _)) => this.hex = Some(h),
                     Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Hex: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Opens (or raises) the Authoring window.
+    pub(crate) fn open_authoring(&mut self, cx: &mut Context<Self>) {
+        if self.machine.cpu.is_none() {
+            return;
+        }
+        if let Some(h) = self.authoring
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1240.), px(800.)), cx))),
+                window_min_size: Some(size(px(980.), px(520.))),
+                titlebar: Some(TitlebarOptions { title: Some("Authoring".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::authoring_window::AuthoringWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.authoring = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Authoring: {e}")),
                 }
                 cx.notify();
             });
@@ -1357,6 +1389,7 @@ impl Render for EecApp {
         forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
+            .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
             .on_action(cx.listener(|this, _: &CompareWith, _, cx| this.compare_dialog(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
