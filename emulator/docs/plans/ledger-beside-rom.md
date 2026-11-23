@@ -302,8 +302,8 @@ What it does not hold:
 4. Else none.
 
 `--no-ledgers` forces none. eec-bench logs the folder it used as an absolute `ledgers` request in
-the session log, so `--replay` loads the same set. It **prints no response line** for the
-implicit default; only an explicit `--ledgers` prints one, as today. The spawned-binary tests
+the session log, and none as `{"cmd":"ledgers","dir":null}`, so `--replay` loads the same set.
+It **prints no response line** for the implicit default; only an explicit `--ledgers` prints one, as today. The spawned-binary tests
 keep their output shape: `bench_a9l.rs:39` ("[0] is the load"), `:69` (the line count), `:79` and
 `:120`, and `eec_run_gates.rs:9`. They also keep their matches: run from `emulator/` or
 `emulator/bench/`, the default finds the repo folder, and A9L's ledger is beside it anyway.

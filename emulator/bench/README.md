@@ -151,7 +151,8 @@ log: rerun the log to reproduce it (see "Command log and replay").
   (an empty value: none), else the repository's `research/09-calibrations`, found above the
   current directory or the executable; files that do not load are reported on stderr and skipped.
   That folder is logged as a `ledgers` request (no response line), so a replay reads it too.
-  `--no-ledgers` reads none, and `ledgers` (or `--ledgers DIR`) names another folder. A ledger applies only to an image whose strategy id
+  `--no-ledgers` reads none (logged as a `ledgers` request with `dir` null, so a replay has none
+  too), and `ledgers` (or `--ledgers DIR`) names another folder. A ledger applies only to an image whose strategy id
   is the ledger's key. An image whose code is close to a ledger's strategy (a patched copy) is
   reported as related, with how many instructions differ, and nothing of the ledger applies to it.
   `research/09-calibrations` holds a ledger for every public EEC-IV strategy: GUFB's, and stub
@@ -995,7 +996,8 @@ replace the session's ledgers. `dir` resolves like `load` paths; `null` or no `d
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
 later `load` logs it first. A bad file refuses the whole request, listing every problem.
 `eec-bench --ledgers DIR` sends it before anything else, with `DIR` made absolute so the log
-replays from any directory. The default folder (above) is logged the same way.
+replays from any directory. The default folder (above) is logged the same way, and no ledgers
+(`--no-ledgers`, an empty `EEC_LEDGERS_DIR`, or no folder found) as `{"cmd":"ledgers","dir":null}`.
 
 ```json
 {"cmd":"ledgers","dir":"."}

@@ -526,7 +526,9 @@ fn a_rom_argument_is_logged_with_an_absolute_path() {
 /// With no `--ledgers`, the binary reads the repository's ledger folder (found above its own
 /// folder) and answers no request for it, but logs it as an absolute `ledgers` request ahead of
 /// the load, so the log replays with the same ledgers from anywhere. `--no-ledgers`, and an empty
-/// `EEC_LEDGERS_DIR`, give none; `EEC_LEDGERS_DIR` names another folder.
+/// `EEC_LEDGERS_DIR`, give none, logged as a `ledgers` request with `dir` null, so a replay of
+/// that log has none even where the default folder is found; `EEC_LEDGERS_DIR` names another
+/// folder.
 #[test]
 fn default_ledgers_are_logged_for_replay() {
     let Some(rom) = a9l() else { return };
@@ -551,11 +553,21 @@ fn default_ledgers_are_logged_for_replay() {
     let replayed = parse_lines(&String::from_utf8(out.stdout).unwrap());
     assert_eq!(out.status.code(), Some(0), "{replayed:?}");
     assert_eq!(replayed.iter().find(|l| l["cmd"] == "load").unwrap()["ledger"], "v3-2c550ab8f545f046");
-    // None.
+    // None, logged as `dir` null: replayed with the default folder found (run from the crate's
+    // folder), the session still has none.
     for c in [bench().arg("--no-ledgers"), bench().env("EEC_LEDGERS_DIR", "")] {
         let lines = run(c);
         assert_eq!((lines[0]["ledger"].clone(), lines[0]["a9l_features"].clone()), (Json::Null, json!(false)));
-        assert_eq!(lines[1]["commands"][0]["cmd"], "load", "nothing to log");
+        assert_eq!(lines[1]["commands"][0], json!({"cmd":"ledgers","dir":null}));
+        assert_eq!(lines[1]["commands"][1]["cmd"], "load");
+        let t = TempDir::new("no-ledgers");
+        std::fs::write(t.0.join("log.jsonl"), format!("{}\n", lines[1])).unwrap();
+        let out = bench().arg("--replay").arg(t.0.join("log.jsonl")).output().unwrap();
+        let replayed = parse_lines(&String::from_utf8(out.stdout).unwrap());
+        assert_eq!(out.status.code(), Some(0), "{replayed:?}");
+        assert_eq!(replayed[0]["ledgers"], json!([]), "{replayed:?}");
+        let load = replayed.iter().find(|l| l["cmd"] == "load").unwrap();
+        assert_eq!((load["ledger"].clone(), load["a9l_features"].clone()), (Json::Null, json!(false)));
     }
     // Another folder: a copy of GUFB alone, as the session's only ledger.
     let other = TempDir::new("env-ledgers");

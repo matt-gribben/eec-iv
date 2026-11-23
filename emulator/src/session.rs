@@ -1140,8 +1140,9 @@ pub struct Session {
     log_truncated: bool,
     /// The strategy ledgers images are matched against; `None` is the built-in ones.
     registry: Option<&'static Registry>,
-    /// The `ledgers` request that loaded `registry` from a directory, logged ahead of every
-    /// `load` so a replay loads the same ledgers.
+    /// The `ledgers` request that chose `registry` (a directory, or `dir: null` for none), logged
+    /// ahead of every `load` so a replay loads the same ledgers. `None` only for a session that
+    /// never chose: a plain [`Session::new`] or [`Session::with_registry`].
     ledgers_request: Option<Value>,
 }
 
@@ -1168,7 +1169,8 @@ impl Session {
 
     /// The `ledgers` request: every `<dir>/*/ledger.toml` (`dir` relative to `base`), or no
     /// ledgers with `None`. Only before the first `load`;
-    /// every later `load` logs it first, so a replay loads the same set. Responds with the
+    /// every later `load` logs it first (`dir: null` for none, so a replay that started with
+    /// another folder drops it), so a replay loads the same set. Responds with the
     /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
         check(self.image.is_none(), || "load ledgers before the image".into())?;
@@ -1177,7 +1179,7 @@ impl Session {
             Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
         };
         self.registry = dir.map(|_| registry);
-        self.ledgers_request = dir.map(|d| map([("cmd", "ledgers".into()), ("dir", d.into())]));
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.map_or(Value::Null, Value::from))]));
         let list = registry
             .ledgers
             .iter()
@@ -1194,6 +1196,15 @@ impl Session {
     pub fn use_library(&mut self, dir: &str, registry: &'static Registry) {
         self.registry = Some(registry);
         self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.into())]));
+    }
+
+    /// Matches images against no ledgers, and logs a `ledgers` request with `dir: null` ahead of
+    /// every later `load`, so a replay of the log also has none whatever folder the replaying
+    /// session started with. eec-bench's `--no-ledgers`, an empty `EEC_LEDGERS_DIR`, or no
+    /// default folder found.
+    pub fn use_no_ledgers(&mut self) {
+        self.registry = None;
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", Value::Null)]));
     }
 
     /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,

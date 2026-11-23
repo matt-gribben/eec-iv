@@ -8,8 +8,9 @@
 //! first (as the `ledgers` request does), and its response is the first output line. Without it
 //! the session uses the default folder (`EEC_LEDGERS_DIR`, empty: none; else the repository's
 //! `research/09-calibrations` found above the current directory or the executable), read
-//! tolerantly and logged for replay, with no response line; `--no-ledgers` uses none. No ledger
-//! is built into the program. See `emulator/bench/README.md`.
+//! tolerantly and logged for replay, with no response line; `--no-ledgers` uses none, logged as
+//! a `ledgers` request with `dir: null`. No ledger is built into the program. See
+//! `emulator/bench/README.md`.
 //!
 //! Exit status: 0 when every request succeeded, 3 when any response had `"ok":false`, 1 when the
 //! ROM or script cannot be read or the ROM does not load, 2 for bad arguments.
@@ -87,16 +88,21 @@ fn main() {
         if !ok {
             exit(1);
         }
-    } else if !no_ledgers {
+    } else {
         // The default folder: read tolerantly, logged for replay, no response line. A replayed
-        // log's own `ledgers` request replaces it.
-        if let Some(dir) = eec_emu::library::default_folder() {
-            let dir = std::path::absolute(&dir).unwrap_or(dir);
-            let (reg, bad) = eec_emu::ledger::Registry::scan_dirs(std::slice::from_ref(&dir));
-            for r in bad {
-                eprintln!("{r}");
+        // log's own `ledgers` request replaces it. None (`--no-ledgers`, an empty
+        // EEC_LEDGERS_DIR, or no folder found) is logged too, as `dir: null`, so a replay of the
+        // log has none even where the default folder exists.
+        match eec_emu::library::default_folder().filter(|_| !no_ledgers) {
+            Some(dir) => {
+                let dir = std::path::absolute(&dir).unwrap_or(dir);
+                let (reg, bad) = eec_emu::ledger::Registry::scan_dirs(std::slice::from_ref(&dir));
+                for r in bad {
+                    eprintln!("{r}");
+                }
+                session.use_library(&dir.display().to_string(), reg);
             }
-            session.use_library(&dir.display().to_string(), reg);
+            None => session.use_no_ledgers(),
         }
     }
     if let Some(path) = &rom {
