@@ -38,6 +38,14 @@ actions!(eec_ui, [
     ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur,
 ]);
 
+// File > Add Library Folder… and File > Library Folders.
+actions!(eec_ui, [AddLibraryFolder]);
+
+/// File > Library Folders > a folder: stops reading the `n`th library folder (after a confirm).
+#[derive(Clone, Debug, PartialEq, Eq, Action)]
+#[action(namespace = eec_ui, no_json)]
+pub struct RemoveLibraryFolder(pub usize);
+
 /// The key context of a focusable list (Tables, Curves, Routines).
 pub const LIST_CONTEXT: &str = "EecList";
 
@@ -148,6 +156,13 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<StarterPress>(app, |a, _| a.starter_press(Press::Key)))
         .on_action(on::<CrankHold>(app, |a, _| a.crank()))
         .on_action(on::<OpenRom>(app, |a, cx| a.open_rom_dialog(cx)))
+        .on_action(on::<AddLibraryFolder>(app, |a, cx| a.add_library_dialog(cx)))
+        .on_action({
+            let app = app.clone();
+            move |r: &RemoveLibraryFolder, window: &mut Window, cx: &mut App| {
+                let _ = app.update(cx, |a, cx| a.remove_library_folder(r.0, window, cx));
+            }
+        })
         .on_action(on::<SpeedX1>(app, |a, _| a.set_speed(Speed::X1)))
         .on_action(on::<SpeedX10>(app, |a, _| a.set_speed(Speed::X10)))
         .on_action(on::<SpeedMax>(app, |a, _| a.set_speed(Speed::Max)))
@@ -230,8 +245,9 @@ pub const LEDGERS_REFUSED: &str = "Some ledgers did not load";
 
 /// The ledgers of the library folders `folders`, then of the folder `EEC_LEDGERS_DIR` names when
 /// it is set (for a session only; never saved), read with [`Registry::scan_dirs`]: a file that
-/// does not load is skipped and reported on stderr. Whether any was.
-pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Registry, bool) {
+/// does not load is skipped and reported on stderr. The folders read, and whether any file was
+/// skipped.
+pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Registry, Vec<PathBuf>, bool) {
     let mut roots = folders.to_vec();
     if let Some(d) = std::env::var_os(eec_emu::library::LEDGERS_ENV).filter(|d| !d.is_empty()).map(PathBuf::from)
         && !roots.contains(&d)
@@ -242,8 +258,11 @@ pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Regis
     for r in &bad {
         eprintln!("{r}");
     }
-    (reg, !bad.is_empty())
+    (reg, roots, !bad.is_empty())
 }
+
+/// The toast when a ledger made for a ROM could not be written beside it (once per folder).
+pub const LEDGER_IN_MEMORY: &str = "Ledger kept for this session";
 
 /// A transient message (§3.1): a routine's result, a saved or failed save.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -402,6 +421,10 @@ pub struct EecApp {
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
     last_wd_toast: Option<Instant>,
+    /// The identity card (the ROM chip's popover) is open.
+    pub(crate) identity_open: bool,
+    /// The folders a ledger was kept in memory for (one toast each per session).
+    memory_toasted: Vec<PathBuf>,
     /// The window title last set.
     title: String,
     /// What the menu bar was last set with.
@@ -423,9 +446,11 @@ impl EecApp {
 
         // The ledgers of the library folders: none is compiled in.
         let settings = Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() };
-        let (registry, refused) = library_registry(&settings.library);
+        let (registry, roots, refused) = library_registry(&settings.library);
         let mut machine = Machine::default();
-        machine.set_registry(registry);
+        // The user index: ledgers are written beside ROMs that have none, and recorded there.
+        machine.set_index(eec_emu::library::index_path(|k| std::env::var_os(k)).as_deref());
+        machine.set_library(registry, roots);
         let mut ad_sliders = Vec::with_capacity(16);
         for ch in 0..16usize {
             let v = machine.ad_values[ch] as f32;
@@ -575,6 +600,8 @@ impl EecApp {
             instruments: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
+            identity_open: false,
+            memory_toasted: Vec::new(),
             title: window_title(None),
             menu_state: None,
             _subs: subs,
@@ -666,6 +693,14 @@ impl EecApp {
                 self.last_wd_toast = None;
                 if let Some((kind, text)) = rom_size_notice(&name, size) {
                     self.set_banner(kind, text);
+                }
+                if self.machine.found.state == crate::machine::LedgerState::Memory
+                    && let Some(dir) = self.machine.found.path.clone()
+                    && !self.memory_toasted.contains(&dir)
+                {
+                    eprintln!("Can't write beside the ROM: {}", dir.display());
+                    self.memory_toasted.push(dir);
+                    self.toast(BannerKind::Info, LEDGER_IN_MEMORY);
                 }
                 self.disasm_sel = None;
                 self.listing.clear();
@@ -778,6 +813,7 @@ impl EecApp {
             break_on: self.machine.break_on,
             trace: self.machine.trace_on,
             theme: theme::kind(),
+            library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),
             units: crate::units::system(),
         }
     }
@@ -1173,6 +1209,65 @@ impl EecApp {
         .detach();
     }
 
+    /// File > Add Library Folder…: a folder of strategy folders, read now and at every start.
+    pub(crate) fn add_library_dialog(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: Some("Add".into()) });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update(cx, |this, cx| {
+                this.add_library_folder(path);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Adds `dir` to the library folders (once), saves the setting and reads the library again.
+    pub(crate) fn add_library_folder(&mut self, dir: PathBuf) {
+        let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        if !self.settings.library.contains(&dir) {
+            self.settings.library.push(dir);
+            settings::save(&self.settings);
+        }
+        self.read_library();
+    }
+
+    /// File > Library Folders > the `n`th: stops reading it, after a confirm.
+    pub(crate) fn remove_library_folder(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(dir) = self.settings.library.get(n).cloned() else { return };
+        let name = dir.file_name().map_or_else(|| dir.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let answer = window.prompt(PromptLevel::Warning, &format!("Stop reading \"{name}\"?"), None, &["Remove", "Cancel"], cx);
+        cx.spawn(async move |this, cx| {
+            if answer.await != Ok(0) {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.settings.library.retain(|p| *p != dir);
+                settings::save(&this.settings);
+                this.read_library();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens or closes the identity card (the screenshot harness).
+    #[cfg(all(test, feature = "shots"))]
+    pub(crate) fn show_identity(&mut self, open: bool) {
+        self.identity_open = open;
+    }
+
+    /// Reads the library folders again: the next ROM opened matches against them, and the index
+    /// records them.
+    fn read_library(&mut self) {
+        let (registry, roots, refused) = library_registry(&self.settings.library);
+        self.machine.set_library(registry, roots);
+        if refused {
+            self.toast(BannerKind::Warning, LEDGERS_REFUSED);
+        }
+    }
+
     // ------------------------------------------------------------------ run loop
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1427,7 +1522,7 @@ impl Render for EecApp {
 
         // The menu bar, set again when one of its marks or enabled states changes.
         let menu_state = self.menu_state();
-        if self.menu_state != Some(menu_state) {
+        if self.menu_state.as_ref() != Some(&menu_state) {
             cx.set_menus(crate::menus::menus(&menu_state));
             self.menu_state = Some(menu_state);
         }

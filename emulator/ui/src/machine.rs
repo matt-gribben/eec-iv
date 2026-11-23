@@ -20,7 +20,8 @@ use crate::labels::{self, Labels};
 use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::{A9lReadings, EngineSim};
 use eec_emu::identity::{CodeMap, Identity};
-use eec_emu::ledger::{Profile, Registry, StrategyLedger};
+use eec_emu::ledger::{LedgerMatch, Profile, Registry, StrategyLedger, StrategyRef};
+use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{A9lBench, InputModel, Static};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
@@ -33,7 +34,7 @@ use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Instructions kept in the trace ring.
 pub const TRACE_LEN: usize = 1000;
@@ -76,6 +77,66 @@ pub fn io_cause(e: &std::io::Error) -> String {
         K::IsADirectory => "it is a folder".into(),
         K::InvalidData => "unreadable data".into(),
         k => k.to_string(),
+    }
+}
+
+/// How the loaded image's strategy file was found: the identity card's Ledger row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LedgerState {
+    /// No strategy file.
+    None,
+    /// A file beside the ROM that matches it.
+    Beside,
+    /// A library folder's (or the index's) file of the image's strategy.
+    Library,
+    /// Written beside the ROM by this open.
+    Written,
+    /// Made for this open, its folder not writable: it lasts this session.
+    Memory,
+    /// A file beside the ROM that does not match it (it is not used).
+    Mismatch,
+    /// A file beside the ROM that extends a strategy the app does not hold.
+    Orphan,
+}
+
+/// What the lookup for the loaded image found ([`library::locate`], then what this open wrote).
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub located: Located,
+    pub state: LedgerState,
+    /// The file that decided the state (beside the ROM, in a library folder, the one that does
+    /// not match, the one written); for [`LedgerState::Memory`], the folder that could not be
+    /// written.
+    pub path: Option<PathBuf>,
+    /// The image's sha256 (64 lower-case hex digits): which member it is.
+    pub sha256: String,
+}
+
+impl Default for Found {
+    fn default() -> Found {
+        Found { located: Located::Unknown, state: LedgerState::None, path: None, sha256: String::new() }
+    }
+}
+
+impl Found {
+    fn of(located: Located) -> Found {
+        let state = match located.state() {
+            "beside" => LedgerState::Beside,
+            "library" => LedgerState::Library,
+            "mismatch" => LedgerState::Mismatch,
+            "orphan" => LedgerState::Orphan,
+            _ => LedgerState::None,
+        };
+        let path = located.source().map(PathBuf::from);
+        Found { located, state, path, sha256: String::new() }
+    }
+
+    /// The ledger file beside the ROM that gave the strategy, if one did.
+    fn beside_file(&self) -> Option<&Path> {
+        match &self.located {
+            Located::Beside { path, .. } | Located::BesideGroup { path, .. } => Some(path),
+            _ => None,
+        }
     }
 }
 
@@ -432,6 +493,10 @@ pub struct Machine {
     /// The ledger verified for the loaded image's strategy: its profile gates the plants, key
     /// cycles, STI, codes and readings.
     pub ledger: Option<&'static StrategyLedger>,
+    /// The loaded image's strategy: [`Machine::ledger`], or an EEC-V group (identity only).
+    pub strategy: Option<StrategyRef<'static>>,
+    /// How the strategy was found at the last load (the identity card).
+    pub found: Found,
     /// The image's identity verdict is ok (otherwise every gated control is "Unknown strategy").
     pub verdict_ok: bool,
     inputs: Inputs,
@@ -468,8 +533,14 @@ pub struct Machine {
     /// [`Machine::run`] skips the breakpoint check when PC equals this address.
     skip_bp_at: Option<u16>,
     /// The ledgers images are matched against: none until the app's library folders are loaded
-    /// ([`Machine::set_registry`]).
+    /// ([`Machine::set_library`]).
     registry: &'static Registry,
+    /// The library folders `registry` was read from (the identity card's Library row).
+    library_roots: Vec<PathBuf>,
+    /// The user index ([`Machine::set_index`]). With it, an open also looks there for the
+    /// image's strategy, writes a ledger beside a ROM that has none, and records what it read or
+    /// wrote; without it (tests) an open only reads.
+    index: Option<Index>,
     /// Commands that changed the engine, oldest first, since the ROM was loaded; at most
     /// [`MAX_LOG`], as the session's log.
     pub log: Vec<LoggedCommand>,
@@ -502,6 +573,8 @@ impl Default for Machine {
             ad_values: [0x200; 16],
             labels: &labels::GENERIC,
             ledger: None,
+            strategy: None,
+            found: Found::default(),
             verdict_ok: false,
             inputs: Inputs::default(),
             model: None,
@@ -519,6 +592,8 @@ impl Default for Machine {
             resume_pc: None,
             skip_bp_at: None,
             registry: Registry::empty(),
+            library_roots: Vec::new(),
+            index: None,
             log: Vec::new(),
             log_truncated: false,
             run_states: 0,
@@ -537,9 +612,88 @@ impl Machine {
         Machine { registry, ..Machine::default() }
     }
 
-    /// Matches the next loaded image against `registry` (the app's library folders).
-    pub fn set_registry(&mut self, registry: &'static Registry) {
+    /// Matches the next loaded image against `registry`, read from the library folders `roots`;
+    /// the index (if any) records its ledgers in place of the last scan's.
+    pub fn set_library(&mut self, registry: &'static Registry, roots: Vec<PathBuf>) {
         self.registry = registry;
+        self.library_roots = roots;
+        if let Some(i) = self.index.as_mut() {
+            i.record_library(registry);
+            if let Err(e) = i.save() {
+                eprintln!("{e}");
+            }
+        }
+    }
+
+    /// The library folders the ledgers were read from.
+    pub fn library_roots(&self) -> &[PathBuf] {
+        &self.library_roots
+    }
+
+    /// Uses the user index at `path` (`None`: none): every later open also looks there, writes a
+    /// ledger beside a ROM that has none, and records it.
+    pub fn set_index(&mut self, path: Option<&Path>) {
+        self.index = path.map(Index::load);
+    }
+
+    /// The image's strategy (`docs/plans/ledger-format.md` §6.6): the ledger beside the ROM, else
+    /// the library's (and the index's) by key or EEC-V group. With an index, a ROM with no
+    /// ledger beside it gets one written there (extending the library's, else a base ledger), or
+    /// held in memory when its folder cannot be written; what was read or written is recorded.
+    /// Nothing here fails the load.
+    fn find_strategy(&mut self, rom: &Rom, id: &Identity) -> (Option<StrategyRef<'static>>, Found) {
+        let probe = library::Probe::with_identity(&rom.image, id);
+        let path = rom.path.as_deref();
+        let indexed = self.index.as_ref().map(|i| IndexLibrary { registry: self.registry, index: i.clone() });
+        let plain = RegistryLibrary(self.registry);
+        let lib: &dyn Library = match &indexed {
+            Some(l) => l,
+            None => &plain,
+        };
+        let located = library::locate_probe(path, &probe, lib);
+        let mut strategy = located.strategy();
+        let mut found = Found { sha256: probe.sha256.clone(), ..Found::of(located) };
+        let (Some(index), Some(path)) = (self.index.as_mut(), path) else { return (strategy, found) };
+        match library::ledger_to_write(&found.located, &rom.image, &rom.name) {
+            None => {}
+            Some(Err(e)) => eprintln!("{}: no ledger written: {e}", path.display()),
+            Some(Ok(lt)) => match library::write_beside(path, &lt) {
+                Ok(written) => {
+                    let again = library::locate_probe(Some(path), &probe, lib);
+                    match again.strategy() {
+                        // A shared file of another strategy stays marked on this open (D4).
+                        Some(s) if found.state == LedgerState::Mismatch => {
+                            strategy = Some(s);
+                            found.located = again;
+                        }
+                        Some(s) => {
+                            strategy = Some(s);
+                            found = Found { sha256: probe.sha256.clone(), ..Found::of(again) };
+                            if found.state == LedgerState::Beside {
+                                found.state = LedgerState::Written;
+                            }
+                        }
+                        None => eprintln!("{}: the ledger written does not match the image", written.display()),
+                    }
+                }
+                Err(library::WriteError::ReadOnly(dir)) => match library::in_memory(path, &lt, lib) {
+                    Ok(s) => {
+                        strategy = Some(s);
+                        found.state = LedgerState::Memory;
+                        found.path = Some(dir);
+                    }
+                    Err(e) => eprintln!("{}: {e}", path.display()),
+                },
+                Err(e) => eprintln!("{e}"),
+            },
+        }
+        if let (Some(s), Some(file)) = (strategy, found.beside_file()) {
+            index.record_beside(library::Kind::of(s), &s.key(), file);
+            if let Err(e) = index.save() {
+                eprintln!("{e}");
+            }
+        }
+        (strategy, found)
     }
 
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
@@ -551,14 +705,22 @@ impl Machine {
         // live table view and only a verified strategy gets its ledger's names and profile.
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        let matched = self.registry.match_image(&cpu.bus, &map, &id);
-        self.ledger = matched.verified();
+        let (strategy, found) = self.find_strategy(&rom, &id);
+        self.strategy = strategy;
+        self.found = found;
+        self.ledger = match strategy {
+            Some(StrategyRef::Ledger(l)) => Some(l),
+            _ => None,
+        };
         self.verdict_ok = id.verdict.is_ok();
         // Gate: CONSUMERS[labels] "ui Labels".
         self.labels = labels::for_ledger(self.ledger);
         self.cursor = TableCursor::for_image(&cpu.bus);
         // Gate: CONSUMERS[definition] "ui instruments tables and curves".
-        self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
+        self.definition = match self.ledger {
+            Some(l) if l.definition.is_some() => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
+            _ => None,
+        };
         // Units as the UI writes them ("°BTDC").
         if let Some(d) = self.definition.as_mut() {
             use crate::instruments::display_unit;
@@ -2558,5 +2720,209 @@ pub(crate) mod tests {
         let brownout = events.iter().position(|e| matches!(e, PowerEvent::Off { cause: OffCause::Brownout { .. }, .. })).expect("browned out");
         assert!(events[brownout..].iter().any(|e| matches!(e, PowerEvent::On { .. })), "powered up again: {events:?}");
         assert!(m.power.module_on() && m.log.is_empty(), "routine key changes are not logged");
+    }
+
+    // ------------------------------------------------------------ the ledger beside the ROM
+
+    /// The repository's ledger folder (`research/09-calibrations`).
+    fn corpus() -> PathBuf {
+        eec_emu::library::repo_folder_from(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("the repository's ledger folder")
+    }
+
+    /// An empty folder of its own under the temporary folder.
+    pub(crate) fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("eec-ui-{name}-{}", std::process::id()));
+        if d.exists() {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o755));
+            std::fs::remove_dir_all(&d).unwrap();
+        }
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A copy of the A9L image as `dir/A9L.bin`.
+    pub(crate) fn a9l_copy(dir: &Path) -> PathBuf {
+        let to = dir.join("A9L.bin");
+        std::fs::copy(corpus().join("GUFB/roms/A9L.bin"), &to).unwrap();
+        to
+    }
+
+    /// The images of every repository ledger and group file, by their real paths: (strategy key
+    /// or group id, path).
+    pub(crate) fn repo_images() -> Vec<(String, PathBuf)> {
+        let lib = crate::test_library::library();
+        let mut out = Vec::new();
+        for s in lib.strategies() {
+            let dir = Path::new(s.source()).parent().unwrap().to_path_buf();
+            let images: Vec<&str> = match s {
+                StrategyRef::Ledger(l) => l.members.iter().map(|m| m.image.as_str()).collect(),
+                StrategyRef::Group(g) => g.members.iter().map(|m| m.image.as_str()).collect(),
+            };
+            out.extend(images.into_iter().map(|i| (s.key(), dir.join(i))));
+        }
+        out
+    }
+
+    /// Every member image of every repository ledger and group file, opened by its real path
+    /// with no library: its own ledger is found beside it, it runs 20k states, every gate follows
+    /// the profile, and the identity card builds. Nothing is written (no index).
+    #[test]
+    fn every_repo_strategy_loads() {
+        let images = repo_images();
+        assert!(images.len() >= 160, "{} images", images.len());
+        for (key, path) in images {
+            let name = path.display().to_string();
+            let mut m = Machine::default();
+            m.load(Rom::from_path(path.clone()).unwrap_or_else(|e| panic!("{e}"))).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(matches!(m.found.located, Located::Beside { .. } | Located::BesideGroup { .. }), "{name}: {:?}", m.found.state);
+            assert_eq!(m.found.state, LedgerState::Beside, "{name}");
+            assert_eq!(m.strategy.map(|s| s.key()), Some(key.clone()), "{name}");
+            m.break_on.watchdog = false;
+            m.break_on.illegal = false;
+            m.run(u64::MAX, 20_000, || false);
+            for c in Control::ALL {
+                let on = m.profile().is_some_and(|p| p.has(c.capability()));
+                assert_eq!(m.gate(c).is_ok(), on, "{name} {c:?}");
+            }
+            let rows = crate::gates::identity_rows(&m);
+            assert_eq!(rows.len(), 10, "{name}");
+            assert_ne!(rows[0].value, crate::theme::NO_VALUE, "{name}: the strategy");
+            assert!(m.found.path.as_ref().is_some_and(|p| p.is_file()), "{name}");
+        }
+    }
+
+    /// With the library and an index, a copy of A9L in a folder of its own gets an extends
+    /// ledger written beside it: the library's profile, the state Written, an index line; the next
+    /// open reads it beside the ROM.
+    #[test]
+    fn open_writes_extends_beside_a_temp_copy() {
+        let dir = temp_dir("extends");
+        let rom = a9l_copy(&dir);
+        let index = dir.join("index");
+        let mut m = crate::test_library::machine();
+        m.set_index(Some(&index));
+        m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Written);
+        let file = dir.join("A9L.ledger.toml");
+        assert_eq!(m.found.path.as_deref(), Some(file.as_path()));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("extends = \"v3-2c550ab8f545f046\""), "{text}");
+        assert!(!dir.join("A9L.code.sig").exists(), "an extends ledger has no signature of its own");
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()), "the library's profile");
+        assert_eq!(m.labels.name, "A9L");
+        let lines = std::fs::read_to_string(&index).unwrap();
+        assert!(lines.lines().any(|l| l.starts_with("beside\textends\tv3-2c550ab8f545f046\t") && l.ends_with("A9L.ledger.toml")), "{lines}");
+        m.load(Rom::from_path(rom).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside, "read beside it the next time");
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// With no library and an empty index, a copy of A9L gets a base ledger and its code
+    /// signature beside it: its strategy is named by its key, it declares no capability, and the
+    /// index records it as a ledger (a parent for later copies).
+    #[test]
+    fn open_writes_base_with_no_library() {
+        let dir = temp_dir("base");
+        let rom = a9l_copy(&dir);
+        let index = dir.join("index");
+        let mut m = Machine::default();
+        m.set_index(Some(&index));
+        m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Written);
+        assert!(dir.join("A9L.ledger.toml").is_file() && dir.join("A9L.code.sig").is_file());
+        assert_eq!(m.strategy.map(|s| s.short_name().to_string()).as_deref(), Some("2c550ab8"));
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Err(crate::gates::tooltip(c.capability())), "{c:?}");
+        }
+        let lines = std::fs::read_to_string(&index).unwrap();
+        assert!(lines.lines().any(|l| l.starts_with("beside\tledger\tv3-2c550ab8f545f046\t")), "{lines}");
+        // A second copy elsewhere extends it through the index.
+        let other = temp_dir("base-2");
+        let rom2 = a9l_copy(&other);
+        m.set_index(Some(&index));
+        m.load(Rom::from_path(rom2).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Written);
+        assert!(std::fs::read_to_string(other.join("A9L.ledger.toml")).unwrap().contains("extends = \"v3-2c550ab8f545f046\""));
+        let _ = std::fs::remove_dir_all(dir);
+        let _ = std::fs::remove_dir_all(other);
+    }
+
+    /// A folder that cannot be written: the ledger is made in memory for the session (the
+    /// library's profile through an extends ledger), nothing is written, and the state names the
+    /// folder (the app toasts it once).
+    #[test]
+    fn read_only_folder_keeps_the_ledger_in_memory() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = temp_dir("read-only");
+        let rom = a9l_copy(&dir);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let index = temp_dir("read-only-index").join("index");
+        let mut m = crate::test_library::machine();
+        m.set_index(Some(&index));
+        let loaded = m.load(Rom::from_path(rom).unwrap());
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        loaded.unwrap();
+        assert_eq!(m.found.state, LedgerState::Memory);
+        assert_eq!(m.found.path.as_deref(), Some(dir.as_path()));
+        assert_eq!(m.strategy.map(|s| s.origin()), Some(eec_emu::ledger::Origin::Memory));
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()), "the library's profile");
+        assert!(std::fs::read_dir(&dir).unwrap().count() == 1, "nothing written");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A shared `ledger.toml` of another strategy beside the ROM is marked and not used: the
+    /// library's strategy is, and with an index an extends ledger is written beside the ROM (the
+    /// mark stays for that open). The image's own file of another strategy stops the lookup:
+    /// nothing is used or written. An extends file whose parent the app does not hold is an
+    /// orphan (identity, no profile).
+    #[test]
+    fn mismatch_and_orphan_states() {
+        let stub = corpus().join("d444a58c/ledger.toml");
+        // Shared file, no index: the library's strategy, nothing written.
+        let dir = temp_dir("mismatch");
+        let rom = a9l_copy(&dir);
+        std::fs::copy(&stub, dir.join("ledger.toml")).unwrap();
+        let mut m = crate::test_library::machine();
+        m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Mismatch);
+        assert_eq!(m.found.path.as_deref(), Some(dir.join("ledger.toml").as_path()));
+        assert_eq!(crate::gates::chip_mark(m.found.state), Some("Ledger does not match this ROM"));
+        assert_eq!(m.labels.name, "A9L", "the library's GUFB");
+        assert!(!dir.join("A9L.ledger.toml").exists());
+        // With an index: an extends ledger written, the mark kept for this open, gone the next.
+        m.set_index(Some(&dir.join("index")));
+        m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Mismatch);
+        assert!(dir.join("A9L.ledger.toml").is_file());
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        assert_eq!(crate::gates::chip_mark(m.found.state), None);
+        // The image's own file, of another strategy: no strategy, nothing written.
+        let own = temp_dir("mismatch-own");
+        let rom = a9l_copy(&own);
+        std::fs::copy(&stub, own.join("A9L.ledger.toml")).unwrap();
+        let mut m = crate::test_library::machine();
+        m.set_index(Some(&own.join("index")));
+        m.load(Rom::from_path(rom).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Mismatch);
+        assert!(m.strategy.is_none() && m.ledger.is_none());
+        assert!(!own.join("A9L.code.sig").exists() && !own.join("index").exists(), "nothing written or recorded");
+        // An extends file with no parent in the library: an orphan.
+        let orphan = temp_dir("orphan");
+        let rom = a9l_copy(&orphan);
+        let image = std::fs::read(&rom).unwrap();
+        let lt = eec_emu::library::extends_ledger(&image, "A9L.bin", StrategyRef::Ledger(crate::test_library::gufb())).unwrap();
+        std::fs::write(orphan.join(lt.file_name()), &lt.text).unwrap();
+        let mut m = Machine::default();
+        m.load(Rom::from_path(rom).unwrap()).unwrap();
+        assert_eq!(m.found.state, LedgerState::Orphan);
+        assert_eq!(crate::gates::chip_mark(m.found.state), Some("Parent ledger not found"));
+        assert!(m.strategy.is_some() && m.profile().is_some_and(|p| p.capabilities.is_empty()));
+        for d in [dir, own, orphan] {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 }

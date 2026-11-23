@@ -1,7 +1,9 @@
 //! Which controls the loaded strategy's ledger profile allows (`docs/plans/ledger-format.md`
 //! §6.6). One pure function, so every gate and its tooltip is tested without a window.
 
-use eec_emu::ledger::{Capability, Profile};
+use crate::machine::{LedgerState, Machine};
+use crate::theme::NO_VALUE;
+use eec_emu::ledger::{Capability, Profile, StrategyRef};
 
 /// A control that needs part of the strategy's profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,17 +73,116 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::KeyCycle => "No key-cycle profile for this strategy",
         Capability::SelfTest => "No self-test profile for this strategy",
         Capability::Dcl => "No DCL profile for this strategy",
-        Capability::Definition | Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
+        Capability::Definition => "No definition for this strategy",
+        Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }
 
 /// `Ok` when the control is allowed; otherwise the tooltip of the disabled control.
 pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str> {
-    if !verdict_ok {
-        return Err(UNKNOWN_STRATEGY);
+    lacks(c.capability(), verdict_ok, profile).map_or(Ok(()), Err)
+}
+
+/// Why `cap` is off, or `None` when it is on. A matched profile that lacks the capability names
+/// it, even where the image's code walk failed (a strategy matched by its key whose code the walk
+/// cannot follow); otherwise a failed walk is "Unknown strategy", before any profile.
+pub fn lacks(cap: Capability, verdict_ok: bool, profile: Option<&Profile>) -> Option<&'static str> {
+    match profile {
+        Some(p) if !p.has(cap) => Some(tooltip(cap)),
+        _ if !verdict_ok => Some(UNKNOWN_STRATEGY),
+        Some(_) => None,
+        None => Some(tooltip(cap)),
     }
-    let cap = c.capability();
-    if profile.is_some_and(|p| p.has(cap)) { Ok(()) } else { Err(tooltip(cap)) }
+}
+
+/// One row of the identity card (the ROM chip's popover): its label, its value, the glossary key
+/// of its tooltip, and the tooltip's second line (a missing capability's reason, or a path).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdRow {
+    pub label: &'static str,
+    pub value: String,
+    pub key: &'static str,
+    pub note: String,
+}
+
+/// The mark of a capability the strategy declares.
+pub const HAS: &str = "\u{2713}";
+
+/// The card's capability rows: label, glossary key, capability.
+pub const CARD_CAPABILITIES: [(&str, &str, Capability); 6] = [
+    ("Definition", "id.Definition", Capability::Definition),
+    ("Dashboard", "id.Dashboard", Capability::Dashboard),
+    ("Self-test", "id.Self-test", Capability::SelfTest),
+    ("Key cycle", "id.Key cycle", Capability::KeyCycle),
+    ("Engine", "id.Engine", Capability::Engine),
+    ("DCL", "id.DCL", Capability::Dcl),
+];
+
+/// The strategy's names as the card shows them: its short name, then the strategy in brackets
+/// when the two differ.
+pub fn strategy_text(s: StrategyRef) -> String {
+    if s.short_name() == s.strategy() { s.short_name().to_string() } else { format!("{} ({})", s.short_name(), s.strategy()) }
+}
+
+/// The vehicle as the card shows it: the summary of the application that covers the image
+/// (`image_sha`, by its member), else of the strategy's first (an image added to a library
+/// strategy beside its ROM is covered by none of the library's own), cut at its first `;`;
+/// [`NO_VALUE`] when there is none or it is not known.
+pub fn vehicle_text(s: StrategyRef, image_sha: &str) -> String {
+    let member = match s {
+        StrategyRef::Ledger(l) => l.members.iter().find(|m| m.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(image_sha))).map(|m| m.id.as_str()),
+        StrategyRef::Group(g) => g.members.iter().find(|m| m.sha256.eq_ignore_ascii_case(image_sha)).map(|m| m.id.as_str()),
+    };
+    let apps = &s.description().applications;
+    let app = member.and_then(|id| apps.iter().find(|a| a.members.as_ref().is_none_or(|ms| ms.iter().any(|m| m == id)))).or(apps.first());
+    let text = app.map(|a| a.summary.split(';').next().unwrap_or("").trim().to_string()).unwrap_or_default();
+    if text.is_empty() || text.contains("UNKNOWN") { NO_VALUE.into() } else { text }
+}
+
+/// The Ledger row's value for `state`.
+pub fn ledger_text(state: LedgerState) -> &'static str {
+    match state {
+        LedgerState::None => NO_VALUE,
+        LedgerState::Beside => "Beside ROM",
+        LedgerState::Library => "Library",
+        LedgerState::Written => "Written",
+        LedgerState::Memory => "This session",
+        LedgerState::Mismatch => "Does not match",
+        LedgerState::Orphan => "Parent not found",
+    }
+}
+
+/// The chip's mark for a strategy file that is not used as found, with its tooltip.
+pub fn chip_mark(state: LedgerState) -> Option<&'static str> {
+    match state {
+        LedgerState::Mismatch => Some("Ledger does not match this ROM"),
+        LedgerState::Orphan => Some("Parent ledger not found"),
+        _ => None,
+    }
+}
+
+/// The identity card of the loaded image (`docs/plans/ledger-beside-rom.md` U6): Strategy,
+/// Vehicle, Ledger, Library, then one row per capability (a tick, or [`NO_VALUE`] with the
+/// reason the matching controls give). Text only: nothing here is a control.
+pub fn identity_rows(m: &Machine) -> Vec<IdRow> {
+    let row = |label, value: String, key, note: String| IdRow { label, value, key, note };
+    let sha = &m.found.sha256;
+    let roots = m.library_roots();
+    let mut rows = vec![
+        row("Strategy", m.strategy.map_or(NO_VALUE.into(), strategy_text), "id.Strategy", String::new()),
+        row("Vehicle", m.strategy.map_or(NO_VALUE.into(), |s| vehicle_text(s, sha)), "id.Vehicle", String::new()),
+        row("Ledger", ledger_text(m.found.state).into(), "id.Ledger", m.found.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()),
+        row("Library", roots.len().to_string(), "id.Library", roots.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")),
+    ];
+    for (label, key, cap) in CARD_CAPABILITIES {
+        // Gate: the card's capability rows read every declared capability, dcl included (D19).
+        let (value, note) = match lacks(cap, m.verdict_ok, m.profile()) {
+            None => (HAS.to_string(), String::new()),
+            Some(why) => (NO_VALUE.to_string(), why.to_string()),
+        };
+        rows.push(row(label, value, key, note));
+    }
+    rows
 }
 
 #[cfg(test)]
@@ -118,6 +219,93 @@ mod tests {
                 let want = if c.capability() == cap { Err(tooltip(cap)) } else { Ok(()) };
                 assert_eq!(gate(c, true, Some(&p)), want, "{cap} {c:?}");
             }
+        }
+    }
+
+    /// Every repository ledger gates each control by its own profile; a strategy matched by its
+    /// key whose code walk fails (P3MA) names the missing capability, not "Unknown strategy".
+    #[test]
+    fn every_strategy_gates_by_its_profile() {
+        let lib = crate::test_library::library();
+        assert!(lib.ledgers.len() > 40);
+        for l in &lib.ledgers {
+            for c in Control::ALL {
+                let want = if l.profile.has(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) };
+                assert_eq!(gate(c, true, Some(&l.profile)), want, "{} {c:?}", l.strategy);
+                if !l.profile.has(c.capability()) {
+                    assert_eq!(gate(c, false, Some(&l.profile)), want, "{} {c:?}: the profile's reason first", l.strategy);
+                }
+            }
+        }
+        let p3ma = lib.ledgers.iter().find(|l| l.strategy == "P3MA").expect("P3MA");
+        for c in Control::ALL {
+            assert_eq!(gate(c, false, Some(&p3ma.profile)), Err(tooltip(c.capability())), "P3MA {c:?}");
+            assert_eq!(gate(c, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
+        }
+    }
+
+    /// The card's rows for A9L, A9P (a stub), X1L (DCL only), P3MA (its walk fails), a ledger
+    /// written beside a copy, and an image no ledger names.
+    #[test]
+    fn identity_rows_for_a9l_a9p_x1l_p3ma_written_and_none() {
+        use crate::machine::tests::{a9l_copy, spin_rom, temp_dir};
+        use crate::machine::Rom;
+        let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let open = |rel: &str| {
+            let mut m = crate::test_library::machine();
+            m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
+            m
+        };
+        let view = |m: &Machine| identity_rows(m).into_iter().map(|r| (r.label, r.value)).collect::<Vec<_>>();
+        let caps = |rows: &[(&str, String)]| rows[4..].iter().map(|(_, v)| if v == HAS { '+' } else { '-' }).collect::<String>();
+        let a9l = view(&open("GUFB/roms/A9L.bin"));
+        assert_eq!(a9l[..3], [("Strategy", "A9L (GUFB)".into()), ("Vehicle", "Mustang 5.0 Fox, MAF, manual".into()), ("Ledger", "Beside ROM".into())]);
+        assert_eq!(caps(&a9l), "+++++-");
+        let a9p_m = open("d444a58c/roms/A9P.BIN");
+        let a9p = view(&a9p_m);
+        assert_eq!(a9p[0].1, "A9P (d444a58c)");
+        assert_eq!(caps(&a9p), "------");
+        let rows = identity_rows(&a9p_m);
+        assert_eq!(rows[9].note, "No DCL profile for this strategy");
+        assert_eq!(rows[4].note, "No definition for this strategy");
+        assert_eq!(rows[2].note, corpus.join("d444a58c/ledger.toml").display().to_string(), "the file in the tooltip");
+        assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+");
+        let p3ma_m = open("P3MA/roms/P3M.bin");
+        assert!(!p3ma_m.verdict_ok);
+        let p3ma = identity_rows(&p3ma_m);
+        assert!(p3ma[4..].iter().all(|r| r.value == NO_VALUE && r.note.starts_with("No ")), "{p3ma:?}");
+        // Written beside a copy, with the library: the parent's vehicle covers the new member.
+        let dir = temp_dir("rows");
+        let rom = a9l_copy(&dir);
+        let mut m = crate::test_library::machine();
+        m.set_index(Some(&dir.join("index")));
+        m.load(Rom::from_path(rom).unwrap()).unwrap();
+        let written = view(&m);
+        assert_eq!(written[..3], a9l[..2].iter().cloned().chain([("Ledger", "Written".to_string())]).collect::<Vec<_>>()[..]);
+        assert_eq!(caps(&written), "+++++-");
+        let _ = std::fs::remove_dir_all(dir);
+        // No ledger at all.
+        let mut none = Machine::default();
+        none.load(spin_rom()).unwrap();
+        let rows = view(&none);
+        assert_eq!(rows[..4], [("Strategy", NO_VALUE.into()), ("Vehicle", NO_VALUE.into()), ("Ledger", NO_VALUE.into()), ("Library", "0".into())]);
+        assert_eq!(caps(&rows), "------");
+    }
+
+    /// The Vehicle row: the summary cut at its first `;` (so no aside reaches the card), and
+    /// nothing for a summary that is not known.
+    #[test]
+    fn vehicle_row_is_the_summary_up_to_its_first_semicolon() {
+        let lib = crate::test_library::library();
+        let vet1 = lib.ledgers.iter().find(|l| l.short_name == "VET1" || l.strategy == "50a1cbf8").expect("VET1");
+        assert_eq!(vehicle_text(StrategyRef::Ledger(vet1), ""), "1994 Ford Explorer 4.0 OHV V6, automatic");
+        for l in &lib.ledgers {
+            let v = vehicle_text(StrategyRef::Ledger(l), "");
+            assert!(!v.contains(';') && !v.contains("UNKNOWN"), "{}: {v}", l.strategy);
+        }
+        for g in &lib.groups {
+            let v = vehicle_text(StrategyRef::Group(g), "");
+            assert!(!v.contains(';') && !v.contains("UNKNOWN"), "{}: {v}", g.group);
         }
     }
 }

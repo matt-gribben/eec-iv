@@ -612,6 +612,20 @@ pub fn write_ledger_for(rom: &Path, image: &[u8], lib: &dyn Library, force_base:
     Ok(Written { path, form: lt.form })
 }
 
+/// The ledger to write beside the image `file_name` (bytes `image`) after [`locate`] found
+/// `found`, as the UI does on every open (D5): `None` when a ledger is already beside it (or the
+/// image's own file does not match it, which the user decides); an extends ledger of the library
+/// strategy found (after a shared file of another strategy, too); else a base ledger. A refusal
+/// (an image that does not load, or whose identity verdict is not ok) is the error.
+pub fn ledger_to_write(found: &Located, image: &[u8], file_name: &str) -> Option<Result<LedgerText, String>> {
+    match found {
+        Located::Beside { .. } | Located::BesideGroup { .. } | Located::MismatchStop { .. } => None,
+        Located::Mismatch { then, .. } => ledger_to_write(then, image, file_name),
+        Located::InLibrary { parent } => Some(extends_ledger(image, file_name, *parent)),
+        Located::Unknown => Some(base_ledger(image, file_name)),
+    }
+}
+
 // ---------------------------------------------------------------- finding the ledger of a ROM
 
 /// What [`locate`] needs of an image: its strategy key, its sha256, and the sha256 of each
@@ -942,20 +956,62 @@ fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<StrategyRef<
 /// a ledger with the signature it names. Leaked: the caller caches it.
 fn parse_beside(path: &Path, at: Where) -> Result<Parsed, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let group = path.file_name().is_some_and(|n| n.to_string_lossy().ends_with("group.toml"));
+    parse_text(&text, path, group, at, Origin::Beside, || signature_bytes(&text, &rom_dir(path)))
+}
+
+/// Parses `text`, the file at `path` (read or not yet written): an extends file, a group file
+/// (`group`), else a ledger with the signature `sig` gives. Leaked.
+fn parse_text(text: &str, path: &Path, group: bool, at: Where, origin: Origin, sig: impl FnOnce() -> Vec<u8>) -> Result<Parsed, String> {
     let source = path.display().to_string();
-    if crate::ledger::extends_of(&text).is_some() {
-        return ExtendsFile::parse(&text, &source).map(|x| Parsed::Extends(Box::leak(Box::new(x)))).map_err(refusal_text);
+    if crate::ledger::extends_of(text).is_some() {
+        return ExtendsFile::parse(text, &source).map(|x| Parsed::Extends(Box::leak(Box::new(x)))).map_err(refusal_text);
     }
-    if path.file_name().is_some_and(|n| n.to_string_lossy().ends_with("group.toml")) {
-        let mut g = StrategyGroup::parse_with(&text, &source, at).map_err(refusal_text)?;
-        g.origin = Origin::Beside;
+    if group {
+        let mut g = StrategyGroup::parse_with(text, &source, at).map_err(refusal_text)?;
+        g.origin = origin;
         g.shared_banks = shared_banks(&g);
         return Ok(Parsed::Strategy(StrategyRef::Group(Box::leak(Box::new(g)))));
     }
-    let sig = signature_bytes(&text, &rom_dir(path));
-    let mut l = StrategyLedger::parse_with(&text, &source, &sig, at).map_err(refusal_text)?;
-    l.origin = Origin::Beside;
+    let mut l = StrategyLedger::parse_with(text, &source, &sig(), at).map_err(refusal_text)?;
+    l.origin = origin;
     Ok(Parsed::Strategy(StrategyRef::Ledger(Box::leak(Box::new(l)))))
+}
+
+/// The ledger `lt`, made for the ROM `rom` whose folder could not be written, held in memory
+/// for this process only ([`Origin::Memory`]): parsed as if written beside it, an extends ledger
+/// merged with its parent from `lib` (or an orphan). Each call parses (and leaks) it again.
+pub fn in_memory(rom: &Path, lt: &LedgerText, lib: &dyn Library) -> Result<StrategyRef<'static>, String> {
+    let path = rom_dir(&std::path::absolute(rom).unwrap_or_else(|_| rom.to_path_buf())).join(lt.file_name());
+    let sig = lt.sig.clone().unwrap_or_default();
+    match parse_text(&lt.text, &path, lt.group_style, Where::Beside, Origin::Memory, || sig)? {
+        Parsed::Strategy(s) => Ok(s),
+        Parsed::Extends(x) => {
+            let parent = lib.parent(&x.extends).filter(|p| match p {
+                StrategyRef::Ledger(l) => l.extends.is_none(),
+                StrategyRef::Group(g) => g.extends.is_none(),
+            });
+            let merged = match (parent, &x.members) {
+                (Some(StrategyRef::Ledger(p)), _) => StrategyLedger::with_parent(x, p).map(|mut l| {
+                    l.origin = Origin::Memory;
+                    StrategyRef::Ledger(Box::leak(Box::new(l)))
+                }),
+                (Some(StrategyRef::Group(p)), _) => StrategyGroup::with_parent(x, p).map(|mut g| {
+                    g.origin = Origin::Memory;
+                    StrategyRef::Group(Box::leak(Box::new(g)))
+                }),
+                (None, ExtendsMembers::Ledger(_)) => StrategyLedger::orphan(x).map(|mut l| {
+                    l.origin = Origin::Memory;
+                    StrategyRef::Ledger(Box::leak(Box::new(l)))
+                }),
+                (None, ExtendsMembers::Group(_)) => StrategyGroup::orphan(x).map(|mut g| {
+                    g.origin = Origin::Memory;
+                    StrategyRef::Group(Box::leak(Box::new(g)))
+                }),
+            };
+            merged.map_err(refusal_text)
+        }
+    }
 }
 
 // --------------------------------------------------------------------------------- the user index

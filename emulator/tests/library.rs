@@ -378,3 +378,37 @@ fn eecv_tiers_match_every_member_to_its_own_group_only() {
     assert!(lib.group_for(&eec_emu::sha256::hex(&bytes), &image_banks(&bytes)).is_none());
     assert!(RegistryLibrary(reg).group_for(&eec_emu::sha256::hex(&bytes), &image_banks(&bytes)).is_none());
 }
+
+/// What the UI writes after a lookup ([`eec_emu::library::ledger_to_write`]): nothing when a
+/// ledger is beside the ROM, an extends ledger of the library strategy (after a shared file of
+/// another strategy too), else a base ledger. Held in memory ([`eec_emu::library::in_memory`]),
+/// each parses as written would, with the origin `memory`: the base with no profile, the extends
+/// merged with the library's GUFB.
+#[test]
+fn ledger_to_write_and_in_memory_follow_the_lookup() {
+    use eec_emu::ledger::Origin;
+    use eec_emu::library::{in_memory, ledger_to_write, Form};
+    let Some(rom) = a9l() else { return };
+    let lib = RegistryLibrary(common::library());
+    let empty = RegistryLibrary(Registry::empty());
+    let t = TempDir::new("to-write");
+    let path = t.0.join("A9L.bin");
+    std::fs::write(&path, &rom).unwrap();
+    let base = ledger_to_write(&locate(Some(&path), &rom, &empty), &rom, "A9L.bin").unwrap().unwrap();
+    assert_eq!(base.form, Form::Base);
+    let ext = ledger_to_write(&locate(Some(&path), &rom, &lib), &rom, "A9L.bin").unwrap().unwrap();
+    assert_eq!(ext.form, Form::Extends);
+    std::fs::copy(repo_ledgers().join("d444a58c/ledger.toml"), t.0.join("ledger.toml")).unwrap();
+    let after = locate(Some(&path), &rom, &lib);
+    assert_eq!(after.state(), "mismatch");
+    assert_eq!(ledger_to_write(&after, &rom, "A9L.bin").unwrap().unwrap().form, Form::Extends, "past a shared file of another strategy");
+    assert!(ledger_to_write(&locate(Some(&repo_ledgers().join("GUFB/roms/A9L.bin")), &rom, &lib), &rom, "A9L.bin").is_none(), "a ledger beside it");
+
+    let StrategyRef::Ledger(b) = in_memory(&path, &base, &empty).unwrap() else { panic!("a ledger") };
+    assert_eq!((b.origin, b.short_name.as_str(), b.profile.capabilities.len()), (Origin::Memory, "2c550ab8", 0));
+    assert!(b.source.ends_with("A9L.ledger.toml"), "{}", b.source);
+    let StrategyRef::Ledger(e) = in_memory(&path, &ext, &lib).unwrap() else { panic!("a ledger") };
+    assert_eq!((e.origin, e.short_name.as_str()), (Origin::Memory, "A9L"));
+    assert!(e.profile.engine.is_some(), "GUFB's profile");
+    assert!(!t.0.join("A9L.ledger.toml").exists(), "nothing written");
+}

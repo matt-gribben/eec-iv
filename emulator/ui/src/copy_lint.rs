@@ -413,6 +413,11 @@ fn routine_strings() -> BTreeSet<String> {
 fn value_strings() -> Vec<(String, String)> {
     let mut out = Vec::new();
     let reg = crate::test_library::library();
+    // The identity card's Strategy and Vehicle values, exactly as shown, for every strategy.
+    for s in reg.strategies() {
+        out.push((format!("identity card {}", s.key()), crate::gates::strategy_text(s)));
+        out.push((format!("identity card {}", s.key()), crate::gates::vehicle_text(s, "")));
+    }
     for l in &reg.ledgers {
         let Some(d) = &l.definition else { continue };
         out.push(("definition".into(), d.name.clone()));

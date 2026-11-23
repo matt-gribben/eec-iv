@@ -145,7 +145,26 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/instruments.rs
     ("tb.Instruments", "Instruments\nThe dashboard, tables and curves, in a window of their own."),
     // 00-index/GLOSSARY.md (Strategy, Catch code)
-    ("tb.rom", "Loaded ROM\nFile name, image size and strategy."),
+    ("tb.rom", "Loaded ROM\nFile name, image size and strategy. Click for the strategy's details."),
+    // ------------------------------------------------------------------- identity card
+    // 00-index/GLOSSARY.md (Strategy); docs/plans/ledger-format.md §14.3
+    ("id.Strategy", "Strategy\nThe program this ROM runs, found from its code, not its file name."),
+    // docs/plans/ledger-format.md §14.4 (application summary)
+    ("id.Vehicle", "Vehicle\nThe vehicle this strategy was fitted to, where that is on record."),
+    // docs/plans/ledger-format.md §5.1, §14.12 (the file beside the ROM)
+    ("id.Ledger", "Strategy file\nThe file that describes this strategy: beside the ROM, in a library folder, or this session's."),
+    // docs/plans/ledger-format.md §1.6 (library folders)
+    ("id.Library", "Library folders\nFolders of strategy files the app reads when it starts."),
+    // docs/plans/ledger-format.md §6.6 (capabilities)
+    ("id.Definition", "Definition\nNamed tables and curves for this strategy."),
+    ("id.Dashboard", "Dashboard\nThe strategy's own readings in the Instruments window: RPM, load, spark and more."),
+    ("id.Self-test", "Self-test\nTrouble codes, the STI switch and the KOEO and KOER tests."),
+    ("id.Key cycle", "Key cycle\nIgnition off and on keeping KAM, and the key's Off and Acc."),
+    ("id.Engine", "Engine\nThe simulated engine and the test bench for this strategy."),
+    ("id.DCL", "DCL\nThe data communication link: diagnostic requests over the serial line."),
+    // emulator/ui/src/menus.rs (File)
+    ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
+    ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
     // ------------------------------------------------------------------- status bar
     // emulator/ui/src/app.rs (run_chip)
     ("run.No ROM", "No program image loaded"),
@@ -992,6 +1011,16 @@ mod tests {
         ("toolbar", "Max", "speed.Max"),
         ("toolbar", "Instruments", "tb.Instruments"),
         ("toolbar", "ROM name, size, strategy", "tb.rom"),
+        ("identity card", "Strategy", "id.Strategy"),
+        ("identity card", "Vehicle", "id.Vehicle"),
+        ("identity card", "Ledger", "id.Ledger"),
+        ("identity card", "Library", "id.Library"),
+        ("identity card", "Definition", "id.Definition"),
+        ("identity card", "Dashboard", "id.Dashboard"),
+        ("identity card", "Self-test", "id.Self-test"),
+        ("identity card", "Key cycle", "id.Key cycle"),
+        ("identity card", "Engine", "id.Engine"),
+        ("identity card", "DCL", "id.DCL"),
         ("status bar", "No ROM", "run.No ROM"),
         ("status bar", "Running", "run.Running"),
         ("status bar", "Paused", "run.Paused"),
