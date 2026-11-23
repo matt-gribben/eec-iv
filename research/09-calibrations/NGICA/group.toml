@@ -1,10 +1,12 @@
 schema = "ledger/1"
 
-# EEC-V group NGICA: AU Falcon ute, dedicated LPG.
+# EEC-V group NGICA: AU Falcon ute and wagon, dedicated LPG.
 # An interim file (emulator/docs/plans/ledger-format.md section 14.8) that the loader holds apart
 # from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
 # Imported on 2026-11-21 from the strategy catalogue by tools/strategy-catalog/import.py; edit this
 # file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+# 2026-11-23: the pcmhacking 12KD/22UA image added from the EEC-V census of the images added that day
+# and from web sources.
 
 [identity]
 group      = "eecv-NGICA"
@@ -20,6 +22,14 @@ sha256 = "cab1a16ffc7505f3cad8888011e0392a64df40b35a3e36b5c9ed440852f67007"
 label  = "FACT"
 src    = "roms/public/catalog.tsv row 124 (size, sha256); in the group by the census, S-EVC"
 
+[members.pcmhacking-12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x]
+image  = "public/eec-v/pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin"
+size   = 262144
+sha256 = "eca19c9c90160297fc49c2f6d9230ddd629d490b3a0f0ee44c89a1593e133995"
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 155 (size, sha256); in the group by the census, S-EVC (banks 0 and 8 byte-identical to 22VA_NGICA2Z, and the scan block equals 22VA's line for line); VID text NGICA2X.HEX and hardware-id field 2R23UA, S-ROM; file name: catch code 12KD, updated to 22UA"
+note   = "Calibration NGICA2X (VID 9:FF06 'NGICA2X.HEX*', 'Copyright Ford Motor Co. 2002'). No catch key: the file name is not a catch code. 22UA is INFERENCE from the VID field and the file name; 12KD is the module's code before the update, from the file name only"
+
 [sources]
 S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
 S-SPUD = "AU Falcon SPUD project: PCM catch codes: https://digi-ron.github.io/AU-Falcon-SPUD-Project/PCMBCM/PCM/CatchCodes/CatchCodes.html"
@@ -33,38 +43,43 @@ S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.m
 S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
+S-GA-LPG = "GoAuto: Falcons gear up for gas (17 Jul 2000): https://goauto.com.au/news/ford/falcons-gear-up-for-gas/2000-07-17/21595.html"
 
 [application.all]
-summary = "AU Falcon ute, dedicated LPG"
-vehicle = { v = "Ford Falcon (AU) ute, dedicated LPG", label = "FACT", src = "S-DT, S-SPUD" }
-years = { v = "2002 (VID copyright)", label = "FACT", src = "S-ROM" }
+summary = "AU Falcon ute and wagon, dedicated LPG"
+vehicle = { v = "Ford Falcon (AU), dedicated LPG: ute (22VA [DT]); wagon (the image named 12KD updated to 22UA: pcmhacking file name 'Dedicated LPG Wagon'; [DT] 12KD 'dedicated LPG wagon/ute?', 22UA no body given)", label = "INFERENCE", src = "S-DT, S-CAT", note = "INFERENCE because the wagon body rests on the uploader's file name (the catalogue path) and a hedged [DT] line. GoAuto confirms a factory dedicated-LPG wagon existed ('offered in Forte and Futura sedan and wagon configuration') [GA-LPG]. S-SPUD gives only 'Automatic, I6' for 12KD, 22UA and 22VA, so it is not a source for body or fuel" }
+years = { v = "2002 (VID copyright in both images: the date of the software; the wagon's module was 12KD before the update, so the car may be older)", label = "FACT", src = "S-ROM" }
 market = { v = "Australia", label = "FACT", src = "S-DT, S-SPUD" }
-engine_code = { v = "dedicated LPG 4.0 I6", label = "FACT", src = "S-DT" }
+engine_code = { v = "dedicated LPG 4.0 I6: the fuel bytes 1:4299/1:429A/1:7F62 read 01 01 01 in both images, the bytes dantob names LPG_AVAILABLE and DEDICATED_LPG [ROM][DT]; 'lpg 4.0' for 22VA and 22UA, 'dedicated' in the 22VA and 12KD rows [DT] vs 'I6' for 22VA, 22UA and 12KD [SPUD], which gives 'LPG' for other codes such as 12ND, 12LD and 22TA", label = "FACT", src = "S-ROM, S-DT, S-SPUD" }
 displacement = { v = "4.0", label = "FACT", src = "S-DT" }
 valves = { label = "UNKNOWN", src = "S-MS, S-CT" }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
-transmission = { v = "automatic, 3.23:1", label = "FACT", src = "S-DT, S-SPUD" }
+transmission = { v = "automatic in all ([DT], [SPUD]); axle 3.23:1 for 22VA, 'probably 3.23:1' for 12KD, not given for 22UA [DT]", label = "FACT", src = "S-DT, S-SPUD" }
 
 [features]
 processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
 banks = { v = "4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)", label = "FACT", src = "S-EV" }
-checksum = { v = "sums to zero under the real bank order [EV] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CAT" }
-box_code = { v = "VID hardware-id field 2R23VA", label = "FACT", src = "S-ROM" }
+checksum = { v = "sums to zero under the real bank order [EV]; re-run 2026-11-23: 0000 in 22VA and in the 12KD image (8:2000-FFFF + 1:2000-9FFF + 0:2000-FFFF + 9:2000-FEFF), with the same 10 passing bank orders [RUN] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-RUN, S-CAT" }
+box_code = { v = "VID hardware-id field 2R23VA (22VA), 2R23UA (12KD image)", label = "FACT", src = "S-ROM" }
 cylinders = { v = "6", label = "FACT", src = "S-SPUD" }
 ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
-fuel_metering = { v = "dedicated LPG", label = "FACT", src = "S-DT" }
+fuel_metering = { v = "dedicated LPG (fuel bytes 01 01 01 at 1:4299/1:429A/1:7F62 in both images)", label = "FACT", src = "S-DT, S-ROM" }
 dcl = { v = "'no' (as NGIC9)", label = "FACT", src = "S-DCL" }
 duce = { v = "HLOS/DUCE registers 0F62-0F6E (as NGIC9)", label = "FACT", src = "S-WS" }
-pats = { v = "PATS in the PCM, on: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)", label = "FACT", src = "S-PATS, S-ROM" }
+pats = { v = "PATS in the PCM, on in both images: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)", label = "FACT", src = "S-PATS, S-ROM" }
 
 [catalogue]
 family = "EEC-V"
 row = 59
 section = "eecv"
-strategy_name = { v = "NGICA (VID text NGICA2Z.HEX; read as strategy NGICA plus calibration 2Z)", label = "INFERENCE", src = "S-ROM" }
-catch_codes = { v = "22VA", label = "FACT", src = "S-DT, S-SPUD" }
+strategy_name = { v = "NGICA (VID text NGICA2Z.HEX in 22VA and NGICA2X.HEX in the 12KD image; read as strategy NGICA plus calibrations 2Z and 2X)", label = "INFERENCE", src = "S-ROM" }
+catch_codes = { v = "22VA, 22UA (22VA by its file name, listed [DT][SPUD]; 22UA for the pcmhacking image named '12KD(updated to 22UA)': its VID hardware-id field reads 2R23UA, and that field's last two characters equal the catch code in all ten dantob NGIC9/NGICA images, but no list names 22UA under NGICA)", label = "INFERENCE", src = "S-DT, S-SPUD, S-ROM, S-CAT" }
 emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV" }
-census = "census counts match NGIC9, but code banks differ (bank 0 22b29cc9, bank 8 547347ee)"
+census = "census counts match NGIC9, but code banks differ (bank 0 22b29cc9, bank 8 547347ee); banks 0 and 8 byte-identical in both images (22VA, 12KD/22UA), and their scan blocks are equal line for line"
 notes = [
   "eec-v.md expects a different V3 strategy id from NGIC9 [EV].",
+  "The 12KD image (pcmhacking.net, file name '12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X)') is the 22UA calibration by its VID: NGICA2X.HEX, hardware-id 2R23UA. Against 22VA it differs in 401 bytes of bank 1 (1:2004-1:740D) and 16 bytes of bank 9 (9:FF0C, 9:FF18, 9:FF1D-FF2A, all in the VID block); its PATS bytes (every bank-1 address of [PATS] section 1) are those of 22VA [ROM][RUN].",
+  "Per catch code [DT] BIN-DECODER.txt: 12KD lpg 4.0 auto, 'dedicated LPG wagon/ute? probably 3.23:1'; 22UA lpg 4.0 auto, no axle or body; 22VA lpg 4.0 auto 3.23:1 dedicated LPG ute. [SPUD] lists all three as Automatic, I6.",
+  "GoAuto, July 2000: 'The LPG-powered newcomers will be offered in Forte and Futura sedan and wagon configuration, and also in Falcon S sedan guise', 'available only with an automatic transmission' [GA-LPG].",
 ]

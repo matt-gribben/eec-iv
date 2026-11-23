@@ -1,0 +1,76 @@
+schema = "ledger/1"
+
+# EEC-V group N9XJ6: AU Falcon Series 1 Fairmont 4.0 I6 auto (1998-99).
+# An interim file (emulator/docs/plans/ledger-format.md section 14.8) that the loader holds apart
+# from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
+# Written on 2026-11-23 from the EEC-V census of the images added that day and from web sources;
+# edit this file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+group      = "eecv-N9XJ6"
+strategy   = "N9XJ6"
+short_name = "N9XJ6"
+label      = "INFERENCE"
+src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text N9XJ6D7.HEX, S-ROM, as [catalogue] strategy_name gives it"
+
+[members.pcmhacking-wadc-updated-to-wade-n9xj6d7]
+image  = "public/eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin"
+size   = 262144
+sha256 = "f314b7c112799b3eb5a92f23051ffbbacc8225f9668b12276a8a0da31ac03c2a"
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 163 (size, sha256), S-CAT; in its own group by the census, S-EVC; catch code WADE from the VID hardware-id field WR2ADE (part WR2A-12A650-DE, listed as WADE, S-FMW), S-ROM; WADC from the file name only"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
+S-GK = "General knowledge: no fetched source"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
+S-SPUD = "AU Falcon SPUD project: PCM catch codes: https://digi-ron.github.io/AU-Falcon-SPUD-Project/PCMBCM/PCM/CatchCodes/CatchCodes.html"
+S-WP-AU = "Wikipedia: Ford Falcon (AU): https://en.wikipedia.org/wiki/Ford_Falcon_(AU)"
+S-FMW = "fordmods catch codes thread, Wayback snapshots: http://web.archive.org/web/20260618105226/https://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186.html http://web.archive.org/web/20100624132649/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-160.html http://web.archive.org/web/20190213202204/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-260.html http://web.archive.org/web/20111111105016/http://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-400.html"
+S-HT = "Haltech: Ford 4.0L 6 cylinder, EB-II to AU: https://support.haltech.com/portal/en/kb/articles/ford-4-0l-6-cylinder-eb-ii-to-au"
+
+[application.all]
+summary = "AU Falcon Series 1 Fairmont 4.0 I6 auto"
+vehicle = { v = "Ford Falcon (AU Series 1) Fairmont sedan: SPUD 'WADC | S1 | Automatic | I6 | Fairmont' and 'WADE | S1 | Automatic | I6 | Fairmont' [SPUD]; fordmods 'WADE - AUI 4.0L auto 09/98 fairmont sedan - WR2A-12A650-DE' [FMW]", label = "FACT", src = "S-SPUD, S-FMW", note = "A fordmods poster's 'au1 futura 4.0 auto petrol= wade' reports advice on a replacement ECU for a Futura; it is not a label read from a factory-fitted box, so it does not contradict Fairmont" }
+years = { v = "1998-99: fordmods dates WADE '09/98' [FMW], the start of AU production (September 1998) [WP-AU]; the VID copyright 'Copyright Ford Motor Co. 1999' is the date of the software, not the car [ROM]", label = "FACT", src = "S-FMW, S-WP-AU, S-ROM" }
+market = { v = "Australia", label = "FACT", src = "S-SPUD, S-FMW" }
+engine_code = { v = "4.0 I6 petrol (not VCT, not LPG: SPUD's engine column says I6 for WADC and WADE; fordmods 'AUI 4.0L')", label = "FACT", src = "S-SPUD, S-FMW" }
+displacement = { v = "4.0", label = "FACT", src = "S-FMW" }
+valves = { label = "UNKNOWN", src = "S-MS, S-CT", note = "UNKNOWN: neither list names N9XJ6, WADC or WADE, and no fetched page gives a valve count for the AU I6 (Wikipedia gives it as SOHC)" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "automatic", label = "FACT", src = "S-SPUD, S-FMW" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "4 banks, 256 KB, file order [0, 1, 8, 9] (as NGIC9: INFERENCE per [EV] conflict K7; the checksum alone allows ten orders). The census reaches 6348 of 6475 instructions in bank 8; banks 0, 1 and 9 open with 40-entry vector stubs that jump to bank 8; the code checksum loop is in bank 0 at 0:4421; calibration in bank 1 (pointer 8:2062 = 2060, as NGIC9); VID at 9:FF06", label = "FACT", src = "S-EVC, S-ROM, S-EV, S-RUN" }
+checksum = { v = "sums to zero under the bank order [0, 1, 8, 9] and the NGIC9 ranges (bank 8 2000-FFFF, 1 2000-9FFF, 0 2000-FFFF, 9 2000-FEFF), loop at 0:4421; cksum2 passes 10 of the 24 orders [RUN] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-RUN, S-CAT" }
+box_code = { v = "VID hardware-id field 'WR2ADE *' (9:FF14), the part WR2A-12A650-DE, which fordmods lists as WADE", label = "FACT", src = "S-ROM, S-FMW" }
+cylinders = { v = "6 (SPUD engine column 'I6'; not read from the ROM)", label = "FACT", src = "S-SPUD" }
+ignition = { v = "waste-spark coil pack on a 36-1 crank trigger, for the AU as a whole ('With the AU model Ford went back to the 36-1 crank trigger and waste spark ignition' [HT]); in the ROM UNKNOWN (no 8065 HSO model yet)", label = "FACT", src = "S-HT, S-EV" }
+fuel_metering = { v = "petrol (SPUD I6, fordmods 'petrol' for WADE); air metering not read from this ROM; speed density by analogy with NGIC9, the later AU strategy, whose dantob labels show a VE table and MAP scalers", label = "INFERENCE", src = "S-SPUD, S-FMW, S-GK" }
+dcl = { v = "'no' by a static pass only: linear eec-dis of banks 0 and 8 finds no [R0+d] operand in 0900-09FF or 1200-12FF and no CCR store (nn28/nn29) on any page; its page 0C and 0F operands are those of NGIC9A5 (class 'no' in [WS]). The dynamic window scan was not run", label = "INFERENCE", src = "S-RUN, S-WS" }
+duce = { v = "HLOS/DUCE registers 0F62-0F6E (0F62 stb x6, 0F6E stb x6, 0F64-0F68 stw), the same operand set as NGIC9A5; static pass only, names borrowed from NGIC9's window scan", label = "FACT", src = "S-RUN, S-WS" }
+pats = { v = "a fixed-code receiver on HSI4, not the NGIC9 challenge/response. None of NGIC9's PATS bytes is in the image (no 'cmpb R0,[Rf0+63]' reader, no seed 0x7612, no learn key 0x5279/0x6073, no 'ldw 8060' TX word, no R9E disabled-branch bytes), while WANA (N9XL1) has all of them. The dispatcher at 8:2DCA calls 8:3521, which (gated by 1:20C9 polarity and R86.b4) times edges against 1:20BA = 0198 with window 1:20BC = 0030 and shifts bits into an 11-bit word. A match with 1:20C2 = 009B sets R86.b4 and ends reception; a match with 1:20C4 = 0764 (009B XOR 7FF, its complement) sets R7F.b5 without ending it; R7F.b5 is cleared on a 009B match or a bad bit interval (which also resets the shift word to FFFF), and any other word leaves it. The tick at 8:2FCB-8:3000 reads byte 1:20C8 = 01: when it is 0, or R86.b4 is already set, or either of the first two word compares (8:2FD8 against 1:20C0 = 07D0, 8:2FE2 against 1:20BE = FFFF) exits by jc, it goes to 8:2FFA, which masks HSI4 (Rc.b4), sets R86.b4 and clears R87.b6; after the third compare (8:2FEC against 1:20C6 = 005A) it either sets R87.b6 and unmasks HSI4 or only clears R87.b6. Every tick clears R87.b6 once R86.b4 is set, so R87.b6 means 'receiver armed, code not yet received'. Readers: 0:2461 copies R87.b6 into bit 4 of [R70+BE]; 0:3EB3-0:3EC3, when R7D.b7 and R87.b6 are set, calls 0:5212 on one of two paths chosen by R7F.b5; 0:5212 (20 callers) reads an inline word (0544 or 0542), sets bit 0 or 1 of that byte and counts at 048B or 048A, a fault-store pattern whose entry is not identified. Bank 1 DTC table holds P1259, P1260, P1269 at 1:7DFE-7E02, the same run as NGIC9's 1:815A. No CDAN SCP pattern, no U1451 word. VID 9:FF13 = 00. No reader that cuts spark or fuel was found", label = "INFERENCE", src = "S-RUN, S-ROM, S-PATS, S-SPUD, S-FMW", note = "The byte reads and listings are FACT. Reading the HSI4 code word as the Smartlock immobiliser link is INFERENCE: SPUD's legend gives 'S1 - All original Smartlock 1998 or early 1999 build AU Falcons' and 'S1.5 - Smartshield Immobilizer with S1 sensors', fordmods says 'Smartshield was introduced as a running change during Series 1, approx May 99', and WADE is a 09/98 code, while WANA (a Smartshield ECU by fordmods) carries the NGIC9 challenge/response. The carry sense of the two jc exits was not checked against the 8065 manual" }
+
+[catalogue]
+family = "EEC-V"
+row = 66
+section = "eecv"
+strategy_name = { v = "N9XJ6 (VID text N9XJ6D7.HEX; read as strategy N9XJ6 plus calibration D7, as NGICA2Z is read)", label = "INFERENCE", src = "S-ROM" }
+catch_codes = { v = "WADE (the VID hardware-id WR2ADE is part WR2A-12A650-DE, which fordmods lists as WADE); WADC (file name only: the box before the update, by the file name 'WADC (updated to WADE)')", label = "FACT", src = "S-ROM, S-FMW, S-SPUD", note = "SPUD lists both WADC and WADE as S1 auto I6 Fairmont" }
+emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO (eec-dis load: '8065 (EEC-V), 262144 bytes, 4 banks ... code checksum sums to 0'; not booted with eec-run)", label = "FACT", src = "S-EV, S-RUN" }
+census = "6475 instructions, bank 8 6348; code in bank 8 as in NGIC9, but no bank matches any other EEC-V image (bank 0 e06b0eeb, bank 8 d59233c3) [EVC]. Nearest bank 8 is NGICA2Z with 55657 bytes different; WANA (N9XL1) bank 0 differs by 12703, bank 8 by 54171 [RUN]"
+notes = [
+  "Series 1 AU: 'AU ECU's starting with W are Series 1. 12xx ECU's are Series 2 and 22xx are Series 3' [FMW]; the hardware-id prefix WR2A fits [ROM].",
+  "The VID copyright is 1999; NGIC9's VIDs give 2000-02 [ROM]. 1:20C8 is here the byte that switches the HSI4 code receiver on (01), INFERENCE; in NGIC9 the same address is a keep-running rpm [ROM][PATS].",
+  "The file name says the box was WADC and was updated to WADE (INFERENCE, from the file name only); the VID hardware-id WR2ADE agrees with WADE [ROM][CAT].",
+  "No list names N9XJ6 (Moates, CoreTuning, dantob) [MS][CT][DT]; the download URL was not recorded [CAT].",
+]
