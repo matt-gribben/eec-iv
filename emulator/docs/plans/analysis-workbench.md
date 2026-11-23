@@ -436,10 +436,20 @@ What the proofs found, against the phase table:
   (0x7551, 0x74DB): 76 gated lookups with addresses and 12 calls without. Each address rule is
   verified per stub: T4J1's table stubs take `ad3w` addresses, its curve stubs inline base words
   (read byte by byte: they sit at odd addresses, where a bus word read models the A0 toggle).
-- **A9L** needs no wiring (its ledger's `[signals]`); its census names 113 of the 123 tables and
-  curves GUFB defines. The rest no bench condition reads and no verified rule decodes
-  (`function.maf` is reached through a RAM pointer, `Maf_ptr` at 0x20A7); the hand census ran the
-  engine and targeted probes for them. Conditions on the engine plant are the next step.
+- **A9L** needs no wiring (its ledger's `[signals]`). The bench conditions name 113 of the 123
+  tables and curves GUFB defines. `plant: "engine"` adds eleven conditions on the engine
+  simulator: crank, warm idle, idle in gear (650 rpm held), part load, a 240 s cruise for canister
+  purge (it starts 165 to 220 s after a start), WOT, decel, a -7 °C start, the city-drive
+  routine, KOEO and KOER. Bench and engine together (`"both"`, about 50 s) name 117. The engine adds
+  closed loop (`hego_jump_mult` and its bias), purge (`purge_duty_am`) and the neutral idle spark
+  multiplier (added 2026-11-23, `tests/census_t4j1.rs`).
+- **The rest, accounted for:** four need a calibration other than A9L's, as the hand census found
+  by poking. Computer-controlled dwell (`[944A]` = 1) gives `dwell_low_temp` (cold) and
+  `dwell_high_temp`. An automatic (TRLOAD `[9E5C]` = 4) gives `spkmul_drive` and `isc_air_drive`
+  at idle in gear. With those two pokes the census names 121. The last two are never read through
+  a lookup routine, so no census sees them. `function.maf` has its own interpolation at 0x2DE0
+  (found with a read watchpoint on the curve on a running engine). `table.adaptive_cells` is
+  indexed directly.
 - **Probes reproduce the research's units** (`tests/probes_a9l.rs`): 4 added to every cell of both
   spark tables moves Saftot by exactly 1.0° (spark ° = cell/4); 16 added to every cell of
   `table.ol_lambda` moves Lambse by 0.1245 λ at part load in open loop (λ = cell/128 within 0.4 %;
@@ -449,8 +459,8 @@ What the proofs found, against the phase table:
   4000 from `function.rpm_scale`) and load rows (0.05 to 0.75). The row position is read from RAM
   0x00A8, which two normalisers write (`adapt_load_scale` and `load_scale`, the same breakpoints
   on A9L, as the ledger's note on `axis.load` says), so the row is reported `ambiguous`.
-- **Not in LW1:** conditions on the engine plant and routines as census conditions, names and
-  hints (the hand census's `hint` and `batch` columns stay the author's), and probes that set a
+- **Not in LW1:** reads outside the lookup routines (the MAF curve, directly indexed tables; the
+  read heat of HX2 would find them), names and hints (the hand census's `hint` and `batch` columns stay the author's), and probes that set a
   normaliser's output to settle an ambiguous axis (the hand traces did this; a `probe` with a
   `poke_cal` on the curve does it today).
 

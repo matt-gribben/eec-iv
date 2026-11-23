@@ -65,12 +65,18 @@ impl Wiring {
 }
 
 /// One input step of a condition.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Ad { channel: u8, counts: u16 },
     Pip { rpm: f64, pips_per_rev: u8 },
     Wave { pin: u8, hz: f64 },
     Run { seconds: f64 },
+    /// The plant (bench or engine simulator).
+    Plant(crate::session::PlantKind),
+    /// Engine simulator settings (the plant must be the engine).
+    Engine(crate::session::EngineSettings),
+    /// A built-in routine, run to its end.
+    Routine(&'static str),
 }
 
 /// A condition: steps that set it up (not counted), then steps whose lookups count.
@@ -82,6 +88,38 @@ pub struct Condition {
 }
 
 pub const STANDARD: [&str; 7] = ["koeo", "crank", "idle", "part", "wot", "decel", "cold"];
+
+/// The engine conditions, for a strategy whose ledger has an engine profile: the engine simulator
+/// drives every input, so the lookups only a running engine reaches (MAF through its pointer,
+/// closed loop, warm-up, the self-tests) are read.
+pub const ENGINE: [&str; 11] = ["engine-crank", "engine-idle", "engine-idle-gear", "engine-part", "engine-purge", "engine-wot", "engine-decel", "engine-cold", "engine-drive", "self-test", "engine-koer"];
+
+/// The engine conditions ([`ENGINE`]).
+pub fn engine_conditions() -> Vec<Condition> {
+    use crate::engine::EngineMode;
+    use crate::session::{EngineSettings, PlantKind};
+    let plant = || Step::Plant(PlantKind::Engine);
+    let start = |c: f64| Step::Engine(EngineSettings { mode: Some(EngineMode::Crank), temperature: Some(c), ..EngineSettings::default() });
+    let hold = |rpm: f64, throttle: f64| Step::Engine(EngineSettings { hold: Some(true), rpm: Some(rpm), throttle: Some(throttle), ..EngineSettings::default() });
+    let run = |seconds| Step::Run { seconds };
+    let warm = vec![plant(), start(85.0), run(6.0)];
+    // Idle in gear, the roller holding 650 rpm (an automatic in drive at a stop).
+    let in_gear = Step::Engine(EngineSettings { hold: Some(true), rpm: Some(650.0), throttle: Some(0.0), gear: Some(1), ..EngineSettings::default() });
+    vec![
+        Condition { name: "engine-crank", setup: vec![plant()], counted: vec![start(85.0), run(1.0)] },
+        Condition { name: "engine-idle", setup: warm.clone(), counted: vec![run(15.0)] },
+        Condition { name: "engine-idle-gear", setup: warm.clone(), counted: vec![in_gear, run(15.0)] },
+        Condition { name: "engine-part", setup: warm.clone(), counted: vec![hold(2500.0, 25.0), run(15.0)] },
+        // Canister purge starts 165-220 s after a start (scalar.purge_timers on GUFB).
+        Condition { name: "engine-purge", setup: warm.clone(), counted: vec![hold(2500.0, 25.0), run(240.0)] },
+        Condition { name: "engine-wot", setup: warm.clone(), counted: vec![hold(3000.0, 100.0), run(3.0), hold(5000.0, 100.0), run(8.0)] },
+        Condition { name: "engine-decel", setup: warm.clone(), counted: vec![hold(2500.0, 25.0), run(8.0), hold(2500.0, 0.0), run(8.0)] },
+        Condition { name: "engine-cold", setup: vec![plant()], counted: vec![start(-7.0), run(25.0)] },
+        Condition { name: "engine-drive", setup: vec![plant()], counted: vec![Step::Routine("city-drive")] },
+        Condition { name: "self-test", setup: vec![Step::Plant(PlantKind::Bench)], counted: vec![Step::Routine("koeo")] },
+        Condition { name: "engine-koer", setup: vec![plant()], counted: vec![Step::Routine("koer")] },
+    ]
+}
 
 /// The standard conditions (`gen.py`), on `w` (which must have no missing field).
 pub fn standard_conditions(w: &Wiring) -> Vec<Condition> {

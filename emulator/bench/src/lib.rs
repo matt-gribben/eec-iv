@@ -361,7 +361,8 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "The lookup census: runs the standard conditions (koeo, crank, idle, part, wot, decel, cold), each in a session of its own, and lists every lookup read and every lookup call none reached, as census.tsv rows.",
         fields: &[
             f("wiring", "object: vpwr, maf, tp, ect, act, ego (A/D channels), bp, vss (HSI pins), pips_per_rev", Optional, "inputs the strategy's ledger does not wire"),
-            f("conditions", "list of condition names", Optional, "default: all seven"),
+            f("conditions", "list of condition names", Optional, "default: every condition of the plant"),
+            f("plant", "\"bench\", \"engine\" or \"both\"", Optional, "bench: the seven raw-input conditions (default); engine: crank, idle, part, WOT, decel, cold start, city drive, KOEO and KOER on the engine simulator (needs an engine profile)"),
         ],
     },
     CommandSpec {
@@ -968,6 +969,10 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             conditions: a.opt("conditions", |v| match v {
                 Json::Array(items) => items.iter().map(string).collect(),
                 other => Err(format!("must be a list of condition names, not {other}")),
+            })?.unwrap_or_default(),
+            plant: a.opt("plant", |v| {
+                let s = string(v)?;
+                eec_emu::session::CensusPlant::parse(&s).ok_or_else(|| format!("must be \"bench\", \"engine\" or \"both\", not \"{s}\""))
             })?.unwrap_or_default(),
         },
         "regions" => Command::Regions { lo: a.opt("lo", addr)?.unwrap_or(0), hi: a.opt("hi", addr)?.unwrap_or(0xFFFF) },

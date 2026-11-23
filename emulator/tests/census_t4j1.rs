@@ -9,11 +9,13 @@
 //!   tool's with its address, or its call site is a gated row with no address (a call that picks
 //!   its table at run time: 0xBF1E, tables 0xFBD4 and 0xFC14). The tool also lists calls the hand
 //!   scan missed (it found long calls to some stubs only).
-//! - A9L's census needs no wiring: its ledger's `[signals]` give it, and it names at least 110
-//!   of the 123 tables and curves the GUFB ledger defines (read or gated).
+//! - A9L's census needs no wiring: its ledger's `[signals]` give it. On the bench and the engine
+//!   simulator together it names 117 of the 123 tables and curves the GUFB ledger defines (read
+//!   or gated); with the research's two calibration pokes, 121. The last two are not read through
+//!   the lookup routines.
 mod common;
 
-use eec_emu::session::{Command, Session, Value};
+use eec_emu::session::{CensusPlant, Command, Session, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 const T4J1: &str = "public/eec-iv/eecanalyzer/CZAW0/T4J1.BIN";
@@ -22,7 +24,7 @@ fn census(rel: &str, wiring: eec_emu::census::Wiring) -> Option<Value> {
     let rom = common::required(rel)?;
     let mut s = Session::new();
     s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
-    Some(s.execute(Command::Census { wiring, conditions: Vec::new() }).unwrap())
+    Some(s.execute(Command::Census { wiring, conditions: Vec::new(), plant: Default::default() }).unwrap())
 }
 
 fn hand(file: &str) -> String {
@@ -91,27 +93,62 @@ fn the_t4j1_census_reproduces_the_hand_made_one() {
 
 #[test]
 fn the_a9l_census_takes_its_wiring_from_the_ledger() {
-    let Some(v) = census("public/eec-iv/openeec-A9L/A9L.bin", Default::default()) else { return };
+    let Some(v) = census_on("public/eec-iv/openeec-A9L/A9L.bin", CensusPlant::Both, &[], &[]) else { return };
     let read = v.get("read").and_then(Value::as_i64).unwrap();
-    let gated = v.get("gated").and_then(Value::as_i64).unwrap();
-    eprintln!("A9L: read {read}, gated {gated}, no address {}", v.get("gated_unknown_address").and_then(Value::as_i64).unwrap());
+    eprintln!("A9L: read {read}, gated {}, no address {}", v.get("gated").and_then(Value::as_i64).unwrap(), v.get("gated_unknown_address").and_then(Value::as_i64).unwrap());
     assert!(read > 50, "{read}");
-    // Every table and curve the GUFB ledger defines is in the census, read or gated, by name.
+    let absent = absent_from(&v);
+    eprintln!("{} defined lookups not in the census: {absent:?}", absent.len());
+    // 2026-11-23: bench alone named 113 of 123; the engine conditions add closed loop (the HEGO
+    // jump curves), purge (after its 165 s delay) and the idle spark multiplier in neutral: 117.
+    // The rest need a calibration other than A9L's (see the next test) or are not read through
+    // the lookup routines at all.
+    for e in ["function.spkmul_neutral", "function.hego_jump_mult", "function.hego_jump_mult_bias", "function.purge_duty_am"] {
+        assert!(!absent.contains(&e.to_string()), "{e} not in the census");
+    }
+    let known = ["table.adaptive_cells", "function.maf", "function.dwell_low_temp", "function.dwell_high_temp", "function.spkmul_drive", "function.isc_air_drive"];
+    assert!(absent.iter().all(|a| known.contains(&a.as_str())), "{absent:?}");
+    // A strategy with no ledger wiring is told what to give.
+    let rom = common::required(T4J1).unwrap();
+    let mut s = Session::new();
+    s.execute(Command::Load { path: T4J1.into(), image: rom }).unwrap();
+    let e = s.execute(Command::Census { wiring: Default::default(), conditions: Vec::new(), plant: Default::default() }).unwrap_err();
+    assert!(e.contains("vpwr") && e.contains("vss"), "{e}");
+}
+
+#[test]
+fn calibration_gated_a9l_lookups_open_with_the_research_pokes() {
+    // The hand census opened these by poking the calibration: computer-controlled dwell
+    // (Tfi_dwell [944A] = 1) and an automatic (TRLOAD [9E5C] = 4). The census keeps the edits.
+    let pokes = [(0x944A, 1), (0x9E5C, 4)];
+    let Some(v) = census_on("public/eec-iv/openeec-A9L/A9L.bin", CensusPlant::Engine, &["engine-idle-gear", "engine-cold"], &pokes) else { return };
+    let absent = absent_from(&v);
+    for e in ["function.dwell_low_temp", "function.dwell_high_temp", "function.spkmul_drive", "function.isc_air_drive"] {
+        assert!(!absent.contains(&e.to_string()), "{e} not in the census");
+    }
+    // Never in a census: the MAF transfer has its own interpolation (0x2DE0) and the adaptive
+    // cells are indexed directly; neither goes through a lookup routine.
+    let Some(Value::List(rows)) = v.get("rows") else { panic!() };
+    assert!(rows.iter().all(|r| r.get("addr").and_then(Value::as_str) != Some("0x8DE2")));
+}
+
+fn census_on(rel: &str, plant: CensusPlant, conditions: &[&str], pokes: &[(u16, u8)]) -> Option<Value> {
+    let rom = common::required(rel)?;
+    let mut s = Session::new();
+    s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
+    for &(addr, b) in pokes {
+        s.execute(Command::PokeCal { addr, bytes: vec![b] }).unwrap();
+    }
+    Some(s.execute(Command::Census { wiring: Default::default(), conditions: conditions.iter().map(|c| c.to_string()).collect(), plant }).unwrap())
+}
+
+/// The GUFB tables and curves the census does not name.
+fn absent_from(v: &Value) -> Vec<String> {
     let Some(Value::List(rows)) = v.get("rows") else { panic!() };
     let entries: BTreeSet<String> = rows.iter().filter_map(|r| r.get("entry").and_then(Value::as_str).map(str::to_string)).collect();
     let key = v.get("strategy").and_then(Value::as_str).unwrap();
     let l = eec_emu::ledger::Registry::builtin().ledgers.iter().find(|l| l.key.to_string() == key).unwrap();
     let defined: Vec<String> = l.tables.iter().map(|t| format!("table.{}", t.id)).chain(l.functions.iter().map(|f| format!("function.{}", f.id))).collect();
-    let absent: Vec<&String> = defined.iter().filter(|d| !entries.contains(*d)).collect();
-    eprintln!("{} of {} defined lookups not in the census: {absent:?}", absent.len(), defined.len());
-    // 2026-11-22: 113 of 123. The rest no bench condition reads and no verified rule decodes:
-    // `function.maf` is reached through a RAM pointer (Maf_ptr, 0x20A7), others through stubs
-    // no bench run calls (the hand census of A9L ran the engine and targeted probes for them).
-    assert!(defined.len() - absent.len() >= 110, "{absent:?}");
-    // A strategy with no ledger wiring is told what to give.
-    let rom = common::required(T4J1).unwrap();
-    let mut s = Session::new();
-    s.execute(Command::Load { path: T4J1.into(), image: rom }).unwrap();
-    let e = s.execute(Command::Census { wiring: Default::default(), conditions: Vec::new() }).unwrap_err();
-    assert!(e.contains("vpwr") && e.contains("vss"), "{e}");
+    assert_eq!(defined.len(), 123);
+    defined.into_iter().filter(|d| !entries.contains(d)).collect()
 }

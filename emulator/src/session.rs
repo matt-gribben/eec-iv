@@ -266,6 +266,29 @@ pub enum RoutineSource {
 }
 
 /// A command. See `emulator/bench/README.md` for each one with an example.
+/// Which conditions a census runs: the bench with raw inputs (the hand censuses' seven), the
+/// engine simulator (needs an engine profile), or both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CensusPlant {
+    #[default]
+    Bench,
+    Engine,
+    Both,
+}
+
+impl CensusPlant {
+    pub fn name(self) -> &'static str {
+        match self {
+            CensusPlant::Bench => "bench",
+            CensusPlant::Engine => "engine",
+            CensusPlant::Both => "both",
+        }
+    }
+    pub fn parse(s: &str) -> Option<CensusPlant> {
+        [CensusPlant::Bench, CensusPlant::Engine, CensusPlant::Both].into_iter().find(|p| p.name() == s)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits, snapshots and the
@@ -402,7 +425,7 @@ pub enum Command {
     /// a session of its own on this image and its edits, and lists every lookup read with the
     /// conditions that read it, and the lookup calls none reached. `wiring` fills in the inputs
     /// the strategy's ledger does not wire.
-    Census { wiring: census::Wiring, conditions: Vec<String> },
+    Census { wiring: census::Wiring, conditions: Vec<String>, plant: CensusPlant },
     /// An A/B experiment from the machine as it is (analysis-workbench §4.2): runs `seconds`
     /// as it is, and again after the `change` commands (`poke_cal`, `set_ad`, `write_ram`, ...),
     /// and gives each `watch` expression in both runs. The machine is left as it was.
@@ -808,7 +831,10 @@ impl Command {
                 put("seconds", Value::Num(*seconds));
             }
             Command::Axis { addr } => put("addr", hex(*addr)),
-            Command::Census { wiring, conditions } => {
+            Command::Census { wiring, conditions, plant } => {
+                if *plant != CensusPlant::Bench {
+                    put("plant", plant.name().into());
+                }
                 let w = wiring;
                 let fields = [("vpwr", w.vpwr), ("maf", w.maf), ("tp", w.tp), ("ect", w.ect), ("act", w.act), ("ego", w.ego), ("pips_per_rev", w.pips_per_rev), ("bp", w.bp), ("vss", w.vss)];
                 let set: Vec<(String, Value)> = fields.iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), Value::from(v)))).collect();
@@ -1625,7 +1651,7 @@ impl Session {
                 Ok(info)
             }
             Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
-            Command::Census { wiring, conditions } => self.census(wiring, &conditions),
+            Command::Census { wiring, conditions, plant } => self.census(wiring, &conditions, plant),
             Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
             Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
             Command::Axis { addr } => self.axis(addr),
@@ -3006,24 +3032,35 @@ impl Session {
     }
 
     fn census_step(&mut self, step: &census::Step) -> Result<(), String> {
-        let cmd = match *step {
+        let cmd = match step.clone() {
             census::Step::Ad { channel, counts } => Command::SetAd { channel, counts },
             census::Step::Pip { rpm, pips_per_rev } => Command::SetPipRpm { rpm, pips_per_rev: Some(pips_per_rev) },
             census::Step::Wave { pin, hz } => Command::SetHsiWave { pin, hz },
             census::Step::Run { seconds } => Command::Run(RunLength::Seconds(seconds)),
+            census::Step::Plant(p) => Command::Plant(p),
+            census::Step::Engine(e) => Command::Engine(e),
+            census::Step::Routine(name) => Command::Routine { source: RoutineSource::Builtin(name.into()), max_seconds: Some(1200.0) },
         };
         self.execute(cmd).map(|_| ())
     }
 
-    fn census(&self, wiring: census::Wiring, names: &[String]) -> Response {
+    fn census(&self, wiring: census::Wiring, names: &[String], plant: CensusPlant) -> Response {
         check(self.st().cpu.kind() == CpuKind::I8061, || "the census needs an 8061 image".into())?;
-        let w = wiring.or(self.ledger_wiring());
-        let missing = w.missing();
-        check(missing.is_empty(), || format!("the census needs to know where these inputs are wired: {} (give them in wiring: A/D channels for vpwr, maf, tp, ect, act, ego; HSI pins for bp, vss)", missing.join(", ")))?;
-        let mut conds = census::standard_conditions(&w);
+        let mut conds = Vec::new();
+        if plant != CensusPlant::Engine {
+            let w = wiring.or(self.ledger_wiring());
+            let missing = w.missing();
+            check(missing.is_empty(), || format!("the census needs to know where these inputs are wired: {} (give them in wiring: A/D channels for vpwr, maf, tp, ect, act, ego; HSI pins for bp, vss)", missing.join(", ")))?;
+            conds.extend(census::standard_conditions(&w));
+        }
+        if plant != CensusPlant::Bench {
+            // Gate: CONSUMERS[engine] "session census engine conditions".
+            self.need(Capability::Engine, "census on the engine", "; use plant bench")?;
+            conds.extend(census::engine_conditions());
+        }
         if !names.is_empty() {
             for n in names {
-                check(census::STANDARD.contains(&n.as_str()), || format!("no condition '{n}' (one of: {})", census::STANDARD.join(", ")))?;
+                check(conds.iter().any(|c| c.name == n), || format!("no condition '{n}' for this plant (one of: {})", conds.iter().map(|c| c.name).collect::<Vec<_>>().join(", ")))?;
             }
             conds.retain(|c| names.iter().any(|n| n == c.name));
         }
@@ -3110,6 +3147,7 @@ impl Session {
         let unknown_n = rows.iter().filter(|r| r.addr.is_none()).count();
         Ok(map([
             ("strategy", img.identity.key().to_string().into()),
+            ("plant", plant.name().into()),
             ("conditions", Value::List(conds.iter().map(|c| c.name.into()).collect())),
             ("read", read_n.into()),
             ("gated", gated_n.into()),

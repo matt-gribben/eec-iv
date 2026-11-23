@@ -345,7 +345,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9580","bytes":"7F"},{"cmd":"set_ad","channel":7,"counts":300}],"watch":["ram.saftot","R54"],"seconds":0.5}),
         json!({"cmd":"sweep","channel":8,"from":100,"to":900,"steps":4,"watch":["ram.ect"],"seconds":0.5}),
         json!({"cmd":"axis","addr":"0x9574"}),
-        json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5},"conditions":["koeo"]}),
+        json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5},"conditions":["koeo"],"plant":"both"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
         json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
