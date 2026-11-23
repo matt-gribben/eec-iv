@@ -66,6 +66,11 @@ Labels in this document:
     extends file when the library knows its strategy, else a base ledger computed from the
     image's bytes, with its `<stem>.code.sig` (§14.12).
 
+11. **A ROM's ledger is looked for beside it first** (2026-11-23, `ledger-beside-rom.md` U5).
+    `library::locate` reads the ledger beside the image's file, then the library's ledger of its
+    key (or EEC-V group), for the session, eec-bench and eec-run alike (§5.1). The UI keeps a
+    user index of every ledger it has read, by key (§1.6).
+
 ---
 
 ## 1. Files
@@ -170,6 +175,39 @@ When `identity::IDENTITY_SCHEME` changes:
    - The loader refuses any ledger whose key scheme is not `IDENTITY_SCHEME`, with
      "key is scheme N; this build computes scheme M; regenerate". So a stale directory ledger
      is refused, not silently ignored.
+
+### 1.6 The user index (2026-11-23)
+
+The UI records every ledger it reads or writes beside a ROM, and every ledger of its library
+folders, in one small file: `library::Index` (`ledger-beside-rom.md` D17). It is a convenience,
+not the source of truth.
+
+- **Where.** `EEC_LEDGER_INDEX` when set (tests and shots set it), else `ledger-index` in the
+  app folder (`library::app_dir`: `~/Library/Application Support/eec-emu/` on macOS,
+  `$XDG_DATA_HOME/eec-emu/` elsewhere), next to the UI settings and the routines. The core takes
+  the path as an argument; only the binaries read the environment.
+- **Format.** A header line, then one tab-separated line per file:
+
+  ```
+  # eec-emu ledger index 1
+  library	ledger	v3-2c550ab8f545f046	/abs/…/GUFB/ledger.toml
+  library	group	eecv-NGIC9	/abs/…/NGIC9/group.toml	0=<sha256>,8=<sha256>
+  beside	ledger	v3-…	/abs/…/MyRoms/A9X.ledger.toml
+  beside	extends	v3-2c550ab8f545f046	/abs/…/MyRoms/A9L-copy.ledger.toml
+  ```
+
+  The fields are the scope (`library` or `beside`), the kind (`ledger`, `group` or `extends`),
+  the key (the strategy key, the EEC-V group id, or for an extends file the parent it names), the
+  absolute path, and for a library group its shared banks (bank in hex, then the sha256 of its
+  mapped 64 KB; §5.1).
+- **Updates.** `record_library` replaces every library line after a scan of the library
+  folders; `record_beside` adds (or moves to the end) the line of a file read or written beside a
+  ROM. `save` writes a temporary file and renames it into place; a failed write is ignored.
+- **Stale lines** are skipped on read and dropped on the next save: a missing file, a file that no
+  longer names the line's key, and a malformed line.
+- **Lookup** (`library::IndexLibrary`, the UI's `Library`): the library folders' ledgers first,
+  then the index's `beside` ledger and group lines, each file read on demand and cached by path,
+  modification time and length. An `extends` line is never a parent.
 
 ---
 
@@ -1147,7 +1185,43 @@ response keeps its keys.
 
 ### 5.1 Matching an image to a ledger
 
-`Registry::match_image(bus, map, id) -> LedgerMatch`. It is the same logic as
+**The ledger beside the ROM comes first** (2026-11-23, `ledger-beside-rom.md` D4, D13, U5).
+`library::locate(rom_path, image, lib) -> Located` (and `locate_probe`, for an image already
+walked) reads only, and the session's `load`, eec-bench (through the session), eec-run and the UI
+all call it:
+
+1. **Beside the ROM** (only when a path is given): the first of these files that exists is "the
+   ledger beside the ROM":
+   1. `<stem>.ledger.toml` or `<stem>.group.toml` in the ROM's folder: the image's own file;
+   2. `ledger.toml` or `group.toml` in the ROM's folder;
+   3. `../ledger.toml` or `../group.toml`, only when the ROM's folder is named `roms`: the
+      strategy folder's own file, read with the folder check of a library (§1.1).
+
+   It is used when it loads and **verifies** against the image: a ledger when the image's key
+   is its key; a group file when the image's sha256 is a member's, or the image holds the group's
+   shared banks (below). An extends file (§4.21) is merged with its parent from `lib`, or is an
+   orphan when the parent is not there. A file the library also holds is the library's own
+   ledger, not a second copy. A file that does not verify, or does not load, is a **mismatch**:
+   the image's own file (1) stops the lookup (`MismatchStop`), because the file names this
+   image and the user decides; a shared file (2 or 3) is passed over (`Mismatch`, with what the
+   lookup found next).
+2. **The library:** the ledger whose key is the image's, else an EEC-V group of which the image
+   is a member (tier 1, by sha256), else a group whose shared banks the image holds (tier 2).
+   A group's **shared banks** are the banks (by `image::classify`) whose bytes are identical in
+   every member image found under the group's folder, computed when the folder is read; a group
+   with fewer than two such images has none. In the repository only NGIC9, NGICA and CVAF1 have
+   shared banks: CDAN4 and CCAQA mix code and calibration in bank 1, so a new calibration of
+   those groups is not found until 8065 code has a key.
+3. **Unknown** otherwise.
+
+An 8065 image keeps its walk's key in the lookup: P3MA's ledger is keyed on P3M's walk.
+
+The ledger found gives the profile. The definition side is then as below: a found ledger with a
+`definition` is the Verified match, and `Registry::related` over the session's ledgers covers an
+image with no ledger or a stub.
+
+`Registry::match_image(bus, map, id) -> LedgerMatch` (the key half of the library step, plus
+the related search) is what the UI and the definition helpers below still call. It is the same logic as
 `tables::match_definition` today (FACT (code), `tables.rs:602-622`), over ledgers:
 
 1. **Verified:** a ledger whose `identity.key` equals `id.key()`, with the same scheme and id.
@@ -1335,6 +1409,12 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - **New keys:**
   - `ledger`: the Verified ledger's key, or `null`;
   - `capabilities`: names in `Capability::ALL` order; empty when there is no Verified ledger.
+  - `ledger_source` (2026-11-23, §5.1): the file that decided where the ledger came from: the
+    file beside the image (also when it did not match), or the library ledger's source; `null`
+    when nothing was found.
+  - `ledger_state`: `"beside"`, `"library"`, `"mismatch"`, `"orphan"` (an extends file beside the
+    image whose parent is not in the session's ledgers) or `"none"`. For an EEC-V group both keys
+    are set and `ledger` stays `null`.
 
 ### 6.6 UI gates
 

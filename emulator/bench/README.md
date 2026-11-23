@@ -200,6 +200,15 @@ Load an image: 32 KB, 56 KB or 64 KB. A 56 KB file with a short trailer is mappe
 resolve against the script's directory with `--script` (or the log's directory with
 `--replay`), otherwise against the working directory. The response is the same as `info`.
 
+The image's ledger is looked for beside its file first (`docs/plans/ledger-format.md` §5.1):
+`<stem>.ledger.toml` or `<stem>.group.toml`, else `ledger.toml` or `group.toml` in its folder,
+else in the folder above when the image is in a `roms` folder (a strategy folder of the
+repository). A file there that matches the image (its strategy key, or for an EEC-V group file
+its sha256 or the group's shared code banks) gives the ledger, even with no ledgers loaded; an
+extends file is merged with its parent from the session's ledgers. Otherwise the session's
+ledger of the image's key (or EEC-V group) is used. `info.ledger_source` and
+`info.ledger_state` say which.
+
 | Field | |
 |---|---|
 | `path` | file to load |
@@ -207,7 +216,7 @@ resolve against the script's directory with `--script` (or the log's directory w
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","ledger_source":"/.../research/09-calibrations/GUFB/ledger.toml","ledger_state":"library","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -226,6 +235,8 @@ Reports the image and the machine. It takes no fields.
 | `a9l_features` | the verified ledger has the key-cycle, self-test, dashboard, bench and engine profiles |
 | `ledger` | the key of the ledger verified for the image's strategy, or `null` |
 | `capabilities` | that ledger's capabilities (`[]` with none) |
+| `ledger_source` | the file that decided where the ledger came from: the ledger file beside the image (also one that does not match it), or the session's ledger's source; `null` when none was found |
+| `ledger_state` | `beside` (read beside the image), `library` (the session's ledger of the image's key or EEC-V group), `mismatch` (the file beside the image does not match it, or does not load; when it is the image's own file nothing else is used, otherwise the session's ledgers are), `orphan` (an extends file beside the image whose parent the session lacks: no profile) or `none` |
 | `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
 | `dcl` | the DCL link: `null` while detached, else `{"page","mode","ccr","baud","host_baud","blocks","frames","uart_bytes"}` (see the DCL commands) |
 
@@ -1025,8 +1036,9 @@ computed from the image's bytes, with its `<stem>.code.sig` (an 8065 image: a gr
 `<stem>.group.toml`, no signature). `force_base: true` writes a base ledger even when the
 strategy is known. The load path is resolved against the bench's base folder; the request is
 refused when that file is gone or no longer holds the loaded bytes, when a ledger is already
-beside the image (its own file, or a `ledger.toml` there that names it, so a repository image is
-always refused), and for an 8061 image whose identity verdict is not ok. It never overwrites a
+beside the image (its own file, even one that does not match, or a `ledger.toml` there that
+matches it, so a repository image is always refused; `info.ledger_state` is then `beside` or
+`mismatch`), and for an 8061 image whose identity verdict is not ok. It never overwrites a
 file and is not logged. The session goes on with the ledgers it has.
 
 ```json
@@ -1290,9 +1302,7 @@ To see what a cell drives, compare two runs from one snapshot, one with the cell
 
 Add the entries to the base ledger by hand, with their labels (`docs/plans/ledger-format.md`
 §3, §4), and a capability to `[profile]` once its entries are there (§6). To use them in a
-session, copy the file into a folder of strategy folders as `<strategy>/ledger.toml`, with its
-signature beside it as `code.sig` (and `signature = "code.sig"`), and load that folder with
-`ledgers`.
+session, load the image again: a `load` reads the ledger beside the image first (see `load`).
 
 ## Limits
 
