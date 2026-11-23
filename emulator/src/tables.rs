@@ -519,6 +519,16 @@ impl FuncDef {
 
 /// Raw (X, Y) pairs of a function at `addr`, X ascending.
 pub fn read_function(bus: &Bus, addr: u16, width: Width, x_signed: bool, y_signed: bool) -> Vec<(f64, f64)> {
+    read_function_with(|a| bus.peek8(a), addr, width, x_signed, y_signed)
+}
+
+/// [`read_function`] over any byte source (another image's bytes in a compare).
+pub fn read_function_with(peek8: impl Fn(u16) -> u8, addr: u16, width: Width, x_signed: bool, y_signed: bool) -> Vec<(f64, f64)> {
+    // As `Bus::peek16`: an odd ROM address reads the word it sits in, high byte first.
+    let peek16 = |a: u16| {
+        let a2 = if a & 1 != 0 && a >= 0x100 { a ^ 1 } else { a.wrapping_add(1) };
+        peek8(a) as u16 | (peek8(a2) as u16) << 8
+    };
     let (step, min) = match (width, x_signed) {
         (Width::Byte, false) => (2u16, 0i64),
         (Width::Byte, true) => (2, -128),
@@ -530,11 +540,11 @@ pub fn read_function(bus: &Bus, addr: u16, width: Width, x_signed: bool, y_signe
         let a = addr.wrapping_add(i * step);
         let (x, y) = match width {
             Width::Byte => {
-                let (x, y) = (bus.peek8(a), bus.peek8(a.wrapping_add(1)));
+                let (x, y) = (peek8(a), peek8(a.wrapping_add(1)));
                 (if x_signed { x as i8 as i64 } else { x as i64 }, if y_signed { y as i8 as f64 } else { y as f64 })
             }
             Width::Word => {
-                let (x, y) = (bus.peek16(a), bus.peek16(a.wrapping_add(2)));
+                let (x, y) = (peek16(a), peek16(a.wrapping_add(2)));
                 (if x_signed { x as i16 as i64 } else { x as i64 }, if y_signed { y as i16 as f64 } else { y as f64 })
             }
         };

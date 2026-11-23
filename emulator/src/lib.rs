@@ -18,6 +18,7 @@
 pub mod builtin;
 pub mod bus;
 pub mod bus65;
+pub mod caldiff;
 pub mod cart;
 pub mod codediff;
 pub mod census;

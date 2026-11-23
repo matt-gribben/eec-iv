@@ -552,6 +552,16 @@ impl CodeCompare {
         }
     }
 
+    /// The B instruction aligned with the instruction at `site` in A's function `a_fn`.
+    pub fn b_line(&self, a_fn: u16, site: u16) -> Option<u16> {
+        self.lines(a_fn)?.1.iter().find(|l| l.a == Some(site)).and_then(|l| l.b)
+    }
+
+    /// The A instruction aligned with the instruction at `site` in B's function `b_fn`.
+    pub fn a_line(&self, b_fn: u16, site: u16) -> Option<u16> {
+        self.lines(self.a_of(b_fn)?)?.1.iter().find(|l| l.b == Some(site)).and_then(|l| l.a)
+    }
+
     /// Instructions in A's matched functions, and the same in B, over the whole image.
     pub fn totals(&self) -> Counts {
         self.pairs.iter().fold(Counts::default(), |t, p| Counts { same: t.same + p.counts.same, changed: t.changed + p.counts.changed, only_a: t.only_a + p.counts.only_a, only_b: t.only_b + p.counts.only_b })

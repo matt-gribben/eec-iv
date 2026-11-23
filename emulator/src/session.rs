@@ -63,6 +63,7 @@ use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Wa
 use crate::census;
 use crate::datainfo;
 use crate::draft::{self, Draft};
+use crate::caldiff::{self, CalSide, EntryDiff, Values};
 use crate::codediff::{CodeCompare, LineKind, Side};
 use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
@@ -584,6 +585,15 @@ pub enum Command {
     /// The aligned disassembly of the loaded image's function at `a` (its entry, or an address
     /// inside it) and its match.
     CompareFunction { a: u16 },
+    /// Every table, curve, scalar and flag either image's ledger names, where it is in the other
+    /// (`crate::caldiff`: same entry, byte alignment, or matched code) and how many of its
+    /// elements differ. `filter`: "changed", "all", or "missing" (found on one side only).
+    CompareCal { filter: String, limit: usize },
+    /// One entry's values on both sides in units (`table.spark_base`).
+    CompareEntry { entry: String },
+    /// Copies B's bytes of `entries` (or of every entry that differs, with `changed`) into the
+    /// loaded image at its own addresses, as `poke_cal` edits (logged as those edits).
+    CompareCopy { entries: Vec<String>, changed: bool },
     /// The lookup census (`crate::census`): runs the standard conditions (or those named), each in
     /// a session of its own on this image and its edits, and lists every lookup read with the
     /// conditions that read it, and the lookup calls none reached. `wiring` fills in the inputs
@@ -1107,6 +1117,15 @@ impl Command {
                 put("limit", (*limit).into());
             }
             Command::CompareFunction { a } => put("a", hex(*a)),
+            Command::CompareCal { filter, limit } => {
+                put("filter", filter.clone().into());
+                put("limit", (*limit).into());
+            }
+            Command::CompareEntry { entry } => put("entry", entry.clone().into()),
+            Command::CompareCopy { entries, changed } => {
+                put("entries", Value::List(entries.iter().map(|e| e.clone().into()).collect()));
+                put("changed", (*changed).into());
+            }
             Command::CompareRegions { mask_header, mask_fill, masks } => {
                 put("mask_header", (*mask_header).into());
                 put("mask_fill", (*mask_fill).into());
@@ -1248,6 +1267,10 @@ impl Command {
             | Command::CompareRegions { .. }
             | Command::CompareFunctions { .. }
             | Command::CompareFunction { .. }
+            | Command::CompareCal { .. }
+            | Command::CompareEntry { .. }
+            // Logged as the poke_cal edits it makes, so a replay needs no second image.
+            | Command::CompareCopy { .. }
             | Command::Census { .. }
             | Command::ReadHeat { .. }
             | Command::DataInfo { .. }
@@ -1402,6 +1425,9 @@ impl Command {
             Command::CompareRegions { .. } => "compare_regions",
             Command::CompareFunctions { .. } => "compare_functions",
             Command::CompareFunction { .. } => "compare_function",
+            Command::CompareCal { .. } => "compare_cal",
+            Command::CompareEntry { .. } => "compare_entry",
+            Command::CompareCopy { .. } => "compare_copy",
             Command::Census { .. } => "census",
             Command::Probe { .. } => "probe",
             Command::Sweep { .. } => "sweep",
@@ -2236,6 +2262,9 @@ impl Session {
             }
             Command::CompareFunctions { filter, limit } => self.compare_functions(&filter, limit),
             Command::CompareFunction { a } => self.compare_function(a),
+            Command::CompareCal { filter, limit } => self.compare_cal(&filter, limit),
+            Command::CompareEntry { entry } => self.compare_entry(&entry),
+            Command::CompareCopy { entries, changed } => self.compare_copy(&entries, changed),
             Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
             Command::Census { wiring, conditions, plant, heat } => {
                 let (v, h) = self.census(wiring, &conditions, plant, heat)?;
@@ -3679,6 +3708,114 @@ impl Session {
         ]))
     }
 
+    /// Runs `f` over the two images' calibration entries (`crate::caldiff`), with both sides.
+    fn with_cal<R>(&mut self, f: impl FnOnce(&CalSide, &CalSide, Vec<EntryDiff>) -> R) -> Result<R, String> {
+        // The function match carries entries the ledger and the alignment cannot (8061 only).
+        let has_code = self.code_compare().is_ok();
+        let (al, ma, mb) = self.alignment()?;
+        let other = self.other()?;
+        let code = if has_code { self.code_compare.as_ref().map(|c| &c.1) } else { None };
+        let (ba, bb) = (&self.st().cpu.bus, &other.st().cpu.bus);
+        let (fa, fb) = (|x: u16| ba.peek8(x), |x: u16| bb.peek8(x));
+        let a = CalSide { map: &ma, prog: self.program().ok(), ledger: self.naming_ledger(), byte: &fa };
+        let b = CalSide { map: &mb, prog: other.program().ok(), ledger: other.naming_ledger(), byte: &fb };
+        let es = caldiff::entries(&a, &b, &al, code);
+        Ok(f(&a, &b, es))
+    }
+
+    fn compare_cal(&mut self, filter: &str, limit: usize) -> Response {
+        check(["changed", "all", "missing"].contains(&filter), || format!("filter '{filter}': give changed, all or missing"))?;
+        let filter = filter.to_string();
+        self.with_cal(move |_, _, es| {
+            let found = es.iter().filter(|e| e.a.is_some() && e.b.is_some()).count();
+            let differ = es.iter().filter(|e| e.differs()).count();
+            let mut hows: Vec<(&'static str, usize)> = Vec::new();
+            for e in &es {
+                if let Some(h) = e.how {
+                    match hows.iter_mut().find(|x| x.0 == h.name()) {
+                        Some(x) => x.1 += 1,
+                        None => hows.push((h.name(), 1)),
+                    }
+                }
+            }
+            let rows: Vec<Value> = es
+                .iter()
+                .filter(|e| match filter.as_str() {
+                    "changed" => e.differs(),
+                    "missing" => e.a.is_none() || e.b.is_none(),
+                    _ => true,
+                })
+                .map(entry_row)
+                .collect();
+            let n = rows.len();
+            map([
+                ("entries", es.len().into()),
+                ("found", found.into()),
+                ("changed", differ.into()),
+                ("missing", (es.len() - found).into()),
+                ("how", map_vec(hows.iter().map(|&(k, v)| (k, v.into())).collect())),
+                ("filter", filter.clone().into()),
+                ("count", n.into()),
+                ("truncated", (n > limit).into()),
+                ("rows", Value::List(rows.into_iter().take(limit).collect())),
+            ])
+        })
+    }
+
+    fn compare_entry(&mut self, entry: &str) -> Response {
+        let entry = entry.to_string();
+        self.with_cal(move |a, b, es| {
+            let e = es.iter().find(|e| e.entry == entry).ok_or_else(|| format!("no entry {entry} on either side (compare_cal lists them)"))?;
+            let Value::Map(mut m) = entry_row(e) else { unreachable!() };
+            let list = |v: &[f64]| Value::List(v.iter().map(|&x| x.into()).collect());
+            let pts = |v: &[(f64, f64)]| Value::List(v.iter().map(|&(x, y)| Value::List(vec![x.into(), y.into()])).collect());
+            match caldiff::values(a, b, e) {
+                Some(Values::Table { rows, cols, row_name, col_name, unit, a, b }) => {
+                    let delta: Vec<f64> = a.iter().zip(&b).map(|(x, y)| y - x).collect();
+                    m.extend([("rows".into(), list(&rows)), ("cols".into(), list(&cols)), ("row_name".into(), row_name.into()), ("col_name".into(), col_name.into()), ("unit".into(), unit.into()), ("a_values".into(), list(&a)), ("b_values".into(), list(&b)), ("delta".into(), list(&delta))]);
+                }
+                Some(Values::Curve { x_unit, y_unit, a, b }) => {
+                    m.extend([("x_unit".into(), x_unit.into()), ("y_unit".into(), y_unit.into()), ("a_points".into(), pts(&a)), ("b_points".into(), pts(&b))]);
+                }
+                Some(Values::Scalar { unit, a, b }) => {
+                    m.extend([("unit".into(), unit.into()), ("a_values".into(), list(&a)), ("b_values".into(), list(&b))]);
+                }
+                Some(Values::Flag { bit, a, b }) => {
+                    m.extend([("bit".into(), bit.into()), ("a_value".into(), a.into()), ("b_value".into(), b.into())]);
+                }
+                None => {}
+            }
+            Ok(Value::Map(m))
+        })?
+    }
+
+    fn compare_copy(&mut self, entries: &[String], changed: bool) -> Response {
+        check(changed || !entries.is_empty(), || "name entries to copy, or send changed: true".into())?;
+        let want: Vec<String> = entries.to_vec();
+        let plan: Result<Vec<(String, u16, Vec<u8>)>, String> = self.with_cal(move |a, b, es| {
+            let mut out = Vec::new();
+            for w in &want {
+                check(es.iter().any(|e| &e.entry == w), || format!("no entry {w} on either side"))?;
+            }
+            for e in es.iter().filter(|e| want.contains(&e.entry) || (changed && e.differs())) {
+                let (addr, bytes) = caldiff::copy_bytes(a, b, e)?;
+                out.push((e.entry.clone(), addr, bytes));
+            }
+            Ok(out)
+        })?;
+        let plan = plan?;
+        let mut copied = Vec::new();
+        for (entry, addr, bytes) in plan {
+            let n = bytes.len();
+            // Through `execute`, so each edit is logged as a poke_cal of its own.
+            for (k, chunk) in bytes.chunks(MAX_BYTES).enumerate() {
+                self.execute(Command::PokeCal { addr: addr + (k * MAX_BYTES) as u16, bytes: chunk.to_vec() })?;
+            }
+            copied.push(map([("entry", entry.into()), ("addr", hex(addr)), ("bytes", n.into())]));
+        }
+        Ok(map([("count", copied.len().into()), ("copied", Value::List(copied)), ("edits", self.st().edits.len().into())]))
+    }
+
     // -------------------------------------------------------------------------- probes
 
     /// Parses the watch expressions (refusing a bad one before anything runs).
@@ -4974,6 +5111,23 @@ fn mask_list(masks: &[(u16, u16)]) -> Value {
 }
 
 /// A region as the protocol gives it.
+/// One row of `compare_cal`.
+fn entry_row(e: &EntryDiff) -> Value {
+    let side = |r: &Option<Region>| r.as_ref().map_or(Value::Null, |r| map([("lo", hex(r.lo)), ("hi", hex(r.hi))]));
+    map([
+        ("entry", e.entry.clone().into()),
+        ("name", e.name.clone().into()),
+        ("kind", e.kind.name().into()),
+        ("a", side(&e.a)),
+        ("b", side(&e.b)),
+        ("how", e.how.map(|h| h.name()).into()),
+        ("changed", e.changed.into()),
+        ("elements", e.elements.into()),
+        ("max_delta", e.max_delta.into()),
+        ("differs", e.differs().into()),
+    ])
+}
+
 fn region_value(r: &Region) -> Value {
     let layout = match r.layout {
         crate::regions::Layout::Plain => Value::Null,

@@ -5,7 +5,9 @@ the same day (branch `claude/youthful-pascal-u5s7u8`), with analysis-workbench H
 the session's `compare_load`, `compare_bytes` and `compare_regions`, and the UI's Compare window
 (File > Compare with…); see "CMP1 as built" under Phases. **CMP2 built** 2026-11-23:
 `src/codediff.rs`, the session's `compare_functions` and `compare_function`, and the Compare
-window's Functions view; see "CMP2 as built". Nothing else below is implemented except what
+window's Functions view; see "CMP2 as built". **CMP3 built** the same day, without export:
+`src/caldiff.rs`, the session's `compare_cal`, `compare_entry` and `compare_copy`, and the Compare
+window's Calibration view; see "CMP3 as built". Nothing else below is implemented except what
 "Already in place" lists.
 **Scope:** `eec-emu` core (new `src/compare.rs`), the command layer, `eec-ui` (a Compare window).
 **Builds on:** [analysis-workbench.md](./analysis-workbench.md) (program database, hex view,
@@ -256,6 +258,60 @@ and in the overview strip, and nothing decorative.
   (CMP3 uses the byte alignment and the matched functions); RAM variables compared by address
   only, so two strategies that put the same variable at different registers show it as changed.
 
+### CMP3 as built (2026-11-23)
+
+- **Entries** (`src/caldiff.rs`) are the ledger entries of the region map on each side (tables,
+  curves, scalars, flags), each with its own extent: a curve ends at its own sentinel, so the
+  same curve can be 6 bytes in one catch code and 8 in another. An entry is found on the other
+  side, most certain first:
+  - by the same entry in that side's ledger (two images of one strategy);
+  - by the byte alignment, when it carries the entry's start and end across at the same length;
+  - by the matched code: the instructions that form or read the entry's address
+    (`addr` and `read` xrefs) are carried through CMP2's aligned lines. The aligned instructions
+    must form or read a single address on the other side.
+
+  This is §4's "calibration mapping" from matched call sites, generalised to any instruction
+  that forms the address, not only lookup calls. Each entry counts the elements that differ:
+  cells, curve points (points only one side has count as different), scalar elements, or the
+  flag's bit. Tables and scalars also give the largest B − A in units.
+- **Values** in units come from the definition of whichever side's ledger has the entry: a
+  table's cells on both sides with its axes, a curve's points, a scalar's elements, a flag's
+  bit. `tables::read_function_with` reads a curve from any byte source.
+- **Copy across** writes B's bytes of an entry at A's address, as `poke_cal` edits. In the
+  session each edit is logged as a `poke_cal`, not as `compare_copy`, so a replay needs no
+  second image. A flag copies its bit only. When the two extents differ in length (a curve's
+  sentinel moved), the longer is copied, so A ends as B does. A copy that would run into
+  another entry is refused.
+- **Proofs** (`tests/caldiff_cmp3.rs`):
+  - A9L ← A9M and D3D ← X3Z (GUFB catch codes): every entry is found by name. Copying the 9
+    (and 83) entries that differ leaves none differing, and no byte that still differs lies in
+    a ledger entry. What remains is the header (the checksum fix) and the undefined bytes CMP1
+    listed: 1 range and 84 ranges. The log holds the copies as `poke_cal`.
+  - GUFB into GUFA (A9S, which has no ledger): 196 of 197 entries found (194 by alignment, 2 by
+    code). GUFA's own bench census needs the wiring, taken from the GUFB ledger's signals.
+    Every table and curve GUFB's census lists lands at an address GUFA's census lists, with the
+    same lookup kind: 23 tables and 89 curves, none missing. The tables have the ledger's column
+    count wherever a condition read them (16). `table.spark_base` copied into GUFA reads back
+    as GUFB's cells.
+  - `compare_entry` gives `table.spark_base` in ° BTDC with A9M's 6 changed cells; unknown
+    entries are refused.
+- **UI:** the Compare window's Calibration view lists the entries (changed, all, or found on one
+  side only), with how each was found in its tooltip. The detail shows:
+  - a table as A, B or the change, with its axes;
+  - a curve as both curves on one plot, in the diff colours, with the points side by side;
+  - a scalar's or flag's values.
+
+  "Copy B to A" and "Copy all changed" write into the main window's machine
+  (`Machine::poke_cal`, so the engine runs B's values); "Undo copies" puts A's bytes back. The
+  UI had no calibration edit before. Seen on screen: A9L against A9M (9 differ, a copy of all
+  leaves 0, undo brings back 9), and GUFA against A9L (19 differ, entries found by alignment).
+- **Not in CMP3:**
+  - Export of the edited image, and its checksum fix: workbench phase 5, not built.
+  - Table cells compared by axis value when the two sides' axes differ: cells are compared by
+    position, and the axes come from the side whose ledger has the entry.
+  - Copy from A to B: the compared image is read-only; swap the images to copy the other way.
+  - The ledger port (LW3).
+
 ## Decisions (agreed with the owner, 2026-11-22)
 
 1. **Hex view and compare are built together:** HX1 (analysis-workbench) and CMP1 at once, the hex
@@ -268,5 +324,5 @@ and in the overview strip, and nothing decorative.
 
 ## Next step
 
-CMP3: the calibration entry list in units, table and curve diffs, and copy across, relocated
-through CMP2's matched functions and the byte alignment.
+CMP4: lockstep runs of both images, first divergence and the calibration bisect. Export of an
+edited image waits for workbench phase 5.

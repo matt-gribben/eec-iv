@@ -235,6 +235,9 @@ fn every_command_round_trips_through_json() {
             C::CompareRegions { .. } => "compare_regions",
             C::CompareFunctions { .. } => "compare_functions",
             C::CompareFunction { .. } => "compare_function",
+            C::CompareCal { .. } => "compare_cal",
+            C::CompareEntry { .. } => "compare_entry",
+            C::CompareCopy { .. } => "compare_copy",
             C::Census { .. } => "census",
             C::Probe { .. } => "probe",
             C::Sweep { .. } => "sweep",
@@ -380,6 +383,9 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"compare_regions","mask_header":true,"mask_fill":true,"masks":[["0x9000","0x9001"]]}),
         json!({"cmd":"compare_functions","filter":"changed","limit":20}),
         json!({"cmd":"compare_function","a":"0x222E"}),
+        json!({"cmd":"compare_cal","filter":"all","limit":5}),
+        json!({"cmd":"compare_entry","entry":"table.spark_base"}),
+        json!({"cmd":"compare_copy","entries":["table.spark_base"],"changed":false}),
         json!({"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9580","bytes":"7F"},{"cmd":"set_ad","channel":7,"counts":300}],"watch":["ram.saftot","R54"],"seconds":0.5}),
         json!({"cmd":"sweep","channel":8,"from":100,"to":900,"steps":4,"watch":["ram.ect"],"seconds":0.5}),
         json!({"cmd":"axis","addr":"0x9574"}),
@@ -450,7 +456,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 113, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 116, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

@@ -391,6 +391,9 @@ pub struct Machine {
     /// Executions per instruction address while the Program window counts them (`None`: not
     /// counted, and no cost).
     pub coverage: Option<Vec<u32>>,
+    /// Calibration bytes written into the loaded image (the Compare window's copies), each with
+    /// the bytes it replaced, oldest first; a load clears them.
+    pub cal_edits: Vec<(u16, Vec<u8>)>,
     /// The loaded image's reached code and identity (one walk at load), for lookup details.
     walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
@@ -445,6 +448,7 @@ impl Default for Machine {
             preview: None,
             program: std::cell::OnceCell::new(),
             coverage: None,
+            cal_edits: Vec::new(),
             walk: None,
             baseline: [0; 256],
             generation: 0,
@@ -487,6 +491,7 @@ impl Machine {
         self.verified_definition = self.definition.clone();
         self.preview = None;
         self.program = std::cell::OnceCell::new();
+        self.cal_edits.clear();
         if let Some(c) = self.coverage.as_mut() {
             c.iter_mut().for_each(|x| *x = 0);
         }
@@ -1117,6 +1122,28 @@ impl Machine {
         }
         if let Some(input) = self.cpu.as_mut().and_then(|c| c.bus.periph.ad_inputs.get_mut(ch)) {
             *input = v;
+        }
+    }
+
+    /// Writes `bytes` into the loaded image at `addr` (inside the image only), keeping the old
+    /// bytes for [`Machine::undo_cal_edits`].
+    pub fn poke_cal(&mut self, addr: u16, bytes: &[u8]) -> Result<(), String> {
+        let cpu = self.cpu.as_mut().ok_or("No ROM")?;
+        let end = addr as usize + bytes.len();
+        if (addr < cpu.bus.rom_start) || end > 0x10000 {
+            return Err(format!("{addr:04X} is outside the image"));
+        }
+        let old = cpu.bus.mem[addr as usize..end].to_vec();
+        cpu.bus.mem[addr as usize..end].copy_from_slice(bytes);
+        self.cal_edits.push((addr, old));
+        Ok(())
+    }
+
+    /// Puts back every byte [`Machine::poke_cal`] changed, newest first.
+    pub fn undo_cal_edits(&mut self) {
+        let Some(cpu) = self.cpu.as_mut() else { return };
+        while let Some((addr, old)) = self.cal_edits.pop() {
+            cpu.bus.mem[addr as usize..addr as usize + old.len()].copy_from_slice(&old);
         }
     }
 

@@ -17,6 +17,7 @@ use eec_emu::compare::{DiffKind, DiffRange};
 use eec_emu::ledger::{self, RamLoc, StrategyLedger};
 use eec_emu::regions::{Layout, Region, RegionKind, RegionMap};
 use eec_emu::tables::Width;
+use eec_emu::caldiff::{CalSide, EntryDiff};
 use eec_emu::codediff::{CodeCompare, Line, LineKind, Round, Side as CodeSide};
 use eec_emu::Cpu;
 
@@ -391,6 +392,8 @@ pub struct Side {
     pub ledger: Option<String>,
     /// Its program database (a loaded B side; A's is the machine's).
     pub program: Option<std::sync::Arc<eec_emu::program::Program>>,
+    /// Its verified ledger (a loaded B side; A's is the machine's naming ledger).
+    pub ledger_ref: Option<&'static StrategyLedger>,
 }
 
 /// The addresses a file of `len` bytes maps to (the session's rule): a 64 KB file from 0x2000,
@@ -423,13 +426,14 @@ impl Side {
             calibration: id.calibration.short(),
             ledger: ledger.map(|l| l.short_name.clone()),
             program: Some(std::sync::Arc::new(eec_emu::program::Program::build(&bus, &map))),
+            ledger_ref: ledger,
         })
     }
 
     /// The side of a running machine (its ROM now, its recorded lookups in the map).
     pub fn of_machine(name: &str, image_len: usize, cpu: &Cpu, map: RegionMap, strategy: String, ledger: Option<String>) -> Side {
         let (first, last) = mapped_range(image_len);
-        Side { name: name.to_string(), bytes: (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect(), first, last, map, strategy, calibration: String::new(), ledger, program: None }
+        Side { name: name.to_string(), bytes: (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect(), first, last, map, strategy, calibration: String::new(), ledger, program: None, ledger_ref: None }
     }
 
     fn span(&self) -> &[u8] {
@@ -540,6 +544,55 @@ pub struct CodeLine {
 pub fn code_lines(cc: &CodeCompare, a: &Side, b: &Side, entry: u16) -> Vec<CodeLine> {
     let text = |s: &Side, x: Option<u16>| x.map_or_else(String::new, |x| eec_emu::decode::decode(x, |y| s.bytes[y as usize]).to_string());
     cc.lines(entry).map_or_else(Vec::new, |(_, ls)| ls.into_iter().map(|l| CodeLine { a_text: text(a, l.a), b_text: text(b, l.b), line: l }).collect())
+}
+
+// ------------------------------------------------------------------------- calibration compare
+
+/// Which entries the Calibration list shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalFilter {
+    Changed,
+    All,
+    /// Found on one side only.
+    Missing,
+}
+
+impl CalFilter {
+    pub const ALL: [CalFilter; 3] = [CalFilter::Changed, CalFilter::All, CalFilter::Missing];
+    pub fn label(self) -> &'static str {
+        match self {
+            CalFilter::Changed => "Changed",
+            CalFilter::All => "All",
+            CalFilter::Missing => "One side",
+        }
+    }
+    pub fn keeps(self, e: &EntryDiff) -> bool {
+        match self {
+            CalFilter::Changed => e.differs(),
+            CalFilter::All => true,
+            CalFilter::Missing => e.a.is_none() || e.b.is_none(),
+        }
+    }
+}
+
+/// Runs `f` with the calibration sides of A (with the machine's program database and naming
+/// ledger) and B.
+pub fn with_cal<R>(a_prog: Option<&eec_emu::program::Program>, a_ledger: Option<&StrategyLedger>, a: &Side, b: &Side, f: impl FnOnce(&CalSide, &CalSide) -> R) -> R {
+    let (fa, fb) = (|x: u16| a.bytes[x as usize], |x: u16| b.bytes[x as usize]);
+    let ca = CalSide { map: &a.map, prog: a_prog, ledger: a_ledger, byte: &fa };
+    let cb = CalSide { map: &b.map, prog: b.program.as_deref(), ledger: b.ledger_ref, byte: &fb };
+    f(&ca, &cb)
+}
+
+/// Every ledger entry of either side, found on the other (`eec_emu::caldiff`).
+pub fn cal_entries(a_prog: Option<&eec_emu::program::Program>, a_ledger: Option<&StrategyLedger>, a: &Side, b: &Side, al: &eec_emu::compare::Alignment, code: Option<&CodeCompare>) -> Vec<EntryDiff> {
+    with_cal(a_prog, a_ledger, a, b, |ca, cb| eec_emu::caldiff::entries(ca, cb, al, code))
+}
+
+/// A number for a cell or a value: no trailing zeros, at most `decimals` places.
+pub fn number(v: f64, decimals: usize) -> String {
+    let s = format!("{v:.decimals$}");
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
 }
 
 /// The read heat of `lo..=hi` in `cells` cells, each 0 to 1: log of the cell's reads over log
@@ -722,6 +775,34 @@ mod tests {
         assert_eq!(marked.len(), 4, "{marked:?}");
         assert!(marked.iter().any(|m| m.0 == LineKind::Changed && m.1.starts_with("jnb") && m.2.ends_with("433f")), "{marked:?}");
         assert!(marked.iter().any(|m| m.0 == LineKind::OnlyA && m.1.starts_with("scall")), "{marked:?}");
+    }
+
+    /// CMP3: A9L against A9M, nine entries differ (spark_base's six cells among them), and
+    /// copying B's bytes of each makes them the same.
+    #[test]
+    fn calibration_of_two_catch_codes() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv");
+        let (Ok(a), Ok(b)) = (std::fs::read(root.join("openeec-A9L/A9L.bin")), std::fs::read(root.join("eecanalyzer/GUFB/A9M.BIN"))) else { return };
+        let reg = eec_emu::ledger::Registry::builtin();
+        let (sa, sb) = (Side::load("A9L.bin", &a, reg).unwrap(), Side::load("A9M.BIN", &b, reg).unwrap());
+        let c = compare(&sa, &sb, true, true);
+        let es = cal_entries(sa.program.as_deref(), sa.ledger_ref, &sa, &sb, &c.alignment, None);
+        let changed: Vec<&EntryDiff> = es.iter().filter(|e| CalFilter::Changed.keeps(e)).collect();
+        assert_eq!(changed.len(), 9);
+        let spark = changed.iter().find(|e| e.entry == "table.spark_base").unwrap();
+        assert_eq!(spark.changed, 6);
+        let v = with_cal(None, sa.ledger_ref, &sa, &sb, |ca, cb| eec_emu::caldiff::values(ca, cb, spark)).unwrap();
+        assert!(matches!(v, eec_emu::caldiff::Values::Table { .. }));
+        let mut image = a.clone();
+        for e in &changed {
+            let (addr, bytes) = with_cal(None, sa.ledger_ref, &sa, &sb, |ca, cb| eec_emu::caldiff::copy_bytes(ca, cb, e)).unwrap();
+            image[addr as usize - 0x2000..addr as usize - 0x2000 + bytes.len()].copy_from_slice(&bytes);
+        }
+        // A curve's extent follows its bytes, so the region map is built again (as the window does).
+        let sa = Side::load("A9L.bin", &image, reg).unwrap();
+        let es = cal_entries(sa.program.as_deref(), sa.ledger_ref, &sa, &sb, &c.alignment, None);
+        assert_eq!(es.iter().filter(|e| e.differs()).count(), 0);
+        assert_eq!((number(1.50, 2), number(2.0, 1), number(-0.25, 2)), ("1.5".into(), "2".into(), "-0.25".into()));
     }
 
     /// HX1: the Definition tree's live RPM is the dashboard's.

@@ -20,8 +20,9 @@ overview strip's heat channel (see "HX2 as built"). **HX3 built** the same day: 
 `draft_preview` and `view_as`, the Authoring window's Text mode and Preview, and the Hex window's
 View tab (see "HX3 as built"). **AN1 built** the same day: `src/slice.rs`, the session's `slice`
 and `find_value` (with `find` from HX2), and the UI's Program window (see "AN1 as built").
-strategy-compare **CMP2** (function matching and the code diff) is built too (see
-strategy-compare.md "CMP2 as built").
+strategy-compare **CMP2** (function matching and the code diff) and **CMP3** (the calibration
+diff and copy across, without export) are built too (see strategy-compare.md "CMP2 as built" and
+"CMP3 as built").
 Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.

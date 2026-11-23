@@ -388,6 +388,24 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("a", "address", Required, "the function's entry in the loaded image, or an address inside it")],
     },
     CommandSpec {
+        name: "compare_cal",
+        about: "Every table, curve, scalar and flag either image's ledger names, where it is in the other (same entry, byte alignment, or matched code), and how many of its elements differ.",
+        fields: &[
+            f("filter", "changed, all or missing", Optional, "missing: found on one side only; default changed"),
+            f("limit", "integer", Optional, "rows listed; default 500"),
+        ],
+    },
+    CommandSpec {
+        name: "compare_entry",
+        about: "One calibration entry's values on both sides in units: a table's cells and delta, a curve's points, a scalar's or flag's values.",
+        fields: &[f("entry", "entry path", Required, "table.spark_base")],
+    },
+    CommandSpec {
+        name: "compare_copy",
+        about: "Copies the compared image's bytes of the entries named (or of every entry that differs) into the loaded image at its own addresses, as poke_cal edits.",
+        fields: &[f("entries", "list of entry paths", Optional, ""), f("changed", "true or false", Optional, "every entry that differs; default false")],
+    },
+    CommandSpec {
         name: "census",
         about: "The lookup census: runs the standard conditions (koeo, crank, idle, part, wot, decel, cold), each in a session of its own, and lists every lookup read and every lookup call none reached, as census.tsv rows.",
         fields: &[
@@ -1344,6 +1362,9 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         },
         "compare_functions" => Command::CompareFunctions { filter: a.opt("filter", string)?.unwrap_or_else(|| "all".into()), limit: a.opt("limit", usizev)?.unwrap_or(500) },
         "compare_function" => Command::CompareFunction { a: a.req("a", addr)? },
+        "compare_cal" => Command::CompareCal { filter: a.opt("filter", string)?.unwrap_or_else(|| "changed".into()), limit: a.opt("limit", usizev)?.unwrap_or(500) },
+        "compare_entry" => Command::CompareEntry { entry: a.req("entry", string)? },
+        "compare_copy" => Command::CompareCopy { entries: a.opt("entries", string_list)?.unwrap_or_default(), changed: a.opt("changed", boolean)?.unwrap_or(false) },
         "a9l_readings" => Command::A9lReadings,
         "codes" => Command::Codes,
         "routine" => {
