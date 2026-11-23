@@ -51,8 +51,21 @@ means none), else the repository's `research/09-calibrations`, found above the c
 or the executable, so they match A9L to GUFB when run from the repository. `--no-ledgers` reads
 no folder. Either way a ledger beside the ROM file is read first (`<stem>.ledger.toml`, else
 `ledger.toml` in its folder, else in the folder above a `roms` folder), so a repository image
-finds its strategy's ledger with no folder at all. The UI reads the library folders of its settings file (`library = <path>` lines in
-`ui-settings`) and `EEC_LEDGERS_DIR`. The tests read the repository folder at run time.
+finds its strategy's ledger with no folder at all. The tests read the repository folder at run time.
+
+**The UI and ledgers.** The UI reads its library folders (File > Add Library Folder…, removed from
+File > Library Folders; kept as `library = <path>` lines in `ui-settings`) and `EEC_LEDGERS_DIR`
+at start-up. On a fresh install there is none: add `research/09-calibrations` to match the
+repository's strategies. Opening a ROM reads the ledger beside it first; where there is none, the
+UI writes one there, `<stem>.ledger.toml`: extending the library's ledger of the image's strategy,
+else a base ledger from the image's bytes (with `<stem>.code.sig`), ready to be filled in by hand
+or by an agent on eec-bench. A folder that cannot be written keeps the ledger for the session.
+Every ledger read or written beside a ROM, and every library ledger, is recorded in a small index,
+`ledger-index` in `~/Library/Application Support/eec-emu/` (or `$XDG_DATA_HOME/eec-emu/`), next to
+`ui-settings` and the routines; `EEC_LEDGER_INDEX` names another file. A ledger the index knows is
+found again for later copies of the same strategy even after its folder is no longer a library
+folder. A click on the ROM chip shows the strategy, its vehicle, where its ledger is and what it
+declares.
 `eec-run <rom> --write-ledger` writes a ledger beside the ROM file and exits: `<stem>.ledger.toml`
 extending the ledger of the image's strategy when the ledgers have one, else a base ledger from the
 image's bytes (with `<stem>.code.sig`; `<stem>.group.toml` for 8065 code). It prints the path, and

@@ -148,8 +148,10 @@ corpus key, member hash or code-signature slice.
     same set. `Session::with_registry` gives a session a registry directly (the tests use it).
   - `eec-run`: `--ledgers DIR`, `--no-ledgers`, and the same default folder.
   - UI: the library folders of its settings (`library = <path>` lines) and `EEC_LEDGERS_DIR`,
-    read with `scan_dirs` at start-up; a file that does not load gives one toast and a line on
-    stderr.
+    read with `scan_dirs` at start-up and again when File > Add Library Folder… adds one or File
+    > Library Folders removes one; a file that does not load gives one toast and a line on
+    stderr. Each scan replaces the user index's library lines (§1.6). An open reads the ledger
+    beside the ROM first and writes one where none is (§6.6).
 
 ### 1.4 Generated constants (deleted)
 
@@ -1425,8 +1427,10 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 
-  It returns the tooltip on refusal: `Unknown strategy` first, then the capability's tooltip
-  from §6.1.
+  It returns the tooltip on refusal. A matched profile that lacks the capability gives that
+  capability's tooltip from §6.1, even when the identity walk failed (P3MA, a stub matched by its
+  key); otherwise a failed walk gives `Unknown strategy`, and no profile the capability's tooltip
+  (`gates::lacks`, 2026-11-23; before, `Unknown strategy` came first).
 - **Every control in the list renders disabled with that tooltip.** Each one stays visible: the
   Vehicle selector is shown always, with Bench and Engine disabled.
 - Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
@@ -1461,6 +1465,35 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 
   None of these is replaced by other prose. ui-polish §1 is the rule; 4a removes only the
   strings tied to the gates it moves, and §10.6 lists them.
+
+- **Opening a ROM (2026-11-23, `ledger-beside-rom.md` U6).** `Machine::load` finds the strategy
+  with `library::locate` (§5.1), through the library folders and then the user index
+  (`IndexLibrary`, §1.6). The app gives the machine the index (`Machine::set_index`); with it an
+  open also writes:
+  - nothing when a ledger is beside the ROM, or when the image's own `S.ledger.toml` does not
+    match it (the user decides);
+  - otherwise `library::ledger_to_write`: an extends ledger (§4.21) of the strategy the library
+    or the index holds, else a base ledger (§14.12), as `S.ledger.toml` beside the ROM. A shared
+    `ledger.toml` of another strategy is passed over: the written file is used, and the open keeps
+    the mismatch mark (the next open reads the written file);
+  - a folder that cannot be written keeps the ledger in memory (`library::in_memory`, origin
+    `memory`) and gives one Info toast per folder, "Ledger kept for this session", the folder on
+    stderr;
+  - nothing for an image whose ledger is refused (it does not load, or a base ledger of an image
+    whose identity verdict is not ok): the ROM runs with what the lookup found.
+
+  What was read or written beside a ROM is recorded in the index. A machine with no index (every
+  unit test) only reads. Nothing here fails a load.
+- **The identity card.** A click on the ROM chip opens a popover. `gates::identity_rows` builds
+  its rows: Strategy (`short_name`, then the strategy in brackets when it differs), Vehicle (the
+  summary of the application covering the image's member, else the strategy's first, cut at its
+  first `;`; `--` when it holds UNKNOWN), Ledger ("Beside ROM", "Library", "Written", "This
+  session", "Does not match", "Parent not found"; the file in the tooltip), Library (the folder
+  count; the paths in the tooltip), then Definition, Dashboard, Self-test, Key cycle, Engine and
+  DCL: a tick when declared, else `--` with the capability's tooltip (`gates::lacks`). The rows
+  are text, never controls. The chip carries a mark only when the file beside the ROM does not
+  match it ("Ledger does not match this ROM") or extends a strategy the app does not hold
+  ("Parent ledger not found").
 
 ---
 

@@ -22,10 +22,11 @@ Labels as in the corpus: **FACT** (strategy code, a run log, Ford's HWREF, cited
 | Ten session commands, `dcl` in `info` | `src/session.rs` |
 | The same commands over JSON | `bench/src/lib.rs`, `bench/README.md` |
 
-Nothing else changes. No other strategy gets a profile, the built-in registry stays GUFB alone (so
-the DCL commands work only after `ledgers {dir}` loads the research ledgers; the UI, which uses the
-built-in registry, sees no `dcl` capability), and a session that never attaches the link runs
-exactly as before.
+Nothing else changes. No other strategy gets a profile, and a session that never attaches the link
+runs exactly as before. (Since 2026-11-23 nothing is built in, `ledger-format.md` §1.2: a session
+finds X1L's or CBAZA's ledger beside the image or in its library folder. The UI finds it the same
+way and shows the declared `dcl` capability as a tick on its identity card; it has no DCL panel,
+`ledger-beside-rom.md` D19.)
 
 ## 2. Evidence for each command
 
