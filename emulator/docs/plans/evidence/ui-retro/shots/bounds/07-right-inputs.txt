@@ -1,6 +1,8 @@
 @break-on 722 37 69 20
+@follow 602 39 72 15
 @key-start 35 503 9 24
 @readout-ect 518 610 72 20
+@rom-name 1146 6 126 20
 @tb-key 323 7 160 18
 @tb-key-cycle 255 6 59 20
 @tb-open 8 6 68 20
@@ -18,8 +20,7 @@ pip-row 8 557 330 22
 right-select 929 37 194 20
 run-chip 8 801 232 18
 status 0 799 1280 21
-status-counters 712 801 560 18
-status-phase 502 801 67 18
+status-counters 619 801 653 18
 toolbar 0 0 1280 32
 veh-phase 0 529 1280 23
 vehicle-readouts 518 557 716 216

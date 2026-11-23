@@ -8,17 +8,15 @@ use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
-use crate::machine::{Command, Machine, Origin, Rom, StopReason};
+use crate::machine::{Command, LampAnchor, Machine, Origin, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use crate::settings::{self, Settings};
-use gpui_kit::component::alert::Alert;
 use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -218,8 +216,8 @@ pub enum BannerKind {
     Error,
 }
 
-/// A load failure or a ROM size notice (§3.1 message channels): an overlay under the toolbar,
-/// so it never moves the panels.
+/// A load failure or a ROM size notice (§3.1 message channels): a chip in the toolbar's free
+/// space, so it never moves or covers the panels.
 pub struct Banner {
     pub kind: BannerKind,
     pub text: SharedString,
@@ -309,6 +307,14 @@ pub struct EecApp {
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
+    /// The machine state this draw's MIL and LSO lamps count from: they light for a bit high at
+    /// any time since (`Machine::lso_lit`). Set by `lamp` at each draw.
+    pub(crate) lamp_since: u64,
+    lamp: LampAnchor,
+    /// The screenshot harness's simulated time: the `now` of the frame it last drove, which
+    /// [`EecApp::now`] returns in place of the wall clock.
+    #[cfg(all(test, feature = "shots"))]
+    sim_now: Option<Instant>,
     pub(crate) banner: Option<Banner>,
     /// Why the emulator last stopped by itself (breakpoint, illegal opcode, watchdog reset), for
     /// the run chip; Run, Step, Reset, Key cycle and Open clear it.
@@ -498,6 +504,10 @@ impl EecApp {
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
+            lamp_since: 0,
+            lamp: LampAnchor::default(),
+            #[cfg(all(test, feature = "shots"))]
+            sim_now: None,
             banner: None,
             stop: None,
             toasts: Vec::new(),
@@ -549,11 +559,8 @@ impl EecApp {
 
         let path = args.rom.clone().or_else(|| Some(PathBuf::from(DEFAULT_ROM)).filter(|p| p.is_file()));
         if let Some(path) = path {
-            let detail = display_path(&path);
-            match Rom::from_path(path) {
-                Ok(rom) => app.load_rom(rom),
-                Err(e) => app.set_banner_detail(BannerKind::Error, e, detail),
-            }
+            let rom = Rom::from_path(path.clone());
+            app.opened(&path, rom);
         }
         if args.run && app.machine.cpu.is_some() {
             app.start_run();
@@ -607,6 +614,15 @@ impl EecApp {
 
     // ------------------------------------------------------------------ commands
 
+    /// A ROM read from `path` (the command line, Open ROM): loaded, or the read error as a banner
+    /// with the path in its tooltip (the machine, if any, carries on).
+    pub(crate) fn opened(&mut self, path: &Path, rom: Result<Rom, String>) {
+        match rom {
+            Ok(rom) => self.load_rom(rom),
+            Err(e) => self.set_banner_detail(BannerKind::Error, e, display_path(path)),
+        }
+    }
+
     pub(crate) fn load_rom(&mut self, rom: Rom) {
         let (name, size) = (rom.name.clone(), rom.image.len());
         if size == 0 {
@@ -644,10 +660,20 @@ impl EecApp {
         }
     }
 
+    /// The app's clock: the wall clock, or under the screenshot harness the simulated time of the
+    /// frame it drives, so no timestamp the app takes reads the wall clock inside a simulated run.
+    fn now(&self) -> Instant {
+        #[cfg(all(test, feature = "shots"))]
+        if let Some(t) = self.sim_now {
+            return t;
+        }
+        Instant::now()
+    }
+
     pub(crate) fn rebase_clock(&mut self) {
         self.pacer.reset();
         self.meter.reset();
-        self.last_tick = Instant::now();
+        self.last_tick = self.now();
     }
 
     pub(crate) fn start_run(&mut self) {
@@ -669,7 +695,15 @@ impl EecApp {
 
     pub(crate) fn pause(&mut self) {
         self.running = false;
+        self.lamps_from_now();
         self.show_pc(true);
+    }
+
+    /// The lamps count from now: paused they show the latch, and after a step what the step set.
+    fn lamps_from_now(&mut self) {
+        let now = self.machine.lamp_clock();
+        self.lamp = LampAnchor::at(now);
+        self.lamp_since = now;
     }
 
     pub(crate) fn toggle_run(&mut self) {
@@ -730,6 +764,7 @@ impl EecApp {
         }
         self.running = false;
         self.stop = None; // a new stop from this step replaces it below
+        self.lamps_from_now();
         let out = self.machine.step();
         if let Some(r) = out.stop {
             self.stopped(r);
@@ -774,7 +809,10 @@ impl EecApp {
     fn after_key_cycle(&mut self) {
         self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
         self.stop = None;
-        self.rebase_clock();
+        // Inside a frame (a routine's key cycle) `last_tick` is that frame's start, and from Cmd-K
+        // under one tick old: only the pacer and meter restart, so no catch-up burst follows.
+        self.pacer.reset();
+        self.meter.reset();
         self.show_pc(true);
     }
 
@@ -1101,13 +1139,10 @@ impl EecApp {
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let detail = display_path(&path);
-            let rom = cx.background_executor().spawn(async move { Rom::from_path(path) }).await;
+            let read = path.clone();
+            let rom = cx.background_executor().spawn(async move { Rom::from_path(read) }).await;
             let _ = this.update(cx, |this, cx| {
-                match rom {
-                    Ok(rom) => this.load_rom(rom),
-                    Err(e) => this.set_banner_detail(BannerKind::Error, e, detail),
-                }
+                this.opened(&path, rom);
                 cx.notify();
             });
         })
@@ -1117,6 +1152,11 @@ impl EecApp {
     // ------------------------------------------------------------------ run loop
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Under the harness a timer wake (a hover's test clock) runs a frame at the simulated time.
+        #[cfg(all(test, feature = "shots"))]
+        if let Some(t) = self.sim_now {
+            return self.frame(t, &move || t, window, cx);
+        }
         self.frame(Instant::now(), &Instant::now, window, cx);
     }
 
@@ -1216,10 +1256,10 @@ impl EecApp {
         let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
         if self.machine.break_on.watchdog {
             self.seen_wd_resets = resets; // the run chip already says so
-        } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| t.elapsed() >= WD_TOAST_EVERY) {
+        } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| self.now().duration_since(t) >= WD_TOAST_EVERY) {
             let n = resets - self.seen_wd_resets;
             self.seen_wd_resets = resets;
-            self.last_wd_toast = Some(Instant::now());
+            self.last_wd_toast = Some(self.now());
             struct WdToast;
             window.push_notification(
                 Notification::warning(watchdog_toast(n, resets)).id::<WdToast>(),
@@ -1234,12 +1274,16 @@ impl EecApp {
 impl EecApp {
     /// Runs the loop for `wall` of simulated wall time, one [`TICK`] frame at a time, as the
     /// timer task would with every frame on time: the same budgets, routine polling and slider
-    /// syncs, but reproducible.
+    /// syncs, but reproducible. Inside, [`EecApp::now`] is the frame's own time, so a rebase (a
+    /// routine's key cycle, a speed change) never reads the wall clock into the run.
     pub(crate) fn run_for(&mut self, wall: Duration, window: &mut Window, cx: &mut Context<Self>) {
-        let mut t = self.last_tick;
+        let mut t = self.sim_now.unwrap_or(self.last_tick);
         for _ in 0..wall.as_millis() / TICK.as_millis() {
             t = t.max(self.last_tick) + TICK;
             let now = t;
+            self.sim_now = Some(now);
+            // A draw before every frame, as the harness's shots take one frame per draw.
+            self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
             self.frame(now, &move || now, window, cx);
         }
     }
@@ -1319,6 +1363,7 @@ impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
+        self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
         let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);
@@ -1326,33 +1371,6 @@ impl Render for EecApp {
         }
         let c = theme::tok().c;
         let (bg, fg) = (c.bg, c.text);
-
-        let banner = self.banner.as_ref().map(|b| {
-            let t = theme::tok();
-            let (alert, role) = match b.kind {
-                BannerKind::Info => (Alert::info("banner", b.text.clone()), t.c.info),
-                BannerKind::Warning => (Alert::warning("banner", b.text.clone()), t.c.warn),
-                BannerKind::Error => (Alert::error("banner", b.text.clone()), t.c.error),
-            };
-            // Opaque, so the header bars under it never show through, and at the label size.
-            let alert = alert.banner().bg(theme::banner_fill(t, role)).text_size(px(t.t_ui)).on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.banner = None;
-                cx.notify();
-            }));
-            let detail = b.detail.clone();
-            // An overlay over the top of the panels: it never pushes them down.
-            theme::probe(
-                div()
-                    .id("banner-wrap")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .child(alert)
-                    .when_some(detail, |d, text| d.tooltip(theme::tip(text))),
-                "@banner",
-            )
-        });
 
         let main = div()
             .flex()
@@ -1425,7 +1443,7 @@ impl Render for EecApp {
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
             .child(self.render_toolbar(cx))
-            .child(div().relative().flex_1().min_h_0().child(split).children(banner))
+            .child(div().flex_1().min_h_0().child(split))
             .child(self.render_status(f32::from(window.viewport_size().width), cx))
     }
 }

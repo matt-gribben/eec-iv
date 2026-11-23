@@ -1,6 +1,8 @@
 @bidi-3 1116 190 43 18
 @break-on 722 37 69 20
+@follow 602 39 72 15
 @mask-08 929 292 331 24
+@rom-name 1146 6 126 20
 @routine-sel 8 535 190 16
 @tb-key 323 7 160 18
 @tb-key-cycle 255 6 59 20

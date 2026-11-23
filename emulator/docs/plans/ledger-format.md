@@ -314,6 +314,8 @@ and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with
    ledger's `source` path appear only in session output and in the file (ui-polish §1; K13).
    - `used_when` is shown in the UI today. So it must hold only the condition, with no
      provenance, no strategy name and no mention of what is not known.
+   - It is plain words: no addresses, ledger ids, flag bits or RAM, scalar and flag names
+     the glossary does not define. A copy lint test checks the built-in ledgers.
    - §10.1 step 0 fixes the three `used_when` strings that break this.
 
 ---

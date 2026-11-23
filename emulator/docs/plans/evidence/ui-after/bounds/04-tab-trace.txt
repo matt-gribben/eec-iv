@@ -1,9 +1,12 @@
 @bidi-3 1121 190 45 18
 @break-on 712 37 72 20
+@follow 601 39 76 15
 @mask-08 929 292 331 24
+@rom-name 1143 6 129 20
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20
+@trace-record 1097 480 61 15
 bottom 0 474 1280 324
 bottom-tabs 0 474 1280 26
 cpu 0 33 371 441
@@ -16,6 +19,5 @@ periph 921 33 359 441
 right-select 929 37 194 20
 run-chip 8 801 232 18
 status 0 799 1280 21
-status-counters 712 801 560 18
-status-phase 502 801 67 18
+status-counters 619 801 653 18
 toolbar 0 0 1280 32

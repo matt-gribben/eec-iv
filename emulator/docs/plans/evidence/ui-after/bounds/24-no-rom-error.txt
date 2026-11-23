@@ -1,5 +1,8 @@
-@banner 0 33 1280 42
+@banner 635 7 231 18
+@banner-close 849 8 16 16
+@banner-slot 634 6 552 20
 @break-on 712 37 72 20
+@follow 601 39 76 15
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20

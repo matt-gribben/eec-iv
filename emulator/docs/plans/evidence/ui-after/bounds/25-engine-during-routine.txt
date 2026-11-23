@@ -1,8 +1,10 @@
 @bidi-3 1121 190 45 18
 @break-on 712 37 72 20
 @engine-hot 293 740 31 20
+@follow 601 39 76 15
 @mask-08 929 292 331 24
 @readout-ect 518 610 72 20
+@rom-name 1143 6 129 20
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20
@@ -22,9 +24,8 @@ right-select 929 37 194 20
 rpm-row 8 661 330 22
 run-chip 8 801 232 18
 status 0 799 1280 21
-status-counters 1272 810 0 0
-status-phase 841 801 67 18
-status-routine 965 801 200 18
+status-counters 1110 801 165 18
+status-routine 886 801 200 18
 toolbar 0 0 1280 32
 veh-phase 0 529 1280 23
 vehicle-readouts 518 557 716 216

@@ -45,6 +45,9 @@ mod units;
 use app::{Args, EecApp, Quit};
 use gpui_kit::*;
 
+/// The main window's least size, points.
+pub const MIN_SIZE: (f32, f32) = (1100., 640.);
+
 fn main() {
     let args = match Args::parse(std::env::args().skip(1)) {
         Ok(a) => a,
@@ -72,7 +75,7 @@ fn main() {
 
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1280.), px(820.)), cx))),
-            window_min_size: Some(size(px(1100.), px(640.))),
+            window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             titlebar: Some(TitlebarOptions { title: Some(app::window_title(None).into()), ..Default::default() }),
             ..Default::default()
         };

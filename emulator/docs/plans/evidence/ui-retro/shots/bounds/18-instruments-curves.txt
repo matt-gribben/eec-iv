@@ -1,3 +1,4 @@
+@copy-details-curve 1176 40 52 20
 @list-sel 8 95 244 24
 ins-body 0 27 1240 733
 ins-run-chip 868 3 232 20

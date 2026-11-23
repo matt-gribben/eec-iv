@@ -444,6 +444,98 @@ fn value_strings() -> Vec<(String, String)> {
     out
 }
 
+// ------------------------------------------------------------------------- used_when lines
+
+/// The strategy's own identifiers in a table's `used_when` line, which the Instruments window
+/// shows under the table's title: an address (`0x...`, or four hex digits with a letter, in either
+/// case), a bracketed operand, a ledger id (`table.`, `axis.`, `function.`, `ram.`, `scalar.`,
+/// `flag.`), a flag bit (`R24.0`), a function (`fn9C90`), or a RAM, scalar or flag name from
+/// `names` (the strategy's own mnemonics). A name passes only as an abbreviation the glossary
+/// defines, in capitals (ECT, ACT, BP): a mnemonic such as Atmr1 does not, even where the glossary
+/// defines it for an axis, because the line's tooltip never shows that definition. Four digits
+/// alone pass as a number (1600 RPM); an address of digits only is not caught.
+fn raw_identifiers(text: &str, names: &BTreeSet<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in ["0x", "[", "]", "table.", "axis.", "function.", "ram.", "scalar.", "flag."] {
+        if text.contains(b) {
+            out.push(b.to_string());
+        }
+    }
+    let hex = |c: char| c.is_ascii_digit() || ('A'..='F').contains(&c);
+    for word in text.split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '_')).filter(|w| !w.is_empty()) {
+        let word = word.trim_end_matches('.');
+        let chars: Vec<char> = word.chars().collect();
+        let address = chars.len() == 4 && chars.iter().all(|c| c.is_ascii_hexdigit()) && chars.iter().any(|c| c.is_ascii_digit()) && chars.iter().any(|c| c.is_ascii_alphabetic());
+        let flag_bit = word.strip_prefix('R').and_then(|r| r.split_once('.')).is_some_and(|(reg, bit)| {
+            (1..=2).contains(&reg.len()) && reg.chars().all(|c| c.is_ascii_hexdigit()) && bit.len() == 1 && ('0'..='7').contains(&bit.chars().next().unwrap_or('9'))
+        });
+        let function = word.strip_prefix("fn").is_some_and(|f| f.len() == 4 && f.chars().all(hex));
+        for part in word.split(['.', '_']).filter(|p| !p.is_empty()) {
+            let abbreviation = part.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) && crate::glossary::term(part).is_some();
+            if names.contains(part) && !abbreviation {
+                out.push(part.to_string());
+            }
+        }
+        if address || flag_bit || function {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
+/// The RAM, scalar and flag names of `l`, as the strategy spells them.
+fn strategy_names(l: &eec_emu::ledger::StrategyLedger) -> BTreeSet<String> {
+    l.ram.iter().map(|r| r.name.clone()).chain(l.scalars.iter().map(|s| s.name.clone())).chain(l.flags.iter().map(|f| f.name.clone())).collect()
+}
+
+/// Every built-in table's `used_when` line is plain words: no addresses, ledger ids, flag bits or
+/// strategy mnemonics.
+#[test]
+fn used_when_lines_have_no_strategy_identifiers() {
+    let reg = eec_emu::ledger::Registry::builtin();
+    let mut bad = Vec::new();
+    for l in &reg.ledgers {
+        let names = strategy_names(l);
+        let Some(d) = &l.definition else { continue };
+        for t in &d.tables {
+            let ids = raw_identifiers(&t.used_when, &names);
+            if !ids.is_empty() {
+                bad.push(format!("{}: {:?} in {:?}", t.name, ids, t.used_when));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "used_when lines with the strategy's own identifiers:\n{}", bad.join("\n"));
+}
+
+/// The detector finds each kind of identifier and passes plain words, numbers and the glossary's
+/// abbreviations.
+#[test]
+fn raw_identifiers_are_found() {
+    let names: BTreeSet<String> = ["Lugtmr", "Egract", "Bp", "ECT", "Mfamul", "Atmr1"].map(String::from).into();
+    let found = |t: &str| raw_identifiers(t, &names);
+    // The old GUFB lines.
+    assert_eq!(found("Part throttle. Weight 1 - Lugtmr/32"), ["Lugtmr"]);
+    assert_eq!(found("Part throttle. × Egract/64"), ["Egract"]);
+    assert_eq!(found("MAF failed, TP good. × Bp/239, plus bypass air"), ["Bp"]);
+    // A mnemonic the glossary defines for another surface (the warm-up checklist's Atmr1) does
+    // not pass: the line's tooltip does not show that definition.
+    assert_eq!(found("Open loop. Subtracted from λ, decays over 45 s (Atmr1)"), ["Atmr1"]);
+    // Four hex digits with a letter, in either case.
+    assert_eq!(found("Blend c51e"), ["c51e"]);
+    // Lines of the ledgers not built in.
+    assert!(!found("R24.0 (WOT), Reb.1 clear and 0x02DC != 0xFFFF; Cell << 8 x 0xC51E(ACT)").is_empty());
+    assert!(found("R24.0 (WOT)").contains(&"R24.0".to_string()));
+    assert_eq!(found("Re9.2 and R26.2; else table.ol_lambda"), ["table.", "Re9.2", "R26.2"]);
+    assert!(found("When R16 >= [0x023A] (0x9747); else 0xCBE6").contains(&"[".to_string()));
+    assert_eq!(found("x fnDEF6(ACT) / 0x7780"), ["0x", "fnDEF6"]);
+    assert_eq!(found("Blend 95C4"), ["95C4"]);
+    // Plain words, numbers and defined abbreviations pass.
+    assert!(found("Part throttle. Gives way to load-management spark above 1600 RPM").is_empty());
+    assert!(found("Part throttle with EGR enabled. × BP weight, ECT and ACT multipliers").is_empty());
+    assert!(found("Open loop. Subtracted from λ, fades over 45 s after start").is_empty());
+    assert!(found("Fade the face of the cafe").is_empty());
+}
+
 // ------------------------------------------------------------------------------------ the test
 
 struct Allow {
