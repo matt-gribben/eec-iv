@@ -1360,6 +1360,21 @@ impl StrategyLedger {
         }
     }
 
+    /// Every table and curve the ledger defines as a definition, whether or not it declares the
+    /// `definition` capability: what a draft looks like while it is written (the Authoring
+    /// window's live preview, the session's `draft_preview`). Never used to name an image the
+    /// ledger is not verified for.
+    pub fn preview_definition(&self) -> Definition {
+        Definition {
+            name: self.name.clone().unwrap_or_else(|| self.short_name.clone()),
+            source: self.source.clone(),
+            tables: self.tables.iter().map(|t| t.def.clone()).collect(),
+            functions: self.functions.iter().filter(|f| f.definition).map(|f| f.def.clone()).collect(),
+            strategies: vec![self.key],
+            references: self.signature.clone().into_iter().collect(),
+        }
+    }
+
     pub fn member(&self, id: &str) -> Option<&Member> {
         self.members.iter().find(|m| m.id == id)
     }

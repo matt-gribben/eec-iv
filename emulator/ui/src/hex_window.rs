@@ -44,6 +44,19 @@ struct Frame {
     heat: Vec<f32>,
     /// The Data tab's view, worked out only while it shows.
     data: Option<DataView>,
+    /// The View tab's bytes (the selection, at most [`VIEW_MAX`]) and the column guess.
+    view: Option<ViewData>,
+}
+
+/// The most bytes the View tab shows.
+const VIEW_MAX: u16 = 1024;
+
+/// What the View tab shows of the selection.
+struct ViewData {
+    lo: u16,
+    bytes: Vec<u8>,
+    /// (cols, where from) for a table.
+    guess: (Option<u16>, eec_emu::visual::From),
 }
 
 /// What the Data tab shows.
@@ -94,6 +107,12 @@ pub struct HexWindow {
     found: Vec<Found>,
     found_more: bool,
     find_error: Option<String>,
+    /// View tab: 0 table, 1 curve, 2 words; signed cells (X for a curve); word pairs; the
+    /// column count chosen (`None`: the guess).
+    view_kind: usize,
+    view_signed: bool,
+    view_word: bool,
+    view_cols: Option<u16>,
     _refresh: Task<()>,
 }
 
@@ -157,6 +176,10 @@ impl HexWindow {
             found: Vec::new(),
             found_more: false,
             find_error: None,
+            view_kind: 0,
+            view_signed: false,
+            view_word: false,
+            view_cols: None,
             _refresh: refresh,
         }
     }
@@ -226,7 +249,7 @@ impl HexWindow {
         let bytes: Vec<u8> = (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect();
         let (w, align) = if self.follow { hexmodel::follow(&map, self.sel.cursor) } else { (hexmodel::DEFAULT_WIDTH, 0) };
         let rows = HexRows::new(0, 0xFFFF, w, align);
-        let tree = m.ledger.map(|l| hexmodel::ledger_rows(l, &map, cpu)).unwrap_or_default();
+        let tree = m.naming_ledger().map(|l| hexmodel::ledger_rows(l, &map, cpu)).unwrap_or_default();
         let a = self.sel.cursor;
         let (b, word) = (cpu.bus.peek8(a), cpu.bus.peek16(a));
         let r = map.at(a);
@@ -280,7 +303,14 @@ impl HexWindow {
                 undefined: ranges.into_iter().filter(|r| r.entry.is_none()).take(400).collect(),
             }
         });
-        self.frame = Some(Frame { bytes, map, rows, tree, inspector, heat, data });
+        let view = (self.tab == 5).then(|| {
+            let lo = self.sel.lo();
+            let hi = self.sel.hi().min(lo.saturating_add(VIEW_MAX - 1));
+            let bytes: Vec<u8> = (lo as u32..=hi as u32).map(|a| cpu.bus.peek8(a as u16)).collect();
+            let g = m.column_guess(lo, &bytes, self.view_signed);
+            ViewData { lo, bytes, guess: (g.0, g.1) }
+        });
+        self.frame = Some(Frame { bytes, map, rows, tree, inspector, heat, data, view });
         self.sync_notes(key, source);
         Some(())
     }
@@ -648,6 +678,130 @@ impl HexWindow {
         body
     }
 
+    fn render_view(&self, mut body: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme::tok();
+        let (muted, c) = (t.c.muted, t.c);
+        let Some(v) = self.frame.as_ref().and_then(|f| f.view.as_ref()) else { return body };
+        const KINDS: [&str; 3] = ["Table", "Curve", "Words"];
+        body = body.child(
+            h_flex()
+                .gap_2()
+                .child(theme::segmented(
+                    "hexv-kind",
+                    KINDS.iter().map(|k| theme::Segment::new(*k).about(glossary::text(&format!("hexv.{k}")))).collect(),
+                    Some(self.view_kind),
+                    true,
+                    52.0,
+                    cx.listener(|this, ix: &usize, _, cx| {
+                        this.view_kind = *ix;
+                        cx.notify();
+                    }),
+                ))
+                .child(theme::tipped(
+                    "hexv-signed-tip",
+                    Checkbox::new("hexv-signed").xsmall().tab_stop(false).label("Signed").checked(self.view_signed).on_click(cx.listener(|this, b: &bool, _, cx| {
+                        this.view_signed = *b;
+                        cx.notify();
+                    })),
+                    theme::gloss("hexv.Signed"),
+                )),
+        );
+        if v.bytes.len() < 2 {
+            return body.child(div().text_color(muted).child("Select the bytes to view"));
+        }
+        let signed = self.view_signed;
+        let val = move |b: u8| if signed { b as i8 as i64 } else { b as i64 };
+        match self.view_kind {
+            0 => {
+                let cols = self.view_cols.or(v.guess.0).unwrap_or(16).max(1);
+                let guess = match v.guess {
+                    (Some(g), from) => format!("guess {g} from {}", from.name()),
+                    (None, _) => "every width fits".to_string(),
+                };
+                fn step(d: i32) -> impl Fn(&mut HexWindow, &ClickEvent, &mut Window, &mut Context<HexWindow>) {
+                    move |this, _, _, cx| {
+                        let now = this.view_cols.or(this.frame.as_ref().and_then(|f| f.view.as_ref()).and_then(|v| v.guess.0)).unwrap_or(16) as i32;
+                        this.view_cols = Some((now + d).clamp(1, 64) as u16);
+                        cx.notify();
+                    }
+                }
+                body = body.child(
+                    h_flex()
+                        .gap_2()
+                        .child(div().text_color(muted).child("Columns"))
+                        .child(Button::new("hexv-less").xsmall().label("-").on_click(cx.listener(step(-1))))
+                        .child(div().font_family(theme::mono()).child(cols.to_string()))
+                        .child(Button::new("hexv-more").xsmall().label("+").on_click(cx.listener(step(1))))
+                        .child(theme::tipped(
+                            "hexv-guess-tip",
+                            Button::new("hexv-guess").xsmall().label("Guess").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.view_cols = None;
+                                cx.notify();
+                            })),
+                            theme::gloss("hexv.Guess"),
+                        ))
+                        .child(div().text_color(muted).child(guess)),
+                );
+                let cells: Vec<i64> = v.bytes.iter().map(|&b| val(b)).collect();
+                let (lo_v, hi_v) = (cells.iter().copied().min().unwrap_or(0), cells.iter().copied().max().unwrap_or(0));
+                let span = (hi_v - lo_v).max(1) as f64;
+                let mut grid = v_flex().gap(px(1.)).font_family(theme::mono()).text_size(px(t.t_note));
+                for (r, row) in cells.chunks(cols as usize).enumerate() {
+                    let mut line = h_flex().gap(px(1.));
+                    for (k, x) in row.iter().enumerate() {
+                        let a = v.lo as usize + r * cols as usize + k;
+                        line = line.child(
+                            div().id(("hexv-cell", a)).w(px(26.)).flex_none().text_right().px(px(2.)).bg(t.heat((*x - lo_v) as f64 / span)).text_color(c.text).child(x.to_string()).tooltip(theme::tip(format!("{a:04X}  row {r} col {k}"))),
+                        );
+                    }
+                    grid = grid.child(line);
+                }
+                body = body.child(div().id("hexv-grid").overflow_x_scroll().child(grid));
+            }
+            1 => {
+                let pairs = eec_emu::visual::as_pairs(&v.bytes, self.view_word, self.view_signed, false);
+                body = body.child(theme::segmented(
+                    "hexv-width",
+                    vec![theme::Segment::new("Byte"), theme::Segment::new("Word")],
+                    Some(usize::from(self.view_word)),
+                    true,
+                    48.0,
+                    cx.listener(|this, ix: &usize, _, cx| {
+                        this.view_word = *ix == 1;
+                        cx.notify();
+                    }),
+                ));
+                let (xs, ys): (Vec<f64>, Vec<f64>) = pairs.iter().map(|&(x, y)| (x as f64, y as f64)).unzip();
+                let range = |v: &[f64]| (v.iter().copied().fold(f64::MAX, f64::min), v.iter().copied().fold(f64::MIN, f64::max));
+                let ((x0, x1), (y0, y1)) = (range(&xs), range(&ys));
+                let mark: Hsla = c.accent.into();
+                let pts: Vec<(f32, f32)> = pairs.iter().map(|&(x, y)| (((x as f64 - x0) / (x1 - x0).max(1.0)) as f32, ((y as f64 - y0) / (y1 - y0).max(1.0)) as f32)).collect();
+                let plot = canvas(
+                    |_, _, _| {},
+                    move |b, _, window, _| {
+                        for (x, y) in &pts {
+                            let px_ = b.origin.x + b.size.width * *x;
+                            let py_ = b.origin.y + b.size.height * (1.0 - *y);
+                            window.paint_quad(fill(Bounds { origin: point(px_ - px(2.), py_ - px(2.)), size: size(px(4.), px(4.)) }, mark));
+                        }
+                    },
+                )
+                .size_full();
+                body = body.child(div().h(px(120.)).w_full().child(plot));
+                for (i, (x, y)) in pairs.iter().enumerate().take(64) {
+                    body = body.child(h_flex().gap_3().font_family(theme::mono()).child(div().w(px(24.)).text_color(muted).child(i.to_string())).child(div().w(px(70.)).child(format!("X {x}"))).child(div().child(format!("Y {y}"))));
+                }
+            }
+            _ => {
+                for (i, w) in eec_emu::visual::as_words(&v.bytes, self.view_signed).iter().enumerate().take(256) {
+                    let a = v.lo as usize + 2 * i;
+                    body = body.child(h_flex().gap_3().font_family(theme::mono()).child(div().w(px(44.)).text_color(muted).child(format!("{a:04X}"))).child(div().child(w.to_string())));
+                }
+            }
+        }
+        body
+    }
+
     fn render_side(&mut self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let muted = t.c.muted;
@@ -663,7 +817,8 @@ impl HexWindow {
             .child(Tab::new().label("Definition").tooltip(theme::gloss("hex.Definition")))
             .child(Tab::new().label("Bookmarks").tooltip(theme::gloss("hex.Bookmarks")))
             .child(Tab::new().label("Data").tooltip(theme::gloss("hex.Data")))
-            .child(Tab::new().label("Find").tooltip(theme::gloss("hex.Find")));
+            .child(Tab::new().label("Find").tooltip(theme::gloss("hex.Find")))
+            .child(Tab::new().label("View").tooltip(theme::gloss("hex.View")));
         let mut body = v_flex().id("hex-side-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.side_scroll).p_2().gap(px(1.)).bg(t.c.list);
         let Some(f) = &self.frame else { return v_flex().child(tabs) };
         match self.tab {
@@ -713,6 +868,7 @@ impl HexWindow {
             }
             3 => body = self.render_data(body, cx),
             4 => body = self.render_find(body, cx),
+            5 => body = self.render_view(body, cx),
             _ => {
                 body = body.child(theme::tipped(
                     "hex-add-bookmark-tip",

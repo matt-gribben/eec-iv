@@ -9,6 +9,7 @@
 
 use crate::app::{self as app, EecApp};
 use crate::authoring::{self, BoardRow, DraftView, RowState};
+use crate::glossary;
 use crate::theme;
 use eec_emu::details::LookupKind;
 use eec_emu::draft::{self, Draft};
@@ -16,7 +17,7 @@ use eec_emu::session::{CensusPlant, Command as SessionCommand, Session};
 use eec_emu::toml::Value as T;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -24,6 +25,8 @@ use gpui_kit::*;
 use std::time::Duration;
 
 const REFRESH: Duration = Duration::from_millis(250);
+/// The live editor applies the text once typing has paused this long.
+const SETTLE: Duration = Duration::from_millis(400);
 /// The evidence kinds the panel offers (the run kinds come from `define from the run` and the
 /// bench's measured evidence).
 const EVIDENCE: [&str; 4] = ["listing", "static", "rom", "xdf"];
@@ -55,6 +58,19 @@ pub struct AuthoringWindow {
     tab: Tab,
     board_scroll: ScrollHandle,
     panel_scroll: ScrollHandle,
+    /// The right side shows the draft as text (the live editor) instead of the define panel.
+    text_mode: bool,
+    text: Entity<TextareaState>,
+    /// The text last applied to the draft (or put in the editor from it).
+    text_seen: String,
+    /// When the editor's text last changed, while it is not applied yet.
+    text_changed: Option<std::time::Instant>,
+    /// The draft generation the editor shows.
+    text_gen: Option<u64>,
+    /// The loader's problems with the editor's text, with lines.
+    console: Vec<String>,
+    /// The draft names the image (tree, colours, Instruments) while on.
+    preview_on: bool,
     _refresh: Task<()>,
 }
 
@@ -70,6 +86,15 @@ impl AuthoringWindow {
         });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // The preview ends with the window.
+        cx.on_release(|this: &mut AuthoringWindow, cx: &mut App| {
+            if this.preview_on {
+                if let Some(a) = this.app.upgrade() {
+                    a.update(cx, |a, _| a.machine.set_preview(None));
+                }
+            }
+        })
+        .detach();
         AuthoringWindow {
             app,
             focus,
@@ -89,6 +114,13 @@ impl AuthoringWindow {
             tab: Tab::Changes,
             board_scroll: ScrollHandle::new(),
             panel_scroll: ScrollHandle::new(),
+            text_mode: false,
+            text: cx.new(|cx| TextareaState::new(window, cx)),
+            text_seen: String::new(),
+            text_changed: None,
+            text_gen: None,
+            console: Vec::new(),
+            preview_on: false,
             _refresh: refresh,
         }
     }
@@ -124,6 +156,74 @@ impl AuthoringWindow {
                 Err(e) => self.message = Some((false, e)),
             }
         }
+    }
+
+    /// Keeps the editor and the draft in step: a draft changed elsewhere (the define panel, Write,
+    /// a new image) replaces the editor's text; text typed and left alone for [`SETTLE`] becomes
+    /// the draft. Then the preview follows the draft.
+    fn sync_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.draft.as_ref() else {
+            self.text_gen = None;
+            return;
+        };
+        if self.text_gen != Some(d.generation()) {
+            let text = d.text();
+            self.text.update(cx, |t, cx| t.set_value(text.clone(), window, cx));
+            self.console = d.check_text(&text);
+            self.text_seen = text;
+            self.text_changed = None;
+            self.text_gen = Some(d.generation());
+            self.update_preview(cx);
+            return;
+        }
+        let now = self.text.read(cx).value().to_string();
+        if now == self.text_seen {
+            self.text_changed = None;
+            return;
+        }
+        let at = *self.text_changed.get_or_insert_with(std::time::Instant::now);
+        if at.elapsed() < SETTLE {
+            return;
+        }
+        let Some(d) = self.draft.as_mut() else { return };
+        self.console = d.check_text(&now);
+        match d.set_text(&now) {
+            Ok(_) => {}
+            Err(e) => self.console.insert(0, e),
+        }
+        self.text_seen = now;
+        self.text_changed = None;
+        self.text_gen = Some(d.generation());
+        self.update_preview(cx);
+    }
+
+    /// Names the image from the draft while the preview is on (the last text that loaded stays
+    /// while the editor's does not).
+    fn update_preview(&mut self, cx: &mut Context<Self>) {
+        let Some(app) = self.app.upgrade() else { return };
+        if !self.preview_on {
+            return;
+        }
+        let Some(Ok(l)) = self.draft.as_ref().map(|d| d.ledger()) else { return };
+        app.update(cx, |a, _| a.machine.set_preview(Some(l)));
+    }
+
+    fn render_text(&self) -> Div {
+        let t = theme::tok();
+        let c = t.c;
+        let mut console = v_flex().h(px(140.)).px_2().py_1().gap(px(1.)).font_family(theme::mono()).text_size(px(t.t_note)).bg(c.list).border_t_1().border_color(theme::border());
+        if self.console.is_empty() {
+            console = console.child(div().text_color(c.muted).child(if self.text_changed.is_some() { "Typing" } else { "Loads" }));
+        }
+        for l in self.console.iter().take(40) {
+            let col = if l.contains(": missing") { c.warn } else { c.error };
+            console = console.child(div().whitespace_nowrap().overflow_hidden().text_ellipsis().text_color(col).child(l.clone()));
+        }
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(theme::sunken(div().flex_1().min_h_0().child(Textarea::new(&self.text).xsmall().h_full().font_family(theme::mono()).text_size(px(t.t_ui)))))
+            .child(console)
     }
 
     /// The draft's view, worked out again only when the draft changed.
@@ -469,10 +569,11 @@ impl AuthoringWindow {
 }
 
 impl Render for AuthoringWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tok();
         let c = t.c;
         self.sync(cx);
+        self.sync_text(window, cx);
         self.refresh_view();
         let rows = self.rows(cx);
         let (named, total) = authoring::progress(&rows);
@@ -502,6 +603,30 @@ impl Render for AuthoringWindow {
                     cx.notify();
                 })),
                 theme::gloss("auth.Run census"),
+            ))
+            .child(theme::segmented(
+                "auth-mode",
+                vec![theme::Segment::new("Panel").about(glossary::text("auth.Panel")), theme::Segment::new("Text").about(glossary::text("auth.Text"))],
+                Some(usize::from(self.text_mode)),
+                true,
+                56.0,
+                cx.listener(|this, ix: &usize, _, cx| {
+                    this.text_mode = *ix == 1;
+                    cx.notify();
+                }),
+            ))
+            .child(theme::tipped(
+                "auth-preview-tip",
+                Checkbox::new("auth-preview").xsmall().tab_stop(false).label("Preview").checked(self.preview_on).on_click(cx.listener(|this, v: &bool, _, cx| {
+                    this.preview_on = *v;
+                    if *v {
+                        this.update_preview(cx);
+                    } else if let Some(a) = this.app.upgrade() {
+                        a.update(cx, |a, _| a.machine.set_preview(None));
+                    }
+                    cx.notify();
+                })),
+                theme::gloss("auth.Preview"),
             ))
             .child(theme::tipped(
                 "auth-queue-tip",
@@ -557,7 +682,7 @@ impl Render for AuthoringWindow {
                     .flex_1()
                     .min_h_0()
                     .child(v_flex().w(px(560.)).flex_none().h_full().bg(c.list).border_r_1().border_color(theme::border()).child(board).vertical_scrollbar(&self.board_scroll))
-                    .child(v_flex().flex_1().min_w_0().h_full().child(panel).child(changes)),
+                    .child(if self.text_mode { v_flex().flex_1().min_w_0().h_full().child(self.render_text()) } else { v_flex().flex_1().min_w_0().h_full().child(panel).child(changes) }),
             )
             .child(div().id("auth-footer").px_2().h(px(t.row)).bg(c.surface).border_t_1().border_color(theme::border()).whitespace_nowrap().text_color(footer_col).child(footer))
     }

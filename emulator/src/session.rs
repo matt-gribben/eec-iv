@@ -313,6 +313,27 @@ pub enum RoutineSource {
 }
 
 /// A command. See `emulator/bench/README.md` for each one with an example.
+/// How `view_as` shows bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewKind {
+    Table,
+    Curve,
+    Words,
+}
+
+impl ViewKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ViewKind::Table => "table",
+            ViewKind::Curve => "curve",
+            ViewKind::Words => "words",
+        }
+    }
+    pub fn parse(s: &str) -> Option<ViewKind> {
+        [ViewKind::Table, ViewKind::Curve, ViewKind::Words].into_iter().find(|k| k.name() == s)
+    }
+}
+
 /// Which conditions a census runs: the bench with raw inputs (the hand censuses' seven), the
 /// engine simulator (needs an engine profile), or both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -467,6 +488,9 @@ pub enum Command {
     /// The image's own checksum (the word sum over its range, now, edits included), the hashes and
     /// ids, and with `lo`/`hi` the sums of that range.
     Checksum { lo: Option<u16>, hi: Option<u16> },
+    /// `lo..=hi` seen as a table (with the column count guessed from the run, the code or the
+    /// bytes when `cols` is not given), a curve of byte or word pairs, or words (HX3).
+    ViewAs { lo: u16, hi: u16, view: ViewKind, cols: Option<u16>, signed: bool, word: bool, y_signed: bool },
     /// The region map (`crate::regions`) over `lo..=hi`: what every byte is.
     Regions { lo: u16, hi: u16 },
     /// The data inspector at `addr`: the byte read every way, the region and entry it belongs
@@ -533,6 +557,13 @@ pub enum Command {
     DraftWrite { path: Option<String> },
     /// Closes the draft without writing it.
     DraftDiscard,
+    /// Makes the draft this whole text (the live editor): sections whose keys differ are changed,
+    /// missing ones dropped, new ones added. A syntax error leaves the draft as it was.
+    DraftText { text: String },
+    /// While on, the draft (when it loads) names the image's tables, curves and regions in place
+    /// of the verified ledger: `regions`, `lookups`, `undefined`, `definition`, `lookup_details`
+    /// and everything built on the region map. Only for an image of the draft's strategy.
+    DraftPreview { on: bool },
     A9lReadings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -930,6 +961,19 @@ impl Command {
                 opt_addr(&mut put, "lo", *lo);
                 opt_addr(&mut put, "hi", *hi);
             }
+            Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => {
+                put("lo", hex(*lo));
+                put("hi", hex(*hi));
+                put("as", view.name().into());
+                if let Some(c) = cols {
+                    put("cols", (*c).into());
+                }
+                put("signed", (*signed).into());
+                if *view == ViewKind::Curve {
+                    put("width", if *word { "word" } else { "byte" }.into());
+                    put("y_signed", (*y_signed).into());
+                }
+            }
             Command::Regions { lo, hi } => {
                 put("lo", hex(*lo));
                 put("hi", hex(*hi));
@@ -998,6 +1042,8 @@ impl Command {
                 }
             }
             Command::DraftDiff | Command::DraftDiscard => {}
+            Command::DraftText { text } => put("text", text.clone().into()),
+            Command::DraftPreview { on } => put("on", (*on).into()),
             Command::Define { entry, fields, replace } => {
                 put("entry", entry.clone().into());
                 put("fields", Value::Map(fields.clone()));
@@ -1110,6 +1156,7 @@ impl Command {
             | Command::DataInfo { .. }
             | Command::Find { .. }
             | Command::Checksum { .. }
+            | Command::ViewAs { .. }
             | Command::Probe { .. }
             | Command::Sweep { .. }
             | Command::Axis { .. }
@@ -1164,6 +1211,8 @@ impl Command {
             | Command::AttachEvidence { measured: false, .. }
             | Command::DropEntry { .. }
             | Command::DraftDiscard
+            | Command::DraftText { .. }
+            | Command::DraftPreview { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -1240,6 +1289,7 @@ impl Command {
             Command::DataInfo { .. } => "data_info",
             Command::Find { .. } => "find",
             Command::Checksum { .. } => "checksum",
+            Command::ViewAs { .. } => "view_as",
             Command::Regions { .. } => "regions",
             Command::Inspect { .. } => "inspect",
             Command::Bookmark { .. } => "bookmark",
@@ -1263,6 +1313,8 @@ impl Command {
             Command::DraftDiff => "draft_diff",
             Command::DraftWrite { .. } => "draft_write",
             Command::DraftDiscard => "draft_discard",
+            Command::DraftText { .. } => "draft_text",
+            Command::DraftPreview { .. } => "draft_preview",
             Command::A9lReadings => "a9l_readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
@@ -1718,6 +1770,11 @@ pub struct Session {
     /// machine's tap after each run; empty until counted. Not part of a snapshot, like
     /// `executed`.
     heat: Vec<u32>,
+    /// `draft_preview`: the draft names the image's tables, curves and regions while it loads.
+    preview_on: bool,
+    /// The draft as last loaded, and its preview definition (kept while a later edit does not
+    /// load).
+    preview: Option<Box<(StrategyLedger, Definition)>>,
     /// The ledger being written (`draft_open`); kept across loads.
     draft: Option<Box<Draft>>,
     /// The last probe, sweep or axis run since the load: its request and response, for
@@ -1900,7 +1957,27 @@ impl Session {
                 let written = d.write(path.as_deref().map(Path::new))?;
                 return Ok(map([("written", Value::List(written.into_iter().map(Value::from).collect())), ("draft", d.status())]));
             }
+            Command::DraftText { text } => {
+                let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
+                let changed = d.set_text(&text)?;
+                self.refresh_preview();
+                let mut v = self.draft_ref()?.status();
+                if let Value::Map(m) = &mut v {
+                    m.insert(0, ("sections_changed".into(), changed.into()));
+                    m.push(("preview".into(), self.preview_value()));
+                }
+                return Ok(v);
+            }
+            Command::DraftPreview { on } => {
+                self.preview_on = on;
+                if on {
+                    check(self.draft.is_some(), || NO_DRAFT.into())?;
+                }
+                self.refresh_preview();
+                return Ok(self.preview_value());
+            }
             Command::DraftDiscard => {
+                self.preview = None;
                 let d = self.draft.take().ok_or(NO_DRAFT)?;
                 let n = d.changes().len();
                 return Ok(map([("discarded", d.source.into()), ("changes", n.into())]));
@@ -2075,7 +2152,9 @@ impl Session {
             | Command::DropEntry { .. }
             | Command::DraftDiff
             | Command::DraftWrite { .. }
-            | Command::DraftDiscard => unreachable!("handled before the image check"),
+            | Command::DraftDiscard
+            | Command::DraftText { .. }
+            | Command::DraftPreview { .. } => unreachable!("handled before the image check"),
             Command::CompareRegions { mask_header, mask_fill, masks } => self.compare_regions(Masks { header: mask_header, fill: mask_fill, ranges: masks }),
             Command::TrackWrites { on } => {
                 check(self.st().cpu.kind() == CpuKind::I8061, || "track_writes needs an 8061 image".into())?;
@@ -2099,6 +2178,7 @@ impl Session {
             Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
             Command::Find { pattern, lo, hi, entry, limit } => self.find(pattern, lo, hi, entry, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),
+            Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => self.view_as(lo, hi, view, cols, signed, word, y_signed),
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
@@ -2909,10 +2989,10 @@ impl Session {
 
     // -------------------------------------------------------------------------- tables
 
-    // Gate: CONSUMERS[definition] "session lookups" (names from the verified definition only).
+    // Gate: CONSUMERS[definition] "session lookups" (names from the verified definition, or the draft's while its preview applies).
     fn lookups(&self) -> Value {
-        let (img, st) = (self.img(), self.st());
-        let def = img.definition.as_ref();
+        let st = self.st();
+        let def = self.naming_definition();
         let secs = |state: u64| Value::from(state as f64 / STATES_PER_SECOND as f64);
         let tables: Vec<Value> = st
             .cursor
@@ -2961,7 +3041,7 @@ impl Session {
     /// map, identity and verified ledger.
     fn details_scope(&self) -> details::Scope<'_> {
         let (img, st) = (self.img(), self.st());
-        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, image: &img.name }
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: self.naming_ledger(), image: &img.name }
     }
 
     fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {
@@ -2972,7 +3052,7 @@ impl Session {
     fn undefined(&self, with_details: bool) -> Value {
         let (img, st) = (self.img(), self.st());
         let scope = self.details_scope();
-        let list: Vec<Value> = details::undefined(&st.cursor, img.definition.as_ref())
+        let list: Vec<Value> = details::undefined(&st.cursor, self.naming_definition())
             .into_iter()
             .map(|(kind, addr)| {
                 let mut v = vec![("kind".to_string(), Value::from(kind.name())), ("addr".to_string(), hex(addr))];
@@ -3000,7 +3080,7 @@ impl Session {
     // Gate: CONSUMERS[definition] "session definition" (the verified ledger's definition only).
     fn definition(&self) -> Value {
         let (img, st) = (self.img(), self.st());
-        let Some(d) = img.definition.as_ref() else {
+        let Some(d) = self.naming_definition() else {
             return map([("name", Value::Null), ("source", Value::Null), ("match", match_value(&img.matched)), ("tables", Value::List(vec![])), ("functions", Value::List(vec![]))]);
         };
         let axis = |a: &tables::Axis| map([("name", a.name.clone().into()), ("unit", a.unit.clone().into()), ("labels", a.labels.clone().into())]);
@@ -3225,7 +3305,7 @@ impl Session {
     /// ledger and the lookups recorded so far.
     pub fn region_map(&self) -> RegionMap {
         let (img, st) = (self.img(), self.st());
-        RegionMap::build(&st.cpu.bus, &img.code, img.ledger, Some(&st.cursor))
+        RegionMap::build(&st.cpu.bus, &img.code, self.naming_ledger(), Some(&st.cursor))
     }
 
     /// The strategy's notes (bookmarks).
@@ -3649,6 +3729,57 @@ impl Session {
         Ok(map([("lo", hex(lo)), ("hi", hex(hi)), ("count", found.len().into()), ("more", more.into()), ("results", Value::List(list))]))
     }
 
+    /// The column count of a table at `lo` of `bytes`: from the run's record, the code, or the
+    /// bytes, with what each source says.
+    pub fn column_guess(&self, lo: u16, bytes: &[u8], signed: bool) -> Result<Value, String> {
+        let st = self.st();
+        let run = st.cursor.get(lo).map(|h| h.ncols as u16);
+        let code: Vec<(u16, u16, u16)> = self.program().map(|p| crate::visual::code_columns(&self.details_scope(), p).into_iter().filter(|c| c.0 == lo).collect()).unwrap_or_default();
+        let bytes_guess = crate::visual::guess_from_bytes(bytes, signed);
+        let (cols, from) = match (run, code.first(), bytes_guess.cols) {
+            (Some(c), _, _) => (Some(c), crate::visual::From::Run),
+            (None, Some(c), _) => (Some(c.1), crate::visual::From::Code),
+            (None, None, Some(c)) => (Some(c), crate::visual::From::Bytes),
+            (None, None, None) => (None, crate::visual::From::Flat),
+        };
+        Ok(map([
+            ("cols", cols.map_or(Value::Null, Value::from)),
+            ("from", from.name().into()),
+            ("run", run.map_or(Value::Null, Value::from)),
+            ("code", Value::List(code.iter().map(|c| map([("cols", c.1.into()), ("site", hex(c.2))])).collect())),
+            ("bytes", bytes_guess.cols.map_or(Value::Null, Value::from)),
+            ("scores", Value::List(bytes_guess.scores.iter().map(|(c, s)| map([("cols", (*c).into()), ("score", ((s * 1000.0).round() / 1000.0).into())])).collect())),
+        ]))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn view_as(&self, lo: u16, hi: u16, view: ViewKind, cols: Option<u16>, signed: bool, word: bool, y_signed: bool) -> Response {
+        check(lo <= hi, || format!("lo 0x{lo:04X} is above hi 0x{hi:04X}"))?;
+        check(hi as u32 - lo as u32 + 1 <= 4096, || "view at most 4096 bytes".into())?;
+        let bytes = datainfo::bytes(&self.st().cpu.bus, lo, hi);
+        let mut out = vec![("lo", hex(lo)), ("hi", hex(hi)), ("as", view.name().into())];
+        match view {
+            ViewKind::Table => {
+                let guess = self.column_guess(lo, &bytes, signed)?;
+                let c = cols.or_else(|| guess.get("cols").and_then(Value::as_i64).map(|c| c as u16)).unwrap_or(16);
+                check((1..=255).contains(&c), || "cols must be 1-255".into())?;
+                let rows = crate::visual::as_table(&bytes, c, signed);
+                out.push(("cols", c.into()));
+                out.push(("rows", rows.len().into()));
+                out.push(("guess", guess));
+                out.push(("cells", Value::List(rows.into_iter().map(|r| Value::List(r.into_iter().map(Value::from).collect())).collect())));
+            }
+            ViewKind::Curve => {
+                let pairs = crate::visual::as_pairs(&bytes, word, signed, y_signed);
+                out.push(("points", Value::List(pairs.into_iter().map(|(x, y)| Value::List(vec![x.into(), y.into()])).collect())));
+            }
+            ViewKind::Words => {
+                out.push(("words", Value::List(crate::visual::as_words(&bytes, signed).into_iter().map(Value::from).collect())));
+            }
+        }
+        Ok(map_value(out))
+    }
+
     fn checksum(&self, lo: Option<u16>, hi: Option<u16>) -> Response {
         let (img, st) = (self.img(), self.st());
         let bus = &st.cpu.bus;
@@ -3692,7 +3823,48 @@ impl Session {
     fn draft_edit(&mut self, f: impl FnOnce(&mut Draft) -> Result<(), String>) -> Response {
         let d = self.draft.as_mut().ok_or(NO_DRAFT)?;
         f(d)?;
-        Ok(d.status())
+        self.refresh_preview();
+        Ok(self.draft_ref()?.status())
+    }
+
+    /// Loads the draft for the preview when it is on (a draft that does not load keeps the last
+    /// preview that did).
+    fn refresh_preview(&mut self) {
+        if !self.preview_on {
+            self.preview = None;
+            return;
+        }
+        if let Some(Ok(l)) = self.draft.as_ref().map(|d| d.ledger()) {
+            let def = l.preview_definition();
+            self.preview = Some(Box::new((l, def)));
+        }
+    }
+
+    /// Whether the preview names the loaded image (the draft's strategy is the image's).
+    fn preview_applies(&self) -> Option<&(StrategyLedger, Definition)> {
+        let p = self.preview.as_deref()?;
+        (self.image.as_ref()?.identity.key() == p.0.key).then_some(p)
+    }
+
+    /// The ledger that names things: the draft's while its preview applies, else the verified one.
+    fn naming_ledger(&self) -> Option<&StrategyLedger> {
+        self.preview_applies().map(|p| &p.0).or(self.image.as_ref().and_then(|i| i.ledger))
+    }
+
+    /// The definition that names lookups (as [`Session::naming_ledger`]).
+    fn naming_definition(&self) -> Option<&Definition> {
+        self.preview_applies().map(|p| &p.1).or(self.image.as_ref().and_then(|i| i.definition.as_ref()))
+    }
+
+    fn preview_value(&self) -> Value {
+        let loads = self.draft.as_ref().map(|d| d.problems().is_empty());
+        map([
+            ("on", self.preview_on.into()),
+            ("applies", self.preview_applies().is_some().into()),
+            ("loads", loads.map_or(Value::Null, Value::from)),
+            ("tables", self.preview.as_ref().map_or(Value::Null, |p| p.1.tables.len().into())),
+            ("functions", self.preview.as_ref().map_or(Value::Null, |p| p.1.functions.len().into())),
+        ])
     }
 
     fn draft_open(&mut self, path: Option<String>) -> Response {

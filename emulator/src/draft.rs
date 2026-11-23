@@ -220,6 +220,18 @@ impl Draft {
         StrategyLedger::parse(&self.text(), &self.source, &self.signature, self.builtin)
     }
 
+    /// Every problem loading `text` as this draft's file finds, with its line (the live
+    /// editor's console): `line 12: table.t_9574.name: missing`.
+    pub fn check_text(&self, text: &str) -> Vec<String> {
+        match StrategyLedger::parse(text, &self.source, &self.signature, self.builtin) {
+            Ok(_) => Vec::new(),
+            Err(r) => r.problems.iter().map(|p| match p.reason.split_once(": ").filter(|(a, _)| a.starts_with("line ")) {
+                Some((line, rest)) => format!("{line}: {}: {rest}", p.field),
+                None => format!("{}: {}", p.field, p.reason),
+            }).collect(),
+        }
+    }
+
     /// Every problem loading the draft finds, without lines.
     pub fn problems(&self) -> Vec<(String, String)> {
         Self::problems_of(&self.text(), &self.source, &self.signature, self.builtin)
@@ -288,6 +300,29 @@ impl Draft {
     /// The changes as unified-diff hunks against the file.
     pub fn diff(&self) -> String {
         self.edited.diff(&self.source)
+    }
+
+    /// Makes the draft `text` (the live editor's whole file): every section whose keys differ from
+    /// the file's is changed to the text's keys, sections the text lacks are dropped and new ones
+    /// added. Nothing is refused here (the problems list what does not load); a syntax error
+    /// leaves the draft as it was. The draft renders through the in-place writer, so untouched
+    /// sections keep their bytes and changed keys take the file's alignment; comments typed
+    /// inside a changed section are not kept.
+    pub fn set_text(&mut self, text: &str) -> Result<usize, String> {
+        let doc = Doc::parse(text)?;
+        let mut next = Edited::new(self.edited.doc().clone());
+        let paths = doc.paths();
+        for p in &paths {
+            next.set(p.clone(), Desired::Keys(doc.keys(p).unwrap_or_default()));
+        }
+        for p in self.edited.doc().paths() {
+            if !paths.contains(&p) {
+                next.set(p, Desired::Dropped);
+            }
+        }
+        self.edited = next;
+        self.generation += 1;
+        Ok(self.edited.changed().len())
     }
 
     /// Applies one change, refused (and undone) when it adds a problem other than a missing key

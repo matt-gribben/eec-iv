@@ -49,6 +49,7 @@ pub mod session;
 pub mod sha256;
 pub mod sto;
 pub mod tables;
+pub mod visual;
 pub mod toml;
 
 pub use bus::Bus;

@@ -1,0 +1,143 @@
+//! "View selection as" (analysis-workbench HX3, §5.1): bytes seen as a table, a curve or words
+//! before they are defined, with a guess at a table's column count.
+//!
+//! The column count comes, in order of strength, from:
+//! 1. **the run:** the lookup record of a table the strategy read (the count it passed);
+//! 2. **the code:** the constant the code loads into the lookup routine's column register at a
+//!    table lookup call whose table address is this one (`details::call_arguments`);
+//! 3. **the bytes:** the width whose rows line up best, by the mean difference between each cell
+//!    and the cells below and beside it, over the widths that divide the selection into at
+//!    least two rows. A table whose cells are all equal fits every width, and says so.
+use crate::details::{self, LookupKind, Scope, Source};
+use crate::program::{LookupRole, Program};
+
+/// Where a column count came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum From {
+    Run,
+    Code,
+    Bytes,
+    /// Every width fits the bytes equally (all cells equal): no guess.
+    Flat,
+}
+
+impl From {
+    pub fn name(self) -> &'static str {
+        match self {
+            From::Run => "run",
+            From::Code => "code",
+            From::Bytes => "bytes",
+            From::Flat => "flat",
+        }
+    }
+}
+
+/// The width the bytes alone suggest, with every candidate's score (lower lines up better).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ByteGuess {
+    pub cols: Option<u16>,
+    pub scores: Vec<(u16, f64)>,
+}
+
+/// Candidate widths 2-32 that give at least two rows; those that divide `len` when any does.
+fn widths(len: usize) -> Vec<u16> {
+    let all: Vec<u16> = (2..=32u16).filter(|&c| len / c as usize >= 2).collect();
+    let exact: Vec<u16> = all.iter().copied().filter(|&c| len % c as usize == 0).collect();
+    if exact.is_empty() { all } else { exact }
+}
+
+/// The byte guess for a table of `bytes`.
+pub fn guess_from_bytes(bytes: &[u8], signed: bool) -> ByteGuess {
+    let v: Vec<f64> = bytes.iter().map(|&b| if signed { b as i8 as f64 } else { b as f64 }).collect();
+    let mut scores = Vec::new();
+    for c in widths(v.len()) {
+        let c = c as usize;
+        let n = v.len() / c * c;
+        let vert: Vec<f64> = (0..n - c).map(|i| (v[i] - v[i + c]).abs()).collect();
+        let horiz: Vec<f64> = (0..n - 1).filter(|i| (i + 1) % c != 0).map(|i| (v[i] - v[i + 1]).abs()).collect();
+        let mean = |x: &[f64]| if x.is_empty() { 0.0 } else { x.iter().sum::<f64>() / x.len() as f64 };
+        scores.push((c as u16, mean(&vert) + mean(&horiz)));
+    }
+    let best = scores.iter().copied().min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    let flat = scores.iter().all(|s| s.1 == 0.0);
+    ByteGuess { cols: if flat { None } else { best.map(|b| b.0) }, scores }
+}
+
+/// Every table lookup call whose table address and column count the code gives as constants:
+/// (table address, columns, call site).
+pub fn code_columns(s: &Scope, prog: &Program) -> Vec<(u16, u16, u16)> {
+    let mut out = Vec::new();
+    for c in prog.calls.iter().filter(|c| c.reached && c.lookup == Some(LookupRole::Table)) {
+        let args = details::call_arguments(s, LookupKind::Table, false, c.site);
+        let get = |what: &str| args.iter().find(|a| a.what == what);
+        // A base register's value from the program database (its reset-path value), not the
+        // machine's now: a fresh load has not set them yet.
+        let formed = |src: &Source| match src {
+            Source::Address { base, offset, addr, .. } => Some(prog.base(*base).map_or(*addr, |b| b.value.wrapping_add(*offset))),
+            Source::Constant(a) => Some(*a),
+            _ => None,
+        };
+        let addr = get("table address").and_then(|a| formed(&a.source).or_else(|| a.via.as_ref().and_then(formed)));
+        let cols = get("columns").and_then(|a| match (&a.source, &a.via) {
+            (Source::Constant(n), _) | (_, Some(Source::Constant(n))) => Some(*n),
+            _ => None,
+        });
+        if let (Some(a), Some(n)) = (addr, cols) {
+            if (1..=255).contains(&n) {
+                out.push((a, n, c.site));
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup_by_key(|x| (x.0, x.1));
+    out
+}
+
+/// `bytes` as rows of `cols` cells.
+pub fn as_table(bytes: &[u8], cols: u16, signed: bool) -> Vec<Vec<i64>> {
+    bytes.chunks(cols.max(1) as usize).map(|r| r.iter().map(|&b| if signed { b as i8 as i64 } else { b as i64 }).collect()).collect()
+}
+
+/// `bytes` as (X, Y) pairs of bytes or little-endian words, as stored.
+pub fn as_pairs(bytes: &[u8], word: bool, x_signed: bool, y_signed: bool) -> Vec<(i64, i64)> {
+    let w = if word { 2 } else { 1 };
+    let val = |c: &[u8], signed: bool| -> i64 {
+        if word {
+            let v = u16::from_le_bytes([c[0], c[1]]);
+            if signed { v as i16 as i64 } else { v as i64 }
+        } else if signed {
+            c[0] as i8 as i64
+        } else {
+            c[0] as i64
+        }
+    };
+    bytes.chunks_exact(2 * w).map(|p| (val(&p[..w], x_signed), val(&p[w..], y_signed))).collect()
+}
+
+/// `bytes` as little-endian words.
+pub fn as_words(bytes: &[u8], signed: bool) -> Vec<i64> {
+    bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).map(|v| if signed { v as i16 as i64 } else { v as i64 }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_smooth_grid_gives_its_width() {
+        // 6 rows of 7: each row a ramp, rows offset a little.
+        let bytes: Vec<u8> = (0..6).flat_map(|r| (0..7).map(move |c| (c * 20 + r * 3) as u8)).collect();
+        let g = guess_from_bytes(&bytes, false);
+        assert_eq!(g.cols, Some(7), "{:?}", g.scores);
+        assert!(g.scores.iter().all(|s| 42 % s.0 == 0));
+        assert_eq!(guess_from_bytes(&[5; 40], false).cols, None, "flat");
+    }
+
+    #[test]
+    fn views() {
+        assert_eq!(as_table(&[1, 2, 3, 0xFF], 2, true), vec![vec![1, 2], vec![3, -1]]);
+        assert_eq!(as_pairs(&[0xFF, 1, 0, 2], false, false, false), vec![(255, 1), (0, 2)]);
+        assert_eq!(as_pairs(&[0xFF, 0xFF, 1, 0], true, true, false), vec![(-1, 1)]);
+        assert_eq!(as_words(&[0x34, 0x12, 0xFF, 0xFF], true), vec![0x1234, -1]);
+    }
+}

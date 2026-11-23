@@ -15,7 +15,10 @@ label rules and `reverify`'s checks), the session's draft commands and `reverify
 Authoring window (`ui/src/authoring_window.rs` over `ui/src/authoring.rs`; see "LW2 as built").
 **HX2 built** the same day: `src/datainfo.rs`, the session's `track_reads`, `read_heat`,
 `data_info`, `find`, `checksum` and census `heat`, and the Hex window's Data and Find tabs and the
-overview strip's heat channel (see "HX2 as built").
+overview strip's heat channel (see "HX2 as built"). **HX3 built** the same day: `src/visual.rs`,
+`Draft::set_text`, `StrategyLedger::preview_definition`, the session's `draft_text`,
+`draft_preview` and `view_as`, the Authoring window's Text mode and Preview, and the Hex window's
+View tab (see "HX3 as built").
 Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
@@ -553,6 +556,38 @@ What the proofs found (`tests/hex_data_a9l.rs`), against the phase table:
 - **Not in HX2:** `find_value` (a RAM value over time) and `slice` belong to AN1; heat in the
   compare window (§5.2's last point) waits for CMP2; the read heat does not yet colour the hex
   view itself, only the strip, the plot and the list.
+
+### HX3 as built (2026-11-23)
+
+What the proofs found, against the phase table:
+
+- **Live editor** (`tests/view_as_a9l.rs`, `ui/src/authoring.rs` tests): on T4J1, whose ledger
+  declares no definition, a table the run read is unnamed while the draft's text lacks its
+  entry and named again when it is typed back, with the preview on: in the Hex window's tree,
+  the region map that colours the hex view, and the definition Instruments shows (session:
+  `definition`, `undefined`, `inspect`), with no reload; the draft is then the file again. The
+  preview names the image from a parsed, owned ledger (`Machine::preview`, the session's
+  `preview`), never leaked into the registry; gating stays with the verified ledger. The editor
+  applies the text 0.4 s after typing stops; the console lists the loader's problems with
+  their lines; a draft that does not load keeps the last preview that did. Text mode maps the
+  typed sections onto the in-place writer, so a write keeps untouched sections' bytes; comments
+  typed inside a changed section are not kept.
+- **Column-count guess** (`src/visual.rs`): from a fresh A9L load, the code (the constant loaded
+  into the table routine's column register at a lookup call, with the table address formed
+  from the program database's base registers) gives the defined count of all 23 GUFB tables
+  read through the table lookup. The bytes alone give 16: four tables are all zeros (every
+  width fits) and four others, `adaptive_cells` among them, do not line up best at their width. The 24th, `table.adaptive_cells`, is
+  indexed directly (row × 10 + column), never through the routine; its blocky cells give 2, not
+  10. So the phase table's "every GUFB table" holds for every table the lookup routine reads,
+  and not for the directly indexed one; the test asserts that and names it.
+- **View tab:** the Hex window shows the selection (up to 1 KB) as a heat-mapped table with the
+  guessed or chosen column count and where the guess came from, as a curve of byte or word
+  pairs (plotted and listed), or as words. Seen only through the UI rules and model tests here
+  (the headless harness needs macOS).
+- **Not in HX3:** a column guess for directly indexed tables (it would need the multiply in
+  the code that forms the index), word tables (none in these strategies), and live re-parse on
+  each keystroke (the editor waits for a pause; a full GUFB parse takes a few milliseconds, the
+  render more).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

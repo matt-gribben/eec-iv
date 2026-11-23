@@ -263,4 +263,44 @@ mod tests {
         assert!(parse_value("[1, 2").is_err());
         assert_eq!(show_value(&parse_value("[[1, 2], [3, 4]]").unwrap().unwrap()), "[[1, 2], [3, 4]]");
     }
+
+    /// HX3 proof: on T4J1, a table the run read, removed from the draft's text and typed back
+    /// in with the preview on, leaves and rejoins the Hex window's tree, the region map that
+    /// colours the hex view, and the definition Instruments shows, with no reload.
+    #[test]
+    fn typing_an_entry_shows_a_t4j1_table_in_tree_colours_and_instruments() {
+        use crate::machine::{Machine, Rom};
+        use std::path::PathBuf;
+        let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations"));
+        let Ok(rom) = Rom::from_path(root.join("roms/public/eec-iv/eecanalyzer/CZAW0/T4J1.BIN")) else { return };
+        let reg = eec_emu::ledger::Registry::load_dir(&root).unwrap();
+        let mut m = Machine::with_registry(reg);
+        m.load(rom).unwrap();
+        m.run(3 * eec_emu::periph::STATES_PER_SECOND, u64::MAX, || false);
+        let ledger = m.ledger.expect("T4J1's ledger from the folder");
+        let t = ledger.tables.iter().find(|t| m.cursor.get(t.def.addr).is_some()).expect("a defined table the run read");
+        let (addr, entry) = (t.def.addr, format!("table.{}", t.id));
+        let mut d = Draft::open_ledger(ledger).unwrap();
+        let full = d.text();
+        let at = full.find(&format!("[{entry}]")).unwrap();
+        let end = at + full[at..].find("\n\n").unwrap() + 2;
+        let without = format!("{}{}", &full[..at], &full[end..]);
+        let shown = |m: &Machine| {
+            let map = m.region_map().unwrap();
+            let tree = m.naming_ledger().map(|l| crate::hexmodel::ledger_rows(l, &map, m.cpu.as_ref().unwrap())).unwrap_or_default();
+            (tree.iter().any(|r| r.entry == entry), map.at(addr).entry.as_deref() == Some(entry.as_str()), m.definition.as_ref().is_some_and(|d| d.table_at(addr).is_some()))
+        };
+        // The file's ledger: in the tree and colours, not in Instruments (it declares no definition).
+        assert_eq!(shown(&m), (true, true, false));
+        d.set_text(&without).unwrap();
+        m.set_preview(d.ledger().ok());
+        assert_eq!(shown(&m), (false, false, false), "the text without the entry");
+        d.set_text(&full).unwrap();
+        m.set_preview(d.ledger().ok());
+        assert_eq!(shown(&m), (true, true, true), "typed back: tree, colours and Instruments");
+        assert!(d.changes().is_empty());
+        // The preview off: as loaded.
+        m.set_preview(None);
+        assert_eq!(shown(&m), (true, true, false));
+    }
 }

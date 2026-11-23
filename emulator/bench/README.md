@@ -1080,6 +1080,29 @@ The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-wor
 
 The probe ran after a warm start held at 2500 RPM and 20 % throttle (the `engine` and `run` requests before it are in the log the evidence keeps).
 
+### Live definitions and "view as"
+
+The live editor and the visualisers (`src/visual.rs`, `docs/plans/analysis-workbench.md` phase HX3).
+
+- **`draft_text`** makes the open draft a whole ledger text, as an editor holds it: every section whose keys differ from the file's is changed, sections the text lacks are dropped, new ones added. It is not refused for what does not load (the status lists the problems); a syntax error leaves the draft as it was. The draft still renders through the in-place writer: sections the text leaves alone keep their bytes, changed keys take the file's alignment, and comments typed inside a changed section are not kept.
+- **`draft_preview`** on: while the draft loads (the last version that loaded otherwise), it names the loaded image in place of the verified ledger: `regions` and everything on the region map (`inspect`, `read_heat`, `find`), `lookups`, `undefined`, `definition` and `lookup_details`, with every table and curve it has even when it declares no `definition` capability. Only for an image of the draft's strategy; gating (the capabilities) stays with the verified ledger.
+- **`view_as`** shows `lo..hi` (at most 4096 bytes) as a `table` (rows of `cols` cells), a `curve` (X, Y pairs of bytes or words, as stored) or `words`. A table's column count, unless given, is guessed from, in order: the run's lookup record of a table there (`run`), the constant a table lookup call in the code loads into the column register with this table's address (`code`; the address formed from the program database's base registers, so it works on a fresh load), or the width whose rows line up best (`bytes`: the mean difference to the cell below and beside, over widths that divide the range). A table whose cells are all equal fits every width: `from` is `flat`. On A9L the code gives the count of all 23 GUFB tables read through the table lookup, from a fresh load; the bytes alone get 16 (`tests/view_as_a9l.rs`).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `draft_text` | `text` | `sections_changed`, the draft's status, `preview` |
+| `draft_preview` | `on` | `on`, `applies` (the image is the draft's strategy), `loads`, `tables`, `functions` |
+| `view_as` | `lo`, `hi`, `as` (`table`, `curve`, `words`), `cols`, `signed`, `width` (`byte`, `word`), `y_signed` | table: `cols`, `rows`, `guess` (`cols`, `from`: run, code, bytes or flat; `run`, `code` (`cols`, `site`), `bytes`, `scores`), `cells`; curve: `points`; words: `words` |
+
+```json
+{"cmd":"view_as","lo":"0x96C0","hi":"0x970F","as":"table"}
+{"ok":true,"cmd":"view_as","lo":"0x96C0","hi":"0x970F","as":"table","cols":10,"rows":8,"guess":{"cols":10,"from":"code","run":null,"code":[{"cols":10,"site":"0x5613"}],"bytes":null,"scores":[{"cols":2,"score":0.0},...]},"cells":[[0,0,0,0,0,0,0,0,0,0],...]}
+{"cmd":"view_as","lo":"0x8DB0","hi":"0x8DC7","as":"curve"}
+{"ok":true,"cmd":"view_as","lo":"0x8DB0","hi":"0x8DC7","as":"curve","points":[[255,236],[232,236],[224,251],[209,10],[184,23],[73,67],[37,90],[20,111],[13,127],[0,127],[127,6],[110,6]]}
+```
+
+The first is `table.spark_torque_reduction`, all zeros, so only the code's lookup call at 0x5613 gives its width. The second runs past the end of the thermistor curve (its last pair is 0, 127): `view_as` shows the bytes it is given.
+
 ### a9l_readings
 
 The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).

@@ -377,8 +377,17 @@ pub struct Machine {
     sto_cache: Option<StoCache>,
     /// The latest lookup of each calibration table (A9L's lookup routine), for the tuning view.
     pub cursor: TableCursor,
-    /// Named tables for the loaded image, if a built-in definition matches its code.
+    /// Named tables for the loaded image, if a built-in definition matches its code (or the
+    /// Authoring window's draft while its preview is on).
     pub definition: Option<Definition>,
+    /// The verified definition, kept while a preview replaces `definition`.
+    verified_definition: Option<Definition>,
+    /// The Authoring window's draft as it last loaded, naming the image while the preview is on
+    /// (HX3). Gating stays with the verified ledger.
+    pub preview: Option<Box<StrategyLedger>>,
+    /// The program database of the loaded image, built on first use (the View tab's column
+    /// guess).
+    program: std::cell::OnceCell<eec_emu::program::Program>,
     /// The loaded image's reached code and identity (one walk at load), for lookup details.
     walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
@@ -429,6 +438,9 @@ impl Default for Machine {
             sto_cache: None,
             cursor: TableCursor::default(),
             definition: None,
+            verified_definition: None,
+            preview: None,
+            program: std::cell::OnceCell::new(),
             walk: None,
             baseline: [0; 256],
             generation: 0,
@@ -467,20 +479,10 @@ impl Machine {
         self.labels = labels::for_ledger(self.ledger);
         self.cursor = TableCursor::for_image(&cpu.bus);
         // Gate: CONSUMERS[definition] "ui instruments tables and curves".
-        self.definition = DefinitionMatch::from_ledger_match(&matched).verified();
-        // Units as the UI writes them ("°BTDC").
-        if let Some(d) = self.definition.as_mut() {
-            use crate::instruments::display_unit;
-            for t in &mut d.tables {
-                t.unit = display_unit(&t.unit);
-                t.rows.unit = display_unit(&t.rows.unit);
-                t.cols.unit = display_unit(&t.cols.unit);
-            }
-            for f in &mut d.functions {
-                f.x_unit = display_unit(&f.x_unit);
-                f.y_unit = display_unit(&f.y_unit);
-            }
-        }
+        self.definition = DefinitionMatch::from_ledger_match(&matched).verified().map(display_units);
+        self.verified_definition = self.definition.clone();
+        self.preview = None;
+        self.program = std::cell::OnceCell::new();
         self.walk = Some((map, id));
         self.cpu = Some(cpu);
         self.rom = Some(rom);
@@ -635,7 +637,7 @@ impl Machine {
     /// entries from it).
     pub fn details(&self, kind: LookupKind, addr: u16) -> Result<details::Details, String> {
         let (Some(cpu), Some(rom), Some((code, identity))) = (self.cpu.as_ref(), self.rom.as_ref(), self.walk.as_ref()) else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
+        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.naming_ledger(), image: &rom.name };
         details::details(&scope, addr, Some(kind))
     }
 
@@ -1096,7 +1098,52 @@ impl Machine {
     pub fn region_map(&self) -> Option<eec_emu::regions::RegionMap> {
         let cpu = self.cpu.as_ref()?;
         let (map, _) = self.walk.as_ref()?;
-        Some(eec_emu::regions::RegionMap::build(&cpu.bus, map, self.ledger, Some(&self.cursor)))
+        Some(eec_emu::regions::RegionMap::build(&cpu.bus, map, self.naming_ledger(), Some(&self.cursor)))
+    }
+
+    /// The ledger that names the image's tables, curves and regions: the draft's while its
+    /// preview is on, else the verified one.
+    pub fn naming_ledger(&self) -> Option<&StrategyLedger> {
+        self.preview.as_deref().or(self.ledger)
+    }
+
+    /// Names the image from `draft` (when it is of the image's strategy), or stops (`None`):
+    /// the definition Instruments shows, the region map and the Hex window's tree follow at once.
+    pub fn set_preview(&mut self, draft: Option<StrategyLedger>) {
+        let key = self.walk.as_ref().map(|(_, id)| id.key());
+        match draft.filter(|l| Some(l.key) == key) {
+            Some(l) => {
+                self.definition = Some(display_units(l.preview_definition()));
+                self.preview = Some(Box::new(l));
+            }
+            None => {
+                self.definition = self.verified_definition.clone();
+                self.preview = None;
+            }
+        }
+    }
+
+    /// The column count of a table at `lo` of `bytes`: the run's record, the code's lookup call,
+    /// else the bytes (`eec_emu::visual`). (cols, where from, the bytes' scores.)
+    pub fn column_guess(&self, lo: u16, bytes: &[u8], signed: bool) -> (Option<u16>, eec_emu::visual::From, Vec<(u16, f64)>) {
+        use eec_emu::visual::{self, From};
+        let b = visual::guess_from_bytes(bytes, signed);
+        if let Some(h) = self.cursor.get(lo) {
+            return (Some(h.ncols as u16), From::Run, b.scores);
+        }
+        let code = (|| {
+            let cpu = self.cpu.as_ref()?;
+            let rom = self.rom.as_ref()?;
+            let (map, id) = self.walk.as_ref()?;
+            let prog = self.program.get_or_init(|| eec_emu::program::Program::build(&cpu.bus, map));
+            let scope = details::Scope { cpu, cursor: &self.cursor, code: map, identity: id, ledger: self.naming_ledger(), image: &rom.name };
+            visual::code_columns(&scope, prog).into_iter().find(|c| c.0 == lo).map(|c| c.1)
+        })();
+        match (code, b.cols) {
+            (Some(c), _) => (Some(c), From::Code, b.scores),
+            (None, Some(c)) => (Some(c), From::Bytes, b.scores),
+            (None, None) => (None, From::Flat, b.scores),
+        }
     }
 
     /// The ledgers images are matched against.
@@ -1286,6 +1333,21 @@ impl Machine {
     pub fn hso_len(&self) -> usize {
         self.cpu.as_ref().map_or(0, |c| c.bus.periph.hso_log.len())
     }
+}
+
+/// A definition with its units as the UI writes them ("°BTDC").
+fn display_units(mut d: Definition) -> Definition {
+    use crate::instruments::display_unit;
+    for t in &mut d.tables {
+        t.unit = display_unit(&t.unit);
+        t.rows.unit = display_unit(&t.rows.unit);
+        t.cols.unit = display_unit(&t.cols.unit);
+    }
+    for f in &mut d.functions {
+        f.x_unit = display_unit(&f.x_unit);
+        f.y_unit = display_unit(&f.y_unit);
+    }
+    d
 }
 
 /// A key command as the session's `key` command takes it, in its non-blocking form: START's

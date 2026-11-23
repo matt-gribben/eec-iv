@@ -614,6 +614,13 @@ fn arg_regs(s: &Scope, kind: LookupKind, word: bool) -> Vec<(&'static str, Strin
     }
 }
 
+/// The lookup's arguments at the call at `pc`, from the code alone: where each register the
+/// routine takes is written in the instructions before the call (a run need not have reached
+/// it).
+pub fn call_arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
+    arguments(s, kind, word, pc)
+}
+
 fn arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
     arg_regs(s, kind, word)
         .into_iter()
