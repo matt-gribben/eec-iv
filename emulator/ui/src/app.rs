@@ -178,7 +178,7 @@ const WD_TOAST_EVERY: Duration = Duration::from_secs(5);
 
 /// Default ROM when none is given on the command line (the openEEC A9L image in the corpus).
 pub const DEFAULT_ROM: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin");
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin");
 
 /// Command-line options: `eec-ui [rom.bin] [--run] [--speed 1x|10x|max]`.
 #[derive(Clone, Debug)]

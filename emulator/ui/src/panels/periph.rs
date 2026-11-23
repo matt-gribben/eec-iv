@@ -351,7 +351,7 @@ mod tests {
     /// a strategy with no self-test profile disables both with the profile's tooltip.
     #[test]
     fn koeo_runs_on_any_vehicle_and_koer_needs_the_engine() {
-        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
         let mut m = Machine::default();
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         for plant in [Plant::None, Plant::Bench] {
@@ -371,7 +371,7 @@ mod tests {
     /// The MIL's LSO bit lights in WARN, as the MIL lamps do; the other bits in OK.
     #[test]
     fn the_mil_bit_lights_as_the_mil() {
-        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
         let mut m = Machine::default();
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         let mil = m.mil_bit();

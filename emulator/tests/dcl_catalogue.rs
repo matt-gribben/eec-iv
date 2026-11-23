@@ -15,8 +15,10 @@ enum Expect {
     CartAtStartup,
 }
 
-/// The DCL-on rows of scan.tsv.
+/// The DCL-on rows of scan.tsv, by image path under `research/09-calibrations/`: the scan's
+/// paths are catalog paths of its day (under `roms/public/`), mapped by `roms/MOVED.tsv`.
 fn catalogue() -> Vec<(String, Expect)> {
+    let moved = moved();
     let text = std::fs::read_to_string(research().join("scan.tsv")).expect("scan.tsv");
     let mut lines = text.lines();
     let head: Vec<&str> = lines.next().unwrap().split('\t').collect();
@@ -42,7 +44,7 @@ fn catalogue() -> Vec<(String, Expect)> {
         } else {
             continue; // DC/LUX0: switched off (dcl_strategies.rs)
         };
-        v.push((f[path].to_string(), e));
+        v.push((moved.get(&format!("public/{}", f[path])).cloned().unwrap_or_else(|| f[path].to_string()), e));
     }
     v
 }
@@ -96,7 +98,7 @@ fn every_dcl_on_image_talks_to_the_cart() {
     let handshake = cat.iter().filter(|(_, e)| matches!(e, Expect::Handshake { .. })).count();
     let startup: Vec<&str> = cat.iter().filter(|(_, e)| matches!(e, Expect::CartAtStartup)).map(|(p, _)| p.as_str()).collect();
     assert_eq!((cat.len(), handshake), (57, 56), "the scan's DCL-on images");
-    assert_eq!(startup, ["eec-iv/eecanalyzer/CZAJL/DZA1.bin"]);
+    assert_eq!(startup, ["CZAJL/roms/DZA1.bin"]);
     let at19200 = cat.iter().filter(|(_, e)| matches!(e, Expect::Handshake { baud: 19200 })).count();
     assert_eq!(at19200, 34, "the 81C62 (19200) group");
 

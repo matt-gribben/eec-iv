@@ -11,15 +11,15 @@ use eec_emu::periph::STATES_PER_SECOND;
 use std::path::PathBuf;
 
 #[allow(unused_imports)]
-pub use common::{corpus, required};
+pub use common::{corpus, moved, required};
 
 /// The CART page of every 8061 image in the corpus (mask option "A").
 pub const PAGE: u16 = 0x0900;
 
-/// A machine for catalog image `rel` (path under `roms/public/`), with a CART attached at reset.
-/// `None` only when the corpus directory is absent.
+/// A machine for catalog image `rel` (path under `research/09-calibrations/`), with a CART
+/// attached at reset. `None` only when the corpus directory is absent.
 pub fn machine(rel: &str) -> Option<Cpu> {
-    let rom = required(&format!("public/{rel}"))?;
+    let rom = required(rel)?;
     let mut cpu = machine_with_rom(&rom).expect("loads");
     cpu.bus.attach_cart(PAGE);
     Some(cpu)

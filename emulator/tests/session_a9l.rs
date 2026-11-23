@@ -290,7 +290,7 @@ fn identity_and_the_a9l_gate() {
     assert_eq!(s.execute(Command::Definition).unwrap().get("match"), Some(m));
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
     // Another strategy (LA3) gets no A9L features, whatever its file is called.
-    if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
+    if let Some(la3) = common::rom("T23B/roms/openeec-la3-la3.bin") {
         let mut s = Session::new();
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
@@ -355,7 +355,7 @@ fn s_routine(s: &mut Session, text: &str, max_seconds: f64) -> Value {
 /// and the engine plant (built for A9L's RAM) is refused.
 #[test]
 fn a_guf1_image_gets_no_a9l_features() {
-    let Some(a9p) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
+    let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") else { return };
     let mut s = Session::new();
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9p.clone() }).unwrap();
     let id = identity::identify(&machine_with_rom(&a9p).unwrap().bus);
@@ -372,7 +372,7 @@ fn a_guf1_image_gets_no_a9l_features() {
 /// RAM addresses are not verified for it.
 #[test]
 fn a_patched_gufb_is_related_and_gets_no_a9l_features() {
-    let Some(a9l2) = common::rom("public/eec-iv/mercury64/A9L2/A9L2_220405.bin") else { return };
+    let Some(a9l2) = common::rom("e449c592/roms/A9L2_220405.bin") else { return };
     let mut s = Session::new();
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9l2 }).unwrap();
     assert_eq!(info.get("definition"), Some(&Value::Null));

@@ -15,7 +15,7 @@ use eec_emu::periph::STATES_PER_SECOND;
 /// UART traffic at all, and the host can run commands at that rate.
 #[test]
 fn dza1_starts_in_cart_mode_without_the_handshake() {
-    let Some(mut cpu) = machine("eec-iv/eecanalyzer/CZAJL/DZA1.bin") else { return };
+    let Some(mut cpu) = machine("CZAJL/roms/DZA1.bin") else { return };
     let mut d = Dcl::new();
     d.host.log = Some(Vec::new());
     boot(&mut cpu, &mut d, 2.0);
@@ -65,12 +65,12 @@ fn dza1_starts_in_cart_mode_without_the_handshake() {
 #[test]
 fn dc_and_lux0_never_start_the_cart() {
     let images = [
-        "eec-iv/eecanalyzer/DC/DC.BIN",
-        "eec-iv/eecanalyzer/DC/DE.bin",
-        "eec-iv/eecanalyzer/LUX0/DE.BIN",
-        "eec-iv/eecanalyzer/LUX0/DA1.BIN",
-        "eec-iv/eecanalyzer/LUX0/DB1.BIN",
-        "eec-iv/mercury64/KID2/DA1.bin",
+        "3f861e08/roms/DC.BIN",
+        "3f861e08/roms/DE.bin",
+        "3f861e08/roms/eecanalyzer-lux0-de.BIN",
+        "ee58d488/roms/DA1.BIN",
+        "ee58d488/roms/DB1.BIN",
+        "ee58d488/roms/mercury64-da1.bin",
     ];
     for img in images {
         let Some(mut cpu) = machine(img) else { return };
@@ -88,7 +88,7 @@ fn dc_and_lux0_never_start_the_cart() {
         assert!(s.frames > 0 && s.cpu_accesses == 0, "{img}: {s:?}");
     }
 
-    let Some(rom) = required("public/eec-iv/eecanalyzer/DC/DC.BIN") else { return };
+    let Some(rom) = required("3f861e08/roms/DC.BIN") else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     cpu.bus.mem[0x95C6] = 1;
     cpu.bus.attach_cart(PAGE);
@@ -149,7 +149,7 @@ fn trace(cpu: &mut Cpu, secs: f64) -> (u64, Vec<u8>) {
 /// strategy never touches a CART register.
 #[test]
 fn a9l_never_touches_the_cart() {
-    let Some(rom) = required("public/eec-iv/openeec-A9L/A9L.bin") else { return };
+    let Some(rom) = required("GUFB/roms/A9L.bin") else { return };
     let mut plain = machine_with_rom(&rom).unwrap();
     let mut with = machine_with_rom(&rom).unwrap();
     with.bus.attach_cart(PAGE);

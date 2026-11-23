@@ -124,7 +124,7 @@ fn a_table_and_its_row_curve() {
 /// whose template carries the lookup's address and layout and leaves the rest to the author.
 #[test]
 fn a_strategy_with_no_ledger() {
-    let Some(rom) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
+    let Some(rom) = common::rom("d444a58c/roms/A9P.BIN") else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let mut cursor = TableCursor::for_image(&cpu.bus);
     run(&mut cpu, &mut eec_emu::harness::Static, &mut cursor, 3.0);

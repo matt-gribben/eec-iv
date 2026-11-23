@@ -108,7 +108,7 @@ S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-cat
 S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
 S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 
 [application.all]
 summary = "'92-93 Thunderbird 3.8 / 5.0"

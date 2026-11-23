@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 fn a9l() -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin");
-    p.exists().then_some(p)
+    common_rom("GUFB/roms/A9L.bin")
 }
 
 /// Start the engine on the dyno at 1800 RPM, then read the module's own RPM, run a table read and
@@ -640,7 +639,7 @@ fn lookup_details_and_undefined_through_json() {
     let log = send(&mut s, r#"{"cmd":"log"}"#);
     assert!(log["commands"].as_array().unwrap().iter().all(|c| c["cmd"] != "lookup_details" && c["cmd"] != "undefined"), "queries are not logged");
 
-    let Some(a9p) = common_rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
+    let Some(a9p) = common_rom("d444a58c/roms/A9P.BIN") else { return };
     let mut s = Session::new();
     let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
     send(&mut s, &json!({"cmd":"load","path":a9p.to_str().unwrap()}).to_string());
@@ -659,9 +658,17 @@ fn lookup_details_and_undefined_through_json() {
     assert!(brief["lookups"].as_array().unwrap().iter().all(|e| e.get("details").is_none()));
 }
 
+/// Image `rel` under `research/09-calibrations/` (each member image sits beside its ledger, as
+/// `<folder>/roms/<file>`). `None` only when that folder is absent (a checkout without the
+/// research tree); with it present, a missing image fails the test instead of skipping it.
 fn common_rom(rel: &str) -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms").join(rel);
-    p.exists().then_some(p)
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+    if !corpus.is_dir() {
+        return None;
+    }
+    let p = corpus.join(rel);
+    assert!(p.is_file(), "{rel} is missing from the corpus at {}", corpus.display());
+    Some(p)
 }
 
 /// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists
@@ -674,11 +681,8 @@ fn common_rom(rel: &str) -> Option<PathBuf> {
 #[test]
 fn dcl_requests_through_json_and_replay() {
     let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
-    let x1l = research.join("roms/public/eec-iv/openeec-X1L/X1L.bin");
+    let Some(x1l) = common_rom("b35a6967/roms/X1L.bin") else { return };
     let Some(a9l) = a9l() else { return };
-    if !x1l.exists() {
-        return;
-    }
     let base = Path::new(".");
     let mut s = Session::new();
     let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();

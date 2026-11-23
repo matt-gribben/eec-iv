@@ -13,7 +13,7 @@ use eec_emu::power::{KeyPosition, Release};
 use eec_emu::session::{Command, Session, Value};
 use std::path::PathBuf;
 
-const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+const A9L: &str = "GUFB/roms/A9L.bin";
 
 fn data(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
@@ -935,7 +935,7 @@ fn ledger_reference_data_matches_the_rom() {
         assert_eq!(&got, r, "scalar.{}", s.id);
     }
     for m in &l.members {
-        let rom = common::required(&m.image).unwrap();
+        let rom = common::required(&common::member_path(&l.source, &m.image)).unwrap();
         assert_eq!(rom.len() as u64, m.size, "members.{}", m.id);
         if let Some(h) = &m.sha256 {
             assert_eq!(&sha256(&rom), h, "members.{}", m.id);
@@ -955,7 +955,7 @@ fn ledger_reference_data_matches_the_rom() {
 fn match_uses_the_registry() {
     use eec_emu::ledger::LedgerMatch;
     use eec_emu::tables::DefinitionMatch;
-    let cases = [("public/eec-iv/openeec-A9L/A9L.bin", "verified"), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "related"), ("public/eec-iv/openeec-LA3/la3.bin", "none")];
+    let cases = [("GUFB/roms/A9L.bin", "verified"), ("e449c592/roms/A9L2_220405.bin", "related"), ("T23B/roms/openeec-la3-la3.bin", "none")];
     for (rel, want) in cases {
         let Some(rom) = common::required(rel) else { return };
         let cpu = machine_with_rom(&rom).unwrap();
@@ -1184,7 +1184,7 @@ fn no_ledger_refusal(what: &str, noun: &str, describe: &str, hint: &str) -> Stri
 fn no_ledger_disables_every_gated_control() {
     use eec_emu::routine::RoutineHost;
     let mut images: Vec<(&str, Vec<u8>)> = vec![("0xFF", vec![0xFF; 0x8000])];
-    for rel in ["public/eec-iv/openeec-LA3/la3.bin", "public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "public/eec-v/eecanalyzer/CQAB1/XDT2.BIN"] {
+    for rel in ["T23B/roms/openeec-la3-la3.bin", "d444a58c/roms/A9P.BIN", "e449c592/roms/A9L2_220405.bin", "CQAB1/roms/XDT2.BIN"] {
         let Some(rom) = common::required(rel) else { return };
         images.push((rel, rom));
     }
@@ -1243,7 +1243,7 @@ fn ledger_command_returns_the_file() {
     let Some(Value::Map(file)) = v.get("file") else { panic!() };
     assert_eq!(file.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), l.tree.entries.iter().map(|e| e.key.as_str()).collect::<Vec<_>>());
     assert!(file.iter().any(|(k, _)| k == "relation"));
-    for (rel, related) in [("public/eec-iv/openeec-LA3/la3.bin", false), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", true)] {
+    for (rel, related) in [("T23B/roms/openeec-la3-la3.bin", false), ("e449c592/roms/A9L2_220405.bin", true)] {
         let Some(rom) = common::required(rel) else { return };
         let mut s = Session::new();
         s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
@@ -1268,7 +1268,7 @@ fn ledger_member_is_the_image_file() {
     let shared = |id: &str| l.members.iter().filter(|m| m.calibration == l.member(id).unwrap().calibration).count();
     assert_eq!((shared("a3m1"), shared("dantob-a9l")), (2, 2), "the ledger's shared calibration ids");
     for m in &l.members {
-        let Some(rom) = common::required(&m.image) else { return };
+        let Some(rom) = common::required(&common::member_path(&l.source, &m.image)) else { return };
         let mut s = Session::new();
         s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
         assert_eq!(s.ledger_value().unwrap().get("member"), Some(&Value::Str(m.id.clone())), "{}", m.image);

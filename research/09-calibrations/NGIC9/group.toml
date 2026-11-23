@@ -106,7 +106,7 @@ note   = "Calibration NGIC9X8 (VID 9:FF06 'NGIC9X8.HEX*', 'Copyright Ford Motor 
 [sources]
 S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
 S-SPUD = "AU Falcon SPUD project: PCM catch codes: https://digi-ron.github.io/AU-Falcon-SPUD-Project/PCMBCM/PCM/CatchCodes/CatchCodes.html"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
 S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
 S-GK = "General knowledge: no fetched source"

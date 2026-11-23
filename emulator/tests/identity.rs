@@ -19,108 +19,108 @@ use eec_emu::Bus;
 use std::collections::{BTreeMap, BTreeSet};
 
 const GUFB: &[&str] = &[
-    "eecanalyzer/GUFB/A3M.BIN",
-    "eecanalyzer/GUFB/A3M1.BIN",
-    "eecanalyzer/GUFB/A3M2.BIN",
-    "eecanalyzer/GUFB/A9M.BIN",
-    "eecanalyzer/GUFB/D3D.BIN",
-    "eecanalyzer/GUFB/S0Z.BIN",
-    "eecanalyzer/GUFB/X3Z.BIN",
-    "openeec-A9L/A9L.bin",
-    "kvitek/A9L.BIN",
-    "dantob/0A9L/A9L.BIN",
+    "GUFB/roms/A3M.BIN",
+    "GUFB/roms/A3M1.BIN",
+    "GUFB/roms/A3M2.BIN",
+    "GUFB/roms/A9M.BIN",
+    "GUFB/roms/D3D.BIN",
+    "GUFB/roms/S0Z.BIN",
+    "GUFB/roms/X3Z.BIN",
+    "GUFB/roms/A9L.bin",
+    "GUFB/roms/kvitek-a9l.BIN",
+    "GUFB/roms/dantob-a9l.BIN",
 ];
 const CBAZA: &[&str] = &[
-    "eecanalyzer/CBAZA/FCL0.BIN",
-    "eecanalyzer/CBAZA/J4J1.BIN",
-    "eecanalyzer/CBAZA/L4C1.BIN",
-    "eecanalyzer/CBAZA/S4M1.BIN",
-    "eecanalyzer/CBAZA/T4M0.BIN",
-    "eecanalyzer/CBAZA/U4P0.BIN",
-    "eecanalyzer/CBAZA/W4H0.BIN",
-    "eecanalyzer/CBAZA/ZA0.BIN",
-    "mercury64/KID2/T4M02.bin",
+    "CBAZA/roms/FCL0.BIN",
+    "CBAZA/roms/J4J1.BIN",
+    "CBAZA/roms/L4C1.BIN",
+    "CBAZA/roms/S4M1.BIN",
+    "CBAZA/roms/T4M0.BIN",
+    "CBAZA/roms/U4P0.BIN",
+    "CBAZA/roms/W4H0.BIN",
+    "CBAZA/roms/ZA0.BIN",
+    "CBAZA/roms/T4M02.bin",
 ];
 const ANY1: &[&str] = &[
-    "eecanalyzer/ANY1/ANY1.bin",
-    "eecanalyzer/ANY1/GUM0.bin",
-    "eecanalyzer/ANY1/HAG0.bin",
-    "eecanalyzer/ANY1/KIP0.bin",
-    "eecanalyzer/ANY1/LAG0.bin",
-    "eecanalyzer/ANY1/M3Y.bin",
-    "eecanalyzer/ANY1/NAP2.bin",
-    "eecanalyzer/ANY1/RAT1.bin",
+    "58665f2f/roms/ANY1.bin",
+    "58665f2f/roms/GUM0.bin",
+    "58665f2f/roms/HAG0.bin",
+    "58665f2f/roms/KIP0.bin",
+    "58665f2f/roms/LAG0.bin",
+    "58665f2f/roms/M3Y.bin",
+    "58665f2f/roms/NAP2.bin",
+    "58665f2f/roms/RAT1.bin",
 ];
-const GUF1: &[&str] = &["eecanalyzer/GUF1/A9P.BIN", "eecanalyzer/GUF1/A9T.BIN", "eecanalyzer/GUF1/C3W.BIN", "eecanalyzer/GUF1/C3W1.BIN"];
-const GUFA: &[&str] = &["eecanalyzer/GUFA/A9S.BIN", "eecanalyzer/GUFA/8LD.BIN"];
-const GSALI: &[&str] = &["eecanalyzer/GSALI/M2Y.BIN", "eecanalyzer/GSALI/X1A2.BIN", "eecanalyzer/GSALI/X2P.bin", "eecanalyzer/GSALI/Z1Z2.bin"];
+const GUF1: &[&str] = &["d444a58c/roms/A9P.BIN", "d444a58c/roms/A9T.BIN", "d444a58c/roms/C3W.BIN", "d444a58c/roms/C3W1.BIN"];
+const GUFA: &[&str] = &["GUFA/roms/A9S.BIN", "GUFA/roms/8LD.BIN"];
+const GSALI: &[&str] = &["GSALI/roms/M2Y.BIN", "GSALI/roms/X1A2.BIN", "GSALI/roms/X2P.bin", "GSALI/roms/Z1Z2.bin"];
 /// AHACA without AKC0, which carries a one-instruction patch.
-const AHACA: &[&str] = &["eecanalyzer/AHACA/BIO0.bin", "eecanalyzer/AHACA/MOB1.BIN"];
+const AHACA: &[&str] = &["AHACA-2ae6734f/roms/BIO0.bin", "AHACA-2ae6734f/roms/MOB1.BIN"];
 /// LA3 in 32 KB files (the 56 KB LA3_MAF and LA3_SD carry different code).
-const LA3: &[&str] = &["openeec-LA3/la3.bin", "eecanalyzer/LA3/LA3.BIN", "eecanalyzer/LA3/8UA.BIN", "eecanalyzer/LA3/LB3.BIN"];
+const LA3: &[&str] = &["T23B/roms/openeec-la3-la3.bin", "T23B/roms/LA3.BIN", "T23B/roms/8UA.BIN", "T23B/roms/LB3.BIN"];
 
 /// The expected grouping of all 113 catalog images, written by hand from the research note's
 /// table (whose groups agree with the catalog's folders and checksum addresses, section 3). It
 /// names no ids, so regenerating the golden file cannot hide a change in the grouping.
 const PARTITION: &[&[&str]] = &[
-    &["dantob/0000/0DDB.56k.bin"],
+    &["c50e18b9/roms/0DDB.56k.bin"],
     GUFB,
-    &["dantob/87DA/7DAC.56k.bin", "dantob/87DA/7DBC.56k.bin"],
-    &["dantob/90DA/0DBF.56k.bin"],
-    &["dantob/91DA/1DCD.56k.bin", "dantob/91DA/1DKD.56k.bin", "dantob/93DA/3DBC.56k.bin"],
-    &["dantob/93DA/3DAC.56k.bin"],
-    &["eecanalyzer/AHACA/AKC0.BIN"],
+    &["ab468791/roms/7DAC.56k.bin", "ab468791/roms/7DBC.56k.bin"],
+    &["e03e313f/roms/0DBF.56k.bin"],
+    &["e4b612dc/roms/1DCD.56k.bin", "e4b612dc/roms/1DKD.56k.bin", "e4b612dc/roms/3DBC.56k.bin"],
+    &["775a72c4/roms/3DAC.56k.bin"],
+    &["AHACA-89c72f58/roms/AKC0.BIN"],
     AHACA,
-    &["eecanalyzer/AHACB/HOG0.bin", "eecanalyzer/AHACB/VEX1.bin", "eecanalyzer/VEX1/WAY1.BIN"],
+    &["c5684ca9/roms/HOG0.bin", "c5684ca9/roms/VEX1.bin", "c5684ca9/roms/WAY1.BIN"],
     ANY1,
-    &["eecanalyzer/C1A1/C1A1.bin", "eecanalyzer/C1A1/D1L1.bin"],
-    &["eecanalyzer/CBAZ0/HUG2.BIN"],
-    &["eecanalyzer/CBAZ0/P5X0.bin"],
+    &["C1A1/roms/C1A1.bin", "C1A1/roms/D1L1.bin"],
+    &["CBAZ0-0435285a/roms/HUG2.BIN"],
+    &["CBAZ0-a8fe93d3/roms/P5X0.bin"],
     CBAZA,
-    &["eecanalyzer/CZAJL/DZA1.bin"],
-    &["eecanalyzer/CZAW0/T4J1.BIN"],
-    &["eecanalyzer/CZAW0/W4D2.bin"],
-    &["eecanalyzer/DC/DC.BIN", "eecanalyzer/DC/DE.bin", "eecanalyzer/LUX0/DE.BIN"],
-    &["eecanalyzer/ELK1/U2L1.BIN"],
-    &["eecanalyzer/GHAJ0/ANTI.bin"],
-    &["eecanalyzer/GSALC/E1X.bin", "eecanalyzer/GSALC/W1M.BIN"],
-    &["eecanalyzer/GSALI/M2Y.BIN", "eecanalyzer/GSALI/X1A2.BIN", "eecanalyzer/GSALI/X2P.bin", "eecanalyzer/GSALI/Z1Z2.bin", "mercury64/KID2/GSALI_M2Y.BIN", "mercury64/KID2/GSALI_X2P.bin", "mercury64/KID2/GSALI_Z1Z2.bin"],
+    &["CZAJL/roms/DZA1.bin"],
+    &["CZAW0-e708e5b1/roms/T4J1.BIN"],
+    &["CZAW0-8c36ca25/roms/W4D2.bin"],
+    &["3f861e08/roms/DC.BIN", "3f861e08/roms/DE.bin", "3f861e08/roms/eecanalyzer-lux0-de.BIN"],
+    &["d94354c3/roms/U2L1.BIN"],
+    &["GHAJ0/roms/ANTI.bin"],
+    &["GSALC/roms/E1X.bin", "GSALC/roms/W1M.BIN"],
+    &["GSALI/roms/M2Y.BIN", "GSALI/roms/X1A2.BIN", "GSALI/roms/X2P.bin", "GSALI/roms/Z1Z2.bin", "GSALI/roms/GSALI_M2Y.BIN", "GSALI/roms/GSALI_X2P.bin", "GSALI/roms/GSALI_Z1Z2.bin"],
     GUF1,
     GUFA,
-    &["eecanalyzer/GURE/C0S.BIN", "eecanalyzer/GURE/L0E1.BIN"],
-    &["eecanalyzer/LA/LA.BIN"],
+    &["GURE/roms/C0S.BIN", "GURE/roms/L0E1.BIN"],
+    &["2604f6ff/roms/LA.BIN"],
     LA3,
-    &["eecanalyzer/LA3/LA3_MAF.BIN"],
-    &["eecanalyzer/LB2/LB2.BIN"],
-    &["eecanalyzer/LHBL0/C3P1.BIN"],
-    &["eecanalyzer/LHBL0/C3P2.bin", "eecanalyzer/LHBL0/C3P3.bin", "eecanalyzer/LHBL0/ICY1.bin"],
-    &["eecanalyzer/LHBL1/P2Y0.bin"],
-    &["eecanalyzer/LHBL2/ALT0.bin", "mercury64/KID2/LHBL0.bin"],
-    &["eecanalyzer/LUX0/DA1.BIN", "eecanalyzer/LUX0/DB1.BIN", "mercury64/KID2/DA1.bin"],
-    &["eecanalyzer/PE/PC1.BIN", "eecanalyzer/PE/PE.BIN", "eecanalyzer/PE/PF2.BIN", "eecanalyzer/PE/PF3.BIN", "eecanalyzer/PE/PK.BIN", "eecanalyzer/PE/PK1.BIN"],
-    &["eecanalyzer/PE/PE_MAF.BIN"],
-    &["eecanalyzer/PE/PE MAF.BIN"],
-    &["eecanalyzer/VET1/VET1.BIN"],
-    &["eecanalyzer/VP1/VP1.bin"],
-    &["mercury64/A9L2/A9L2_220405.bin"],
-    &["mercury64/BIGBERTHA/BERTHA.bin"],
-    &["mercury64/KID2/300M.bin", "mercury64/KID2/E290.bin"],
-    &["mercury64/KID2/A1C.bin"],
-    &["mercury64/KID2/BAN1.bin", "mercury64/KID2/diff/KID2.bin"],
-    &["mercury64/KID2/JOY0.bin"],
-    &["mercury64/KID2/L2L.bin"],
-    &["mercury64/KID2/P3M.bin"],
-    &["mercury64/KID2/SUB2.bin"],
-    &["mercury64/LA3_SD/LA3_SD.bin"],
-    &["openeec-AA/aa.bin"],
-    &["openeec-M0M2/M0M2.bin"],
-    &["openeec-SD8A/8SD.bin"],
-    &["openeec-X1L/X1L.bin"],
+    &["76248ade/roms/LA3_MAF.BIN"],
+    &["9fd45e71/roms/LB2.BIN"],
+    &["9b7813e5/roms/C3P1.BIN"],
+    &["cac645bb/roms/C3P2.bin", "cac645bb/roms/C3P3.bin", "cac645bb/roms/ICY1.bin"],
+    &["LHBL1/roms/P2Y0.bin"],
+    &["d9f7c296/roms/ALT0.bin", "d9f7c296/roms/LHBL0.bin"],
+    &["ee58d488/roms/DA1.BIN", "ee58d488/roms/DB1.BIN", "ee58d488/roms/mercury64-da1.bin"],
+    &["T23A-410aa15c/roms/PC1.BIN", "T23A-410aa15c/roms/PE.BIN", "T23A-410aa15c/roms/PF2.BIN", "T23A-410aa15c/roms/PF3.BIN", "T23A-410aa15c/roms/PK.BIN", "T23A-410aa15c/roms/PK1.BIN"],
+    &["48fad049/roms/PE_MAF.BIN"],
+    &["0fc4cf1a/roms/PE MAF.BIN"],
+    &["50a1cbf8/roms/VET1.BIN"],
+    &["528b2196/roms/VP1.bin"],
+    &["e449c592/roms/A9L2_220405.bin"],
+    &["b6cca376/roms/BERTHA.bin"],
+    &["7d3a056c/roms/300M.bin", "7d3a056c/roms/E290.bin"],
+    &["46736244/roms/A1C.bin"],
+    &["BAN1/roms/BAN1.bin", "BAN1/roms/KID2.bin"],
+    &["6c2c1f41/roms/JOY0.bin"],
+    &["961446d3/roms/L2L.bin"],
+    &["P3MA/roms/P3M.bin"],
+    &["75ea4256/roms/SUB2.bin"],
+    &["179893db/roms/LA3_SD.bin"],
+    &["a32e7c74/roms/aa.bin"],
+    &["ec0c42cf/roms/M0M2.bin"],
+    &["ecd7f4b6/roms/8SD.bin"],
+    &["b35a6967/roms/X1L.bin"],
 ];
 
-/// The image file (path relative to `public/eec-iv`); fails the test if it is missing.
+/// The image file (path relative to `research/09-calibrations/`); fails the test if it is missing.
 fn image(rel: &str) -> Vec<u8> {
-    common::rom(&format!("public/eec-iv/{rel}")).unwrap_or_else(|| panic!("public corpus image {rel} is missing"))
+    common::rom(rel).unwrap_or_else(|| panic!("public corpus image {rel} is missing"))
 }
 
 fn bus_of(rom: &[u8]) -> Bus {
@@ -156,15 +156,15 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
     })
 }
 
-/// Every EEC-IV image in the catalog: (path relative to `public/eec-iv`, validation column).
+/// Every EEC-IV image in the catalog: (path relative to `research/09-calibrations/`, validation column).
 fn catalog() -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(common::corpus().join("public/catalog.tsv")).expect("public/catalog.tsv is in the repository");
+    let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("roms/public/catalog.tsv is in the repository");
     let rows: Vec<(String, String)> = text
         .lines()
         .skip(1)
         .map(|l| l.split('\t').collect::<Vec<_>>())
         .filter(|f| f.len() >= 5 && f[0] == "eec-iv")
-        .map(|f| (f[1].trim_start_matches("eec-iv/").to_string(), f[4].to_string()))
+        .map(|f| (f[1].to_string(), f[4].to_string()))
         .collect();
     assert_eq!(rows.len(), 113, "the catalog lists 113 EEC-IV images");
     rows
@@ -196,7 +196,7 @@ fn every_catalog_image_matches_the_golden_file() {
     for line in golden.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('\t').collect();
         assert_eq!(f.len(), 6, "{line}");
-        let path = f[0].trim_start_matches("eec-iv/").to_string();
+        let path = f[0].to_string();
         want.insert(path, (f[1].parse().unwrap(), f[2].parse().unwrap(), f[3].parse().unwrap(), f[4].to_string(), f[5].to_string()));
     }
     let got = all_ids();
@@ -214,7 +214,8 @@ fn every_catalog_image_matches_the_golden_file() {
 
 /// The ignition research labels strategy groups with ids of the current scheme: the first
 /// column of every TSV under `research/05-hardware-io/edis-research/` is the golden key
-/// (`v3-<16 hex digits>`) of the image in its second column, and every `v3-` id in the two
+/// (`v3-<16 hex digits>`) of the image in its second column (the 2026-11-19 path under
+/// `roms/public/eec-iv/`, mapped to today's by `roms/MOVED.tsv`), and every `v3-` id in the two
 /// notes with the ignition tables is the first 8 digits of a golden key of the current scheme,
 /// 53 different ones in each (one per group).
 #[test]
@@ -225,8 +226,9 @@ fn the_ignition_research_carries_current_strategy_keys() {
     for line in golden.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('\t').collect();
         assert_eq!(f[1], IDENTITY_SCHEME.to_string(), "{line}");
-        key.insert(f[0].trim_start_matches("eec-iv/").to_string(), format!("v{}-{}", f[1], f[2]));
+        key.insert(f[0].to_string(), format!("v{}-{}", f[1], f[2]));
     }
+    let moved = common::moved();
     let dir = format!("{root}/research/05-hardware-io/edis-research");
     let mut tsvs = 0;
     for entry in std::fs::read_dir(&dir).unwrap() {
@@ -239,7 +241,8 @@ fn the_ignition_research_carries_current_strategy_keys() {
         let mut rows = 0;
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
-            let want = key.get(f[1]).unwrap_or_else(|| panic!("{}: {} is not in the golden file", path.display(), f[1]));
+            let now = moved.get(&format!("public/eec-iv/{}", f[1])).unwrap_or_else(|| panic!("{}: {} is not in MOVED.tsv", path.display(), f[1]));
+            let want = key.get(now).unwrap_or_else(|| panic!("{}: {} is not in the golden file", path.display(), f[1]));
             assert_eq!(f[0], want, "{}: {}", path.display(), f[1]);
             rows += 1;
         }
@@ -310,7 +313,7 @@ fn the_catalog_groups_into_the_expected_strategies() {
     assert_eq!(seen.len(), 53);
     // The closest pairs, named: one program for two clock frequencies (HUG2/P5X0, T4J1/W4D2),
     // a one-instruction patch (AKC0), a patched GUFB (A9L2).
-    for (a, b) in [("eecanalyzer/CBAZ0/HUG2.BIN", "eecanalyzer/CBAZ0/P5X0.bin"), ("eecanalyzer/CZAW0/T4J1.BIN", "eecanalyzer/CZAW0/W4D2.bin"), ("eecanalyzer/AHACA/AKC0.BIN", "eecanalyzer/AHACA/BIO0.bin"), ("mercury64/A9L2/A9L2_220405.bin", "openeec-A9L/A9L.bin")] {
+    for (a, b) in [("CBAZ0-0435285a/roms/HUG2.BIN", "CBAZ0-a8fe93d3/roms/P5X0.bin"), ("CZAW0-e708e5b1/roms/T4J1.BIN", "CZAW0-8c36ca25/roms/W4D2.bin"), ("AHACA-89c72f58/roms/AKC0.BIN", "AHACA-2ae6734f/roms/BIO0.bin"), ("e449c592/roms/A9L2_220405.bin", "GUFB/roms/A9L.bin")] {
         assert_ne!(got[a].strategy, got[b].strategy, "{a} vs {b}");
     }
 }
@@ -326,7 +329,7 @@ fn images_of_one_strategy_share_an_id() {
 
 #[test]
 fn different_strategies_get_different_ids() {
-    let reps = ["openeec-A9L/A9L.bin", "eecanalyzer/GUF1/A9P.BIN", "eecanalyzer/GUFA/A9S.BIN", "eecanalyzer/CBAZA/T4M0.BIN", "openeec-LA3/la3.bin", "openeec-X1L/X1L.bin", "eecanalyzer/ANY1/ANY1.bin", "eecanalyzer/GSALI/M2Y.BIN", "eecanalyzer/GHAJ0/ANTI.bin", "openeec-SD8A/8SD.bin", "eecanalyzer/DC/DC.BIN"];
+    let reps = ["GUFB/roms/A9L.bin", "d444a58c/roms/A9P.BIN", "GUFA/roms/A9S.BIN", "CBAZA/roms/T4M0.BIN", "T23B/roms/openeec-la3-la3.bin", "b35a6967/roms/X1L.bin", "58665f2f/roms/ANY1.bin", "GSALI/roms/M2Y.BIN", "GHAJ0/roms/ANTI.bin", "ecd7f4b6/roms/8SD.bin", "3f861e08/roms/DC.BIN"];
     let v = ids(&reps);
     let distinct: BTreeSet<_> = v.iter().map(|(_, s)| *s).collect();
     assert_eq!(distinct.len(), v.len(), "{v:?}");
@@ -365,7 +368,7 @@ fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
     let paths: BTreeSet<u64> = got.values().map(|i| i.fingerprint.reset_path).collect();
     assert_eq!(paths.len(), 37, "distinct reset paths");
     let unknown: Vec<&str> = got.iter().filter(|(_, i)| !i.verdict.is_ok()).map(|(p, _)| p.as_str()).collect();
-    assert_eq!(unknown, ["mercury64/KID2/P3M.bin"]);
+    assert_eq!(unknown, ["P3MA/roms/P3M.bin"]);
     assert!(got.values().all(|i| i.scheme == IDENTITY_SCHEME));
 }
 
@@ -400,7 +403,7 @@ fn fingerprint_checksum_tables_agree_with_the_catalog() {
 /// 32 KB and 56 KB copies of DE.
 #[test]
 fn layouts_of_one_image_agree() {
-    let rom = image("openeec-A9L/A9L.bin");
+    let rom = image("GUFB/roms/A9L.bin");
     let base = id_of(&rom);
     let mut padded = rom.clone();
     padded.resize(0xE000, 0xFF);
@@ -411,10 +414,10 @@ fn layouts_of_one_image_agree() {
         let i = id_of(&image);
         assert_eq!((i.strategy, i.calibration), (base.strategy, base.calibration), "{name}");
     }
-    let dantob = id("dantob/0A9L/A9L.BIN");
+    let dantob = id("GUFB/roms/dantob-a9l.BIN");
     assert_eq!((dantob.strategy, dantob.calibration), (base.strategy, base.calibration), "dantob 56 KB with junk above 0xA000");
     // A second real pair: the DC strategy's DE in a 32 KB file and in a 56 KB file (LUX0).
-    let (de32, de56) = (id("eecanalyzer/DC/DE.bin"), id("eecanalyzer/LUX0/DE.BIN"));
+    let (de32, de56) = (id("3f861e08/roms/DE.bin"), id("3f861e08/roms/eecanalyzer-lux0-de.BIN"));
     assert_eq!((de56.strategy, de56.calibration), (de32.strategy, de32.calibration), "DC/DE.bin and LUX0/DE.BIN");
     assert_eq!(base.checksum_end, Some(0x9FFF));
     // Program bytes (24,197 of code plus vectors, 517 argument bytes and table cells) and data.
@@ -435,7 +438,7 @@ fn catch_codes_of_one_strategy_have_different_calibration_ids() {
             assert!(allowed, "{} shared by {members:?}", c.short());
         }
     }
-    let (a3m, a3m1) = (load("eecanalyzer/GUFB/A3M.BIN"), load("eecanalyzer/GUFB/A3M1.BIN"));
+    let (a3m, a3m1) = (load("GUFB/roms/A3M.BIN"), load("GUFB/roms/A3M1.BIN"));
     assert!((0x2000u32..0xA000).all(|a| a3m.peek8(a as u16) == a3m1.peek8(a as u16)));
 }
 
@@ -444,7 +447,7 @@ fn catch_codes_of_one_strategy_have_different_calibration_ids() {
 /// calibration id and not the strategy id.
 #[test]
 fn data_above_the_checksum_range_is_calibration() {
-    let rom = image("mercury64/A9L2/A9L2_220405.bin");
+    let rom = image("e449c592/roms/A9L2_220405.bin");
     let base = id_of(&rom);
     assert_eq!(base.checksum_end, Some(0x9FFF));
     assert!(base.data_above > 200, "{base:?}");
@@ -531,7 +534,7 @@ fn defined_ranges(def: &tables::Definition, bus: &Bus) -> Vec<(String, u16, u16)
 /// that changes the byte changes the calibration id.
 #[test]
 fn a9l_definition_bytes_do_not_move_the_strategy_id() {
-    let rom = image("openeec-A9L/A9L.bin");
+    let rom = image("GUFB/roms/A9L.bin");
     let bus = bus_of(&rom);
     let base = identity::identify(&bus);
     // The definition itself, not looked up by the key, so this test does not depend on the pin.
@@ -636,12 +639,12 @@ fn randomise_region(rel: &str, lo: Option<u16>, seeds: std::ops::Range<u64>) -> 
 /// 2, T4M0 on 87 and ANY1 on 7 of 200.
 #[test]
 fn whole_region_randomisation_does_not_move_the_strategy_id() {
-    let a9l = image("openeec-A9L/A9L.bin");
+    let a9l = image("GUFB/roms/A9L.bin");
     let def = tables::a9l();
     let first = defined_ranges(&def, &bus_of(&a9l)).iter().map(|r| r.1).min().unwrap();
     assert_eq!(first, 0x8C18);
     assert_eq!(identity::code_map(&bus_of(&a9l)).starts().last(), Some(0x8628));
-    for (rel, lo) in [("openeec-A9L/A9L.bin", Some(first)), ("openeec-A9L/A9L.bin", None), ("eecanalyzer/GUF1/A9P.BIN", None), ("eecanalyzer/CBAZA/T4M0.BIN", None), ("eecanalyzer/ANY1/ANY1.bin", None)] {
+    for (rel, lo) in [("GUFB/roms/A9L.bin", Some(first)), ("GUFB/roms/A9L.bin", None), ("d444a58c/roms/A9P.BIN", None), ("CBAZA/roms/T4M0.BIN", None), ("58665f2f/roms/ANY1.bin", None)] {
         let RegionRun { bytes: n, moved, .. } = randomise_region(rel, lo, 0..seeds());
         assert!(n > 4000, "{rel}: {n} bytes");
         assert!(moved.is_empty(), "{rel}: {n} bytes randomised, seeds {moved:?} of {} moved the strategy id", seeds());
@@ -661,7 +664,7 @@ fn whole_region_randomisation_does_not_move_the_strategy_id() {
 /// different reached program. The pins are these counts and catch any growth.
 #[test]
 fn whole_region_randomisation_of_record_tables_is_pinned() {
-    for (rel, pin) in [("eecanalyzer/DC/DC.BIN", PIN_DC), ("mercury64/KID2/DA1.bin", PIN_DA1), ("eecanalyzer/VP1/VP1.bin", PIN_VP1)] {
+    for (rel, pin) in [("3f861e08/roms/DC.BIN", PIN_DC), ("ee58d488/roms/mercury64-da1.bin", PIN_DA1), ("528b2196/roms/VP1.bin", PIN_VP1)] {
         let RegionRun { bytes: n, moved, hash_only } = randomise_region(rel, None, 0..seeds());
         assert!(n > 5000, "{rel}: {n} bytes");
         eprintln!("{rel}: {n} bytes randomised, {} of {} seeds moved: {moved:?}", moved.len(), seeds());
@@ -680,7 +683,7 @@ fn whole_region_randomisation_of_record_tables_is_pinned() {
 /// that routine).
 #[test]
 fn a_data_word_equal_to_a_code_address_is_not_a_table_cell() {
-    let rom = image("eecanalyzer/DC/DC.BIN");
+    let rom = image("3f861e08/roms/DC.BIN");
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
     let base = identity::identify_with(&bus, &map);
@@ -693,7 +696,7 @@ fn a_data_word_equal_to_a_code_address_is_not_a_table_cell() {
     assert!(m2.is_pointer(0x89f0) && !m2.is_program(0x89f0), "read by the scan, not program");
     assert_eq!(edited.strategy, base.strategy, "0x89f0 := 0x2000");
     assert_ne!(edited.calibration, base.calibration);
-    for (rel, lo, hi) in [("eecanalyzer/DC/DC.BIN", 0x89b0u16, 0x8ab0u16), ("eecanalyzer/VP1/VP1.bin", 0x74a6, 0x75a6)] {
+    for (rel, lo, hi) in [("3f861e08/roms/DC.BIN", 0x89b0u16, 0x8ab0u16), ("528b2196/roms/VP1.bin", 0x74a6, 0x75a6)] {
         let rom = image(rel);
         let bus = bus_of(&rom);
         let map = identity::code_map(&bus);
@@ -727,12 +730,12 @@ fn a_data_word_equal_to_a_code_address_is_not_a_table_cell() {
 fn a_data_word_equal_to_a_table_entry_does_not_move_the_strategy_id() {
     let cases: &[(&str, u16, &[u8])] = &[
         // DC: byte 0x89b7 5e -> 86 makes the word at 0x89b6 0x860b (inside the record table at 0x89b0).
-        ("eecanalyzer/DC/DC.BIN", 0x89b7, &[0x86]),
-        ("eecanalyzer/DC/DE.bin", 0x89b7, &[0x86]),
+        ("3f861e08/roms/DC.BIN", 0x89b7, &[0x86]),
+        ("3f861e08/roms/DE.bin", 0x89b7, &[0x86]),
         // DC: the word at 0x89e8 (fe01) := 0x813c, the entry of the real cell at 0x7908.
-        ("eecanalyzer/DC/DC.BIN", 0x89e8, &[0x3c, 0x81]),
+        ("3f861e08/roms/DC.BIN", 0x89e8, &[0x3c, 0x81]),
         // A9L: the word at 0x2284 (2358) := 0x2c61, the entry of the real cell at 0x22a4.
-        ("openeec-A9L/A9L.bin", 0x2284, &[0x61, 0x2c]),
+        ("GUFB/roms/A9L.bin", 0x2284, &[0x61, 0x2c]),
     ];
     for &(rel, at, bytes) in cases {
         let rom = image(rel);
@@ -760,9 +763,9 @@ fn a_data_word_equal_to_a_table_entry_does_not_move_the_strategy_id() {
 #[test]
 fn data_words_set_to_table_entries_move_the_strategy_id_only_with_the_program() {
     for (rel, ranges) in [
-        ("eecanalyzer/DC/DC.BIN", &[(0x89b0u16, 0x8ab0u16)][..]),
-        ("eecanalyzer/VP1/VP1.bin", &[(0x74a6, 0x75a6)][..]),
-        ("openeec-A9L/A9L.bin", &[(0x2284, 0x2344), (0x716c, 0x71e6)][..]),
+        ("3f861e08/roms/DC.BIN", &[(0x89b0u16, 0x8ab0u16)][..]),
+        ("528b2196/roms/VP1.bin", &[(0x74a6, 0x75a6)][..]),
+        ("GUFB/roms/A9L.bin", &[(0x2284, 0x2344), (0x716c, 0x71e6)][..]),
     ] {
         let rom = image(rel);
         let bus = bus_of(&rom);
@@ -828,19 +831,19 @@ fn catalog_region_randomisation_does_not_move_the_strategy_id() {
 /// 0-29 and 0-119 (`catalog_region_randomisation_does_not_move_the_strategy_id`, FACT
 /// 2026-11-19).
 const REGION_MOVES: &[(&str, usize, usize)] = &[
-    ("eecanalyzer/DC/DC.BIN", 3, 22),
-    ("eecanalyzer/DC/DE.bin", 3, 22),
-    ("eecanalyzer/LUX0/DE.BIN", 3, 22),
-    ("eecanalyzer/LUX0/DB1.BIN", 4, 24),
-    ("mercury64/KID2/DA1.bin", 4, 24),
-    ("eecanalyzer/VP1/VP1.bin", 6, 25),
-    ("eecanalyzer/GSALI/M2Y.BIN", 0, 1),
-    ("eecanalyzer/GSALI/X1A2.BIN", 0, 1),
-    ("eecanalyzer/GSALI/X2P.bin", 0, 1),
-    ("eecanalyzer/GSALI/Z1Z2.bin", 0, 1),
-    ("mercury64/KID2/GSALI_M2Y.BIN", 0, 1),
-    ("mercury64/KID2/GSALI_X2P.bin", 0, 1),
-    ("mercury64/KID2/GSALI_Z1Z2.bin", 0, 1),
+    ("3f861e08/roms/DC.BIN", 3, 22),
+    ("3f861e08/roms/DE.bin", 3, 22),
+    ("3f861e08/roms/eecanalyzer-lux0-de.BIN", 3, 22),
+    ("ee58d488/roms/DB1.BIN", 4, 24),
+    ("ee58d488/roms/mercury64-da1.bin", 4, 24),
+    ("528b2196/roms/VP1.bin", 6, 25),
+    ("GSALI/roms/M2Y.BIN", 0, 1),
+    ("GSALI/roms/X1A2.BIN", 0, 1),
+    ("GSALI/roms/X2P.bin", 0, 1),
+    ("GSALI/roms/Z1Z2.bin", 0, 1),
+    ("GSALI/roms/GSALI_M2Y.BIN", 0, 1),
+    ("GSALI/roms/GSALI_X2P.bin", 0, 1),
+    ("GSALI/roms/GSALI_Z1Z2.bin", 0, 1),
 ];
 
 /// Seeds of 0-119 that moved DC's, DA1's and VP1's strategy id
@@ -860,7 +863,7 @@ const PIN_VP1: usize = 25;
 /// (`a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id`).
 #[test]
 fn vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibration() {
-    let rom = image("openeec-A9L/A9L.bin");
+    let rom = image("GUFB/roms/A9L.bin");
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
     let base = identity::identify_with(&bus, &map);
@@ -907,7 +910,7 @@ fn vectors_and_arguments_are_part_of_the_strategy_and_table_cells_of_the_calibra
 /// 0x218c := 0x84b1 leaves 0x235d unreached, and the strategy id moves.
 #[test]
 fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
-    let rom = image("openeec-A9L/A9L.bin");
+    let rom = image("GUFB/roms/A9L.bin");
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
     let base = identity::identify_with(&bus, &map);
@@ -947,7 +950,7 @@ fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
 #[test]
 #[ignore]
 fn table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program() {
-    let rom = image("openeec-A9L/A9L.bin");
+    let rom = image("GUFB/roms/A9L.bin");
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
     let base = identity::identify_with(&bus, &map);
@@ -982,7 +985,7 @@ fn table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program() {
 /// same digits parses with that scheme and is a different key.
 #[test]
 fn strategy_keys_print_and_parse_with_their_scheme() {
-    let a9l = id("openeec-A9L/A9L.bin");
+    let a9l = id("GUFB/roms/A9L.bin");
     let key = a9l.key();
     assert_eq!(key, tables::GUFB);
     let text = key.to_string();
@@ -1007,13 +1010,13 @@ fn strategy_keys_print_and_parse_with_their_scheme() {
 /// pinned to the branch of the verdict that decides it, with the walk statistic behind it.
 #[test]
 fn non_programs_get_an_unknown_verdict() {
-    let p3m = id("mercury64/KID2/P3M.bin");
+    let p3m = id("P3MA/roms/P3M.bin");
     assert!(p3m.stats.illegal_stops > 0, "{:?}", p3m.stats);
     assert!(matches!(p3m.verdict, Verdict::Unknown(_)));
-    let a9l = id("openeec-A9L/A9L.bin");
+    let a9l = id("GUFB/roms/A9L.bin");
     assert_eq!(a9l.stats.illegal_stops, 0);
     assert_eq!(a9l.verdict, Verdict::Ok);
-    let aa = id("openeec-AA/aa.bin");
+    let aa = id("a32e7c74/roms/aa.bin");
     assert!(aa.instructions > 1000 && aa.verdict.is_ok(), "{aa:?}");
     let mut junk = Vec::new();
     for (len, seed) in [(0x8000usize, 1u64), (0x8000, 2), (0xE000, 3), (0x10000, 4)] {
@@ -1028,7 +1031,7 @@ fn non_programs_get_an_unknown_verdict() {
     junk.push(("pattern".into(), [0xD0u8, 0xD6].repeat(0x4000)));
     // A real reset stub and vectors in front of random bytes.
     let mut stub = junk[0].1.clone();
-    stub[..0x20].copy_from_slice(&image("openeec-A9L/A9L.bin")[..0x20]);
+    stub[..0x20].copy_from_slice(&image("GUFB/roms/A9L.bin")[..0x20]);
     junk.push(("A9L stub, random rest".into(), stub));
     for (name, rom) in &junk {
         let i = id_of(rom);
@@ -1133,7 +1136,7 @@ const LISTED_CODE: &[&str] = &[
 /// data (vectors, words, tables, `#args`), and skips the same inline arguments after calls.
 #[test]
 fn walk_matches_the_a9l_listing() {
-    let bus = load("openeec-A9L/A9L.bin");
+    let bus = load("GUFB/roms/A9L.bin");
     let map = identity::code_map(&bus);
     let listing = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/A9L_lst.txt")).unwrap();
     let (mut code, mut code_hit, mut data_hit, mut odd_starts) = (0usize, 0usize, 0usize, 0usize);
@@ -1188,7 +1191,7 @@ fn walk_matches_the_a9l_listing() {
 /// argument and returns past it.
 #[test]
 fn call_arguments_match_the_a9l_listing() {
-    let bus = load("openeec-A9L/A9L.bin");
+    let bus = load("GUFB/roms/A9L.bin");
     assert!(matches!(eec_emu::decode(0x7378, |x| bus.peek8(x)).kind, Kind::Call { target: 0x7a76 }));
     assert_eq!(identity::call_arguments(&bus, 0x7378), Some((4, false)), "Test_IO(INT_Mask,4680)");
     assert!(matches!(eec_emu::decode(0x3a0f, |x| bus.peek8(x)).kind, Kind::Call { target: 0x365e }));
@@ -1245,17 +1248,17 @@ fn executed(bus: &Bus, seconds: u64) -> BTreeSet<u16> {
 #[test]
 fn walk_covers_what_runs() {
     let pins: &[(&str, usize)] = &[
-        ("openeec-A9L/A9L.bin", 0),
-        ("eecanalyzer/CBAZA/T4M0.BIN", 1),
-        ("eecanalyzer/AHACB/HOG0.bin", 1),
-        ("eecanalyzer/GHAJ0/ANTI.bin", 24),
-        ("mercury64/KID2/LHBL0.bin", 34),
-        ("eecanalyzer/LHBL2/ALT0.bin", 34),
-        ("eecanalyzer/LA3/LA3_MAF.BIN", 28),
-        ("mercury64/KID2/300M.bin", 58),
-        ("mercury64/KID2/E290.bin", 58),
-        ("openeec-AA/aa.bin", 49),
-        ("openeec-SD8A/8SD.bin", 30),
+        ("GUFB/roms/A9L.bin", 0),
+        ("CBAZA/roms/T4M0.BIN", 1),
+        ("c5684ca9/roms/HOG0.bin", 1),
+        ("GHAJ0/roms/ANTI.bin", 24),
+        ("d9f7c296/roms/LHBL0.bin", 34),
+        ("d9f7c296/roms/ALT0.bin", 34),
+        ("76248ade/roms/LA3_MAF.BIN", 28),
+        ("7d3a056c/roms/300M.bin", 58),
+        ("7d3a056c/roms/E290.bin", 58),
+        ("a32e7c74/roms/aa.bin", 49),
+        ("ecd7f4b6/roms/8SD.bin", 30),
     ];
     let results = par_map(pins, |&(rel, max)| {
         let bus = load(rel);
@@ -1281,15 +1284,15 @@ fn compare_reports_constant_only_changes() {
         let (ma, mb) = (identity::code_map(&ba), identity::code_map(&bb));
         identity::compare(&ba, &ma, &bb, &mb)
     };
-    let d = pair("eecanalyzer/CBAZ0/HUG2.BIN", "eecanalyzer/CBAZ0/P5X0.bin");
+    let d = pair("CBAZ0-0435285a/roms/HUG2.BIN", "CBAZ0-a8fe93d3/roms/P5X0.bin");
     assert_eq!((d.changed, d.changed_constant, d.only_a, d.only_b), (46, 46, 0, 0), "{d:?}");
     assert!(d.similarity() < 1.0 && d.similarity() > 0.99, "{d:?}");
-    let d = pair("openeec-A9L/A9L.bin", "eecanalyzer/GUFB/A9M.BIN");
+    let d = pair("GUFB/roms/A9L.bin", "GUFB/roms/A9M.BIN");
     assert_eq!((d.changed, d.only_a, d.only_b), (0, 0, 0), "{d:?}");
     assert!(d.same > 8000 && d.similarity() == 1.0);
-    let d = pair("eecanalyzer/AHACA/AKC0.BIN", "eecanalyzer/AHACA/BIO0.bin");
+    let d = pair("AHACA-89c72f58/roms/AKC0.BIN", "AHACA-2ae6734f/roms/BIO0.bin");
     assert_eq!((d.changed, d.changed_constant, d.only_a, d.only_b), (1, 0, 0, 0), "{d:?}");
-    let d = pair("mercury64/A9L2/A9L2_220405.bin", "openeec-A9L/A9L.bin");
+    let d = pair("e449c592/roms/A9L2_220405.bin", "GUFB/roms/A9L.bin");
     assert_eq!((d.changed, d.changed_constant, d.only_a, d.only_b), (49, 12, 134, 12), "{d:?}");
 }
 
@@ -1300,7 +1303,7 @@ fn compare_reports_constant_only_changes() {
 /// key changed, the walk or the emulator changed: see `tables::GUFB`.
 #[test]
 fn the_a9l_definition_applies_exactly_to_the_verified_set() {
-    let a9l = id("openeec-A9L/A9L.bin");
+    let a9l = id("GUFB/roms/A9L.bin");
     assert_eq!(a9l.key(), tables::GUFB, "GUFB strategy key changed to {}: bump IDENTITY_SCHEME and regenerate tables::GUFB (see its doc)", a9l.key());
     let rows = catalog();
     let results = par_map(&rows, |(path, _)| {
@@ -1317,7 +1320,7 @@ fn the_a9l_definition_applies_exactly_to_the_verified_set() {
                 verified.insert(path.as_str());
             }
             DefinitionMatch::Related { nearest, key, diff, .. } => {
-                assert_eq!(path, "mercury64/A9L2/A9L2_220405.bin");
+                assert_eq!(path, "e449c592/roms/A9L2_220405.bin");
                 assert!(!applies);
                 assert_eq!((nearest.as_str(), *key), ("GUFB", tables::GUFB));
                 assert!(diff.changed > 0 && diff.similarity() >= tables::RELATED_SIMILARITY, "{diff:?}");
@@ -1333,7 +1336,7 @@ fn the_a9l_definition_applies_exactly_to_the_verified_set() {
 /// The built-in GUFB signature is the reached code of openeec's A9L under the current scheme.
 #[test]
 fn the_gufb_signature_is_current() {
-    let bus = load("openeec-A9L/A9L.bin");
+    let bus = load("GUFB/roms/A9L.bin");
     let map = identity::code_map(&bus);
     let i = identity::identify_with(&bus, &map);
     let sig = tables::gufb_signature();
@@ -1378,15 +1381,15 @@ fn lookups(rel: &str) -> TableCursor {
 ///   does not (9f3e-9fe2, d660-d756), so its lookups are not A9L's.
 #[test]
 fn a9l_tables_are_where_the_definition_says_only_in_gufb() {
-    let base = lookups("openeec-A9L/A9L.bin");
+    let base = lookups("GUFB/roms/A9L.bin");
     let def = tables::a9l();
     let seen = |c: &TableCursor| -> Vec<(u16, u8)> { c.tables().iter().map(|(a, h)| (*a, h.ncols)).collect() };
     let defined_seen = |c: &TableCursor| -> BTreeSet<u16> { def.tables.iter().filter(|t| tables::confirmed(t, c) == Some(true)).map(|t| t.addr).collect() };
     let base_defined = defined_seen(&base);
     assert!(base_defined.len() >= 12, "A9L confirms {base_defined:x?}");
-    assert_eq!(seen(&lookups("eecanalyzer/GUFB/A9M.BIN")), seen(&base), "A9M looks up A9L's tables");
+    assert_eq!(seen(&lookups("GUFB/roms/A9M.BIN")), seen(&base), "A9M looks up A9L's tables");
     let a9l_tables = seen(&base);
-    for (rel, first, rest) in [("eecanalyzer/GUF1/A9P.BIN", -4i32, -0x18i32), ("eecanalyzer/GUFA/A9S.BIN", 0, -0x14)] {
+    for (rel, first, rest) in [("d444a58c/roms/A9P.BIN", -4i32, -0x18i32), ("GUFA/roms/A9S.BIN", 0, -0x14)] {
         let own = seen(&lookups(rel));
         eprintln!("{rel}: {} tables {:x?}", own.len(), own);
         assert_eq!(own.len(), a9l_tables.len(), "{rel}: as many tables as A9L");
@@ -1397,7 +1400,7 @@ fn a9l_tables_are_where_the_definition_says_only_in_gufb() {
         let shared: Vec<_> = def.tables.iter().filter(|t| own.iter().any(|o| o.0 == t.addr)).map(|t| t.addr).collect();
         assert!(shared.iter().all(|&a| a == 0x9160), "{rel} at A9L addresses: {shared:x?}");
     }
-    let a9l2 = lookups("mercury64/A9L2/A9L2_220405.bin");
+    let a9l2 = lookups("e449c592/roms/A9L2_220405.bin");
     let missing: Vec<u16> = base_defined.difference(&defined_seen(&a9l2)).copied().collect();
     let base_fns: BTreeSet<u16> = base.functions().iter().map(|(a, _)| *a).collect();
     let extra: Vec<u16> = a9l2.functions().iter().map(|(a, _)| *a).filter(|a| !base_fns.contains(a)).collect();

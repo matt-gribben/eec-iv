@@ -92,9 +92,9 @@ fn run(cpu: &mut Cpu) -> (String, u64, u64) {
     (verdict, trace.0, fin.0)
 }
 
-/// Every EEC-IV image in the catalog (path relative to `public/`).
+/// Every EEC-IV image in the catalog (path relative to `research/09-calibrations/`).
 fn catalog() -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(common::corpus().join("public/catalog.tsv")) else { return vec![] };
+    let Ok(text) = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")) else { return vec![] };
     text.lines()
         .skip(1)
         .map(|l| l.split('\t').collect::<Vec<_>>())
@@ -126,7 +126,7 @@ fn run_all(paths: &[String]) -> Vec<Option<(CpuKind, String, u64, u64)>> {
                 s.spawn(move || {
                     c.iter()
                         .map(|p| {
-                            let rom = common::rom(&format!("public/{p}"))?;
+                            let rom = common::rom(p)?;
                             let mut cpu = machine_with_rom(&rom).unwrap_or_else(|e| panic!("{p}: {e}"));
                             let kind = cpu.kind();
                             let (v, t, f) = run(&mut cpu);

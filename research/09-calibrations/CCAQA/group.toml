@@ -44,7 +44,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
 S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
 S-SN = "Stangnet thread 'EEC-V': https://stangnet.com/mustang-forums/threads/eec-v.778485/?amp=1"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
 

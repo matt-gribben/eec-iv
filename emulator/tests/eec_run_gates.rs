@@ -12,8 +12,8 @@ fn eec_run(rom: &std::path::Path, args: &[&str]) -> (i32, String) {
 
 #[test]
 fn eec_run_refuses_koeo_and_prerun_without_their_profiles() {
-    const A9P: &str = "public/eec-iv/eecanalyzer/GUF1/A9P.BIN";
-    const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+    const A9P: &str = "d444a58c/roms/A9P.BIN";
+    const A9L: &str = "GUFB/roms/A9L.bin";
     if common::required(A9P).is_none() || common::required(A9L).is_none() {
         return;
     }

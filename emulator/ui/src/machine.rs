@@ -1730,7 +1730,7 @@ pub(crate) mod tests {
 
     /// The openEEC A9L image from the research corpus (tests skip if it is absent).
     fn a9l() -> Option<Machine> {
-        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
         let rom = Rom::from_path(path).ok()?;
         let mut m = Machine::default();
         m.load(rom).expect("A9L loads");
@@ -1760,8 +1760,8 @@ pub(crate) mod tests {
     /// a ROM named A9L that is not A9L.
     #[test]
     fn labels_follow_the_strategy_not_the_file_name() {
-        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv"));
-        let a9l = std::fs::read(corpus.join("openeec-A9L/A9L.bin")).expect("the public corpus is in the repository");
+        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations"));
+        let a9l = std::fs::read(corpus.join("GUFB/roms/A9L.bin")).expect("the public corpus is in the repository");
         let mut m = Machine::default();
         m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
         assert_eq!(m.labels.name, "A9L");
@@ -1770,7 +1770,7 @@ pub(crate) mod tests {
         let d = m.definition.as_ref().unwrap();
         let units: Vec<&str> = d.tables.iter().flat_map(|t| [t.unit.as_str(), &t.rows.unit, &t.cols.unit]).chain(d.functions.iter().flat_map(|f| [f.x_unit.as_str(), &f.y_unit])).collect();
         assert!(units.contains(&"°BTDC") && !units.iter().any(|u| u.contains("° ")), "{units:?}");
-        let a9p = std::fs::read(corpus.join("eecanalyzer/GUF1/A9P.BIN")).unwrap();
+        let a9p = std::fs::read(corpus.join("d444a58c/roms/A9P.BIN")).unwrap();
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
         assert_eq!(m.labels.name, "generic");
         assert!(m.definition.is_none());
@@ -2134,16 +2134,16 @@ pub(crate) mod tests {
     #[test]
     fn no_ledger_disables_every_gated_control() {
         use crate::gates::{tooltip, Control, UNKNOWN_STRATEGY};
-        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public"));
+        let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations"));
         if !corpus.is_dir() {
             return;
         }
         let read = |rel: &str| std::fs::read(corpus.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
         let images = [
-            ("A9P", Rom::from_bytes(None, read("eec-iv/eecanalyzer/GUF1/A9P.BIN")), true),
-            ("A9L2", Rom::from_bytes(None, read("eec-iv/mercury64/A9L2/A9L2_220405.bin")), true),
+            ("A9P", Rom::from_bytes(None, read("d444a58c/roms/A9P.BIN")), true),
+            ("A9L2", Rom::from_bytes(None, read("e449c592/roms/A9L2_220405.bin")), true),
             ("spin", spin_rom(), false),
-            ("XDT2", Rom::from_bytes(None, read("eec-v/eecanalyzer/CQAB1/XDT2.BIN")), false),
+            ("XDT2", Rom::from_bytes(None, read("CQAB1/roms/XDT2.BIN")), false),
         ];
         let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
         let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();

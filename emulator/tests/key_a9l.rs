@@ -14,7 +14,7 @@ use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker
 use eec_emu::phase::TempBand;
 use eec_emu::power::{self, apply_key, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 
-const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+const A9L: &str = "GUFB/roms/A9L.bin";
 
 fn profile() -> PhaseProfile {
     PhaseProfile::from_ledger(builtin_gufb()).unwrap()

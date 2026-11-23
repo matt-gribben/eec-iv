@@ -30,13 +30,13 @@ fn the_a9l_definition_applies_by_code_not_by_name() {
     assert_eq!(tables::definition_for(&cpu.bus).map(|d| d.name), Some("A9L (GUFB family)".to_string()));
     // Another GUFB image (A9M) shares the strategy; GUF1 (A9P), which the old code fingerprint
     // also matched, and a different strategy (LA3) do not. The full check is tests/identity.rs.
-    if let Some(a9m) = common::rom("public/eec-iv/eecanalyzer/GUFB/A9M.BIN") {
+    if let Some(a9m) = common::rom("GUFB/roms/A9M.BIN") {
         assert!(tables::a9l().matches(&machine_with_rom(&a9m).unwrap().bus));
     }
-    if let Some(a9p) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") {
+    if let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") {
         assert!(!tables::a9l().matches(&machine_with_rom(&a9p).unwrap().bus));
     }
-    if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
+    if let Some(la3) = common::rom("T23B/roms/openeec-la3-la3.bin") {
         let cpu = machine_with_rom(&la3).unwrap();
         assert!(!tables::a9l().matches(&cpu.bus));
         assert!(tables::find_hooks(&cpu.bus).table.is_some(), "but its lookup routine is still found");
@@ -229,7 +229,7 @@ fn functions_are_recorded_at_their_start_only() {
 /// positions (column inside the column count, table inside the ROM).
 #[test]
 fn other_strategies_record_their_lookups() {
-    for rel in ["public/eec-iv/openeec-LA3/la3.bin", "public/eec-iv/eecanalyzer/CBAZA/T4M0.BIN", "public/eec-iv/openeec-X1L/X1L.bin"] {
+    for rel in ["T23B/roms/openeec-la3-la3.bin", "CBAZA/roms/T4M0.BIN", "b35a6967/roms/X1L.bin"] {
         let Some(rom) = common::rom(rel) else { continue };
         let mut cpu = machine_with_rom(&rom).unwrap();
         let mut cursor = TableCursor::for_image(&cpu.bus);

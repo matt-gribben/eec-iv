@@ -523,7 +523,7 @@ fn no_hard_coded_a9l_in_production() {
                 bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
             }
         }
-        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("openeec-A9L/A9L.bin")) {
+        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("GUFB/roms/A9L.bin")) {
             let mut rest = code;
             while let Some(a) = rest.find('"') {
                 let after = &rest[a + 1..];

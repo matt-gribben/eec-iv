@@ -4,7 +4,7 @@
 
 # ---- Permanent
 
-app.rs:/../../research/09-calibrations/roms/public | the default ROM path, opened when no ROM is given; never displayed
+app.rs:/../../research/09-calibrations/GUFB/roms/A9L.bin | the default ROM path, opened when no ROM is given; never displayed
 shots.rs:../docs/plans/evidence | the screenshot harness's output folder (test-only, never displayed)
 menus.rs:Open ROM… | a native menu item that opens a dialog takes the ellipsis (macOS HIG, spec §3.1)
 

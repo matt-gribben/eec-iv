@@ -33,7 +33,7 @@ fn run(name: &str, enable: u16, mode: WordDirectA0) -> Option<Cpu> {
 }
 
 fn run_with(name: &str, enable: u16, mode: WordDirectA0, setup: impl Fn(&mut Cpu)) -> Option<Cpu> {
-    let mut rom = common::required(&format!("test-programs/sfr-0x100/{name}"))?;
+    let mut rom = common::required(&format!("roms/test-programs/sfr-0x100/{name}"))?;
     if name.contains("v002") {
         // `2323: ldw R40,#flags`: the immediate at 0x2324 (file offset 0x324) enables the tests.
         rom[0x324] = enable as u8;

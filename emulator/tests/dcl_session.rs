@@ -23,11 +23,11 @@ use eec_emu::dcl::Numberless;
 use eec_emu::power::{KeyPosition, ModulePower, PowerEvent, Release};
 use eec_emu::session::{Command, DclMessage, RunLength, Session, Value};
 
-const X1L: &str = "public/eec-iv/openeec-X1L/X1L.bin";
-const ZA0: &str = "public/eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
-const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+const X1L: &str = "b35a6967/roms/X1L.bin";
+const ZA0: &str = "CBAZA/roms/ZA0.BIN";
+const A9L: &str = "GUFB/roms/A9L.bin";
 /// GHAJ0 (Escort RS Cosworth): DCL on in its calibration, but its ledger is a stub.
-const ANTI: &str = "public/eec-iv/eecanalyzer/GHAJ0/ANTI.bin";
+const ANTI: &str = "GHAJ0/roms/ANTI.bin";
 
 /// The research ledgers, loaded once.
 fn registry() -> &'static Registry {
@@ -517,7 +517,7 @@ fn profile_tables_are_the_same_in_every_member() {
         let reference = if key.contains("55916") { ZA0 } else { X1L };
         let Some(want) = read(reference) else { return };
         for m in &l.members {
-            assert_eq!(read(&m.image).unwrap(), want, "{key} {}", m.id);
+            assert_eq!(read(&common::member_path(&l.source, &m.image)).unwrap(), want, "{key} {}", m.id);
         }
     }
 }
@@ -560,7 +560,7 @@ fn every_cbaza_member_answers_at_the_profile_rates() {
     };
     assert_eq!(l.members.len(), 9);
     for m in &l.members {
-        let Some(mut s) = session(&m.image) else { return };
+        let Some(mut s) = session(&common::member_path(&l.source, &m.image)) else { return };
         ok(&mut s, Command::SetAd { channel: 11, counts: STI_OPEN });
         ok(&mut s, Command::DclAttach);
         let h = ok(&mut s, Command::DclHandshake);

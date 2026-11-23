@@ -51,6 +51,7 @@ gold = read_tsv(os.path.join(REPO, "emulator/tests/data/identity-golden.tsv"))
 cat = read_tsv(os.path.join(PUB, "catalog.tsv"))
 cat_hdr, cat = cat[0], cat[1:]
 catd = {r[1]: r for r in cat}
+cat_row = {r[1]: i for i, r in enumerate(cat)}
 
 by_key = collections.OrderedDict()
 for p, scheme, strat, *_ in gold:
@@ -104,13 +105,17 @@ for name in sorted(os.listdir(CAL)):
         r["notes"] = catl.get("notes", [])
         if catl.get("per_catch"):
             r["extra"] = "\n" + "\n".join(catl["per_catch"])
-        images = sorted(m["image"] for m in led["members"].values())
+        # A member's image is relative to its ledger's folder (ledger-format.md section 4.2); the
+        # catalogue names it relative to research/09-calibrations/, in catalog.tsv row order.
+        images = [f"{name}/{m['image']}" for m in led["members"].values()]
+        assert all(p in cat_row for p in images), (rel, [p for p in images if p not in cat_row])
+        images.sort(key=lambda p: cat_row[p])
         # A member's catch code is one the catch_codes cell lists (ledger-format.md section 14.7).
         for mid, m in led["members"].items():
             if "catch" in m:
                 assert is_catch(m["catch"], catl["catch_codes"].get("v", "")), (rel, mid, m["catch"], "not a code the catch_codes cell lists")
-        assert all(p.startswith("public/") for p in images), rel
-        r["images"] = [p[len("public/"):] for p in images]
+        assert all(p.startswith(f"{name}/roms/") for p in images), rel
+        r["images"] = images
         # Every source the ledger names is cited as the source table gives it.
         ids = {i for f in FIELDS for i in r[f][2] + TAG_RE.findall(r[f][0])}
         ids |= {i for t in r["notes"] + [r.get("census", ""), r.get("extra", "")] for i in TAG_RE.findall(t)}
@@ -130,7 +135,7 @@ assert len(EEC4) == 53 and {r["key"] for r in EEC4} == set(by_key)
 for r in EEC4:
     assert r["images"] == by_key[r["key"]], (r["key"], "members differ from identity-golden.tsv")
     for p in r["images"]:
-        assert os.path.exists(os.path.join(PUB, p)), p
+        assert os.path.exists(os.path.join(CAL, p)), p
         assert p in catd, p
 assert sorted([p for r in EEC5 for p in r["images"]] + EECV_UNGROUPED) == sorted(eecv_paths)
 
@@ -176,7 +181,7 @@ HEADER = """# Strategy catalogue: one row per public strategy. EEC-IV rows are k
 #   family            EEC-IV or EEC-V
 #   strategy_name     Ford strategy name (e.g. GUFB, CDAN4)
 #   catch_codes       catch (box) codes of the images, normally the file stem
-#   images            image paths relative to research/09-calibrations/roms/public/, joined by '; '
+#   images            image paths relative to research/09-calibrations/, joined by '; '
 #   vehicle           make and model the strategy is for; per-image differences in the cell
 #   years             model years
 #   market            country or region
@@ -358,7 +363,7 @@ w("## How it was built")
 w("")
 w("- **Rows.**")
 w(f"  - EEC-IV: one row per identity scheme 3 key in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (113 images, 53 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
-w(f"  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.")
+w(f"  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.")
 w("- **Inputs.** Three surveys of 2026-11-20, merged here:")
 w("  - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);")
 w("  - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);")

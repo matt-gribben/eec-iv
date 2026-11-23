@@ -128,8 +128,8 @@ fn catalogue_ledgers_load() {
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present.
     for l in &reg.ledgers {
-        let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (format!("public/{}", g.0), g.2.clone(), g.3.clone())).collect();
-        let mut have: Vec<_> = l.members.iter().map(|m| (m.image.clone(), m.calibration.clone(), m.fingerprint.clone())).collect();
+        let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (g.0.clone(), g.2.clone(), g.3.clone())).collect();
+        let mut have: Vec<_> = l.members.iter().map(|m| (common::member_path(&l.source, &m.image), m.calibration.clone(), m.fingerprint.clone())).collect();
         want.sort();
         have.sort();
         assert_eq!(have, want, "{}", l.source);
@@ -137,7 +137,7 @@ fn catalogue_ledgers_load() {
     if common::corpus().is_dir() {
         for l in &reg.ledgers {
             for m in &l.members {
-                let rom = common::required(&m.image).unwrap();
+                let rom = common::required(&common::member_path(&l.source, &m.image)).unwrap();
                 assert_eq!(rom.len() as u64, m.size, "{} {}", l.source, m.id);
                 if let Some(h) = &m.sha256 {
                     assert_eq!(&eec_emu::sha256::hex(&rom), h, "{} {}", l.source, m.id);
@@ -146,7 +146,7 @@ fn catalogue_ledgers_load() {
         }
         for g in &reg.groups {
             for m in &g.members {
-                let rom = common::required(&m.image).unwrap();
+                let rom = common::required(&common::member_path(&g.source, &m.image)).unwrap();
                 assert_eq!((rom.len() as u64, eec_emu::sha256::hex(&rom)), (m.size, m.sha256.clone()), "{} {}", g.source, m.id);
             }
         }
@@ -177,10 +177,10 @@ fn gate_view(s: &mut Session) -> Vec<String> {
 #[test]
 fn stubs_change_no_gate() {
     let images = [
-        ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "v3-e449c592a23508e6"),
-        ("public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "v3-d444a58c98536afc"),
-        ("public/eec-iv/openeec-LA3/la3.bin", "v3-a6b72125109aee48"),
-        ("public/eec-iv/mercury64/KID2/P3M.bin", "v3-f2952ea2fa7fa1cd"),
+        ("e449c592/roms/A9L2_220405.bin", "v3-e449c592a23508e6"),
+        ("d444a58c/roms/A9P.BIN", "v3-d444a58c98536afc"),
+        ("T23B/roms/openeec-la3-la3.bin", "v3-a6b72125109aee48"),
+        ("P3MA/roms/P3M.bin", "v3-f2952ea2fa7fa1cd"),
     ];
     let reg = catalogue();
     for (path, key) in images {
@@ -225,4 +225,73 @@ fn catalogue_is_generated_from_the_ledgers() {
         .output()
         .unwrap_or_else(|e| panic!("python3 (3.11 or later) runs gen.py --check: {e}"));
     assert!(out.status.success(), "gen.py --check:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+/// `true` when `rel` (relative to `research()`) names a file with exactly this spelling: the
+/// folder listing is compared, since APFS would open `a9l.BIN` for `A9L.bin`.
+fn exists_exactly(rel: &str) -> bool {
+    let p = research().join(rel);
+    let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return false };
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.is_ok_and(|e| e.file_name() == name)))
+}
+
+/// Each member image sits beside the ledger or group file that lists it, as
+/// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
+/// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (164 members: 113 EEC-IV, 51 EEC-V).
+#[test]
+fn images_live_beside_their_ledgers() {
+    if !common::corpus().is_dir() {
+        return;
+    }
+    let reg = catalogue();
+    let mut members = Vec::new();
+    for l in &reg.ledgers {
+        for m in &l.members {
+            members.push((common::member_path(&l.source, &m.image), m.size, m.sha256.clone().unwrap_or_else(|| panic!("{} {}: no sha256", l.source, m.id))));
+        }
+    }
+    let eec_iv = members.len();
+    for g in &reg.groups {
+        for m in &g.members {
+            members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
+        }
+    }
+    assert_eq!((eec_iv, members.len() - eec_iv), (113, 51));
+    for (rel, size, sha) in &members {
+        assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
+        assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
+        let rom = std::fs::read(research().join(rel)).unwrap();
+        assert_eq!((rom.len() as u64, &eec_emu::sha256::hex(&rom)), (*size, sha), "{rel}");
+    }
+    let moved = std::fs::read_to_string(research().join("roms/MOVED.tsv")).unwrap();
+    let mut lines = moved.lines();
+    assert_eq!(lines.next(), Some("old_path\tnew_path\tsha256"));
+    let mut rows = 0;
+    for line in lines {
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 3, "{line}");
+        assert!(exists_exactly(f[1]), "MOVED.tsv: {} is missing", f[1]);
+        assert_eq!(eec_emu::sha256::hex(&std::fs::read(research().join(f[1])).unwrap()), f[2], "MOVED.tsv: {}", f[1]);
+        assert!(!research().join("roms").join(f[0]).exists(), "MOVED.tsv: {} is still there", f[0]);
+        assert!(members.iter().any(|m| m.0 == f[1]), "MOVED.tsv: {} is no member", f[1]);
+        rows += 1;
+    }
+    assert_eq!(rows, members.len());
+    // No image under the old folders (an untracked dot file such as .DS_Store may remain).
+    fn files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                files(&p, out);
+            } else if !e.file_name().to_string_lossy().starts_with('.') {
+                out.push(p);
+            }
+        }
+    }
+    for old in ["roms/public/eec-iv", "roms/public/eec-v"] {
+        let mut left = Vec::new();
+        files(&research().join(old), &mut left);
+        assert!(left.is_empty(), "{old} still holds {left:?}");
+    }
 }
