@@ -2271,8 +2271,8 @@ A shared file of another strategy is passed over. A folder that cannot be writte
   none (`research/09-calibrations/ignition-by-strategy.md`). So the key is left out.
 - **No table or curve entries** (§4.20 stands). A commented block at the end lists the 2-D table
   lookups the walk reaches, found without a run (`details::static_table_calls`): each call and
-  the routine entry it calls, the table address and column count where the code before the call
-  gives them as constants, and otherwise the instruction that forms the address from a base
+  the routine entry it calls, the table address and column count where the nearest instruction
+  before the call that writes them loads an immediate (`ldw R38,9bf0`, `ldzbw R34,a`), and otherwise the instruction that forms the address from a base
   register (`ad3w R38,Rfc,172`), whose value is not known without a run. A table in RAM (A9L's
   KAM cells at 0x0040) is marked so.
 - **No `[catalogue]`** (optional in the loader).

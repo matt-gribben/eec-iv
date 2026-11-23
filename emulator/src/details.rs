@@ -329,8 +329,8 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
 // ------------------------------------------------------------------------------ static calls
 
 /// A 2-D table lookup call found in the reached code, with no run: the call, the routine entry it
-/// calls, and the table address and column count where the code before the call gives them as
-/// constants.
+/// calls, and the table address and column count where the nearest instruction before the call
+/// that writes them loads an immediate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StaticTableCall {
     pub call: u16,
@@ -383,8 +383,11 @@ pub fn static_table_calls(s: &Scope) -> Vec<StaticTableCall> {
             continue;
         }
         let args = arguments(s, LookupKind::Table, false, pc);
-        let constant = |a: &Arg| match (&a.source, &a.via) {
-            (Source::Constant(v), _) | (_, Some(Source::Constant(v))) => Some(*v),
+        // A constant only when the nearest writer loads an immediate (`ldw R38,9bf0`,
+        // `ldzbw R34,a`); an instruction that changes the register by a constant (`an2b`,
+        // `ad2w`, a shift after the load) leaves its value unknown without a run.
+        let constant = |a: &Arg| match (&a.source, &a.writer) {
+            (Source::Constant(v), Some(w)) if matches!(s.cpu.decode_at(w.addr).kind, Kind::Ld { a: AOp::Imm(_), .. }) => Some(*v),
             _ => None,
         };
         let addr = match args.first() {

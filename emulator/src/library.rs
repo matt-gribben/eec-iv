@@ -387,14 +387,20 @@ fn table_calls_comment(w: &Walked) -> String {
     out
 }
 
+/// `name` with control characters (a line break would end a comment line) written `?`.
+fn comment_text(name: &str) -> String {
+    name.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+}
+
 /// The base ledger of an 8061 image, or the group-style file of an 8065 image.
 fn base_from(w: &Walked, name: &str, stem: &str, size: usize) -> Result<LedgerText, String> {
+    let shown = comment_text(name);
     let mut t = String::from("schema = \"ledger/1\"\n\n");
     if w.is_8065() {
         let short8: String = w.sha256.chars().take(8).collect();
         let short_name = if stem.chars().all(|c| c.is_ascii_alphanumeric()) { stem.to_string() } else { short8.clone() };
         let id = member_id(stem, &[]);
-        t.push_str(&format!("# Written by eec-emu beside {name} from the image alone (ledger-format.md §14.12): 8065 code has\n"));
+        t.push_str(&format!("# Written by eec-emu beside {shown} from the image alone (ledger-format.md §14.12): 8065 code has\n"));
         t.push_str("# no strategy key yet, so this is an EEC-V group-style file named by the image's sha256.\n\n");
         t.push_str("[identity]\n");
         t.push_str(&format!("group      = {}\n", q(&format!("eecv-{short8}"))));
@@ -419,7 +425,7 @@ fn base_from(w: &Walked, name: &str, stem: &str, size: usize) -> Result<LedgerTe
     let strategy: String = key.id.to_string().chars().take(8).collect();
     let sig = crate::identity::CodeSignature::of(&w.cpu.bus, &w.map, &strategy, key).to_bytes();
     let id = member_id(stem, &[]);
-    t.push_str(&format!("# Written by eec-emu beside {name} from the image alone (ledger-format.md §14.12): a base\n"));
+    t.push_str(&format!("# Written by eec-emu beside {shown} from the image alone (ledger-format.md §14.12): a base\n"));
     t.push_str("# ledger for a strategy no library ledger knows. Its tables, curves and profile are for a\n");
     t.push_str("# person or an agent to add from bench runs (undefined, lookup_details, poke_cal A/B runs).\n\n");
     t.push_str("[identity]\n");
@@ -460,7 +466,7 @@ fn extends_from(w: &Walked, name: &str, stem: &str, size: usize, parent: crate::
     let taken = parent.member_ids();
     let id = member_id(stem, &taken);
     let mut t = String::from("schema = \"ledger/1\"\n\n");
-    t.push_str(&format!("# Written by eec-emu beside {name}: this image's member of the library strategy below\n"));
+    t.push_str(&format!("# Written by eec-emu beside {}: this image's member of the library strategy below\n", comment_text(name)));
     t.push_str("# (ledger-format.md §4.21). Everything else comes from that ledger.\n\n");
     t.push_str("[identity]\n");
     t.push_str(&format!("extends = {}\n", q(&parent.key())));

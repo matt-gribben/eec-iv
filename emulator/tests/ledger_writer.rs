@@ -320,3 +320,36 @@ fn every_corpus_image_gives_a_loadable_base_ledger() {
         }
     });
 }
+
+/// The commented call list gives a constant only for a load of an immediate (`ldzbw R34,2`),
+/// never for an instruction that changes the register by a constant: with 0x49DB
+/// `ldzbw R34,2` patched to `an2b R34,2` (the same length), the 0x49E2 call's column count is
+/// no longer a constant.
+#[test]
+fn only_an_immediate_load_is_a_constant() {
+    let Some(mut bytes) = common::a9l_image() else { return };
+    assert_eq!(bytes[0x49db - 0x2000..0x49db - 0x2000 + 3], [0xad, 0x02, 0x34]);
+    bytes[0x49db - 0x2000] = 0x71;
+    let lt = base_ledger(&bytes, "A9X.bin").unwrap();
+    let line = lt.text.lines().find(|l| l.starts_with("# call at 0x49E2 ")).unwrap_or_else(|| panic!("{}", lt.text));
+    assert_eq!(line, "# call at 0x49E2 to 0x36EA: a table in RAM at 0x0040, columns not a constant");
+}
+
+/// P3M is 8065 code in a single-bank image, and its scheme-3 key is the P3MA stub's: with the
+/// library it gets an extends ledger of P3MA (matched by key whatever the verdict), and with no
+/// library a group-style base file.
+#[test]
+fn p3m_extends_its_stub_or_gets_a_group_style_file() {
+    let t = TempDir::new("p3m");
+    let Some((rom, bytes)) = t.copy("P3MA/roms/P3M.bin", "P3M.bin") else { return };
+    let w = write_ledger_for(&rom, &bytes, common::library(), false).unwrap();
+    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Extends, "P3M.ledger.toml"));
+    let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
+    let p3ma = common::library().ledgers.iter().find(|l| l.strategy == "P3MA").unwrap();
+    assert_eq!(StrategyLedger::with_parent(&child, p3ma).unwrap().key, p3ma.key);
+    std::fs::remove_file(&w.path).unwrap();
+    let w = write_ledger_for(&rom, &bytes, Registry::empty(), false).unwrap();
+    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Group, "P3M.group.toml"));
+    let g = StrategyGroup::parse(&std::fs::read_to_string(&w.path).unwrap(), "P3M.group.toml").unwrap();
+    assert_eq!((g.short_name.as_str(), g.description.feature("processor").and_then(|f| f.v.as_deref())), ("P3M", Some("8065 code in a 56 KB single-bank image")));
+}

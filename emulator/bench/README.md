@@ -1071,8 +1071,8 @@ sha256, calibration id, fingerprint and labels; a group's have no calibration id
 `vehicle`, `years`, `market`, `engine_code`, `displacement`, `valves`, `aspiration`,
 `transmission`, and `engine`, the id of an engine definition in `emulator/definitions/engines/`),
 `features` (ECU facts: `processor`, `banks`, `checksum`, `box_code`, `cylinders`, `ignition`,
-`fuel_metering`, `dcl`, `duce`, `pats`, and `injection` and `transmission_control` where
-recorded), `catalogue` (the strategy's entry in `strategy-catalog.md`), `sources` (`[id,
+`fuel_metering`, `dcl`, `duce`, `pats`, and `injection`, `transmission_control` and `lookups`
+where recorded), `catalogue` (the strategy's entry in `strategy-catalog.md`), `sources` (`[id,
 citation]` pairs) and `conflicts` (as in `ledger`).
 
 ```json
