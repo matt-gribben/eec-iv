@@ -448,8 +448,8 @@ The **Gate** column names the state change that must land in the **same commit**
 | instruments.rs:580 | X label "{x_name} ({x_unit})", which renders "RPM (rpm)" | Use `axis_title()` as tables do, giving `RPM` | |
 | instruments.rs:581 | "Function at {a:04X}", "X (raw)", "Y (raw)" | `Curve {a:04X}`, `X raw`, `Y raw` | |
 | labels.rs:33 | BIDI names "?" (b0, b7) | `BIDI0`, `BIDI7` | |
-| emulator/src/tables.rs:587 | used_when 9574 (long) | `Part throttle. Weight 1 - Lugtmr/32` | The long text moves to `notes` |
-| emulator/src/tables.rs:589 | used_when 95C4 (long) | `Part throttle. Weight Lugtmr/32` | |
+| emulator/src/tables.rs:587 | used_when 9574 (long) | `Part throttle. Gives way to load-management spark above 1600 RPM` | The long text moves to `notes` |
+| emulator/src/tables.rs:589 | used_when 95C4 (long) | `Part throttle. Takes over from base spark above 1600 RPM` | |
 | emulator/src/tables.rs:595 | used_when 9BF0 (long) | `Open loop. × ACT and WOT multipliers, minus startup enrichment` | |
 | emulator/src/routine.rs:574 | Log "needs the engine simulator (Vehicle: Engine)" | `Requires Engine vehicle` | Shared with the session's routine runner (session.rs:1617-1633). Agents read it too, which is fine |
 | emulator/src/routine.rs:575 | Abort "this routine needs the engine simulator as the vehicle" | `Requires Engine vehicle` | In the UI, Run is also disabled when `needs_engine()` and Vehicle is not Engine, tooltip `Requires Engine vehicle` |
@@ -605,10 +605,12 @@ Apply all of these in the casing and terminology step (section 7, S1e).
   - Update the test at labels.rs:95.
 - **Core, emulator/src:**
   - tables.rs `used_when` (the long text moves to `notes`):
-    - 591: `Part throttle. Weighted by baro`.
-    - 592: `Part throttle. × Egract/64`.
-    - 597: `Open loop. Subtracted from λ, decays over 45 s (Atmr1)`.
-    - 602: `MFA mode. × baro, Mfamul`.
+    - 591: `Part throttle. Weighted by barometric pressure`.
+    - 592: `Part throttle. Scaled by EGR activity`.
+    - 597: `Open loop. Subtracted from λ, fades over 45 s after start`.
+    - 602: `Economy mode. Scaled by barometric pressure`.
+    - Every `used_when` is plain words: no RAM, scalar or flag names (Lugtmr, Mfamul, Bp),
+      addresses or ledger ids. The copy lint checks it (`used_when_lines_have_no_strategy_identifiers`).
     - 604: `Subtracted when stationary or above 510 rpm/mph`.
   - routine.rs:
     - 343, 424: `More than {N} steps`.
