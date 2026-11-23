@@ -17,7 +17,7 @@
 
 use std::fmt;
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::bus::Bus;
@@ -1272,22 +1272,34 @@ pub struct StrategyGroup {
     pub description: Description,
     /// The parsed file (the parent's, for an extends file: see [`StrategyGroup::file`]).
     pub tree: Table,
+    /// The banks whose bytes every member image found under the group's folder shares (bank,
+    /// sha256 of its mapped 64 KB), for matching a new image by its code (`library::locate`,
+    /// tier 2). Empty unless at least two member images were read. Not part of any response.
+    pub shared_banks: Vec<(u8, [u8; 32])>,
 }
 
 impl StrategyGroup {
-    /// Parses and checks a group file. `source` is the path it was read from (its folder must be
-    /// named after `[identity] strategy` when the file is `group.toml`).
+    /// Parses and checks a library group file ([`StrategyGroup::parse_with`] at
+    /// [`Where::Library`]).
     pub fn parse(text: &str, source: &str) -> Result<StrategyGroup, Refusal> {
+        StrategyGroup::parse_with(text, source, Where::Library)
+    }
+
+    /// Parses and checks a group file. `source` is the path it was read from. In a library (`at`
+    /// is [`Where::Library`]) a file named `group.toml` must sit in a folder named after
+    /// `[identity] strategy`; beside a ROM it need not. The origin is [`Origin::Library`] or
+    /// [`Origin::Beside`] accordingly. The shared banks are left empty.
+    pub fn parse_with(text: &str, source: &str, at: Where) -> Result<StrategyGroup, Refusal> {
         let what = format!("group {source}");
         let tree = parse_toml(text).map_err(|e| Refusal {
             what: what.clone(),
             problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
         })?;
         if let Some((_, line)) = extends_in(&tree) {
-            return Err(extends_refusal(what, line, Where::Library));
+            return Err(extends_refusal(what, line, at));
         }
         let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
-        let out = w.group_file(source);
+        let out = w.group_file(source, at);
         match out {
             Some(g) if w.pr.is_empty() => Ok(g),
             _ => Err(Refusal { what, problems: w.pr }),
@@ -1595,6 +1607,7 @@ impl StrategyGroup {
             sources: child.sources.clone(),
             description: Description { applications: child.applications.clone(), ..Description::default() },
             tree: Table::new(),
+            shared_banks: Vec::new(),
         })
     }
 }
@@ -1864,11 +1877,33 @@ pub struct Registry {
     /// that matches images or gates a feature can see them.
     pub groups: Vec<StrategyGroup>,
     cal: OnceLock<Vec<Vec<LedgerCurve>>>,
+    /// The canonical path of every ledger's and group's source, ledgers first (`None` for a
+    /// source that does not resolve), for [`Registry::by_source`].
+    canon: OnceLock<Vec<Option<PathBuf>>>,
 }
 
 impl Registry {
     fn new(ledgers: Vec<StrategyLedger>) -> Registry {
-        Registry { ledgers, groups: Vec::new(), cal: OnceLock::new() }
+        Registry { ledgers, groups: Vec::new(), cal: OnceLock::new(), canon: OnceLock::new() }
+    }
+
+    /// A registry of `ledgers` and `groups`, leaked. Tests build one with groups changed.
+    pub fn from_parts(ledgers: Vec<StrategyLedger>, groups: Vec<StrategyGroup>) -> &'static Registry {
+        let mut reg = Registry::new(ledgers);
+        reg.groups = groups;
+        Box::leak(Box::new(reg))
+    }
+
+    /// The ledger or group of this registry read from the file at `canonical` (a canonical
+    /// path), so a file read beside a ROM that a library folder also holds is the library's own
+    /// strategy, not a second copy (`docs/plans/ledger-beside-rom.md` D20).
+    pub fn by_source(&self, canonical: &Path) -> Option<StrategyRef<'_>> {
+        let canon = self.canon.get_or_init(|| self.ledgers.iter().map(|l| l.source.as_str()).chain(self.groups.iter().map(|g| g.source.as_str())).map(|s| std::fs::canonicalize(s).ok()).collect());
+        let i = canon.iter().position(|c| c.as_deref() == Some(canonical))?;
+        Some(match self.ledgers.get(i) {
+            Some(l) => StrategyRef::Ledger(l),
+            None => StrategyRef::Group(&self.groups[i - self.ledgers.len()]),
+        })
     }
 
     /// A registry of exactly `ledgers`, leaked so sessions can hold `&'static` references.
@@ -1913,7 +1948,8 @@ impl Registry {
                     }
                 };
                 match StrategyGroup::parse(&text, &gpath.display().to_string()) {
-                    Ok(g) => {
+                    Ok(mut g) => {
+                        g.shared_banks = crate::library::shared_banks(&g);
                         if let Some(other) = groups.iter().find(|o| o.group == g.group) {
                             bad.push(refusal(&gpath, "identity.group", format!("{} is also the group of {}", g.group, other.source)));
                         } else {
@@ -3153,7 +3189,7 @@ impl<'t> Walker<'t> {
     }
 
     /// An EEC-V group file (§14.8).
-    fn group_file(&mut self, source: &str) -> Option<StrategyGroup> {
+    fn group_file(&mut self, source: &str, at: Where) -> Option<StrategyGroup> {
         self.head(&GROUP_SECTIONS, Form::Group);
         let (it, iline) = match self.section("identity") {
             Some(x) => x,
@@ -3170,14 +3206,17 @@ impl<'t> Walker<'t> {
             self.add("identity.group", line_of(it, "group").unwrap_or(iline), format!("the group id is \"eecv-<strategy>\" (\"eecv-{strategy}\"), not {group:?}"));
         }
         let identity = self.meta("identity", it, iline);
-        self.folder_check(source, "group.toml", &strategy, it, iline);
+        if at == Where::Library {
+            self.folder_check(source, "group.toml", &strategy, it, iline);
+        }
         let members = self.group_members();
         if members.is_empty() {
             self.add("members", iline, "at least one [members.<id>] is required");
         }
         let ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
         let description = self.description(&ids);
-        Some(StrategyGroup { source: source.to_string(), origin: Origin::Library, extends: None, group, strategy, short_name, identity, members, sources: self.sources.clone(), description, tree: self.tree.clone() })
+        let origin = if at == Where::Library { Origin::Library } else { Origin::Beside };
+        Some(StrategyGroup { source: source.to_string(), origin, extends: None, group, strategy, short_name, identity, members, sources: self.sources.clone(), description, tree: self.tree.clone(), shared_banks: Vec::new() })
     }
 
     /// An extends file (§4.21): `[identity] extends` and the Form A keys, the image's members

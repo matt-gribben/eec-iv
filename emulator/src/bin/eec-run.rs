@@ -184,7 +184,7 @@ fn main() {
         },
     };
     if write_ledger {
-        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, registry, false) {
+        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &eec_emu::library::RegistryLibrary(registry), false) {
             Ok(w) => {
                 println!("ledger written ({}): {}", w.form.name(), w.path.display());
                 std::process::exit(0)

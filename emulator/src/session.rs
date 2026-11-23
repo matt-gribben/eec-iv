@@ -1271,7 +1271,7 @@ impl Session {
         let rom = base.join(&img.path);
         let on_disk = std::fs::read(&rom).map_err(|e| format!("ledger_write needs the loaded image's file: {}: {e}", rom.display()))?;
         check(on_disk == img.bytes, || format!("ledger_write: {} no longer holds the loaded image", rom.display()))?;
-        let w = library::write_ledger_for(&rom, &img.bytes, self.registry(), force_base)?;
+        let w = library::write_ledger_for(&rom, &img.bytes, &library::RegistryLibrary(self.registry()), force_base)?;
         Ok(map([("path", w.path.display().to_string().into()), ("form", w.form.name().into()), ("origin", Origin::Written.name().into())]))
     }
 
