@@ -552,7 +552,7 @@ fn ledger_requests_through_json_and_replay() {
     let mut s = Session::new();
     let r = handle_line(&mut s, r#"{"cmd":"ledgers","dir":"."}"#, &dir.0).unwrap();
     assert_eq!(r["ok"], true, "{r}");
-    assert_eq!(r["ledgers"][0]["builtin"], false);
+    assert_eq!(r["ledgers"][0]["origin"], "library");
     handle_line(&mut s, &load, &dir.0).unwrap();
     let kc = handle_line(&mut s, r#"{"cmd":"key_cycle"}"#, &dir.0).unwrap();
     assert!(kc["error"].as_str().unwrap().starts_with("key_cycle needs a key-cycle profile, and no strategy has one"), "{kc}");

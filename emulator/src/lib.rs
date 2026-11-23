@@ -32,6 +32,7 @@ pub mod identity;
 pub mod ignition;
 pub mod image;
 pub mod ledger;
+pub mod library;
 pub mod periph;
 pub mod phase;
 pub mod power;

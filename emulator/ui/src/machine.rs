@@ -2216,7 +2216,7 @@ pub(crate) mod tests {
             }
             let text = BUILTIN[0].text.replacen(list, &caps, 1);
             assert_ne!(text, BUILTIN[0].text, "{cap}");
-            let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{cap}: {r}"));
+            let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{cap}: {r}"));
             let mut m = Machine::with_registry(Registry::from_ledgers(vec![l]));
             m.set_inputs(|i| i.plant = Plant::Engine);
             m.load(Rom::from_bytes(None, image.clone())).unwrap();

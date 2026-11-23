@@ -89,7 +89,7 @@ fn catalogue_ledgers_load() {
     // GUFB: the directory copy replaces the built-in one and differs only in its description.
     let gufb = reg.by_key(GUFB).unwrap();
     let builtin = Registry::builtin().by_key(GUFB).unwrap();
-    assert!(!gufb.builtin);
+    assert_eq!(gufb.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
         Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl).collect::<Vec<_>>(),

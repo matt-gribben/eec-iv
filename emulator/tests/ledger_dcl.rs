@@ -12,7 +12,7 @@ const CBAZA: &str = include_str!("../../research/09-calibrations/CBAZA/ledger.to
 const CBAZA_SOURCE: &str = "research/09-calibrations/CBAZA/ledger.toml";
 
 fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, X1L_SOURCE, &[], false)
+    StrategyLedger::parse(text, X1L_SOURCE, &[])
 }
 
 #[track_caller]
@@ -61,7 +61,7 @@ fn x1l_and_cbaza_declare_dcl() {
     }
     assert!(x.profile.key_cycle.is_none() && x.profile.self_test.is_none() && x.profile.engine.is_none());
 
-    let z = StrategyLedger::parse(CBAZA, CBAZA_SOURCE, &[], false).unwrap_or_else(|r| panic!("{r}"));
+    let z = StrategyLedger::parse(CBAZA, CBAZA_SOURCE, &[]).unwrap_or_else(|r| panic!("{r}"));
     let d = z.profile.dcl.as_ref().expect("dcl profile");
     assert_eq!((d.cart_baud, d.go_cart_ccr, d.row_limit, d.command_table, d.status_table, d.pid_table), (9600, 0x92, 6, 0x5D6E, 0x5DA2, 0x5DDC));
     assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koer.as_slice(), d.koeo_list), (all, all, all, Some(DclList { at: 0x072A, end: 0x073E, width: Width::Word })));
@@ -200,7 +200,7 @@ fn uart_baud_optional_and_word_list_end() {
     assert_eq!(x(&edit(X1L, "uart_baud     = { v = 2400, label = \"FACT\",", "uart_baud     = { label = \"UNKNOWN\",")).uart_baud, None);
     // An "ad" line whose open level would request the self-test, and an A/D channel that is not
     // converted.
-    let za = |from: &str, to: &str, field: &str, reason: &str| match StrategyLedger::parse(&edit(CBAZA, from, to), CBAZA_SOURCE, &[], false) {
+    let za = |from: &str, to: &str, field: &str, reason: &str| match StrategyLedger::parse(&edit(CBAZA, from, to), CBAZA_SOURCE, &[]) {
         Ok(_) => panic!("{field}: loaded"),
         Err(r) => assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(reason)), "{field} / {reason}:\n{r}"),
     };
@@ -211,7 +211,7 @@ fn uart_baud_optional_and_word_list_end() {
     za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\"],", "dcl.uart05", "uart05 is the pair of KAM bytes (A, B), not 1 addresses");
     za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\", \"KAM\"],", "dcl.uart05", "\"KAM\" is not an address");
     let z = edit(CBAZA, "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
-    match StrategyLedger::parse(&z, CBAZA_SOURCE, &[], false) {
+    match StrategyLedger::parse(&z, CBAZA_SOURCE, &[]) {
         Ok(_) => panic!("loaded"),
         Err(r) => assert!(r.problems.iter().any(|p| p.field == "dcl.koeo_end" && p.reason.contains("0x073D does not end a list of word entries from 0x072A")), "{r}"),
     }

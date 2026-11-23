@@ -139,7 +139,7 @@ fn builtin_ledgers_load() {
     assert_eq!(reg.ledgers.len(), BUILTIN.len());
     let g = reg.by_key(eec_emu::tables::GUFB).expect("the GUFB ledger");
     assert_eq!(g.source, "research/09-calibrations/GUFB/ledger.toml");
-    assert!(g.builtin);
+    assert_eq!(g.origin, eec_emu::ledger::Origin::Library);
     let names: Vec<&str> = g.profile.capabilities.iter().map(|c| c.name()).collect();
     assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
     // Every capability but dcl (GUFB has no DCL code: dcl-by-strategy.md §1).
@@ -1020,7 +1020,7 @@ fn registry_with(keep: &[Capability]) -> &'static Registry {
     assert_eq!(text.matches(CAPS_LINE).count(), 1);
     let names: Vec<String> = keep.iter().map(|c| format!("\"{}\"", c.name())).collect();
     let text = text.replacen(CAPS_LINE, &format!("capabilities = [{}]", names.join(", ")), 1);
-    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
     Registry::from_ledgers(vec![l])
 }
 
@@ -1228,11 +1228,11 @@ fn ledger_command_returns_the_file() {
     let v = s.ledger_value().unwrap();
     let Value::Map(m) = &v else { panic!("{v:?}") };
     let keys: Vec<&str> = m.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(keys, ["key", "strategy", "short_name", "source", "builtin", "match", "related", "member", "capabilities", "conflicts", "file"]);
+    assert_eq!(keys, ["key", "strategy", "short_name", "source", "origin", "match", "related", "member", "capabilities", "conflicts", "file"]);
     assert_eq!(v.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!((v.get("strategy"), v.get("short_name")), (Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
     assert_eq!(v.get("source"), Some(&Value::Str("research/09-calibrations/GUFB/ledger.toml".into())));
-    assert_eq!(v.get("builtin"), Some(&Value::Bool(true)));
+    assert_eq!(v.get("origin"), Some(&Value::Str("library".into())));
     assert_eq!(v.get("member"), Some(&Value::Str("openeec-a9l".into())));
     assert_eq!(v.get("related"), Some(&Value::Null));
     assert_eq!(v.get("match"), s.execute(Command::Info).unwrap().get("definition_match"));
@@ -1293,7 +1293,7 @@ fn a_directory_ledger_drives_the_session() {
     let r = s.load_ledgers(Some("."), &root).unwrap();
     let list = r.get("ledgers").and_then(Value::as_list).unwrap();
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0].get("builtin"), Some(&Value::Bool(false)));
+    assert_eq!(list[0].get("origin"), Some(&Value::Str("library".into())));
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!(s.ledger_value().unwrap().get("short_name"), Some(&Value::Str("A9X".into())));
@@ -1319,7 +1319,7 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
     let from = "pips_per_rev   = { v = 4,";
     assert_eq!(BUILTIN[0].text.matches(from).count(), 1);
     let text = BUILTIN[0].text.replacen(from, "pips_per_rev   = { v = 3,", 1);
-    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
     let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && *c != Capability::Dcl).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
         let mut s = Session::with_registry(reg);
@@ -1362,7 +1362,7 @@ fn file_value_keeps_array_order() {
 fn cal_views_need_the_cal_capability() {
     let text = BUILTIN[0].text.replacen("\"definition\", \"cal\", \"labels\"", "\"definition\", \"labels\"", 1);
     assert_ne!(text, BUILTIN[0].text);
-    let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
     assert!(!l.profile.has(Capability::Cal));
     let reg = Registry::from_ledgers(vec![l]);
     let views = reg.cal_ledgers();

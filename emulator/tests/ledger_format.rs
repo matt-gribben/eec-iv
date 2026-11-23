@@ -11,7 +11,7 @@ fn text() -> &'static str {
 }
 
 fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature, false)
+    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature)
 }
 
 /// `text` with `from` replaced (exactly once) by `to`.
@@ -160,14 +160,14 @@ fn refusals_name_the_line_and_field() {
         assert!(p.reason.starts_with(&format!("line {want}: ")), "{field}: {} (want line {want})", p.reason);
     }
     // The folder must be named after the strategy.
-    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature, false).unwrap_err();
+    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
     // The signature must be the ledger's.
-    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature, false).unwrap_err();
+    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
     // A signature named for the strategy but of another key.
     let (_, other_key) = renamed("GUFB", "v3-2c550ab8f545f047", "A9L");
-    let r = StrategyLedger::parse(text(), "x.toml", &other_key, false).unwrap_err();
+    let r = StrategyLedger::parse(text(), "x.toml", &other_key).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature" && p.reason.contains("is the signature of GUFB (v3-2c550ab8f545f047)")), "{r}");
 }
 
@@ -352,7 +352,7 @@ fn load_dir_replaces_and_refuses() {
     assert_eq!(reg.ledgers.len(), BUILTIN.len());
     let l = reg.by_key(eec_emu::tables::GUFB).unwrap();
     assert_eq!(l.short_name, "A9X");
-    assert!(!l.builtin);
+    assert_eq!(l.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(l.source, dir.join("ledger.toml").display().to_string());
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9X)");
     // A bad file refuses the call, naming the file.
@@ -810,7 +810,7 @@ const GROUP: &str = include_str!("data/ledgers/CCAQA/group.toml");
 const GROUP_SOURCE: &str = "tests/data/ledgers/CCAQA/group.toml";
 
 fn parse_stub(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, STUB_SOURCE, &[], false)
+    StrategyLedger::parse(text, STUB_SOURCE, &[])
 }
 
 fn parse_group(text: &str) -> Result<eec_emu::ledger::StrategyGroup, Refusal> {

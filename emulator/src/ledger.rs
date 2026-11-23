@@ -1308,9 +1308,10 @@ impl StrategyGroup {
 /// One strategy's ledger, parsed and checked.
 #[derive(Clone, Debug)]
 pub struct StrategyLedger {
-    /// Where it was read from (repo-relative for a built-in one).
+    /// Where it was read from.
     pub source: String,
-    pub builtin: bool,
+    /// How this process came to hold it.
+    pub origin: Origin,
     pub key: StrategyKey,
     pub strategy: String,
     pub name: Option<String>,
@@ -1342,18 +1343,58 @@ pub struct StrategyLedger {
     pub tree: Table,
 }
 
+/// How a process came to hold a ledger (the `origin` of the session's JSON).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// Loaded from a library folder ([`Registry::load_dir`], [`Registry::scan_dirs`]).
+    Library,
+    /// Read beside the ROM it was opened for.
+    Beside,
+    /// Written beside the ROM by this load.
+    Written,
+    /// Made for a ROM whose folder could not be written: it lasts this session only.
+    Memory,
+}
+
+impl Origin {
+    pub fn name(self) -> &'static str {
+        match self {
+            Origin::Library => "library",
+            Origin::Beside => "beside",
+            Origin::Written => "written",
+            Origin::Memory => "memory",
+        }
+    }
+}
+
+/// Where a ledger file is read: from a library folder, where a `ledger.toml` must sit in a folder
+/// named after its strategy, or beside a ROM, where it need not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    Library,
+    Beside,
+}
+
 impl StrategyLedger {
-    /// Parses and checks a ledger. `source` is the path it was read from (its folder must be
-    /// named after `[identity] strategy` when the file is `ledger.toml`); `signature` is the
-    /// bytes of the file `[identity] signature` names.
-    pub fn parse(text: &str, source: &str, signature: &[u8], builtin: bool) -> Result<StrategyLedger, Refusal> {
+    /// Parses and checks a library ledger ([`StrategyLedger::parse_with`] at
+    /// [`Where::Library`]).
+    pub fn parse(text: &str, source: &str, signature: &[u8]) -> Result<StrategyLedger, Refusal> {
+        StrategyLedger::parse_with(text, source, signature, Where::Library)
+    }
+
+    /// Parses and checks a ledger. `source` is the path it was read from; `signature` is the
+    /// bytes of the file `[identity] signature` names. In a library (`at` is
+    /// [`Where::Library`]) a file named `ledger.toml` must sit in a folder named after
+    /// `[identity] strategy`; beside a ROM it need not. The origin is [`Origin::Library`] or
+    /// [`Origin::Beside`] accordingly.
+    pub fn parse_with(text: &str, source: &str, signature: &[u8], at: Where) -> Result<StrategyLedger, Refusal> {
         let what = format!("ledger {source}");
         let tree = parse_toml(text).map_err(|e| Refusal {
             what: what.clone(),
             problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
         })?;
         let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
-        let out = w.ledger(source, signature, builtin);
+        let out = w.ledger(source, signature, at);
         match out {
             Some(l) if w.pr.is_empty() => Ok(l),
             _ => Err(Refusal { what, problems: w.pr }),
@@ -1431,7 +1472,7 @@ impl StrategyLedger {
             ("strategy".into(), V::Str(self.strategy.clone())),
             ("short_name".into(), V::Str(self.short_name.clone())),
             ("source".into(), V::Str(self.source.clone())),
-            ("builtin".into(), V::Bool(self.builtin)),
+            ("origin".into(), V::Str(self.origin.name().into())),
             ("capabilities".into(), V::List(caps)),
             ("conflicts".into(), V::List(self.conflicts.iter().map(|(p, t)| V::List(vec![V::Str(p.clone()), V::Str(t.clone())])).collect())),
             ("file".into(), self.file_value()),
@@ -1531,7 +1572,7 @@ impl Registry {
         let mut out = Vec::new();
         let mut bad = Vec::new();
         for b in BUILTIN {
-            match StrategyLedger::parse(b.text, b.path, b.signature, true) {
+            match StrategyLedger::parse(b.text, b.path, b.signature) {
                 Ok(l) => out.push(l),
                 Err(r) => bad.push(r),
             }
@@ -1548,20 +1589,24 @@ impl Registry {
         Box::leak(Box::new(Registry::new(ledgers)))
     }
 
-    /// The built-in ledgers plus every `root/*/ledger.toml` (folders in name order, each with
-    /// its `code.sig` when it has one), and every `root/*/group.toml` as an EEC-V group (§14.8).
-    /// A directory ledger with a built-in one's key replaces it; two directory ledgers with one
-    /// key, two groups with one id, and a folder holding both files are refused. One bad file
-    /// refuses the call, listing every problem.
-    pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
+    /// A registry with no ledger: a session or a UI machine before any library is loaded.
+    pub fn empty() -> &'static Registry {
+        static REG: OnceLock<Registry> = OnceLock::new();
+        REG.get_or_init(|| Registry::new(Vec::new()))
+    }
+
+    /// Every `root/*/ledger.toml` (folders in name order, each with its `code.sig` when it has
+    /// one) and every `root/*/group.toml` as an EEC-V group (§14.8), with every file refused:
+    /// one that does not read or parse, a second ledger with one key, a second group with one
+    /// id, and a folder holding both files.
+    fn read_folder(root: &Path) -> (Vec<StrategyLedger>, Vec<StrategyGroup>, Vec<Refusal>) {
         let what = |p: &Path| format!("ledger {}", p.display());
         let refusal = |p: &Path, field: &str, reason: String| Refusal { what: what(p), problems: vec![Problem { layer: "ledger".into(), field: field.into(), reason }] };
         let mut dirs: Vec<_> = match std::fs::read_dir(root) {
             Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.join("ledger.toml").is_file() || p.join("group.toml").is_file()).collect(),
-            Err(e) => return Err(vec![refusal(root, "dir", e.to_string())]),
+            Err(e) => return (Vec::new(), Vec::new(), vec![refusal(root, "dir", e.to_string())]),
         };
         dirs.sort();
-        let mut base = Registry::parse_builtin()?.ledgers;
         let mut added: Vec<StrategyLedger> = Vec::new();
         let mut groups: Vec<StrategyGroup> = Vec::new();
         let mut bad = Vec::new();
@@ -1600,7 +1645,7 @@ impl Registry {
                 }
             };
             let sig = std::fs::read(d.join("code.sig")).unwrap_or_default();
-            match StrategyLedger::parse(&text, &path.display().to_string(), &sig, false) {
+            match StrategyLedger::parse(&text, &path.display().to_string(), &sig) {
                 Ok(l) => {
                     if let Some(other) = added.iter().find(|o| o.key == l.key) {
                         bad.push(refusal(&path, "identity.key", format!("{} is also the key of {}", l.key, other.source)));
@@ -1611,6 +1656,16 @@ impl Registry {
                 Err(r) => bad.push(r),
             }
         }
+        (added, groups, bad)
+    }
+
+    /// The built-in ledgers plus every ledger and group file of `root` ([`Registry::read_folder`]).
+    /// A directory ledger with a built-in one's key replaces it. One bad file refuses the call,
+    /// listing every problem: the explicit `--ledgers` folder, the `ledgers` command and the
+    /// tests load this way.
+    pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
+        let mut base = Registry::parse_builtin()?.ledgers;
+        let (added, groups, bad) = Registry::read_folder(root);
         if !bad.is_empty() {
             return Err(bad);
         }
@@ -1623,6 +1678,36 @@ impl Registry {
         let mut reg = Registry::new(base);
         reg.groups = groups;
         Ok(Box::leak(Box::new(reg)))
+    }
+
+    /// The ledgers and group files of every root, in the order given, skipping and reporting
+    /// what does not load: a bad file, and a key (or group id) already taken from an earlier
+    /// root, which keeps the first. The UI's library folders and the default folder of
+    /// eec-bench and eec-run load this way.
+    pub fn scan_dirs(roots: &[std::path::PathBuf]) -> (&'static Registry, Vec<Refusal>) {
+        let mut ledgers: Vec<StrategyLedger> = Vec::new();
+        let mut groups: Vec<StrategyGroup> = Vec::new();
+        let mut bad = Vec::new();
+        let refusal = |source: &str, field: &str, reason: String| Refusal { what: format!("ledger {source}"), problems: vec![Problem { layer: "ledger".into(), field: field.into(), reason }] };
+        for root in roots {
+            let (added, gs, b) = Registry::read_folder(root);
+            bad.extend(b);
+            for l in added {
+                match ledgers.iter().find(|o| o.key == l.key) {
+                    Some(other) => bad.push(refusal(&l.source, "identity.key", format!("{} is also the key of {}", l.key, other.source))),
+                    None => ledgers.push(l),
+                }
+            }
+            for g in gs {
+                match groups.iter().find(|o| o.group == g.group) {
+                    Some(other) => bad.push(refusal(&g.source, "identity.group", format!("{} is also the group of {}", g.group, other.source))),
+                    None => groups.push(g),
+                }
+            }
+        }
+        let mut reg = Registry::new(ledgers);
+        reg.groups = groups;
+        (Box::leak(Box::new(reg)), bad)
     }
 
     pub fn by_key(&self, key: StrategyKey) -> Option<&StrategyLedger> {
@@ -1770,8 +1855,12 @@ impl<'a> StrategyRef<'a> {
         }
     }
 
-    pub fn builtin(self) -> bool {
-        matches!(self, StrategyRef::Ledger(l) if l.builtin)
+    /// How the process came to hold it; a group is always from a library folder.
+    pub fn origin(self) -> Origin {
+        match self {
+            StrategyRef::Ledger(l) => l.origin,
+            StrategyRef::Group(_) => Origin::Library,
+        }
     }
 
     pub fn description(self) -> &'a Description {
@@ -1812,7 +1901,7 @@ impl<'a> StrategyRef<'a> {
             ("short_name".into(), V::Str(self.short_name().into())),
             ("family".into(), d.catalogue.as_ref().map(|c| c.family.clone()).into()),
             ("source".into(), V::Str(self.source().into())),
-            ("builtin".into(), V::Bool(self.builtin())),
+            ("origin".into(), V::Str(self.origin().name().into())),
             ("capabilities".into(), self.caps_value()),
             ("members".into(), self.member_ids().len().into()),
             ("summary".into(), app.map(|a| a.summary.clone()).into()),
@@ -1913,7 +2002,7 @@ impl<'a> StrategyRef<'a> {
             ("short_name".into(), V::Str(self.short_name().into())),
             ("name".into(), name.into()),
             ("source".into(), V::Str(self.source().into())),
-            ("builtin".into(), V::Bool(self.builtin())),
+            ("origin".into(), V::Str(self.origin().name().into())),
             ("capabilities".into(), self.caps_value()),
             ("identity".into(), V::Map(vec![("label".into(), V::Str(identity.label.as_str().into())), ("src".into(), identity.src.clone().into())])),
             ("reference".into(), reference.into()),
@@ -2788,7 +2877,7 @@ impl<'t> Walker<'t> {
         }
     }
 
-    fn ledger(&mut self, source: &str, sig_bytes: &[u8], builtin: bool) -> Option<StrategyLedger> {
+    fn ledger(&mut self, source: &str, sig_bytes: &[u8], at: Where) -> Option<StrategyLedger> {
         self.head(&TOP_SECTIONS, false);
 
         // Identity.
@@ -2821,7 +2910,9 @@ impl<'t> Walker<'t> {
             }
             None => None,
         };
-        self.folder_check(source, "ledger.toml", &strategy, it, iline);
+        if at == Where::Library {
+            self.folder_check(source, "ledger.toml", &strategy, it, iline);
+        }
         // A ledger declaring no capability may have no signature (§14.7); checked below, once
         // the capabilities are known.
         let signature = if sig_name.is_none() { None } else { match CodeSignature::from_bytes(sig_bytes) {
@@ -3953,7 +4044,10 @@ impl<'t> Walker<'t> {
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl };
         Some(StrategyLedger {
             source: source.to_string(),
-            builtin,
+            origin: match at {
+                Where::Library => Origin::Library,
+                Where::Beside => Origin::Beside,
+            },
             key: key?,
             strategy,
             name,

@@ -988,7 +988,7 @@ fn ram_list_stops_at_koeo_end() {
     let from = "koeo_end      = { v = \"0x0396\",";
     assert_eq!(text.matches(from).count(), 1);
     let text = text.replacen(from, "koeo_end      = { v = \"0x0386\",", 1);
-    let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[], false).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[]).unwrap_or_else(|r| panic!("{r}"));
     let Some(rom) = common::required(X1L) else { return };
     let mut s = Session::with_registry(Registry::from_ledgers(vec![l]));
     s.execute(Command::Load { path: X1L.into(), image: rom }).unwrap();

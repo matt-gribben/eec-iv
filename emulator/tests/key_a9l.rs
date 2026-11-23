@@ -218,7 +218,7 @@ fn without_the_phase_capability_the_plant_decides() {
     let text = BUILTIN[0].text;
     let from = "\"engine\", \"phase\"]";
     assert_eq!(text.matches(from).count(), 1);
-    let l = StrategyLedger::parse(&text.replacen(from, "\"engine\"]", 1), "test", BUILTIN[0].signature, false).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text.replacen(from, "\"engine\"]", 1), "test", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
     let l: &'static StrategyLedger = &Registry::from_ledgers(vec![l]).ledgers[0];
     assert!(PhaseProfile::from_ledger(l).is_err());
     let mut g = Rig::new(&rom, PhaseProfile::from_ledger(l).ok());

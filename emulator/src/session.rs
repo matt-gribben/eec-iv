@@ -1181,7 +1181,7 @@ impl Session {
         let list = registry
             .ledgers
             .iter()
-            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("builtin", l.builtin.into())]))
+            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("origin", l.origin.name().into())]))
             .collect();
         let groups = registry.groups.iter().map(|g| map([("group", g.group.clone().into()), ("strategy", g.strategy.clone().into()), ("source", g.source.clone().into())])).collect();
         Ok(map([("ledgers", Value::List(list)), ("groups", Value::List(groups))]))
@@ -1203,7 +1203,7 @@ impl Session {
                 ("strategy", Value::Null),
                 ("short_name", Value::Null),
                 ("source", Value::Null),
-                ("builtin", Value::Null),
+                ("origin", Value::Null),
                 ("match", match_value(&img.matched)),
                 ("related", related),
                 ("member", Value::Null),
@@ -1220,7 +1220,7 @@ impl Session {
             ("strategy", get("strategy")),
             ("short_name", get("short_name")),
             ("source", get("source")),
-            ("builtin", get("builtin")),
+            ("origin", get("origin")),
             ("match", match_value(&img.matched)),
             ("related", related),
             ("member", member.into()),

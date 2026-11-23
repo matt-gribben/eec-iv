@@ -1249,7 +1249,7 @@ mod tests {
     fn edited(from: &str, to: &str) -> &'static StrategyLedger {
         let t = BUILTIN[0].text;
         assert_eq!(t.matches(from).count(), 1, "{from:?}");
-        let l = StrategyLedger::parse(&t.replacen(from, to, 1), "test", BUILTIN[0].signature, false).unwrap_or_else(|r| panic!("{r}"));
+        let l = StrategyLedger::parse(&t.replacen(from, to, 1), "test", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
         &Registry::from_ledgers(vec![l]).ledgers[0]
     }
 
