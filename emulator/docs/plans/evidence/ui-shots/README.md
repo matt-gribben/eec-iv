@@ -103,8 +103,8 @@ EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_RO
   accent. A click on the box and one on the label each toggle Follow PC; a click on Record turns
   it on.
 - Crank check (53): from the first Crank frame, a frame at a time, every HSO channel switching
-  with a period up to 1.2 s is lit with its frequency and duty on every frame; the run prints
-  the rates.
+  with a period up to 1.2 s is lit with its frequency and duty on every frame (A9L fires its
+  injectors every PIP while cranking, 13.3 Hz at 200 rpm).
 - Phase checks (49-51): from the key Off the phase is Unpowered; the dashboard's key row is
   drawn under its lamps; each shot is taken in the phase it names (Prime with under 0.5 s of the
   prime left, Crank, Warm-up past Atmr1 50); the Vehicle tab has its phase strip and the status

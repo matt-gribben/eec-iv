@@ -602,8 +602,8 @@ wait 1
         assert_eq!(rest, Activity { lit: false, rate: None }, "resting high: unlit");
     }
 
-    /// A slow periodic signal (an injector at crank speed, VSS at walking pace, PIP at the
-    /// generator's lowest step) is lit with its rate at every phase, down to about 0.8 Hz; once it
+    /// A slow periodic signal (VSS at walking pace, PIP at the generator's lowest step, an
+    /// injector fired once per engine cycle at a slow crank) is lit with its rate at every phase, down to about 0.8 Hz; once it
     /// stops, the lamp goes out after 2.5 periods (0.5 s for a fast signal).
     #[test]
     fn slow_pulses_stay_lit_with_their_rate() {

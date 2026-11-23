@@ -389,7 +389,7 @@ pub fn install(cx: &mut App) {
 }
 
 /// Makes `kind` the active theme and pushes its tokens into the kit theme, so kit widgets use the
-/// same roles: `.primary()` buttons, checked switches and checkboxes, the focus ring and the tab
+/// same roles: `.primary()` buttons, checked switches and (in Modern) checkboxes, the focus ring and the tab
 /// underline in the accent; hover and selected rows apart; banners in the status colours. The
 /// kit's own base (dark for Modern, light for Retro) is reloaded first, so nothing of the other
 /// theme is left behind.

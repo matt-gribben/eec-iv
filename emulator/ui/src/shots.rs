@@ -690,7 +690,8 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
     run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
     s.shot(out, "50-dash-crank", win);
     // Through the crank, a frame at a time: every HSO channel that switches with a period up to
-    // MAX_PERIOD (the injectors, at crank speed under 4 Hz each) is lit with its rate.
+    // MAX_PERIOD is lit with its rate. (A9L fires its injectors every PIP while cranking, 13.3 Hz
+    // at 200 rpm, so they are lit at any window; the slow cases are the unit tests'.)
     let hso = |a: &EecApp| {
         let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
         (0..crate::controls::HSO_CHANNELS)
