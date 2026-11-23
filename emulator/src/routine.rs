@@ -1465,7 +1465,7 @@ mod tests {
 
     impl KeyHost {
         fn new() -> KeyHost {
-            KeyHost { t: 10.0, engine: EngineSim::a9l(), key: KeyPosition::On, history: Vec::new(), keys: Vec::new(), source: PhaseSource::Strategy }
+            KeyHost { t: 10.0, engine: EngineSim::for_ledger(crate::library::tests::gufb()).unwrap(), key: KeyPosition::On, history: Vec::new(), keys: Vec::new(), source: PhaseSource::Strategy }
         }
     }
 

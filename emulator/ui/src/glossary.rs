@@ -952,7 +952,7 @@ mod tests {
     #[test]
     fn no_strategy_names() {
         let mut names = BTreeSet::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             names.insert(l.strategy.clone());
             names.insert(l.short_name.clone());
             names.extend(l.name.clone());
@@ -1222,13 +1222,13 @@ mod tests {
         let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             if let Some(d) = &l.definition {
                 add("group", &mut d.tables.iter().map(|t| t.group.name().to_string()).chain(d.functions.iter().map(|f| f.group.name().to_string())));
             }
         }
         // Every engine switch, with either ignition.
-        let e = eec_emu::ledger::Registry::builtin().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
+        let e = crate::test_library::library().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
         keys.extend(crate::controls::engine_switches(&e).into_iter().map(|(_, l, _)| switch_key(&l)));
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
@@ -1253,7 +1253,7 @@ mod tests {
     #[test]
     fn every_axis_name_has_a_definition() {
         let mut names = BTreeSet::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             if let Some(d) = &l.definition {
                 names.extend(d.tables.iter().flat_map(|t| [t.rows.name.clone(), t.cols.name.clone()]));
                 names.extend(d.functions.iter().map(|f| f.x_name.clone()));
@@ -1271,7 +1271,7 @@ mod tests {
     fn every_named_pin_has_a_definition() {
         let generic = &crate::labels::GENERIC;
         let mut missing = Vec::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             let names = crate::labels::for_ledger(Some(l));
             let all = names.ad.iter().zip(generic.ad.iter()).chain(names.hsi.iter().zip(generic.hsi.iter())).chain(names.lso.iter().zip(generic.lso.iter())).chain(names.bidi.iter().zip(generic.bidi.iter()));
             for (n, g) in all {

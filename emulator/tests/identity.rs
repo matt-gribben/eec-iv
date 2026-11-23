@@ -11,7 +11,7 @@ mod common;
 
 use eec_emu::cpu::Cpu;
 use eec_emu::decode::Kind;
-use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::engine::EngineMode;
 use eec_emu::harness::{InputModel, Static};
 use eec_emu::identity::{self, CalibrationId, CodeMap, CodeSignature, Identity, StrategyId, StrategyKey, Verdict, IDENTITY_SCHEME};
 use eec_emu::tables::{self, DefinitionMatch, TableCursor, Width};
@@ -538,7 +538,7 @@ fn a9l_definition_bytes_do_not_move_the_strategy_id() {
     let bus = bus_of(&rom);
     let base = identity::identify(&bus);
     // The definition itself, not looked up by the key, so this test does not depend on the pin.
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let ranges = defined_ranges(&def, &bus);
     assert_eq!(ranges.len(), 123, "24 tables and 99 curves");
     let mut edits: Vec<(u16, u8)> = vec![(0x91D7, 0xE7)];
@@ -640,7 +640,7 @@ fn randomise_region(rel: &str, lo: Option<u16>, seeds: std::ops::Range<u64>) -> 
 #[test]
 fn whole_region_randomisation_does_not_move_the_strategy_id() {
     let a9l = image("GUFB/roms/A9L.bin");
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let first = defined_ranges(&def, &bus_of(&a9l)).iter().map(|r| r.1).min().unwrap();
     assert_eq!(first, 0x8C18);
     assert_eq!(identity::code_map(&bus_of(&a9l)).starts().last(), Some(0x8628));
@@ -914,7 +914,7 @@ fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
     let bus = bus_of(&rom);
     let map = identity::code_map(&bus);
     let base = identity::identify_with(&bus, &map);
-    assert_eq!(base.key(), tables::GUFB);
+    assert_eq!(base.key(), common::gufb_key());
     assert!(map.table_cells.contains(&(0x218a, 0x84b1)) && map.table_cells.contains(&(0x218c, 0x235d)));
     let set = |cell: u16, value: u16| {
         let mut r = rom.clone();
@@ -923,21 +923,21 @@ fn a_table_cell_redirected_to_another_reached_routine_keeps_the_strategy_id() {
         let b = bus_of(&r);
         let m = identity::code_map(&b);
         let i = identity::identify_with(&b, &m);
-        let verified = tables::match_definition(&b, &m, &i).verified().is_some();
+        let verified = tables::match_definition(common::gufb_only(), &b, &m, &i).verified().is_some();
         (i, m, verified)
     };
     let (i, m, verified) = set(0x218a, 0x235d);
     assert_eq!(m.instructions(), map.instructions());
     assert!(m.is_start(0x84b1), "Check_ConsoleD is still reached");
     assert_eq!(i.strategy, base.strategy, "0x218a := 0x235d");
-    assert_eq!(i.key(), tables::GUFB, "0x218a := 0x235d");
+    assert_eq!(i.key(), common::gufb_key(), "0x218a := 0x235d");
     assert_ne!(i.calibration, base.calibration, "0x218a := 0x235d");
     assert!(verified, "0x218a := 0x235d still matches the A9L definition");
     let (i, m, verified) = set(0x218c, 0x84b1);
     assert!(!m.is_start(0x235d), "check_KAM is no longer reached");
     assert!(m.instructions() < map.instructions());
     assert_ne!(i.strategy, base.strategy, "0x218c := 0x84b1");
-    assert_ne!(i.key(), tables::GUFB, "0x218c := 0x84b1");
+    assert_ne!(i.key(), common::gufb_key(), "0x218c := 0x84b1");
     assert!(!verified, "0x218c := 0x84b1");
 }
 
@@ -971,7 +971,7 @@ fn table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program() {
         let b = bus_of(&r);
         let m = identity::code_map(&b);
         let i = identity::identify_with(&b, &m);
-        let verified = tables::match_definition(&b, &m, &i).verified().is_some();
+        let verified = tables::match_definition(common::gufb_only(), &b, &m, &i).verified().is_some();
         (cell, i.key() == base.key(), m.starts().eq(starts.iter().copied()), verified)
     });
     let kept: Vec<_> = results.iter().filter(|r| r.1).collect();
@@ -987,7 +987,7 @@ fn table_cell_edits_in_a9l_keep_the_strategy_id_only_with_the_program() {
 fn strategy_keys_print_and_parse_with_their_scheme() {
     let a9l = id("GUFB/roms/A9L.bin");
     let key = a9l.key();
-    assert_eq!(key, tables::GUFB);
+    assert_eq!(key, common::gufb_key());
     let text = key.to_string();
     assert_eq!(text, format!("v{IDENTITY_SCHEME}-{}", a9l.strategy));
     assert_eq!(text.parse::<StrategyKey>(), Ok(key));
@@ -995,8 +995,8 @@ fn strategy_keys_print_and_parse_with_their_scheme() {
     for other in [IDENTITY_SCHEME + 1, IDENTITY_SCHEME - 1, 17] {
         let k: StrategyKey = format!("v{other}-{}", a9l.strategy).parse().unwrap();
         assert_eq!((k.scheme, k.id), (other, a9l.strategy));
-        assert_ne!(k, tables::GUFB, "v{other}");
-        assert!(!tables::a9l().applies_to(k), "v{other}");
+        assert_ne!(k, common::gufb_key(), "v{other}");
+        assert!(!common::a9l_definition().applies_to(k), "v{other}");
     }
     for bad in ["", "d6064734a9d2ec1f", "v-d6064734a9d2ec1f", "vx-d6064734a9d2ec1f", "v1-d6064734", "v1-zz064734a9d2ec1f"] {
         assert!(bad.parse::<StrategyKey>().is_err(), "{bad:?}");
@@ -1300,17 +1300,18 @@ fn compare_reports_constant_only_changes() {
 
 /// The A9L definition applies exactly to the images of its verified strategy (GUFB); A9L2, a
 /// patched GUFB, is reported as related to it; every other image matches nothing. If the GUFB
-/// key changed, the walk or the emulator changed: see `tables::GUFB`.
+/// key changed, the walk or the emulator changed: regenerate GUFB's `code.sig` and `[identity] key`
+/// with `cargo run --release --example identity_groups -- --golden --signatures`.
 #[test]
 fn the_a9l_definition_applies_exactly_to_the_verified_set() {
     let a9l = id("GUFB/roms/A9L.bin");
-    assert_eq!(a9l.key(), tables::GUFB, "GUFB strategy key changed to {}: bump IDENTITY_SCHEME and regenerate tables::GUFB (see its doc)", a9l.key());
+    assert_eq!(a9l.key(), common::gufb_key(), "GUFB strategy key changed to {}: bump IDENTITY_SCHEME and regenerate GUFB's code.sig and [identity] key (identity_groups --golden --signatures)", a9l.key());
     let rows = catalog();
     let results = par_map(&rows, |(path, _)| {
         let bus = load(path);
         let map = identity::code_map(&bus);
         let i = identity::identify_with(&bus, &map);
-        (path.clone(), tables::definition_for_identity(&i).is_some(), tables::match_definition(&bus, &map, &i))
+        (path.clone(), tables::definition_for_identity(common::gufb_only(), &i).is_some(), tables::match_definition(common::gufb_only(), &bus, &map, &i))
     });
     let mut verified = BTreeSet::new();
     for (path, applies, m) in &results {
@@ -1322,7 +1323,7 @@ fn the_a9l_definition_applies_exactly_to_the_verified_set() {
             DefinitionMatch::Related { nearest, key, diff, .. } => {
                 assert_eq!(path, "e449c592/roms/A9L2_220405.bin");
                 assert!(!applies);
-                assert_eq!((nearest.as_str(), *key), ("GUFB", tables::GUFB));
+                assert_eq!((nearest.as_str(), *key), ("GUFB", common::gufb_key()));
                 assert!(diff.changed > 0 && diff.similarity() >= tables::RELATED_SIMILARITY, "{diff:?}");
                 eprintln!("A9L2: {}", m.describe());
             }
@@ -1333,15 +1334,15 @@ fn the_a9l_definition_applies_exactly_to_the_verified_set() {
     assert!(results.iter().any(|(_, _, m)| matches!(m, DefinitionMatch::Related { .. })), "A9L2 is related to GUFB");
 }
 
-/// The built-in GUFB signature is the reached code of openeec's A9L under the current scheme.
+/// GUFB's signature (its `code.sig`) is the reached code of openeec's A9L under the current scheme.
 #[test]
 fn the_gufb_signature_is_current() {
     let bus = load("GUFB/roms/A9L.bin");
     let map = identity::code_map(&bus);
     let i = identity::identify_with(&bus, &map);
-    let sig = tables::gufb_signature();
-    assert_eq!(sig.key, tables::GUFB);
-    assert_eq!(sig, CodeSignature::of(&bus, &map, "GUFB", i.key()), "regenerate src/signatures/gufb.sig (see tables::GUFB)");
+    let sig = common::gufb_signature();
+    assert_eq!(sig.key, common::gufb_key());
+    assert_eq!(sig, CodeSignature::of(&bus, &map, "GUFB", i.key()), "regenerate GUFB's code.sig (identity_groups --golden --signatures)");
     assert_eq!(CodeSignature::from_bytes(&sig.to_bytes()), Some(sig.clone()));
     assert_eq!(identity::compare_signatures(&sig, &sig).similarity(), 1.0);
 }
@@ -1359,7 +1360,7 @@ fn run(cpu: &mut Cpu, model: &mut dyn InputModel, cursor: &mut TableCursor, secs
 fn lookups(rel: &str) -> TableCursor {
     let mut cpu = Cpu::new(load(rel));
     let mut cursor = TableCursor::for_image(&cpu.bus);
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, &mut cursor, 1.0);
@@ -1382,7 +1383,7 @@ fn lookups(rel: &str) -> TableCursor {
 #[test]
 fn a9l_tables_are_where_the_definition_says_only_in_gufb() {
     let base = lookups("GUFB/roms/A9L.bin");
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let seen = |c: &TableCursor| -> Vec<(u16, u8)> { c.tables().iter().map(|(a, h)| (*a, h.ncols)).collect() };
     let defined_seen = |c: &TableCursor| -> BTreeSet<u16> { def.tables.iter().filter(|t| tables::confirmed(t, c) == Some(true)).map(|t| t.addr).collect() };
     let base_defined = defined_seen(&base);

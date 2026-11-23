@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn koeo_runs_on_any_vehicle_and_koer_needs_the_engine() {
         let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         for plant in [Plant::None, Plant::Bench] {
             m.set_inputs(|i| i.plant = plant);
@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn the_mil_bit_lights_as_the_mil() {
         let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         let mil = m.mil_bit();
         assert_eq!(mil, Some(5));

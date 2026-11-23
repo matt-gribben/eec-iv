@@ -23,7 +23,7 @@
 //! **Builds** name a strategy, engine, hardware and vehicle. [`DefSet::build`] applies
 //! `[overrides]` (to any of the three layers, and only to a path the layer has or the plant
 //! reads), resolves `cal:` curves against the [`Ledger`]s given (the `cal:` views of the strategy
-//! ledgers, `ledger::Registry::cal_ledgers`; [`A9L_LEDGER`] is the GUFB one) and refuses with
+//! ledgers, `ledger::Registry::cal_ledgers`) and refuses with
 //! every missing or invalid field named.
 
 use std::fmt;
@@ -1365,11 +1365,6 @@ impl Ledger {
     }
 }
 
-/// The GUFB (A9L) ledger's `cal:` view: every curve of `research/09-calibrations/GUFB/ledger.toml`
-/// with a role, generated from the file at build time (the same values as
-/// `ledger::Registry::builtin().cal_ledgers()[0]`).
-pub use crate::builtin::gufb::A9L_LEDGER;
-
 // ---------------------------------------------------------------------------------------------
 // Builds
 // ---------------------------------------------------------------------------------------------
@@ -1716,28 +1711,28 @@ S-A = "x"
 
     #[test]
     fn ledger_resolves_by_address_and_role() {
-        let maf = A9L_LEDGER.curve_at(0x8DE2).unwrap();
+        let maf = crate::library::tests::gufb_cal().curve_at(0x8DE2).unwrap();
         assert_eq!(maf.role, "maf.curve");
-        assert_eq!(A9L_LEDGER.curve_for("bp.curve").unwrap().addr, 0x8C78);
+        assert_eq!(crate::library::tests::gufb_cal().curve_for("bp.curve").unwrap().addr, 0x8C78);
         let (x, y) = maf.points();
         assert_eq!(x[0], 0.0);
         assert!((y[0] - 43.0 * 0.3168).abs() < 1e-12);
         // Thermistor Y is signed: (255, 0xEC) is −20 × 2 °F = −40 °F at the top of the counts.
-        let (_, ty) = A9L_LEDGER.curve_for("thermistor.curve").unwrap().points();
+        let (_, ty) = crate::library::tests::gufb_cal().curve_for("thermistor.curve").unwrap().points();
         assert_eq!(*ty.last().unwrap(), -40.0);
         // ISC: 0.25 lb/min needs 39 % duty (plan §4.2, fn9256 read backwards).
-        let isc = A9L_LEDGER.curve_for("idle_air.curve").unwrap();
+        let isc = crate::library::tests::gufb_cal().curve_for("idle_air.curve").unwrap();
         let (ix, iy) = isc.points();
         let c = Curve { origin: Origin::Part, label: Label::Fact, x_unit: "lb/min".into(), y_unit: "%".into(), x: ix, y: iy };
         assert!((c.eval(0.25) - 39.0).abs() < 0.05, "{}", c.eval(0.25));
         // Thermistor X is A/D counts / 4 in the ROM: (232, 0xEC) is 928 counts, −40 °F.
-        let (tx, ty) = A9L_LEDGER.curve_at(0x8DB0).unwrap().points();
+        let (tx, ty) = crate::library::tests::gufb_cal().curve_at(0x8DB0).unwrap().points();
         assert_eq!((tx[8], ty[8], *tx.last().unwrap()), (928.0, -40.0, 1020.0));
     }
 
     #[test]
     fn ledger_axes_match_their_roles() {
-        for c in A9L_LEDGER.curves {
+        for c in crate::library::tests::gufb_cal().curves {
             let (rx, ry) = curve_role(c.role).unwrap_or_else(|| panic!("{} is not a curve role", c.role));
             let dx = unit_si(c.x_unit).unwrap().0;
             let dy = unit_si(c.y_unit).unwrap().0;

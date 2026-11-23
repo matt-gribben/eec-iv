@@ -6,8 +6,8 @@ mod common;
 
 use eec_emu::cpu::Cpu;
 use eec_emu::engine::{EngineMode, EngineSim};
-use eec_emu::harness::{self, a9l_pins, run_seconds_sampled, A9lBench, InputModel};
-use eec_emu::ledger::{builtin_gufb, Registry, StrategyLedger, BUILTIN};
+use eec_emu::harness::{run_seconds_sampled, InputModel};
+use eec_emu::ledger::{Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Region, Sampler, StartPhase};
@@ -17,7 +17,7 @@ use eec_emu::power::{self, apply_key, KeyCommand, KeyPosition, ModulePower, Powe
 const A9L: &str = "GUFB/roms/A9L.bin";
 
 fn profile() -> PhaseProfile {
-    PhaseProfile::from_ledger(builtin_gufb()).unwrap()
+    PhaseProfile::from_ledger(common::gufb()).unwrap()
 }
 
 fn secs(states: u64) -> f64 {
@@ -35,8 +35,8 @@ struct Rig {
 impl Rig {
     fn new(rom: &[u8], profile: Option<PhaseProfile>) -> Rig {
         let mut cpu = machine_with_rom(rom).unwrap();
-        cpu.bus.periph.set_hsi_pins(a9l_pins::IDLE);
-        let kam = builtin_gufb().profile.key_cycle.as_ref().unwrap().kam.clone();
+        cpu.bus.periph.set_hsi_pins(0xFF);
+        let kam = common::gufb().profile.key_cycle.as_ref().unwrap().kam.clone();
         Rig { cpu, power: ModulePower::new(Some(kam)), tracker: PhaseTracker::default(), profile }
     }
 
@@ -85,7 +85,7 @@ fn prime(rom: &[u8]) -> (f64, Vec<(f64, StartPhase)>, f64) {
     let mut g = Rig::new(rom, Some(profile()));
     let pump = g.profile.as_ref().unwrap().pump;
     g.key(KeyPosition::Off);
-    g.run(&mut A9lBench::new(), 1.0);
+    g.run(&mut common::bench(), 1.0);
     assert!(!pump.read(&g.cpu), "no pump while unpowered");
     g.key(KeyPosition::On);
     let on = g.cpu.states;
@@ -93,7 +93,7 @@ fn prime(rom: &[u8]) -> (f64, Vec<(f64, StartPhase)>, f64) {
     let mut prev = false;
     let mut off = None;
     while secs(g.cpu.states - on) < 3.0 {
-        g.run(&mut A9lBench::new(), 0.001);
+        g.run(&mut common::bench(), 0.001);
         let p = pump.read(&g.cpu);
         // The strategy writes the port a few instructions after the flag, so a run that ends
         // between the two sees them differ, only where the flag has just changed.
@@ -144,7 +144,7 @@ fn mil_bulb_check_at_key_on() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
     let mil = |g: &Rig| g.cpu.bus.periph.lso >> 5 & 1 != 0;
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     g.key(KeyPosition::Off);
     g.run(&mut e, 0.5);
     g.key(KeyPosition::On);
@@ -167,7 +167,7 @@ fn mil_bulb_check_at_key_on() {
 fn region_from_apt() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     g.run(&mut e, 2.0);
@@ -196,13 +196,13 @@ fn koeo_at_key_on_shows_self_test() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
     // A first power cycle with STI open writes a valid KAM signature (as tests/a9l_koeo.rs).
-    g.run(&mut A9lBench::new(), 3.0);
+    g.run(&mut common::bench(), 3.0);
     g.key(KeyPosition::Off);
-    harness::a9l_koeo_inputs(&mut g.cpu);
-    g.run(&mut A9lBench::new(), 0.5);
+    common::koeo_inputs(&mut g.cpu);
+    g.run(&mut common::bench(), 0.5);
     g.key(KeyPosition::On);
     let on = g.cpu.states;
-    g.run(&mut A9lBench::new(), 5.0);
+    g.run(&mut common::bench(), 5.0);
     let at = g.first(on, StartPhase::SelfTestKoeo).unwrap_or_else(|| panic!("{:?}", g.changes(on)));
     assert!(at < 0.5, "self-test from key-on: {:?}", g.changes(on));
     let r = g.read(None);
@@ -215,14 +215,14 @@ fn koeo_at_key_on_shows_self_test() {
 #[test]
 fn without_the_phase_capability_the_plant_decides() {
     let Some(rom) = common::required(A9L) else { return };
-    let text = BUILTIN[0].text;
+    let text = common::gufb_text();
     let from = "\"engine\", \"phase\"]";
     assert_eq!(text.matches(from).count(), 1);
-    let l = StrategyLedger::parse(&text.replacen(from, "\"engine\"]", 1), "test", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text.replacen(from, "\"engine\"]", 1), "test", common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
     let l: &'static StrategyLedger = &Registry::from_ledgers(vec![l]).ledgers[0];
     assert!(PhaseProfile::from_ledger(l).is_err());
     let mut g = Rig::new(&rom, PhaseProfile::from_ledger(l).ok());
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     g.run(&mut e, 1.0);
     let r = g.read(Some(&e));
@@ -269,7 +269,7 @@ fn key_on_then_start(g: &mut Rig, e: &mut EngineSim, wait: f64) -> (u64, u64) {
 fn start_cranks_only_while_held() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(20.0);
     g.turn(&mut e, KeyPosition::Off, Release::None);
     g.run(&mut e, 0.5);
@@ -315,7 +315,7 @@ fn start_until_running_hands_back_to_on() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
     let cranking = g.profile.as_ref().unwrap().cranking;
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     let (_, t0) = key_on_then_start(&mut g, &mut e, 2.0);
     let (mut ran, mut cleared) = (None, None);
@@ -347,9 +347,9 @@ fn start_until_running_hands_back_to_on() {
 fn key_off_stops_the_plant_and_keeps_kam() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let kam = builtin_gufb().profile.key_cycle.as_ref().unwrap().kam.clone();
+    let kam = common::gufb().profile.key_cycle.as_ref().unwrap().kam.clone();
     let putmr = g.profile.as_ref().unwrap().putmr;
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     key_on_then_start(&mut g, &mut e, 2.0);
     g.run(&mut e, 8.0);
@@ -391,7 +391,7 @@ fn key_off_stops_the_plant_and_keeps_kam() {
 fn key_off_on_the_dyno_holds_no_rpm() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.ctl.rpm = 1500.0;
     e.set_temperature(85.0);
@@ -420,7 +420,7 @@ struct Start {
 
 fn start_and_watch(rom: &[u8], temp: f64, warmup_rate: f64, limit: f64) -> Start {
     let mut g = Rig::new(rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(temp);
     e.ctl.ambient_c = temp;
     e.ctl.warmup_rate = warmup_rate;
@@ -508,11 +508,11 @@ fn mid_band_waits_for_atmr1_100() {
 fn clear_flood_at_wot_cranking() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let fpw1 = match builtin_gufb().ram("fuelpw1").unwrap().loc {
+    let fpw1 = match common::gufb().ram("fuelpw1").unwrap().loc {
         eec_emu::ledger::RamLoc::Value { addr, .. } => addr,
         ref l => panic!("{l:?}"),
     };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(20.0);
     e.ctl.ambient_c = 20.0;
     g.turn(&mut e, KeyPosition::Off, Release::None);
@@ -550,7 +550,7 @@ fn stall_with_key_on_returns_to_key_on_and_stops_pump() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
     let pump = g.profile.as_ref().unwrap().pump;
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(88.0);
     key_on_then_start(&mut g, &mut e, 1.0);
     // Run until closed loop latches Wrmego.
@@ -614,11 +614,11 @@ fn stall_with_key_on_returns_to_key_on_and_stops_pump() {
 fn a_plant_swap_keeps_the_key() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     g.turn(&mut e, KeyPosition::Off, Release::None);
     g.run(&mut e, 0.2);
-    let mut fresh = EngineSim::a9l();
+    let mut fresh = common::engine();
     fresh.set_supply(g.power.supply());
     assert_eq!(fresh.ctl.supply, g.power.supply());
     fresh.ctl.mode = EngineMode::Crank;
@@ -629,7 +629,7 @@ fn a_plant_swap_keeps_the_key() {
     g.turn(&mut fresh, KeyPosition::On, Release::None);
     g.run(&mut fresh, 1.0);
     g.turn(&mut fresh, KeyPosition::Start, Release::Held);
-    let mut swapped = EngineSim::a9l();
+    let mut swapped = common::engine();
     swapped.set_temperature(85.0);
     swapped.set_supply(g.power.supply());
     assert_eq!(swapped.ctl.mode, EngineMode::Crank, "START held cranks the new plant");
@@ -653,7 +653,7 @@ fn a_plant_swap_keeps_the_key() {
 fn start_held_cranks_an_engine_stopped_from_outside() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     g.turn(&mut e, KeyPosition::Off, Release::None);
     g.run(&mut e, 0.5);
@@ -694,7 +694,7 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
 fn start_held_cranks_an_engine_that_stalls() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     g.turn(&mut e, KeyPosition::Off, Release::None);
     g.run(&mut e, 0.5);
@@ -741,7 +741,7 @@ fn brownout_resets_the_module() {
     let Some(rom) = common::required(A9L) else { return };
     let mut g = Rig::new(&rom, Some(profile()));
     g.power.set_brownout_v(11.0);
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(-7.0);
     e.ctl.ambient_c = -7.0;
     g.turn(&mut e, KeyPosition::Off, Release::None);

@@ -4,12 +4,11 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::engine::EngineMode;
 use eec_emu::harness;
 use eec_emu::identity;
 use eec_emu::machine_with_rom;
 use eec_emu::periph::STATES_PER_SECOND;
-use eec_emu::ledger::builtin_gufb;
 use eec_emu::phase::{Bit, ClosedTest, PhaseProfile, StartPhase};
 use eec_emu::power::{KeyPosition, OffCause, PowerEvent};
 use eec_emu::routine::RoutineHost;
@@ -21,7 +20,7 @@ fn ram(cpu: &Cpu) -> Vec<u8> {
 }
 
 fn load(rom: &[u8]) -> Session {
-    let mut s = Session::new();
+    let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.to_vec() }).unwrap();
     s
 }
@@ -99,7 +98,7 @@ fn script(rom: &[u8]) -> Vec<Command> {
 fn the_same_commands_give_the_same_responses() {
     let Some(rom) = common::a9l_image() else { return };
     let run = || {
-        let mut s = Session::new();
+        let mut s = common::session();
         let out: Vec<_> = script(&rom).into_iter().map(|c| s.execute(c)).collect();
         (out, ram(s.cpu().unwrap()))
     };
@@ -181,8 +180,8 @@ fn calibration_edits_undo_byte_for_byte() {
 fn an_engine_run_by_commands_matches_the_harness() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
-    let mut power = eec_emu::power::ModulePower::new(Some(harness::A9L_KAM));
+    let mut e = common::engine();
+    let mut power = eec_emu::power::ModulePower::new(Some(common::kam()));
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
@@ -277,13 +276,13 @@ fn identity_and_the_a9l_gate() {
     let info = s.execute(Command::Info).unwrap();
     let bus = &machine_with_rom(&rom).unwrap().bus;
     let id = identity::identify(bus);
-    assert_eq!(id.key(), tables::GUFB);
+    assert_eq!(id.key(), common::gufb_key());
     let shown = info.get("identity").unwrap();
     assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(id.key().to_string().as_str()));
     assert_eq!(shown.get("calibration").and_then(Value::as_str), Some(id.calibration.to_string().as_str()));
     assert_eq!(shown.get("fingerprint").and_then(Value::as_str), Some(id.fingerprint.to_string().as_str()));
     assert_eq!(shown.get("verdict").and_then(Value::as_str), Some("ok"));
-    let def = tables::definition_for(bus).expect("A9L has a definition");
+    let def = tables::definition_for(common::library(), bus).expect("A9L has a definition");
     assert_eq!(info.get("definition").and_then(Value::as_str), Some(def.name.as_str()));
     let m = info.get("definition_match").unwrap();
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("verified"));
@@ -291,7 +290,7 @@ fn identity_and_the_a9l_gate() {
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
     // Another strategy (LA3) gets no A9L features, whatever its file is called.
     if let Some(la3) = common::rom("T23B/roms/openeec-la3-la3.bin") {
-        let mut s = Session::new();
+        let mut s = common::session();
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
         assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains("not GUFB"));
@@ -313,7 +312,7 @@ fn a_data_word_equal_to_a_table_entry_keeps_the_a9l_features() {
     let info = s.execute(Command::Info).unwrap();
     let id = identity::identify(&machine_with_rom(&rom).unwrap().bus);
     let shown = info.get("identity").unwrap();
-    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(tables::GUFB.to_string().as_str()));
+    assert_eq!(shown.get("strategy").and_then(Value::as_str), Some(common::gufb_key().to_string().as_str()));
     assert_ne!(shown.get("calibration").and_then(Value::as_str), Some(id.calibration.to_string().as_str()), "the edit is calibration");
     assert_eq!(info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str), Some("verified"));
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(true)));
@@ -356,10 +355,10 @@ fn s_routine(s: &mut Session, text: &str, max_seconds: f64) -> Value {
 #[test]
 fn a_guf1_image_gets_no_a9l_features() {
     let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") else { return };
-    let mut s = Session::new();
+    let mut s = common::session();
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9p.clone() }).unwrap();
     let id = identity::identify(&machine_with_rom(&a9p).unwrap().bus);
-    assert_ne!(id.key(), tables::GUFB);
+    assert_ne!(id.key(), common::gufb_key());
     assert_eq!(info.get("identity").and_then(|i| i.get("strategy")).and_then(Value::as_str), Some(id.key().to_string().as_str()));
     assert_eq!(info.get("definition"), Some(&Value::Null));
     assert_eq!(info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str), Some("none"));
@@ -373,14 +372,14 @@ fn a_guf1_image_gets_no_a9l_features() {
 #[test]
 fn a_patched_gufb_is_related_and_gets_no_a9l_features() {
     let Some(a9l2) = common::rom("e449c592/roms/A9L2_220405.bin") else { return };
-    let mut s = Session::new();
+    let mut s = common::session();
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9l2 }).unwrap();
     assert_eq!(info.get("definition"), Some(&Value::Null));
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
     let m = info.get("definition_match").unwrap();
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"), "{m:?}");
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
-    assert_eq!(m.get("nearest_strategy").and_then(Value::as_str), Some(tables::GUFB.to_string().as_str()));
+    assert_eq!(m.get("nearest_strategy").and_then(Value::as_str), Some(common::gufb_key().to_string().as_str()));
     let n = |k: &str| m.get(k).and_then(Value::as_i64).unwrap();
     assert_eq!((n("changed"), n("changed_constant"), n("added"), n("missing")), (49, 12, 134, 12));
     let text = m.get("text").and_then(Value::as_str).unwrap();
@@ -411,7 +410,7 @@ fn definition_and_lookup_provenance() {
     s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
     s.execute(secs(6.0)).unwrap();
     let d = s.execute(Command::Definition).unwrap();
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     assert_eq!(d.get("name").and_then(Value::as_str), Some(def.name.as_str()));
     assert_eq!(d.get("source").and_then(Value::as_str), Some(def.source.as_str()));
     let tabs = list(&d, "tables");
@@ -859,12 +858,12 @@ fn key_acc_does_not_power_the_module() {
     let Some(rom) = common::a9l_image() else { return };
     let mut s = load(&rom);
     s.execute(secs(0.5)).unwrap();
-    let clflg = match PhaseProfile::from_ledger(builtin_gufb()).unwrap().closed {
+    let clflg = match PhaseProfile::from_ledger(common::gufb()).unwrap().closed {
         ClosedTest::Set(Bit::Flag(f)) => f.addr,
         ClosedTest::Set(Bit::NonZero(v)) => v.addr,
         other => panic!("GUFB's closed test is Clflg: {other:?}"),
     };
-    assert!(!harness::A9L_KAM.contains(&clflg));
+    assert!(!common::kam().contains(&clflg));
     s.execute(Command::WriteRam { addr: clflg, bytes: vec![0xFF] }).unwrap();
     assert!(RoutineHost::readings(&s).is_some());
     let r = s.execute(key(KeyPosition::Acc)).unwrap();

@@ -87,7 +87,6 @@ pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eec_emu::ledger::Registry;
 
     /// P6 (UI half): with no profile every control is refused with its capability's tooltip, and
     /// an identity verdict that is not ok gives "Unknown strategy" first, profile or not.
@@ -99,7 +98,7 @@ mod tests {
             Control::KeyCycle | Control::KeySwitch => "No key-cycle profile for this strategy",
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",
         };
-        let gufb = &Registry::builtin().ledgers[0].profile;
+        let gufb = &crate::test_library::gufb().profile;
         for c in Control::ALL {
             assert_eq!(gate(c, true, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
@@ -111,7 +110,7 @@ mod tests {
     /// A profile with one capability removed refuses exactly the controls of that capability.
     #[test]
     fn each_control_follows_its_capability() {
-        let gufb = &Registry::builtin().ledgers[0].profile;
+        let gufb = &crate::test_library::gufb().profile;
         for cap in [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine] {
             let mut p = gufb.clone();
             p.capabilities.retain(|c| *c != cap);

@@ -401,7 +401,7 @@ mod tests {
             return None;
         }
         let rom = Rom::from_path(path).expect("the A9L ROM is in the repository");
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(rom).expect("A9L loads");
         Some(m)
     }

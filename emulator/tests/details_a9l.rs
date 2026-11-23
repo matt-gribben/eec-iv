@@ -6,10 +6,9 @@ mod common;
 
 use eec_emu::cpu::Cpu;
 use eec_emu::details::{self, LookupKind, Scope, Source};
-use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::engine::EngineMode;
 use eec_emu::harness::InputModel;
 use eec_emu::identity;
-use eec_emu::ledger::Registry;
 use eec_emu::machine_with_rom;
 use eec_emu::tables::TableCursor;
 use eec_emu::toml;
@@ -27,7 +26,7 @@ fn run(cpu: &mut Cpu, model: &mut dyn InputModel, cursor: &mut TableCursor, secs
 /// `tables_a9l.rs`, `live_cursor_follows_the_module`).
 fn a9l_run(rom: &[u8]) -> (Cpu, TableCursor) {
     let mut cpu = machine_with_rom(rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     let mut cursor = TableCursor::for_image(&cpu.bus);
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
@@ -46,7 +45,7 @@ fn a_table_and_its_row_curve() {
     let (cpu, cursor) = a9l_run(&rom);
     let map = identity::code_map(&cpu.bus);
     let id = identity::identify_with(&cpu.bus, &map);
-    let ledger = Registry::builtin().by_key(id.key());
+    let ledger = common::library().by_key(id.key());
     assert!(ledger.is_some(), "the GUFB ledger is verified for A9L");
     let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger, image: "A9L.bin" };
 
@@ -130,7 +129,7 @@ fn a_strategy_with_no_ledger() {
     run(&mut cpu, &mut eec_emu::harness::Static, &mut cursor, 3.0);
     let map = identity::code_map(&cpu.bus);
     let id = identity::identify_with(&cpu.bus, &map);
-    let ledger = Registry::builtin().by_key(id.key());
+    let ledger = common::library().by_key(id.key());
     let def = ledger.and_then(|l| l.definition.as_ref());
     assert!(def.is_none(), "no definition for GUF1");
     let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger, image: "A9P.BIN" };
@@ -176,7 +175,7 @@ fn a_defined_lookup_template_is_the_ledgers_entry() {
     let cursor = TableCursor::for_image(&cpu.bus);
     let map = identity::code_map(&cpu.bus);
     let id = identity::identify_with(&cpu.bus, &map);
-    let ledger = Registry::builtin().by_key(id.key()).expect("the GUFB ledger is verified for A9L");
+    let ledger = common::library().by_key(id.key()).expect("the GUFB ledger is verified for A9L");
     let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: Some(ledger), image: "A9L.bin" };
     let entries = ledger.tables.iter().map(|t| (LookupKind::Table, t.def.addr, t.id.as_str())).chain(ledger.functions.iter().map(|f| (LookupKind::Function, f.def.addr, f.id.as_str())));
     let mut n = 0;

@@ -729,7 +729,7 @@ mod tests {
 
     fn a9l_engine() -> Machine {
         let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         m.set_inputs(|i| i.plant = Plant::Engine);
         // Running, so spark and λ have values.

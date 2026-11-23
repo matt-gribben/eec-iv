@@ -29,9 +29,6 @@ use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Rele
 use eec_emu::session::{self, Command as SessionCommand, EngineSettings, DEFAULT_START_MAX_S, MAX_LOG};
 use eec_emu::sto::{self, StoBlock};
 use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
-// The tests reach these through `use super::*`.
-#[cfg(test)]
-use eec_emu::{engine, harness::{self, a9l_pins}};
 use eec_emu::{Cpu, Event, Instr, machine_with_rom};
 use std::collections::VecDeque;
 use std::fmt;
@@ -470,7 +467,8 @@ pub struct Machine {
     /// Armed by [`Machine::begin_run`] / [`Machine::step`]: the first instruction of the next
     /// [`Machine::run`] skips the breakpoint check when PC equals this address.
     skip_bp_at: Option<u16>,
-    /// The ledgers images are matched against: the built-in registry (tests give others).
+    /// The ledgers images are matched against: none until the app's library folders are loaded
+    /// ([`Machine::set_registry`]).
     registry: &'static Registry,
     /// Commands that changed the engine, oldest first, since the ROM was loaded; at most
     /// [`MAX_LOG`], as the session's log.
@@ -520,7 +518,7 @@ impl Default for Machine {
             generation: 0,
             resume_pc: None,
             skip_bp_at: None,
-            registry: Registry::builtin(),
+            registry: Registry::empty(),
             log: Vec::new(),
             log_truncated: false,
             run_states: 0,
@@ -533,10 +531,15 @@ impl Default for Machine {
 }
 
 impl Machine {
-    /// A machine that matches images against `registry` instead of the built-in one.
+    /// A machine that matches images against `registry`.
     #[cfg(test)]
     pub fn with_registry(registry: &'static Registry) -> Machine {
         Machine { registry, ..Machine::default() }
+    }
+
+    /// Matches the next loaded image against `registry` (the app's library folders).
+    pub fn set_registry(&mut self, registry: &'static Registry) {
+        self.registry = registry;
     }
 
     /// Builds a fresh CPU from `rom` and keeps the ROM for Reset. On error nothing changes.
@@ -1736,7 +1739,7 @@ pub(crate) mod tests {
             return None;
         }
         let rom = Rom::from_path(path).expect("the A9L ROM is in the repository");
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(rom).expect("A9L loads");
         Some(m)
     }
@@ -1766,7 +1769,7 @@ pub(crate) mod tests {
     fn labels_follow_the_strategy_not_the_file_name() {
         let corpus = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations"));
         let a9l = std::fs::read(corpus.join("GUFB/roms/A9L.bin")).expect("the public corpus is in the repository");
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
         assert_eq!(m.labels.name, "A9L");
         assert!(m.definition.is_some());
@@ -1776,7 +1779,9 @@ pub(crate) mod tests {
         assert!(units.contains(&"°BTDC") && !units.iter().any(|u| u.contains("° ")), "{units:?}");
         let a9p = std::fs::read(corpus.join("d444a58c/roms/A9P.BIN")).unwrap();
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
-        assert_eq!(m.labels.name, "generic");
+        // A9P's own stub ledger (no labels capability): its short name, generic pin names.
+        assert_eq!(m.labels.name, "A9P");
+        assert_eq!(m.labels.hsi, crate::labels::GENERIC.hsi);
         assert!(m.definition.is_none());
         m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
         assert_eq!(m.labels.name, "generic");
@@ -1954,7 +1959,8 @@ pub(crate) mod tests {
         let Some(mut m) = a9l() else { return };
         m.set_inputs(|i| i.plant = Plant::Engine);
         assert_eq!(m.plant(), Plant::Engine);
-        assert_eq!(m.owned_hsi(), engine::pins::OWNED);
+        let profile = crate::test_library::gufb().profile.engine.as_ref().unwrap();
+        assert_eq!(m.owned_hsi(), profile.driven_hsi);
         let e = m.engine_mut().unwrap();
         e.set_temperature(85.0);
         e.ctl.hold_rpm = true;
@@ -1969,7 +1975,7 @@ pub(crate) mod tests {
         });
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
         run_sliced(&mut m, 3.0, 800_000);
-        let r = A9lReadings::read(m.cpu.as_ref().unwrap());
+        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), m.cpu.as_ref().unwrap());
         assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();
@@ -1980,7 +1986,7 @@ pub(crate) mod tests {
         m.set_inputs(|i| i.plant = Plant::Bench);
         let p = &m.cpu.as_ref().unwrap().bus.periph;
         assert_eq!(p.hsi_scheduled(), 0);
-        assert_eq!(p.hsi_square_wave(engine::pins::VSS), 0);
+        assert_eq!(p.hsi_square_wave(profile.vss_hsi), 0);
         assert!(m.engine().is_none());
     }
 
@@ -2059,7 +2065,8 @@ pub(crate) mod tests {
     #[test]
     fn reapplying_inputs_leaves_generators_and_their_pins_alone() {
         let Some(mut m) = a9l() else { return };
-        let bp = a9l_pins::BP;
+        let bench = crate::test_library::gufb().profile.bench.as_ref().unwrap();
+        let bp = bench.bp_hsi;
         assert_eq!(m.generator_pins(), 1 << bp);
         m.run(100_000, u64::MAX, || false);
         let p = &m.cpu.as_ref().unwrap().bus.periph;
@@ -2070,7 +2077,7 @@ pub(crate) mod tests {
         let p = &m.cpu.as_ref().unwrap().bus.periph;
         assert_eq!(p.hsi_pins() >> bp & 1, level);
         assert_eq!(p.hsi_captures, captures, "no extra edges");
-        assert_eq!(p.hsi_square_wave(bp), harness::A9L_BP_HALF_PERIOD);
+        assert_eq!(p.hsi_square_wave(bp), bench.bp_half_period_states);
         // Grounding STI reaches the pin.
         m.set_inputs(|i| i.sti_grounded = true);
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
@@ -2197,7 +2204,8 @@ pub(crate) mod tests {
     #[test]
     fn each_capability_gates_exactly_its_controls() {
         use crate::gates::{tooltip, Control};
-        use eec_emu::ledger::{Capability, BUILTIN};
+        use eec_emu::ledger::Capability;
+        let (gufb_text, gufb_sig) = crate::test_library::gufb_files();
         let Some(full) = a9l() else { return };
         let image = full.rom.as_ref().unwrap().image.clone();
         let spark_base = full.ledger.unwrap().table("spark_base").unwrap().def.addr;
@@ -2214,9 +2222,9 @@ pub(crate) mod tests {
             for c in &gone {
                 caps = caps.replace(&format!(", \"{}\"", c.name()), "");
             }
-            let text = BUILTIN[0].text.replacen(list, &caps, 1);
-            assert_ne!(text, BUILTIN[0].text, "{cap}");
-            let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{cap}: {r}"));
+            let text = gufb_text.replacen(list, &caps, 1);
+            assert_ne!(text, gufb_text, "{cap}");
+            let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", &gufb_sig).unwrap_or_else(|r| panic!("{cap}: {r}"));
             let mut m = Machine::with_registry(Registry::from_ledgers(vec![l]));
             m.set_inputs(|i| i.plant = Plant::Engine);
             m.load(Rom::from_bytes(None, image.clone())).unwrap();
@@ -2285,7 +2293,7 @@ pub(crate) mod tests {
     /// values), as a session that loads it and sends `plant engine` has it.
     pub(crate) fn a9l_engine() -> Option<Machine> {
         let rom = a9l()?.rom.take()?;
-        let mut m = Machine::default();
+        let mut m = crate::test_library::machine();
         m.set_inputs(|i| i.plant = Plant::Engine);
         m.load(rom).expect("A9L loads");
         assert_eq!(m.plant(), Plant::Engine);
@@ -2328,7 +2336,7 @@ pub(crate) mod tests {
         m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
         m.key_command(key(KeyPosition::Start, Release::Held), Origin::Ui).unwrap();
         assert!(m.power.module_on() && m.power.key() == KeyPosition::Start);
-        assert_eq!(m.engine().unwrap().ctl.mode, engine::EngineMode::Crank, "the starter turns");
+        assert_eq!(m.engine().unwrap().ctl.mode, eec_emu::engine::EngineMode::Crank, "the starter turns");
         assert_eq!(m.power.power_cycles(), cycles + 1, "one power-on edge");
         m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
@@ -2427,7 +2435,7 @@ pub(crate) mod tests {
         assert_eq!(tail, [&start(Some(0.3), false, None), &start(None, true, None), &start(None, true, Some(4.0))]);
         // The engine command refuses to crank with the ignition off.
         m.key_command(key(KeyPosition::Acc, Release::None), Origin::Ui).unwrap();
-        let crank = EngineSettings { mode: Some(engine::EngineMode::Crank), ..EngineSettings::default() };
+        let crank = EngineSettings { mode: Some(eec_emu::engine::EngineMode::Crank), ..EngineSettings::default() };
         assert_eq!(m.engine_command(crank, Origin::Ui).unwrap_err(), "Ignition off");
         assert_eq!(m.log.len(), 10);
     }
@@ -2494,7 +2502,7 @@ pub(crate) mod tests {
         assert_eq!(m.log.len(), 8);
 
         // The export: `run {seconds}` up to each entry's state, then the entry.
-        let mut s = Session::new();
+        let mut s = Session::with_registry(crate::test_library::library());
         s.execute(SessionCommand::Load { path: "A9L.bin".into(), image }).unwrap();
         s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
         let mut at = 0u64;

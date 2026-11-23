@@ -371,9 +371,9 @@ impl RoutineHost for StubHost {
     }
 }
 
-/// An engine of the first built-in ledger that declares one.
+/// An engine of the first repository ledger that declares one.
 fn any_engine() -> EngineSim {
-    eec_emu::ledger::Registry::builtin().ledgers.iter().find_map(EngineSim::for_ledger).expect("a built-in ledger with an engine")
+    crate::test_library::library().ledgers.iter().find_map(EngineSim::for_ledger).expect("a ledger with an engine")
 }
 
 /// Every log line and end status of the built-in routines, run against the stub host with and
@@ -412,7 +412,7 @@ fn routine_strings() -> BTreeSet<String> {
 /// The rendered core values, as (where, text).
 fn value_strings() -> Vec<(String, String)> {
     let mut out = Vec::new();
-    let reg = eec_emu::ledger::Registry::builtin();
+    let reg = crate::test_library::library();
     for l in &reg.ledgers {
         let Some(d) = &l.definition else { continue };
         out.push(("definition".into(), d.name.clone()));
@@ -492,7 +492,7 @@ fn strategy_names(l: &eec_emu::ledger::StrategyLedger) -> BTreeSet<String> {
 /// strategy mnemonics.
 #[test]
 fn used_when_lines_have_no_strategy_identifiers() {
-    let reg = eec_emu::ledger::Registry::builtin();
+    let reg = crate::test_library::library();
     let mut bad = Vec::new();
     for l in &reg.ledgers {
         let names = strategy_names(l);

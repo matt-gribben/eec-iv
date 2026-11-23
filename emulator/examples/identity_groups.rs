@@ -13,7 +13,7 @@
 //! catalog's checksum validation. Then every source folder (the image's folder under
 //! `roms/public/` before it moved beside its ledger, from `roms/MOVED.tsv`) whose images fall
 //! into more than one group, with how their code differs, and the GUF family against the 32 KB
-//! A9L. It ends with the GUFB key (`tables::GUFB` must equal it).
+//! A9L. It ends with the GUFB key (the GUFB ledger's `[identity] key` must equal it).
 //!
 //! `--dynamic` runs each image for 2 s of emulated time with no inputs (`harness::Static`) and
 //! reports how many of the instruction addresses it executed the static walk did not reach.

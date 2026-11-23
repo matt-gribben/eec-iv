@@ -6,10 +6,25 @@ use eec_emu::defs::{Label, Refusal};
 use eec_emu::ledger::{Capability, DclList, DclRelease, DclReply, DclSteps, DclSti, StrategyLedger};
 use eec_emu::tables::Width;
 
-const X1L: &str = include_str!("../../research/09-calibrations/b35a6967/ledger.toml");
 const X1L_SOURCE: &str = "research/09-calibrations/b35a6967/ledger.toml";
-const CBAZA: &str = include_str!("../../research/09-calibrations/CBAZA/ledger.toml");
 const CBAZA_SOURCE: &str = "research/09-calibrations/CBAZA/ledger.toml";
+
+/// A research ledger's text, read once at run time (nothing is compiled in).
+fn repo_text(source: &'static str, cell: &'static std::sync::OnceLock<String>) -> &'static str {
+    cell.get_or_init(|| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(source)).unwrap_or_else(|e| panic!("{source}: {e}")))
+}
+
+/// X1L's ledger (b35a6967).
+fn x1l() -> &'static str {
+    static T: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    repo_text(X1L_SOURCE, &T)
+}
+
+/// CBAZA's ledger.
+fn cbaza() -> &'static str {
+    static T: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    repo_text(CBAZA_SOURCE, &T)
+}
 
 fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
     StrategyLedger::parse(text, X1L_SOURCE, &[])
@@ -33,7 +48,7 @@ fn refused(text: &str, field: &str, reason: &str) {
 /// values of the file.
 #[test]
 fn x1l_and_cbaza_declare_dcl() {
-    let x = parse(X1L).unwrap_or_else(|r| panic!("{r}"));
+    let x = parse(x1l()).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(x.profile.capabilities, [Capability::Dcl]);
     assert!(x.signature.is_none() && x.definition.is_none());
     let d = x.profile.dcl.as_ref().expect("dcl profile");
@@ -61,7 +76,7 @@ fn x1l_and_cbaza_declare_dcl() {
     }
     assert!(x.profile.key_cycle.is_none() && x.profile.self_test.is_none() && x.profile.engine.is_none());
 
-    let z = StrategyLedger::parse(CBAZA, CBAZA_SOURCE, &[]).unwrap_or_else(|r| panic!("{r}"));
+    let z = StrategyLedger::parse(cbaza(), CBAZA_SOURCE, &[]).unwrap_or_else(|r| panic!("{r}"));
     let d = z.profile.dcl.as_ref().expect("dcl profile");
     assert_eq!((d.cart_baud, d.go_cart_ccr, d.row_limit, d.command_table, d.status_table, d.pid_table), (9600, 0x92, 6, 0x5D6E, 0x5DA2, 0x5DDC));
     assert_eq!((d.faults.as_slice(), d.koeo.as_slice(), d.koer.as_slice(), d.koeo_list), (all, all, all, Some(DclList { at: 0x072A, end: 0x073E, width: Width::Word })));
@@ -78,15 +93,15 @@ fn x1l_and_cbaza_declare_dcl() {
 /// does not (§4.19).
 #[test]
 fn dcl_section_without_the_capability_and_the_signature_rule() {
-    let off = parse(&edit(X1L, "capabilities = [\"dcl\"]", "capabilities = []")).unwrap_or_else(|r| panic!("{r}"));
+    let off = parse(&edit(x1l(), "capabilities = [\"dcl\"]", "capabilities = []")).unwrap_or_else(|r| panic!("{r}"));
     assert!(off.profile.dcl.is_none() && off.profile.capabilities.is_empty());
-    refused(&edit(X1L, "capabilities = [\"dcl\"]", "capabilities = [\"dcl\", \"phase\"]"), "identity.signature", "a ledger that declares a capability other than dcl needs its code signature");
+    refused(&edit(x1l(), "capabilities = [\"dcl\"]", "capabilities = [\"dcl\", \"phase\"]"), "identity.signature", "a ledger that declares a capability other than dcl needs its code signature");
 }
 
 /// One case per rule of §4.19, each naming the field.
 #[test]
 fn dcl_refusals_name_the_field() {
-    let t = X1L;
+    let t = x1l();
     let page = "page          = { v = \"0x0900\", label = \"FACT\",";
     let cases: Vec<(String, &str, &str)> = vec![
         // A required key missing, or UNKNOWN.
@@ -186,7 +201,7 @@ fn dcl_refusals_name_the_field() {
         refused(text, field, reason);
     }
     // A rule on the values also holds with the capability off: the section is always checked.
-    let off = edit(X1L, "capabilities = [\"dcl\"]", "capabilities = []");
+    let off = edit(x1l(), "capabilities = [\"dcl\"]", "capabilities = []");
     refused(&edit(&off, "row_limit     = { v = 13,", "row_limit     = { v = 15,"), "dcl.row_limit", "15 is outside 1-14");
 }
 
@@ -195,12 +210,12 @@ fn dcl_refusals_name_the_field() {
 #[test]
 fn uart_baud_optional_and_word_list_end() {
     let x = |text: &str| parse(text).unwrap_or_else(|r| panic!("{r}")).profile.dcl.expect("dcl profile");
-    let line = X1L.lines().find(|l| l.starts_with("uart_baud ")).unwrap();
-    assert_eq!(x(&edit(X1L, line, "")).uart_baud, None);
-    assert_eq!(x(&edit(X1L, "uart_baud     = { v = 2400, label = \"FACT\",", "uart_baud     = { label = \"UNKNOWN\",")).uart_baud, None);
+    let line = x1l().lines().find(|l| l.starts_with("uart_baud ")).unwrap();
+    assert_eq!(x(&edit(x1l(), line, "")).uart_baud, None);
+    assert_eq!(x(&edit(x1l(), "uart_baud     = { v = 2400, label = \"FACT\",", "uart_baud     = { label = \"UNKNOWN\",")).uart_baud, None);
     // An "ad" line whose open level would request the self-test, and an A/D channel that is not
     // converted.
-    let za = |from: &str, to: &str, field: &str, reason: &str| match StrategyLedger::parse(&edit(CBAZA, from, to), CBAZA_SOURCE, &[]) {
+    let za = |from: &str, to: &str, field: &str, reason: &str| match StrategyLedger::parse(&edit(cbaza(), from, to), CBAZA_SOURCE, &[]) {
         Ok(_) => panic!("{field}: loaded"),
         Err(r) => assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(reason)), "{field} / {reason}:\n{r}"),
     };
@@ -210,7 +225,7 @@ fn uart_baud_optional_and_word_list_end() {
     za("override_arm_value = { v = \"0xB2\",", "# override_arm_value = { v = \"0xB2\",", "dcl.override_arm_value", "missing: override_arm and override_arm_value go together");
     za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\"],", "dcl.uart05", "uart05 is the pair of KAM bytes (A, B), not 1 addresses");
     za("uart05        = { v = [\"0x08B9\", \"0x08BA\"],", "uart05        = { v = [\"0x08B9\", \"KAM\"],", "dcl.uart05", "\"KAM\" is not an address");
-    let z = edit(CBAZA, "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
+    let z = edit(cbaza(), "koeo_end      = { v = \"0x073E\",", "koeo_end      = { v = \"0x073D\",");
     match StrategyLedger::parse(&z, CBAZA_SOURCE, &[]) {
         Ok(_) => panic!("loaded"),
         Err(r) => assert!(r.problems.iter().any(|p| p.field == "dcl.koeo_end" && p.reason.contains("0x073D does not end a list of word entries from 0x072A")), "{r}"),
@@ -223,10 +238,10 @@ fn uart_baud_optional_and_word_list_end() {
 /// strategy then sets the whole mask, X1L `6e50-6e8a`, ZA0 `8c64-8c90`).
 #[test]
 fn pid_offset_and_error_word_tests() {
-    let x = parse(&edit(X1L, "unit = \"rpm\", scale = 4,", "unit = \"rpm\", scale = 4, offset = -40,")).unwrap_or_else(|r| panic!("{r}"));
+    let x = parse(&edit(x1l(), "unit = \"rpm\", scale = 4,", "unit = \"rpm\", scale = 4, offset = -40,")).unwrap_or_else(|r| panic!("{r}"));
     let d = x.profile.dcl.as_ref().unwrap();
     assert_eq!((d.pid(1).unwrap().offset, d.pid(1).unwrap().value(375)), (-40.0, Some(1460.0)));
-    let x = parse(X1L).unwrap();
+    let x = parse(x1l()).unwrap();
     let d = x.profile.dcl.as_ref().unwrap();
     assert_eq!(d.pid(1).unwrap().offset, 0.0);
     let locked: Vec<Option<bool>> = [0x0001, 0x0008, 0x0400, 0x0800, 0x8000, 0x8C0F, 0x0000, 0x1000, 0x7000, 0x03F0].iter().map(|&w| d.exec_locked(w)).collect();

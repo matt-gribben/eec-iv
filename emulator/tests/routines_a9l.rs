@@ -2,7 +2,6 @@
 //! in them passes.
 mod common;
 
-use eec_emu::engine::EngineSim;
 use eec_emu::machine_with_rom;
 use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RunStatus};
 
@@ -10,7 +9,7 @@ fn run_builtin(file: &str) {
     let Some(rom) = common::a9l_image() else { return };
     let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
     let r = routine::parse(text).unwrap();
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     let run = host.run(r, 900.0);
     for l in &run.log {
         eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -62,7 +61,7 @@ fn stall() {
 #[test]
 fn ignition_faults_are_put_back_when_a_routine_ends() {
     let Some(rom) = common::a9l_image() else { return };
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     let r = routine::parse("ignition edis-6\nspark-out open\ncoil B open\nwait 0.1\nexpect rpm > 99999\nwait 30").unwrap();
     let mut run = routine::RoutineRun::new(r);
     run.poll(&mut host);
@@ -83,7 +82,7 @@ fn ignition_faults_are_put_back_when_a_routine_ends() {
 #[test]
 fn a_coil_the_ignition_lacks_fails_the_step() {
     let Some(rom) = common::a9l_image() else { return };
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     // Lines 9-10: back to Auto with the EDIS-8 fitted; stock A9L's calibration asks for the TFI.
     let text = "wait 0.1\ncoil B open\nignition edis-4\ncoil C open\ncoil B open\nignition edis-8\ncoil D open\nwait 0.1\nignition auto\ncoil B open\n";
     let run = host.run(routine::parse(text).unwrap(), 10.0);
@@ -105,7 +104,7 @@ fn edis_signals_read_the_edis() {
     let mut edis = rom.clone();
     edis[0x9449 - 0x2000] = 1;
     let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nexpect edis-synced\nexpect saw 600..1600\nexpect spark-cmd 5..40\nexpect spark-fired 5..40\nexpect not msd\nexpect not ign-los\n";
-    let mut host = BenchHost::new(machine_with_rom(&edis).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&edis).unwrap(), common::engine());
     let run = host.run(routine::parse(text).unwrap(), 60.0);
     for l in &run.log {
         eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -116,7 +115,7 @@ fn edis_signals_read_the_edis() {
     let cmd = host.readings().unwrap().spark_adv;
     assert!((saw - (1540.0 - 25.6 * cmd)).abs() < 30.0, "SAW {saw} µs, Saftot {cmd}°");
     let text = "wait 1\nexpect not edis-synced\nexpect saw 0..5000\n";
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     let run = host.run(routine::parse(text).unwrap(), 10.0);
     let fails: Vec<&str> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.text.as_str()).collect();
     assert_eq!((run.passed, fails), (1, vec!["saw in 0..5000: not available"]));
@@ -152,7 +151,7 @@ fn edis_los_on_edis() {
     let Some(mut rom) = common::a9l_image() else { return };
     rom[0x9449 - 0x2000] = 1; // Hphidres, in the image (the 32 KB image maps at 0x2000)
     let text = routine::BUILTIN.iter().find(|(f, _)| *f == "edis-los.routine").unwrap().1;
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     let run = host.run(routine::parse(text).unwrap(), 900.0);
     for l in &run.log {
         eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -178,7 +177,7 @@ fn every_builtin_is_tested() {
 fn routines_run_back_to_back() {
     let Some(rom) = common::a9l_image() else { return };
     let get = |file: &str| routine::parse(routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1).unwrap();
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     // A self-test stopped part-way, with STI grounded and warm-up sped up.
     let interrupted = routine::parse("start\nwarmup 60\nsti ground\nwait 5\nexpect rpm > 99999\nwait until rpm > 99999 timeout 1\nwait 30").unwrap();
     let mut run = routine::RoutineRun::new(interrupted);
@@ -203,9 +202,9 @@ fn routines_run_back_to_back() {
 /// cranking an engine that cannot run until the start timeout; on BenchHost and in the session.
 #[test]
 fn start_with_the_ignition_off_aborts_at_once() {
-    use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
+    use eec_emu::session::{Command, PlantKind, RoutineSource, Value};
     let Some(rom) = common::a9l_image() else { return };
-    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
     let t0 = host.now_s();
     let run = host.run(routine::parse("key off\nstart\nwait 30\n").unwrap(), 60.0);
     assert_eq!(run.status, RunStatus::Aborted("Ignition off".into()));
@@ -213,7 +212,7 @@ fn start_with_the_ignition_off_aborts_at_once() {
     assert_eq!(host.now_s(), t0, "no time passed");
     assert!(!host.power.module_on());
 
-    let mut s = Session::new();
+    let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let v = s.execute(Command::Routine { source: RoutineSource::Text("key off\nstart\nwait 30\n".into()), max_seconds: None }).unwrap();
@@ -225,21 +224,21 @@ fn start_with_the_ignition_off_aborts_at_once() {
 /// on or a key cycle part-way through it, on BenchHost and in the session.
 #[test]
 fn expect_phases_reaches_back_past_a_power_cycle() {
-    use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
+    use eec_emu::session::{Command, PlantKind, RoutineSource, Value};
     let Some(rom) = common::a9l_image() else { return };
     let texts = [
         "key start\nwait 3\nkey off\nwait 1\nkey on\nwait 2\nexpect phases crank after-start unpowered power-up prime\n",
         "key start\nwait 3\nkey cycle\nwait 2\nexpect phases crank after-start power-up prime\n",
     ];
     for text in texts {
-        let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::a9l());
+        let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
         let run = host.run(routine::parse(text).unwrap(), 60.0);
         for l in &run.log {
             eprintln!("{:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
         }
         assert_eq!((run.status, run.passed, run.failed), (RunStatus::Finished, 1, 0), "BenchHost: {text}");
 
-        let mut s = Session::new();
+        let mut s = common::session();
         s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
         let v = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: None }).unwrap();

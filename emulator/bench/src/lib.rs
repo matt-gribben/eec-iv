@@ -298,8 +298,8 @@ pub const COMMANDS: &[CommandSpec] = &[
 pub const LEDGER_COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "ledgers",
-        about: "Loads strategy ledgers: the built-in ones plus every <dir>/*/ledger.toml. Before the first load only.",
-        fields: &[f("dir", "string or null", Optional, "directory of strategy folders, relative like load paths; null or absent: the built-in ledgers only")],
+        about: "Loads strategy ledgers: every <dir>/*/ledger.toml. Before the first load only.",
+        fields: &[f("dir", "string or null", Optional, "directory of strategy folders, relative like load paths; null or absent: no ledgers")],
     },
     CommandSpec { name: "ledger", about: "The strategy ledger verified for the image: key, names, source, match, member, capabilities, conflicts and the file.", fields: &[] },
 ];

@@ -964,7 +964,7 @@ impl Sampler<'_> {
 mod tests {
     use super::*;
     use crate::harness::{run_seconds_sampled, Static};
-    use crate::ledger::{builtin_gufb, Registry, StrategyLedger, BUILTIN};
+    use crate::ledger::{Registry, StrategyLedger};
     use crate::machine_with_rom;
     use crate::power::{apply_key, KeyCommand, Release};
 
@@ -983,7 +983,7 @@ mod tests {
     #[test]
     fn profile_from_gufb_ledger_matches_the_listing() {
         use Width::{Byte, Word};
-        let p = PhaseProfile::from_ledger(builtin_gufb()).unwrap();
+        let p = PhaseProfile::from_ledger(crate::library::tests::gufb()).unwrap();
         let k = 1.0 / 1024.0;
         assert_eq!((p.cranking, p.underspeed), (flag(0x00A1, 7), flag(0x00A1, 2)));
         assert_eq!(p.rpmx4, ram(0x00AE, Word, false, 0.25));
@@ -1247,9 +1247,9 @@ mod tests {
 
     /// The ledger text with `from` replaced once, as a `'static` ledger.
     fn edited(from: &str, to: &str) -> &'static StrategyLedger {
-        let t = BUILTIN[0].text;
+        let (t, sig) = crate::library::tests::gufb_files();
         assert_eq!(t.matches(from).count(), 1, "{from:?}");
-        let l = StrategyLedger::parse(&t.replacen(from, to, 1), "test", BUILTIN[0].signature).unwrap_or_else(|r| panic!("{r}"));
+        let l = StrategyLedger::parse(&t.replacen(from, to, 1), "test", &sig).unwrap_or_else(|r| panic!("{r}"));
         &Registry::from_ledgers(vec![l]).ledgers[0]
     }
 

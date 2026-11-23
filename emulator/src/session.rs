@@ -28,8 +28,8 @@
 //!   nothing panics on input.
 //!
 //! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load and
-//! matched against the session's strategy ledgers ([`Registry::match_image`]; the built-in ones
-//! unless the front end loaded a directory first). Only a ledger verified for the image's strategy
+//! matched against the session's strategy ledgers ([`Registry::match_image`]; none until the
+//! front end loads a library folder: no ledger is compiled in). Only a ledger verified for the image's strategy
 //! key applies; its profile's capabilities gate the strategy-specific features (the Keep-Alive
 //! Memory range for `key_cycle`, the module's readings and trouble codes, the bench and engine
 //! plants), so the RAM addresses and pins these features use are the ledger's for every image
@@ -1156,24 +1156,24 @@ impl Session {
         Session::default()
     }
 
-    /// A session that matches images against `registry` instead of the built-in ledgers.
+    /// A session that matches images against `registry` (a plain session has no ledgers).
     pub fn with_registry(registry: &'static Registry) -> Session {
         Session { registry: Some(registry), ..Session::default() }
     }
 
     /// The strategy ledgers images are matched against.
     pub fn registry(&self) -> &'static Registry {
-        self.registry.unwrap_or_else(Registry::builtin)
+        self.registry.unwrap_or_else(Registry::empty)
     }
 
-    /// The `ledgers` request: the built-in ledgers plus every `<dir>/*/ledger.toml` (`dir`
-    /// relative to `base`), or the built-in ones alone with `None`. Only before the first `load`;
+    /// The `ledgers` request: every `<dir>/*/ledger.toml` (`dir` relative to `base`), or no
+    /// ledgers with `None`. Only before the first `load`;
     /// every later `load` logs it first, so a replay loads the same set. Responds with the
     /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
         check(self.image.is_none(), || "load ledgers before the image".into())?;
         let registry = match dir {
-            None => Registry::builtin(),
+            None => Registry::empty(),
             Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
         };
         self.registry = dir.map(|_| registry);
@@ -1185,6 +1185,15 @@ impl Session {
             .collect();
         let groups = registry.groups.iter().map(|g| map([("group", g.group.clone().into()), ("strategy", g.strategy.clone().into()), ("source", g.source.clone().into())])).collect();
         Ok(map([("ledgers", Value::List(list)), ("groups", Value::List(groups))]))
+    }
+
+    /// Matches images against `registry`, read from the library folder `dir`, and logs a
+    /// `ledgers` request for `dir` ahead of every later `load` as [`Session::load_ledgers`] does,
+    /// so a replay loads the same folder. eec-bench's default folder, which it reads tolerantly
+    /// ([`Registry::scan_dirs`]) and answers no request for.
+    pub fn use_library(&mut self, dir: &str, registry: &'static Registry) {
+        self.registry = Some(registry);
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.into())]));
     }
 
     /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,
@@ -3685,9 +3694,12 @@ mod tests {
         assert!(s.execute(Command::Routine { source: RoutineSource::Text("hold nan\n".into()), max_seconds: None }).unwrap_err().contains("finite"));
     }
 
+    /// With the repository's ledgers, a synthetic image's refusals name the strategy that has
+    /// each profile (GUFB (A9L)).
     #[test]
     fn a9l_only_commands_refuse_other_images() {
-        let mut s = loaded();
+        let mut s = Session::with_registry(crate::library::tests::library());
+        s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
         for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
             let e = s.execute(c.clone()).unwrap_err();
             assert!(e.contains("A9L"), "{c:?}: {e}");

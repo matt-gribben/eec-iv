@@ -149,6 +149,11 @@ pub(crate) mod tests {
         library().ledgers.iter().find(|l| l.strategy == "GUFB").expect("the GUFB ledger")
     }
 
+    /// GUFB's `cal:` view.
+    pub(crate) fn gufb_cal() -> crate::defs::Ledger {
+        library().cal_ledgers().into_iter().find(|l| l.strategy == "GUFB").expect("GUFB declares cal")
+    }
+
     /// The text of the GUFB ledger file and the bytes of its `code.sig`.
     pub(crate) fn gufb_files() -> (String, Vec<u8>) {
         let p = std::path::Path::new(&gufb().source);

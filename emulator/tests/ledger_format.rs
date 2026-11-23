@@ -1,17 +1,19 @@
 //! The ledger walker's refusals (`docs/plans/ledger-format.md` §2, §6, §12: L2 and L3), on
-//! edits of the built-in GUFB ledger text. Needs no ROM.
+//! edits of the GUFB ledger text (read from the repository at run time). Needs no ROM.
+
+mod common;
 
 use eec_emu::defs::Refusal;
-use eec_emu::ledger::{Capability, StrategyLedger, BUILTIN, PHASE_ROLES};
+use eec_emu::ledger::{Capability, StrategyLedger, PHASE_ROLES};
 
 const SOURCE: &str = "research/09-calibrations/GUFB/ledger.toml";
 
 fn text() -> &'static str {
-    BUILTIN[0].text
+    common::gufb_text()
 }
 
 fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature)
+    StrategyLedger::parse(text, SOURCE, common::gufb_sig())
 }
 
 /// `text` with `from` replaced (exactly once) by `to`.
@@ -160,10 +162,10 @@ fn refusals_name_the_line_and_field() {
         assert!(p.reason.starts_with(&format!("line {want}: ")), "{field}: {} (want line {want})", p.reason);
     }
     // The folder must be named after the strategy.
-    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature).unwrap_err();
+    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
     // The signature must be the ledger's.
-    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature).unwrap_err();
+    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
     // A signature named for the strategy but of another key.
     let (_, other_key) = renamed("GUFB", "v3-2c550ab8f545f047", "A9L");
@@ -183,7 +185,7 @@ fn xdf_title_on_scalars_and_flags() {
 
 /// The GUFB text and signature under another strategy name, key and short name.
 fn renamed(strategy: &str, key: &str, short_name: &str) -> (String, Vec<u8>) {
-    let mut sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).unwrap();
+    let mut sig = eec_emu::identity::CodeSignature::from_bytes(common::gufb_sig()).unwrap();
     sig.name = strategy.into();
     sig.key = key.parse().unwrap();
     let t = edit(text(), "strategy   = \"GUFB\"", &format!("strategy   = \"{strategy}\""));
@@ -339,18 +341,19 @@ fn profile_options_follow_the_capability_list() {
     }
 }
 
-/// A directory ledger with a built-in one's key replaces it; a bad file refuses the whole load.
+/// A folder's ledger loads from its file (nothing else is in the registry); a bad file refuses
+/// the whole load.
 #[test]
-fn load_dir_replaces_and_refuses() {
+fn load_dir_reads_a_folder_and_refuses() {
     use eec_emu::ledger::Registry;
     let root = std::env::temp_dir().join(format!("eec-ledgers-{}", std::process::id()));
     let dir = root.join("GUFB");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+    std::fs::write(dir.join("code.sig"), common::gufb_sig()).unwrap();
     std::fs::write(dir.join("ledger.toml"), edit(text(), "short_name = \"A9L\"", "short_name = \"A9X\"")).unwrap();
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len());
-    let l = reg.by_key(eec_emu::tables::GUFB).unwrap();
+    assert_eq!(reg.ledgers.len(), 1);
+    let l = reg.by_key(common::gufb_key()).unwrap();
     assert_eq!(l.short_name, "A9X");
     assert_eq!(l.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(l.source, dir.join("ledger.toml").display().to_string());
@@ -375,12 +378,16 @@ fn load_dir_lists_several_ledgers_and_refuses_a_shared_key() {
         std::fs::write(dir.join("code.sig"), sig).unwrap();
         std::fs::write(dir.join("ledger.toml"), t).unwrap();
     };
+    // GUFB itself, as in the repository.
+    std::fs::create_dir_all(root.join("GUFB")).unwrap();
+    std::fs::write(root.join("GUFB/code.sig"), common::gufb_sig()).unwrap();
+    std::fs::write(root.join("GUFB/ledger.toml"), text()).unwrap();
     write("GUFC", "v3-00000000000000c1", "A9C");
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L) or GUFC (A9C)");
     write("GUFD", "v3-00000000000000d1", "A9D");
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 2);
+    assert_eq!(reg.ledgers.len(), 3);
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L), GUFC (A9C) or GUFD (A9D)");
     assert_eq!(
         reg.refusal(Capability::Engine, "plant engine", "unverified: LA3", "; use set_ad"),
@@ -446,18 +453,9 @@ fn code_of(l: &str) -> &str {
     l
 }
 
-/// The functions that keep the old A9L paths over the built-in GUFB ledger (§7.3 rule 2), by
-/// file: the only production code allowed to name the built-in ledger.
-const WRAPPERS: [(&str, &[&str]); 4] = [
-    ("src/engine.rs", &["a9l", "default", "thermistor_counts", "maf_counts", "injector_dead_time", "read"]),
-    ("src/harness.rs", &["new", "default", "a9l_koeo_inputs"]),
-    ("src/tables.rs", &["a9l", "gufb_signature"]),
-    ("src/ledger.rs", &["builtin_gufb", "gufb"]),
-];
-
-/// N1: no production code reads a generated A9L item or calls a built-in wrapper (outside the
-/// re-export lines, `src/builtin.rs` and the wrappers themselves), and no UI string literal
-/// names A9L except the developer default ROM path.
+/// N1: no production code names an item that was once generated from the GUFB ledger or a
+/// wrapper over a compiled-in GUFB (all deleted: nothing is compiled in, `ledger-beside-rom.md`
+/// D7), and no UI string literal names A9L except the developer default ROM path.
 #[test]
 fn no_hard_coded_a9l_in_production() {
     const FORBIDDEN: [&str; 25] = [
@@ -488,40 +486,19 @@ fn no_hard_coded_a9l_in_production() {
         "PORT_0930",
     ];
     let mut bad = Vec::new();
-    let mut current_fn: Option<String> = None;
-    let mut last_file = String::new();
     for (file, n, line) in production_lines() {
-        if file != last_file {
-            current_fn = None;
-            last_file = file.clone();
-        }
-        if file == "src/builtin.rs" {
-            continue;
-        }
         let code = code_of(&line);
-        if let Some(i) = code.find("fn ") {
-            let name: String = code[i + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            if !name.is_empty() {
-                current_fn = Some(name);
-            }
-        }
-        let t = code.trim_start();
-        // Re-exports of the generated items (`pub use crate::builtin::gufb::…`, and the
-        // associated constants `= crate::builtin::gufb::…`), and the UI tests' own imports.
-        if t.contains("crate::builtin::gufb::") || t.starts_with("#[cfg(test)]") || t.starts_with("use eec_emu::{engine, harness::a9l_pins}") {
+        if code.trim_start().starts_with("#[cfg(test)]") {
             continue;
         }
-        let in_wrapper = WRAPPERS.iter().any(|(f, fns)| *f == file && current_fn.as_deref().is_some_and(|c| fns.contains(&c)));
         for tok in FORBIDDEN {
             let Some(at) = code.find(tok) else { continue };
-            // A definition (`fn a9l_koeo_inputs(`) or a longer name is not a use.
+            // A longer name is not a use.
             let before = &code[..at];
-            if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
                 continue;
             }
-            if !in_wrapper {
-                bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
-            }
+            bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
         }
         if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("GUFB/roms/A9L.bin")) {
             let mut rest = code;
@@ -604,8 +581,6 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
-        ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
         ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
         ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
@@ -617,7 +592,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("ui/src/copy_lint.rs", "stub_phase", Capability::Engine, "the copy lint's stub host's own engine (self.engine), not a profile"),
     ];
     // The files that define the profile and the gates.
-    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let skip = ["src/ledger.rs", "ui/src/gates.rs"];
     let lines = production_lines();
     let fn_name = |code: &str| -> Option<String> {
         let i = code.find("fn ")?;
@@ -752,7 +727,7 @@ fn more_walker_rules_refuse() {
 #[test]
 fn profile_fields_are_read_only_in_scanned_forms() {
     let fields = ["key_cycle", "self_test", "dashboard", "bench", "engine"];
-    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let skip = ["src/ledger.rs", "ui/src/gates.rs"];
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut bad = Vec::new();
     for (file, n, line) in production_lines() {
@@ -859,12 +834,12 @@ fn stub_and_group_forms_parse() {
 
     // From a directory: the stub joins the ledgers, the group is held apart.
     let reg = Registry::load_dir(std::path::Path::new("tests/data/ledgers")).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 1);
+    assert_eq!(reg.ledgers.len(), 1);
     assert_eq!(reg.groups.len(), 1);
-    assert_eq!(reg.ledgers[1].source, STUB_SOURCE);
+    assert_eq!(reg.ledgers[0].source, STUB_SOURCE);
     assert_eq!(reg.groups[0].source, GROUP_SOURCE);
     for c in Capability::ALL {
-        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+        assert_eq!(reg.list_with(c), "", "{c}: a stub declares none");
     }
     assert!(reg.strategy("eecv-CCAQA").is_some() && reg.strategy("v3-55916edcdf4a3345").is_some() && reg.strategy("eecv-NOPE").is_none());
 }

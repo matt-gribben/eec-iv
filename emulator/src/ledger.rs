@@ -11,8 +11,9 @@
 //! `Some` exactly when the capability is declared, so a consumer cannot read data the ledger
 //! does not declare.
 //!
-//! The built-in ledgers ([`BUILTIN`]) are compiled in; [`Registry::load_dir`] adds or replaces
-//! ledgers from a directory. Ledgers are looked up by versioned strategy key ([`StrategyKey`]).
+//! No ledger is compiled in: [`Registry::load_dir`] and [`Registry::scan_dirs`] read the ledgers of
+//! library folders at run time ([`crate::library`]). Ledgers are looked up by versioned strategy
+//! key ([`StrategyKey`]).
 
 use std::fmt;
 use std::ops::RangeInclusive;
@@ -30,24 +31,6 @@ use crate::toml::{parse_toml, Table, Value};
 
 /// The `schema` line every ledger starts with.
 pub const SCHEMA: &str = "ledger/1";
-
-// ------------------------------------------------------------------------------- built-in list
-
-/// A ledger compiled into the binary.
-pub struct Builtin {
-    /// Repo-relative path of the file (the ledger's `source`).
-    pub path: &'static str,
-    pub text: &'static str,
-    /// The `code.sig` beside it.
-    pub signature: &'static [u8],
-}
-
-/// The built-in ledgers, in registry order. The only list.
-pub const BUILTIN: &[Builtin] = &[Builtin {
-    path: "research/09-calibrations/GUFB/ledger.toml",
-    text: include_str!("../../research/09-calibrations/GUFB/ledger.toml"),
-    signature: include_bytes!("../../research/09-calibrations/GUFB/code.sig"),
-}];
 
 // --------------------------------------------------------------------------------- capabilities
 
@@ -1542,7 +1525,7 @@ impl LedgerMatch {
     }
 }
 
-/// The ledgers a session knows, in order: the built-in ones, then any added from a directory.
+/// The ledgers a session knows, in folder order (none until a library folder is loaded).
 #[derive(Debug)]
 pub struct Registry {
     pub ledgers: Vec<StrategyLedger>,
@@ -1555,33 +1538,6 @@ pub struct Registry {
 impl Registry {
     fn new(ledgers: Vec<StrategyLedger>) -> Registry {
         Registry { ledgers, groups: Vec::new(), cal: OnceLock::new() }
-    }
-
-    /// The built-in ledgers ([`BUILTIN`]), parsed once. A built-in ledger that does not load is
-    /// a bug: this panics with the refusal (the test `builtin_ledgers_load` shows it first).
-    pub fn builtin() -> &'static Registry {
-        static REG: OnceLock<Registry> = OnceLock::new();
-        REG.get_or_init(|| match Registry::parse_builtin() {
-            Ok(r) => r,
-            Err(e) => panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()),
-        })
-    }
-
-    /// Parses [`BUILTIN`], with every refusal.
-    pub fn parse_builtin() -> Result<Registry, Vec<Refusal>> {
-        let mut out = Vec::new();
-        let mut bad = Vec::new();
-        for b in BUILTIN {
-            match StrategyLedger::parse(b.text, b.path, b.signature) {
-                Ok(l) => out.push(l),
-                Err(r) => bad.push(r),
-            }
-        }
-        if bad.is_empty() {
-            Ok(Registry::new(out))
-        } else {
-            Err(bad)
-        }
     }
 
     /// A registry of exactly `ledgers`, leaked so sessions can hold `&'static` references.
@@ -1659,23 +1615,15 @@ impl Registry {
         (added, groups, bad)
     }
 
-    /// The built-in ledgers plus every ledger and group file of `root` ([`Registry::read_folder`]).
-    /// A directory ledger with a built-in one's key replaces it. One bad file refuses the call,
-    /// listing every problem: the explicit `--ledgers` folder, the `ledgers` command and the
-    /// tests load this way.
+    /// Every ledger and group file of `root` ([`Registry::read_folder`]). One bad file refuses
+    /// the call, listing every problem: the explicit `--ledgers` folder, the `ledgers` command
+    /// and the tests load this way.
     pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
-        let mut base = Registry::parse_builtin()?.ledgers;
         let (added, groups, bad) = Registry::read_folder(root);
         if !bad.is_empty() {
             return Err(bad);
         }
-        for l in added {
-            match base.iter_mut().find(|b| b.key == l.key) {
-                Some(b) => *b = l,
-                None => base.push(l),
-            }
-        }
-        let mut reg = Registry::new(base);
+        let mut reg = Registry::new(added);
         reg.groups = groups;
         Ok(Box::leak(Box::new(reg)))
     }
@@ -2016,14 +1964,6 @@ impl<'a> StrategyRef<'a> {
     }
 }
 
-/// The built-in GUFB (A9L) ledger. Only the functions that keep the old A9L paths for the tests
-/// (`tables::a9l`, `EngineSim::a9l`, `IoMap::a9l`, `A9lReadings::read`, `A9lBench::new`,
-/// `harness::a9l_koeo_inputs`, `EngineConfig::default` and the engine's curve helpers) read it;
-/// everything else reads the ledger the image matched.
-pub fn builtin_gufb() -> &'static StrategyLedger {
-    Registry::builtin().by_key(crate::builtin::gufb::GUFB).expect("the built-in registry holds the GUFB ledger")
-}
-
 /// A ledger that declares `engine` (and so `bench` and `dashboard`), as the engine simulator
 /// holds it. `Copy`; its `Debug` is the key only, so `EngineConfig`'s stays short.
 #[derive(Clone, Copy)]
@@ -2033,11 +1973,6 @@ impl LedgerRef {
     /// `None` when `l` does not declare `engine`.
     pub fn new(l: &'static StrategyLedger) -> Option<LedgerRef> {
         l.profile.engine.is_some().then_some(LedgerRef(l))
-    }
-
-    /// The built-in GUFB ledger (see [`builtin_gufb`]).
-    pub fn gufb() -> LedgerRef {
-        LedgerRef::new(builtin_gufb()).expect("the GUFB ledger declares engine")
     }
 
     pub fn ledger(self) -> &'static StrategyLedger {

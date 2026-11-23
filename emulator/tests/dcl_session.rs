@@ -422,9 +422,9 @@ fn refused_without_a_dcl_profile() {
         ]
     };
     let Some(rom) = common::required(A9L) else { return };
-    let mut builtin = Session::new();
-    builtin.execute(Command::Load { path: A9L.into(), image: rom }).unwrap();
-    let mut cases = vec![(builtin, "no strategy has one (verified: A9L (GUFB family))".to_string())];
+    let mut gufb_only = Session::with_registry(common::gufb_only());
+    gufb_only.execute(Command::Load { path: A9L.into(), image: rom }).unwrap();
+    let mut cases = vec![(gufb_only, "no strategy has one (verified: A9L (GUFB family))".to_string())];
     for rel in [A9L, ANTI] {
         let Some(mut s) = session(rel) else { return };
         let describe = str_of(s.execute(Command::Info).as_ref().unwrap().get("definition_match").unwrap(), "text").unwrap().to_string();
@@ -984,7 +984,7 @@ fn dcl_commands_record_lookups() {
 /// codes shows its first four in RAM.
 #[test]
 fn ram_list_stops_at_koeo_end() {
-    let text = include_str!("../../research/09-calibrations/b35a6967/ledger.toml");
+    let text = std::fs::read_to_string(common::corpus().join("b35a6967/ledger.toml")).unwrap();
     let from = "koeo_end      = { v = \"0x0396\",";
     assert_eq!(text.matches(from).count(), 1);
     let text = text.replacen(from, "koeo_end      = { v = \"0x0386\",", 1);

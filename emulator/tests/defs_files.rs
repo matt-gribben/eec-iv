@@ -106,7 +106,7 @@ fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
 
 #[test]
 fn the_a9l_build_resolves_through_the_ledger() {
-    let b = set().build("a9l-stock", &[&A9L_LEDGER]).unwrap_or_else(|r| panic!("{r}"));
+    let b = set().build("a9l-stock", &[&common::gufb_cal()]).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(b.strategy, "GUFB/A9L");
     assert!(b.overridden.is_empty());
     assert_eq!(b.injector_channel_to_cylinder, (1..=8).collect::<Vec<u32>>());
@@ -163,7 +163,7 @@ fn a_build_missing_manifold_volume_is_refused_naming_it() {
     ] {
         let mut s = set();
         s.add_str(&variant, "engines/ford-302-ho-1989.toml").unwrap();
-        let r = s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_err();
+        let r = s.build("a9l-stock", &[&common::gufb_cal()]).unwrap_err();
         assert_eq!(r.fields(), vec!["induction.manifold_volume"], "{r}");
         assert!(r.problems[0].reason.contains(reason), "{r}");
         assert_eq!(r.problems[0].layer, "engine ford-302-ho-1989");
@@ -173,7 +173,7 @@ fn a_build_missing_manifold_volume_is_refused_naming_it() {
         let build = read("builds/a9l-stock.toml")
             + "\n[overrides]\n\"induction.manifold_volume\" = { v = 3.5, unit = \"L\", label = \"INFERENCE\", src = \"test\" }\n";
         s.add_str(&build, "builds/a9l-stock.toml").unwrap();
-        let b = s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_or_else(|r| panic!("{r}"));
+        let b = s.build("a9l-stock", &[&common::gufb_cal()]).unwrap_or_else(|r| panic!("{r}"));
         assert_eq!(b.overridden, vec!["induction.manifold_volume"]);
         assert!((b.engine.manifold_m3 - 0.0035).abs() < 1e-15);
     }
@@ -184,7 +184,7 @@ fn t4j1_on_boa_is_refused_for_exactly_the_plans_list() {
     // Plan §6.6 status: "regulator base pressure, EGO count, idle-valve kind and curve, throttle
     // Cd and leak, TPS swing, BP curve, exhaust back-pressure, the vehicle file, and the T4J1
     // ledger itself". The ledger shows up as the strategy and as each cal:T4J1 override.
-    let r = set().build("t4j1-on-boa", &[&A9L_LEDGER]).unwrap_err();
+    let r = set().build("t4j1-on-boa", &[&common::gufb_cal()]).unwrap_err();
     let mut got = r.fields();
     got.sort_unstable();
     let mut want = vec![
@@ -230,7 +230,7 @@ fn hardware_must_fit_the_engine() {
     let mut s = set();
     let b = read("builds/a9l-stock.toml").replace("ford-302-ho-1989", "ford-cosworth-boa-2.9-24v");
     s.add_str(&b, "builds/a9l-stock.toml").unwrap();
-    let r = s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_err();
+    let r = s.build("a9l-stock", &[&common::gufb_cal()]).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "hardware" && p.reason.contains("fits")), "{r}");
 }
 
@@ -239,15 +239,15 @@ fn a_cal_reference_must_name_the_right_curve() {
     let mut s = set();
     let h = read("hardware/mustang-50-sefi-maf-1989.toml").replace("cal:A9L@0x8DE2", "cal:A9L@0x9B30");
     s.add_str(&h, "hardware/mustang-50-sefi-maf-1989.toml").unwrap();
-    let r = s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_err();
+    let r = s.build("a9l-stock", &[&common::gufb_cal()]).unwrap_err();
     assert_eq!(r.fields(), vec!["maf.curve"], "{r}");
     assert!(r.problems[0].reason.contains("not maf.curve"), "{r}");
 }
 
 /// The A9L ledger with the curve at `addr` replaced by `edit` of it.
 fn a9l_ledger_with(addr: u16, edit: impl Fn(LedgerCurve) -> LedgerCurve) -> Ledger {
-    let curves: Vec<LedgerCurve> = A9L_LEDGER.curves.iter().map(|c| if c.addr == addr { edit(*c) } else { *c }).collect();
-    Ledger { curves: Box::leak(curves.into_boxed_slice()), ..A9L_LEDGER }
+    let curves: Vec<LedgerCurve> = common::gufb_cal().curves.iter().map(|c| if c.addr == addr { edit(*c) } else { *c }).collect();
+    Ledger { curves: Box::leak(curves.into_boxed_slice()), ..common::gufb_cal() }
 }
 
 /// A ledger curve is checked against its role like a curve in a file: wrong quantities, a
@@ -255,8 +255,8 @@ fn a9l_ledger_with(addr: u16, edit: impl Fn(LedgerCurve) -> LedgerCurve) -> Ledg
 #[test]
 fn ledger_curves_are_checked_against_their_role() {
     let cases: [(u16, LedgerCurve, &str, &str); 3] = {
-        let maf = *A9L_LEDGER.curve_at(0x8DE2).unwrap();
-        let bp = *A9L_LEDGER.curve_at(0x8C78).unwrap();
+        let maf = *common::gufb_cal().curve_at(0x8DE2).unwrap();
+        let bp = *common::gufb_cal().curve_at(0x8C78).unwrap();
         [
             (0x8DE2, LedgerCurve { x_unit: "degC", ..maf }, "maf.curve", "gives K to kg/s, expected V to kg/s"),
             (0x8C78, LedgerCurve { raw: &[(0xA241, 0xF7D1), (0x8A56, 0x78A3), (0x74D8, 0xB875)], ..bp }, "bp.curve", "is read backwards, but its inHg are not strictly monotonic"),
@@ -293,7 +293,7 @@ fn a9l_ledger_stub_matches_the_rom() {
         eprintln!("A9L image not in the corpus; skipped");
         return;
     };
-    for c in A9L_LEDGER.curves {
+    for c in common::gufb_cal().curves {
         let mut off = c.addr as usize - 0x2000;
         let mut got = Vec::new();
         loop {
@@ -315,7 +315,7 @@ fn a9l_ledger_stub_matches_the_rom() {
 fn build_with(rel: &str, edit: impl Fn(String) -> String) -> Result<Build, Refusal> {
     let mut s = set();
     s.add_str(&edit(read(rel)), rel).unwrap_or_else(|r| panic!("{r}"));
-    s.build("a9l-stock", &[&A9L_LEDGER])
+    s.build("a9l-stock", &[&common::gufb_cal()])
 }
 
 #[track_caller]
@@ -331,7 +331,7 @@ const THERMISTOR_PART: &str = "x_unit = \"degC\"\ny_unit = \"kohm\"\nx = [20, 30
 
 #[test]
 fn curves_resolve_to_their_roles_axes_in_si() {
-    let stock = set().build("a9l-stock", &[&A9L_LEDGER]).unwrap().hardware.thermistor;
+    let stock = set().build("a9l-stock", &[&common::gufb_cal()]).unwrap().hardware.thermistor;
     assert!(read(HW).contains(THERMISTOR_PART));
     // The same part written in °F and ohm, X descending: the same curve once resolved.
     let deg_f = "x_unit = \"degF\"\ny_unit = \"ohm\"\nx = [248, 230, 212, 194, 176, 158, 140, 122, 104, 86, 68]\ny = [1180, 1550, 2070, 2800, 3840, 5370, 7600, 10970, 16150, 24270, 37300]";
@@ -406,7 +406,7 @@ fn overrides_reach_every_layer_and_only_known_paths() {
             s.add_str(&v, "vehicles/mustang-50-t5-1989.toml").unwrap();
         }
         s.add_str(&format!("{}\n[overrides]\n{overrides}\n", read(build)), build).unwrap();
-        s.build("a9l-stock", &[&A9L_LEDGER])
+        s.build("a9l-stock", &[&common::gufb_cal()])
     };
     // A vehicle field: refused while UNKNOWN, supplied by an override.
     refused_for(&with("", true), "body.mass", "UNKNOWN in the file; supply it in the build's [overrides]");
@@ -466,5 +466,5 @@ fn the_plans_section_6_examples_parse() {
     let hw = blocks.iter().find(|b| b.contains("id     = \"mustang-50-sefi-maf-1989\"")).expect("§6.3");
     let mut s = set();
     s.add_str(hw, HW).unwrap();
-    s.build("a9l-stock", &[&A9L_LEDGER]).unwrap_or_else(|r| panic!("{r}"));
+    s.build("a9l-stock", &[&common::gufb_cal()]).unwrap_or_else(|r| panic!("{r}"));
 }

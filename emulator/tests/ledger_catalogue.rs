@@ -1,6 +1,6 @@
 //! The strategy ledgers of the research tree (`research/09-calibrations/*/ledger.toml` and the
 //! EEC-V `group.toml` files) as `Registry::load_dir` reads them: every EEC-IV key of the identity
-//! golden file has its ledger, GUFB's profile is the built-in one, no stub declares a capability
+//! golden file has its ledger, GUFB declares every capability but `dcl`, no stub declares a capability
 //! except `dcl` on the two strategies the DCL research decoded (X1L and CBAZA), and loading them
 //! changes no gate (`docs/plans/ledger-format.md` §14.7, §4.19, tests E5 and E6).
 
@@ -15,7 +15,6 @@ use eec_emu::ledger::{Capability, Registry, StrategyLedger};
 /// The strategies with a DCL profile (dcl part 2): X1L (b35a6967) and CBAZA.
 const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 use eec_emu::session::{Command, PlantKind, Session, Value};
-use eec_emu::tables::GUFB;
 
 fn research() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations")
@@ -86,23 +85,20 @@ fn catalogue_ledgers_load() {
         .collect()
     );
 
-    // GUFB: the directory copy replaces the built-in one and differs only in its description.
-    let gufb = reg.by_key(GUFB).unwrap();
-    let builtin = Registry::builtin().by_key(GUFB).unwrap();
+    // GUFB: read from its folder like every other ledger.
+    let gufb = reg.by_key(common::gufb_key()).unwrap();
     assert_eq!(gufb.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
         Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl).collect::<Vec<_>>(),
         "GUFB declares every capability but dcl"
     );
-    assert_eq!(gufb.profile.capabilities, builtin.profile.capabilities);
-    assert_eq!(profile_side(gufb), profile_side(builtin));
-    assert_eq!(gufb.description, builtin.description, "the built-in file is the same file");
+    assert_eq!(profile_side(gufb), profile_side(common::gufb()));
     assert!(gufb.description.catalogue.is_some());
     assert_eq!(gufb.description.applications[0].engine(), Some("ford-302-ho-1989"));
 
     // Every other ledger is a stub; X1L and CBAZA declare dcl and nothing else.
-    for l in reg.ledgers.iter().filter(|l| l.key != GUFB) {
+    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key()) {
         let p = &l.profile;
         let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
         let want: &[Capability] = if dcl { &[Capability::Dcl] } else { &[] };
@@ -118,11 +114,11 @@ fn catalogue_ledgers_load() {
     }
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L)");
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
-        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+        assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}: the stubs add none");
     }
-    // Registry order: the built-in GUFB, then the folders in name order (upper case first).
+    // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
-    assert_eq!(Registry::builtin().list_with(Capability::Dcl), "");
+    assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
     assert_eq!(reg.cal_ledgers().len(), 1);
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
@@ -172,8 +168,8 @@ fn gate_view(s: &mut Session) -> Vec<String> {
 
 /// E6: for a patched GUFB (A9L2), a strategy with tables elsewhere (A9P, GUF1), an unrelated one
 /// (LA3) and an image whose verdict is not ok (P3M), the definition match, the capability report
-/// and every gated refusal are the same with the research ledgers loaded as with the built-in
-/// ones; only `info.ledger` changes, naming the stub. A9L2 is still reported related to GUFB.
+/// and every gated refusal are the same with the research ledgers loaded as with GUFB's alone;
+/// only `info.ledger` changes, naming the stub. A9L2 is still reported related to GUFB.
 #[test]
 fn stubs_change_no_gate() {
     let images = [
@@ -185,13 +181,13 @@ fn stubs_change_no_gate() {
     let reg = catalogue();
     for (path, key) in images {
         let Some(rom) = common::required(path) else { return };
-        let mut builtin = Session::new();
+        let mut gufb_only = Session::with_registry(common::gufb_only());
         let mut dir = Session::with_registry(reg);
-        let a = builtin.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
+        let a = gufb_only.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
         let b = dir.execute(Command::Load { path: path.into(), image: rom }).unwrap();
         assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
         assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
-        assert_eq!(gate_view(&mut builtin), gate_view(&mut dir), "{path}");
+        assert_eq!(gate_view(&mut gufb_only), gate_view(&mut dir), "{path}");
         let l = dir.ledger_value().unwrap();
         assert_eq!(l.get("key"), Some(&Value::Str(key.into())), "{path}");
         assert_eq!(l.get("capabilities"), Some(&Value::List(Vec::new())), "{path}");
@@ -207,7 +203,7 @@ fn stubs_change_no_gate() {
     assert!(dir.execute(Command::KeyCycle).unwrap_err().contains("not GUFB (A9L) (nearest verified: GUFB"));
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();
-    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(GUFB.to_string()))));
+    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(common::gufb_key().to_string()))));
 }
 
 /// The committed catalogue (`research/09-calibrations/strategy-catalog.md` and `.tsv`) is what

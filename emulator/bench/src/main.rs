@@ -1,12 +1,15 @@
-//! `eec-bench [--ledgers <dir>] [<rom.bin>] [--script <file.jsonl>]` or
-//! `eec-bench [--ledgers <dir>] --replay <log.jsonl>`
+//! `eec-bench [--ledgers <dir> | --no-ledgers] [<rom.bin>] [--script <file.jsonl>]` or
+//! `eec-bench [--ledgers <dir> | --no-ledgers] --replay <log.jsonl>`
 //!
 //! Drives the emulator with JSON lines: one request per line on stdin (or from the script file),
 //! one response per line on stdout. With a ROM argument the image is loaded first and the load
 //! response is the first output line. `--replay` runs a saved command log in a fresh session and
 //! stops at the first command that fails. `--ledgers` loads the strategy ledgers in a directory
-//! first (as the `ledgers` request does), and its response is the first output line. See
-//! `emulator/bench/README.md`.
+//! first (as the `ledgers` request does), and its response is the first output line. Without it
+//! the session uses the default folder (`EEC_LEDGERS_DIR`, empty: none; else the repository's
+//! `research/09-calibrations` found above the current directory or the executable), read
+//! tolerantly and logged for replay, with no response line; `--no-ledgers` uses none. No ledger
+//! is built into the program. See `emulator/bench/README.md`.
 //!
 //! Exit status: 0 when every request succeeded, 3 when any response had `"ok":false`, 1 when the
 //! ROM or script cannot be read or the ROM does not load, 2 for bad arguments.
@@ -16,12 +19,14 @@ use std::io::{self, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-const USAGE: &str = "usage: eec-bench [--ledgers <dir>] [<rom.bin>] [--script <file.jsonl>]
-       eec-bench [--ledgers <dir>] --replay <log.jsonl>
+const USAGE: &str = "usage: eec-bench [--ledgers <dir> | --no-ledgers] [<rom.bin>] [--script <file.jsonl>]
+       eec-bench [--ledgers <dir> | --no-ledgers] --replay <log.jsonl>
   Reads one JSON request per line from stdin (or the script) and writes one JSON response per line.
   --replay runs a command log (from {\"cmd\":\"log\"}) in a fresh session, checking each load's
   image hash, and stops at the first command that fails.
-  --ledgers loads the strategy ledgers in <dir>/*/ledger.toml beside the built-in ones.
+  --ledgers loads the strategy ledgers in <dir>/*/ledger.toml. Without it: the folder
+  EEC_LEDGERS_DIR names (empty: none), else the repository's research/09-calibrations.
+  --no-ledgers loads none.
   Example: echo '{\"cmd\":\"run\",\"seconds\":2}' | eec-bench A9L.bin
   Commands: send {\"cmd\":\"help\"}. Protocol: emulator/bench/README.md";
 
@@ -37,6 +42,7 @@ fn main() {
     let mut script: Option<PathBuf> = None;
     let mut replay_file: Option<PathBuf> = None;
     let mut ledgers: Option<String> = None;
+    let mut no_ledgers = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -52,6 +58,7 @@ fn main() {
                 Some(d) => ledgers = Some(d),
                 None => usage_error("--ledgers needs a directory"),
             },
+            "--no-ledgers" => no_ledgers = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return;
@@ -63,6 +70,9 @@ fn main() {
     }
     if replay_file.is_some() && (rom.is_some() || script.is_some()) {
         usage_error("--replay runs on its own: the log has its own load");
+    }
+    if ledgers.is_some() && no_ledgers {
+        usage_error("--ledgers and --no-ledgers exclude each other");
     }
     let mut session = Session::new();
     let stdout = io::stdout();
@@ -76,6 +86,17 @@ fn main() {
         let _ = out.flush();
         if !ok {
             exit(1);
+        }
+    } else if !no_ledgers {
+        // The default folder: read tolerantly, logged for replay, no response line. A replayed
+        // log's own `ledgers` request replaces it.
+        if let Some(dir) = eec_emu::library::default_folder() {
+            let dir = std::path::absolute(&dir).unwrap_or(dir);
+            let (reg, bad) = eec_emu::ledger::Registry::scan_dirs(std::slice::from_ref(&dir));
+            for r in bad {
+                eprintln!("{r}");
+            }
+            session.use_library(&dir.display().to_string(), reg);
         }
     }
     if let Some(path) = &rom {
