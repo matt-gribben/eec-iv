@@ -8,10 +8,50 @@ use crate::machine::{Command, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use eec_emu::power::KeyPosition;
 use gpui_kit::*;
+use gpui_kit::component::popover::Popover;
+
+/// The ROM chip as the identity card's trigger: drawn as it is, open or not.
+#[derive(IntoElement)]
+struct ChipTrigger {
+    chip: Stateful<Div>,
+    open: bool,
+}
+
+impl gpui_kit::base::Selectable for ChipTrigger {
+    fn selected(mut self, selected: bool) -> Self {
+        self.open = selected;
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        self.open
+    }
+}
+
+impl RenderOnce for ChipTrigger {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.chip
+    }
+}
+
+/// The identity card: one row per [`crate::gates::IdRow`], the label MUTED, the value in mono,
+/// each with its definition (and its reason or path) in the tooltip.
+fn identity_card(rows: &[crate::gates::IdRow]) -> Div {
+    let t = theme::tok();
+    let card = v_flex().gap_1().text_size(px(t.t_ui)).children(rows.iter().map(|r| {
+        h_flex()
+            .id(SharedString::from(format!("id-{}", r.label)))
+            .gap_3()
+            .child(div().w(px(76.)).flex_none().text_color(theme::muted()).child(r.label))
+            .child(div().font_family(theme::mono()).whitespace_nowrap().child(r.value.clone()))
+            .tooltip(theme::tip(glossary::with(r.key, &r.note)))
+    }));
+    theme::probe(card, "@identity-card")
+}
 
 /// The least width of the banner and of its slot in the toolbar while it shows: border, icon,
 /// about eight characters and the close button.
@@ -25,8 +65,12 @@ impl EecApp {
         let has_rom = self.has_rom();
         let border = theme::border();
         let muted = theme::muted();
-        // The ROM chip: name, size and strategy (when known), the full path in its tooltip.
-        let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name)));
+        // The ROM chip: name, size and strategy (when known), the full path in its tooltip; a
+        // click opens the identity card.
+        let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name).or(self.machine.strategy.map(|s| s.short_name()))));
+        let mark = crate::gates::chip_mark(self.machine.found.state).map(|t| (t, self.machine.found.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
+        let card = crate::gates::identity_rows(&self.machine);
+        let card_open = self.identity_open;
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle" (and the key, which must give VPWR).
         let key_gate = self.machine.key_cycle_gate();
         let rom_path: Option<SharedString> =
@@ -171,18 +215,42 @@ impl EecApp {
                 theme::tip_action(glossary::text("tb.Instruments"), Box::new(OpenInstruments)),
             ))
             .when_some(rom, |d, (name, size, strategy)| {
-                d.child(theme::probe(
+                let chip = theme::probe(
                     h_flex()
                         .id("rom-name")
                         .gap_3()
                         .text_color(muted)
                         .whitespace_nowrap()
+                        .cursor_pointer()
                         .child(div().max_w(px(ROM_NAME_MAX)).overflow_hidden().text_ellipsis().child(name))
                         .child(div().font_family(theme::mono()).child(size))
-                        .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s)))
+                        .when_some(strategy, |d, s| d.child(div().font_family(theme::mono()).child(s.to_string())))
                         .tooltip(theme::tip(glossary::with("tb.rom", rom_path.as_deref().unwrap_or("")))),
                     "@rom-name",
-                ))
+                );
+                d.when_some(mark, |d, (text, path)| {
+                    use gpui_kit::component::{Icon, IconName};
+                    d.child(theme::probe(
+                        div()
+                            .id("rom-mark")
+                            .flex_none()
+                            .child(Icon::new(IconName::TriangleAlert).xsmall().text_color(theme::tok().c.warn))
+                            .tooltip(theme::tip(glossary::join(text, &path))),
+                        "@rom-mark",
+                    ))
+                })
+                .child(
+                    Popover::new("identity")
+                        .anchor(Anchor::TopRight)
+                        .trigger(ChipTrigger { chip, open: card_open })
+                        .open(card_open)
+                        .on_open_change(cx.listener(|this, open: &bool, window, cx| {
+                            this.identity_open = *open;
+                            this.refocus(window, cx);
+                            cx.notify();
+                        }))
+                        .content(move |_, _, _| identity_card(&card)),
+                )
             });
         theme::probe(toolbar, "toolbar")
     }

@@ -6,7 +6,7 @@ Terms drawn from notes across `research/01`–`09`. Prefer corpus technical note
 | Term | Definition | See also |
 |------|------------|----------|
 | **12A650** | Ford engineering part number family for the EEC/PCM module assembly; letter suffix tracks engineering revision (e.g. 91GB-12A650-AA). | Catch code; `09-calibrations/` |
-| **1GAA / 1GAB / BABY** | European Cosworth **BOA** 2.9 24V EMA-100 catch codes (priority corpus targets). Dumps not in repo (public EEC-IV/EEC-V images are, under `09-calibrations/roms/public/`). | `09-calibrations/comparison.md` |
+| **1GAA / 1GAB / BABY** | European Cosworth **BOA** 2.9 24V EMA-100 catch codes (priority corpus targets). Dumps not in repo (public EEC-IV/EEC-V images are, each beside its strategy ledger in `09-calibrations/<strategy>/roms/`, catalogued in `09-calibrations/roms/public/catalog.tsv`). | `09-calibrations/comparison.md` |
 | **8061** | Intel (Ford-custom) 16-bit MCU for classic EEC-IV; M-Bus, 64 KiB, 8 IRQ sources. Second-sourced Toshiba 6126/6127, Motorola. | `02-processors/8061/` |
 | **8063** | Documented CMOS derivative of 8061; never high-volume production. Same chapter as 8065 in Ford hardware manual. | `02-processors/8065/` |
 | **8065** | CMOS enhanced EEC-IV/EEC-V core: banked memory, dual stack, ~40 IRQs, larger HSI/HSO/ADC. | `02-processors/8065/` |

@@ -11,7 +11,7 @@
 
 use crate::cpu::{Cpu, Event};
 use crate::engine::EngineSim;
-use crate::ledger::{BenchProfile, LedgerRef, Pin, SelfTestProfile};
+use crate::ledger::{BenchProfile, Pin, SelfTestProfile};
 use crate::periph::STATES_PER_SECOND;
 use crate::phase::Sampler;
 use crate::power::{self, ModulePower, PowerEdge, Supply};
@@ -85,10 +85,6 @@ pub struct A9lBench {
 }
 
 impl A9lBench {
-    /// The built-in GUFB ledger's port addresses under their old paths (generated; tests only).
-    pub const PORT_0930: u16 = crate::builtin::gufb::PORT_0930;
-    pub const PORT_092F: u16 = crate::builtin::gufb::PORT_092F;
-
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &'static BenchProfile) -> A9lBench {
         let (mut occ_lso, mut occ_bidi, mut occ_ports) = (0u8, 0u8, Vec::<(u16, u8)>::new());
@@ -106,19 +102,8 @@ impl A9lBench {
         A9lBench { occ: true, fpm: true, profile: p, occ_lso, occ_bidi, occ_ports }
     }
 
-    /// The built-in GUFB (A9L) ledger's bench.
-    pub fn new() -> A9lBench {
-        A9lBench::from_profile(LedgerRef::gufb().bench())
-    }
-
     pub fn profile(&self) -> &'static BenchProfile {
         self.profile
-    }
-}
-
-impl Default for A9lBench {
-    fn default() -> Self {
-        A9lBench::new()
     }
 }
 
@@ -150,10 +135,6 @@ impl InputModel for A9lBench {
     }
 }
 
-// The built-in GUFB ledger's KAM range, BP wave, KOEO A/D values and HSI levels under their old
-// paths, generated from the ledger file by build.rs. Only tests read them.
-pub use crate::builtin::gufb::{a9l_pins, A9L_BP_HALF_PERIOD, A9L_KAM, A9L_KOEO_AD};
-
 /// Power the module off and on again: RAM is lost, Keep-Alive Memory survives.
 /// `kam` is the KAM address range (the key-cycle profile's).
 /// INFERENCE: RAM is modelled as cleared at power-up (really indeterminate).
@@ -177,12 +158,6 @@ pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut 
     for &(ch, v) in &bench.koeo_ad {
         p.ad_inputs[ch] = v;
     }
-}
-
-/// [`koeo_inputs`] for the built-in GUFB (A9L) ledger.
-pub fn a9l_koeo_inputs(cpu: &mut Cpu) {
-    let l = crate::ledger::builtin_gufb();
-    koeo_inputs(l.profile.bench.as_ref().expect("GUFB declares bench"), l.profile.self_test.as_ref().expect("GUFB declares self_test"), cpu);
 }
 
 /// Result of [`run_seconds`].

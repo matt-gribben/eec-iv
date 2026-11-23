@@ -32,7 +32,7 @@ checks requests against), or `{"cmd":"help","command":"run"}` for one.
 ```bash
 cd emulator
 cargo build --release -p eec-bench
-ROM=../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
+ROM=../research/09-calibrations/GUFB/roms/A9L.bin
 
 # Interactive: one request per line on stdin, one response per line on stdout.
 ./target/release/eec-bench $ROM
@@ -146,8 +146,13 @@ log: rerun the log to reproduce it (see "Command log and replay").
   The strategy id is written with its identity scheme (`v3-...`).
 - **Strategy ledgers.** Everything strategy-specific comes from the strategy's ledger, one TOML
   file per strategy (`research/09-calibrations/<STRATEGY>/ledger.toml`; the format is
-  `emulator/docs/plans/ledger-format.md`). The GUFB (A9L) ledger is built in; `ledgers` (or
-  `--ledgers DIR`) adds a directory of them. A ledger applies only to an image whose strategy id
+  `emulator/docs/plans/ledger-format.md`). No ledger is built into the program: the session reads
+  a folder of them. Without `--ledgers DIR`, `eec-bench` reads the folder `EEC_LEDGERS_DIR` names
+  (an empty value: none), else the repository's `research/09-calibrations`, found above the
+  current directory or the executable; files that do not load are reported on stderr and skipped.
+  That folder is logged as a `ledgers` request (no response line), so a replay reads it too.
+  `--no-ledgers` reads none (logged as a `ledgers` request with `dir` null, so a replay has none
+  too), and `ledgers` (or `--ledgers DIR`) names another folder. A ledger applies only to an image whose strategy id
   is the ledger's key. An image whose code is close to a ledger's strategy (a patched copy) is
   reported as related, with how many instructions differ, and nothing of the ledger applies to it.
   `research/09-calibrations` holds a ledger for every public EEC-IV strategy: GUFB's, and stub
@@ -195,6 +200,15 @@ Load an image: 32 KB, 56 KB or 64 KB. A 56 KB file with a short trailer is mappe
 resolve against the script's directory with `--script` (or the log's directory with
 `--replay`), otherwise against the working directory. The response is the same as `info`.
 
+The image's ledger is looked for beside its file first (`docs/plans/ledger-format.md` §5.1):
+`<stem>.ledger.toml` or `<stem>.group.toml`, else `ledger.toml` or `group.toml` in its folder,
+else in the folder above when the image is in a `roms` folder (a strategy folder of the
+repository). A file there that matches the image (its strategy key, or for an EEC-V group file
+its sha256 or the group's shared code banks) gives the ledger, even with no ledgers loaded; an
+extends file is merged with its parent from the session's ledgers. Otherwise the session's
+ledger of the image's key (or EEC-V group) is used. `info.ledger_source` and
+`info.ledger_state` say which.
+
 | Field | |
 |---|---|
 | `path` | file to load |
@@ -202,7 +216,7 @@ resolve against the script's directory with `--script` (or the log's directory w
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
-{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
+{"ok":true,"cmd":"load","name":"A9L.bin","size":32768,"rom_start":"0x2000","rom_end":"0xFFFF","image_first":"0x2000","image_last":"0x9FFF","hooks":{"table":"0x36EA","byte_function":"0x35B7","word_function":"0x360C"},"definition":"A9L (GUFB family)","definition_match":{"kind":"verified","definition":"A9L (GUFB family)","text":"verified: A9L (GUFB family)"},"a9l_features":true,"ledger":"v3-2c550ab8f545f046","ledger_source":"/.../research/09-calibrations/GUFB/ledger.toml","ledger_state":"library","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"identity":{"strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","fingerprint":"ck@786a-resete15f86ff41b9fc5a","verdict":"ok"},"plant":"none","time_s":0.0,"states":0,"instructions":0,"pc":"0x2000","edits":0,"snapshots":[]}
 ```
 
 ### info
@@ -221,6 +235,8 @@ Reports the image and the machine. It takes no fields.
 | `a9l_features` | the verified ledger has the key-cycle, self-test, dashboard, bench and engine profiles |
 | `ledger` | the key of the ledger verified for the image's strategy, or `null` |
 | `capabilities` | that ledger's capabilities (`[]` with none) |
+| `ledger_source` | the file that decided where the ledger came from: the ledger file beside the image (also one that does not match it), or the session's ledger's source; `null` when none was found |
+| `ledger_state` | `beside` (read beside the image), `library` (the session's ledger of the image's key or EEC-V group), `mismatch` (the file beside the image does not match it, or does not load; when it is the image's own file nothing else is used, otherwise the session's ledgers are), `orphan` (an extends file beside the image whose parent the session lacks: no profile) or `none` |
 | `identity` | `{"strategy","calibration","fingerprint","verdict"}`, computed once at load: the strategy key (`v<scheme>-` and the 16-hex-digit hash of the code), the calibration id (hash of the rest), the walk-free fingerprint (checksum table address and reset path hash) and the verdict (`ok`, or `unknown: ` and why the image does not look like an 8061 program) |
 | `dcl` | the DCL link: `null` while detached, else `{"page","mode","ccr","baud","host_baud","blocks","frames","uart_bytes"}` (see the DCL commands) |
 
@@ -980,26 +996,27 @@ given and the image's `image_hash`. It takes no fields.
 {"ok":true,"cmd":"log","count":7,"truncated":false,"commands":[{"cmd":"load","path":"A9L.bin","image_hash":"fnv1a64:462e617b0005711e"},{"cmd":"set_pip_rpm","rpm":800.0,"pips_per_rev":4},{"cmd":"set_hsi_wave","pin":5,"hz":20.0},{"cmd":"set_ad","channel":1,"counts":600},{"cmd":"run","seconds":1.0},{"cmd":"snapshot","name":"a"},{"cmd":"drop_snapshot","name":"a"}]}
 ```
 
-### ledgers, ledger
+### ledgers, ledger, ledger_write
 
-These two are answered beside `help` (`help` lists them under `ledger_commands`).
+These three are answered beside `help` (`help` lists them under `ledger_commands`).
 
-`ledgers` loads strategy ledgers: the built-in ones plus every `<dir>/*/ledger.toml` (each folder
+`ledgers` loads strategy ledgers: every `<dir>/*/ledger.toml` (each folder
 named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
-EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. A directory ledger with a built-in one's key
-replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
+EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. They
+replace the session's ledgers. `dir` resolves like `load` paths; `null` or no `dir` gives none.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
 later `load` logs it first. A bad file refuses the whole request, listing every problem.
 `eec-bench --ledgers DIR` sends it before anything else, with `DIR` made absolute so the log
-replays from any directory.
+replays from any directory. The default folder (above) is logged the same way, and no ledgers
+(`--no-ledgers`, an empty `EEC_LEDGERS_DIR`, or no folder found) as `{"cmd":"ledgers","dir":null}`.
 
 ```json
 {"cmd":"ledgers","dir":"."}
-{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"././GUFB/ledger.toml","builtin":false}],"groups":[]}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"././GUFB/ledger.toml","origin":"library"}],"groups":[]}
 ```
 
 `ledger` returns the ledger verified for the image's strategy: `key`, `strategy`, `short_name`,
-`source`, `builtin`, `match` (as `info.definition_match`), `related` (the key of a related ledger,
+`source`, `origin` (`library`: read from a ledger folder), `match` (as `info.definition_match`), `related` (the key of a related ledger,
 else `null`), `member` (the ledger's member image with this calibration id, or `null`),
 `capabilities`, `conflicts` (`[entry, text]` pairs) and `file`, the whole ledger file as a tree in
 file order with addresses and `"a/b"` scales as written. With no verified ledger every field is
@@ -1009,13 +1026,33 @@ so a patched A9L2 shows its stub's `key` and GUFB as `related`.
 
 ```json
 {"cmd":"ledger"}
-{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"research/09-calibrations/GUFB/ledger.toml","builtin":true,"match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
+{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"/.../research/09-calibrations/GUFB/ledger.toml","origin":"library","match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
 ```
+
+`ledger_write` writes a ledger beside the loaded image's file (`docs/plans/ledger-format.md`
+§14.12): `<stem>.ledger.toml` that extends the session's ledger for the image's strategy key (or
+an EEC-V group with a member of the image's sha256, as `<stem>.group.toml`), else a base ledger
+computed from the image's bytes, with its `<stem>.code.sig` (an 8065 image: a group-style
+`<stem>.group.toml`, no signature). `force_base: true` writes a base ledger even when the
+strategy is known. The load path is resolved against the bench's base folder; the request is
+refused when that file is gone or no longer holds the loaded bytes, when a ledger is already
+beside the image (its own file, even one that does not match, or a `ledger.toml` there that
+matches it, so a repository image is always refused; `info.ledger_state` is then `beside` or
+`mismatch`), and for an 8061 image whose identity verdict is not ok. It never overwrites a
+file and is not logged. The session goes on with the ledgers it has.
+
+```json
+{"cmd":"load","path":"/tmp/roms/A9X.bin"}
+{"cmd":"ledger_write"}
+{"ok":true,"cmd":"ledger_write","path":"/tmp/roms/A9X.ledger.toml","form":"base","origin":"written"}
+```
+
+`form` is `base`, `group` or `extends`; `origin` is always `written`.
 
 ### strategies, strategy
 
 These two are answered beside `help` (`help` lists them under `strategy_commands`). They describe
-the strategies of the session's ledgers (the built-in ones, or those `ledgers` loaded), for a
+the strategies of the session's ledgers (the default folder's, or those `ledgers` loaded), for a
 strategy browser. They need no image, work before and after `load`, and are not logged.
 
 Every fact in their responses (a vehicle, a year range, an ECU feature) is
@@ -1031,7 +1068,7 @@ ledger's `[sources]` ids (`S-MS, S-CT`). A missing fact is `null`.
 | `form` | `ledger`, or `group` for an EEC-V group (never matched to an image) |
 | `strategy`, `short_name` | the ledger's folder name and short name |
 | `family` | `EEC-IV` or `EEC-V` |
-| `source`, `builtin` | where the file was read from, and whether it is compiled in |
+| `source`, `origin` | where the file was read from, and how (`library`: from a ledger folder) |
 | `capabilities` | as in `info` (`[]` for a stub or a group) |
 | `members` | the number of member images |
 | `summary` | a short vehicle text |
@@ -1039,24 +1076,24 @@ ledger's `[sources]` ids (`S-MS, S-CT`). A missing fact is `null`.
 
 `strategy` takes `key` (required): a strategy key or a group id. An unknown one is refused with
 "no strategy <key> in the session's ledgers". It returns `key`, `form`, `strategy`, `short_name`,
-`name`, `source`, `builtin`, `capabilities`, `identity` (its label and source), `reference` (the
+`name`, `source`, `origin`, `capabilities`, `identity` (its label and source), `reference` (the
 reference member, `null` for a group), `members` (each image with its catch code, path, size,
 sha256, calibration id, fingerprint and labels; a group's have no calibration id or fingerprint),
 `applications` (the vehicles: each with the member ids it covers, a summary and its facts:
 `vehicle`, `years`, `market`, `engine_code`, `displacement`, `valves`, `aspiration`,
 `transmission`, and `engine`, the id of an engine definition in `emulator/definitions/engines/`),
 `features` (ECU facts: `processor`, `banks`, `checksum`, `box_code`, `cylinders`, `ignition`,
-`fuel_metering`, `dcl`, `duce`, `pats`, and `injection` and `transmission_control` where
-recorded), `catalogue` (the strategy's entry in `strategy-catalog.md`), `sources` (`[id,
+`fuel_metering`, `dcl`, `duce`, `pats`, and `injection`, `transmission_control` and `lookups`
+where recorded), `catalogue` (the strategy's entry in `strategy-catalog.md`), `sources` (`[id,
 citation]` pairs) and `conflicts` (as in `ledger`).
 
 ```json
 {"cmd":"ledgers","dir":"../research/09-calibrations"}
-{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"./../research/09-calibrations/GUFB/ledger.toml","builtin":false},...],"groups":[{"group":"eecv-CCAQA","strategy":"CCAQA","source":"./../research/09-calibrations/CCAQA/group.toml"},...]}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"./../research/09-calibrations/GUFB/ledger.toml","origin":"library"},...],"groups":[{"group":"eecv-CCAQA","strategy":"CCAQA","source":"./../research/09-calibrations/CCAQA/group.toml"},...]}
 {"cmd":"strategies"}
-{"ok":true,"cmd":"strategies","strategies":[{"key":"v3-2c550ab8f545f046","form":"ledger","strategy":"GUFB","short_name":"A9L","family":"EEC-IV","source":"./../research/09-calibrations/GUFB/ledger.toml","builtin":false,"capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"members":10,"summary":"Mustang 5.0 Fox, MAF, manual","vehicle":{"v":"Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra","label":"FACT","src":"S-MS, S-MX, S-MC","note":null},"years":{"v":"88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]","label":"CONFLICT","src":"S-MX, S-MC, S-CT, S-XA, S-RD, S-T","note":null},...},...]}
+{"ok":true,"cmd":"strategies","strategies":[{"key":"v3-2c550ab8f545f046","form":"ledger","strategy":"GUFB","short_name":"A9L","family":"EEC-IV","source":"./../research/09-calibrations/GUFB/ledger.toml","origin":"library","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"members":10,"summary":"Mustang 5.0 Fox, MAF, manual","vehicle":{"v":"Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra","label":"FACT","src":"S-MS, S-MX, S-MC","note":null},"years":{"v":"88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]","label":"CONFLICT","src":"S-MX, S-MC, S-CT, S-XA, S-RD, S-T","note":null},...},...]}
 {"cmd":"strategy","key":"eecv-CCAQA"}
-{"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
+{"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"roms/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
 ```
 
 ### dcl_attach, dcl_detach, dcl_handshake, dcl_send, dcl_command, dcl_baud, dcl_pids, dcl_faults, dcl_koeo, dcl_frames
@@ -1227,6 +1264,45 @@ which tables and functions it reads and what it drives:
 {"cmd":"outputs","last":200}
 {"cmd":"table_cells","addr":"0x....","rows":8,"cols":10}
 ```
+
+### A base ledger for an unknown strategy
+
+An image no ledger knows can be given a ledger of its own, then filled from runs. Load it from
+its own folder (not the repository) and write the base ledger:
+
+```json
+{"cmd":"load","path":"/tmp/roms/A9X.bin"}
+{"cmd":"ledger_write"}
+```
+
+The file holds the image's identity, its member entry, what the bytes show (`[features]`
+processor, banks, checksum and `lookups`, the lookup routines found), an UNKNOWN vehicle, no
+capability, and a commented list of the 2-D table calls the code reaches. Then run the image and
+collect what it reads:
+
+```json
+{"cmd":"set_pip_rpm","rpm":1500,"pips_per_rev":4}
+{"cmd":"run","seconds":5}
+{"cmd":"undefined","details":true}
+{"cmd":"lookup_details","addr":"0x9bf0"}
+```
+
+Each lookup's details carry its call sites, the argument sources and a ledger entry template.
+To see what a cell drives, compare two runs from one snapshot, one with the cell poked:
+
+```json
+{"cmd":"snapshot","name":"a"}
+{"cmd":"run","seconds":3}
+{"cmd":"outputs","last":50}
+{"cmd":"restore","name":"a"}
+{"cmd":"poke_cal","addr":"0x9bf0","bytes":[128]}
+{"cmd":"run","seconds":3}
+{"cmd":"outputs","last":50}
+```
+
+Add the entries to the base ledger by hand, with their labels (`docs/plans/ledger-format.md`
+§3, §4), and a capability to `[profile]` once its entries are there (§6). To use them in a
+session, load the image again: a `load` reads the ledger beside the image first (see `load`).
 
 ## Limits
 

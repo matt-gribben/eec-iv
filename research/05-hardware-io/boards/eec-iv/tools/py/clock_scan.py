@@ -11,6 +11,14 @@ import os, sys, struct, csv, re
 
 root = sys.argv[1]
 pub = os.path.join(root, 'research/09-calibrations/roms/public')
+# catalog.tsv column 2 is relative to research/09-calibrations/ (each member image sits beside its
+# ledger); the scan's output and data files name images by their catalogue path before that move,
+# which roms/MOVED.tsv gives.
+cal = os.path.join(root, 'research/09-calibrations')
+old_path = {}
+for _l in open(os.path.join(cal, 'roms/MOVED.tsv')).read().splitlines()[1:]:
+    _f = _l.split('\t')
+    old_path[_f[1]] = _f[0][len('public/'):]
 gold = {}
 for line in open(os.path.join(root, 'emulator/tests/data/identity-golden.tsv')):
     f = line.rstrip('\n').split('\t')
@@ -35,10 +43,10 @@ rows = [r for r in csv.DictReader(open(os.path.join(pub, 'catalog.tsv')), delimi
 for r in rows:
     if r['family'] != 'eec-iv':
         continue
-    data = open(os.path.join(pub, r['path']), 'rb').read()
+    data = open(os.path.join(cal, r['path']), 'rb').read()
     hits = []
     for mhz, (tick, ks, (his, los)) in cands.items():
         for m in re.finditer(re.escape(his), data):
             lo_at = data.find(los)
             hits.append(f'{mhz}MHz:hi@{m.start():x}' + (f',lo@{lo_at:x}' if lo_at >= 0 else ',lo-missing'))
-    print(r['path'], '\t', ' '.join(hits) or 'none')
+    print(old_path.get(r['path'], r['path']), '\t', ' '.join(hits) or 'none')

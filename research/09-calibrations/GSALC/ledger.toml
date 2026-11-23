@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 45-46"
 
 [members.eecanalyzer-e1x]
 catch              = "E1X"
-image              = "public/eec-iv/eecanalyzer/GSALC/E1X.bin"
+image              = "roms/E1X.bin"
 size               = 57344
 sha256             = "0d3b2201ed23f9a156b3527cf58e95edfc3b1a3008648786d18eb7f69d501f24"
 calibration        = "e096d6231ec7cf8b"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 45; roms/public/catalog.tsv row 43
 
 [members.eecanalyzer-w1m]
 catch              = "W1M"
-image              = "public/eec-iv/eecanalyzer/GSALC/W1M.BIN"
+image              = "roms/W1M.BIN"
 size               = 57344
 sha256             = "277c45862460c320015223b2eb8d658304fab3cf42fc6f756e5d0f5f1fa12af8"
 calibration        = "4e4daf2d0e9a91aa"

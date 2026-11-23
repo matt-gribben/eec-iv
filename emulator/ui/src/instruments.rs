@@ -1452,7 +1452,7 @@ mod tests {
     fn a_group_heads_the_list_once() {
         assert_eq!(grouped(&['s', 'f', 's', 'a', 'f']), vec![0, 2, 1, 4, 3]);
         assert_eq!(grouped::<u8>(&[]), Vec::<usize>::new());
-        let reg = eec_emu::ledger::Registry::builtin();
+        let reg = crate::test_library::library();
         for d in reg.ledgers.iter().filter_map(|l| l.definition.as_ref()) {
             let lists = [d.tables.iter().map(|t| t.group).collect::<Vec<_>>(), d.functions.iter().map(|f| f.group).collect()];
             for groups in lists {
@@ -1512,7 +1512,7 @@ mod tests {
         assert_eq!(name_and_unit("RPM", "rpm"), "RPM");
         assert_eq!(name_and_unit("Load", ""), "Load");
         assert_eq!(name_and_unit("ECT", "°F"), "ECT (°F)");
-        let reg = eec_emu::ledger::Registry::builtin();
+        let reg = crate::test_library::library();
         for d in reg.ledgers.iter().filter_map(|l| l.definition.as_ref()) {
             for f in &d.functions {
                 let x = name_and_unit(&f.x_name, &f.x_unit);

@@ -17,17 +17,20 @@ use eec_emu::image::{classify, classify_with_map, code_checksum, BOOT_BANK};
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 use eec_emu::session::{Command, RunLength, Session};
 
-const BBS4: &str = "public/eec-v/eecanalyzer/CDAN4/BBS4.BIN";
-const XDT2: &str = "public/eec-v/eecanalyzer/CQAB1/XDT2.BIN";
-const A4X2: &str = "public/eec-v/eecanalyzer/CCAQA/A4X2.BIN";
-const NGIC9A5: &str = "public/eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin";
-const CBR2: &str = "public/eec-v/mercury64/RZASA/CBR2.bin";
-const P3M: &str = "public/eec-iv/mercury64/KID2/P3M.bin";
+const BBS4: &str = "CDAN4/roms/BBS4.BIN";
+const XDT2: &str = "CQAB1/roms/XDT2.BIN";
+const A4X2: &str = "CCAQA/roms/A4X2.BIN";
+const NGIC9A5: &str = "NGIC9/roms/12AF_NGIC9A5.256k.bin";
+const CBR2: &str = "RZAU1/roms/CBR2.bin";
+const P3M: &str = "P3MA/roms/P3M.bin";
 
-/// The EEC-V images in the catalog (paths under `roms/`).
+/// The EEC-V images in the catalog (paths under `research/09-calibrations/`).
 fn eec_v_catalog() -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(common::corpus().join("public/catalog.tsv")) else { return vec![] };
-    text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0] == "eec-v").map(|f| format!("public/{}", f[1])).collect()
+    if !common::corpus().is_dir() {
+        return vec![];
+    }
+    let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("roms/public/catalog.tsv is in the repository");
+    text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0] == "eec-v").map(|f| f[1].to_string()).collect()
 }
 
 fn machine(rel: &str) -> Option<Cpu> {
@@ -431,7 +434,7 @@ fn a_missing_image_fails_when_the_corpus_is_present() {
     if !common::corpus().is_dir() {
         return;
     }
-    let r = std::panic::catch_unwind(|| common::required("public/eec-v/no-such-image.bin"));
+    let r = std::panic::catch_unwind(|| common::required("roms/public/eec-v/no-such-image.bin"));
     assert!(r.is_err());
     assert!(common::required(P3M).is_some());
 }

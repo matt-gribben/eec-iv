@@ -36,7 +36,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 - **Rows.**
   - EEC-IV: one row per identity scheme 3 key in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (113 images, 53 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
-  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.
+  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.
 - **Inputs.** Three surveys of 2026-11-20, merged here:
   - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);
   - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);
@@ -146,7 +146,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-39262206ff495d80
 
-**GHAJ0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/GHAJ0/ANTI.bin`.
+**GHAJ0**, EEC-IV, 1 image: `GHAJ0/roms/ANTI.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -179,7 +179,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-a32e7c74e0f01d4c
 
-**UNKNOWN (AA)**, EEC-IV, 1 image: `eec-iv/openeec-AA/aa.bin`.
+**UNKNOWN (AA)**, EEC-IV, 1 image: `a32e7c74/roms/aa.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -211,7 +211,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-2c550ab8f545f046
 
-**GUFB**, EEC-IV, 10 images: `eec-iv/dantob/0A9L/A9L.BIN`, `eec-iv/eecanalyzer/GUFB/A3M.BIN`, `eec-iv/eecanalyzer/GUFB/A3M1.BIN`, `eec-iv/eecanalyzer/GUFB/A3M2.BIN`, `eec-iv/eecanalyzer/GUFB/A9M.BIN`, `eec-iv/eecanalyzer/GUFB/D3D.BIN`, `eec-iv/eecanalyzer/GUFB/S0Z.BIN`, `eec-iv/eecanalyzer/GUFB/X3Z.BIN`, `eec-iv/kvitek/A9L.BIN`, `eec-iv/openeec-A9L/A9L.bin`.
+**GUFB**, EEC-IV, 10 images: `GUFB/roms/dantob-a9l.BIN`, `GUFB/roms/A3M.BIN`, `GUFB/roms/A3M1.BIN`, `GUFB/roms/A3M2.BIN`, `GUFB/roms/A9M.BIN`, `GUFB/roms/D3D.BIN`, `GUFB/roms/S0Z.BIN`, `GUFB/roms/X3Z.BIN`, `GUFB/roms/kvitek-a9l.BIN`, `GUFB/roms/A9L.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -244,7 +244,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-e449c592a23508e6
 
-**GUFB with patched code**, EEC-IV, 1 image: `eec-iv/mercury64/A9L2/A9L2_220405.bin`.
+**GUFB with patched code**, EEC-IV, 1 image: `e449c592/roms/A9L2_220405.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -272,7 +272,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-d444a58c98536afc
 
-**GUF1**, EEC-IV, 4 images: `eec-iv/eecanalyzer/GUF1/A9P.BIN`, `eec-iv/eecanalyzer/GUF1/A9T.BIN`, `eec-iv/eecanalyzer/GUF1/C3W.BIN`, `eec-iv/eecanalyzer/GUF1/C3W1.BIN`.
+**GUF1**, EEC-IV, 4 images: `d444a58c/roms/A9P.BIN`, `d444a58c/roms/A9T.BIN`, `d444a58c/roms/C3W.BIN`, `d444a58c/roms/C3W1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -300,7 +300,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-deefb6378bb5f0a9
 
-**GUFA**, EEC-IV, 2 images: `eec-iv/eecanalyzer/GUFA/8LD.BIN`, `eec-iv/eecanalyzer/GUFA/A9S.BIN`.
+**GUFA**, EEC-IV, 2 images: `GUFA/roms/8LD.BIN`, `GUFA/roms/A9S.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -330,7 +330,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-3f861e08d444d8b5
 
-**DC**, EEC-IV, 3 images: `eec-iv/eecanalyzer/DC/DC.BIN`, `eec-iv/eecanalyzer/DC/DE.bin`, `eec-iv/eecanalyzer/LUX0/DE.BIN`.
+**DC**, EEC-IV, 3 images: `3f861e08/roms/DC.BIN`, `3f861e08/roms/DE.bin`, `3f861e08/roms/eecanalyzer-lux0-de.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -361,7 +361,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-ee58d488cb77e8e7
 
-**LUX0**, EEC-IV, 3 images: `eec-iv/eecanalyzer/LUX0/DA1.BIN`, `eec-iv/eecanalyzer/LUX0/DB1.BIN`, `eec-iv/mercury64/KID2/DA1.bin`.
+**LUX0**, EEC-IV, 3 images: `ee58d488/roms/DA1.BIN`, `ee58d488/roms/DB1.BIN`, `ee58d488/roms/mercury64-da1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -391,7 +391,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-55916edcdf4a3345
 
-**CBAZA**, EEC-IV, 9 images: `eec-iv/eecanalyzer/CBAZA/FCL0.BIN`, `eec-iv/eecanalyzer/CBAZA/J4J1.BIN`, `eec-iv/eecanalyzer/CBAZA/L4C1.BIN`, `eec-iv/eecanalyzer/CBAZA/S4M1.BIN`, `eec-iv/eecanalyzer/CBAZA/T4M0.BIN`, `eec-iv/eecanalyzer/CBAZA/U4P0.BIN`, `eec-iv/eecanalyzer/CBAZA/W4H0.BIN`, `eec-iv/eecanalyzer/CBAZA/ZA0.BIN`, `eec-iv/mercury64/KID2/T4M02.bin`.
+**CBAZA**, EEC-IV, 9 images: `CBAZA/roms/FCL0.BIN`, `CBAZA/roms/J4J1.BIN`, `CBAZA/roms/L4C1.BIN`, `CBAZA/roms/S4M1.BIN`, `CBAZA/roms/T4M0.BIN`, `CBAZA/roms/U4P0.BIN`, `CBAZA/roms/W4H0.BIN`, `CBAZA/roms/ZA0.BIN`, `CBAZA/roms/T4M02.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -422,7 +422,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-0435285a9faae0be
 
-**CBAZ0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/CBAZ0/HUG2.BIN`.
+**CBAZ0**, EEC-IV, 1 image: `CBAZ0-0435285a/roms/HUG2.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -452,7 +452,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-a8fe93d3d6716fab
 
-**CBAZ0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/CBAZ0/P5X0.bin`.
+**CBAZ0**, EEC-IV, 1 image: `CBAZ0-a8fe93d3/roms/P5X0.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -484,7 +484,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-e708e5b1cf7b8d36
 
-**CZAW0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/CZAW0/T4J1.BIN`.
+**CZAW0**, EEC-IV, 1 image: `CZAW0-e708e5b1/roms/T4J1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -515,7 +515,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-8c36ca25459ce942
 
-**CZAW0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/CZAW0/W4D2.bin`.
+**CZAW0**, EEC-IV, 1 image: `CZAW0-8c36ca25/roms/W4D2.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -545,7 +545,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-ca4773389794ee78
 
-**CZAJL**, EEC-IV, 1 image: `eec-iv/eecanalyzer/CZAJL/DZA1.bin`.
+**CZAJL**, EEC-IV, 1 image: `CZAJL/roms/DZA1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -575,7 +575,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-33f9f62467cc28fe
 
-**GURE**, EEC-IV, 2 images: `eec-iv/eecanalyzer/GURE/C0S.BIN`, `eec-iv/eecanalyzer/GURE/L0E1.BIN`.
+**GURE**, EEC-IV, 2 images: `GURE/roms/C0S.BIN`, `GURE/roms/L0E1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -605,7 +605,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-9ea98c2db532ca13
 
-**GSALC**, EEC-IV, 2 images: `eec-iv/eecanalyzer/GSALC/E1X.bin`, `eec-iv/eecanalyzer/GSALC/W1M.BIN`.
+**GSALC**, EEC-IV, 2 images: `GSALC/roms/E1X.bin`, `GSALC/roms/W1M.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -633,7 +633,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-11d333f802d69ea9
 
-**GSALI**, EEC-IV, 7 images: `eec-iv/eecanalyzer/GSALI/M2Y.BIN`, `eec-iv/eecanalyzer/GSALI/X1A2.BIN`, `eec-iv/eecanalyzer/GSALI/X2P.bin`, `eec-iv/eecanalyzer/GSALI/Z1Z2.bin`, `eec-iv/mercury64/KID2/GSALI_M2Y.BIN`, `eec-iv/mercury64/KID2/GSALI_X2P.bin`, `eec-iv/mercury64/KID2/GSALI_Z1Z2.bin`.
+**GSALI**, EEC-IV, 7 images: `GSALI/roms/M2Y.BIN`, `GSALI/roms/X1A2.BIN`, `GSALI/roms/X2P.bin`, `GSALI/roms/Z1Z2.bin`, `GSALI/roms/GSALI_M2Y.BIN`, `GSALI/roms/GSALI_X2P.bin`, `GSALI/roms/GSALI_Z1Z2.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -665,7 +665,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-c5684ca947e5b3b6
 
-**AHACB**, EEC-IV, 3 images: `eec-iv/eecanalyzer/AHACB/HOG0.bin`, `eec-iv/eecanalyzer/AHACB/VEX1.bin`, `eec-iv/eecanalyzer/VEX1/WAY1.BIN`.
+**AHACB**, EEC-IV, 3 images: `c5684ca9/roms/HOG0.bin`, `c5684ca9/roms/VEX1.bin`, `c5684ca9/roms/WAY1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -695,7 +695,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-b6cca376fa4a1c2e
 
-**AHACB**, EEC-IV, 1 image: `eec-iv/mercury64/BIGBERTHA/BERTHA.bin`.
+**AHACB**, EEC-IV, 1 image: `b6cca376/roms/BERTHA.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -723,7 +723,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-2ae6734fa0f25481
 
-**AHACA**, EEC-IV, 2 images: `eec-iv/eecanalyzer/AHACA/BIO0.bin`, `eec-iv/eecanalyzer/AHACA/MOB1.BIN`.
+**AHACA**, EEC-IV, 2 images: `AHACA-2ae6734f/roms/BIO0.bin`, `AHACA-2ae6734f/roms/MOB1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -753,7 +753,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-89c72f58c763c89a
 
-**AHACA**, EEC-IV, 1 image: `eec-iv/eecanalyzer/AHACA/AKC0.BIN`.
+**AHACA**, EEC-IV, 1 image: `AHACA-89c72f58/roms/AKC0.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -783,7 +783,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-9b7813e54acc8c1d
 
-**LHBL0**, EEC-IV, 1 image: `eec-iv/eecanalyzer/LHBL0/C3P1.BIN`.
+**LHBL0**, EEC-IV, 1 image: `9b7813e5/roms/C3P1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -813,7 +813,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-cac645bb8152953a
 
-**LHBL0**, EEC-IV, 3 images: `eec-iv/eecanalyzer/LHBL0/C3P2.bin`, `eec-iv/eecanalyzer/LHBL0/C3P3.bin`, `eec-iv/eecanalyzer/LHBL0/ICY1.bin`.
+**LHBL0**, EEC-IV, 3 images: `cac645bb/roms/C3P2.bin`, `cac645bb/roms/C3P3.bin`, `cac645bb/roms/ICY1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -841,7 +841,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-720e24152db9fbc4
 
-**LHBL1**, EEC-IV, 1 image: `eec-iv/eecanalyzer/LHBL1/P2Y0.bin`.
+**LHBL1**, EEC-IV, 1 image: `LHBL1/roms/P2Y0.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -871,7 +871,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-d9f7c296a88b958c
 
-**LHBL2**, EEC-IV, 2 images: `eec-iv/eecanalyzer/LHBL2/ALT0.bin`, `eec-iv/mercury64/KID2/LHBL0.bin`.
+**LHBL2**, EEC-IV, 2 images: `d9f7c296/roms/ALT0.bin`, `d9f7c296/roms/LHBL0.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -899,7 +899,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-46736244e581e1d4
 
-**UNKNOWN (A1C)**, EEC-IV, 1 image: `eec-iv/mercury64/KID2/A1C.bin`.
+**UNKNOWN (A1C)**, EEC-IV, 1 image: `46736244/roms/A1C.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -931,7 +931,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-58665f2f230dd1ef
 
-**ANY1**, EEC-IV, 8 images: `eec-iv/eecanalyzer/ANY1/ANY1.bin`, `eec-iv/eecanalyzer/ANY1/GUM0.bin`, `eec-iv/eecanalyzer/ANY1/HAG0.bin`, `eec-iv/eecanalyzer/ANY1/KIP0.bin`, `eec-iv/eecanalyzer/ANY1/LAG0.bin`, `eec-iv/eecanalyzer/ANY1/M3Y.bin`, `eec-iv/eecanalyzer/ANY1/NAP2.bin`, `eec-iv/eecanalyzer/ANY1/RAT1.bin`.
+**ANY1**, EEC-IV, 8 images: `58665f2f/roms/ANY1.bin`, `58665f2f/roms/GUM0.bin`, `58665f2f/roms/HAG0.bin`, `58665f2f/roms/KIP0.bin`, `58665f2f/roms/LAG0.bin`, `58665f2f/roms/M3Y.bin`, `58665f2f/roms/NAP2.bin`, `58665f2f/roms/RAT1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -962,7 +962,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-b35a69675b64be0f
 
-**UNKNOWN (X1L)**, EEC-IV, 1 image: `eec-iv/openeec-X1L/X1L.bin`.
+**UNKNOWN (X1L)**, EEC-IV, 1 image: `b35a6967/roms/X1L.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -990,7 +990,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-ec0c42cf39c51f50
 
-**UNKNOWN (M0M2)**, EEC-IV, 1 image: `eec-iv/openeec-M0M2/M0M2.bin`.
+**UNKNOWN (M0M2)**, EEC-IV, 1 image: `ec0c42cf/roms/M0M2.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1021,7 +1021,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-ecd7f4b6e1648050
 
-**UNKNOWN (8SD)**, EEC-IV, 1 image: `eec-iv/openeec-SD8A/8SD.bin`.
+**UNKNOWN (8SD)**, EEC-IV, 1 image: `ecd7f4b6/roms/8SD.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1051,7 +1051,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-b5616035f5355688
 
-**C1A1**, EEC-IV, 2 images: `eec-iv/eecanalyzer/C1A1/C1A1.bin`, `eec-iv/eecanalyzer/C1A1/D1L1.bin`.
+**C1A1**, EEC-IV, 2 images: `C1A1/roms/C1A1.bin`, `C1A1/roms/D1L1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1081,7 +1081,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-a6b72125109aee48
 
-**T23B**, EEC-IV, 4 images: `eec-iv/eecanalyzer/LA3/8UA.BIN`, `eec-iv/eecanalyzer/LA3/LA3.BIN`, `eec-iv/eecanalyzer/LA3/LB3.BIN`, `eec-iv/openeec-LA3/la3.bin`.
+**T23B**, EEC-IV, 4 images: `T23B/roms/8UA.BIN`, `T23B/roms/LA3.BIN`, `T23B/roms/LB3.BIN`, `T23B/roms/openeec-la3-la3.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1113,7 +1113,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-76248ade5032fa86
 
-**LA3 family**, EEC-IV, 1 image: `eec-iv/eecanalyzer/LA3/LA3_MAF.BIN`.
+**LA3 family**, EEC-IV, 1 image: `76248ade/roms/LA3_MAF.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1141,7 +1141,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-179893db39600a5f
 
-**LA3 family**, EEC-IV, 1 image: `eec-iv/mercury64/LA3_SD/LA3_SD.bin`.
+**LA3 family**, EEC-IV, 1 image: `179893db/roms/LA3_SD.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1169,7 +1169,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-2604f6ff6d7d381a
 
-**UNKNOWN (LA)**, EEC-IV, 1 image: `eec-iv/eecanalyzer/LA/LA.BIN`.
+**UNKNOWN (LA)**, EEC-IV, 1 image: `2604f6ff/roms/LA.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1199,7 +1199,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-9fd45e71408d98a8
 
-**UNKNOWN (LB2)**, EEC-IV, 1 image: `eec-iv/eecanalyzer/LB2/LB2.BIN`.
+**UNKNOWN (LB2)**, EEC-IV, 1 image: `9fd45e71/roms/LB2.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1227,7 +1227,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-410aa15cbc36b89a
 
-**T23A**, EEC-IV, 6 images: `eec-iv/eecanalyzer/PE/PC1.BIN`, `eec-iv/eecanalyzer/PE/PE.BIN`, `eec-iv/eecanalyzer/PE/PF2.BIN`, `eec-iv/eecanalyzer/PE/PF3.BIN`, `eec-iv/eecanalyzer/PE/PK.BIN`, `eec-iv/eecanalyzer/PE/PK1.BIN`.
+**T23A**, EEC-IV, 6 images: `T23A-410aa15c/roms/PC1.BIN`, `T23A-410aa15c/roms/PE.BIN`, `T23A-410aa15c/roms/PF2.BIN`, `T23A-410aa15c/roms/PF3.BIN`, `T23A-410aa15c/roms/PK.BIN`, `T23A-410aa15c/roms/PK1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1257,7 +1257,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-0fc4cf1af89a0b99
 
-**T23A**, EEC-IV, 1 image: `eec-iv/eecanalyzer/PE/PE MAF.BIN`.
+**T23A**, EEC-IV, 1 image: `0fc4cf1a/roms/PE MAF.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1285,7 +1285,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-48fad04982ccf9a2
 
-**T23A**, EEC-IV, 1 image: `eec-iv/eecanalyzer/PE/PE_MAF.BIN`.
+**T23A**, EEC-IV, 1 image: `48fad049/roms/PE_MAF.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1315,7 +1315,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-c50e18b93ebbafe5
 
-**UNKNOWN (0DDB)**, EEC-IV, 1 image: `eec-iv/dantob/0000/0DDB.56k.bin`.
+**UNKNOWN (0DDB)**, EEC-IV, 1 image: `c50e18b9/roms/0DDB.56k.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1346,7 +1346,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-ab46879191442a0f
 
-**87DA**, EEC-IV, 2 images: `eec-iv/dantob/87DA/7DAC.56k.bin`, `eec-iv/dantob/87DA/7DBC.56k.bin`.
+**87DA**, EEC-IV, 2 images: `ab468791/roms/7DAC.56k.bin`, `ab468791/roms/7DBC.56k.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1377,7 +1377,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-e03e313fd374ed16
 
-**90DA**, EEC-IV, 1 image: `eec-iv/dantob/90DA/0DBF.56k.bin`.
+**90DA**, EEC-IV, 1 image: `e03e313f/roms/0DBF.56k.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1407,7 +1407,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-e4b612dc7e7c56d2
 
-**91DA**, EEC-IV, 3 images: `eec-iv/dantob/91DA/1DCD.56k.bin`, `eec-iv/dantob/91DA/1DKD.56k.bin`, `eec-iv/dantob/93DA/3DBC.56k.bin`.
+**91DA**, EEC-IV, 3 images: `e4b612dc/roms/1DCD.56k.bin`, `e4b612dc/roms/1DKD.56k.bin`, `e4b612dc/roms/3DBC.56k.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1438,7 +1438,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-775a72c473e8b2c1
 
-**93DA**, EEC-IV, 1 image: `eec-iv/dantob/93DA/3DAC.56k.bin`.
+**93DA**, EEC-IV, 1 image: `775a72c4/roms/3DAC.56k.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1471,7 +1471,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-d94354c3d014a7d4
 
-**ELK1**, EEC-IV, 1 image: `eec-iv/eecanalyzer/ELK1/U2L1.BIN`.
+**ELK1**, EEC-IV, 1 image: `d94354c3/roms/U2L1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1499,7 +1499,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-50a1cbf89b0f2180
 
-**VET1**, EEC-IV, 1 image: `eec-iv/eecanalyzer/VET1/VET1.BIN`.
+**VET1**, EEC-IV, 1 image: `50a1cbf8/roms/VET1.BIN`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1530,7 +1530,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-528b2196c5c96d8c
 
-**VP1**, EEC-IV, 1 image: `eec-iv/eecanalyzer/VP1/VP1.bin`.
+**VP1**, EEC-IV, 1 image: `528b2196/roms/VP1.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1560,7 +1560,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-961446d3e547ee7a
 
-**UNKNOWN (L2L)**, EEC-IV, 1 image: `eec-iv/mercury64/KID2/L2L.bin`.
+**UNKNOWN (L2L)**, EEC-IV, 1 image: `961446d3/roms/L2L.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1590,7 +1590,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-7d3a056cd07a0da0
 
-**UNKNOWN (300M)**, EEC-IV, 2 images: `eec-iv/mercury64/KID2/300M.bin`, `eec-iv/mercury64/KID2/E290.bin`.
+**UNKNOWN (300M)**, EEC-IV, 2 images: `7d3a056c/roms/300M.bin`, `7d3a056c/roms/E290.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1620,7 +1620,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-3d849aa6486cfac6
 
-**BAN1**, EEC-IV, 2 images: `eec-iv/mercury64/KID2/BAN1.bin`, `eec-iv/mercury64/KID2/diff/KID2.bin`.
+**BAN1**, EEC-IV, 2 images: `BAN1/roms/BAN1.bin`, `BAN1/roms/KID2.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1650,7 +1650,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-6c2c1f41dfb491a4
 
-**UNKNOWN (JOY0)**, EEC-IV, 1 image: `eec-iv/mercury64/KID2/JOY0.bin`.
+**UNKNOWN (JOY0)**, EEC-IV, 1 image: `6c2c1f41/roms/JOY0.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1680,7 +1680,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-75ea42562a29174f
 
-**UNKNOWN (SUB2)**, EEC-IV, 1 image: `eec-iv/mercury64/KID2/SUB2.bin`.
+**UNKNOWN (SUB2)**, EEC-IV, 1 image: `75ea4256/roms/SUB2.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1710,7 +1710,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### v3-f2952ea2fa7fa1cd
 
-**P3MA**, EEC-IV, 1 image: `eec-iv/mercury64/KID2/P3M.bin`.
+**P3MA**, EEC-IV, 1 image: `P3MA/roms/P3M.bin`.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
@@ -1743,7 +1743,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 #### eecv-CDAN4
 
-**CDAN4**, EEC-V, 23 images: `eec-v/eecanalyzer/CDAN4/BBS4.BIN`, `eec-v/eecanalyzer/CDAN4/CCA1.BIN`, `eec-v/eecanalyzer/CDAN4/DDX3.BIN`, `eec-v/eecanalyzer/CDAN4/DDX4.BIN`, `eec-v/eecanalyzer/CDAN4/FTE1.BIN`, `eec-v/eecanalyzer/CDAN4/GGL4.BIN`, `eec-v/eecanalyzer/CDAN4/GLS0.BIN`, `eec-v/eecanalyzer/CDAN4/HDD0.BIN`, `eec-v/eecanalyzer/CDAN4/HPP4.BIN`, `eec-v/eecanalyzer/CDAN4/HYY1.BIN`, `eec-v/eecanalyzer/CDAN4/JJT0.BIN`, `eec-v/eecanalyzer/CDAN4/JPA1.BIN`, `eec-v/eecanalyzer/CDAN4/JZP4.BIN`, `eec-v/eecanalyzer/CDAN4/KFF4.BIN`, `eec-v/eecanalyzer/CDAN4/KZA1.BIN`, `eec-v/eecanalyzer/CDAN4/LJC1.BIN`, `eec-v/eecanalyzer/CDAN4/LLX4.BIN`, `eec-v/eecanalyzer/CDAN4/NNC1.BIN`, `eec-v/eecanalyzer/CDAN4/NYC0.BIN`, `eec-v/eecanalyzer/CDAN4/PCL4.BIN`, `eec-v/eecanalyzer/CDAN4/RCX5.BIN`, `eec-v/eecanalyzer/CDAN4/SPP5.BIN`, `eec-v/eecanalyzer/CDAN4/ZXA4.BIN`.
+**CDAN4**, EEC-V, 23 images: `CDAN4/roms/BBS4.BIN`, `CDAN4/roms/CCA1.BIN`, `CDAN4/roms/DDX3.BIN`, `CDAN4/roms/DDX4.BIN`, `CDAN4/roms/FTE1.BIN`, `CDAN4/roms/GGL4.BIN`, `CDAN4/roms/GLS0.BIN`, `CDAN4/roms/HDD0.BIN`, `CDAN4/roms/HPP4.BIN`, `CDAN4/roms/HYY1.BIN`, `CDAN4/roms/JJT0.BIN`, `CDAN4/roms/JPA1.BIN`, `CDAN4/roms/JZP4.BIN`, `CDAN4/roms/KFF4.BIN`, `CDAN4/roms/KZA1.BIN`, `CDAN4/roms/LJC1.BIN`, `CDAN4/roms/LLX4.BIN`, `CDAN4/roms/NNC1.BIN`, `CDAN4/roms/NYC0.BIN`, `CDAN4/roms/PCL4.BIN`, `CDAN4/roms/RCX5.BIN`, `CDAN4/roms/SPP5.BIN`, `CDAN4/roms/ZXA4.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776; ROMBANK 1:31, 8:12, 15:3 (identical in all 23).
 
@@ -1810,7 +1810,7 @@ Per catch code:
 
 #### eecv-CDAN6
 
-**CDAN6**, EEC-V, 1 image: `eec-v/eecanalyzer/CDAN6/JJE1.BIN`.
+**CDAN6**, EEC-V, 1 image: `CDAN6/roms/JJE1.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from CDAN4).
 
@@ -1843,7 +1843,7 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 
 #### eecv-CCAQA
 
-**CCAQA**, EEC-V, 2 images: `eec-v/eecanalyzer/CCAQA/A4X2.BIN`, `eec-v/eecanalyzer/CCAQA/VML0.BIN`.
+**CCAQA**, EEC-V, 2 images: `CCAQA/roms/A4X2.BIN`, `CCAQA/roms/VML0.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 
@@ -1876,7 +1876,7 @@ Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 
 #### eecv-CQAB1
 
-**CQAB1**, EEC-V, 1 image: `eec-v/eecanalyzer/CQAB1/XDT2.BIN`.
+**CQAB1**, EEC-V, 1 image: `CQAB1/roms/XDT2.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target bank 0 (open question in eec-v.md §10).
 
@@ -1908,7 +1908,7 @@ Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target ba
 
 #### eecv-NGIC9
 
-**NGIC9**, EEC-V, 12 images: `eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin`, `eec-v/dantob/NGIC9/12BE_NGIC9B3.256k.bin`, `eec-v/dantob/NGIC9/12BF_NGIC9BE.256k.bin`, `eec-v/dantob/NGIC9/12CD_NGIC9CF.256k.bin`, `eec-v/dantob/NGIC9/12FD_NGIC9F9.256k.bin`, `eec-v/dantob/NGIC9/12VC_NGIC9V7.256k.bin`, `eec-v/dantob/NGIC9/12WD_NGIC9WG.256k.bin`, `eec-v/dantob/NGIC9/12ZE_NGIC9Z4.256k.bin`, `eec-v/dantob/NGIC9/22AB_NGIC9AJ.256k.bin`, `eec-v/pcmhacking/12BE AU3 (NGIC9B3).bin`, `eec-v/pcmhacking/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`, `eec-v/pcmhacking/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin`.
+**NGIC9**, EEC-V, 12 images: `NGIC9/roms/12AF_NGIC9A5.256k.bin`, `NGIC9/roms/12BE_NGIC9B3.256k.bin`, `NGIC9/roms/12BF_NGIC9BE.256k.bin`, `NGIC9/roms/12CD_NGIC9CF.256k.bin`, `NGIC9/roms/12FD_NGIC9F9.256k.bin`, `NGIC9/roms/12VC_NGIC9V7.256k.bin`, `NGIC9/roms/12WD_NGIC9WG.256k.bin`, `NGIC9/roms/12ZE_NGIC9Z4.256k.bin`, `NGIC9/roms/22AB_NGIC9AJ.256k.bin`, `NGIC9/roms/12BE AU3 (NGIC9B3).bin`, `NGIC9/roms/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`, `NGIC9/roms/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin`.
 
 Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all twelve (sha prefixes 1edd26dd, bbfecb80); 6955 instructions, bank 8 6828 (identical in all twelve).
 
@@ -1948,7 +1948,7 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all twelve (
 
 #### eecv-NGICA
 
-**NGICA**, EEC-V, 2 images: `eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin`, `eec-v/pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin`.
+**NGICA**, EEC-V, 2 images: `NGICA/roms/22VA_NGICA2Z.256k.bin`, `NGICA/roms/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin`.
 
 Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks differ (bank 0 22b29cc9, bank 8 547347ee); banks 0 and 8 byte-identical in both images (22VA, 12KD/22UA), and their scan blocks are equal line for line.
 
@@ -1983,7 +1983,7 @@ Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks di
 
 #### eecv-RZAU1
 
-**RZAU1**, EEC-V, 1 image: `eec-v/mercury64/RZASA/CBR2.bin`.
+**RZAU1**, EEC-V, 1 image: `RZAU1/roms/CBR2.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (bank 0 5422).
 
@@ -2017,7 +2017,7 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 
 #### eecv-RZASA
 
-**RZASA**, EEC-V, 1 image: `eec-v/mercury64/RZASA/MPON_200601b3b2.bin`.
+**RZASA**, EEC-V, 1 image: `RZASA/roms/MPON_200601b3b2.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in every bank).
 
@@ -2050,7 +2050,7 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 
 #### eecv-ATAFF
 
-**ATAFF**, EEC-V, 1 image: `eec-v/eecforum/RUTH/RUTH.bin`.
+**ATAFF**, EEC-V, 1 image: `ATAFF/roms/RUTH.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, bank 8 909, bank 9 1436; ROMBANK 0:47, 1:81, 8:10, 9:7; code in banks 0, 8 and 9 (sha prefixes bank 0 6a589cea, bank 8 b858f100; bank 9 code 9:2000-FEFF e0cba898); no bank matches any other EEC-V image [EVC][RUN].
 
@@ -2088,7 +2088,7 @@ Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, b
 
 #### eecv-CVAF1
 
-**CVAF1**, EEC-V, 3 images: `eec-v/pcmhacking/DNL0_256k.bin`, `eec-v/pcmhacking/Drosos_Stock.bin`, `eec-v/pcmhacking/Stock_Read_Cesar.bin`.
+**CVAF1**, EEC-V, 3 images: `CVAF1/roms/DNL0_256k.bin`, `CVAF1/roms/Drosos_Stock.bin`, `CVAF1/roms/Stock_Read_Cesar.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 8476 instructions: bank 0 4937, bank 8 1206, bank 9 2289 (identical in all three); banks 0 and 8 byte-identical (sha prefixes 57e64341, 1b4f6717), bank 9 identical below the VID block (9:2000-FEFF 78b97f6d). No bank matches any other EEC-V image: the nearest bank 0 among the 39 earlier images is RZAU1 CBR2, 55962 bytes different [EVC][RUN].
 
@@ -2130,7 +2130,7 @@ Per catch code:
 
 #### eecv-JCOL
 
-**CVAF1 with patched code**, EEC-V, 1 image: `eec-v/pcmhacking/JCOL_170919c2_NW.bin`.
+**CVAF1 with patched code**, EEC-V, 1 image: `JCOL/roms/JCOL_170919c2_NW.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 8535 instructions: bank 0 4937, bank 1 44, bank 8 1265, bank 9 2289 [EVC]. Against stock CVAF1 (8476): banks 0 and 8 differ by 193 and 168 bytes, so not in CVAF1 by the census rule; the 59 more bank-8 instructions (and 5 more ROMBANK 0 prefixes, 73 against 68) are the added routine at 8:FF57-FFFF [RUN]. Bank hashes 2ec594a4, a3e79688, 5673d05d, 91dfb527.
 
@@ -2165,7 +2165,7 @@ Census grouping (FACT, [EVC][ROM]): 8535 instructions: bank 0 4937, bank 1 44, b
 
 #### eecv-MPAL6
 
-**MPAL6**, EEC-V, 1 image: `eec-v/pcmhacking/Roger_Stock.bin`.
+**MPAL6**, EEC-V, 1 image: `MPAL6/roms/Roger_Stock.bin`.
 
 Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, bank 8 904, bank 9 1003; ROMBANK 0:64, 1:69, 8:27, 9:11 [EVC]. Bank 0 c23488e4, bank 8 1fe98935, bank 9 34e8c090: no bank shared with any other image; every bank differs from its nearest in about 97 % of its bytes (bank 0: CVAF1 DNL0 55900, RZAU1 CBR2 55939) [RUN].
 
@@ -2201,7 +2201,7 @@ Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, b
 
 #### eecv-N9XJ6
 
-**N9XJ6**, EEC-V, 1 image: `eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin`.
+**N9XJ6**, EEC-V, 1 image: `N9XJ6/roms/WADC (updated to WADE)(N9XJ6D7).bin`.
 
 Census grouping (FACT, [EVC][ROM]): 6475 instructions, bank 8 6348; code in bank 8 as in NGIC9, but no bank matches any other EEC-V image (bank 0 e06b0eeb, bank 8 d59233c3) [EVC]. Nearest bank 8 is NGICA2Z with 55657 bytes different; WANA (N9XL1) bank 0 differs by 12703, bank 8 by 54171 [RUN].
 
@@ -2236,7 +2236,7 @@ Census grouping (FACT, [EVC][ROM]): 6475 instructions, bank 8 6348; code in bank
 
 #### eecv-N9XL1
 
-**N9XL1**, EEC-V, 1 image: `eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin`.
+**N9XL1**, EEC-V, 1 image: `N9XL1/roms/WANA AU1 (N9XL1N6).bin`.
 
 Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, bank 8 6549, bank 9 43; ROMBANK 8:132, 9:1 [EVC]. Code in bank 8 as in NGIC9 (6828), but no bank matches any other EEC-V image (bank 0 4abcbc07, bank 1 fd99dce9, bank 8 717d349b, bank 9 d44df12e). Least different: NGIC9 12AF bank 0 11671 bytes, bank 8 55465; WADC (N9XJ6) bank 0 12703, bank 8 54171. Bank 8 differs in about 55k of 64k bytes against both, so the NGIC9 likeness rests on matching byte sequences (PATS tick, Rf0 idiom), not on aligned bytes [RUN].
 
@@ -2456,7 +2456,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | SOF | Strategy on a foreign engine | [emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md](../../emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md) | CZAW0/T4J1 as the stand-in for the Mondeo and BOA; sequential injection INFERENCE. |
 | EV | EEC-V plan | [emulator/docs/plans/eec-v.md](../../emulator/docs/plans/eec-v.md) | Status and Proofs 1-5 (V1 8065 core; all 39 EEC-V checksums sum to zero; boots to the I/O-expander poll; P3M main loop with the watchdog off); §1.1 targets; §1.3 BOB layout; §3.2 M4 bank orders; §4 reference images (CBR2 is RZAU1 by its VID; MPON's VID edited by a tuner); §10 open questions 8 and 13. |
 | EVT | EEC-V targets report | [emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md](../../emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md) | §1.1-1.5 BOB (raw fordscorpio quotes: 'The new engine code is BOB …', external EDIS module, ABAR0/ABAT0, AMOK) and §2 Mondeo (Mk1 EEC-IV before 08/1996). |
-| EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. 51 images: the 39 of 2026-11-20 and the 12 EEC-V images added 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH), run with the same tools. |
+| EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. 51 images: the 39 of 2026-11-20 and the 12 EEC-V images added 2026-11-23 (from pcmhacking, and RUTH from eecforum), run with the same tools. |
 | PATS | PATS trace | [research/06-diagnostics/pats.md](../06-diagnostics/pats.md) | Static trace of PATS in every EEC-V image of the 2026-11-20 census (2026-11-22), each family checked by a second pass: the three designs, the enable switches (NGIC9 cal byte 1:20C3; CDAN code bytes 1:8597, 1:7B2C, 8:23AC; none in RZASA/RZAU1), the immobilised flags and what they stop, the DTCs and the emulator route per family. Per-image values from pats/tools/patsscan.py. |
 | CALR | Calibrations README | [research/09-calibrations/README.md](README.md) | BOA targets 1GAA/1GAB/BABY (91GB-12A650-AA/AB/AC, EMA-100, 91-93, GTAS4 for 1GAA); EXIT, AMOK, CARD/QUIK/COSY, 7GYA, 8GHB. |
 | G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); one field report (Retro Rides): neither the 1GAA nor the BABY car in it had PATS. |
@@ -2469,7 +2469,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | Id | Source | Where | What it gives |
 |---|---|---|---|
 | SCAN | Catalogue ROM runs (2026-11-20) | this file, section 'How the ROM columns were measured' | Static shape scan for MAF-shaped curves and the checksum-preserving curve-scaling test, run on main 089278d for this catalogue; also the strings search for VID blocks. The raw output is not in the repo. |
-| ROM | Image bytes read directly | research/09-calibrations/roms/public/ | VID text at the top of the VID bank, per-bank SHA-256 and copyright years, read from the images for this catalogue. |
+| ROM | Image bytes read directly | research/09-calibrations/<strategy folder>/roms/ | VID text at the top of the VID bank, per-bank SHA-256 and copyright years, read from the images for this catalogue. |
 | RUN | Runs on the 2026-11-23 EEC-V images | not in the repo (runs of 2026-11-23 for the new group ledgers) | On the 12 EEC-V images added 2026-11-23 and the 12ND image: full sha256 per 64 KB bank and byte-difference counts against every other EEC-V image; scripts/cksum2.py checksum loops and bank orders; the dcl-research window scan (idle run on the 8065 core) per image; eec-run (5M instructions from reset); eec-dis listings and byte-pattern scans for the PATS designs of [PATS]. The raw output is not in the repo; the census blocks are in scan-all.txt and survey.txt [EVC]. |
 
 ### No source

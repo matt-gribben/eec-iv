@@ -850,7 +850,7 @@ The vehicle file holds today's `EngineConfig` tail: gears, `final_drive` (2.73 f
 
 ### 7.1 What the strategy assumes (A9L inventory)
 
-All values FACT from the A9L ROM (`openeec-A9L/A9L.bin`, file offset = CPU − 0x2000), the listing, the XDF and the strategy book. The effects are INFERENCE unless marked.
+All values FACT from the A9L ROM (`research/09-calibrations/GUFB/roms/A9L.bin`, file offset = CPU − 0x2000), the listing, the XDF and the strategy book. The effects are INFERENCE unless marked.
 
 **Geometry and Load:**
 

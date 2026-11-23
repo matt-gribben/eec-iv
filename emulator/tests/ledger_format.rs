@@ -1,17 +1,19 @@
 //! The ledger walker's refusals (`docs/plans/ledger-format.md` §2, §6, §12: L2 and L3), on
-//! edits of the built-in GUFB ledger text. Needs no ROM.
+//! edits of the GUFB ledger text (read from the repository at run time). Needs no ROM.
+
+mod common;
 
 use eec_emu::defs::Refusal;
-use eec_emu::ledger::{Capability, StrategyLedger, BUILTIN, PHASE_ROLES};
+use eec_emu::ledger::{Capability, StrategyLedger, PHASE_ROLES};
 
 const SOURCE: &str = "research/09-calibrations/GUFB/ledger.toml";
 
 fn text() -> &'static str {
-    BUILTIN[0].text
+    common::gufb_text()
 }
 
 fn parse(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, SOURCE, BUILTIN[0].signature, false)
+    StrategyLedger::parse(text, SOURCE, common::gufb_sig())
 }
 
 /// `text` with `from` replaced (exactly once) by `to`.
@@ -160,14 +162,17 @@ fn refusals_name_the_line_and_field() {
         assert!(p.reason.starts_with(&format!("line {want}: ")), "{field}: {} (want line {want})", p.reason);
     }
     // The folder must be named after the strategy.
-    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", BUILTIN[0].signature, false).unwrap_err();
+    let r = StrategyLedger::parse(text(), "research/09-calibrations/GUFX/ledger.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.strategy" && p.reason.contains("the folder is \"GUFX\" but the strategy is \"GUFB\"")), "{r}");
+    // Beside a ROM the folder may be named anything (D10), and the origin says where it was read.
+    let beside = StrategyLedger::parse_with(text(), "/roms/GUFX/ledger.toml", common::gufb_sig(), eec_emu::ledger::Where::Beside).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(beside.origin, eec_emu::ledger::Origin::Beside);
     // The signature must be the ledger's.
-    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", BUILTIN[0].signature, false).unwrap_err();
+    let r = StrategyLedger::parse(&edit(text(), "strategy   = \"GUFB\"", "strategy   = \"GUFX\""), "x.toml", common::gufb_sig()).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature"), "{r}");
     // A signature named for the strategy but of another key.
     let (_, other_key) = renamed("GUFB", "v3-2c550ab8f545f047", "A9L");
-    let r = StrategyLedger::parse(text(), "x.toml", &other_key, false).unwrap_err();
+    let r = StrategyLedger::parse(text(), "x.toml", &other_key).unwrap_err();
     assert!(r.problems.iter().any(|p| p.field == "identity.signature" && p.reason.contains("is the signature of GUFB (v3-2c550ab8f545f047)")), "{r}");
 }
 
@@ -183,7 +188,7 @@ fn xdf_title_on_scalars_and_flags() {
 
 /// The GUFB text and signature under another strategy name, key and short name.
 fn renamed(strategy: &str, key: &str, short_name: &str) -> (String, Vec<u8>) {
-    let mut sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).unwrap();
+    let mut sig = eec_emu::identity::CodeSignature::from_bytes(common::gufb_sig()).unwrap();
     sig.name = strategy.into();
     sig.key = key.parse().unwrap();
     let t = edit(text(), "strategy   = \"GUFB\"", &format!("strategy   = \"{strategy}\""));
@@ -339,20 +344,21 @@ fn profile_options_follow_the_capability_list() {
     }
 }
 
-/// A directory ledger with a built-in one's key replaces it; a bad file refuses the whole load.
+/// A folder's ledger loads from its file (nothing else is in the registry); a bad file refuses
+/// the whole load.
 #[test]
-fn load_dir_replaces_and_refuses() {
+fn load_dir_reads_a_folder_and_refuses() {
     use eec_emu::ledger::Registry;
     let root = std::env::temp_dir().join(format!("eec-ledgers-{}", std::process::id()));
     let dir = root.join("GUFB");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
+    std::fs::write(dir.join("code.sig"), common::gufb_sig()).unwrap();
     std::fs::write(dir.join("ledger.toml"), edit(text(), "short_name = \"A9L\"", "short_name = \"A9X\"")).unwrap();
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len());
-    let l = reg.by_key(eec_emu::tables::GUFB).unwrap();
+    assert_eq!(reg.ledgers.len(), 1);
+    let l = reg.by_key(common::gufb_key()).unwrap();
     assert_eq!(l.short_name, "A9X");
-    assert!(!l.builtin);
+    assert_eq!(l.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(l.source, dir.join("ledger.toml").display().to_string());
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9X)");
     // A bad file refuses the call, naming the file.
@@ -375,12 +381,16 @@ fn load_dir_lists_several_ledgers_and_refuses_a_shared_key() {
         std::fs::write(dir.join("code.sig"), sig).unwrap();
         std::fs::write(dir.join("ledger.toml"), t).unwrap();
     };
+    // GUFB itself, as in the repository.
+    std::fs::create_dir_all(root.join("GUFB")).unwrap();
+    std::fs::write(root.join("GUFB/code.sig"), common::gufb_sig()).unwrap();
+    std::fs::write(root.join("GUFB/ledger.toml"), text()).unwrap();
     write("GUFC", "v3-00000000000000c1", "A9C");
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L) or GUFC (A9C)");
     write("GUFD", "v3-00000000000000d1", "A9D");
     let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 2);
+    assert_eq!(reg.ledgers.len(), 3);
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L), GUFC (A9C) or GUFD (A9D)");
     assert_eq!(
         reg.refusal(Capability::Engine, "plant engine", "unverified: LA3", "; use set_ad"),
@@ -446,18 +456,9 @@ fn code_of(l: &str) -> &str {
     l
 }
 
-/// The functions that keep the old A9L paths over the built-in GUFB ledger (§7.3 rule 2), by
-/// file: the only production code allowed to name the built-in ledger.
-const WRAPPERS: [(&str, &[&str]); 4] = [
-    ("src/engine.rs", &["a9l", "default", "thermistor_counts", "maf_counts", "injector_dead_time", "read"]),
-    ("src/harness.rs", &["new", "default", "a9l_koeo_inputs"]),
-    ("src/tables.rs", &["a9l", "gufb_signature"]),
-    ("src/ledger.rs", &["builtin_gufb", "gufb"]),
-];
-
-/// N1: no production code reads a generated A9L item or calls a built-in wrapper (outside the
-/// re-export lines, `src/builtin.rs` and the wrappers themselves), and no UI string literal
-/// names A9L except the developer default ROM path.
+/// N1: no production code names an item that was once generated from the GUFB ledger or a
+/// wrapper over a compiled-in GUFB (all deleted: nothing is compiled in, `ledger-beside-rom.md`
+/// D7), and no UI string literal names A9L except the developer default ROM path.
 #[test]
 fn no_hard_coded_a9l_in_production() {
     const FORBIDDEN: [&str; 25] = [
@@ -488,42 +489,21 @@ fn no_hard_coded_a9l_in_production() {
         "PORT_0930",
     ];
     let mut bad = Vec::new();
-    let mut current_fn: Option<String> = None;
-    let mut last_file = String::new();
     for (file, n, line) in production_lines() {
-        if file != last_file {
-            current_fn = None;
-            last_file = file.clone();
-        }
-        if file == "src/builtin.rs" {
-            continue;
-        }
         let code = code_of(&line);
-        if let Some(i) = code.find("fn ") {
-            let name: String = code[i + 3..].chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-            if !name.is_empty() {
-                current_fn = Some(name);
-            }
-        }
-        let t = code.trim_start();
-        // Re-exports of the generated items (`pub use crate::builtin::gufb::…`, and the
-        // associated constants `= crate::builtin::gufb::…`), and the UI tests' own imports.
-        if t.contains("crate::builtin::gufb::") || t.starts_with("#[cfg(test)]") || t.starts_with("use eec_emu::{engine, harness::a9l_pins}") {
+        if code.trim_start().starts_with("#[cfg(test)]") {
             continue;
         }
-        let in_wrapper = WRAPPERS.iter().any(|(f, fns)| *f == file && current_fn.as_deref().is_some_and(|c| fns.contains(&c)));
         for tok in FORBIDDEN {
             let Some(at) = code.find(tok) else { continue };
-            // A definition (`fn a9l_koeo_inputs(`) or a longer name is not a use.
+            // A longer name is not a use.
             let before = &code[..at];
-            if before.ends_with("fn ") || before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            if before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
                 continue;
             }
-            if !in_wrapper {
-                bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
-            }
+            bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
         }
-        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("openeec-A9L/A9L.bin")) {
+        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("GUFB/roms/A9L.bin")) {
             let mut rest = code;
             while let Some(a) = rest.find('"') {
                 let after = &rest[a + 1..];
@@ -604,8 +584,6 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("src/harness.rs", "a9l_koeo_inputs", Capability::Bench, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
-        ("src/harness.rs", "a9l_koeo_inputs", Capability::SelfTest, "the built-in GUFB wrapper kept for unchanged tests; N1 keeps it out of production"),
         ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
         ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
         ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
@@ -617,7 +595,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("ui/src/copy_lint.rs", "stub_phase", Capability::Engine, "the copy lint's stub host's own engine (self.engine), not a profile"),
     ];
     // The files that define the profile and the gates.
-    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let skip = ["src/ledger.rs", "ui/src/gates.rs"];
     let lines = production_lines();
     let fn_name = |code: &str| -> Option<String> {
         let i = code.find("fn ")?;
@@ -752,7 +730,7 @@ fn more_walker_rules_refuse() {
 #[test]
 fn profile_fields_are_read_only_in_scanned_forms() {
     let fields = ["key_cycle", "self_test", "dashboard", "bench", "engine"];
-    let skip = ["src/ledger.rs", "src/builtin.rs", "ui/src/gates.rs"];
+    let skip = ["src/ledger.rs", "ui/src/gates.rs"];
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut bad = Vec::new();
     for (file, n, line) in production_lines() {
@@ -810,7 +788,7 @@ const GROUP: &str = include_str!("data/ledgers/CCAQA/group.toml");
 const GROUP_SOURCE: &str = "tests/data/ledgers/CCAQA/group.toml";
 
 fn parse_stub(text: &str) -> Result<StrategyLedger, Refusal> {
-    StrategyLedger::parse(text, STUB_SOURCE, &[], false)
+    StrategyLedger::parse(text, STUB_SOURCE, &[])
 }
 
 fn parse_group(text: &str) -> Result<eec_emu::ledger::StrategyGroup, Refusal> {
@@ -859,12 +837,12 @@ fn stub_and_group_forms_parse() {
 
     // From a directory: the stub joins the ledgers, the group is held apart.
     let reg = Registry::load_dir(std::path::Path::new("tests/data/ledgers")).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
-    assert_eq!(reg.ledgers.len(), BUILTIN.len() + 1);
+    assert_eq!(reg.ledgers.len(), 1);
     assert_eq!(reg.groups.len(), 1);
-    assert_eq!(reg.ledgers[1].source, STUB_SOURCE);
+    assert_eq!(reg.ledgers[0].source, STUB_SOURCE);
     assert_eq!(reg.groups[0].source, GROUP_SOURCE);
     for c in Capability::ALL {
-        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+        assert_eq!(reg.list_with(c), "", "{c}: a stub declares none");
     }
     assert!(reg.strategy("eecv-CCAQA").is_some() && reg.strategy("v3-55916edcdf4a3345").is_some() && reg.strategy("eecv-NOPE").is_none());
 }
@@ -935,6 +913,20 @@ fn description_refusals_name_the_line_and_field() {
     assert!(eec_emu::ledger::StrategyGroup::parse(GROUP, "x/CCAQB/group.toml").unwrap_err().names("identity.strategy"));
 }
 
+/// D1 of the ledger-beside-ROM plan (§4.2): a member's `image` is a path relative to the
+/// ledger's own folder, with no `..` component and no leading `/`, in a ledger and a group file.
+#[test]
+fn member_image_is_relative_to_the_ledger_folder() {
+    let t = text();
+    let ok = "image              = \"roms/A9L.bin\"";
+    for bad in ["../roms/A9L.bin", "roms/../A9L.bin", "/abs/A9L.bin", ""] {
+        refused(&edit(t, ok, &format!("image              = \"{bad}\"")), "members.openeec-a9l.image", "relative to the ledger's folder");
+    }
+    let g = "image  = \"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN\"";
+    let e = parse_group(&edit(GROUP, g, "image  = \"../A4X2.BIN\"")).unwrap_err();
+    assert!(e.problems.iter().any(|p| p.field.ends_with(".image") && p.reason.contains("relative to the ledger's folder")), "{e}");
+}
+
 /// A folder holding both a ledger and a group file, and two groups with one id, are refused by
 /// `load_dir`, naming the files.
 #[test]
@@ -984,4 +976,286 @@ fn stub_ledger_matches_the_golden() {
     }
     let want = std::fs::read_to_string(path).expect("tests/data/strategy-cbaza.txt (EEC_WRITE_GOLDEN=1 writes it)");
     assert_eq!(text, want);
+}
+
+// ------------------------------------------------------------------------ extends ledgers (U3)
+
+const CHILD_SOURCE: &str = "/tmp/MyRoms/A9L-copy.ledger.toml";
+const A9L_SHA: &str = "b65e5384964ca324555f58370af73debf23a559b7aa497fc13ebee00c9d7b42e";
+
+/// An extends file of GUFB (§4.21) with one member, the A9L image copied as `A9L-copy.bin`.
+fn child_text() -> String {
+    format!(
+        "schema = \"ledger/1\"
+
+[identity]
+extends = \"{}\"
+label   = \"FACT\"
+src     = \"the image's identity scheme 3 key equals the parent's (computed by eec-emu)\"
+
+[members.a9l-copy]
+image              = \"A9L-copy.bin\"
+size               = 32768
+sha256             = \"{A9L_SHA}\"
+calibration        = \"74a5214be4686901\"
+fingerprint        = \"ck@786a-resete15f86ff41b9fc5a\"
+definition_checked = false
+label              = \"FACT\"
+src                = \"computed from the image by eec-emu\"
+",
+        common::gufb_key()
+    )
+}
+
+fn parse_child(text: &str) -> Result<eec_emu::ledger::ExtendsFile, Refusal> {
+    eec_emu::ledger::ExtendsFile::parse(text, CHILD_SOURCE)
+}
+
+/// U3: a child of GUFB with one new member merges into a ledger with GUFB's identity, names,
+/// signature, definition and profile; its members are the child's then GUFB's (the reference
+/// still GUFB's), `member_for` picks the child's member for an image both list, and the sources
+/// and applications of both files are kept, each application naming its own file's members.
+#[test]
+fn extends_merges_identity_members_and_sources() {
+    use eec_emu::ledger::{Origin, ParentState};
+    let g = common::gufb();
+    let s_ms = g.sources.iter().find(|(k, _)| k == "S-MS").expect("GUFB cites S-MS").1.clone();
+    let text = format!(
+        "{}\n[sources]\nS-MS = \"{s_ms}\"\nS-COPY = \"the copy's notes\"\n\n[application.copy]\nsummary = \"unknown\"\nvehicle = {{ label = \"UNKNOWN\", src = \"S-COPY\" }}\n",
+        child_text()
+    );
+    let child = parse_child(&text).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((child.extends.as_str(), child.origin), (g.key.to_string().as_str(), Origin::Beside));
+    let l = StrategyLedger::with_parent(&child, g).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((l.key, l.strategy.as_str(), l.name.as_deref(), l.short_name.as_str()), (g.key, "GUFB", g.name.as_deref(), "A9L"));
+    assert_eq!(l.signature, g.signature);
+    assert_eq!(l.profile, g.profile);
+    assert_eq!(l.definition, g.definition);
+    assert_eq!(l.identity, g.identity, "the identity's label and src are the parent's");
+    assert_eq!((l.source.as_str(), l.origin), (CHILD_SOURCE, Origin::Beside));
+    let ext = l.extends.as_ref().expect("an extends ledger");
+    assert_eq!((ext.key.as_str(), &ext.parent), (g.key.to_string().as_str(), &ParentState::Found(g.source.clone())));
+    let ids: Vec<&str> = l.members.iter().map(|m| m.id.as_str()).collect();
+    let want: Vec<&str> = std::iter::once("a9l-copy").chain(g.members.iter().map(|m| m.id.as_str())).collect();
+    assert_eq!(ids, want);
+    assert_eq!(l.reference_member().id, g.reference_member().id, "the reference is still the parent's");
+    let a9l = common::a9l_image().unwrap_or_else(|| A9L_SHA.as_bytes().to_vec());
+    if a9l.len() == 32768 {
+        assert_eq!(l.member_for(&a9l, "74a5214be4686901").map(|m| m.id.as_str()), Some("a9l-copy"), "the child's member comes first");
+        assert_eq!(g.member_for(&a9l, "74a5214be4686901").map(|m| m.id.as_str()), Some("openeec-a9l"));
+    }
+    // Sources: the parent's, then the child's new token; a repeated token with the same text once.
+    assert_eq!(l.sources.len(), g.sources.len() + 1);
+    assert_eq!(l.sources.last().map(|(k, _)| k.as_str()), Some("S-COPY"));
+    // Applications: the parent's, then the child's, each naming its own file's members.
+    let apps: Vec<(&str, Vec<String>)> = l.description.applications.iter().map(|a| (a.id.as_str(), a.members.clone().unwrap())).collect();
+    let gufb_ids: Vec<String> = g.members.iter().map(|m| m.id.clone()).collect();
+    assert_eq!(apps, [("all", gufb_ids), ("copy", vec!["a9l-copy".to_string()])]);
+    assert_eq!((&l.description.features, &l.description.catalogue), (&g.description.features, &g.description.catalogue));
+    // The file is the child's; the entries' tree is the parent's.
+    assert_eq!(l.file_value(), eec_emu::ledger::tree_value(&child.tree));
+    assert_eq!(l.tree.entries.len(), g.tree.entries.len());
+    assert_eq!(eec_emu::ledger::extends_of(&text), Some(g.key.to_string()));
+    assert_eq!(eec_emu::ledger::extends_of(common::gufb_text()), None);
+}
+
+/// U3: an extends file holds identity (`extends`, label, src), members, sources and
+/// applications only; every other section and identity key is the parent's, each refused with
+/// its line and field.
+#[test]
+fn extends_refuses_every_other_section() {
+    let base = child_text();
+    let sections = [
+        "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench", "plant", "phase", "dcl",
+    ];
+    for sec in sections {
+        let text = format!("{base}\n[{sec}]\nx = 1\n");
+        let line = text.lines().position(|l| l == format!("[{sec}]")).unwrap() + 1;
+        let r = parse_child(&text).expect_err(sec);
+        let p = r.problems.iter().find(|p| p.field == sec).unwrap_or_else(|| panic!("{sec}: {r}"));
+        assert_eq!(p.reason, format!("line {line}: an extends ledger takes [{sec}] from its parent"), "{sec}");
+    }
+    let key = common::gufb_key().to_string();
+    for (k, v) in [("key", key.as_str()), ("strategy", "GUFB"), ("name", "x"), ("short_name", "A9L"), ("signature", "code.sig"), ("reference", "a9l-copy"), ("group", "eecv-X")] {
+        let text = base.replacen("label   = \"FACT\"", &format!("{k} = \"{v}\"\nlabel   = \"FACT\""), 1);
+        let r = parse_child(&text).expect_err(k);
+        let p = r.problems.iter().find(|p| p.field == format!("identity.{k}")).unwrap_or_else(|| panic!("{k}: {r}"));
+        assert_eq!(p.reason, format!("line 5: an extends ledger takes its identity from {key}"), "{k}");
+        assert_eq!(r.problems.len(), 1, "{k}: one problem, not an unknown key too: {r}");
+    }
+    // The extends value itself: a key of this scheme or an EEC-V group id.
+    for (v, reason) in [("v2-2c550ab8f545f046", "scheme 2"), ("GUFB", "not \"GUFB\""), ("eecv-", "not an EEC-V group id")] {
+        let r = parse_child(&base.replacen(&key, v, 1)).expect_err(v);
+        assert!(r.problems.iter().any(|p| p.field == "identity.extends" && p.reason.contains(reason)), "{v}: {r}");
+    }
+    // A member needs the §4.2 keys, and an application names only this file's members.
+    let r = parse_child(&remove_key(&base, "members.a9l-copy", "fingerprint")).unwrap_err();
+    assert!(r.names("members.a9l-copy.fingerprint"), "{r}");
+    let r = parse_child(&format!("{base}\n[application.x]\nmembers = [\"openeec-a9l\"]\nsummary = \"x\"\nvehicle = {{ label = \"UNKNOWN\" }}\n")).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "application.x.members" && p.reason.contains("no member 'openeec-a9l'")), "{r}");
+    let r = parse_child(&remove_section(&base, "members.a9l-copy")).unwrap_err();
+    assert!(r.names("members"), "{r}");
+    // Read as a ledger, an extends file is refused with one problem.
+    let r = StrategyLedger::parse_with(&base, CHILD_SOURCE, &[], eec_emu::ledger::Where::Beside).unwrap_err();
+    assert_eq!(r.problems.len(), 1, "{r}");
+    assert!(r.names("identity.extends") && r.to_string().contains("merged with its parent"), "{r}");
+}
+
+/// U3: a merge is refused when a member id is the parent's, when the parent extends a ledger
+/// itself (one level), when the parent is not the one named, when the kinds differ (a key needs
+/// a ledger, a group id a group), and when a source token has another text or an application id
+/// is the parent's.
+#[test]
+fn extends_refuses_member_id_collision_and_chains_and_kind_mismatch() {
+    use eec_emu::ledger::StrategyGroup;
+    let g = common::gufb();
+    let base = child_text();
+    let refused = |text: &str, field: &str, reason: &str| {
+        let child = parse_child(text).unwrap_or_else(|r| panic!("{r}"));
+        let r = StrategyLedger::with_parent(&child, g).expect_err(field);
+        assert!(r.what.contains(CHILD_SOURCE), "{r}");
+        assert!(r.problems.iter().any(|p| p.field == field && p.reason.starts_with("line ") && p.reason.contains(reason)), "{field} / {reason}: {r}");
+    };
+    refused(&base.replace("[members.a9l-copy]", "[members.openeec-a9l]"), "members.openeec-a9l", &format!("'openeec-a9l' is also a member of {}", g.source));
+    refused(&format!("{base}\n[sources]\nS-MS = \"another text\"\n"), "sources.S-MS", "with another text");
+    refused(&format!("{base}\n[application.all]\nsummary = \"x\"\nvehicle = {{ label = \"UNKNOWN\" }}\n"), "application.all", "is also in");
+    refused(&base.replace(&g.key.to_string(), "v3-00000000000000c1"), "identity.extends", "extends names v3-00000000000000c1");
+    // A chain: the merged ledger cannot be a parent.
+    let merged = StrategyLedger::with_parent(&parse_child(&base).unwrap(), g).unwrap();
+    let second = parse_child(&base.replace("a9l-copy", "a9l-copy2")).unwrap();
+    let r = StrategyLedger::with_parent(&second, &merged).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.reason.contains(&format!("extends is one level: {CHILD_SOURCE} extends {}", g.key))), "{r}");
+    // Kinds: a strategy key with a group parent, a group id with a ledger parent.
+    let group = StrategyGroup::parse(GROUP, GROUP_SOURCE).unwrap();
+    let r = StrategyGroup::with_parent(&parse_child(&base).unwrap(), &group).unwrap_err();
+    assert!(r.names("identity.extends") && r.to_string().contains(&format!("needs a ledger, and {GROUP_SOURCE} is a group file")), "{r}");
+    let gchild = parse_child(&group_child_text()).unwrap_or_else(|r| panic!("{r}"));
+    let r = StrategyLedger::with_parent(&gchild, g).unwrap_err();
+    assert!(r.names("identity.extends") && r.to_string().contains(&format!("eecv-CCAQA needs a group file, and {} is a ledger", g.source)), "{r}");
+}
+
+/// U3 (D12): with no parent found, the child becomes an orphan: the key from `extends`, the
+/// key's first 8 hex digits as its names, the child's members, no signature, definition,
+/// profile or capability, and `parent` Missing.
+#[test]
+fn extends_orphan_has_no_profile() {
+    use eec_emu::ledger::{ParentState, Registry, StrategyGroup};
+    let child = parse_child(&child_text()).unwrap();
+    let o = StrategyLedger::orphan(&child).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(o.key, common::gufb_key());
+    assert_eq!((o.strategy.as_str(), o.short_name.as_str(), o.name.as_deref()), ("2c550ab8", "2c550ab8", None));
+    assert_eq!(o.members.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a9l-copy"]);
+    assert_eq!(o.reference_member().id, "a9l-copy");
+    assert!(o.signature.is_none() && o.definition.is_none() && o.profile.capabilities.is_empty());
+    assert!(o.profile.engine.is_none() && o.profile.bench.is_none() && o.profile.dashboard.is_none() && o.profile.dcl.is_none());
+    assert!(o.functions.is_empty() && o.tables.is_empty() && o.description.features.is_empty() && o.description.catalogue.is_none());
+    assert_eq!(o.extends.as_ref().map(|e| &e.parent), Some(&ParentState::Missing));
+    assert_eq!(o.file_value(), eec_emu::ledger::tree_value(&child.tree));
+    let reg = Registry::from_ledgers(vec![o]);
+    for c in Capability::ALL {
+        assert_eq!(reg.list_with(c), "", "{c}");
+    }
+    // A group-style child's orphan is a group; each kind refuses the other's orphan.
+    let gchild = parse_child(&group_child_text()).unwrap();
+    let go = StrategyGroup::orphan(&gchild).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((go.group.as_str(), go.strategy.as_str(), go.short_name.as_str(), go.members.len()), ("eecv-CCAQA", "CCAQA", "CCAQA", 1));
+    assert!(go.description.features.is_empty() && go.description.catalogue.is_none());
+    assert!(StrategyLedger::orphan(&gchild).is_err() && StrategyGroup::orphan(&child).is_err());
+}
+
+/// A group-style extends file (§4.21, §14.8 members) of the CCAQA fixture, with one new member.
+fn group_child_text() -> String {
+    "schema = \"ledger/1\"
+
+[identity]
+extends = \"eecv-CCAQA\"
+label   = \"FACT\"
+src     = \"the image's code banks equal the group's (computed by eec-emu)\"
+
+[members.new-cal]
+image  = \"NEW.BIN\"
+size   = 114688
+sha256 = \"0000000000000000000000000000000000000000000000000000000000000001\"
+label  = \"FACT\"
+src    = \"computed from the image by eec-emu\"
+"
+    .to_string()
+}
+
+/// U3: a group-style child of the CCAQA fixture adds a member before the group's; the group id,
+/// names, features and catalogue are the group's; a §4.2 identity key on a group member is
+/// refused as in a group file.
+#[test]
+fn extends_group_child_adds_a_member() {
+    use eec_emu::ledger::{Origin, ParentState, StrategyGroup, StrategyRef};
+    let group = StrategyGroup::parse(GROUP, GROUP_SOURCE).unwrap();
+    assert!(group.extends.is_none() && group.origin == Origin::Library);
+    let child = parse_child(&group_child_text()).unwrap_or_else(|r| panic!("{r}"));
+    let m = StrategyGroup::with_parent(&child, &group).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((m.group.as_str(), m.strategy.as_str(), m.short_name.as_str()), ("eecv-CCAQA", "CCAQA", "CCAQA"));
+    assert_eq!(m.members.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["new-cal", "eecanalyzer-a4x2", "eecanalyzer-vml0"]);
+    assert_eq!((&m.description.features, &m.description.catalogue), (&group.description.features, &group.description.catalogue));
+    assert_eq!((m.source.as_str(), m.origin), (CHILD_SOURCE, Origin::Beside));
+    assert_eq!(m.extends.as_ref().map(|e| &e.parent), Some(&ParentState::Found(GROUP_SOURCE.into())));
+    assert_eq!(m.description.applications[0].members.as_deref(), Some(&["eecanalyzer-a4x2".to_string(), "eecanalyzer-vml0".to_string()][..]), "the group's application names the group's members");
+    assert_eq!(StrategyRef::Group(&m).origin(), Origin::Beside);
+    assert_eq!(StrategyRef::Group(&m).member_ids().len(), 3);
+    let r = parse_child(&group_child_text().replace("image  = \"NEW.BIN\"", "image  = \"NEW.BIN\"\ncalibration = \"0123456789abcdef\"")).unwrap_err();
+    assert!(r.problems.iter().any(|p| p.field == "members.new-cal.calibration" && p.reason.contains("EEC-V V3")), "{r}");
+}
+
+/// U3: the `ledger` response gains `extends` (`{ key, parent_source }`, after `origin`) only for
+/// an extends ledger; GUFB's keys are unchanged. Its `file` is the child's.
+#[test]
+fn extends_json_only_when_extending() {
+    use eec_emu::ledger::Registry;
+    use eec_emu::session::{Command, Session, Value};
+    let g = common::gufb();
+    let keys = |v: &Value| -> Vec<String> {
+        let Value::Map(m) = v else { panic!("{v:?}") };
+        m.iter().map(|(k, _)| k.clone()).collect()
+    };
+    assert!(g.summary_value().get("extends").is_none());
+    let merged = StrategyLedger::with_parent(&parse_child(&child_text()).unwrap(), g).unwrap();
+    let x = merged.summary_value();
+    let Some(Value::Map(e)) = x.get("extends") else { panic!("{x:?}") };
+    assert_eq!(e, &vec![("key".to_string(), Value::Str(g.key.to_string())), ("parent_source".to_string(), Value::Str(g.source.clone()))]);
+    let o = StrategyLedger::orphan(&parse_child(&child_text()).unwrap()).unwrap();
+    assert_eq!(o.summary_value().get("extends").and_then(|e| e.get("parent_source")), Some(&Value::Null));
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = common::session();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    let plain = s.ledger_value().unwrap();
+    assert_eq!(keys(&plain), ["key", "strategy", "short_name", "source", "origin", "match", "related", "member", "capabilities", "conflicts", "file"]);
+    let mut s = Session::with_registry(Registry::from_ledgers(vec![merged]));
+    s.execute(Command::Load { path: "A9L-copy.bin".into(), image: rom }).unwrap();
+    let v = s.ledger_value().unwrap();
+    assert_eq!(keys(&v), ["key", "strategy", "short_name", "source", "origin", "extends", "match", "related", "member", "capabilities", "conflicts", "file"]);
+    assert_eq!(v.get("member"), Some(&Value::Str("a9l-copy".into())));
+    assert_eq!(v.get("source"), Some(&Value::Str(CHILD_SOURCE.into())));
+    assert_eq!(v.get("capabilities"), plain.get("capabilities"), "the parent's profile");
+    let Some(Value::Map(file)) = v.get("file") else { panic!() };
+    assert_eq!(file.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["schema", "identity", "members"], "the child's own file");
+}
+
+/// D11: an extends file in a library folder, as `<folder>/ledger.toml` or `group.toml`, is
+/// refused by both loaders with one problem: it lives beside its ROM.
+#[test]
+fn extends_file_in_a_library_folder_is_refused() {
+    use eec_emu::ledger::Registry;
+    let root = std::env::temp_dir().join(format!("eec-ledgers-extends-{}", std::process::id()));
+    for (folder, file, text) in [("GUFB", "ledger.toml", child_text()), ("CCAQA", "group.toml", group_child_text())] {
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(folder)).unwrap();
+        std::fs::write(root.join(folder).join(file), &text).unwrap();
+        let e = Registry::load_dir(&root).unwrap_err();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert_eq!(e[0].problems.len(), 1, "{e:?}");
+        assert!(e[0].what.contains(&format!("{folder}/{file}")) && e[0].names("identity.extends") && e[0].to_string().contains("an extends ledger lives beside its ROM"), "{e:?}");
+        let (reg, bad) = Registry::scan_dirs(std::slice::from_ref(&root));
+        assert!(reg.ledgers.is_empty() && reg.groups.is_empty());
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].to_string().contains("an extends ledger lives beside its ROM"), "{bad:?}");
+    }
+    std::fs::remove_dir_all(&root).unwrap();
 }

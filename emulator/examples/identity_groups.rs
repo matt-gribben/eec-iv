@@ -8,10 +8,12 @@
 //! cargo run --release --example identity_groups -- --signatures  # rewrite research/09-calibrations/GUFB/code.sig
 //! ```
 //!
-//! For each group: the strategy id, the reached code, and each member's path, calibration id,
-//! verdict and the catalog's checksum validation. Then every catalog folder whose images fall
+//! For each group: the strategy id, the reached code, and each member's path (relative to
+//! `research/09-calibrations/`, as catalog column 2 gives it), calibration id, verdict and the
+//! catalog's checksum validation. Then every source folder (the image's folder under
+//! `roms/public/` before it moved beside its ledger, from `roms/MOVED.tsv`) whose images fall
 //! into more than one group, with how their code differs, and the GUF family against the 32 KB
-//! A9L. It ends with the GUFB key (`tables::GUFB` must equal it).
+//! A9L. It ends with the GUFB key (the GUFB ledger's `[identity] key` must equal it).
 //!
 //! `--dynamic` runs each image for 2 s of emulated time with no inputs (`harness::Static`) and
 //! reports how many of the instruction addresses it executed the static walk did not reach.
@@ -29,10 +31,18 @@ use std::path::PathBuf;
 
 struct Image {
     path: String,
+    /// The catalog path before the move (`eec-iv/<source>/…`), for the source-folder report.
+    old: String,
     validation: String,
     bus: Bus,
     map: CodeMap,
     id: Identity,
+}
+
+/// `roms/MOVED.tsv` read backwards: today's path to the old catalog path (under `roms/public/`).
+fn old_paths(cal: &std::path::Path) -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(cal.join("roms/MOVED.tsv")).unwrap_or_else(|e| panic!("roms/MOVED.tsv: {e}"));
+    text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).map(|f| (f[1].to_string(), f[0].trim_start_matches("public/").to_string())).collect()
 }
 
 fn folder(path: &str) -> String {
@@ -57,7 +67,7 @@ fn dynamic(bus: &Bus, map: &CodeMap) -> (usize, usize) {
 }
 
 /// Walks every image, several at a time.
-fn walk_all(rows: Vec<(String, String, Bus)>) -> Vec<Image> {
+fn walk_all(rows: Vec<(String, String, String, Bus)>) -> Vec<Image> {
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let chunk = rows.len().div_ceil(threads).max(1);
     let mut rows = rows;
@@ -72,10 +82,10 @@ fn walk_all(rows: Vec<(String, String, Bus)>) -> Vec<Image> {
             .map(|part| {
                 s.spawn(move || {
                     part.into_iter()
-                        .map(|(path, validation, bus)| {
+                        .map(|(path, old, validation, bus)| {
                             let map = identity::code_map(&bus);
                             let id = identity::identify_with(&bus, &map);
-                            Image { path, validation, bus, map, id }
+                            Image { path, old, validation, bus, map, id }
                         })
                         .collect::<Vec<_>>()
                 })
@@ -91,8 +101,10 @@ fn main() {
     let golden = args.iter().any(|a| a == "--golden");
     let signatures = args.iter().any(|a| a == "--signatures");
     let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let root = here.join("../research/09-calibrations/roms/public");
-    let catalog = std::fs::read_to_string(root.join("catalog.tsv")).unwrap_or_else(|e| panic!("catalog not found under {}: {e}", root.display()));
+    // Catalog column 2 is relative to research/09-calibrations/ (each member image sits beside its ledger).
+    let root = here.join("../research/09-calibrations");
+    let catalog = std::fs::read_to_string(root.join("roms/public/catalog.tsv")).unwrap_or_else(|e| panic!("catalog not found under {}: {e}", root.display()));
+    let old = old_paths(&root);
     let mut rows = Vec::new();
     for line in catalog.lines().skip(1) {
         let f: Vec<&str> = line.split('\t').collect();
@@ -103,7 +115,8 @@ fn main() {
         let rom = std::fs::read(root.join(f[1])).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
         let mut bus = Bus::new();
         bus.load_rom(&rom).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
-        rows.push((f[1].to_string(), f[4].to_string(), bus));
+        let was = old.get(f[1]).cloned().unwrap_or_else(|| panic!("{}: not in roms/MOVED.tsv", f[1]));
+        rows.push((f[1].to_string(), was, f[4].to_string(), bus));
     }
     let images = walk_all(rows);
     let mut odd_images = 0;
@@ -155,7 +168,7 @@ fn main() {
     println!("\nFolders split over more than one strategy id:");
     let mut by_folder: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, im) in images.iter().enumerate() {
-        by_folder.entry(folder(&im.path)).or_default().push(i);
+        by_folder.entry(folder(&im.old)).or_default().push(i);
     }
     for (f, members) in &by_folder {
         let ids: BTreeSet<_> = members.iter().map(|&i| images[i].id.strategy).collect();
@@ -210,9 +223,9 @@ fn main() {
             println!("    @{a} has {} ids: {:?}", ids.len(), ids.iter().map(|s| s.short()).collect::<Vec<_>>());
         }
     }
-    let a9l = images.iter().find(|im| im.path.ends_with("openeec-A9L/A9L.bin")).expect("openeec A9L in the catalog");
-    println!("\nAgainst openeec-A9L/A9L.bin ({}):", a9l.id.strategy.short());
-    for b in images.iter().filter(|im| im.path.contains("GUF") || im.path.contains("A9L")) {
+    let a9l = images.iter().find(|im| im.path == "GUFB/roms/A9L.bin").expect("openeec A9L in the catalog");
+    println!("\nAgainst GUFB/roms/A9L.bin ({}):", a9l.id.strategy.short());
+    for b in images.iter().filter(|im| im.old.contains("GUF") || im.old.contains("A9L")) {
         let d = identity::compare(&a9l.bus, &a9l.map, &b.bus, &b.map);
         println!("    {:<44} {} {d:?} (similarity {:.3})", b.path, b.id.strategy.short(), d.similarity());
     }

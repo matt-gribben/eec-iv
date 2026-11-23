@@ -4,8 +4,7 @@
 //! and nest), single-line inline tables, and `#` comments. Dates, multi-line and literal strings,
 //! hex/octal/binary integers, dotted keys and arrays of tables are refused with the line named.
 //!
-//! This module uses only `std`: the build script includes it (`#[path = "src/toml.rs"]`) to read
-//! the built-in ledger at compile time.
+//! This module uses only `std`.
 
 use std::fmt;
 

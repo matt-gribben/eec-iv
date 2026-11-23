@@ -28,8 +28,8 @@
 //!   nothing panics on input.
 //!
 //! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load and
-//! matched against the session's strategy ledgers ([`Registry::match_image`]; the built-in ones
-//! unless the front end loaded a directory first). Only a ledger verified for the image's strategy
+//! matched against the session's strategy ledgers ([`Registry::match_image`]; none until the
+//! front end loads a library folder: no ledger is compiled in). Only a ledger verified for the image's strategy
 //! key applies; its profile's capabilities gate the strategy-specific features (the Keep-Alive
 //! Memory range for `key_cycle`, the module's readings and trouble codes, the bench and engine
 //! plants), so the RAM addresses and pins these features use are the ledger's for every image
@@ -54,7 +54,8 @@ use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice}
 use crate::harness::{A9lBench, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Profile, Registry, StrategyLedger};
+use crate::library;
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
@@ -64,7 +65,7 @@ use crate::sto::{self, StoBlock};
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 // ------------------------------------------------------------------------------ values
 
@@ -1063,6 +1064,8 @@ impl dcl::Machine for Stepper<'_> {
 struct Image {
     /// The file name (the last component of the path).
     name: String,
+    /// The path as the `load` gave it (relative paths are relative to the front end's base).
+    path: String,
     bytes: Vec<u8>,
     /// Addresses the image's bytes are mapped to (inclusive).
     first: u16,
@@ -1083,6 +1086,9 @@ struct Image {
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
     ledger: Option<&'static StrategyLedger>,
+    /// Where that ledger (or EEC-V group) was found: beside the image's file, in the session's
+    /// ledgers, or nowhere ([`library::locate`]).
+    located: library::Located,
     /// The start-phase profile from that ledger, or why there is none (no ledger, no `phase`
     /// capability, or an entry that does not resolve). Built at load; a failure does not fail
     /// the load.
@@ -1140,9 +1146,13 @@ pub struct Session {
     log_truncated: bool,
     /// The strategy ledgers images are matched against; `None` is the built-in ones.
     registry: Option<&'static Registry>,
-    /// The `ledgers` request that loaded `registry` from a directory, logged ahead of every
-    /// `load` so a replay loads the same ledgers.
+    /// The `ledgers` request that chose `registry` (a directory, or `dir: null` for none), logged
+    /// ahead of every `load` so a replay loads the same ledgers. `None` only for a session that
+    /// never chose: a plain [`Session::new`] or [`Session::with_registry`].
     ledgers_request: Option<Value>,
+    /// The folder relative `load` paths resolve against when the session looks beside the image
+    /// for its ledger; `None` is the current directory.
+    base: Option<PathBuf>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1156,35 +1166,60 @@ impl Session {
         Session::default()
     }
 
-    /// A session that matches images against `registry` instead of the built-in ledgers.
+    /// A session that matches images against `registry` (a plain session has no ledgers).
     pub fn with_registry(registry: &'static Registry) -> Session {
         Session { registry: Some(registry), ..Session::default() }
     }
 
-    /// The strategy ledgers images are matched against.
-    pub fn registry(&self) -> &'static Registry {
-        self.registry.unwrap_or_else(Registry::builtin)
+    /// The folder a relative `load` path is relative to, for finding the ledger beside the
+    /// image (eec-bench's script folder). Not logged: a replay gives its own.
+    pub fn set_base(&mut self, base: &Path) {
+        self.base = Some(base.to_path_buf());
     }
 
-    /// The `ledgers` request: the built-in ledgers plus every `<dir>/*/ledger.toml` (`dir`
-    /// relative to `base`), or the built-in ones alone with `None`. Only before the first `load`;
-    /// every later `load` logs it first, so a replay loads the same set. Responds with the
+    /// The strategy ledgers images are matched against.
+    pub fn registry(&self) -> &'static Registry {
+        self.registry.unwrap_or_else(Registry::empty)
+    }
+
+    /// The `ledgers` request: every `<dir>/*/ledger.toml` (`dir` relative to `base`), or no
+    /// ledgers with `None`. Only before the first `load`;
+    /// every later `load` logs it first (`dir: null` for none, so a replay that started with
+    /// another folder drops it), so a replay loads the same set. Responds with the
     /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
         check(self.image.is_none(), || "load ledgers before the image".into())?;
         let registry = match dir {
-            None => Registry::builtin(),
+            None => Registry::empty(),
             Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
         };
         self.registry = dir.map(|_| registry);
-        self.ledgers_request = dir.map(|d| map([("cmd", "ledgers".into()), ("dir", d.into())]));
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.map_or(Value::Null, Value::from))]));
         let list = registry
             .ledgers
             .iter()
-            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("builtin", l.builtin.into())]))
+            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("origin", l.origin.name().into())]))
             .collect();
         let groups = registry.groups.iter().map(|g| map([("group", g.group.clone().into()), ("strategy", g.strategy.clone().into()), ("source", g.source.clone().into())])).collect();
         Ok(map([("ledgers", Value::List(list)), ("groups", Value::List(groups))]))
+    }
+
+    /// Matches images against `registry`, read from the library folder `dir`, and logs a
+    /// `ledgers` request for `dir` ahead of every later `load` as [`Session::load_ledgers`] does,
+    /// so a replay loads the same folder. eec-bench's default folder, which it reads tolerantly
+    /// ([`Registry::scan_dirs`]) and answers no request for.
+    pub fn use_library(&mut self, dir: &str, registry: &'static Registry) {
+        self.registry = Some(registry);
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.into())]));
+    }
+
+    /// Matches images against no ledgers, and logs a `ledgers` request with `dir: null` ahead of
+    /// every later `load`, so a replay of the log also has none whatever folder the replaying
+    /// session started with. eec-bench's `--no-ledgers`, an empty `EEC_LEDGERS_DIR`, or no
+    /// default folder found.
+    pub fn use_no_ledgers(&mut self) {
+        self.registry = None;
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", Value::Null)]));
     }
 
     /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,
@@ -1203,7 +1238,7 @@ impl Session {
                 ("strategy", Value::Null),
                 ("short_name", Value::Null),
                 ("source", Value::Null),
-                ("builtin", Value::Null),
+                ("origin", Value::Null),
                 ("match", match_value(&img.matched)),
                 ("related", related),
                 ("member", Value::Null),
@@ -1215,19 +1250,41 @@ impl Session {
         let member = l.member_for(&img.bytes, &img.identity.calibration.to_string()).map(|m| m.id.clone());
         let summary = l.summary_value();
         let get = |k: &str| summary.get(k).cloned().unwrap_or(Value::Null);
-        Ok(map([
-            ("key", get("key")),
-            ("strategy", get("strategy")),
-            ("short_name", get("short_name")),
-            ("source", get("source")),
-            ("builtin", get("builtin")),
-            ("match", match_value(&img.matched)),
-            ("related", related),
-            ("member", member.into()),
-            ("capabilities", get("capabilities")),
-            ("conflicts", get("conflicts")),
-            ("file", get("file")),
-        ]))
+        let mut out = vec![
+            ("key".to_string(), get("key")),
+            ("strategy".into(), get("strategy")),
+            ("short_name".into(), get("short_name")),
+            ("source".into(), get("source")),
+            ("origin".into(), get("origin")),
+        ];
+        // An extends ledger only (§4.21): every other response keeps its keys.
+        if let Some(x) = summary.get("extends") {
+            out.push(("extends".into(), x.clone()));
+        }
+        out.extend([
+            ("match".to_string(), match_value(&img.matched)),
+            ("related".into(), related),
+            ("member".into(), member.into()),
+            ("capabilities".into(), get("capabilities")),
+            ("conflicts".into(), get("conflicts")),
+            ("file".into(), get("file")),
+        ]);
+        Ok(Value::Map(out))
+    }
+
+    /// The `ledger_write` response (ledger-format.md §14.12): writes a ledger beside the loaded
+    /// image's file, the load path resolved against `base`, with [`library::write_ledger_for`]
+    /// over the session's ledgers: an extends ledger when they know the image's strategy (or
+    /// EEC-V group), else a base ledger (always, with `force_base`). Refused when the file is
+    /// not there or no longer holds the loaded bytes, and when a ledger is already beside it.
+    /// Not logged: it changes no session state.
+    pub fn write_ledger(&self, force_base: bool, base: &Path) -> Response {
+        let img = self.image.as_ref().ok_or(NO_IMAGE)?;
+        let rom = base.join(&img.path);
+        let on_disk = std::fs::read(&rom).map_err(|e| format!("ledger_write needs the loaded image's file: {}: {e}", rom.display()))?;
+        check(on_disk == img.bytes, || format!("ledger_write: {} no longer holds the loaded image", rom.display()))?;
+        let w = library::write_ledger_for(&rom, &img.bytes, &library::RegistryLibrary(self.registry()), force_base)?;
+        Ok(map([("path", w.path.display().to_string().into()), ("form", w.form.name().into()), ("origin", Origin::Written.name().into())]))
     }
 
     /// The `strategies` response (ledger-format.md §14.9): every strategy of the session's
@@ -1413,21 +1470,25 @@ impl Session {
         // the definition match.
         let map = identity::code_map(&cpu.bus);
         let id = identity::identify_with(&cpu.bus, &map);
+        // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
+        // group): ledger-format.md §5.1.
         let registry = self.registry();
-        let verified = registry.match_image(&cpu.bus, &map, &id);
-        let ledger = verified.verified();
+        let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
+        let located = library::locate_probe(Some(&file), &library::Probe::with_identity(&bytes, &id), &library::RegistryLibrary(registry));
+        let ledger = located.ledger();
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
         // (ledger-format.md §14.7).
         let ledger_match = match ledger {
-            Some(l) if l.definition.is_none() => registry.related(&cpu.bus, &map, &id),
-            _ => verified,
+            Some(l) if l.definition.is_some() => LedgerMatch::Verified(l),
+            _ => registry.related(&cpu.bus, &map, &id),
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
         let cursor = TableCursor::for_image(&cpu.bus);
         self.image = Some(Image {
             name,
+            path,
             bytes,
             first: 0x2000,
             last: (0x2000 + len - 1) as u16,
@@ -1438,6 +1499,7 @@ impl Session {
             matched,
             definition,
             ledger,
+            located,
             phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
         });
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
@@ -1532,6 +1594,8 @@ impl Session {
             ("definition_match", match_value(&img.matched)),
             ("a9l_features", [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine].iter().all(|c| img.has(*c)).into()),
             ("ledger", img.ledger.map(|l| l.key.to_string()).into()),
+            ("ledger_source", img.located.source().into()),
+            ("ledger_state", img.located.state().into()),
             ("capabilities", Capability::ALL.iter().filter(|c| img.has(**c)).map(|c| c.name()).collect::<Vec<_>>().into()),
             ("identity", identity_value(&img.identity)),
             ("dcl", link_value(st)),
@@ -3685,9 +3749,12 @@ mod tests {
         assert!(s.execute(Command::Routine { source: RoutineSource::Text("hold nan\n".into()), max_seconds: None }).unwrap_err().contains("finite"));
     }
 
+    /// With the repository's ledgers, a synthetic image's refusals name the strategy that has
+    /// each profile (GUFB (A9L)).
     #[test]
     fn a9l_only_commands_refuse_other_images() {
-        let mut s = loaded();
+        let mut s = Session::with_registry(crate::library::tests::library());
+        s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
         for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
             let e = s.execute(c.clone()).unwrap_err();
             assert!(e.contains("A9L"), "{c:?}: {e}");

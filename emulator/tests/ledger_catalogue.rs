@@ -1,6 +1,6 @@
 //! The strategy ledgers of the research tree (`research/09-calibrations/*/ledger.toml` and the
 //! EEC-V `group.toml` files) as `Registry::load_dir` reads them: every EEC-IV key of the identity
-//! golden file has its ledger, GUFB's profile is the built-in one, no stub declares a capability
+//! golden file has its ledger, GUFB declares every capability but `dcl`, no stub declares a capability
 //! except `dcl` on the two strategies the DCL research decoded (X1L and CBAZA), and loading them
 //! changes no gate (`docs/plans/ledger-format.md` §14.7, §4.19, tests E5 and E6).
 
@@ -15,7 +15,6 @@ use eec_emu::ledger::{Capability, Registry, StrategyLedger};
 /// The strategies with a DCL profile (dcl part 2): X1L (b35a6967) and CBAZA.
 const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 use eec_emu::session::{Command, PlantKind, Session, Value};
-use eec_emu::tables::GUFB;
 
 fn research() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations")
@@ -86,23 +85,20 @@ fn catalogue_ledgers_load() {
         .collect()
     );
 
-    // GUFB: the directory copy replaces the built-in one and differs only in its description.
-    let gufb = reg.by_key(GUFB).unwrap();
-    let builtin = Registry::builtin().by_key(GUFB).unwrap();
-    assert!(!gufb.builtin);
+    // GUFB: read from its folder like every other ledger.
+    let gufb = reg.by_key(common::gufb_key()).unwrap();
+    assert_eq!(gufb.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
         Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl).collect::<Vec<_>>(),
         "GUFB declares every capability but dcl"
     );
-    assert_eq!(gufb.profile.capabilities, builtin.profile.capabilities);
-    assert_eq!(profile_side(gufb), profile_side(builtin));
-    assert_eq!(gufb.description, builtin.description, "the built-in file is the same file");
+    assert_eq!(profile_side(gufb), profile_side(common::gufb()));
     assert!(gufb.description.catalogue.is_some());
     assert_eq!(gufb.description.applications[0].engine(), Some("ford-302-ho-1989"));
 
     // Every other ledger is a stub; X1L and CBAZA declare dcl and nothing else.
-    for l in reg.ledgers.iter().filter(|l| l.key != GUFB) {
+    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key()) {
         let p = &l.profile;
         let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
         let want: &[Capability] = if dcl { &[Capability::Dcl] } else { &[] };
@@ -118,18 +114,18 @@ fn catalogue_ledgers_load() {
     }
     assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L)");
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
-        assert_eq!(reg.list_with(c), Registry::builtin().list_with(c), "{c}");
+        assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}: the stubs add none");
     }
-    // Registry order: the built-in GUFB, then the folders in name order (upper case first).
+    // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
-    assert_eq!(Registry::builtin().list_with(Capability::Dcl), "");
+    assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
     assert_eq!(reg.cal_ledgers().len(), 1);
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present.
     for l in &reg.ledgers {
-        let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (format!("public/{}", g.0), g.2.clone(), g.3.clone())).collect();
-        let mut have: Vec<_> = l.members.iter().map(|m| (m.image.clone(), m.calibration.clone(), m.fingerprint.clone())).collect();
+        let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (g.0.clone(), g.2.clone(), g.3.clone())).collect();
+        let mut have: Vec<_> = l.members.iter().map(|m| (common::member_path(&l.source, &m.image), m.calibration.clone(), m.fingerprint.clone())).collect();
         want.sort();
         have.sort();
         assert_eq!(have, want, "{}", l.source);
@@ -137,7 +133,7 @@ fn catalogue_ledgers_load() {
     if common::corpus().is_dir() {
         for l in &reg.ledgers {
             for m in &l.members {
-                let rom = common::required(&m.image).unwrap();
+                let rom = common::required(&common::member_path(&l.source, &m.image)).unwrap();
                 assert_eq!(rom.len() as u64, m.size, "{} {}", l.source, m.id);
                 if let Some(h) = &m.sha256 {
                     assert_eq!(&eec_emu::sha256::hex(&rom), h, "{} {}", l.source, m.id);
@@ -146,7 +142,7 @@ fn catalogue_ledgers_load() {
         }
         for g in &reg.groups {
             for m in &g.members {
-                let rom = common::required(&m.image).unwrap();
+                let rom = common::required(&common::member_path(&g.source, &m.image)).unwrap();
                 assert_eq!((rom.len() as u64, eec_emu::sha256::hex(&rom)), (m.size, m.sha256.clone()), "{} {}", g.source, m.id);
             }
         }
@@ -172,26 +168,26 @@ fn gate_view(s: &mut Session) -> Vec<String> {
 
 /// E6: for a patched GUFB (A9L2), a strategy with tables elsewhere (A9P, GUF1), an unrelated one
 /// (LA3) and an image whose verdict is not ok (P3M), the definition match, the capability report
-/// and every gated refusal are the same with the research ledgers loaded as with the built-in
-/// ones; only `info.ledger` changes, naming the stub. A9L2 is still reported related to GUFB.
+/// and every gated refusal are the same with the research ledgers loaded as with GUFB's alone;
+/// only `info.ledger` changes, naming the stub. A9L2 is still reported related to GUFB.
 #[test]
 fn stubs_change_no_gate() {
     let images = [
-        ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "v3-e449c592a23508e6"),
-        ("public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "v3-d444a58c98536afc"),
-        ("public/eec-iv/openeec-LA3/la3.bin", "v3-a6b72125109aee48"),
-        ("public/eec-iv/mercury64/KID2/P3M.bin", "v3-f2952ea2fa7fa1cd"),
+        ("e449c592/roms/A9L2_220405.bin", "v3-e449c592a23508e6"),
+        ("d444a58c/roms/A9P.BIN", "v3-d444a58c98536afc"),
+        ("T23B/roms/openeec-la3-la3.bin", "v3-a6b72125109aee48"),
+        ("P3MA/roms/P3M.bin", "v3-f2952ea2fa7fa1cd"),
     ];
     let reg = catalogue();
     for (path, key) in images {
         let Some(rom) = common::required(path) else { return };
-        let mut builtin = Session::new();
+        let mut gufb_only = Session::with_registry(common::gufb_only());
         let mut dir = Session::with_registry(reg);
-        let a = builtin.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
+        let a = gufb_only.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
         let b = dir.execute(Command::Load { path: path.into(), image: rom }).unwrap();
         assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
         assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
-        assert_eq!(gate_view(&mut builtin), gate_view(&mut dir), "{path}");
+        assert_eq!(gate_view(&mut gufb_only), gate_view(&mut dir), "{path}");
         let l = dir.ledger_value().unwrap();
         assert_eq!(l.get("key"), Some(&Value::Str(key.into())), "{path}");
         assert_eq!(l.get("capabilities"), Some(&Value::List(Vec::new())), "{path}");
@@ -207,7 +203,7 @@ fn stubs_change_no_gate() {
     assert!(dir.execute(Command::KeyCycle).unwrap_err().contains("not GUFB (A9L) (nearest verified: GUFB"));
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();
-    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(GUFB.to_string()))));
+    assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(common::gufb_key().to_string()))));
 }
 
 /// The committed catalogue (`research/09-calibrations/strategy-catalog.md` and `.tsv`) is what
@@ -225,4 +221,73 @@ fn catalogue_is_generated_from_the_ledgers() {
         .output()
         .unwrap_or_else(|e| panic!("python3 (3.11 or later) runs gen.py --check: {e}"));
     assert!(out.status.success(), "gen.py --check:\n{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+/// `true` when `rel` (relative to `research()`) names a file with exactly this spelling: the
+/// folder listing is compared, since APFS would open `a9l.BIN` for `A9L.bin`.
+fn exists_exactly(rel: &str) -> bool {
+    let p = research().join(rel);
+    let (Some(dir), Some(name)) = (p.parent(), p.file_name()) else { return false };
+    std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.is_ok_and(|e| e.file_name() == name)))
+}
+
+/// Each member image sits beside the ledger or group file that lists it, as
+/// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
+/// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (164 members: 113 EEC-IV, 51 EEC-V).
+#[test]
+fn images_live_beside_their_ledgers() {
+    if !common::corpus().is_dir() {
+        return;
+    }
+    let reg = catalogue();
+    let mut members = Vec::new();
+    for l in &reg.ledgers {
+        for m in &l.members {
+            members.push((common::member_path(&l.source, &m.image), m.size, m.sha256.clone().unwrap_or_else(|| panic!("{} {}: no sha256", l.source, m.id))));
+        }
+    }
+    let eec_iv = members.len();
+    for g in &reg.groups {
+        for m in &g.members {
+            members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
+        }
+    }
+    assert_eq!((eec_iv, members.len() - eec_iv), (113, 51));
+    for (rel, size, sha) in &members {
+        assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
+        assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
+        let rom = std::fs::read(research().join(rel)).unwrap();
+        assert_eq!((rom.len() as u64, &eec_emu::sha256::hex(&rom)), (*size, sha), "{rel}");
+    }
+    let moved = std::fs::read_to_string(research().join("roms/MOVED.tsv")).unwrap();
+    let mut lines = moved.lines();
+    assert_eq!(lines.next(), Some("old_path\tnew_path\tsha256"));
+    let mut rows = 0;
+    for line in lines {
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 3, "{line}");
+        assert!(exists_exactly(f[1]), "MOVED.tsv: {} is missing", f[1]);
+        assert_eq!(eec_emu::sha256::hex(&std::fs::read(research().join(f[1])).unwrap()), f[2], "MOVED.tsv: {}", f[1]);
+        assert!(!research().join("roms").join(f[0]).exists(), "MOVED.tsv: {} is still there", f[0]);
+        assert!(members.iter().any(|m| m.0 == f[1]), "MOVED.tsv: {} is no member", f[1]);
+        rows += 1;
+    }
+    assert_eq!(rows, members.len());
+    // No image under the old folders (an untracked dot file such as .DS_Store may remain).
+    fn files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                files(&p, out);
+            } else if !e.file_name().to_string_lossy().starts_with('.') {
+                out.push(p);
+            }
+        }
+    }
+    for old in ["roms/public/eec-iv", "roms/public/eec-v"] {
+        let mut left = Vec::new();
+        files(&research().join(old), &mut left);
+        assert!(left.is_empty(), "{old} still holds {left:?}");
+    }
 }

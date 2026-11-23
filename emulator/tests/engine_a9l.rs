@@ -5,7 +5,7 @@ mod common;
 
 use eec_emu::cpu::Cpu;
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
-use eec_emu::harness::{self, a9l_pins, A9L_KAM};
+use eec_emu::harness;
 use eec_emu::machine_with_rom;
 use eec_emu::sto::PulseClass;
 
@@ -16,7 +16,7 @@ fn f(c: f64) -> f64 {
 fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> A9lReadings {
     let s = harness::run_seconds(cpu, e, secs);
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
-    A9lReadings::read(cpu)
+    common::readings(cpu)
 }
 
 fn show(e: &EngineSim, r: &A9lReadings) {
@@ -31,7 +31,7 @@ fn show(e: &EngineSim, r: &A9lReadings) {
 /// 5 s at `rpm`.
 fn started(rom: &[u8], rpm: f64) -> (Cpu, EngineSim) {
     let mut cpu = machine_with_rom(rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.0);
@@ -75,7 +75,7 @@ fn module_readings_agree_with_the_simulated_engine() {
 fn without_a_signature_pip_fuel_never_syncs() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     e.ctl.signature_pip = false;
@@ -93,7 +93,7 @@ fn without_a_signature_pip_fuel_never_syncs() {
 fn cold_engine_reads_cold() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(-10.0);
     e.ctl.ambient_c = -10.0;
     let r = run(&mut cpu, &mut e, 3.0);
@@ -107,7 +107,7 @@ fn cold_engine_reads_cold() {
 fn warm_up_reaches_and_holds_the_thermostat() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(20.0);
     e.ctl.warmup_rate = 20.0;
@@ -123,7 +123,7 @@ fn warm_up_reaches_and_holds_the_thermostat() {
             show(&e, &r);
         }
     }
-    let r = A9lReadings::read(&cpu);
+    let r = common::readings(&cpu);
     show(&e, &r);
     let m = minutes_to_80c.expect("reached 80 °C");
     assert!((5.0..20.0).contains(&m), "80 °C after {m:.1} simulated minutes");
@@ -150,9 +150,9 @@ fn koeo_after_a_drive_reports_no_codes() {
     e.ctl.mode = EngineMode::Off;
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
-    harness::key_cycle(&mut cpu, A9L_KAM);
+    harness::key_cycle(&mut cpu, common::kam());
     cpu.bus.periph.clear_lso_log();
-    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & a9l_pins::STI_GROUNDED);
+    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & common::sti_grounded());
     run(&mut cpu, &mut e, 57.0);
     let blocks = harness::sto_blocks(&cpu, 5);
     for b in &blocks {
@@ -189,7 +189,7 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
                 closed_at = Some(t);
             }
         }
-        let r = A9lReadings::read(&cpu);
+        let r = common::readings(&cpu);
         show(&e, &r);
         assert!((r.rpm - rpm).abs() <= rpm * 0.01 + 4.0);
         // Road speed: Mph_FiltH (0x2BD) in MPH. INFERENCE under test: 0.9 MPH per Hz.
@@ -207,9 +207,9 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
     e.ctl.mode = EngineMode::Off;
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
-    harness::key_cycle(&mut cpu, A9L_KAM);
+    harness::key_cycle(&mut cpu, common::kam());
     cpu.bus.periph.clear_lso_log();
-    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & a9l_pins::STI_GROUNDED);
+    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & common::sti_grounded());
     run(&mut cpu, &mut e, 57.0);
     let blocks = harness::sto_blocks(&cpu, 5);
     let fast: Vec<_> = blocks.iter().filter(|b| b.class == PulseClass::Fast).map(|b| b.codes.clone()).collect();
@@ -219,14 +219,14 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
 /// The plant's sensor curves are the stock A9L tables (ECT/ACT at 0x8DB0, MAF at 0x8DE2).
 #[test]
 fn sensor_curves_match_the_stock_rom_tables() {
-    use eec_emu::engine::{MAF_CURVE, THERMISTOR};
     let Some(rom) = common::a9l_image() else { return };
+    let e = common::gufb_ref().engine();
     let at = |cpu_addr: usize| cpu_addr - 0x2000;
-    for (i, &(x, y)) in THERMISTOR.iter().enumerate() {
+    for (i, &(x, y)) in e.thermistor.raw.iter().enumerate() {
         let o = at(0x8DB0) + 2 * i;
-        assert_eq!((rom[o], rom[o + 1] as i8), (x, y), "thermistor pair {i}");
+        assert_eq!((rom[o], rom[o + 1] as i8), (x as u8, y as u8 as i8), "thermistor pair {i}");
     }
-    for (i, &(x, y)) in MAF_CURVE.iter().enumerate() {
+    for (i, &(x, y)) in e.maf.raw.iter().enumerate() {
         let o = at(0x8DE2) + 4 * i;
         let w = |o: usize| u16::from_le_bytes([rom[o], rom[o + 1]]);
         assert_eq!((w(o), w(o + 2)), (x, y), "MAF pair {i}");
@@ -270,7 +270,7 @@ fn closed_loop_holds_stoichiometric_and_ego_polarity_is_inverted() {
 /// A hot engine running free (RPM from the torque balance), after it has started by itself.
 fn started_free(rom: &[u8]) -> (Cpu, EngineSim) {
     let mut cpu = machine_with_rom(rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, 1.0);
     e.ctl.mode = EngineMode::Crank;
@@ -300,7 +300,7 @@ fn module_controls_a_free_running_idle() {
         let r = run(&mut cpu, &mut e, 0.25);
         eprintln!("blip: {:.0} RPM, adv {:?} (ROM {:.1}), λ {:.2}, air {:.0} kg/h, map {:.2}, torque {:.0}", r.rpm, e.out.spark_adv, r.spark_adv, e.state.lambda[0], e.state.airflow_kgh, e.state.map_ratio, e.state.torque_nm);
     }
-    let r = A9lReadings::read(&cpu);
+    let r = common::readings(&cpu);
     assert!(r.rpm > 2500.0, "revs up: {}", r.rpm);
     e.ctl.throttle = 0.0;
     let r = run(&mut cpu, &mut e, 20.0);
@@ -360,7 +360,7 @@ fn koer_passes() {
     run(&mut cpu, &mut e, 30.0);
     cpu.bus.periph.clear_lso_log();
     cpu.bus.periph.lso_log_limit = 5_000_000;
-    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & a9l_pins::STI_GROUNDED);
+    cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & common::sti_grounded());
     let mut peak = 0.0f64;
     for _ in 0..30 {
         run(&mut cpu, &mut e, 1.0);
@@ -406,7 +406,7 @@ fn open_loop_lambda_matches_lambse() {
     let Some(rom) = common::a9l_image() else { return };
     for temp in [88.0, 20.0, -7.0] {
         let mut cpu = machine_with_rom(&rom).unwrap();
-        let mut e = EngineSim::a9l();
+        let mut e = common::engine();
         e.cfg.cold_fuel_loss = 0.0; // compare the fuel delivered, not what burns
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1000.0;
@@ -459,7 +459,7 @@ fn pulling_spout_gives_ten_degrees_and_the_engine_keeps_running() {
 fn crank_needs_half_a_second_of_firing() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.5);
     e.ctl.mode = EngineMode::Crank;
@@ -479,7 +479,7 @@ fn crank_needs_half_a_second_of_firing() {
 fn off_to_run_direct_does_not_self_start() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.0);
     e.ctl.mode = EngineMode::Run;

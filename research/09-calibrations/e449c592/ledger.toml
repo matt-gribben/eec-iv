@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 93"
 
 [members.mercury64-a9l2-220405]
-image              = "public/eec-iv/mercury64/A9L2/A9L2_220405.bin"
+image              = "roms/A9L2_220405.bin"
 size               = 57344
 sha256             = "1134e9efa70b1e1993cf5bde2832980c86ccf7766f9f3d939e87082645db0c4c"
 calibration        = "6581d8814221d27f"

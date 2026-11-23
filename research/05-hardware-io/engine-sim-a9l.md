@@ -2,7 +2,7 @@
 
 Scope: inputs an engine/plant simulator must drive, and outputs it can measure, for the A9L strategy (GUFB, 1989-93 Mustang 5.0 SFI-MA, V8, TFI) running in the EEC-IV emulator.
 
-Sources: `emulator/testdata/A9L_lst.txt` (cited by CPU address), the ROM `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin` (cited by CPU address; file offset = CPU − 0x2000), and earlier notes in `hsi-koeo-research/a9l-selftest.md`.
+Sources: `emulator/testdata/A9L_lst.txt` (cited by CPU address), the ROM `research/09-calibrations/GUFB/roms/A9L.bin` (cited by CPU address; file offset = CPU − 0x2000), and earlier notes in `hsi-koeo-research/a9l-selftest.md`.
 
 Labels:
 - **FACT**: read from code or ROM bytes.

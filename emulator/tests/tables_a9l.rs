@@ -4,7 +4,7 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::EngineMode;
 use eec_emu::harness::InputModel;
 use eec_emu::machine_with_rom;
 use eec_emu::tables::{self, FuncDef, TableCursor};
@@ -26,19 +26,19 @@ fn hooks_are_found_from_the_code() {
 fn the_a9l_definition_applies_by_code_not_by_name() {
     let Some(rom) = common::a9l_image() else { return };
     let cpu = machine_with_rom(&rom).unwrap();
-    assert!(tables::a9l().matches(&cpu.bus));
-    assert_eq!(tables::definition_for(&cpu.bus).map(|d| d.name), Some("A9L (GUFB family)".to_string()));
+    assert!(common::a9l_definition().matches(&cpu.bus));
+    assert_eq!(tables::definition_for(common::library(), &cpu.bus).map(|d| d.name), Some("A9L (GUFB family)".to_string()));
     // Another GUFB image (A9M) shares the strategy; GUF1 (A9P), which the old code fingerprint
     // also matched, and a different strategy (LA3) do not. The full check is tests/identity.rs.
-    if let Some(a9m) = common::rom("public/eec-iv/eecanalyzer/GUFB/A9M.BIN") {
-        assert!(tables::a9l().matches(&machine_with_rom(&a9m).unwrap().bus));
+    if let Some(a9m) = common::rom("GUFB/roms/A9M.BIN") {
+        assert!(common::a9l_definition().matches(&machine_with_rom(&a9m).unwrap().bus));
     }
-    if let Some(a9p) = common::rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") {
-        assert!(!tables::a9l().matches(&machine_with_rom(&a9p).unwrap().bus));
+    if let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") {
+        assert!(!common::a9l_definition().matches(&machine_with_rom(&a9p).unwrap().bus));
     }
-    if let Some(la3) = common::rom("public/eec-iv/openeec-LA3/la3.bin") {
+    if let Some(la3) = common::rom("T23B/roms/openeec-la3-la3.bin") {
         let cpu = machine_with_rom(&la3).unwrap();
-        assert!(!tables::a9l().matches(&cpu.bus));
+        assert!(!common::a9l_definition().matches(&cpu.bus));
         assert!(tables::find_hooks(&cpu.bus).table.is_some(), "but its lookup routine is still found");
     }
 }
@@ -47,7 +47,7 @@ fn the_a9l_definition_applies_by_code_not_by_name() {
 fn tables_decode_as_the_research_lists_them() {
     let Some(rom) = common::a9l_image() else { return };
     let cpu = machine_with_rom(&rom).unwrap();
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let cell = |addr: u16, r: usize, c: usize| {
         let t = def.table_at(addr).unwrap();
         t.read(&cpu.bus)[r * t.ncols() + c]
@@ -84,7 +84,7 @@ fn tables_decode_as_the_research_lists_them() {
 fn functions_decode_as_the_research_lists_them() {
     let Some(rom) = common::a9l_image() else { return };
     let cpu = machine_with_rom(&rom).unwrap();
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let at = |addr: u16, x: f64| FuncDef::eval(&def.function_at(addr).unwrap().read(&cpu.bus), x);
     assert_eq!((at(0x9504, 800.0), at(0x9504, 5000.0), at(0x9504, 6000.0)), (8.0, 26.0, 26.0), "WOT spark");
     assert_eq!((at(0x94AC, 100.0), at(0x94AC, 500.0)), (0.0, 31.0), "closed-throttle spark");
@@ -119,7 +119,7 @@ fn run(cpu: &mut Cpu, model: &mut dyn InputModel, cursor: &mut TableCursor, secs
 fn live_cursor_follows_the_module() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     let mut cursor = TableCursor::for_image(&cpu.bus);
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
@@ -129,9 +129,9 @@ fn live_cursor_follows_the_module() {
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.15;
     run(&mut cpu, &mut e, &mut cursor, 8.0);
-    let r = A9lReadings::read(&cpu);
+    let r = common::readings(&cpu);
     let now = cpu.bus.periph.states;
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let mut seen = 0;
     for addr in [0x9574u16, 0x95C4] {
         let Some(h) = cursor.get(addr) else { continue };
@@ -190,7 +190,7 @@ fn functions_inside_others(cpu: &Cpu, cursor: &TableCursor) -> Vec<(u16, u16)> {
 fn functions_are_recorded_at_their_start_only() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     let mut cursor = TableCursor::for_image(&cpu.bus);
     e.ctl.hold_rpm = true;
     e.set_temperature(20.0);
@@ -204,7 +204,7 @@ fn functions_are_recorded_at_their_start_only() {
         run(&mut cpu, &mut e, &mut cursor, 5.0);
     }
     let found = cursor.functions();
-    let def = tables::a9l();
+    let def = common::a9l_definition();
     let mut bad = functions_inside_others(&cpu, &cursor);
     // Name each spurious entry once, with the outermost function it falls in.
     bad.sort();
@@ -229,7 +229,7 @@ fn functions_are_recorded_at_their_start_only() {
 /// positions (column inside the column count, table inside the ROM).
 #[test]
 fn other_strategies_record_their_lookups() {
-    for rel in ["public/eec-iv/openeec-LA3/la3.bin", "public/eec-iv/eecanalyzer/CBAZA/T4M0.BIN", "public/eec-iv/openeec-X1L/X1L.bin"] {
+    for rel in ["T23B/roms/openeec-la3-la3.bin", "CBAZA/roms/T4M0.BIN", "b35a6967/roms/X1L.bin"] {
         let Some(rom) = common::rom(rel) else { continue };
         let mut cpu = machine_with_rom(&rom).unwrap();
         let mut cursor = TableCursor::for_image(&cpu.bus);
@@ -259,7 +259,7 @@ fn lookups_keep_their_call_sites() {
     let Some(rom) = common::a9l_image() else { return };
     let census = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../research/05-hardware-io/a9l-definition/census.tsv")).expect("census.tsv");
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     let mut cursor = TableCursor::for_image(&cpu.bus);
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);

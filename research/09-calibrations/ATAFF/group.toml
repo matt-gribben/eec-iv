@@ -15,7 +15,7 @@ src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evi
 
 [members.eecforum-ruth]
 catch  = "RUTH"
-image  = "public/eec-v/eecforum/RUTH/RUTH.bin"
+image  = "roms/RUTH.bin"
 size   = 262144
 sha256 = "8df03a521bca9a0d1b0d0824a7ac61dd5aa87bc987ef1f565f354f803236c12e"
 label  = "FACT"
@@ -29,7 +29,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
 S-GK = "General knowledge: no fetched source"
 S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"

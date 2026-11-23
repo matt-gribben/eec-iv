@@ -1,7 +1,7 @@
 """Write the image list for `hwscan run`: one row per EEC-IV image in the strategy ledgers.
 
 usage (from the repo root): python3 research/09-calibrations/hw-requirements/tools/gen_list.py > list.tsv
-Columns: key, image path under roms/public, PIPs per rev, tick factor, matrix, ledger dir, member id,\nreference (1/0), source of the PIP rate, stimulus added to every run.
+Columns: key, image path under research/09-calibrations (<ledger dir>/roms/<file>), PIPs per rev, tick factor, matrix, ledger dir, member id,\nreference (1/0), source of the PIP rate, stimulus added to every run.
 PIPs per rev = cylinders / 2. Cylinders: the run-time PIPsC index in
 research/05-hardware-io/edis-research/cyl.tsv when it has one, otherwise the first number in the
 catalogue's cylinders cell, otherwise 8 (marked 'guess' in the last column).
@@ -10,6 +10,12 @@ Tick factor 1.2 for the three 2.0 us builds named in the catalogue (HUG2, W4D2, 
 import glob, os, re, sys
 
 CAL = 'research/09-calibrations'
+# The tables below and cyl.tsv name images by their catalogue path before the move beside the
+# ledgers (under roms/public/); roms/MOVED.tsv maps today's path to it.
+OLD = {}
+for line in open(f'{CAL}/roms/MOVED.tsv').read().splitlines()[1:]:
+    f = line.split('\t')
+    OLD[f[1]] = f[0][len('public/'):]
 cyl_run = {}
 for line in open('research/05-hardware-io/edis-research/cyl.tsv'):
     f = line.rstrip('\n').split('\t')
@@ -46,7 +52,8 @@ for path in sorted(glob.glob(f'{CAL}/*/ledger.toml')):
     ref = re.search(r'^reference\s*=\s*"([^"]+)"', txt, re.M).group(1)
     for m in re.finditer(r'^\[members\.([^\]]+)\]\n(.*?)(?=^\[|\Z)', txt, re.M | re.S):
         mid, body = m.group(1), m.group(2)
-        img = re.search(r'^image\s*=\s*"public/([^"]+)"', body, re.M).group(1)
+        new = os.path.basename(os.path.dirname(path)) + '/' + re.search(r'^image\s*=\s*"([^"]+)"', body, re.M).group(1)
+        img = OLD[new]
         rel = img[len('eec-iv/'):] if img.startswith('eec-iv/') else img
         src = 'run'
         if rel in cyl_run:
@@ -64,6 +71,6 @@ for path in sorted(glob.glob(f'{CAL}/*/ledger.toml')):
             pips, src = PIPS[img]
         if '8065' in open(path).read() and 'P3M' in img:
             continue  # 8065 code: hwscan65
-        out.append((key, img, pips, tick, 'full', os.path.basename(os.path.dirname(path)), mid, 1 if mid == ref else 0, src, EXTRA.get(img, '')))
+        out.append((key, new, pips, tick, 'full', os.path.basename(os.path.dirname(path)), mid, 1 if mid == ref else 0, src, EXTRA.get(img, '')))
 for o in out:
     print('\t'.join(str(x) for x in o))

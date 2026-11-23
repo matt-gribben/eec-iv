@@ -6,7 +6,7 @@
 //! emulator results, cross-checked against the A9L code, not real-module captures.
 mod common;
 
-use eec_emu::harness::{self, a9l_pins, A9lBench, Static};
+use eec_emu::harness::{self, Static};
 use eec_emu::machine_with_rom;
 use eec_emu::sto::{PulseClass, StoBlock};
 
@@ -27,7 +27,7 @@ fn a9l_koeo_clean_pass_with_valid_kam() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     // First key cycle with STI open writes a valid KAM signature.
-    cpu.bus.periph.set_hsi_pins(a9l_pins::IDLE);
+    cpu.bus.periph.set_hsi_pins(0xFF);
     let s = harness::run_seconds(&mut cpu, &mut Static, 3.0);
     assert_eq!(s.watchdog_resets + s.illegal, 0);
     assert_eq!((cpu.bus.peek8(0x700), cpu.bus.peek8(0x7B0), cpu.bus.peek8(0x7E2)), (0xAA, 0xC6, 0x75), "KAM signature");
@@ -35,8 +35,8 @@ fn a9l_koeo_clean_pass_with_valid_kam() {
     harness::key_cycle(&mut cpu, KAM);
     let t0 = cpu.bus.periph.states;
     cpu.bus.periph.clear_lso_log();
-    harness::a9l_koeo_inputs(&mut cpu);
-    let s = harness::run_seconds(&mut cpu, &mut A9lBench::new(), 57.0);
+    common::koeo_inputs(&mut cpu);
+    let s = harness::run_seconds(&mut cpu, &mut common::bench(), 57.0);
     let blocks = harness::sto_blocks(&cpu, 5);
     show(&blocks);
     assert_eq!(s.watchdog_resets + s.illegal, 0);
@@ -81,7 +81,7 @@ fn a9l_koeo_default_inputs_report_sensor_faults() {
 fn a9l_sti_open_sends_no_codes_and_holds_mil_on() {
     let Some(rom) = common::a9l_image() else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    cpu.bus.periph.set_hsi_pins(a9l_pins::IDLE);
+    cpu.bus.periph.set_hsi_pins(0xFF);
     let s = harness::run_seconds(&mut cpu, &mut Static, 12.0);
     assert_eq!(s.watchdog_resets + s.illegal, 0);
     let blocks = harness::sto_blocks(&cpu, 5);

@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 51-54"
 
 [members.eecanalyzer-a9p]
 catch              = "A9P"
-image              = "public/eec-iv/eecanalyzer/GUF1/A9P.BIN"
+image              = "roms/A9P.BIN"
 size               = 57344
 sha256             = "0bc3ff6bec256d089b41b1d1c92ae732d4a2fb2eb651e5477affb308e7a2fb9c"
 calibration        = "5f0827c0c503f38c"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 51; roms/public/catalog.tsv row 49
 
 [members.eecanalyzer-a9t]
 catch              = "A9T"
-image              = "public/eec-iv/eecanalyzer/GUF1/A9T.BIN"
+image              = "roms/A9T.BIN"
 size               = 57344
 sha256             = "e8669717f76c18bec5946707e708574294639c36df9fb18740212e2c1fe362d4"
 calibration        = "3c2e317b7da3a377"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 52; roms/public/catalog.tsv row 50
 
 [members.eecanalyzer-c3w]
 catch              = "C3W"
-image              = "public/eec-iv/eecanalyzer/GUF1/C3W.BIN"
+image              = "roms/C3W.BIN"
 size               = 57344
 sha256             = "f805af597bfa4f4bda98f1049474a40feab3e14647bd70a201f2c6cc105314dc"
 calibration        = "f2fb00bd6ea906cf"
@@ -52,7 +52,7 @@ src                = "identity-golden.tsv row 53; roms/public/catalog.tsv row 51
 
 [members.eecanalyzer-c3w1]
 catch              = "C3W1"
-image              = "public/eec-iv/eecanalyzer/GUF1/C3W1.BIN"
+image              = "roms/C3W1.BIN"
 size               = 57344
 sha256             = "66b1ac2c94af8e7c226760602196853b788b64c8760a2915b472958adabb1c94"
 calibration        = "181bc9eb62897f2c"

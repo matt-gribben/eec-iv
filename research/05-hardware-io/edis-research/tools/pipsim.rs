@@ -10,7 +10,7 @@ fn main() {
     let pips: f64 = a.get(2).and_then(|s| s.parse().ok()).unwrap_or(2.0);
     let rpm: f64 = a.get(3).and_then(|s| s.parse().ok()).unwrap_or(1500.0);
     let secs: f64 = a.get(4).and_then(|s| s.parse().ok()).unwrap_or(4.0);
-    let p = if path.starts_with('/') { path.clone() } else { format!("{}/{}", edisscan::ROOT, path) };
+    let p = edisscan::resolve(path);
     let mut rom = std::fs::read(&p).unwrap();
     let mut ad = [0x200u16; 16];
     let mut regs = false;

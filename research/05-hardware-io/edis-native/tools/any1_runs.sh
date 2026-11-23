@@ -4,11 +4,11 @@
 # usage: any1_runs.sh BIN_DIR OUT_DIR
 #   BIN_DIR holds any1run and fdump built from this folder (see README.md); OUT_DIR receives one
 #   log per run, each starting with the command that produced it. Images are named relative to
-#   edisscan::ROOT (research/09-calibrations/roms/public).
+#   edisscan::ROOT (research/09-calibrations; each image sits beside its ledger).
 set -e
 B=$1; O=$2; mkdir -p "$O"
-A=eec-iv/eecanalyzer/ANY1
-IMG="$(cd "$(dirname "$0")/../../../09-calibrations/roms/public" && pwd)/$A/ANY1.bin"
+A=58665f2f/roms
+IMG="$(cd "$(dirname "$0")/../../../09-calibrations" && pwd)/$A/ANY1.bin"
 # Engine running: STI open and HSI4 (A/C) low, so the strategy is not in self-test (hsi=e7 grounds
 # STI and puts it in self-test: it re-initialises from 0x44AE and never closes the loop).
 RUNHSI="hsi=ef"
@@ -113,12 +113,11 @@ run egr_run $A/ANY1.bin 40 rpm=0.3:200,1.5:2500 $KAD ad=6:180 ad=7:180 $RUNHSI f
 # KOEO with no bench, long enough for the whole slow output (about 250 s)
 run koeo_default_long $A/ANY1.bin 330 hsi=f7 stob=7
 # spark-word stores of the other native strategies (wr= names the PC that writes each candidate)
-E=eec-iv/eecanalyzer
-run sparkword_anti $E/GHAJ0/ANTI.bin 4 pips=2 rpm=0.3:2500 ad=6:200 freq=2:159 wr=0238 wr=0338 samp=0238:sw samp=0338:sw every=1
-run sparkword_vet1 $E/VET1/VET1.BIN 4 pips=3 rpm=0.3:2500 wr=023c wr=033c samp=023c:sw samp=033c:sw every=1
-run sparkword_t4j1 $E/CZAW0/T4J1.BIN 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
-run sparkword_w4d2 $E/CZAW0/W4D2.bin 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
-run sparkword_dza1 $E/CZAJL/DZA1.bin 4 pips=4 rpm=0.3:1250 wr=0468 wr=0568 samp=0468:sw samp=0568:sw every=1
+run sparkword_anti GHAJ0/roms/ANTI.bin 4 pips=2 rpm=0.3:2500 ad=6:200 freq=2:159 wr=0238 wr=0338 samp=0238:sw samp=0338:sw every=1
+run sparkword_vet1 50a1cbf8/roms/VET1.BIN 4 pips=3 rpm=0.3:2500 wr=023c wr=033c samp=023c:sw samp=033c:sw every=1
+run sparkword_t4j1 CZAW0-e708e5b1/roms/T4J1.BIN 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
+run sparkword_w4d2 CZAW0-8c36ca25/roms/W4D2.bin 4 pips=3 rpm=0.3:2500 wr=0554 wr=0654 samp=0554:sw samp=0654:sw every=1
+run sparkword_dza1 CZAJL/roms/DZA1.bin 4 pips=4 rpm=0.3:1250 wr=0468 wr=0568 samp=0468:sw samp=0568:sw every=1
 # ---- EDIS E4 step R1: ANY1's ROM-held engine constants and the E4 proof's runs (../ANY1.md section 11)
 # spark-word clamp 0x58B2-0x58C9: min = [0xCE98] sign-extended (0), max = [0xCE99] zero-extended
 # (200 quarter-degrees); 0x0258 is stored before it, the SAW after it

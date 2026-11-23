@@ -245,7 +245,7 @@ fn clusters(eas: &BTreeSet<u16>) -> Vec<(u16, u16, usize)> {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     let path = &a[1];
-    let p = if path.starts_with('/') { path.clone() } else { format!("{}/{}", edisscan::ROOT, path) };
+    let p = edisscan::resolve(path);
     let rom = std::fs::read(&p).unwrap();
     let mut o = Opts {
         pips: 3.0,

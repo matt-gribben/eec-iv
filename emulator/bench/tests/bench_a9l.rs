@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 fn a9l() -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin");
-    p.exists().then_some(p)
+    common_rom("GUFB/roms/A9L.bin")
 }
 
 /// Start the engine on the dyno at 1800 RPM, then read the module's own RPM, run a table read and
@@ -61,7 +60,7 @@ fn script_through_the_binary() {
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join("dyno.jsonl");
     std::fs::write(&script, SCRIPT).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_eec-bench")).arg(&rom).arg("--script").arg(&script).output().unwrap();
+    let out = bench().arg(&rom).arg("--script").arg(&script).output().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(3), "one request fails on purpose\n{text}");
@@ -76,7 +75,7 @@ fn script_through_the_binary() {
 #[test]
 fn stdin_protocol_through_the_binary() {
     let Some(rom) = a9l() else { return };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_eec-bench")).arg(&rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut child = bench().arg(&rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(b"{\"cmd\":\"run\",\"seconds\":0.5}\n{\"cmd\":\"info\"}\n").unwrap();
     let out = child.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(0));
@@ -90,7 +89,7 @@ fn stdin_protocol_through_the_binary() {
 #[test]
 fn script_through_the_library() {
     let Some(rom) = a9l() else { return };
-    let mut s = Session::new();
+    let mut s = session();
     let full = format!("{{\"cmd\":\"load\",\"path\":{}}}\n{SCRIPT}", serde_json::to_string(rom.to_str().unwrap()).unwrap());
     let mut out = Vec::new();
     let served = serve(&mut s, full.as_bytes(), &mut out, Path::new(".")).unwrap();
@@ -116,8 +115,12 @@ impl Drop for TempDir {
     }
 }
 
+/// The binary, with no `EEC_LEDGERS_DIR` from the caller's shell: run from the crate's folder,
+/// its default ledger folder is the repository's.
 fn bench() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_eec-bench"))
+    let mut c = Command::new(env!("CARGO_BIN_EXE_eec-bench"));
+    c.env_remove("EEC_LEDGERS_DIR");
+    c
 }
 
 /// The same script through the binary twice gives the same bytes on stdout.
@@ -382,7 +385,7 @@ fn machine_state(s: &mut Session) -> (Vec<u8>, Registers, Vec<u8>, Vec<Json>) {
 #[test]
 fn a_replayed_log_gives_the_same_machine() {
     let Some(rom) = a9l() else { return };
-    let mut original = Session::new();
+    let mut original = session();
     let mut out = Vec::new();
     let served = serve(&mut original, proof_script(&rom, "[156]").as_bytes(), &mut out, Path::new(".")).unwrap();
     assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
@@ -399,7 +402,7 @@ fn a_replayed_log_gives_the_same_machine() {
     // Replay the saved text: the log response line as it is, and the same log as JSON lines.
     let as_lines: String = log["commands"].as_array().unwrap().iter().map(|c| format!("{c}\n")).collect();
     for text in [log_line.clone(), as_lines] {
-        let mut fresh = Session::new();
+        let mut fresh = session();
         let mut out = Vec::new();
         let r = replay(&mut fresh, text.as_bytes(), &mut out, Path::new(".")).unwrap();
         assert_eq!((r.responses, r.errors), (22, 0), "{}", String::from_utf8_lossy(&out));
@@ -418,7 +421,7 @@ fn a_replayed_log_gives_the_same_machine() {
     // use at 2000 RPM and 15-20 % throttle) gives a different machine.
     let changed = log_line.replace("\"bytes\":[156]", "\"bytes\":[170]");
     assert_ne!(changed, log_line);
-    let mut other = Session::new();
+    let mut other = session();
     let r = replay(&mut other, changed.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
     assert_eq!(r.errors, 0);
     let got = machine_state(&mut other);
@@ -452,7 +455,7 @@ fn an_edis_log_replays_to_the_same_machine() {
 {{"cmd":"run","seconds":0.3}}
 "#
     );
-    let mut original = Session::new();
+    let mut original = session();
     let mut out = Vec::new();
     let served = serve(&mut original, script.as_bytes(), &mut out, Path::new(".")).unwrap();
     assert_eq!(served.errors, 0, "{}", String::from_utf8_lossy(&out));
@@ -464,7 +467,7 @@ fn an_edis_log_replays_to_the_same_machine() {
     assert!(ign["defaults"].as_array().unwrap().iter().any(|d| d == "los_after"), "LOS entry is a default: {ign}");
     let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();
     let want = machine_state(&mut original);
-    let mut fresh = Session::new();
+    let mut fresh = session();
     let r = replay(&mut fresh, log_line.as_bytes(), &mut Vec::new(), Path::new(".")).unwrap();
     assert_eq!((r.responses, r.errors), (15, 0));
     let got = machine_state(&mut fresh);
@@ -481,7 +484,7 @@ fn replay_checks_the_image_and_stops_at_a_failure() {
     let Some(rom) = a9l() else { return };
     let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
     let wrong = format!("{{\"cmd\":\"load\",\"path\":{path},\"image_hash\":\"fnv1a64:0000000000000000\"}}\n{{\"cmd\":\"run\",\"seconds\":0.1}}\n");
-    let mut s = Session::new();
+    let mut s = session();
     let mut out = Vec::new();
     let r = replay(&mut s, wrong.as_bytes(), &mut out, Path::new(".")).unwrap();
     assert_eq!((r.responses, r.errors), (1, 1), "stopped after the load");
@@ -510,12 +513,75 @@ fn a_rom_argument_is_logged_with_an_absolute_path() {
     let out = child.wait_with_output().unwrap();
     let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
     let log = &lines[2];
-    let p = log["commands"][0]["path"].as_str().unwrap();
+    // [0] is the default ledger folder's request, logged ahead of the load.
+    assert_eq!(log["commands"][0]["cmd"], "ledgers");
+    let p = log["commands"][1]["path"].as_str().unwrap();
     assert!(Path::new(p).is_absolute(), "{p}");
     let dir = TempDir::new("abs");
     std::fs::write(dir.0.join("log.jsonl"), format!("{log}\n")).unwrap();
     let out = bench().current_dir(&dir.0).arg("--replay").arg("log.jsonl").output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stdout));
+}
+
+/// With no `--ledgers`, the binary reads the repository's ledger folder (found above its own
+/// folder) and answers no request for it, but logs it as an absolute `ledgers` request ahead of
+/// the load, so the log replays with the same ledgers from anywhere. `--no-ledgers`, and an empty
+/// `EEC_LEDGERS_DIR`, give none, logged as a `ledgers` request with `dir` null, so a replay of
+/// that log has none even where the default folder is found; `EEC_LEDGERS_DIR` names another
+/// folder. Those halves load a temp copy of A9L, which has no ledger beside it.
+#[test]
+fn default_ledgers_are_logged_for_replay() {
+    let Some(rom) = a9l() else { return };
+    let copy_dir = TempDir::new("default-ledgers-copy");
+    let copy = copy_dir.0.join("A9L.bin");
+    std::fs::copy(&rom, &copy).unwrap();
+    let run_on = |c: &mut Command, rom: &Path| {
+        let mut child = c.arg(rom).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(b"{\"cmd\":\"log\"}\n").unwrap();
+        parse_lines(&String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap())
+    };
+    let run = |c: &mut Command| run_on(c, &copy);
+    let lines = run_on(&mut bench(), &rom);
+    assert_eq!(lines.len(), 2, "the load and the log: no line for the default folder");
+    assert_eq!((lines[0]["cmd"].clone(), lines[0]["ledger"].clone(), lines[0]["a9l_features"].clone()), (json!("load"), json!("v3-2c550ab8f545f046"), json!(true)));
+    let logged = &lines[1]["commands"][0];
+    assert_eq!(logged["cmd"], "ledgers");
+    let dir = PathBuf::from(logged["dir"].as_str().unwrap());
+    assert!(dir.is_absolute(), "{}", dir.display());
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+    assert_eq!(dir.canonicalize().unwrap(), repo.canonicalize().unwrap());
+    // The log replays from a folder with no repository above it.
+    let t = TempDir::new("default-ledgers");
+    std::fs::write(t.0.join("log.jsonl"), format!("{}\n", lines[1])).unwrap();
+    let out = bench().current_dir(&t.0).arg("--no-ledgers").arg("--replay").arg("log.jsonl").output().unwrap();
+    let replayed = parse_lines(&String::from_utf8(out.stdout).unwrap());
+    assert_eq!(out.status.code(), Some(0), "{replayed:?}");
+    assert_eq!(replayed.iter().find(|l| l["cmd"] == "load").unwrap()["ledger"], "v3-2c550ab8f545f046");
+    // None, logged as `dir` null: replayed with the default folder found (run from the crate's
+    // folder), the session still has none.
+    for c in [bench().arg("--no-ledgers"), bench().env("EEC_LEDGERS_DIR", "")] {
+        let lines = run(c);
+        assert_eq!((lines[0]["ledger"].clone(), lines[0]["a9l_features"].clone()), (Json::Null, json!(false)));
+        assert_eq!(lines[1]["commands"][0], json!({"cmd":"ledgers","dir":null}));
+        assert_eq!(lines[1]["commands"][1]["cmd"], "load");
+        let t = TempDir::new("no-ledgers");
+        std::fs::write(t.0.join("log.jsonl"), format!("{}\n", lines[1])).unwrap();
+        let out = bench().arg("--replay").arg(t.0.join("log.jsonl")).output().unwrap();
+        let replayed = parse_lines(&String::from_utf8(out.stdout).unwrap());
+        assert_eq!(out.status.code(), Some(0), "{replayed:?}");
+        assert_eq!(replayed[0]["ledgers"], json!([]), "{replayed:?}");
+        let load = replayed.iter().find(|l| l["cmd"] == "load").unwrap();
+        assert_eq!((load["ledger"].clone(), load["a9l_features"].clone()), (Json::Null, json!(false)));
+    }
+    // Another folder: a copy of GUFB alone, as the session's only ledger.
+    let other = TempDir::new("env-ledgers");
+    std::fs::create_dir_all(other.0.join("GUFB")).unwrap();
+    for f in ["ledger.toml", "code.sig"] {
+        std::fs::copy(repo.join("GUFB").join(f), other.0.join("GUFB").join(f)).unwrap();
+    }
+    let lines = run(bench().env("EEC_LEDGERS_DIR", &other.0));
+    assert_eq!(lines[0]["ledger"], "v3-2c550ab8f545f046");
+    assert_eq!(PathBuf::from(lines[1]["commands"][0]["dir"].as_str().unwrap()), other.0);
 }
 
 /// The strategy-ledger requests over JSON: `ledger` returns the verified ledger and its file;
@@ -525,11 +591,11 @@ fn a_rom_argument_is_logged_with_an_absolute_path() {
 #[test]
 fn ledger_requests_through_json_and_replay() {
     let Some(rom) = a9l() else { return };
-    let mut s = Session::new();
+    let mut s = session();
     let base = Path::new(".");
     let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
     let names: Vec<&str> = help["ledger_commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["ledgers", "ledger"]);
+    assert_eq!(names, ["ledgers", "ledger", "ledger_write"]);
     assert_eq!(handle_line(&mut s, r#"{"cmd":"ledger"}"#, base).unwrap()["ok"], false, "no image yet");
     let load = json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string();
     handle_line(&mut s, &load, base).unwrap();
@@ -542,18 +608,22 @@ fn ledger_requests_through_json_and_replay() {
     assert_eq!(refused["error"], "load ledgers before the image");
     assert!(handle_line(&mut s, r#"{"cmd":"ledger","bogus":1}"#, base).unwrap()["error"].as_str().unwrap().contains("unknown field"));
 
-    // A directory of ledgers, logged and replayed.
+    // A directory of ledgers, logged and replayed, with a temp copy of A9L (the repository
+    // image has GUFB's own ledger beside it, which a load uses before any library's).
     let dir = TempDir::new("ledgers");
+    let copy = dir.0.join("A9L.bin");
+    std::fs::copy(&rom, &copy).unwrap();
+    let load = json!({"cmd":"load","path":copy.to_str().unwrap()}).to_string();
     let gufb = dir.0.join("GUFB");
     std::fs::create_dir_all(&gufb).unwrap();
-    let b = &eec_emu::ledger::BUILTIN[0];
-    std::fs::write(gufb.join("code.sig"), b.signature).unwrap();
-    let text = b.text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen("\"labels\", \"key_cycle\", ", "\"labels\", ", 1);
+    let source = PathBuf::from(&library().ledgers.iter().find(|l| l.strategy == "GUFB").unwrap().source);
+    std::fs::copy(source.with_file_name("code.sig"), gufb.join("code.sig")).unwrap();
+    let text = std::fs::read_to_string(&source).unwrap().replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen("\"labels\", \"key_cycle\", ", "\"labels\", ", 1);
     std::fs::write(gufb.join("ledger.toml"), text).unwrap();
     let mut s = Session::new();
     let r = handle_line(&mut s, r#"{"cmd":"ledgers","dir":"."}"#, &dir.0).unwrap();
     assert_eq!(r["ok"], true, "{r}");
-    assert_eq!(r["ledgers"][0]["builtin"], false);
+    assert_eq!(r["ledgers"][0]["origin"], "library");
     handle_line(&mut s, &load, &dir.0).unwrap();
     let kc = handle_line(&mut s, r#"{"cmd":"key_cycle"}"#, &dir.0).unwrap();
     assert!(kc["error"].as_str().unwrap().starts_with("key_cycle needs a key-cycle profile, and no strategy has one"), "{kc}");
@@ -567,7 +637,7 @@ fn ledger_requests_through_json_and_replay() {
     let l = handle_line(&mut fresh, r#"{"cmd":"ledger"}"#, &dir.0).unwrap();
     assert_eq!(l["short_name"], "A9X");
     // The binary's --ledgers.
-    let out = bench().arg("--ledgers").arg(&dir.0).arg(&rom).stdin(Stdio::null()).output().unwrap();
+    let out = bench().arg("--ledgers").arg(&dir.0).arg(&copy).stdin(Stdio::null()).output().unwrap();
     let lines = parse_lines(&String::from_utf8(out.stdout).unwrap());
     assert_eq!(out.status.code(), Some(0), "{lines:?}");
     assert_eq!((lines[0]["cmd"].clone(), lines[0]["ok"].clone()), (json!("ledgers"), json!(true)));
@@ -575,12 +645,80 @@ fn ledger_requests_through_json_and_replay() {
     assert_eq!(lines[1]["a9l_features"], false, "the directory's GUFB has no key-cycle profile");
 }
 
+/// `ledger_write` (ledger-format.md §14.12) on a temp copy of A9L: with the repository's
+/// ledgers it writes an extends ledger of GUFB beside the copy, and with `force_base` (on a
+/// second copy) a base ledger and its code signature; a later load reads each beside its image,
+/// the base ledger with no refusal. It is not logged.
+#[test]
+fn ledger_write_writes_beside_a_temp_copy() {
+    let Some(rom) = a9l() else { return };
+    let dir = TempDir::new("ledger-write");
+    std::fs::copy(&rom, dir.0.join("A9L-copy.bin")).unwrap();
+    std::fs::copy(&rom, dir.0.join("A9L-base.bin")).unwrap();
+    let base = dir.0.as_path();
+    let mut s = session();
+    assert_eq!(handle_line(&mut s, r#"{"cmd":"ledger_write"}"#, base).unwrap()["error"], "no image loaded (send a load command first)");
+    handle_line(&mut s, r#"{"cmd":"load","path":"A9L-copy.bin"}"#, base).unwrap();
+    let w = handle_line(&mut s, r#"{"cmd":"ledger_write","id":1}"#, base).unwrap();
+    assert_eq!((w["ok"].clone(), w["id"].clone(), w["form"].clone(), w["origin"].clone()), (json!(true), json!(1), json!("extends"), json!("written")), "{w}");
+    assert_eq!(PathBuf::from(w["path"].as_str().unwrap()), dir.0.join("A9L-copy.ledger.toml"));
+    let text = std::fs::read_to_string(dir.0.join("A9L-copy.ledger.toml")).unwrap();
+    assert!(text.contains("extends = \"v3-2c550ab8f545f046\""), "{text}");
+    let log = handle_line(&mut s, r#"{"cmd":"log"}"#, base).unwrap();
+    let names: Vec<&str> = log["commands"].as_array().unwrap().iter().map(|c| c["cmd"].as_str().unwrap()).collect();
+    assert_eq!(names, ["load"], "ledger_write is not logged");
+
+    handle_line(&mut s, r#"{"cmd":"load","path":"A9L-base.bin"}"#, base).unwrap();
+    let w = handle_line(&mut s, r#"{"cmd":"ledger_write","force_base":true}"#, base).unwrap();
+    assert_eq!((w["ok"].clone(), w["form"].clone()), (json!(true), json!("base")), "{w}");
+    assert!(dir.0.join("A9L-base.code.sig").is_file());
+    // A fresh session with no ledgers reads each written file beside its image: the base
+    // ledger with no refusal, and the extends ledger merged with nothing (an orphan).
+    let mut fresh = Session::new();
+    let info = handle_line(&mut fresh, r#"{"cmd":"load","path":"A9L-base.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger"].clone(), info["capabilities"].clone(), info["ledger_state"].clone()), (json!("v3-2c550ab8f545f046"), json!([]), json!("beside")), "{info}");
+    assert_eq!(PathBuf::from(info["ledger_source"].as_str().unwrap()), dir.0.join("A9L-base.ledger.toml"));
+    let info = handle_line(&mut fresh, r#"{"cmd":"load","path":"A9L-copy.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger"].clone(), info["ledger_state"].clone()), (json!("v3-2c550ab8f545f046"), json!("orphan")), "{info}");
+    // With the repository's ledgers, the extends ledger takes GUFB's profile.
+    let info = handle_line(&mut session(), r#"{"cmd":"load","path":"A9L-copy.bin"}"#, base).unwrap();
+    assert_eq!((info["ledger_state"].clone(), info["a9l_features"].clone()), (json!("beside"), json!(true)), "{info}");
+}
+
+/// `ledger_write` is refused when a ledger is already beside the image, and when the load path
+/// names no file (the image came from elsewhere).
+#[test]
+fn ledger_write_refuses_when_one_exists() {
+    let Some(rom) = a9l() else { return };
+    let base = Path::new(".");
+    let mut s = session();
+    // The repository image: GUFB's own ledger is beside it (`roms/../ledger.toml`).
+    let load = json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string();
+    handle_line(&mut s, &load, base).unwrap();
+    let r = handle_line(&mut s, r#"{"cmd":"ledger_write"}"#, base).unwrap();
+    let e = r["error"].as_str().unwrap();
+    assert!(e.starts_with("a ledger is already beside the image: ") && e.ends_with("GUFB/ledger.toml"), "{r}");
+    // A temp copy: the second write is refused, naming the first file.
+    let dir = TempDir::new("ledger-write-twice");
+    std::fs::copy(&rom, dir.0.join("A9L.bin")).unwrap();
+    handle_line(&mut s, r#"{"cmd":"load","path":"A9L.bin"}"#, &dir.0).unwrap();
+    assert_eq!(handle_line(&mut s, r#"{"cmd":"ledger_write"}"#, &dir.0).unwrap()["ok"], true);
+    let r = handle_line(&mut s, r#"{"cmd":"ledger_write","force_base":true}"#, &dir.0).unwrap();
+    assert_eq!(r["error"].as_str().unwrap(), format!("a ledger is already beside the image: {}", dir.0.join("A9L.ledger.toml").display()));
+    assert!(!dir.0.join("A9L.code.sig").exists());
+    // The file gone: refused, nothing written.
+    std::fs::remove_file(dir.0.join("A9L.bin")).unwrap();
+    let r = handle_line(&mut s, r#"{"cmd":"ledger_write"}"#, &dir.0).unwrap();
+    assert!(r["error"].as_str().unwrap().starts_with("ledger_write needs the loaded image's file: "), "{r}");
+    assert!(handle_line(&mut s, r#"{"cmd":"ledger_write","bogus":1}"#, &dir.0).unwrap()["error"].as_str().unwrap().contains("unknown field"));
+}
+
 /// E7 (ledger-format.md §14.9): `help` lists the strategy queries under `strategy_commands`;
 /// `strategies` and `strategy` answer over JSON before any `load`, check their fields, and are
 /// not logged.
 #[test]
 fn strategy_requests_through_json() {
-    let mut s = Session::new();
+    let mut s = session();
     let base = Path::new(".");
     let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
     let names: Vec<&str> = help["strategy_commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
@@ -589,8 +727,8 @@ fn strategy_requests_through_json() {
     assert_eq!(one["commands"][0]["fields"][0]["name"], "key");
     let l = handle_line(&mut s, r#"{"cmd":"strategies","id":3}"#, base).unwrap();
     assert_eq!((l["ok"].clone(), l["id"].clone()), (json!(true), json!(3)));
-    assert_eq!(l["strategies"][0]["key"], "v3-2c550ab8f545f046");
-    assert_eq!(l["strategies"][0]["vehicle"]["label"], "FACT");
+    let gufb = l["strategies"].as_array().unwrap().iter().find(|x| x["key"] == "v3-2c550ab8f545f046").expect("GUFB is listed");
+    assert_eq!(gufb["vehicle"]["label"], "FACT");
     let d = handle_line(&mut s, r#"{"cmd":"strategy","key":"v3-2c550ab8f545f046"}"#, base).unwrap();
     assert_eq!(d["ok"], true, "{d}");
     assert_eq!(d["features"]["ignition"]["label"], "FACT");
@@ -615,7 +753,7 @@ fn strategy_requests_through_json() {
 #[test]
 fn lookup_details_and_undefined_through_json() {
     let Some(rom) = a9l() else { return };
-    let mut s = Session::new();
+    let mut s = session();
     let base = Path::new(".");
     let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
     send(&mut s, &json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string());
@@ -640,8 +778,8 @@ fn lookup_details_and_undefined_through_json() {
     let log = send(&mut s, r#"{"cmd":"log"}"#);
     assert!(log["commands"].as_array().unwrap().iter().all(|c| c["cmd"] != "lookup_details" && c["cmd"] != "undefined"), "queries are not logged");
 
-    let Some(a9p) = common_rom("public/eec-iv/eecanalyzer/GUF1/A9P.BIN") else { return };
-    let mut s = Session::new();
+    let Some(a9p) = common_rom("d444a58c/roms/A9P.BIN") else { return };
+    let mut s = session();
     let send = |s: &mut Session, line: &str| handle_line(s, line, base).unwrap();
     send(&mut s, &json!({"cmd":"load","path":a9p.to_str().unwrap()}).to_string());
     send(&mut s, r#"{"cmd":"run","seconds":3}"#);
@@ -659,9 +797,31 @@ fn lookup_details_and_undefined_through_json() {
     assert!(brief["lookups"].as_array().unwrap().iter().all(|e| e.get("details").is_none()));
 }
 
+/// Image `rel` under `research/09-calibrations/` (each member image sits beside its ledger, as
+/// `<folder>/roms/<file>`). `None` only when that folder is absent (a checkout without the
+/// research tree); with it present, a missing image fails the test instead of skipping it.
+/// The repository's ledgers, read once at run time (nothing is compiled into the emulator).
+fn library() -> &'static eec_emu::ledger::Registry {
+    static REG: std::sync::OnceLock<&'static eec_emu::ledger::Registry> = std::sync::OnceLock::new();
+    REG.get_or_init(|| {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+        eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|rs| panic!("{}", rs.iter().map(|r| r.to_string()).collect::<String>()))
+    })
+}
+
+/// A session that matches images against [`library`].
+fn session() -> Session {
+    Session::with_registry(library())
+}
+
 fn common_rom(rel: &str) -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms").join(rel);
-    p.exists().then_some(p)
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+    if !corpus.is_dir() {
+        return None;
+    }
+    let p = corpus.join(rel);
+    assert!(p.is_file(), "{rel} is missing from the corpus at {}", corpus.display());
+    Some(p)
 }
 
 /// The DCL commands over JSON (docs/plans/dcl.md §5) on X1L with the research ledgers: help lists
@@ -674,11 +834,8 @@ fn common_rom(rel: &str) -> Option<PathBuf> {
 #[test]
 fn dcl_requests_through_json_and_replay() {
     let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
-    let x1l = research.join("roms/public/eec-iv/openeec-X1L/X1L.bin");
+    let Some(x1l) = common_rom("b35a6967/roms/X1L.bin") else { return };
     let Some(a9l) = a9l() else { return };
-    if !x1l.exists() {
-        return;
-    }
     let base = Path::new(".");
     let mut s = Session::new();
     let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();

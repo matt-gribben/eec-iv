@@ -12,6 +12,14 @@ import csv, os, re, sys
 root = sys.argv[1]
 B = os.path.join(root, 'research/05-hardware-io/boards/eec-iv/data')
 pub = os.path.join(root, 'research/09-calibrations/roms/public')
+# catalog.tsv column 2 is relative to research/09-calibrations/ (each member image sits beside its
+# ledger); the scan's output and data files name images by their catalogue path before that move,
+# which roms/MOVED.tsv gives.
+cal = os.path.join(root, 'research/09-calibrations')
+old_path = {}
+for _l in open(os.path.join(cal, 'roms/MOVED.tsv')).read().splitlines()[1:]:
+    _f = _l.split('\t')
+    old_path[_f[1]] = _f[0][len('public/'):]
 
 def tsv(path):
     return [l.rstrip('\n').split('\t') for l in open(path) if l.strip() and not l.startswith('#')]
@@ -20,7 +28,7 @@ cat = {}
 rows = [l for l in open(os.path.join(root, 'research/09-calibrations/strategy-catalog.tsv')) if not l.startswith('#')]
 for d in csv.DictReader(rows, delimiter='\t'):
     cat[d['key'][:11]] = d
-val = {r['path'][7:]: r['validation'] for r in csv.DictReader(open(os.path.join(pub, 'catalog.tsv')), delimiter='\t') if r['family'] == 'eec-iv'}
+val = {old_path[r['path']][7:]: r['validation'] for r in csv.DictReader(open(os.path.join(pub, 'catalog.tsv')), delimiter='\t') if r['family'] == 'eec-iv'}
 clock = {}
 for f in tsv(os.path.join(B, 'rpm_table_clock.tsv')):
     clock[f[0].strip()[7:]] = f[1].strip()
@@ -49,7 +57,7 @@ for f in tsv(os.path.join(B, 'demand_2pip_1500rpm_4s.tsv')):
     comp = 'DUCE' if ('0940' in a or '0f40' in a) else ('092F' if '092f' in a else '—')
     rp = '0930' if '0930' in a else '—'
     ck = re.search(r'cksum-OK (\S+)@', val.get(path, ''))
-    data = open(os.path.join(pub, 'eec-iv', path), 'rb').read()
+    data = open(os.path.join(cal, {o: n for n, o in old_path.items()}['eec-iv/' + path]), 'rb').read()
     ncal = data[0x21] if len(data) > 0x21 and data[0x20] == 8 else None
     d = cat.get(key, {})
     seen[key] = ([key, d.get('strategy_name', '?').split(' ')[0], d.get('cylinders', '?')[:2].strip(),

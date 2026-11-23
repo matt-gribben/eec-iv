@@ -395,9 +395,13 @@ mod tests {
     use std::path::PathBuf;
 
     fn a9l() -> Option<Machine> {
-        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin"));
-        let rom = Rom::from_path(path).ok()?;
-        let mut m = Machine::default();
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
+        // Skip only without the research tree; with it, a missing image fails the test.
+        if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+            return None;
+        }
+        let rom = Rom::from_path(path).expect("the A9L ROM is in the repository");
+        let mut m = crate::test_library::machine();
         m.load(rom).expect("A9L loads");
         Some(m)
     }

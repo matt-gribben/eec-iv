@@ -14,14 +14,16 @@
 #  - for every reference, the other members' values are printed (same, or the differing value),
 #    so a member that differs is visible.
 # Exits 1 if anything fails.
-import glob, re, sys
-ROOT = '09-calibrations/roms/public/eec-iv/'
+import glob, os, re, sys
+# A draft names its reference image by its catalogue path of the day, under roms/public/eec-iv/;
+# roms/MOVED.tsv maps that to the image's place beside its ledger (09-calibrations/<folder>/roms/).
+MOVED = {l.split('\t')[0]: l.split('\t')[1] for l in open('09-calibrations/roms/MOVED.tsv').read().splitlines()[1:]}
 MAX_PAIRS = 64
 total = 0
 for f in sorted(glob.glob('05-hardware-io/edis-native/drafts/*.toml')):
     s = open(f).read()
     img = re.search(r'reference image (\S+)\)', s).group(1)
-    rom = open(ROOT + img, 'rb').read()
+    rom = open('09-calibrations/' + MOVED['public/eec-iv/' + img], 'rb').read()
     rd = lambda a, w: rom[a - 0x2000] if w == 1 else rom[a - 0x2000] | rom[a - 0x1fff] << 8
     bad = []
     scalars = {}
@@ -97,7 +99,7 @@ def _falls(v, w, x_signed):
 
 
 def _reader(path):
-    rom = open('09-calibrations/roms/' + path, 'rb').read()
+    rom = open(path, 'rb').read()
 
     def rd(a, w, signed=False):
         v = rom[a - 0x2000] if w == 1 else rom[a - 0x2000] | rom[a - 0x1fff] << 8
@@ -111,7 +113,8 @@ for f in LEDGER_DRAFTS:
     d = tomllib.load(open(f, 'rb'))
     ref_key = d['identity']['reference']
     members = d['members']
-    readers = {k: _reader(m['image']) for k, m in members.items()}
+    # A member's image is relative to the ledger's own folder (ledger-format.md section 4.2).
+    readers = {k: _reader(os.path.join(os.path.dirname(f), m['image'])) for k, m in members.items()}
     rd0, size0 = readers[ref_key]
     bad = []
     report = []

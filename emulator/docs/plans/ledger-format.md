@@ -36,19 +36,12 @@ Labels in this document:
    moves unchanged into `src/toml.rs`, and `defs.rs` re-exports it. The ledger has its own
    walker (`src/ledger.rs`). It does not use `Doc` or `section()`, because `Doc` treats any
    sub-table with a `label` string as a curve.
-4. **The built-in GUFB ledger is compiled in with `include_str!`.** The tests and binaries need
-   no path. Other ledgers load from a directory. A directory ledger with the same key replaces
-   the built-in one.
-5. **Constants come from the ledger file through `build.rs`.**
-   - Unchanged tests use some A9L Rust items as compile-time constants (§7.3). Examples:
-     `A9L_LEDGER` in struct-update syntax, `A9L_KAM` passed by value, and `tables::GUFB` in
-     struct updates.
-   - A std-only `build.rs` generates these items from the ledger file, using the same parser
-     module (`#[path = "src/toml.rs"]`).
-   - That parser has no `crate::` dependencies (FACT (code): `defs.rs` lines 36-465 use only
-     `std::fmt`).
-   - The A9L values are then written in one place only, the ledger file.
-   - Production code never reads the generated items. It reads the parsed ledger.
+4. **No ledger is compiled in** (2026-11-23, `ledger-beside-rom.md` D7). Every ledger, GUFB's
+   included, is read from a library folder at run time (§1.2, §1.3). A plain session or UI
+   machine has no ledgers until one is loaded.
+5. **No constant is generated from a ledger.** The `build.rs` that generated GUFB items for the
+   tests is gone (§1.4). Tests read the GUFB ledger at run time and compare it with frozen
+   literals; production code reads the parsed ledger.
 6. **Capabilities are declared and checked.**
    - The file lists `capabilities = [...]`.
    - The loader refuses a declared capability whose required entries are missing, naming each
@@ -63,6 +56,20 @@ Labels in this document:
      it (§12.1).
 8. **Conflicts are labelled, not resolved.** Three are recorded: AM1/AM2, the Fmem bit names and
    Ectcnt (§11).
+9. **An image's own ledger may extend its strategy's** (2026-11-23, `ledger-beside-rom.md` U3).
+   An extends file beside a ROM names its parent by key (`extends = "v3-…"` or `"eecv-…"`) and
+   holds only that image's members, sources and vehicles. Everything else comes from the parent,
+   so a later fix to the parent reaches every child (§4.21).
+
+10. **A ledger can be written beside a ROM** (2026-11-23, `ledger-beside-rom.md` U4). eec-bench's
+    `ledger_write` and `eec-run --write-ledger` write `<stem>.ledger.toml` beside the image: an
+    extends file when the library knows its strategy, else a base ledger computed from the
+    image's bytes, with its `<stem>.code.sig` (§14.12).
+
+11. **A ROM's ledger is looked for beside it first** (2026-11-23, `ledger-beside-rom.md` U5).
+    `library::locate` reads the ledger beside the image's file, then the library's ledger of its
+    key (or EEC-V group), for the session, eec-bench and eec-run alike (§5.1). The UI keeps a
+    user index of every ledger it has read, by key (§1.6).
 
 ---
 
@@ -84,28 +91,20 @@ Labels in this document:
     `code.sig`.
   - For GUFB, `git mv emulator/src/signatures/gufb.sig research/09-calibrations/GUFB/code.sig`.
     It is the same bytes.
+- **Member images** sit in the folder's `roms/` subfolder, as `research/09-calibrations/<STRATEGY>/roms/<file>`,
+  and the members name them relative to the folder (§4.2). A group file's folder (§14.8) holds its
+  images the same way.
 - No other file in the folder is read by the core. The folder may also hold research notes, as
   the other strategy folders do.
 
-### 1.2 The built-in ledger
+### 1.2 No built-in ledger
 
-`src/ledger.rs` holds the built-in list. It is the only list:
-
-```rust
-pub struct Builtin { pub path: &'static str, pub text: &'static str, pub signature: &'static [u8] }
-
-pub const BUILTIN: &[Builtin] = &[Builtin {
-    path: "research/09-calibrations/GUFB/ledger.toml",
-    text: include_str!("../../research/09-calibrations/GUFB/ledger.toml"),
-    signature: include_bytes!("../../research/09-calibrations/GUFB/code.sig"),
-}];
-```
-
-- `Registry::builtin() -> &'static Registry` parses `BUILTIN` once, in a `OnceLock`.
-  - A built-in ledger that does not load is a bug. `builtin()` panics with the refusal text.
-  - The test `builtin_ledgers_load` (§12) shows the refusal first, so the panic is never the
-    first sign of the problem.
-- `path` is repo-relative. It is the ledger's `source` (it becomes `Definition.source`, §5.3).
+No ledger text and no `code.sig` is compiled into any binary (the owner's design of 2026-11-23,
+`ledger-beside-rom.md` D7 and D15): a `code.sig` holds the strategy's code bytes, and the
+program does not ship the corpus. `Registry::empty()` is the registry of a plain session
+(`Session::new()`) and of the UI before its library folders are read. The test
+`no_embedded_ledgers` (and its bench and UI copies) checks that no shipped binary holds a
+corpus key, member hash or code-signature slice.
 
 ### 1.3 Ledgers from a directory
 
@@ -113,22 +112,32 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
   1. Read every `root/*/ledger.toml` (one level deep), sorted by folder name so the order is
      deterministic.
   2. Read each folder's `code.sig`.
-  3. Start from the built-in ledgers. A directory ledger with the same `identity.key` replaces
-     the built-in one; any other directory ledger is added.
-  4. Two directory ledgers with the same key are refused, naming both paths.
+  3. Two directory ledgers with the same key are refused, naming both paths.
+  4. (Step 3 before 2026-11-23 started from the built-in ledgers; there are none now.)
   5. Refusals are collected per file. One bad file refuses the whole call, and every problem
      in every file is listed.
   6. (ledger-ext, §14.8) Read every `root/*/group.toml` into `Registry::groups`, apart from the
      ledgers. A folder may hold one of the two files, not both.
+  7. An extends file (§4.21) as `ledger.toml` or `group.toml` is refused with "an extends
+     ledger lives beside its ROM".
+- `Registry::scan_dirs(roots) -> (&'static Registry, Vec<Refusal>)` reads several roots the same
+  way, in the order given, but skips and reports what does not load: a bad file, and a key (or
+  group id) already taken from an earlier root, which keeps the first. The UI's library folders
+  and the default folder of `eec-bench` and `eec-run` load this way; an explicit `--ledgers`, the
+  `ledgers` command and the tests use the strict `load_dir`.
 - The result is leaked (`Box::leak`) so that sessions, engines and the UI can hold
   `&'static Registry` and `&'static StrategyLedger`. These are `Copy`, so snapshots stay cheap.
   A registry is loaded at most once per command, so the leak is bounded.
 - `source` for a directory ledger is the path as given, joined with `<folder>/ledger.toml`.
 - **Front ends:**
-  - Session: a new command `ledgers` with `{ "dir": "<path>" }` or `{ "dir": null }` (built-in
-    only). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
+  - Session: a new command `ledgers` with `{ "dir": "<path>" }` or `{ "dir": null }` (no
+    ledgers). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
     only before `load`; afterwards it is refused with "load ledgers before the image".
-  - `eec-bench`: `--ledgers DIR` sends that command first.
+  - `eec-bench`: `--ledgers DIR` sends that command first. Without it the default folder is
+    read (`library::default_folder`: `EEC_LEDGERS_DIR`, where an empty value means none, else
+    the first `research/09-calibrations` holding a strategy ledger above the current directory or
+    the executable) and logged as an absolute `ledgers` request, with no response line.
+    `--no-ledgers` reads none. A `load` still reads the ledger beside the image (§5.1).
   - Step 2: `ledgers` and `ledger` are not `session::Command` variants. The unchanged test
     `bench/tests/bench_a9l.rs` `every_command_round_trips_through_json` matches `Command` with no
     catch-all arm, counts 35 variants, and wants a sample for every `COMMANDS` row, so a new
@@ -137,39 +146,18 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
     `LEDGER_COMMANDS` (`help` lists it under `ledger_commands`). `load` clears the log, so the
     session logs the `ledgers` request ahead of every `load` instead; `--replay` then loads the
     same set. `Session::with_registry` gives a session a registry directly (the tests use it).
-  - `eec-run`: `--ledgers DIR`.
-  - UI: built-in only in 4a (no control).
+  - `eec-run`: `--ledgers DIR`, `--no-ledgers`, and the same default folder.
+  - UI: the library folders of its settings (`library = <path>` lines) and `EEC_LEDGERS_DIR`,
+    read with `scan_dirs` at start-up and again when File > Add Library Folder… adds one or File
+    > Library Folders removes one; a file that does not load gives one toast and a line on
+    stderr. Each scan replaces the user index's library lines (§1.6). An open reads the ledger
+    beside the ROM first and writes one where none is (§6.6).
 
-### 1.4 Generated constants (`build.rs`)
+### 1.4 Generated constants (deleted)
 
-`emulator/build.rs` uses std only:
-
-```rust
-#[allow(dead_code)] // the build script uses only part of the parser
-#[path = "src/toml.rs"]
-mod toml;
-```
-
-It reads `../research/09-calibrations/GUFB/ledger.toml` and writes
-`$OUT_DIR/builtin_gufb.rs`. It prints `cargo:rerun-if-changed` for the ledger, for
-`src/toml.rs` and for itself.
-
-- **Float output must round-trip.**
-  - The generator evaluates scales exactly as the runtime loader does: a number as parsed, and
-    `"a/b"` as `a / b` in f64.
-  - It writes every f64 with `{:?}`, which round-trips.
-  - So `A9L_LEDGER` compares equal to the parsed view (test G1).
-- **The generated file and `build.rs` must pass `cargo clippy --workspace --all-targets`.** If
-  a lint fires on generated literals, allow that one lint on the `include!` site only.
-
-- The generated file defines one module, `gufb`, with exactly the items in §7.3. The old paths
-  re-export them, for example `pub use crate::builtin::gufb::A9L_KAM;` in `harness.rs`.
-- **The generator reads only the keys it needs.** It panics with `ledger.toml line N: …` when one
-  is missing or malformed. Full validation is the runtime loader's job.
-  - The test `generated_items_equal_the_ledger` (§12) ties the two together.
-- **No value in the generated file is typed by hand.** Each one comes from a ledger key named in
-  §7.3. The exception is `a9l_pins::IDLE = 0xFF`, which means "every HSI input high" and holds
-  for any strategy.
+Until 2026-11-23 a `build.rs` generated GUFB items for the tests from the ledger file. It is
+deleted with the built-in ledger (§1.2): tests read the ledger at run time
+(`tests/common::{library, gufb, …}`) and compare it with frozen literals.
 
 ### 1.5 Identity scheme bump
 
@@ -180,7 +168,7 @@ When `identity::IDENTITY_SCHEME` changes:
      `src/signatures/gufb.sig`.
    - It prints the new key and the line to change.
 2. Edit `[identity] key` in `research/09-calibrations/GUFB/ledger.toml`.
-   - `tables::GUFB` follows, because it is generated from that key.
+   - Nothing else is edited: no key is compiled in.
    - Nothing is renamed.
 3. Tests that tie it together:
    - `tests/identity.rs:1298` and `:1334-1335` (existing): the key and the signature.
@@ -189,6 +177,39 @@ When `identity::IDENTITY_SCHEME` changes:
    - The loader refuses any ledger whose key scheme is not `IDENTITY_SCHEME`, with
      "key is scheme N; this build computes scheme M; regenerate". So a stale directory ledger
      is refused, not silently ignored.
+
+### 1.6 The user index (2026-11-23)
+
+The UI records every ledger it reads or writes beside a ROM, and every ledger of its library
+folders, in one small file: `library::Index` (`ledger-beside-rom.md` D17). It is a convenience,
+not the source of truth.
+
+- **Where.** `EEC_LEDGER_INDEX` when set (tests and shots set it), else `ledger-index` in the
+  app folder (`library::app_dir`: `~/Library/Application Support/eec-emu/` on macOS,
+  `$XDG_DATA_HOME/eec-emu/` elsewhere), next to the UI settings and the routines. The core takes
+  the path as an argument; only the binaries read the environment.
+- **Format.** A header line, then one tab-separated line per file:
+
+  ```
+  # eec-emu ledger index 1
+  library	ledger	v3-2c550ab8f545f046	/abs/…/GUFB/ledger.toml
+  library	group	eecv-NGIC9	/abs/…/NGIC9/group.toml	0=<sha256>,8=<sha256>
+  beside	ledger	v3-…	/abs/…/MyRoms/A9X.ledger.toml
+  beside	extends	v3-2c550ab8f545f046	/abs/…/MyRoms/A9L-copy.ledger.toml
+  ```
+
+  The fields are the scope (`library` or `beside`), the kind (`ledger`, `group` or `extends`),
+  the key (the strategy key, the EEC-V group id, or for an extends file the parent it names), the
+  absolute path, and for a library group its shared banks (bank in hex, then the sha256 of its
+  mapped 64 KB; §5.1).
+- **Updates.** `record_library` replaces every library line after a scan of the library
+  folders; `record_beside` adds (or moves to the end) the line of a file read or written beside a
+  ROM. `save` writes a temporary file and renames it into place; a failed write is ignored.
+- **Stale lines** are skipped on read and dropped on the next save: a missing file, a file that no
+  longer names the line's key, and a malformed line.
+- **Lookup** (`library::IndexLibrary`, the UI's `Library`): the library folders' ledgers first,
+  then the index's `beside` ledger and group lines, each file read on demand and cached by path,
+  modification time and length. An `extends` line is never a parent.
 
 ---
 
@@ -325,7 +346,8 @@ and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with
 A ledger has these sections, in this order. Only `[identity]`, one `[members.*]` and
 `[profile]` are required. Anything else is required only by a declared capability (§6).
 `[application.*]`, `[features]` and `[catalogue]` (ledger-ext, §14) follow `[sources]`; they
-describe the strategy and its vehicles and are never required.
+describe the strategy and its vehicles and are never required. An extends ledger holds
+`[identity]`, `[members.*]`, `[sources]` and `[application.*]` only (§4.21).
 
 ```
 schema = "ledger/1"
@@ -367,7 +389,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | Key | Type | Required | Notes |
 |---|---|---|---|
 | `catch` | string, ASCII alphanumeric | no (§14.7); `cal` needs it on the reference member | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). Left out when the file name is not a catch code. |
-| `image` | string | yes | Path relative to `research/09-calibrations/roms/`, as `tests/common::rom` takes it. |
+| `image` | string | yes | Path relative to the ledger's own folder, with no `..` component and no leading `/` (the loader refuses both). A repo image lives in the strategy folder's `roms/`, so it reads `roms/A9L.bin`. `research/09-calibrations/roms/MOVED.tsv` maps each image's earlier path under `roms/public/`. A ledger written beside its image (§14.12) sits in the image's folder, so its member reads just the file name (`image = "A9L-copy.bin"`). |
 | `size` | integer | yes | Bytes. |
 | `sha256` | string, 64 lowercase hex | yes for the reference member, else optional | |
 | `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
@@ -380,16 +402,16 @@ compute from the corpus):
 
 | id | catch | image | calibration | fingerprint | definition_checked |
 |---|---|---|---|---|---|
-| `openeec-a9l` | A9L | `public/eec-iv/openeec-A9L/A9L.bin` (sha256 `b65e5384…7b42e`, 32768) | `74a5214be4686901` | `ck@786a-resete15f86ff41b9fc5a` | true (`tests/tables_a9l.rs`) |
-| `dantob-a9l` | A9L | `public/eec-iv/dantob/0A9L/A9L.BIN` | `74a5214be4686901` | `ck@786a-…` | false |
-| `kvitek-a9l` | A9L | `public/eec-iv/kvitek/A9L.BIN` | `a76d7a790e34642e` | `ck@none-resete15f86ff41b9fc5a` | false |
-| `a3m` | A3M | `public/eec-iv/eecanalyzer/GUFB/A3M.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
-| `a3m1` | A3M1 | `…/GUFB/A3M1.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
-| `a3m2` | A3M2 | `…/GUFB/A3M2.BIN` | `686dc0fdbe1a0d80` | `ck@786a-…` | false |
-| `a9m` | A9M | `…/GUFB/A9M.BIN` | `9a48a93831c01cc3` | `ck@786a-…` | true (`tests/identity.rs:1381`) |
-| `d3d` | D3D | `…/GUFB/D3D.BIN` | `33ab13b49e0283e0` | `ck@786a-…` | false |
-| `s0z` | S0Z | `…/GUFB/S0Z.BIN` | `55405697fbc7415a` | `ck@none-…` | false |
-| `x3z` | X3Z | `…/GUFB/X3Z.BIN` | `8a0ad6b53ca02462` | `ck@786a-…` | false |
+| `openeec-a9l` | A9L | `roms/A9L.bin` (sha256 `b65e5384…7b42e`, 32768) | `74a5214be4686901` | `ck@786a-resete15f86ff41b9fc5a` | true (`tests/tables_a9l.rs`) |
+| `dantob-a9l` | A9L | `roms/dantob-a9l.BIN` | `74a5214be4686901` | `ck@786a-…` | false |
+| `kvitek-a9l` | A9L | `roms/kvitek-a9l.BIN` | `a76d7a790e34642e` | `ck@none-resete15f86ff41b9fc5a` | false |
+| `a3m` | A3M | `roms/A3M.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m1` | A3M1 | `roms/A3M1.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m2` | A3M2 | `roms/A3M2.BIN` | `686dc0fdbe1a0d80` | `ck@786a-…` | false |
+| `a9m` | A9M | `roms/A9M.BIN` | `9a48a93831c01cc3` | `ck@786a-…` | true (`tests/identity.rs:1381`) |
+| `d3d` | D3D | `roms/D3D.BIN` | `33ab13b49e0283e0` | `ck@786a-…` | false |
+| `s0z` | S0Z | `roms/S0Z.BIN` | `55405697fbc7415a` | `ck@none-…` | false |
+| `x3z` | X3Z | `roms/X3Z.BIN` | `8a0ad6b53ca02462` | `ck@786a-…` | false |
 
 The `…` in the table only shortens this document. Write the full strings in the file.
 
@@ -1068,13 +1090,140 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   value the record does not give left as a commented line for the author; it writes nothing to
   the ledger. That action is UI and session code (§6.6, §8), outside this format.
 
+### 4.21 Extends ledgers (2026-11-23)
+
+An extends ledger names a strategy ledger (or an EEC-V group file) as its parent and adds one
+image's member entry, or a few. It lives beside its ROM, never in a library folder. The
+beside-ROM lookup writes it when the library already knows the image's strategy
+(`ledger-beside-rom.md` D4, D5).
+
+```toml
+schema = "ledger/1"
+
+[identity]
+extends = "v3-2c550ab8f545f046"      # or "eecv-NGIC9" in a group-style file
+label   = "FACT"
+src     = "the image's identity scheme 3 key equals the parent's (computed by eec-emu)"
+
+[members.a9l-copy]
+image              = "A9L-copy.bin"
+size               = 32768
+sha256             = "…"
+calibration        = "74a5214be4686901"
+fingerprint        = "ck@786a-resete15f86ff41b9fc5a"
+definition_checked = false
+label              = "FACT"
+src                = "computed from the image by eec-emu"
+```
+
+**The file** (`ExtendsFile::parse(text, source)`):
+- **Sections.** `[identity]`, `[members.*]`, `[sources]` and `[application.*]` only. Every other
+  known section is refused at its line with "an extends ledger takes [<section>] from its parent".
+  This covers `[profile]`, `[signals]`, every definition section, `[plant*]`, `[self_test]`,
+  `[bench]`, `[readings]`, `[phase]`, `[dcl*]`, `[features]` and `[catalogue]`. A reserved section
+  (§4.18) and an unknown one are refused as in a ledger.
+- **Identity.** `extends`, plus the Form A keys (`label` and `src` required as in §4.1).
+  - `key`, `group`, `strategy`, `name`, `short_name`, `signature` and `reference` are refused
+    with "an extends ledger takes its identity from <extends>".
+  - `extends` is a strategy key of this build's scheme (another scheme is refused as
+    `identity.key` is, §1.5) or an EEC-V group id `eecv-<strategy>`.
+- **Members.** At least one. Under a strategy key they take the §4.2 form, so `calibration`,
+  `fingerprint` and `definition_checked` are required. Under a group id they take the §14.8
+  form, where those three are refused. `image` is relative to the extends file's own folder.
+- **Sources and `src`.** Every `S-…` token in a `src` names an entry of this file's own
+  `[sources]`. The parent is not read when the file is checked.
+- **Applications.** An application's `members` may name this file's members only.
+- **Read alone.** `StrategyLedger::parse` and `StrategyGroup::parse` refuse an extends file with
+  one problem at `identity.extends`. In a library folder (`load_dir`, `scan_dirs`) the problem
+  reads "an extends ledger lives beside its ROM". `ledger::extends_of(text)` tells an extends
+  file apart without walking it.
+
+**The merge** (`StrategyLedger::with_parent(&child, &parent)`, and
+`StrategyGroup::with_parent` for a group-style child):
+
+| What | Merged value |
+|---|---|
+| Key (or group id), `strategy`, `name`, `short_name`, signature, identity label and `src` | the parent's |
+| Definition, every entry, `[profile]` and its capabilities, `[features]`, `[catalogue]` | the parent's |
+| Members | the child's, then the parent's. The reference member stays the parent's, so `member_for` (§5.2) finds the child's member first for an image both list |
+| `[sources]` | the parent's, then the child's tokens the parent lacks |
+| Applications | the parent's, then the child's. One with no `members` is given its own file's members, so neither file's vehicle facts claim the other's images |
+| Conflicts | the child members', then the parent's |
+| `source`, `origin`, the file (`file()`, the `file` JSON) | the child's |
+
+`tree` stays the parent's parsed file, where the entries are, for copy-details. A member's `image`
+stays relative to the folder of the file that lists it: a child member's to the extends file's
+folder, a parent member's to the folder of `extends.parent`'s source. The merged ledger's
+`extends` is `Some(Extension { key, parent: ParentState::Found(<parent source>), file })`.
+
+**Refused merges**, each naming the child file and the parent's:
+- The parent is not the strategy `extends` names.
+- The parent is an extends ledger itself: "extends is one level".
+- The kinds differ: a strategy key needs a ledger and a group id needs a group file.
+- A child member id is also a parent member id. A child member may repeat a parent member's
+  `sha256`.
+- An application id is in both files.
+- A source token is in both files with different texts.
+
+**No overrides.** A child changes nothing the parent defines, so a later fix to the parent reaches
+every child.
+
+**Orphan** (`StrategyLedger::orphan(&child)`, `StrategyGroup::orphan`, used when no parent is
+found):
+- A ledger orphan has the key from `extends`, and its `strategy` and `short_name` are the key's
+  first 8 hex digits.
+- A group orphan has the group id, with the group's name as `strategy` and `short_name`.
+- It holds the child's members (the first is the reference), its sources and its applications.
+- It has no signature, definition, entry, features or catalogue, and no capability.
+- `extends.parent` is `ParentState::Missing`.
+
+**JSON.** The `ledger` response (§8) gains `"extends": { "key", "parent_source" }` after `origin`,
+only for an extends ledger. `parent_source` is `null` for an orphan. Every other ledger's
+response keeps its keys.
+
 ---
 
 ## 5. Identity and matching
 
 ### 5.1 Matching an image to a ledger
 
-`Registry::match_image(bus, map, id) -> LedgerMatch`. It is the same logic as
+**The ledger beside the ROM comes first** (2026-11-23, `ledger-beside-rom.md` D4, D13, U5).
+`library::locate(rom_path, image, lib) -> Located` (and `locate_probe`, for an image already
+walked) reads only, and the session's `load`, eec-bench (through the session), eec-run and the UI
+all call it:
+
+1. **Beside the ROM** (only when a path is given): the first of these files that exists is "the
+   ledger beside the ROM":
+   1. `<stem>.ledger.toml` or `<stem>.group.toml` in the ROM's folder: the image's own file;
+   2. `ledger.toml` or `group.toml` in the ROM's folder;
+   3. `../ledger.toml` or `../group.toml`, only when the ROM's folder is named `roms`: the
+      strategy folder's own file, read with the folder check of a library (§1.1).
+
+   It is used when it loads and **verifies** against the image: a ledger when the image's key
+   is its key; a group file when the image's sha256 is a member's, or the image holds the group's
+   shared banks (below). An extends file (§4.21) is merged with its parent from `lib`, or is an
+   orphan when the parent is not there. A file the library also holds is the library's own
+   ledger, not a second copy. A file that does not verify, or does not load, is a **mismatch**:
+   the image's own file (1) stops the lookup (`MismatchStop`), because the file names this
+   image and the user decides; a shared file (2 or 3) is passed over (`Mismatch`, with what the
+   lookup found next).
+2. **The library:** the ledger whose key is the image's, else an EEC-V group of which the image
+   is a member (tier 1, by sha256), else a group whose shared banks the image holds (tier 2).
+   A group's **shared banks** are the banks (by `image::classify`) whose bytes are identical in
+   every member image found under the group's folder, computed when the folder is read; a group
+   with fewer than two such images has none. In the repository only NGIC9, NGICA and CVAF1 have
+   shared banks: CDAN4 and CCAQA mix code and calibration in bank 1, so a new calibration of
+   those groups is not found until 8065 code has a key.
+3. **Unknown** otherwise.
+
+An 8065 image keeps its walk's key in the lookup: P3MA's ledger is keyed on P3M's walk.
+
+The ledger found gives the profile. The definition side is then as below: a found ledger with a
+`definition` is the Verified match, and `Registry::related` over the session's ledgers covers an
+image with no ledger or a stub.
+
+`Registry::match_image(bus, map, id) -> LedgerMatch` (the key half of the library step, plus
+the related search) is what the UI and the definition helpers below still call. It is the same logic as
 `tables::match_definition` today (FACT (code), `tables.rs:602-622`), over ledgers:
 
 1. **Verified:** a ledger whose `identity.key` equals `id.key()`, with the same scheme and id.
@@ -1092,14 +1241,14 @@ but the ledger does not define, and none will be added: the loader refuses unkno
 - **Only a Verified match gives a profile.** A Related ledger is reported (`nearest` = the
   signature name, which is `identity.strategy`) and nothing else. A9L2 stays refused, as
   today.
-- **`tables::match_definition`** becomes a thin wrapper:
-  `Registry::builtin().match_image(...)` mapped to `DefinitionMatch`. A Related ledger with no
+- **`tables::match_definition(reg, …)`** is a thin wrapper:
+  `reg.match_image(...)` mapped to `DefinitionMatch`, over the registry it is given. A Related ledger with no
   `definition` capability is not reported as a related *definition*.
   - Its signature and its text (`describe()`) are unchanged. Tests pin them:
     `tests/identity.rs:917,965,1316`; `tests/session_a9l.rs:363-380`.
-- **`definition_for(bus)` and `definition_for_identity(id)`** return the Verified ledger's
-  `Definition`.
-- **`builtin()`** returns the built-in ledgers' definitions, in `BUILTIN` order.
+- **`definition_for(reg, bus)` and `definition_for_identity(reg, id)`** return the Verified
+  ledger's `Definition`.
+- **`definitions(reg)`** returns the registry's definitions, in registry order.
 
 ### 5.2 Members are evidence, not a match
 
@@ -1115,6 +1264,10 @@ but the ledger does not define, and none will be added: the loader refuses unkno
   FACT: GUFB needs this rule. openeec-a9l and dantob-a9l share calibration `74a5214be4686901`
   (sizes 32768 and 57344), and a3m and a3m1 share `53f9894cb8c250bc` (both 57344; only the
   `sha256` tells them apart).
+- **A child's members** (§4.21). An extends ledger's members are its own, then its parent's, so
+  rule 1 finds the child's member for an image both list. The child member carries the image's
+  own `calibration`, and the parent's definition applies by key, as for every member.
+  `definition_checked = false` says no test has seen that image look the tables up.
 
 ### 5.3 `Definition` from a ledger
 
@@ -1234,7 +1387,8 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 
 - `{list}` names every ledger in the session's registry that declares the capability. Each is
   written `{identity.strategy} ({identity.short_name})`, in registry order, joined with ", ",
-  with " or " before the last. With the built-in registry it is `GUFB (A9L)`.
+  with " or " before the last. With the repository's ledgers it is `GUFB (A9L)`. A plain session
+  has no ledgers, so its refusals take the list-empty form: that is the default.
 - `{a noun}`:
   - `an engine` for `plant engine`;
   - `a bench` for `plant bench`;
@@ -1257,6 +1411,12 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - **New keys:**
   - `ledger`: the Verified ledger's key, or `null`;
   - `capabilities`: names in `Capability::ALL` order; empty when there is no Verified ledger.
+  - `ledger_source` (2026-11-23, §5.1): the file that decided where the ledger came from: the
+    file beside the image (also when it did not match), or the library ledger's source; `null`
+    when nothing was found.
+  - `ledger_state`: `"beside"`, `"library"`, `"mismatch"`, `"orphan"` (an extends file beside the
+    image whose parent is not in the session's ledgers) or `"none"`. For an EEC-V group both keys
+    are set and `ledger` stays `null`.
 
 ### 6.6 UI gates
 
@@ -1264,11 +1424,15 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 
   ```rust
   pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch, KeySwitch }
-  pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
+  pub fn gate(c: Control, verdict_ok: bool, matched: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 
-  It returns the tooltip on refusal: `Unknown strategy` first, then the capability's tooltip
-  from §6.1.
+  It returns the tooltip on refusal. A matched profile that lacks the capability gives that
+  capability's tooltip from §6.1, even when the identity walk failed (P3MA, a stub matched by its
+  key), and so does a matched strategy with no profile (`matched`: an EEC-V group, whose 8065
+  code the identity walk cannot follow); otherwise a failed walk gives `Unknown strategy`, and no
+  profile the capability's tooltip (`gates::lacks`, 2026-11-23; before, `Unknown strategy` came
+  first).
 - **Every control in the list renders disabled with that tooltip.** Each one stays visible: the
   Vehicle selector is shown always, with Bench and Engine disabled.
 - Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity
@@ -1304,6 +1468,35 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   None of these is replaced by other prose. ui-polish §1 is the rule; 4a removes only the
   strings tied to the gates it moves, and §10.6 lists them.
 
+- **Opening a ROM (2026-11-23, `ledger-beside-rom.md` U6).** `Machine::load` finds the strategy
+  with `library::locate` (§5.1), through the library folders and then the user index
+  (`IndexLibrary`, §1.6). The app gives the machine the index (`Machine::set_index`); with it an
+  open also writes:
+  - nothing when a ledger is beside the ROM, or when the image's own `S.ledger.toml` does not
+    match it (the user decides);
+  - otherwise `library::ledger_to_write`: an extends ledger (§4.21) of the strategy the library
+    or the index holds, else a base ledger (§14.12), as `S.ledger.toml` beside the ROM. A shared
+    `ledger.toml` of another strategy is passed over: the written file is used, and the open keeps
+    the mismatch mark (the next open reads the written file);
+  - a folder that cannot be written keeps the ledger in memory (`library::in_memory`, origin
+    `memory`) and gives one Info toast per folder, "Ledger kept for this session", the folder on
+    stderr;
+  - nothing for an image whose ledger is refused (it does not load, or a base ledger of an image
+    whose identity verdict is not ok): the ROM runs with what the lookup found.
+
+  What was read or written beside a ROM is recorded in the index. A machine with no index (every
+  unit test) only reads. Nothing here fails a load.
+- **The identity card.** A click on the ROM chip opens a popover. `gates::identity_rows` builds
+  its rows: Strategy (`short_name`, then the strategy in brackets when it differs), Vehicle (the
+  summary of the application covering the image's member, else the strategy's first, cut at its
+  first `;`; `--` when it holds UNKNOWN), Ledger ("Beside ROM", "Library", "Written", "This
+  session", "Does not match", "Parent not found"; the file in the tooltip), Library (the folder
+  count; the paths in the tooltip), then Definition, Dashboard, Self-test, Key cycle, Engine and
+  DCL: a tick when declared, else `--` with the capability's tooltip (`gates::lacks`). The rows
+  are text, never controls. The chip carries a mark only when the file beside the ROM does not
+  match it ("Ledger does not match this ROM") or extends a strategy the app does not hold
+  ("Parent ledger not found").
+
 ---
 
 ## 7. Core API
@@ -1314,12 +1507,12 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   `ParseError`, `parse_toml`.
   - `defs.rs` adds `pub use crate::toml::{…}`, so `defs::parse_toml` and the other paths still
     work.
-  - The module must not use `crate::`, because `build.rs` includes it.
+  - The module uses only `std` (a `build.rs` once included it; it is deleted, §1.4).
 - **`src/ledger.rs`.** It holds:
   - the walker;
   - `StrategyLedger`, `Registry`, `LedgerMatch`, `Capability`, `Profile`, `Addr` and `Pin`;
   - the profile structs;
-  - `BUILTIN`, `CONSUMERS`;
+  - `CONSUMERS`;
   - `read_ram(&RamEntry, &Cpu) -> f64` and the readings evaluation.
   - It reuses `defs::{Label, unit_si, Refusal, Problem}`. Refusals use layer `"ledger"`, and
     `Problem.field` is the entry path (`table.spark_base.scale`, `profile.kam`,
@@ -1327,15 +1520,15 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - **One `Width`.** `tables::Width` stays the enum, and `defs::Width` becomes
   `pub use crate::tables::Width`. `tests/defs_files.rs` uses `Width::Byte`/`Word` through
   `defs`, and the variants are the same.
-- **`src/builtin.rs`.** It is `include!(concat!(env!("OUT_DIR"), "/builtin_gufb.rs"))`, giving
-  `pub mod gufb`.
+- **`src/library.rs`** (2026-11-23): where ledgers are found at run time (the repository
+  folder, `EEC_LEDGERS_DIR`, the app folder) and the needles of the no-embedded test.
 - `src/signatures/` is deleted after the `git mv`.
 
 ### 7.2 `StrategyLedger`
 
 ```rust
 pub struct StrategyLedger {
-    pub source: String, pub builtin: bool,
+    pub source: String, pub origin: Origin,     // library, beside, written, memory
     pub key: StrategyKey, pub strategy: String, pub name: Option<String>, pub short_name: String,
     pub signature: Option<CodeSignature>,         // None only with no capability (§14.7)
     pub members: Vec<Member>, pub reference: usize,
@@ -1348,7 +1541,8 @@ pub struct StrategyLedger {
     pub profile: Profile,
     pub conflicts: Vec<(String, String)>,         // (entry path, text), file order
     pub description: Description,                 // vehicles, features, catalogue (§14)
-    pub tree: toml::Table,                        // the parsed file, for JSON (§8)
+    pub tree: toml::Table,                        // the parsed file of the entries (the parent's for an extends ledger)
+    pub extends: Option<Extension>,               // Some for an extends ledger (§4.21): key, parent state, its own file
 }
 
 pub struct Registry {
@@ -1366,54 +1560,19 @@ pub struct Registry {
   - `LedgerRef(&'static StrategyLedger)` is `Copy`. Its `Debug` prints
     `LedgerRef(v3-2c550ab8f545f046)`, so `EngineConfig`'s `Debug` stays short and comparable
     (§12, G4).
-  - `EngineConfig::default()` uses the built-in GUFB ledger. So does `EngineSim::a9l()`, which
-    is `EngineSim::for_ledger(Registry::builtin().by_key(GUFB))`.
+  - There is no default ledger: `EngineConfig::for_ledger(l)` and `EngineSim::for_ledger(l)` take
+    one.
 
-### 7.3 Generated compatibility items (the complete list)
+### 7.3 Generated compatibility items (deleted)
 
-Unchanged tests use these as constants (FACT (code), grep of `tests/`, `bench/tests/` and the
-in-source tests). Each one is generated from the named ledger key.
-
-| Item (path kept) | Type | From |
-|---|---|---|
-| `tables::GUFB` | `const StrategyKey` | `identity.key` |
-| `defs::A9L_LEDGER` | `static Ledger` (`catch`, `strategy`, `curves: &'static [LedgerCurve]`) | the `cal` view (§9) of the reference member: `identity.strategy`, the member's `catch`, every function with `role`, in file order |
-| `engine::MAF_CURVE` | `const [(u16, u16); N]` | `function` with role `maf.curve`, `reference` |
-| `engine::THERMISTOR` | `const [(u8, i8); N]` | role `thermistor.curve`, `reference` (Y as `u8 as i8`) |
-| `engine::INJ_OFFSET` | `const [(u8, u8); N]` | role `injectors.dead_time`, `reference` |
-| `engine::a9l_cal::{HPHIDRES, PIPSC}` | `const u16` | the `addr` of `[plant.ignition] selector` and `pips_per_cycle` |
-| `engine::pins::{PIP, BP, VSS, IDM}` | `const u8` | signals `pip`, `bp`, `vss`, `idm` (`hsi`) |
-| `engine::pins::OWNED` | `const u8` | `[plant] driven_hsi` mask |
-| `engine::pins::{SPOUT, INJ}` | `const u8`, `const [u8; N]` | signals `spout`, `inj1`… (`hso`) |
-| `engine::pins::{TAR, VCAL, VPWR, SCCS, EGO2, MAF, TP, ECT, ACT, NDS, EGO1, EVP}` | `const usize` | the signals of those names (`ad`) |
-| `engine::pins::OWNED_AD` | `const u16` | `[plant] driven_ad` mask |
-| `engine::pins::{LSO_EVR, LSO_ISC}` | `const u8` | signals `evr`, `isc` (`lso`) |
-| `harness::A9L_KAM` | `const RangeInclusive<u16>` | `[profile] kam` |
-| `harness::A9L_BP_HALF_PERIOD` | `const u64` | `[bench] bp_half_period_states` |
-| `harness::A9L_KOEO_AD` | `const [(usize, u16); N]` | `[bench] koeo_ad_counts`, signals resolved to `ad` channels |
-| `harness::a9l_pins::IDLE` | `const u8` | `0xFF` (all inputs high; not strategy data) |
-| `harness::a9l_pins::STI_GROUNDED` | `const u8` | `!(1 << sti hsi)` |
-| `harness::a9l_pins::BP` | `const u8` | `[bench] bp` signal `hsi` |
-| `harness::A9lBench::{PORT_0930, PORT_092F}` | assoc `const u16` | signals `fpm`, `am1_port` port addresses |
-
-**Rules:**
-
-1. **No production code reads a generated item.** Production means non-test code in `src/`
-   (bins included), `bench/src` and `ui/src`. The only exceptions are the re-export lines and
-   the `pub mod pins` / `a9l_pins` / `a9l_cal` wrappers. Production reads the parsed ledger
-   through `Profile`.
-2. **These functions keep their signatures** and become wrappers over the built-in GUFB ledger:
-   - `tables::a9l()`, `gufb_signature()`;
-   - `EngineSim::a9l()`, `IoMap::a9l()`, `A9lReadings::read(cpu)`;
-   - `A9lBench::new()`, `harness::a9l_koeo_inputs(cpu)`;
-   - `thermistor_counts`, `maf_counts`, `injector_dead_time`.
-
-   Production calls the profile-taking forms instead: `EngineSim::for_ledger`,
-   `IoMap::from_profile`, `A9lReadings::read_with(&DashboardProfile, &Cpu)`,
-   `A9lBench::from_profile(&BenchProfile)`, and the curve helpers on `EngineProfile`.
-3. **Names stay** even where they say A9L (`A9lReadings`, `A9lBench`, `a9l_koeo_inputs`, the
-   `a9l_readings` command, `ignition_from_a9l_calibration`). Tests pin them. Doc comments change
-   to describe the profile, not A9L.
+The items once generated from the GUFB ledger (`tables::GUFB`, `defs::A9L_LEDGER`, the plant
+curves, pins, KAM range and bench values) and the wrappers over a built-in GUFB
+(`tables::a9l`, `EngineSim::a9l`, `EngineConfig::default`, `A9lBench::new`,
+`A9lReadings::read`, `a9l_koeo_inputs` and the curve helpers) are deleted with the built-in
+ledger (§1.2). Tests read the ledger at run time; production code calls the profile-taking
+forms (`EngineSim::for_ledger`, `A9lReadings::read_with`, `A9lBench::from_profile`, the
+`EngineProfile` curve helpers). Names that say A9L (`A9lReadings`, `A9lBench`, the
+`a9l_readings` command) stay.
 
 ---
 
@@ -1426,8 +1585,8 @@ in-source tests). Each one is generated from the named ledger key.
     "key": "v3-2c550ab8f545f046",
     "strategy": "GUFB",
     "short_name": "A9L",
-    "source": "research/09-calibrations/GUFB/ledger.toml",
-    "builtin": true,
+    "source": "/…/research/09-calibrations/GUFB/ledger.toml",
+    "origin": "library",
     "match": { …match_value as in info.definition_match… },
     "member": "openeec-a9l",
     "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"],
@@ -1443,6 +1602,9 @@ in-source tests). Each one is generated from the named ledger key.
     be set (A9L2 with the research ledgers loaded: its stub's key, and GUFB's).
   - Step 2: `related` is always present (after `match`; `null` unless a related ledger), so the
     keys are the same in every response.
+  - An extends ledger (§4.21) adds `"extends": { "key", "parent_source" }` after `origin`.
+    `parent_source` is `null` for an orphan, and `file` is the extends file itself. No other
+    ledger has the key.
 - **Tree mapping** (lossless, file order):
 
   | TOML | JSON |
@@ -1460,7 +1622,7 @@ in-source tests). Each one is generated from the named ledger key.
 - **`info`** gains `ledger` and `capabilities` (§6.5).
 - **`strategies`** and **`strategy {key}`** (ledger-ext): the registry's strategies with their
   vehicles and features, for the strategy browser (§14.9).
-- **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "builtin" }, …] }`
+- **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "origin" }, …] }`
   or the refusal list. ledger-ext: it also gives `"groups": [{ "group", "strategy", "source" }, …]`,
   the EEC-V group files (§14.8), `[]` when there are none.
 - **Writing a ledger from JSON** (`define`, `export definition`) is phases 4b and 6. 4a defines
@@ -1498,8 +1660,8 @@ in-source tests). Each one is generated from the named ledger key.
   - the first segment must equal that view's `strategy`. Otherwise the build is refused on field
     `strategy` with "the ledger for A9L is strategy GUFB, not GUFX".
   - A `strategy` with no `/` names only the catch, and is not checked against a strategy.
-- **`defs::A9L_LEDGER`** is the generated static (§7.3). The test G1 (§12) asserts it equals
-  `Registry::builtin().cal_ledgers()[0]`.
+- **GUFB's `cal:` view** is `Registry::cal_ledgers()` of a registry holding the GUFB ledger
+  (the generated `defs::A9L_LEDGER` is deleted, §7.3).
 - **Bank form (EEC-V T1):** `cal:<catch>@8:0x2155`. `Origin::Cal.addr` becomes `Addr` then; not
   in 4a.
 
@@ -1515,7 +1677,8 @@ Key to the classes in the tables below:
 - **Stays (PM)** = fitted plant model.
 - **Gate** = replaced by a capability gate.
 
-The survey's references are `file:line` at `ecfc395`.
+The survey's references are `file:line` at `ecfc395`. Since 2026-11-23 nothing in this section
+is compiled in: the wrappers and generated items it names are deleted (§1.4, §7.3).
 
 ### 10.1 Order of work
 
@@ -1742,7 +1905,9 @@ of behaviour only, never to make the migration pass.
 ### 12.2 New tests
 
 The test files are `tests/ledger_gufb.rs` (needs the corpus where noted, using the `required()`
-pattern) and `tests/ledger_format.rs` (no corpus).
+pattern) and `tests/ledger_format.rs` (no corpus). Since 2026-11-23 (nothing compiled in) L1 is
+`repo_library_loads`, G1 is deleted, and the tests read GUFB through `tests/common` at run time
+(`ledger-beside-rom.md` U2).
 
 | Id | Test | What it proves | Mutation that must fail it |
 |---|---|---|---|
@@ -1917,7 +2082,10 @@ Facts only (Form D). Every key is optional.
 | `duce` | DUCE or HLOS window use | `duce` |
 | `pats` | immobiliser evidence | `pats` |
 | `transmission_control` | whether and how the ECU controls the gearbox | none |
+| `lookups` | the table and function lookup routines found by their instruction pattern (`tables::find_hooks`): each routine's address and argument registers | none |
 
+- `lookups` is written by the base-ledger writer (§14.12), FACT by pattern. It has no catalogue
+  column; `gen.py` reads only the keys it shows and ignores it.
 - `injection` and `transmission_control` have no catalogue column. The catalogue's
   `fuel_metering` cell holds the bench injector pattern, and its `transmission` column is the
   vehicle's gearbox (§14.3). So the import writes neither key, and a later survey fills them. An
@@ -1989,8 +2157,8 @@ ledger:
   vehicle data. `info.ledger` is the stub's key, `ledger` returns its strategy, member and file,
   and `strategies` / `strategy` list it (§14.9). `info.capabilities` stays `[]` and
   `a9l_features` stays `false`.
-- The UI uses the built-in registry only (§1.3), and `BUILTIN` stays GUFB alone, so the UI is
-  unchanged.
+- The UI reads the ledgers of its library folders (§1.3): a stub there names the strategy and
+  gates nothing.
 
 **Matching.** A stub is verified by key, as every ledger is (§5.1). That includes an image whose
 identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an EEC-IV row).
@@ -2091,7 +2259,7 @@ since 2026-11-23) have no key.
 - **Held apart.** `Registry::load_dir` reads `<root>/*/group.toml` into `Registry::groups`, a
   separate list. `by_key`, `match_image`, `list_with`, `cal_ledgers` and the refusal texts read
   `ledgers` only, so a group cannot be matched or gate anything, by construction. Two groups with
-  one `group` id are refused, naming both files. The built-in registry has no groups.
+  one `group` id are refused, naming both files. An empty registry has no groups.
 - **When V3 gives keys:** rename the file to `ledger.toml`, replace `group` with `key`, add
   `reference`, add `calibration`, `fingerprint` and `definition_checked` to the members, and add
   `[profile] capabilities = []`.
@@ -2103,7 +2271,8 @@ logged.
 - They are not `session::Command` variants, for the reason in §1.3 step 2.
 - `eec-bench` answers them from a third table, `STRATEGY_COMMANDS`, which `help` lists under
   `strategy_commands`. `ledger_commands` stays `["ledgers", "ledger"]`.
-- Both read the session's registry: the built-in one, or the one `ledgers {dir}` loaded.
+- Both read the session's registry: the one `ledgers {dir}` (or a front end's default folder)
+  loaded, else none.
 
 **Fact JSON.** Every Form D fact is written `{ "v", "label", "src", "note" }`, with `null` for an
 absent key.
@@ -2117,7 +2286,7 @@ registry order, then the groups. Each item:
 | `form` | `"ledger"` or `"group"` |
 | `strategy`, `short_name` | `identity` |
 | `family` | `[catalogue] family`, or `null` |
-| `source`, `builtin` | as in `ledgers` |
+| `source`, `origin` | as in `ledgers` (`origin` is `"library"` for a group) |
 | `capabilities` | names in `Capability::ALL` order (`[]` for a stub or a group) |
 | `members` | the number of members |
 | `summary` | the first application's `summary`, or `null` |
@@ -2129,7 +2298,7 @@ registry order, then the groups. Each item:
 
 | Field | Value |
 |---|---|
-| `key`, `form`, `strategy`, `short_name`, `source`, `builtin`, `capabilities` | as in `strategies` |
+| `key`, `form`, `strategy`, `short_name`, `source`, `origin`, `capabilities` | as in `strategies` |
 | `name` | `identity.name`, or `null` |
 | `identity` | `{ "label", "src" }` |
 | `reference` | the reference member's id, or `null` for a group |
@@ -2172,3 +2341,70 @@ registry order, then the groups. Each item:
 | E6 | `stubs_change_no_gate` (`tests/ledger_catalogue.rs`, corpus) | for A9L2, A9P, LA3 and P3M, `info.definition_match` and every gated command's refusal under the directory registry equal those under the built-in registry, and `info.ledger` names the stub (the `dcl_*` refusals differ by construction: the directory's list names X1L and CBAZA; `tests/dcl_session.rs` pins them) | let a verified stub suppress the related search |
 | E7 | `strategy_requests_through_json` (`bench/tests/bench_a9l.rs`) | `help` lists `strategy_commands`; `strategies` and `strategy` answer over JSON before any `load` and are not logged | log `strategy` |
 | E8 | `catalogue_is_generated_from_the_ledgers` (`tests/ledger_catalogue.rs`) | `gen.py --check` passes: the committed catalogue is what the ledgers give, and every member `catch` is a code its `catch_codes` cell lists. It needs python3 3.11 or later (tomllib); without it the test fails, it is not skipped | change one application fact (CBAZA `years`) or one member `catch` (CBAZA `ZA0` to `ZA1`) without regenerating |
+
+### 14.12 Base ledgers written beside a ROM (2026-11-23)
+
+`library::write_ledger_for` writes a ledger beside a ROM file, for an image the library does not
+know or knows only by its strategy. eec-bench's `ledger_write` and `eec-run --write-ledger` call
+it; nothing writes one without an explicit request (the UI's open-ROM flow is
+`ledger-beside-rom.md` U6). `library::base_ledger` and `library::extends_ledger` make the text
+(pure functions of the image's bytes and file name); `library::write_beside` writes it.
+
+**Files.** For an image `S.bin`, in its own folder:
+- `S.ledger.toml` and `S.code.sig`: a base ledger of an 8061 image;
+- `S.ledger.toml`: an extends ledger (§4.21) of a library ledger with the image's key;
+- `S.group.toml`: a group-style base file of an 8065 image, or an extends file of an EEC-V
+  group with a member of the image's sha256.
+
+The signature is written before the ledger, so a ledger never names a missing signature. A file
+that is already there is never overwritten: nothing is written then. A ledger is "already beside"
+the image when `S.ledger.toml` or `S.group.toml` exists, or a shared `ledger.toml` or `group.toml`
+in its folder (or in the strategy folder above a `roms/` folder) names it by key or member sha256.
+A shared file of another strategy is passed over. A folder that cannot be written is reported
+(`WriteError::ReadOnly`).
+
+**What a base ledger holds** (every value from the bytes, label FACT unless said):
+
+| Entry | Source |
+|---|---|
+| `[identity] key` | `identity::identify` (scheme 3) |
+| `strategy`, `short_name` | the key's first 8 hex digits (§14.7 rule 3) |
+| `signature = "S.code.sig"` | `CodeSignature::of`, named after `strategy` |
+| `reference` | the one member |
+| member id | the file stem, lower case, other characters `-`, starting with a letter (`image-` is put before a digit); in an extends file, `-2`, `-3`… when the parent has the id |
+| member `image`, `size`, `sha256`, `calibration`, `fingerprint` | the file and its identity; `definition_checked = false`; no `catch` (no catalogue confirms the stem) |
+| `[application.all]` | `summary = "UNKNOWN"`, `vehicle` UNKNOWN: vehicle facts are not in the ROM |
+| `[features] processor`, `banks` | `image::classify` (`banks = "1 (32 KB image)"`, as the catalogue writes it) |
+| `[features] checksum` | 8061: the A9L-style table's range and address (`2000-9ffe @7826 sums to zero`) or `table not found`; 8065: `image::code_checksum` under the detected bank order, with its ranges |
+| `[features] lookups` | `tables::find_hooks` (§14.4) |
+| `[profile] capabilities = []` | |
+
+- **No `ignition`.** The ignition selector byte is decided by the ROM, so it is never written
+  UNKNOWN. No pattern finds it in every strategy without strategy-specific input: the
+  2026-11-19 scan located each type byte by hand through a base register (`[Rf6+2]` on ANTI,
+  `[Rfe+2]` on ANY1), the GUFB family has a different guard (`cmpb R0,[Rf8+19]`), and CZAW0 has
+  none (`research/09-calibrations/ignition-by-strategy.md`). So the key is left out.
+- **No table or curve entries** (§4.20 stands). A commented block at the end lists the 2-D table
+  lookups the walk reaches, found without a run (`details::static_table_calls`): each call and
+  the routine entry it calls, the table address and column count where the nearest instruction
+  before the call that writes them loads an immediate (`ldw R38,9bf0`, `ldzbw R34,a`), and otherwise the instruction that forms the address from a base
+  register (`ad3w R38,Rfc,172`), whose value is not known without a run. A table in RAM (A9L's
+  KAM cells at 0x0040) is marked so.
+- **No `[catalogue]`** (optional in the loader).
+
+**An 8065 image** gets a group-style file (§14.8): `group = "eecv-<first 8 hex of sha256>"`,
+`strategy` the same 8 hex, `short_name` the file stem when it is ASCII letters and digits (else
+the 8 hex), one member (`image`, `size`, `sha256`), `[application.all]` as above, and
+`[features] processor`, `banks` and `checksum`. 8065 code has no key, so there is no signature.
+
+**An extends ledger** (§4.21) holds `extends` (the parent's key or group id), `label = "FACT"`, a
+`src` saying how the image matched, and the image's one member in the parent's form.
+
+**Refused (nothing is written):** an image that does not load, an 8061 image whose identity
+verdict is not ok (an extends ledger is still written for one whose key a library ledger has, as
+`match_image` matches P3M), and an image whose ledger is already beside it.
+
+**Filling a base ledger.** The bench's `undefined` and `lookup_details` give the tables and
+curves a run reads, with their call sites and a ledger entry template; `poke_cal` A/B runs show
+what a cell drives. Entries go into the base ledger by hand (or by an agent), with their labels,
+and a profile capability once its entries are there (§6). `bench/README.md` has a walk-through.

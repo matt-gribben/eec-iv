@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 38"
 
 [members.eecanalyzer-dza1]
 catch              = "DZA1"
-image              = "public/eec-iv/eecanalyzer/CZAJL/DZA1.bin"
+image              = "roms/DZA1.bin"
 size               = 57344
 sha256             = "166e76725f36cba09faf85d796a087415282ea12da100fb7e275f976b58e5de7"
 calibration        = "35a18b3ee86f8851"

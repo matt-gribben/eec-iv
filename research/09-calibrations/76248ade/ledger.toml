@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 69"
 
 [members.eecanalyzer-la3-maf]
-image              = "public/eec-iv/eecanalyzer/LA3/LA3_MAF.BIN"
+image              = "roms/LA3_MAF.BIN"
 size               = 57344
 sha256             = "1888b3cf63f8a7939bd5774129ff1c02bb8e1f1551dc740ebcf79cd2850eaf4b"
 calibration        = "ea9ac824b9656f4d"

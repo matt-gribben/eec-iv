@@ -6,7 +6,7 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{a9l_cal, A9lReadings, EngineMode, EngineSim, IgnitionChoice};
+use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::harness;
 use eec_emu::ignition::{EdisVariant, IgnitionKind};
 use eec_emu::machine_with_rom;
@@ -16,16 +16,20 @@ use eec_emu::machine_with_rom;
 fn a9l_with(hphidres: u8, pipsc: u8) -> Option<Cpu> {
     let mut rom = common::a9l_image()?;
     let at = |addr: u16| addr as usize - 0x2000; // the 32 KB image maps at 0x2000
-    assert_eq!((rom[at(a9l_cal::HPHIDRES)], rom[at(a9l_cal::PIPSC)]), (0, 8), "stock A9L: TFI, 8 PIPs per cycle");
-    rom[at(a9l_cal::HPHIDRES)] = hphidres;
-    rom[at(a9l_cal::PIPSC)] = pipsc;
+    // The selector (Hphidres) and PIPs per cycle (PIPsC), where GUFB's engine profile names them.
+    let ign = &common::gufb_ref().engine().ignition;
+    let (hph, pipsc_at) = (ign.selector.addr.unwrap(), ign.pips_per_cycle.addr.unwrap());
+    assert_eq!((hph, pipsc_at), (0x9449, 0x9E61), "frozen: Hphidres and PIPsC");
+    assert_eq!((rom[at(hph)], rom[at(pipsc_at)]), (0, 8), "stock A9L: TFI, 8 PIPs per cycle");
+    rom[at(hph)] = hphidres;
+    rom[at(pipsc_at)] = pipsc;
     Some(machine_with_rom(&rom).unwrap())
 }
 
 fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> A9lReadings {
     let s = harness::run_seconds(cpu, e, secs);
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
-    A9lReadings::read(cpu)
+    common::readings(cpu)
 }
 
 /// Hot engine on the dyno: key on, crank until it starts by itself. Returns whether the EDIS
@@ -89,7 +93,7 @@ fn worst_fired_vs_saftot(cpu: &mut Cpu, e: &mut EngineSim) -> (f64, f64, f64, us
 #[test]
 fn a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm() {
     let Some(mut cpu) = a9l_with(1, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     assert!(start_on_dyno(&mut cpu, &mut e, 800.0), "cranked on LOS timing");
     assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis8));
     assert!(e.ignition_source().from_calibration);
@@ -115,7 +119,7 @@ fn a9l_on_edis8_fires_at_saftot_from_800_to_6000_rpm() {
 fn a9l_drives_synthetic_edis6_and_edis4() {
     for (pipsc, v, ppr) in [(6u8, EdisVariant::Edis6, 3.0), (4, EdisVariant::Edis4, 2.0)] {
         let Some(mut cpu) = a9l_with(1, pipsc) else { return };
-        let mut e = EngineSim::a9l();
+        let mut e = common::engine();
         start_on_dyno(&mut cpu, &mut e, 800.0);
         assert_eq!(e.ignition.kind(), IgnitionKind::Edis(v));
         assert_eq!((e.cfg.geometry.cylinders(), e.cfg.geometry.pips_per_rev()), (pipsc, ppr));
@@ -145,7 +149,7 @@ fn a9l_drives_synthetic_edis6_and_edis4() {
 #[test]
 fn a9l_sends_the_same_saw_with_and_without_a_signature_pip() {
     let Some(mut cpu) = a9l_with(1, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.ignition = IgnitionChoice::Tfi;
     assert!(e.ctl.signature_pip);
     start_on_dyno(&mut cpu, &mut e, 800.0);
@@ -153,7 +157,7 @@ fn a9l_sends_the_same_saw_with_and_without_a_signature_pip() {
     let saw = |cpu: &mut Cpu, e: &mut EngineSim| loop {
         let r = cpu.bus.periph.hso_records[5];
         if r.last_clear > r.last_set {
-            return (cpu.bus.peek16(0x29C) as f64, A9lReadings::read(cpu).spark_adv, (r.last_clear - r.last_set) as f64 / 5.0);
+            return (cpu.bus.peek16(0x29C) as f64, common::readings(cpu).spark_adv, (r.last_clear - r.last_set) as f64 / 5.0);
         }
         run(cpu, e, 0.0002);
     };
@@ -200,7 +204,7 @@ fn a9l_sends_the_same_saw_with_and_without_a_signature_pip() {
 #[test]
 fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     let Some(mut cpu) = a9l_with(1, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, 1.0);
     e.ctl.mode = EngineMode::Crank;
@@ -257,7 +261,7 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
 #[test]
 fn an_open_coil_loses_its_cylinders() {
     let Some(mut cpu) = a9l_with(1, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     start_on_dyno(&mut cpu, &mut e, 1500.0);
     e.ctl.throttle = 0.3;
     run(&mut cpu, &mut e, 3.0);
@@ -279,7 +283,7 @@ fn an_open_coil_loses_its_cylinders() {
 #[test]
 fn stock_a9l_is_tfi_and_the_choice_overrides_it() {
     let Some(mut cpu) = a9l_with(0, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     run(&mut cpu, &mut e, 0.2);
     assert_eq!(e.ignition.kind(), IgnitionKind::Tfi);
     assert_eq!(e.cfg.geometry.cylinders(), 8);
@@ -299,7 +303,7 @@ fn stock_a9l_is_tfi_and_the_choice_overrides_it() {
 #[test]
 fn an_edis_snapshot_runs_on_identically() {
     let Some(mut cpu) = a9l_with(1, 8) else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     start_on_dyno(&mut cpu, &mut e, 2000.0);
     run(&mut cpu, &mut e, 1.0);
     let (mut cpu2, mut e2) = (cpu.clone(), e.clone());

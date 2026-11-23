@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 107"
 
 [members.mercury64-sub2]
 catch              = "SUB2"
-image              = "public/eec-iv/mercury64/KID2/SUB2.bin"
+image              = "roms/SUB2.bin"
 size               = 57344
 sha256             = "643aadcf33eedaf389582a485599bde4ff8a67da779b80684ed3ed7186b95196"
 calibration        = "413fe79cf23be6ff"

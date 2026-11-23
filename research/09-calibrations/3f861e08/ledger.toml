@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 41-42, 80"
 
 [members.eecanalyzer-dc]
 catch              = "DC"
-image              = "public/eec-iv/eecanalyzer/DC/DC.BIN"
+image              = "roms/DC.BIN"
 size               = 32768
 sha256             = "ce8b0fbf16290b3a3ae80f9671e04062f6ecf02fd6d8ce708fc944240e3c2742"
 calibration        = "b990b63c4b4ddfd5"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 41; roms/public/catalog.tsv row 39
 
 [members.eecanalyzer-dc-de]
 catch              = "DE"
-image              = "public/eec-iv/eecanalyzer/DC/DE.bin"
+image              = "roms/DE.bin"
 size               = 32768
 sha256             = "a35421547e7e77e73b24735a130af8adc256ccf5925333158261d2549224b519"
 calibration        = "797540bcb7ef13d1"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 42; roms/public/catalog.tsv row 40
 
 [members.eecanalyzer-lux0-de]
 catch              = "DE"
-image              = "public/eec-iv/eecanalyzer/LUX0/DE.BIN"
+image              = "roms/eecanalyzer-lux0-de.BIN"
 size               = 57344
 sha256             = "49007ed359697a705c54a83c898e6118278a02340ea07a4d29f46c6427a94d5e"
 calibration        = "797540bcb7ef13d1"

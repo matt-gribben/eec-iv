@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 40"
 
 [members.eecanalyzer-w4d2]
 catch              = "W4D2"
-image              = "public/eec-iv/eecanalyzer/CZAW0/W4D2.bin"
+image              = "roms/W4D2.bin"
 size               = 57344
 sha256             = "79e8f8f14fc26dd08d846550447a82992471f3541bbd9205a10b7dcc262bb135"
 calibration        = "162296cc1afb56c7"

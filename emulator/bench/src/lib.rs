@@ -298,10 +298,15 @@ pub const COMMANDS: &[CommandSpec] = &[
 pub const LEDGER_COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "ledgers",
-        about: "Loads strategy ledgers: the built-in ones plus every <dir>/*/ledger.toml. Before the first load only.",
-        fields: &[f("dir", "string or null", Optional, "directory of strategy folders, relative like load paths; null or absent: the built-in ledgers only")],
+        about: "Loads strategy ledgers: every <dir>/*/ledger.toml. Before the first load only.",
+        fields: &[f("dir", "string or null", Optional, "directory of strategy folders, relative like load paths; null or absent: no ledgers")],
     },
     CommandSpec { name: "ledger", about: "The strategy ledger verified for the image: key, names, source, match, member, capabilities, conflicts and the file.", fields: &[] },
+    CommandSpec {
+        name: "ledger_write",
+        about: "Writes a ledger beside the loaded image's file (<stem>.ledger.toml, or .group.toml for 8065 code): one that extends the session's ledger for the image's strategy (or EEC-V group), else a base ledger from the image's bytes. Refused when a ledger is already beside the image. Responds with its path, form (base, group or extends) and origin (written). Not logged.",
+        fields: &[f("force_base", "true or false", Optional, "write a base ledger even when the session's ledgers know the strategy; default false")],
+    },
 ];
 
 /// The strategy queries for the strategy browser (`docs/plans/ledger-format.md` §14.9). They are
@@ -770,6 +775,8 @@ pub fn command_json(c: &Command) -> Json {
 
 /// Handles one request object: `help` here, everything else through the session.
 fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
+    // A load looks for the ledger beside the image, with its path resolved as the bench reads it.
+    session.set_base(base);
     let name = request.get("cmd").and_then(Json::as_str);
     let id = request.get("id");
     if name == Some("help") {
@@ -803,6 +810,11 @@ fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
                     let dir = a.opt("dir", string)?;
                     a.finish()?;
                     session.load_ledgers(dir.as_deref(), base)
+                }
+                "ledger_write" => {
+                    let force_base = a.opt("force_base", boolean)?.unwrap_or(false);
+                    a.finish()?;
+                    session.write_ledger(force_base, base)
                 }
                 _ => {
                     a.finish()?;

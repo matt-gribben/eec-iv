@@ -50,12 +50,39 @@ def load_catalog():
     return OrderedDict((r[0], dict(zip(h, r))) for r in rows[1:])
 
 
+# Image paths in runs made before the images moved beside their ledgers are catalogue paths under
+# roms/public/; roms/MOVED.tsv maps them to today's path under research/09-calibrations/.
+MOVED = {}
+for _l in open(f'{CAL}/roms/MOVED.tsv').read().splitlines()[1:]:
+    _f = _l.split('\t')
+    MOVED[_f[0][len('public/'):]] = _f[1]
+
+
+def image_file(path):
+    """The file of a run's image path, either form."""
+    return os.path.join(CAL, MOVED.get(path, path))
+
+
+def out65_file(out65, img):
+    """The hwscan65 output for image path img, named by the path with '/' as '_' (runs made
+    before the move are named by the old catalogue path)."""
+    p = os.path.join(out65, img.replace('/', '_') + '.txt')
+    if not os.path.exists(p):
+        old = {v: k for k, v in MOVED.items()}.get(img)
+        if old:
+            p = os.path.join(out65, old.replace('/', '_') + '.txt')
+    return p
+
+
 def load_sizes():
     out = {}
     for l in open(f'{CAL}/roms/public/catalog.tsv'):
         f = l.rstrip('\n').split('\t')
         if f[0] in ('eec-iv', 'eec-v'):
             out[f[1]] = int(f[2])
+    for old, new in MOVED.items():
+        if new in out:
+            out[old] = out[new]
     return out
 
 
@@ -123,7 +150,7 @@ def shr2_092f(x):
     w = st.get('ports', {}).get('p092f', {}).get('writers', '')
     if not w:
         return False
-    rom = open(os.path.join(CAL, 'roms/public', x['path']), 'rb').read()
+    rom = open(image_file(x['path']), 'rb').read()
     for pc in w.split(','):
         a = int(pc, 16) - 0x2000
         if rom[a - 6] == 0xB0 and rom[a - 4] == 0x03 and rom[a - 3] == 0x18 and rom[a - 2] == 0x02 and rom[a - 1] == rom[a - 5] and rom[a + 4] == rom[a - 5]:
@@ -600,7 +627,7 @@ def main():
     for g, img, win in EECV:
         ck = 'v3-f2952ea2fa7fa1cd' if g == 'P3MA' else 'eecv-' + g
         c = cat[ck]
-        p = os.path.join(out65, img.replace('/', '_') + '.txt')
+        p = out65_file(out65, img)
         d = parse65(p)
         r = OrderedDict((k, '-') for k in keys)
         nr = 'not extracted: decided by the ROM in interrupt-driven code; the 8065 core models no interrupts, timers or HSO CAM'
@@ -667,15 +694,15 @@ def main():
 
 
 
-EECV = [('CCAQA', 'eec-v/eecanalyzer/CCAQA/A4X2.BIN', '0900-09FF and 1200-12FF used as RAM; 0F00/0F01 accessed (CART or EBC, UNKNOWN which) [DCL]'),
-        ('CDAN4', 'eec-v/eecanalyzer/CDAN4/BBS4.BIN', '0C00-0C5D and 0C80-0C96 written and read at start-up (device UNKNOWN); DUCE/HLOS at 0F40-0F6E [DCL]; about 4,000 writes to 0F40-0F6F [EECV]'),
-        ('CDAN6', 'eec-v/eecanalyzer/CDAN6/JJE1.BIN', 'as CDAN4 [DCL]'),
-        ('CQAB1', 'eec-v/eecanalyzer/CQAB1/XDT2.BIN', 'as CDAN4 [DCL]'),
-        ('NGIC9', 'eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin', '0900-09FF and most of 0C00-0C7F used as RAM; HLOS registers at 0F62-0F6E [DCL]'),
-        ('NGICA', 'eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin', 'as NGIC9 (not in the DCL scan, INFERENCE from the shared code)'),
-        ('RZAU1', 'eec-v/mercury64/RZASA/CBR2.bin', 'as CDAN4 [DCL]; about 12,700 reads in 0C80-0C9F [EECV]'),
-        ('RZASA', 'eec-v/mercury64/RZASA/MPON_200601b3b2.bin', 'as CDAN4 [DCL]'),
-        ('P3MA', 'eec-iv/mercury64/KID2/P3M.bin', '0900-09FF cleared and tested as RAM; CART/DUCE at page 0F (CCR via 0F28, DUCE 0F40+) [DCL]')]
+EECV = [('CCAQA', 'CCAQA/roms/A4X2.BIN', '0900-09FF and 1200-12FF used as RAM; 0F00/0F01 accessed (CART or EBC, UNKNOWN which) [DCL]'),
+        ('CDAN4', 'CDAN4/roms/BBS4.BIN', '0C00-0C5D and 0C80-0C96 written and read at start-up (device UNKNOWN); DUCE/HLOS at 0F40-0F6E [DCL]; about 4,000 writes to 0F40-0F6F [EECV]'),
+        ('CDAN6', 'CDAN6/roms/JJE1.BIN', 'as CDAN4 [DCL]'),
+        ('CQAB1', 'CQAB1/roms/XDT2.BIN', 'as CDAN4 [DCL]'),
+        ('NGIC9', 'NGIC9/roms/12AF_NGIC9A5.256k.bin', '0900-09FF and most of 0C00-0C7F used as RAM; HLOS registers at 0F62-0F6E [DCL]'),
+        ('NGICA', 'NGICA/roms/22VA_NGICA2Z.256k.bin', 'as NGIC9 (not in the DCL scan, INFERENCE from the shared code)'),
+        ('RZAU1', 'RZAU1/roms/CBR2.bin', 'as CDAN4 [DCL]; about 12,700 reads in 0C80-0C9F [EECV]'),
+        ('RZASA', 'RZASA/roms/MPON_200601b3b2.bin', 'as CDAN4 [DCL]'),
+        ('P3MA', 'P3MA/roms/P3M.bin', '0900-09FF cleared and tested as RAM; CART/DUCE at page 0F (CCR via 0F28, DUCE 0F40+) [DCL]')]
 
 
 def parse65(path):
@@ -776,7 +803,7 @@ def write_md(rows, outdir, out65):
     L.append('| Group | Image | Bytes, banks (file order) | Watchdog resets in 5 s | HSO commands written at start-up (channel: count) | HSO pins changed (bit 9..0) | HSI masks | Expander output bytes changed (A/B/C/D) | A/D channels selected | 0900-0FFF use (cited) |')
     L.append('|---|---|---|---|---|---|---|---|---|---|')
     for g, img, win in EECV:
-        p = os.path.join(out65, img.replace('/', '_') + '.txt')
+        p = out65_file(out65, img)
         if not os.path.exists(p):
             continue
         d = parse65(p)

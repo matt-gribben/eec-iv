@@ -14,7 +14,7 @@ label      = "FACT"
 src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.mercury64-cbr2]
-image  = "public/eec-v/mercury64/RZASA/CBR2.bin"
+image  = "roms/CBR2.bin"
 size   = 262144
 sha256 = "66df11f91ddf00ea0154a9dd8225108a28b740f48202eb4c2e5d9fbb13184ed9"
 label  = "FACT"
@@ -24,7 +24,7 @@ src    = "roms/public/catalog.tsv row 152 (size, sha256); in the group by the ce
 S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
 S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
 S-VIN = "Wikibooks: Ford VIN codes: https://en.wikibooks.org/wiki/Vehicle_Identification_Numbers_(VIN_codes)/Ford/VIN_Codes"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-GK = "General knowledge: no fetched source"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"

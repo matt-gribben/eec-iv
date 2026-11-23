@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 84"
 
 [members.eecanalyzer-pe-maf]
-image              = "public/eec-iv/eecanalyzer/PE/PE_MAF.BIN"
+image              = "roms/PE_MAF.BIN"
 size               = 57344
 sha256             = "35320f8b989fb4c8f49bdfbf2f02e97c12983dc0207292ee2b9698cde06b35ee"
 calibration        = "d9863f9292500c45"

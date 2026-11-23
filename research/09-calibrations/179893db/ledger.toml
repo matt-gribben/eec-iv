@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 110"
 
 [members.mercury64-la3-sd]
-image              = "public/eec-iv/mercury64/LA3_SD/LA3_SD.bin"
+image              = "roms/LA3_SD.bin"
 size               = 57344
 sha256             = "20459bde7d73fe083e146447b95cc21b1df94793834665e9fe1e7140a923d36a"
 calibration        = "a340fac66e707ea7"

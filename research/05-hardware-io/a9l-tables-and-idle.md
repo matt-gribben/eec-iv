@@ -4,7 +4,7 @@ Scope: the main calibration tables and functions of the A9L strategy (GUFB, 1989
 
 Sources:
 - `emulator/testdata/A9L_lst.txt` (cited by CPU address).
-- ROM `research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin`. File offset = CPU − 0x2000. Every value below was read from these bytes.
+- ROM `research/09-calibrations/GUFB/roms/A9L.bin`. File offset = CPU − 0x2000. Every value below was read from these bytes.
 - Builds on `engine-sim-a9l.md` (PIP, RPM, sensors, HSO, Fuelpw/Pwoff) and `../04-memory-map/a9l-calibration-addresses.md` (Cloud's addresses).
 
 Labels:

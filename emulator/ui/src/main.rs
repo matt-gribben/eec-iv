@@ -37,6 +37,8 @@ mod phase_strip;
 mod routines;
 mod run_loop;
 mod settings;
+#[cfg(test)]
+mod test_library;
 #[cfg(all(test, feature = "shots"))]
 mod shots;
 mod theme;

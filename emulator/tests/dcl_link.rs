@@ -13,8 +13,8 @@ use eec_emu::cpu::Cpu;
 use eec_emu::cart::WireEvent;
 use eec_emu::dcl::{self, cmd, parity_ok, value12, vp, BlockRec, Dcl, DclError, Dtc, MapEntry, Numberless, Plan, Token};
 
-const X1L: &str = "eec-iv/openeec-X1L/X1L.bin";
-const ZA0: &str = "eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
+const X1L: &str = "b35a6967/roms/X1L.bin";
+const ZA0: &str = "CBAZA/roms/ZA0.BIN";
 
 /// Where each strategy keeps its PID table (3 bytes per PID: RAM address low, high, flags) and
 /// the RAM byte holding the command it is executing (research §7, carthost arguments).
@@ -431,7 +431,7 @@ fn sync_armed_host(cpu: &mut Cpu, token: Token, secs: u64) -> SyncHostRun {
     SyncHostRun { restarted: false, words: out }
 }
 
-const C3P1: &str = "eec-iv/eecanalyzer/LHBL0/C3P1.BIN";
+const C3P1: &str = "9b7813e5/roms/C3P1.BIN";
 /// X1L's KOEO list with the inputs at their power-on values (RAM 0x382; the codes as hex digits).
 const X1L_KOEO: [u16; 6] = [0x22, 0x26, 0x23, 0x79, 0x85, 0x87];
 const C3P1_S: Strategy = Strategy { path: C3P1, baud: 19200, pid_table: 0x291A, log: "" };
@@ -630,7 +630,7 @@ fn hold_host_completes_at_every_phase_swept() {
 /// second; the self-test result comes back in list order.
 #[test]
 fn koeo_codes_come_back_in_list_order() {
-    let s = Strategy { path: "eec-iv/eecanalyzer/AHACB/HOG0.bin", baud: 9600, pid_table: 0x5220, log: "" };
+    let s = Strategy { path: "c5684ca9/roms/HOG0.bin", baud: 9600, pid_table: 0x5220, log: "" };
     let Some((mut cpu, mut d)) = connected(&s) else { return };
     let r = d.trigger_self_test(&mut cpu, 60).unwrap();
     assert!(r.accepted);

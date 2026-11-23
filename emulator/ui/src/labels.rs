@@ -1,11 +1,11 @@
 //! Names for pins and channels: the strategy's ledger signals where its image matches a ledger
 //! (chosen by strategy identity, not by file name), generic names elsewhere.
 
-use eec_emu::ledger::{Registry, StrategyLedger};
-use std::sync::{Mutex, OnceLock};
+use eec_emu::ledger::StrategyLedger;
+use std::sync::Mutex;
 
 #[cfg(test)]
-use eec_emu::{identity::StrategyKey, tables};
+use eec_emu::identity::StrategyKey;
 
 pub struct Labels {
     /// The strategy's short name, or "generic".
@@ -44,34 +44,28 @@ fn from_ledger(l: &'static StrategyLedger) -> Labels {
     }
 }
 
-/// The labels of `ledger`, built once per built-in ledger; generic names for no ledger.
+/// The labels of `ledger`, built once per ledger and kept; generic names for no ledger.
 // Gate: CONSUMERS[labels] "ui Labels".
 pub fn for_ledger(ledger: Option<&'static StrategyLedger>) -> &'static Labels {
-    static BUILT: OnceLock<Vec<Labels>> = OnceLock::new();
-    static OTHERS: Mutex<Vec<(usize, &'static Labels)>> = Mutex::new(Vec::new());
-    let built = BUILT.get_or_init(|| Registry::builtin().ledgers.iter().map(from_ledger).collect());
+    static BUILT: Mutex<Vec<(usize, &'static Labels)>> = Mutex::new(Vec::new());
     let Some(l) = ledger else { return &GENERIC };
-    if let Some(i) = Registry::builtin().ledgers.iter().position(|b| std::ptr::eq(b, l)) {
-        return &built[i];
-    }
-    // A ledger from outside the built-in registry: built once per ledger and kept.
-    let mut others = OTHERS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
     let key = l as *const StrategyLedger as usize;
-    match others.iter().find(|(k, _)| *k == key) {
+    match built.iter().find(|(k, _)| *k == key) {
         Some((_, labels)) => labels,
         None => {
             let labels: &'static Labels = Box::leak(Box::new(from_ledger(l)));
-            others.push((key, labels));
+            built.push((key, labels));
             labels
         }
     }
 }
 
-/// The labels for an image's strategy ([`eec_emu::identity::Identity::key`]): the built-in
-/// ledger's for its key, generic names elsewhere.
+/// The labels for an image's strategy ([`eec_emu::identity::Identity::key`]) in the repository's
+/// ledgers: that ledger's for its key, generic names elsewhere.
 #[cfg(test)]
 pub fn for_strategy(key: StrategyKey) -> &'static Labels {
-    for_ledger(Registry::builtin().by_key(key))
+    for_ledger(crate::test_library::library().by_key(key))
 }
 
 /// Interrupt mask / pending bits 0-7 (vector 0x2010 + 2*bit).
@@ -107,15 +101,20 @@ pub fn sfr_name(addr: usize) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_library::{gufb, gufb_files, library};
+
+    fn gufb_key() -> StrategyKey {
+        gufb().key
+    }
 
     #[test]
     fn preset_from_strategy() {
         use eec_emu::identity::{StrategyId, IDENTITY_SCHEME};
-        assert_eq!(for_strategy(tables::GUFB).name, "A9L");
-        assert_eq!(tables::GUFB.scheme, IDENTITY_SCHEME);
+        assert_eq!(for_strategy(gufb_key()).name, "A9L");
+        assert_eq!(gufb_key().scheme, IDENTITY_SCHEME);
         // Another strategy, or the GUFB id under another scheme, gets the generic names.
-        assert_eq!(for_strategy(StrategyKey { id: StrategyId(tables::GUFB.id.0 ^ 1), ..tables::GUFB }).name, "generic");
-        assert_eq!(for_strategy(StrategyKey { scheme: tables::GUFB.scheme + 1, ..tables::GUFB }).name, "generic");
+        assert_eq!(for_strategy(StrategyKey { id: StrategyId(gufb_key().id.0 ^ 1), ..gufb_key() }).name, "generic");
+        assert_eq!(for_strategy(StrategyKey { scheme: gufb_key().scheme + 1, ..gufb_key() }).name, "generic");
         assert_eq!(sfr_name(0x02), Some("LSO"));
         assert_eq!(sfr_name(0x04), Some("A/D lo / cmd"));
         assert_eq!(sfr_name(0x0F), Some("HSI/HSO time hi"));
@@ -132,7 +131,7 @@ mod tests {
         const HSI: [&str; 8] = ["PIP", "KI", "BP", "STI", "-", "CID", "VSS", "IDM"];
         const LSO: [&str; 8] = ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"];
         const BIDI: [&str; 8] = ["?", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "?"];
-        let l = eec_emu::ledger::Registry::builtin().by_key(tables::GUFB).unwrap();
+        let l = library().by_key(gufb_key()).unwrap();
         let n = l.profile.labels.as_ref().unwrap();
         let same = |what: &str, preset: &[&str], got: &[Option<String>]| {
             assert_eq!(preset.len(), got.len(), "{what}");
@@ -156,34 +155,35 @@ mod tests {
     #[test]
     fn labels_from_the_ledger() {
         use eec_emu::identity::StrategyId;
-        let l = for_strategy(tables::GUFB);
+        let l = for_strategy(gufb_key());
         assert_eq!(l.name, "A9L");
         assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
         assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "HSI4", "CID", "VSS", "IDM"]);
         assert_eq!(l.lso, ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"]);
         assert_eq!(l.bidi, ["BIDI0", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "BIDI7"]);
         // Built once: the same labels each time.
-        assert!(std::ptr::eq(l, for_strategy(tables::GUFB)));
-        assert_eq!(for_strategy(StrategyKey { id: StrategyId(1), ..tables::GUFB }).name, "generic");
+        assert!(std::ptr::eq(l, for_strategy(gufb_key())));
+        assert_eq!(for_strategy(StrategyKey { id: StrategyId(1), ..gufb_key() }).name, "generic");
         assert!(std::ptr::eq(for_ledger(None), &GENERIC));
     }
 
-    /// M1 (UI half): a ledger loaded from a directory (a GUFB copy with short name A9X)
-    /// replaces the built-in one, and its labels carry its name.
+    /// M1 (UI half): a ledger loaded from another directory (a GUFB copy with short name A9X)
+    /// gets labels of its own carrying its name; the repository's GUFB keeps its own.
     #[test]
     fn labels_follow_a_directory_ledger() {
-        use eec_emu::ledger::BUILTIN;
+        use eec_emu::ledger::Registry;
+        let (text, sig) = gufb_files();
         let root = std::env::temp_dir().join(format!("eec-ui-ledgers-{}", std::process::id()));
         let dir = root.join("GUFB");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
-        std::fs::write(dir.join("ledger.toml"), BUILTIN[0].text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1)).unwrap();
+        std::fs::write(dir.join("code.sig"), sig).unwrap();
+        std::fs::write(dir.join("ledger.toml"), text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1)).unwrap();
         let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{e:?}"));
-        let l = reg.by_key(tables::GUFB).unwrap();
+        let l = reg.by_key(gufb_key()).unwrap();
         assert_eq!(for_ledger(Some(l)).name, "A9X");
         assert!(std::ptr::eq(for_ledger(Some(l)), for_ledger(Some(l))), "built once");
         assert_eq!(for_ledger(Some(l)).hsi[3], "STI");
-        assert_eq!(for_strategy(tables::GUFB).name, "A9L", "the built-in registry is unchanged");
+        assert_eq!(for_strategy(gufb_key()).name, "A9L", "the repository's ledger is unchanged");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

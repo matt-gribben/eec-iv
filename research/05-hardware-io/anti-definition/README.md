@@ -153,7 +153,7 @@ From the repo root, with a release build of `eec-bench`:
 
 ```sh
 B=emulator/target/release/eec-bench
-ROM=research/09-calibrations/roms/public/eec-iv/eecanalyzer/GHAJ0/ANTI.bin
+ROM=research/09-calibrations/GHAJ0/roms/ANTI.bin
 $B --ledgers research/09-calibrations $ROM --script research/05-hardware-io/anti-definition/probes/idle.jsonl
 ```
 

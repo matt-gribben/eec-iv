@@ -23,11 +23,11 @@ use eec_emu::dcl::Numberless;
 use eec_emu::power::{KeyPosition, ModulePower, PowerEvent, Release};
 use eec_emu::session::{Command, DclMessage, RunLength, Session, Value};
 
-const X1L: &str = "public/eec-iv/openeec-X1L/X1L.bin";
-const ZA0: &str = "public/eec-iv/eecanalyzer/CBAZA/ZA0.BIN";
-const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+const X1L: &str = "b35a6967/roms/X1L.bin";
+const ZA0: &str = "CBAZA/roms/ZA0.BIN";
+const A9L: &str = "GUFB/roms/A9L.bin";
 /// GHAJ0 (Escort RS Cosworth): DCL on in its calibration, but its ledger is a stub.
-const ANTI: &str = "public/eec-iv/eecanalyzer/GHAJ0/ANTI.bin";
+const ANTI: &str = "GHAJ0/roms/ANTI.bin";
 
 /// The research ledgers, loaded once.
 fn registry() -> &'static Registry {
@@ -422,9 +422,9 @@ fn refused_without_a_dcl_profile() {
         ]
     };
     let Some(rom) = common::required(A9L) else { return };
-    let mut builtin = Session::new();
-    builtin.execute(Command::Load { path: A9L.into(), image: rom }).unwrap();
-    let mut cases = vec![(builtin, "no strategy has one (verified: A9L (GUFB family))".to_string())];
+    let mut gufb_only = Session::with_registry(common::gufb_only());
+    gufb_only.execute(Command::Load { path: A9L.into(), image: rom }).unwrap();
+    let mut cases = vec![(gufb_only, "no strategy has one (verified: A9L (GUFB family))".to_string())];
     for rel in [A9L, ANTI] {
         let Some(mut s) = session(rel) else { return };
         let describe = str_of(s.execute(Command::Info).as_ref().unwrap().get("definition_match").unwrap(), "text").unwrap().to_string();
@@ -517,7 +517,7 @@ fn profile_tables_are_the_same_in_every_member() {
         let reference = if key.contains("55916") { ZA0 } else { X1L };
         let Some(want) = read(reference) else { return };
         for m in &l.members {
-            assert_eq!(read(&m.image).unwrap(), want, "{key} {}", m.id);
+            assert_eq!(read(&common::member_path(&l.source, &m.image)).unwrap(), want, "{key} {}", m.id);
         }
     }
 }
@@ -560,7 +560,7 @@ fn every_cbaza_member_answers_at_the_profile_rates() {
     };
     assert_eq!(l.members.len(), 9);
     for m in &l.members {
-        let Some(mut s) = session(&m.image) else { return };
+        let Some(mut s) = session(&common::member_path(&l.source, &m.image)) else { return };
         ok(&mut s, Command::SetAd { channel: 11, counts: STI_OPEN });
         ok(&mut s, Command::DclAttach);
         let h = ok(&mut s, Command::DclHandshake);
@@ -984,11 +984,11 @@ fn dcl_commands_record_lookups() {
 /// codes shows its first four in RAM.
 #[test]
 fn ram_list_stops_at_koeo_end() {
-    let text = include_str!("../../research/09-calibrations/b35a6967/ledger.toml");
+    let text = std::fs::read_to_string(common::corpus().join("b35a6967/ledger.toml")).unwrap();
     let from = "koeo_end      = { v = \"0x0396\",";
     assert_eq!(text.matches(from).count(), 1);
     let text = text.replacen(from, "koeo_end      = { v = \"0x0386\",", 1);
-    let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[], false).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[]).unwrap_or_else(|r| panic!("{r}"));
     let Some(rom) = common::required(X1L) else { return };
     let mut s = Session::with_registry(Registry::from_ledgers(vec![l]));
     s.execute(Command::Load { path: X1L.into(), image: rom }).unwrap();

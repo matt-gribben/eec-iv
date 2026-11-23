@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 8"
 
 [members.dantob-0dbf-56k]
 catch              = "0DBF"
-image              = "public/eec-iv/dantob/90DA/0DBF.56k.bin"
+image              = "roms/0DBF.56k.bin"
 size               = 57344
 sha256             = "338c31d7f9581459296e4351d6c7b6fea113b228a36f263e995ccdfd9acadcf8"
 calibration        = "1f10920c47c802da"

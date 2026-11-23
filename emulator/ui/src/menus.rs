@@ -10,7 +10,7 @@ use crate::units::UnitSystem;
 use gpui_kit::*;
 
 /// What the menus show besides their fixed items.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuState {
     pub has_rom: bool,
     pub can_key_cycle: bool,
@@ -25,6 +25,9 @@ pub struct MenuState {
     pub trace: bool,
     pub theme: ThemeKind,
     pub units: UnitSystem,
+    /// The library folders' names, in order (File > Library Folders: one item each, which
+    /// removes it).
+    pub library: Vec<String>,
 }
 
 /// The menu bar for `s`. The first menu is the application menu.
@@ -35,7 +38,14 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
     let speed = |label: &'static str, action: Box<dyn Action>, v: Speed| MenuItem::Action { name: label.into(), action, os_action: None, checked: s.speed == v, disabled: false };
     vec![
         Menu::new("EEC-IV").items([item("Quit", Quit)]),
-        Menu::new("File").items([item("Open ROM…", OpenRom), MenuItem::separator(), item("Close window", CloseWindow)]),
+        Menu::new("File").items([
+            item("Open ROM…", OpenRom),
+            MenuItem::separator(),
+            item("Add Library Folder…", AddLibraryFolder),
+            MenuItem::submenu(Menu::new("Library Folders").items(s.library.iter().enumerate().map(|(i, name)| MenuItem::action(name.clone(), RemoveLibraryFolder(i))))),
+            MenuItem::separator(),
+            item("Close window", CloseWindow),
+        ]),
         Menu::new("Run").items([
             item("Run/Pause", RunPause).disabled(!s.has_rom),
             item("Step", StepOnce).disabled(!s.has_rom),
@@ -111,7 +121,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -122,6 +132,9 @@ mod tests {
         let want: &[(&str, Option<&str>)] = &[
             ("EEC-IV > Quit", Some("cmd-q")),
             ("File > Open ROM…", Some("cmd-o")),
+            ("File > Add Library Folder…", None),
+            ("File > Library Folders > ledgers", None),
+            ("File > Library Folders > mine", None),
             ("File > Close window", Some("cmd-w")),
             ("Run > Run/Pause", Some("space")),
             ("Run > Step", Some("f10")),
@@ -190,6 +203,21 @@ mod tests {
         }
     }
 
+    /// The library items have definitions, and each folder's item removes that folder.
+    #[test]
+    fn library_items_name_their_folders() {
+        for name in ["Add Library Folder…", "Library Folders"] {
+            assert!(crate::glossary::def(&format!("menu.{name}")).is_some(), "{name}");
+        }
+        let bar = menus(&state());
+        let file = bar.iter().find(|m| m.name.as_ref() == "File").expect("File");
+        let Some(MenuItem::Submenu(lib)) = file.items.iter().find(|i| matches!(i, MenuItem::Submenu(m) if m.name.as_ref() == "Library Folders")) else { panic!("no Library Folders") };
+        for (i, it) in lib.items.iter().enumerate() {
+            let MenuItem::Action { action, .. } = it else { panic!("{i}") };
+            assert!(action.partial_eq(&crate::app::RemoveLibraryFolder(i)), "{i}");
+        }
+    }
+
     /// The check marks and enabled states follow the state.
     #[test]
     fn menus_follow_the_state() {
@@ -217,13 +245,14 @@ mod tests {
         assert_eq!(find(&on, "View > Theme > Modern"), (false, false));
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
-        let off = marks(&MenuState { has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
+        let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
         for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
         // A ROM whose strategy has no key-cycle profile: only Key cycle is disabled.
         let no_kam = marks(&MenuState { can_key_cycle: false, ..state() });
+        assert!(!off.iter().any(|(p, _, _)| p.starts_with("File > Library Folders >")), "no folder, no item");
         assert!(find(&no_kam, "Run > Key cycle").1, "Key cycle follows its own gate");
         for p in ["Run > Run/Pause", "Run > Step", "Run > Reset", "View > Instruments"] {
             assert!(!find(&no_kam, p).1, "{p} stays enabled with a ROM");

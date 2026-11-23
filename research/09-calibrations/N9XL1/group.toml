@@ -14,7 +14,7 @@ label      = "INFERENCE"
 src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text N9XL1N6.HEX, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-wana-au1-n9xl1n6]
-image  = "public/eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin"
+image  = "roms/WANA AU1 (N9XL1N6).bin"
 size   = 262144
 sha256 = "e3277f2974438fcdab48ad85d39197413a1506424942061b931529f0d44c601a"
 label  = "FACT"
@@ -26,7 +26,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
 S-GK = "General knowledge: no fetched source"
 S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"

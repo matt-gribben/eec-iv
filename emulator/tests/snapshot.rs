@@ -4,7 +4,7 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::{EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
 
@@ -14,7 +14,7 @@ fn ram(cpu: &Cpu) -> Vec<u8> {
 
 fn warm_running(rom: &[u8]) -> (Cpu, EngineSim) {
     let mut cpu = machine_with_rom(rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     harness::run_seconds(&mut cpu, &mut e, 1.0);
@@ -58,7 +58,7 @@ fn a_calibration_change_shows_only_in_its_copy() {
     assert_ne!(sum(&a), sum(&b), "the edit is in b's ROM only");
     harness::run_seconds(&mut a, &mut ea, 0.5);
     harness::run_seconds(&mut b, &mut eb, 0.5);
-    let (ra, rb) = (A9lReadings::read(&a), A9lReadings::read(&b));
+    let (ra, rb) = (common::readings(&a), common::readings(&b));
     eprintln!("Saftot {} vs {}", ra.spark_adv, rb.spark_adv);
     assert!((rb.spark_adv - ra.spark_adv - 1.0).abs() < 0.3, "Saftot {} vs {}", ra.spark_adv, rb.spark_adv);
 }

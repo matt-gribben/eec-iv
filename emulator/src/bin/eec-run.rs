@@ -14,7 +14,16 @@
 //!                  key-cycle profile)
 //!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default: the self-test
 //!                  profile's)
-//!   --ledgers DIR  match the image against the built-in ledgers plus DIR/*/ledger.toml
+//!   --ledgers DIR  match the image against the ledgers of DIR/*/ledger.toml (one bad file
+//!                  refuses the run)
+//!   --no-ledgers   match against no ledger
+//!   --write-ledger write a ledger beside the ROM file and exit: one that extends the ledger of
+//!                  the image's strategy (or EEC-V group) when the ledgers have one, else a base
+//!                  ledger from the image's bytes (ledger-format.md §14.12); prints its path.
+//!                  Refused when a ledger is already beside the ROM
+//!   Without either: the folder EEC_LEDGERS_DIR names (empty: none), else the repository's
+//!   research/09-calibrations found above the current directory or the executable; files that
+//!   do not load are reported on stderr and skipped. No ledger is built into the program.
 //!
 //! The profiles come from the strategy ledger verified for the image's strategy (8061 images).
 //!
@@ -31,6 +40,7 @@
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
 use eec_emu::ledger::{Profile, Registry};
+use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
@@ -40,7 +50,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
-        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR]");
+        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
         eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
@@ -53,6 +63,8 @@ fn main() {
     let mut a9l_koeo = false;
     let mut sto_bit: Option<u8> = None;
     let mut ledgers: Option<String> = None;
+    let mut no_ledgers = false;
+    let mut write_ledger = false;
     let mut prerun: Option<f64> = None;
     let mut lsi_echo = false;
     let mut odd_word_even = false;
@@ -89,6 +101,8 @@ fn main() {
                 ledgers = Some(args[i + 1].clone());
                 i += 1;
             }
+            "--no-ledgers" => no_ledgers = true,
+            "--write-ledger" => write_ledger = true,
             "--prerun" => {
                 prerun = Some(args[i + 1].parse().expect("prerun seconds"));
                 i += 1;
@@ -147,21 +161,53 @@ fn main() {
         println!("8065 options: expander inputs {:?}; odd word-direct {:?}", x.lsi, x.word_direct_a0);
     }
     // The profile of the ledger verified for the image's strategy (8061 images only).
-    let registry = match &ledgers {
-        None => Registry::builtin(),
-        Some(d) => Registry::load_dir(std::path::Path::new(d)).unwrap_or_else(|rs| {
+    let registry = match (&ledgers, no_ledgers) {
+        (Some(_), true) => {
+            eprintln!("--ledgers and --no-ledgers exclude each other");
+            std::process::exit(2)
+        }
+        (Some(d), false) => Registry::load_dir(std::path::Path::new(d)).unwrap_or_else(|rs| {
             for r in rs {
                 eprintln!("{r}");
             }
             std::process::exit(2)
         }),
+        (None, true) => Registry::empty(),
+        (None, false) => match eec_emu::library::default_folder() {
+            None => Registry::empty(),
+            Some(d) => {
+                let (reg, bad) = Registry::scan_dirs(&[d]);
+                for r in bad {
+                    eprintln!("{r}");
+                }
+                reg
+            }
+        },
     };
+    if write_ledger {
+        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &RegistryLibrary(registry), false) {
+            Ok(w) => {
+                println!("ledger written ({}): {}", w.form.name(), w.path.display());
+                std::process::exit(0)
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1)
+            }
+        }
+    }
     let profile: Option<&'static Profile> = if is65 {
         None
     } else {
+        // The ledger beside the image's file, else the library's of its key (ledger-format.md
+        // §5.1).
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        registry.match_image(&cpu.bus, &map, &id).verified().map(|l| {
+        let located = locate_probe(Some(std::path::Path::new(&args[1])), &Probe::with_identity(&image, &id), &RegistryLibrary(registry));
+        if let Located::Mismatch { reason, .. } | Located::MismatchStop { reason, .. } = &located {
+            eprintln!("note: the ledger beside the image is not used: {reason}");
+        }
+        located.ledger().map(|l| {
             println!("ledger: {} ({})", l.title(), l.key);
             &l.profile
         })

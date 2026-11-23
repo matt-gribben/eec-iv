@@ -10,8 +10,8 @@
 //!    table address, column count, the highest row read, and the fractional position. That is a
 //!    "discovered tables" view with no definition at all.
 //! 2. **Definitions, where known.** A [`Definition`] names tables and curves and gives axes and
-//!    units. Each comes from a strategy ledger (`crate::ledger`; the built-in one is
-//!    `research/09-calibrations/GUFB/ledger.toml`, the A9L definition). A definition applies to
+//!    units. Each comes from a strategy ledger (`crate::ledger`, read from a library folder at run
+//!    time; GUFB's holds the A9L definition). A definition applies to
 //!    the strategy (`identity::StrategyKey`: the hash of the program and the identity scheme) its
 //!    ledger is keyed by ([`Definition::applies_to`]).
 //!    [`match_definition`] also reports an image close to a verified strategy (a patched copy)
@@ -589,21 +589,21 @@ pub fn confirmed(t: &TableDef, cursor: &TableCursor) -> Option<bool> {
     cursor.get(t.addr).map(|h| h.ncols as usize == t.ncols())
 }
 
-/// The built-in ledgers' definitions, in registry order.
-pub fn builtin() -> Vec<Definition> {
-    Registry::builtin().ledgers.iter().filter_map(|l| l.definition.clone()).collect()
+/// The definitions of `reg`'s ledgers, in registry order.
+pub fn definitions(reg: &Registry) -> Vec<Definition> {
+    reg.ledgers.iter().filter_map(|l| l.definition.clone()).collect()
 }
 
-/// The definition for the image on `bus`, if a built-in ledger is verified for its strategy
+/// The definition for the image on `bus`, if a ledger of `reg` is verified for its strategy
 /// (walks the code once).
 // Gate: CONSUMERS[definition] "tables::definition_for".
-pub fn definition_for(bus: &Bus) -> Option<Definition> {
-    definition_for_identity(&identity::identify(bus))
+pub fn definition_for(reg: &Registry, bus: &Bus) -> Option<Definition> {
+    definition_for_identity(reg, &identity::identify(bus))
 }
 
-/// The built-in definition verified for the strategy `id` names, if any.
-pub fn definition_for_identity(id: &Identity) -> Option<Definition> {
-    Registry::builtin().by_key(id.key()).and_then(|l| l.definition.clone())
+/// The definition of `reg` verified for the strategy `id` names, if any.
+pub fn definition_for_identity(reg: &Registry, id: &Identity) -> Option<Definition> {
+    reg.by_key(id.key()).and_then(|l| l.definition.clone())
 }
 
 /// Least [`identity::CodeDiff::similarity`] for an unverified image to be reported as related to a
@@ -611,7 +611,7 @@ pub fn definition_for_identity(id: &Identity) -> Option<Definition> {
 /// nearest other strategies, GUF1 and GUFA, are 0.52 and 0.61.
 pub const RELATED_SIMILARITY: f64 = 0.9;
 
-/// How a built-in definition relates to an image ([`match_definition`]).
+/// How a ledger's definition relates to an image ([`match_definition`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DefinitionMatch {
     /// The image runs a strategy the definition is verified on.
@@ -665,37 +665,12 @@ impl DefinitionMatch {
     }
 }
 
-/// How the built-in definitions relate to the image on `bus`, whose code map and identity the
+/// How the definitions of `reg` relate to the image on `bus`, whose code map and identity the
 /// caller has already computed (one walk): verified for its strategy, related to a verified
 /// strategy (a patched copy), or neither. `diff` counts the image as side `a` and the reference
 /// as side `b`, so `only_a` are instructions the image adds and `only_b` ones it lacks.
 // Gate: CONSUMERS[definition] "tables::match_definition".
-pub fn match_definition(bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMatch {
-    DefinitionMatch::from_ledger_match(&Registry::builtin().match_image(bus, map, id))
+pub fn match_definition(reg: &'static Registry, bus: &Bus, map: &CodeMap, id: &Identity) -> DefinitionMatch {
+    DefinitionMatch::from_ledger_match(&reg.match_image(bus, map, id))
 }
 
-/// The GUFB strategy, the only one the A9L definition is verified on.
-///
-/// FACT (`tests/identity.rs`, research `09-calibrations/strategy-identity.md`): every image the
-/// GUFB.xdf header lists (A9L, A9M, A3M, A3M1, A3M2, D3D, S0Z, X3Z; the A9L as openeec 32 KB,
-/// dantob 56 KB and kvitek) has this id, and A9L and A9M look up the definition's tables at its
-/// addresses with its column counts. Not verified, so not covered: GUF1 and GUFA (their tables
-/// are at other addresses, e.g. 955c and 9560 for A9L's 9574) and mercury64's A9L2, a patched
-/// GUFB that searches curves A9L does not and misses some A9L does (it is reported as related).
-///
-/// The value depends on [`crate::identity::IDENTITY_SCHEME`], the walk and the emulator that runs its
-/// sandbox. If `tests/identity.rs` reports it changed, regenerate the signature
-/// `research/09-calibrations/GUFB/code.sig` with `cargo run --release --example identity_groups
-/// -- --golden --signatures` (the example prints the new key) and set `[identity] key` in the
-/// GUFB ledger beside it.
-pub use crate::builtin::gufb::GUFB;
-
-/// The reached code of openeec's 32 KB A9L under [`GUFB`] (see [`CodeSignature`]).
-pub fn gufb_signature() -> CodeSignature {
-    CodeSignature::from_bytes(crate::ledger::BUILTIN[0].signature).expect("research/09-calibrations/GUFB/code.sig is a code signature")
-}
-
-/// The A9L definition (1989-93 Mustang 5.0 SFI-MA, GUFB family): the built-in GUFB ledger's.
-pub fn a9l() -> Definition {
-    crate::ledger::builtin_gufb().definition.clone().expect("the GUFB ledger declares definition")
-}

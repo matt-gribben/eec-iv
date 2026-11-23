@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 29"
 
 [members.eecanalyzer-p5x0]
 catch              = "P5X0"
-image              = "public/eec-iv/eecanalyzer/CBAZ0/P5X0.bin"
+image              = "roms/P5X0.bin"
 size               = 57344
 sha256             = "bd6562a88996afb89d53b492b5f6539ea4c37bfb9551370b6dfb4ff7b2b906bd"
 calibration        = "8ee160d01d154a32"

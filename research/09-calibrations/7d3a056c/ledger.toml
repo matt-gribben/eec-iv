@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 95, 99"
 
 [members.mercury64-300m]
 catch              = "300M"
-image              = "public/eec-iv/mercury64/KID2/300M.bin"
+image              = "roms/300M.bin"
 size               = 57344
 sha256             = "42dc238e8dfa67cab4fd8ba123c78023387e6e50dc8e0e721481be39e6147608"
 calibration        = "821157562e373788"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 95; roms/public/catalog.tsv row 93
 
 [members.mercury64-e290]
 catch              = "E290"
-image              = "public/eec-iv/mercury64/KID2/E290.bin"
+image              = "roms/E290.bin"
 size               = 57344
 sha256             = "c7365993b050ee7cdbd1e9783d6d9d5d0792fd6da1178a2fa655546517520a1f"
 calibration        = "bf99494a2653470d"

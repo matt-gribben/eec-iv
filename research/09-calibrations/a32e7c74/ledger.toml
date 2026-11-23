@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 112"
 
 [members.openeec-aa-aa]
-image              = "public/eec-iv/openeec-AA/aa.bin"
+image              = "roms/aa.bin"
 size               = 8192
 sha256             = "2560ca23703939d55677139b715f0caab3e4ed040fc410383b6adb9dd574ecad"
 calibration        = "e08b28fa57cd0d48"

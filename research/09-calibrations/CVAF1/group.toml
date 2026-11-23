@@ -14,21 +14,21 @@ label      = "FACT"
 src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): banks 0 and 8 byte-identical in the three images, S-RUN; the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-dnl0-256k]
-image  = "public/eec-v/pcmhacking/DNL0_256k.bin"
+image  = "roms/DNL0_256k.bin"
 size   = 262144
 sha256 = "754f0c06df242304fae624f8db8331b90069511f22f9f38a0ddaafd6491807b5"
 label  = "FACT"
 src    = "roms/public/catalog.tsv row 158 (size, sha256), S-CAT; in the group by the census, S-EVC; catch code DNL0: the file name, and its VID calibration id CVAF1B7 is catchword DNL0 in S-CT; VID part field YU7ACMA is YU7A-12A650-CMA, catch code DNL0, in S-FS1"
 
 [members.pcmhacking-drosos-stock]
-image  = "public/eec-v/pcmhacking/Drosos_Stock.bin"
+image  = "roms/Drosos_Stock.bin"
 size   = 262144
 sha256 = "0a37ecb48fde9b0525a21334657f8a7ab1eb27be2a261f673709914bd3b0dd14"
 label  = "FACT"
 src    = "roms/public/catalog.tsv row 159 (size, sha256), S-CAT; in the group by the census, S-EVC; catch code BNQ0 from the VID: calibration id CVAF1AX is catchword BNQ0 in S-CT, and the VID part field YR3FCA is YR3F-12A650-CA, catch code BNQ0, in S-FS1"
 
 [members.pcmhacking-stock-read-cesar]
-image  = "public/eec-v/pcmhacking/Stock_Read_Cesar.bin"
+image  = "roms/Stock_Read_Cesar.bin"
 size   = 262144
 sha256 = "680f0a755bf38ae11426574044f720d521182d93d45a9eb5e8b59f0ccc5c6cc4"
 label  = "FACT"
@@ -40,7 +40,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
 S-GK = "General knowledge: no fetched source"
 S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"

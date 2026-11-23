@@ -17,7 +17,7 @@ label      = "INFERENCE"
 src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): banks 0 and 8 differ from every CVAF1 image, S-RUN; the folder id is the file-name stem, and the strategy is read from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-jcol-170919c2-nw]
-image  = "public/eec-v/pcmhacking/JCOL_170919c2_NW.bin"
+image  = "roms/JCOL_170919c2_NW.bin"
 size   = 262144
 sha256 = "c15675aa6938b92ad1d909fd65052c9a025cf550195f40930e1a39fc447e14f2"
 label  = "FACT"
@@ -29,7 +29,7 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
-S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
 S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
 S-GK = "General knowledge: no fetched source"
 S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"

@@ -47,7 +47,7 @@ reached so far; the claims they touch carry one of the four labels above.
 | Cloud | `research/10-sources/ford_eectch98.pdf` (T. Cloud, 1998) | PDF page |
 | A9L | `emulator/testdata/A9L_lst.txt` (OpenEEC SAD listing of the GUFB A9L image) | ROM address |
 | Listing | walked-code listings of the other images from the dcl-research `listing` tool (`research/06-diagnostics/dcl-research/tools`) | CPU address |
-| P3M | `research/09-calibrations/roms/public/eec-iv/mercury64/KID2/P3M.bin` (8065, one 56 KB bank) | address; [`runs/p3m-intmask-listing.txt`](./io-timing/runs/p3m-intmask-listing.txt), [`runs/p3m-hsi-listing.txt`](./io-timing/runs/p3m-hsi-listing.txt) |
+| P3M | `research/09-calibrations/P3MA/roms/P3M.bin` (8065, one 56 KB bank) | address; [`runs/p3m-intmask-listing.txt`](./io-timing/runs/p3m-intmask-listing.txt), [`runs/p3m-hsi-listing.txt`](./io-timing/runs/p3m-hsi-listing.txt) |
 | rom-demand | `research/05-hardware-io/boards/eec-iv/rom-demand.md` §1 (crystal per image; on main since merge `a7afb11`, after this page's base commit, so the relative link [`boards/eec-iv/rom-demand.md`](./boards/eec-iv/rom-demand.md) resolves once this branch is merged) | section |
 | Run | a log under [`io-timing/runs/`](./io-timing/runs/); the first line of each `sw-*` log is its exact command | file name |
 | Emu | `emulator/src/*.rs` at `3ac0a0a` | file:line |
@@ -1362,9 +1362,9 @@ pocket guide scans `EEC-IV_hbook/` (hr_06 B2/B3, hr_07 B4/B5, hr_15 C10 used her
 `ford_eectch98.pdf` / `eectch98.pdf`, `8096_user_manual.pdf`, `MCS96.pdf` and `Using8096.pdf` (ISA
 shape only; their peripherals differ and are not used for any figure here).
 
-**ROMs and listings:** A9L listing `emulator/testdata/A9L_lst.txt`; images under
-`research/09-calibrations/roms/public/eec-iv/` (A9L, ANY1, X1L, CBAZA/ZA0, CZAJL/DZA1, DC, GHAJ0/ANTI,
-mercury64/KID2/P3M); sfr-0x100 test programs and real-module logs under
+**ROMs and listings:** A9L listing `emulator/testdata/A9L_lst.txt`; images beside
+their ledgers, `research/09-calibrations/<strategy>/roms/` (A9L in GUFB, ANY1 in 58665f2f, X1L in
+b35a6967, ZA0 in CBAZA, DZA1 in CZAJL, DC in 3f861e08, ANTI in GHAJ0, P3M in P3MA); sfr-0x100 test programs and real-module logs under
 `research/09-calibrations/roms/test-programs/sfr-0x100/`.
 
 **Corpus pages used:** [`hsi-sti-sto.md`](./hsi-sti-sto.md) and

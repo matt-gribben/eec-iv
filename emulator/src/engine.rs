@@ -155,11 +155,6 @@ impl IoMap {
         IoMap { pip_hsi: p.pip_hsi, idm_hsi: p.idm_hsi, spark_hso: p.spark_hso, inj_hso: p.inj_hso.clone(), inj_bank: p.inj_bank.clone() }
     }
 
-    /// The built-in GUFB (A9L) ledger's map.
-    pub fn a9l() -> IoMap {
-        IoMap::from_profile(LedgerRef::gufb().engine())
-    }
-
     /// Banks on the fuel side (1 or 2).
     pub fn fuel_banks(&self) -> usize {
         self.inj_bank.iter().copied().max().map_or(1, |b| b as usize + 1)
@@ -169,28 +164,6 @@ impl IoMap {
     pub fn injector_bank(&self, i: usize) -> usize {
         self.inj_bank.get(i).map_or(0, |&b| b as usize)
     }
-}
-
-// The built-in GUFB ledger's pins and curves under their old paths, generated from the ledger
-// file by build.rs. Only tests read them; the simulator reads its profile.
-pub use crate::builtin::gufb::{a9l_cal, pins, INJ_OFFSET, MAF_CURVE, THERMISTOR};
-
-/// A/D counts that the built-in GUFB ledger's thermistor function reads back as `temp_f`
-/// ([`EngineProfile::thermistor_counts`]).
-pub fn thermistor_counts(temp_f: f64) -> u16 {
-    LedgerRef::gufb().engine().thermistor_counts(temp_f)
-}
-
-/// A/D counts that the built-in GUFB ledger's MAF function reads back as `units`
-/// ([`EngineProfile::maf_counts`]).
-pub fn maf_counts(units: f64) -> u16 {
-    LedgerRef::gufb().engine().maf_counts(units)
-}
-
-/// Injector dead time at `vbat` volts, seconds, from the built-in GUFB ledger's offset curve
-/// ([`EngineProfile::injector_dead_time`]).
-pub fn injector_dead_time(vbat: f64) -> f64 {
-    LedgerRef::gufb().engine().injector_dead_time(vbat)
 }
 
 /// A/D counts for a heated EGO sensor at `volts`, through the module's input stage.
@@ -280,8 +253,8 @@ pub struct IgnitionSource {
     pub calibration: Option<IgnitionKind>,
 }
 
-/// Vehicle and engine constants. Defaults: the built-in GUFB (A9L) ledger's profile in a 1989-93
-/// Mustang 5.0 ([`EngineConfig::for_ledger`]).
+/// Vehicle and engine constants: a ledger's engine profile in a 1989-93 Mustang 5.0
+/// ([`EngineConfig::for_ledger`]).
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
     /// The strategy's ledger: its engine profile says where the module is wired and how it reads
@@ -431,13 +404,6 @@ impl EngineConfig {
             cda: 0.72,
             crr: 0.012,
         }
-    }
-}
-
-impl Default for EngineConfig {
-    /// The built-in GUFB (A9L) ledger's.
-    fn default() -> Self {
-        EngineConfig::for_ledger(LedgerRef::gufb())
     }
 }
 
@@ -749,11 +715,6 @@ impl EngineSim {
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
     pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
         LedgerRef::new(l).map(|r| EngineSim::new(EngineConfig::for_ledger(r)))
-    }
-
-    /// The engine for the built-in GUFB (A9L) ledger (1989-93 Mustang 5.0).
-    pub fn a9l() -> EngineSim {
-        EngineSim::new(EngineConfig::default())
     }
 
     /// The engine profile it runs on.
@@ -1410,13 +1371,6 @@ pub struct A9lReadings {
 }
 
 impl A9lReadings {
-    /// The readings of the built-in GUFB (A9L) ledger's dashboard profile.
-    pub fn read(cpu: &Cpu) -> A9lReadings {
-        A9lReadings::read_with(LedgerRef::gufb().dashboard(), cpu)
-    }
-}
-
-impl A9lReadings {
     /// The readings a dashboard profile names, read from the module's RAM.
     pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
         use crate::ledger::read_ram;
@@ -1450,7 +1404,8 @@ mod tests {
     /// Returns the fuel per bank per cycle and the plant's bank count.
     fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
-        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::default() });
+        let gufb = LedgerRef::new(crate::library::tests::gufb()).unwrap();
+        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(gufb) });
         e.ctl.ignition = ignition;
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1500.0;
@@ -1487,12 +1442,21 @@ mod tests {
         }
     }
 
+    /// The GUFB (A9L) ledger's engine profile, read at run time.
+    fn gufb_engine() -> &'static EngineProfile {
+        LedgerRef::new(crate::library::tests::gufb()).unwrap().engine()
+    }
+
     #[test]
     fn thermistor_inverse_reads_back_through_the_rom_table() {
+        let e = gufb_engine();
+        // The curve's raw pairs: X a byte, Y a signed byte.
+        let therm: Vec<(u8, i8)> = e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect();
+        let thermistor_counts = |f: f64| e.thermistor_counts(f);
         // Forward lookup as the ROM does it: floor(counts / 4), linear between points.
         let forward = |counts: u16| {
             let x = (counts / 4) as f64;
-            for w in THERMISTOR.windows(2) {
+            for w in therm.windows(2) {
                 let ((x0, y0), (x1, y1)) = ((w[0].0 as f64, w[0].1 as f64), (w[1].0 as f64, w[1].1 as f64));
                 if x <= x0 && x >= x1 {
                     return 2.0 * (y0 + (x - x0) * (y1 - y0) / (x1 - x0));
@@ -1510,10 +1474,13 @@ mod tests {
 
     #[test]
     fn maf_inverse_reads_back_through_the_rom_table() {
+        let e = gufb_engine();
+        let maf_counts = |u: f64| e.maf_counts(u);
+        let maf_curve = &e.maf.raw;
         for units in [50.0, 100.0, 300.0, 800.0, 2000.0] {
             let counts = maf_counts(units) as f64;
             let x = counts * 20.0;
-            let y = MAF_CURVE
+            let y = maf_curve
                 .windows(2)
                 .find(|w| x <= w[0].0 as f64 && x >= w[1].0 as f64)
                 .map(|w| {

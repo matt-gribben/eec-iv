@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 66"
 
 [members.eecanalyzer-la]
 catch              = "LA"
-image              = "public/eec-iv/eecanalyzer/LA/LA.BIN"
+image              = "roms/LA.BIN"
 size               = 57344
 sha256             = "f592ea35e3fb8d1ba76f26eefc75ecb5711223dc13c550dc0ae2ad49d0e9ad8a"
 calibration        = "d672d4349e799c96"

@@ -10,7 +10,7 @@
 //! Skips if the A9L image is not in the research corpus.
 mod common;
 
-use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::engine::EngineMode;
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
 
@@ -33,7 +33,7 @@ fn dyno_trace(rom: &[u8], off_wait: f64) -> [(usize, u64); 3] {
     let mut cpu = machine_with_rom(rom).unwrap();
     cpu.bus.periph.hsi_edge_log = Some(Vec::new());
     cpu.bus.periph.hso_log_limit = usize::MAX;
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     if off_wait > 0.0 {

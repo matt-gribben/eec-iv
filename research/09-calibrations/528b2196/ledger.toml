@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 91"
 
 [members.eecanalyzer-vp1]
 catch              = "VP1"
-image              = "public/eec-iv/eecanalyzer/VP1/VP1.bin"
+image              = "roms/VP1.bin"
 size               = 57344
 sha256             = "cba5b2fbf2d8d07b8ff050f273131e98712df3f7fb2abee8fe214dc9fa97c8fe"
 calibration        = "4c2e0f5c65da582c"

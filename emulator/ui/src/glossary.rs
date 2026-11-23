@@ -145,7 +145,26 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/instruments.rs
     ("tb.Instruments", "Instruments\nThe dashboard, tables and curves, in a window of their own."),
     // 00-index/GLOSSARY.md (Strategy, Catch code)
-    ("tb.rom", "Loaded ROM\nFile name, image size and strategy."),
+    ("tb.rom", "Loaded ROM\nFile name, image size and strategy. Click for the strategy's details."),
+    // ------------------------------------------------------------------- identity card
+    // 00-index/GLOSSARY.md (Strategy); docs/plans/ledger-format.md §14.3
+    ("id.Strategy", "Strategy\nThe program this ROM runs, found from its code, not its file name."),
+    // docs/plans/ledger-format.md §14.4 (application summary)
+    ("id.Vehicle", "Vehicle\nThe vehicle this strategy was fitted to, where that is on record."),
+    // docs/plans/ledger-format.md §5.1, §14.12 (the file beside the ROM)
+    ("id.Ledger", "Strategy file\nThe file that describes this strategy: beside the ROM, in a library folder, or this session's."),
+    // docs/plans/ledger-format.md §1.6 (library folders)
+    ("id.Library", "Library folders\nFolders of strategy files the app reads when it starts."),
+    // docs/plans/ledger-format.md §6.6 (capabilities)
+    ("id.Definition", "Definition\nNamed tables and curves for this strategy."),
+    ("id.Dashboard", "Dashboard\nThe strategy's own readings in the Instruments window: RPM, load, spark and more."),
+    ("id.Self-test", "Self-test\nTrouble codes, the STI switch and the KOEO and KOER tests."),
+    ("id.Key cycle", "Key cycle\nIgnition off and on keeping KAM, and the key's Off and Acc."),
+    ("id.Engine", "Engine\nThe simulated engine and the test bench for this strategy."),
+    ("id.DCL", "DCL\nThe data communication link: diagnostic requests over the serial line."),
+    // emulator/ui/src/menus.rs (File)
+    ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
+    ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
     // ------------------------------------------------------------------- status bar
     // emulator/ui/src/app.rs (run_chip)
     ("run.No ROM", "No program image loaded"),
@@ -952,7 +971,7 @@ mod tests {
     #[test]
     fn no_strategy_names() {
         let mut names = BTreeSet::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             names.insert(l.strategy.clone());
             names.insert(l.short_name.clone());
             names.extend(l.name.clone());
@@ -992,6 +1011,16 @@ mod tests {
         ("toolbar", "Max", "speed.Max"),
         ("toolbar", "Instruments", "tb.Instruments"),
         ("toolbar", "ROM name, size, strategy", "tb.rom"),
+        ("identity card", "Strategy", "id.Strategy"),
+        ("identity card", "Vehicle", "id.Vehicle"),
+        ("identity card", "Ledger", "id.Ledger"),
+        ("identity card", "Library", "id.Library"),
+        ("identity card", "Definition", "id.Definition"),
+        ("identity card", "Dashboard", "id.Dashboard"),
+        ("identity card", "Self-test", "id.Self-test"),
+        ("identity card", "Key cycle", "id.Key cycle"),
+        ("identity card", "Engine", "id.Engine"),
+        ("identity card", "DCL", "id.DCL"),
         ("status bar", "No ROM", "run.No ROM"),
         ("status bar", "Running", "run.Running"),
         ("status bar", "Paused", "run.Paused"),
@@ -1222,13 +1251,13 @@ mod tests {
         let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             if let Some(d) = &l.definition {
                 add("group", &mut d.tables.iter().map(|t| t.group.name().to_string()).chain(d.functions.iter().map(|f| f.group.name().to_string())));
             }
         }
         // Every engine switch, with either ignition.
-        let e = eec_emu::ledger::Registry::builtin().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
+        let e = crate::test_library::library().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
         keys.extend(crate::controls::engine_switches(&e).into_iter().map(|(_, l, _)| switch_key(&l)));
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
@@ -1253,7 +1282,7 @@ mod tests {
     #[test]
     fn every_axis_name_has_a_definition() {
         let mut names = BTreeSet::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             if let Some(d) = &l.definition {
                 names.extend(d.tables.iter().flat_map(|t| [t.rows.name.clone(), t.cols.name.clone()]));
                 names.extend(d.functions.iter().map(|f| f.x_name.clone()));
@@ -1271,7 +1300,7 @@ mod tests {
     fn every_named_pin_has_a_definition() {
         let generic = &crate::labels::GENERIC;
         let mut missing = Vec::new();
-        for l in &eec_emu::ledger::Registry::builtin().ledgers {
+        for l in &crate::test_library::library().ledgers {
             let names = crate::labels::for_ledger(Some(l));
             let all = names.ad.iter().zip(generic.ad.iter()).chain(names.hsi.iter().zip(generic.hsi.iter())).chain(names.lso.iter().zip(generic.lso.iter())).chain(names.bidi.iter().zip(generic.bidi.iter()));
             for (n, g) in all {

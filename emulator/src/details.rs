@@ -326,6 +326,80 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
     Ok(d)
 }
 
+// ------------------------------------------------------------------------------ static calls
+
+/// A 2-D table lookup call found in the reached code, with no run: the call, the routine entry it
+/// calls, and the table address and column count where the nearest instruction before the call
+/// that writes them loads an immediate.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaticTableCall {
+    pub call: u16,
+    pub target: u16,
+    /// The table address: a constant (`Ok`), or the instruction text that forms it from a
+    /// register (`Err`, `ad3w R38,Rfc,172`), or `Err("")` when no writer is found.
+    pub addr: Result<u16, String>,
+    /// The column count when it is a constant.
+    pub ncols: Option<u16>,
+}
+
+/// Whether the code from `t` reaches `hook` by falling through and unconditional jumps alone,
+/// within 16 instructions (an entry of the lookup routine: `UTabLu16`, `STabLookup`).
+fn enters(cpu: &Cpu, t: u16, hook: u16) -> bool {
+    let mut a = t;
+    for _ in 0..16 {
+        if a == hook {
+            return true;
+        }
+        let i = cpu.decode_at(a);
+        a = match i.kind {
+            Kind::Sjmp { target } | Kind::Jump { target } => target,
+            Kind::Ld { .. } | Kind::Alu2 { .. } | Kind::Alu3 { .. } | Kind::Unary { .. } | Kind::Shift { .. } | Kind::St { .. } => a.wrapping_add((i.len as u16).max(1)),
+            _ => return false,
+        };
+    }
+    false
+}
+
+/// Every call of the 2-D table lookup routine in the reached code (`s.code`), in address order,
+/// with what the instructions before each call say about its arguments ([`StaticTableCall`]).
+/// Empty when [`tables::find_hooks`] finds no table routine. Static: base registers are not
+/// known without a run, so an address formed from one is given as its instruction.
+pub fn static_table_calls(s: &Scope) -> Vec<StaticTableCall> {
+    let Some(h) = s.cursor.hooks().table else { return Vec::new() };
+    let mut entries: Vec<(u16, bool)> = Vec::new();
+    let mut out = Vec::new();
+    for pc in s.code.starts() {
+        let ins = s.cpu.decode_at(pc);
+        let Some(t) = is_call(&ins) else { continue };
+        let entry = match entries.iter().find(|(e, _)| *e == t) {
+            Some(&(_, yes)) => yes,
+            None => {
+                let yes = t == h.pc || (t < h.pc && h.pc - t <= MAX_ENTRY && enters(s.cpu, t, h.pc));
+                entries.push((t, yes));
+                yes
+            }
+        };
+        if !entry {
+            continue;
+        }
+        let args = arguments(s, LookupKind::Table, false, pc);
+        // A constant only when the nearest writer loads an immediate (`ldw R38,9bf0`,
+        // `ldzbw R34,a`); an instruction that changes the register by a constant (`an2b`,
+        // `ad2w`, a shift after the load) leaves its value unknown without a run.
+        let constant = |a: &Arg| match (&a.source, &a.writer) {
+            (Source::Constant(v), Some(w)) if matches!(s.cpu.decode_at(w.addr).kind, Kind::Ld { a: AOp::Imm(_), .. }) => Some(*v),
+            _ => None,
+        };
+        let addr = match args.first() {
+            Some(a) => constant(a).ok_or_else(|| a.writer.as_ref().map_or_else(String::new, |w| w.text.clone())),
+            None => Err(String::new()),
+        };
+        let ncols = args.get(1).and_then(constant);
+        out.push(StaticTableCall { call: pc, target: t, addr, ncols });
+    }
+    out
+}
+
 // ------------------------------------------------------------------------------ code
 
 fn line(cpu: &Cpu, ins: &Instr) -> Line {

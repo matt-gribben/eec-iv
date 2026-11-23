@@ -80,7 +80,8 @@ from collections import defaultdict, Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEF_DIS = '/Users/matthew/Development/Personal/EEC-IV-Stuff/emulator/target/release/eec-dis'
-DEF_ROMS = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', '09-calibrations', 'roms', 'public'))
+# Each image sits beside its ledger: 09-calibrations/<strategy folder>/roms/<file>.
+DEF_ROMS = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', '09-calibrations'))
 
 # ----------------------------------------------------------------------------------------------
 # Image configurations (from the family notes RZASA.md, NGIC9.md, NGICA2Z.md and their TSVs)
@@ -91,7 +92,7 @@ def _ngic_state_tables():
 
 IMAGES = {
     'CBR2': dict(
-        family='RZASA', file='eec-v/mercury64/RZASA/CBR2.bin', order=[0, 1, 8, 9], data_bank=1,
+        family='RZASA', file='RZAU1/roms/CBR2.bin', order=[0, 1, 8, 9], data_bank=1,
         # task-list words 1:a990-1:abd5 minus the list-pointer table 1:abbc-abc1 (RZASA-05)
         tasks=(0xa990, 0xabd6, {0xabbc, 0xabbe, 0xabc0}),
         # message jump table 1:af30 (15 words, bank 0) and service table 1:9656 (20 x id,lo,hi)
@@ -107,7 +108,7 @@ IMAGES = {
         inline_words={'0:f832': (0x2a, ['0:f886', '0:fb36', '0:fa6b'], 0)},
     ),
     'MPON': dict(
-        family='RZASA', file='eec-v/mercury64/RZASA/MPON_200601b3b2.bin', order=[0, 1, 8, 9], data_bank=1,
+        family='RZASA', file='RZASA/roms/MPON_200601b3b2.bin', order=[0, 1, 8, 9], data_bank=1,
         tasks=(0xaa20, 0xac66, {0xac4c, 0xac4e, 0xac50}),
         word_tables=[(1, 0xafc0, 15, 0)], svc_tables=[(1, 0x96e0, 20, 0)],
         extra=['0:6277', '0:6501', '0:66f1', '0:7389', '0:bbb5', '0:bf00'],
@@ -118,7 +119,7 @@ IMAGES = {
         inline_words={'0:f833': (0x2a, ['0:f887', '0:fb37', '0:fa6c'], 0)},
     ),
     'NGIC9A5': dict(
-        family='NGIC9', file='eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin', order=[0, 1, 8, 9], data_bank=1,
+        family='NGIC9', file='NGIC9/roms/12AF_NGIC9A5.256k.bin', order=[0, 1, 8, 9], data_bank=1,
         task_table=(0x84b4, 0x61),
         b0_tables=_ngic_state_tables(),
         svc_tables=[(1, 0x844a, 18, 0)],
@@ -132,7 +133,7 @@ IMAGES = {
         models=['ngic_timer_list', 'ngic_init_table'],
     ),
     'NGICA2Z': dict(
-        family='NGICA2Z', file='eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin', order=[0, 1, 8, 9], data_bank=1,
+        family='NGICA2Z', file='NGICA/roms/22VA_NGICA2Z.256k.bin', order=[0, 1, 8, 9], data_bank=1,
         task_table=(0x84b4, 0x61),
         b0_tables=_ngic_state_tables(),
         svc_tables=[(1, 0x844a, 18, 0)],

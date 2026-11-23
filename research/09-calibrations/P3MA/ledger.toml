@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 106"
 
 [members.mercury64-p3m]
 catch              = "P3M"
-image              = "public/eec-iv/mercury64/KID2/P3M.bin"
+image              = "roms/P3M.bin"
 size               = 57344
 sha256             = "9f71e2791b2c5e5cd9324fc0eef8c86603bffab4c201e850f02cd03d37a393a6"
 calibration        = "404e87553bdb80d5"

@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 43"
 
 [members.eecanalyzer-u2l1]
 catch              = "U2L1"
-image              = "public/eec-iv/eecanalyzer/ELK1/U2L1.BIN"
+image              = "roms/U2L1.BIN"
 size               = 57344
 sha256             = "daadac9a431ee835da45f8cd3d41a04dd47ab4eb947102a84e32dcc8c6d62b90"
 calibration        = "5bf968a9d8662b84"

@@ -15,7 +15,7 @@ label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 94"
 
 [members.mercury64-bertha]
-image              = "public/eec-iv/mercury64/BIGBERTHA/BERTHA.bin"
+image              = "roms/BERTHA.bin"
 size               = 57344
 sha256             = "f0db4e6c9aae0aeb4a9c52a828436fa0869a7bb9a167b4ef545bc4b213bda5a9"
 calibration        = "ab634a7fe05ed9f3"

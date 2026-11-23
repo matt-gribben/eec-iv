@@ -24,7 +24,7 @@ fn main() {
     }
     let only = std::env::args().nth(1).unwrap_or_else(|| "no".into());
     for e in catalog("eec-iv") {
-        if class.get(&e.path).map(String::as_str) != Some(only.as_str()) {
+        if class.get(&e.path).or_else(|| class.get(&e.old)).map(String::as_str) != Some(only.as_str()) {
             continue;
         }
         let Ok(bus) = load(&e.bytes) else { continue };

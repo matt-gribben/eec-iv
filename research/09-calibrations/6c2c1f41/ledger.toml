@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 103"
 
 [members.mercury64-joy0]
 catch              = "JOY0"
-image              = "public/eec-iv/mercury64/KID2/JOY0.bin"
+image              = "roms/JOY0.bin"
 size               = 57344
 sha256             = "52bef2966a4d9f38044f59f6785ecdf5aebab1a51a2fc4db12651379e2b6090b"
 calibration        = "45a7301d9b9696b1"

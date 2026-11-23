@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 115"
 
 [members.openeec-sd8a-8sd]
 catch              = "8SD"
-image              = "public/eec-iv/openeec-SD8A/8SD.bin"
+image              = "roms/8SD.bin"
 size               = 57344
 sha256             = "e4dea62a704c554c8ecfd9db95f7f8d94190663e02e2a01690ae7d59ee0d4ad1"
 calibration        = "f2831110a2f17b81"

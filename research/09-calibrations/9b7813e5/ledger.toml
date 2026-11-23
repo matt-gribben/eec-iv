@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 72"
 
 [members.eecanalyzer-c3p1]
 catch              = "C3P1"
-image              = "public/eec-iv/eecanalyzer/LHBL0/C3P1.BIN"
+image              = "roms/C3P1.BIN"
 size               = 57344
 sha256             = "bbb7a0d493efe17d070cd87091be1932f0f21a7eca19521b515657b248213019"
 calibration        = "548fab38e12f8899"

@@ -6,14 +6,14 @@
 //! migration pass.
 mod common;
 
-use eec_emu::engine::{self, A9lReadings, EngineConfig, EngineMode, EngineSim, IoMap};
+use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
 use eec_emu::power::{KeyPosition, Release};
 use eec_emu::session::{Command, Session, Value};
 use std::path::PathBuf;
 
-const A9L: &str = "public/eec-iv/openeec-A9L/A9L.bin";
+const A9L: &str = "GUFB/roms/A9L.bin";
 
 fn data(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
@@ -71,7 +71,7 @@ fn notes_as_used_when(tables: &Value) -> Value {
 #[test]
 fn definition_from_the_ledger_matches_the_golden() {
     let Some(rom) = common::required(A9L) else { return };
-    let mut s = Session::new();
+    let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
     let d = s.execute(Command::Definition).unwrap();
     // One line per entry, so a change shows as one line.
@@ -95,19 +95,19 @@ fn definition_from_the_ledger_matches_the_golden() {
 fn plant_and_readings_match_the_golden() {
     let Some(rom) = common::required(A9L) else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     e.ctl.rpm = 1500.0;
     e.ctl.throttle = 0.2;
     e.ctl.mode = EngineMode::Crank;
     harness::run_seconds(&mut cpu, &mut e, 12.0);
-    let mut out = format!("readings {:?}\n", A9lReadings::read(&cpu));
-    let therm: Vec<u16> = (-120..=600).map(|h| engine::thermistor_counts(h as f64 * 0.5)).collect();
+    let mut out = format!("readings {:?}\n", common::readings(&cpu));
+    let therm: Vec<u16> = (-120..=600).map(|h| common::gufb_ref().engine().thermistor_counts(h as f64 * 0.5)).collect();
     out += &format!("thermistor_counts {therm:?}\n");
-    let maf: Vec<u16> = (0..=1100).map(|i| engine::maf_counts(i as f64 * 2.7)).collect();
+    let maf: Vec<u16> = (0..=1100).map(|i| common::gufb_ref().engine().maf_counts(i as f64 * 2.7)).collect();
     out += &format!("maf_counts {maf:?}\n");
-    let dead: Vec<f64> = (0..=400).map(|i| engine::injector_dead_time(i as f64 * 0.05)).collect();
+    let dead: Vec<f64> = (0..=400).map(|i| common::gufb_ref().engine().injector_dead_time(i as f64 * 0.05)).collect();
     out += &format!("injector_dead_time {dead:?}\n");
     golden("a9l-readings.txt", &out);
 }
@@ -116,30 +116,26 @@ fn plant_and_readings_match_the_golden() {
 /// `EngineConfig` is cut out before comparing.
 #[test]
 fn engine_config_matches_the_golden() {
-    let mut cfg = format!("{:?}", EngineConfig::default());
+    let mut cfg = format!("{:?}", common::engine_config());
     if let Some(i) = cfg.find("ledger: LedgerRef(") {
         let end = cfg[i..].find("), ").map_or(cfg.len(), |j| i + j + 3);
         cfg.replace_range(i..end, "");
     }
-    golden("a9l-config.txt", &format!("{cfg}\n{:?}\n", IoMap::a9l()));
+    golden("a9l-config.txt", &format!("{cfg}\n{:?}\n", common::gufb_ref().engine().io_map()));
 }
 
 // ------------------------------------------------------------------------------------ loading
 
-use eec_emu::ledger::{Capability, Registry, StrategyLedger, BUILTIN};
+use eec_emu::ledger::{Capability, Registry, StrategyLedger};
 
-/// L1: every built-in ledger loads (the refusal is shown here before `Registry::builtin()`
-/// would panic with it), and GUFB declares exactly the §4.12 capabilities.
+/// L1: the repository's ledger folder loads with no refusal (shown here in full), and GUFB
+/// declares exactly the §4.12 capabilities. Nothing is compiled in: GUFB is read from its file.
 #[test]
-fn builtin_ledgers_load() {
-    if let Err(e) = Registry::parse_builtin() {
-        panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>());
-    }
-    let reg = Registry::builtin();
-    assert_eq!(reg.ledgers.len(), BUILTIN.len());
-    let g = reg.by_key(eec_emu::tables::GUFB).expect("the GUFB ledger");
-    assert_eq!(g.source, "research/09-calibrations/GUFB/ledger.toml");
-    assert!(g.builtin);
+fn repo_library_loads() {
+    let reg = Registry::load_dir(&common::corpus()).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    let g = reg.by_key(common::gufb_key()).expect("the GUFB ledger");
+    assert_eq!(g.source, common::corpus().join("GUFB/ledger.toml").display().to_string());
+    assert_eq!(g.origin, eec_emu::ledger::Origin::Library);
     let names: Vec<&str> = g.profile.capabilities.iter().map(|c| c.name()).collect();
     assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
     // Every capability but dcl (GUFB has no DCL code: dcl-by-strategy.md §1).
@@ -149,7 +145,7 @@ fn builtin_ledgers_load() {
 }
 
 fn gufb() -> &'static StrategyLedger {
-    Registry::builtin().by_key(eec_emu::tables::GUFB).unwrap()
+    common::library().by_key(common::gufb_key()).unwrap()
 }
 
 fn engine_profile() -> &'static eec_emu::ledger::EngineProfile {
@@ -280,7 +276,7 @@ mod frozen {
 #[test]
 fn definition_equals_the_frozen_rust() {
     let got = gufb().definition.clone().unwrap();
-    assert_eq!(got.source, "research/09-calibrations/GUFB/ledger.toml");
+    assert_eq!(got.source, gufb().source);
     let mut out = format!("name {:?}\nstrategies {:?}\nreferences {:?}\n", got.name, got.strategies, got.references.iter().map(|r| (&r.name, r.key)).collect::<Vec<_>>());
     for t in &got.tables {
         assert!(!t.notes.is_empty() && t.used_when.len() < t.notes.len(), "{}: a short used_when, the long text in notes", t.name);
@@ -290,7 +286,7 @@ fn definition_equals_the_frozen_rust() {
     }
     got.functions.iter().for_each(|f| out += &format!("function {f:?}\n"));
     golden("a9l-definition-rust.txt", &out);
-    assert_eq!(got.references, vec![eec_emu::tables::gufb_signature()]);
+    assert_eq!(got.references, vec![common::gufb_signature()]);
 }
 
 /// The short `used_when` line of each table, which the UI shows under the table's title, is
@@ -375,25 +371,22 @@ fn plant_curves_equal_the_frozen_constants() {
     assert_eq!(e.dead_time.y_scale * e.dead_time.y_si_factor, 31.25e-6);
 }
 
-/// The curve helpers over the profile, and the old paths that now wrap them, give exactly what
-/// the frozen engine.rs functions give, over dense grids.
+/// The curve helpers over the profile give exactly what the frozen engine.rs functions give, over
+/// dense grids.
 #[test]
 fn plant_curve_helpers_equal_the_frozen_rust() {
     let e = engine_profile();
     for i in -2000..=7000 {
         let t = i as f64 * 0.05;
         assert_eq!(e.thermistor_counts(t), frozen::thermistor_counts(t), "thermistor at {t} °F");
-        assert_eq!(engine::thermistor_counts(t), frozen::thermistor_counts(t), "thermistor at {t} °F");
     }
     for i in -100..=40_000 {
         let u = i as f64 * 0.0731;
         assert_eq!(e.maf_counts(u), frozen::maf_counts(u), "maf at {u}");
-        assert_eq!(engine::maf_counts(u), frozen::maf_counts(u), "maf at {u}");
     }
     for i in -200..=6000 {
         let v = i as f64 * 0.0049;
         assert_eq!(e.injector_dead_time(v).to_bits(), frozen::injector_dead_time(v).to_bits(), "dead time at {v} V");
-        assert_eq!(engine::injector_dead_time(v).to_bits(), frozen::injector_dead_time(v).to_bits(), "dead time at {v} V");
     }
 }
 
@@ -411,7 +404,7 @@ fn fill_ram(cpu: &mut eec_emu::Cpu, seed: u64) {
     }
 }
 
-/// The dashboard readings through the ledger, and `A9lReadings::read`, equal the frozen
+/// The dashboard readings through the ledger equal the frozen
 /// hand-written `A9lReadings::read` on many RAM patterns (signs, flags and sums exercised).
 #[test]
 fn readings_equal_the_frozen_rust() {
@@ -426,11 +419,10 @@ fn readings_equal_the_frozen_rust() {
             s => fill_ram(&mut cpu, s),
         }
         let want = frozen::readings(&cpu);
-        for got in [A9lReadings::read_with(d, &cpu), A9lReadings::read(&cpu)] {
-            assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
-            assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
-            assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
-        }
+        let got = A9lReadings::read_with(d, &cpu);
+        assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
+        assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
+        assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
     }
 }
 
@@ -438,7 +430,7 @@ fn readings_equal_the_frozen_rust() {
 /// every combination of the five outputs they count, and the KOEO inputs equal the frozen ones.
 #[test]
 fn bench_models_equal_the_frozen_rust() {
-    use eec_emu::harness::{A9lBench, InputModel};
+    use eec_emu::harness::InputModel;
     let Some(mut cpu) = a9l_cpu() else { return };
     let b = gufb().profile.bench.as_ref().unwrap();
     for n in 0..32u8 {
@@ -453,14 +445,14 @@ fn bench_models_equal_the_frozen_rust() {
         assert_eq!(b.occ_counts(&cpu), want_occ, "outputs {n:05b}");
         assert_eq!(b.fpm_port_value(&cpu), want_fpm, "outputs {n:05b}");
         cpu.bus.periph.ad_inputs[3] = 0;
-        A9lBench::new().update(&mut cpu);
+        common::bench().update(&mut cpu);
         assert_eq!(cpu.bus.periph.ad_inputs[3], want_occ, "outputs {n:05b}");
         assert_eq!(cpu.bus.peek8(0x0930), want_fpm, "outputs {n:05b}");
-        assert_eq!(A9lBench::new().owned_ad(), 1 << 3);
+        assert_eq!(common::bench().owned_ad(), 1 << 3);
     }
     // a9l_koeo_inputs: STI grounded (HSI3 low), BP 159 Hz on HSI2, TP 176, NDS 704, EVP 96.
     let Some(mut got) = a9l_cpu() else { return };
-    harness::a9l_koeo_inputs(&mut got);
+    common::koeo_inputs(&mut got);
     let p = &got.bus.periph;
     assert_eq!(p.hsi_pins(), 0xF7);
     assert_eq!(p.hsi_square_wave(2), 15_700);
@@ -708,8 +700,8 @@ fn si_points(c: &eec_emu::defs::LedgerCurve) -> (Vec<f64>, Vec<f64>) {
 /// to the same hardware curves.
 #[test]
 fn cal_curves_equal_the_old_stub() {
-    use eec_emu::defs::A9L_LEDGER;
-    let (old, new) = (&old_stub::LEDGER, &A9L_LEDGER);
+    let a9l_ledger = common::gufb_cal();
+    let (old, new) = (&old_stub::LEDGER, &a9l_ledger);
     assert_eq!((new.catch, new.strategy), (old.catch, old.strategy));
     assert_eq!(new.curves.len(), old.curves.len());
     for o in old.curves {
@@ -726,7 +718,7 @@ fn cal_curves_equal_the_old_stub() {
             assert_eq!(ny, oy, "0x{:04X} y", o.addr);
         }
     }
-    let (o, n) = (defs_set().build("a9l-stock", &[&old_stub::LEDGER]).unwrap(), defs_set().build("a9l-stock", &[&A9L_LEDGER]).unwrap());
+    let (o, n) = (defs_set().build("a9l-stock", &[&old_stub::LEDGER]).unwrap(), defs_set().build("a9l-stock", &[&a9l_ledger]).unwrap());
     let (oh, nh) = (&o.hardware, &n.hardware);
     for (name, a, b) in [("maf", &oh.maf, &nh.maf), ("idle_air", &oh.idle_air, &nh.idle_air), ("bp", &oh.bp, &nh.bp), ("thermistor", &oh.thermistor, &nh.thermistor)] {
         assert_eq!(a, b, "{name}");
@@ -738,17 +730,16 @@ fn cal_curves_equal_the_old_stub() {
     }
 }
 
-/// D1: `cal:` resolves through the registry's views exactly as through `A9L_LEDGER`, and a
+/// D1: `cal:` resolves through the registry's views exactly as through GUFB's view alone, and a
 /// build naming the wrong strategy for the catch code is refused on `strategy`.
 #[test]
 fn cal_resolves_through_the_registry() {
-    use eec_emu::defs::A9L_LEDGER;
-    let views = Registry::builtin().cal_ledgers();
-    assert_eq!(views.len(), 1);
-    assert_eq!(views[0], A9L_LEDGER);
+    let views = common::library().cal_ledgers();
+    assert_eq!(views.len(), 1, "GUFB is the only ledger that declares cal");
+    assert_eq!(views[0].strategy, "GUFB");
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let a = defs_set().build("a9l-stock", &refs).unwrap();
-    let b = defs_set().build("a9l-stock", &[&A9L_LEDGER]).unwrap();
+    let b = defs_set().build("a9l-stock", &[&common::gufb_cal()]).unwrap();
     assert_eq!(format!("{a:?}"), format!("{b:?}"));
     let mut s = defs_set();
     let rel = "builds/a9l-stock.toml";
@@ -757,43 +748,6 @@ fn cal_resolves_through_the_registry() {
     let r = s.build("a9l-stock", &refs).unwrap_err();
     assert_eq!(r.fields(), vec!["strategy"], "{r}");
     assert!(r.problems[0].reason.contains("the ledger for A9L is strategy GUFB, not GUFX"), "{r}");
-}
-
-/// G1: every generated compatibility item equals the value from the parsed ledger.
-#[test]
-fn generated_items_equal_the_ledger() {
-    use eec_emu::builtin::gufb;
-    use eec_emu::ledger::Pin;
-    let l = gufb();
-    let e = engine_profile();
-    let b = l.profile.bench.as_ref().unwrap();
-    let st = l.profile.self_test.as_ref().unwrap();
-    assert_eq!(gufb::GUFB, l.key);
-    assert_eq!(gufb::A9L_LEDGER, Registry::builtin().cal_ledgers()[0]);
-    assert_eq!(gufb::MAF_CURVE.to_vec(), e.maf.raw);
-    assert_eq!(gufb::THERMISTOR.iter().map(|&(x, y)| (x as u16, y as u8 as u16)).collect::<Vec<_>>(), e.thermistor.raw);
-    assert_eq!(gufb::INJ_OFFSET.iter().map(|&(x, y)| (x as u16, y as u16)).collect::<Vec<_>>(), e.dead_time.raw);
-    assert_eq!((Some(gufb::a9l_cal::HPHIDRES), Some(gufb::a9l_cal::PIPSC)), (e.ignition.selector.addr, e.ignition.pips_per_cycle.addr));
-    let p = |n: &str| l.signal(n).unwrap().pin.number();
-    assert_eq!([gufb::pins::PIP, gufb::pins::BP, gufb::pins::VSS, gufb::pins::IDM], [p("pip"), p("bp"), p("vss"), p("idm")]);
-    assert_eq!(gufb::pins::OWNED, e.driven_hsi);
-    assert_eq!(gufb::pins::SPOUT, e.spark_hso);
-    assert_eq!(gufb::pins::INJ.to_vec(), e.inj_hso);
-    let a = e.ad;
-    assert_eq!(
-        [gufb::pins::TAR, gufb::pins::VCAL, gufb::pins::VPWR, gufb::pins::SCCS, gufb::pins::EGO2, gufb::pins::MAF, gufb::pins::TP, gufb::pins::ECT, gufb::pins::ACT, gufb::pins::NDS, gufb::pins::EGO1, gufb::pins::EVP],
-        [a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp]
-    );
-    assert_eq!(gufb::pins::OWNED_AD, e.driven_ad);
-    assert_eq!((gufb::pins::LSO_EVR, gufb::pins::LSO_ISC), (e.lso_evr, e.lso_isc));
-    assert_eq!(gufb::A9L_KAM, l.profile.key_cycle.as_ref().unwrap().kam);
-    assert_eq!(gufb::A9L_BP_HALF_PERIOD, b.bp_half_period_states);
-    assert_eq!(gufb::A9L_KOEO_AD.to_vec(), b.koeo_ad);
-    assert_eq!(gufb::a9l_pins::IDLE, 0xFF);
-    assert_eq!(gufb::a9l_pins::STI_GROUNDED, !(1u8 << st.sti_hsi));
-    assert_eq!(gufb::a9l_pins::BP, b.bp_hsi);
-    assert_eq!(gufb::PORT_0930, b.fpm_port);
-    assert!(matches!(l.signal("am1_port").unwrap().pin, Pin::PortOut { addr, .. } if addr == gufb::PORT_092F));
 }
 
 /// C1: the conflicts are exactly the known ones (§11): the three of 4a, and the XDF or listing
@@ -818,10 +772,10 @@ fn gufb_conflicts_are_the_known_three() {
 #[test]
 fn signature_matches_ledger_identity() {
     let l = gufb();
-    let sig = eec_emu::identity::CodeSignature::from_bytes(BUILTIN[0].signature).expect("code.sig decodes");
+    let sig = eec_emu::identity::CodeSignature::from_bytes(common::gufb_sig()).expect("code.sig decodes");
     assert_eq!(sig.key, l.key);
     assert_eq!(sig.name, l.strategy);
-    assert_eq!(sig, eec_emu::tables::gufb_signature());
+    assert_eq!(sig, common::gufb_signature());
 }
 
 /// The JSON form is the file: every top-level section and entry in file order, addresses and
@@ -935,7 +889,7 @@ fn ledger_reference_data_matches_the_rom() {
         assert_eq!(&got, r, "scalar.{}", s.id);
     }
     for m in &l.members {
-        let rom = common::required(&m.image).unwrap();
+        let rom = common::required(&common::member_path(&l.source, &m.image)).unwrap();
         assert_eq!(rom.len() as u64, m.size, "members.{}", m.id);
         if let Some(h) = &m.sha256 {
             assert_eq!(&sha256(&rom), h, "members.{}", m.id);
@@ -955,17 +909,18 @@ fn ledger_reference_data_matches_the_rom() {
 fn match_uses_the_registry() {
     use eec_emu::ledger::LedgerMatch;
     use eec_emu::tables::DefinitionMatch;
-    let cases = [("public/eec-iv/openeec-A9L/A9L.bin", "verified"), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "related"), ("public/eec-iv/openeec-LA3/la3.bin", "none")];
+    let cases = [("GUFB/roms/A9L.bin", "verified"), ("e449c592/roms/A9L2_220405.bin", "related"), ("T23B/roms/openeec-la3-la3.bin", "none")];
     for (rel, want) in cases {
         let Some(rom) = common::required(rel) else { return };
         let cpu = machine_with_rom(&rom).unwrap();
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        let got = Registry::builtin().match_image(&cpu.bus, &map, &id);
-        let old = eec_emu::tables::match_definition(&cpu.bus, &map, &id);
+        // GUFB alone: in the whole library A9L2 and LA3 verify to their own stubs.
+        let got = common::gufb_only().match_image(&cpu.bus, &map, &id);
+        let old = eec_emu::tables::match_definition(common::gufb_only(), &cpu.bus, &map, &id);
         match (want, &got, &old) {
             ("verified", LedgerMatch::Verified(l), DefinitionMatch::Verified(d)) => {
-                assert_eq!(l.key, eec_emu::tables::GUFB);
+                assert_eq!(l.key, common::gufb_key());
                 assert_eq!(l.definition.as_ref().unwrap().name, d.name);
             }
             ("related", LedgerMatch::Related { ledger, nearest, key, diff }, DefinitionMatch::Related { nearest: n2, key: k2, diff: d2, .. }) => {
@@ -987,7 +942,7 @@ fn match_uses_the_registry() {
 fn plant_inputs_equal_what_the_engine_drove() {
     use eec_emu::harness::InputModel;
     let Some(mut cpu) = a9l_cpu() else { return };
-    let mut e = EngineSim::a9l();
+    let mut e = common::engine();
     harness::run_seconds(&mut cpu, &mut e, 3.0);
     let ad = cpu.bus.periph.ad_inputs;
     assert_eq!((ad[0x0], ad[0x1], ad[0x4], ad[0xA]), (700, 512, 690, 704));
@@ -1016,11 +971,11 @@ const CAPS_LINE: &str = "capabilities = [\"definition\", \"cal\", \"labels\", \"
 
 /// A registry holding only the GUFB ledger with the capabilities `keep` declares.
 fn registry_with(keep: &[Capability]) -> &'static Registry {
-    let text = BUILTIN[0].text;
+    let text = common::gufb_text();
     assert_eq!(text.matches(CAPS_LINE).count(), 1);
     let names: Vec<String> = keep.iter().map(|c| format!("\"{}\"", c.name())).collect();
     let text = text.replacen(CAPS_LINE, &format!("capabilities = [{}]", names.join(", ")), 1);
-    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let l = StrategyLedger::parse(&text, &common::gufb().source, common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
     Registry::from_ledgers(vec![l])
 }
 
@@ -1149,7 +1104,7 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
         let v = s.execute(Command::Phase { history: false }).unwrap();
         (v.get("source").and_then(Value::as_str).unwrap().to_string(), v.get("estimated").and_then(Value::as_bool).unwrap())
     };
-    let mut s = Session::new();
+    let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
     assert_eq!(phase(&mut s), ("strategy".to_string(), false));
     let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && *c != Capability::Dcl).collect();
@@ -1163,28 +1118,43 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     use eec_emu::routine::{BenchHost, RoutineHost};
     assert_eq!(RoutineHost::phase(&s).unwrap().source, PhaseSource::Plant);
     let bench = |l: &'static StrategyLedger| BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(l).unwrap());
-    assert_eq!(bench(eec_emu::ledger::builtin_gufb()).phase().unwrap().source, PhaseSource::Strategy);
+    assert_eq!(bench(common::gufb()).phase().unwrap().source, PhaseSource::Strategy);
     assert_eq!(bench(&registry_with(&keep).ledgers[0]).phase().unwrap().source, PhaseSource::Plant);
     // The fuel pump is read through the phase profile only: not available when estimated.
     use eec_emu::routine::{value, Signal};
-    assert_eq!(value(&mut bench(eec_emu::ledger::builtin_gufb()), Signal::FuelPump), Some(0.0));
+    assert_eq!(value(&mut bench(common::gufb()), Signal::FuelPump), Some(0.0));
     assert_eq!(value(&mut bench(&registry_with(&keep).ledgers[0]), Signal::FuelPump), None);
     assert_eq!(value(&mut s, Signal::FuelPump), None);
 }
 
-/// The §6.4 refusal for an image with no verified ledger, as the built-in registry words it.
-fn no_ledger_refusal(what: &str, noun: &str, describe: &str, hint: &str) -> String {
-    format!("{what} needs {noun} profile, and this image's strategy is not GUFB (A9L) ({describe}){hint}")
+/// The §6.4 refusal for an image whose strategy has no ledger with the capability, where `list`
+/// is the registry's [`Registry::list_with`] (empty: no strategy has one).
+fn no_ledger_refusal(list: &str, what: &str, noun: &str, describe: &str, hint: &str) -> String {
+    if list.is_empty() {
+        format!("{what} needs {noun} profile, and no strategy has one ({describe}){hint}")
+    } else {
+        format!("{what} needs {noun} profile, and this image's strategy is not {list} ({describe}){hint}")
+    }
+}
+
+/// The hint each gated refusal ends with.
+fn gated_hint(c: Capability) -> &'static str {
+    match c {
+        Capability::Bench | Capability::Engine => "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead",
+        Capability::KeyCycle => "; use reset",
+        _ => "",
+    }
 }
 
 /// P6 (session half): images with no verified ledger (LA3, GUF1's A9P, the related A9L2, an
-/// EEC-V image and a synthetic image of 0xFF) refuse every gated command with the §6.4 text,
-/// report no ledger and no capabilities, and their routine hooks do nothing.
+/// EEC-V image and a synthetic image of 0xFF), in a plain session (no ledgers at all), refuse
+/// every gated command with the §6.4 list-empty text, report no ledger and no capabilities, and
+/// their routine hooks do nothing.
 #[test]
 fn no_ledger_disables_every_gated_control() {
     use eec_emu::routine::RoutineHost;
     let mut images: Vec<(&str, Vec<u8>)> = vec![("0xFF", vec![0xFF; 0x8000])];
-    for rel in ["public/eec-iv/openeec-LA3/la3.bin", "public/eec-iv/eecanalyzer/GUF1/A9P.BIN", "public/eec-iv/mercury64/A9L2/A9L2_220405.bin", "public/eec-v/eecanalyzer/CQAB1/XDT2.BIN"] {
+    for rel in ["T23B/roms/openeec-la3-la3.bin", "d444a58c/roms/A9P.BIN", "e449c592/roms/A9L2_220405.bin", "CQAB1/roms/XDT2.BIN"] {
         let Some(rom) = common::required(rel) else { return };
         images.push((rel, rom));
     }
@@ -1196,12 +1166,7 @@ fn no_ledger_disables_every_gated_control() {
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "{name}");
         let describe = info.get("definition_match").and_then(|m| m.get("text")).and_then(Value::as_str).unwrap().to_string();
         for (c, what, noun) in GATED {
-            let hint = match c {
-                Capability::Bench | Capability::Engine => "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead",
-                Capability::KeyCycle => "; use reset",
-                _ => "",
-            };
-            assert_eq!(s.execute(gated_command(c)).unwrap_err(), no_ledger_refusal(what, noun, &describe, hint), "{name}: {c}");
+            assert_eq!(s.execute(gated_command(c)).unwrap_err(), no_ledger_refusal("", what, noun, &describe, gated_hint(c)), "{name}: {c}");
         }
         let before = s.cpu().unwrap().bus.periph.hsi_pins();
         RoutineHost::set_sti(&mut s, true);
@@ -1215,6 +1180,35 @@ fn no_ledger_disables_every_gated_control() {
     }
 }
 
+/// P6 with the repository's ledgers: LA3, A9P and A9L2 verify to their stub ledgers, which
+/// declare no capability, so every gated command is refused with the §6.4 text listing the
+/// strategies that have the profile, and the routine hooks do nothing.
+#[test]
+fn stub_ledger_disables_every_gated_control() {
+    use eec_emu::routine::RoutineHost;
+    let stubs = [("T23B/roms/openeec-la3-la3.bin", "v3-a6b72125109aee48"), ("d444a58c/roms/A9P.BIN", "v3-d444a58c98536afc"), ("e449c592/roms/A9L2_220405.bin", "v3-e449c592a23508e6")];
+    for (rel, key) in stubs {
+        let Some(rom) = common::required(rel) else { return };
+        let mut s = common::session();
+        let info = s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        assert_eq!(info.get("ledger"), Some(&Value::Str(key.into())), "{rel}");
+        assert_eq!(info.get("capabilities"), Some(&Value::List(Vec::new())), "{rel}");
+        assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "{rel}");
+        let describe = info.get("definition_match").and_then(|m| m.get("text")).and_then(Value::as_str).unwrap().to_string();
+        for (c, what, noun) in GATED {
+            let list = common::library().list_with(c);
+            assert!(!list.is_empty(), "{c}: GUFB has it");
+            assert_eq!(s.execute(gated_command(c)).unwrap_err(), no_ledger_refusal(&list, what, noun, &describe, gated_hint(c)), "{rel}: {c}");
+        }
+        let before = s.cpu().unwrap().bus.periph.hsi_pins();
+        RoutineHost::set_sti(&mut s, true);
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins(), before, "{rel}: set_sti");
+        assert!(RoutineHost::readings(&s).is_none(), "{rel}");
+        assert!(RoutineHost::key_cycle(&mut s).is_err(), "{rel}");
+        assert!(RoutineHost::codes(&mut s).is_empty(), "{rel}");
+    }
+}
+
 /// J1 (session half): the `ledger` response carries the verified ledger's identity, how the
 /// image matched, the member it is, its capabilities and conflicts and the whole file; with no
 /// verified ledger every field is null except `match` (and `related` for A9L2).
@@ -1222,17 +1216,17 @@ fn no_ledger_disables_every_gated_control() {
 fn ledger_command_returns_the_file() {
     let Some(rom) = common::required(A9L) else { return };
     let l = gufb();
-    let mut s = Session::new();
+    let mut s = common::session();
     assert!(s.ledger_value().is_err(), "no image");
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
     let v = s.ledger_value().unwrap();
     let Value::Map(m) = &v else { panic!("{v:?}") };
     let keys: Vec<&str> = m.iter().map(|(k, _)| k.as_str()).collect();
-    assert_eq!(keys, ["key", "strategy", "short_name", "source", "builtin", "match", "related", "member", "capabilities", "conflicts", "file"]);
+    assert_eq!(keys, ["key", "strategy", "short_name", "source", "origin", "match", "related", "member", "capabilities", "conflicts", "file"]);
     assert_eq!(v.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!((v.get("strategy"), v.get("short_name")), (Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
-    assert_eq!(v.get("source"), Some(&Value::Str("research/09-calibrations/GUFB/ledger.toml".into())));
-    assert_eq!(v.get("builtin"), Some(&Value::Bool(true)));
+    assert_eq!(v.get("source"), Some(&Value::Str(l.source.clone())), "the file it was read from");
+    assert_eq!(v.get("origin"), Some(&Value::Str("library".into())));
     assert_eq!(v.get("member"), Some(&Value::Str("openeec-a9l".into())));
     assert_eq!(v.get("related"), Some(&Value::Null));
     assert_eq!(v.get("match"), s.execute(Command::Info).unwrap().get("definition_match"));
@@ -1243,9 +1237,10 @@ fn ledger_command_returns_the_file() {
     let Some(Value::Map(file)) = v.get("file") else { panic!() };
     assert_eq!(file.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), l.tree.entries.iter().map(|e| e.key.as_str()).collect::<Vec<_>>());
     assert!(file.iter().any(|(k, _)| k == "relation"));
-    for (rel, related) in [("public/eec-iv/openeec-LA3/la3.bin", false), ("public/eec-iv/mercury64/A9L2/A9L2_220405.bin", true)] {
+    // GUFB alone: in the whole library LA3 and A9L2 verify to their stubs.
+    for (rel, related) in [("T23B/roms/openeec-la3-la3.bin", false), ("e449c592/roms/A9L2_220405.bin", true)] {
         let Some(rom) = common::required(rel) else { return };
-        let mut s = Session::new();
+        let mut s = Session::with_registry(common::gufb_only());
         s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
         let v = s.ledger_value().unwrap();
         let Value::Map(m) = &v else { panic!() };
@@ -1268,15 +1263,15 @@ fn ledger_member_is_the_image_file() {
     let shared = |id: &str| l.members.iter().filter(|m| m.calibration == l.member(id).unwrap().calibration).count();
     assert_eq!((shared("a3m1"), shared("dantob-a9l")), (2, 2), "the ledger's shared calibration ids");
     for m in &l.members {
-        let Some(rom) = common::required(&m.image) else { return };
-        let mut s = Session::new();
+        let Some(rom) = common::required(&common::member_path(&l.source, &m.image)) else { return };
+        let mut s = common::session();
         s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
         assert_eq!(s.ledger_value().unwrap().get("member"), Some(&Value::Str(m.id.clone())), "{}", m.image);
     }
 }
 
 /// A session given a directory of ledgers matches against them: the directory's GUFB (short name
-/// A9X) replaces the built-in one, the refusals name it, the log records the `ledgers` request
+/// A9X) is the session's GUFB, the refusals name it, the log records the `ledgers` request
 /// ahead of the load, and ledgers cannot change once an image is loaded.
 #[test]
 fn a_directory_ledger_drives_the_session() {
@@ -1284,8 +1279,8 @@ fn a_directory_ledger_drives_the_session() {
     let root = std::env::temp_dir().join(format!("eec-session-ledgers-{}", std::process::id()));
     let dir = root.join("GUFB");
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("code.sig"), BUILTIN[0].signature).unwrap();
-    let text = BUILTIN[0].text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen(CAPS_LINE, "capabilities = [\"definition\", \"cal\", \"labels\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", 1);
+    std::fs::write(dir.join("code.sig"), common::gufb_sig()).unwrap();
+    let text = common::gufb_text().replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen(CAPS_LINE, "capabilities = [\"definition\", \"cal\", \"labels\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", 1);
     std::fs::write(dir.join("ledger.toml"), text).unwrap();
     let mut s = Session::new();
     let r = s.load_ledgers(Some("GUFB-parent"), &root).unwrap_err();
@@ -1293,7 +1288,7 @@ fn a_directory_ledger_drives_the_session() {
     let r = s.load_ledgers(Some("."), &root).unwrap();
     let list = r.get("ledgers").and_then(Value::as_list).unwrap();
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0].get("builtin"), Some(&Value::Bool(false)));
+    assert_eq!(list[0].get("origin"), Some(&Value::Str("library".into())));
     let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!(s.ledger_value().unwrap().get("short_name"), Some(&Value::Str("A9X".into())));
@@ -1317,9 +1312,9 @@ fn a_directory_ledger_drives_the_session() {
 fn set_pip_rpm_defaults_to_the_engine_profile() {
     let Some(rom) = common::required(A9L) else { return };
     let from = "pips_per_rev   = { v = 4,";
-    assert_eq!(BUILTIN[0].text.matches(from).count(), 1);
-    let text = BUILTIN[0].text.replacen(from, "pips_per_rev   = { v = 3,", 1);
-    let l = StrategyLedger::parse(&text, BUILTIN[0].path, BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(common::gufb_text().matches(from).count(), 1);
+    let text = common::gufb_text().replacen(from, "pips_per_rev   = { v = 3,", 1);
+    let l = StrategyLedger::parse(&text, &common::gufb().source, common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
     let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && *c != Capability::Dcl).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
         let mut s = Session::with_registry(reg);
@@ -1360,9 +1355,9 @@ fn file_value_keeps_array_order() {
 /// that needs the A9L catch code is refused.
 #[test]
 fn cal_views_need_the_cal_capability() {
-    let text = BUILTIN[0].text.replacen("\"definition\", \"cal\", \"labels\"", "\"definition\", \"labels\"", 1);
-    assert_ne!(text, BUILTIN[0].text);
-    let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", BUILTIN[0].signature, true).unwrap_or_else(|r| panic!("{r}"));
+    let text = common::gufb_text().replacen("\"definition\", \"cal\", \"labels\"", "\"definition\", \"labels\"", 1);
+    assert_ne!(text, common::gufb_text());
+    let l = StrategyLedger::parse(&text, "research/09-calibrations/GUFB/ledger.toml", common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
     assert!(!l.profile.has(Capability::Cal));
     let reg = Registry::from_ledgers(vec![l]);
     let views = reg.cal_ledgers();
@@ -1373,12 +1368,12 @@ fn cal_views_need_the_cal_capability() {
 }
 
 /// E4 (ledger-format.md §14.9): `strategies` and `strategy` answer with no image, from the
-/// session's registry: the built-in GUFB alone, then a directory's stub and EEC-V group (the
+/// session's registry: GUFB alone, then a directory's stub and EEC-V group in its place (the
 /// group listed last). `strategy` gives the full detail by key or group id and refuses an unknown
 /// key. They are queries: loading an image and asking again logs nothing.
 #[test]
 fn strategy_commands_answer_without_an_image() {
-    let mut s = Session::new();
+    let mut s = Session::with_registry(common::gufb_only());
     let v = s.strategies_value().unwrap();
     let list = v.get("strategies").and_then(Value::as_list).unwrap();
     assert_eq!(list.len(), 1);
@@ -1401,16 +1396,16 @@ fn strategy_commands_answer_without_an_image() {
     assert_eq!(s.strategy_value("v3-0000000000000000").unwrap_err(), "no strategy v3-0000000000000000 in the session's ledgers");
     assert!(s.strategy_value("eecv-CCAQA").is_err());
 
-    // A directory: GUFB from the built-in list, then the stub, then the group.
+    // A directory replaces the session's ledgers: the stub, then the group.
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     s.load_ledgers(Some("tests/data/ledgers"), &base).unwrap();
     let v = s.strategies_value().unwrap();
     let list = v.get("strategies").and_then(Value::as_list).unwrap();
     let keys: Vec<&str> = list.iter().filter_map(|x| x.get("key").and_then(Value::as_str)).collect();
-    assert_eq!(keys, ["v3-2c550ab8f545f046", "v3-55916edcdf4a3345", "eecv-CCAQA"]);
-    assert_eq!(list[1].get("capabilities"), Some(&Value::List(Vec::new())));
-    assert_eq!(list[2].get("form"), Some(&Value::Str("group".into())));
-    assert_eq!(list[2].get("family"), Some(&Value::Str("EEC-V".into())));
+    assert_eq!(keys, ["v3-55916edcdf4a3345", "eecv-CCAQA"]);
+    assert_eq!(list[0].get("capabilities"), Some(&Value::List(Vec::new())));
+    assert_eq!(list[1].get("form"), Some(&Value::Str("group".into())));
+    assert_eq!(list[1].get("family"), Some(&Value::Str("EEC-V".into())));
     let grp = s.strategy_value("eecv-CCAQA").unwrap();
     assert_eq!((grp.get("reference"), grp.get("name")), (Some(&Value::Null), Some(&Value::Null)));
     let m = &grp.get("members").and_then(Value::as_list).unwrap()[0];
