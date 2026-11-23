@@ -1048,12 +1048,19 @@ fn checkboxes(kind: ThemeKind, rom: &Path) {
     let t = theme::tok();
     let accent = rgb(t.c.accent);
     let centre = pixel(&mut s, (x + 6.0, y + 7.5));
+    // The middle of the tick's column `i`, row `r` of its 3, and a point inside the well clear of
+    // the tick (above column 0).
+    let tick_at = |i: usize, r: f32| (x + theme::TICK_AT.0 + i as f32 + 0.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + theme::TICK_COLUMNS[i] + r + 0.5);
+    let clear_at = (x + theme::TICK_AT.0 + 0.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + 0.5);
     match t.bevel {
         Some(b) => {
             assert_ne!(centre, accent, "Retro: the checked box is not the accent fill");
             assert_eq!(pixel(&mut s, (x + 0.25, y + 1.75)), rgb(b.shadow), "Retro: the well's outer top-left edge");
-            let inside = pixel(&mut s, (x + 2.75, y + 3.75));
-            assert!(inside == rgb(t.c.list) || inside == rgb(t.c.text) || inside.iter().all(|&v| v < 0x60) || inside.iter().all(|&v| v > 0xC0), "Retro: inside the well {inside:?}");
+            assert_eq!(pixel(&mut s, clear_at), rgb(t.c.list), "Retro: the well clear of the tick");
+            for (i, r) in [(0, 1.), (2, 1.), (2, 2.), (4, 0.), (6, 1.)] {
+                let p = pixel(&mut s, tick_at(i, r));
+                assert_eq!(p, rgb(t.c.text), "Retro: the tick at column {i} row {r}");
+            }
         }
         // Clear of the tick (8 px from the box's top-left corner).
         None => assert_eq!(pixel(&mut s, (x + 10.0, y + 11.0)), accent, "Modern: the checked box is the accent"),
@@ -1070,6 +1077,8 @@ fn checkboxes(kind: ThemeKind, rom: &Path) {
     let (x, y) = (x as f32, y as f32);
     if t.bevel.is_some() {
         assert_eq!(pixel(&mut s, (x + 6.0, y + 7.5)), rgb(t.c.list), "Retro: the unchecked well is the list colour");
+        let at = (x + theme::TICK_AT.0 + 2.5, y + theme::CHECKBOX_TOP + theme::TICK_AT.1 + theme::TICK_COLUMNS[2] + 1.5);
+        assert_eq!(pixel(&mut s, at), rgb(t.c.list), "Retro: no tick in the unchecked well");
     }
     s.click((x + 6.0, y + 7.5));
     assert!(s.app(|a, _, _| a.machine.trace_on), "a click on the box turned Record on");

@@ -505,17 +505,26 @@ pub fn button(b: gpui_kit::component::button::Button, default: bool) -> AnyEleme
 
 /// The kit's `.xsmall()` checkbox indicator: a 0.75 rem (12 px) square, 0.125 of its size (1.5 px)
 /// below the top of its row. [`checkbox`] draws its well over exactly that box.
-const CHECKBOX_BOX: f32 = 12.0;
-const CHECKBOX_TOP: f32 = 1.5;
+pub const CHECKBOX_BOX: f32 = 12.0;
+pub const CHECKBOX_TOP: f32 = 1.5;
+
+/// The Retro tick, 7 x 7 px: the top row of each 3 px column, left to right.
+pub const TICK_COLUMNS: [f32; 7] = [2., 3., 4., 3., 2., 1., 0.];
+/// Where the tick starts inside the well (inside its 2 px bevel, with 1 px clear on the right and
+/// at the bottom of the 8 px inside).
+pub const TICK_AT: (f32, f32) = (2., 2.);
 
 /// A kit checkbox (`.xsmall()`) in the theme's frame: Retro draws a white well in the sunken
-/// bevel over the kit's indicator, with a black tick when `checked`; Modern leaves it as it is.
-/// The well has no listeners, so a click on the box or the label still reaches the checkbox.
+/// bevel over the kit's indicator, with a solid black tick when `checked` (Win98's, seven
+/// columns 3 px tall); Modern leaves it as it is. The well has no listeners, so a click on the box
+/// or the label still reaches the checkbox.
 pub fn checkbox(cb: gpui_kit::component::checkbox::Checkbox, checked: bool) -> AnyElement {
-    use gpui_kit::component::{IconName, IconNamed as _};
     let Some(frame) = bevel(Frame::Sunken) else { return cb.into_any_element() };
     let c = tok().c;
-    // The bevel takes 2 px a side, so the 8 px tick fills the inside.
+    let ink = c.text;
+    let tick = TICK_COLUMNS.iter().enumerate().map(move |(i, &top)| {
+        div().absolute().left(px(TICK_AT.0 + i as f32)).top(px(TICK_AT.1 + top)).w(px(1.)).h(px(3.)).bg(ink)
+    });
     let well = div()
         .absolute()
         .left_0()
@@ -523,7 +532,7 @@ pub fn checkbox(cb: gpui_kit::component::checkbox::Checkbox, checked: bool) -> A
         .size(px(CHECKBOX_BOX))
         .bg(c.list)
         .child(frame)
-        .when(checked, |d| d.child(svg().path(IconName::Check.path()).absolute().top(px(2.)).left(px(2.)).size(px(CHECKBOX_BOX - 4.)).text_color(c.text)));
+        .when(checked, |d| d.children(tick));
     div().relative().flex_none().child(cb).child(well).into_any_element()
 }
 
