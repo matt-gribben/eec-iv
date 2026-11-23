@@ -146,8 +146,12 @@ log: rerun the log to reproduce it (see "Command log and replay").
   The strategy id is written with its identity scheme (`v3-...`).
 - **Strategy ledgers.** Everything strategy-specific comes from the strategy's ledger, one TOML
   file per strategy (`research/09-calibrations/<STRATEGY>/ledger.toml`; the format is
-  `emulator/docs/plans/ledger-format.md`). The GUFB (A9L) ledger is built in; `ledgers` (or
-  `--ledgers DIR`) adds a directory of them. A ledger applies only to an image whose strategy id
+  `emulator/docs/plans/ledger-format.md`). No ledger is built into the program: the session reads
+  a folder of them. Without `--ledgers DIR`, `eec-bench` reads the folder `EEC_LEDGERS_DIR` names
+  (an empty value: none), else the repository's `research/09-calibrations`, found above the
+  current directory or the executable; files that do not load are reported on stderr and skipped.
+  That folder is logged as a `ledgers` request (no response line), so a replay reads it too.
+  `--no-ledgers` reads none, and `ledgers` (or `--ledgers DIR`) names another folder. A ledger applies only to an image whose strategy id
   is the ledger's key. An image whose code is close to a ledger's strategy (a patched copy) is
   reported as related, with how many instructions differ, and nothing of the ledger applies to it.
   `research/09-calibrations` holds a ledger for every public EEC-IV strategy: GUFB's, and stub
@@ -984,22 +988,22 @@ given and the image's `image_hash`. It takes no fields.
 
 These two are answered beside `help` (`help` lists them under `ledger_commands`).
 
-`ledgers` loads strategy ledgers: the built-in ones plus every `<dir>/*/ledger.toml` (each folder
+`ledgers` loads strategy ledgers: every `<dir>/*/ledger.toml` (each folder
 named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
-EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. A directory ledger with a built-in one's key
-replaces it. `dir` resolves like `load` paths; `null` or no `dir` keeps the built-in ledgers only.
+EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. They
+replace the session's ledgers. `dir` resolves like `load` paths; `null` or no `dir` gives none.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
 later `load` logs it first. A bad file refuses the whole request, listing every problem.
 `eec-bench --ledgers DIR` sends it before anything else, with `DIR` made absolute so the log
-replays from any directory.
+replays from any directory. The default folder (above) is logged the same way.
 
 ```json
 {"cmd":"ledgers","dir":"."}
-{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"././GUFB/ledger.toml","builtin":false}],"groups":[]}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"././GUFB/ledger.toml","origin":"library"}],"groups":[]}
 ```
 
 `ledger` returns the ledger verified for the image's strategy: `key`, `strategy`, `short_name`,
-`source`, `builtin`, `match` (as `info.definition_match`), `related` (the key of a related ledger,
+`source`, `origin` (`library`: read from a ledger folder), `match` (as `info.definition_match`), `related` (the key of a related ledger,
 else `null`), `member` (the ledger's member image with this calibration id, or `null`),
 `capabilities`, `conflicts` (`[entry, text]` pairs) and `file`, the whole ledger file as a tree in
 file order with addresses and `"a/b"` scales as written. With no verified ledger every field is
@@ -1009,13 +1013,13 @@ so a patched A9L2 shows its stub's `key` and GUFB as `related`.
 
 ```json
 {"cmd":"ledger"}
-{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"research/09-calibrations/GUFB/ledger.toml","builtin":true,"match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
+{"ok":true,"cmd":"ledger","key":"v3-2c550ab8f545f046","strategy":"GUFB","short_name":"A9L","source":"/.../research/09-calibrations/GUFB/ledger.toml","origin":"library","match":{"kind":"verified",...},"related":null,"member":"openeec-a9l","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"conflicts":[["ram.fmem","ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; ..."],...],"file":{"schema":"ledger/1","identity":{...},...}}
 ```
 
 ### strategies, strategy
 
 These two are answered beside `help` (`help` lists them under `strategy_commands`). They describe
-the strategies of the session's ledgers (the built-in ones, or those `ledgers` loaded), for a
+the strategies of the session's ledgers (the default folder's, or those `ledgers` loaded), for a
 strategy browser. They need no image, work before and after `load`, and are not logged.
 
 Every fact in their responses (a vehicle, a year range, an ECU feature) is
@@ -1031,7 +1035,7 @@ ledger's `[sources]` ids (`S-MS, S-CT`). A missing fact is `null`.
 | `form` | `ledger`, or `group` for an EEC-V group (never matched to an image) |
 | `strategy`, `short_name` | the ledger's folder name and short name |
 | `family` | `EEC-IV` or `EEC-V` |
-| `source`, `builtin` | where the file was read from, and whether it is compiled in |
+| `source`, `origin` | where the file was read from, and how (`library`: from a ledger folder) |
 | `capabilities` | as in `info` (`[]` for a stub or a group) |
 | `members` | the number of member images |
 | `summary` | a short vehicle text |
@@ -1039,7 +1043,7 @@ ledger's `[sources]` ids (`S-MS, S-CT`). A missing fact is `null`.
 
 `strategy` takes `key` (required): a strategy key or a group id. An unknown one is refused with
 "no strategy <key> in the session's ledgers". It returns `key`, `form`, `strategy`, `short_name`,
-`name`, `source`, `builtin`, `capabilities`, `identity` (its label and source), `reference` (the
+`name`, `source`, `origin`, `capabilities`, `identity` (its label and source), `reference` (the
 reference member, `null` for a group), `members` (each image with its catch code, path, size,
 sha256, calibration id, fingerprint and labels; a group's have no calibration id or fingerprint),
 `applications` (the vehicles: each with the member ids it covers, a summary and its facts:
@@ -1052,9 +1056,9 @@ citation]` pairs) and `conflicts` (as in `ledger`).
 
 ```json
 {"cmd":"ledgers","dir":"../research/09-calibrations"}
-{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"./../research/09-calibrations/GUFB/ledger.toml","builtin":false},...],"groups":[{"group":"eecv-CCAQA","strategy":"CCAQA","source":"./../research/09-calibrations/CCAQA/group.toml"},...]}
+{"ok":true,"cmd":"ledgers","ledgers":[{"key":"v3-2c550ab8f545f046","strategy":"GUFB","source":"./../research/09-calibrations/GUFB/ledger.toml","origin":"library"},...],"groups":[{"group":"eecv-CCAQA","strategy":"CCAQA","source":"./../research/09-calibrations/CCAQA/group.toml"},...]}
 {"cmd":"strategies"}
-{"ok":true,"cmd":"strategies","strategies":[{"key":"v3-2c550ab8f545f046","form":"ledger","strategy":"GUFB","short_name":"A9L","family":"EEC-IV","source":"./../research/09-calibrations/GUFB/ledger.toml","builtin":false,"capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"members":10,"summary":"Mustang 5.0 Fox, MAF, manual","vehicle":{"v":"Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra","label":"FACT","src":"S-MS, S-MX, S-MC","note":null},"years":{"v":"88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]","label":"CONFLICT","src":"S-MX, S-MC, S-CT, S-XA, S-RD, S-T","note":null},...},...]}
+{"ok":true,"cmd":"strategies","strategies":[{"key":"v3-2c550ab8f545f046","form":"ledger","strategy":"GUFB","short_name":"A9L","family":"EEC-IV","source":"./../research/09-calibrations/GUFB/ledger.toml","origin":"library","capabilities":["definition","cal","labels","key_cycle","self_test","dashboard","bench","engine","phase"],"members":10,"summary":"Mustang 5.0 Fox, MAF, manual","vehicle":{"v":"Ford Mustang 5.0 (Fox body), MAF, manual; X3Z is the 1993 Mustang Cobra","label":"FACT","src":"S-MS, S-MX, S-MC","note":null},"years":{"v":"88-93 [MX][MC] | 89-93 [CT][XA][RD] | 88-92 [T]","label":"CONFLICT","src":"S-MX, S-MC, S-CT, S-XA, S-RD, S-T","note":null},...},...]}
 {"cmd":"strategy","key":"eecv-CCAQA"}
 {"ok":true,"cmd":"strategy","key":"eecv-CCAQA","form":"group","strategy":"CCAQA","short_name":"CCAQA","name":null,...,"capabilities":[],"reference":null,"members":[{"id":"eecanalyzer-a4x2","catch":"A4X2","image":"roms/A4X2.BIN","size":114688,...,"calibration":null,...},...],"applications":[{"id":"all","members":["eecanalyzer-a4x2","eecanalyzer-vml0"],"summary":"'94-95 Mustang 3.8 / T-Bird 4.6",...}],...}
 ```

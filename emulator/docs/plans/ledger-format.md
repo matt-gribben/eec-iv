@@ -36,19 +36,12 @@ Labels in this document:
    moves unchanged into `src/toml.rs`, and `defs.rs` re-exports it. The ledger has its own
    walker (`src/ledger.rs`). It does not use `Doc` or `section()`, because `Doc` treats any
    sub-table with a `label` string as a curve.
-4. **The built-in GUFB ledger is compiled in with `include_str!`.** The tests and binaries need
-   no path. Other ledgers load from a directory. A directory ledger with the same key replaces
-   the built-in one.
-5. **Constants come from the ledger file through `build.rs`.**
-   - Unchanged tests use some A9L Rust items as compile-time constants (§7.3). Examples:
-     `A9L_LEDGER` in struct-update syntax, `A9L_KAM` passed by value, and `tables::GUFB` in
-     struct updates.
-   - A std-only `build.rs` generates these items from the ledger file, using the same parser
-     module (`#[path = "src/toml.rs"]`).
-   - That parser has no `crate::` dependencies (FACT (code): `defs.rs` lines 36-465 use only
-     `std::fmt`).
-   - The A9L values are then written in one place only, the ledger file.
-   - Production code never reads the generated items. It reads the parsed ledger.
+4. **No ledger is compiled in** (2026-11-23, `ledger-beside-rom.md` D7). Every ledger, GUFB's
+   included, is read from a library folder at run time (§1.2, §1.3). A plain session or UI
+   machine has no ledgers until one is loaded.
+5. **No constant is generated from a ledger.** The `build.rs` that generated GUFB items for the
+   tests is gone (§1.4). Tests read the GUFB ledger at run time and compare it with frozen
+   literals; production code reads the parsed ledger.
 6. **Capabilities are declared and checked.**
    - The file lists `capabilities = [...]`.
    - The loader refuses a declared capability whose required entries are missing, naming each
@@ -90,25 +83,14 @@ Labels in this document:
 - No other file in the folder is read by the core. The folder may also hold research notes, as
   the other strategy folders do.
 
-### 1.2 The built-in ledger
+### 1.2 No built-in ledger
 
-`src/ledger.rs` holds the built-in list. It is the only list:
-
-```rust
-pub struct Builtin { pub path: &'static str, pub text: &'static str, pub signature: &'static [u8] }
-
-pub const BUILTIN: &[Builtin] = &[Builtin {
-    path: "research/09-calibrations/GUFB/ledger.toml",
-    text: include_str!("../../research/09-calibrations/GUFB/ledger.toml"),
-    signature: include_bytes!("../../research/09-calibrations/GUFB/code.sig"),
-}];
-```
-
-- `Registry::builtin() -> &'static Registry` parses `BUILTIN` once, in a `OnceLock`.
-  - A built-in ledger that does not load is a bug. `builtin()` panics with the refusal text.
-  - The test `builtin_ledgers_load` (§12) shows the refusal first, so the panic is never the
-    first sign of the problem.
-- `path` is repo-relative. It is the ledger's `source` (it becomes `Definition.source`, §5.3).
+No ledger text and no `code.sig` is compiled into any binary (the owner's design of 2026-11-23,
+`ledger-beside-rom.md` D7 and D15): a `code.sig` holds the strategy's code bytes, and the
+program does not ship the corpus. `Registry::empty()` is the registry of a plain session
+(`Session::new()`) and of the UI before its library folders are read. The test
+`no_embedded_ledgers` (and its bench and UI copies) checks that no shipped binary holds a
+corpus key, member hash or code-signature slice.
 
 ### 1.3 Ledgers from a directory
 
@@ -116,22 +98,30 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
   1. Read every `root/*/ledger.toml` (one level deep), sorted by folder name so the order is
      deterministic.
   2. Read each folder's `code.sig`.
-  3. Start from the built-in ledgers. A directory ledger with the same `identity.key` replaces
-     the built-in one; any other directory ledger is added.
-  4. Two directory ledgers with the same key are refused, naming both paths.
+  3. Two directory ledgers with the same key are refused, naming both paths.
+  4. (Step 3 before 2026-11-23 started from the built-in ledgers; there are none now.)
   5. Refusals are collected per file. One bad file refuses the whole call, and every problem
      in every file is listed.
   6. (ledger-ext, §14.8) Read every `root/*/group.toml` into `Registry::groups`, apart from the
      ledgers. A folder may hold one of the two files, not both.
+- `Registry::scan_dirs(roots) -> (&'static Registry, Vec<Refusal>)` reads several roots the same
+  way, in the order given, but skips and reports what does not load: a bad file, and a key (or
+  group id) already taken from an earlier root, which keeps the first. The UI's library folders
+  and the default folder of `eec-bench` and `eec-run` load this way; an explicit `--ledgers`, the
+  `ledgers` command and the tests use the strict `load_dir`.
 - The result is leaked (`Box::leak`) so that sessions, engines and the UI can hold
   `&'static Registry` and `&'static StrategyLedger`. These are `Copy`, so snapshots stay cheap.
   A registry is loaded at most once per command, so the leak is bounded.
 - `source` for a directory ledger is the path as given, joined with `<folder>/ledger.toml`.
 - **Front ends:**
-  - Session: a new command `ledgers` with `{ "dir": "<path>" }` or `{ "dir": null }` (built-in
-    only). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
+  - Session: a new command `ledgers` with `{ "dir": "<path>" }` or `{ "dir": null }` (no
+    ledgers). It is state-changing and logged, so `--replay` reloads the same set. It is allowed
     only before `load`; afterwards it is refused with "load ledgers before the image".
-  - `eec-bench`: `--ledgers DIR` sends that command first.
+  - `eec-bench`: `--ledgers DIR` sends that command first. Without it the default folder is
+    read (`library::default_folder`: `EEC_LEDGERS_DIR`, where an empty value means none, else
+    the first `research/09-calibrations` holding a strategy ledger above the current directory or
+    the executable) and logged as an absolute `ledgers` request, with no response line.
+    `--no-ledgers` reads none.
   - Step 2: `ledgers` and `ledger` are not `session::Command` variants. The unchanged test
     `bench/tests/bench_a9l.rs` `every_command_round_trips_through_json` matches `Command` with no
     catch-all arm, counts 35 variants, and wants a sample for every `COMMANDS` row, so a new
@@ -140,39 +130,16 @@ pub const BUILTIN: &[Builtin] = &[Builtin {
     `LEDGER_COMMANDS` (`help` lists it under `ledger_commands`). `load` clears the log, so the
     session logs the `ledgers` request ahead of every `load` instead; `--replay` then loads the
     same set. `Session::with_registry` gives a session a registry directly (the tests use it).
-  - `eec-run`: `--ledgers DIR`.
-  - UI: built-in only in 4a (no control).
+  - `eec-run`: `--ledgers DIR`, `--no-ledgers`, and the same default folder.
+  - UI: the library folders of its settings (`library = <path>` lines) and `EEC_LEDGERS_DIR`,
+    read with `scan_dirs` at start-up; a file that does not load gives one toast and a line on
+    stderr.
 
-### 1.4 Generated constants (`build.rs`)
+### 1.4 Generated constants (deleted)
 
-`emulator/build.rs` uses std only:
-
-```rust
-#[allow(dead_code)] // the build script uses only part of the parser
-#[path = "src/toml.rs"]
-mod toml;
-```
-
-It reads `../research/09-calibrations/GUFB/ledger.toml` and writes
-`$OUT_DIR/builtin_gufb.rs`. It prints `cargo:rerun-if-changed` for the ledger, for
-`src/toml.rs` and for itself.
-
-- **Float output must round-trip.**
-  - The generator evaluates scales exactly as the runtime loader does: a number as parsed, and
-    `"a/b"` as `a / b` in f64.
-  - It writes every f64 with `{:?}`, which round-trips.
-  - So `A9L_LEDGER` compares equal to the parsed view (test G1).
-- **The generated file and `build.rs` must pass `cargo clippy --workspace --all-targets`.** If
-  a lint fires on generated literals, allow that one lint on the `include!` site only.
-
-- The generated file defines one module, `gufb`, with exactly the items in §7.3. The old paths
-  re-export them, for example `pub use crate::builtin::gufb::A9L_KAM;` in `harness.rs`.
-- **The generator reads only the keys it needs.** It panics with `ledger.toml line N: …` when one
-  is missing or malformed. Full validation is the runtime loader's job.
-  - The test `generated_items_equal_the_ledger` (§12) ties the two together.
-- **No value in the generated file is typed by hand.** Each one comes from a ledger key named in
-  §7.3. The exception is `a9l_pins::IDLE = 0xFF`, which means "every HSI input high" and holds
-  for any strategy.
+Until 2026-11-23 a `build.rs` generated GUFB items for the tests from the ledger file. It is
+deleted with the built-in ledger (§1.2): tests read the ledger at run time
+(`tests/common::{library, gufb, …}`) and compare it with frozen literals.
 
 ### 1.5 Identity scheme bump
 
@@ -183,7 +150,7 @@ When `identity::IDENTITY_SCHEME` changes:
      `src/signatures/gufb.sig`.
    - It prints the new key and the line to change.
 2. Edit `[identity] key` in `research/09-calibrations/GUFB/ledger.toml`.
-   - `tables::GUFB` follows, because it is generated from that key.
+   - Nothing else is edited: no key is compiled in.
    - Nothing is renamed.
 3. Tests that tie it together:
    - `tests/identity.rs:1298` and `:1334-1335` (existing): the key and the signature.
@@ -1095,14 +1062,14 @@ but the ledger does not define, and none will be added: the loader refuses unkno
 - **Only a Verified match gives a profile.** A Related ledger is reported (`nearest` = the
   signature name, which is `identity.strategy`) and nothing else. A9L2 stays refused, as
   today.
-- **`tables::match_definition`** becomes a thin wrapper:
-  `Registry::builtin().match_image(...)` mapped to `DefinitionMatch`. A Related ledger with no
+- **`tables::match_definition(reg, …)`** is a thin wrapper:
+  `reg.match_image(...)` mapped to `DefinitionMatch`, over the registry it is given. A Related ledger with no
   `definition` capability is not reported as a related *definition*.
   - Its signature and its text (`describe()`) are unchanged. Tests pin them:
     `tests/identity.rs:917,965,1316`; `tests/session_a9l.rs:363-380`.
-- **`definition_for(bus)` and `definition_for_identity(id)`** return the Verified ledger's
-  `Definition`.
-- **`builtin()`** returns the built-in ledgers' definitions, in `BUILTIN` order.
+- **`definition_for(reg, bus)` and `definition_for_identity(reg, id)`** return the Verified
+  ledger's `Definition`.
+- **`definitions(reg)`** returns the registry's definitions, in registry order.
 
 ### 5.2 Members are evidence, not a match
 
@@ -1237,7 +1204,8 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 
 - `{list}` names every ledger in the session's registry that declares the capability. Each is
   written `{identity.strategy} ({identity.short_name})`, in registry order, joined with ", ",
-  with " or " before the last. With the built-in registry it is `GUFB (A9L)`.
+  with " or " before the last. With the repository's ledgers it is `GUFB (A9L)`. A plain session
+  has no ledgers, so its refusals take the list-empty form: that is the default.
 - `{a noun}`:
   - `an engine` for `plant engine`;
   - `a bench` for `plant bench`;
@@ -1322,7 +1290,7 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   - the walker;
   - `StrategyLedger`, `Registry`, `LedgerMatch`, `Capability`, `Profile`, `Addr` and `Pin`;
   - the profile structs;
-  - `BUILTIN`, `CONSUMERS`;
+  - `CONSUMERS`;
   - `read_ram(&RamEntry, &Cpu) -> f64` and the readings evaluation.
   - It reuses `defs::{Label, unit_si, Refusal, Problem}`. Refusals use layer `"ledger"`, and
     `Problem.field` is the entry path (`table.spark_base.scale`, `profile.kam`,
@@ -1330,15 +1298,15 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 - **One `Width`.** `tables::Width` stays the enum, and `defs::Width` becomes
   `pub use crate::tables::Width`. `tests/defs_files.rs` uses `Width::Byte`/`Word` through
   `defs`, and the variants are the same.
-- **`src/builtin.rs`.** It is `include!(concat!(env!("OUT_DIR"), "/builtin_gufb.rs"))`, giving
-  `pub mod gufb`.
+- **`src/library.rs`** (2026-11-23): where ledgers are found at run time (the repository
+  folder, `EEC_LEDGERS_DIR`, the app folder) and the needles of the no-embedded test.
 - `src/signatures/` is deleted after the `git mv`.
 
 ### 7.2 `StrategyLedger`
 
 ```rust
 pub struct StrategyLedger {
-    pub source: String, pub builtin: bool,
+    pub source: String, pub origin: Origin,     // library, beside, written, memory
     pub key: StrategyKey, pub strategy: String, pub name: Option<String>, pub short_name: String,
     pub signature: Option<CodeSignature>,         // None only with no capability (§14.7)
     pub members: Vec<Member>, pub reference: usize,
@@ -1369,54 +1337,19 @@ pub struct Registry {
   - `LedgerRef(&'static StrategyLedger)` is `Copy`. Its `Debug` prints
     `LedgerRef(v3-2c550ab8f545f046)`, so `EngineConfig`'s `Debug` stays short and comparable
     (§12, G4).
-  - `EngineConfig::default()` uses the built-in GUFB ledger. So does `EngineSim::a9l()`, which
-    is `EngineSim::for_ledger(Registry::builtin().by_key(GUFB))`.
+  - There is no default ledger: `EngineConfig::for_ledger(l)` and `EngineSim::for_ledger(l)` take
+    one.
 
-### 7.3 Generated compatibility items (the complete list)
+### 7.3 Generated compatibility items (deleted)
 
-Unchanged tests use these as constants (FACT (code), grep of `tests/`, `bench/tests/` and the
-in-source tests). Each one is generated from the named ledger key.
-
-| Item (path kept) | Type | From |
-|---|---|---|
-| `tables::GUFB` | `const StrategyKey` | `identity.key` |
-| `defs::A9L_LEDGER` | `static Ledger` (`catch`, `strategy`, `curves: &'static [LedgerCurve]`) | the `cal` view (§9) of the reference member: `identity.strategy`, the member's `catch`, every function with `role`, in file order |
-| `engine::MAF_CURVE` | `const [(u16, u16); N]` | `function` with role `maf.curve`, `reference` |
-| `engine::THERMISTOR` | `const [(u8, i8); N]` | role `thermistor.curve`, `reference` (Y as `u8 as i8`) |
-| `engine::INJ_OFFSET` | `const [(u8, u8); N]` | role `injectors.dead_time`, `reference` |
-| `engine::a9l_cal::{HPHIDRES, PIPSC}` | `const u16` | the `addr` of `[plant.ignition] selector` and `pips_per_cycle` |
-| `engine::pins::{PIP, BP, VSS, IDM}` | `const u8` | signals `pip`, `bp`, `vss`, `idm` (`hsi`) |
-| `engine::pins::OWNED` | `const u8` | `[plant] driven_hsi` mask |
-| `engine::pins::{SPOUT, INJ}` | `const u8`, `const [u8; N]` | signals `spout`, `inj1`… (`hso`) |
-| `engine::pins::{TAR, VCAL, VPWR, SCCS, EGO2, MAF, TP, ECT, ACT, NDS, EGO1, EVP}` | `const usize` | the signals of those names (`ad`) |
-| `engine::pins::OWNED_AD` | `const u16` | `[plant] driven_ad` mask |
-| `engine::pins::{LSO_EVR, LSO_ISC}` | `const u8` | signals `evr`, `isc` (`lso`) |
-| `harness::A9L_KAM` | `const RangeInclusive<u16>` | `[profile] kam` |
-| `harness::A9L_BP_HALF_PERIOD` | `const u64` | `[bench] bp_half_period_states` |
-| `harness::A9L_KOEO_AD` | `const [(usize, u16); N]` | `[bench] koeo_ad_counts`, signals resolved to `ad` channels |
-| `harness::a9l_pins::IDLE` | `const u8` | `0xFF` (all inputs high; not strategy data) |
-| `harness::a9l_pins::STI_GROUNDED` | `const u8` | `!(1 << sti hsi)` |
-| `harness::a9l_pins::BP` | `const u8` | `[bench] bp` signal `hsi` |
-| `harness::A9lBench::{PORT_0930, PORT_092F}` | assoc `const u16` | signals `fpm`, `am1_port` port addresses |
-
-**Rules:**
-
-1. **No production code reads a generated item.** Production means non-test code in `src/`
-   (bins included), `bench/src` and `ui/src`. The only exceptions are the re-export lines and
-   the `pub mod pins` / `a9l_pins` / `a9l_cal` wrappers. Production reads the parsed ledger
-   through `Profile`.
-2. **These functions keep their signatures** and become wrappers over the built-in GUFB ledger:
-   - `tables::a9l()`, `gufb_signature()`;
-   - `EngineSim::a9l()`, `IoMap::a9l()`, `A9lReadings::read(cpu)`;
-   - `A9lBench::new()`, `harness::a9l_koeo_inputs(cpu)`;
-   - `thermistor_counts`, `maf_counts`, `injector_dead_time`.
-
-   Production calls the profile-taking forms instead: `EngineSim::for_ledger`,
-   `IoMap::from_profile`, `A9lReadings::read_with(&DashboardProfile, &Cpu)`,
-   `A9lBench::from_profile(&BenchProfile)`, and the curve helpers on `EngineProfile`.
-3. **Names stay** even where they say A9L (`A9lReadings`, `A9lBench`, `a9l_koeo_inputs`, the
-   `a9l_readings` command, `ignition_from_a9l_calibration`). Tests pin them. Doc comments change
-   to describe the profile, not A9L.
+The items once generated from the GUFB ledger (`tables::GUFB`, `defs::A9L_LEDGER`, the plant
+curves, pins, KAM range and bench values) and the wrappers over a built-in GUFB
+(`tables::a9l`, `EngineSim::a9l`, `EngineConfig::default`, `A9lBench::new`,
+`A9lReadings::read`, `a9l_koeo_inputs` and the curve helpers) are deleted with the built-in
+ledger (§1.2). Tests read the ledger at run time; production code calls the profile-taking
+forms (`EngineSim::for_ledger`, `A9lReadings::read_with`, `A9lBench::from_profile`, the
+`EngineProfile` curve helpers). Names that say A9L (`A9lReadings`, `A9lBench`, the
+`a9l_readings` command) stay.
 
 ---
 
@@ -1429,8 +1362,8 @@ in-source tests). Each one is generated from the named ledger key.
     "key": "v3-2c550ab8f545f046",
     "strategy": "GUFB",
     "short_name": "A9L",
-    "source": "research/09-calibrations/GUFB/ledger.toml",
-    "builtin": true,
+    "source": "/…/research/09-calibrations/GUFB/ledger.toml",
+    "origin": "library",
     "match": { …match_value as in info.definition_match… },
     "member": "openeec-a9l",
     "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"],
@@ -1463,7 +1396,7 @@ in-source tests). Each one is generated from the named ledger key.
 - **`info`** gains `ledger` and `capabilities` (§6.5).
 - **`strategies`** and **`strategy {key}`** (ledger-ext): the registry's strategies with their
   vehicles and features, for the strategy browser (§14.9).
-- **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "builtin" }, …] }`
+- **`ledgers {dir}`** responds with `{ "ledgers": [{ "key", "strategy", "source", "origin" }, …] }`
   or the refusal list. ledger-ext: it also gives `"groups": [{ "group", "strategy", "source" }, …]`,
   the EEC-V group files (§14.8), `[]` when there are none.
 - **Writing a ledger from JSON** (`define`, `export definition`) is phases 4b and 6. 4a defines
@@ -1501,8 +1434,8 @@ in-source tests). Each one is generated from the named ledger key.
   - the first segment must equal that view's `strategy`. Otherwise the build is refused on field
     `strategy` with "the ledger for A9L is strategy GUFB, not GUFX".
   - A `strategy` with no `/` names only the catch, and is not checked against a strategy.
-- **`defs::A9L_LEDGER`** is the generated static (§7.3). The test G1 (§12) asserts it equals
-  `Registry::builtin().cal_ledgers()[0]`.
+- **GUFB's `cal:` view** is `Registry::cal_ledgers()` of a registry holding the GUFB ledger
+  (the generated `defs::A9L_LEDGER` is deleted, §7.3).
 - **Bank form (EEC-V T1):** `cal:<catch>@8:0x2155`. `Origin::Cal.addr` becomes `Addr` then; not
   in 4a.
 
@@ -1518,7 +1451,8 @@ Key to the classes in the tables below:
 - **Stays (PM)** = fitted plant model.
 - **Gate** = replaced by a capability gate.
 
-The survey's references are `file:line` at `ecfc395`.
+The survey's references are `file:line` at `ecfc395`. Since 2026-11-23 nothing in this section
+is compiled in: the wrappers and generated items it names are deleted (§1.4, §7.3).
 
 ### 10.1 Order of work
 
@@ -1745,7 +1679,9 @@ of behaviour only, never to make the migration pass.
 ### 12.2 New tests
 
 The test files are `tests/ledger_gufb.rs` (needs the corpus where noted, using the `required()`
-pattern) and `tests/ledger_format.rs` (no corpus).
+pattern) and `tests/ledger_format.rs` (no corpus). Since 2026-11-23 (nothing compiled in) L1 is
+`repo_library_loads`, G1 is deleted, and the tests read GUFB through `tests/common` at run time
+(`ledger-beside-rom.md` U2).
 
 | Id | Test | What it proves | Mutation that must fail it |
 |---|---|---|---|
@@ -1992,8 +1928,8 @@ ledger:
   vehicle data. `info.ledger` is the stub's key, `ledger` returns its strategy, member and file,
   and `strategies` / `strategy` list it (§14.9). `info.capabilities` stays `[]` and
   `a9l_features` stays `false`.
-- The UI uses the built-in registry only (§1.3), and `BUILTIN` stays GUFB alone, so the UI is
-  unchanged.
+- The UI reads the ledgers of its library folders (§1.3): a stub there names the strategy and
+  gates nothing.
 
 **Matching.** A stub is verified by key, as every ledger is (§5.1). That includes an image whose
 identity verdict is not ok but whose key equals the stub's (P3M, 8065 code in an EEC-IV row).
@@ -2094,7 +2030,7 @@ since 2026-11-23) have no key.
 - **Held apart.** `Registry::load_dir` reads `<root>/*/group.toml` into `Registry::groups`, a
   separate list. `by_key`, `match_image`, `list_with`, `cal_ledgers` and the refusal texts read
   `ledgers` only, so a group cannot be matched or gate anything, by construction. Two groups with
-  one `group` id are refused, naming both files. The built-in registry has no groups.
+  one `group` id are refused, naming both files. An empty registry has no groups.
 - **When V3 gives keys:** rename the file to `ledger.toml`, replace `group` with `key`, add
   `reference`, add `calibration`, `fingerprint` and `definition_checked` to the members, and add
   `[profile] capabilities = []`.
@@ -2106,7 +2042,8 @@ logged.
 - They are not `session::Command` variants, for the reason in §1.3 step 2.
 - `eec-bench` answers them from a third table, `STRATEGY_COMMANDS`, which `help` lists under
   `strategy_commands`. `ledger_commands` stays `["ledgers", "ledger"]`.
-- Both read the session's registry: the built-in one, or the one `ledgers {dir}` loaded.
+- Both read the session's registry: the one `ledgers {dir}` (or a front end's default folder)
+  loaded, else none.
 
 **Fact JSON.** Every Form D fact is written `{ "v", "label", "src", "note" }`, with `null` for an
 absent key.
@@ -2120,7 +2057,7 @@ registry order, then the groups. Each item:
 | `form` | `"ledger"` or `"group"` |
 | `strategy`, `short_name` | `identity` |
 | `family` | `[catalogue] family`, or `null` |
-| `source`, `builtin` | as in `ledgers` |
+| `source`, `origin` | as in `ledgers` (`origin` is `"library"` for a group) |
 | `capabilities` | names in `Capability::ALL` order (`[]` for a stub or a group) |
 | `members` | the number of members |
 | `summary` | the first application's `summary`, or `null` |
@@ -2132,7 +2069,7 @@ registry order, then the groups. Each item:
 
 | Field | Value |
 |---|---|
-| `key`, `form`, `strategy`, `short_name`, `source`, `builtin`, `capabilities` | as in `strategies` |
+| `key`, `form`, `strategy`, `short_name`, `source`, `origin`, `capabilities` | as in `strategies` |
 | `name` | `identity.name`, or `null` |
 | `identity` | `{ "label", "src" }` |
 | `reference` | the reference member's id, or `null` for a group |
