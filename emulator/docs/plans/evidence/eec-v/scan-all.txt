@@ -257,6 +257,13 @@
   BANKn {0: 4} RETEI=9 ALT=0
   xbank (from,to)->n {(1, 8): 19, (8, 1): 29} missing_banks={}
   illegal stops=38 sample=["1:2493=04", "1:24b3=0b", "1:24bd=0b", "1:24c1=0b", "1:2628=1e", "1:262e=1e", "1:2638=cd", "1:269f=0b", "1:26b3=04", "1:2773=1e", "1:2777=e2", "1:2879=04"]
+== eecforum/RUTH/RUTH.bin [0,1,8,9]
+8061-reset-path insns=151 illegal_stops=3 first=Some("8:21e5=10")
+8065-aware insns=5472 per_bank={0: 3083, 1: 44, 8: 909, 9: 1436}
+  ROMBANK n->count {0: 47, 1: 81, 8: 10, 9: 7}
+  BANKn {0: 8} RETEI=6 ALT=0
+  xbank (from,to)->n {(0, 1): 27, (0, 8): 2, (0, 9): 2, (1, 0): 13, (8, 0): 21, (8, 1): 27, (8, 9): 5, (9, 0): 13, (9, 1): 27, (9, 8): 3} missing_banks={}
+  illegal stops=3 sample=["0:866f=e6", "8:789b=ee", "9:6ba6=e8"]
 == mercury64/RZASA/CBR2.bin [0,1,8,9]
 8061-reset-path insns=81 illegal_stops=3 first=Some("8:21e3=10")
 8065-aware insns=9171 per_bank={0: 5422, 1: 447, 8: 1340, 9: 1962}
@@ -271,3 +278,80 @@
   BANKn {0: 58, 3: 37} RETEI=7 ALT=1
   xbank (from,to)->n {(0, 1): 28, (0, 8): 7, (0, 9): 6, (1, 0): 23, (1, 9): 3, (8, 0): 30, (8, 1): 26, (8, 9): 12, (9, 0): 17, (9, 1): 24, (9, 8): 4} missing_banks={}
   illegal stops=3 sample=["0:f140=e4", "0:f611=04", "9:21a9=e2"]
+== pcmhacking/12BE AU3 (NGIC9B3).bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7285=cd", "8:74bc=14", "8:9350=04", "8:9372=04", "8:9396=e2", "8:93b6=04", "8:94e9=0b", "8:9688=14"]
+== pcmhacking/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== pcmhacking/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin [0,1,8,9]
+8061-reset-path insns=715 illegal_stops=3 first=Some("8:24a3=10")
+8065-aware insns=6955 per_bank={0: 43, 1: 41, 8: 6828, 9: 43}
+  ROMBANK n->count {0: 1, 8: 132, 9: 1}
+  BANKn {0: 4, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:7279=cd", "8:74b0=14", "8:9344=04", "8:9366=04", "8:938a=e2", "8:93aa=04", "8:94dd=0b", "8:967c=14"]
+== pcmhacking/DNL0_256k.bin [0,1,8,9]
+8061-reset-path insns=178 illegal_stops=4 first=Some("8:21fe=10")
+8065-aware insns=8476 per_bank={0: 4937, 1: 44, 8: 1206, 9: 2289}
+  ROMBANK n->count {0: 68, 1: 70, 8: 15, 9: 12, 10: 1, 15: 1}
+  BANKn {0: 9, 2: 1} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 23, (0, 8): 9, (0, 9): 6, (1, 0): 17, (8, 0): 33, (8, 1): 23, (8, 9): 6, (9, 0): 18, (9, 1): 23} missing_banks={}
+  illegal stops=2 sample=["0:dec4=e2", "0:e66e=c1"]
+== pcmhacking/Drosos_Stock.bin [0,1,8,9]
+8061-reset-path insns=178 illegal_stops=4 first=Some("8:21fe=10")
+8065-aware insns=8476 per_bank={0: 4937, 1: 44, 8: 1206, 9: 2289}
+  ROMBANK n->count {0: 68, 1: 70, 8: 15, 9: 12, 10: 1, 15: 1}
+  BANKn {0: 9, 2: 1} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 23, (0, 8): 9, (0, 9): 6, (1, 0): 17, (8, 0): 33, (8, 1): 23, (8, 9): 6, (9, 0): 18, (9, 1): 23} missing_banks={}
+  illegal stops=2 sample=["0:dec4=e2", "0:e66e=c1"]
+== pcmhacking/JCOL_170919c2_NW.bin [0,1,8,9]
+8061-reset-path insns=178 illegal_stops=4 first=Some("8:21fe=10")
+8065-aware insns=8535 per_bank={0: 4937, 1: 44, 8: 1265, 9: 2289}
+  ROMBANK n->count {0: 73, 1: 70, 8: 15, 9: 12, 10: 1, 15: 1}
+  BANKn {0: 9, 2: 1} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 23, (0, 8): 9, (0, 9): 6, (1, 0): 17, (8, 0): 33, (8, 1): 23, (8, 9): 6, (9, 0): 18, (9, 1): 23} missing_banks={}
+  illegal stops=2 sample=["0:dec4=e2", "0:e66e=c1"]
+== pcmhacking/Roger_Stock.bin [0,1,8,9]
+8061-reset-path insns=161 illegal_stops=3 first=Some("8:2205=10")
+8065-aware insns=7780 per_bank={0: 5829, 1: 44, 8: 904, 9: 1003}
+  ROMBANK n->count {0: 64, 1: 69, 8: 27, 9: 11}
+  BANKn {0: 32, 1: 1, 3: 4} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 23, (0, 8): 6, (0, 9): 2, (1, 0): 17, (8, 0): 30, (8, 1): 23, (8, 9): 9, (9, 0): 17, (9, 1): 23, (9, 8): 15} missing_banks={}
+  illegal stops=2 sample=["0:e1a9=eb", "0:f72f=04"]
+== pcmhacking/Stock_Read_Cesar.bin [0,1,8,9]
+8061-reset-path insns=178 illegal_stops=4 first=Some("8:21fe=10")
+8065-aware insns=8476 per_bank={0: 4937, 1: 44, 8: 1206, 9: 2289}
+  ROMBANK n->count {0: 68, 1: 70, 8: 15, 9: 12, 10: 1, 15: 1}
+  BANKn {0: 9, 2: 1} RETEI=7 ALT=1
+  xbank (from,to)->n {(0, 1): 23, (0, 8): 9, (0, 9): 6, (1, 0): 17, (8, 0): 33, (8, 1): 23, (8, 9): 6, (9, 0): 18, (9, 1): 23} missing_banks={}
+  illegal stops=2 sample=["0:dec4=e2", "0:e66e=c1"]
+== pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin [0,1,8,9]
+8061-reset-path insns=625 illegal_stops=3 first=Some("8:238d=10")
+8065-aware insns=6475 per_bank={0: 43, 1: 41, 8: 6348, 9: 43}
+  ROMBANK n->count {8: 132, 9: 1}
+  BANKn {0: 5, 1: 1} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=8 sample=["8:68fb=ea", "8:6963=14", "8:6f9c=cd", "8:8643=1c", "8:8728=ea", "8:8742=04", "8:8791=04", "8:8a5e=ea"]
+== pcmhacking/WANA AU1 (N9XL1N6).bin [0,1,8,9]
+8061-reset-path insns=742 illegal_stops=3 first=Some("8:24eb=10")
+8065-aware insns=6676 per_bank={0: 43, 1: 41, 8: 6549, 9: 43}
+  ROMBANK n->count {8: 132, 9: 1}
+  BANKn {0: 4} RETEI=7 ALT=0
+  xbank (from,to)->n {(0, 8): 40, (1, 8): 40, (9, 8): 40} missing_banks={}
+  illegal stops=7 sample=["8:709e=04", "8:776f=cd", "8:8e1c=1c", "8:8f04=ea", "8:8f1e=04", "8:8f6d=04", "8:9234=14"]

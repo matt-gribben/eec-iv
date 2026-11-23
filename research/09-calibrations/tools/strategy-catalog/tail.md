@@ -61,7 +61,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 | CARD, QUIK, COSY, TCA5 | Escort RS Cosworth GHAJ0 catch codes; CARD V93AB-12A650-CA SMD-190, COSY V95AB-12A650-AA, QUIK SMD-190; only ANTI is in the corpus | FACT [XA][PF1][PF3][CALR] |
 | 7GYA, 8GHB | Scorpio 2.9 Cologne 12V program codes in US-oriented lists | FACT [CALR][MC] |
 | NVMG8 (6DFD), HWAD (6DBD, 6DNB) | NVMG8 "AU Falcon 5.0" [T] §6; the images are in `roms/public/unknown-layout/`, unclassified and not scanned | FACT [CAT][T] |
-| CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1, KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7 | eecanalyzer EEC-V folders not imported; CRAJ0 "98 3.8/4.6" in the TunerPro list | FACT [EA][EV][T] |
+| CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1, KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7 | eecanalyzer EEC-V folders not imported; CRAJ0 "98 3.8/4.6" in the TunerPro list. CVAF1 has a group since 2026-11-23, from three pcmhacking images | FACT [EA][EV][T] |
 
 ## Conflicts
 
@@ -90,7 +90,7 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
 | 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
-| 22 | EEC-V checksums | all 39 sum to zero under their real bank order [EV] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
+| 22 | EEC-V checksums | all 51 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
 | 24 | AMOK | EEC-V 2.9 24V [CALR] | part prefix 93GB, which fits a late BOA [EVT] | Target, no image |
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
@@ -118,8 +118,8 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Air metering:** the A/D channel that feeds each MAF-shaped curve. Until a run moves one channel at a time, 'MAF' from the ROM stays INFERENCE. The type of air meter in LA, LB2, the PE family and aa.bin.
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
-- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
-- **PATS:** traced in every EEC-V image ([PATS]); VID byte 9:FF13 is not a switch in any of them. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
+- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded as part numbers (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]; fordmods gives WANA and WADE as WR2A-12A650-NA and -DE, the N9XL1 and N9XJ6 VID fields, and later Falcon PCMs with the prefix 3R23 [FMW]). The engine, gearbox and cylinders of ATAFF (RUTH); the code level that balances the 12ND calibration (none in the corpus). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
+- **PATS:** traced in every EEC-V image of 2026-11-20 ([PATS]); VID byte 9:FF13 is not a switch in any of them. Of the images added 2026-11-23, N9XL1 carries the NGIC9 code (enable byte 1:20BE) and ATAFF the CDAN4 query (switch 1:2067), both read statically; N9XJ6 has a fixed-code HSI4 receiver whose effect is not traced; CVAF1, JCOL and MPAL6 list P1260 but hold none of the three traced designs, so their design is not traced [RUN]. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
 ## How the ROM columns were measured

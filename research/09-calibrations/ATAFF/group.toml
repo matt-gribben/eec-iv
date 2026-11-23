@@ -1,0 +1,81 @@
+schema = "ledger/1"
+
+# EEC-V group ATAFF: Mondeo Mk2 (Europe, Genk-built 1996), engine unknown.
+# An interim file (emulator/docs/plans/ledger-format.md section 14.8) that the loader holds apart
+# from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
+# Written on 2026-11-23 from the EEC-V census of the images added that day and from web sources;
+# edit this file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+group      = "eecv-ATAFF"
+strategy   = "ATAFF"
+short_name = "ATAFF"
+label      = "INFERENCE"
+src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text ATAFFE2.HEX, S-ROM, as [catalogue] strategy_name gives it"
+
+[members.eecforum-ruth]
+catch  = "RUTH"
+image  = "public/eec-v/eecforum/RUTH/RUTH.bin"
+size   = 262144
+sha256 = "8df03a521bca9a0d1b0d0824a7ac61dd5aa87bc987ef1f565f354f803236c12e"
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 165 (size, sha256; padded by the repo with FF from a 221184-byte dump, sha256 e247ad26f7837860499105ea732271b80a5af6004a0e3ca4c6be95d279b05b3b), S-CAT; in its own group by the census, S-EVC; catch code from the folder and file name only"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/roms/public/"
+S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
+S-GK = "General knowledge: no fetched source"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-WMP = "Ford workshop manual, Puma 1998: identification codes: https://workshop-manuals.com/ford/puma_1998_06.1997-12.2001/mechanical_repairs/1_general_information/100_service_information/100-01_identification_codes/description_and_operation/identification_codes/"
+S-EBM = "Used-part listings of 97BB-12A650 engine computers: https://rrr.lt/en/used-part/mar4723-97bb12a650aab-ford-mondeo-mk-ii-engine-control-unit-module https://www.ebay.de/itm/126050362213"
+
+[application.all]
+summary = "Mondeo Mk2 (Europe, Genk-built 1996), engine unknown"
+vehicle = { v = "Ford Mondeo (second generation), built at Genk: the VID's VIN field (9:FF80, where the RZASA, RZAU1 and MPAL6 images hold a 17-character VIN) holds 11 characters that read as positions 7-17 of a Ford of Europe VIN: 7 = G (Ford of Germany own assembly), 8 = B (Halewood/Genk/Sao Bernado; Genk for a Ford of Germany car), 9 = B (Mondeo/Cougar; the Cougar came later), 10 = A (model variant), 11 = T (1996), 12 = T, 13-17 serial (not reproduced). The hardware-id field 97BB is the 12A650 prefix of Mondeo Mk2 engine computers [EBM] (search summary; both listings refuse a direct fetch); FS1 also lists 97BB-12A650 parts for the 1997-98 US Contour and Mystique", label = "INFERENCE", src = "S-ROM, S-WMP, S-EBM, S-FS1" }
+years = { v = "1996 (VID copyright: the date of the software, not the car's build year)", label = "FACT", src = "S-ROM", note = "The VIN field's year letter T is 1996 and its month letter T is December in the 1996 column of the S-WMP table (INFERENCE: built December 1996, so likely a 1997 model-year Mk2). Hardware prefix 97BB: design year 1997 (INFERENCE)." }
+market = { v = "Europe (a Ford of Europe VIN, Ford of Germany own assembly at Genk)", label = "INFERENCE", src = "S-ROM, S-WMP" }
+engine_code = { label = "UNKNOWN", src = "S-CT, S-MS, S-MX, S-FS1, S-EBM", note = "UNKNOWN: no source names ATAFF, RUTH or 97BB-12A650-ME (searched: \"ATAFF\" Ford, ATAFF/ATAFFE2 with Mondeo/Cougar/Scorpio, \"Ford ECU RUTH 97BB-12A650\", \"RUTH\" \"12A650\", \"97BB-12A650-ME\", 97BB12A650ME on ebay, eecforum RUTH; CoreTuning, the Moates lists and cross reference). 97BB-12A650 listings cover Mondeo 1.8 petrol, 1.8 TD and Contour/Mystique 2.0 and 2.5, so the prefix does not give the engine" }
+displacement = { label = "UNKNOWN", src = "S-CT, S-MS, S-FS1, S-EBM", note = "UNKNOWN, as engine_code" }
+valves = { label = "UNKNOWN", src = "S-CT, S-MS", note = "UNKNOWN: the engine is not known" }
+aspiration = { label = "UNKNOWN", src = "S-GK", note = "UNKNOWN: naturally aspirated if petrol (no petrol Mondeo Mk2 engine was turbocharged, general knowledge), but the engine and fuel are not known" }
+transmission = { label = "UNKNOWN", src = "S-CT, S-FS1, S-EBM", note = "UNKNOWN: no listing for this part number or catch code was found; the gearbox tables were not read" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT, S-ROM" }
+banks = { v = "4 banks, 256 KB as padded (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows 8 orders); code in banks 0, 8 and 9, calibration in bank 1, VID at 9:FF06. The supplied dump was 221184 bytes: banks 0, 8, 9 as 56 KB and bank 1 as 48 KB (1:2000-DFFF); the repo copy puts each bank at 0x2000 of a 64 KB slot, so 1:E000-FFFF is FF from the padding", label = "FACT", src = "S-EV, S-ROM, S-CAT, S-RD" }
+checksum = { v = "sums to zero under [0, 1, 8, 9]: the loop at 8:7E43 sums 8:2000-FFFF, 1:2000-9FFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (cksum2.py and a direct word sum; tests/eec_v.rs proof 2 covers it); the padded 1:E000-FFFF is outside the summed range [RUN][ROM] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-RUN, S-ROM, S-CAT" }
+box_code = { v = "97BB-12A650-ME: the VID hardware-id field reads '97BBME *' (FACT, bytes 9:FF14), read as prefix 97BB plus suffix ME, as the CDAN4 and CDAN6 VID part fields are their FS1 part numbers; hardware type UNKNOWN; no listing for the -ME suffix was found", label = "INFERENCE", src = "S-ROM, S-FS1, S-EBM" }
+cylinders = { label = "UNKNOWN", src = "S-ROM, S-CT, S-FS1, S-EBM", note = "UNKNOWN (not read from the ROM: no group has a cylinder count from 8065 code yet; no source gives the engine)" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { label = "UNKNOWN", src = "S-CT, S-MS", note = "UNKNOWN: no ATAFF definition was found; the calibration was not decoded" }
+dcl = { v = "'no' by the window-scan rule in one idle start-up run (5,964,877 instructions, 180 watchdog resets, 2026-11-23): no access to the CART control registers was seen; the only CART-range accesses are 1220/1222, on a page also used as RAM. The run kept restarting and never reached 0:5A1D, the EBC helper that statically uses 0F00/0F01 (the EBC on an 81C66, as the PATS query uses it)", label = "FACT", src = "S-RUN, S-WS, S-ROM" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used (DCO0-7 at 0F40-0F5E and HLOS 0F61-0F6E written by start-up code)", label = "FACT", src = "S-RUN, S-WS" }
+pats = { v = "PATS by a query to a separate module, in CDAN4's design (INFERENCE by the match below; the code paths are FACT from a static trace, nothing has run). Query descriptor 1:7F3A = 8E 52 43 97 00 91 BE 35 (header 43 97, callback 0:35BE); the callback reads EBC register 0x00 through helper 0:5A1D (0F00/0F01), accepts 00, 01 or 7F into 0x08F6 and clears 0x08AA bit 4; retry cycler 72/52/32 at 0:4D7C; state 0x08F4 (0-4, CDAN transitions at 0:4806-0:495E, timeout 0x400, wait cal [Rf6+1A] = 1:36F8 = 500, first-poll cal [Rf0+8] = 1:2068 = 8); verdict 0x08F5 sent in descriptor 1:7F33 = 8C 02 41 93 21 F5 08; P1260 and U1451 words at 1:7B52/1:7B54. Unlike CDAN4, the switch is cal byte 1:2067 ([Rf0+7]; Rf0 = 0x2060 from the table at 8:2062, loaded at 8:F062), read at 8:238E (boot), 0:47D4 (task head) and 0:3AEB (cut gate); it is 01, so PATS is on. R60 bit 3 is set at 0:48A4 (the task), 0:47EF (when R58 bit 7 is set, which also sets the counter to 4 at 0:4802) and 8:2397 (boot). Boot keeps it set when the start counter 0x08F7 is 4 or more, else clears it and counts up; authorising (0:4859-0:485C) clears R60 bit 3 and the counter. With R60 bit 3 set and the switch on, the gate at 0:3AE5-0:3AF1 sets R82 bit 6 (R60 bit 2 also sets it). INFERENCE: R60 bit 3 is the immobilised flag, and the image can start immobilised after 4 starts without an answer if 0x08F7 survives power-off. What R82 bit 6 stops, what R58 bit 7 means and whether 0x08F7 is in KAM are not traced. VID byte 9:FF13 = 00; its readers were not traced. Emulator (untested): patch 1:2067 to 00 and restore the zero code checksum, or hold 0x08F6 = 0x7F and 0x08F7 = 0", label = "INFERENCE", src = "S-PATS, S-ROM" }
+
+[catalogue]
+family = "EEC-V"
+row = 62
+section = "eecv"
+strategy_name = { v = "ATAFF (VID text ATAFFE2.HEX; read as strategy ATAFF plus calibration E2, as NGICA2Z is read; no source lists ATAFF)", label = "INFERENCE", src = "S-ROM" }
+catch_codes = { v = "RUTH (from the folder and the file name; no label, listing or VID field gives it, and it may be only the uploader's name for the dump)", label = "INFERENCE", src = "S-RD, S-CAT" }
+emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum (tests/eec_v.rs proof 2); no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV, S-RUN" }
+census = "5472 instructions: bank 0 3083, bank 1 44, bank 8 909, bank 9 1436; ROMBANK 0:47, 1:81, 8:10, 9:7; code in banks 0, 8 and 9 (sha prefixes bank 0 6a589cea, bank 8 b858f100; bank 9 code 9:2000-FEFF e0cba898); no bank matches any other EEC-V image [EVC][RUN]"
+notes = [
+  "Owner-supplied from eecforum; the download URL was not recorded [RD]. The dump held bank 1 only to 1:DFFF; 1:A000-DFFF of the dump is all FF, which supports the INFERENCE that the missing 8 KB was blank on the module [RD][ROM].",
+  "The VID VIN field (9:FF80) holds 11 characters padded with spaces, not the 17 the RZASA, RZAU1 and MPAL6 images hold; it reads as a Ford of Europe VIN without its first six characters [ROM][WMP]. The serial is not reproduced here.",
+  "9:FF95 holds '*0R0' (FACT, bytes); its meaning is UNKNOWN. 9:FFFD-FFFF = 11 D4 91 [ROM].",
+  "The nearest existing banks are far off: bank 0 differs from NGIC9 12AF in 37342 bytes, bank 8 from NGICA 22VA in 56000, bank 9 from NGIC9 12ZE in 28802 [RUN].",
+  "CoreTuning lists strategy ATAN0 for the 1998 Contour, Mondeo and Mystique 2.0 and 2.5 [CT]; ATAFF shares the AT prefix but no list names it. Moates offers ATAN0.def only [MS].",
+  "A European-market EEC-V image with the CDAN-style PATS query; [PATS] section 4 leaves open whether European modules use SCP [ROM].",
+  "The census's 8061 reset-path walk stops at 8:21E5 (a ROMBANK prefix, 0x10) after 151 instructions; a boot through banking to the I/O-expander poll has not been tested for RUTH [EVC].",
+]
