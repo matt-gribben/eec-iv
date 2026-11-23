@@ -54,7 +54,8 @@ use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice}
 use crate::harness::{A9lBench, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Profile, Registry, StrategyLedger};
+use crate::library;
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
@@ -1063,6 +1064,8 @@ impl dcl::Machine for Stepper<'_> {
 struct Image {
     /// The file name (the last component of the path).
     name: String,
+    /// The path as the `load` gave it (relative paths are relative to the front end's base).
+    path: String,
     bytes: Vec<u8>,
     /// Addresses the image's bytes are mapped to (inclusive).
     first: u16,
@@ -1255,6 +1258,21 @@ impl Session {
             ("file".into(), get("file")),
         ]);
         Ok(Value::Map(out))
+    }
+
+    /// The `ledger_write` response (ledger-format.md §14.12): writes a ledger beside the loaded
+    /// image's file, the load path resolved against `base`, with [`library::write_ledger_for`]
+    /// over the session's ledgers: an extends ledger when they know the image's strategy (or
+    /// EEC-V group), else a base ledger (always, with `force_base`). Refused when the file is
+    /// not there or no longer holds the loaded bytes, and when a ledger is already beside it.
+    /// Not logged: it changes no session state.
+    pub fn write_ledger(&self, force_base: bool, base: &Path) -> Response {
+        let img = self.image.as_ref().ok_or(NO_IMAGE)?;
+        let rom = base.join(&img.path);
+        let on_disk = std::fs::read(&rom).map_err(|e| format!("ledger_write needs the loaded image's file: {}: {e}", rom.display()))?;
+        check(on_disk == img.bytes, || format!("ledger_write: {} no longer holds the loaded image", rom.display()))?;
+        let w = library::write_ledger_for(&rom, &img.bytes, self.registry(), force_base)?;
+        Ok(map([("path", w.path.display().to_string().into()), ("form", w.form.name().into()), ("origin", Origin::Written.name().into())]))
     }
 
     /// The `strategies` response (ledger-format.md §14.9): every strategy of the session's
@@ -1455,6 +1473,7 @@ impl Session {
         let cursor = TableCursor::for_image(&cpu.bus);
         self.image = Some(Image {
             name,
+            path,
             bytes,
             first: 0x2000,
             last: (0x2000 + len - 1) as u16,

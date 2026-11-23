@@ -17,6 +17,10 @@
 //!   --ledgers DIR  match the image against the ledgers of DIR/*/ledger.toml (one bad file
 //!                  refuses the run)
 //!   --no-ledgers   match against no ledger
+//!   --write-ledger write a ledger beside the ROM file and exit: one that extends the ledger of
+//!                  the image's strategy (or EEC-V group) when the ledgers have one, else a base
+//!                  ledger from the image's bytes (ledger-format.md §14.12); prints its path.
+//!                  Refused when a ledger is already beside the ROM
 //!   Without either: the folder EEC_LEDGERS_DIR names (empty: none), else the repository's
 //!   research/09-calibrations found above the current directory or the executable; files that
 //!   do not load are reported on stderr and skipped. No ledger is built into the program.
@@ -45,7 +49,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
-        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers]");
+        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
         eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
@@ -59,6 +63,7 @@ fn main() {
     let mut sto_bit: Option<u8> = None;
     let mut ledgers: Option<String> = None;
     let mut no_ledgers = false;
+    let mut write_ledger = false;
     let mut prerun: Option<f64> = None;
     let mut lsi_echo = false;
     let mut odd_word_even = false;
@@ -96,6 +101,7 @@ fn main() {
                 i += 1;
             }
             "--no-ledgers" => no_ledgers = true,
+            "--write-ledger" => write_ledger = true,
             "--prerun" => {
                 prerun = Some(args[i + 1].parse().expect("prerun seconds"));
                 i += 1;
@@ -177,6 +183,18 @@ fn main() {
             }
         },
     };
+    if write_ledger {
+        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, registry, false) {
+            Ok(w) => {
+                println!("ledger written ({}): {}", w.form.name(), w.path.display());
+                std::process::exit(0)
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                std::process::exit(1)
+            }
+        }
+    }
     let profile: Option<&'static Profile> = if is65 {
         None
     } else {
