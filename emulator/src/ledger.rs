@@ -1183,7 +1183,7 @@ pub struct Fact {
 /// The facts of an `[application.<id>]` (§14.3), in this order of keys.
 pub const APPLICATION_FACTS: [&str; 9] = ["vehicle", "years", "market", "engine_code", "displacement", "valves", "aspiration", "transmission", "engine"];
 /// The keys of `[features]` (§14.4).
-pub const FEATURE_KEYS: [&str; 12] = ["processor", "banks", "checksum", "box_code", "cylinders", "ignition", "fuel_metering", "injection", "dcl", "duce", "pats", "transmission_control"];
+pub const FEATURE_KEYS: [&str; 13] = ["processor", "banks", "checksum", "box_code", "cylinders", "ignition", "fuel_metering", "injection", "dcl", "duce", "pats", "transmission_control", "lookups"];
 
 /// A vehicle the strategy runs in (`[application.<id>]`, §14.3).
 #[derive(Clone, Debug, PartialEq)]
