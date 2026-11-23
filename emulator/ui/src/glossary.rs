@@ -200,6 +200,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.Outputs", "Output ports\nLSO and BIDI, bit by bit."),
     // 02-processors/8061/tables.md §2 (0003 read and write)
     ("state.latch", "Latch: the levels the CPU wrote. Pins: the levels read back."),
+    // The State pane's LSO lamps, after the pin's own definition.
+    ("state.lso lamp", "Lit while the bit is set, or was set since the last draw,\nso a short pulse shows. LSO (02) shows the latch now."),
     // 02-processors/8061/tables.md §1, §6
     ("state.Timer and interrupts", "Master I/O timer and interrupt controller"),
     // 02-processors/8061/technical-notes.md §4.2 (1 count = 12 states)

@@ -206,12 +206,14 @@ impl EecApp {
         };
 
         let mil = self.machine.mil_bit();
-        // The lamps light for a bit high at any time in the last frame; the LSO (02) readout
-        // above them is the latch.
+        // The lamps light for a bit high at any time since the last draw; the LSO (02) readout
+        // above them is the latch, so a bit the strategy pulses (ISC, DOL) can be lit and clear
+        // there. Each lamp's tooltip says so.
         let lit = self.machine.lso_lit(self.lamp_since);
-        let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), lit >> b & 1 == 1, lso_role(b as u8, mil)).id(("lso-bit", b)).tooltip(theme::tip(glossary::pin(Port::Lso, b, n)))),
-        );
+        let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(labels.lso.iter().enumerate().map(|(b, n)| {
+            let about = glossary::join(&glossary::pin(Port::Lso, b, n), glossary::text("state.lso lamp"));
+            theme::indicator(format!("{b} {n}"), lit >> b & 1 == 1, lso_role(b as u8, mil)).id(("lso-bit", b)).tooltip(theme::tip(about))
+        }));
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.bidi.iter().enumerate().map(|(b, n)| {
                 let lamp = theme::indicator(format!("{b} {n}"), v.bidi_out >> b & 1 == 1, theme::Role::Ok).id(("bidi-bit", b)).tooltip(theme::tip(glossary::pin(Port::Bidi, b, n)));
