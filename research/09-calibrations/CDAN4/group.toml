@@ -15,7 +15,7 @@ src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evi
 
 [members.eecanalyzer-bbs4]
 catch  = "BBS4"
-image  = "public/eec-v/eecanalyzer/CDAN4/BBS4.BIN"
+image  = "roms/BBS4.BIN"
 size   = 114688
 sha256 = "bbb2fbd4e6db93802142ebcb7cbe7524a9fc4a763cde4e00f450b9c5e3d636fe"
 label  = "FACT"
@@ -24,7 +24,7 @@ src    = "roms/public/catalog.tsv row 127 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-cca1]
 catch  = "CCA1"
-image  = "public/eec-v/eecanalyzer/CDAN4/CCA1.BIN"
+image  = "roms/CCA1.BIN"
 size   = 114688
 sha256 = "13f7c628f81080c21b3d74ad297819522d024c22a316350ae6ab2a0b700d35f5"
 label  = "FACT"
@@ -33,7 +33,7 @@ src    = "roms/public/catalog.tsv row 128 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-ddx3]
 catch  = "DDX3"
-image  = "public/eec-v/eecanalyzer/CDAN4/DDX3.BIN"
+image  = "roms/DDX3.BIN"
 size   = 114688
 sha256 = "2a9e95a689d95cb4f7b94b164f4f4241fecec7469cb73302a89cf4c5414a92e0"
 label  = "FACT"
@@ -42,7 +42,7 @@ src    = "roms/public/catalog.tsv row 129 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-ddx4]
 catch  = "DDX4"
-image  = "public/eec-v/eecanalyzer/CDAN4/DDX4.BIN"
+image  = "roms/DDX4.BIN"
 size   = 114688
 sha256 = "b1cb759be9841c4511066325dd1460af3d5d596370d90f670d8d617856ee20ea"
 label  = "FACT"
@@ -51,7 +51,7 @@ src    = "roms/public/catalog.tsv row 130 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-fte1]
 catch  = "FTE1"
-image  = "public/eec-v/eecanalyzer/CDAN4/FTE1.BIN"
+image  = "roms/FTE1.BIN"
 size   = 114688
 sha256 = "80125270d482d997d9e56509bc8094387e31e8781fe324b989c4c3af05ae9082"
 label  = "FACT"
@@ -60,7 +60,7 @@ src    = "roms/public/catalog.tsv row 131 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-ggl4]
 catch  = "GGL4"
-image  = "public/eec-v/eecanalyzer/CDAN4/GGL4.BIN"
+image  = "roms/GGL4.BIN"
 size   = 114688
 sha256 = "489cd7c22333d01f6fe84ba2571ffa7e234bf08a730f25192abc5b3752f59162"
 label  = "FACT"
@@ -69,7 +69,7 @@ src    = "roms/public/catalog.tsv row 132 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-gls0]
 catch  = "GLS0"
-image  = "public/eec-v/eecanalyzer/CDAN4/GLS0.BIN"
+image  = "roms/GLS0.BIN"
 size   = 114688
 sha256 = "267e0514dc0e9ad0c70db7aa717282634d5e13544a8bccaf364c18a83fe57c08"
 label  = "FACT"
@@ -78,7 +78,7 @@ src    = "roms/public/catalog.tsv row 133 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-hdd0]
 catch  = "HDD0"
-image  = "public/eec-v/eecanalyzer/CDAN4/HDD0.BIN"
+image  = "roms/HDD0.BIN"
 size   = 114688
 sha256 = "48c89d17b12ff8692ac7e033e49229293f11579bd18a31b1424a181d385f5853"
 label  = "FACT"
@@ -87,7 +87,7 @@ src    = "roms/public/catalog.tsv row 134 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-hpp4]
 catch  = "HPP4"
-image  = "public/eec-v/eecanalyzer/CDAN4/HPP4.BIN"
+image  = "roms/HPP4.BIN"
 size   = 114688
 sha256 = "ac0b28f5f5a0759576e7bc88b0924f7f9492ed6ef6573a10a7d6f2d8acc733a5"
 label  = "FACT"
@@ -96,7 +96,7 @@ src    = "roms/public/catalog.tsv row 135 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-hyy1]
 catch  = "HYY1"
-image  = "public/eec-v/eecanalyzer/CDAN4/HYY1.BIN"
+image  = "roms/HYY1.BIN"
 size   = 114688
 sha256 = "a9b535174a44c0e72828e8f58172e80b9f984e8a15bb422eda0d3756e7b8b276"
 label  = "FACT"
@@ -105,7 +105,7 @@ src    = "roms/public/catalog.tsv row 136 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-jjt0]
 catch  = "JJT0"
-image  = "public/eec-v/eecanalyzer/CDAN4/JJT0.BIN"
+image  = "roms/JJT0.BIN"
 size   = 114688
 sha256 = "b15d5c0e5f311b218f6f4fdfff1d75a5689760b9d23f91a6acf0cf0c88fdb6ca"
 label  = "FACT"
@@ -114,7 +114,7 @@ src    = "roms/public/catalog.tsv row 137 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-jpa1]
 catch  = "JPA1"
-image  = "public/eec-v/eecanalyzer/CDAN4/JPA1.BIN"
+image  = "roms/JPA1.BIN"
 size   = 114688
 sha256 = "e8bde9e831eb25d348b0b4c44c468d5d73bec4a02bdba55cfeaa34f601b210fb"
 label  = "FACT"
@@ -123,7 +123,7 @@ src    = "roms/public/catalog.tsv row 138 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-jzp4]
 catch  = "JZP4"
-image  = "public/eec-v/eecanalyzer/CDAN4/JZP4.BIN"
+image  = "roms/JZP4.BIN"
 size   = 114688
 sha256 = "596561527a83746a2fc09c8d634c4f21f4b536f6708d1416e01550a7c0f1f8bb"
 label  = "FACT"
@@ -132,7 +132,7 @@ src    = "roms/public/catalog.tsv row 139 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-kff4]
 catch  = "KFF4"
-image  = "public/eec-v/eecanalyzer/CDAN4/KFF4.BIN"
+image  = "roms/KFF4.BIN"
 size   = 114688
 sha256 = "3b0655f01852e2bb46a2c132510d0d4137330043482e1556cd6718accbf9773f"
 label  = "FACT"
@@ -141,7 +141,7 @@ src    = "roms/public/catalog.tsv row 140 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-kza1]
 catch  = "KZA1"
-image  = "public/eec-v/eecanalyzer/CDAN4/KZA1.BIN"
+image  = "roms/KZA1.BIN"
 size   = 114688
 sha256 = "8db6f01b0ff7d6407973176482f91b305adc9345a8aabfce7f44984277799c90"
 label  = "FACT"
@@ -150,7 +150,7 @@ src    = "roms/public/catalog.tsv row 141 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-ljc1]
 catch  = "LJC1"
-image  = "public/eec-v/eecanalyzer/CDAN4/LJC1.BIN"
+image  = "roms/LJC1.BIN"
 size   = 114688
 sha256 = "3d80d8d633ee2eb3f3d3d6d9df1c47a450b48ad7401bcc5b29689208a2852f96"
 label  = "FACT"
@@ -159,7 +159,7 @@ src    = "roms/public/catalog.tsv row 142 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-llx4]
 catch  = "LLX4"
-image  = "public/eec-v/eecanalyzer/CDAN4/LLX4.BIN"
+image  = "roms/LLX4.BIN"
 size   = 114688
 sha256 = "5207ce410a47a26c0a6e0384f4b7b67e666eef83b024357f1b310df9cebd8253"
 label  = "FACT"
@@ -168,7 +168,7 @@ src    = "roms/public/catalog.tsv row 143 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-nnc1]
 catch  = "NNC1"
-image  = "public/eec-v/eecanalyzer/CDAN4/NNC1.BIN"
+image  = "roms/NNC1.BIN"
 size   = 114688
 sha256 = "6572c4df86e33e5a1ce61383bf49e8dd76b8dfcabd57bfd3d723402aacf401db"
 label  = "FACT"
@@ -177,7 +177,7 @@ src    = "roms/public/catalog.tsv row 144 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-nyc0]
 catch  = "NYC0"
-image  = "public/eec-v/eecanalyzer/CDAN4/NYC0.BIN"
+image  = "roms/NYC0.BIN"
 size   = 114688
 sha256 = "255233d146089e41d0fb97b56ecc7aef259c2d0bcc15b472253cd16246df1881"
 label  = "FACT"
@@ -186,7 +186,7 @@ src    = "roms/public/catalog.tsv row 145 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-pcl4]
 catch  = "PCL4"
-image  = "public/eec-v/eecanalyzer/CDAN4/PCL4.BIN"
+image  = "roms/PCL4.BIN"
 size   = 114688
 sha256 = "4ece3caeb62c2ce4517141ebfd10e80ffac95dcad14999393ed7ff9453a29c82"
 label  = "FACT"
@@ -195,7 +195,7 @@ src    = "roms/public/catalog.tsv row 146 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-rcx5]
 catch  = "RCX5"
-image  = "public/eec-v/eecanalyzer/CDAN4/RCX5.BIN"
+image  = "roms/RCX5.BIN"
 size   = 114688
 sha256 = "40ffe58e40e99c80e4a4b2b72785d1a5791d45e2d22c6126d3eaa443367ac963"
 label  = "FACT"
@@ -204,7 +204,7 @@ src    = "roms/public/catalog.tsv row 147 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-spp5]
 catch  = "SPP5"
-image  = "public/eec-v/eecanalyzer/CDAN4/SPP5.BIN"
+image  = "roms/SPP5.BIN"
 size   = 114688
 sha256 = "132e9f4c5015e381e3ea17fdaa3ddc36735cddfa7ad463d5e32ea401599748d5"
 label  = "FACT"
@@ -213,7 +213,7 @@ src    = "roms/public/catalog.tsv row 148 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-zxa4]
 catch  = "ZXA4"
-image  = "public/eec-v/eecanalyzer/CDAN4/ZXA4.BIN"
+image  = "roms/ZXA4.BIN"
 size   = 114688
 sha256 = "552a93bcfd85b6d05aefb6009e8e37c02ec15ea5daa385657cc2e25bd74b2311"
 label  = "FACT"

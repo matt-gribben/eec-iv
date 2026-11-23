@@ -935,6 +935,20 @@ fn description_refusals_name_the_line_and_field() {
     assert!(eec_emu::ledger::StrategyGroup::parse(GROUP, "x/CCAQB/group.toml").unwrap_err().names("identity.strategy"));
 }
 
+/// D1 of the ledger-beside-ROM plan (§4.2): a member's `image` is a path relative to the
+/// ledger's own folder, with no `..` component and no leading `/`, in a ledger and a group file.
+#[test]
+fn member_image_is_relative_to_the_ledger_folder() {
+    let t = text();
+    let ok = "image              = \"roms/A9L.bin\"";
+    for bad in ["../roms/A9L.bin", "roms/../A9L.bin", "/abs/A9L.bin", ""] {
+        refused(&edit(t, ok, &format!("image              = \"{bad}\"")), "members.openeec-a9l.image", "relative to the ledger's folder");
+    }
+    let g = "image  = \"public/eec-v/eecanalyzer/CCAQA/A4X2.BIN\"";
+    let e = parse_group(&edit(GROUP, g, "image  = \"../A4X2.BIN\"")).unwrap_err();
+    assert!(e.problems.iter().any(|p| p.field.ends_with(".image") && p.reason.contains("relative to the ledger's folder")), "{e}");
+}
+
 /// A folder holding both a ledger and a group file, and two groups with one id, are refused by
 /// `load_dir`, naming the files.
 #[test]

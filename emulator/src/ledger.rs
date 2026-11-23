@@ -2699,13 +2699,23 @@ impl<'t> Walker<'t> {
             }
             self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
             let catch = self.catch(&path, t, line);
-            let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
+            let image = self.image(&path, t, line);
             let size = self.size(&path, t, line);
             let sha256 = self.sha256(&path, t, line, true).unwrap_or_default();
             let meta = self.meta(&path, t, line);
             members.push(GroupMember { id, catch, image, size, sha256, meta });
         }
         members
+    }
+
+    /// A member's `image`: a path relative to the ledger's own folder (§4.2), with no `..`
+    /// component and no leading `/`.
+    fn image(&mut self, path: &str, t: &Table, line: usize) -> String {
+        let image = self.str_(path, t, line, "image", true).unwrap_or_default();
+        if matches!(t.get("image"), Some(Value::Str(_))) && (image.is_empty() || image.starts_with('/') || image.split(['/', '\\']).any(|c| c == "..")) {
+            self.add(format!("{path}.image"), line_of(t, "image").unwrap_or(line), "image is a path relative to the ledger's folder, with no '..' and no leading '/'");
+        }
+        image
     }
 
     fn catch(&mut self, path: &str, t: &Table, line: usize) -> Option<String> {
@@ -2837,7 +2847,7 @@ impl<'t> Walker<'t> {
             let path = format!("members.{id}");
             self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
             let catch = self.catch(&path, t, line);
-            let image = self.str_(&path, t, line, "image", true).unwrap_or_default();
+            let image = self.image(&path, t, line);
             let size = self.size(&path, t, line);
             let sha256 = self.sha256(&path, t, line, false);
             let calibration = self.str_(&path, t, line, "calibration", true).unwrap_or_default();

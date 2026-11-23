@@ -24,7 +24,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; re
 
 [members.openeec-a9l]
 catch              = "A9L"
-image              = "public/eec-iv/openeec-A9L/A9L.bin"
+image              = "roms/A9L.bin"
 size               = 32768
 sha256             = "b65e5384964ca324555f58370af73debf23a559b7aa497fc13ebee00c9d7b42e"
 calibration        = "74a5214be4686901"
@@ -35,7 +35,7 @@ src                = "identity-golden.tsv row 111; tables looked up with the def
 
 [members.dantob-a9l]
 catch              = "A9L"
-image              = "public/eec-iv/dantob/0A9L/A9L.BIN"
+image              = "roms/dantob-a9l.BIN"
 size               = 57344
 sha256             = "befde83d2c370d578aa44140a1aa51f2bab9a8d11988c38cb02a3b6fafb68756"
 calibration        = "74a5214be4686901"
@@ -46,7 +46,7 @@ src                = "identity-golden.tsv row 5"
 
 [members.kvitek-a9l]
 catch              = "A9L"
-image              = "public/eec-iv/kvitek/A9L.BIN"
+image              = "roms/kvitek-a9l.BIN"
 size               = 57344
 sha256             = "924cf852e42e1ee456eab97ffe4d5bf6ffc94ae8548fa7ca6d6fde1bf9a3d80e"
 calibration        = "a76d7a790e34642e"
@@ -57,7 +57,7 @@ src                = "identity-golden.tsv row 92"
 
 [members.a3m]
 catch              = "A3M"
-image              = "public/eec-iv/eecanalyzer/GUFB/A3M.BIN"
+image              = "roms/A3M.BIN"
 size               = 57344
 sha256             = "7fdc24c96cf67a1901fba534f2db8c62e51800a8a76fff06e024f6e9f7826b41"
 calibration        = "53f9894cb8c250bc"
@@ -68,7 +68,7 @@ src                = "identity-golden.tsv row 57"
 
 [members.a3m1]
 catch              = "A3M1"
-image              = "public/eec-iv/eecanalyzer/GUFB/A3M1.BIN"
+image              = "roms/A3M1.BIN"
 size               = 57344
 sha256             = "b94acfaf4c0af7ab6bd53e84153197d58a1a48ab5aa05b6b70b6f9168599ed57"
 calibration        = "53f9894cb8c250bc"
@@ -79,7 +79,7 @@ src                = "identity-golden.tsv row 58"
 
 [members.a3m2]
 catch              = "A3M2"
-image              = "public/eec-iv/eecanalyzer/GUFB/A3M2.BIN"
+image              = "roms/A3M2.BIN"
 size               = 57344
 sha256             = "9bd5341af7ad0a9496904ecb45ebddf20de4eb641cb74818372e03cbc501e481"
 calibration        = "686dc0fdbe1a0d80"
@@ -90,7 +90,7 @@ src                = "identity-golden.tsv row 59"
 
 [members.a9m]
 catch              = "A9M"
-image              = "public/eec-iv/eecanalyzer/GUFB/A9M.BIN"
+image              = "roms/A9M.BIN"
 size               = 57344
 sha256             = "a114b284d55be551274bf9c16c38c906f2dd5cde3a6ad20696a3acd0c18c27d7"
 calibration        = "9a48a93831c01cc3"
@@ -101,7 +101,7 @@ src                = "identity-golden.tsv row 60; tables looked up with the defi
 
 [members.d3d]
 catch              = "D3D"
-image              = "public/eec-iv/eecanalyzer/GUFB/D3D.BIN"
+image              = "roms/D3D.BIN"
 size               = 57344
 sha256             = "17c304f61c3620f2859d276188e11e10929523c9524444afde4ef421392c1141"
 calibration        = "33ab13b49e0283e0"
@@ -112,7 +112,7 @@ src                = "identity-golden.tsv row 61"
 
 [members.s0z]
 catch              = "S0Z"
-image              = "public/eec-iv/eecanalyzer/GUFB/S0Z.BIN"
+image              = "roms/S0Z.BIN"
 size               = 57344
 sha256             = "ed2a346e096b1a26b3f4f0bc445e52c87c1bd929690b5f65a7af3eaa86b05981"
 calibration        = "55405697fbc7415a"
@@ -123,7 +123,7 @@ src                = "identity-golden.tsv row 62"
 
 [members.x3z]
 catch              = "X3Z"
-image              = "public/eec-iv/eecanalyzer/GUFB/X3Z.BIN"
+image              = "roms/X3Z.BIN"
 size               = 57344
 sha256             = "2029a019e6348b21175067a3efc23b4ab73df68cb124770f93ab1d2c414e3f1c"
 calibration        = "8a0ad6b53ca02462"

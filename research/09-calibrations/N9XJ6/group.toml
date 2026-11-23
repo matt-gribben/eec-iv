@@ -14,7 +14,7 @@ label      = "INFERENCE"
 src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text N9XJ6D7.HEX, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-wadc-updated-to-wade-n9xj6d7]
-image  = "public/eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin"
+image  = "roms/WADC (updated to WADE)(N9XJ6D7).bin"
 size   = 262144
 sha256 = "f314b7c112799b3eb5a92f23051ffbbacc8225f9668b12276a8a0da31ac03c2a"
 label  = "FACT"

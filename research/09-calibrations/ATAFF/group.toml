@@ -15,7 +15,7 @@ src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evi
 
 [members.eecforum-ruth]
 catch  = "RUTH"
-image  = "public/eec-v/eecforum/RUTH/RUTH.bin"
+image  = "roms/RUTH.bin"
 size   = 262144
 sha256 = "8df03a521bca9a0d1b0d0824a7ac61dd5aa87bc987ef1f565f354f803236c12e"
 label  = "FACT"

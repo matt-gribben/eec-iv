@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 89"
 
 [members.eecanalyzer-vet1]
 catch              = "VET1"
-image              = "public/eec-iv/eecanalyzer/VET1/VET1.BIN"
+image              = "roms/VET1.BIN"
 size               = 57344
 sha256             = "c861dd99ecfa4af7ee2570c4065490fd4b889c3849f78502d5f3a7877b019007"
 calibration        = "c3b5207f2db9a993"

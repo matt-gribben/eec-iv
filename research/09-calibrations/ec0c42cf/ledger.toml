@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 114"
 
 [members.openeec-m0m2-m0m2]
 catch              = "M0M2"
-image              = "public/eec-iv/openeec-M0M2/M0M2.bin"
+image              = "roms/M0M2.bin"
 size               = 57344
 sha256             = "ed18c1868030c4cf76e1abd169f44708e85130bee8fc0a3b2cb9d987891e95cb"
 calibration        = "d3cf9765efa66ddb"

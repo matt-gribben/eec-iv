@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 96"
 
 [members.mercury64-a1c]
 catch              = "A1C"
-image              = "public/eec-iv/mercury64/KID2/A1C.bin"
+image              = "roms/A1C.bin"
 size               = 57344
 sha256             = "b33a31ecf91f85fa870fecd66cbbaafe613018a7d635522b81f434a9acdfc0f7"
 calibration        = "7e3b015e57ab30f8"

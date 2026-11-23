@@ -14,7 +14,7 @@ label      = "FACT"
 src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text MPAL6D2.HEX, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-roger-stock]
-image  = "public/eec-v/pcmhacking/Roger_Stock.bin"
+image  = "roms/Roger_Stock.bin"
 size   = 262144
 sha256 = "74bc8300181ce723045a8020104f5047fc7e71a0520d0ec8ca9e2b1841b2a75e"
 label  = "FACT"

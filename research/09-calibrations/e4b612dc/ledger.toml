@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 9-10, 12"
 
 [members.dantob-1dcd-56k]
 catch              = "1DCD"
-image              = "public/eec-iv/dantob/91DA/1DCD.56k.bin"
+image              = "roms/1DCD.56k.bin"
 size               = 57344
 sha256             = "ffcaf8ee75ba0176622d5ee8cd7eb3d2ec9bc97769e64a1db6e8f3ed57ebaec9"
 calibration        = "8362c52e70d34fa3"
@@ -27,7 +27,7 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 9; roms/public/catalog.tsv row 7 (size, sha256); catch code from the file name"
 
 [members.dantob-1dkd-56k]
-image              = "public/eec-iv/dantob/91DA/1DKD.56k.bin"
+image              = "roms/1DKD.56k.bin"
 size               = 57344
 sha256             = "51be6581d6d1f56b6ea316682cc50775cfc9b7fedc4ea4bce952439570dd07a6"
 calibration        = "acb35cba0b1086be"
@@ -38,7 +38,7 @@ src                = "identity-golden.tsv row 10; roms/public/catalog.tsv row 8 
 
 [members.dantob-3dbc-56k]
 catch              = "3DBC"
-image              = "public/eec-iv/dantob/93DA/3DBC.56k.bin"
+image              = "roms/3DBC.56k.bin"
 size               = 57344
 sha256             = "0801b956b9e052360ee7551d186d4d4c0e9e3706eeca33119a4acf32c987e6fd"
 calibration        = "b770010bbb2e6538"

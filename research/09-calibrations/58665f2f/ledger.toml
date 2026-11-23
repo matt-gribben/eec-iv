@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 18-25"
 
 [members.eecanalyzer-any1]
 catch              = "ANY1"
-image              = "public/eec-iv/eecanalyzer/ANY1/ANY1.bin"
+image              = "roms/ANY1.bin"
 size               = 57344
 sha256             = "60f5fa054bf43ca32d4b89dc5e8edeebdad0d77bfbde9f49c0b86a7475118960"
 calibration        = "8e248ca6816fa260"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 18; roms/public/catalog.tsv row 16
 
 [members.eecanalyzer-gum0]
 catch              = "GUM0"
-image              = "public/eec-iv/eecanalyzer/ANY1/GUM0.bin"
+image              = "roms/GUM0.bin"
 size               = 57344
 sha256             = "41b3176d9e27a9bbe94d30d70c62fd3f7ac892054cfcd44547f13a8e7d8509db"
 calibration        = "3a17362819ea030d"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 19; roms/public/catalog.tsv row 17
 
 [members.eecanalyzer-hag0]
 catch              = "HAG0"
-image              = "public/eec-iv/eecanalyzer/ANY1/HAG0.bin"
+image              = "roms/HAG0.bin"
 size               = 57344
 sha256             = "cad5bf0172b70c8a4e15c6810e1cf6cc3cfb1634f07acd39a5bfce60d0f12893"
 calibration        = "520a496900d8fa6f"
@@ -52,7 +52,7 @@ src                = "identity-golden.tsv row 20; roms/public/catalog.tsv row 18
 
 [members.eecanalyzer-kip0]
 catch              = "KIP0"
-image              = "public/eec-iv/eecanalyzer/ANY1/KIP0.bin"
+image              = "roms/KIP0.bin"
 size               = 57344
 sha256             = "17359e8705933ebd7ac079e782ec2bc983d14950d90df9525f6e1f7929727ace"
 calibration        = "85db558b13cfb48d"
@@ -64,7 +64,7 @@ src                = "identity-golden.tsv row 21; roms/public/catalog.tsv row 19
 
 [members.eecanalyzer-lag0]
 catch              = "LAG0"
-image              = "public/eec-iv/eecanalyzer/ANY1/LAG0.bin"
+image              = "roms/LAG0.bin"
 size               = 57344
 sha256             = "96d4af69a0f296619f79e41a7e9b86206b677543cdeadec215c54d4092b7e5d9"
 calibration        = "f0faf0f48b09bacd"
@@ -76,7 +76,7 @@ src                = "identity-golden.tsv row 22; roms/public/catalog.tsv row 20
 
 [members.eecanalyzer-m3y]
 catch              = "M3Y"
-image              = "public/eec-iv/eecanalyzer/ANY1/M3Y.bin"
+image              = "roms/M3Y.bin"
 size               = 57344
 sha256             = "caa4b4786492fa99e1115b9fa0ae5d5dcbb1d2b11608fc2b6b0925be0cc16851"
 calibration        = "1548e786849ddaeb"
@@ -88,7 +88,7 @@ src                = "identity-golden.tsv row 23; roms/public/catalog.tsv row 21
 
 [members.eecanalyzer-nap2]
 catch              = "NAP2"
-image              = "public/eec-iv/eecanalyzer/ANY1/NAP2.bin"
+image              = "roms/NAP2.bin"
 size               = 57344
 sha256             = "93b6d944727b999d7a6850ef589bbf4395f9247a0ffa88e459568bd2752e936e"
 calibration        = "50ac1128e841cc12"
@@ -100,7 +100,7 @@ src                = "identity-golden.tsv row 24; roms/public/catalog.tsv row 22
 
 [members.eecanalyzer-rat1]
 catch              = "RAT1"
-image              = "public/eec-iv/eecanalyzer/ANY1/RAT1.bin"
+image              = "roms/RAT1.bin"
 size               = 57344
 sha256             = "bca6019c91cbb7b914b3bb4d87bf1203699e95ded170cd031db92fa61dae1cb0"
 calibration        = "bb7c32ef7b7b49af"

@@ -16,14 +16,14 @@ label      = "INFERENCE"
 src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.dantob-22va-ngica2z-256k]
-image  = "public/eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin"
+image  = "roms/22VA_NGICA2Z.256k.bin"
 size   = 262144
 sha256 = "cab1a16ffc7505f3cad8888011e0392a64df40b35a3e36b5c9ed440852f67007"
 label  = "FACT"
 src    = "roms/public/catalog.tsv row 124 (size, sha256); in the group by the census, S-EVC"
 
 [members.pcmhacking-12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x]
-image  = "public/eec-v/pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin"
+image  = "roms/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin"
 size   = 262144
 sha256 = "eca19c9c90160297fc49c2f6d9230ddd629d490b3a0f0ee44c89a1593e133995"
 label  = "FACT"

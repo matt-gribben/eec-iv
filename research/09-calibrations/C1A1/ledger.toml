@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 26-27"
 
 [members.eecanalyzer-c1a1]
 catch              = "C1A1"
-image              = "public/eec-iv/eecanalyzer/C1A1/C1A1.bin"
+image              = "roms/C1A1.bin"
 size               = 57344
 sha256             = "4b23a038513443421b820fbd0c39cd8286c4fe47fe6d9ea4add7b1c4a2fadbb0"
 calibration        = "5378c23a98f7b20c"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 26; roms/public/catalog.tsv row 24
 
 [members.eecanalyzer-d1l1]
 catch              = "D1L1"
-image              = "public/eec-iv/eecanalyzer/C1A1/D1L1.bin"
+image              = "roms/D1L1.bin"
 size               = 57344
 sha256             = "24af093f4868cd8d326dd3c5001cb34da9b1ff55a3bad1b07e412c6c8f0e705b"
 calibration        = "71745b79d8425da4"

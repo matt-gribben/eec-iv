@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 76"
 
 [members.eecanalyzer-p2y0]
 catch              = "P2Y0"
-image              = "public/eec-iv/eecanalyzer/LHBL1/P2Y0.bin"
+image              = "roms/P2Y0.bin"
 size               = 57344
 sha256             = "d5be2c3411aba6b792ebf711a363f8805338981ca379e3fcae4c41fc6f44c8ba"
 calibration        = "d84dd81ad21ea26b"

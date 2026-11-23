@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 44"
 
 [members.eecanalyzer-anti]
 catch              = "ANTI"
-image              = "public/eec-iv/eecanalyzer/GHAJ0/ANTI.bin"
+image              = "roms/ANTI.bin"
 size               = 57344
 sha256             = "196bcc1795047dec49ebedbc84a77abd11549ebe358d9c42a319fe7a29763e28"
 calibration        = "9023af6ce0b5d16e"

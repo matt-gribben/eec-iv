@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 11"
 
 [members.dantob-3dac-56k]
 catch              = "3DAC"
-image              = "public/eec-iv/dantob/93DA/3DAC.56k.bin"
+image              = "roms/3DAC.56k.bin"
 size               = 57344
 sha256             = "14ece1464d3f7271786d045a12bf1c79049726eca33cd41800dcf389a6b78b64"
 calibration        = "5144c1295130c6c6"

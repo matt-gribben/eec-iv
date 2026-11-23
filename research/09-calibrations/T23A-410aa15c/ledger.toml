@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 81, 83, 85-88"
 
 [members.eecanalyzer-pc1]
 catch              = "PC1"
-image              = "public/eec-iv/eecanalyzer/PE/PC1.BIN"
+image              = "roms/PC1.BIN"
 size               = 57344
 sha256             = "d1897d30d84fee6580ba985d9cad31e2878b7927d0e9482890cd8a20ffffb040"
 calibration        = "1b256630a46fcd41"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 81; roms/public/catalog.tsv row 79
 
 [members.eecanalyzer-pe]
 catch              = "PE"
-image              = "public/eec-iv/eecanalyzer/PE/PE.BIN"
+image              = "roms/PE.BIN"
 size               = 57344
 sha256             = "9c63d76c4a426a812923dff1576a03c7051cbf22d8443306aca997c07ab6f6fc"
 calibration        = "84803c060d3d530a"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 83; roms/public/catalog.tsv row 81
 
 [members.eecanalyzer-pf2]
 catch              = "PF2"
-image              = "public/eec-iv/eecanalyzer/PE/PF2.BIN"
+image              = "roms/PF2.BIN"
 size               = 57344
 sha256             = "8e8d929c453f0d5971f3b47c2268f065baf7e8080cd7f341f1b2e213a3e938ef"
 calibration        = "2d392753ccaef80e"
@@ -52,7 +52,7 @@ src                = "identity-golden.tsv row 85; roms/public/catalog.tsv row 83
 
 [members.eecanalyzer-pf3]
 catch              = "PF3"
-image              = "public/eec-iv/eecanalyzer/PE/PF3.BIN"
+image              = "roms/PF3.BIN"
 size               = 57344
 sha256             = "c3c4d102952f9e70cbb5744f3d7155316ce14236ef6759402f5eb4939c85fa9d"
 calibration        = "3c8bbf319a004613"
@@ -64,7 +64,7 @@ src                = "identity-golden.tsv row 86; roms/public/catalog.tsv row 84
 
 [members.eecanalyzer-pk]
 catch              = "PK"
-image              = "public/eec-iv/eecanalyzer/PE/PK.BIN"
+image              = "roms/PK.BIN"
 size               = 57344
 sha256             = "7412f21ba7f66457c7cc0ca30697b1640f107bbef2baa9791d3444bc6fc360de"
 calibration        = "3024cf6219fadebe"
@@ -76,7 +76,7 @@ src                = "identity-golden.tsv row 87; roms/public/catalog.tsv row 85
 
 [members.eecanalyzer-pk1]
 catch              = "PK1"
-image              = "public/eec-iv/eecanalyzer/PE/PK1.BIN"
+image              = "roms/PK1.BIN"
 size               = 57344
 sha256             = "e5e7ac5564dc56c2e902b39fe864302666b381fc3319bb754658ea0b0870eb2d"
 calibration        = "eed16215922031e8"

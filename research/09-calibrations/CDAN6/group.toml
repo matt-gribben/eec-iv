@@ -15,7 +15,7 @@ src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evi
 
 [members.eecanalyzer-jje1]
 catch  = "JJE1"
-image  = "public/eec-v/eecanalyzer/CDAN6/JJE1.BIN"
+image  = "roms/JJE1.BIN"
 size   = 114688
 sha256 = "1dce71a3d79d07b93bc10e28824829e7e749ba48ccc3acb696bb40ac6250bcc7"
 label  = "FACT"

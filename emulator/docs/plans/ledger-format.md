@@ -84,6 +84,9 @@ Labels in this document:
     `code.sig`.
   - For GUFB, `git mv emulator/src/signatures/gufb.sig research/09-calibrations/GUFB/code.sig`.
     It is the same bytes.
+- **Member images** sit in the folder's `roms/` subfolder, as `research/09-calibrations/<STRATEGY>/roms/<file>`,
+  and the members name them relative to the folder (§4.2). A group file's folder (§14.8) holds its
+  images the same way.
 - No other file in the folder is read by the core. The folder may also hold research notes, as
   the other strategy folders do.
 
@@ -367,7 +370,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | Key | Type | Required | Notes |
 |---|---|---|---|
 | `catch` | string, ASCII alphanumeric | no (§14.7); `cal` needs it on the reference member | The catch code, as written in `cal:<catch>` and in build files. Several members may share one (three A9L images). Left out when the file name is not a catch code. |
-| `image` | string | yes | Path relative to `research/09-calibrations/roms/`, as `tests/common::rom` takes it. |
+| `image` | string | yes | Path relative to the ledger's own folder, with no `..` component and no leading `/` (the loader refuses both). A repo image lives in the strategy folder's `roms/`, so it reads `roms/A9L.bin`. `research/09-calibrations/roms/MOVED.tsv` maps each image's earlier path under `roms/public/`. |
 | `size` | integer | yes | Bytes. |
 | `sha256` | string, 64 lowercase hex | yes for the reference member, else optional | |
 | `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
@@ -380,16 +383,16 @@ compute from the corpus):
 
 | id | catch | image | calibration | fingerprint | definition_checked |
 |---|---|---|---|---|---|
-| `openeec-a9l` | A9L | `public/eec-iv/openeec-A9L/A9L.bin` (sha256 `b65e5384…7b42e`, 32768) | `74a5214be4686901` | `ck@786a-resete15f86ff41b9fc5a` | true (`tests/tables_a9l.rs`) |
-| `dantob-a9l` | A9L | `public/eec-iv/dantob/0A9L/A9L.BIN` | `74a5214be4686901` | `ck@786a-…` | false |
-| `kvitek-a9l` | A9L | `public/eec-iv/kvitek/A9L.BIN` | `a76d7a790e34642e` | `ck@none-resete15f86ff41b9fc5a` | false |
-| `a3m` | A3M | `public/eec-iv/eecanalyzer/GUFB/A3M.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
-| `a3m1` | A3M1 | `…/GUFB/A3M1.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
-| `a3m2` | A3M2 | `…/GUFB/A3M2.BIN` | `686dc0fdbe1a0d80` | `ck@786a-…` | false |
-| `a9m` | A9M | `…/GUFB/A9M.BIN` | `9a48a93831c01cc3` | `ck@786a-…` | true (`tests/identity.rs:1381`) |
-| `d3d` | D3D | `…/GUFB/D3D.BIN` | `33ab13b49e0283e0` | `ck@786a-…` | false |
-| `s0z` | S0Z | `…/GUFB/S0Z.BIN` | `55405697fbc7415a` | `ck@none-…` | false |
-| `x3z` | X3Z | `…/GUFB/X3Z.BIN` | `8a0ad6b53ca02462` | `ck@786a-…` | false |
+| `openeec-a9l` | A9L | `roms/A9L.bin` (sha256 `b65e5384…7b42e`, 32768) | `74a5214be4686901` | `ck@786a-resete15f86ff41b9fc5a` | true (`tests/tables_a9l.rs`) |
+| `dantob-a9l` | A9L | `roms/dantob-a9l.BIN` | `74a5214be4686901` | `ck@786a-…` | false |
+| `kvitek-a9l` | A9L | `roms/kvitek-a9l.BIN` | `a76d7a790e34642e` | `ck@none-resete15f86ff41b9fc5a` | false |
+| `a3m` | A3M | `roms/A3M.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m1` | A3M1 | `roms/A3M1.BIN` | `53f9894cb8c250bc` | `ck@786a-…` | false |
+| `a3m2` | A3M2 | `roms/A3M2.BIN` | `686dc0fdbe1a0d80` | `ck@786a-…` | false |
+| `a9m` | A9M | `roms/A9M.BIN` | `9a48a93831c01cc3` | `ck@786a-…` | true (`tests/identity.rs:1381`) |
+| `d3d` | D3D | `roms/D3D.BIN` | `33ab13b49e0283e0` | `ck@786a-…` | false |
+| `s0z` | S0Z | `roms/S0Z.BIN` | `55405697fbc7415a` | `ck@none-…` | false |
+| `x3z` | X3Z | `roms/X3Z.BIN` | `8a0ad6b53ca02462` | `ck@786a-…` | false |
 
 The `…` in the table only shortens this document. Write the full strings in the file.
 

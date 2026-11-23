@@ -14,7 +14,7 @@ label      = "FACT"
 src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.mercury64-cbr2]
-image  = "public/eec-v/mercury64/RZASA/CBR2.bin"
+image  = "roms/CBR2.bin"
 size   = 262144
 sha256 = "66df11f91ddf00ea0154a9dd8225108a28b740f48202eb4c2e5d9fbb13184ed9"
 label  = "FACT"

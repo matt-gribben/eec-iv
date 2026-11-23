@@ -17,7 +17,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 30-37, 108"
 
 [members.eecanalyzer-fcl0]
 catch              = "FCL0"
-image              = "public/eec-iv/eecanalyzer/CBAZA/FCL0.BIN"
+image              = "roms/FCL0.BIN"
 size               = 57344
 sha256             = "96b16b3a9edb083badc47861d7b443b30c8e9148aa6ba35741fa12f425119125"
 calibration        = "0a5fdca129ac61f0"
@@ -29,7 +29,7 @@ src                = "identity-golden.tsv row 30; roms/public/catalog.tsv row 28
 
 [members.eecanalyzer-j4j1]
 catch              = "J4J1"
-image              = "public/eec-iv/eecanalyzer/CBAZA/J4J1.BIN"
+image              = "roms/J4J1.BIN"
 size               = 57344
 sha256             = "2867272a291a035ac875d0fe31bad0f624ea66bcc39c32ff8a9b6637d06cfa93"
 calibration        = "33cca049018744ac"
@@ -41,7 +41,7 @@ src                = "identity-golden.tsv row 31; roms/public/catalog.tsv row 29
 
 [members.eecanalyzer-l4c1]
 catch              = "L4C1"
-image              = "public/eec-iv/eecanalyzer/CBAZA/L4C1.BIN"
+image              = "roms/L4C1.BIN"
 size               = 57344
 sha256             = "16f267df23c395d70a700b7bfcd91f14634a9b8e421e8838da00a5f027e27d6e"
 calibration        = "f964ee74b30c7b51"
@@ -53,7 +53,7 @@ src                = "identity-golden.tsv row 32; roms/public/catalog.tsv row 30
 
 [members.eecanalyzer-s4m1]
 catch              = "S4M1"
-image              = "public/eec-iv/eecanalyzer/CBAZA/S4M1.BIN"
+image              = "roms/S4M1.BIN"
 size               = 57344
 sha256             = "9721cc86814d252549d3abb2dde5b59a4c38035de11edfbe65d7ac6254316d25"
 calibration        = "e57fdd79be4925c9"
@@ -65,7 +65,7 @@ src                = "identity-golden.tsv row 33; roms/public/catalog.tsv row 31
 
 [members.eecanalyzer-t4m0]
 catch              = "T4M0"
-image              = "public/eec-iv/eecanalyzer/CBAZA/T4M0.BIN"
+image              = "roms/T4M0.BIN"
 size               = 57344
 sha256             = "b08b47308eb571ba46c2dcbcd28b174a44fd858bbe8017f0926129d64c935032"
 calibration        = "42474092e7d7073e"
@@ -77,7 +77,7 @@ src                = "identity-golden.tsv row 34; roms/public/catalog.tsv row 32
 
 [members.eecanalyzer-u4p0]
 catch              = "U4P0"
-image              = "public/eec-iv/eecanalyzer/CBAZA/U4P0.BIN"
+image              = "roms/U4P0.BIN"
 size               = 57344
 sha256             = "c9bd5eeefc35915453e182ef26d7000b954b7e534daa5123d719227a29c4c67c"
 calibration        = "4d96880a00dd0f5b"
@@ -89,7 +89,7 @@ src                = "identity-golden.tsv row 35; roms/public/catalog.tsv row 33
 
 [members.eecanalyzer-w4h0]
 catch              = "W4H0"
-image              = "public/eec-iv/eecanalyzer/CBAZA/W4H0.BIN"
+image              = "roms/W4H0.BIN"
 size               = 57344
 sha256             = "0622890117a9bd2f55e97c676bffc1b0e96c7c4ab1ee5f752bcd668c157ad91e"
 calibration        = "c040df1bbda7a2e4"
@@ -101,7 +101,7 @@ src                = "identity-golden.tsv row 36; roms/public/catalog.tsv row 34
 
 [members.eecanalyzer-za0]
 catch              = "ZA0"
-image              = "public/eec-iv/eecanalyzer/CBAZA/ZA0.BIN"
+image              = "roms/ZA0.BIN"
 size               = 57344
 sha256             = "1b8c7aef81e10712b2bcc188fd40a40990a725ec094204fcb90de407bbcfe855"
 calibration        = "8ddb2cf8998b3eca"
@@ -112,7 +112,7 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 37; roms/public/catalog.tsv row 35 (size, sha256); catch code from the file name"
 
 [members.mercury64-t4m02]
-image              = "public/eec-iv/mercury64/KID2/T4M02.bin"
+image              = "roms/T4M02.bin"
 size               = 57344
 sha256             = "f8092c674cf51b1bb5e2619bc0442baee3cfb17f22b1103041240cafe169eef3"
 calibration        = "4a489f9b6fcc47d4"

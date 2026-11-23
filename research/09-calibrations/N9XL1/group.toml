@@ -14,7 +14,7 @@ label      = "INFERENCE"
 src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text N9XL1N6.HEX, S-ROM, as [catalogue] strategy_name gives it"
 
 [members.pcmhacking-wana-au1-n9xl1n6]
-image  = "public/eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin"
+image  = "roms/WANA AU1 (N9XL1N6).bin"
 size   = 262144
 sha256 = "e3277f2974438fcdab48ad85d39197413a1506424942061b931529f0d44c601a"
 label  = "FACT"

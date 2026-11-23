@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 55-56"
 
 [members.eecanalyzer-8ld]
 catch              = "8LD"
-image              = "public/eec-iv/eecanalyzer/GUFA/8LD.BIN"
+image              = "roms/8LD.BIN"
 size               = 57344
 sha256             = "652eaeaba3093097fa10eb37b8bc8a9b5803194ca98d8b4332156b33b76ea917"
 calibration        = "4e36c1d9f921be08"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 55; roms/public/catalog.tsv row 53
 
 [members.eecanalyzer-a9s]
 catch              = "A9S"
-image              = "public/eec-iv/eecanalyzer/GUFA/A9S.BIN"
+image              = "roms/A9S.BIN"
 size               = 57344
 sha256             = "ebd3f4054731c543a24c81797ac713390631d0e10106fb1cd016cac2e084f197"
 calibration        = "7f6e5cb911fea3ba"

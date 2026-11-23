@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 73-75"
 
 [members.eecanalyzer-c3p2]
 catch              = "C3P2"
-image              = "public/eec-iv/eecanalyzer/LHBL0/C3P2.bin"
+image              = "roms/C3P2.bin"
 size               = 57344
 sha256             = "511cc874bf508a5368fd9f7c96d8c98e1a2e15810b345d0492f2db16a73b3e33"
 calibration        = "ded1841a7d8fa0e8"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 73; roms/public/catalog.tsv row 71
 
 [members.eecanalyzer-c3p3]
 catch              = "C3P3"
-image              = "public/eec-iv/eecanalyzer/LHBL0/C3P3.bin"
+image              = "roms/C3P3.bin"
 size               = 57344
 sha256             = "90a46b374039302a58a824f4679e9292cb569ca547c5079249411e33643a2ab3"
 calibration        = "766970132fafd1e6"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 74; roms/public/catalog.tsv row 72
 
 [members.eecanalyzer-icy1]
 catch              = "ICY1"
-image              = "public/eec-iv/eecanalyzer/LHBL0/ICY1.bin"
+image              = "roms/ICY1.bin"
 size               = 57344
 sha256             = "06b60e51122af1b04a845ab023f55cd402a3dac5041964adf77063beb2c04d9a"
 calibration        = "d322ec177de6dc35"

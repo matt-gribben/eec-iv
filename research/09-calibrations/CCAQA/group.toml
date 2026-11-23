@@ -15,7 +15,7 @@ src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evi
 
 [members.eecanalyzer-a4x2]
 catch  = "A4X2"
-image  = "public/eec-v/eecanalyzer/CCAQA/A4X2.BIN"
+image  = "roms/A4X2.BIN"
 size   = 114688
 sha256 = "4b8564c78fad1342cfaceab42eb6cf956271ac512b96513b2b585b409638b3c3"
 label  = "FACT"
@@ -24,7 +24,7 @@ src    = "roms/public/catalog.tsv row 125 (size, sha256); in the group by the ce
 
 [members.eecanalyzer-vml0]
 catch  = "VML0"
-image  = "public/eec-v/eecanalyzer/CCAQA/VML0.BIN"
+image  = "roms/VML0.BIN"
 size   = 114688
 sha256 = "0307ec6c9d5263a55aeec7b2e5df8401f6082d25522a88d7f74004f3c1f0ea01"
 label  = "FACT"

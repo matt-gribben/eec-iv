@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 78-79, 98"
 
 [members.eecanalyzer-da1]
 catch              = "DA1"
-image              = "public/eec-iv/eecanalyzer/LUX0/DA1.BIN"
+image              = "roms/DA1.BIN"
 size               = 32768
 sha256             = "bdb1e12e69664a0b0ec0910beee5f612b0673c4d44f94e0d7a6a47d08aee0588"
 calibration        = "c6c9dc0bb329ef22"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 78; roms/public/catalog.tsv row 76
 
 [members.eecanalyzer-db1]
 catch              = "DB1"
-image              = "public/eec-iv/eecanalyzer/LUX0/DB1.BIN"
+image              = "roms/DB1.BIN"
 size               = 57344
 sha256             = "7fbebf5f2b6fd683c79650b13fa146ab0cae3b91a52c436292c0e815e7a674e2"
 calibration        = "d140bebd5c04e4a4"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 79; roms/public/catalog.tsv row 77
 
 [members.mercury64-da1]
 catch              = "DA1"
-image              = "public/eec-iv/mercury64/KID2/DA1.bin"
+image              = "roms/mercury64-da1.bin"
 size               = 57344
 sha256             = "5d501333d855778465af1ef339ea3e9015328d7beff1f01c799b254e626b905c"
 calibration        = "d6f488b7e3a0c079"

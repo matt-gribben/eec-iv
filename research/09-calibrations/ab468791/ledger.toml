@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 6-7"
 
 [members.dantob-7dac-56k]
 catch              = "7DAC"
-image              = "public/eec-iv/dantob/87DA/7DAC.56k.bin"
+image              = "roms/7DAC.56k.bin"
 size               = 57344
 sha256             = "5a47e37bd6d820f4c1c88212618cc76c25bd41aa52662d382626a326081645ad"
 calibration        = "3d30c98950842f5a"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 6; roms/public/catalog.tsv row 4 (
 
 [members.dantob-7dbc-56k]
 catch              = "7DBC"
-image              = "public/eec-iv/dantob/87DA/7DBC.56k.bin"
+image              = "roms/7DBC.56k.bin"
 size               = 57344
 sha256             = "aeaf5b6f0e36f6d6f0e560097e66cfb667b6f0487637820bd7b11b8dcd676759"
 calibration        = "ec7ef448796ab84a"

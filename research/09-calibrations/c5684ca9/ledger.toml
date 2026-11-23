@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 16-17, 90"
 
 [members.eecanalyzer-hog0]
 catch              = "HOG0"
-image              = "public/eec-iv/eecanalyzer/AHACB/HOG0.bin"
+image              = "roms/HOG0.bin"
 size               = 57344
 sha256             = "cfac9bbcd36ea2f75a5f102c84e0a66203acb479f6e9b766fda79783c80d47d7"
 calibration        = "7e6b2bd13620550c"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 16; roms/public/catalog.tsv row 14
 
 [members.eecanalyzer-vex1]
 catch              = "VEX1"
-image              = "public/eec-iv/eecanalyzer/AHACB/VEX1.bin"
+image              = "roms/VEX1.bin"
 size               = 57344
 sha256             = "28ec34d2ed9948b49c1ceb8786b085214737f07caec07d9a476f1876116c8400"
 calibration        = "9f7f7cf2ebaa72a2"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 17; roms/public/catalog.tsv row 15
 
 [members.eecanalyzer-way1]
 catch              = "WAY1"
-image              = "public/eec-iv/eecanalyzer/VEX1/WAY1.BIN"
+image              = "roms/WAY1.BIN"
 size               = 57344
 sha256             = "a460fd12ee32b9fa3612b69304eaf35d94d007aaf3dd76ad1d01d0e41d6a09b7"
 calibration        = "06ad13dbd4434d55"

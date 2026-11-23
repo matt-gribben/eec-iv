@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 104"
 
 [members.mercury64-l2l]
 catch              = "L2L"
-image              = "public/eec-iv/mercury64/KID2/L2L.bin"
+image              = "roms/L2L.bin"
 size               = 57344
 sha256             = "fc1a5695c22d9882612fcefce560b9c56c8da8f463f809a87e31c2b235067b4e"
 calibration        = "16b99891131d79c8"

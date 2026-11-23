@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 47-50, 100-102"
 
 [members.eecanalyzer-m2y]
 catch              = "M2Y"
-image              = "public/eec-iv/eecanalyzer/GSALI/M2Y.BIN"
+image              = "roms/M2Y.BIN"
 size               = 57344
 sha256             = "e6124227b11c33ad047a374ae8d46583d4d2c3f392da8cf169f60a51c516d937"
 calibration        = "cd0d3c1c5076c7d8"
@@ -28,7 +28,7 @@ src                = "identity-golden.tsv row 47; roms/public/catalog.tsv row 45
 
 [members.eecanalyzer-x1a2]
 catch              = "X1A2"
-image              = "public/eec-iv/eecanalyzer/GSALI/X1A2.BIN"
+image              = "roms/X1A2.BIN"
 size               = 57344
 sha256             = "0aeec2d18c309f8cd08cb0e991451fa98a4b7962846c8ca2e6af0672027361ed"
 calibration        = "683d0350e397e515"
@@ -40,7 +40,7 @@ src                = "identity-golden.tsv row 48; roms/public/catalog.tsv row 46
 
 [members.eecanalyzer-x2p]
 catch              = "X2P"
-image              = "public/eec-iv/eecanalyzer/GSALI/X2P.bin"
+image              = "roms/X2P.bin"
 size               = 57360
 sha256             = "70adce006dbce2f3bcb6052e9aa6982197da737bddae009322a884170172908f"
 calibration        = "c5c3ec7fcaa75b14"
@@ -52,7 +52,7 @@ src                = "identity-golden.tsv row 49; roms/public/catalog.tsv row 47
 
 [members.eecanalyzer-z1z2]
 catch              = "Z1Z2"
-image              = "public/eec-iv/eecanalyzer/GSALI/Z1Z2.bin"
+image              = "roms/Z1Z2.bin"
 size               = 57344
 sha256             = "d47a1a4f72bff3c7423b1695574a628d04a989242ca8df6eff9a2d384b6645a0"
 calibration        = "4cec80bc501812d4"
@@ -63,7 +63,7 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 50; roms/public/catalog.tsv row 48 (size, sha256); catch code from the file name"
 
 [members.mercury64-gsali-m2y]
-image              = "public/eec-iv/mercury64/KID2/GSALI_M2Y.BIN"
+image              = "roms/GSALI_M2Y.BIN"
 size               = 57344
 sha256             = "da86f705982624bba4b570a1a41f7e3b9c3d5cb77891503fd810ed2577a61e95"
 calibration        = "cd0d3c1c5076c7d8"
@@ -73,7 +73,7 @@ label              = "FACT"
 src                = "identity-golden.tsv row 100; roms/public/catalog.tsv row 98 (size, sha256)"
 
 [members.mercury64-gsali-x2p]
-image              = "public/eec-iv/mercury64/KID2/GSALI_X2P.bin"
+image              = "roms/GSALI_X2P.bin"
 size               = 57344
 sha256             = "c468f723ed20f23bfda84b4cc710ac9921657a57cd5c6b4fd3acf964318525eb"
 calibration        = "c5c3ec7fcaa75b14"
@@ -83,7 +83,7 @@ label              = "FACT"
 src                = "identity-golden.tsv row 101; roms/public/catalog.tsv row 99 (size, sha256)"
 
 [members.mercury64-gsali-z1z2]
-image              = "public/eec-iv/mercury64/KID2/GSALI_Z1Z2.bin"
+image              = "roms/GSALI_Z1Z2.bin"
 size               = 57344
 sha256             = "0424d8a0673d607e2a8050673f676c53a3b4541543a3ff6aab85717569214a5b"
 calibration        = "4cec80bc501812d4"

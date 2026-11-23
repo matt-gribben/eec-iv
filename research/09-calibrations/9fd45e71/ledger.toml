@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 71"
 
 [members.eecanalyzer-lb2]
 catch              = "LB2"
-image              = "public/eec-iv/eecanalyzer/LB2/LB2.BIN"
+image              = "roms/LB2.BIN"
 size               = 57344
 sha256             = "a4382cf8d0e7087f31e5158f36580b48ef7b430f3f75d5ed122be538e6515818"
 calibration        = "cfad7fafbc8ebb6c"

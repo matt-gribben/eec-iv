@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 39"
 
 [members.eecanalyzer-t4j1]
 catch              = "T4J1"
-image              = "public/eec-iv/eecanalyzer/CZAW0/T4J1.BIN"
+image              = "roms/T4J1.BIN"
 size               = 57344
 sha256             = "d7c0e87fbebb179a78d8730db84f463925a717ca735f3bb2287cedf2404d2374"
 calibration        = "0893be30f0d58805"

@@ -17,7 +17,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 116"
 
 [members.openeec-x1l-x1l]
 catch              = "X1L"
-image              = "public/eec-iv/openeec-X1L/X1L.bin"
+image              = "roms/X1L.bin"
 size               = 57344
 sha256             = "ee3b8a0c799abc41f975b97760e8920a788f2c6635a54eb69f4eeb025a297956"
 calibration        = "3fc6417915026d5c"

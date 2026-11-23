@@ -16,7 +16,7 @@ src        = "emulator/tests/data/identity-golden.tsv rows 97, 109"
 
 [members.mercury64-ban1]
 catch              = "BAN1"
-image              = "public/eec-iv/mercury64/KID2/BAN1.bin"
+image              = "roms/BAN1.bin"
 size               = 57344
 sha256             = "08420b5454ddc3ec419c5e4adb402792c4a98069ed7d9e1e07b50e45155a8d58"
 calibration        = "8fc53e5b92ea75a8"
@@ -27,7 +27,7 @@ field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 97; roms/public/catalog.tsv row 95 (size, sha256); catch code from the file name"
 
 [members.mercury64-kid2]
-image              = "public/eec-iv/mercury64/KID2/diff/KID2.bin"
+image              = "roms/KID2.bin"
 size               = 57344
 sha256             = "e6d96bc7e5ced6a102b787a6a28e38da1f81b5830d345cec4ecfc54591e56b16"
 calibration        = "1f1324c1697d53b4"
