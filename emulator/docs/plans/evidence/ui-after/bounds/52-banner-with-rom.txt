@@ -1,9 +1,10 @@
-@banner 635 7 259 18
-@banner-close 877 8 16 16
+@banner 635 7 267 18
+@banner-close 885 8 16 16
 @bidi-3 1121 190 45 18
 @break-on 712 37 72 20
 @follow 601 39 76 15
 @mask-08 929 292 331 24
+@rom-name 1143 6 129 20
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20

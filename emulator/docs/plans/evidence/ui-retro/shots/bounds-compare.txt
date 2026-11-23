@@ -51,3 +51,6 @@
 51-dash-warm-up: same (5 panels)
 52-banner-with-rom: same (14 panels)
 53-crank-hso: same (15 panels)
+54-banner-narrow: same (15 panels)
+55-pip-slow: same (14 panels)
+56-koeo-mil-10x: same (14 panels)

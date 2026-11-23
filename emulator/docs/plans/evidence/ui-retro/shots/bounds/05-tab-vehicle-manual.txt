@@ -4,6 +4,7 @@
 @key-start 35 503 9 24
 @mask-08 929 292 331 24
 @readout-ect 518 610 72 20
+@rom-name 1146 6 126 20
 @tb-key 323 7 160 18
 @tb-key-cycle 255 6 59 20
 @tb-open 8 6 68 20
