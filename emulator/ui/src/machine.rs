@@ -869,7 +869,7 @@ impl Machine {
     /// Whether the loaded strategy allows control `c`; otherwise the tooltip of the disabled
     /// control. Every gated control in the UI asks here.
     pub fn gate(&self, c: Control) -> Result<(), &'static str> {
-        gates::gate(c, self.verdict_ok, self.profile())
+        gates::gate(c, self.verdict_ok, self.strategy.is_some(), self.profile())
     }
 
     /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's, else

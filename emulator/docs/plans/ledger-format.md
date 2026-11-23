@@ -1424,13 +1424,15 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
 
   ```rust
   pub enum Control { VehicleBench, VehicleEngine, Start, RoutineRunEngine, Dashboard, KeyCycle, Codes, RunKoeo, RunKoer, StiSwitch, KeySwitch }
-  pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str>
+  pub fn gate(c: Control, verdict_ok: bool, matched: bool, profile: Option<&Profile>) -> Result<(), &'static str>
   ```
 
   It returns the tooltip on refusal. A matched profile that lacks the capability gives that
   capability's tooltip from §6.1, even when the identity walk failed (P3MA, a stub matched by its
-  key); otherwise a failed walk gives `Unknown strategy`, and no profile the capability's tooltip
-  (`gates::lacks`, 2026-11-23; before, `Unknown strategy` came first).
+  key), and so does a matched strategy with no profile (`matched`: an EEC-V group, whose 8065
+  code the identity walk cannot follow); otherwise a failed walk gives `Unknown strategy`, and no
+  profile the capability's tooltip (`gates::lacks`, 2026-11-23; before, `Unknown strategy` came
+  first).
 - **Every control in the list renders disabled with that tooltip.** Each one stays visible: the
   Vehicle selector is shown always, with Bench and Engine disabled.
 - Step 2: every render site asks `Machine::gate(c)` (the verified ledger and the identity

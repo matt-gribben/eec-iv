@@ -61,7 +61,7 @@ impl Control {
     }
 }
 
-/// The tooltip when the identity verdict is not ok; it takes precedence over the others.
+/// The tooltip when no strategy matched and the identity verdict is not ok.
 pub const UNKNOWN_STRATEGY: &str = "Unknown strategy";
 
 /// The tooltip of a control whose capability the profile lacks. The bench is grouped under the
@@ -78,17 +78,21 @@ pub fn tooltip(c: Capability) -> &'static str {
     }
 }
 
-/// `Ok` when the control is allowed; otherwise the tooltip of the disabled control.
-pub fn gate(c: Control, verdict_ok: bool, profile: Option<&Profile>) -> Result<(), &'static str> {
-    lacks(c.capability(), verdict_ok, profile).map_or(Ok(()), Err)
+/// `Ok` when the control is allowed; otherwise the tooltip of the disabled control. `matched`:
+/// a strategy (a ledger or an EEC-V group) matched the image.
+pub fn gate(c: Control, verdict_ok: bool, matched: bool, profile: Option<&Profile>) -> Result<(), &'static str> {
+    lacks(c.capability(), verdict_ok, matched, profile).map_or(Ok(()), Err)
 }
 
 /// Why `cap` is off, or `None` when it is on. A matched profile that lacks the capability names
 /// it, even where the image's code walk failed (a strategy matched by its key whose code the walk
-/// cannot follow); otherwise a failed walk is "Unknown strategy", before any profile.
-pub fn lacks(cap: Capability, verdict_ok: bool, profile: Option<&Profile>) -> Option<&'static str> {
+/// cannot follow), and so does a matched strategy with no profile (an EEC-V group, whose walk the
+/// 8061 identity cannot follow). "Unknown strategy" is only for a failed walk with nothing
+/// matched, or a profile that declares the capability while the walk failed.
+pub fn lacks(cap: Capability, verdict_ok: bool, matched: bool, profile: Option<&Profile>) -> Option<&'static str> {
     match profile {
         Some(p) if !p.has(cap) => Some(tooltip(cap)),
+        None if matched => Some(tooltip(cap)),
         _ if !verdict_ok => Some(UNKNOWN_STRATEGY),
         Some(_) => None,
         None => Some(tooltip(cap)),
@@ -178,7 +182,7 @@ pub fn identity_rows(m: &Machine) -> Vec<IdRow> {
     ];
     for (label, key, cap) in CARD_CAPABILITIES {
         // Gate: the card's capability rows read every declared capability, dcl included (D19).
-        let (value, note) = match lacks(cap, m.verdict_ok, m.profile()) {
+        let (value, note) = match lacks(cap, m.verdict_ok, m.strategy.is_some(), m.profile()) {
             None => (HAS.to_string(), String::new()),
             Some(why) => (NO_VALUE.to_string(), why.to_string()),
         };
@@ -203,10 +207,13 @@ mod tests {
         };
         let gufb = &crate::test_library::gufb().profile;
         for c in Control::ALL {
-            assert_eq!(gate(c, true, None), Err(want(c)), "{c:?}");
-            assert_eq!(gate(c, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
-            assert_eq!(gate(c, false, Some(gufb)), Err(UNKNOWN_STRATEGY), "{c:?}");
-            assert_eq!(gate(c, true, Some(gufb)), Ok(()), "{c:?}");
+            assert_eq!(gate(c, true, false, None), Err(want(c)), "{c:?}");
+            assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
+            assert_eq!(gate(c, false, true, Some(gufb)), Err(UNKNOWN_STRATEGY), "{c:?}");
+            assert_eq!(gate(c, true, true, Some(gufb)), Ok(()), "{c:?}");
+            // A matched strategy with no profile (an EEC-V group) names the capability.
+            assert_eq!(gate(c, false, true, None), Err(want(c)), "{c:?}");
+            assert_eq!(gate(c, true, true, None), Err(want(c)), "{c:?}");
         }
     }
 
@@ -219,7 +226,7 @@ mod tests {
             p.capabilities.retain(|c| *c != cap);
             for c in Control::ALL {
                 let want = if c.capability() == cap { Err(tooltip(cap)) } else { Ok(()) };
-                assert_eq!(gate(c, true, Some(&p)), want, "{cap} {c:?}");
+                assert_eq!(gate(c, true, true, Some(&p)), want, "{cap} {c:?}");
             }
         }
     }
@@ -233,16 +240,16 @@ mod tests {
         for l in &lib.ledgers {
             for c in Control::ALL {
                 let want = if l.profile.has(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) };
-                assert_eq!(gate(c, true, Some(&l.profile)), want, "{} {c:?}", l.strategy);
+                assert_eq!(gate(c, true, true, Some(&l.profile)), want, "{} {c:?}", l.strategy);
                 if !l.profile.has(c.capability()) {
-                    assert_eq!(gate(c, false, Some(&l.profile)), want, "{} {c:?}: the profile's reason first", l.strategy);
+                    assert_eq!(gate(c, false, true, Some(&l.profile)), want, "{} {c:?}: the profile's reason first", l.strategy);
                 }
             }
         }
         let p3ma = lib.ledgers.iter().find(|l| l.strategy == "P3MA").expect("P3MA");
         for c in Control::ALL {
-            assert_eq!(gate(c, false, Some(&p3ma.profile)), Err(tooltip(c.capability())), "P3MA {c:?}");
-            assert_eq!(gate(c, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
+            assert_eq!(gate(c, false, true, Some(&p3ma.profile)), Err(tooltip(c.capability())), "P3MA {c:?}");
+            assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
         }
     }
 
@@ -292,6 +299,30 @@ mod tests {
         let rows = view(&none);
         assert_eq!(rows[..4], [("Strategy", NO_VALUE.into()), ("Vehicle", NO_VALUE.into()), ("Ledger", NO_VALUE.into()), ("Library", "0".into())]);
         assert_eq!(caps(&rows), "------");
+    }
+
+    /// An EEC-V image opened by its own path with the library matches its group: the chip and the
+    /// card name the group, and every gated control and capability row gives the capability's
+    /// reason, not "Unknown strategy" (the 8061 walk of 8065 code is not ok).
+    #[test]
+    fn eec_v_group_names_each_missing_capability() {
+        use crate::machine::Rom;
+        let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        for rel in ["CQAB1/roms/XDT2.BIN", "NGIC9/roms/12BE_NGIC9B3.256k.bin"] {
+            let mut m = crate::test_library::machine();
+            m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
+            assert!(matches!(m.strategy, Some(StrategyRef::Group(_))), "{rel}");
+            assert!(!m.verdict_ok && m.profile().is_none(), "{rel}");
+            for c in Control::ALL {
+                assert_eq!(m.gate(c), Err(tooltip(c.capability())), "{rel} {c:?}");
+            }
+            let rows = identity_rows(&m);
+            assert_ne!(rows[0].value, NO_VALUE, "{rel}");
+            for (r, (label, _, cap)) in rows[4..].iter().zip(CARD_CAPABILITIES) {
+                assert_eq!((r.label, r.value.as_str(), r.note.as_str()), (label, NO_VALUE, tooltip(cap)), "{rel}");
+            }
+            assert!(rows.iter().all(|r| r.note != UNKNOWN_STRATEGY), "{rel}");
+        }
     }
 
     /// The Vehicle row: the summary cut at its first `;` (so no aside reaches the card), and
