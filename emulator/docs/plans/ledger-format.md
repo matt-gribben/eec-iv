@@ -1106,7 +1106,9 @@ src                = "computed from the image by eec-emu"
 | Conflicts | the child members', then the parent's |
 | `source`, `origin`, the file (`file()`, the `file` JSON) | the child's |
 
-`tree` stays the parent's parsed file, where the entries are, for copy-details. The merged ledger's
+`tree` stays the parent's parsed file, where the entries are, for copy-details. A member's `image`
+stays relative to the folder of the file that lists it: a child member's to the extends file's
+folder, a parent member's to the folder of `extends.parent`'s source. The merged ledger's
 `extends` is `Some(Extension { key, parent: ParentState::Found(<parent source>), file })`.
 
 **Refused merges**, each naming the child file and the parent's:
