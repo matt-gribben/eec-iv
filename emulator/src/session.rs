@@ -61,6 +61,7 @@ use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Watchpoint};
 use crate::census;
+use crate::datainfo;
 use crate::draft::{self, Draft};
 use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
@@ -208,11 +209,23 @@ impl<T: Into<Value>> From<Vec<T>> for Value {
 }
 
 /// An ordered map from `(key, value)` pairs.
+/// A map from a list of pairs of any length.
+fn map_value(pairs: Vec<(&str, Value)>) -> Value {
+    Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
 fn map<const N: usize>(pairs: [(&str, Value); N]) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
 /// An address as the corpus writes it: `"0x9574"`.
+/// Puts `k` as an address when it is given.
+fn opt_addr(put: &mut impl FnMut(&str, Value), k: &str, a: Option<u16>) {
+    if let Some(a) = a {
+        put(k, hex(a));
+    }
+}
+
 pub fn hex(addr: u16) -> Value {
     Value::Str(format!("0x{addr:04X}"))
 }
@@ -430,6 +443,20 @@ pub enum Command {
     /// keeping it (the record is dropped). It is kept anyway while a breakpoint, watchpoint or
     /// interrupt stop is set.
     TrackWrites { on: bool },
+    /// Counts data reads per address from the next run on (the read heat), or stops counting
+    /// (the counts so far are kept until the next load).
+    TrackReads { on: bool },
+    /// The ROM bytes the strategy has read as data since the load, in runs with the region that
+    /// owns each: how many are in ledger entries, and the runs no entry covers.
+    ReadHeat { lo: Option<u16>, hi: Option<u16>, limit: Option<u32> },
+    /// Entropy, byte classes and read heat per `window` bytes of `lo..=hi` (default the image),
+    /// and the byte histogram of the range.
+    DataInfo { lo: Option<u16>, hi: Option<u16>, window: Option<u32> },
+    /// Finds a pattern in `lo..=hi` (default the image), or in a ledger entry's bytes.
+    Find { pattern: datainfo::Pattern, lo: Option<u16>, hi: Option<u16>, entry: Option<String>, limit: Option<u32> },
+    /// The image's own checksum (the word sum over its range, now, edits included), the hashes and
+    /// ids, and with `lo`/`hi` the sums of that range.
+    Checksum { lo: Option<u16>, hi: Option<u16> },
     /// The region map (`crate::regions`) over `lo..=hi`: what every byte is.
     Regions { lo: u16, hi: u16 },
     /// The data inspector at `addr`: the byte read every way, the region and entry it belongs
@@ -457,7 +484,7 @@ pub enum Command {
     /// a session of its own on this image and its edits, and lists every lookup read with the
     /// conditions that read it, and the lookup calls none reached. `wiring` fills in the inputs
     /// the strategy's ledger does not wire.
-    Census { wiring: census::Wiring, conditions: Vec<String>, plant: CensusPlant },
+    Census { wiring: census::Wiring, conditions: Vec<String>, plant: CensusPlant, heat: bool },
     /// An A/B experiment from the machine as it is (analysis-workbench §4.2): runs `seconds`
     /// as it is, and again after the `change` commands (`poke_cal`, `set_ad`, `write_ram`, ...),
     /// and gives each `watch` expression in both runs. The machine is left as it was.
@@ -831,7 +858,45 @@ impl Command {
                     put("last", (*n).into());
                 }
             }
-            Command::TrackWrites { on } => put("on", (*on).into()),
+            Command::TrackWrites { on } | Command::TrackReads { on } => put("on", (*on).into()),
+            Command::ReadHeat { lo, hi, limit } => {
+                opt_addr(&mut put, "lo", *lo);
+                opt_addr(&mut put, "hi", *hi);
+                if let Some(l) = limit {
+                    put("limit", (*l).into());
+                }
+            }
+            Command::DataInfo { lo, hi, window } => {
+                opt_addr(&mut put, "lo", *lo);
+                opt_addr(&mut put, "hi", *hi);
+                if let Some(w) = window {
+                    put("window", (*w).into());
+                }
+            }
+            Command::Find { pattern, lo, hi, entry, limit } => {
+                match pattern {
+                    datainfo::Pattern::Bytes(b) => put("bytes", b.iter().map(|x| x.map_or("??".to_string(), |v| format!("{v:02X}"))).collect::<Vec<_>>().join(" ").into()),
+                    datainfo::Pattern::Text(t) => put("text", t.clone().into()),
+                    datainfo::Pattern::Code(c) => put("code", c.clone().into()),
+                    datainfo::Pattern::Value { raw, width, signed } => {
+                        put("raw", (*raw).into());
+                        put("width", if *width == 1 { "byte" } else { "word" }.into());
+                        put("signed", (*signed).into());
+                    }
+                }
+                opt_addr(&mut put, "lo", *lo);
+                opt_addr(&mut put, "hi", *hi);
+                if let Some(e) = entry {
+                    put("entry", e.clone().into());
+                }
+                if let Some(l) = limit {
+                    put("limit", (*l).into());
+                }
+            }
+            Command::Checksum { lo, hi } => {
+                opt_addr(&mut put, "lo", *lo);
+                opt_addr(&mut put, "hi", *hi);
+            }
             Command::Regions { lo, hi } => {
                 put("lo", hex(*lo));
                 put("hi", hex(*hi));
@@ -938,9 +1003,12 @@ impl Command {
                 }
             }
             Command::DropEntry { entry } => put("entry", entry.clone().into()),
-            Command::Census { wiring, conditions, plant } => {
+            Command::Census { wiring, conditions, plant, heat } => {
                 if *plant != CensusPlant::Bench {
                     put("plant", plant.name().into());
+                }
+                if *heat {
+                    put("heat", true.into());
                 }
                 let w = wiring;
                 let fields = [("vpwr", w.vpwr), ("maf", w.maf), ("tp", w.tp), ("ect", w.ect), ("act", w.act), ("ego", w.ego), ("pips_per_rev", w.pips_per_rev), ("bp", w.bp), ("vss", w.vss)];
@@ -1005,6 +1073,10 @@ impl Command {
             | Command::CompareBytes { .. }
             | Command::CompareRegions { .. }
             | Command::Census { .. }
+            | Command::ReadHeat { .. }
+            | Command::DataInfo { .. }
+            | Command::Find { .. }
+            | Command::Checksum { .. }
             | Command::Probe { .. }
             | Command::Sweep { .. }
             | Command::Axis { .. }
@@ -1045,6 +1117,7 @@ impl Command {
             | Command::StepOut { .. }
             | Command::RunTo { .. }
             | Command::TrackWrites { .. }
+            | Command::TrackReads { .. }
             | Command::Bookmark { .. }
             | Command::Unbookmark { .. }
             | Command::CompareLoad { .. }
@@ -1125,6 +1198,11 @@ impl Command {
             Command::LastWriter { .. } => "last_writer",
             Command::DebugLog { .. } => "debug_log",
             Command::TrackWrites { .. } => "track_writes",
+            Command::TrackReads { .. } => "track_reads",
+            Command::ReadHeat { .. } => "read_heat",
+            Command::DataInfo { .. } => "data_info",
+            Command::Find { .. } => "find",
+            Command::Checksum { .. } => "checksum",
             Command::Regions { .. } => "regions",
             Command::Inspect { .. } => "inspect",
             Command::Bookmark { .. } => "bookmark",
@@ -1504,6 +1582,10 @@ pub struct Session {
     notes: Notes,
     /// The image the loaded one is compared with (`compare_load`), in its own session.
     compare: Option<Box<Session>>,
+    /// Data reads per address since the load (`track_reads`, census `heat`), collected from the
+    /// machine's tap after each run; empty until counted. Not part of a snapshot, like
+    /// `executed`.
+    heat: Vec<u32>,
     /// The ledger being written (`draft_open`); kept across loads.
     draft: Option<Box<Draft>>,
     /// The last probe, sweep or axis run since the load: its request and response, for
@@ -1835,7 +1917,18 @@ impl Session {
                 Ok(info)
             }
             Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
-            Command::Census { wiring, conditions, plant } => self.census(wiring, &conditions, plant),
+            Command::Census { wiring, conditions, plant, heat } => {
+                let (v, h) = self.census(wiring, &conditions, plant, heat)?;
+                if let Some(h) = h {
+                    if self.heat.len() != h.len() {
+                        self.heat = vec![0; h.len()];
+                    }
+                    for (a, b) in self.heat.iter_mut().zip(&h) {
+                        *a = a.saturating_add(*b);
+                    }
+                }
+                Ok(v)
+            }
             Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
             Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
             Command::Axis { addr } => self.axis(addr),
@@ -1858,6 +1951,20 @@ impl Session {
                 }
                 Ok(map([("on", on.into())]))
             }
+            Command::TrackReads { on } => {
+                check(self.st().cpu.kind() == CpuKind::I8061, || "track_reads needs an 8061 image".into())?;
+                self.debug.track_reads = on;
+                if let Some(t) = self.st_mut().cpu.bus.tap.as_deref_mut() {
+                    if !on {
+                        t.heat = None;
+                    }
+                }
+                Ok(map([("on", on.into()), ("bytes_read", self.heat.iter().filter(|&&h| h > 0).count().into())]))
+            }
+            Command::ReadHeat { lo, hi, limit } => self.read_heat(lo, hi, limit),
+            Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
+            Command::Find { pattern, lo, hi, entry, limit } => self.find(pattern, lo, hi, entry, limit),
+            Command::Checksum { lo, hi } => self.checksum(lo, hi),
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
@@ -1979,6 +2086,7 @@ impl Session {
             program: std::sync::OnceLock::new(),
         });
         self.executed = vec![0; 0x10000];
+        self.heat = Vec::new();
         self.notes = Notes { strategy: Some(self.img().identity.key().to_string()), bookmarks: Vec::new() };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
@@ -2142,6 +2250,14 @@ impl Session {
             }
         }
         harvest(st, sto_bit);
+        if let Some(h) = st.cpu.bus.tap.as_deref_mut().and_then(|t| t.heat.as_deref_mut()) {
+            if self.heat.len() != h.len() {
+                self.heat = vec![0; h.len()];
+            }
+            for (a, b) in self.heat.iter_mut().zip(h.iter_mut()) {
+                *a = a.saturating_add(std::mem::take(b));
+            }
+        }
         t.states = st.cpu.states - start;
         (t, stop)
     }
@@ -3175,6 +3291,122 @@ impl Session {
         Ok(map([("addr", hex(addr)), ("rows", nrows.into()), ("cols", ncols.into()), ("axes", Value::List(axes))]))
     }
 
+    // -------------------------------------------------------------------------- data information (HX2)
+
+    /// `lo..=hi`, defaulting to the image's mapped bytes, checked.
+    fn span(&self, lo: Option<u16>, hi: Option<u16>) -> Result<(u16, u16), String> {
+        let img = self.img();
+        let (lo, hi) = (lo.unwrap_or(img.first), hi.unwrap_or(img.last));
+        check(lo <= hi, || format!("lo 0x{lo:04X} is above hi 0x{hi:04X}"))?;
+        Ok((lo, hi))
+    }
+
+    fn read_heat(&self, lo: Option<u16>, hi: Option<u16>, limit: Option<u32>) -> Response {
+        let (lo, hi) = self.span(lo, hi)?;
+        check(!self.heat.is_empty(), || "no read heat: send {\"cmd\":\"track_reads\",\"on\":true} and run, or a census with heat".into())?;
+        let rmap = self.region_map();
+        let ranges: Vec<datainfo::HeatRange> = datainfo::heat_ranges(&rmap, &self.heat, lo).into_iter().filter(|r| r.lo <= hi).collect();
+        let bytes = |f: &dyn Fn(&datainfo::HeatRange) -> bool| ranges.iter().filter(|r| f(r)).map(|r| (r.hi - r.lo) as u64 + 1).sum::<u64>();
+        let total = bytes(&|_| true);
+        let defined = bytes(&|r| r.entry.is_some());
+        let mut kinds: Vec<(String, Value)> = Vec::new();
+        for k in datainfo::CLASSES {
+            let n = bytes(&|r| r.entry.is_none() && r.kind == k);
+            if n > 0 && !kinds.iter().any(|(name, _)| name == k.name()) {
+                kinds.push((k.name().to_string(), n.into()));
+            }
+        }
+        let undefined: Vec<&datainfo::HeatRange> = ranges.iter().filter(|r| r.entry.is_none()).collect();
+        let limit = limit.unwrap_or(500) as usize;
+        let range_value = |r: &datainfo::HeatRange| {
+            map_value(vec![("lo", hex(r.lo)), ("hi", hex(r.hi)), ("bytes", ((r.hi - r.lo) as u32 + 1).into()), ("reads", r.reads.into()), ("kind", r.kind.name().into()), ("entry", r.entry.clone().into()), ("at", rmap.describe(r.lo).into())])
+        };
+        Ok(map([
+            ("lo", hex(lo)),
+            ("hi", hex(hi)),
+            ("bytes_read", total.into()),
+            ("in_entries", defined.into()),
+            ("not_defined", (total - defined).into()),
+            ("not_defined_by_kind", Value::Map(kinds)),
+            ("undefined", Value::List(undefined.iter().take(limit).map(|r| range_value(r)).collect())),
+            ("truncated", (undefined.len() > limit).into()),
+        ]))
+    }
+
+    fn data_info(&self, lo: Option<u16>, hi: Option<u16>, window: Option<u32>) -> Response {
+        let (lo, hi) = self.span(lo, hi)?;
+        let w = window.unwrap_or(256);
+        check((16..=0x10000).contains(&w), || "window must be 16-65536 bytes".into())?;
+        let rmap = self.region_map();
+        let bus = &self.st().cpu.bus;
+        let wins = datainfo::windows(bus, &rmap, &self.heat, lo, hi, w);
+        let list = wins
+            .iter()
+            .map(|x| {
+                let classes: Vec<(String, Value)> = datainfo::CLASSES.iter().zip(&x.classes).filter(|(_, n)| **n > 0).map(|(k, n)| (k.name().to_string(), (*n).into())).collect();
+                map_value(vec![("lo", hex(x.lo)), ("hi", hex(x.hi)), ("entropy", ((x.entropy * 1000.0).round() / 1000.0).into()), ("classes", Value::Map(classes)), ("reads", x.reads.into()), ("read_bytes", x.read_bytes.into())])
+            })
+            .collect();
+        let hist = datainfo::histogram(bus, lo, hi);
+        Ok(map([
+            ("lo", hex(lo)),
+            ("hi", hex(hi)),
+            ("window", w.into()),
+            ("entropy", ((datainfo::entropy(&datainfo::bytes(bus, lo, hi)) * 1000.0).round() / 1000.0).into()),
+            ("heat", (!self.heat.is_empty()).into()),
+            ("windows", Value::List(list)),
+            ("histogram", Value::List(hist.iter().map(|&c| c.into()).collect())),
+        ]))
+    }
+
+    fn find(&self, pattern: datainfo::Pattern, lo: Option<u16>, hi: Option<u16>, entry: Option<String>, limit: Option<u32>) -> Response {
+        let rmap = self.region_map();
+        let (lo, hi) = match &entry {
+            Some(e) => {
+                let r = rmap.regions().iter().find(|r| r.entry.as_deref() == Some(e.as_str())).ok_or_else(|| format!("no entry {e} in the image's map"))?;
+                (r.lo, r.hi)
+            }
+            None => self.span(lo, hi)?,
+        };
+        let limit = limit.unwrap_or(200) as usize;
+        let (found, more) = datainfo::find(&self.st().cpu, &self.img().code, &pattern, lo, hi, limit);
+        let list = found.iter().map(|f| map_value(vec![("addr", hex(f.addr)), ("len", f.len.into()), ("text", f.text.clone().into()), ("at", rmap.describe(f.addr).into())])).collect();
+        Ok(map([("lo", hex(lo)), ("hi", hex(hi)), ("count", found.len().into()), ("more", more.into()), ("results", Value::List(list))]))
+    }
+
+    fn checksum(&self, lo: Option<u16>, hi: Option<u16>) -> Response {
+        let (img, st) = (self.img(), self.st());
+        let bus = &st.cpu.bus;
+        let id = &img.identity;
+        let mapped: Vec<u8> = datainfo::bytes(bus, img.first, img.last);
+        let mut m = vec![
+            ("strategy", Value::from(id.key().to_string())),
+            ("calibration", id.calibration.to_string().into()),
+            ("sha256", crate::sha256::hex(&img.bytes).into()),
+            ("sha256_now", crate::sha256::hex(&mapped).into()),
+            ("edits", st.edits.len().into()),
+        ];
+        match (id.fingerprint.checksum_table, id.checksum_end) {
+            (Some(table), Some(end)) => {
+                let sum = datainfo::word_sum(bus, 0x2000, end);
+                m.extend([
+                    ("table", hex(table)),
+                    ("range", Value::List(vec![hex(0x2000), hex(end)])),
+                    ("sum", hex(sum)),
+                    ("holds", (sum == 0).into()),
+                    // What a correction word would have to change by to bring the sum back to 0.
+                    ("fix", hex(0u16.wrapping_sub(sum))),
+                ]);
+            }
+            _ => m.push(("table", Value::Null)),
+        }
+        if lo.is_some() || hi.is_some() {
+            let (a, b) = self.span(lo, hi)?;
+            m.push(("selection", map_value(vec![("lo", hex(a)), ("hi", hex(b)), ("word_sum", hex(datainfo::word_sum(bus, a & !1, b))), ("byte_sum", (datainfo::byte_sum(bus, a, b) as i64).into())])));
+        }
+        Ok(map_value(m))
+    }
+
     // -------------------------------------------------------------------------- draft
 
     fn draft_ref(&self) -> Result<&Draft, String> {
@@ -3461,7 +3693,8 @@ impl Session {
         self.execute(cmd).map(|_| ())
     }
 
-    fn census(&self, wiring: census::Wiring, names: &[String], plant: CensusPlant) -> Response {
+    /// The census response, and with `heat` the read heat summed over its conditions.
+    fn census(&self, wiring: census::Wiring, names: &[String], plant: CensusPlant, heat: bool) -> Result<(Value, Option<Vec<u32>>), String> {
         check(self.st().cpu.kind() == CpuKind::I8061, || "the census needs an 8061 image".into())?;
         let mut conds = Vec::new();
         if plant != CensusPlant::Engine {
@@ -3483,6 +3716,7 @@ impl Session {
         }
         let (img, edits) = (self.img(), self.st().edits.clone());
         let mut per: Vec<(&'static str, Vec<census::Seen>)> = Vec::new();
+        let mut summed: Vec<u32> = Vec::new();
         let mut facts: std::collections::BTreeMap<(u8, u16), census::CallFacts> = std::collections::BTreeMap::new();
         for c in &conds {
             let mut s = match self.registry {
@@ -3492,6 +3726,9 @@ impl Session {
             s.execute(Command::Load { path: img.name.clone(), image: img.bytes.clone() })?;
             for e in &edits {
                 s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
+            }
+            if heat {
+                s.execute(Command::TrackReads { on: true })?;
             }
             for step in &c.setup {
                 s.census_step(step)?;
@@ -3527,6 +3764,14 @@ impl Session {
                 }
             }
             per.push((c.name, read));
+            if heat && !s.heat.is_empty() {
+                if summed.is_empty() {
+                    summed = vec![0; s.heat.len()];
+                }
+                for (a, b) in summed.iter_mut().zip(&s.heat) {
+                    *a = a.saturating_add(*b);
+                }
+            }
         }
         let prog = self.program()?;
         let ledger = img.ledger;
@@ -3562,9 +3807,11 @@ impl Session {
         let read_n = rows.iter().filter(|r| r.read).count();
         let gated_n = rows.iter().filter(|r| !r.read && r.addr.is_some()).count();
         let unknown_n = rows.iter().filter(|r| r.addr.is_none()).count();
-        Ok(map([
+        let heat_bytes = summed.iter().filter(|&&h| h > 0).count();
+        let v = map([
             ("strategy", img.identity.key().to_string().into()),
             ("plant", plant.name().into()),
+            ("heat_bytes", if heat { heat_bytes.into() } else { Value::Null }),
             ("conditions", Value::List(conds.iter().map(|c| c.name.into()).collect())),
             ("read", read_n.into()),
             ("gated", gated_n.into()),
@@ -3575,7 +3822,8 @@ impl Session {
             ),
             ("rows", Value::List(list)),
             ("tsv", census::tsv(&rows).into()),
-        ]))
+        ]);
+        Ok((v, heat.then_some(summed)))
     }
 
     /// The program database of the loaded image (built on first use, from the image as loaded:

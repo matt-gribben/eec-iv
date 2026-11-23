@@ -24,7 +24,7 @@ fn census(rel: &str, wiring: eec_emu::census::Wiring) -> Option<Value> {
     let rom = common::required(rel)?;
     let mut s = Session::new();
     s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
-    Some(s.execute(Command::Census { wiring, conditions: Vec::new(), plant: Default::default() }).unwrap())
+    Some(s.execute(Command::Census { wiring, conditions: Vec::new(), plant: Default::default(), heat: false }).unwrap())
 }
 
 fn hand(file: &str) -> String {
@@ -112,7 +112,7 @@ fn the_a9l_census_takes_its_wiring_from_the_ledger() {
     let rom = common::required(T4J1).unwrap();
     let mut s = Session::new();
     s.execute(Command::Load { path: T4J1.into(), image: rom }).unwrap();
-    let e = s.execute(Command::Census { wiring: Default::default(), conditions: Vec::new(), plant: Default::default() }).unwrap_err();
+    let e = s.execute(Command::Census { wiring: Default::default(), conditions: Vec::new(), plant: Default::default(), heat: false }).unwrap_err();
     assert!(e.contains("vpwr") && e.contains("vss"), "{e}");
 }
 
@@ -139,7 +139,7 @@ fn census_on(rel: &str, plant: CensusPlant, conditions: &[&str], pokes: &[(u16, 
     for &(addr, b) in pokes {
         s.execute(Command::PokeCal { addr, bytes: vec![b] }).unwrap();
     }
-    Some(s.execute(Command::Census { wiring: Default::default(), conditions: conditions.iter().map(|c| c.to_string()).collect(), plant }).unwrap())
+    Some(s.execute(Command::Census { wiring: Default::default(), conditions: conditions.iter().map(|c| c.to_string()).collect(), plant, heat: false }).unwrap())
 }
 
 /// The GUFB tables and curves the census does not name.

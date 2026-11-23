@@ -363,6 +363,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("wiring", "object: vpwr, maf, tp, ect, act, ego (A/D channels), bp, vss (HSI pins), pips_per_rev", Optional, "inputs the strategy's ledger does not wire"),
             f("conditions", "list of condition names", Optional, "default: every condition of the plant"),
             f("plant", "\"bench\", \"engine\" or \"both\"", Optional, "bench: the seven raw-input conditions (default); engine: crank, idle, part, WOT, decel, cold start, city drive, KOEO and KOER on the engine simulator (needs an engine profile)"),
+            f("heat", "bool", Optional, "count data reads in every condition and add them to the session's read heat (default false; costs run speed)"),
         ],
     },
     CommandSpec {
@@ -445,6 +446,44 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "track_writes",
         about: "Keep the last writer of every byte below 0x2000 from the next run on, or stop (dropping the record). Kept anyway while a breakpoint or watchpoint is set; costs run speed.",
         fields: &[f("on", "true or false", Required, "")],
+    },
+    CommandSpec {
+        name: "track_reads",
+        about: "Count data reads of every address from the next run on (the read heat), or stop counting; the counts are kept until the next load. Costs run speed.",
+        fields: &[f("on", "true or false", Required, "")],
+    },
+    CommandSpec {
+        name: "read_heat",
+        about: "The ROM bytes the strategy read as data since the load, in runs with the region that owns each: bytes read, bytes in ledger entries, and the runs no entry covers (what to define next).",
+        fields: &[f("lo", ADDR, Optional, "default the image's first byte"), f("hi", ADDR, Optional, "default its last"), f("limit", "integer", Optional, "runs listed (default 500)")],
+    },
+    CommandSpec {
+        name: "data_info",
+        about: "Entropy (bits per byte), byte classes (region kinds) and read heat per window, and the byte histogram of the range.",
+        fields: &[f("lo", ADDR, Optional, "default the image's first byte"), f("hi", ADDR, Optional, "default its last"), f("window", "integer 16-65536", Optional, "bytes per window (default 256)")],
+    },
+    CommandSpec {
+        name: "find",
+        about: "Finds bytes (with ?? wildcards), a number by width, sign and scale, ASCII text, or instructions (over the code the identity walk reached; * matches any run of characters) in a range or a ledger entry.",
+        fields: &[
+            f("bytes", "string", OneOf, "hex pairs, ?? or * for any byte: \"45 ?? 00 f6\""),
+            f("text", "string", OneOf, "ASCII text"),
+            f("code", "string", OneOf, "instruction text: \"ad3w *,Rf6,4e\""),
+            f("value", "number", OneOf, "an engineering value: raw = value / scale"),
+            f("raw", "integer", OneOf, "a raw value"),
+            f("width", "\"byte\" or \"word\"", Optional, "with value or raw (default word)"),
+            f("signed", "bool", Optional, "with value or raw (default false)"),
+            f("scale", "number", Optional, "with value (default 1)"),
+            f("lo", ADDR, Optional, "default the image's first byte"),
+            f("hi", ADDR, Optional, "default its last"),
+            f("entry", "string", Optional, "search a ledger entry's bytes (table.spark_base) instead of lo..hi"),
+            f("limit", "integer", Optional, "results (default 200)"),
+        ],
+    },
+    CommandSpec {
+        name: "checksum",
+        about: "The image's own checksum (the 16-bit word sum over its range, now, edits included, which is 0 when it holds), the fix a correction word would need, the SHA-256 as loaded and now, the strategy and calibration ids; with lo or hi, the word and byte sums of that range.",
+        fields: &[f("lo", ADDR, Optional, "a range to sum"), f("hi", ADDR, Optional, "")],
     },
     CommandSpec { name: "a9l_readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile).", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
@@ -1034,6 +1073,37 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "last_writer" => Command::LastWriter { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
         "debug_log" => Command::DebugLog { last: a.opt("last", usizev)? },
         "track_writes" => Command::TrackWrites { on: a.req("on", boolean)? },
+        "track_reads" => Command::TrackReads { on: a.req("on", boolean)? },
+        "read_heat" => Command::ReadHeat { lo: a.opt("lo", addr)?, hi: a.opt("hi", addr)?, limit: a.opt("limit", |v| num(v).map(|x| x as u32))? },
+        "data_info" => Command::DataInfo { lo: a.opt("lo", addr)?, hi: a.opt("hi", addr)?, window: a.opt("window", |v| num(v).map(|x| x as u32))? },
+        "find" => {
+            let given: Vec<&str> = ["bytes", "text", "code", "value", "raw"].into_iter().filter(|k| map.get(*k).is_some_and(|v| !v.is_null())).collect();
+            if given.len() != 1 {
+                return Err(format!("find: give exactly one of bytes, text, code, value or raw ({})", spec.usage()));
+            }
+            let width = match a.opt("width", string)?.as_deref() {
+                None | Some("word") => 2,
+                Some("byte") => 1,
+                Some(w) => return Err(format!("find: 'width' must be \"byte\" or \"word\", not \"{w}\"")),
+            };
+            let signed = a.opt("signed", boolean)?.unwrap_or(false);
+            let pattern = match given[0] {
+                "bytes" => eec_emu::datainfo::Pattern::Bytes(a.req("bytes", |v| string(v).and_then(|s| eec_emu::datainfo::parse_bytes(&s)))?),
+                "text" => eec_emu::datainfo::Pattern::Text(a.req("text", string)?),
+                "code" => eec_emu::datainfo::Pattern::Code(a.req("code", string)?),
+                "value" => {
+                    let value = a.req("value", num)?;
+                    let scale = a.opt("scale", num)?.unwrap_or(1.0);
+                    eec_emu::datainfo::Pattern::Value { raw: eec_emu::datainfo::raw_of(value, scale, width, signed).map_err(|e| format!("find: {e}"))?, width, signed }
+                }
+                _ => {
+                    let raw = a.req("raw", num)?;
+                    eec_emu::datainfo::Pattern::Value { raw: eec_emu::datainfo::raw_of(raw, 1.0, width, signed).map_err(|e| format!("find: {e}"))?, width, signed }
+                }
+            };
+            Command::Find { pattern, lo: a.opt("lo", addr)?, hi: a.opt("hi", addr)?, entry: a.opt("entry", string)?, limit: a.opt("limit", |v| num(v).map(|x| x as u32))? }
+        }
+        "checksum" => Command::Checksum { lo: a.opt("lo", addr)?, hi: a.opt("hi", addr)? },
         "probe" => Command::Probe {
             change: a.req("change", |v| match v {
                 Json::Array(items) => items.iter().map(|x| parse_command(x, base)).collect(),
@@ -1090,6 +1160,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
                 let s = string(v)?;
                 eec_emu::session::CensusPlant::parse(&s).ok_or_else(|| format!("must be \"bench\", \"engine\" or \"both\", not \"{s}\""))
             })?.unwrap_or_default(),
+            heat: a.opt("heat", boolean)?.unwrap_or(false),
         },
         "regions" => Command::Regions { lo: a.opt("lo", addr)?.unwrap_or(0), hi: a.opt("hi", addr)?.unwrap_or(0xFFFF) },
         "inspect" => Command::Inspect { addr: a.req("addr", addr)? },

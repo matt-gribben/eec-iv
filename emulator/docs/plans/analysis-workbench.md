@@ -13,6 +13,9 @@ day: `src/census.rs` and the session's `census`, `probe`, `sweep` and `axis` (se
 **LW2 built** 2026-11-23: `src/ledger_edit.rs` (the in-place writer), `src/draft.rs` (the draft,
 label rules and `reverify`'s checks), the session's draft commands and `reverify`, and the UI's
 Authoring window (`ui/src/authoring_window.rs` over `ui/src/authoring.rs`; see "LW2 as built").
+**HX2 built** the same day: `src/datainfo.rs`, the session's `track_reads`, `read_heat`,
+`data_info`, `find`, `checksum` and census `heat`, and the Hex window's Data and Find tabs and the
+overview strip's heat channel (see "HX2 as built").
 Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
@@ -514,6 +517,42 @@ What the proofs found, against the phase table:
   `attach_evidence` with `measured` does it), a census check of each table's column count in
   `reverify` (the census does it, at 10 to 50 s), and the define panel's axis proposal from
   `axis` (HX3 adds the live editor and visualisers).
+
+### HX2 as built (2026-11-23)
+
+What the proofs found (`tests/hex_data_a9l.rs`), against the phase table:
+
+- **Checksum:** A9L's table is at 0x786A and its range 0x2000-0x9FFF; the word sum is 0, poking
+  0x9580 from 0x70 to 0x7F makes it 0x000F (fix 0xFFF1), and undoing the poke makes it 0 again.
+  The table and range come from the identity computed at load, because the search for the table
+  needs the sum to hold.
+- **Read heat:** the tap counts data reads per address while `track_reads` is on (instruction
+  fetches go through `peek8` and are not counted); the session collects the counts after each
+  run, outside the machine state. After the bench census of A9L with heat, the strategy read 2318
+  ROM bytes: 1063 in ledger entries and 1255 in 205 runs no entry covers (920 data, 207 inline
+  call arguments, 120 jump-table cells, 6 vectors, 2 fill). Every one of the 1255 is on a data
+  line of SAD's listing: 551 `struct`, 323 `word`, 207 `#args`, 88 `vect`, 79 `byte`, 6 `??`, and
+  one bare byte, 0x9AA9, the high byte of a word the code reads at 0x9AA8 (`R50 != [9aa8]`; the
+  listing's comment says 9aa8 = 256) that SAD typed as a byte. None is inside an instruction.
+- **What to define next:** of those, 524 bytes in 90 runs are in the calibration area
+  (0x8000-0x9FFF): scalars the strategy reads that the GUFB ledger does not define (it has 72
+  scalars), the strongest list of what to define next.
+- **Find:** `ad3w *,Rf6,4e` finds only 0x6350 (the load of the purge delays at 0x93F6); 650 rpm at
+  0.25 per count (raw 2600) finds `function.lug_fuel_sea` point 4 and one undefined word; a byte
+  pattern from the spark table finds it, and a search limited to an entry stays inside it.
+- **Data information:** 1 KB windows mostly of code average 6.67 bits per byte, those mostly of
+  tables and curves 4.87.
+- **UI:** the Hex window has a Data tab (checksum with its state, selection sums, SHA-256 and
+  ids; read heat on or off, the bytes read and the read-not-defined runs, each a click away; a
+  plot over the image of region class, entropy and heat that goes to the address clicked; the
+  histogram of the selection or the image) and a Find tab (bytes, value with scale, width and
+  sign, text, code; the image or the selection; results that select their bytes). The overview
+  strip's right edge is the heat channel. The UI machine installs the tap only while heat is on.
+  It passed the UI rules and model tests; it has not been seen on screen here (the headless
+  harness needs macOS).
+- **Not in HX2:** `find_value` (a RAM value over time) and `slice` belong to AN1; heat in the
+  compare window (§5.2's last point) waits for CMP2; the read heat does not yet colour the hex
+  view itself, only the strip, the plot and the list.
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

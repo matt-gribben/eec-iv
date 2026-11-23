@@ -488,6 +488,27 @@ impl Machine {
         self.details(kind, addr).map(|d| d.text())
     }
 
+    /// Counts data reads per address from the next run on (the Hex window's read heat), or stops
+    /// and drops the counts.
+    pub fn set_track_reads(&mut self, on: bool) {
+        self.debugger.track_reads = on;
+        if !on {
+            if let Some(t) = self.cpu.as_mut().and_then(|c| c.bus.tap.as_deref_mut()) {
+                t.heat = None;
+            }
+        }
+    }
+
+    /// Data reads per address since read heat was turned on (or the machine was rebuilt).
+    pub fn heat(&self) -> Option<&[u32]> {
+        self.cpu.as_ref()?.bus.tap.as_deref()?.heat.as_deref()
+    }
+
+    /// The identity walk's code map and the image's identity.
+    pub fn walk(&self) -> Option<&(CodeMap, Identity)> {
+        self.walk.as_ref()
+    }
+
     /// The `kind` lookup at `addr` as [`details::details`] gives it (the Authoring window defines
     /// entries from it).
     pub fn details(&self, kind: LookupKind, addr: u16) -> Result<details::Details, String> {
@@ -910,6 +931,10 @@ impl Machine {
     fn run_inner(&mut self, max_states: u64, max_instructions: u64, mut out_of_time: impl FnMut() -> bool, stepping: bool) -> RunOutcome {
         let Some(cpu) = self.cpu.as_mut() else { return RunOutcome::default() };
         let ledger = self.ledger;
+        // The tap costs run speed; the Hex window's read heat is its only use here.
+        if self.debugger.track_reads {
+            self.debugger.install(cpu);
+        }
         let start_states = cpu.states;
         let mut n = 0u64;
         let mut stop = None;

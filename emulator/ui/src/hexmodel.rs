@@ -463,6 +463,68 @@ impl Comparison {
     }
 }
 
+/// The read heat of `lo..=hi` in `cells` cells, each 0 to 1: log of the cell's reads over log
+/// of the busiest cell's, so a byte read once still shows.
+pub fn heat_cells(heat: &[u32], lo: u16, hi: u16, cells: usize) -> Vec<f32> {
+    let span = hi as u32 - lo as u32 + 1;
+    let cells = cells.clamp(1, span as usize);
+    let sums: Vec<u64> = (0..cells)
+        .map(|i| {
+            let a = lo as u32 + (i as u64 * span as u64 / cells as u64) as u32;
+            let b = lo as u32 + ((i as u64 + 1) * span as u64 / cells as u64) as u32 - 1;
+            (a..=b).map(|x| heat.get(x as usize).copied().unwrap_or(0) as u64).sum()
+        })
+        .collect();
+    let max = sums.iter().copied().max().unwrap_or(0);
+    if max == 0 {
+        return vec![0.0; cells];
+    }
+    let top = (max as f64 + 1.0).ln();
+    sums.iter().map(|&s| if s == 0 { 0.0 } else { ((s as f64 + 1.0).ln() / top).max(0.15) as f32 }).collect()
+}
+
+/// What the find panel looks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindMode {
+    Bytes,
+    Value,
+    Text,
+    Code,
+}
+
+impl FindMode {
+    pub const ALL: [FindMode; 4] = [FindMode::Bytes, FindMode::Value, FindMode::Text, FindMode::Code];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FindMode::Bytes => "Bytes",
+            FindMode::Value => "Value",
+            FindMode::Text => "Text",
+            FindMode::Code => "Code",
+        }
+    }
+}
+
+/// The pattern the find panel's fields give. A value is engineering units at `scale` (empty: 1).
+pub fn find_pattern(mode: FindMode, text: &str, scale: &str, word: bool, signed: bool) -> Result<eec_emu::datainfo::Pattern, String> {
+    use eec_emu::datainfo::{self, Pattern};
+    let t = text.trim();
+    if t.is_empty() {
+        return Err("Nothing to find".into());
+    }
+    Ok(match mode {
+        FindMode::Bytes => Pattern::Bytes(datainfo::parse_bytes(t)?),
+        FindMode::Text => Pattern::Text(t.to_string()),
+        FindMode::Code => Pattern::Code(t.to_string()),
+        FindMode::Value => {
+            let v: f64 = t.parse().map_err(|_| format!("Not a number: {t}"))?;
+            let k: f64 = if scale.trim().is_empty() { 1.0 } else { scale.trim().parse().map_err(|_| format!("Not a scale: {}", scale.trim()))? };
+            let width = if word { 2 } else { 1 };
+            Pattern::Value { raw: datainfo::raw_of(v, k, width, signed)?, width, signed }
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -594,5 +656,29 @@ mod tests {
         assert_eq!(compact(-2.5), "-2.5");
         assert_eq!(compact(0.0234375), "0.023");
         assert_eq!(compact(1234567.0), "1234567");
+    }
+
+    #[test]
+    fn heat_cells_scale_by_log() {
+        let mut heat = vec![0u32; 0x10000];
+        heat[0x2000] = 1;
+        heat[0x9000] = 10_000;
+        let c = heat_cells(&heat, 0x2000, 0x9FFF, 8);
+        assert_eq!(c.len(), 8);
+        assert_eq!(c[7], 1.0);
+        assert!(c[0] > 0.0 && c[0] < 0.5, "{c:?}");
+        assert_eq!(c[3], 0.0);
+        assert_eq!(heat_cells(&[], 0, 0xFF, 4), vec![0.0; 4]);
+    }
+
+    #[test]
+    fn find_fields_make_patterns() {
+        use eec_emu::datainfo::Pattern;
+        assert_eq!(find_pattern(FindMode::Value, "650", "0.25", true, false), Ok(Pattern::Value { raw: 2600, width: 2, signed: false }));
+        assert_eq!(find_pattern(FindMode::Value, "-2", "", false, true), Ok(Pattern::Value { raw: -2, width: 1, signed: true }));
+        assert!(find_pattern(FindMode::Value, "300", "", false, false).is_err());
+        assert_eq!(find_pattern(FindMode::Bytes, "45 ?? 00", "", true, false), Ok(Pattern::Bytes(vec![Some(0x45), None, Some(0)])));
+        assert_eq!(find_pattern(FindMode::Code, "ad3w *,Rf6,4e", "", true, false), Ok(Pattern::Code("ad3w *,Rf6,4e".into())));
+        assert!(find_pattern(FindMode::Text, "  ", "", true, false).is_err());
     }
 }

@@ -82,6 +82,8 @@ pub struct Tap {
     reads: bool,
     /// Accesses to watched ranges since the debugger last collected them.
     pub hits: Vec<Access>,
+    /// Data reads per address since the session last collected them (`track_reads`), or `None`.
+    pub heat: Option<Box<[u32]>>,
 }
 
 const NEVER: u64 = u64::MAX;
@@ -94,7 +96,7 @@ impl Default for Tap {
 
 impl Tap {
     pub fn new() -> Tap {
-        Tap { pc: 0, writers: vec![(0, NEVER); TAP_RANGE].into_boxed_slice(), ranges: Vec::new(), reads: false, hits: Vec::new() }
+        Tap { pc: 0, writers: vec![(0, NEVER); TAP_RANGE].into_boxed_slice(), ranges: Vec::new(), reads: false, hits: Vec::new(), heat: None }
     }
 
     /// Sets the watched ranges (replacing any).
@@ -126,6 +128,10 @@ impl Tap {
 
     #[inline]
     pub fn on_read(&mut self, addr: u16, value: u8) {
+        if let Some(h) = self.heat.as_deref_mut() {
+            let c = &mut h[addr as usize];
+            *c = c.saturating_add(1);
+        }
         if self.reads {
             self.check(addr, false, value, value);
         }
@@ -811,6 +817,8 @@ pub struct Debugger {
     /// armed. A tap costs about 18 % of run speed on A9L (2026-11-22), so it is not on by
     /// default.
     pub track_writes: bool,
+    /// Count data reads per address (`track_reads`, the read heat).
+    pub track_reads: bool,
 }
 
 impl Default for Debugger {
@@ -828,6 +836,7 @@ impl Default for Debugger {
             dirty: true,
             last_error: None,
             track_writes: false,
+            track_reads: false,
         }
     }
 }
@@ -920,7 +929,7 @@ impl Debugger {
 
     /// Whether a run needs a tap: something is armed, or writes are tracked.
     pub fn wants_tap(&self) -> bool {
-        self.track_writes || self.armed()
+        self.track_writes || self.track_reads || self.armed()
     }
 
     /// Installs a tap on `cpu`'s bus if it has none, and copies the watch ranges to it when they
@@ -928,6 +937,9 @@ impl Debugger {
     pub fn install(&mut self, cpu: &mut Cpu) {
         let fresh = cpu.bus.tap.is_none();
         let tap = cpu.bus.tap.get_or_insert_with(|| Box::new(Tap::new()));
+        if self.track_reads && tap.heat.is_none() {
+            tap.heat = Some(vec![0; 0x10000].into_boxed_slice());
+        }
         if fresh || self.dirty || tap.ranges().len() != self.watchpoints.len() {
             let ranges = if self.break_on.watchpoints { self.watchpoints.iter().map(|w| w.on.range(w.lo, w.hi)).collect() } else { Vec::new() };
             tap.set_ranges(ranges);

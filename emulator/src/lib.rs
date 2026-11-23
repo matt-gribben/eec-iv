@@ -24,6 +24,7 @@ pub mod compare;
 pub mod cpu;
 pub mod cpu65;
 pub mod cycle;
+pub mod datainfo;
 pub mod dcl;
 pub mod debug;
 pub mod decode;

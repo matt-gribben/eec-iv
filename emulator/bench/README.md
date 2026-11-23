@@ -936,6 +936,38 @@ The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench
 {"ok":true,"cmd":"axis","addr":"0x9574","rows":8,"cols":10,"axes":[{"axis":"row","normaliser":"0x8CB2","candidates":["0x8CB2","0x8CFA"],"ambiguous":true,...,"breakpoints":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},{"axis":"column","normaliser":"0x8CDE","entry":"function.rpm_scale",...,"breakpoints":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]}]}
 ```
 
+### Data information, find and checksums
+
+ImHex's data information, find and hashes for an EEC-IV image (`src/datainfo.rs`, `docs/plans/analysis-workbench.md` phase HX2).
+
+- **Read heat.** `track_reads` counts every data read of every address from the next run on (instruction fetches are not reads); the counts are the session's from then until the next load, collected after each run, and are not part of a snapshot (a probe's runs add to them). `census` with `heat: true` counts in every condition and adds the sum to the session's. `read_heat` gives the ROM bytes read, how many are in ledger entries, and the runs of read bytes no entry covers, each with the region that owns it (`data`, `args` for inline call arguments, `jump cell`, `vector`, `fill`): the scalars, flags and tables the strategy uses that nothing defines yet. Counting costs run speed, like `track_writes`.
+- **`data_info`** gives per window (default 256 bytes) the entropy in bits per byte, the bytes of each region kind, and the reads and bytes read; and the byte histogram of the range. Tables and curves sit near 5 bits per byte on A9L, code near 7.
+- **`find`** looks for one of: `bytes` (hex pairs, `??` or `*` for any byte), `text`, `code` (the text of the instructions the identity walk reached, case and spacing ignored, `*` any run of characters), or a number: `value` at `scale` (raw = value / scale) or `raw`, as a `width` (`byte`, `word`) and `signed`. The range is `lo`..`hi` (default the image), or a ledger `entry`'s bytes. Each result has the address, length, the bytes or instruction, and where it is (`function.lug_fuel_sea point 4 x`).
+- **`checksum`** gives the image's own checksum when it has an A9L-style table (found at load): the 16-bit word sum over its range now, edits included (0 when it holds), and `fix`, what a correction word would have to change by; the SHA-256 of the file as loaded and of the mapped image now; the strategy and calibration ids; and with `lo`/`hi`, the word and byte sums of that range.
+
+| Request | Fields | Returns |
+|---|---|---|
+| `track_reads` | `on` | `on`, `bytes_read` so far |
+| `read_heat` | `lo`, `hi` (default the image), `limit` (runs listed, default 500) | `bytes_read`, `in_entries`, `not_defined`, `not_defined_by_kind`, `undefined` (`lo`, `hi`, `bytes`, `reads`, `kind`, `entry`, `at`), `truncated` |
+| `data_info` | `lo`, `hi`, `window` (16-65536, default 256) | `entropy` of the range, `heat`, `windows` (`lo`, `hi`, `entropy`, `classes`, `reads`, `read_bytes`), `histogram` (256 counts) |
+| `find` | one of `bytes`, `text`, `code`, `value`, `raw`; `width`, `signed`, `scale`; `lo`, `hi` or `entry`; `limit` (default 200) | `count`, `more`, `results` (`addr`, `len`, `text`, `at`) |
+| `checksum` | `lo`, `hi` (optional range to sum) | `strategy`, `calibration`, `sha256`, `sha256_now`, `edits`, `table`, `range`, `sum`, `holds`, `fix`, `selection` (`word_sum`, `byte_sum`) |
+
+```json
+{"cmd":"checksum"}
+{"ok":true,"cmd":"checksum","strategy":"v3-2c550ab8f545f046","calibration":"74a5214be4686901","sha256":"b65e5384964ca324555f58370af73debf23a559b7aa497fc13ebee00c9d7b42e","sha256_now":"b65e5384...","edits":0,"table":"0x786A","range":["0x2000","0x9FFF"],"sum":"0x0000","holds":true,"fix":"0x0000"}
+{"cmd":"find","value":650,"scale":0.25,"width":"word"}
+{"ok":true,"cmd":"find","lo":"0x2000","hi":"0x9FFF","count":2,"more":false,"results":[{"addr":"0x983A","len":2,"text":"28 0A","at":"function.lug_fuel_sea point 4 x"},{"addr":"0x9AD4","len":2,"text":"28 0A","at":"data"}]}
+{"cmd":"find","code":"ad3w *,Rf6,4e"}
+{"ok":true,"cmd":"find","lo":"0x2000","hi":"0x9FFF","count":1,"more":false,"results":[{"addr":"0x6350","len":5,"text":"ad3w  R30,Rf6,4e","at":"code"}]}
+{"cmd":"track_reads","on":true}
+{"cmd":"run","seconds":2}
+{"cmd":"read_heat","lo":"0x8000","limit":3}
+{"ok":true,"cmd":"read_heat","lo":"0x8000","hi":"0x9FFF","bytes_read":482,"in_entries":148,"not_defined":334,"not_defined_by_kind":{"fill":2,"data":332},"undefined":[{"lo":"0x862A","hi":"0x8651","bytes":40,"reads":40,"kind":"data","entry":null,"at":"data"},...],"truncated":true}
+{"cmd":"data_info","lo":"0x9000","hi":"0x97FF","window":1024}
+{"ok":true,"cmd":"data_info","lo":"0x9000","hi":"0x97FF","window":1024,"entropy":5.397,"heat":true,"windows":[{"lo":"0x9000","hi":"0x93FF","entropy":5.386,"classes":{"table":328,"curve":346,"scalar":59,"fill":12,"data":279},"reads":23701,"read_bytes":52},...],"histogram":[593,29,23,...]}
+```
+
 ### Writing the ledger: draft, define, evidence, reverify
 
 The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-workbench.md` phase LW2): what was done by hand-editing `ledger.toml`, as commands. A draft is a ledger file and its edits; it needs no image (except `define_lookup` and measured evidence), stays open across loads, and is logged so a replay rebuilds it (except `draft_write`, and `attach_evidence` with `measured`, whose probe is not logged; the evidence keeps its own log).

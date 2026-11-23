@@ -163,7 +163,7 @@ impl AuthoringWindow {
                 .spawn(async move {
                     let mut s = Session::with_registry(registry);
                     s.execute(SessionCommand::Load { path: name, image })?;
-                    s.execute(SessionCommand::Census { wiring: Default::default(), conditions: Vec::new(), plant })
+                    s.execute(SessionCommand::Census { wiring: Default::default(), conditions: Vec::new(), plant, heat: false })
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {

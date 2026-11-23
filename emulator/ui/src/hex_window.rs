@@ -1,14 +1,18 @@
 //! The Hex window (`docs/plans/analysis-workbench.md` Part 5, HX1): the 64 KB map as hex, each
 //! byte coloured by what it is (its ledger entry, else what the program database says), with
 //! the overview strip, the selection footer, the data inspector, the ledger tree with live
-//! values, and the strategy's bookmarks. Everything it shows comes from `hexmodel.rs` and the
+//! values, and the strategy's bookmarks; and (HX2) the Data tab (checksum, read heat with the bytes
+//! read that nothing defines, entropy, classes and heat over the image, the histogram) and the
+//! Find tab (bytes, values, text and instructions). Everything it shows comes from `hexmodel.rs` and the
 //! core (`eec_emu::regions`, `eec_emu::notes`); this file only draws it.
 //!
 //! It reads the main window's machine on its own 10 Hz timer, as Instruments does.
 
 use crate::app::{self as app, EecApp};
 use crate::glossary;
-use crate::hexmodel::{self, Decode, HexRows, RegionColours as _, Selection, TreeRow};
+use crate::hexmodel::{self, Decode, FindMode, HexRows, RegionColours as _, Selection, TreeRow};
+use eec_emu::datainfo::{self, Found, HeatRange, Window as DataWindow};
+use gpui_kit::component::input::{Input, InputState};
 use crate::theme::{self, RegionPalette};
 use eec_emu::notes::{self, Bookmark, Notes};
 use eec_emu::regions::RegionMap;
@@ -36,6 +40,30 @@ struct Frame {
     rows: HexRows,
     tree: Vec<TreeRow>,
     inspector: Vec<(&'static str, String)>,
+    /// The strip's heat channel, one value 0-1 per strip cell (empty with no heat).
+    heat: Vec<f32>,
+    /// The Data tab's view, worked out only while it shows.
+    data: Option<DataView>,
+}
+
+/// What the Data tab shows.
+struct DataView {
+    first: u16,
+    last: u16,
+    /// (checksum table, range end, sum now) when the image has an A9L-style checksum.
+    checksum: Option<(u16, u16, u16)>,
+    sha256: String,
+    strategy: String,
+    calibration: String,
+    /// (lo, hi, word sum, byte sum) of the selection.
+    sel: (u16, u16, u16, u8),
+    windows: Vec<DataWindow>,
+    /// Of the selection when it is longer than a byte, else of the image.
+    hist: [u32; 256],
+    heat_on: bool,
+    read: u64,
+    in_entries: u64,
+    undefined: Vec<HeatRange>,
 }
 
 pub struct HexWindow {
@@ -55,7 +83,17 @@ pub struct HexWindow {
     notes_key: Option<String>,
     /// Where the strip was drawn, for clicks on it.
     strip_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    plot_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     frame: Option<Frame>,
+    find_input: Entity<InputState>,
+    scale_input: Entity<InputState>,
+    find_mode: FindMode,
+    find_word: bool,
+    find_signed: bool,
+    find_in_sel: bool,
+    found: Vec<Found>,
+    found_more: bool,
+    find_error: Option<String>,
     _refresh: Task<()>,
 }
 
@@ -108,7 +146,17 @@ impl HexWindow {
             notes_path: None,
             notes_key: None,
             strip_bounds: Rc::new(Cell::new(None)),
+            plot_bounds: Rc::new(Cell::new(None)),
             frame: None,
+            find_input: cx.new(|cx| InputState::new(window, cx).placeholder("Find")),
+            scale_input: cx.new(|cx| InputState::new(window, cx).placeholder("Scale")),
+            find_mode: FindMode::Bytes,
+            find_word: true,
+            find_signed: false,
+            find_in_sel: false,
+            found: Vec::new(),
+            found_more: false,
+            find_error: None,
             _refresh: refresh,
         }
     }
@@ -203,7 +251,36 @@ impl HexWindow {
         }
         let key = m.strategy_key();
         let source = m.ledger.map(|l| l.source.clone());
-        self.frame = Some(Frame { bytes, map, rows, tree, inspector });
+        let heat = m.heat().map(|h| hexmodel::heat_cells(h, 0, 0xFFFF, 512)).unwrap_or_default();
+        let data = (self.tab == 3).then(|| {
+            let image = m.rom.as_ref().map_or(&[][..], |r| r.image.as_slice());
+            let first = cpu.bus.rom_start;
+            let last = (first as usize + image.len().max(1) - 1).min(0xFFFF) as u16;
+            let walk = m.walk();
+            let checksum = walk.and_then(|(_, id)| Some((id.fingerprint.checksum_table?, id.checksum_end?))).map(|(t, e)| (t, e, datainfo::word_sum(&cpu.bus, 0x2000, e)));
+            let (lo, hi) = (self.sel.lo(), self.sel.hi());
+            let hist = if hi > lo { datainfo::histogram(&cpu.bus, lo, hi) } else { datainfo::histogram(&cpu.bus, first, last) };
+            let heat = m.heat().unwrap_or(&[]);
+            let ranges = datainfo::heat_ranges(&map, heat, first);
+            let read = ranges.iter().map(|r| (r.hi - r.lo) as u64 + 1).sum();
+            let in_entries = ranges.iter().filter(|r| r.entry.is_some()).map(|r| (r.hi - r.lo) as u64 + 1).sum();
+            DataView {
+                first,
+                last,
+                checksum,
+                sha256: eec_emu::sha256::hex(image),
+                strategy: walk.map(|(_, id)| id.key().to_string()).unwrap_or_default(),
+                calibration: walk.map(|(_, id)| id.calibration.to_string()).unwrap_or_default(),
+                sel: (lo, hi, datainfo::word_sum(&cpu.bus, lo & !1, hi), datainfo::byte_sum(&cpu.bus, lo, hi)),
+                windows: datainfo::windows(&cpu.bus, &map, heat, first, last, 256),
+                hist,
+                heat_on: m.debugger.track_reads,
+                read,
+                in_entries,
+                undefined: ranges.into_iter().filter(|r| r.entry.is_none()).take(400).collect(),
+            }
+        });
+        self.frame = Some(Frame { bytes, map, rows, tree, inspector, heat, data });
         self.sync_notes(key, source);
         Some(())
     }
@@ -275,6 +352,8 @@ impl HexWindow {
             (lo, (lo + 0.02).min(1.0))
         };
         let accent: Hsla = theme::tok().c.accent.into();
+        let warn: Hsla = theme::tok().c.warn.into();
+        let heat = f.heat.clone();
         let bounds = self.strip_bounds.clone();
         let strip = canvas(
             move |b, _, _| bounds.set(Some(b)),
@@ -284,6 +363,14 @@ impl HexWindow {
                 for (i, c) in colours.iter().enumerate() {
                     let y = b.origin.y + h * i as f32;
                     window.paint_quad(fill(Bounds { origin: point(b.origin.x, y), size: size(b.size.width, h.max(px(1.))) }, *c));
+                }
+                // The heat channel: the strip's right edge, brighter where the strategy reads more.
+                let hn = heat.len().max(1) as f32;
+                let hh = b.size.height / hn;
+                for (i, v) in heat.iter().enumerate().filter(|(_, v)| **v > 0.0) {
+                    let y = b.origin.y + hh * i as f32;
+                    let c = Hsla { a: *v, ..warn };
+                    window.paint_quad(fill(Bounds { origin: point(b.origin.x + b.size.width - px(4.), y), size: size(px(4.), hh.max(px(1.))) }, c));
                 }
                 let (v0, v1) = view;
                 let y0 = b.origin.y + b.size.height * v0;
@@ -314,6 +401,253 @@ impl HexWindow {
             )
     }
 
+    /// Runs the find panel's search over the image or the selection.
+    fn run_find(&mut self, cx: &mut Context<Self>) {
+        let text = self.find_input.read(cx).value().to_string();
+        let scale = self.scale_input.read(cx).value().to_string();
+        let pattern = match hexmodel::find_pattern(self.find_mode, &text, &scale, self.find_word, self.find_signed) {
+            Ok(p) => p,
+            Err(e) => {
+                self.find_error = Some(e);
+                return;
+            }
+        };
+        let Some(app) = self.app.upgrade() else { return };
+        let m = &app.read(cx).machine;
+        let (Some(cpu), Some((code, _))) = (m.cpu.as_ref(), m.walk()) else { return };
+        let (lo, hi) = if self.find_in_sel { (self.sel.lo(), self.sel.hi()) } else { (cpu.bus.rom_start, 0xFFFF) };
+        let (found, more) = datainfo::find(cpu, code, &pattern, lo, hi, 500);
+        self.find_error = found.is_empty().then(|| "Not found".to_string());
+        self.found = found;
+        self.found_more = more;
+    }
+
+    fn render_data(&self, mut body: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme::tok();
+        let (muted, c) = (t.c.muted, t.c);
+        let Some(d) = self.frame.as_ref().and_then(|f| f.data.as_ref()) else { return body };
+        let line = |k: &'static str, v: String| h_flex().gap_2().child(div().w(px(90.)).flex_none().text_color(muted).child(k)).child(div().font_family(theme::mono()).whitespace_nowrap().overflow_hidden().text_ellipsis().child(v));
+        body = body.child(theme::section_tip("Checksum", "hexd-checksum", glossary::text("hexd.Checksum")));
+        match d.checksum {
+            Some((table, end, sum)) => {
+                let ok = sum == 0;
+                body = body
+                    .child(line("Range", format!("2000-{end:04X}, table {table:04X}")))
+                    .child(h_flex().gap_2().child(div().w(px(90.)).flex_none().text_color(muted).child("Sum")).child(theme::lamp_dot(true, theme::DOT, if ok { theme::Role::Ok } else { theme::Role::Error }, false)).child(div().font_family(theme::mono()).child(if ok { format!("{sum:04X}, holds") } else { format!("{sum:04X}, fix {:04X}", 0u16.wrapping_sub(sum)) })));
+            }
+            None => body = body.child(div().text_color(muted).child("No checksum table")),
+        }
+        let (lo, hi, ws, bs) = d.sel;
+        body = body
+            .child(line("Selection", format!("{lo:04X}-{hi:04X}: word {ws:04X}, byte {bs:02X}")))
+            .child(div().id("hexd-sha").child(line("SHA-256", d.sha256.clone())).tooltip(theme::tip(d.sha256.clone())))
+            .child(line("Strategy", d.strategy.clone()))
+            .child(line("Calibration", d.calibration.clone()));
+        // Read heat.
+        let heat_on = d.heat_on;
+        body = body.child(theme::section_tip("Read heat", "hexd-heat", glossary::text("hexd.Read heat"))).child(theme::tipped(
+            "hexd-heat-on-tip",
+            Checkbox::new("hexd-heat-on").xsmall().tab_stop(false).label("Count reads").checked(heat_on).on_click(cx.listener(|this, v: &bool, _, cx| {
+                if let Some(app) = this.app.upgrade() {
+                    app.update(cx, |a, _| a.machine.set_track_reads(*v));
+                }
+                cx.notify();
+            })),
+            theme::gloss("hexd.Count reads"),
+        ));
+        if d.read > 0 {
+            body = body.child(line("Read", format!("{} bytes, {} in entries", d.read, d.in_entries)));
+            body = body.child(theme::section_tip("Read, not defined", "hexd-undefined", glossary::text("hexd.Read, not defined")));
+            for (i, r) in d.undefined.iter().enumerate() {
+                let (lo, hi) = (r.lo, r.hi);
+                body = body.child(
+                    h_flex()
+                        .id(("hexd-undef", i))
+                        .gap_2()
+                        .px_1()
+                        .rounded(px(t.r))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(c.hover))
+                        .font_family(theme::mono())
+                        .child(div().flex_none().w(px(84.)).child(if lo == hi { format!("{lo:04X}") } else { format!("{lo:04X}-{hi:04X}") }))
+                        .child(div().flex_1().text_color(muted).child(r.kind.name()))
+                        .child(div().flex_none().text_color(muted).child(r.reads.to_string()))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.reveal(lo, hi);
+                            cx.notify();
+                        })),
+                );
+            }
+        }
+        // Entropy, classes and heat over the image.
+        let pal = RegionPalette::for_theme(theme::kind());
+        let cols: Vec<(f32, Hsla, f32)> = d
+            .windows
+            .iter()
+            .map(|w| {
+                let (k, _) = datainfo::CLASSES.iter().zip(&w.classes).max_by_key(|(_, n)| **n).expect("classes");
+                (w.entropy as f32 / 8.0, pal.of(*k).into(), w.reads as f32)
+            })
+            .collect();
+        let max_reads = cols.iter().map(|x| x.2).fold(0.0f32, f32::max);
+        let (text2, warn): (Hsla, Hsla) = (c.text_2.into(), c.warn.into());
+        let span = (d.first, d.last);
+        let pb = self.plot_bounds.clone();
+        let plot = canvas(
+            move |b, _, _| pb.set(Some(b)),
+            move |b, _, window, _| {
+                let n = cols.len().max(1) as f32;
+                let w = b.size.width / n;
+                let band = px(6.);
+                let bars = b.size.height - band * 2.0;
+                for (i, (e, k, r)) in cols.iter().enumerate() {
+                    let x = b.origin.x + w * i as f32;
+                    window.paint_quad(fill(Bounds { origin: point(x, b.origin.y), size: size(w.max(px(1.)), band) }, *k));
+                    let hgt = bars * *e;
+                    window.paint_quad(fill(Bounds { origin: point(x, b.origin.y + band + bars - hgt), size: size(w.max(px(1.)), hgt) }, text2));
+                    if *r > 0.0 && max_reads > 0.0 {
+                        let a = ((*r + 1.0).ln() / (max_reads + 1.0).ln()).max(0.15);
+                        window.paint_quad(fill(Bounds { origin: point(x, b.origin.y + band + bars), size: size(w.max(px(1.)), band) }, Hsla { a, ..warn }));
+                    }
+                }
+            },
+        )
+        .size_full();
+        let pb = self.plot_bounds.clone();
+        body = body.child(theme::section_tip("Over the image", "hexd-plot", glossary::text("hexd.Over the image"))).child(
+            div()
+                .id("hexd-plot-area")
+                .h(px(96.))
+                .w_full()
+                .cursor_pointer()
+                .child(plot)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                        if let Some(b) = pb.get() {
+                            let fx = ((e.position.x - b.origin.x) / b.size.width).clamp(0.0, 1.0);
+                            let a = span.0 as f32 + fx * (span.1 - span.0) as f32;
+                            this.reveal(a as u16, a as u16);
+                            cx.notify();
+                        }
+                    }),
+                ),
+        );
+        let hist = d.hist;
+        let hmax = hist.iter().copied().max().unwrap_or(0) as f32;
+        let histogram = canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                let w = b.size.width / 256.0;
+                for (i, n) in hist.iter().enumerate().filter(|(_, n)| **n > 0) {
+                    let hgt = b.size.height * ((*n as f32 + 1.0).ln() / (hmax + 1.0).ln());
+                    window.paint_quad(fill(Bounds { origin: point(b.origin.x + w * i as f32, b.origin.y + b.size.height - hgt), size: size(w.max(px(1.)), hgt) }, text2));
+                }
+            },
+        )
+        .size_full();
+        body.child(theme::section_tip("Histogram", "hexd-hist", glossary::text("hexd.Histogram"))).child(div().h(px(56.)).w_full().child(histogram))
+    }
+
+    fn render_find(&self, mut body: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = theme::tok();
+        let (muted, c) = (t.c.muted, t.c);
+        let segs = FindMode::ALL.iter().map(|m| theme::Segment::new(m.label()).about(glossary::text(&format!("hexd.{}", m.label())))).collect();
+        body = body
+            .child(theme::segmented(
+                "hexd-find-mode",
+                segs,
+                FindMode::ALL.iter().position(|m| *m == self.find_mode),
+                true,
+                60.0,
+                cx.listener(|this, ix: &usize, _, cx| {
+                    this.find_mode = FindMode::ALL[*ix];
+                    cx.notify();
+                }),
+            ))
+            .child(Input::new(&self.find_input).xsmall().font_family(t.mono));
+        if self.find_mode == FindMode::Value {
+            body = body.child(
+                h_flex()
+                    .gap_2()
+                    .child(div().w(px(90.)).child(Input::new(&self.scale_input).xsmall().font_family(t.mono)))
+                    .child(theme::segmented(
+                        "hexd-find-width",
+                        vec![theme::Segment::new("Byte"), theme::Segment::new("Word")],
+                        Some(usize::from(self.find_word)),
+                        true,
+                        48.0,
+                        cx.listener(|this, ix: &usize, _, cx| {
+                            this.find_word = *ix == 1;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(theme::tipped(
+                        "hexd-find-signed-tip",
+                        Checkbox::new("hexd-find-signed").xsmall().tab_stop(false).label("Signed").checked(self.find_signed).on_click(cx.listener(|this, v: &bool, _, cx| {
+                            this.find_signed = *v;
+                            cx.notify();
+                        })),
+                        theme::gloss("hexd.Signed"),
+                    )),
+            );
+        }
+        body = body.child(
+            h_flex()
+                .gap_2()
+                .child(theme::tipped(
+                    "hexd-find-sel-tip",
+                    Checkbox::new("hexd-find-sel").xsmall().tab_stop(false).label("In selection").checked(self.find_in_sel).on_click(cx.listener(|this, v: &bool, _, cx| {
+                        this.find_in_sel = *v;
+                        cx.notify();
+                    })),
+                    theme::gloss("hexd.In selection"),
+                ))
+                .child(div().flex_1())
+                .child(theme::tipped(
+                    "hexd-find-go-tip",
+                    theme::main_action(
+                        Button::new("hexd-find-go").xsmall().label("Find").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.run_find(cx);
+                            cx.notify();
+                        })),
+                        true,
+                    ),
+                    theme::gloss("hexd.Find"),
+                )),
+        );
+        if let Some(e) = &self.find_error {
+            body = body.child(div().text_color(if e == "Not found" { muted } else { c.error }).child(e.clone()));
+        }
+        if !self.found.is_empty() {
+            body = body.child(div().text_color(muted).child(format!("{}{} found", self.found.len(), if self.found_more { "+" } else { "" })));
+        }
+        let map = self.frame.as_ref().map(|f| f.map.clone());
+        for (i, r) in self.found.iter().enumerate() {
+            let (lo, hi) = (r.addr, r.addr.saturating_add(r.len.max(1) - 1));
+            let at = map.as_ref().map(|m| m.describe(lo)).unwrap_or_default();
+            body = body.child(
+                h_flex()
+                    .id(("hexd-found", i))
+                    .gap_2()
+                    .px_1()
+                    .rounded(px(t.r))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(c.hover))
+                    .font_family(theme::mono())
+                    .child(div().flex_none().w(px(44.)).child(format!("{lo:04X}")))
+                    .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().child(r.text.clone()))
+                    .child(div().flex_none().max_w(px(120.)).whitespace_nowrap().overflow_hidden().text_ellipsis().text_color(muted).child(at.clone()))
+                    .tooltip(theme::tip(at))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.reveal(lo, hi);
+                        cx.notify();
+                    })),
+            );
+        }
+        body
+    }
+
     fn render_side(&mut self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let muted = t.c.muted;
@@ -327,7 +661,9 @@ impl HexWindow {
             }))
             .child(Tab::new().label("Inspector").tooltip(theme::gloss("hex.Inspector")))
             .child(Tab::new().label("Definition").tooltip(theme::gloss("hex.Definition")))
-            .child(Tab::new().label("Bookmarks").tooltip(theme::gloss("hex.Bookmarks")));
+            .child(Tab::new().label("Bookmarks").tooltip(theme::gloss("hex.Bookmarks")))
+            .child(Tab::new().label("Data").tooltip(theme::gloss("hex.Data")))
+            .child(Tab::new().label("Find").tooltip(theme::gloss("hex.Find")));
         let mut body = v_flex().id("hex-side-body").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.side_scroll).p_2().gap(px(1.)).bg(t.c.list);
         let Some(f) = &self.frame else { return v_flex().child(tabs) };
         match self.tab {
@@ -375,6 +711,8 @@ impl HexWindow {
                     );
                 }
             }
+            3 => body = self.render_data(body, cx),
+            4 => body = self.render_find(body, cx),
             _ => {
                 body = body.child(theme::tipped(
                     "hex-add-bookmark-tip",

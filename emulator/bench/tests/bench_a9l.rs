@@ -251,6 +251,14 @@ fn every_command_round_trips_through_json() {
             C::DclFaults => "dcl_faults",
             C::DclKoeo { .. } => "dcl_koeo",
             C::DclFrames { .. } => "dcl_frames",
+            C::TrackReads { .. } => "track_reads",
+            C::ReadHeat { .. } => "read_heat",
+            C::DataInfo { .. } => "data_info",
+            C::Find { pattern: eec_emu::datainfo::Pattern::Bytes(_), .. } => "find bytes",
+            C::Find { pattern: eec_emu::datainfo::Pattern::Text(_), .. } => "find text",
+            C::Find { pattern: eec_emu::datainfo::Pattern::Code(_), .. } => "find code",
+            C::Find { pattern: eec_emu::datainfo::Pattern::Value { .. }, .. } => "find value",
+            C::Checksum { .. } => "checksum",
             C::DraftOpen { .. } => "draft_open",
             C::Draft { .. } => "draft",
             C::Define { .. } => "define",
@@ -366,7 +374,16 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"draft_diff"}),
         json!({"cmd":"draft_write","path":"y/ledger.toml"}),
         json!({"cmd":"draft_discard"}),
-        json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5},"conditions":["koeo"],"plant":"both"}),
+        json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5},"conditions":["koeo"],"plant":"both","heat":true}),
+        json!({"cmd":"track_reads","on":true}),
+        json!({"cmd":"read_heat","lo":"0x2000","hi":"0x9FFF","limit":20}),
+        json!({"cmd":"data_info","lo":"0x2000","hi":"0x9FFF","window":512}),
+        json!({"cmd":"find","bytes":"45 ?? 00 F6","lo":"0x2000","hi":"0x9FFF","limit":5}),
+        json!({"cmd":"find","text":"A9L","entry":"table.spark_base"}),
+        json!({"cmd":"find","code":"ad3w *,Rf6,4e"}),
+        json!({"cmd":"find","value":650,"scale":0.25,"width":"word","signed":false}),
+        json!({"cmd":"find","raw":-2,"width":"byte","signed":true}),
+        json!({"cmd":"checksum","lo":"0x9574","hi":"0x95C3"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
         json!({"cmd":"routine","text":"name x\nwait 1 # a\n\"quoted\"\n","max_seconds":2.5}),
@@ -402,7 +419,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 96, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 104, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
