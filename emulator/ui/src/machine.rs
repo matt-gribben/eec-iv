@@ -445,6 +445,11 @@ pub struct Machine {
     /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time.
     sto_edges: Vec<PortChange>,
     sto_level: bool,
+    /// The LSO latch at the last harvest, and the last machine state each LSO bit was high: a
+    /// lamp lights for a bit that was high at any time since the frame before (a code pulse that
+    /// starts and ends between two draws).
+    lso_seen: u8,
+    lso_high_at: [u64; 8],
     /// Where the core's log overflowed inside a single run, if it did; decoding stops there.
     sto_gap: Option<u64>,
     sto_cache: Option<StoCache>,
@@ -504,6 +509,8 @@ impl Default for Machine {
             model: None,
             sto_edges: Vec::new(),
             sto_level: false,
+            lso_seen: 0,
+            lso_high_at: [0; 8],
             sto_gap: None,
             sto_cache: None,
             cursor: TableCursor::default(),
@@ -640,6 +647,8 @@ impl Machine {
         self.sto_edges.clear();
         self.sto_level = false;
         self.sto_gap = None;
+        self.lso_seen = 0;
+        self.lso_high_at = [0; 8];
         self.sto_cache = None;
         self.cursor.clear();
         self.generation += 1;
@@ -663,6 +672,8 @@ impl Machine {
         self.sto_edges.clear();
         self.sto_level = false;
         self.sto_gap = None;
+        self.lso_seen = 0;
+        self.lso_high_at = [0; 8];
         self.sto_cache = None;
         self.cursor.clear();
         self.apply_inputs();
@@ -1060,23 +1071,49 @@ impl Machine {
         if self.power.key().vpwr() { Ok(()) } else { Err(power::IGNITION_OFF) }
     }
 
-    /// Moves STO-line transitions out of the core's LSO log and empties it (see `sto_edges`).
+    /// Moves STO-line transitions out of the core's LSO log (see `sto_edges`), stamps when each
+    /// LSO bit was last high (see [`Machine::lso_lit`]), and empties the log, also for a strategy
+    /// with no STO bit.
     fn harvest_sto(&mut self) {
         let bit = self.sto_bit();
-        let (Some(cpu), Some(bit)) = (self.cpu.as_mut(), bit) else { return };
+        let Some(cpu) = self.cpu.as_mut() else { return };
         let p = &mut cpu.bus.periph;
-        let m = 1u8 << bit;
+        // A bit high before a change was high until it.
+        let stamp = |high_at: &mut [u64; 8], value: u8, state: u64| (0..8).filter(|b| value >> b & 1 == 1).for_each(|b| high_at[b] = high_at[b].max(state));
+        let mut prev = self.lso_seen;
         for ch in &p.lso_log {
-            let on = ch.value & m != 0;
-            if on != self.sto_level {
-                self.sto_edges.push(PortChange { state: ch.state, value: ch.value & m });
-                self.sto_level = on;
+            stamp(&mut self.lso_high_at, prev, ch.state);
+            prev = ch.value;
+        }
+        stamp(&mut self.lso_high_at, p.lso, p.states);
+        self.lso_seen = p.lso;
+        if let Some(bit) = bit {
+            let m = 1u8 << bit;
+            for ch in &p.lso_log {
+                let on = ch.value & m != 0;
+                if on != self.sto_level {
+                    self.sto_edges.push(PortChange { state: ch.state, value: ch.value & m });
+                    self.sto_level = on;
+                }
+            }
+            if self.sto_gap.is_none() {
+                self.sto_gap = p.lso_log_truncated_at;
             }
         }
-        if self.sto_gap.is_none() {
-            self.sto_gap = p.lso_log_truncated_at;
-        }
         p.clear_lso_log();
+    }
+
+    /// The LSO bits to light: those high now, and those high at any time after machine state
+    /// `since` (the frame's start), so a pulse shorter than a frame still shows on the MIL. The
+    /// LSO register readout stays the latch.
+    pub fn lso_lit(&self, since: u64) -> u8 {
+        let Some(cpu) = self.cpu.as_ref() else { return 0 };
+        (0..8).filter(|&b| self.lso_high_at[b] > since).fold(cpu.bus.periph.lso, |v, b| v | 1 << b)
+    }
+
+    /// The machine state lamps count from (see [`Machine::lso_lit`]): now.
+    pub fn lamp_clock(&self) -> u64 {
+        self.cpu.as_ref().map_or(0, |c| c.bus.periph.states)
     }
 
     /// Trouble-code blocks decoded from the STO line (the self-test profile's) since the last load,
@@ -1396,6 +1433,34 @@ pub(crate) mod tests {
         assert_eq!(cpu.decode_at(0x2001).to_string().split_whitespace().next(), Some("sjmp"));
         assert_eq!(cpu.decode_at(0x2001).len, 2);
         assert!(matches!(cpu.decode_at(0x2003).kind, eec_emu::decode::Kind::Illegal(0xC1)));
+    }
+
+    /// An LSO bit high only between two draws (a fast STO code pulse, or a slow one at 10x)
+    /// still lights its lamp for the draw after it, and not for the one after that; the core's
+    /// LSO log is drained after every run even with no STO bit (it would fill otherwise).
+    #[test]
+    fn lamps_light_for_a_pulse_inside_one_frame() {
+        let mut m = machine(spin_rom());
+        assert!(m.sto_bit().is_none(), "the synthetic ROM has no self-test profile");
+        m.begin_run();
+        m.run(10_000, u64::MAX, || false);
+        let since = m.lamp_clock();
+        {
+            let p = &mut m.cpu.as_mut().unwrap().bus.periph;
+            let s = p.states;
+            // MIL (bit 5) on for 1 ms and off again, inside the next run.
+            p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
+            p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
+        }
+        m.run(20_000, u64::MAX, || false);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.lso & 0x20, 0, "the latch is off again");
+        assert!(p.lso_log.is_empty(), "the log is drained with no STO bit");
+        assert_eq!(m.lso_lit(since) & 0x20, 0x20, "lit for the frame the pulse was in");
+        assert_eq!(m.lso_lit(m.lamp_clock()) & 0x20, 0, "and out in the next");
+        // A load (states start again) forgets it.
+        m.load(spin_rom()).unwrap();
+        assert_eq!(m.lso_lit(0), 0);
     }
 
     #[test]

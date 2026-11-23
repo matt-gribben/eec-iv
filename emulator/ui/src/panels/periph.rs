@@ -58,7 +58,7 @@ impl EecApp {
         let body = match self.right {
             RightPane::State => panel.child(self.render_periph_state(&view)),
             RightPane::Inputs => panel.child(self.render_inputs(cx)),
-            RightPane::Codes => panel.child(self.render_codes(&view, cx)),
+            RightPane::Codes => panel.child(self.render_codes(cx)),
         };
         // A scroll position of its own per segment: each opens where the user left it.
         column.child(body.overflow_y_scrollbar().id(("periph-scroll", self.right as usize))).into_any_element()
@@ -94,7 +94,7 @@ impl EecApp {
 
     /// Run KOEO and Run KOER, the MIL, then the trouble codes decoded from the STO line since the
     /// last load, reset or key cycle.
-    fn render_codes(&mut self, v: &PeriphView, cx: &mut Context<Self>) -> Div {
+    fn render_codes(&mut self, cx: &mut Context<Self>) -> Div {
         let muted = theme::muted();
         let has_rom = self.has_rom();
         let busy = self.routine_running();
@@ -127,7 +127,7 @@ impl EecApp {
         // every field shows NO_VALUE and the header carries the tooltip.
         let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| has_rom);
         let header = theme::section_tip("Trouble codes", "codes-header", glossary::with("codes.Trouble codes", off.unwrap_or("")));
-        let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil(v)).child(header);
+        let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil()).child(header);
         if off.is_some() {
             return panel.children(CODE_CLASSES.map(|label| {
                 h_flex()
@@ -162,12 +162,12 @@ impl EecApp {
     }
 
     /// The MIL row, where the self-test profile names its bit (gated: off, `--`, with the reason).
-    fn render_mil(&self, v: &PeriphView) -> Option<AnyElement> {
+    fn render_mil(&self) -> Option<AnyElement> {
         let muted = theme::muted();
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
-                let on = v.lso >> b & 1 == 1;
+                let on = self.machine.lso_lit(self.lamp_since) >> b & 1 == 1;
                 Some(
                     div()
                         .id("mil")
@@ -206,8 +206,11 @@ impl EecApp {
         };
 
         let mil = self.machine.mil_bit();
+        // The lamps light for a bit high at any time in the last frame; the LSO (02) readout
+        // above them is the latch.
+        let lit = self.machine.lso_lit(self.lamp_since);
         let lso_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
-            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), v.lso >> b & 1 == 1, lso_role(b as u8, mil)).id(("lso-bit", b)).tooltip(theme::tip(glossary::pin(Port::Lso, b, n)))),
+            labels.lso.iter().enumerate().map(|(b, n)| theme::indicator(format!("{b} {n}"), lit >> b & 1 == 1, lso_role(b as u8, mil)).id(("lso-bit", b)).tooltip(theme::tip(glossary::pin(Port::Lso, b, n)))),
         );
         let bidi_lamps = h_flex().flex_wrap().gap_x_3().gap_y_1().children(
             labels.bidi.iter().enumerate().map(|(b, n)| {

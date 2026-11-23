@@ -689,6 +689,40 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.start_engine());
     run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
     s.shot(out, "50-dash-crank", win);
+    // Through the crank, a frame at a time: every HSO channel that switches with a period up to
+    // MAX_PERIOD (the injectors, at crank speed under 4 Hz each) is lit with its rate.
+    let hso = |a: &EecApp| {
+        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        (0..crate::controls::HSO_CHANNELS)
+            .map(|ch| {
+                let r = &p.hso_edges[ch];
+                let act = crate::controls::Activity::of(r, p.states);
+                (ch, r.last_period().filter(|&t| t <= crate::controls::MAX_PERIOD), act.lit && act.rate.is_some())
+            })
+            .collect::<Vec<_>>()
+    };
+    // The HSO lamps while cranking (State, scrolled to its end), shot 10 frames in.
+    s.scroll("periph", 0., -100.);
+    s.app(|a, _, _| a.start_run());
+    let mut frames = 0;
+    while s.app(|a, _, _| phase(a) == Some(StartPhase::Crank)) && frames < 60 {
+        if frames == 10 {
+            s.app(|a, _, _| a.pause());
+            s.shot_main(out, "53-crank-hso");
+            s.app(|a, _, _| a.start_run());
+        }
+        let chans = s.app(|a, _, _| hso(a));
+        if frames == 0 {
+            let periods: Vec<String> = chans.iter().filter_map(|(ch, t, _)| t.map(|t| format!("HSO{ch} {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / t as f64))).collect();
+            println!("crank: {}", periods.join(", "));
+        }
+        let unlit: Vec<usize> = chans.iter().filter(|(_, t, lit)| t.is_some() && !lit).map(|c| c.0).collect();
+        assert!(unlit.is_empty(), "crank frame {frames}: HSO {unlit:?} switching but unlit");
+        s.run(crate::run_loop::TICK.as_secs_f64());
+        frames += 1;
+    }
+    println!("crank: {frames} frames checked");
+    assert!(frames > 10, "the crank lasted {frames} frames");
     // At 10x until warm-up, after the after-start enrichment.
     s.app(|a, _, _| {
         a.speed = Speed::X10;

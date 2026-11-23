@@ -52,6 +52,9 @@ pub struct Instruments {
     funcs_scroll: ScrollHandle,
     /// A key moved a list's selection: scroll it into view on the next draw.
     reveal: bool,
+    /// The machine state at the last draw: the CHECK ENGINE lamp lights for an LSO pulse since
+    /// then (this window draws every 100 ms, many machine frames apart).
+    lamp_since: u64,
     /// Show λ tables as air/fuel ratio.
     afr: bool,
     _refresh: Task<()>,
@@ -146,6 +149,7 @@ impl Instruments {
             tables_scroll: ScrollHandle::new(),
             funcs_scroll: ScrollHandle::new(),
             reveal: false,
+            lamp_since: 0,
             afr: false,
             _refresh: refresh,
             _activation: activation,
@@ -252,7 +256,7 @@ impl Instruments {
             engine,
             blend,
             // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-            mil: m.mil_bit().zip(cpu).map(|(b, c)| c.bus.periph.lso >> b & 1 == 1),
+            mil: m.mil_bit().filter(|_| cpu.is_some()).map(|b| m.lso_lit(self.lamp_since) >> b & 1 == 1),
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -308,6 +312,9 @@ impl Render for Instruments {
         let (bg, fg) = (c.bg, c.text);
         let border = theme::border();
         let snap = self.snap(cx);
+        if let Some(app) = self.app.upgrade() {
+            self.lamp_since = app.read(cx).machine.lamp_clock();
+        }
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
         let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());

@@ -307,6 +307,9 @@ pub struct EecApp {
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
+    /// The machine state at the start of the last frame: the MIL and LSO lamps light for a bit
+    /// high at any time since (`Machine::lso_lit`).
+    pub(crate) lamp_since: u64,
     /// The screenshot harness's simulated time: the `now` of the frame it last drove, which
     /// [`EecApp::now`] returns in place of the wall clock.
     #[cfg(all(test, feature = "shots"))]
@@ -500,6 +503,7 @@ impl EecApp {
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
+            lamp_since: 0,
             #[cfg(all(test, feature = "shots"))]
             sim_now: None,
             banner: None,
@@ -683,6 +687,7 @@ impl EecApp {
 
     pub(crate) fn pause(&mut self) {
         self.running = false;
+        self.lamp_since = self.machine.lamp_clock();
         self.show_pc(true);
     }
 
@@ -744,6 +749,7 @@ impl EecApp {
         }
         self.running = false;
         self.stop = None; // a new stop from this step replaces it below
+        self.lamp_since = self.machine.lamp_clock();
         let out = self.machine.step();
         if let Some(r) = out.stop {
             self.stopped(r);
@@ -1148,6 +1154,7 @@ impl EecApp {
     fn frame(&mut self, now: Instant, clock: &dyn Fn() -> Instant, window: &mut Window, cx: &mut Context<Self>) {
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
+        self.lamp_since = self.machine.lamp_clock();
         self.track_held(window, cx);
         if self.ad_sliders_stale {
             self.sync_ad_sliders(window, cx);

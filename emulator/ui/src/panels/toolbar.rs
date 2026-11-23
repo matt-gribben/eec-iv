@@ -303,7 +303,7 @@ impl EecApp {
 
         // The MIL, where the self-test profile names its bit (gated: off, with the reason).
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        let lso = cpu.bus.periph.lso;
+        let lso = self.machine.lso_lit(self.lamp_since);
         match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
             (Some(b), _) => {
                 let about = glossary::with("status.MIL", &glossary::identity(glossary::Port::Lso, b as usize));

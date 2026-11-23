@@ -15,8 +15,20 @@ use eec_emu::engine::{EngineSim, IgnitionChoice};
 use eec_emu::periph::{HsoEdgeRing, STATES_PER_SECOND};
 use eec_emu::session::EngineSettings;
 
-/// Edges within this many machine states make a pin active; its rate is measured over them.
+/// The least window a pin's activity is measured over (0.5 s): edges within it light the lamp and
+/// give its rate. A slower signal gets a longer window ([`window`]).
 pub const RATE_WINDOW: u64 = STATES_PER_SECOND / 2;
+
+/// The longest period (1.2 s, about 0.8 Hz) a pin's window follows; a longer gap between rises
+/// (a prime pulse, then cranking seconds later) is no period.
+pub const MAX_PERIOD: u64 = STATES_PER_SECOND * 6 / 5;
+
+/// The window a pin's activity is measured over: 2.5 of its latest periods, so a periodic signal
+/// always has two rises and an edge inside it (lit, with its rate, at every phase), at least
+/// [`RATE_WINDOW`] and at most 3 s.
+pub fn window(ring: &HsoEdgeRing) -> u64 {
+    ring.last_period().filter(|&t| t <= MAX_PERIOD).map_or(RATE_WINDOW, |t| (t * 5 / 2).max(RATE_WINDOW))
+}
 
 /// What drives a value the user would otherwise set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,8 +49,9 @@ impl Driver {
     }
 }
 
-/// Activity of a pin from its edge ring: lit while edges arrive, with frequency (Hz) and duty
-/// (0-1) while it switches. A pin at rest is unlit whatever its level.
+/// Activity of a pin from its edge ring: lit while edges arrive (an edge within its [`window`]),
+/// with frequency (Hz) and duty (0-1) while it switches. A pin at rest is unlit whatever its
+/// level.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Activity {
     pub lit: bool,
@@ -47,8 +60,10 @@ pub struct Activity {
 
 impl Activity {
     pub fn of(ring: &HsoEdgeRing, now: u64) -> Activity {
-        let rate = ring.rate(now, RATE_WINDOW).map(|(f, d)| (f * STATES_PER_SECOND as f64, d));
-        Activity { lit: rate.is_some(), rate }
+        let w = window(ring);
+        let rate = ring.rate(now, w).map(|(f, d)| (f * STATES_PER_SECOND as f64, d));
+        let lit = ring.iter().last().is_some_and(|e| e.state > now.saturating_sub(w) && e.state <= now);
+        Activity { lit, rate }
     }
 
     /// "53.3 Hz", or nothing at rest.
@@ -215,7 +230,7 @@ pub fn pip(m: &Machine) -> Ctl {
     let engine_pip = m.owned_hsi() & 1 != 0;
     match m.cpu.as_ref().map(|c| &c.bus.periph) {
         Some(p) if engine_pip => {
-            let rpm = p.hsi_edges[0].rate(p.states, RATE_WINDOW).map_or(0.0, |(f, _)| f * STATES_PER_SECOND as f64 * 60.0 / m.pips_per_rev());
+            let rpm = Activity::of(&p.hsi_edges[0], p.states).rate.map_or(0.0, |(hz, _)| hz * 60.0 / m.pips_per_rev());
             ctl("pip", Kind::Meter { value: rpm, frac: frac(rpm, 0.0, PIP_MAX_RPM) }, Some(Driver::Engine))
         }
         p => ctl("pip", Kind::Slider { value: m.inputs().pip_rpm as f64, enabled: p.is_some() }, None),
@@ -585,6 +600,54 @@ wait 1
         ring.push(HsoEdge { state: last + 10_000, high: true });
         let rest = Activity::of(&ring, last + 10 * super::RATE_WINDOW);
         assert_eq!(rest, Activity { lit: false, rate: None }, "resting high: unlit");
+    }
+
+    /// A slow periodic signal (an injector at crank speed, VSS at walking pace, PIP at the
+    /// generator's lowest step) is lit with its rate at every phase, down to about 0.8 Hz; once it
+    /// stops, the lamp goes out after 2.5 periods (0.5 s for a fast signal).
+    #[test]
+    fn slow_pulses_stay_lit_with_their_rate() {
+        use super::{MAX_PERIOD, RATE_WINDOW, window};
+        use eec_emu::periph::{HsoEdge, HsoEdgeRing, STATES_PER_SECOND};
+        let sps = STATES_PER_SECOND as f64;
+        for hz in [1.67, 3.33, 13.3] {
+            let period = (sps / hz).round() as u64;
+            let edges: Vec<HsoEdge> = (0..12u64).flat_map(|i| [HsoEdge { state: 1_000 + i * period, high: true }, HsoEdge { state: 1_000 + i * period + period / 2, high: false }]).collect();
+            // The ring as it stands at `now`: the edges so far.
+            let at = |now: u64| {
+                let mut ring = HsoEdgeRing::default();
+                edges.iter().filter(|e| e.state <= now).for_each(|e| ring.push(*e));
+                ring
+            };
+            let start = 1_000 + 8 * period;
+            for k in 0..50u64 {
+                let now = start + k * 3 * period / 50;
+                let a = Activity::of(&at(now), now);
+                let (f, d) = a.rate.unwrap_or_else(|| panic!("{hz} Hz at {now}: no rate"));
+                assert!(a.lit, "{hz} Hz at {now}: unlit");
+                assert!((f - hz).abs() / hz < 0.02, "{hz} Hz read as {f}");
+                assert!((d - 0.5).abs() < 0.05, "{hz} Hz duty {d}");
+            }
+            // Stopped: unlit once its window has passed since the last edge.
+            let ring = at(u64::MAX);
+            let last = ring.iter().last().unwrap().state;
+            let w = window(&ring);
+            assert!(w <= 3 * STATES_PER_SECOND && w >= RATE_WINDOW, "{hz} Hz window {w}");
+            assert_eq!(Activity::of(&ring, last + w + 1), Activity { lit: false, rate: None }, "{hz} Hz stopped");
+            if hz > 4.0 {
+                assert_eq!(w, RATE_WINDOW, "a fast signal keeps the 0.5 s window");
+            }
+        }
+        // A lone edge after a long quiet does not widen the window.
+        let mut ring = HsoEdgeRing::default();
+        ring.push(HsoEdge { state: 1_000, high: true });
+        ring.push(HsoEdge { state: 2_000, high: false });
+        ring.push(HsoEdge { state: 1_000 + 5 * STATES_PER_SECOND, high: true });
+        assert!(ring.last_period().unwrap() > MAX_PERIOD);
+        assert_eq!(window(&ring), RATE_WINDOW);
+        let at = 1_000 + 5 * STATES_PER_SECOND;
+        assert_eq!(Activity::of(&ring, at + 1), Activity { lit: true, rate: None }, "a lone pulse lights with no rate");
+        assert!(!Activity::of(&ring, at + RATE_WINDOW + 1).lit);
     }
 
     /// The pin row's frequency and duty fit their fixed slots at the extremes.
