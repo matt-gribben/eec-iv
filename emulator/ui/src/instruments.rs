@@ -9,7 +9,7 @@
 
 use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, move_sel};
 use crate::gates::Control;
-use crate::machine::{Command, StopReason};
+use crate::machine::{Command, LampAnchor, StopReason};
 use crate::gauge::Gauge;
 use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens, fixed};
@@ -52,9 +52,10 @@ pub struct Instruments {
     funcs_scroll: ScrollHandle,
     /// A key moved a list's selection: scroll it into view on the next draw.
     reveal: bool,
-    /// The machine state at the last draw: the CHECK ENGINE lamp lights for an LSO pulse since
-    /// then (this window draws every 100 ms, many machine frames apart).
+    /// The machine state this draw's CHECK ENGINE lamp counts from: it lights for an LSO pulse
+    /// since then (this window draws every 100 ms, many machine frames apart). Set by `lamp`.
     lamp_since: u64,
+    lamp: LampAnchor,
     /// Show λ tables as air/fuel ratio.
     afr: bool,
     _refresh: Task<()>,
@@ -120,6 +121,8 @@ struct EngineSnap {
 
 impl Instruments {
     pub fn new(app: WeakEntity<EecApp>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        // The lamp counts from the window's opening, not from the machine's load.
+        let opened_at = app.upgrade().map_or(0, |a| a.read(cx).machine.lamp_clock());
         let refresh = cx.spawn_in(window, async move |this: WeakEntity<Instruments>, cx: &mut AsyncWindowContext| {
             loop {
                 cx.background_executor().timer(REFRESH).await;
@@ -150,6 +153,7 @@ impl Instruments {
             funcs_scroll: ScrollHandle::new(),
             reveal: false,
             lamp_since: 0,
+            lamp: LampAnchor::at(opened_at),
             afr: false,
             _refresh: refresh,
             _activation: activation,
@@ -311,10 +315,10 @@ impl Render for Instruments {
         let c = theme::tok().c;
         let (bg, fg) = (c.bg, c.text);
         let border = theme::border();
-        let snap = self.snap(cx);
         if let Some(app) = self.app.upgrade() {
-            self.lamp_since = app.read(cx).machine.lamp_clock();
+            self.lamp_since = self.lamp.draw(app.read(cx).machine.lamp_clock());
         }
+        let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
         // disabled and the window shows the tables.
         let dash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.dash_gate.err());

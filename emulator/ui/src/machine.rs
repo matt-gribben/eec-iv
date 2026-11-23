@@ -1104,8 +1104,8 @@ impl Machine {
     }
 
     /// The LSO bits to light: those high now, and those high at any time after machine state
-    /// `since` (the frame's start), so a pulse shorter than a frame still shows on the MIL. The
-    /// LSO register readout stays the latch.
+    /// `since` (a window's [`LampAnchor`]), so a pulse shorter than a frame still shows on the
+    /// MIL. The LSO register readout stays the latch.
     pub fn lso_lit(&self, since: u64) -> u8 {
         let Some(cpu) = self.cpu.as_ref() else { return 0 };
         (0..8).filter(|&b| self.lso_high_at[b] > since).fold(cpu.bus.periph.lso, |v, b| v | 1 << b)
@@ -1390,6 +1390,38 @@ impl RoutineHost for Machine {
     }
 }
 
+
+/// Where a window's lamps count from ([`Machine::lso_lit`]), moved on by its draws: a draw lights
+/// what was high since the last draw at which the machine had moved on, so a pulse inside any of
+/// the frames between two draws shows on the next one, however many frames ran, and a redraw
+/// with no machine time between (a hover, a resize) shows the same lamps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LampAnchor {
+    since: u64,
+    last: u64,
+}
+
+impl LampAnchor {
+    /// Counting from machine state `now`: the lamps show the latch until the machine moves on.
+    pub fn at(now: u64) -> LampAnchor {
+        LampAnchor { since: now, last: now }
+    }
+
+    /// A draw at machine state `now`: the state the lamps it draws count from. After a load,
+    /// reset or key cycle (the clock starts again, and so do the lamps' records) it counts from
+    /// the restart.
+    pub fn draw(&mut self, now: u64) -> u64 {
+        if now < self.last {
+            self.since = 0;
+            self.last = now;
+        } else if now != self.last {
+            self.since = self.last;
+            self.last = now;
+        }
+        self.since
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -1461,6 +1493,35 @@ pub(crate) mod tests {
         // A load (states start again) forgets it.
         m.load(spin_rom()).unwrap();
         assert_eq!(m.lso_lit(0), 0);
+    }
+
+    /// Two frames between draws: a pulse in the first still shows on the next draw. A redraw
+    /// with no machine time between lights the same; the draw after next moves on.
+    #[test]
+    fn lamps_count_from_the_last_draw_not_the_last_frame() {
+        let mut m = machine(spin_rom());
+        m.begin_run();
+        m.run(10_000, u64::MAX, || false);
+        let mut anchor = LampAnchor::at(m.lamp_clock());
+        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock())), 0, "nothing high yet");
+        // Frame 1: MIL (bit 5) on for 1 ms and off again. Frame 2: nothing. No draw between.
+        {
+            let p = &mut m.cpu.as_mut().unwrap().bus.periph;
+            let s = p.states;
+            p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
+            p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
+        }
+        m.run(20_000, u64::MAX, || false);
+        m.run(20_000, u64::MAX, || false);
+        let since = anchor.draw(m.lamp_clock());
+        assert_eq!(m.lso_lit(since) & 0x20, 0x20, "the pulse two frames back shows on the next draw");
+        assert_eq!(anchor.draw(m.lamp_clock()), since, "a redraw counts from the same state");
+        m.run(20_000, u64::MAX, || false);
+        assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock())) & 0x20, 0, "the draw after next moves on");
+        // A window opened now shows the latch only, not what was high before it opened.
+        let fresh = LampAnchor::at(m.lamp_clock()).draw(m.lamp_clock());
+        assert_eq!(m.lso_lit(fresh), 0);
+        assert_eq!(m.lso_lit(0) & 0x20, 0x20, "counting from 0 would light it");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use crate::machine::{Inputs, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
-use crate::machine::{Command, Machine, Origin, Rom, StopReason};
+use crate::machine::{Command, LampAnchor, Machine, Origin, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use crate::settings::{self, Settings};
@@ -307,9 +307,10 @@ pub struct EecApp {
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
-    /// The machine state at the start of the last frame: the MIL and LSO lamps light for a bit
-    /// high at any time since (`Machine::lso_lit`).
+    /// The machine state this draw's MIL and LSO lamps count from: they light for a bit high at
+    /// any time since (`Machine::lso_lit`). Set by `lamp` at each draw.
     pub(crate) lamp_since: u64,
+    lamp: LampAnchor,
     /// The screenshot harness's simulated time: the `now` of the frame it last drove, which
     /// [`EecApp::now`] returns in place of the wall clock.
     #[cfg(all(test, feature = "shots"))]
@@ -504,6 +505,7 @@ impl EecApp {
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),
             lamp_since: 0,
+            lamp: LampAnchor::default(),
             #[cfg(all(test, feature = "shots"))]
             sim_now: None,
             banner: None,
@@ -693,8 +695,15 @@ impl EecApp {
 
     pub(crate) fn pause(&mut self) {
         self.running = false;
-        self.lamp_since = self.machine.lamp_clock();
+        self.lamps_from_now();
         self.show_pc(true);
+    }
+
+    /// The lamps count from now: paused they show the latch, and after a step what the step set.
+    fn lamps_from_now(&mut self) {
+        let now = self.machine.lamp_clock();
+        self.lamp = LampAnchor::at(now);
+        self.lamp_since = now;
     }
 
     pub(crate) fn toggle_run(&mut self) {
@@ -755,7 +764,7 @@ impl EecApp {
         }
         self.running = false;
         self.stop = None; // a new stop from this step replaces it below
-        self.lamp_since = self.machine.lamp_clock();
+        self.lamps_from_now();
         let out = self.machine.step();
         if let Some(r) = out.stop {
             self.stopped(r);
@@ -1157,7 +1166,6 @@ impl EecApp {
     fn frame(&mut self, now: Instant, clock: &dyn Fn() -> Instant, window: &mut Window, cx: &mut Context<Self>) {
         let dt = now.duration_since(self.last_tick);
         self.last_tick = now;
-        self.lamp_since = self.machine.lamp_clock();
         self.track_held(window, cx);
         if self.ad_sliders_stale {
             self.sync_ad_sliders(window, cx);
@@ -1274,6 +1282,8 @@ impl EecApp {
             t = t.max(self.last_tick) + TICK;
             let now = t;
             self.sim_now = Some(now);
+            // A draw before every frame, as the harness's shots take one frame per draw.
+            self.lamp_since = self.lamp.draw(self.machine.lamp_clock());
             self.frame(now, &move || now, window, cx);
         }
     }
@@ -1353,6 +1363,7 @@ impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
+        self.lamp_since = self.lamp.draw(self.machine.lamp_clock());
         let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);
