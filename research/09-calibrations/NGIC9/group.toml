@@ -5,6 +5,8 @@ schema = "ledger/1"
 # from the ledgers and never matches to an image, until EEC-V V3 gives 8065 code an identity key.
 # Imported on 2026-11-21 from the strategy catalogue by tools/strategy-catalog/import.py; edit this
 # file, then regenerate the catalogue with tools/strategy-catalog/gen.py.
+# 2026-11-23: three pcmhacking images added from the EEC-V census of the images added that day and
+# from web sources; 12ND (no code banks) recorded as a note.
 
 [identity]
 group      = "eecv-NGIC9"
@@ -76,6 +78,31 @@ sha256 = "37f82651a73bc3e6b586fc420da5ee51373b615312f4a33283db3afb9c85c272"
 label  = "FACT"
 src    = "roms/public/catalog.tsv row 123 (size, sha256); in the group by the census, S-EVC"
 
+[members.pcmhacking-12be-au3-ngic9b3]
+image  = "public/eec-v/pcmhacking/12BE AU3 (NGIC9B3).bin"
+size   = 262144
+sha256 = "651f6f28bcd86c8055204d62a62af1fe82e172de6f0caa8fc4b278881485dc80"
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 154 (size, sha256); in the group by the census, S-EVC (banks 0 and 8 sha256 1edd26dd.., bbfecb80..); catch code 12BE from the file name and the VID hardware-id field 9:FF14 '1R23BE *', S-ROM"
+note   = "Calibration NGIC9B3 (VID 9:FF06 'NGIC9B3.HEX*', 'Copyright Ford Motor Co. 2000'). Banks 0, 1 and 8 are byte-identical to dantob-12be-ngic9b3-256k; bank 9 differs only at 9:FF1E-FF29 (12 bytes, VID block, outside the checksummed 9:2000-FEFF). Same vehicle as that member. The file name says AU3; SPUD gives 12BE as S2, and Series III kept the AU II range, so this is a weak disagreement at most"
+
+[members.pcmhacking-12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4]
+image  = "public/eec-v/pcmhacking/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin"
+size   = 262144
+sha256 = "2a2e1201c73a444c0e96dcc49f5f87d154d772a7b9146fa5f57b70449b2a8d67"
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 156 (size, sha256); in the group by the census, S-EVC (banks 0 and 8 sha256 1edd26dd.., bbfecb80..); calibration 12ZE from the VID hardware-id field 9:FF14 '1R23ZE *' and bank 1 byte-identical to dantob 12ZE_NGIC9Z4 (S-CAT row 122), S-ROM"
+note   = "Calibration NGIC9Z4 (VID 9:FF06 'NGIC9Z4.HEX*', 'Copyright Ford Motor Co. 2002'). Banks 0, 1 and 8 are byte-identical to dantob-12ze-ngic9z4-256k; bank 9 differs at 9:FF1D-FF2A, 9:FF95 and 9:FFFB-FFFD (18 bytes, all outside the checksummed 9:2000-FEFF; their meaning UNKNOWN). The file name gives the module's catch code as 12NC. INFERENCE: a 12NC module reflashed with the 12ZE calibration (the uploader's 'FORD UPDATED maybe'). No catch key: the file name is not a catch code, and its 12NC is not the code of the calibration it holds"
+conflict = "Catch code: file name 12NC vs VID hardware id 1R23ZE (the image holds the 12ZE calibration). Vehicle: the file name says 'AU1 Ded LPG Sedan'; SPUD lists 12NC as 'Automatic | I6' (which does not rule out LPG: SPUD also gives 12KD as I6); SPUD's unconfirmed rule makes 1*** codes S2/3 PCMs, and dedicated LPG came from July 2000, after Series I [WP-AU]; the ROM's fuel bytes 1:4299 = 01, 1:429A = 00, 1:7F62 = 00 are 12ZE's dual-fuel pattern, not the dedicated-LPG pattern of 22VA, 12KD and 12ND (01 01 01)"
+
+[members.pcmhacking-12xc-au3-vct-i6-auto-sedan-ngic9x8]
+image  = "public/eec-v/pcmhacking/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin"
+size   = 262144
+sha256 = "86a49ad0e9b11d2627ae7eb62839e718dca186f5bd863ea690a733bd70ae64ff"
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 157 (size, sha256); in the group by the census, S-EVC (banks 0 and 8 sha256 1edd26dd.., bbfecb80..); catch code 12XC from the file name and the VID hardware-id field 9:FF14 '1R23XC *', S-ROM"
+note   = "Calibration NGIC9X8 (VID 9:FF06 'NGIC9X8.HEX*', 'Copyright Ford Motor Co. 2000'); a calibration new to the corpus (bank 1 sha256 748d94a8.., nearest 12CD_NGIC9CF with 1902 bytes differing; 1:8000-9FFF identical to every NGIC9 member). Vehicle: 'vct 4.0 auto 3.45:1 XR6 VCT' [DT]; 'S2 | Automatic | VCT | XR6' [SPUD]; file name 'AU3 VCT I6 Auto Sedan'. ROM bytes (FACT): 1:208A = 01 and 1:7F61 = 01 (VCT set, as 12CD/12WD/22AB), 1:4299 = 00 (petrol); 1:585E and 1:7F6A are 00, which dantob's feature-bits table gives for manual VCT, not 'petrol auto vct', so the auto reading rests on the DT and SPUD text, not on the bytes"
+
 [sources]
 S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
 S-SPUD = "AU Falcon SPUD project: PCM catch codes: https://digi-ron.github.io/AU-Falcon-SPUD-Project/PCMBCM/PCM/CatchCodes/CatchCodes.html"
@@ -90,10 +117,14 @@ S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
 S-WP-AU = "Wikipedia: Ford Falcon (AU): https://en.wikipedia.org/wiki/Ford_Falcon_(AU)"
 S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
 S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
+S-TI = "TI Performance tuning files: https://www.tiperformance.com.au/library/tuning-files"
+S-FMW = "fordmods catch codes thread, Wayback snapshots: http://web.archive.org/web/20260618105226/https://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186.html http://web.archive.org/web/20100624132649/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-160.html http://web.archive.org/web/20190213202204/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-260.html http://web.archive.org/web/20111111105016/http://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-400.html"
+S-GA-LPG = "GoAuto: Falcons gear up for gas (17 Jul 2000): https://goauto.com.au/news/ford/falcons-gear-up-for-gas/2000-07-17/21595.html"
 
 [application.all]
 summary = "AU Falcon 4.0 I6 (2000-02)"
-vehicle = { v = "Ford Falcon (AU series, INFERENCE from trims and dates): sedan and ute; Forte/Futura/S, Ghia VCT, XR6 HP, XR6 VCT, Tickford dual fuel", label = "FACT", src = "S-DT, S-SPUD" }
+vehicle = { v = "Ford Falcon (AU series, INFERENCE from trims and dates): sedan and ute; Forte/Futura/S, Ghia VCT, XR6 HP, XR6 VCT (manual and auto), Tickford dual fuel", label = "FACT", src = "S-DT, S-SPUD" }
 years = { v = "2000-2002 (VID copyright years)", label = "FACT", src = "S-ROM" }
 market = { v = "Australia", label = "FACT", src = "S-DT, S-SPUD" }
 engine_code = { v = "std, HP, VCT and LPG variants of the 4.0 I6 (22AB: VCT [DT] vs I6 [SPUD])", label = "FACT", src = "S-DT, S-SPUD" }
@@ -112,17 +143,24 @@ ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 806
 fuel_metering = { v = "petrol speed density (TABLE_Volumetric_Efficiency at 1:2132, MAP scalers, no MAF label); petrol, dual fuel and dedicated LPG in one strategy", label = "INFERENCE", src = "S-DT" }
 dcl = { v = "'no': 0900-09FF and most of 0C00-0C7F swept as RAM", label = "FACT", src = "S-DCL, S-WS" }
 duce = { v = "HLOS/DUCE registers 0F62-0F6E", label = "FACT", src = "S-WS" }
-pats = { v = "PATS in the PCM, on in all nine: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)", label = "FACT", src = "S-PATS, S-ROM, S-DT" }
+pats = { v = "PATS in the PCM, on in all twelve: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605)", label = "FACT", src = "S-PATS, S-ROM, S-DT" }
 
 [catalogue]
 family = "EEC-V"
 row = 58
 section = "eecv"
 strategy_name = { v = "NGIC9 (VID text NGIC9xx.HEX)", label = "FACT", src = "S-ROM, S-DT" }
-catch_codes = { v = "12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12ZE, 22AB (file-name prefixes)", label = "FACT", src = "S-SPUD, S-DT" }
+catch_codes = { v = "12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12XC, 12ZE, 22AB (file-name prefixes, and the VID hardware-id fields 1R23xx/2R23xx agree; the pcmhacking file named 12NC holds the 12ZE calibration, VID 1R23ZE)", label = "FACT", src = "S-SPUD, S-DT, S-ROM, S-CAT" }
 emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; NGIC9A5 boots through banking to the I/O-expander poll", label = "FACT", src = "S-EV" }
-census = "banks 0 and 8 byte-identical in all nine (sha prefixes 1edd26dd, bbfecb80)"
+census = "banks 0 and 8 byte-identical in all twelve (sha prefixes 1edd26dd, bbfecb80); 6955 instructions, bank 8 6828 (identical in all twelve)"
 notes = [
-  "Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).",
+  "Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12XC VCT auto 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).",
   "AU production September 1998 to September 2002 (search summary) [WP-AU].",
+  "pcmhacking images (2026-11-23) [CAT][ROM]: '12BE AU3 (NGIC9B3)' is dantob 12BE with 12 VID bytes changed; '12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4)' is dantob 12ZE with 18 VID bytes changed (VID hardware id 1R23ZE; INFERENCE: a 12NC module reflashed to 12ZE; the member's conflict gives the vehicle evidence); '12XC AU3 VCT I6 Auto Sedan(NGIC9X8)' is a new calibration. All three sum to 0000 under the NGIC9 checksum ranges, and their PATS bytes are those of the nine [RUN][PATS].",
+  "Series and revision: fordmods lists '12XB - AU Series 2 xr6 vct auto. (adaptive shift)', and SPUD says the final letter of a code is the revision, so 12XC reads as a later revision of the XR6 VCT auto code (INFERENCE) [FMW][SPUD]. TI lists 12BE under its AU Series 2 binaries ('6 Cyl Intech Auto NGIC9 12BE') [TI]. Its 3.45 axle is from dantob only, not read from the ROM [DT].",
+  "Fuel bytes [ROM], named in dantob's NGIC9_dir.txt as LPG_AVAILABLE (1:4299) and DEDICATED_LPG (1:429A) [DT]: 1:4299/1:429A/1:7F62 read 00 00 00 in the petrol images, 01 00 00 in 12ZE and the 12NC file (dual fuel), and 01 01 01 in NGICA 22VA, NGICA's 12KD image and 12ND (dedicated LPG).",
+  "12ND (pcmhacking file '12ND = 9-2001 LPG Dedicated AU2 1Tonner Auto updated to 12ZE (NGIC9N6)', roms/public/unknown-layout, catalog.tsv row 169) is not a member: banks 0 and 8 are all FF, so the census cannot place it and it is in no group [CAT][ROM]. VID 'NGIC9N6.HEX*', hardware id '1R23ND *', 'Copyright Ford Motor Co. 2000'; 9:FF13 = 00; 1:20C3 = 01, as in all NGIC9/NGICA images (what reads it is in the missing bank 8) [ROM].",
+  "12ND and NGIC9 (INFERENCE): its bank 1 has the NGIC9/NGICA layout (1:2000 = 27 FE 0C 20, vectors 86A4 86A9 ...), and 1:8000-9FFF is byte-identical to every NGIC9 member while NGICA 22VA differs there in 91 bytes. Bank 9 below the VID is also NGIC9's, but that is only a 283-byte stub at 9:2001-2127 that differs from NGICA's in two jump displacements. Its other calibration values are nearest NGICA 22VA (759 bytes), then NGICA's 12KD image (1127) and NGIC9 12ZE (1601); at 65 bytes where the two families differ it takes NGICA's value, all in 1:2090-7F67, which fits dedicated-LPG calibration values rather than code lineage [ROM][RUN].",
+  "12ND checksum, CONFLICT with membership: the code sum 8:2000-FFFF + 1:2000-9FFF + 0:2000-FFFF + 9:2000-FEFF with 12ND's banks 1 and 9 is 2A09 on the banks 0 and 8 of every NGIC9 image (all twelve are identical), and AC3E on NGICA's; no image in the corpus gives 0000. Every NGIC9 bank 1 sums to AB60 over 1:2000-9FFF and 12ND's to D569, so the whole gap is in bank 1. Two readings, neither shown: bank 1 was changed after the checksum was balanced, or the car's banks 0 and 8 were an NGIC9 code level not in the corpus that keeps the table layout [RUN].",
+  "12ND vehicle: its fuel bytes are the dedicated-LPG pattern (FACT, above); SPUD lists '12ND | | Automatic | LPG' [SPUD]; dantob lists '12ND ?? ?? ?? ??' [DT]. 'AU2 1Tonner' (a Series II cab chassis) and '9-2001' come from the file name only, and no source places dedicated LPG on a one-tonner. Its file name says 'updated to 12ZE', but the bytes are not 12ZE: VID NGIC9N6 / 1R23ND, and bank 1 differs from 12ZE's in 1601 bytes [ROM]. The dedicated LPG Falcon was launched as 'available only with an automatic transmission' [GA-LPG], though dantob lists 12MC as a dedicated-LPG manual [DT].",
 ]

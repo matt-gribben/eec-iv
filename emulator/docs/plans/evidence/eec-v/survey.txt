@@ -297,6 +297,17 @@
    chunk1 off=0x0e000 @2000=27fe0c205c26ffff sum2000-FFFF=35fc FF%=2 low0-1FFF_allFF=None
       vec: 803d 8042 8048 804e 8054 805a 8060 8066 64f4 84da 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f5 6507 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f4 6551 64f4 64f4 64f4 64f4 64f4 64f4 64f4 64f4 8038
    strings: ['s x } ', ' r r r r r r r ', ' r r r r r r r r r r r ', ' r r r r r r r r ', 'c4ebd4', '7<z6:z78z6<<', '7<j6:j78j6<<', 'FH68@1F', '\\78:t5:', 'l84h6>', '4>L684', '>4d6>l84h6>', '<,\\|?$', ";-' Eq", "4 '3-("]
+== eecforum/RUTH/RUTH.bin 262144 8df03a521bca
+   chunk sha: ['6a589cea', '6d05fd1c', 'b858f100', '764957d6']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=f0d4 FF%=35 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207d 2080 2085 208a 208f 2094 2099 209e 20a3 20a6 20a8 20ad 20b2 20b7 20bc 20c1 20c6 20cb 20d0 20d5 20da 20df 20e1 20e6 20eb 20f0 20f5 20fa 20ff 2104 2109
+   chunk1 off=0x10000 @2000=27fe0c20e8f0ffff sum2000-FFFF=ae70 FF%=56 low0-1FFF_allFF=True
+      vec: 86ec 86f1 86f6 86fb 8700 8705 870a 870f 8714 8716 871b 871d 871f 8721 8723 8725 8727 8729 872e 8733 8735 8737 8739 873b 873d 873f 8741 8743 8745 8747 8749 874e 8750 8752 8754 8756 8758 875a 875c 875e
+   chunk2 off=0x20000 @2000=fffae7db04ffffdf sum2000-FFFF=f9ab FF%=7 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=7825 FF%=49 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x } ', 'Q 3<Q0', 'PLhLHg', '?_/?~,', 'vR `=}', 'fP 25q2?', 'J7J">J', 'IsSd{I', 'JL<Ni?', '~gH:\\`', ' iHJgN', 'ILjHPjIJjHLlJL', 'PLfILi', 'JL $1X', 'H?_%1X']
 == mercury64/RZASA/CBR2.bin 262144 66df11f91ddf
    chunk sha: ['ff75c59a', '8b83289d', '17ff54f5', 'cd2b5bdf']
    chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=f86b FF%=2 low0-1FFF_allFF=True
@@ -319,3 +330,124 @@
    chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=925f FF%=1 low0-1FFF_allFF=True
       vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
    strings: ['` c f i l o r u x } ', ' 5 N g', '<h$<?=', ')(5(& #', 'JhJPlLP', 'RHLNH1R', 'Jh3J?K', '\\LhLJ?K', 'LJ8J-8', 'NdNJdNP', 'NdNLdNJ', '<@l:@dB4', '.8H*.:', '!%L44D', '@8L8F<79']
+== pcmhacking/12BE AU3 (NGIC9B3).bin 262144 651f6f28bcd8
+   chunk sha: ['1edd26dd', '4b81eb80', 'bbfecb80', '6e0f338b']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=c146 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c20a76dffff sum2000-FFFF=7b60 FF%=55 low0-1FFF_allFF=True
+      vec: 86a4 86a9 86ae 86b3 86b8 86bd 86c2 86c7 86cc 86d1 86d6 86db 86e0 86e5 86ea 86ef 86f4 86f9 86fe 8703 8708 870d 8712 8717 871c 8721 8726 872b 8730 8735 873a 873f 8744 8749 874e 8753 8758 875d 8762 8767
+   chunk2 off=0x20000 @2000=fffae79205ffffdf sum2000-FFFF=16b5 FF%=2 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=0955 FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '0 #8v >', '@|B@h@<', 'l<J7J?', 'l<J6J9', 'l<J5J9', 'l<J4J8', 'l<J?JC', 'l<J>JA', 'l<J=JA', 'l<J<JA']
+== pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin 262144 eca19c9c9016
+   chunk sha: ['22b29cc9', '2e9bbe43', '547347ee', '5e0341c6']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=39b2 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c20f0d4ffff sum2000-FFFF=ed1f FF%=55 low0-1FFF_allFF=True
+      vec: 86a4 86a9 86ae 86b3 86b8 86bd 86c2 86c7 86cc 86d1 86d6 86db 86e0 86e5 86ea 86ef 86f4 86f9 86fe 8703 8708 870d 8712 8717 871c 8721 8726 872b 8730 8735 873a 873f 8744 8749 874e 8753 8758 875d 8762 8767
+   chunk2 off=0x20000 @2000=fffae79205ffffdf sum2000-FFFF=207e FF%=2 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=1a6d FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '0 #8v >', '@|B@h@<', 'l<J7J?', 'l<J6J9', 'l<J5J9', 'l<J4J8', 'l<J?JC', 'l<J>JA', 'l<J=JA', 'l<J<JA']
+== pcmhacking/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin 262144 2a2e1201c73a
+   chunk sha: ['1edd26dd', '1f5d5f55', 'bbfecb80', '717f412b']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=c146 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c20a673ffff sum2000-FFFF=7b60 FF%=55 low0-1FFF_allFF=True
+      vec: 86a4 86a9 86ae 86b3 86b8 86bd 86c2 86c7 86cc 86d1 86d6 86db 86e0 86e5 86ea 86ef 86f4 86f9 86fe 8703 8708 870d 8712 8717 871c 8721 8726 872b 8730 8735 873a 873f 8744 8749 874e 8753 8758 875d 8762 8767
+   chunk2 off=0x20000 @2000=fffae79205ffffdf sum2000-FFFF=16b5 FF%=2 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=545b FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '0 #8v >', '@|B@h@<', 'l<J7J?', 'l<J6J9', 'l<J5J9', 'l<J4J8', 'l<J?JC', 'l<J>JA', 'l<J=JA', 'l<J<JA']
+== pcmhacking/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin 262144 86a49ad0e9b1
+   chunk sha: ['1edd26dd', '748d94a8', 'bbfecb80', 'a682ee35']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=c146 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c206b6effff sum2000-FFFF=7b60 FF%=55 low0-1FFF_allFF=True
+      vec: 86a4 86a9 86ae 86b3 86b8 86bd 86c2 86c7 86cc 86d1 86d6 86db 86e0 86e5 86ea 86ef 86f4 86f9 86fe 8703 8708 870d 8712 8717 871c 8721 8726 872b 8730 8735 873a 873f 8744 8749 874e 8753 8758 875d 8762 8767
+   chunk2 off=0x20000 @2000=fffae79205ffffdf sum2000-FFFF=16b5 FF%=2 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=9b90 FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '0 #8v >', '@|B@h@<', 'l<J7J?', 'l<J6J9', 'l<J5J9', 'l<J4J8', 'l<J?JC', 'l<J>JA', 'l<J=JA', 'l<J<JA']
+== pcmhacking/DNL0_256k.bin 262144 754f0c06df24
+   chunk sha: ['57e64341', 'f2bc6b31', '1b4f6717', '357452d9']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=7351 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207d 2080 2085 208a 208f 2094 2099 209e 20a3 20a6 20a8 20ad 20b2 20b7 20bc 20c1 20c6 20cb 20d0 20d5 20da 20df 20e1 20e3 20e5 20e7 20e9 20ee 20f3 20f8 20fd
+   chunk1 off=0x10000 @2000=27fe0c201e27ffff sum2000-FFFF=230a FF%=40 low0-1FFF_allFF=True
+      vec: ab8a ab8f ab94 ab99 ab9e aba3 aba8 abad abb2 abb4 abb9 abbb abbd abbf abc1 abc3 abc5 abc7 abcc abd1 abd3 abd5 abd7 abd9 abdb abdd abdf abe1 abe3 abe5 abe7 abec abf1 abf6 abfb ac00 ac02 ac04 ac06 ac08
+   chunk2 off=0x20000 @2000=fffae7a80dffffdf sum2000-FFFF=a837 FF%=3 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=9958 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x } ', ' 4 L d', 'Q1cN1bK', 'RHLNH1R', 'LJHJRN', 'LHDHNR', 'Jh/J?K', 'fLhLJ?K', 'LdPL W', 'LdLJdPJD', '\\L 9h\\L', '$(h&(7)', 'ILjHPjIJjHLlJL', 'PLfILi', 'LN #dPL']
+== pcmhacking/Drosos_Stock.bin 262144 0a37ecb48fde
+   chunk sha: ['57e64341', '485095cd', '1b4f6717', '08f67c9c']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=7351 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207d 2080 2085 208a 208f 2094 2099 209e 20a3 20a6 20a8 20ad 20b2 20b7 20bc 20c1 20c6 20cb 20d0 20d5 20da 20df 20e1 20e3 20e5 20e7 20e9 20ee 20f3 20f8 20fd
+   chunk1 off=0x10000 @2000=27fe0c207911ffff sum2000-FFFF=230a FF%=40 low0-1FFF_allFF=True
+      vec: ab8a ab8f ab94 ab99 ab9e aba3 aba8 abad abb2 abb4 abb9 abbb abbd abbf abc1 abc3 abc5 abc7 abcc abd1 abd3 abd5 abd7 abd9 abdb abdd abdf abe1 abe3 abe5 abe7 abec abf1 abf6 abfb ac00 ac02 ac04 ac06 ac08
+   chunk2 off=0x20000 @2000=fffae7a80dffffdf sum2000-FFFF=a837 FF%=3 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=138a FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x } ', ' 4 L d', 'Q1cN1bK', 'RHLNH1R', 'LJHJRN', 'LHDHNR', 'Jh/J?K', 'fLhLJ?K', 'LdPL W', 'LdLJdPJD', '\\L 9h\\L', '$(h&(7)', 'ILjHPjIJjHLlJL', 'PLfILi', 'LN #dPL']
+== pcmhacking/JCOL_170919c2_NW.bin 262144 c15675aa6938
+   chunk sha: ['2ec594a4', 'a3e79688', '5673d05d', '91dfb527']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=bac4 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207d 2080 2085 208a 208f 2094 2099 209e 20a3 20a6 20a8 20ad 20b2 20b7 20bc 20c1 20c6 20cb 20d0 20d5 20da 20df 20e1 20e3 20e5 20e7 20e9 20ee 20f3 20f8 20fd
+   chunk1 off=0x10000 @2000=27fe0c20746affff sum2000-FFFF=ade1 FF%=40 low0-1FFF_allFF=True
+      vec: ab8a ab8f ab94 ab99 ab9e aba3 aba8 abad abb2 abb4 abb9 abbb abbd abbf abc1 abc3 abc5 abc7 abcc abd1 abd3 abd5 abd7 abd9 abdb abdd abdf abe1 abe3 abe5 abe7 abec abf1 abf6 abfb ac00 ac02 ac04 ac06 ac08
+   chunk2 off=0x20000 @2000=fffae7a80dffffdf sum2000-FFFF=2e73 FF%=3 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=3597 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x } ', ' 4 L d', 'Q1cN1bK', 'RHLNH1R', 'LJHJRN', 'LHDHNR', 'Jh/J?K', 'fLhLJ?K', 'LdPL W', 'LdLJdPJD', '\\L 9h\\L', '$(h&(7)', 'ILjHPjIJjHLlJL', 'PLfILi', 'LN #dPL']
+== pcmhacking/Roger_Stock.bin 262144 74bc8300181c
+   chunk sha: ['c23488e4', 'feeb974c', '1fe98935', '34e8c090']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=d7f2 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207b 207e 2083 2088 208d 2092 2097 209c 20a1 20a4 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20df 20e1 20e6 20e8 20ea 20ef 20f4 20f9 20fe
+   chunk1 off=0x10000 @2000=27fe0c205543ffff sum2000-FFFF=8bc1 FF%=37 low0-1FFF_allFF=True
+      vec: b0c4 b0c9 b0ce b0d3 b0d8 b0dd b0e2 b0e7 b0ec b0f1 b0f6 b0f8 b0fa b0fc b0fe b100 b102 b104 b109 b10e b110 b112 b114 b116 b118 b11a b11c b11e b120 b122 b124 b129 b12e b130 b135 b13a b13c b13e b140 b142
+   chunk2 off=0x20000 @2000=fffae7a304ffffdf sum2000-FFFF=23d1 FF%=2 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=b7bc FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x { ~ ', 'jLhLJ?K', '!(7eQq', 'LJ8J49X>', 'ILjHPjIJjHLlJL', 'PLfILi', 'HmDDLO', 'PNLNRHlNPdRH', 'lHPlNLdPL', 'lHPlNLdPL', 'PhNHlPH', 'PLPJL7K', 'hPNlPHdLJ', 'dNJdNJLPJLlPHdJL', 'LdLLdL']
+== pcmhacking/Stock_Read_Cesar.bin 262144 680f0a755bf3
+   chunk sha: ['57e64341', '204d445d', '1b4f6717', 'a258ef75']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=7351 FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2063 2066 2069 206c 206f 2072 2075 2078 207d 2080 2085 208a 208f 2094 2099 209e 20a3 20a6 20a8 20ad 20b2 20b7 20bc 20c1 20c6 20cb 20d0 20d5 20da 20df 20e1 20e3 20e5 20e7 20e9 20ee 20f3 20f8 20fd
+   chunk1 off=0x10000 @2000=27fe0c209854ffff sum2000-FFFF=230a FF%=40 low0-1FFF_allFF=True
+      vec: ab8a ab8f ab94 ab99 ab9e aba3 aba8 abad abb2 abb4 abb9 abbb abbd abbf abc1 abc3 abc5 abc7 abcc abd1 abd3 abd5 abd7 abd9 abdb abdd abdf abe1 abe3 abe5 abe7 abec abf1 abf6 abfb ac00 ac02 ac04 ac06 ac08
+   chunk2 off=0x20000 @2000=fffae7a80dffffdf sum2000-FFFF=a837 FF%=3 low0-1FFF_allFF=True
+      vec: 2072 2077 207c 2081 2086 208b 2090 2095 209a 209f 20a4 20a9 20ae 20b3 20b8 20bd 20c2 20c7 20cc 20d1 20d6 20db 20e0 20e5 20ea 20ef 20f4 20f9 20fe 2103 2108 210d 2112 2117 211c 2121 2126 212b 2130 2135
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=4d2c FF%=2 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` c f i l o r u x } ', ' 4 L d', 'Q1cN1bK', 'RHLNH1R', 'LJHJRN', 'LHDHNR', 'Jh/J?K', 'fLhLJ?K', 'LdPL W', 'LdLJdPJD', '\\L 9h\\L', '$(h&(7)', 'ILjHPjIJjHLlJL', 'PLfILi', 'LN #dPL']
+== pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin 262144 f314b7c11279
+   chunk sha: ['e06b0eeb', '75463937', 'd59233c3', '36f00fab']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=b431 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c2022c3ffff sum2000-FFFF=3d64 FF%=56 low0-1FFF_allFF=True
+      vec: 8332 8337 833c 8341 8346 834b 8350 8355 835a 835f 8364 8369 836e 8373 8378 837d 8382 8387 838c 8391 8396 839b 83a0 83a5 83aa 83af 83b4 83b9 83be 83c3 83c8 83cd 83d2 83d7 83dc 83e1 83e6 83eb 83f0 83f5
+   chunk2 off=0x20000 @2000=fffae77b04ffffdf sum2000-FFFF=93eb FF%=11 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=f29b FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '&@eJ}@', '0 #8v >', '@|B@h@<', 'l`J7J?', 'l`J6J9', 'l`J5J9', 'l`J4J8', 'l`J?JF', 'l`J>JA', 'l`J=JA']
+== pcmhacking/WANA AU1 (N9XL1N6).bin 262144 e3277f297443
+   chunk sha: ['4abcbc07', 'fd99dce9', '717d349b', 'd44df12e']
+   chunk0 off=0x00000 @2000=fffa27feffffffff sum2000-FFFF=70c4 FF%=77 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   chunk1 off=0x10000 @2000=27fe0c208e22ffff sum2000-FFFF=32bd FF%=56 low0-1FFF_allFF=True
+      vec: 8460 8465 846a 846f 8474 8479 847e 8483 8488 848d 8492 8497 849c 84a1 84a6 84ab 84b0 84b5 84ba 84bf 84c4 84c9 84ce 84d3 84d8 84dd 84e2 84e7 84ec 84f1 84f6 84fb 8500 8505 850a 850f 8514 8519 851e 8523
+   chunk2 off=0x20000 @2000=fffae7da05ffffdf sum2000-FFFF=c7a0 FF%=4 low0-1FFF_allFF=True
+      vec: 2072 2075 2078 207b 207e 2081 2084 2087 208a 208d 2090 2093 2096 2099 209c 209f 20a2 20a5 20a8 20ab 20ae 20b1 20b4 20b7 20ba 20bd 20c0 20c3 20c6 20c9 20cc 20cf 20d2 20d5 20d8 20db 20de 20e1 20e4 20e7
+   chunk3 off=0x30000 @2000=fffa27feffffffff sum2000-FFFF=7a83 FF%=99 low0-1FFF_allFF=True
+      vec: 2060 2065 206a 206f 2074 2079 207e 2083 2088 208d 2092 2097 209c 20a1 20a6 20ab 20b0 20b5 20ba 20bf 20c4 20c9 20ce 20d3 20d8 20dd 20e2 20e7 20ec 20f1 20f6 20fb 2100 2105 210a 210f 2114 2119 211e 2123
+   strings: ['` e j o t y ~ ', 'J5J`>J', 'J5JI7J', '!3T&,.', '&d&(7$', '&@eZ~@', '0 #8v >', '@|B@h@<', 'l@J7J?', 'l@J6J9', 'l@J5J9', 'l@J4J8', 'l@J?JF', 'l@J>JA', 'l@J=JA']

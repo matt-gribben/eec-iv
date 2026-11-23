@@ -41,15 +41,15 @@ Reference and test inputs for the 8061/8065 emulator. **These are not BOA Coswor
 | `eec-v/pcmhacking/12NC … (NGIC9Z4).bin` | NGIC9Z4 | eecv-NGIC9. Near-duplicate of `eec-v/dantob/NGIC9/12ZE_NGIC9Z4.256k.bin`: 18 bytes differ, all in the bank-9 VID block. The VID hardware-id reads 1R23ZE, so the 12NC module was reflashed to 12ZE (INFERENCE). |
 | `eec-v/pcmhacking/12XC … (NGIC9X8).bin` | NGIC9X8 | eecv-NGIC9 |
 | `eec-v/pcmhacking/12KD(updated to 22UA) … (NGICA2X).bin` | NGICA2X | eecv-NGICA (hardware-id 2R23UA) |
-| `eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin` | N9XL1N6 | new |
-| `eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin` | N9XJ6D7 | new (hardware-id WR2ADE) |
-| `eec-v/pcmhacking/DNL0_256k.bin`, `Drosos_Stock.bin`, `Stock_Read_Cesar.bin` | CVAF1B7, CVAF1AX, CVAF1B6 | new, one group (same bank 0 and bank 8) |
-| `eec-v/pcmhacking/JCOL_170919c2_NW.bin` | CVAF1XX | CVAF1 code with tuner edits (INFERENCE: VID name plus a small diff). Banks 0 and 8 differ from the other three CVAF1 images by 193 and 168 bytes, bank 9 by 84 to 98. Tuner text in the VID block (FACT). Code checksum still sums to 0. |
-| `eec-v/pcmhacking/Roger_Stock.bin` | MPAL6D2 | new |
-| `unknown-layout/pcmhacking/12ND … (NGIC9N6).bin` | NGIC9N6 | NGIC9 by VID name only (INFERENCE). Banks 0 and 8 are all FF: calibration and VID only, no code. The emulator cannot map it. |
-| `eec-v/eecforum/RUTH/RUTH.bin` | ATAFFE2 | new. Supplied as 221,184 B (sha256 e247ad26…5b3b): banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). The repo copy is padded with FF to the 4 × 64 KB layout of the other 256 KB images (each bank at 0x2000 of its block; bank 1 0xE000-0xFFFF is FF). It maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). That the missing bank-1 top 8 KB was blank on the module is INFERENCE. |
+| `eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin` | N9XL1N6 | eecv-N9XL1 (new group; hardware-id WR2ANA) |
+| `eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin` | N9XJ6D7 | eecv-N9XJ6 (new group; hardware-id WR2ADE) |
+| `eec-v/pcmhacking/DNL0_256k.bin`, `Drosos_Stock.bin`, `Stock_Read_Cesar.bin` | CVAF1B7, CVAF1AX, CVAF1B6 | eecv-CVAF1 (new group; same bank 0 and bank 8) |
+| `eec-v/pcmhacking/JCOL_170919c2_NW.bin` | CVAF1XX | eecv-JCOL (new group of one: its code banks differ from CVAF1's). CVAF1 code with tuner edits (INFERENCE: VID name plus a small diff). Banks 0 and 8 differ from the other three CVAF1 images by 193 and 168 bytes, bank 9 by 84 to 98. Tuner text in the VID block (FACT). Code checksum still sums to 0. |
+| `eec-v/pcmhacking/Roger_Stock.bin` | MPAL6D2 | eecv-MPAL6 (new group) |
+| `unknown-layout/pcmhacking/12ND … (NGIC9N6).bin` | NGIC9N6 | In no group: banks 0 and 8 are all FF (calibration and VID only, no code), so the census cannot place it, and the emulator cannot map it. NGIC9 by VID name and by its bank-1 tables (INFERENCE); a note under eecv-NGIC9 gives the evidence, including a code checksum that no corpus code balances. |
+| `eec-v/eecforum/RUTH/RUTH.bin` | ATAFFE2 | eecv-ATAFF (new group). Supplied as 221,184 B (sha256 e247ad26…5b3b): banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). The repo copy is padded with FF to the 4 × 64 KB layout of the other 256 KB images (each bank at 0x2000 of its block; bank 1 0xE000-0xFFFF is FF). It maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). That the missing bank-1 top 8 KB was blank on the module is INFERENCE. |
 
-No group ledger lists the new images yet. `tools/strategy-catalog/gen.py` names the 12 ungrouped rows (11 `eec-v/pcmhacking/` and RUTH).
+Since 2026-11-23 the group ledgers (`../../<NAME>/group.toml`) list all 12 new EEC-V images, so `tools/strategy-catalog/gen.py` lists no ungrouped EEC-V row. Their census blocks are in `emulator/docs/plans/evidence/eec-v/scan-all.txt` and `survey.txt`.
 
 ## Validation
 

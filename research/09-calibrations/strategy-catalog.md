@@ -19,16 +19,16 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 61. 53 EEC-IV strategies (scheme-3 keys covering 113 images) and 8 EEC-V groups (covering 39 images).
+- **Rows:** 67. 53 EEC-IV strategies (scheme-3 keys covering 113 images) and 14 EEC-V groups (covering 51 images).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 37 | 7 | 44 |
-  | INFERENCE | 7 | 0 | 7 |
+  | FACT | 37 | 10 | 47 |
+  | INFERENCE | 7 | 3 | 10 |
   | CONFLICT | 1 | 1 | 2 |
   | UNKNOWN | 8 | 0 | 8 |
-  | Total | 53 | 8 | 61 |
+  | Total | 53 | 14 | 67 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
@@ -36,7 +36,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 - **Rows.**
   - EEC-IV: one row per identity scheme 3 key in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (113 images, 53 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
-  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 39 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. That gives 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 EEC-V images catalogued on 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH) are in no group yet.
+  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.
 - **Inputs.** Three surveys of 2026-11-20, merged here:
   - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);
   - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);
@@ -53,8 +53,8 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
 - **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups: `<NAME>/group.toml`), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 39 census images and the other 11 EEC-V catalog rows are the ones it lists as ungrouped, that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 61 unique keys (53 v3, 8 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 39.
-- **Privacy.** Two EEC-V images carry a VIN in their VID block, and one carries a tuner's contact string. They were decoded offline and are not reproduced here.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 51 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 67 unique keys (53 v3, 14 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 51.
+- **Privacy.** Five EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL and ATAFF's RUTH), and two carry a tuner's contact string (MPON and JCOL). They were decoded offline and are not reproduced here.
 
 ### Columns that are the same for every EEC-IV row
 
@@ -129,10 +129,16 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 55 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
 | 56 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | V1 core |
 | 57 | [`eecv-CQAB1`](#eecv-cqab1) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
-| 58 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 9 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | V1 core |
-| 59 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 1 | AU Falcon ute, dedicated LPG | FACT | 6 (F) | UNKNOWN | no | V1 core |
+| 58 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | V1 core |
+| 59 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | V1 core |
 | 60 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | V1 core |
 | 61 | [`eecv-RZASA`](#eecv-rzasa) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | V1 core |
+| 62 | [`eecv-ATAFF`](#eecv-ataff) | ATAFF | 1 | Mondeo Mk2 (Europe, Genk-built 1996), engine unknown | INFERENCE | UNKNOWN (U) | UNKNOWN | no | V1 core |
+| 63 | [`eecv-CVAF1`](#eecv-cvaf1) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | V1 core |
+| 64 | [`eecv-JCOL`](#eecv-jcol) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | V1 core |
+| 65 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
+| 66 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | V1 core |
+| 67 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | V1 core |
 
 ## Strategies
 
@@ -1902,15 +1908,15 @@ Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target ba
 
 #### eecv-NGIC9
 
-**NGIC9**, EEC-V, 9 images: `eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin`, `eec-v/dantob/NGIC9/12BE_NGIC9B3.256k.bin`, `eec-v/dantob/NGIC9/12BF_NGIC9BE.256k.bin`, `eec-v/dantob/NGIC9/12CD_NGIC9CF.256k.bin`, `eec-v/dantob/NGIC9/12FD_NGIC9F9.256k.bin`, `eec-v/dantob/NGIC9/12VC_NGIC9V7.256k.bin`, `eec-v/dantob/NGIC9/12WD_NGIC9WG.256k.bin`, `eec-v/dantob/NGIC9/12ZE_NGIC9Z4.256k.bin`, `eec-v/dantob/NGIC9/22AB_NGIC9AJ.256k.bin`.
+**NGIC9**, EEC-V, 12 images: `eec-v/dantob/NGIC9/12AF_NGIC9A5.256k.bin`, `eec-v/dantob/NGIC9/12BE_NGIC9B3.256k.bin`, `eec-v/dantob/NGIC9/12BF_NGIC9BE.256k.bin`, `eec-v/dantob/NGIC9/12CD_NGIC9CF.256k.bin`, `eec-v/dantob/NGIC9/12FD_NGIC9F9.256k.bin`, `eec-v/dantob/NGIC9/12VC_NGIC9V7.256k.bin`, `eec-v/dantob/NGIC9/12WD_NGIC9WG.256k.bin`, `eec-v/dantob/NGIC9/12ZE_NGIC9Z4.256k.bin`, `eec-v/dantob/NGIC9/22AB_NGIC9AJ.256k.bin`, `eec-v/pcmhacking/12BE AU3 (NGIC9B3).bin`, `eec-v/pcmhacking/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`, `eec-v/pcmhacking/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin`.
 
-Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all nine (sha prefixes 1edd26dd, bbfecb80).
+Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all twelve (sha prefixes 1edd26dd, bbfecb80); 6955 instructions, bank 8 6828 (identical in all twelve).
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
 | Strategy name | NGIC9 (VID text NGIC9xx.HEX) | FACT | ROM, DT |
-| Catch codes | 12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12ZE, 22AB (file-name prefixes) | FACT | SPUD, DT |
-| Vehicle | Ford Falcon (AU series, INFERENCE from trims and dates): sedan and ute; Forte/Futura/S, Ghia VCT, XR6 HP, XR6 VCT, Tickford dual fuel | FACT | DT, SPUD |
+| Catch codes | 12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12XC, 12ZE, 22AB (file-name prefixes, and the VID hardware-id fields 1R23xx/2R23xx agree; the pcmhacking file named 12NC holds the 12ZE calibration, VID 1R23ZE) | FACT | SPUD, DT, ROM, CAT |
+| Vehicle | Ford Falcon (AU series, INFERENCE from trims and dates): sedan and ute; Forte/Futura/S, Ghia VCT, XR6 HP, XR6 VCT (manual and auto), Tickford dual fuel | FACT | DT, SPUD |
 | Years | 2000-2002 (VID copyright years) | FACT | ROM |
 | Market | Australia | FACT | DT, SPUD |
 | Engine code | std, HP, VCT and LPG variants of the 4.0 I6 (22AB: VCT [DT] vs I6 [SPUD]) | FACT | DT, SPUD |
@@ -1927,43 +1933,53 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all nine (sh
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no': 0900-09FF and most of 0C00-0C7F swept as RAM | FACT | DCL, WS |
 | DUCE | HLOS/DUCE registers 0F62-0F6E | FACT | WS |
-| PATS | PATS in the PCM, on in all nine: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM, DT |
+| PATS | PATS in the PCM, on in all twelve: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM, DT |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; NGIC9A5 boots through banking to the I/O-expander poll | FACT | EV |
 
-- Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).
+- Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12XC VCT auto 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).
 - AU production September 1998 to September 2002 (search summary) [WP-AU].
+- pcmhacking images (2026-11-23) [CAT][ROM]: '12BE AU3 (NGIC9B3)' is dantob 12BE with 12 VID bytes changed; '12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4)' is dantob 12ZE with 18 VID bytes changed (VID hardware id 1R23ZE; INFERENCE: a 12NC module reflashed to 12ZE; the member's conflict gives the vehicle evidence); '12XC AU3 VCT I6 Auto Sedan(NGIC9X8)' is a new calibration. All three sum to 0000 under the NGIC9 checksum ranges, and their PATS bytes are those of the nine [RUN][PATS].
+- Series and revision: fordmods lists '12XB - AU Series 2 xr6 vct auto. (adaptive shift)', and SPUD says the final letter of a code is the revision, so 12XC reads as a later revision of the XR6 VCT auto code (INFERENCE) [FMW][SPUD]. TI lists 12BE under its AU Series 2 binaries ('6 Cyl Intech Auto NGIC9 12BE') [TI]. Its 3.45 axle is from dantob only, not read from the ROM [DT].
+- Fuel bytes [ROM], named in dantob's NGIC9_dir.txt as LPG_AVAILABLE (1:4299) and DEDICATED_LPG (1:429A) [DT]: 1:4299/1:429A/1:7F62 read 00 00 00 in the petrol images, 01 00 00 in 12ZE and the 12NC file (dual fuel), and 01 01 01 in NGICA 22VA, NGICA's 12KD image and 12ND (dedicated LPG).
+- 12ND (pcmhacking file '12ND = 9-2001 LPG Dedicated AU2 1Tonner Auto updated to 12ZE (NGIC9N6)', roms/public/unknown-layout, catalog.tsv row 169) is not a member: banks 0 and 8 are all FF, so the census cannot place it and it is in no group [CAT][ROM]. VID 'NGIC9N6.HEX*', hardware id '1R23ND *', 'Copyright Ford Motor Co. 2000'; 9:FF13 = 00; 1:20C3 = 01, as in all NGIC9/NGICA images (what reads it is in the missing bank 8) [ROM].
+- 12ND and NGIC9 (INFERENCE): its bank 1 has the NGIC9/NGICA layout (1:2000 = 27 FE 0C 20, vectors 86A4 86A9 ...), and 1:8000-9FFF is byte-identical to every NGIC9 member while NGICA 22VA differs there in 91 bytes. Bank 9 below the VID is also NGIC9's, but that is only a 283-byte stub at 9:2001-2127 that differs from NGICA's in two jump displacements. Its other calibration values are nearest NGICA 22VA (759 bytes), then NGICA's 12KD image (1127) and NGIC9 12ZE (1601); at 65 bytes where the two families differ it takes NGICA's value, all in 1:2090-7F67, which fits dedicated-LPG calibration values rather than code lineage [ROM][RUN].
+- 12ND checksum, CONFLICT with membership: the code sum 8:2000-FFFF + 1:2000-9FFF + 0:2000-FFFF + 9:2000-FEFF with 12ND's banks 1 and 9 is 2A09 on the banks 0 and 8 of every NGIC9 image (all twelve are identical), and AC3E on NGICA's; no image in the corpus gives 0000. Every NGIC9 bank 1 sums to AB60 over 1:2000-9FFF and 12ND's to D569, so the whole gap is in bank 1. Two readings, neither shown: bank 1 was changed after the checksum was balanced, or the car's banks 0 and 8 were an NGIC9 code level not in the corpus that keeps the table layout [RUN].
+- 12ND vehicle: its fuel bytes are the dedicated-LPG pattern (FACT, above); SPUD lists '12ND | | Automatic | LPG' [SPUD]; dantob lists '12ND ?? ?? ?? ??' [DT]. 'AU2 1Tonner' (a Series II cab chassis) and '9-2001' come from the file name only, and no source places dedicated LPG on a one-tonner. Its file name says 'updated to 12ZE', but the bytes are not 12ZE: VID NGIC9N6 / 1R23ND, and bank 1 differs from 12ZE's in 1601 bytes [ROM]. The dedicated LPG Falcon was launched as 'available only with an automatic transmission' [GA-LPG], though dantob lists 12MC as a dedicated-LPG manual [DT].
 
 #### eecv-NGICA
 
-**NGICA**, EEC-V, 1 image: `eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin`.
+**NGICA**, EEC-V, 2 images: `eec-v/dantob/NGIC9/22VA_NGICA2Z.256k.bin`, `eec-v/pcmhacking/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin`.
 
-Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks differ (bank 0 22b29cc9, bank 8 547347ee).
+Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks differ (bank 0 22b29cc9, bank 8 547347ee); banks 0 and 8 byte-identical in both images (22VA, 12KD/22UA), and their scan blocks are equal line for line.
 
 | Field | Value | Label | Sources |
 |---|---|---|---|
-| Strategy name | NGICA (VID text NGICA2Z.HEX; read as strategy NGICA plus calibration 2Z) | INFERENCE | ROM |
-| Catch codes | 22VA | FACT | DT, SPUD |
-| Vehicle | Ford Falcon (AU) ute, dedicated LPG | FACT | DT, SPUD |
-| Years | 2002 (VID copyright) | FACT | ROM |
+| Strategy name | NGICA (VID text NGICA2Z.HEX in 22VA and NGICA2X.HEX in the 12KD image; read as strategy NGICA plus calibrations 2Z and 2X) | INFERENCE | ROM |
+| Catch codes | 22VA, 22UA (22VA by its file name, listed [DT][SPUD]; 22UA for the pcmhacking image named '12KD(updated to 22UA)': its VID hardware-id field reads 2R23UA, and that field's last two characters equal the catch code in all ten dantob NGIC9/NGICA images, but no list names 22UA under NGICA) | INFERENCE | DT, SPUD, ROM, CAT |
+| Vehicle | Ford Falcon (AU), dedicated LPG: ute (22VA [DT]); wagon (the image named 12KD updated to 22UA: pcmhacking file name 'Dedicated LPG Wagon'; [DT] 12KD 'dedicated LPG wagon/ute?', 22UA no body given) | INFERENCE | DT, CAT |
+| Years | 2002 (VID copyright in both images: the date of the software; the wagon's module was 12KD before the update, so the car may be older) | FACT | ROM |
 | Market | Australia | FACT | DT, SPUD |
-| Engine code | dedicated LPG 4.0 I6 | FACT | DT |
+| Engine code | dedicated LPG 4.0 I6: the fuel bytes 1:4299/1:429A/1:7F62 read 01 01 01 in both images, the bytes dantob names LPG_AVAILABLE and DEDICATED_LPG [ROM][DT]; 'lpg 4.0' for 22VA and 22UA, 'dedicated' in the 22VA and 12KD rows [DT] vs 'I6' for 22VA, 22UA and 12KD [SPUD], which gives 'LPG' for other codes such as 12ND, 12LD and 22TA | FACT | ROM, DT, SPUD |
 | Displacement (L) | 4.0 | FACT | DT |
 | Cylinders | 6 | FACT | SPUD |
 | Valves | UNKNOWN | UNKNOWN | MS, CT |
 | Aspiration | naturally aspirated | INFERENCE | GK |
-| Fuel metering | dedicated LPG | FACT | DT |
-| Transmission | automatic, 3.23:1 | FACT | DT, SPUD |
-| Part no. / module | VID hardware-id field 2R23VA | FACT | ROM |
+| Fuel metering | dedicated LPG (fuel bytes 01 01 01 at 1:4299/1:429A/1:7F62 in both images) | FACT | DT, ROM |
+| Transmission | automatic in all ([DT], [SPUD]); axle 3.23:1 for 22VA, 'probably 3.23:1' for 12KD, not given for 22UA [DT] | FACT | DT, SPUD |
+| Part no. / module | VID hardware-id field 2R23VA (22VA), 2R23UA (12KD image) | FACT | ROM |
 | Processor | 8065 | FACT | EV, CAT |
 | Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders) | FACT | EV |
-| Checksum | sums to zero under the real bank order [EV] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, CAT |
+| Checksum | sums to zero under the real bank order [EV]; re-run 2026-11-23: 0000 in 22VA and in the 12KD image (8:2000-FFFF + 1:2000-9FFF + 0:2000-FFFF + 9:2000-FEFF), with the same 10 passing bank orders [RUN] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EV, RUN, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
 | DCL / CART | 'no' (as NGIC9) | FACT | DCL |
 | DUCE | HLOS/DUCE registers 0F62-0F6E (as NGIC9) | FACT | WS |
-| PATS | PATS in the PCM, on: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM |
+| PATS | PATS in the PCM, on in both images: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM |
 | Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
 
 - eec-v.md expects a different V3 strategy id from NGIC9 [EV].
+- The 12KD image (pcmhacking.net, file name '12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X)') is the 22UA calibration by its VID: NGICA2X.HEX, hardware-id 2R23UA. Against 22VA it differs in 401 bytes of bank 1 (1:2004-1:740D) and 16 bytes of bank 9 (9:FF0C, 9:FF18, 9:FF1D-FF2A, all in the VID block); its PATS bytes (every bank-1 address of [PATS] section 1) are those of 22VA [ROM][RUN].
+- Per catch code [DT] BIN-DECODER.txt: 12KD lpg 4.0 auto, 'dedicated LPG wagon/ute? probably 3.23:1'; 22UA lpg 4.0 auto, no axle or body; 22VA lpg 4.0 auto 3.23:1 dedicated LPG ute. [SPUD] lists all three as Automatic, I6.
+- GoAuto, July 2000: 'The LPG-powered newcomers will be offered in Forte and Futura sedan and wagon configuration, and also in Falcon S sedan guise', 'available only with an automatic transmission' [GA-LPG].
 
 #### eecv-RZAU1
 
@@ -2032,6 +2048,229 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 - A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.
 - The VID block holds a 17-character VIN; it is not reproduced here.
 
+#### eecv-ATAFF
+
+**ATAFF**, EEC-V, 1 image: `eec-v/eecforum/RUTH/RUTH.bin`.
+
+Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, bank 8 909, bank 9 1436; ROMBANK 0:47, 1:81, 8:10, 9:7; code in banks 0, 8 and 9 (sha prefixes bank 0 6a589cea, bank 8 b858f100; bank 9 code 9:2000-FEFF e0cba898); no bank matches any other EEC-V image [EVC][RUN].
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | ATAFF (VID text ATAFFE2.HEX; read as strategy ATAFF plus calibration E2, as NGICA2Z is read; no source lists ATAFF) | INFERENCE | ROM |
+| Catch codes | RUTH (from the folder and the file name; no label, listing or VID field gives it, and it may be only the uploader's name for the dump) | INFERENCE | RD, CAT |
+| Vehicle | Ford Mondeo (second generation), built at Genk: the VID's VIN field (9:FF80, where the RZASA, RZAU1 and MPAL6 images hold a 17-character VIN) holds 11 characters that read as positions 7-17 of a Ford of Europe VIN: 7 = G (Ford of Germany own assembly), 8 = B (Halewood/Genk/Sao Bernado; Genk for a Ford of Germany car), 9 = B (Mondeo/Cougar; the Cougar came later), 10 = A (model variant), 11 = T (1996), 12 = T, 13-17 serial (not reproduced). The hardware-id field 97BB is the 12A650 prefix of Mondeo Mk2 engine computers [EBM] (search summary; both listings refuse a direct fetch); FS1 also lists 97BB-12A650 parts for the 1997-98 US Contour and Mystique | INFERENCE | ROM, WMP, EBM, FS1 |
+| Years | 1996 (VID copyright: the date of the software, not the car's build year) | FACT | ROM |
+| Market | Europe (a Ford of Europe VIN, Ford of Germany own assembly at Genk) | INFERENCE | ROM, WMP |
+| Engine code | UNKNOWN: no source names ATAFF, RUTH or 97BB-12A650-ME (searched: "ATAFF" Ford, ATAFF/ATAFFE2 with Mondeo/Cougar/Scorpio, "Ford ECU RUTH 97BB-12A650", "RUTH" "12A650", "97BB-12A650-ME", 97BB12A650ME on ebay, eecforum RUTH; CoreTuning, the Moates lists and cross reference). 97BB-12A650 listings cover Mondeo 1.8 petrol, 1.8 TD and Contour/Mystique 2.0 and 2.5, so the prefix does not give the engine | UNKNOWN | CT, MS, MX, FS1, EBM |
+| Displacement (L) | UNKNOWN, as engine_code | UNKNOWN | CT, MS, FS1, EBM |
+| Cylinders | UNKNOWN (not read from the ROM: no group has a cylinder count from 8065 code yet; no source gives the engine) | UNKNOWN | ROM, CT, FS1, EBM |
+| Valves | UNKNOWN: the engine is not known | UNKNOWN | CT, MS |
+| Aspiration | UNKNOWN: naturally aspirated if petrol (no petrol Mondeo Mk2 engine was turbocharged, general knowledge), but the engine and fuel are not known | UNKNOWN | GK |
+| Fuel metering | UNKNOWN: no ATAFF definition was found; the calibration was not decoded | UNKNOWN | CT, MS |
+| Transmission | UNKNOWN: no listing for this part number or catch code was found; the gearbox tables were not read | UNKNOWN | CT, FS1, EBM |
+| Part no. / module | 97BB-12A650-ME: the VID hardware-id field reads '97BBME *' (FACT, bytes 9:FF14), read as prefix 97BB plus suffix ME, as the CDAN4 and CDAN6 VID part fields are their FS1 part numbers; hardware type UNKNOWN; no listing for the -ME suffix was found | INFERENCE | ROM, FS1, EBM |
+| Processor | 8065 | FACT | EV, CAT, ROM |
+| Banks | 4 banks, 256 KB as padded (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows 8 orders); code in banks 0, 8 and 9, calibration in bank 1, VID at 9:FF06. The supplied dump was 221184 bytes: banks 0, 8, 9 as 56 KB and bank 1 as 48 KB (1:2000-DFFF); the repo copy puts each bank at 0x2000 of a 64 KB slot, so 1:E000-FFFF is FF from the padding | FACT | EV, ROM, CAT, RD |
+| Checksum | sums to zero under [0, 1, 8, 9]: the loop at 8:7E43 sums 8:2000-FFFF, 1:2000-9FFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (cksum2.py and a direct word sum; tests/eec_v.rs proof 2 covers it); the padded 1:E000-FFFF is outside the summed range [RUN][ROM] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, ROM, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | 'no' by the window-scan rule in one idle start-up run (5,964,877 instructions, 180 watchdog resets, 2026-11-23): no access to the CART control registers was seen; the only CART-range accesses are 1220/1222, on a page also used as RAM. The run kept restarting and never reached 0:5A1D, the EBC helper that statically uses 0F00/0F01 (the EBC on an 81C66, as the PATS query uses it) | FACT | RUN, WS, ROM |
+| DUCE | DUCE/HLOS window 0F40-0F6E used (DCO0-7 at 0F40-0F5E and HLOS 0F61-0F6E written by start-up code) | FACT | RUN, WS |
+| PATS | PATS by a query to a separate module, in CDAN4's design (INFERENCE by the match below; the code paths are FACT from a static trace, nothing has run). Query descriptor 1:7F3A = 8E 52 43 97 00 91 BE 35 (header 43 97, callback 0:35BE); the callback reads EBC register 0x00 through helper 0:5A1D (0F00/0F01), accepts 00, 01 or 7F into 0x08F6 and clears 0x08AA bit 4; retry cycler 72/52/32 at 0:4D7C; state 0x08F4 (0-4, CDAN transitions at 0:4806-0:495E, timeout 0x400, wait cal [Rf6+1A] = 1:36F8 = 500, first-poll cal [Rf0+8] = 1:2068 = 8); verdict 0x08F5 sent in descriptor 1:7F33 = 8C 02 41 93 21 F5 08; P1260 and U1451 words at 1:7B52/1:7B54. Unlike CDAN4, the switch is cal byte 1:2067 ([Rf0+7]; Rf0 = 0x2060 from the table at 8:2062, loaded at 8:F062), read at 8:238E (boot), 0:47D4 (task head) and 0:3AEB (cut gate); it is 01, so PATS is on. R60 bit 3 is set at 0:48A4 (the task), 0:47EF (when R58 bit 7 is set, which also sets the counter to 4 at 0:4802) and 8:2397 (boot). Boot keeps it set when the start counter 0x08F7 is 4 or more, else clears it and counts up; authorising (0:4859-0:485C) clears R60 bit 3 and the counter. With R60 bit 3 set and the switch on, the gate at 0:3AE5-0:3AF1 sets R82 bit 6 (R60 bit 2 also sets it). INFERENCE: R60 bit 3 is the immobilised flag, and the image can start immobilised after 4 starts without an answer if 0x08F7 survives power-off. What R82 bit 6 stops, what R58 bit 7 means and whether 0x08F7 is in KAM are not traced. VID byte 9:FF13 = 00; its readers were not traced. Emulator (untested): patch 1:2067 to 00 and restore the zero code checksum, or hold 0x08F6 = 0x7F and 0x08F7 = 0 | INFERENCE | PATS, ROM |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum (tests/eec_v.rs proof 2); no 8065 interrupts, timers or HSO | FACT | EV, RUN |
+
+- Owner-supplied from eecforum; the download URL was not recorded [RD]. The dump held bank 1 only to 1:DFFF; 1:A000-DFFF of the dump is all FF, which supports the INFERENCE that the missing 8 KB was blank on the module [RD][ROM].
+- The VID VIN field (9:FF80) holds 11 characters padded with spaces, not the 17 the RZASA, RZAU1 and MPAL6 images hold; it reads as a Ford of Europe VIN without its first six characters [ROM][WMP]. The serial is not reproduced here.
+- 9:FF95 holds '*0R0' (FACT, bytes); its meaning is UNKNOWN. 9:FFFD-FFFF = 11 D4 91 [ROM].
+- The nearest existing banks are far off: bank 0 differs from NGIC9 12AF in 37342 bytes, bank 8 from NGICA 22VA in 56000, bank 9 from NGIC9 12ZE in 28802 [RUN].
+- CoreTuning lists strategy ATAN0 for the 1998 Contour, Mondeo and Mystique 2.0 and 2.5 [CT]; ATAFF shares the AT prefix but no list names it. Moates offers ATAN0.def only [MS].
+- A European-market EEC-V image with the CDAN-style PATS query; [PATS] section 4 leaves open whether European modules use SCP [ROM].
+- The census's 8061 reset-path walk stops at 8:21E5 (a ROMBANK prefix, 0x10) after 151 instructions; a boot through banking to the I/O-expander poll has not been tested for RUTH [EVC].
+
+#### eecv-CVAF1
+
+**CVAF1**, EEC-V, 3 images: `eec-v/pcmhacking/DNL0_256k.bin`, `eec-v/pcmhacking/Drosos_Stock.bin`, `eec-v/pcmhacking/Stock_Read_Cesar.bin`.
+
+Census grouping (FACT, [EVC][ROM]): 8476 instructions: bank 0 4937, bank 8 1206, bank 9 2289 (identical in all three); banks 0 and 8 byte-identical (sha prefixes 57e64341, 1b4f6717), bank 9 identical below the VID block (9:2000-FEFF 78b97f6d). No bank matches any other EEC-V image: the nearest bank 0 among the 39 earlier images is RZAU1 CBR2, 55962 bytes different [EVC][RUN].
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | CVAF1 (VID text CVAF1B7.HEX, CVAF1AX.HEX, CVAF1B6.HEX) | FACT | ROM, CT, MC, MS |
+| Catch codes | DNL0, BNQ0, MEZ0: CVAF1B7 = DNL0, CVAF1AX = BNQ0, CVAF1B6 = MEZ0 [CT], and each VID part field is the FS1 part number for that code [FS1]; DNL0 is also the file name | FACT | ROM, CT, FS1, MC |
+| Vehicle | Ford Mustang GT: strategy CVAF1 is '1999-2000 \| Mustang \| GT \| 4.6L 2V' for all 26 of its catch codes [MC] and 'Mustang,4.6L' for all 22 of its calibrations [CT]; DNL0, BNQ0 and MEZ0 are each 'Mustang GT' [FS1] | FACT | MC, CT, FS1 |
+| Years | 1999-2000 for the strategy [MC][CT]. Model year per image: DNL0 2000, BNQ0 2000, MEZ0 1999 [CT][FS1]. The VID copyright year, which dates the calibration file and is not a model year: DNL0 2000, BNQ0 1999, MEZ0 2000 [ROM] | FACT | MC, CT, FS1, ROM |
+| Market | US: emissions 'LEV (Low Emission Vehicle)' for DNL0 and BNQ0, 'Federal' for MEZ0 | INFERENCE | FS1 |
+| Engine code | 4.6 Modular SOHC 2V: '4.6L 2V' [MC]; VIN engine code X is 'SOHC 2V' for the 'Mustang GT ('96-'04)' [VIN] | INFERENCE | MC, VIN |
+| Displacement (L) | 4.6 | FACT | MC, CT, FS1 |
+| Cylinders | 8 ('8 Cyl 4.6 L GAS' for YU7Z-12A650-CMA [FPD], which FS1 gives as the other part number of DNL0's YU7A-12A650-CMA [FS1]; the bank-1 DTC table 1:8E06-1:8FAD lists misfire codes P0301-P0308 [ROM]) | FACT | FPD, FS1, ROM |
+| Valves | 2 per cylinder ('4.6L 2V') | FACT | MC |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | MAF: the bank-1 DTC table lists P0102/P0103 (MAF circuit low/high); it also lists P0106-P0108 (MAP/BARO), so this rests on the MAF codes being present; the MAF code is not traced | INFERENCE | ROM |
+| Transmission | per catch code: DNL0 manual, BNQ0 automatic, MEZ0 manual [FS1] | FACT | FS1 |
+| Part no. / module | the VID hardware-id field is the 12A650 part number: DNL0 YU7A-12A650-CMA, BNQ0 YR3F-12A650-CA, MEZ0 XU7A-12A650-ADA [ROM][FS1]. FS1 hardware codes 'MLC-462 & MLC-462A' (DNL0, MEZ0) and 'MLC-461' (BNQ0), module type 'FD-F11/FD-F12 (EEC-V)' | FACT | ROM, FS1 |
+| Processor | 8065 | FACT | CAT, RUN |
+| Banks | 4 banks, 256 KB, file order [0, 1, 8, 9]; code in banks 0, 8 and 9 (census 4937, 1206 and 2289 instructions, 44 in bank 1), calibration in bank 1, VID at 9:FF06. The code checksum allows 2 orders, [0, 1, 8, 9] and [8, 1, 0, 9]; the loader picks [0, 1, 8, 9] by its content rules (INFERENCE, a strong one, per [EV] conflict K7) | FACT | EVC, ROM, RUN, EV |
+| Checksum | sums to zero under the real bank order: the loop at 8:774A sums bank 8 2000-FFFF, bank 1 2000-DFFF, bank 0 2000-FFFF and bank 9 2000-FEFF, and the total is 0000 in all three images; eec-run: 'code checksum sums to 0' [RUN] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, CAT |
+| Ignition | coil per cylinder, 8 coils (INFERENCE: the bank-1 DTC table lists P0350 and the eight coil codes P0351-P0358, coils A to H); how the coils are fired is not traced (no 8065 HSO model yet), and no fetched source states it | INFERENCE | ROM, EV |
+| DCL / CART | 'no' by the window-scan rule: no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; 0900-09FF swept as RAM (idle run on the 8065 core, about 6.1M instructions, each of the three images) | FACT | RUN, WS |
+| DUCE | DUCE/HLOS window 0F40-0F6E used in the idle run, with 0C00-0C41 and 0C80-0C95 (the RZASA footprint in scan-8065.tsv) | FACT | RUN, WS |
+| PATS | not traced. P1260 is in the bank-1 DTC table at 1:8E1E (FACT), so the strategy can report an immobilised state. None of the traced designs is present, in any bank of any member: no NGIC9 'cmpb R0,[Rf0+63]' reader, no RZASA SET/CLEAR helper, fuel-cut test, CRC init 0x3791 or SCP report '41 93 06', no CDAN task, fuel-gate or boot switch pattern and no '43 97' header (FACT; a control run found these patterns in CBR2 and 12AF). VID byte 9:FF13 is 00 in all three; its readers are not traced. The design, enable and immobilised flag are open trace work, starting from the code that sets the P1260 entry | INFERENCE | ROM, RUN, PATS |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO. All three run 5M instructions from reset with no illegal opcode and no fetch outside ROM (121 watchdog resets) | FACT | EV, RUN |
+
+Per catch code:
+
+| Image | VID [ROM]: calibration, part field, copyright | CoreTuning [CT] | Moates chart [MC] | FS1 [FS1] | Verdict |
+|---|---|---|---|---|---|
+| DNL0_256k | CVAF1B7, YU7ACMA, 2000 | 'Mustang,4.6L,2000,CVAF1B7,DNL0,CVAF1' | 'CVAF1 \| DNL0 \| 1999-2000 \| Mustang \| GT \| 4.6L 2V' | YU7A-12A650-CMA, 2000 Mustang GT 4.6L, Manual, LEV, MLC-462 & MLC-462A | FACT: 2000 Mustang GT 4.6 2V, manual |
+| Drosos_Stock | CVAF1AX, YR3FCA, 1999 | 'Mustang,4.6L,2000,CVAF1AX,BNQ0,CVAF1' | 'CVAF1 \| BNQ0 \| 1999-2000 \| Mustang \| GT \| 4.6L 2V' | YR3F-12A650-CA, 2000 Mustang GT 4.6L, Automatic, LEV, MLC-461 | FACT: catch code BNQ0; 2000 Mustang GT 4.6 2V, automatic |
+| Stock_Read_Cesar | CVAF1B6, XU7AADA, 2000 | 'Mustang,4.6L,1999,CVAF1B6,MEZ0,CVAF1' | 'CVAF1 \| MEZ0 \| 1999-2000 \| Mustang \| GT \| 4.6L 2V' | XU7A-12A650-ADA, 1999 Mustang GT 4.6L, Manual, Federal, MLC-462 & MLC-462A | FACT: catch code MEZ0; 1999 Mustang GT 4.6 2V, manual |
+
+- DNL0 and MEZ0 (both manual [FS1]) differ by 13 bytes, all in bank 1 (1:2004-200A, 1:7CF2-7CF5, 1:8A4C-8A53), and in the VID block; BNQ0 (automatic) differs from both by 676 bank-1 bytes [RUN][ROM].
+- The pcmhacking image JCOL_170919c2_NW is CVAF1 code with tuner patches (INFERENCE: VID text CVAF1XX.HEX and a small diff). Its banks 0 and 8 differ from these three by 193 and 168 bytes, so the census puts it in a group of its own, eecv-JCOL [EVC][ROM].
+- CVAF1 is also one of the eecanalyzer EEC-V folders not imported [EA]; Moates lists 'CVAF1.def (edit only)' [MS].
+
+#### eecv-JCOL
+
+**CVAF1 with patched code**, EEC-V, 1 image: `eec-v/pcmhacking/JCOL_170919c2_NW.bin`.
+
+Census grouping (FACT, [EVC][ROM]): 8535 instructions: bank 0 4937, bank 1 44, bank 8 1265, bank 9 2289 [EVC]. Against stock CVAF1 (8476): banks 0 and 8 differ by 193 and 168 bytes, so not in CVAF1 by the census rule; the 59 more bank-8 instructions (and 5 more ROMBANK 0 prefixes, 73 against 68) are the added routine at 8:FF57-FFFF [RUN]. Bank hashes 2ec594a4, a3e79688, 5673d05d, 91dfb527.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | CVAF1 with patched code (VID text CVAF1XX.HEX: strategy CVAF1, the calibration suffix overwritten with XX; a tuner's copy of CVAF1, by the VID name and a small diff from the stock CVAF1 images) | INFERENCE | ROM, RUN, CT |
+| Catch codes | JCOL_170919c2_NW (a file name, not a catch code): JCOL is not a catchword in the CoreTuning list or the Moates chart, and no FS1 or eBay result names it | INFERENCE | CT, MC, FS1, ROM |
+| Vehicle | Ford Mustang 4.6L: every CoreTuning CVAF1 row is 'Mustang,4.6L' (22 rows) [CT]. This image's VID block holds a VIN (not reproduced) whose decode is a Mustang GT or Bullitt coupe: model code P42 in the Mustang coupe row ('GT ('94-'04)', 'Bullitt ('01)'), engine X 'SOHC 2V ... Mustang GT ('96-'04), Mustang Bullitt ('01)' [VIN]. The decode is INFERENCE (position-aligned table); a tuner wrote the VIN; that the image is CVAF1 is INFERENCE | INFERENCE | CT, VIN, ROM |
+| Years | 1999-2000 for the strategy (the 22 CoreTuning CVAF1 rows give 1999 and 2000) [CT]; this image has no Ford copyright year (a tuner's text replaces it at 9:FF63) [ROM]; the VIN year code '1' is 2001 [GK]. CoreTuning has no 2001 Mustang 4.6L rows at all, so it does not say which strategy 2001 used; INFERENCE: CVAF1 flashed into, or kept on, a 2001 car | INFERENCE | CT, ROM, VIN, GK |
+| Market | North America (VIN WMI 1FA 'Ford passenger car', plant F 'Dearborn Assembly (Dearborn, Michigan) through 2004 model year') | INFERENCE | VIN, ROM |
+| Engine code | VIN engine code X (4.6L Modular SOHC 2V) | INFERENCE | VIN, ROM |
+| Displacement (L) | 4.6 (every CVAF1 row [CT]; VIN engine code X [VIN]) | INFERENCE | CT, VIN |
+| Cylinders | 8 (4.6L Modular V8; the bank-1 DTC table lists P0301-P0308, as stock CVAF1) | INFERENCE | CT, ROM, GK |
+| Valves | 2 per cylinder (SOHC 2V, from the VIN engine code X) | INFERENCE | VIN |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | MAF: the bank-1 DTC table lists P0102/P0103 (MAF circuit), as stock CVAF1; the MAF code is not traced | INFERENCE | ROM |
+| Transmission | leans automatic: the calibration base is the automatic CVAF1AX image (BNQ0, YR3F-12A650-CA, 'Transmission Automatic' [FS1]). At the 676 bank-1 bytes where BNQ0 and DNL0 (manual, same year and emissions) differ, JCOL has BNQ0's value at 428 and DNL0's at 58; tables such as 1:2A60-2A6F, 1:2ACC-2AD7 and 1:3606-363D equal BNQ0's [ROM]. One automatic reference image, and the tuner may have changed the gearbox | INFERENCE | ROM, FS1, RUN |
+| Part no. / module | UNKNOWN: the VID hardware-id field 9:FF13-FF1B is all FF (blank; the stock CVAF1 images have 00 then a part field there). A sibling's part field is not borrowed: bank 1 differs from each stock CVAF1 image by 3767-4137 bytes | UNKNOWN | ROM |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 banks, 256 KB, bank order [0, 1, 8, 9] (INFERENCE, a strong one, per [EV] conflict K7; the checksum passes for [0,1,8,9] and [8,1,0,9] [RUN]); the census walk reaches code in banks 0, 8 and 9 (4937, 1265, 2289 instructions; 44 in bank 1); VID at 9:FF06 | FACT | EV, EVC, ROM, RUN |
+| Checksum | sums to zero under the real bank order: word sum of 8:2000-FFFF, 1:2000-DFFF, 0:2000-FFFF and 9:2000-FEFF = 0000, checksum loop at 8:774A [RUN]; the tuner rebalanced it \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, ROM, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet); the DTC table is stock CVAF1's, which lists the coil codes P0351-P0358 | UNKNOWN | EV |
+| DCL / CART | 'no' by the window-scan rule in an idle run (no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; 83 window addresses hit, 147 watchdog resets). A static linear disassembly finds stores to 0F00, 0F01 and 0F1F (0:548F-0:63DE), which the run did not reach; on an 81C66 0F00-0F3F is the EBC, not a CART [WS] | FACT | RUN, WS, ROM |
+| DUCE | DUCE/HLOS window 0F40-0F6E used in the idle run (DCO writes to 0F40-0F5E, HLOS 0F61-0F6E), as stock CVAF1 | FACT | RUN, WS |
+| PATS | a PATS DTC, design not traced: P1260 is in the bank-1 DTC table at 1:8E1E, as in stock CVAF1 (8:A3B4 holds the word 1260 only as an operand). None of the three traced designs' byte patterns is present (NGIC9 'cmpb R0,[Rf0+63]'; RZASA SET/CLEAR helpers and CRC init 0x3791; CDAN task, fuel-gate and boot switch patterns) [PATS]. The design, switch and immobilised flag are open trace work for CVAF1 and JCOL alike. VID byte 9:FF13 = FF here (00 in the stock images); it is not a PATS switch in any traced image, and no on/off is read from it or from the tuner patch | INFERENCE | PATS, ROM, RUN |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO. eec-run: 5M instructions from reset, no illegal opcode, no fetch outside ROM; the window-scan run executes the tuner's routine at 8:FF57 | FACT | EV, RUN |
+
+- Tuner edit (FACT, bytes and disassembly against CVAF1B6 [ROM]): 8:F80F 'an2b R90,ef' becomes 'call ff57'; the new routine 8:FF57-FFFF repeats that instruction, then walks a list at 0:FE00-FEF1 (all FF in stock) and copies the RAM words and bytes it names into a block from 0x1F20, then packs bits into 0x1Fxx. INFERENCE: a datalogging block. The window-scan run reads 1274, 1281 and 128C, entries of that list, which the stock images do not touch [RUN].
+- Other code bytes changed (FACT [ROM]): 0:F5E8-F5F0 ('ldb R46,[R0+7c0]; an2b R46,6d; jne' becomes 'ldb R46,#6d; stb R46,[R0+7c0]; je'); 8:33BA 'orb R89,40' becomes 'orb R9,40'; 9:97AA 'sjmp 97b7' skips a 'jnb B6,R92 / ldb [Rf6+212] / cmpb 2 / jgtu' test and 9:97C2-97C4 is FF; 9:DF5C-DF5D 'sjmp dfc7' becomes 00 FF; bytes 9:9514 0C->04, 9:982A 0A->02, 9:E5B9 DB->D9 (meaning not traced).
+- VID block (FACT [ROM]): 9:FF05 = FE (stock FF); 9:FF06 'CVAF1XX.HEX*'; 9:FF13-FF1B FF; at 9:FF63 a tuner's contact text dated 20170610 in place of the copyright, from the same tuner as RZASA's MPON image [EV] §4; 9:FF80-FF90 a 17-character VIN (check digit valid), not reproduced here; 9:FF9A-FF9D and 9:FFFC-FFFD changed. Bank 1 differs from every stock CVAF1 image by 3767-4137 bytes (a tune).
+- The stock CVAF1 images are the group eecv-CVAF1. Whether anything else in this image is stock is UNKNOWN, as for RZASA's MPON [EV] §4.
+
+#### eecv-MPAL6
+
+**MPAL6**, EEC-V, 1 image: `eec-v/pcmhacking/Roger_Stock.bin`.
+
+Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, bank 8 904, bank 9 1003; ROMBANK 0:64, 1:69, 8:27, 9:11 [EVC]. Bank 0 c23488e4, bank 8 1fe98935, bank 9 34e8c090: no bank shared with any other image; every bank differs from its nearest in about 97 % of its bytes (bank 0: CVAF1 DNL0 55900, RZAU1 CBR2 55939) [RUN].
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | MPAL6 (VID text MPAL6D2.HEX; CoreTuning row 'Truck,5.4L,2001,MPAL6D2,HIA0,MPAL6'; Moates chart row 'MPAL6 \| HIA0') | FACT | ROM, CT, MC |
+| Catch codes | HIA0, matched on two keys: the VID text MPAL6D2 is the CoreTuning file name for HIA0, and the VID hardware-id field YU7ABHA is the FS1/obdtester part YU7A-12A650-BHA, catch code HIA0. 'Roger_Stock' is the uploader's file name | FACT | ROM, CT, FS1, OBDT, MC |
+| Vehicle | Ford F-150 (FS1 'F-Series Truck', 'F150; F-150' for YU7A-12A650-BHA; obdtester 'Ford F-series'; CoreTuning 'Truck'). This image: F-150 Super Cab Styleside 2WD by the VIN in the VID block (INFERENCE, series X17 read by position in a flattened table [VIN]). The strategy also covers 2000 5.4L E Series, Excursion, Expedition and Navigator [CT] | FACT | FS1, OBDT, CT, VIN |
+| Years | 2000 and 2001 (one FS1 page per year) [FS1] \| 2000 [OBDT] \| 2001 for MPAL6D2/HIA0 [CT]; the VIN model-year character means 2000 (INFERENCE [GK]); the VID copyright 2002 dates the calibration, not the truck | CONFLICT | FS1, OBDT, CT, GK, ROM |
+| Market | North America: US-built (VIN plant code K 'Kansas City Assembly (Claycomo, Missouri)'; WMI 1FT 'Ford truck (completed vehicle)' [VIN]) | INFERENCE | VIN |
+| Engine code | VIN engine code L: 'Triton 5.4 L SOHC 16V Gasoline', listed for 'Ford F-150 ('97-'03)' | INFERENCE | VIN |
+| Displacement (L) | 5.4 | FACT | FS1, OBDT, CT |
+| Cylinders | 8 (the 5.4 Triton SOHC 16V, VIN engine code L; the ROM's DTC table runs P0301-P0310 and P0351-P0360, so it does not fix the count) | INFERENCE | VIN, ROM |
+| Valves | 2 per cylinder (SOHC 16V, VIN engine code L) | INFERENCE | VIN |
+| Aspiration | naturally aspirated (engine code L, not the supercharged code 3 of the Lightning) | INFERENCE | VIN |
+| Fuel metering | MAF, petrol: the DTC table lists MAF circuit codes P0102/P0103 (1:91C8/1:91CA), with the MAP/BARO codes P0106-P0108 next to them (1:91CE-1:91D3); engine code L is 'Gasoline' [VIN] | INFERENCE | ROM, VIN |
+| Transmission | automatic [FS1]; a 4-speed by the DTC table, which has the shift-malfunction codes P0781-P0783 and no P0784 (INFERENCE [ROM]); the gearbox type is not in any fetched source | FACT | FS1, ROM |
+| Part no. / module | YU7A-12A650-BHA (also YU7Z-12A650-BHA), hardware MLC-496 & MLC-496A [FS1][OBDT]; the VID hardware-id field at 9:FF14 reads 'YU7ABHA' [ROM] | FACT | FS1, OBDT, ROM |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 banks, 256 KB, file slots [0, 1, 8, 9] (the order is INFERENCE, as [EV] conflict K7: the checksum passes under [0, 1, 8, 9] and [8, 1, 0, 9]); code in banks 0, 8 and 9 (census 5829, 904 and 1003 instructions), calibration in bank 1 (44), reset path in bank 8, VID at 9:FF06 | FACT | EVC, ROM, RUN, EV |
+| Checksum | sums to zero under [0, 1, 8, 9]: word sum of bank 8 2000-FFFF, bank 1 2000-DFFF (not 9FFF as NGIC9), bank 0 2000-FFFF and bank 9 2000-FEFF, loop in bank 8 at 8:64F7 (cksum2); eec-run: 'code checksum sums to 0' [RUN] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet). The bank-1 DTC table has one coil-primary code per coil, P0351-P0360 | UNKNOWN | EV, ROM |
+| DCL / CART | 'no' by the window-scan rule: no access to the CART control registers in an idle run of the window-scan tool on this image (its CBR2 control row equals the committed scan-8065.tsv row) | FACT | RUN, WS |
+| DUCE | DUCE/HLOS window 0F40-0F6E used (mask option D(0F)) | FACT | RUN, WS |
+| PATS | a PATS fault code, no traced PATS design. P1260 is in the bank-1 DTC table at 1:91CC (the run of DTC words 1:91B6-1:9355), which holds no U1451 and no PATS B-code. None of the three traced designs is present: no NGIC9 reader of 1:20C3 (9b f0 63 00), no RZASA SET/CLEAR helper, CRC init 0x3791 or report header 41 93 06, no CDAN switch site, query header 43 97 or callback compare 99 7f 3b (the RZASA CRC-poly bytes 08 84 occur three times, none as a CRC instruction). 9:FF13 = 00, which is not a PATS switch in any traced image [PATS]. Which code sets P1260, and what it cuts, is not traced | FACT | ROM, PATS, RUN |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV, RUN |
+
+- The VID block holds a 17-character VIN at 9:FF80-9:FF90; it is not reproduced here. Decoded [VIN]: WMI 1FT, series X17 = F-150 Super Cab Styleside 2WD ('97-'03) (INFERENCE, read by position from a flattened table), engine L = Triton 5.4 SOHC 16V, plant K = Kansas City Assembly; model-year character = 2000 [GK].
+- The VID copyright reads 'Copyright Ford Motor Co. 2002' while the part and VIN are 2000-01: the module carries a later calibration (INFERENCE) [ROM].
+- Stock as far as checked: the copyright text is intact and the code checksum sums to zero; 'Stock' in the file name is the uploader's word [ROM].
+- CoreTuning lists 51 MPAL6 rows: 2000 5.4L E Series (17), Excursion (6), Expedition (4), Navigator (3), Truck (17), and 2001 Truck (4) [CT]. The Moates chart lists 48 MPAL6 catch codes, HIA0 among them, with no vehicle columns filled [MC].
+- FS1 pages for HIA0: oem-engine-computer-programmed-updated-2000-ford-truck-yu7a-12a650-bha-hia0.html and the matching 2001 page [FS1].
+
+#### eecv-N9XJ6
+
+**N9XJ6**, EEC-V, 1 image: `eec-v/pcmhacking/WADC (updated to WADE)(N9XJ6D7).bin`.
+
+Census grouping (FACT, [EVC][ROM]): 6475 instructions, bank 8 6348; code in bank 8 as in NGIC9, but no bank matches any other EEC-V image (bank 0 e06b0eeb, bank 8 d59233c3) [EVC]. Nearest bank 8 is NGICA2Z with 55657 bytes different; WANA (N9XL1) bank 0 differs by 12703, bank 8 by 54171 [RUN].
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | N9XJ6 (VID text N9XJ6D7.HEX; read as strategy N9XJ6 plus calibration D7, as NGICA2Z is read) | INFERENCE | ROM |
+| Catch codes | WADE (the VID hardware-id WR2ADE is part WR2A-12A650-DE, which fordmods lists as WADE); WADC (file name only: the box before the update, by the file name 'WADC (updated to WADE)') | FACT | ROM, FMW, SPUD |
+| Vehicle | Ford Falcon (AU Series 1) Fairmont sedan: SPUD 'WADC \| S1 \| Automatic \| I6 \| Fairmont' and 'WADE \| S1 \| Automatic \| I6 \| Fairmont' [SPUD]; fordmods 'WADE - AUI 4.0L auto 09/98 fairmont sedan - WR2A-12A650-DE' [FMW] | FACT | SPUD, FMW |
+| Years | 1998-99: fordmods dates WADE '09/98' [FMW], the start of AU production (September 1998) [WP-AU]; the VID copyright 'Copyright Ford Motor Co. 1999' is the date of the software, not the car [ROM] | FACT | FMW, WP-AU, ROM |
+| Market | Australia | FACT | SPUD, FMW |
+| Engine code | 4.0 I6 petrol (not VCT, not LPG: SPUD's engine column says I6 for WADC and WADE; fordmods 'AUI 4.0L') | FACT | SPUD, FMW |
+| Displacement (L) | 4.0 | FACT | FMW |
+| Cylinders | 6 (SPUD engine column 'I6'; not read from the ROM) | FACT | SPUD |
+| Valves | UNKNOWN: neither list names N9XJ6, WADC or WADE, and no fetched page gives a valve count for the AU I6 (Wikipedia gives it as SOHC) | UNKNOWN | MS, CT |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | petrol (SPUD I6, fordmods 'petrol' for WADE); air metering not read from this ROM; speed density by analogy with NGIC9, the later AU strategy, whose dantob labels show a VE table and MAP scalers | INFERENCE | SPUD, FMW, GK |
+| Transmission | automatic | FACT | SPUD, FMW |
+| Part no. / module | VID hardware-id field 'WR2ADE *' (9:FF14), the part WR2A-12A650-DE, which fordmods lists as WADE | FACT | ROM, FMW |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 banks, 256 KB, file order [0, 1, 8, 9] (as NGIC9: INFERENCE per [EV] conflict K7; the checksum alone allows ten orders). The census reaches 6348 of 6475 instructions in bank 8; banks 0, 1 and 9 open with 40-entry vector stubs that jump to bank 8; the code checksum loop is in bank 0 at 0:4421; calibration in bank 1 (pointer 8:2062 = 2060, as NGIC9); VID at 9:FF06 | FACT | EVC, ROM, EV, RUN |
+| Checksum | sums to zero under the bank order [0, 1, 8, 9] and the NGIC9 ranges (bank 8 2000-FFFF, 1 2000-9FFF, 0 2000-FFFF, 9 2000-FEFF), loop at 0:4421; cksum2 passes 10 of the 24 orders [RUN] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, CAT |
+| Ignition | waste-spark coil pack on a 36-1 crank trigger, for the AU as a whole ('With the AU model Ford went back to the 36-1 crank trigger and waste spark ignition' [HT]); in the ROM UNKNOWN (no 8065 HSO model yet) | FACT | HT, EV |
+| DCL / CART | 'no' by a static pass only: linear eec-dis of banks 0 and 8 finds no [R0+d] operand in 0900-09FF or 1200-12FF and no CCR store (nn28/nn29) on any page; its page 0C and 0F operands are those of NGIC9A5 (class 'no' in [WS]). The dynamic window scan was not run | INFERENCE | RUN, WS |
+| DUCE | HLOS/DUCE registers 0F62-0F6E (0F62 stb x6, 0F6E stb x6, 0F64-0F68 stw), the same operand set as NGIC9A5; static pass only, names borrowed from NGIC9's window scan | FACT | RUN, WS |
+| PATS | a fixed-code receiver on HSI4, not the NGIC9 challenge/response. None of NGIC9's PATS bytes is in the image (no 'cmpb R0,[Rf0+63]' reader, no seed 0x7612, no learn key 0x5279/0x6073, no 'ldw 8060' TX word, no R9E disabled-branch bytes), while WANA (N9XL1) has all of them. The dispatcher at 8:2DCA calls 8:3521, which (gated by 1:20C9 polarity and R86.b4) times edges against 1:20BA = 0198 with window 1:20BC = 0030 and shifts bits into an 11-bit word. A match with 1:20C2 = 009B sets R86.b4 and ends reception; a match with 1:20C4 = 0764 (009B XOR 7FF, its complement) sets R7F.b5 without ending it; R7F.b5 is cleared on a 009B match or a bad bit interval (which also resets the shift word to FFFF), and any other word leaves it. The tick at 8:2FCB-8:3000 reads byte 1:20C8 = 01: when it is 0, or R86.b4 is already set, or either of the first two word compares (8:2FD8 against 1:20C0 = 07D0, 8:2FE2 against 1:20BE = FFFF) exits by jc, it goes to 8:2FFA, which masks HSI4 (Rc.b4), sets R86.b4 and clears R87.b6; after the third compare (8:2FEC against 1:20C6 = 005A) it either sets R87.b6 and unmasks HSI4 or only clears R87.b6. Every tick clears R87.b6 once R86.b4 is set, so R87.b6 means 'receiver armed, code not yet received'. Readers: 0:2461 copies R87.b6 into bit 4 of [R70+BE]; 0:3EB3-0:3EC3, when R7D.b7 and R87.b6 are set, calls 0:5212 on one of two paths chosen by R7F.b5; 0:5212 (20 callers) reads an inline word (0544 or 0542), sets bit 0 or 1 of that byte and counts at 048B or 048A, a fault-store pattern whose entry is not identified. Bank 1 DTC table holds P1259, P1260, P1269 at 1:7DFE-7E02, the same run as NGIC9's 1:815A. No CDAN SCP pattern, no U1451 word. VID 9:FF13 = 00. No reader that cuts spark or fuel was found | INFERENCE | RUN, ROM, PATS, SPUD, FMW |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO (eec-dis load: '8065 (EEC-V), 262144 bytes, 4 banks ... code checksum sums to 0'; not booted with eec-run) | FACT | EV, RUN |
+
+- Series 1 AU: 'AU ECU's starting with W are Series 1. 12xx ECU's are Series 2 and 22xx are Series 3' [FMW]; the hardware-id prefix WR2A fits [ROM].
+- The VID copyright is 1999; NGIC9's VIDs give 2000-02 [ROM]. 1:20C8 is here the byte that switches the HSI4 code receiver on (01), INFERENCE; in NGIC9 the same address is a keep-running rpm [ROM][PATS].
+- The file name says the box was WADC and was updated to WADE (INFERENCE, from the file name only); the VID hardware-id WR2ADE agrees with WADE [ROM][CAT].
+- No list names N9XJ6 (Moates, CoreTuning, dantob) [MS][CT][DT]; the download URL was not recorded [CAT].
+
+#### eecv-N9XL1
+
+**N9XL1**, EEC-V, 1 image: `eec-v/pcmhacking/WANA AU1 (N9XL1N6).bin`.
+
+Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, bank 8 6549, bank 9 43; ROMBANK 8:132, 9:1 [EVC]. Code in bank 8 as in NGIC9 (6828), but no bank matches any other EEC-V image (bank 0 4abcbc07, bank 1 fd99dce9, bank 8 717d349b, bank 9 d44df12e). Least different: NGIC9 12AF bank 0 11671 bytes, bank 8 55465; WADC (N9XJ6) bank 0 12703, bank 8 54171. Bank 8 differs in about 55k of 64k bytes against both, so the NGIC9 likeness rests on matching byte sequences (PATS tick, Rf0 idiom), not on aligned bytes [RUN].
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | N9XL1 (VID text N9XL1N6.HEX; read as strategy N9XL1 plus calibration N6, as NGIC9A5 = NGIC9 + A5) | INFERENCE | ROM |
+| Catch codes | WANA (the file name, and the VID hardware-id WR2ANA is the part WR2A-12A650-NA that fordmods lists as WANA; no list ties this image itself to WANA) | INFERENCE | SPUD, FMW, ROM |
+| Vehicle | Ford Falcon (AU Series 1) Futura, automatic, I6: SPUD row 'WANA \| S1 \| Automatic \| I6 \| Futura' [SPUD]; fordmods 'WANA - AU Auto - WR2A-12A650-NA' [FMW] | FACT | SPUD, FMW |
+| Years | AU Series 1 ('S1' [SPUD]; SPUD's legend: 'S1 - All original Smartlock 1998 or early 1999 build AU Falcons'); a fordmods poster's WANA car was an 'Aug 99 wagon' [FMW]; the VID copyright 1999 is the date of the software, not the car [ROM] | FACT | SPUD, FMW, ROM |
+| Market | Australia | FACT | SPUD |
+| Engine code | I6 (not VCT, not LPG: the SPUD engine column, where those codes read 'VCT', 'LPG' or 'I6/LPG') | FACT | SPUD |
+| Displacement (L) | 4.0 (the AU Falcon I6 is the 4.0; fordmods gives the neighbouring WADE as 'AUI 4.0L auto') | INFERENCE | WP-AU, FMW |
+| Cylinders | 6 | FACT | SPUD |
+| Valves | 2 per cylinder (SOHC 12-valve 4.0 I6) | INFERENCE | GK |
+| Aspiration | naturally aspirated | INFERENCE | GK |
+| Fuel metering | petrol (SPUD engine 'I6', not 'LPG' or 'I6/LPG'); the air metering was not read from this ROM (NGIC9, the nearest code, is speed density by dantob's labels) | INFERENCE | SPUD, DT |
+| Transmission | automatic | FACT | SPUD, FMW |
+| Part no. / module | VID hardware-id field WR2ANA (9:FF14 'WR2ANA *'), the part WR2A-12A650-NA that fordmods gives for WANA | FACT | ROM, FMW |
+| Processor | 8065 | FACT | EV, CAT |
+| Banks | 4 banks, 256 KB (bank order [0, 1, 8, 9] as NGIC9: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows 10 orders); code in bank 8 (6549 of 6676 census instructions), calibration in bank 1 (Rf0 = 0x2060 from the pointer table at 8:2062, loaded by 'ld R24,#2062' at 8:254A and 8:F40A, as NGIC9), VID at 9:FF06 | FACT | EV, EVC, ROM |
+| Checksum | sums to 0000 under bank order [0, 1, 8, 9]: the NGIC9 word sum (bank 8 2000-FFFF, bank 1 2000-9FFF, bank 0 2000-FFFF, bank 9 2000-FEFF), its loop found at bank 0 4513 (NGIC9: 450E) [RUN] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | RUN, ROM, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | 'no' by the window-scan rule: 0900-09FF and most of 0C00-0C7F swept as RAM, single accesses at 0923/0934; the same 57 window addresses as NGIC9 12AF (idle run 2026-11-23, whose 12AF control row equals the committed scan-8065.tsv row) | FACT | RUN, WS |
+| DUCE | HLOS/DUCE registers 0F62-0F6E (0F62, 0F64, 0F66, 0F68, 0F6C, 0F6E), as NGIC9 | FACT | RUN, WS |
+| PATS | the NGIC9 PATS code, on by its enable byte (INFERENCE by code likeness; the bytes are FACT): cal byte 1:20BE = 01 (file offset 0x120BE; [Rf0+5E], Rf0 = 0x2060), where 1:20C3 is FF. The byte string cmpb R0,[Rf0+5E] (9B F0 5E 00) occurs exactly twice, at 8:321F (tick) and 8:C599 (manager), each where NGIC9 reads 1:20C3 (8:328E, 8:CA6D). The tick 8:321F-8:32A7 (137 bytes) equals NGIC9's at 120 positions (123 by sequence match; the differences are RAM and calibration offsets, and one andb R98,#7F missing). The manager matches NGIC9 up to its jne/sjmp-to-return; after it NGIC9 runs a second gate (9b 01 0b 12 00 ...) that WANA lacks. R9E bit-6 jnb tests: 4, as in NGIC9 (8:337F, 8:40B8, 8:40D0, 8:C86D). DTC words P1259/P1260/P1269 in bank 1 at 1:7F0C (NGIC9 1:815A, same neighbours). VID byte 9:FF13 = 00. Not re-traced here: the challenge/response behaviour of [PATS] (RX HSI4, TX HSO 0x0F, PIP edges dropped when immobilised, DTCs from self-test only). Emulator route: patch 1:20BE to 00, which moves the code checksum by 0x0001 (0000 to FFFF), so rebalance or accept P0605 | INFERENCE | ROM, RUN, PATS |
+| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+
+- The calibration layout differs from NGIC9/NGICA: the bank-1 vectors at 1:2010 are 8460 8465 ... (NGIC9/NGICA: 86a4 86a9 ...), and the calibration pointer table at 8:2062 reads 2060 26BC 34FA 4832 502C 577E 5BBE 7C8A (12AF: 2060 26DC 3518 497E 5178 58CA 5D2C 7ED6) [ROM].
+- Catch-code prefix: 'The first letter is related to year of manufacture'; 'W*** and X*** codes are likely S1 PCMs, and 1*** and 2*** are S2/3 PCMs' (SPUD's unconfirmed rules) [SPUD]. fordmods: 'AU ECU's starting with W are Series 1' [FMW].
+- Immobiliser: fordmods says 'Smartshield was introduced as a running change during Series 1, approx May 99 ... The WANA listed, for example, is a Smartshield ECU' [FMW]; SPUD tags WANA 'S1', and its legend reads 'S1 - All original Smartlock 1998 or early 1999 build AU Falcons' and 'S1.5 - Smartshield Immobilizer with S1 sensors' [SPUD]. The ROM carries the NGIC9 challenge/response (the S2/3 code), switched on by 1:20BE = 01, which fits Smartshield [ROM].
+- Neither the Moates lists nor the CoreTuning CSV names N9XL1, WANA or any AU Falcon strategy; dantob/aus-eec has no WANA image [MS][CT][DT].
+- The file name is the pcmhacking.net poster's; the download URL was not recorded [CAT].
+- AU production September 1998 to September 2002 (search summary) [WP-AU].
+
 ## Targets with no public image
 
 These are the user's targets. None has a public image, so none has a key or a row in the TSV. They are listed here so that a pick list can show them as entries with no ROM.
@@ -2095,7 +2334,7 @@ These are the user's targets. None has a public image, so none has a key or a ro
 | CARD, QUIK, COSY, TCA5 | Escort RS Cosworth GHAJ0 catch codes; CARD V93AB-12A650-CA SMD-190, COSY V95AB-12A650-AA, QUIK SMD-190; only ANTI is in the corpus | FACT [XA][PF1][PF3][CALR] |
 | 7GYA, 8GHB | Scorpio 2.9 Cologne 12V program codes in US-oriented lists | FACT [CALR][MC] |
 | NVMG8 (6DFD), HWAD (6DBD, 6DNB) | NVMG8 "AU Falcon 5.0" [T] §6; the images are in `roms/public/unknown-layout/`, unclassified and not scanned | FACT [CAT][T] |
-| CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1, KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7 | eecanalyzer EEC-V folders not imported; CRAJ0 "98 3.8/4.6" in the TunerPro list | FACT [EA][EV][T] |
+| CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1, KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7 | eecanalyzer EEC-V folders not imported; CRAJ0 "98 3.8/4.6" in the TunerPro list. CVAF1 has a group since 2026-11-23, from three pcmhacking images | FACT [EA][EV][T] |
 
 ## Conflicts
 
@@ -2124,7 +2363,7 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
 | 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
-| 22 | EEC-V checksums | all 39 sum to zero under their real bank order [EV] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
+| 22 | EEC-V checksums | all 51 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
 | 24 | AMOK | EEC-V 2.9 24V [CALR] | part prefix 93GB, which fits a late BOA [EVT] | Target, no image |
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
@@ -2152,8 +2391,8 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - **Air metering:** the A/D channel that feeds each MAF-shaped curve. Until a run moves one channel at a time, 'MAF' from the ROM stays INFERENCE. The type of air meter in LA, LB2, the PE family and aa.bin.
 - **Cylinders:** PIPsC for LA, L2L and the dantob strategies; the PE family (conflict 12).
 - **Injection:** a bench with no CID or signature PIP cannot tell sequential injection from a fallback mode in the truck and KID2 strategies.
-- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
-- **PATS:** traced in every EEC-V image ([PATS]); VID byte 9:FF13 is not a switch in any of them. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
+- **EEC-V:** ignition, cylinders from the ROM and fuel metering need the V2 8065 interrupts and HSO. The VID fields `1R23xx` and `2R23xx` are not decoded as part numbers (`4U7AFSA` and `3U7AAMB` are the part numbers 4U7A-12A650-FSA and 3U7A-12A650-AMB [FS1]; fordmods gives WANA and WADE as WR2A-12A650-NA and -DE, the N9XL1 and N9XJ6 VID fields, and later Falcon PCMs with the prefix 3R23 [FMW]). The engine, gearbox and cylinders of ATAFF (RUTH); the code level that balances the 12ND calibration (none in the corpus). Whether the MPON image is stock: its VID was edited by a tuner [EV] §4. Transmission for CDAN6 (JJE1), RZAU1 (MRA0) and the CDAN4 codes whose FS1 entry gives none (CCA1, FTE1, LJC1, GLS0, HDD0, JJT0, NYC0, RCX5, SPP5).
+- **PATS:** traced in every EEC-V image of 2026-11-20 ([PATS]); VID byte 9:FF13 is not a switch in any of them. Of the images added 2026-11-23, N9XL1 carries the NGIC9 code (enable byte 1:20BE) and ATAFF the CDAN4 query (switch 1:2067), both read statically; N9XJ6 has a fixed-code HSI4 receiver whose effect is not traced; CVAF1, JCOL and MPAL6 list P1260 but hold none of the three traced designs, so their design is not traced [RUN]. Still unknown: the NGIC9 serial-EEPROM part, the RZASA/RZAU1 transponder cipher, the EBC register semantics behind the CDAN query, and which pins carry each PATS line.
 - **Raw scan output:** the [SCAN] tools and output (curve scan, patch test, zeroing test) were run from a scratch crate and are not in the repo. The method is below so that it can be repeated.
 
 ## How the ROM columns were measured
@@ -2195,7 +2434,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 
 ## Sources
 
-Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 and read as raw text unless the entry says 'search summary'.
+Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 (the FMW, HT, GA-LPG, FPD, OBDT, WMP and EBM rows on 2026-11-23) and read as raw text unless the entry says 'search summary'.
 
 ### Repo files
 
@@ -2217,8 +2456,8 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | SOF | Strategy on a foreign engine | [emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md](../../emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md) | CZAW0/T4J1 as the stand-in for the Mondeo and BOA; sequential injection INFERENCE. |
 | EV | EEC-V plan | [emulator/docs/plans/eec-v.md](../../emulator/docs/plans/eec-v.md) | Status and Proofs 1-5 (V1 8065 core; all 39 EEC-V checksums sum to zero; boots to the I/O-expander poll; P3M main loop with the watchdog off); §1.1 targets; §1.3 BOB layout; §3.2 M4 bank orders; §4 reference images (CBR2 is RZAU1 by its VID; MPON's VID edited by a tuner); §10 open questions 8 and 13. |
 | EVT | EEC-V targets report | [emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md](../../emulator/docs/plans/evidence/eec-v/eec-v-targets-report.md) | §1.1-1.5 BOB (raw fordscorpio quotes: 'The new engine code is BOB …', external EDIS module, ABAR0/ABAT0, AMOK) and §2 Mondeo (Mk1 EEC-IV before 08/1996). |
-| EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. |
-| PATS | PATS trace | [research/06-diagnostics/pats.md](../06-diagnostics/pats.md) | Static trace of PATS in every EEC-V image (2026-11-22), each family checked by a second pass: the three designs, the enable switches (NGIC9 cal byte 1:20C3; CDAN code bytes 1:8597, 1:7B2C, 8:23AC; none in RZASA/RZAU1), the immobilised flags and what they stop, the DTCs and the emulator route per family. Per-image values from pats/tools/patsscan.py. |
+| EVC | EEC-V census | [emulator/docs/plans/evidence/eec-v/scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt) | Census walk counts (instructions per bank, ROMBANK counts) from reset and the 40 vectors; per-slot sha256 prefixes in survey.txt beside it; the census crate is in census/. 51 images: the 39 of 2026-11-20 and the 12 EEC-V images added 2026-11-23 (eec-v/pcmhacking/ and eec-v/eecforum/RUTH), run with the same tools. |
+| PATS | PATS trace | [research/06-diagnostics/pats.md](../06-diagnostics/pats.md) | Static trace of PATS in every EEC-V image of the 2026-11-20 census (2026-11-22), each family checked by a second pass: the three designs, the enable switches (NGIC9 cal byte 1:20C3; CDAN code bytes 1:8597, 1:7B2C, 8:23AC; none in RZASA/RZAU1), the immobilised flags and what they stop, the DTCs and the emulator route per family. Per-image values from pats/tools/patsscan.py. |
 | CALR | Calibrations README | [research/09-calibrations/README.md](README.md) | BOA targets 1GAA/1GAB/BABY (91GB-12A650-AA/AB/AC, EMA-100, 91-93, GTAS4 for 1GAA); EXIT, AMOK, CARD/QUIK/COSY, 7GYA, 8GHB. |
 | G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); one field report (Retro Rides): neither the 1GAA nor the BABY car in it had PATS. |
 | G1B | 1GAB notes | [research/09-calibrations/1GAB/technical-notes.md](1GAB/technical-notes.md) | CONFLICT: some repair lists give the OE suffix AA for 1GAB. |
@@ -2231,6 +2470,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 |---|---|---|---|
 | SCAN | Catalogue ROM runs (2026-11-20) | this file, section 'How the ROM columns were measured' | Static shape scan for MAF-shaped curves and the checksum-preserving curve-scaling test, run on main 089278d for this catalogue; also the strings search for VID blocks. The raw output is not in the repo. |
 | ROM | Image bytes read directly | research/09-calibrations/roms/public/ | VID text at the top of the VID bank, per-bank SHA-256 and copyright years, read from the images for this catalogue. |
+| RUN | Runs on the 2026-11-23 EEC-V images | not in the repo (runs of 2026-11-23 for the new group ledgers) | On the 12 EEC-V images added 2026-11-23 and the 12ND image: full sha256 per 64 KB bank and byte-difference counts against every other EEC-V image; scripts/cksum2.py checksum loops and bank orders; the dcl-research window scan (idle run on the 8065 core) per image; eec-run (5M instructions from reset); eec-dis listings and byte-pattern scans for the PATS designs of [PATS]. The raw output is not in the repo; the census blocks are in scan-all.txt and survey.txt [EVC]. |
 
 ### No source
 
@@ -2276,3 +2516,10 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | FOC-S | obdtester FoCOM: Scorpio control units | <http://www.obdtester.com/focom-eculist/ford/scorpio> | Raw rows '2.9 V6 24V (EEC-V,MLE-221A) 1995-1996' and '2.9 V6 24V (EEC-V) 1998'. |
 | TP | TunerPro bin definitions | <https://tunerpro.net/downloadBinDefs.htm> | Search summary: the CDAN4 XDF is for 'full' binaries, 'only 256k 0189 EEC-V files'. |
 | IATN | IATN tech help 59/4659 | <https://www.iatn.net/techhelp/59/4659/item> | Search summary only: a 1988 Turbo Coupe with a vane air meter. |
+| FMW | fordmods catch codes thread, Wayback snapshots | <http://web.archive.org/web/20260618105226/https://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186.html> <http://web.archive.org/web/20100624132649/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-160.html> <http://web.archive.org/web/20190213202204/http://www.fordmods.com:80/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-260.html> <http://web.archive.org/web/20111111105016/http://www.fordmods.com/ecu-fuel-system-eec-f21/ecu-catch-codes-t30186-400.html> | Archived pages of the thread (the live site returned a database error on 2026-11-23). Page 1: '12BE - AU2 6CYL AUTO (future)', '12XB - AU Series 2 xr6 vct auto. (adaptive shift)', 'A3AB - BA XR6 auto - 3R23-12A650-AAB'. Page -160: 'Smartshield was introduced as a running change during Series 1, approx May 99. So there are Smartlock ECU's and Smartshield ones for the AU1. The WANA listed, for example, is a Smartshield ECU'. Page -260: 'AU ECU's starting with W are Series 1. 12xx ECU's are Series 2 and 22xx are Series 3', 'WADE - AUI 4.0L auto 09/98 fairmont sedan - WR2A-12A650-DE', 'WANA - AU Auto - WR2A-12A650-NA'. Page -400: 'au1 futura 4.0 auto petrol= wade' (advice on a replacement ECU). |
+| HT | Haltech: Ford 4.0L 6 cylinder, EB-II to AU | <https://support.haltech.com/portal/en/kb/articles/ford-4-0l-6-cylinder-eb-ii-to-au> | 'With the AU model Ford went back to the 36-1 crank trigger and waste spark ignition'; 'Igniters are built into the OEM ECU'. It does not say whether the AU meters air by MAP or MAF. |
+| GA-LPG | GoAuto: Falcons gear up for gas (17 Jul 2000) | <https://goauto.com.au/news/ford/falcons-gear-up-for-gas/2000-07-17/21595.html> | 'The LPG-powered newcomers will be offered in Forte and Futura sedan and wagon configuration, and also in Falcon S sedan guise'; 'the LPG Falcons - available only with an automatic transmission'. No catch code, no ute. |
+| FPD | fordpartsdeal: YU7Z-12A650-CMA | <https://www.fordpartsdeal.com/oem/ford~module-engine-control-eec-v~yu7z-12a650-cma> | Fitment '2000-2003 Ford Mustang', 'GT, GT Bullitt', '8 Cyl 4.6 L GAS' for the service part of the DNL0 module (FS1 gives YU7Z-12A650-CMA as the other part number of YU7A-12A650-CMA). |
+| OBDT | obdtester: Ford PCM YU7A-12A650-BHA | <http://www.obdtester.com/ford-ecu-update/f_series/5.4l/2000/YU7A-12A650-BHA> | 'Control unit catchword HIA0 Vehicle Ford F-series Model year 2000 Engine 5.4L Hardware type MLC-496'. |
+| WMP | Ford workshop manual, Puma 1998: identification codes | <https://workshop-manuals.com/ford/puma_1998_06.1997-12.2001/mechanical_repairs/1_general_information/100_service_information/100-01_identification_codes/description_and_operation/identification_codes/> | Ford of Europe VIN positions: '7 G Product Source Company', 'G Ford of Germany Own assembly', 'B Halewood/Genk/Sao Bernado', 'B Mondeo/Cougar', 'T 1996 V 1997 W 1998', and the month table (December is T in the 1996 column). |
+| EBM | Used-part listings of 97BB-12A650 engine computers | <https://rrr.lt/en/used-part/mar4723-97bb12a650aab-ford-mondeo-mk-ii-engine-control-unit-module> <https://www.ebay.de/itm/126050362213> | Search summary only (both refuse a direct fetch): 97BB-12A650-AAB and -ABB as Ford Mondeo Mk II engine control units; 97BB12A650JC as a Mondeo 1.8 diesel. |
