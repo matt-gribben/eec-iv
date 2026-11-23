@@ -2849,6 +2849,33 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(other);
     }
 
+    /// An EEC-V image copied to a folder of its own: with the library, a group-style extends
+    /// file of its group (by its sha256) is written; with none, a group-style base file. Either
+    /// is read back beside the ROM, and the index records it.
+    #[test]
+    fn open_writes_group_files_for_an_eecv_copy() {
+        let from = corpus().join("NGIC9/roms/12AF_NGIC9A5.256k.bin");
+        for (tag, with_library) in [("eecv-lib", true), ("eecv-base", false)] {
+            let dir = temp_dir(tag);
+            let rom = dir.join("NGIC9A5.bin");
+            std::fs::copy(&from, &rom).unwrap();
+            let index = dir.join("index");
+            let mut m = if with_library { crate::test_library::machine() } else { Machine::default() };
+            m.set_index(Some(&index));
+            m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
+            assert_eq!(m.found.state, LedgerState::Written, "{tag}");
+            assert!(matches!(m.found.located, Located::BesideGroup { .. }), "{tag}");
+            let text = std::fs::read_to_string(dir.join("NGIC9A5.group.toml")).unwrap();
+            assert_eq!(text.contains("extends = \"eecv-NGIC9\""), with_library, "{tag}: {text}");
+            let want = if with_library { "beside\textends\teecv-NGIC9\t" } else { "beside\tgroup\t" };
+            assert!(std::fs::read_to_string(&index).unwrap().lines().any(|l| l.starts_with(want)), "{tag}");
+            assert!(crate::gates::identity_rows(&m)[0].value != crate::theme::NO_VALUE, "{tag}");
+            m.load(Rom::from_path(rom).unwrap()).unwrap();
+            assert_eq!(m.found.state, LedgerState::Beside, "{tag}: read back");
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
     /// A folder that cannot be written: the ledger is made in memory for the session (the
     /// library's profile through an extends ledger), nothing is written, and the state names the
     /// folder (the app toasts it once).

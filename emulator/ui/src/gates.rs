@@ -129,12 +129,14 @@ pub fn strategy_text(s: StrategyRef) -> String {
 /// strategy beside its ROM is covered by none of the library's own), cut at its first `;`;
 /// [`NO_VALUE`] when there is none or it is not known.
 pub fn vehicle_text(s: StrategyRef, image_sha: &str) -> String {
-    let member = match s {
-        StrategyRef::Ledger(l) => l.members.iter().find(|m| m.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(image_sha))).map(|m| m.id.as_str()),
-        StrategyRef::Group(g) => g.members.iter().find(|m| m.sha256.eq_ignore_ascii_case(image_sha)).map(|m| m.id.as_str()),
+    // Every member that is this image (a copy written beside its ROM repeats a library member).
+    let members: Vec<&str> = match s {
+        StrategyRef::Ledger(l) => l.members.iter().filter(|m| m.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(image_sha))).map(|m| m.id.as_str()).collect(),
+        StrategyRef::Group(g) => g.members.iter().filter(|m| m.sha256.eq_ignore_ascii_case(image_sha)).map(|m| m.id.as_str()).collect(),
     };
     let apps = &s.description().applications;
-    let app = member.and_then(|id| apps.iter().find(|a| a.members.as_ref().is_none_or(|ms| ms.iter().any(|m| m == id)))).or(apps.first());
+    let covers = |a: &&eec_emu::ledger::Application| a.members.as_ref().is_none_or(|ms| ms.iter().any(|m| members.contains(&m.as_str())));
+    let app = apps.iter().find(covers).filter(|_| !members.is_empty()).or(apps.first());
     let text = app.map(|a| a.summary.split(';').next().unwrap_or("").trim().to_string()).unwrap_or_default();
     if text.is_empty() || text.contains("UNKNOWN") { NO_VALUE.into() } else { text }
 }

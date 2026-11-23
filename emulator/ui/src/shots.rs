@@ -1419,6 +1419,17 @@ fn identity(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     // A strategy whose ledger declares no capability: every capability row is off.
     if let Some(other) = other {
         let mut s = Session::launch(kind, other);
+        // A click on the chip opens the card, and one outside it closes it.
+        let at = s.centre("@rom-name");
+        s.click(at);
+        s.run(0.1);
+        assert!(s.app(|a, _, _| a.identity_open), "57: a click on the chip opens the card");
+        let b = s.draw(s.main);
+        assert!(b.contains_key("@identity-card"), "57: the card is drawn");
+        let [x, y, w, h] = b["bottom"];
+        s.click(((x + w / 2) as f32, (y + h / 2) as f32));
+        s.run(0.1);
+        assert!(!s.app(|a, _, _| a.identity_open), "57: a click outside closes it");
         card(&mut s);
         let (st, rows) = state(&mut s);
         assert_eq!(st, LedgerState::Beside, "57: the stub beside its ROM");
@@ -1449,6 +1460,19 @@ fn identity(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     assert_eq!(st, LedgerState::Written, "59: {rows:?}");
     assert!(beside_file(&fresh, "ledger.toml").is_file() && beside_file(&fresh, "code.sig").is_file(), "59: the base ledger and its signature");
     s.shot_main(out, "59-identity-written-base");
+    // A library folder added now is read at once: the next copy opened extends its ledger.
+    if let Some(lib) = shots_library() {
+        let next = copy_rom(rom, "fresh-then-library");
+        s.app(|a, _, cx| {
+            a.add_library_folder(lib);
+            a.opened(&next, crate::machine::Rom::from_path(next.clone()));
+            cx.notify();
+        });
+        let (st, roots) = s.app(|a, _, _| (a.machine.found.state, a.machine.library_roots().len()));
+        assert_eq!((st, roots), (LedgerState::Written, 1), "59: the folder added");
+        let text = std::fs::read_to_string(beside_file(&next, "ledger.toml")).expect("a ledger beside the next copy");
+        assert!(text.contains("extends = "), "59: an extends ledger: {text}");
+    }
     drop(s);
     // With the library: an extends ledger is written, and the copy gets the library's profile.
     let copy = copy_rom(rom, "copy");
