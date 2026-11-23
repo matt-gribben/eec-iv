@@ -593,6 +593,12 @@ fn source_of(s: &Scope, i: &Instr) -> (Source, Option<u8>) {
     }
 }
 
+/// The registers a lookup routine takes, from the hooks: (what, first register, bytes), e.g.
+/// ("table address", 0x38, 2), ("row", 0x32, 2).
+pub fn lookup_registers(s: &Scope, kind: LookupKind, word: bool) -> Vec<(&'static str, u8, u8)> {
+    arg_regs(s, kind, word).into_iter().map(|(w, _, (r, n))| (w, r, n)).collect()
+}
+
 /// The lookup's argument registers, from the hooks.
 fn arg_regs(s: &Scope, kind: LookupKind, word: bool) -> Vec<(&'static str, String, (u8, u8))> {
     let h = s.cursor.hooks();

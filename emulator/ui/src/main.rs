@@ -37,6 +37,7 @@ mod labels;
 mod listing;
 mod machine;
 mod menus;
+mod program_window;
 mod panels;
 mod phase_strip;
 mod routines;

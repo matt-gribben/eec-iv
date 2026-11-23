@@ -25,7 +25,7 @@ use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::power::{KeyCommand, KeyPosition, Release};
 use eec_emu::session::{DEFAULT_START_MAX_S, EngineSettings};
 
-actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, CompareWith, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, OpenProgram, CompareWith, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
 // crank until the engine runs (the Run menu's, which cannot be held).
 actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHold]);
@@ -384,6 +384,7 @@ pub struct EecApp {
     /// The Hex window, while open.
     hex: Option<AnyWindowHandle>,
     authoring: Option<AnyWindowHandle>,
+    program: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -557,6 +558,7 @@ impl EecApp {
             instruments: None,
             hex: None,
             authoring: None,
+            program: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             title: window_title(None),
@@ -967,6 +969,36 @@ impl EecApp {
                 match opened {
                     Ok((h, _)) => this.hex = Some(h),
                     Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Hex: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    /// Opens (or raises) the Program window.
+    pub(crate) fn open_program(&mut self, cx: &mut Context<Self>) {
+        if self.machine.cpu.is_none() {
+            return;
+        }
+        if let Some(h) = self.program
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1100.), px(760.)), cx))),
+                window_min_size: Some(size(px(860.), px(480.))),
+                titlebar: Some(TitlebarOptions { title: Some("Program".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::program_window::ProgramWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.program = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Program: {e}")),
                 }
                 cx.notify();
             });
@@ -1539,6 +1571,7 @@ impl Render for EecApp {
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
             .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
+            .on_action(cx.listener(|this, _: &OpenProgram, _, cx| this.open_program(cx)))
             .on_action(cx.listener(|this, _: &CompareWith, _, cx| this.compare_dialog(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();

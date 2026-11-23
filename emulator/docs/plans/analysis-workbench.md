@@ -18,7 +18,8 @@ Authoring window (`ui/src/authoring_window.rs` over `ui/src/authoring.rs`; see "
 overview strip's heat channel (see "HX2 as built"). **HX3 built** the same day: `src/visual.rs`,
 `Draft::set_text`, `StrategyLedger::preview_definition`, the session's `draft_text`,
 `draft_preview` and `view_as`, the Authoring window's Text mode and Preview, and the Hex window's
-View tab (see "HX3 as built").
+View tab (see "HX3 as built"). **AN1 built** the same day: `src/slice.rs`, the session's `slice`
+and `find_value` (with `find` from HX2), and the UI's Program window (see "AN1 as built").
 Nothing else below is implemented except what "Already in place" lists.
 **Scope:** `eec-emu` core (`src/`), the command layer (`src/session.rs`, so `eec-bench` and the
 future MCP server get every feature), `eec-ui`.
@@ -588,6 +589,34 @@ What the proofs found, against the phase table:
   the code that forms the index), word tables (none in these strategies), and live re-parse on
   each keystroke (the editor waits for a pause; a full GUFB parse takes a few milliseconds, the
   render more).
+
+### AN1 as built (2026-11-23)
+
+What the proofs found (`tests/analysis_a9l.rs`, `ui/src/program_window.rs` tests):
+
+- **`find_value` finds RPM from two settings:** on the bench, with every word from 0x0018 up to
+  the ROM a candidate at 1000 RPM, keeping those that doubled at 2000 RPM leaves 15; keeping
+  those that halved back at 1000 RPM leaves 4: `ram.rpmx4` (0x00AE), an unnamed copy at 0x0162
+  (4000), and two coincidences (0x00C6, 0x029E).
+- **The slice from Saftot reaches both spark tables:** `table.spark_base` (0x9574, through the
+  lookup call at 0x573E, depth 11) and `table.spark_lom_sea` (0x95C4, at 0x56FA, depth 10),
+  from the code alone. Saftot is `R54 = R52 + Rc2` at 0x2AC4; Rc2 is a register the strategy
+  uses as a global, written in another function, so the slicer treats registers written
+  directly in at most 8 functions as globals (scratch registers, like the lookup arguments, are
+  written in far more). The slice is wide: 1072 instructions, 89 RAM bytes and 158 calibration
+  addresses, because Saftot depends on RPM, load, temperatures, EGR, idle and the adders, and
+  because a static slice keeps every path; it is a map of what can feed a variable, not of
+  what does at one operating point.
+- **UI:** the Program window (View > Program): the functions list with what enters each and how
+  often it ran while the window is open (the machine counts executions only then); for the
+  selected function, its callers and callees (the call graph around it), the references to its
+  entry and its blocks tinted by how often they ran, each a click from the code in the main
+  window; a Slice panel and a "Find a RAM value" panel (start, changed, same, up, down, times,
+  equals). Model tests only here (the headless harness needs macOS).
+- **Not in AN1:** a drawn call graph (the window lists the neighbours of one function), a
+  references popover on the main disassembly (the Program window lists references), a coverage
+  tint in the main disassembly, and a slice at one operating point (a dynamic slice through the
+  tap's last writers would narrow it).
 
 **Order:** AN0, then DBG1 and HX1 with CMP1 (strategy-compare) in parallel,
 LW1, LW2, HX2, HX3, AN1, CMP2-CMP3, LW3, DBG3, DC1-DC3. AN0 first because every other phase reads it; DBG1 early

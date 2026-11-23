@@ -313,6 +313,61 @@ pub enum RoutineSource {
 }
 
 /// A command. See `emulator/bench/README.md` for each one with an example.
+/// A `find_value` step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ScanOp {
+    Start,
+    Changed,
+    Unchanged,
+    Increased,
+    Decreased,
+    /// The value now is this (raw).
+    Equals(f64),
+    /// The value now is this many times the last (within `tolerance`, relative).
+    Ratio { ratio: f64, tolerance: f64 },
+    /// The value now is in this raw range (inclusive).
+    Between(f64, f64),
+}
+
+impl ScanOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            ScanOp::Start => "start",
+            ScanOp::Changed => "changed",
+            ScanOp::Unchanged => "unchanged",
+            ScanOp::Increased => "increased",
+            ScanOp::Decreased => "decreased",
+            ScanOp::Equals(_) => "equals",
+            ScanOp::Ratio { .. } => "ratio",
+            ScanOp::Between(..) => "between",
+        }
+    }
+
+    /// Whether a candidate whose value was `last` and is `now` stays.
+    pub fn keeps(self, last: i64, now: i64) -> bool {
+        match self {
+            ScanOp::Start => true,
+            ScanOp::Changed => now != last,
+            ScanOp::Unchanged => now == last,
+            ScanOp::Increased => now > last,
+            ScanOp::Decreased => now < last,
+            ScanOp::Equals(v) => now as f64 == v,
+            ScanOp::Ratio { ratio, tolerance } => last != 0 && ((now as f64 / last as f64) / ratio - 1.0).abs() <= tolerance,
+            ScanOp::Between(a, b) => (now as f64) >= a && (now as f64) <= b,
+        }
+    }
+}
+
+/// The candidates of a `find_value` search.
+#[derive(Clone, Debug)]
+struct ValueScan {
+    width: u8,
+    signed: bool,
+    /// (address, value at the last step).
+    cands: Vec<(u16, i64)>,
+    steps: u32,
+}
+
 /// How `view_as` shows bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewKind {
@@ -491,6 +546,13 @@ pub enum Command {
     /// `lo..=hi` seen as a table (with the column count guessed from the run, the code or the
     /// bytes when `cols` is not given), a curve of byte or word pairs, or words (HX3).
     ViewAs { lo: u16, hi: u16, view: ViewKind, cols: Option<u16>, signed: bool, word: bool, y_signed: bool },
+    /// The backward slice of the `len` bytes at `addr` (a RAM variable): the instructions that
+    /// compute it and the calibration they read, from the code alone (AN1).
+    Slice { addr: u16, len: u8 },
+    /// A RAM value search over time (AN1): `start` takes every register and RAM location of a
+    /// width as candidates; each later op keeps those whose value now passes it against their
+    /// value at the last op.
+    FindValue { op: ScanOp, width: u8, signed: bool },
     /// The region map (`crate::regions`) over `lo..=hi`: what every byte is.
     Regions { lo: u16, hi: u16 },
     /// The data inspector at `addr`: the byte read every way, the region and entry it belongs
@@ -961,6 +1023,26 @@ impl Command {
                 opt_addr(&mut put, "lo", *lo);
                 opt_addr(&mut put, "hi", *hi);
             }
+            Command::Slice { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::FindValue { op, width, signed } => {
+                put("op", op.name().into());
+                match op {
+                    ScanOp::Equals(v) => put("value", (*v).into()),
+                    ScanOp::Ratio { ratio, tolerance } => {
+                        put("value", (*ratio).into());
+                        put("tolerance", (*tolerance).into());
+                    }
+                    ScanOp::Between(a, b) => put("range", Value::List(vec![(*a).into(), (*b).into()])),
+                    ScanOp::Start => {
+                        put("width", if *width == 1 { "byte" } else { "word" }.into());
+                        put("signed", (*signed).into());
+                    }
+                    _ => {}
+                }
+            }
             Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => {
                 put("lo", hex(*lo));
                 put("hi", hex(*hi));
@@ -1157,6 +1239,8 @@ impl Command {
             | Command::Find { .. }
             | Command::Checksum { .. }
             | Command::ViewAs { .. }
+            | Command::Slice { .. }
+            | Command::FindValue { .. }
             | Command::Probe { .. }
             | Command::Sweep { .. }
             | Command::Axis { .. }
@@ -1290,6 +1374,8 @@ impl Command {
             Command::Find { .. } => "find",
             Command::Checksum { .. } => "checksum",
             Command::ViewAs { .. } => "view_as",
+            Command::Slice { .. } => "slice",
+            Command::FindValue { .. } => "find_value",
             Command::Regions { .. } => "regions",
             Command::Inspect { .. } => "inspect",
             Command::Bookmark { .. } => "bookmark",
@@ -1775,6 +1861,8 @@ pub struct Session {
     /// The draft as last loaded, and its preview definition (kept while a later edit does not
     /// load).
     preview: Option<Box<(StrategyLedger, Definition)>>,
+    /// The `find_value` search, cleared by a load.
+    scan: Option<ValueScan>,
     /// The ledger being written (`draft_open`); kept across loads.
     draft: Option<Box<Draft>>,
     /// The last probe, sweep or axis run since the load: its request and response, for
@@ -2179,6 +2267,8 @@ impl Session {
             Command::Find { pattern, lo, hi, entry, limit } => self.find(pattern, lo, hi, entry, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),
             Command::ViewAs { lo, hi, view, cols, signed, word, y_signed } => self.view_as(lo, hi, view, cols, signed, word, y_signed),
+            Command::Slice { addr, len } => self.slice(addr, len),
+            Command::FindValue { op, width, signed } => self.find_value(op, width, signed),
             Command::A9lReadings => self.a9l_readings(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
@@ -2302,6 +2392,7 @@ impl Session {
         });
         self.executed = vec![0; 0x10000];
         self.heat = Vec::new();
+        self.scan = None;
         self.notes = Notes { strategy: Some(self.img().identity.key().to_string()), bookmarks: Vec::new() };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
@@ -3750,6 +3841,96 @@ impl Session {
             ("bytes", bytes_guess.cols.map_or(Value::Null, Value::from)),
             ("scores", Value::List(bytes_guess.scores.iter().map(|(c, s)| map([("cols", (*c).into()), ("score", ((s * 1000.0).round() / 1000.0).into())])).collect())),
         ]))
+    }
+
+    fn slice(&self, addr: u16, len: u8) -> Response {
+        check((1..=4).contains(&len), || "len must be 1-4 bytes".into())?;
+        let prog = self.program()?;
+        let rom_start = self.st().cpu.bus.rom_start;
+        let sl = crate::slice::slice(prog, &self.details_scope(), rom_start, addr, len, 200_000);
+        let rmap = self.region_map();
+        let cal: Vec<Value> = sl
+            .cal
+            .values()
+            .map(|c| {
+                let r = rmap.at(c.addr);
+                map_value(vec![("addr", hex(c.addr)), ("via", c.via.name().into()), ("at", hex(c.at)), ("depth", c.depth.into()), ("entry", r.entry.clone().into()), ("region", rmap.describe(c.addr).into())])
+            })
+            .collect();
+        let ram_names: Vec<Value> = self
+            .naming_ledger()
+            .map(|l| l.ram.iter().filter(|e| matches!(e.loc, crate::ledger::RamLoc::Value { addr, .. } | crate::ledger::RamLoc::Bit { addr, .. } if sl.ram.contains(&addr))).map(|e| Value::from(format!("ram.{}", e.id))).collect())
+            .unwrap_or_default();
+        let entries: Vec<Value> = {
+            let mut v: Vec<String> = sl.cal.values().filter_map(|c| rmap.at(c.addr).entry.clone()).collect();
+            v.sort();
+            v.dedup();
+            v.into_iter().map(Value::from).collect()
+        };
+        Ok(map([
+            ("addr", hex(addr)),
+            ("len", len.into()),
+            ("instructions", sl.instructions.len().into()),
+            ("code", Value::List(sl.instructions.iter().take(2000).map(|&a| hex(a)).collect())),
+            ("ram_bytes", sl.ram.len().into()),
+            ("ram", Value::List(ram_names)),
+            ("entries", Value::List(entries)),
+            ("calibration", Value::List(cal)),
+            ("unresolved_lookups", Value::List(sl.unresolved_lookups.iter().map(|&a| hex(a)).collect())),
+            ("truncated", sl.truncated.into()),
+        ]))
+    }
+
+    fn find_value(&mut self, op: ScanOp, width: u8, signed: bool) -> Response {
+        let last = self.scan.take();
+        let bus = &self.st().cpu.bus;
+        let read = |a: u16, w: u8, sg: bool| -> i64 {
+            match (w, sg) {
+                (1, false) => bus.peek8(a) as i64,
+                (1, true) => bus.peek8(a) as i8 as i64,
+                (_, false) => bus.peek16(a) as i64,
+                (_, true) => bus.peek16(a) as i16 as i64,
+            }
+        };
+        let scan = match (op, last) {
+            (ScanOp::Start, _) => {
+                check(width == 1 || width == 2, || "width must be byte or word".into())?;
+                let top = bus.rom_start;
+                let step = if width == 2 { 2 } else { 1 };
+                let cands = (0x18u16..top).step_by(step).map(|a| (a, read(a, width, signed))).collect();
+                ValueScan { width, signed, cands, steps: 1 }
+            }
+            (_, None) => return Err("find_value: start first ({\"cmd\":\"find_value\",\"op\":\"start\"})".into()),
+            (op, Some(mut sc)) => {
+                let (w, sg) = (sc.width, sc.signed);
+                sc.cands = sc.cands.into_iter().filter_map(|(a, last)| {
+                    let now = read(a, w, sg);
+                    op.keeps(last, now).then_some((a, now))
+                }).collect();
+                sc.steps += 1;
+                sc
+            }
+        };
+        let rmap = self.region_map();
+        let names = self.naming_ledger();
+        let list: Vec<Value> = scan
+            .cands
+            .iter()
+            .take(50)
+            .map(|&(a, v)| {
+                let name = names.and_then(|l| l.ram.iter().find(|e| matches!(e.loc, crate::ledger::RamLoc::Value { addr, .. } if addr == a)).map(|e| format!("ram.{}", e.id)));
+                map_value(vec![("addr", hex(a)), ("value", v.into()), ("name", name.into()), ("at", rmap.describe(a).into())])
+            })
+            .collect();
+        let v = map([
+            ("op", op.name().into()),
+            ("step", scan.steps.into()),
+            ("width", if scan.width == 1 { "byte" } else { "word" }.into()),
+            ("count", scan.cands.len().into()),
+            ("candidates", Value::List(list)),
+        ]);
+        self.scan = Some(scan);
+        Ok(v)
     }
 
     #[allow(clippy::too_many_arguments)]

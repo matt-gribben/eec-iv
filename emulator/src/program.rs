@@ -934,6 +934,25 @@ impl Program {
         Program { instrs, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
+    /// What `ins` reads and writes: (address, bytes) for registers and for memory operands the
+    /// base registers resolve, and whether it touches memory they do not resolve (an index
+    /// register whose value changes at run time).
+    pub fn operands(&self, ins: &Instr) -> (Vec<(u16, u8)>, Vec<(u16, u8)>, bool) {
+        let bases: BTreeMap<u8, u16> = self.bases.iter().map(|b| (b.reg, b.value)).collect();
+        let (mut reads, mut writes, mut unresolved) = (Vec::new(), Vec::new(), false);
+        for a in accesses(ins) {
+            let at = match a.loc {
+                Loc::Reg(r) => Some(r as u16),
+                Loc::Mem(op) => resolve(op, &bases).map(|(addr, _)| addr),
+            };
+            match at {
+                Some(addr) => if a.write { writes.push((addr, a.size)) } else { reads.push((addr, a.size)) },
+                None => unresolved = true,
+            }
+        }
+        (reads, writes, unresolved)
+    }
+
     /// The instruction starting at `addr`.
     pub fn instr(&self, addr: u16) -> Option<&Instr> {
         self.instrs.binary_search_by_key(&addr, |i| i.addr).ok().map(|i| &self.instrs[i])

@@ -471,6 +471,23 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("on", "true or false", Required, "")],
     },
     CommandSpec {
+        name: "slice",
+        about: "The backward slice of a variable from the code alone: the instructions that compute it, the RAM they pass through, and the calibration they read (tables and curves through lookup calls, other ROM reads), each with its depth.",
+        fields: &[f("addr", ADDR, Required, "the variable (RAM or a register)"), f("len", "integer 1-4", Optional, "bytes (default 2)")],
+    },
+    CommandSpec {
+        name: "find_value",
+        about: "A RAM value search over time: start takes every register and RAM location of a width as candidates; each later op keeps those whose value now passes it against their value at the last op. Change the machine (inputs, a run) between ops.",
+        fields: &[
+            f("op", "string", Required, "start, changed, unchanged, increased, decreased, equals, ratio, between"),
+            f("width", "\"byte\" or \"word\"", Optional, "with start (default word: even addresses)"),
+            f("signed", "bool", Optional, "with start (default false)"),
+            f("value", "number", Optional, "equals: the raw value; ratio: now / last"),
+            f("tolerance", "number", Optional, "ratio: relative (default 0.02)"),
+            f("range", "[low, high]", Optional, "between: raw, inclusive"),
+        ],
+    },
+    CommandSpec {
         name: "view_as",
         about: "Bytes seen as a table (the column count guessed from the run's lookup record, the code's lookup call, or the bytes, unless cols is given), a curve of byte or word pairs, or words.",
         fields: &[
@@ -1212,6 +1229,39 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "draft_write" => Command::DraftWrite { path: a.opt("path", string)?.map(|p| near(base, &p)) },
         "draft_discard" => Command::DraftDiscard,
         "draft_text" => Command::DraftText { text: a.req("text", string)? },
+        "slice" => Command::Slice { addr: a.req("addr", addr)?, len: a.opt("len", |v| num(v).map(|x| x as u8))?.unwrap_or(2) },
+        "find_value" => {
+            use eec_emu::session::ScanOp;
+            let op = a.req("op", string)?;
+            let width = match a.opt("width", string)?.as_deref() {
+                None | Some("word") => 2,
+                Some("byte") => 1,
+                Some(w) => return Err(format!("find_value: 'width' must be \"byte\" or \"word\", not \"{w}\"")),
+            };
+            let signed = a.opt("signed", boolean)?.unwrap_or(false);
+            let value = a.opt("value", num)?;
+            let tolerance = a.opt("tolerance", num)?.unwrap_or(0.02);
+            let range = a.opt("range", |v| match v {
+                Json::Array(x) if x.len() == 2 => Ok((num(&x[0])?, num(&x[1])?)),
+                other => Err(format!("must be [low, high], not {other}")),
+            })?;
+            let need = |v: Option<f64>| v.ok_or_else(|| format!("find_value: {op} needs a value"));
+            let op = match op.as_str() {
+                "start" => ScanOp::Start,
+                "changed" => ScanOp::Changed,
+                "unchanged" => ScanOp::Unchanged,
+                "increased" => ScanOp::Increased,
+                "decreased" => ScanOp::Decreased,
+                "equals" => ScanOp::Equals(need(value)?),
+                "ratio" => ScanOp::Ratio { ratio: need(value)?, tolerance },
+                "between" => {
+                    let (lo, hi) = range.ok_or("find_value: between needs a range")?;
+                    ScanOp::Between(lo, hi)
+                }
+                o => return Err(format!("find_value: unknown op '{o}' (start, changed, unchanged, increased, decreased, equals, ratio, between)")),
+            };
+            Command::FindValue { op, width, signed }
+        }
         "draft_preview" => Command::DraftPreview { on: a.req("on", boolean)? },
         "view_as" => {
             let view = a.req("as", |v| string(v).and_then(|s| eec_emu::session::ViewKind::parse(&s).ok_or_else(|| format!("must be \"table\", \"curve\" or \"words\", not \"{s}\""))))?;

@@ -388,6 +388,9 @@ pub struct Machine {
     /// The program database of the loaded image, built on first use (the View tab's column
     /// guess).
     program: std::cell::OnceCell<eec_emu::program::Program>,
+    /// Executions per instruction address while the Program window counts them (`None`: not
+    /// counted, and no cost).
+    pub coverage: Option<Vec<u32>>,
     /// The loaded image's reached code and identity (one walk at load), for lookup details.
     walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
@@ -441,6 +444,7 @@ impl Default for Machine {
             verified_definition: None,
             preview: None,
             program: std::cell::OnceCell::new(),
+            coverage: None,
             walk: None,
             baseline: [0; 256],
             generation: 0,
@@ -483,6 +487,9 @@ impl Machine {
         self.verified_definition = self.definition.clone();
         self.preview = None;
         self.program = std::cell::OnceCell::new();
+        if let Some(c) = self.coverage.as_mut() {
+            c.iter_mut().for_each(|x| *x = 0);
+        }
         self.walk = Some((map, id));
         self.cpu = Some(cpu);
         self.rom = Some(rom);
@@ -610,6 +617,26 @@ impl Machine {
     /// (not the display units of [`Machine::definition`]).
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         self.details(kind, addr).map(|d| d.text())
+    }
+
+    /// The program database of the loaded image (built on first use).
+    pub fn program(&self) -> Option<&eec_emu::program::Program> {
+        let cpu = self.cpu.as_ref()?;
+        let (map, _) = self.walk.as_ref()?;
+        Some(self.program.get_or_init(|| eec_emu::program::Program::build(&cpu.bus, map)))
+    }
+
+    /// The backward slice of `len` bytes at `addr` (`eec_emu::slice`).
+    pub fn slice(&self, addr: u16, len: u8) -> Option<eec_emu::slice::Slice> {
+        let prog = self.program()?;
+        let (cpu, rom, (map, id)) = (self.cpu.as_ref()?, self.rom.as_ref()?, self.walk.as_ref()?);
+        let scope = details::Scope { cpu, cursor: &self.cursor, code: map, identity: id, ledger: self.naming_ledger(), image: &rom.name };
+        Some(eec_emu::slice::slice(prog, &scope, cpu.bus.rom_start, addr, len, 200_000))
+    }
+
+    /// Counts executions per instruction from the next run on, or stops (dropping the counts).
+    pub fn set_coverage(&mut self, on: bool) {
+        self.coverage = on.then(|| self.coverage.take().unwrap_or_else(|| vec![0; 0x10000]));
     }
 
     /// Counts data reads per address from the next run on (the Hex window's read heat), or stops
@@ -1244,7 +1271,11 @@ impl Machine {
                     }
                     let returned = on && debug::is_return(cpu, pc);
                     let (trace_on, trace, cursor) = (self.trace_on, &mut self.trace, &mut self.cursor);
+                    let coverage = &mut self.coverage;
                     let exec = |cpu: &mut Cpu| {
+                        if let Some(c) = coverage.as_mut() {
+                            c[pc as usize] = c[pc as usize].saturating_add(1);
+                        }
                         if trace_on {
                             if trace.len() >= TRACE_LEN {
                                 trace.pop_front();

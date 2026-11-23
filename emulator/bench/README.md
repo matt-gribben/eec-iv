@@ -1080,6 +1080,35 @@ The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-wor
 
 The probe ran after a warm start held at 2500 RPM and 20 % throttle (the `engine` and `run` requests before it are in the log the evidence keeps).
 
+### Analysis: slice and find_value
+
+The program database as analyses (`src/slice.rs`, `docs/plans/analysis-workbench.md` phase AN1). `find` (bytes, values, text and instructions) is in "Data information, find and checksums".
+
+- **`slice`** is the backward slice of a variable from the code alone: the instructions that compute it, the RAM they pass through, and the calibration they read. A register value is traced back through the control-flow graph to its writers, into a called routine's returns when the routine writes it, and up to the callers at a function's entry; a register the strategy uses as a global (written directly in at most 8 functions, like A9L's spark sum in Rc2) is also traced through all its writers. A lookup call is a calibration read: its table or curve address comes from the call's argument trace (formed with the program database's base registers) and its inputs are traced on. RAM is traced through every instruction that writes it where the base registers resolve the address (writes through a changing index are missed). It over-approximates: everything on any path is in it.
+- **`find_value`** searches RAM over time: `start` takes every register and RAM location (0x0018 up to the ROM; words at even addresses) as a candidate at its value now; each later op keeps the candidates whose value now passes it against their value at the last op: `changed`, `unchanged`, `increased`, `decreased`, `equals` (raw), `ratio` (now / last within `tolerance`), `between` (a raw range). Change the machine between ops (an input, a run).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `slice` | `addr`, `len` (1-4, default 2) | `instructions` (count), `code` (their addresses), `ram_bytes`, `ram` (ledger RAM entries passed through), `entries` (ledger tables, curves and scalars reached), `calibration` (`addr`, `via`: table, function or read, `at`: the call or instruction, `depth`, `entry`, `region`), `unresolved_lookups`, `truncated` |
+| `find_value` | `op`; with `start`: `width`, `signed`; `value`, `tolerance` (default 0.02), `range` | `step`, `width`, `count`, `candidates` (the first 50: `addr`, `value`, `name`, `at`) |
+
+```json
+{"cmd":"set_pip_rpm","rpm":1000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"start"}
+{"ok":true,"cmd":"find_value","op":"start","step":1,"width":"word","count":4084,"candidates":[...]}
+{"cmd":"set_pip_rpm","rpm":2000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"ratio","value":2,"tolerance":0.03}
+{"ok":true,"cmd":"find_value","op":"ratio","step":2,"width":"word","count":15,"candidates":[{"addr":"0x00AE","value":8000,"name":"ram.rpmx4","at":"ram.rpmx4"},...]}
+{"cmd":"set_pip_rpm","rpm":1000}
+{"cmd":"run","seconds":1.5}
+{"cmd":"find_value","op":"ratio","value":0.5,"tolerance":0.03}
+{"ok":true,"cmd":"find_value","op":"ratio","step":3,"width":"word","count":4,"candidates":[{"addr":"0x00AE","value":4000,"name":"ram.rpmx4","at":"ram.rpmx4"},{"addr":"0x00C6","value":1,"name":null,"at":"register"},{"addr":"0x0162","value":4000,"name":null,"at":"memory"},{"addr":"0x029E","value":15925,"name":null,"at":"memory"}]}
+{"cmd":"slice","addr":"0x029A"}
+{"ok":true,"cmd":"slice","addr":"0x029A","len":2,"instructions":1072,"code":["0x2036",...],"ram_bytes":89,"ram":["ram.vbat","ram.bp","ram.saftot",...],"entries":["function.adapt_load_scale",...],"calibration":[...,{"addr":"0x9574","via":"table","at":"0x573E","depth":11,"entry":"table.spark_base","region":"table.spark_base row 0 col 0"},{"addr":"0x95C4","via":"table","at":"0x56FA","depth":10,"entry":"table.spark_lom_sea","region":"table.spark_lom_sea row 0 col 0"},...],"unresolved_lookups":[],"truncated":false}
+```
+
 ### Live definitions and "view as"
 
 The live editor and the visualisers (`src/visual.rs`, `docs/plans/analysis-workbench.md` phase HX3).

@@ -47,6 +47,7 @@ pub mod regions;
 pub mod routine;
 pub mod session;
 pub mod sha256;
+pub mod slice;
 pub mod sto;
 pub mod tables;
 pub mod visual;

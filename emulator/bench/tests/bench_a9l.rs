@@ -274,6 +274,8 @@ fn every_command_round_trips_through_json() {
             C::DraftText { .. } => "draft_text",
             C::DraftPreview { .. } => "draft_preview",
             C::ViewAs { .. } => "view_as",
+            C::Slice { .. } => "slice",
+            C::FindValue { .. } => "find_value",
         }
     }
     let Some(rom) = a9l() else { return };
@@ -390,6 +392,12 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"draft_discard"}),
         json!({"cmd":"draft_text","text":"schema = \"ledger/1\"\n"}),
         json!({"cmd":"draft_preview","on":true}),
+        json!({"cmd":"slice","addr":"0x029A","len":2}),
+        json!({"cmd":"find_value","op":"start","width":"word","signed":false}),
+        json!({"cmd":"find_value","op":"ratio","value":2.0,"tolerance":0.03}),
+        json!({"cmd":"find_value","op":"between","range":[100,200]}),
+        json!({"cmd":"find_value","op":"equals","value":4000}),
+        json!({"cmd":"find_value","op":"changed"}),
         json!({"cmd":"view_as","lo":"0x9574","hi":"0x95C3","as":"table","cols":10,"signed":false}),
         json!({"cmd":"view_as","lo":"0x8DE2","hi":"0x8E4D","as":"curve","signed":false,"width":"word","y_signed":false}),
         json!({"cmd":"view_as","lo":"0x9574","hi":"0x957B","as":"words","signed":true}),
@@ -438,7 +446,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 109, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 111, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
