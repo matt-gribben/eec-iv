@@ -17,6 +17,7 @@ use eec_emu::compare::{DiffKind, DiffRange};
 use eec_emu::ledger::{self, RamLoc, StrategyLedger};
 use eec_emu::regions::{Layout, Region, RegionKind, RegionMap};
 use eec_emu::tables::Width;
+use eec_emu::codediff::{CodeCompare, Line, LineKind, Round, Side as CodeSide};
 use eec_emu::Cpu;
 
 // ------------------------------------------------------------------------- colours
@@ -388,6 +389,8 @@ pub struct Side {
     pub calibration: String,
     /// The short name of the ledger verified for it, if any.
     pub ledger: Option<String>,
+    /// Its program database (a loaded B side; A's is the machine's).
+    pub program: Option<std::sync::Arc<eec_emu::program::Program>>,
 }
 
 /// The addresses a file of `len` bytes maps to (the session's rule): a 64 KB file from 0x2000,
@@ -419,13 +422,14 @@ impl Side {
             strategy: id.key().to_string(),
             calibration: id.calibration.short(),
             ledger: ledger.map(|l| l.short_name.clone()),
+            program: Some(std::sync::Arc::new(eec_emu::program::Program::build(&bus, &map))),
         })
     }
 
     /// The side of a running machine (its ROM now, its recorded lookups in the map).
     pub fn of_machine(name: &str, image_len: usize, cpu: &Cpu, map: RegionMap, strategy: String, ledger: Option<String>) -> Side {
         let (first, last) = mapped_range(image_len);
-        Side { name: name.to_string(), bytes: (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect(), first, last, map, strategy, calibration: String::new(), ledger }
+        Side { name: name.to_string(), bytes: (0..=0xFFFFu32).map(|a| cpu.bus.peek8(a as u16)).collect(), first, last, map, strategy, calibration: String::new(), ledger, program: None }
     }
 
     fn span(&self) -> &[u8] {
@@ -461,6 +465,81 @@ impl Comparison {
         let pick = if back { starts.iter().rev().find(|s| s.0 < a).or(starts.last()) } else { starts.iter().find(|s| s.0 > a).or(starts.first()) };
         pick.map(|s| (s.1, s.2))
     }
+}
+
+// ------------------------------------------------------------------------- code compare
+
+/// Matches the functions of A (with `a_prog`, the machine's program database) and B
+/// (`eec_emu::codediff`), over `al`, the byte alignment.
+pub fn code_compare(a_prog: &eec_emu::program::Program, a: &Side, b: &Side, al: &eec_emu::compare::Alignment) -> Option<CodeCompare> {
+    let bp = b.program.as_deref()?;
+    let (fa, fb) = (|x: u16| a.bytes[x as usize], |x: u16| b.bytes[x as usize]);
+    Some(CodeCompare::build(&CodeSide { prog: a_prog, byte: &fa }, &CodeSide { prog: bp, byte: &fb }, al.clone()))
+}
+
+/// Which functions the Functions list shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FnFilter {
+    /// Pairs whose code differs.
+    Changed,
+    /// Every function.
+    All,
+    /// Functions on one side only.
+    OneSide,
+}
+
+impl FnFilter {
+    pub const ALL: [FnFilter; 3] = [FnFilter::Changed, FnFilter::All, FnFilter::OneSide];
+    pub fn label(self) -> &'static str {
+        match self {
+            FnFilter::Changed => "Changed",
+            FnFilter::All => "All",
+            FnFilter::OneSide => "One side",
+        }
+    }
+}
+
+/// One row of the Functions list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FnRow {
+    pub a: Option<u16>,
+    pub b: Option<u16>,
+    /// `Same` (identical), `Changed`, `OnlyA` or `OnlyB`.
+    pub state: LineKind,
+    pub similarity: f64,
+    pub round: Option<Round>,
+}
+
+pub fn fn_rows(cc: &CodeCompare, filter: FnFilter) -> Vec<FnRow> {
+    let mut out: Vec<FnRow> = Vec::new();
+    if filter != FnFilter::OneSide {
+        out.extend(cc.pairs.iter().filter(|p| filter == FnFilter::All || !p.counts.identical()).map(|p| FnRow {
+            a: Some(p.a),
+            b: Some(p.b),
+            state: if p.counts.identical() { LineKind::Same } else { LineKind::Changed },
+            similarity: p.counts.similarity(),
+            round: Some(p.round),
+        }));
+    }
+    if filter != FnFilter::Changed {
+        out.extend(cc.only_a.iter().map(|&e| FnRow { a: Some(e), b: None, state: LineKind::OnlyA, similarity: 0.0, round: None }));
+        out.extend(cc.only_b.iter().map(|&e| FnRow { a: None, b: Some(e), state: LineKind::OnlyB, similarity: 0.0, round: None }));
+    }
+    out
+}
+
+/// One line of the aligned disassembly, with each side's instruction text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeLine {
+    pub line: Line,
+    pub a_text: String,
+    pub b_text: String,
+}
+
+/// The aligned disassembly of A's function at `entry` and its match.
+pub fn code_lines(cc: &CodeCompare, a: &Side, b: &Side, entry: u16) -> Vec<CodeLine> {
+    let text = |s: &Side, x: Option<u16>| x.map_or_else(String::new, |x| eec_emu::decode::decode(x, |y| s.bytes[y as usize]).to_string());
+    cc.lines(entry).map_or_else(Vec::new, |(_, ls)| ls.into_iter().map(|l| CodeLine { a_text: text(a, l.a), b_text: text(b, l.b), line: l }).collect())
 }
 
 /// The read heat of `lo..=hi` in `cells` cells, each 0 to 1: log of the cell's reads over log
@@ -620,6 +699,29 @@ mod tests {
         assert_eq!(c.step(first, true).unwrap().0, c.diffs.last().unwrap().a as u16);
         // Unmasked, the header's checksum fix differs too.
         assert_eq!(compare(&sa, &sb, false, true).changed, 45);
+    }
+
+    /// CMP2: A9L against A9L2 matches every A9L function but one, and the changed list leads
+    /// to an aligned disassembly with changed and one-sided lines.
+    #[test]
+    fn functions_of_a_patched_copy() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations/roms/public/eec-iv");
+        let (Ok(a), Ok(b)) = (std::fs::read(root.join("openeec-A9L/A9L.bin")), std::fs::read(root.join("mercury64/A9L2/A9L2_220405.bin"))) else { return };
+        let reg = eec_emu::ledger::Registry::builtin();
+        let (sa, sb) = (Side::load("A9L.bin", &a, reg).unwrap(), Side::load("A9L2", &b, reg).unwrap());
+        let c = compare(&sa, &sb, true, true);
+        let cc = code_compare(sa.program.as_deref().unwrap(), &sa, &sb, &c.alignment).unwrap();
+        assert_eq!((cc.pairs.len(), cc.only_a.len(), cc.only_b.len()), (256, 1, 5));
+        let changed = fn_rows(&cc, FnFilter::Changed);
+        assert_eq!(changed.len(), 22);
+        assert!(changed.iter().all(|r| r.state == LineKind::Changed && r.similarity < 1.0));
+        assert_eq!(fn_rows(&cc, FnFilter::OneSide).len(), 6);
+        assert_eq!(fn_rows(&cc, FnFilter::All).len(), 256 + 6);
+        let lines = code_lines(&cc, &sa, &sb, 0x42C6);
+        let marked: Vec<(LineKind, &str, &str)> = lines.iter().filter(|l| l.line.kind != LineKind::Same).map(|l| (l.line.kind, l.a_text.as_str(), l.b_text.as_str())).collect();
+        assert_eq!(marked.len(), 4, "{marked:?}");
+        assert!(marked.iter().any(|m| m.0 == LineKind::Changed && m.1.starts_with("jnb") && m.2.ends_with("433f")), "{marked:?}");
+        assert!(marked.iter().any(|m| m.0 == LineKind::OnlyA && m.1.starts_with("scall")), "{marked:?}");
     }
 
     /// HX1: the Definition tree's live RPM is the dashboard's.

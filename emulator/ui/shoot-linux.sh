@@ -8,9 +8,10 @@
 #
 # Needs: xvfb, mesa-vulkan-drivers, xdotool, imagemagick (apt), and a release build of eec-ui
 # (EEC_UI_BIN, default target/release/eec-ui). EEC_UI_OPEN (default hex,authoring,program)
-# chooses the windows. Settings and routines go to OUT_DIR, never the user's.
+# chooses the windows (hex, authoring, program, instruments, compare:PATH). Settings and routines go to OUT_DIR, never the user's.
 #
-# STEPS, one per line (# comments allowed), windows named by their title:
+# STEPS, one per line (# comments allowed), windows named by their title or the start of it
+# (one word: "Compare" for "Compare with X.bin"):
 #   wait SECONDS
 #   shot WINDOW FILE.png          capture one window
 #   screen FILE.png               capture the whole screen
@@ -35,10 +36,10 @@ export EEC_UI_OPEN=${EEC_UI_OPEN-hex,authoring,program}
 "$bin" "$rom" --run >"$out/app.log" 2>&1 &
 app=$!
 sleep 8
-win() { xdotool search --name "^$1\$" | head -1; }
+win() { xdotool search --name "^$1\$" | head -1 | grep . || xdotool search --name "^$1" | head -1; }
 # With no window manager every window opens at the same place: spread them so each is clickable.
 x=0
-for name in Hex Authoring Program Instruments; do
+for name in Hex Authoring Program Instruments Compare; do
     id=$(win "$name" || true)
     if [ -n "$id" ]; then xdotool windowmove "$id" $((x * 60)) $((x * 40)); x=$((x + 1)); fi
 done

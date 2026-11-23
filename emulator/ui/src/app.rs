@@ -584,8 +584,8 @@ impl EecApp {
         if args.run && app.machine.cpu.is_some() {
             app.start_run();
         }
-        // Windows to open at start (`EEC_UI_OPEN=hex,authoring,program,instruments`): for
-        // screenshots and scripted checks, where there is no menu bar to click.
+        // Windows to open at start (`EEC_UI_OPEN=hex,authoring,program,instruments,compare:PATH`):
+        // for screenshots and scripted checks, where there is no menu bar to click (issue #2).
         if let Ok(list) = std::env::var("EEC_UI_OPEN") {
             for w in list.split(',').map(str::trim) {
                 match w {
@@ -593,7 +593,16 @@ impl EecApp {
                     "authoring" => app.open_authoring(cx),
                     "program" => app.open_program(cx),
                     "instruments" => cx.dispatch_action(&OpenInstruments),
-                    _ => {}
+                    _ => {
+                        if let Some(path) = w.strip_prefix("compare:") {
+                            let side = Rom::from_path(PathBuf::from(path)).and_then(|rom| crate::hexmodel::Side::load(&rom.name, &rom.image, app.machine.registry()));
+                            match side {
+                                Ok(side) if app.has_rom() => app.open_compare(side, cx),
+                                Ok(_) => {}
+                                Err(e) => app.set_banner(BannerKind::Error, e),
+                            }
+                        }
+                    }
                 }
             }
         }

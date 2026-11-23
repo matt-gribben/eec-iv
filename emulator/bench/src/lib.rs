@@ -375,6 +375,19 @@ pub const COMMANDS: &[CommandSpec] = &[
         ],
     },
     CommandSpec {
+        name: "compare_functions",
+        about: "The two images' functions matched (roots, equal bytes, equal shape, call graph, calls, score): how many matched in each round, and each pair with its similarity.",
+        fields: &[
+            f("filter", "all, changed, same or only", Optional, "changed: pairs whose code differs; only: functions on one side only; default all"),
+            f("limit", "integer", Optional, "rows listed; default 500"),
+        ],
+    },
+    CommandSpec {
+        name: "compare_function",
+        about: "The aligned disassembly of the loaded image's function at an entry and its match: each line same, changed (with what changed), or on one side only.",
+        fields: &[f("a", "address", Required, "the function's entry in the loaded image, or an address inside it")],
+    },
+    CommandSpec {
         name: "census",
         about: "The lookup census: runs the standard conditions (koeo, crank, idle, part, wot, decel, cold), each in a session of its own, and lists every lookup read and every lookup call none reached, as census.tsv rows.",
         fields: &[
@@ -1329,6 +1342,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             mask_fill: a.opt("mask_fill", boolean)?.unwrap_or(true),
             masks: a.opt("masks", masks)?.unwrap_or_default(),
         },
+        "compare_functions" => Command::CompareFunctions { filter: a.opt("filter", string)?.unwrap_or_else(|| "all".into()), limit: a.opt("limit", usizev)?.unwrap_or(500) },
+        "compare_function" => Command::CompareFunction { a: a.req("a", addr)? },
         "a9l_readings" => Command::A9lReadings,
         "codes" => Command::Codes,
         "routine" => {

@@ -56,7 +56,7 @@ const INIT_STEPS: usize = 200_000;
 const INIT_CHECK: usize = 50_000;
 
 /// How control reaches a function entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Origin {
     Reset,
     /// Interrupt vector 0-7 (cell 0x2010 + 2n).

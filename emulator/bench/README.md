@@ -953,12 +953,13 @@ A `stop` is `{"kind", "text", ...}`: `breakpoint` (`addr`), `watchpoint` (`addr`
 {"ok":true,"cmd":"debug_log","count":11,"dropped":0,"lines":[{"addr":"0x2AC8","time_s":3.2022312,"text":"saftot 15.75 deg, R54=64"}]}
 ```
 
-### Hex workspace and compare: regions, inspect, bookmark, unbookmark, bookmarks, notes, compare_load, compare_bytes, compare_regions
+### Hex workspace and compare: regions, inspect, bookmark, unbookmark, bookmarks, notes, compare_load, compare_bytes, compare_regions, compare_functions, compare_function
 
 The data behind the hex workspace (`src/regions.rs`, `src/notes.rs`; `docs/plans/analysis-workbench.md` Part 5, HX1) and the two-image compare (`src/compare.rs`; `docs/plans/strategy-compare.md`, CMP1).
 
 - **The region map** says what every byte is, highest priority first: a ledger entry (`table.<id>`, `function.<id>`, `scalar.<id>`, `flag.<id>`, `ram.<id>`), a lookup the run recorded with no entry (`lookup 0x9B88`), what the program database says (`code`, `args`, `jump cell`, `vector`, `header`: the 0x2000-0x200F bytes that are not code, the checksum fix among them), or the address alone (`zero register`, `sfr`, `register`, `memory`, `fill`: 16+ equal 00 or FF bytes, or above the checksummed range a 32-byte block that repeats; otherwise `data`). A table's `layout` gives its column count, the hex row width that lines its rows up.
 - **Bookmarks** are the strategy's notes (`notes.toml` beside its ledger, decision 3): a load starts them empty; `notes` gives the file text, and `notes` with `text` reads one back.
+- **Functions** (`src/codediff.rs`, CMP2) are matched in rounds, most certain first: roots (reset, vectors), equal bytes, equal shape (constants, addresses and targets set aside), the call graph around matched pairs, the same calls to matched functions, and a score. Rounds 1-3 are facts (`fact`). A matched pair's code is aligned line for line; a call to the matched function, a jump to the aligned line and an address the byte alignment pairs compare as the same, so moved code is not a change.
 - **Compare** aligns the loaded image (with its edits) and the one `compare_load` loads, each over the bytes its file maps. Two images of one base and length align address for address unless the anchored alignment (unique 16-byte windows, then a byte diff between them) at least halves the bytes left unexplained, as moved code does. By default the header (the checksum fix) and fill are masked.
 
 | Request | Fields | Returns |
@@ -971,6 +972,8 @@ The data behind the hex workspace (`src/regions.rs`, `src/notes.rs`; `docs/plans
 | `notes` | `text` | `text` (the `notes.toml` text), `bookmarks` |
 | `compare_load` | `path` (required), `image_hash` | as `load`, for the second image |
 | `compare_bytes` | `mask_header`, `mask_fill` (both default true), `masks` (`[[lo, hi], ...]`), `limit` (default 200) | `a`, `b` (name, strategy, calibration, mapped range), `same_bytes`, `changed_bytes`, `only_a_bytes`, `only_b_bytes`, `count`, `truncated`, `ranges`: `kind` (`changed`, `only_a`, `only_b`), `a`, `a_len`, `b`, `b_len`, `at` |
+| `compare_functions` | `filter` (`all`, `changed`, `same`, `only`; default all), `limit` (default 500) | `functions_a`, `functions_b`, `matched`, `identical`, `changed`, `only_a`, `only_b`, `rounds` (pairs per round: `root`, `bytes`, `shape`, `call graph`, `calls`, `score`), `instructions` (`same`, `changed`, `only_a`, `only_b` over all pairs), `similarity`, `count`, `truncated`, `functions`: `a`, `b`, `state` (`same`, `changed`, `only a`, `only b`), `round`, `fact` (rounds 1-3), `similarity`, `same`, `changed`, `only_a`, `only_b`, `a_len`, `b_len` |
+| `compare_function` | `a` (required: an entry in the loaded image, or an address inside a function) | `a`, `b`, `round`, `fact`, `similarity`, the counts, `moved` (same lines at another address), `lines`: `kind`, `a`, `b`, `a_text`, `b_text`, `why` (`constant`, `address`, `call`, `target`) |
 | `compare_regions` | `mask_header`, `mask_fill`, `masks` | `regions` of the loaded image with differences: the region fields plus `changed` (bytes), `b_lo`, `cells` (tables) and `max_delta` (B − A in the entry's units, tables and scalars); `only_b`: the compared image's regions with bytes only it has |
 
 ```json
@@ -979,6 +982,12 @@ The data behind the hex workspace (`src/regions.rs`, `src/notes.rs`; `docs/plans
 {"ok":true,"cmd":"compare_bytes","a":{"name":"A9L.bin",...,"first":"0x2000","last":"0x9FFF"},"b":{"name":"A9M.BIN",...,"first":"0x2000","last":"0xFFFF"},"same_bytes":32723,"changed_bytes":43,"only_a_bytes":0,"only_b_bytes":0,...,"count":24,"truncated":true,"ranges":[{"kind":"changed","a":"0x92D0","a_len":1,"b":"0x92D0","b_len":1,"at":"function.spkmul_dashpot point 1 x"},{"kind":"changed","a":"0x92D2","a_len":2,"b":"0x92D2","b_len":2,"at":"function.spkmul_dashpot point 2 x"}]}
 {"cmd":"compare_regions"}
 {"ok":true,"cmd":"compare_regions","count":11,"regions":[...,{"lo":"0x9574","hi":"0x95C3","kind":"table","entry":"table.spark_base","name":"Base part-throttle spark","ledger":true,"layout":{"cols":10},"changed":6,"b_lo":"0x9574","cells":6,"max_delta":-2.0},...],"only_b":[]}
+{"cmd":"load","path":"../mercury64/A9L2/A9L2_220405.bin"}
+{"cmd":"compare_load","path":"A9L.bin"}
+{"cmd":"compare_functions","filter":"changed","limit":1}
+{"ok":true,"cmd":"compare_functions","functions_a":261,"functions_b":257,"matched":256,"identical":234,"changed":22,"only_a":5,"only_b":1,"rounds":{"root":6,"bytes":228,"shape":4,"call graph":16,"score":2},"instructions":{"same":9697,"changed":16,"only_a":104,"only_b":44},"similarity":0.988,"filter":"changed","count":22,"truncated":true,"functions":[{"a":"0x2DC7","b":"0x2DC7","state":"changed","round":"call graph","fact":false,"similarity":0.978,"same":45,"changed":0,"only_a":1,"only_b":1,"a_len":46,"b_len":46}]}
+{"cmd":"compare_function","a":"0x4312"}
+{"ok":true,"cmd":"compare_function","a":"0x42C6","b":"0x42C6","round":"call graph","fact":false,"similarity":0.945,"same":52,"changed":2,"only_a":1,"only_b":1,"moved":0,"lines":[...,{"kind":"changed","a":"0x4312","b":"0x4312","a_text":"jnb   B3,R26,433f","b_text":"jnb   B3,R26,4330","why":"target"},...,{"kind":"only a","a":"0x432E","b":null,"a_text":"sjmp  433f","b_text":null,"why":null},{"kind":"only b","a":null,"b":"0x432E","a_text":null,"b_text":"scall 434b","why":null},...]}
 {"cmd":"inspect","addr":"0x9585"}
 {"ok":true,"cmd":"inspect","addr":"0x9585","u8":136,"s8":-120,"binary":"10001000","u16":34952,"s16":-30584,"region":{"lo":"0x9574","hi":"0x95C3","kind":"table","entry":"table.spark_base",...},"at":"table.spark_base row 1 col 7","value":34.0,"instruction":null,"executed":0,"last_writer":null,"bookmarks":[]}
 ```

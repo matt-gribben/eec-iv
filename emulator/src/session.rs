@@ -63,6 +63,7 @@ use crate::debug::{self, Breakpoint, Debugger, Expr, Stop, Template, WatchOn, Wa
 use crate::census;
 use crate::datainfo;
 use crate::draft::{self, Draft};
+use crate::codediff::{CodeCompare, LineKind, Side};
 use crate::compare::{self as cmp, DiffKind};
 use crate::notes::{self, Notes};
 use crate::program::Program;
@@ -576,6 +577,13 @@ pub enum Command {
     /// The regions of the loaded image with differences in them, and the compared image's
     /// regions with bytes only it has.
     CompareRegions { mask_header: bool, mask_fill: bool, masks: Vec<(u16, u16)> },
+    /// The two images' functions matched (`crate::codediff`): how many matched in each round,
+    /// and each pair with its similarity, at most `limit` rows. `filter`: "all", "changed"
+    /// (pairs whose code differs), "same", or "only" (functions on one side only).
+    CompareFunctions { filter: String, limit: usize },
+    /// The aligned disassembly of the loaded image's function at `a` (its entry, or an address
+    /// inside it) and its match.
+    CompareFunction { a: u16 },
     /// The lookup census (`crate::census`): runs the standard conditions (or those named), each in
     /// a session of its own on this image and its edits, and lists every lookup read with the
     /// conditions that read it, and the lookup calls none reached. `wiring` fills in the inputs
@@ -1094,6 +1102,11 @@ impl Command {
                 put("masks", mask_list(masks));
                 put("limit", (*limit).into());
             }
+            Command::CompareFunctions { filter, limit } => {
+                put("filter", filter.clone().into());
+                put("limit", (*limit).into());
+            }
+            Command::CompareFunction { a } => put("a", hex(*a)),
             Command::CompareRegions { mask_header, mask_fill, masks } => {
                 put("mask_header", (*mask_header).into());
                 put("mask_fill", (*mask_fill).into());
@@ -1233,6 +1246,8 @@ impl Command {
             | Command::Bookmarks
             | Command::CompareBytes { .. }
             | Command::CompareRegions { .. }
+            | Command::CompareFunctions { .. }
+            | Command::CompareFunction { .. }
             | Command::Census { .. }
             | Command::ReadHeat { .. }
             | Command::DataInfo { .. }
@@ -1385,6 +1400,8 @@ impl Command {
             Command::CompareLoad { .. } => "compare_load",
             Command::CompareBytes { .. } => "compare_bytes",
             Command::CompareRegions { .. } => "compare_regions",
+            Command::CompareFunctions { .. } => "compare_functions",
+            Command::CompareFunction { .. } => "compare_function",
             Command::Census { .. } => "census",
             Command::Probe { .. } => "probe",
             Command::Sweep { .. } => "sweep",
@@ -1852,6 +1869,8 @@ pub struct Session {
     notes: Notes,
     /// The image the loaded one is compared with (`compare_load`), in its own session.
     compare: Option<Box<Session>>,
+    /// The two images' functions matched, keyed by both images' hashes (`compare_functions`).
+    code_compare: Option<(String, CodeCompare)>,
     /// Data reads per address since the load (`track_reads`, census `heat`), collected from the
     /// machine's tap after each run; empty until counted. Not part of a snapshot, like
     /// `executed`.
@@ -2215,6 +2234,8 @@ impl Session {
                 self.compare = Some(b);
                 Ok(info)
             }
+            Command::CompareFunctions { filter, limit } => self.compare_functions(&filter, limit),
+            Command::CompareFunction { a } => self.compare_function(a),
             Command::CompareBytes { mask_header, mask_fill, masks, limit } => self.compare_bytes(Masks { header: mask_header, fill: mask_fill, ranges: masks }, limit),
             Command::Census { wiring, conditions, plant, heat } => {
                 let (v, h) = self.census(wiring, &conditions, plant, heat)?;
@@ -3540,6 +3561,122 @@ impl Session {
             })
             .collect();
         Ok(map([("count", list.len().into()), ("regions", Value::List(list)), ("only_b", Value::List(only))]))
+    }
+
+    /// The two images' functions matched, built on first use for this pair of images.
+    fn code_compare(&mut self) -> Result<&CodeCompare, String> {
+        let key = {
+            let other = self.other()?;
+            format!("{} {}", image_hash(&self.img().bytes), image_hash(&other.img().bytes))
+        };
+        if self.code_compare.as_ref().map(|(k, _)| k) != Some(&key) {
+            let (al, _, _) = self.alignment()?;
+            let other = self.other()?;
+            let (pa, pb) = (self.program()?, other.program()?);
+            let (ba, bb) = (&self.st().cpu.bus, &other.st().cpu.bus);
+            let (fa, fb) = (|x: u16| ba.peek8(x), |x: u16| bb.peek8(x));
+            let cc = CodeCompare::build(&Side { prog: pa, byte: &fa }, &Side { prog: pb, byte: &fb }, al);
+            self.code_compare = Some((key, cc));
+        }
+        Ok(&self.code_compare.as_ref().expect("built above").1)
+    }
+
+    fn compare_functions(&mut self, filter: &str, limit: usize) -> Response {
+        check(["all", "changed", "same", "only"].contains(&filter), || format!("filter '{filter}': give all, changed, same or only"))?;
+        self.code_compare()?;
+        let cc = &self.code_compare.as_ref().expect("built").1;
+        let mut rounds: Vec<(&'static str, usize)> = Vec::new();
+        for p in &cc.pairs {
+            match rounds.iter_mut().find(|r| r.0 == p.round.name()) {
+                Some(r) => r.1 += 1,
+                None => rounds.push((p.round.name(), 1)),
+            }
+        }
+        let order = ["root", "bytes", "shape", "call graph", "calls", "score"];
+        rounds.sort_by_key(|r| order.iter().position(|o| *o == r.0));
+        let row_pair = |p: &crate::codediff::Pair| {
+            let c = p.counts;
+            map([
+                ("a", hex(p.a)),
+                ("b", hex(p.b)),
+                ("state", if c.identical() { "same" } else { "changed" }.into()),
+                ("round", p.round.name().into()),
+                ("fact", p.round.fact().into()),
+                ("similarity", ((c.similarity() * 1000.0).round() / 1000.0).into()),
+                ("same", c.same.into()),
+                ("changed", c.changed.into()),
+                ("only_a", c.only_a.into()),
+                ("only_b", c.only_b.into()),
+                ("a_len", cc.len(true, p.a).into()),
+                ("b_len", cc.len(false, p.b).into()),
+            ])
+        };
+        let row_only = |e: u16, a_side: bool| map([("a", if a_side { hex(e) } else { Value::Null }), ("b", if a_side { Value::Null } else { hex(e) }), ("state", if a_side { "only a" } else { "only b" }.into()), ("a_len", if a_side { cc.len(true, e) } else { 0 }.into()), ("b_len", if a_side { 0 } else { cc.len(false, e) }.into())]);
+        let mut rows: Vec<Value> = Vec::new();
+        if filter != "only" {
+            rows.extend(cc.pairs.iter().filter(|p| match filter {
+                "changed" => !p.counts.identical(),
+                "same" => p.counts.identical(),
+                _ => true,
+            }).map(row_pair));
+        }
+        if filter == "all" || filter == "only" {
+            rows.extend(cc.only_a.iter().map(|&e| row_only(e, true)));
+            rows.extend(cc.only_b.iter().map(|&e| row_only(e, false)));
+        }
+        let t = cc.totals();
+        let identical = cc.pairs.iter().filter(|p| p.counts.identical()).count();
+        let n = rows.len();
+        rows.truncate(limit);
+        Ok(map([
+            ("functions_a", (cc.pairs.len() + cc.only_a.len()).into()),
+            ("functions_b", (cc.pairs.len() + cc.only_b.len()).into()),
+            ("matched", cc.pairs.len().into()),
+            ("identical", identical.into()),
+            ("changed", (cc.pairs.len() - identical).into()),
+            ("only_a", cc.only_a.len().into()),
+            ("only_b", cc.only_b.len().into()),
+            ("rounds", map_vec(rounds.iter().map(|&(k, v)| (k, v.into())).collect())),
+            ("instructions", map([("same", t.same.into()), ("changed", t.changed.into()), ("only_a", t.only_a.into()), ("only_b", t.only_b.into())])),
+            ("similarity", ((t.similarity() * 1000.0).round() / 1000.0).into()),
+            ("filter", filter.into()),
+            ("count", n.into()),
+            ("truncated", (n > limit).into()),
+            ("functions", Value::List(rows)),
+        ]))
+    }
+
+    fn compare_function(&mut self, at: u16) -> Response {
+        self.code_compare()?;
+        // An address inside a function stands for that function (the first matched one there).
+        let inside: Vec<u16> = self.program()?.functions_at(at).iter().map(|f| f.entry).collect();
+        let cc = &self.code_compare.as_ref().expect("built").1;
+        let a = if cc.pair_of_a(at).is_some() { at } else { inside.iter().copied().find(|&e| cc.pair_of_a(e).is_some()).or(inside.first().copied()).unwrap_or(at) };
+        let Some(p) = cc.pair_of_a(a).copied() else {
+            return Err(if cc.only_a.contains(&a) { format!("{a:#06X} has no match in the compared image") } else { format!("no function starts at {a:#06X} (compare_functions lists them)") });
+        };
+        let (_, lines) = cc.lines(a).expect("a pair has lines");
+        let (ca, cb) = (&self.st().cpu, &self.other()?.st().cpu);
+        let text = |c: &crate::cpu::Cpu, x: Option<u16>| x.map_or(Value::Null, |x| c.decode_at(x).to_string().into());
+        let list: Vec<Value> = lines
+            .iter()
+            .map(|l| map([("kind", l.kind.name().into()), ("a", l.a.map_or(Value::Null, hex)), ("b", l.b.map_or(Value::Null, hex)), ("a_text", text(ca, l.a)), ("b_text", text(cb, l.b)), ("why", l.why.into())]))
+            .collect();
+        let c = p.counts;
+        let moved = lines.iter().filter(|l| l.kind == LineKind::Same && l.a != l.b).count();
+        Ok(map([
+            ("a", hex(p.a)),
+            ("b", hex(p.b)),
+            ("round", p.round.name().into()),
+            ("fact", p.round.fact().into()),
+            ("similarity", ((c.similarity() * 1000.0).round() / 1000.0).into()),
+            ("same", c.same.into()),
+            ("changed", c.changed.into()),
+            ("only_a", c.only_a.into()),
+            ("only_b", c.only_b.into()),
+            ("moved", moved.into()),
+            ("lines", Value::List(list)),
+        ]))
     }
 
     // -------------------------------------------------------------------------- probes

@@ -226,6 +226,8 @@ taller than the harness's and its timings are wall-clock.
 
 `ui/shoot-linux.sh ROM OUT_DIR STEPS` drives the real app with no desktop: Xvfb, Mesa's software
 Vulkan (lavapipe), xdotool to click, hover and type, and ImageMagick's `import` to capture each
-window by title. `EEC_UI_OPEN` (default `hex,authoring,program`; `instruments` too) opens windows
-at start, and the script spreads them because there is no window manager. The step language is
+window by title. `EEC_UI_OPEN` (default `hex,authoring,program`; `instruments` and `compare:PATH` too) opens
+windows at start, and the script spreads them because there is no window manager. A step names
+a window by its title or the start of it (`Compare` for "Compare with A9L2_220405.bin"). The
+hook stands in for the menu bar, which GPUI draws only on macOS (issue #2). The step language is
 in the script's header. It is for seeing a change; the evidence shots stay with `shoot.sh`.

@@ -3,8 +3,10 @@
 **Status:** planned, 2026-11-22; decisions agreed with the owner the same day. **CMP1 built**
 the same day (branch `claude/youthful-pascal-u5s7u8`), with analysis-workbench HX1: `src/compare.rs`,
 the session's `compare_load`, `compare_bytes` and `compare_regions`, and the UI's Compare window
-(File > Compare with…); see "CMP1 as built" under Phases. Nothing else below is implemented
-except what "Already in place" lists.
+(File > Compare with…); see "CMP1 as built" under Phases. **CMP2 built** 2026-11-23:
+`src/codediff.rs`, the session's `compare_functions` and `compare_function`, and the Compare
+window's Functions view; see "CMP2 as built". Nothing else below is implemented except what
+"Already in place" lists.
 **Scope:** `eec-emu` core (new `src/compare.rs`), the command layer, `eec-ui` (a Compare window).
 **Builds on:** [analysis-workbench.md](./analysis-workbench.md) (program database, hex view,
 debugger), [definition-workbench.md](./definition-workbench.md) (identity, remap),
@@ -208,6 +210,52 @@ and in the overview strip, and nothing decorative.
   and the header and fill masks. Built and unit-tested on Linux (`hexmodel::tests`), not yet
   looked at (the screenshot harness needs macOS).
 
+### CMP2 as built (2026-11-23)
+
+- **Matching** (`src/codediff.rs`) runs the six rounds of §4 over the two program databases. A
+  function's bytes and shape are hashed over its blocks in address order; the shape sets aside
+  immediates, 16-bit displacements (addresses) and branch and call targets, so a function that
+  moved, or calls one that moved, keeps its shape. Rounds 2 and 3 pair a hash that is unique on
+  each side, or equal at the same address (so two identical stubs in two catch codes still pair).
+  Round 4 walks matched pairs' callees and callers in call order: index for index when the
+  unmatched lists are the same length, else mutual best; both need half their instructions in
+  common (by shape). Round 5 pairs functions that make the same calls to matched functions (two
+  or more), unique on each side. Round 6 pairs mutual best partners with at least 70 % in common
+  and at least 4 instructions. Rounds 4-6 then run once more.
+- **Aligned disassembly.** A pair is aligned on shape by a heaviest common subsequence, where an
+  identical instruction outweighs one equal only in shape: plain LCS paired A9L2's 0x5A7D with a
+  changed instruction while an identical one stood at the same address. A paired line is the same
+  when its operand is: the same constant, an address the byte alignment pairs, a call to the
+  matched function, a jump to the line its target aligned with. Else it is changed, with what
+  changed (constant, address, call, target).
+- **Commands:** `compare_functions` (counts per round, pairs with similarity, functions on one
+  side; filter all, changed, same, only) and `compare_function` (the aligned lines, for an entry or
+  any address inside a function). 60 ms for two GUFB images, 300 ms for T4J1 against VET1.
+- **Proofs** (`tests/codediff_cmp2.rs`):
+  - Three GUFB catch-code pairs: all 257 functions matched, 6 by root and 251 by bytes, all
+    identical.
+  - A9L2 against A9L: the by-address compare (`identity::compare`) counts 49 changed instructions,
+    134 only in A9L2 and 12 only in A9L. Every one of the 49 is a changed or A9L2-only line,
+    except the call at 0x4B33. A9L2 sends that call to 0x8800, a new entry it put in front of
+    A9L's 0x452C: 30 new instructions, then a jump into the unchanged code. The matcher pairs
+    0x8800 with 0x452C (call graph; 137 same lines, 30 only in A9L2). Every line the diff marks
+    also differs by address. 256 pairs, 22 of them changed.
+  - A9L against a copy with a function moved into fill (0x2C91 to 0x86EA, its callers' call
+    displacements repatched): all 257 matched, none changed; the moved function pairs by bytes,
+    every line "same" at another address, and its caller pairs by shape.
+  - Related strategies: GUFA (A9S) and GUF1 (A9P) match every A9L function (15 and 24 changed).
+    T4J1 against VET1 (unrelated) matches 175 of 379 and 325.
+- **UI:** the Compare window has a Bytes and Functions switch. Functions lists changed pairs,
+  all, or one-sided functions with similarity, and its tooltip says how each pair was matched.
+  The selected pair's aligned disassembly opens on its first difference, in the diff colours of
+  the Bytes view. Previous and Next step through the list. Clicking a line selects its bytes for
+  the Bytes view. Seen on screen with `ui/shoot-linux.sh`
+  (`EEC_UI_OPEN=compare:PATH`), which also showed CMP1's top bar overflowing a 1360 px window
+  (now two rows).
+- **Not in CMP2:** a pseudo-C diff (after DC2); calibration mapping through matched call sites
+  (CMP3 uses the byte alignment and the matched functions); RAM variables compared by address
+  only, so two strategies that put the same variable at different registers show it as changed.
+
 ## Decisions (agreed with the owner, 2026-11-22)
 
 1. **Hex view and compare are built together:** HX1 (analysis-workbench) and CMP1 at once, the hex
@@ -220,4 +268,5 @@ and in the overview strip, and nothing decorative.
 
 ## Next step
 
-CMP1 on GUFB: two catch codes side by side, bytes and regions, with the checksum word masked.
+CMP3: the calibration entry list in units, table and curve diffs, and copy across, relocated
+through CMP2's matched functions and the byte alignment.

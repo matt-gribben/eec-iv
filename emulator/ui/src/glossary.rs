@@ -933,6 +933,20 @@ pub const TERMS: &[(&str, &str)] = &[
     ("cmp.Previous", "Previous difference"),
     ("cmp.Next", "Next difference"),
     ("cmp.Selection", "Selection\nThe selected byte in A and in B, and what it is."),
+    ("cmp.Bytes", "Bytes\nThe two images side by side, byte for byte, with the regions that differ."),
+    ("cmp.Functions", "Functions\nThe two images' functions paired, and a pair's code side by side, line for line."),
+    ("cmp.Function summary", "Functions\nPairs found, pairs whose code differs, and functions with no partner in the other image."),
+    ("cmp.Previous function", "Previous function in the list"),
+    ("cmp.Next function", "Next function in the list"),
+    ("cmpf.Changed", "Changed\nPairs whose code differs. Calls to paired functions and moved addresses count as the same."),
+    ("cmpf.All", "All\nEvery function, paired or not."),
+    ("cmpf.One side", "One side\nFunctions with no partner in the other image."),
+    ("cmpf.root", "its root: the reset path or the same interrupt vectors (certain)"),
+    ("cmpf.bytes", "equal instruction bytes (certain)"),
+    ("cmpf.shape", "equal code apart from constants, addresses and jump targets (certain)"),
+    ("cmpf.call graph", "its place among paired callers and callees, with close code (likely)"),
+    ("cmpf.calls", "the same calls to paired functions (likely)"),
+    ("cmpf.score", "the most instructions in common, both ways (likely)"),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {
