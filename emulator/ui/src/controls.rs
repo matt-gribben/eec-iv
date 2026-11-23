@@ -632,7 +632,7 @@ wait 1
             let ring = at(u64::MAX);
             let last = ring.iter().last().unwrap().state;
             let w = window(&ring);
-            assert!(w <= 3 * STATES_PER_SECOND && w >= RATE_WINDOW, "{hz} Hz window {w}");
+            assert!((RATE_WINDOW..=3 * STATES_PER_SECOND).contains(&w), "{hz} Hz window {w}");
             assert_eq!(Activity::of(&ring, last + w + 1), Activity { lit: false, rate: None }, "{hz} Hz stopped");
             if hz > 4.0 {
                 assert_eq!(w, RATE_WINDOW, "a fast signal keeps the 0.5 s window");
