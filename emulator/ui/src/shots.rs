@@ -1242,9 +1242,10 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut with = s.draw(s.main);
     let banner = with.remove("@banner").expect("the banner shows");
     let close = with.remove("@banner-close").expect("its close button shows");
+    let slot = with.remove("@banner-slot").expect("its slot shows");
     let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
     let tb = with["toolbar"];
-    assert!(inside(banner, tb) && inside(close, banner), "the banner {banner:?} and its close button {close:?} inside the toolbar {tb:?}");
+    assert!(inside(banner, slot) && inside(slot, tb) && inside(close, banner), "the banner {banner:?} in its slot {slot:?} and its close button {close:?} inside the toolbar {tb:?}");
     let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     let covered: Vec<_> = with.iter().filter(|(n, b)| **n != "toolbar" && meets(**b, banner)).map(|(n, _)| *n).collect();
     assert!(covered.is_empty(), "the banner {banner:?} meets {covered:?}");

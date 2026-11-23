@@ -1,5 +1,6 @@
 @banner 635 7 119 18
 @banner-close 737 8 16 16
+@banner-slot 634 6 121 20
 @bidi-3 941 190 45 18
 @break-on 693 37 72 20
 @follow 601 39 76 15

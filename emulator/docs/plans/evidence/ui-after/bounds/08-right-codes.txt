@@ -2,6 +2,7 @@
 @follow 601 39 76 15
 @key-start 35 503 9 24
 @readout-ect 518 610 72 20
+@rom-name 1143 6 129 20
 @run-koeo 929 69 69 20
 @run-koer 1006 69 67 20
 @tb-key 338 7 160 18
