@@ -225,6 +225,26 @@ pub struct Banner {
     pub detail: Option<SharedString>,
 }
 
+/// The toast when a library folder holds a file that does not load (each named on stderr).
+pub const LEDGERS_REFUSED: &str = "Some ledgers did not load";
+
+/// The ledgers of the library folders `folders`, then of the folder `EEC_LEDGERS_DIR` names when
+/// it is set (for a session only; never saved), read with [`Registry::scan_dirs`]: a file that
+/// does not load is skipped and reported on stderr. Whether any was.
+pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Registry, bool) {
+    let mut roots = folders.to_vec();
+    if let Some(d) = std::env::var_os(eec_emu::library::LEDGERS_ENV).filter(|d| !d.is_empty()).map(PathBuf::from) {
+        if !roots.contains(&d) {
+            roots.push(d);
+        }
+    }
+    let (reg, bad) = eec_emu::ledger::Registry::scan_dirs(&roots);
+    for r in &bad {
+        eprintln!("{r}");
+    }
+    (reg, !bad.is_empty())
+}
+
 /// A transient message (§3.1): a routine's result, a saved or failed save.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Toast {
@@ -401,7 +421,11 @@ impl EecApp {
         window.focus(&focus, cx);
         let mut subs = Vec::new();
 
-        let machine = Machine::default();
+        // The ledgers of the library folders: none is compiled in.
+        let settings = Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() };
+        let (registry, refused) = library_registry(&settings.library);
+        let mut machine = Machine::default();
+        machine.set_registry(registry);
         let mut ad_sliders = Vec::with_capacity(16);
         for ch in 0..16usize {
             let v = machine.ad_values[ch] as f32;
@@ -510,11 +534,11 @@ impl EecApp {
             sim_now: None,
             banner: None,
             stop: None,
-            toasts: Vec::new(),
+            toasts: if refused { vec![Toast { kind: BannerKind::Warning, text: LEDGERS_REFUSED.into() }] } else { Vec::new() },
             toasts_shown: 0,
             labels: &labels::GENERIC,
             // The theme is the one installed (the harness applies its own).
-            settings: Settings { theme: theme::kind(), units: crate::units::system(), ..settings::load() },
+            settings,
             split: cx.new(|_| ResizableState::default()),
             rpm_slider,
             ad_sliders,

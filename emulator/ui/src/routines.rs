@@ -42,13 +42,7 @@ pub fn user_dir() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("EEC_ROUTINES_DIR") {
         return Some(PathBuf::from(d));
     }
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    let base = if cfg!(target_os = "macos") {
-        home.join("Library/Application Support")
-    } else {
-        std::env::var_os("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), PathBuf::from)
-    };
-    Some(base.join("eec-emu").join("routines"))
+    Some(eec_emu::library::app_dir(|k| std::env::var_os(k))?.join("routines"))
 }
 
 /// The routine's `name` line, or `fallback`.

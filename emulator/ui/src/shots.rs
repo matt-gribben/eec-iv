@@ -13,6 +13,8 @@
 //!
 //! - `EEC_ROUTINES_DIR`, `EEC_UI_SETTINGS`: required, so the user's saved routines and settings are
 //!   never read or written.
+//! - `EEC_LEDGERS_DIR`: the ledger folder the app reads (`shoot.sh` gives the repository's); no
+//!   ledger is compiled into the app.
 //! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy with no ledger
 //!   profile (shot 27, skipped without it).
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to

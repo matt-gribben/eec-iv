@@ -15,10 +15,12 @@ OTHER_ROM=${OTHER_ROM:-$ROOT/research/09-calibrations/d444a58c/roms/A9P.BIN}
 mkdir -p "$SCRATCH/shots-routines"
 cd "$EMU"
 # The scratch target directory, never the shared emulator/target; the routines folder and the
-# settings file point into the scratch folder, so the user's own are never read or written.
+# settings file point into the scratch folder, so the user's own are never read or written. The
+# repository's ledgers are the app's library for the run (nothing is compiled into the app).
 CARGO_TARGET_DIR="$SCRATCH/target" \
 EEC_ROUTINES_DIR="$SCRATCH/shots-routines" \
 EEC_UI_SETTINGS="$SCRATCH/shots-ui-settings" \
+EEC_LEDGERS_DIR="${LEDGERS:-$ROOT/research/09-calibrations}" \
 EEC_SHOTS_ROM="$ROM" \
 EEC_SHOTS_OTHER_ROM="$OTHER_ROM" \
 EEC_SHOTS="${SHOTS:-}" \

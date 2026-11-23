@@ -1,5 +1,5 @@
-//! The UI settings remembered across launches (the theme, the units, the bottom panel's height), in a small
-//! `key = value` file:
+//! The UI settings remembered across launches (the theme, the units, the bottom panel's height,
+//! the library folders of ledgers), in a small `key = value` file:
 //! `EEC_UI_SETTINGS` if set, else `ui-settings` in the app's folder beside the routines
 //! (`~/Library/Application Support/eec-emu` on macOS, `$XDG_DATA_HOME/eec-emu` elsewhere).
 
@@ -8,13 +8,16 @@ use crate::units::UnitSystem;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: ThemeKind,
     /// The display units (View > Units).
     pub units: UnitSystem,
     /// The bottom panel's height, px (clamped to the window when it is laid out).
     pub bottom: f32,
+    /// The library folders: folders of strategy folders whose ledgers the app reads when it
+    /// starts, in the order given (one `library = <path>` line each).
+    pub library: Vec<PathBuf>,
 }
 
 /// The bottom panel's height before the user drags the split: 300 px, and the Vehicle tab's
@@ -23,7 +26,7 @@ pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H;
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { theme: ThemeKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT }
+        Settings { theme: ThemeKind::default(), units: UnitSystem::default(), bottom: BOTTOM_DEFAULT, library: Vec::new() }
     }
 }
 
@@ -37,13 +40,7 @@ fn path_in(env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(p) = env("EEC_UI_SETTINGS") {
         return Some(PathBuf::from(p));
     }
-    let home = PathBuf::from(env("HOME")?);
-    let base = if cfg!(target_os = "macos") {
-        home.join("Library/Application Support")
-    } else {
-        env("XDG_DATA_HOME").map_or_else(|| home.join(".local/share"), PathBuf::from)
-    };
-    Some(base.join("eec-emu").join("ui-settings"))
+    Some(eec_emu::library::app_dir(env)?.join("ui-settings"))
 }
 
 /// The saved settings; the defaults when there is no file or a value is not known.
@@ -85,6 +82,12 @@ pub fn parse(text: &str) -> Settings {
                     s.bottom = h;
                 }
             }
+            "library" => {
+                let p = PathBuf::from(v.trim());
+                if !v.trim().is_empty() && !s.library.contains(&p) {
+                    s.library.push(p);
+                }
+            }
             _ => {}
         }
     }
@@ -92,7 +95,11 @@ pub fn parse(text: &str) -> Settings {
 }
 
 pub fn format(s: &Settings) -> String {
-    format!("theme = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.units.key(), s.bottom.round())
+    let mut out = format!("theme = {}\nunits = {}\nbottom = {}\n", s.theme.key(), s.units.key(), s.bottom.round());
+    for p in &s.library {
+        out += &format!("library = {}\n", p.display());
+    }
+    out
 }
 
 #[cfg(test)]
@@ -134,6 +141,16 @@ mod tests {
         for bad in ["bottom = x", "bottom = -5", "bottom = NaN", "bottom = inf"] {
             assert_eq!(parse(bad).bottom, super::BOTTOM_DEFAULT, "{bad}");
         }
+    }
+
+    /// The library folders round-trip in order, a repeated folder is kept once, and an older
+    /// file has none.
+    #[test]
+    fn library_folders_round_trip() {
+        let s = Settings { library: vec![PathBuf::from("/a/ledgers"), PathBuf::from("/b/with space/ledgers")], ..Settings::default() };
+        assert_eq!(parse(&format(&s)), s);
+        assert_eq!(parse("theme = retro\n").library, Vec::<PathBuf>::new());
+        assert_eq!(parse("library = /x\nlibrary = /x\nlibrary =  \n").library, vec![PathBuf::from("/x")]);
     }
 
     #[test]
