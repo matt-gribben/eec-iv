@@ -1235,19 +1235,26 @@ impl Session {
         let member = l.member_for(&img.bytes, &img.identity.calibration.to_string()).map(|m| m.id.clone());
         let summary = l.summary_value();
         let get = |k: &str| summary.get(k).cloned().unwrap_or(Value::Null);
-        Ok(map([
-            ("key", get("key")),
-            ("strategy", get("strategy")),
-            ("short_name", get("short_name")),
-            ("source", get("source")),
-            ("origin", get("origin")),
-            ("match", match_value(&img.matched)),
-            ("related", related),
-            ("member", member.into()),
-            ("capabilities", get("capabilities")),
-            ("conflicts", get("conflicts")),
-            ("file", get("file")),
-        ]))
+        let mut out = vec![
+            ("key".to_string(), get("key")),
+            ("strategy".into(), get("strategy")),
+            ("short_name".into(), get("short_name")),
+            ("source".into(), get("source")),
+            ("origin".into(), get("origin")),
+        ];
+        // An extends ledger only (§4.21): every other response keeps its keys.
+        if let Some(x) = summary.get("extends") {
+            out.push(("extends".into(), x.clone()));
+        }
+        out.extend([
+            ("match".to_string(), match_value(&img.matched)),
+            ("related".into(), related),
+            ("member".into(), member.into()),
+            ("capabilities".into(), get("capabilities")),
+            ("conflicts".into(), get("conflicts")),
+            ("file".into(), get("file")),
+        ]);
+        Ok(Value::Map(out))
     }
 
     /// The `strategies` response (ledger-format.md §14.9): every strategy of the session's

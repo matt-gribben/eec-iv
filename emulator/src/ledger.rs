@@ -1115,8 +1115,8 @@ impl DclProfile {
 }
 
 /// What a ledger lets the emulator do. Each `Option` is `Some` exactly when its capability is
-/// declared.
-#[derive(Clone, Debug, PartialEq)]
+/// declared; the default declares none.
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Profile {
     /// File order.
     pub capabilities: Vec<Capability>,
@@ -1189,7 +1189,8 @@ pub const FEATURE_KEYS: [&str; 12] = ["processor", "banks", "checksum", "box_cod
 #[derive(Clone, Debug, PartialEq)]
 pub struct Application {
     pub id: String,
-    /// The members it covers, as written; `None` is every member.
+    /// The members it covers, as written; `None` is every member. An extends ledger's merge
+    /// gives each application of either file its own file's list (§4.21).
     pub members: Option<Vec<String>>,
     /// A short vehicle text for lists; it carries the `vehicle` fact's label.
     pub summary: String,
@@ -1257,6 +1258,10 @@ pub struct GroupMember {
 #[derive(Clone, Debug)]
 pub struct StrategyGroup {
     pub source: String,
+    /// How this process came to hold it.
+    pub origin: Origin,
+    /// `Some` for an extends file (§4.21) merged with its parent group or left an orphan.
+    pub extends: Option<Extension>,
     /// `eecv-<NAME>`.
     pub group: String,
     pub strategy: String,
@@ -1265,6 +1270,7 @@ pub struct StrategyGroup {
     pub members: Vec<GroupMember>,
     pub sources: Vec<(String, String)>,
     pub description: Description,
+    /// The parsed file (the parent's, for an extends file: see [`StrategyGroup::file`]).
     pub tree: Table,
 }
 
@@ -1277,12 +1283,319 @@ impl StrategyGroup {
             what: what.clone(),
             problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
         })?;
+        if let Some((_, line)) = extends_in(&tree) {
+            return Err(extends_refusal(what, line, Where::Library));
+        }
         let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
         let out = w.group_file(source);
         match out {
             Some(g) if w.pr.is_empty() => Ok(g),
             _ => Err(Refusal { what, problems: w.pr }),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------- extends ledgers
+
+/// The `[identity] extends` value of a parsed file, with its line, when it has one.
+fn extends_in(tree: &Table) -> Option<(String, usize)> {
+    let Some(Value::Table(it)) = tree.get("identity") else { return None };
+    match it.get("extends") {
+        Some(Value::Str(s)) => Some((s.clone(), line_of(it, "extends").unwrap_or(1))),
+        _ => None,
+    }
+}
+
+/// The parent an extends file names (`[identity] extends`, §4.21), or `None` when the text does
+/// not parse or is not an extends file.
+pub fn extends_of(text: &str) -> Option<String> {
+    extends_in(&parse_toml(text).ok()?).map(|(k, _)| k)
+}
+
+/// The refusal of an extends file read as a ledger or a group file: in a library folder it
+/// does not belong there; beside a ROM it is read with [`ExtendsFile::parse`].
+fn extends_refusal(what: String, line: usize, at: Where) -> Refusal {
+    let reason = match at {
+        Where::Library => "an extends ledger lives beside its ROM",
+        Where::Beside => "an extends ledger is merged with its parent, not read alone",
+    };
+    Refusal { what, problems: vec![Problem { layer: "ledger".into(), field: "identity.extends".into(), reason: format!("line {line}: {reason}") }] }
+}
+
+/// The parent an extends ledger was merged with (§4.21).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParentState {
+    /// Merged with the parent read from this file.
+    Found(String),
+    /// No parent with the key was found: an orphan, with the child's members and no profile.
+    Missing,
+}
+
+/// What makes a ledger or a group an extends ledger (§4.21).
+#[derive(Clone, Debug)]
+pub struct Extension {
+    /// The parent's strategy key (`v3-…`) or EEC-V group id (`eecv-…`), as `extends` gives it.
+    pub key: String,
+    pub parent: ParentState,
+    /// The child's own parsed file.
+    pub file: Table,
+}
+
+impl Extension {
+    /// `{ "key", "parent_source" }`, with `parent_source` null for an orphan (§8).
+    pub fn value(&self) -> session::Value {
+        use session::Value as V;
+        let parent = match &self.parent {
+            ParentState::Found(s) => V::Str(s.clone()),
+            ParentState::Missing => V::Null,
+        };
+        V::Map(vec![("key".into(), V::Str(self.key.clone())), ("parent_source".into(), parent)])
+    }
+}
+
+/// The members of an extends file: the §4.2 form under a strategy key, the §14.8 form under an
+/// EEC-V group id.
+#[derive(Clone, Debug)]
+pub enum ExtendsMembers {
+    Ledger(Vec<Member>),
+    Group(Vec<GroupMember>),
+}
+
+impl ExtendsMembers {
+    pub fn ids(&self) -> Vec<String> {
+        match self {
+            ExtendsMembers::Ledger(ms) => ms.iter().map(|m| m.id.clone()).collect(),
+            ExtendsMembers::Group(ms) => ms.iter().map(|m| m.id.clone()).collect(),
+        }
+    }
+}
+
+/// An extends file (§4.21), parsed and checked on its own: one image's member entries, and what
+/// else it adds, naming its parent by key. [`StrategyLedger::with_parent`] and
+/// [`StrategyGroup::with_parent`] merge it with its parent; [`StrategyLedger::orphan`] and
+/// [`StrategyGroup::orphan`] make a strategy of it alone when no parent is found.
+#[derive(Clone, Debug)]
+pub struct ExtendsFile {
+    /// Where it was read from.
+    pub source: String,
+    /// How this process came to hold it ([`Origin::Beside`] when parsed).
+    pub origin: Origin,
+    /// The parent's strategy key (`v3-…`) or EEC-V group id (`eecv-…`).
+    pub extends: String,
+    pub identity: Meta,
+    pub members: ExtendsMembers,
+    pub sources: Vec<(String, String)>,
+    /// As written; each names only this file's members.
+    pub applications: Vec<Application>,
+    pub tree: Table,
+}
+
+impl ExtendsFile {
+    /// Parses and checks an extends file. `source` is the path it was read from. Every
+    /// `src` token names an entry of this file's own `[sources]`.
+    pub fn parse(text: &str, source: &str) -> Result<ExtendsFile, Refusal> {
+        let what = format!("ledger {source}");
+        let tree = parse_toml(text).map_err(|e| Refusal {
+            what: what.clone(),
+            problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
+        })?;
+        let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
+        let out = w.extends_file(source);
+        match out {
+            Some(x) if w.pr.is_empty() => Ok(x),
+            _ => Err(Refusal { what, problems: w.pr }),
+        }
+    }
+
+    /// The line of `[<section>.<id>]` (or of `<id> = …` in `[<section>]`) in this file.
+    fn line_in(&self, section: &str, id: &str) -> usize {
+        match self.tree.get(section) {
+            Some(Value::Table(t)) => line_of(t, id).unwrap_or(1),
+            _ => 1,
+        }
+    }
+
+    fn problem(field: impl Into<String>, line: usize, reason: impl Into<String>) -> Problem {
+        Problem { layer: "ledger".into(), field: field.into(), reason: format!("line {line}: {}", reason.into()) }
+    }
+
+    /// The checks of a merge with the parent `p` (read from `p_source`, its key or group id
+    /// `p_key`, `p_extends` when the parent is itself an extends ledger): the parent is the one
+    /// named and extends nothing, and the files share no member id, no application id and no
+    /// source token with another text.
+    fn merge_problems(&self, p_key: &str, p_source: &str, p_extends: Option<&Extension>, p_ids: &[String], p_sources: &[(String, String)], p_apps: &[Application]) -> Vec<Problem> {
+        let mut pr = Vec::new();
+        let xline = self.line_in("identity", "extends");
+        if self.extends != p_key {
+            pr.push(Self::problem("identity.extends", xline, format!("extends names {}, and {p_source} is {p_key}", self.extends)));
+        }
+        if let Some(e) = p_extends {
+            pr.push(Self::problem("identity.extends", xline, format!("extends is one level: {p_source} extends {}", e.key)));
+        }
+        for id in self.members.ids() {
+            if p_ids.contains(&id) {
+                pr.push(Self::problem(format!("members.{id}"), self.line_in("members", &id), format!("'{id}' is also a member of {p_source}")));
+            }
+        }
+        for (k, text) in &self.sources {
+            if p_sources.iter().any(|(pk, pt)| pk == k && pt != text) {
+                pr.push(Self::problem(format!("sources.{k}"), self.line_in("sources", k), format!("{k} is also a source of {p_source}, with another text")));
+            }
+        }
+        for a in &self.applications {
+            if p_apps.iter().any(|pa| pa.id == a.id) {
+                pr.push(Self::problem(format!("application.{}", a.id), self.line_in("application", &a.id), format!("application '{}' is also in {p_source}", a.id)));
+            }
+        }
+        pr
+    }
+
+    /// The parent's sources, then this file's that the parent lacks.
+    fn merged_sources(&self, parent: &[(String, String)]) -> Vec<(String, String)> {
+        parent.iter().cloned().chain(self.sources.iter().filter(|(k, _)| !parent.iter().any(|(pk, _)| pk == k)).cloned()).collect()
+    }
+
+    /// The parent's applications, then this file's. An application with no `members` covers
+    /// every member of its own file only, so it is given that list: neither file speaks for the
+    /// other's images.
+    fn merged_applications(&self, parent: &[Application], parent_ids: &[String]) -> Vec<Application> {
+        let own = |apps: &[Application], ids: &[String]| -> Vec<Application> { apps.iter().map(|a| Application { members: Some(a.members.clone().unwrap_or_else(|| ids.to_vec())), ..a.clone() }).collect() };
+        let mut out = own(parent, parent_ids);
+        out.extend(own(&self.applications, &self.members.ids()));
+        out
+    }
+
+    fn extension(&self, parent: ParentState) -> Extension {
+        Extension { key: self.extends.clone(), parent, file: self.tree.clone() }
+    }
+
+    fn refusal(&self, problems: Vec<Problem>) -> Refusal {
+        Refusal { what: format!("ledger {}", self.source), problems }
+    }
+
+    /// The refusal for a parent of the other kind: a strategy key needs a ledger, an EEC-V group
+    /// id a group file.
+    fn kind_refusal(&self, parent_source: &str, parent_kind: &str) -> Refusal {
+        let line = self.line_in("identity", "extends");
+        self.refusal(vec![Self::problem("identity.extends", line, format!("{} needs a {}, and {parent_source} is a {parent_kind}", self.extends, if parent_kind == "ledger" { "group file" } else { "ledger" }))])
+    }
+}
+
+impl StrategyLedger {
+    /// `child` merged with its parent ledger (§4.21): identity, signature, definition,
+    /// profile, features and catalogue from `parent`; the child's members first, then the
+    /// parent's; sources and applications from both. The source, origin and file are the
+    /// child's. Refused when `parent` is not the one `child` names, extends a ledger itself, or
+    /// shares a member id, an application id or a source token with another text.
+    pub fn with_parent(child: &ExtendsFile, parent: &StrategyLedger) -> Result<StrategyLedger, Refusal> {
+        let ExtendsMembers::Ledger(members) = &child.members else { return Err(child.kind_refusal(&parent.source, "ledger")) };
+        let parent_ids: Vec<String> = parent.members.iter().map(|m| m.id.clone()).collect();
+        let pr = child.merge_problems(&parent.key.to_string(), &parent.source, parent.extends.as_ref(), &parent_ids, &parent.sources, &parent.description.applications);
+        if !pr.is_empty() {
+            return Err(child.refusal(pr));
+        }
+        let conflicts = members.iter().filter_map(|m| m.meta.conflict.as_ref().map(|c| (format!("members.{}", m.id), c.clone()))).chain(parent.conflicts.iter().cloned()).collect();
+        Ok(StrategyLedger {
+            source: child.source.clone(),
+            origin: child.origin,
+            extends: Some(child.extension(ParentState::Found(parent.source.clone()))),
+            members: members.iter().chain(&parent.members).cloned().collect(),
+            reference: parent.reference + members.len(),
+            sources: child.merged_sources(&parent.sources),
+            conflicts,
+            description: Description { applications: child.merged_applications(&parent.description.applications, &parent_ids), ..parent.description.clone() },
+            ..parent.clone()
+        })
+    }
+
+    /// An extends ledger whose parent is not found (§4.21, D12): its key from `extends`, its
+    /// strategy and short name the key's first 8 hex digits, the child's members (the first is
+    /// the reference) and applications, and no signature, definition or capability.
+    pub fn orphan(child: &ExtendsFile) -> Result<StrategyLedger, Refusal> {
+        let ExtendsMembers::Ledger(members) = &child.members else {
+            let line = child.line_in("identity", "extends");
+            return Err(child.refusal(vec![ExtendsFile::problem("identity.extends", line, format!("{} is an EEC-V group id; its orphan is a group", child.extends))]));
+        };
+        let key: StrategyKey = child.extends.parse().map_err(|e: String| child.refusal(vec![ExtendsFile::problem("identity.extends", child.line_in("identity", "extends"), e)]))?;
+        let short: String = key.id.to_string().chars().take(8).collect();
+        Ok(StrategyLedger {
+            source: child.source.clone(),
+            origin: child.origin,
+            extends: Some(child.extension(ParentState::Missing)),
+            key,
+            strategy: short.clone(),
+            name: None,
+            short_name: short,
+            signature: None,
+            members: members.clone(),
+            reference: 0,
+            identity: child.identity.clone(),
+            sources: child.sources.clone(),
+            definition: None,
+            axes: Vec::new(),
+            tables: Vec::new(),
+            functions: Vec::new(),
+            scalars: Vec::new(),
+            flags: Vec::new(),
+            ram: Vec::new(),
+            relations: Vec::new(),
+            signals: Vec::new(),
+            profile: Profile::default(),
+            conflicts: members.iter().filter_map(|m| m.meta.conflict.as_ref().map(|c| (format!("members.{}", m.id), c.clone()))).collect(),
+            description: Description { applications: child.applications.clone(), ..Description::default() },
+            tree: Table::new(),
+        })
+    }
+}
+
+impl StrategyGroup {
+    /// The group's own parsed file: the child's, for an extends file (§4.21).
+    pub fn file(&self) -> &Table {
+        self.extends.as_ref().map_or(&self.tree, |e| &e.file)
+    }
+
+    /// `child` merged with its parent group (§4.21): the group id, names, identity, features and
+    /// catalogue from `parent`; the child's members first; sources and applications from both;
+    /// the source, origin and file the child's. Refused as [`StrategyLedger::with_parent`] is.
+    pub fn with_parent(child: &ExtendsFile, parent: &StrategyGroup) -> Result<StrategyGroup, Refusal> {
+        let ExtendsMembers::Group(members) = &child.members else { return Err(child.kind_refusal(&parent.source, "group file")) };
+        let parent_ids: Vec<String> = parent.members.iter().map(|m| m.id.clone()).collect();
+        let pr = child.merge_problems(&parent.group, &parent.source, parent.extends.as_ref(), &parent_ids, &parent.sources, &parent.description.applications);
+        if !pr.is_empty() {
+            return Err(child.refusal(pr));
+        }
+        Ok(StrategyGroup {
+            source: child.source.clone(),
+            origin: child.origin,
+            extends: Some(child.extension(ParentState::Found(parent.source.clone()))),
+            members: members.iter().chain(&parent.members).cloned().collect(),
+            sources: child.merged_sources(&parent.sources),
+            description: Description { applications: child.merged_applications(&parent.description.applications, &parent_ids), ..parent.description.clone() },
+            ..parent.clone()
+        })
+    }
+
+    /// An extends file of an EEC-V group that is not found (§4.21, D12): the group id from
+    /// `extends`, the strategy and short name the id's name, the child's members and
+    /// applications, no features or catalogue.
+    pub fn orphan(child: &ExtendsFile) -> Result<StrategyGroup, Refusal> {
+        let (ExtendsMembers::Group(members), Some(name)) = (&child.members, child.extends.strip_prefix("eecv-")) else {
+            let line = child.line_in("identity", "extends");
+            return Err(child.refusal(vec![ExtendsFile::problem("identity.extends", line, format!("{} is a strategy key; its orphan is a ledger", child.extends))]));
+        };
+        Ok(StrategyGroup {
+            source: child.source.clone(),
+            origin: child.origin,
+            extends: Some(child.extension(ParentState::Missing)),
+            group: child.extends.clone(),
+            strategy: name.to_string(),
+            short_name: name.to_string(),
+            identity: child.identity.clone(),
+            members: members.clone(),
+            sources: child.sources.clone(),
+            description: Description { applications: child.applications.clone(), ..Description::default() },
+            tree: Table::new(),
+        })
     }
 }
 
@@ -1295,6 +1608,8 @@ pub struct StrategyLedger {
     pub source: String,
     /// How this process came to hold it.
     pub origin: Origin,
+    /// `Some` for an extends ledger (§4.21): merged with its parent, or an orphan.
+    pub extends: Option<Extension>,
     pub key: StrategyKey,
     pub strategy: String,
     pub name: Option<String>,
@@ -1322,7 +1637,8 @@ pub struct StrategyLedger {
     pub conflicts: Vec<(String, String)>,
     /// Vehicles, features and the catalogue entry (§14).
     pub description: Description,
-    /// The parsed file, for JSON.
+    /// The parsed file the entries come from: the parent's, for an extends ledger. The ledger's
+    /// own file is [`StrategyLedger::file`].
     pub tree: Table,
 }
 
@@ -1376,6 +1692,9 @@ impl StrategyLedger {
             what: what.clone(),
             problems: vec![Problem { layer: "ledger".into(), field: "file".into(), reason: format!("line {}: {}", e.line, e.msg) }],
         })?;
+        if let Some((_, line)) = extends_in(&tree) {
+            return Err(extends_refusal(what, line, at));
+        }
         let mut w = Walker { pr: Vec::new(), tree: &tree, sources: Vec::new() };
         let out = w.ledger(source, signature, at);
         match out {
@@ -1439,10 +1758,15 @@ impl StrategyLedger {
         format!("{} ({})", self.strategy, self.short_name)
     }
 
-    /// The parsed file as a response value (§8): tables become maps, arrays lists, in file
-    /// order; addresses and `"a/b"` scales stay strings as written.
+    /// The ledger's own parsed file: the child's, for an extends ledger (§4.21).
+    pub fn file(&self) -> &Table {
+        self.extends.as_ref().map_or(&self.tree, |e| &e.file)
+    }
+
+    /// The ledger's own file as a response value (§8): tables become maps, arrays lists, in
+    /// file order; addresses and `"a/b"` scales stay strings as written.
     pub fn file_value(&self) -> session::Value {
-        tree_value(&self.tree)
+        tree_value(self.file())
     }
 
     /// The ledger as the session `ledger` command reports it, without the per-image `match` and
@@ -1450,16 +1774,23 @@ impl StrategyLedger {
     pub fn summary_value(&self) -> session::Value {
         use session::Value as V;
         let caps = Capability::ALL.iter().filter(|c| self.profile.has(**c)).map(|c| V::Str(c.name().into())).collect();
-        V::Map(vec![
-            ("key".into(), V::Str(self.key.to_string())),
+        let mut v = vec![
+            ("key".to_string(), V::Str(self.key.to_string())),
             ("strategy".into(), V::Str(self.strategy.clone())),
             ("short_name".into(), V::Str(self.short_name.clone())),
             ("source".into(), V::Str(self.source.clone())),
             ("origin".into(), V::Str(self.origin.name().into())),
-            ("capabilities".into(), V::List(caps)),
+        ];
+        // Only an extends ledger has the key (§4.21), so every other ledger's response is as it was.
+        if let Some(e) = &self.extends {
+            v.push(("extends".into(), e.value()));
+        }
+        v.extend([
+            ("capabilities".to_string(), V::List(caps)),
             ("conflicts".into(), V::List(self.conflicts.iter().map(|(p, t)| V::List(vec![V::Str(p.clone()), V::Str(t.clone())])).collect())),
             ("file".into(), self.file_value()),
-        ])
+        ]);
+        V::Map(v)
     }
 
     /// The `cal:` view of this ledger's curves (§9), borrowing from it.
@@ -1803,11 +2134,11 @@ impl<'a> StrategyRef<'a> {
         }
     }
 
-    /// How the process came to hold it; a group is always from a library folder.
+    /// How the process came to hold it.
     pub fn origin(self) -> Origin {
         match self {
             StrategyRef::Ledger(l) => l.origin,
-            StrategyRef::Group(_) => Origin::Library,
+            StrategyRef::Group(g) => g.origin,
         }
     }
 
@@ -2094,6 +2425,18 @@ const DCL_PID_KEYS: [&str; 5] = ["scale", "offset", "signed", "scale_label", "bi
 const DCL_STI_KEYS: [&str; 6] = ["pin", "active", "channel", "result", "request_below", "open"];
 /// The sections of an EEC-V group file (§14.8).
 const GROUP_SECTIONS: [&str; 7] = ["schema", "identity", "members", "sources", "application", "features", "catalogue"];
+/// The sections of an extends ledger (§4.21); it takes every other one from its parent.
+const EXTENDS_SECTIONS: [&str; 5] = ["schema", "identity", "members", "sources", "application"];
+/// The identity keys an extends ledger takes from its parent (§4.21).
+const PARENT_IDENTITY_KEYS: [&str; 7] = ["key", "group", "strategy", "name", "short_name", "signature", "reference"];
+
+/// The kind of file the walker reads, for the sections it allows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    Ledger,
+    Group,
+    Extends,
+}
 const FACT_KEYS: [&str; 4] = ["v", "label", "src", "note"];
 
 /// A summed RAM entry waiting for its terms: (index in the RAM list, `[id, k]` terms, line).
@@ -2518,7 +2861,7 @@ impl<'t> Walker<'t> {
 
     /// The schema line, the top-level sections (`allowed`; others are refused, a reserved one
     /// naming its plan) and `[sources]`, which every `src` is checked against.
-    fn head(&mut self, allowed: &[&str], group: bool) {
+    fn head(&mut self, allowed: &[&str], form: Form) {
         let root = self.tree;
         // Schema first.
         match root.entries.first() {
@@ -2533,8 +2876,10 @@ impl<'t> Walker<'t> {
             let k = e.key.as_str();
             if let Some((_, plan)) = RESERVED_SECTIONS.iter().find(|(n, _)| *n == k) {
                 self.add(k, e.line, format!("'{k}' is reserved ({plan})"));
-            } else if group && TOP_SECTIONS.contains(&k) && !allowed.contains(&k) {
+            } else if form == Form::Group && TOP_SECTIONS.contains(&k) && !allowed.contains(&k) {
                 self.add(k, e.line, "an EEC-V group file holds identity, members, sources, application, features and catalogue only (EEC-V V3 gives it a key)");
+            } else if form == Form::Extends && TOP_SECTIONS.contains(&k) && !allowed.contains(&k) {
+                self.add(k, e.line, format!("an extends ledger takes [{k}] from its parent"));
             } else if !allowed.contains(&k) {
                 self.add(k, e.line, format!("unknown section '{k}'"));
             } else if k != "schema" && !matches!(e.value, Value::Table(ref t) if !t.is_inline()) {
@@ -2614,6 +2959,13 @@ impl<'t> Walker<'t> {
     /// `[application.*]`, `[features]` and `[catalogue]` (§14.3-§14.6). `member_ids` are the
     /// file's members, which an application's `members` must name.
     fn description(&mut self, member_ids: &[String]) -> Description {
+        let applications = self.applications(member_ids);
+        self.features_and_catalogue(applications)
+    }
+
+    /// `[application.*]` (§14.3). `member_ids` are the file's members, which an application's
+    /// `members` must name.
+    fn applications(&mut self, member_ids: &[String]) -> Vec<Application> {
         let mut applications = Vec::new();
         for (id, t, line) in self.entries("application", false) {
             let path = format!("application.{id}");
@@ -2664,6 +3016,11 @@ impl<'t> Walker<'t> {
             }
             applications.push(Application { id, members, summary, note, facts });
         }
+        applications
+    }
+
+    /// `[features]` and `[catalogue]` (§14.4, §14.6), after [`Walker::applications`].
+    fn features_and_catalogue(&mut self, applications: Vec<Application>) -> Description {
         let mut features = Vec::new();
         if let Some((ft, fline)) = self.section("features") {
             self.keys("features", ft, &FEATURE_KEYS, false);
@@ -2709,6 +3066,28 @@ impl<'t> Walker<'t> {
             }
         };
         Description { applications, features, catalogue }
+    }
+
+    /// The members of a ledger (§4.2).
+    fn ledger_members(&mut self) -> Vec<Member> {
+        let mut members = Vec::new();
+        for (id, t, line) in self.entries("members", true) {
+            let path = format!("members.{id}");
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
+            let catch = self.catch(&path, t, line);
+            let image = self.image(&path, t, line);
+            let size = self.size(&path, t, line);
+            let sha256 = self.sha256(&path, t, line, false);
+            let calibration = self.str_(&path, t, line, "calibration", true).unwrap_or_default();
+            if calibration.parse::<identity::CalibrationId>().is_err() && !calibration.is_empty() {
+                self.add(format!("{path}.calibration"), line, "calibration is 16 hex digits");
+            }
+            let fingerprint = self.str_(&path, t, line, "fingerprint", true).unwrap_or_default();
+            let definition_checked = self.bool_(&path, t, line, "definition_checked", true).unwrap_or(false);
+            let meta = self.meta(&path, t, line);
+            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, meta });
+        }
+        members
     }
 
     /// The members of an EEC-V group file (§14.8).
@@ -2775,7 +3154,7 @@ impl<'t> Walker<'t> {
 
     /// An EEC-V group file (§14.8).
     fn group_file(&mut self, source: &str) -> Option<StrategyGroup> {
-        self.head(&GROUP_SECTIONS, true);
+        self.head(&GROUP_SECTIONS, Form::Group);
         let (it, iline) = match self.section("identity") {
             Some(x) => x,
             None => {
@@ -2798,7 +3177,58 @@ impl<'t> Walker<'t> {
         }
         let ids: Vec<String> = members.iter().map(|m| m.id.clone()).collect();
         let description = self.description(&ids);
-        Some(StrategyGroup { source: source.to_string(), group, strategy, short_name, identity, members, sources: self.sources.clone(), description, tree: self.tree.clone() })
+        Some(StrategyGroup { source: source.to_string(), origin: Origin::Library, extends: None, group, strategy, short_name, identity, members, sources: self.sources.clone(), description, tree: self.tree.clone() })
+    }
+
+    /// An extends file (§4.21): `[identity] extends` and the Form A keys, the image's members
+    /// (the §4.2 form under a strategy key, the §14.8 form under an EEC-V group id), `[sources]`
+    /// and `[application.*]`. Every other section and identity key is the parent's.
+    fn extends_file(&mut self, source: &str) -> Option<ExtendsFile> {
+        self.head(&EXTENDS_SECTIONS, Form::Extends);
+        let (it, iline) = match self.section("identity") {
+            Some(x) => x,
+            None => {
+                self.add("identity", 1, "missing");
+                (&EMPTY_TABLE, 1)
+            }
+        };
+        let extends = self.str_("identity", it, iline, "extends", true);
+        let parent = extends.clone().unwrap_or_else(|| "its parent".into());
+        for k in PARENT_IDENTITY_KEYS {
+            if let Some(l) = line_of(it, k) {
+                self.add(format!("identity.{k}"), l, format!("an extends ledger takes its identity from {parent}"));
+            }
+        }
+        let allowed: Vec<&str> = ["extends"].into_iter().chain(PARENT_IDENTITY_KEYS).collect();
+        self.keys("identity", it, &allowed, true);
+        let xline = line_of(it, "extends").unwrap_or(iline);
+        let group = match extends.as_deref() {
+            Some(x) => match x.strip_prefix("eecv-") {
+                Some(name) => {
+                    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
+                        self.add("identity.extends", xline, format!("{x:?} is not an EEC-V group id (eecv-<strategy>)"));
+                    }
+                    true
+                }
+                None => {
+                    match x.parse::<StrategyKey>() {
+                        Ok(k) if k.scheme != IDENTITY_SCHEME => self.add("identity.extends", xline, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme)),
+                        Ok(_) => {}
+                        Err(_) => self.add("identity.extends", xline, format!("extends names a strategy key (v{IDENTITY_SCHEME}-<16 hex digits>) or an EEC-V group id (eecv-<strategy>), not {x:?}")),
+                    }
+                    false
+                }
+            },
+            None => false,
+        };
+        let identity = self.meta("identity", it, iline);
+        let members = if group { ExtendsMembers::Group(self.group_members()) } else { ExtendsMembers::Ledger(self.ledger_members()) };
+        let ids = members.ids();
+        if ids.is_empty() {
+            self.add("members", iline, "at least one [members.<id>] is required");
+        }
+        let applications = self.applications(&ids);
+        Some(ExtendsFile { source: source.to_string(), origin: Origin::Beside, extends: extends?, identity, members, sources: self.sources.clone(), applications, tree: self.tree.clone() })
     }
 
     /// The folder of a `<file>` must be named after the strategy.
@@ -2813,7 +3243,7 @@ impl<'t> Walker<'t> {
     }
 
     fn ledger(&mut self, source: &str, sig_bytes: &[u8], at: Where) -> Option<StrategyLedger> {
-        self.head(&TOP_SECTIONS, false);
+        self.head(&TOP_SECTIONS, Form::Ledger);
 
         // Identity.
         let (it, iline) = match self.section("identity") {
@@ -2868,23 +3298,7 @@ impl<'t> Walker<'t> {
         } };
 
         // Members.
-        let mut members = Vec::new();
-        for (id, t, line) in self.entries("members", true) {
-            let path = format!("members.{id}");
-            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
-            let catch = self.catch(&path, t, line);
-            let image = self.image(&path, t, line);
-            let size = self.size(&path, t, line);
-            let sha256 = self.sha256(&path, t, line, false);
-            let calibration = self.str_(&path, t, line, "calibration", true).unwrap_or_default();
-            if calibration.parse::<identity::CalibrationId>().is_err() && !calibration.is_empty() {
-                self.add(format!("{path}.calibration"), line, "calibration is 16 hex digits");
-            }
-            let fingerprint = self.str_(&path, t, line, "fingerprint", true).unwrap_or_default();
-            let definition_checked = self.bool_(&path, t, line, "definition_checked", true).unwrap_or(false);
-            let meta = self.meta(&path, t, line);
-            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, meta });
-        }
+        let members = self.ledger_members();
         if members.is_empty() {
             self.add("members", iline, "at least one [members.<id>] is required");
         }
@@ -3983,6 +4397,7 @@ impl<'t> Walker<'t> {
                 Where::Library => Origin::Library,
                 Where::Beside => Origin::Beside,
             },
+            extends: None,
             key: key?,
             strategy,
             name,
