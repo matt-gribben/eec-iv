@@ -1085,21 +1085,35 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let mut s = Session::launch(kind, rom);
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
-    // A banner is an overlay: no panel moves when one shows.
+    // A banner is a chip in the toolbar's free space: no panel moves and nothing is covered.
     let before = s.draw(s.main);
     s.app(|a, _, cx| {
         a.set_banner(BannerKind::Warning, "rom.bin: 32 bytes, unmapped reads FF");
         cx.notify();
     });
-    let mut with = s.draw(s.main);
-    // The banner's own box (opaque, over the header bars; theme::banner_fill) spans the window.
-    let banner = with.remove("@banner").expect("the banner shows");
-    assert_eq!(banner[2], MAIN_SIZE.0 as i32, "the banner spans the window: {banner:?}");
-    assert_eq!(before, with, "a banner moved the panels");
+    s.shot_main(out, "52-banner-with-rom");
+    // A long message is cut short on its one line; the close button stays in the toolbar.
     s.app(|a, _, cx| {
-        a.banner = None;
+        a.set_banner_detail(BannerKind::Error, "Can't open a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin: file not found", "/some/path/a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
         cx.notify();
     });
+    let mut with = s.draw(s.main);
+    let banner = with.remove("@banner").expect("the banner shows");
+    let close = with.remove("@banner-close").expect("its close button shows");
+    let inside = |b: [i32; 4], o: [i32; 4]| b[0] >= o[0] && b[1] >= o[1] && b[0] + b[2] <= o[0] + o[2] && b[1] + b[3] <= o[1] + o[3];
+    let tb = with["toolbar"];
+    assert!(inside(banner, tb) && inside(close, banner), "the banner {banner:?} and its close button {close:?} inside the toolbar {tb:?}");
+    let meets = |a: [i32; 4], b: [i32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    let covered: Vec<_> = with.iter().filter(|(n, b)| **n != "toolbar" && meets(**b, banner)).map(|(n, _)| *n).collect();
+    assert!(covered.is_empty(), "the banner {banner:?} meets {covered:?}");
+    assert_eq!(before, with, "a banner moved the panels");
+    // The controls under the toolbar still take clicks, and the close button clears the banner.
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.right), RightPane::Inputs, "a click on Inputs with the banner up");
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    let at = s.centre("@banner-close");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.banner.is_none()), "the close button clears the banner");
 
     // A breakpoint stop: the run chip says so, no banner.
     s.app(|a, _, _| a.pause());

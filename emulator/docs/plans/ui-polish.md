@@ -347,7 +347,7 @@ A second, optional theme for fun: the look of late-1990s / early-2000s dealer di
 | Run state and stop reason | Status-bar run chip (`Running`, `Paused`, `Stopped` plus the reason) and the PC highlight. **No banner** |
 | Input error | Inline on the field: ERROR border, tooltip, text kept selected, cleared on the next edit |
 | Routine result, save | Toast |
-| Load failure, ROM size notice | Banner. The banner is an **overlay** under the toolbar and does not push the panels (app.rs:839) |
+| Load failure, ROM size notice | Banner. The banner is a one-line **chip in the toolbar's free space**, between the speed segment and Instruments. It never moves or covers the panels. A long message is cut short with an ellipsis; its tooltip has the whole text and the path. The close button always shows |
 | Routine parse error | Inline in the editor only |
 
 ### 3.2 String changes, high and medium (every one)
@@ -645,7 +645,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 | L3 | H | **Status bar at the bottom edge, fixed slots.** Move `render_status` below the bottom panel (SURFACE, 22 px, T_NOTE). Details in the three rows below. | panels/toolbar.rs:181-221, app.rs:836-840 |
 | | | Slots, left to right: run chip (fixed width; `No ROM`, `Running`, `Paused`, `Stopped  {reason}` in ERROR for breakpoint or illegal, WARN for watchdog); `Time`; `Speed`; then, when Vehicle is Engine, a vehicle strip `{rpm} rpm  λ {a}/{t}  Spark {s}°  Load {l} %  CL/OL`; `MIL` indicator; routine segment `{name}  Step {a}/{b}` while running (click opens Routines); then right aligned the debugger counters `Instructions  WD kicks  WD resets  Illegal  Interrupts  Breakpoints`. | |
 | | | Every value is in a fixed-width, right-aligned mono slot (Instructions 13 ch, Time 11 ch). CUT `frame`. Gives the tuner a persistent engine summary next to the debugger (visual H). | |
-| | | The banner becomes an overlay under the toolbar (no layout push). | |
+| | | The banner becomes a message chip in the toolbar's free space: never over or pushing the panels. | |
 | L4 | H | **Vehicle tab** (replaces the Engine tab and the right-panel Vehicle block). Layout in the four rows below. Removes the duplicate plant selector and the duplicate RPM control (IA-04). | panels/engine.rs, hsi_inputs.rs:66-113, panels/bottom.rs, machine.rs (Plant labels only) |
 | | | Header row: `Vehicle` segmented `Manual | Bench | Engine` (Bench and Engine disabled with the 1.1 tooltip when there is no engine I/O map in the profile); in Engine mode, `Start` (primary) and `Stop` and the mode text (`Running 12 s`, mono). | |
 | | | Left column (controls, `slider_row`, ROW_CTRL): Manual shows `PIP` (the generator, moved from hsi_inputs.rs:69). Engine shows Throttle, Gear, Clutch readout, Brake, Dyno, RPM, Rollers, Ambient, Warm-up, Cold/Hot, Signature PIP. Bench shows no controls. | |
@@ -782,7 +782,7 @@ Apply all of these in the casing and terminology step (section 7, S1e).
 - **Errors:**
   - Inline on the go-to inputs.
   - The routine parse error appears inline only, prefixed `line {n}:`. CUT the duplicate banner at app.rs:483.
-  - Load errors use the overlay banner, `Can't open {name}: {cause}`, with the path in the tooltip.
+  - Load errors use the toolbar banner, `Can't open {name}: {cause}`, with the path in the tooltip.
 - **Focus:**
   - `ring = ACCENT`.
   - **Conflict resolved: one tab-order rule.** Every button, checkbox, switch, slider and segmented control is `tab_stop(false)`. Text inputs, lists and the routine editor stay focusable. Esc blurs any input and returns focus to the root.
@@ -922,7 +922,7 @@ Small, reviewable steps. Copy and tokens land first. Every gated cut lands with 
 | S2c | **Type and controls:** everything `.xsmall()`, the type tokens, gauge text snapped, BOLD becomes SEMIBOLD, mono for every number (the 2.3 list). | Shot 02 vs the old 02: the toolbar is 12 px, and a status line recorded at 10 fps for 5 s shows no horizontal jitter |
 | S2d | **Primitives:** `indicator`, `header_bar`, `empty`, `slider_row`, `table::*`, `goto_input`, `vsep`; lamps and badges migrated. | Shots 01, 12, 16: one lamp style. Disabled sliders are dim, not white (shot 24) |
 | S2e | **Retro theme (§2.5):** references collected, `ThemeKind`, the Retro value set for every token, bevel drawing in the shared primitives, View > Theme (with S8; until S8 a settings toggle), the kit theme follows. | Retro and Modern screenshot sets of every main view; identical layout at the same window size; contrast and copy tests pass for both |
-| S3 | **Message routing:** status run chip, overlay banner, toasts for routine results and saves, inline go-to error. | Hit a breakpoint: the chip reads `Stopped  Breakpoint at XXXX` and no banner appears. Type `zz` in go-to: red border, no banner. Panels never move when a message appears |
+| S3 | **Message routing:** status run chip, toolbar banner, toasts for routine results and saves, inline go-to error. | Hit a breakpoint: the chip reads `Stopped  Breakpoint at XXXX` and no banner appears. Type `zz` in go-to: red border, no banner. Panels never move when a message appears |
 | S4 | **L1 (resizable bottom panel), L2 (fixed tabs), L3 (status bar at the bottom), L7 (toolbar regroup, Break on menu, Record in Trace).** | Switching every tab never changes the panel height. Shots 03, 04 and 15: tab x-positions are identical while running. Drag the split, switch tabs, and the size holds |
 | S5 | **L4 Vehicle tab and L5 State/Inputs/Codes.** | Shots 05, 07, 10-13 retaken: one Vehicle selector, one RPM control at a time, Ambient to Hot visible at height 300, ECU/Engine disagreement in WARN. Codes reachable in 1 click, and `Run KOEO` produces codes in the Codes segment |
 | S6 | **L6 CPU and L8 disassembly.** | While running (shot 02): fewer than 20 % of cells are yellow, PC/SP/PSW never scroll away, the breakpoint dot on the PC row is visible. F9 toggles the selected row |

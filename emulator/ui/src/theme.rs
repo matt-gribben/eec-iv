@@ -640,7 +640,7 @@ pub fn mix(a: Rgba, b: Rgba, k: f32) -> Rgba {
 }
 
 /// The banner's background for a message in `role_text` (ERROR, WARN or INFO): a light tint of
-/// the role over the list colour, opaque, so nothing under the banner shows through it.
+/// the role over the list colour, opaque.
 pub fn banner_fill(t: &Tokens, role_text: Rgba) -> Rgba {
     mix(role_text, t.c.list, 0.08)
 }

@@ -1,7 +1,7 @@
 //! Toolbar (ROM, run control, speed, Instruments, the ROM chip) and the status bar at the bottom
 //! edge.
 
-use crate::app::{EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
+use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::glossary;
 use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, Plant};
@@ -143,7 +143,9 @@ impl EecApp {
                     refocus(this, window, cx);
                 }),
             ))
-            .child(div().flex_1())
+            // The free space: the banner, when one shows, as one line that never wraps the
+            // toolbar (so the panels never move and nothing covers them).
+            .child(h_flex().flex_1().min_w_0().overflow_hidden().children(self.render_banner(cx)))
             .child(theme::tipped(
                 "instruments-tip",
                 theme::button(Button::new("instruments")
@@ -171,6 +173,57 @@ impl EecApp {
                 )
             });
         theme::probe(toolbar, "toolbar")
+    }
+
+    /// The banner (§3.1): a load failure or a ROM size notice as a one-line chip in the toolbar,
+    /// at the controls' height, in its role's colour, cut short with an ellipsis where the
+    /// toolbar has no room; the whole text (and the path, if any) in its tooltip; the close
+    /// button always shows.
+    fn render_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use gpui_kit::component::{Icon, IconName};
+        let b = self.banner.as_ref()?;
+        let t = theme::tok();
+        let (icon, role) = match b.kind {
+            BannerKind::Info => (IconName::Info, t.c.info),
+            BannerKind::Warning => (IconName::TriangleAlert, t.c.warn),
+            BannerKind::Error => (IconName::CircleX, t.c.error),
+        };
+        let about = glossary::join(&b.text, b.detail.as_deref().unwrap_or(""));
+        // A bare icon inside the chip's border (an xsmall button is the chip's full height).
+        let close = div()
+            .id("banner-close")
+            .flex_none()
+            .size(px(16.))
+            .mr(px(1.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(t.r))
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::mix(role, t.c.list, 0.16)))
+            .child(Icon::new(IconName::Close).xsmall().text_color(role))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.banner = None;
+                this.refocus(window, cx);
+                cx.notify();
+            }));
+        let chip = h_flex()
+            .id("banner")
+            .h(px(20.))
+            .flex_shrink(1.)
+            .min_w_0()
+            .gap_1()
+            .pl(px(t.chip_px))
+            .rounded(px(t.r))
+            .border_1()
+            .border_color(role)
+            .bg(theme::banner_fill(t, role))
+            .text_color(role)
+            .text_size(px(t.t_ui))
+            .child(Icon::new(icon).xsmall().flex_none().text_color(role))
+            .child(div().id("banner-text").flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(b.text.clone()).tooltip(theme::tip(about)))
+            .child(theme::probe(close, "@banner-close"));
+        Some(theme::probe(chip, "@banner").into_any_element())
     }
 
     fn render_run_chip(&self) -> Stateful<Div> {

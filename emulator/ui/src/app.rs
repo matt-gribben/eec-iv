@@ -12,13 +12,11 @@ use crate::machine::{Command, Machine, Origin, Rom, StopReason};
 use crate::run_loop::{FRAME_BUDGET, Pacer, Speed, SpeedMeter, TICK};
 use crate::theme;
 use crate::settings::{self, Settings};
-use gpui_kit::component::alert::Alert;
 use gpui_kit::component::resizable::{ResizableState, resizable_panel, v_resizable};
 use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::slider::{SliderEvent, SliderState};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -218,8 +216,8 @@ pub enum BannerKind {
     Error,
 }
 
-/// A load failure or a ROM size notice (§3.1 message channels): an overlay under the toolbar,
-/// so it never moves the panels.
+/// A load failure or a ROM size notice (§3.1 message channels): a chip in the toolbar's free
+/// space, so it never moves or covers the panels.
 pub struct Banner {
     pub kind: BannerKind,
     pub text: SharedString,
@@ -1353,33 +1351,6 @@ impl Render for EecApp {
         let c = theme::tok().c;
         let (bg, fg) = (c.bg, c.text);
 
-        let banner = self.banner.as_ref().map(|b| {
-            let t = theme::tok();
-            let (alert, role) = match b.kind {
-                BannerKind::Info => (Alert::info("banner", b.text.clone()), t.c.info),
-                BannerKind::Warning => (Alert::warning("banner", b.text.clone()), t.c.warn),
-                BannerKind::Error => (Alert::error("banner", b.text.clone()), t.c.error),
-            };
-            // Opaque, so the header bars under it never show through, and at the label size.
-            let alert = alert.banner().bg(theme::banner_fill(t, role)).text_size(px(t.t_ui)).on_close(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.banner = None;
-                cx.notify();
-            }));
-            let detail = b.detail.clone();
-            // An overlay over the top of the panels: it never pushes them down.
-            theme::probe(
-                div()
-                    .id("banner-wrap")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .child(alert)
-                    .when_some(detail, |d, text| d.tooltip(theme::tip(text))),
-                "@banner",
-            )
-        });
-
         let main = div()
             .flex()
             .flex_row()
@@ -1451,7 +1422,7 @@ impl Render for EecApp {
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
             .child(self.render_toolbar(cx))
-            .child(div().relative().flex_1().min_h_0().child(split).children(banner))
+            .child(div().flex_1().min_h_0().child(split))
             .child(self.render_status(f32::from(window.viewport_size().width), cx))
     }
 }
