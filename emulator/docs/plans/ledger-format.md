@@ -866,8 +866,9 @@ but `fuel_in_sync`.
 | `occ_outputs` | field, `v` = array of signal ids | `["fp", "evr", "canp", "am1_port", "am2_port"]` | INFERENCE (bench model; `conflict` on the AM pair, §11.1) |
 | `occ_base_counts` | field, integer | 256 (0x100) | INFERENCE |
 | `occ_step_counts` | field, integer | 48 (0x30) | INFERENCE (code limit "moves < 30 counts" @0x8F86 is FACT) |
-| `fpm` | `signal.<id>` on a `port_in` pin; optional, with `fpm_follows` (both or neither: a strategy whose KOEO has no pump-monitor check, VET1, names neither and the bench drives no port) | `"signal.fpm"` | |
+| `fpm` | `signal.<id>` on a `port_in` pin, or on an `ad` pin with `fpm_ad_counts`; optional, with `fpm_follows` (both or neither) | `"signal.fpm"` | VET1: `ad:4`, the EGO2 channel (KOEO 543 with it low and the pump on, 542 with it high and the pump off) |
 | `fpm_follows` | field, signal id on an `lso`, `bidi`, `dco` or port pin; optional with `fpm` | `"fp"` | INFERENCE (mirror; other port bits held 0, UNKNOWN) |
+| `fpm_ad_counts` | field, `v` = `[off, on]`, two counts 0-1023: the A/D pump monitor's level with the followed output off and on. Required with an `ad` monitor, refused with a port one. Under the engine plant a monitor on a channel the plant drives (`driven_ad`) stands down | with an `ad` `fpm` | (absent); VET1 `[480, 1000]` |
 | `koeo_hsi_low` | field, `v` = array of signal ids, optional | (absent) | ANY1 `["acc"]`: FACT (539 with HSI 4 high, run `koeo_ac_on`) |
 | `koeo_idm_half_period_states` | field, integer, optional | (absent) | ANY1 1250 (2 kHz): FACT (window 130 ± 127 µs, runs `koeo_pass`, `koeo_idm_1k`) |
 

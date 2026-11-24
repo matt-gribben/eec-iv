@@ -11,7 +11,7 @@
 
 use crate::cpu::{Cpu, Event};
 use crate::engine::EngineSim;
-use crate::ledger::{BenchProfile, Pin, SelfTestProfile};
+use crate::ledger::{BenchProfile, FpmLine, Pin, SelfTestProfile};
 use crate::periph::STATES_PER_SECOND;
 use crate::phase::Sampler;
 use crate::power::{self, ModulePower, PowerEdge, Supply};
@@ -154,9 +154,12 @@ impl InputModel for A9lBench {
         if let (true, Some(f)) = (self.fpm, &p.fpm) {
             // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. Other
             // bits are held at 0, which is what the validated runs used; their real idle levels
-            // are UNKNOWN.
+            // are UNKNOWN. On an A/D channel (VET1's ad4): one level with the pump on, another off.
             let on = f.follows.output_on(lso, bidi, &cpu.bus);
-            cpu.bus.set_input_port(f.port, (on as u8) << f.bit);
+            match f.line {
+                FpmLine::Port { addr, bit } => cpu.bus.set_input_port(addr, (on as u8) << bit),
+                FpmLine::Ad { channel, off, on: high } => cpu.bus.periph.ad_inputs[channel as usize] = if on { high } else { off },
+            }
         }
         let periph = &mut cpu.bus.periph;
         if periph.hsi_pins() & self.rest_low != 0 {
@@ -173,7 +176,11 @@ impl InputModel for A9lBench {
     }
 
     fn owned_ad(&self) -> u16 {
-        if self.occ { 1 << self.profile.occ_ad } else { 0 }
+        let fpm = match self.profile.fpm.as_ref().map(|f| f.line) {
+            Some(FpmLine::Ad { channel, .. }) if self.fpm => 1 << channel,
+            _ => 0,
+        };
+        fpm | if self.occ { 1 << self.profile.occ_ad } else { 0 }
     }
 
     fn owned_hsi(&self) -> u8 {
@@ -384,7 +391,7 @@ mod tests {
             occ_outputs: vec![Pin::Lso(7)],
             occ_base_counts: 256,
             occ_step_counts: 48,
-            fpm: Some(crate::ledger::FpmMirror { port: 0x0930, bit: 3, follows: Pin::Lso(7) }),
+            fpm: Some(crate::ledger::FpmMirror { line: FpmLine::Port { addr: 0x0930, bit: 3 }, follows: Pin::Lso(7) }),
             koeo_hsi_low: if any1 { vec![4] } else { Vec::new() },
             koeo_idm_half_period_states: any1.then_some(1250),
             idm_hsi: any1.then_some(7),

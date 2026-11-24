@@ -728,18 +728,39 @@ impl BenchProfile {
         self.occ_base_counts + self.occ_step_counts * n
     }
 
-    /// The fuel-pump-monitor port value for the outputs as they are now (0 without a monitor).
+    /// The fuel-pump-monitor port value for the outputs as they are now (0 without a monitor on
+    /// a port).
     pub fn fpm_port_value(&self, cpu: &Cpu) -> u8 {
-        self.fpm.as_ref().map_or(0, |f| (f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) as u8) << f.bit)
+        match self.fpm.as_ref() {
+            Some(f @ FpmMirror { line: FpmLine::Port { bit, .. }, .. }) => (f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) as u8) << bit,
+            _ => 0,
+        }
     }
 }
 
-/// The bench's fuel-pump monitor (§4.15): an input port bit that mirrors an output.
+/// The bench's fuel-pump monitor (§4.15): an input that mirrors an output.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FpmMirror {
-    pub port: u16,
-    pub bit: u8,
+    pub line: FpmLine,
     pub follows: Pin,
+}
+
+/// Where the pump monitor comes in: an input port bit (high with the output on), or an A/D
+/// channel at `on` counts with the output on and `off` counts with it off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FpmLine {
+    Port { addr: u16, bit: u8 },
+    Ad { channel: u8, off: u16, on: u16 },
+}
+
+impl FpmMirror {
+    /// The input port the monitor drives, if it is a port bit.
+    pub fn port(&self) -> Option<&u16> {
+        match &self.line {
+            FpmLine::Port { addr, .. } => Some(addr),
+            FpmLine::Ad { .. } => None,
+        }
+    }
 }
 
 /// The sensors' A/D channels the plant drives. TAR and SCCS are optional: a strategy that
@@ -4132,7 +4153,7 @@ impl<'t> Walker<'t> {
         self.keys(
             "bench",
             bt,
-            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "koeo_hsi_low", "koeo_idm_half_period_states"],
+            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "fpm_ad_counts", "koeo_hsi_low", "koeo_idm_half_period_states"],
             false,
         );
         let sig_ref = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<String> {
@@ -4147,6 +4168,20 @@ impl<'t> Walker<'t> {
         let b_bp = sig_ref(self, "bench", bt, bline, "bp");
         let b_occ = sig_ref(self, "bench", bt, bline, "occ");
         let b_fpm = sig_ref(self, "bench", bt, bline, "fpm");
+        // [off, on] counts of an A/D pump monitor.
+        let b_fpm_ad: Option<(u16, u16)> = match self.field("bench", bt, bline, "fpm_ad_counts", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if a.len() == 2 && a.iter().all(|v| matches!(v, Value::Int(i) if (0..=1023).contains(i))) => {
+                    let n = |i: usize| if let Value::Int(v) = a[i] { v as u16 } else { 0 };
+                    Some((n(0), n(1)))
+                }
+                _ => {
+                    self.add("bench.fpm_ad_counts", line_of(bt, "fpm_ad_counts").unwrap_or(bline), "v is [off, on], two counts 0-1023");
+                    None
+                }
+            },
+        };
         let b_half = if bt.get("bp_half_period_states").is_some() { self.field_int("bench", bt, bline, "bp_half_period_states", 1, i64::MAX) } else { None };
         let b_koeo: Option<Vec<(String, i64)>> = match self.field("bench", bt, bline, "koeo_ad_counts", false) {
             None => None,
@@ -4541,15 +4576,17 @@ impl<'t> Walker<'t> {
             let fpm_mirror: Option<Option<FpmMirror>> = match (b_fpm.is_some(), b_fpm_follows.is_some()) {
                 (false, false) => Some(None),
                 (true, true) => {
-                    let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
-                        Pin::PortIn { addr, bit } => Some((addr, bit)),
+                    // A port bit, or an A/D channel with its two levels (fpm_ad_counts).
+                    let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match (s.pin, b_fpm_ad) {
+                        (Pin::PortIn { addr, bit }, None) => Some(FpmLine::Port { addr, bit }),
+                        (Pin::Ad(channel), Some((off, on))) => Some(FpmLine::Ad { channel, off, on }),
                         _ => None,
                     });
-                    need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
+                    need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts".into());
                     let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
                     need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin".into());
                     match (fpm, follows) {
-                        (Some((port, bit)), Some(follows)) => Some(Some(FpmMirror { port, bit, follows })),
+                        (Some(line), Some(follows)) => Some(Some(FpmMirror { line, follows })),
                         _ => None,
                     }
                 }

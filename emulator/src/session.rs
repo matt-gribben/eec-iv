@@ -834,8 +834,8 @@ impl Plant {
     fn owned_ports(&self) -> &'static [u16] {
         match self {
             Plant::None => &[],
-            Plant::Bench(b) => b.profile().fpm.as_ref().map_or(&[], |f| std::slice::from_ref(&f.port)),
-            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().map_or(&[], |f| std::slice::from_ref(&f.port)),
+            Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
+            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
         }
     }
 }

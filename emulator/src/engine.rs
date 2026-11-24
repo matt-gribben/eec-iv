@@ -916,7 +916,17 @@ impl EngineSim {
     /// The engine for a strategy whose ledger declares `engine`; `None` otherwise.
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
     pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
-        LedgerRef::new(l).map(|r| EngineSim::new(EngineConfig::for_ledger(r)))
+        LedgerRef::new(l).map(|r| {
+            let mut e = EngineSim::new(EngineConfig::for_ledger(r));
+            // A pump monitor on an A/D channel the plant drives (VET1's ad4, its EGO2) stands
+            // down: the channel carries the sensor.
+            if let Some(crate::ledger::FpmLine::Ad { channel, .. }) = r.bench().fpm.as_ref().map(|f| f.line) {
+                if r.engine().driven_ad >> channel & 1 == 1 {
+                    e.bench.fpm = false;
+                }
+            }
+            e
+        })
     }
 
     /// The engine profile it runs on.

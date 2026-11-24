@@ -1174,6 +1174,38 @@ fn sti_may_be_an_ad_line_with_its_grounded_counts() {
     assert_eq!(hsi.apply_sti(&mut p, 0xFF, true), 0xF7);
 }
 
+/// The pump monitor may be an A/D channel with its [off, on] counts (`fpm_ad_counts`, VET1's ad4);
+/// a port bit takes no counts, an A/D channel needs them. The bench drives the channel at the
+/// level the followed output asks for; an engine plant that drives the channel itself keeps it.
+#[test]
+fn the_pump_monitor_may_be_an_ad_channel() {
+    use eec_emu::harness::{A9lBench, InputModel};
+    use eec_emu::ledger::FpmLine;
+    let sig = "fpm      = { pin = \"port_in:0x0930.2\"";
+    let counts = "fpm_follows           = { v = \"fp\", label = \"INFERENCE\", src = \"harness.rs\" }\nfpm_ad_counts         = { v = [480, 1000], label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let with_counts = |t: &str| {
+        let line = t.lines().find(|l| l.starts_with("fpm_follows")).expect("fpm_follows").to_string();
+        edit(t, &line, counts)
+    };
+    let ad = edit(text(), sig, "fpm      = { pin = \"ad:14\"");
+    let l = parse(&with_counts(&ad)).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.clone().unwrap();
+    assert_eq!(b.fpm.as_ref().map(|f| f.line), Some(FpmLine::Ad { channel: 14, off: 480, on: 1000 }));
+    refused(&ad, "capability.bench", "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts");
+    refused(&with_counts(text()), "capability.bench", "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts");
+    refused(&edit(&with_counts(&ad), "v = [480, 1000]", "v = [480]"), "bench.fpm_ad_counts", "v is [off, on], two counts 0-1023");
+    // The bench model: the pump (LSO 7) off, then on.
+    let b: &'static _ = Box::leak(Box::new(b));
+    let mut bench = A9lBench::from_profile(b);
+    let mut cpu = eec_emu::Cpu::new(eec_emu::Bus::new());
+    assert_eq!(bench.owned_ad() >> 14 & 1, 1);
+    bench.update(&mut cpu);
+    assert_eq!(cpu.bus.periph.ad_inputs[14], 480);
+    cpu.bus.periph.lso = 0x80;
+    bench.update(&mut cpu);
+    assert_eq!(cpu.bus.periph.ad_inputs[14], 1000);
+}
+
 /// The thermactor pair is optional: with neither `am1` nor `am2` the plant has no air pump;
 /// one without the other is refused.
 #[test]

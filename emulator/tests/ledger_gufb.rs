@@ -348,7 +348,7 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(b.bp_half_period_states, 15_700);
     assert_eq!(b.koeo_ad, [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)]);
     assert_eq!(b.occ_ad, 3);
-    assert_eq!(b.fpm.as_ref().map(|f| (f.port, f.bit)), Some((0x0930, 2)));
+    assert_eq!(b.fpm.as_ref().map(|f| f.line), Some(eec_emu::ledger::FpmLine::Port { addr: 0x0930, bit: 2 }));
     assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
     // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
     // = 0xF7), the lamp is the STO line (ui labels mil_bit).
