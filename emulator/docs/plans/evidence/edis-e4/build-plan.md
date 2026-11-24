@@ -259,7 +259,7 @@ Every site below was re-found on f5d7b00 + 5ef6b77 with `git grep`.
       `(None, Ok(()))` arm; `panels/periph.rs` `render_mil` `:165`);
     - the Sequential lamps read `fuel_in_sync` as a plain bool (`panels/engine.rs:454` `ECU_LAMPS`,
       `instruments.rs:576`);
-    - `Machine::pips_per_rev` (`machine.rs:878`) is the engine profile's, else 4;
+    - `Machine::pips_per_rev` (`machine.rs:878`) is the engine profile's, else 4, whatever the cylinders (S1 makes the fallback the ledger's cylinders / 2);
     - the built-in KOEO and KOER routines expect A9L's two-digit codes (`routines/koeo.routine:8`
       `expect codes 11 10 11`, `koer.routine:12` `expect codes 11`).
 
@@ -651,7 +651,7 @@ views", and commits the PNGs, `bounds/` files and `bounds-compare.txt`.
 | Shot | Step | How |
 |---|---|---|
 | 63 | S1 | ANY1, Run 3 s, paused, the identity card: Strategy "ANY1 (58665f2f)", Vehicle "'93-94 Explorer/Ranger 4.0", Ledger "Beside ROM", Definition and Key cycle ticked, Dashboard, Self-test, Engine and DCL `--` |
-| 64 | S1 | ANY1, Manual, Inputs: the HSI pins and A/D channels under ANY1's names (PIP, KI, BP, STI, A/C, VSS, CID, IDM; VCAL to EVP); A/D as run `lookups_1500` (ad6 0x180, ad8 0x100, ad9 0x180); the PIP generator set so the module reads 1500 rpm (75 Hz: the control's value is 1500 × 3 / `pips_per_rev()`, 1125 until S8), Run 10 s |
+| 64 | S1 | ANY1, Manual, Inputs: the HSI pins and A/D channels under ANY1's names (PIP, KI, BP, STI, A/C, VSS, CID, IDM; VCAL to EVP); A/D as run `lookups_1500` (ad6 0x180, ad8 0x100, ad9 0x180); the PIP generator at 1500 rpm (75 Hz; the control converts at `pips_per_rev()`, 3 from S1, so the module reads 1500 rpm), Run 10 s |
 | 65 | S1 | 64 with State scrolled to the HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the driven ones lit with their rates |
 | 66 | S1 | Instruments from 65, Tables: "Load-management spark, sea level" (0xD0EE) with its live cursor and confirmed badge |
 | 67 | S1 | The same, Curves: the first defined curve with a live input |
@@ -664,7 +664,7 @@ views", and commits the PNGs, `bounds/` files and `bounds-compare.txt`.
 | 78 | S3 | 76, HSO log tab (HSO 9 commands; the log not full) |
 | 79 | S4 | ANY1, Bench (a click), Codes, a click on Run KOEO, 10x until the routine passes, paused: 111, separator, 111 and the routine's pass |
 | 80 | S4 | 79 with Inputs: IDM (HSI 7) lit at 2 kHz and A/C (HSI 4) held low, both shown as driven by the bench |
-| 81 | S5 | ANY1, Manual, the PIP generator set so the module reads 2000 rpm (the control's value 2000 × 3 / `pips_per_rev()`), A/D as run `closed_loop`, 25 s, Instruments, Dashboard: the module's RPM, CLOSED LOOP lit, SEQUENTIAL disabled |
+| 81 | S5 | ANY1, Manual, the PIP generator at 2000 rpm (the module reads 2000 rpm), A/D as run `closed_loop`, 25 s, Instruments, Dashboard: the module's RPM, CLOSED LOOP lit, SEQUENTIAL disabled |
 | 82 | S5 | 81 with the mouse on SEQUENTIAL (its definition, then "No such flag in this strategy") |
 | 83 | S8 | ANY1, Engine (a click), Start, 8 s, running, paused: the Vehicle tab with SAW disconnected and Coil A-C (no Signature PIP), the readouts Ignition EDIS-6, Spark output SAW, Coil firings A B C, the ECU lamps (Synced off, D9) |
 | 84 | S8 | 83 with the dyno on at 2500 rpm, State scrolled to the HSO chips: SAW, INJ1, INJ2 and ISC lit with their rates |
@@ -760,9 +760,22 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - extend `every_repo_strategy_loads`: an image the ledger withholds from has no definition.
   - ui `labels.rs`: `hso_names_follow_the_ledger` (ANY1's HSO 5 is SAW; GUFB's HSO chips stay
     generic, since its HSO signals name no `display`).
-  - ui `copy_lint.rs`: `definition_names_have_no_strategy_identifiers`, the `raw_identifiers` check
-    also run on every definition's table and curve names and axis and curve input names, and on
-    every library strategy's catch codes and names. It covers S1b's ledgers too.
+  - ui `copy_lint.rs`: `definition_names_have_no_strategy_identifiers`, over every library
+    definition's table, curve and function names, axis names and curve input names. It covers
+    GUFB, ANY1 and (from S1b) the three new definitions:
+    - `raw_identifiers(text, &BTreeSet::new())`: addresses, brackets, ledger ids, flag bits and
+      `fnXXXX` only. `names` is empty, so a mnemonic such as Load, Atmr1, Tcstrt or Daspot passes
+      here: a definition name is shown with its own glossary tooltip (`every_axis_name_has_a_definition`),
+      unlike a `used_when` line;
+    - no word, split as `raw_identifiers` splits, equals a library ledger's `strategy` key or a
+      member's `catch` (`Member.catch`, not the free-text `[catalogue] catch_codes`) of three or
+      more characters (A9L, ANY1, GUFB, 58665f2f, …), case-sensitive, unless the word is itself a
+      glossary term. The catch codes are the list the words are checked against, not text run
+      through the address rule (E290 and C1A1 would trip it).
+
+    FACT (grep in the edis-e4 worktree, both rules over GUFB's and 58665f2f's table, curve and
+    function names and their axis and input names): GUFB passes; ANY1 fails only on its two
+    "(A9L …)" names above (`ledger.toml:4974`, `:4989`), which S1 renames. No GUFB name changes.
 - **Tests changed (why).**
   - `ledger_catalogue.rs::catalogue_ledgers_load` (`:70`), because ANY1 now declares capabilities:
     - the stub loop (`:97-111`) gets an exception table: `DCL_KEYS` declare `[Dcl]`. ANY1 declares a
@@ -813,15 +826,32 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - `gates.rs` `identity_rows` (`:173`): Definition `--` with `NO_DEFINITION_FOR_ROM` ("No definition
       for this ROM") when withheld.
     - The gate comments: CONSUMERS[definition] "ui instruments tables and curves" covers the new read.
-  - **EDIS-6.** S1 gives no engine. The PIP generator still converts at 4 PIPs per rev, as for
-    every strategy without an engine profile (S8 makes it 3); the shots state the control's value.
+  - **EDIS-6.** S1 gives no engine, but the Manual PIP control converts at ANY1's own 3 PIPs per
+    rev from S1 (the `pips_per_rev` fallback below), so the control's rpm is the rpm the module
+    reads. S8's engine profile gives the same 3.
+  - **The PIP control's rate for every strategy.** `Machine::pips_per_rev` (`machine.rs:878`): the
+    engine profile's, else the ledger's `[application] cylinders` / 2 (`StrategyLedger.description.feature("cylinders")`,
+    `Description::feature`, `ledger.rs:1243`) when it is a single count of 4, 6 or 8, else `DEFAULT_PIPS_PER_REV` (4; no
+    ledger, or no single count). One PIP per cylinder per engine cycle is what the ROM's PIPsC
+    byte counts (ANY1's `scalar.pipsc` at 0xD71F is 6, its cylinders 6). This makes ANY1 3,
+    T4J1 and VET1 3, ANTI 2 and every other stub its own count. The doc comment, the gate comment
+    ("ui PIP pulses per revolution") and the CONSUMERS doc comment (`ledger.rs:94`) say so; the
+    core's `session set_pip_rpm default` is not touched.
+    - ui test `machine.rs` `pips_per_rev_follows_the_ledger`: ANY1, T4J1 and VET1 by real path
+      give 3, ANTI 2, A9L (engine profile) 4, a ROM with no ledger 4; for ANY1 the image's byte at
+      `scalar.pipsc` equals its cylinders.
+    - A ui test that sets the PIP control on a stub with fewer than eight cylinders now drives a
+      different PIP rate; S1 lists any such test and its new value as a named change. No shot
+      among 01-62 changes: the one that runs the PIP generator (55, `shots.rs` `slow_pip`) uses
+      the harness's A9L ROM, whose engine profile keeps 4.
   - **Glossary.** `sig.A/C`, `sig.SS 3-4`, `sig.KTS`, `sig.INJ1`, `sig.INJ2`, and any other name
     `every_named_pin_has_a_definition` (extended to HSO) or `every_axis_name_has_a_definition`
     reports. Each entry is a definition in two lines at most, with no strategy name.
   - **Between sub-commits:** `cargo test -p eec-ui -- glossary:: copy_lint instruments:: gates::
     labels:: machine::`.
   - **Shots** 63-69 (§3 "Shots"). Shots 01-62 are not retaken: GUFB's HSO signals have no
-    `display`, so its HSO chips do not change.
+    `display`, so its HSO chips do not change, no GUFB definition name changes, and the PIP
+    fallback leaves A9L at 4.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test ledger_any1
   --test ledger_catalogue --test ledger_format --test ledger_gufb --test identity --test library
   --test ledger_writer`; the ui tests above.
@@ -856,7 +886,13 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - every `used_when` in plain words (about 34, 20 and 31 lines);
     - table and curve names with no strategy name or address;
     - `[catalogue] emulator_support`;
-    - `definition_checked` on each reference member set only as the new test confirms it.
+    - `definition_checked` on each reference member set only as the new test confirms it;
+    - a `[scalar.pipsc]` like ANY1's (`58665f2f/ledger.toml:731`): the ROM's PIPs-per-cycle byte,
+      traced (R-trace) to the instruction that reads it, byte, unsigned, `reference` the reference
+      image's value, label FACT, `src` naming that instruction. If the ROM fixes the rate in code
+      rather than a byte, the trace names that code in the `note` of `[application] cylinders` and
+      the ledger gets no scalar; the tests below then take the rate from `[application] cylinders` / 2 and the report
+      says which ledger.
   - `ui/src/glossary.rs`: an `axis.` entry for each distinct name the three still use that has
     none, e.g. "Road speed", "N/V ratio", "Airflow", "ECT at start", "TP above closed", "Load high
     byte" (merge names that mean the same thing, e.g. "ECT latched at start" and "ECT at start").
@@ -865,12 +901,15 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
 - **Tests added.** `tests/ledger_definitions.rs` (new):
   - `each_new_definition_loads_with_its_signature`: GHAJ0, CZAW0-e708e5b1 and 50a1cbf8 each declare
     exactly `[Definition]`, with a signature whose name and key are the ledger's, current against
-    the reference image (as `any1_ledger_loads_with_its_capabilities` checks ANY1's);
+    the reference image (as `any1_ledger_loads_with_its_capabilities` checks ANY1's); where the
+    ledger has a `scalar.pipsc`, the image's byte there equals its `[application] cylinders` (4, 6 and 6), so the UI's PIP
+    control (S1's fallback) converts at the ROM's own rate;
   - `each_new_definition_references_equal_its_image`: the `any1_references_equal_its_image` check,
     moved into `tests/common` as `references_equal_image(ledger, rom)` and called for the three
     and ANY1;
   - `each_new_definition_is_read_by_its_image`: a 10 s run of the reference image on a `Static`
-    plant (PIP at 1500 rpm at the ledger's own PIPs per rev, from its PIPsC scalar reference) with
+    plant (PIP at 1500 rpm at the image's own PIPs per rev: its `scalar.pipsc` byte / 2, the
+    scalar S1b adds, else `[application] cylinders` / 2; 2 for ANTI, 3 for T4J1 and VET1) with
     `TableCursor::for_image`. Every defined table that is looked up is `tables::confirmed`, and each
     reference member's `definition_checked` equals that result;
   - `each_new_definition_opens_in_a_session`: by its real path, `ledger_state` "beside",
@@ -904,7 +943,8 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   `eec_iv_regression` is unchanged; shots 70-75 in both themes, read.
 - **Rules.** R-pace, R-release, R-ui, R-shots, R-library, R-regress, R-trace (a name is rewritten from
   what the entry's `src` traces, never guessed), R-relay, R-words.
-- **Size.** About 600 ledger lines edited, about 40 glossary entries, about 200 lines of tests.
+- **Size.** About 600 ledger lines edited, three PIPsC traces (one scalar each), about 40 glossary
+  entries, about 200 lines of tests.
 
 ### S2. Ignition selection by `edis_from` (format change 1, emulator change 1); the reserved crystal message
 
@@ -1235,8 +1275,8 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - **Glossary:** none new beyond the constant (copy lint).
   - **ui tests.**
     - `instruments.rs` `a_missing_reading_role_shows_its_lamp_disabled`, on the lamp-state helper.
-    - `machine.rs` `any1_readings_in_the_ui`: Manual, the PIP generator at 2000 × 3 /
-      `pips_per_rev()` on the control (so the module reads 2000 rpm before and after S8), A/D as
+    - `machine.rs` `any1_readings_in_the_ui`: Manual, the PIP control at 2000 rpm (it converts at
+      `pips_per_rev()`, 3 from S1 and from S8's engine profile alike), A/D as
       run `closed_loop`, 25 s. `readings()` has `closed_loop` true and `rpm`
       1998 ± 4, and `reading_role("fuel_in_sync")` is false.
   - **Shots** 81-82.
@@ -1427,9 +1467,9 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     `pips_per_rev = 3`, and the replayed log reproduces the machine.
 - **Tests changed (why).** `ledger_any1.rs::any1_ledger_loads_with_its_capabilities` adds `engine`.
   `catalogue_ledgers_load` and `stubs_change_no_gate` need no edit (S1 made them follow ANY1's
-  profile). The ui `any_engine`/`drawn_keys` change is above. S1's and S5's ui tests compute the
-  PIP control from `pips_per_rev()`, so they pass unchanged; if one was written with a fixed control
-  value, it is the named change here (the reason: 3 PIPs per rev).
+  profile). The ui `any_engine`/`drawn_keys` change is above. S1's and S5's ui tests run the PIP
+  control at `pips_per_rev()` = 3, which S8 keeps (the engine profile's 3 replaces the cylinders'
+  3), so they pass unchanged.
 - **UI.**
   - **Panels.** On ANY1:
     - the Vehicle selector's Engine and the Vehicle tab: sliders, Start, gear, warm-up, the
@@ -1442,11 +1482,10 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - the dashboard's gauges with the fired advance;
     - the State HSO chips (SAW, INJ1, INJ2, ISC);
     - the Routines tab's engine routines (Run enabled).
-  - **Code.** `Machine::pips_per_rev` (`machine.rs:878`) now reads 3 from ANY1's engine profile, so
-    the Manual PIP control converts at 3. The tests and shots of S1 and S5 set the control from
-    `pips_per_rev()`, so the module's readings do not move, but the control's value does: S8
-    retakes shots 64-67 and 81-82 (both themes) and updates their README rows. `EngineSim::for_ledger`
-    runs in the UI with no other edit.
+  - **Code.** `Machine::pips_per_rev` (`machine.rs:878`) now takes ANY1's 3 from its engine
+    profile instead of from its cylinders (S1), so the Manual PIP control, the module's readings
+    and shots 64-67 and 81-82 do not change. `EngineSim::for_ledger` runs in the UI with no other
+    edit.
   - **Glossary.** Any switch or readout key the drawn-keys test reports once it sees ANY1's engine;
     `switch.SAW disconnected` and `switch.Coil open` exist.
   - **ui tests.** `machine.rs` `any1_runs_on_its_engine_in_the_ui`: ANY1 by real path, Engine,
@@ -1660,8 +1699,7 @@ withholds a known-wrong definition until then (D10).
    - Check: `cargo test -p eec-ui` passes in the full suite with no new `copy_lint_allow.txt` entry.
    - Check: `git diff main -- ui/src/copy_lint_allow.txt` is empty.
    - Shots 63-91 are all in `ui-after/` and `ui-retro/shots/`, with their rows in `ui-shots/README.md`,
-     and `bounds-compare.txt` passes. Shot 36 is retaken (S4), and 64-67 and 81-82 again in S8; no
-     other existing shot is.
+     and `bounds-compare.txt` passes. Shot 36 is retaken (S4); no other existing shot is.
    - Every shot came from `shoot.sh`; the desktop app was never launched or driven.
 4. **Docs.** Each step updates the docs it makes untrue:
    - S1: ledger-format §4.2, §4.21, §5.2, §6.6;
@@ -1727,11 +1765,12 @@ withholds a known-wrong definition until then (D10).
 8. **Run time.** ANY1 KOEO is about 60 s emulated and KOER about 130 s. Release runs (S8, S9) wait
    for the release stream. Debug runs, in the core and in the ui tests of S3-S5 and S9, take
    minutes.
-9. **The PIP control before S8.** Until ANY1 declares `engine`, the Manual PIP control converts at
-   4 PIPs per rev, as for every strategy without an engine profile. S1's and S5's tests and shots
-   set the control from `pips_per_rev()`, so the module reads the target either way. S8 makes the
-   profile's 3 apply and retakes shots 64-67 and 81-82. The same
-   conversion for the other stubs with 6 or 4 cylinders is a pre-existing gap, outside E4.
+9. **The PIP control without an engine profile.** From S1 the Manual PIP control converts at the
+   ledger's cylinders / 2, so ANY1 (3), T4J1 and VET1 (3) and ANTI (2) read the control's rpm,
+   and so does every other stub with a single count of 4, 6 or 8. ANY1's PIPsC byte (6) and S1b's
+   traced bytes for the three confirm the count is the ROM's own rate. A ROM with no ledger, or a
+   ledger with no single count, stays at 4; that is the module's rate only for an eight-cylinder
+   engine, and the fallback is stated in the doc comment.
 10. **Built-in routines on ANY1.** `expect codes pass` (S4) makes KOEO and KOER strategy-neutral.
     The drive routines' `expect rpm` bands are A9L's, so S9 pins their results on ANY1 as run and
     reports a band ANY1's own idle target misses.
