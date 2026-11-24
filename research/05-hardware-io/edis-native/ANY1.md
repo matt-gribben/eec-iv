@@ -913,8 +913,10 @@ linear disassembly):
 
 The 0x7371 test is left out of the chain. Its second operand, R40, is a scratch register the
 ROM loads from a lookup of table 0xCA48 just before the chain; between passes R40 holds other
-values, and a chain item compares stored values. Table 0xCA48 is all zero in ANY1, GUM0, HAG0,
-LAG0, M3Y, NAP2 and RAT1, so there the test never opens the loop; KIP0's is not.
+values, and a chain item compares stored values. Table 0xCA48 (10 columns by 8 rows, 80 bytes: the
+lookups record of a 3 s run gives 10 columns and rows to 7) is all zero in ANY1, GUM0, HAG0, LAG0,
+M3Y, NAP2 and RAT1, so there the test never opens the loop; KIP0's is not. When it fires, R98.2 is
+set while every declared item passes, and the phase reads Open loop with the reason Other.
 
 Runs (`emulator/tests/key_any1.rs`, FACT):
 
@@ -923,6 +925,9 @@ Runs (`emulator/tests/key_any1.rs`, FACT):
     Underspeed at 2.711 s and WarmUp at 2.953 s;
   - ClosedLoop comes at 22.007 s, 19.3 s after the crank ends, when Atmr1 reaches 20 (the hot band);
   - there is no AfterStart (§11.6).
+- **The other members' hot starts** (the same run): GUM0, HAG0 and NAP2 as ANY1 (closed loop at
+  22.0 s); KIP0 closes at 17.0 s; LAG0, M3Y and RAT1 go from Underspeed to AfterStart (their
+  row 7 is all zero, reached only at Atmr1 255, §11.6) and close the loop at 17.0 s.
 - **Run `hltmr_step` in a session** (no plant, the run's inputs): Re5.6 is set at 37.06 s and the
   loop opens at 47.88 s, with 0x015C at 88 against [0xC4FD] = 88. In the run itself the 2 s
   samples show R98 0x05 at 48 s.

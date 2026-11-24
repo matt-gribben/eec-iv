@@ -338,7 +338,7 @@ logged.
 | `phase`, `source`, `estimated` | the phase, and where it came from (`strategy`, `plant`, `power`) |
 | `key`, `module_on`, `starter` | the key and the module's power |
 | `region` | `idle`, `part` or `wot`, once the engine runs |
-| `open_reason`, `open_operands` | the first closed-loop test that fails, in the strategy's own order, and its compared values |
+| `open_reason`, `open_operands` | the first closed-loop test that fails, in the strategy's own order, and its compared values; `other` for an item the ledger gives that reason, or for the open-loop flag set while every test passes |
 | `pump_on`, `prime_left_s`, `after_start_left_s` | the fuel pump, and what is left of the prime and the after-start enrichment |
 | `closed_loop` | the warm-up band and timers, the EGO switches, and every closed-loop test with whether it passes |
 | `iscflg`, `start_ect_f`, `putmr_s`, `tslpip_s`, `atmr1`, `atmr2`, `apt`, `egosss`, `wrmego`, `chkair`, `fmem`, `warm_up_cycle_counted`, `kam_error` | the strategy's values behind the phase |

@@ -654,7 +654,7 @@ Each item names the build plan decision it follows. Paths are relative to `emula
   - The battery charges only with the ignition on. Otherwise the mode-based battery model is unchanged (D6).
   - The crank gate counts from the crank: `mode_s` is zeroed on entry to Crank from any source (D3). `tests/tfi_golden.rs`'s first `GOLDEN` was re-recorded for it, and the trace with the crank at t = 0 (T33) is pinned unchanged.
 - **Phase readout, `src/phase.rs`.**
-  - `PhaseProfile::from_ledger` builds the profile from the ledger's `[phase]` section: 31 roles and the closed-loop `chain`, the ROM's tests in the ROM's own order (D2, `ledger-format.md` §4.17).
+  - `PhaseProfile::from_ledger` builds the profile from the ledger's `[phase]` section: 31 roles (28 required and 3 optional since EDIS E4 S10, `ledger-format.md` §4.17) and the closed-loop `chain`, the ROM's tests in the ROM's own order (D2, `ledger-format.md` §4.17).
   - **The chain replaces §3.2 step 11.** The readout is ClosedLoop when the strategy's closed test holds. Otherwise it is WarmUp while the chain's warm-up item fails, and otherwise OpenLoop with the first failing item's reason, in ledger order. That reason is the one the ROM takes, and `open_reason` and the failing item's operands carry it.
   - `phase::read` follows design steps 1-10. No crank phase shows before the first PIP.
   - `PhaseTracker` samples every 5,000 states (1 ms) on an absolute grid, so every host sees the same history (D26).
