@@ -616,6 +616,15 @@ impl EecApp {
         if args.run && app.machine.cpu.is_some() {
             app.start_run();
         }
+        // Windows to open at start (`EEC_UI_OPEN=instruments`): for the Linux screenshot harness
+        // (`ui/shoot-linux.sh`) and scripted checks, where GPUI draws no menu bar to click.
+        if let Ok(list) = std::env::var("EEC_UI_OPEN") {
+            for w in list.split(',').map(str::trim) {
+                if w == "instruments" {
+                    app.open_instruments(cx);
+                }
+            }
+        }
         app
     }
 
