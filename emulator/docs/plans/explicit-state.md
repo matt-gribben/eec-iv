@@ -1,6 +1,6 @@
 # Plan: make the implicit state machines explicit
 
-**Status:** planned 2026-11-24. X1-X3 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6, §4.4); X4-X8 not started.
+**Status:** planned 2026-11-24. X1-X4 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6, §4.4, §5.4); X5-X8 not started.
 
 Scope: places where a component's state is spread across several `bool` / `Option` fields (or across call sites), so that
 impossible combinations can be represented and the transition rules are not written down in one place. Each item turns
@@ -349,6 +349,47 @@ assignments. Public readers get accessors (`synced()`, `los()`, `msd()`).
 ### 5.3 Acceptance
 
 `tests/edis_a9l.rs`, `tests/tfi_golden.rs` and the `ignition.rs` unit tests green, unchanged.
+
+### 5.4 Built (2026-11-24)
+
+```rust
+enum SyncState { Stopped { koeo_next: Option<u64> }, Hunting { at: (f64, u64) }, Synced { at: (f64, u64), run: SyncRun } }
+struct SyncRun { next_read_k, pending_reads, last_read_state, first_decided_k, decisions, next_fire_k, saw: SawDecode }
+struct SawDecode { los: bool, streak: Streak, latched, msd, msd_enabled, last_width_us, last_read }
+enum Streak { None, Good(u32), Bad(u32) }
+```
+
+What differs from §5.2, and why:
+- **The SAW decode lives inside `Synced`.** FACT, from the code before the change: the decode fields move off their
+  starting values only in `measure`, which reads nothing until sync (no read points are scheduled before it), and every
+  way out of sync goes through `lose_sync`, which reset them. So they belong to one sync. A module with no sync reports
+  the starting decode (`SAW_START`: in LOS, nothing latched), as before.
+- **`lose_sync` is one assignment** (`sync = Stopped { koeo_next: None }`), so the eight counts need no struct of
+  their own to survive it: no `EdisStats`. They stay `pub` fields, and no reader changed.
+- **No `Timing { Los, Saw }` enum.** It would have changed what the module reports: the bad-read run and `msd` keep
+  updating while in LOS (FACT, `measure`), and `IgnitionStatus::bad_reads` shows the run in LOS (the UI's Engine tab
+  shows it). The invariant the old fields kept by hand is that the good and bad runs are never both counting: that is
+  `Streak`. LOS stays a flag with hysteresis over it.
+- `schedule` collects the cylinder events it fires, then fires them in order after the cursors have moved on, because
+  firing borrows the whole model (counts, outputs) while the cursors are borrowed from `Synced`. Firing reads nothing
+  the cursors change, so the order and the output are the same.
+- `synced`, `los`, `msd`, `msd_enabled`, `latched`, `bad_reads`, `good_reads`, `last_width_us` and `last_read` were
+  `pub` fields; readers outside `ignition.rs` used none of them (they read `IgnitionStatus`). They are now private,
+  with `synced()`, `sync_at()`, `los()` and `last_read()` (`last_read` had no reader; kept as an accessor so nothing the
+  old API showed is lost). `los_adv_at` moved to `EdisParams` (the model's method stays and forwards).
+
+Verification:
+- `cargo test --lib ignition`: 27 passed, unchanged, including the multi-spark test (enable code, then +2048 µs SAWs,
+  3 sparks per event) and the sync tests, which now call `sync_at()` and `synced()`.
+- Differential run, old binary against new (`eec-bench --script`, byte for byte): A9L with Hphidres 0x9449 = 1 and
+  PIPsC 0x9E61 = 8, 6 and 4 (A9L itself drives an EDIS-8, -6 and -4), and A9L forced to EDIS-4, -6, -8 and TFI. Each
+  script goes through the heartbeat at key on, start on LOS, sync, LOS exit on valid reads, a forced LOS (spark output
+  disconnected: 42-83 bad reads in a row) and its exit, an open coil, a stop (sync lost), a restart, a power cycle and a
+  crank, with the engine and ignition status after each step and the module's outputs and phase history at the end.
+  All seven outputs are identical (1.4 MB in all).
+- `cargo test --workspace --exclude eec-ui --no-fail-fast`: 569 passed, 3 ignored, 0 failed, the X3 outcome for every
+  test by name. `cargo test -p eec-ui`: 169 passed, 1 failed, as before (§2.5). No screenshots: the Engine tab shows
+  the same `IgnitionStatus` the differential runs compare.
 
 ---
 
