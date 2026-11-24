@@ -22,7 +22,7 @@ The Mondeo's engine stays open until the `ataff-def` branch confirms it (V5a).
 `research/02-processors/8065/v2-groundwork/` (README §a-§h, one note and claim table per family:
 CCAQA, CDAN4, CDAN6, CQAB1, NGIC9, NGICA2Z, P3M, RZASA), `research/06-diagnostics/pats.md`,
 `research/05-hardware-io/io-timing.md`, `research/05-hardware-io/boards/eec-v/` (`families.md`,
-`chipset.md`, `connector-104.md`, `blank-96bp/README.md`), `research/06-diagnostics/dcl-research/window-scan.md`,
+`chipset.md`, `connector-104.md`), `research/06-diagnostics/dcl-research/window-scan.md`,
 `emulator/docs/plans/ledger-format.md` (§1.6, §4.18, §4.21, §14.8, §14.12),
 `emulator/docs/plans/ledger-beside-rom.md`, `emulator/docs/plans/faults.md`,
 `emulator/docs/plans/engine-physics.md`, `emulator/docs/plans/pinout-view.md`,
@@ -276,8 +276,8 @@ block.
 ---
 ## 2. Decisions
 
-Each decision has a default the build follows. §6 asks the owner only the four that are scope,
-consent, or a change to a design or rule the owner set.
+Each decision has a default the build follows. §6 asks the owner only the three that are scope
+or a change to a design or rule the owner set.
 
 **D1. Baseline and branches.**
 - **What.** V2 starts when E4 has merged into main. Step V2-0 merges main into `eecv-build`,
@@ -1828,10 +1828,10 @@ Nothing here builds until a BOB dump exists. When it does, in this order:
 
 ### V5c. Scope captures (EDIS E6): waiting for a car
 
-V5.5 narrows the UNKNOWN EDIS and BOB parameters from real captures. It waits for them. The owner's
-blank module (96BP-12A650-AA, MLE-126, 104-pin) can settle host facts (the crystal, K9; the J3 edge,
-q10; DUCE presence, faults.md:1344 Q23; the 0x0C00 device) only with the owner's OK to open it
-(faults.md:1327; owner Q4).
+V5.5 narrows the UNKNOWN EDIS and BOB parameters from real captures. It waits for them. Host facts
+(the crystal, K9; the J3 edge, q10; DUCE presence, faults.md:1344 Q23; the 0x0C00 device) stay
+UNKNOWN with logged default settings (crystal per family as GW §d labels it), settled only by
+sources.
 
 ---
 ## 4. End-of-build procedure, per phase
@@ -1941,7 +1941,7 @@ q10; DUCE presence, faults.md:1344 Q23; the 0x0C00 device) only with the owner's
 
 ## 6. For the owner
 
-Four questions; each has a default the build follows if there is no answer. (The pinout view is
+Three questions; each has a default the build follows if there is no answer. (The pinout view is
 not a question: D16.)
 
 1. **The crystal key in V2 or V4?** V2d builds `[machine] states_per_second` with the runtime
@@ -1962,9 +1962,6 @@ not a question: D16.)
    The 8065 KAM rule reaches the UI in V2 on P3M where V2-R traces P3M's KAM range (D14). The
    alternative opens `[machine]` on group
    files in V2. **Default: as planned; no V2 shot quotes world time on a group image.**
-4. **May the blank 96BP module be opened** to read the crystal, check for the DUCE and identify the
-   0x0C00 device? **Default: no;** these stay host facts with logged default settings (crystal per
-   family as GW §d labels it).
 
 ---
 
@@ -2015,3 +2012,7 @@ lines, since lines move.
 | M20 | HSO decode seam (with M5) | As M5; `sto::hso_changes` named as the decode site; `Cam65` keeps the 8-bit command |
 | M21 | Catalogue cells stale between steps | R-catalogue reworded: group cells rewritten once in V2h; R-catalogue kept on steps that edit a ledger (V2d, V2g for P3MA, V3b) and dropped from V2e and V2f |
 | M22 | Cross-plan docs and status | V2 docs add faults.md F1, M4, M5 and "EEC-V" rows; D3 and V4a close D19's CART item in V4a; `ledger.rs:3845` in V4a and its docs; Risk 10 says the faults build branches from main after V5; the `[e4]` head 8b6cbdc noted |
+
+Owner correction (2026-11-24): the owner holds no ECU hardware of any kind. The old §6 Q4 (open a
+blank module) is dropped, so §6 has three questions; V5c's host facts stay UNKNOWN with logged
+defaults, settled only by sources; `blank-96bp/README.md` leaves the sources list.
