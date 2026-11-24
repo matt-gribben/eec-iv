@@ -7,7 +7,7 @@
 #  - [plant.ignition] with selector: the selector scalar must carry reference, and
 #    reference >= edis_from must hold exactly when output is "saw" (the proposal's loader check);
 #    edis_from needs selector, and output is "saw" or "spout" ("coil" is refused in the proposal).
-# Also checks the ANY1 ledger (LEDGER_DRAFTS below; its draft file was removed in EDIS E4 S10)
+# Also checks the ANY1 and VET1 ledgers (LEDGER_DRAFTS below; ANY1's draft file was removed in EDIS E4 S10)
 # with a TOML parser:
 #  - every [scalar.*] and [function.*] with reference is compared with the reference member's
 #    bytes (word or byte, signed or not, count elements for arrays, region "code" allowed);
@@ -79,7 +79,7 @@ for f in sorted(glob.glob('05-hardware-io/edis-native/drafts/*.toml')):
     print(f, img, 'mismatches', len(bad))
 
 import tomllib
-LEDGER_DRAFTS = ['09-calibrations/58665f2f/ledger.toml']
+LEDGER_DRAFTS = ['09-calibrations/58665f2f/ledger.toml', '09-calibrations/50a1cbf8/ledger.toml']
 
 
 def _pairs(rd, addr, w, x_signed=False):

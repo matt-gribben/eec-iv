@@ -61,9 +61,9 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 - **Processor and banks:** 112 of 113 images are 8061 code in one bank and pass the `eec-run` health check (emulator README, M6). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
 - **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.
 - **Emulator support:**
-  - GUFB is the only strategy with the full plant.
+  - GUFB is the only strategy with the full plant; ANY1 and VET1 run on their own engine profiles (the 4.0 OHV, native EDIS-6), each row says how far.
   - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.
-  - The native EDIS strategies (GHAJ0, ANY1, VET1, CZAW0, CZAJL) have no plant profile: 'Ignition: TFI and EDIS-4/6/8 run on A9L only'.
+  - The other native EDIS strategies (GHAJ0, CZAW0, CZAJL) have no plant profile.
   - The A9L-only session commands refuse every other strategy, including the patched A9L2.
 
 ## Summary table
@@ -1523,7 +1523,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5a2e | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO1 channel), the KOEO bench (passes 111 with A/C low, the IDM heartbeat, OCC following FP, EVR, CANP, the 3-4 shift solenoid and TCC, and the pump monitor on ad4) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-6 (type byte 4, SAW on HSO 8, 3 PIPs per revolution), six sequential injectors on HSO 0-5 in two banks, ISC and EVR on DUCE channels 0 and 1; on its own engine, the 4.0 OHV, the fuel it commands open loop is delivered within 2 %, it starts with the dyno's help, idles at about 810 rpm, closes the loop with lambda within 3 % of 1, holds its neutral rev limit at 5200 rpm and enters KOER with its engine ID; from the key alone with a hot engine it stalls about 2 s after the loop closes, when it drops its idle-air duty; KOEO under the engine plant sends 226 and 542; and the start phase from its own flags and 15-item closed-loop chain, with no after-start phase | FACT | EMU, ID |
 
 - Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.
 - Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.

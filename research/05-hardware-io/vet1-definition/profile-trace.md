@@ -354,6 +354,10 @@ Each item of section 13, with what the runs found (logs in `runs/`).
 | 9 | Idle target | free and warm in neutral the engine idles at 813 rpm (median over 30 s), the module's target 800 | test `vet1_starts_idles_and_closes_the_loop` |
 | 10 | Vehicle | file written (section 11) | |
 
+**Code 214 and the MIL (FACT, test `vet1_stores_214_with_no_cid`).** Running on the plant, VET1
+stores one continuous-memory code, 214 (CID circuit), and lights the MIL on LSO 5: CID is in its
+HSI mask and the plant drives none.
+
 **Rev limit (run `revlimit_neutral`, test `vet1_rev_limit_in_neutral`).** Warm, in neutral, at full
 throttle: 0x0392 = 1602 and 0x0390 = 2083 ticks (5200 and 4000 rpm at 3 PIPs per revolution);
 half fuel (Re1.1, every other injection: with the firing order alternating banks, that is one

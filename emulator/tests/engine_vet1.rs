@@ -266,6 +266,27 @@ fn vet1_hot_key_start_stalls_on_the_isc_drop() {
     assert!((15.0..25.0).contains(&closed) && stopped > closed && stopped - closed < 6.0);
 }
 
+/// Running on the plant, VET1 stores one continuous-memory code, 214 (CID circuit), and lights the
+/// MIL (LSO 5): CID is in its HSI mask ([0xCA02] = 1) and the plant drives no CID. The code is
+/// the bit in KAM 0x0758 whose entry in the table 0x2A56 is 0x0214.
+#[test]
+fn vet1_stores_214_with_no_cid() {
+    let Some(rom) = image() else { return };
+    let Some(mut host) = host() else { return };
+    started_hot(&mut host);
+    run(&mut host, 20.0);
+    let b = &host.cpu.bus;
+    let codes: Vec<u16> = (0..79u16)
+        .filter(|i| b.peek8(0x0758 + i / 8) >> (i % 8) & 1 == 1)
+        .map(|i| {
+            let a = (0x2A56 + 2 * i - 0x2000) as usize;
+            u16::from(rom[a]) | u16::from(rom[a + 1]) << 8
+        })
+        .collect();
+    assert_eq!(codes, [0x0214]);
+    assert_eq!(b.periph.lso >> 5 & 1, 1, "the MIL (LSO 5) on");
+}
+
 /// The start phase from VET1's own flags: PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop in
 /// order after a hot start with the key, closed loop once.
 #[test]
