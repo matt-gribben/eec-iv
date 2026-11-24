@@ -3147,6 +3147,59 @@ pub(crate) mod tests {
         assert!(matches!(saw.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO 5: {:?}", saw.kind);
     }
 
+    /// U9 (EDIS E4 S9): ANY1 on its own engine, the 4.0 OHV, starts from the key in the UI.
+    /// Engine, hot (the Hot button's settings), the key to Start for 2 s and back to On: the engine
+    /// cranks, starts and runs by itself on the 4.0's geometry for 70 s, never below the ROM's
+    /// underspeed entry (300 rpm, ANY1.md §11.5, FACT); over the last 20 s it idles between the
+    /// underspeed exit (650 rpm) and 1500 rpm; the module's closed loop (`readings().closed_loop`)
+    /// comes on. (On the first run the module brought its after-start idle down at 33-35 s with
+    /// the idle-air duty falling from 0.33 to 0.14, and the speed dipped to 619 rpm before it
+    /// settled at about 753.)
+    #[test]
+    fn any1_starts_from_the_key_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::For(2.0)), Origin::Ui).unwrap();
+        run_sliced(&mut m, 2.5, 100_000);
+        assert_eq!(m.power.key(), KeyPosition::On, "the key came back from Start");
+        let e = m.engine().expect("the engine");
+        assert_eq!(e.ctl.mode, EngineMode::Run, "started in 2 s of cranking");
+        assert_eq!((e.cfg.geometry.firing_order.as_slice(), e.cfg.geometry.displacement_l), (&[1u8, 4, 2, 5, 3, 6][..], 4.0), "the 4.0 OHV");
+        let mut closed_at = None;
+        for t in 0..70 {
+            run_sliced(&mut m, 1.0, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running at {t} s");
+            let rpm = e.state.rpm;
+            assert!(rpm > 300.0, "above the underspeed entry: {rpm:.0} at {t} s");
+            if t >= 50 {
+                assert!(rpm > 650.0 && rpm < 1500.0, "idling between 650 and 1500 rpm: {rpm:.0} at {t} s");
+            }
+            if closed_at.is_none() && m.readings().expect("the dashboard").closed_loop {
+                closed_at = Some(t);
+            }
+        }
+        assert!(closed_at.is_some(), "the loop closed");
+    }
+
+    /// U9 (EDIS E4 S9): the built-in KOER routine on ANY1's own engine in the UI, the machine as its
+    /// host. Its result is the one `routines_any1_koer` pins on the core: it finishes with one check
+    /// passed and line 12 (`expect codes pass`) failed on 538, since the routine gives no goose.
+    #[test]
+    fn the_koer_routine_runs_on_any1_in_the_ui() {
+        use eec_emu::routine::{LogKind, RunStatus};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        m.break_on.watchdog = false;
+        let run = run_routine(&mut m, "koer.routine");
+        let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 1, vec![12]));
+        assert!(run.log.iter().any(|l| l.line == 12 && l.text.ends_with("538")), "{:#?}", run.log);
+        assert!(!m.inputs().sti_grounded, "the routine opened STI again");
+    }
+
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
     /// definition (their tables read raw), and the card's Definition row is off with "No
     /// definition for this ROM"; GUM0, whose axes are ANY1.bin's, has the definition and a tick.

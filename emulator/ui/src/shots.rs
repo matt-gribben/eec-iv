@@ -17,7 +17,7 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-85, skipped
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-88, skipped
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
@@ -678,6 +678,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     edis_bench(kind, out);
     edis_dashboard(kind, out);
     edis_engine(kind, out);
+    edis_own_engine(kind, out);
     definitions(kind, out);
 }
 
@@ -1846,6 +1847,110 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
     let fired = s.app(|a, _, _| a.machine.engine().and_then(|e| e.ignition_status().fired_adv));
     assert!(fired.is_some(), "85: a fired advance");
     s.shot(out, "85-edis-dashboard-spark", win);
+    drop(s);
+}
+
+/// Emulated seconds since the launch.
+fn emulated_s(s: &mut Session) -> f64 {
+    s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64)
+}
+
+/// Runs at 10x until the routine the app runs has ended (at most `wall` seconds of wall time),
+/// then pauses; the routine's status, passes and the lines that failed.
+fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine::RunStatus, usize, Vec<usize>) {
+    use eec_emu::routine::LogKind;
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..wall {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    s.app(|a, _, _| a.pause());
+    assert!(!s.app(|a, _, _| a.routine_running()), "{what}: the routine ended");
+    s.app(|a, _, _| {
+        let r = a.routine.as_ref().expect("the routine");
+        (r.status.clone(), r.passed, r.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect())
+    })
+}
+
+/// ANY1 on its own engine, the 4.0 OHV (EDIS E4 S9).
+/// - 86: Engine (a click), Hot (a click), Start, 10x to 30 s emulated, paused: idling on its own,
+///   CLOSED LOOP lit, the readouts' Engine and ECU columns.
+/// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
+///   routine's log with line 12 failed on 538 (the routine gives no goose), as `engine_any1`'s
+///   `routines_any1_koer` pins it.
+/// - 88: a fresh launch, Engine with the engine stopped and the key on, Codes, a click on Run
+///   KOEO, 10x until it ends: 226, separator, 111, as `any1_koeo_with_the_engine_plant` pins it.
+fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let fast = |s: &mut Session| s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "86: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    while emulated_s(&mut s) < 30.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (running, rpm, ect, closed) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("86: the engine");
+        (e.ctl.mode == EngineMode::Run && !e.state.stalled, e.state.rpm, e.state.ect_c, a.machine.readings().map(|r| r.closed_loop))
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && ect > 85.0, "86: idling hot: {rpm:.0} rpm, {ect:.1} °C");
+    assert_eq!(closed, Some(true), "86: CLOSED LOOP");
+    println!("86: {:.1} s emulated, {rpm:.0} rpm", emulated_s(&mut s));
+    s.shot_main(out, "86-edis-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    s.app(|a, _, _| a.start_engine());
+    while emulated_s(&mut s) < 6.0 {
+        s.run(0.25);
+    }
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run)), "87: running");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koer");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "87: Run KOER runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 300, "87");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![12]), "87: KOER as routines_any1_koer pins it");
+    assert_eq!(fast(&mut s), Some(vec![538]), "87");
+    println!("87: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "87-edis-koer");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    s.app(|a, _, _| a.start_run());
+    s.run(1.0);
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Off) && a.machine.power.module_on()), "88: key on, engine stopped");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "88: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "88");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 0, vec![8]), "88: KOEO as routines_any1_koeo pins it");
+    assert_eq!(fast(&mut s), Some(vec![226, 10, 111]), "88");
+    println!("88: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "88-edis-koeo-engine");
     drop(s);
 }
 
