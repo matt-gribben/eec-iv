@@ -1,0 +1,309 @@
+# Plan: make the implicit state machines explicit
+
+**Status:** planned 2026-11-24. X1 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5); X2-X8 not started.
+
+Scope: places where a component's state is spread across several `bool` / `Option` fields (or across call sites), so that
+impossible combinations can be represented and the transition rules are not written down in one place. Each item turns
+that into an enum (or an `Option` of a grouped struct) with its transitions in one function. No behaviour changes: every
+item is a refactor, and the existing tests are the oracle.
+
+Labels, as in the other plans:
+- **FACT**: `file:line` as read on 2026-11-24 (merge `f5d7b00`).
+- **INFERENCE**: reasoned, with the reason given.
+- **UNKNOWN**: not established.
+
+---
+
+## 0. Summary
+
+| Item | Where | Today | Target | Size | Value |
+|---|---|---|---|---|---|
+| X1 | `ui/src/app.rs` | `running: bool` + `stop: Option<StopReason>` | `RunState { Paused, Running, Stopped(StopReason) }` | S | High |
+| X2 | `src/engine.rs` (+ 39 writes in tests and UI) | `ctl.mode` written from 17 sites; `prev_mode` detects outside writes; `stalled`, crank counters loose | Mode private to `EngineSim`; one `enter` with per-transition entry actions | L | Highest |
+| X3 | `src/session.rs`, `ui/src/machine.rs` | `image` / `state` (and ~8 `Machine` fields) are `Some` together by convention | `Option<Loaded { .. }>` | M | Medium |
+| X4 | `src/ignition.rs` `EdisModel` | sync and LOS/SAW timing in 10 loose fields; `lose_sync` copies 8 counters across a rebuild | `Sync` and `Timing` enums, `EdisStats` | M | Medium |
+| X5 | `src/power.rs` `ModulePower` | `key` + `hold: Option<Hold>` kept in step by hand | private `Key::Start(Hold)` | S | Low-medium |
+| X6 | `src/cart.rs` | `uart_mode` duplicates `Phase::Stopped`; slot-direction fields loose; dead `Frame.collided` | `Mode { Uart, Cart }`; `SlotIo { Tx, Rx }` | M | Low-medium |
+| X7 | `src/dcl.rs` `DclHost` | `current` + `active` replaced together; `expect_baud` + never-set `hunt_baud` | `Receiver { Preamble, Block{..} }`; `BaudFollow` | S | Low |
+| X8 | `src/periph.rs`, `ui/src/machine.rs` | `hsi_hold` + `hsi_hold_valid`; `resume_pc` + `skip_bp_at` | `Option<HsiEvent>`; optional `Resume` enum | XS | Low |
+
+Order: X1 (proves the pattern on a small, well-tested piece), X2, X3, X4, then X5-X8 as cleanups. Each item is its own
+commit (or short series) and leaves `cargo test` green; none depends on another.
+
+**Not in scope (decided, 2026-11-24):**
+- `src/phase.rs` `PhaseTracker`: it records what the strategy's RAM says each millisecond. Enforcing legal transitions
+  would hide real strategy behaviour. It stays an observer.
+- `src/routine.rs`: `RunStatus` + `Pending` are already explicit. They are the model for this plan.
+- The watchdog (`periph.rs` `wd_age` / `watchdog_expired`), `TfiModel::los`, and the CART UART's `tbe` / `rbf` /
+  `overrun`: simple latches, or mirrors of hardware register bits that the CPU reads as bits.
+- The menu's `can_*` booleans (`ui/src/menus.rs`): derived snapshots, not state.
+
+---
+
+## 1. Rules for every item
+
+R1. **Refactor only.** No test changes their expected values. A test that has to change does so only because the field it
+poked became private (mechanical rewrite to the new method), and the commit says so.
+
+R2. **Transitions in one function.** Each state type gets one `enter` / `set` that performs the entry and exit work.
+Nothing outside the owning module assigns the state field.
+
+R3. **Readers keep a cheap view.** Where the old field is read widely (`ctl.mode`: 128 reads), keep a `fn mode(&self) ->
+EngineMode`-style accessor returning the old public tag, so readers change by `s/.ctl.mode/.mode()/`.
+
+R4. **Snapshots and replay keep working.** `Session` snapshots clone `State` and the plant, and a command log must replay to
+the same machine. The new types must be `Clone` and carry exactly the information the old fields did.
+
+R5. **Docs.** Doc comments move to the variant they describe; `README.md`'s Layout table changes only if a file's role does.
+
+---
+
+## 2. X1: the UI's run state (`ui/src/app.rs`)
+
+### 2.1 Today (FACT)
+
+- `EecApp::running: bool` (app.rs:344) and `EecApp::stop: Option<StopReason>` (app.rs:360). The doc on `stop` says
+  "Run, Step, Reset, Key cycle and Open clear it".
+- Writers: `open` path (app.rs:689-691: both), `start_run` (744, 748: both), `pause` (756), `step_once` (825-826: both),
+  `reset` (847: `stop` only, a run in progress keeps running), `after_key_cycle` (871: `stop` only), `stopped`
+  (1122-1123: both).
+- `run_chip(has_rom, running, stop)` (app.rs:275) matches `(true, true, _)`: running with a stop reason is representable,
+  and the test at app.rs:1632 asserts the chip hides it ("a run in progress shows no old stop").
+- Readers: the toolbar (`toolbar.rs:111,117,310`), the CPU and disassembly panels (`shown_pc`, `pc_row_fill`), the run
+  loop (app.rs:1302), the speed meter (1369), the lamps (1405, 1485), the Instruments snapshot (`instruments.rs:249-250`
+  copies both into its own `running` / `stop` fields), and the screenshot harness (`shots.rs`, 8 reads).
+
+### 2.2 Target
+
+```rust
+/// What the emulator is doing, as the run chip shows it.
+pub enum RunState {
+    /// Not running; nothing stopped it (load, pause, a step that stopped nowhere, reset while paused).
+    Paused,
+    Running,
+    /// Not running: it stopped by itself, for this reason.
+    Stopped(StopReason),
+}
+```
+
+- `EecApp::run: RunState` replaces both fields. `fn running(&self) -> bool` keeps the many boolean readers short.
+- Transitions:
+  - `start_run`: → `Running`.
+  - `pause`, a step that does not stop, open: → `Paused`.
+  - `stopped(r)`, a step that stops: → `Stopped(r)`.
+  - `reset` and `after_key_cycle`: `Stopped(_)` → `Paused`; `Running` stays `Running` (FACT: reset keeps a run going,
+    app.rs:840-843).
+- `run_chip(has_rom, &RunState)`: one arm per state, no wildcard over the running flag.
+- `Instruments` snapshots `RunState` (it is `Copy`) instead of the pair.
+
+### 2.3 Tests
+
+- `run_chip`'s unit test (app.rs:1630-1637): the `(true, true, Some)` case is no longer constructible; it is dropped,
+  and the other six cases are rewritten against `RunState`.
+- The screenshot harness (`shots.rs`, feature `shots`, macOS only for its platform crate) reads `a.running` and `a.stop`:
+  moved to `a.running()` and `a.run`.
+
+### 2.4 Acceptance
+
+`cargo test -p eec-ui` passes; no `running:` or `stop:` field left on `EecApp` or the Instruments snapshot.
+
+### 2.5 Built (2026-11-24)
+
+- `RunState` and `run_chip(has_rom, RunState)` in `ui/src/app.rs`; `EecApp::run` replaces `running` and `stop`;
+  `EecApp::running()` and the private `clear_stop()` (Reset, Key cycle) carry the transitions above. `pause()` changes
+  only `Running`, so a stop stays shown, as before.
+- `run_chip_view(has_rom, RunState, probe)`; the Instruments snapshot carries `run: RunState`.
+- `cargo test -p eec-ui` on Linux: 169 passed, 1 failed, the same as before the change. The failure,
+  `read_only_folder_keeps_the_ledger_in_memory`, comes from the container running as root, which ignores the read-only
+  folder the test makes (FACT: it fails the same way on the unchanged tree).
+- UNKNOWN: the screenshot harness (`--features shots`) was not built. Its platform crate is macOS-only
+  (`ui/Cargo.toml:23-24`), so `shots.rs`'s eight edits were checked by reading only. Run `cargo test -p eec-ui --features
+  shots` on a Mac.
+
+---
+
+## 3. X2: the engine's mode (`src/engine.rs`)
+
+### 3.1 Today (FACT)
+
+- `EngineMode { Off, Crank, Run }` (engine.rs:411) lives in `EngineControls::mode` (engine.rs:482): the struct of what
+  the *user* sets. The simulator rewrites it:
+
+  | Site | Transition |
+  |---|---|
+  | `key_off` (738) | any → Off (with `rpm = 0`, `mode_s = 0`, `prev_mode = Off`) |
+  | `run_mode` (873-874) | Off → Crank while the key is in Start |
+  | `run_mode` (889) | Crank → Run on `auto_start` once fuel and spark arrived and `mode_s >= 0.5` |
+  | `physics` (1212-1213) | Run → Off when `stalled` |
+  | `update` (1259) | any → Off when the CPU was rebuilt |
+  | `update` (1266) | any → Off while the ignition is off |
+  | `set_supply` (1298, 1302, 1305) | ignition off → Off (and `stalled = false`); Start edge → Crank unless Run; leaving Start while Crank → Off |
+
+- Writers outside `engine.rs`: `routine.rs:820` (Crank unless Run), `routine.rs:832` (Off), `session.rs:3525` (the
+  `engine` command's `mode`), `ui/src/machine.rs:2129`, `ui/src/panels/engine.rs:736`, `ui/src/copy_lint.rs:357,358,390`
+  (a stub host). Plus **39** writes in tests (`tests/{edis,session,details,tables,key,engine}_a9l.rs`, `identity.rs`,
+  `snapshot.rs`, `ledger_gufb.rs`, `tfi_golden.rs`, and the UI files above).
+- **`prev_mode`** (engine.rs:553) exists only so `run_mode` can see "an entry to Crank from any other mode, whoever made
+  it" (engine.rs:877-881) and zero `mode_s`. It is a workaround for writes that skip entry logic. Design
+  `ignition-switch.md` §0 item 3 records the bug it fixed.
+- **Entry actions are per transition, not per state** (FACT, engine.rs:877-880): only an entry into Crank zeroes `mode_s`;
+  Crank → Run zeroes it too (890); "other mode changes keep their time, so a direct Off to Run gets no starter help"
+  (the starter assists while `firing && mode_s < 0.8`, engine.rs:1157).
+- "Crank unless already Run" is written three times: `set_supply` (1301), `routine.rs:819`, `copy_lint.rs:357`.
+- `stalled` (engine.rs:576): set in `physics` (1165) when firing, `mode_s > 1` and RPM below stall; consumed at 1212
+  (Run → Off); cleared on Crank (887, 891) and on ignition off (1299). After a stall it stays `true` through Off: it is
+  the *reason* the engine is off, and the UI shows it (`instruments.rs:112`).
+- `fuel_since_crank` / `sparks_since_crank` (engine.rs:634-635): meaningful only in Crank; zeroed every step outside it
+  (894-895).
+- `mode_s` is shown by the UI as time in the mode (`panels/engine.rs:153-154`).
+
+### 3.2 Target
+
+- `EngineSim` owns the mode; `EngineControls` loses `mode`. Read with `fn mode(&self) -> EngineMode` (R3).
+- One transition function:
+
+  ```rust
+  fn enter(&mut self, to: EngineMode, why: Why)
+  ```
+
+  It performs exactly today's entry work, keyed on (from, to):
+  - → Crank from Off or Run: `mode_s = 0`, crank counters zeroed, `stalled = false`.
+  - Crank → Run: `mode_s = 0`, `stalled = false`.
+  - Run → Off by stall: `stalled` stays `true`.
+  - → Off by key off, rebuild or ignition: `rpm` handling as today; `stalled = false` only where today clears it
+    (`set_supply`'s ignition-off branch, 1299).
+  - Off → Run (hosts and tests): `mode_s` kept (no starter help).
+  - Same mode: nothing.
+- Requests from outside go through named methods that hold the guards once:
+  - `crank()`: Crank unless Run (the routine's `start`, the stub host, the Start edge in `set_supply`).
+  - `stop()`: Off (the routine's `stop`).
+  - `set_mode(m)`: the `engine` command's raw `mode`, and the mechanical replacement for test writes; it goes through
+    `enter`, so it gets the entry work `prev_mode` used to supply.
+- `prev_mode` is deleted. `fuel_since_crank` / `sparks_since_crank` move into a `CrankProgress` that `enter` resets.
+  Whether `stalled` becomes `Off { stalled }` or stays a field set only by `enter` is decided at build time (D-X2a):
+  INFERENCE, a field is simpler because `EngineState` is a public, `Clone`d record the UI reads whole.
+
+### 3.3 Equivalence argument
+
+Today an outside write takes effect at the next `run_mode`, which zeroes `mode_s` *before* adding `dt`
+(engine.rs:878-879: "zeroing before the add keeps a crank set before the first step at `dt`"). With `set_mode` the zeroing
+happens at the write, and the next step adds `dt`: the same `mode_s` at the end of that step. One difference is
+possible: a write of Crank then Off then Crank between two steps. Today `prev_mode` sees Crank → Crank and keeps
+`mode_s`; with `enter` it is zeroed. INFERENCE: no test or host does that, and the new behaviour is the documented intent
+("an entry to Crank … starts the mode time again"). It is recorded as D-X2b if a test shows otherwise.
+
+### 3.4 Steps
+
+1. Add `mode()`, `enter`, `crank()`, `stop()`, `set_mode()`; route the in-file sites through `enter`; delete `prev_mode`.
+   `ctl.mode` still exists as a private mirror for this step only, so readers compile.
+2. Move readers to `mode()` (mechanical, 128 reads).
+3. Move outside writers: `routine.rs`, `session.rs`, UI, stub host.
+4. Move the 39 test writes to `set_mode` (mechanical). Remove `EngineControls::mode`.
+5. Update the doc on `key_off` (engine.rs:732-736), which tells callers to set `ctl.mode = Off`.
+
+### 3.5 Acceptance
+
+`cargo test` (root and `-p eec-ui`) green with no expected value changed; `grep 'ctl.mode'` finds nothing;
+`prev_mode` gone.
+
+---
+
+## 4. X3: "a ROM is loaded" (`src/session.rs`, `ui/src/machine.rs`)
+
+### 4.1 Today (FACT)
+
+- `Session::image: Option<Image>` and `Session::state: Option<State>` (session.rs:1140-1141) are set together in `load`
+  (1489, 1512); nothing can fail between them. `img()` relies on it:
+  `expect("an image is loaded whenever there is a state")` (1415). `st()` / `st_mut()` `expect` too (1406-1411).
+- `load` reads `self.kam()` from the *new* image while `state` is still the *old* one (1504-1508). Harmless today;
+  INFERENCE, a trap for whoever next adds a read of `state` there.
+- `ledgers` refuses once an image is loaded (`check(self.image.is_none(), ..)`, 1191): the session's only other phase.
+- UI `Machine` (machine.rs:481-562): `cpu`, `rom`, `model`, `walk`, `ledger`, `strategy`, `definition`,
+  `phase_profile`, `verdict_ok` are all set by a load and meaningless without one.
+
+### 4.2 Target
+
+- `Session { loaded: Option<Loaded>, .. }` with `struct Loaded { image: Image, state: State }`. `load` builds the whole
+  `Loaded` and assigns once. `dispatch`'s `NO_IMAGE` check becomes one `let Some(l) = &mut self.loaded`.
+- `Machine` groups its load-time fields the same way. D-X3a, at build time: whether `cpu` joins the group (it is `pub`,
+  and the UI reads `machine.cpu.as_ref()` in many places) or stays separate for this item.
+
+### 4.3 Acceptance
+
+`cargo test` green; no `expect` left that encodes "image iff state".
+
+---
+
+## 5. X4: EDIS sync and timing (`src/ignition.rs`)
+
+### 5.1 Today (FACT)
+
+- `EdisModel` (ignition.rs:700-745) holds two state machines in loose fields:
+  - **Sync:** engine stopped, with the key-on IDM heartbeat (`koeo_next: Option`, set by `idle` 977-990) → looking for
+    the missing tooth (`sync_at: Some`, `synced: false`) → synced (`synced: true`, plus `next_read_k`,
+    `pending_reads`, `last_read_state`, `first_decided_k`, `decisions`, `next_fire_k`, which mean nothing before
+    sync). `schedule` clears `koeo_next` (914); `idle` clears sync (978-980).
+  - **Timing:** LOS or SAW-controlled with hysteresis (`measure`, 836-883): `los`, `bad_reads` / `good_reads`
+    (`los_after`, `los_exit_after`), `msd` (forced off on entering LOS), `latched` (kept and updated through LOS; used only
+    out of it, `decision_now` 794-799), `msd_enabled` (a latch until sync is lost).
+- `lose_sync` (787-791) rebuilds the struct from `new` and copies 8 counters plus `fired` and `idm_rest_sent` across:
+  the reset is "everything but the statistics", which the type does not separate.
+- `synced`, `los`, `msd`, `msd_enabled`, `latched` are `pub` and feed `IgnitionStatus` (1088-1118).
+
+### 5.2 Target
+
+```rust
+enum Sync { Stopped { koeo_next: Option<u64> }, Hunting { at: (f64, u64) }, Synced(SyncCursor) }
+enum Timing { Los { good_reads: u32 }, Saw { msd: bool, bad_reads: u32 } }
+struct EdisStats { rejects, missing, incomplete, coil_fires, los_fires, misses, idm_pulses, cto_pulses }
+```
+
+`latched` and `msd_enabled` stay as fields beside `Timing` (both outlive a LOS entry). `lose_sync` becomes three
+assignments. Public readers get accessors (`synced()`, `los()`, `msd()`).
+
+### 5.3 Acceptance
+
+`tests/edis_a9l.rs`, `tests/tfi_golden.rs` and the `ignition.rs` unit tests green, unchanged.
+
+---
+
+## 6. X5-X8: smaller items
+
+**X5, key and START hold (`power.rs`).** FACT: `hold.is_some()` iff `key == Start`, maintained by `set_key` (285-301),
+`spring_return` (351-362) and `rebuilt` (272-280). Target: a private `enum Key { Off, Acc, On, Start(Hold) }`;
+`key()` and `hold()` keep their signatures, so no caller changes.
+
+**X6, CART mode and slots (`cart.rs`).**
+- FACT: `uart_mode` and `frame.phase == Phase::Stopped` are set together in the CCR write (441, 448-458) and nowhere
+  else. Target: one source of truth, `enum Mode { Uart(Uart), Cart(Frame) }`: `uart.paused` is meaningful only in UART
+  mode and `Phase::Paused` only in CART mode.
+- FACT: `Frame::transmit` / `tx_word` (transmit slot) and `sampled` / `rx_word` (receive slot) are set by `start_phase`
+  (914-933) and read by `slot_event` (955-1010). Target: `Phase::Slot { n, io: SlotIo }`,
+  `SlotIo::Tx { word } | Rx(Rx::Waiting | Rx::Received(u16) | Rx::Silent)`.
+- FACT: `Frame::collided` is only assigned `false` (447, 922) and never read; the collision is a local in `slot_event`
+  (990). Delete it.
+
+**X7, DCL host receiver (`dcl.rs`).**
+- FACT: `current: Option<BlockRec>` (`None` = preamble) and `active: Option<(u64, Plan)>` are replaced together in
+  `frame_number` (643-654); `BlockRec::plan` repeats `active`'s sequence number. Target:
+  `enum Receiver { Preamble, Block { rec: BlockRec, plan: Option<(u64, Plan)> } }`.
+- FACT: `hunt_baud` is never set `true` in the repository (`grep`, 2026-11-24), so the hunt branch (632-634) cannot run.
+  Target: `enum BaudFollow { Stay, Expect(u32), Hunt }` replacing `expect_baud` + `hunt_baud`. D-X7a: keep `Hunt` (it
+  is `pub` API an outside caller could set) or delete it. Owner's decision.
+
+**X8, two value-plus-flag pairs.**
+- `periph.rs`: `hsi_hold: HsiEvent` + `hsi_hold_valid: bool` (264-265) → `Option<HsiEvent>`, as `hso_hold_cmd` already
+  is.
+- `ui/src/machine.rs`: `resume_pc` + `skip_bp_at` (531-534) form a three-state latch (fresh / resting at a PC / armed to
+  skip it) cleared in four places. Optional; do it only if X1-X3 leave the file in a state where it reads clearly.
+
+---
+
+## 7. Decisions log
+
+| ID | Question | Status |
+|---|---|---|
+| D-X2a | `stalled` as a field set only by `enter`, or `Off { stalled }` | open: decide at X2 step 1 |
+| D-X2b | Crank → Off → Crank between two steps now restarts `mode_s` | accepted unless a test disagrees |
+| D-X3a | Does `Machine::cpu` join the loaded group | open: decide at X3 |
+| D-X7a | Keep or delete `BaudFollow::Hunt` | owner |
