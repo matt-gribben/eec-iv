@@ -928,6 +928,7 @@ but `fuel_in_sync`.
 | `maf_vcal_ratio` | 10240 (0x2800) | FACT (Vmaf = MAF_raw × 0x2800 / VCAL_raw) | the `/ 20.0` in `maf_counts` (10240 / 512) |
 | `ego_inverted` | true | FACT direction (rich < 855 counts), INFERENCE polarity | `EngineConfig.ego_inverted` default |
 | `maf_zero_flow_counts` (optional, 0-1023) | absent: 117 | the MAF sensor's output with no flow; ANY1's KOEO posts 159 above 20 counts (FACT, ANY1.md §9.4) | the literal 117 in `maf_counts` |
+| `ego_zero_counts`, `ego_counts_per_volt` (optional, both or neither) | absent: the stage line 1367 − 1137 × V | the EGO input network: counts at 0 V and counts per volt, falling with the voltage when `ego_inverted` (rising otherwise), clamped to 0-1000. VET1 `1071`, `480`: INFERENCE (the network is hardware), bounded by its ROM (trip 0.45 V at 855 counts; a rich sensor must stay above 559 counts, where ad11 is the self-test request) | `engine::ego_counts` |
 
 - **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
   required exactly with `signal.tar`, and `sccs_counts` with `signal.sccs`: "engine needs
@@ -936,6 +937,12 @@ but `fuel_in_sync`.
   and the plant writes no TAR channel (likewise SCCS).
 - **`maf_zero_flow_counts`** (F13): `EngineProfile::maf_counts` returns it below the MAF curve's
   floor. Without the key it is 117 counts (0.57 V), so GUFB's goldens do not move.
+- **`ego_zero_counts` and `ego_counts_per_volt`** (VET1 profile): `PlantInputs::ego_counts` turns a
+  sensor voltage into counts as `zero − gain × V` (inverted) or `zero + gain × V`. One without
+  the other is refused ("engine needs plant.inputs.ego_zero_counts and
+  plant.inputs.ego_counts_per_volt together, or neither"). Without both the plant keeps its stage
+  line, so GUFB's and ANY1's goldens do not move. VET1 needs its own: it reads STI on ad11, the
+  EGO1 channel, below 559 counts, where the stage line puts a rich sensor (about 400 counts).
 
 The plant curves are not keys here. The engine reads the `reference` of the functions whose
 roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.

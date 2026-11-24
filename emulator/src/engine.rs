@@ -1501,8 +1501,8 @@ impl EngineSim {
         // NDS: neutral or clutch pressed, or in gear.
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
         ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
-        ad[ch.ego1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
-        ad[ch.ego2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        ad[ch.ego1] = inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+        ad[ch.ego2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).

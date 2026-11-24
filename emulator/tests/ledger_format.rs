@@ -1174,6 +1174,27 @@ fn sti_may_be_an_ad_line_with_its_grounded_counts() {
     assert_eq!(hsi.apply_sti(&mut p, 0xFF, true), 0xF7);
 }
 
+/// The EGO input network may be given (`ego_zero_counts`, `ego_counts_per_volt`, both or neither,
+/// VET1's 1071 and 480); without it the plant keeps its stage line, 1367 - 1137 x V.
+#[test]
+fn the_ego_network_is_optional_and_paired() {
+    let anchor = text().lines().find(|l| l.starts_with("ego_inverted")).expect("ego_inverted").to_string();
+    let zero = "ego_zero_counts      = { v = 1071, label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let gain = "ego_counts_per_volt  = { v = 480, label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let gufb = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let i = &gufb.profile.engine.as_ref().unwrap().inputs;
+    assert_eq!(i.ego_network, None);
+    assert_eq!((i.ego_counts(0.45, true), i.ego_counts(0.85, true)), (eec_emu::engine::ego_counts(0.45, true), eec_emu::engine::ego_counts(0.85, true)));
+    let both = edit(text(), &anchor, &format!("{anchor}\n{zero}\n{gain}"));
+    let l = parse(&both).unwrap_or_else(|r| panic!("{r}"));
+    let i = &l.profile.engine.as_ref().unwrap().inputs;
+    assert_eq!(i.ego_network, Some((1071.0, 480.0)));
+    assert_eq!((i.ego_counts(0.45, true), i.ego_counts(1.0, true), i.ego_counts(0.45, false), i.ego_counts(0.0, true)), (855, 591, 1000, 1000));
+    let why = "plant.inputs.ego_zero_counts and plant.inputs.ego_counts_per_volt together, or neither";
+    refused(&edit(text(), &anchor, &format!("{anchor}\n{zero}")), "capability.engine", why);
+    refused(&edit(text(), &anchor, &format!("{anchor}\n{gain}")), "capability.engine", why);
+}
+
 /// The pump monitor may be an A/D channel with its [off, on] counts (`fpm_ad_counts`, VET1's ad4);
 /// a port bit takes no counts, an A/D channel needs them. The bench drives the channel at the
 /// level the followed output asks for; an engine plant that drives the channel itself keeps it.

@@ -796,6 +796,24 @@ pub struct PlantInputs {
     pub ego_inverted: bool,
     /// The MAF sensor's output below the curve (no flow), counts; 117 when the key is absent.
     pub maf_zero_flow_counts: u16,
+    /// The EGO input network, `(counts at 0 V, counts per volt)`, falling with the voltage when
+    /// `ego_inverted`; `None` without `ego_zero_counts` and `ego_counts_per_volt` (the plant's
+    /// 1367 - 1137 x V, or 1023 / 5 V upright).
+    pub ego_network: Option<(f64, f64)>,
+}
+
+impl PlantInputs {
+    /// The A/D counts the EGO input network gives for a sensor at `volts`, falling with the
+    /// voltage when `inverted` (the plant's polarity, normally `ego_inverted`).
+    pub fn ego_counts(&self, volts: f64, inverted: bool) -> u16 {
+        match self.ego_network {
+            Some((zero, gain)) => {
+                let c = if inverted { zero - gain * volts } else { zero + gain * volts };
+                c.round().clamp(0.0, 1000.0) as u16
+            }
+            None => crate::engine::ego_counts(volts, inverted),
+        }
+    }
 }
 
 /// `[plant.ignition]`.
@@ -4256,7 +4274,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt"], false);
         let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
         let i_tar = counts(self, "tar_counts");
         // maf_counts divides by VCAL's counts.
@@ -4278,6 +4296,8 @@ impl<'t> Walker<'t> {
         };
         let i_vpwr = num_field(self, "vpwr_volts_per_count");
         let i_ratio = num_field(self, "maf_vcal_ratio");
+        let i_ego_zero = num_field(self, "ego_zero_counts");
+        let i_ego_gain = num_field(self, "ego_counts_per_volt");
         let i_ego = if pit.get("ego_inverted").is_some() {
             let f = self.field("plant.inputs", pit, piline, "ego_inverted", true);
             match f.and_then(|f| f.v) {
@@ -4694,6 +4714,14 @@ impl<'t> Walker<'t> {
             need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
             need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
             need(self, c, i_ego.is_some(), "plant.inputs.ego_inverted".into());
+            let ego_network = match (i_ego_zero, i_ego_gain, pit.get("ego_zero_counts").is_some() || pit.get("ego_counts_per_volt").is_some()) {
+                (Some(z), Some(g), _) => Some(Some((z, g))),
+                (_, _, false) => Some(None),
+                _ => {
+                    need(self, c, false, "plant.inputs.ego_zero_counts and plant.inputs.ego_counts_per_volt together, or neither".into());
+                    None
+                }
+            };
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
             // The simulator reads both with peek8 (engine.rs read_calibration).
             let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
@@ -4772,6 +4800,7 @@ impl<'t> Walker<'t> {
                         nds_in_gear_counts: i_ndsg? as u16,
                         maf_vcal_ratio: i_ratio?,
                         ego_inverted: i_ego?,
+                        ego_network: ego_network?,
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc? },

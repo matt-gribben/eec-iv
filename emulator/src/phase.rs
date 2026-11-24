@@ -921,6 +921,11 @@ pub struct PhaseTracker {
     /// Each change (machine state, new phase), oldest first, at most [`HISTORY_LIMIT`].
     pub history: VecDeque<(u64, StartPhase)>,
     next: u64,
+    /// A change out of closed loop seen on one sample only (machine state, phase): it is taken,
+    /// at that sample's state, when the next sample is not closed loop either. A strategy that
+    /// rebuilds a closed-loop condition on every pass (VET1 clears Wrmego at 0x88E5 and sets it
+    /// again at 0x88F2, a few instructions later) reads open for one sample in many.
+    pending: Option<(u64, StartPhase)>,
 }
 
 impl PhaseTracker {
@@ -935,15 +940,31 @@ impl PhaseTracker {
 
     /// Record the reading taken at `now`; the next sample is due at the next grid point.
     pub fn sample(&mut self, now: u64, r: &PhaseReadout) {
-        if self.current != Some(r.phase) {
-            if self.history.len() >= HISTORY_LIMIT {
-                self.history.pop_front();
+        match self.pending.take() {
+            // The one-sample reading out of closed loop was a moment inside a pass.
+            Some(_) if r.phase == StartPhase::ClosedLoop => {}
+            Some((at, p)) => self.change(at, p),
+            None if self.current == Some(StartPhase::ClosedLoop) && r.phase != StartPhase::ClosedLoop => {
+                self.pending = Some((now, r.phase));
             }
-            self.history.push_back((now, r.phase));
-            self.current = Some(r.phase);
-            self.since = now;
+            None => {}
+        }
+        if self.pending.is_none() && self.current != Some(r.phase) {
+            self.change(now, r.phase);
         }
         self.next = (now / Self::STRIDE + 1) * Self::STRIDE;
+    }
+
+    fn change(&mut self, now: u64, phase: StartPhase) {
+        if self.current == Some(phase) {
+            return;
+        }
+        if self.history.len() >= HISTORY_LIMIT {
+            self.history.pop_front();
+        }
+        self.history.push_back((now, phase));
+        self.current = Some(phase);
+        self.since = now;
     }
 
     /// The changes at or after machine state `s`.
@@ -1322,6 +1343,26 @@ mod tests {
             t.sample(20_000 + i * PhaseTracker::STRIDE, &r(if i % 2 == 0 { StartPhase::KeyOn } else { StartPhase::Crank }));
         }
         assert_eq!(t.history.len(), HISTORY_LIMIT);
+    }
+
+    /// A reading out of closed loop on one sample alone (a flag cleared and set again inside one
+    /// pass) is no change; two in a row are, at the first sample's state.
+    #[test]
+    fn one_sample_out_of_closed_loop_is_no_change() {
+        use StartPhase::*;
+        let mut t = PhaseTracker::default();
+        let power = ModulePower::new(None);
+        let r = |phase| PhaseReadout::empty(phase, PhaseSource::PowerOnly, &power);
+        let step = PhaseTracker::STRIDE;
+        for (i, p) in [WarmUp, ClosedLoop, WarmUp, ClosedLoop, OpenLoop, OpenLoop, Stalling].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, WarmUp), (step, ClosedLoop), (4 * step, OpenLoop), (6 * step, Stalling)]);
+        let mut t = PhaseTracker::default();
+        for (i, p) in [ClosedLoop, Unpowered, KeyOn].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (step, Unpowered), (2 * step, KeyOn)]);
     }
 
     /// Through the run slot: the history is the same however the run is sliced, and records the
