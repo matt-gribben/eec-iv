@@ -1,0 +1,489 @@
+addr	kind	dims	base	call_sites	inputs	routines	tasks	batch	size_bytes	hint	entry	undefined_reason
+1:2088	function	10 word pairs	Rf0+28	9:6a26	0034 (scratch register set by caller)	9:6892	51@8:f1ac	fuel-and-transient	40		function.f_2088	
+1:20b0	function	9 byte pairs	Rf0+50	0:667e,8:55ce	002c (scratch register set by caller) | 003c (scratch register set by caller)	0:663d,8:5508	6@8:33f8,28@8:4e95	fuel-and-transient	18		function.hego_delay_mult	
+1:20c6	function	15 word pairs, y signed	Rf0+66	8:35ed,8:37bf,8:c71c	0024 (scratch register set by caller) | 0364	8:35c4,8:37ba,8:c71b	5@8:37ba,6@8:33f8,82@8:ca72	transmission-idle-and-other	60	called from tasks in more than one batch: fuel-and-transient,transmission-idle-and-other	function.thermistor	
+1:2102	table	6 cols x <=8 rows (spacing to the next known structure), byte, 4.4 index	Rf0+a2	8:a07e	x: shlb R34,3; y: shlb R36,3	8:9f51	81@8:914e	transmission-idle-and-other			table.sol_pattern_a	
+1:2132	table	6 cols x <=8 rows (spacing to the next known structure), byte, 4.4 index	Rf0+d2	8:a07e	x: shlb R34,3; y: shlb R36,3	8:9f51	81@8:914e	transmission-idle-and-other			table.sol_pattern_b	
+1:2162	function	7 word pairs	Rf0+102	0:9a6e	1314 load (word [Re4+94], written 8:2ec9)	0:9a09	43@8:f104	fuel-and-transient	28		function.f_2162	
+1:2182	function	7 word pairs	Rf0+122	0:9a4e	0176 RPMx4 (R77 word, written 8:4c88)	0:9a09	43@8:f104	fuel-and-transient	28		function.f_2182	
+1:219e	function	2 word pairs	Rf0+13e	0:9a79	0170 air per intake event? (R71 word, written 8:2eb7)	0:9a09	43@8:f104	fuel-and-transient	8		function.f_219e	
+1:21be	function	5 byte pairs	Rf0+15e	8:5a91,8:5afb	00c8	8:5a79,8:5ac5	46@8:58da	fuel-and-transient	10	normaliser for table(s) 1:2930,1:2980,1:29d0	function.tf_time_scale	
+1:21cc	function	6 word pairs	Rf0+16c	9:79aa	173a	9:7970	38@8:f1e8	fuel-and-transient	24	normaliser for table(s) 1:363e	function.f_21cc	
+1:21e8	function	4 word pairs	Rf0+188	8:5006,8:5237,8:574f	1314 load (word [Re4+94], written 8:2ec9)	8:4f02,8:5744	6@8:33f8,27@8:4f02	fuel-and-transient	16	normaliser for table(s) 1:2f3c	function.hego_load_scale	
+1:2208	function	7 word pairs	Rf0+1a8	8:4d6f	0176 RPMx4 (R77 word, written 8:4c88)	8:4d6e	13@8:4d6e	transmission-idle-and-other	28		function.egr_rpm_col	
+1:2224	function	7 word pairs	Rf0+1c4	8:5cfd	1314 load (word [Re4+94], written 8:2ec9)	8:5c0e	50@8:5c0e	transmission-idle-and-other	28		function.egr_load_row	
+1:2240	function	5 byte pairs	Rf0+1e0	8:564d	002c (scratch register set by caller)	8:55e9	28@8:4e95	fuel-and-transient	10		function.hego_ramp_mult	
+1:224a	function	7 byte pairs	Rf0+1ea	8:5596	002c (scratch register set by caller)	8:5508	28@8:4e95	fuel-and-transient	14		function.hego_jump_mult	
+1:2258	function	5 byte pairs	Rf0+1f8	8:558a	002c (scratch register set by caller)	8:5508	28@8:4e95	fuel-and-transient	10		function.hego_jump_mult_bias	
+1:2262	function	6 byte pairs, x signed	Rf0+202	0:81aa	00c5 Rc5 signed byte temperature (ECT? by axis)	0:8139	77@8:6674	fuel-and-transient	12		function.idle_rpm_ect	
+1:2272	function	6 byte pairs, x signed	Rf0+212	0:81c0	00c5 Rc5 signed byte temperature (ECT? by axis)	0:8139	77@8:6674	fuel-and-transient	12		function.idle_rpm_ect_b	
+1:2282	function	2 byte pairs, x signed	Rf0+222	0:81cc	00c6 Rc6 signed byte temperature (ACT? by axis)	0:8139	77@8:6674	fuel-and-transient	4		function.idle_rpm_act	
+1:2290	function	2 word pairs, x signed	Rf0+230	8:586e	1152	8:5839	28@8:4e95	fuel-and-transient	8		function.hego_delay_mult2	
+1:22a8	function	29 word pairs	Rf0+248	8:32d8	0046 (scratch register set by caller)	8:3294	14@8:2ba2	fuel-and-transient	116		function.maf	
+1:2320	function	4 word pairs	Rf0+2c0	9:7064	1316	9:7030	36@8:f1dc	fuel-and-transient	16	normaliser for table(s) 1:33c6,1:3416	function.f_2320	
+1:233c	function	6 byte pairs, x signed	Rf0+2dc	9:7058,9:799e	0034 (scratch register set by caller)	9:7030,9:7970	36@8:f1dc,38@8:f1e8	fuel-and-transient	12	normaliser for table(s) 1:33c6,1:3416,1:363e	function.f_233c	
+1:239c	function	4 word pairs	Rf2+54	8:ea3e	002a (scratch register set by caller)	8:e98f	54@8:e98f	transmission-idle-and-other	16		function.t54_fn_239c	
+1:23b0	function	3 word pairs	Rf2+68	8:ea51	002a (scratch register set by caller)	8:e98f	54@8:e98f	transmission-idle-and-other	12		function.t54_fn_23b0	
+1:23c4	function	6 word pairs	Rf2+7c	8:eb6c,8:eb77	0028 (scratch register set by caller) | 0046 (scratch register set by caller)	8:eafd	54@8:e98f	transmission-idle-and-other	24		function.t54_tp_limit	
+1:23e0	function	4 word pairs	Rf2+98	8:ea48	002a (scratch register set by caller)	8:e98f	54@8:e98f	transmission-idle-and-other	16		function.t54_fn_23e0	
+1:23f8	function	4 word pairs	Rf2+b0	8:ea5b	002a (scratch register set by caller)	8:e98f	54@8:e98f	transmission-idle-and-other	16		function.t54_fn_23f8	
+1:2410	function	7 word pairs, x signed	Rf2+c8	8:2d11,8:338f	0028 (scratch register set by caller) | 003c (scratch register set by caller)	8:2bcf,8:3311	6@8:33f8,14@8:2ba2	fuel-and-transient	28		function.act_density	
+1:242e	function	5 word pairs	Rf2+e6	8:2edd	017a TP relative? (R7b = R79-R7d, 8:4868)	8:2ecf	14@8:2ba2	fuel-and-transient	20	normaliser for table(s) 1:249a,1:41ca	function.tpair_tp_scale	
+1:244e	function	7 word pairs	Rf2+106	8:2ed0	0176 RPMx4 (R77 word, written 8:4c88)	8:2ecf	14@8:2ba2	fuel-and-transient	28	normaliser for table(s) 1:249a,1:41ca	function.tpair_rpm_scale	
+1:246a	function	4 word pairs	Rf2+122	8:2f95	0264	8:2ecf	14@8:2ba2	fuel-and-transient	16	normaliser for table(s) 1:2562	function.f_246a	
+1:247e	function	3 word pairs	Rf2+136	8:2f8b	0172	8:2ecf	14@8:2ba2	fuel-and-transient	12	normaliser for table(s) 1:2562	function.f_247e	
+1:249a	table	10 cols x 10 rows, byte, 8.8 index	Rf2+152	8:2f01	x: fn 1:244e in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:242e in 017a TP relative? (R7b = R79-R7d, 8:4868)	8:2ecf	14@8:2ba2	fuel-and-transient	100	INFERENCE: air or load from TP-relative (0x17a rows) x RPM (cols); values rise with TP; alternate 1:41ca chosen by [Re0+c0] bit 3 (8:2ef2); row 9 also read at 8:2f1a; also read at 8:2f1a with the row fixed at R36=0x900 (row 9)	table.tp_air	
+1:24fe	table	10 cols x 10 rows, byte, 8.8 index (rows: R32 = fn 1:242e output (8:2ee7); spacing allows <=10)	Rf2+1b6	8:2f34	x: ldw R34,R30; y: ldw R36,R32	8:2ecf	14@8:2ba2	fuel-and-transient	100		table.tp_air_sub	
+1:2562	table	11 cols x 9 rows, byte, 8.8 index	Rf2+21a	8:2fa7	x: fn 1:247e in 0172; y: fn 1:246a in 0264	8:2ecf	14@8:2ba2	fuel-and-transient	99		table.t_2562	
+1:27b8	function	6 byte pairs, x signed	Rf4+1f0	8:5ac5	00c5 Rc5 signed byte temperature (ECT? by axis)	8:5ac5	46@8:58da	fuel-and-transient	12		function.tf_ect_scale	
+1:27c4	function	4 word pairs	Rf4+1fc	8:5ad2	1314 load (word [Re4+94], written 8:2ec9)	8:5ac5	46@8:58da	fuel-and-transient	16	normaliser for table(s) 1:2840	function.tf_load_scale	
+1:27e4	function	5 word pairs	Rf4+21c	8:5b08	06b6	8:5ac5	46@8:58da	fuel-and-transient	20	normaliser for table(s) 1:29d0	function.tf_row_6b6	
+1:2800	function	10 word pairs, x signed	Rf4+238	8:5a42	002a (scratch register set by caller)	8:59ee	46@8:58da	fuel-and-transient	40		function.tf_air_gain	
+1:2828	function	2 word pairs	Rf4+260	8:5b2a	0176 RPMx4 (R77 word, written 8:4c88)	8:5ac5	46@8:58da	fuel-and-transient	8		function.tf_rpm_mult	
+1:2840	table	10 cols x 8 rows, byte, 8.8 index	Rf4+278	8:5aea	x: ldw R34,Rbd; y: fn 1:27c4 in 1314 load (word [Re4+94], written 8:2ec9)	8:5ac5	46@8:58da	fuel-and-transient	80		table.tf_surface_fuel	
+1:2890	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+2c8	8:5a6e	x: Rbd(0x1bc); y: Rbf(0x1be)	8:59ee	46@8:58da	fuel-and-transient			table.tf_tc_fill	
+1:28e0	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+318	8:5a5a	x: Rbd(0x1bc); y: Rbf(0x1be)	8:59ee	46@8:58da	fuel-and-transient			table.tf_tc_empty	
+1:2930	table	10 cols x 8 rows, byte, 8.8 index	Rf4+368	8:5aa7	x: Rbd(0x1bc); y: fn 1:21be <<4	8:5a79	46@8:58da	fuel-and-transient	80	second table of wrapper 8:5a79 (R2e), y = fn 1:21be<<4	table.tf_gain_fill	
+1:2980	table	10 cols x 8 rows, byte, 8.8 index	Rf4+3b8	8:5aa7	x: Rbd(0x1bc); y: fn 1:21be <<4	8:5a79	46@8:58da	fuel-and-transient	80	second table of wrapper 8:5a79 (R2e), y = fn 1:21be<<4	table.tf_gain_empty	
+1:29d0	table	8 cols x 6 rows, byte, 8.8 index	Rf4+408	8:5b1d	x: fn 1:21be in 00c8 <<4; y: fn 1:27e4 in 06b6 <<4	8:5ac5	46@8:58da	fuel-and-transient	48		table.tf_surface_mult	
+1:2a20	table	8 cols x 8 rows, byte, 4.4 index	Rf4+458	0:aa7e	x: fn 1:52fe in 017b 0x17a high byte; y: fn 1:530e in 102d [Rde+ad]	0:aa4c	81@8:914e	transmission-idle-and-other	64		table.t_2a20	
+1:2a60	table array	tables (2802, 6 cols, 4.4), Rf4+498+R2c, R2c = 0x24 x (([Re2+4b]-2)>>1)	Rf4+498	0:ab32	x: fn output 0:ab01; y: fn output 0:ab1a	0:aae5	81@8:914e	transmission-idle-and-other		stride 36 bytes = 6 x 6; Correction (trace-2): 3 tables of 6x6, INFERENCE (downshift path reaches gear codes 2-6; spacing agrees).	table.t_2a60,table.t_2a84,table.t_2aa8	
+1:2acc	function	7 word pairs	Rf4+504	8:303a,8:6da3	0176 RPMx4 (R77 word, written 8:4c88)	8:3005,8:6da3	14@8:2ba2,77@8:6674	fuel-and-transient	28		function.air_rpm_ref	
+1:2ae8	function	2 byte pairs, x and y signed	Rf4+520	9:80ac	00c5 Rc5 signed byte temperature (ECT? by axis)	9:80ab	46@8:58da	fuel-and-transient	4		function.f_2ae8	
+1:2af4	function	6 word pairs, x signed	Rf4+52c	8:2904	0046 (scratch register set by caller)	8:28a1	2@8:28a1	transmission-idle-and-other	24		function.underspeed_rpm_ect	
+1:2b0c	function	6 word pairs, x signed	Rf4+544	9:66c6	12b0 [Re2+30]	9:65fd	6@8:33f8	fuel-and-transient	24		function.f_2b0c	
+1:2b28	function	5 word pairs, x signed	Rf4+560	9:66d1	12b0 [Re2+30]	9:65fd	6@8:33f8	fuel-and-transient	20		function.f_2b28	
+1:2b44	function	6 word pairs	Rf4+57c	8:5745	0176 RPMx4 (R77 word, written 8:4c88)	8:5744	6@8:33f8	fuel-and-transient	24		function.hego_rpm_scale	
+1:2b64	function	2 byte pairs	Rf4+59c	8:5774	1019	8:576a	28@8:4e95	fuel-and-transient	4		function.hego_bias_vss	
+1:2b70	table	4 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+5a8	0:6648,8:5869	x: Rbd(0x1bc); y: Rbf(0x1be)	0:663d,8:5839	6@8:33f8,28@8:4e95	fuel-and-transient			table.hego_delay	
+1:2b90	table	4 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+5c8	8:57f7	x: Rbd(0x1bc); y: Rbf(0x1be)	8:57e0	28@8:4e95	fuel-and-transient			table.hego_amplitude	
+1:2bcc	function	4 word pairs	Rf4+604	9:80ef	1314 load (word [Re4+94], written 8:2ec9)	9:80ab	46@8:58da	fuel-and-transient	16	normaliser for table(s) 1:2be4	function.f_2bcc	
+1:2be4	table	10 cols x 8 rows, byte, 4.4 index	Rf4+61c	9:810a	x: shrw R34,4; y: fn 1:2bcc in 1314 load (word [Re4+94], written 8:2ec9)	9:80ab	46@8:58da	fuel-and-transient	80		table.t_2be4	
+1:2c45	function	4 byte pairs	Rf4+67d	0:7443	139d	0:732f	52@8:f0da	transmission-idle-and-other	8		function.t52_fn_2c45	
+1:2c4f	function	2 byte pairs	Rf4+687	0:7863	139d	0:7553	98@8:7333	fuel-and-transient	4		function.f_2c4f	
+1:2c5b	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+693	8:5d17	x: [Re4+c4]; y: Rbf(0x1be)	8:5c0e	50@8:5c0e	transmission-idle-and-other			table.egr_alt_adder	
+1:2cab	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rf4+6e3	8:5d32	x: [Re4+c4]; y: Rbf(0x1be)	8:5c0e	50@8:5c0e	transmission-idle-and-other			table.egr2_alt_adder	
+1:2cfc	function	7 word pairs, x and y signed	Rf4+734	8:6c5b	0034 (scratch register set by caller)	8:6b7c	77@8:6674	fuel-and-transient	28		function.f_2cfc	
+1:2d1c	function	7 word pairs, x and y signed	Rf4+754	8:6c66	0284	8:6b7c	77@8:6674	fuel-and-transient	28		function.f_2d1c	
+1:2d3c	function	5 word pairs	Rf4+774	0:803a,0:80ce	16d2	0:8024	77@8:6674	fuel-and-transient	20		function.f_2d3c	
+1:2d5c	function	2 word pairs, y signed	Rf4+794	8:7f24	0366	8:7f23	98@8:7333	fuel-and-transient	8		function.f_2d5c	
+1:2d74	function	9 word pairs	Rf4+7ac	8:804f	1408	8:7fe0	98@8:7333	fuel-and-transient	36		function.f_2d74	
+1:2d98	function	6 word pairs	Rf4+7d0	8:883a	143c	8:881b	98@8:7333	fuel-and-transient	24	normaliser for table(s) 1:2dc8	function.f_2d98	
+1:2db0	function	3 word pairs	Rf4+7e8	8:8844	1442	8:881b	98@8:7333	fuel-and-transient	12	normaliser for table(s) 1:2dc8	function.f_2db0	
+1:2dc8	table	5 cols x 5 rows, byte, 8.8 index, signed	Rf4+800	8:8856	x: fn 1:2d98 in 143c; y: fn 1:2db0 in 1442	8:881b	98@8:7333	fuel-and-transient	25		table.t_2dc8	
+1:2e3c	function	2 word pairs, x and y signed	Rf4+874	8:5260	0042 (scratch register set by caller)	8:4f02	27@8:4f02	fuel-and-transient	8		function.f_2e3c	
+1:2e58	function	2 word pairs, x and y signed	Rf4+890	8:502f	0042 (scratch register set by caller)	8:4f02	27@8:4f02	fuel-and-transient	8		function.f_2e58	
+1:2e74	function	7 word pairs	Rf4+8ac	8:4ffc,8:522d,8:576a	0176 RPMx4 (R77 word, written 8:4c88)	8:4f02,8:576a	27@8:4f02,28@8:4e95	fuel-and-transient	28	normaliser for table(s) 1:2f3c	function.hego_bias_rpm_scale	
+1:2e9c	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index, signed	Rf4+8d4	8:5785	x: R26; y: Rbf(0x1be)	8:576a	28@8:4e95	fuel-and-transient			table.hego_bias_b1	
+1:2eec	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index, signed	Rf4+924	8:578f	x: R26; y: Rbf(0x1be)	8:576a	28@8:4e95	fuel-and-transient			table.hego_bias_b2	
+1:2f3c	table	10 cols x 8 rows, byte, 8.8 index	Rf4+974	8:5018,8:5249	x: fn 1:2e74 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:21e8 in 1314 load (word [Re4+94], written 8:2ec9)	8:4f02	27@8:4f02	fuel-and-transient	80		table.t_2f3c	
+1:2f8c	function	4 word pairs	Rf4+9c4	8:584a	1314 load (word [Re4+94], written 8:2ec9)	8:5839	28@8:4e95	fuel-and-transient	16	normaliser for table(s) 1:2fac	function.f_2f8c	
+1:2f9c	function	4 word pairs	Rf4+9d4	8:5840	0176 RPMx4 (R77 word, written 8:4c88)	8:5839	28@8:4e95	fuel-and-transient	16	normaliser for table(s) 1:2fac	function.f_2f9c	
+1:2fac	table	2 cols x 2 rows, byte, 8.8 index	Rf4+9e4	8:585c	x: fn 1:2f9c in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:2f8c in 1314 load (word [Re4+94], written 8:2ec9)	8:5839	28@8:4e95	fuel-and-transient	4		table.hego_delay_alt	
+1:2fb0	function	2 word pairs	Rf4+9e8	8:cfe5	1598	8:cf5a	45@8:cf5a	fuel-and-transient	8		function.f_2fb0	
+1:2fd8	function	4 word pairs	Rf4+a10	8:cfcd	1314 load (word [Re4+94], written 8:2ec9)	8:cf5a	45@8:cf5a	fuel-and-transient	16	normaliser for table(s) 1:2ff8	function.f_2fd8	
+1:2fe8	function	4 word pairs	Rf4+a20	8:cfc3	0176 RPMx4 (R77 word, written 8:4c88)	8:cf5a	45@8:cf5a	fuel-and-transient	16	normaliser for table(s) 1:2ff8	function.f_2fe8	
+1:2ff8	table	2 cols x 2 rows, byte, 8.8 index, signed	Rf4+a30	8:cfdf	x: fn 1:2fe8 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:2fd8 in 1314 load (word [Re4+94], written 8:2ec9)	8:cf5a	45@8:cf5a	fuel-and-transient	4		table.hego_bias_alt	
+1:3006	function	6 word pairs	Rf4+a3e	8:2ca0	0176 RPMx4 (R77 word, written 8:4c88)	8:2bcf	14@8:2ba2	fuel-and-transient	24	normaliser for table(s) 1:3108	function.f_3006	
+1:302e	function	2 word pairs, x signed	Rf4+a66	8:2cad	1474	8:2bcf	14@8:2ba2	fuel-and-transient	8	normaliser for table(s) 1:3108	function.f_302e	
+1:304e	function	7 byte pairs, x signed	Rf4+a86	8:2c08,8:2c12	00c5 Rc5 signed byte temperature (ECT? by axis) | 00c6 Rc6 signed byte temperature (ACT? by axis)	8:2bcf	14@8:2ba2	fuel-and-transient	14	normaliser for table(s) 1:3098	function.tpair_temp_scale	
+1:305c	function	3 byte pairs	Rf4+a94	8:2cdd	089b	8:2bcf	14@8:2ba2	fuel-and-transient	6		function.f_305c	
+1:3068	function	5 word pairs, x signed	Rf4+aa0	8:2be7	0034 (scratch register set by caller)	8:2bcf	14@8:2ba2	fuel-and-transient	20		function.crank_air_ect	
+1:3080	function	4 word pairs, x signed	Rf4+ab8	8:2c35	0046 (scratch register set by caller)	8:2bcf	14@8:2ba2	fuel-and-transient	16		function.tpair_act_mult	
+1:3098	table	8 cols x 8 rows, byte, 4.4 index	Rf4+ad0	8:2c24	x: fn 1:304e in 00c6 Rc6 signed byte temperature (ACT? by axis); y: fn 1:304e in 00c5 Rc5 signed byte temperature (ECT? by axis)	8:2bcf	14@8:2ba2	fuel-and-transient	64		table.tpair_temp_table	
+1:30d8	table	8 cols x 1-6 rows, byte, 8.8 index (rows reachable 1: R28 = fn 1:302e output, which is flat 0 in this calibration; spacing allows <=6)	Rf4+b10	8:2cda	x: ldw R34,R26; y: ldw R36,R28	8:2bcf	14@8:2ba2	fuel-and-transient			table.t_30d8	
+1:3108	table	8 cols x 1-6 rows, byte, 8.8 index (rows reachable 1: fn 1:302e is flat 0 in this calibration; spacing allows <=6)	Rf4+b40	8:2cc2	x: fn 1:3006 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:302e in 1474	8:2bcf	14@8:2ba2	fuel-and-transient	8		table.t_3108	
+1:3138	function	4 byte pairs, x and y signed	Rf4+b70	8:2d73	00c6 Rc6 signed byte temperature (ACT? by axis)	8:2d72	14@8:2ba2	fuel-and-transient	8		function.f_3138	
+1:3144	function	2 byte pairs, x and y signed	Rf4+b7c	8:2d7d	00c5 Rc5 signed byte temperature (ECT? by axis)	8:2d72	14@8:2ba2	fuel-and-transient	4		function.f_3144	
+1:315a	function	5 word pairs, x signed	Rf4+b92	8:2f51	1454	8:2ecf	14@8:2ba2	fuel-and-transient	20		function.tpair_corr_weight	
+1:317e	function	6 word pairs	Rf4+bb6	8:30c9	0176 RPMx4 (R77 word, written 8:4c88)	8:3053	14@8:2ba2	fuel-and-transient	24		function.maf_tp_fail_air	
+1:319e	function	2 word pairs	Rf4+bd6	8:6000,8:60ea	026e	8:5f7d,8:6013	61@8:5f00	spark-and-ignition	8		function.f_319e	
+1:31c6	function	6 word pairs, x signed	Rf4+bfe	9:679d	0034 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	24		function.f_31c6	
+1:31de	function	6 word pairs, x signed	Rf4+c16	9:67c0	0034 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	24	normaliser for table(s) 1:325e	function.f_31de	
+1:31f6	function	6 word pairs, x signed	Rf4+c2e	9:6829	0034 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	24		function.f_31f6	
+1:320e	function	4 word pairs	Rf4+c46	9:67f9	0046 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	16	normaliser for table(s) 1:3290	function.f_320e	
+1:3226	function	6 word pairs	Rf4+c5e	9:67ea	0046 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	24		function.f_3226	
+1:323e	function	6 word pairs	Rf4+c76	9:6839	0046 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	24	normaliser for table(s) 1:3277	function.f_323e	
+1:325e	table	5 cols x 5 rows, byte, 8.8 index	Rf4+c96	9:67d7	x: ldw R34,R40; y: fn 1:31de in 0034 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	25		table.t_325e	
+1:3277	table	5 cols x <=5 rows (spacing to the next known structure), byte, 8.8 index	Rf4+caf	9:6850	x: fn 1:323e in 0046 (scratch register set by caller); y: ldw R36,R40	9:673f	44@8:f1a6	fuel-and-transient			table.t_3277	
+1:3290	table	5 cols x 5 rows, byte, 8.8 index	Rf4+cc8	9:6810	x: ldw R34,R40; y: fn 1:320e in 0046 (scratch register set by caller)	9:673f	44@8:f1a6	fuel-and-transient	25		table.t_3290	
+1:32b0	function	8 byte pairs	Rf4+ce8	8:3426,9:6ba1	1239	8:33f8,9:6b05	6@8:33f8,29@8:f1b2	transmission-idle-and-other	16	called from tasks in more than one batch: fuel-and-transient,transmission-idle-and-other	function.fn_32b0	
+1:32ca	function	4 byte pairs	Rf4+d02	9:6c24	089b	9:6c0e	31@8:f1be	fuel-and-transient	8		function.f_32ca	
+1:32fa	function	4 word pairs, x signed	Rf4+d32	9:6d61	0040 (scratch register set by caller)	9:6d5d	34@8:f1d0	fuel-and-transient	16		function.load_thr_ect	
+1:3316	function	4 word pairs	Rf4+d4e	9:6d85	0176 RPMx4 (R77 word, written 8:4c88)	9:6d5d	34@8:f1d0	fuel-and-transient	16		function.load_thr_rpm_r60	
+1:3346	function	2 word pairs	Rf4+d7e	9:6db5	0176 RPMx4 (R77 word, written 8:4c88)	9:6d5d	34@8:f1d0	fuel-and-transient	8		function.f_3346	
+1:3362	function	8 word pairs, x signed	Rf4+d9a	9:7037	0034 (scratch register set by caller)	9:7030	36@8:f1dc	fuel-and-transient	32		function.f_3362	
+1:3382	function	8 word pairs, x signed	Rf4+dba	9:7042	0034 (scratch register set by caller)	9:7030	36@8:f1dc	fuel-and-transient	32		function.f_3382	
+1:33a2	function	2 byte pairs, x signed	Rf4+dda	9:708e	00c5 Rc5 signed byte temperature (ECT? by axis)	9:7030	36@8:f1dc	fuel-and-transient	4		function.f_33a2	
+1:33b4	function	2 byte pairs, x signed	Rf4+dec	9:7099	00c5 Rc5 signed byte temperature (ECT? by axis)	9:7030	36@8:f1dc	fuel-and-transient	4		function.f_33b4	
+1:33c6	table	10 cols x 8 rows, byte, 4.4 index	Rf4+dfe	9:7082	x: fn 1:233c in 0034 (scratch register set by caller); y: fn 1:2320 in 1316	9:7030	36@8:f1dc	fuel-and-transient	80		table.t_33c6	
+1:3416	table	10 cols x 8 rows, byte, 4.4 index	Rf4+e4e	9:7082	x: fn 1:233c in 0034 (scratch register set by caller); y: fn 1:2320 in 1316	9:7030	36@8:f1dc	fuel-and-transient	80		table.t_3416	
+1:3466	function	2 byte pairs, x signed	Rf4+e9e	9:70cb	00c5 Rc5 signed byte temperature (ECT? by axis)	9:70a8	37@8:f1e2	fuel-and-transient	4		function.f_3466	
+1:3474	function	2 byte pairs, x signed	Rf4+eac	9:70d6	00c5 Rc5 signed byte temperature (ECT? by axis)	9:70a8	37@8:f1e2	fuel-and-transient	4		function.f_3474	
+1:34c8	function	11 word pairs, x signed	Rf4+f00	9:7812	0046 (scratch register set by caller)	9:780e	31@8:f1be	fuel-and-transient	44		function.f_34c8	
+1:34f5	table	8 cols x 6 rows, byte, 8.8 index	Rf4+f2d	9:7854	x: fn 1:3e4a in 02d0; y: fn 1:3e6a in 0046 (scratch register set by caller)	9:7821	31@8:f1be	fuel-and-transient	48		table.t_34f5	
+1:352c	function	2 word pairs	Rf4+f64	9:78bb	0176 RPMx4 (R77 word, written 8:4c88)	9:785f	38@8:f1e8	fuel-and-transient	8		function.f_352c	
+1:3544	function	2 word pairs	Rf4+f7c	9:791b	0176 RPMx4 (R77 word, written 8:4c88)	9:785f	38@8:f1e8	fuel-and-transient	8		function.f_3544	
+1:3564	function	2 word pairs	Rf4+f9c	9:7865	0176 RPMx4 (R77 word, written 8:4c88)	9:785f	38@8:f1e8	fuel-and-transient	8		function.f_3564	
+1:3580	function	2 word pairs	Rf4+fb8	9:7882	0176 RPMx4 (R77 word, written 8:4c88)	9:785f	38@8:f1e8	fuel-and-transient	8		function.f_3580	
+1:35a4	function	2 byte pairs, x signed	Rf4+fdc	9:797a,9:7a2b	00c6 Rc6 signed byte temperature (ACT? by axis)	9:7970	38@8:f1e8	fuel-and-transient	4		function.f_35a4	
+1:35b0	function	2 byte pairs, x signed	Rf4+fe8	9:7a1f	00c5 Rc5 signed byte temperature (ECT? by axis)	9:7970	38@8:f1e8	fuel-and-transient	4		function.f_35b0	
+1:35be	function	6 word pairs	Rf4+ff6	9:79f7	0176 RPMx4 (R77 word, written 8:4c88)	9:7970	38@8:f1e8	fuel-and-transient	24	normaliser for table(s) 1:35ee	function.f_35be	
+1:35d6	function	4 word pairs	Rf4+100e	9:7a03	1316	9:7970	38@8:f1e8	fuel-and-transient	16	normaliser for table(s) 1:35ee	function.f_35d6	
+1:35ee	table	10 cols x 8 rows, byte, 8.8 index	Rf4+1026	9:7a17	x: fn 1:35be in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:35d6 in 1316	9:7970	38@8:f1e8	fuel-and-transient	80		table.t_35ee	
+1:363e	table	10 cols x 8 rows, byte, 4.4 index	Rf4+1076	9:79be	x: fn 1:233c in 0034 (scratch register set by caller); y: fn 1:21cc in 173a	9:7970	38@8:f1e8	fuel-and-transient	80		table.t_363e	
+1:36c0	function	2 word pairs	Rf4+10f8	9:7e81	0176 RPMx4 (R77 word, written 8:4c88)	9:7df7	34@8:f1d0	fuel-and-transient	8		function.f_36c0	
+1:385e	function	4 word pairs	Rf6+180	8:3492	036a	8:345a	20@8:345a	transmission-idle-and-other	16		function.ad5_transfer	
+1:386e	function	2 word pairs	Rf6+190	8:5c38	0176 RPMx4 (R77 word, written 8:4c88)	8:5c0e	50@8:5c0e	transmission-idle-and-other	8		function.egr_tp_cutout	
+1:3896	function	3 word pairs	Rf6+1b8	9:919d	0374	9:9090		transmission-idle-and-other	12		function.ad12_transfer	
+1:38a2	function	4 word pairs	Rf6+1c4	8:4689	0030 (scratch register set by caller)	8:45b6	6@8:33f8	fuel-and-transient	16		function.tp_from_air	
+1:38be	function	4 word pairs	Rf6+1e0	8:6a31	0024 (scratch register set by caller)	8:67d6	77@8:6674	fuel-and-transient	16		function.dashpot_rpm	
+1:38d6	function	3 word pairs	Rf6+1f8	8:6a66	026e	8:67d6	77@8:6674	fuel-and-transient	12		function.dashpot_decay	
+1:38f2	function	5 word pairs	Rf6+214	8:697b	0024 (scratch register set by caller)	8:67d6	77@8:6674	fuel-and-transient	20		function.dashpot_clip	
+1:390e	function	6 byte pairs	Rf6+230	8:6985	1019	8:67d6	77@8:6674	fuel-and-transient	12		function.dashpot_clip_vss	
+1:391a	function	5 word pairs	Rf6+23c	8:69ec,9:2303	0040 (scratch register set by caller)	8:67d6,9:22e9	58@8:f176,77@8:6674	spark-and-ignition	20	called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	function.f_391a	
+1:392e	function	6 word pairs	Rf6+250	8:6f0c	1342	8:6dc1	77@8:6674	fuel-and-transient	24	normaliser for table(s) 1:397e	function.isc_load_scale	
+1:394e	function	7 word pairs	Rf6+270	8:6f02	1318	8:6dc1	77@8:6674	fuel-and-transient	28	normaliser for table(s) 1:397e	function.isc_valve_air_scale	
+1:3976	function	4 byte pairs	Rf6+298	8:6eb8	089b	8:6dc1	77@8:6674	fuel-and-transient	8		function.f_3976	
+1:397e	table	10 cols x 6 rows, byte, 8.8 index	Rf6+2a0	8:6f1e	x: fn 1:394e in 1318; y: fn 1:392e in 1342	8:6dc1	77@8:6674	fuel-and-transient	60		table.isc_duty	
+1:39ba	function	4 word pairs, x signed	Rf6+2dc	0:822a	003e (scratch register set by caller)	0:8139	77@8:6674	fuel-and-transient	16		function.f_39ba	
+1:39d6	function	8 word pairs	Rf6+2f8	0:7e9a	0040 (scratch register set by caller)	0:7e7e	77@8:6674	fuel-and-transient	32		function.isc_air_drive	
+1:39fe	function	5 word pairs	Rf6+320	0:7eb9,8:621a	0040 (scratch register set by caller)	0:7e7e,8:61ca	61@8:5f00,77@8:6674	spark-and-ignition	20	normaliser for table(s) 1:3a6c,1:3a96,1:4656; called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	function.f_39fe	
+1:3a12	function	7 byte pairs, x signed	Rf6+334	0:7ea6,8:620c	00c5 Rc5 signed byte temperature (ECT? by axis)	0:7e7e,8:61ca	61@8:5f00,77@8:6674	spark-and-ignition	14	called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	function.f_3a12	
+1:3a20	function	7 byte pairs, x signed	Rf6+342	0:8250	02df signed byte temperature (by axis)	0:8139	77@8:6674	fuel-and-transient	14		function.idle_rpm_start	
+1:3a2e	function	2 byte pairs, x signed	Rf6+350	0:8275	00c6 Rc6 signed byte temperature (ACT? by axis)	0:8139	77@8:6674	fuel-and-transient	4		function.f_3a2e	
+1:3a3c	function	8 word pairs	Rf6+35e	0:7e8f	0040 (scratch register set by caller)	0:7e7e	77@8:6674	fuel-and-transient	32		function.isc_air_neutral	
+1:3a60	function	6 byte pairs, x signed	Rf6+382	8:66fb	02df signed byte temperature (by axis)	8:6674	77@8:6674	fuel-and-transient	12		function.isc_crank_duty	
+1:3a6c	table	7 cols x 6 rows, byte, 8.8 index	Rf6+38e	0:7ee0	x: shlw R34,4; y: fn 1:39fe in 0040 (scratch register set by caller)	0:7e7e	77@8:6674	fuel-and-transient	42		table.isc_multiplier_drive	
+1:3a96	table	7 cols x 6 rows, byte, 8.8 index	Rf6+3b8	0:7ee0	x: shlw R34,4; y: fn 1:39fe in 0040 (scratch register set by caller)	0:7e7e	77@8:6674	fuel-and-transient	42		table.isc_multiplier	
+1:3ac0	function	4 word pairs	Rf6+3e2	0:7fc3,0:8004	0046 (scratch register set by caller)	0:7f89	77@8:6674	fuel-and-transient	16		function.f_3ac0	
+1:3adc	function	2 word pairs	Rf6+3fe	0:7fcf	0042 (scratch register set by caller)	0:7f89	77@8:6674	fuel-and-transient	8		function.f_3adc	
+1:3af4	function	5 word pairs	Rf6+416	0:7f97	0176 RPMx4 (R77 word, written 8:4c88)	0:7f89	77@8:6674	fuel-and-transient	20		function.f_3af4	
+1:3b0c	function	4 word pairs	Rf6+42e	0:7fa7	0042 (scratch register set by caller)	0:7f89	77@8:6674	fuel-and-transient	16		function.f_3b0c	
+1:3b1c	function	6 word pairs, x signed	Rf6+43e	0:7fdd,0:8012	0046 (scratch register set by caller)	0:7f89	77@8:6674	fuel-and-transient	24		function.f_3b1c	
+1:3b34	function	3 word pairs	Rf6+456	0:7fe9	0042 (scratch register set by caller)	0:7f89	77@8:6674	fuel-and-transient	12		function.f_3b34	
+1:3b4c	function	4 word pairs	Rf6+46e	0:8098	0176 RPMx4 (R77 word, written 8:4c88)	0:8024	77@8:6674	fuel-and-transient	16	normaliser for table(s) 1:3bac	function.f_3b4c	
+1:3b5c	function	3 word pairs	Rf6+47e	0:80a4	152c	0:8024	77@8:6674	fuel-and-transient	12	normaliser for table(s) 1:3bac	function.f_3b5c	
+1:3b70	function	2 word pairs, x and y signed	Rf6+492	0:807e	0026 (scratch register set by caller)	0:8024	77@8:6674	fuel-and-transient	8		function.f_3b70	
+1:3b90	function	5 word pairs	Rf6+4b2	8:42d6	02dc	8:42c2	6@8:33f8	fuel-and-transient	20		function.f_3b90	
+1:3bac	table	4 cols x 5 rows, byte, 8.8 index	Rf6+4ce	0:80b8	x: fn 1:3b4c in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:3b5c in 152c	0:8024	77@8:6674	fuel-and-transient	20		table.t_3bac	
+1:3bc0	function	8 byte pairs	Rf6+4e2	0:8f86,9:7c3f	0045 (scratch register set by caller) | 02b6	0:8eaa,9:7b87	38@8:f1e8,67@8:f0f8	fuel-and-transient	16		function.f_3bc0	
+1:3bd4	function	5 byte pairs	Rf6+4f6	0:8ef5	0030 (scratch register set by caller)	0:8eaa	67@8:f0f8	fuel-and-transient	10		function.f_3bd4	
+1:3be8	function	4 byte pairs	Rf6+50a	0:8f09	133c	0:8eaa	67@8:f0f8	fuel-and-transient	8		function.f_3be8	
+1:3bf6	function	4 word pairs	Rf6+518	0:8f1f	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	16		function.f_3bf6	
+1:3c12	function	8 word pairs	Rf6+534	0:8fb0	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	32		function.f_3c12	
+1:3c3a	function	5 word pairs	Rf6+55c	0:9019	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	20		function.f_3c3a	
+1:3c62	function	7 word pairs	Rf6+584	0:8fef	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	28		function.f_3c62	
+1:3c7e	function	2 word pairs	Rf6+5a0	0:90bd	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	8		function.f_3c7e	
+1:3c9a	function	7 word pairs	Rf6+5bc	0:90fb,9:7c21	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa,9:7b87	38@8:f1e8,67@8:f0f8	fuel-and-transient	28		function.f_3c9a	
+1:3cb6	function	10 word pairs	Rf6+5d8	0:912b,0:916a,0:917a,0:92bd,9:7c30	0042 (scratch register set by caller) | 0046 (scratch register set by caller)	0:8eaa,9:7b87	38@8:f1e8,67@8:f0f8	fuel-and-transient	40		function.f_3cb6	
+1:3cde	function	8 word pairs	Rf6+600	0:9153	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	32		function.f_3cde	
+1:3d06	function	8 word pairs	Rf6+628	0:91ac	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	32		function.f_3d06	
+1:3d2e	function	5 word pairs	Rf6+650	0:9228	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	20		function.f_3d2e	
+1:3d56	function	7 word pairs	Rf6+678	0:91e9	0170 air per intake event? (R71 word, written 8:2eb7)	0:8eaa	67@8:f0f8	fuel-and-transient	28		function.f_3d56	
+1:3d72	table	6 cols x 6 rows, byte, 8.8 index	Rf6+694	0:8eeb	x: fn 1:6370 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:638c in 1314 load (word [Re4+94], written 8:2ec9)	0:8eaa	67@8:f0f8	fuel-and-transient	36		table.t_3d72	
+1:3d96	function	10 word pairs, x signed	Rf6+6b8	0:8e5a	0034 (scratch register set by caller)	0:8d93	67@8:f0f8	fuel-and-transient	40		function.f_3d96	
+1:3dfe	function	6 byte pairs, x signed	Rf6+720	8:2ae0	02df signed byte temperature (by axis)	8:2ad7	66@8:2976	spark-and-ignition	12		function.f_3dfe	
+1:3e0a	function	6 byte pairs, x signed	Rf6+72c	8:2aec	02df signed byte temperature (by axis)	8:2ad7	66@8:2976	spark-and-ignition	12		function.f_3e0a	
+1:3e1e	function	2 word pairs	Rf6+740	8:3057	0176 RPMx4 (R77 word, written 8:4c88)	8:3053	14@8:2ba2	fuel-and-transient	8		function.tpair_tp_threshold	
+1:3e4a	function	8 word pairs	Rf6+76c	9:7830	02d0	9:7821	31@8:f1be	fuel-and-transient	32	normaliser for table(s) 1:34f5	function.f_3e4a	
+1:3e6a	function	8 word pairs, x signed	Rf6+78c	9:7840	0046 (scratch register set by caller)	9:7821	31@8:f1be	fuel-and-transient	32	normaliser for table(s) 1:34f5	function.f_3e6a	
+1:3e8a	table	7 cols x 6 rows, byte, 8.8 index	Rf6+7ac	9:2bb6,9:7ab4	x: fn 1:5ed4 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:5eb8 in 1314 load (word [Re4+94], written 8:2ec9)	9:2ac8,9:7a72	38@8:f1e8,58@8:f176	spark-and-ignition	42	called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	table.t_3e8a	
+1:3eb4	table	6 cols x 6 rows, byte, 8.8 index	Rf6+7d6	9:7aed	x: fn 1:63c2 in 0034 (scratch register set by caller); y: fn 1:63da in 1164	9:7a72	38@8:f1e8	fuel-and-transient	36		table.t_3eb4	
+1:3f32	function	9 byte pairs	Rf8+4e	8:63db	0030 (scratch register set by caller)	8:63cb	58@8:f176	spark-and-ignition	18		function.f_3f32	
+1:3f44	function	9 word pairs, y signed	Rf8+60	0:acbb,8:6414,8:661f	002c (scratch register set by caller) | 0034 (scratch register set by caller)	0:ac6d,8:63e4,8:6612	61@8:5f00,92@8:f12e	spark-and-ignition	36		function.f_3f44	
+1:3f68	function	4 word pairs	Rf8+84	0:71f2	0176 RPMx4 (R77 word, written 8:4c88)	0:7107	23@8:f0c8	transmission-idle-and-other	16		function.load_thr_rpm_r6d	
+1:3f7c	function	5 word pairs	Rf8+98	8:e112	0176 RPMx4 (R77 word, written 8:4c88)	8:e0e5	64@8:e0dc	spark-and-ignition	20		function.f_3f7c	
+1:3fa4	function	5 word pairs	Rf8+c0	8:e11d	1314 load (word [Re4+94], written 8:2ec9)	8:e0e5	64@8:e0dc	spark-and-ignition	20		function.f_3fa4	
+1:3fc4	function	2 byte pairs, x signed	Rf8+e0	8:e0fc	00c6 Rc6 signed byte temperature (ACT? by axis)	8:e0e5	64@8:e0dc	spark-and-ignition	4		function.f_3fc4	
+1:3fd0	table	6 cols x 5 rows, byte, 4.4 index (rows: y = [Rd2+32] = fn 1:45a0 output (8:6154); spacing allows <=5)	Rf8+ec	8:e38b	x: ldb R34,[Rd2+34]; y: ldb R36,[Rd2+32]	8:e2ae	64@8:e0dc	spark-and-ignition	30		table.t_3fd0	
+1:3fee	function	3 word pairs	Rf8+10a	8:e202	0030 (scratch register set by caller)	8:e12a	64@8:e0dc	spark-and-ignition	12	normaliser for table(s) 1:412c	function.f_3fee	
+1:3ffe	function	2 word pairs	Rf8+11a	8:e2a1	0176 RPMx4 (R77 word, written 8:4c88)	8:e12a	64@8:e0dc	spark-and-ignition	8		function.f_3ffe	
+1:401a	function	2 byte pairs, x signed	Rf8+136	8:e241	00c6 Rc6 signed byte temperature (ACT? by axis)	8:e12a	64@8:e0dc	spark-and-ignition	4		function.f_401a	
+1:4026	function	4 byte pairs	Rf8+142	8:e25d	0046 (scratch register set by caller)	8:e12a	64@8:e0dc	spark-and-ignition	8		function.f_4026	
+1:4032	function	2 byte pairs	Rf8+14e	8:e1c9	0046 (scratch register set by caller)	8:e12a	64@8:e0dc	spark-and-ignition	4		function.f_4032	
+1:403c	function	2 byte pairs	Rf8+158	8:e199	0046 (scratch register set by caller)	8:e12a	64@8:e0dc	spark-and-ignition	4		function.f_403c	
+1:4050	table	6 cols x 5 rows, byte, 4.4 index, signed (rows: y = [Rd2+32]; spacing allows <=5)	Rf8+16c	8:e28e	x: ldb R34,[Re0+8a]; y: ldb R36,[Rd2+32]	8:e12a	64@8:e0dc	spark-and-ignition	30		table.t_4050	
+1:406e	table	6 cols x 5 rows, byte, 4.4 index, signed (rows: y = [Rd2+32]; spacing allows <=5)	Rf8+18a	8:e278	x: ldb R34,[Rd2+34]; y: ldb R36,[Rd2+32]	8:e12a	64@8:e0dc	spark-and-ignition	30		table.t_406e	
+1:408c	table	10 cols x <=8 rows (spacing to the next known structure), byte, 8.8 index	Rf8+1a8	8:e193	x: ldw R34,[Re0+a6]; y: ldw R36,[Re0+a8]	8:e12a	64@8:e0dc	spark-and-ignition			table.t_408c	
+1:40dc	table	10 cols x <=8 rows (spacing to the next known structure), byte, 8.8 index	Rf8+1f8	8:e22d	x: ldw R34,[Re0+a6]; y: ldw R36,[Re0+a8]	8:e12a	64@8:e0dc	spark-and-ignition			table.t_40dc	
+1:412c	table	6 cols x 4 rows, byte, 8.8 index	Rf8+248	8:e214	x: ldw R34,[Re0+a4]; y: fn 1:3fee in 0030 (scratch register set by caller)	8:e12a	64@8:e0dc	spark-and-ignition	24		table.t_412c	
+1:4144	function	3 word pairs	Rf8+260	8:e107	0176 RPMx4 (R77 word, written 8:4c88)	8:e0e5	64@8:e0dc	spark-and-ignition	12		function.f_4144	
+1:4158	function	4 byte pairs	Rf8+274	0:81dd	17dc	0:8139	77@8:6674	fuel-and-transient	8		function.f_4158	
+1:4166	table	10 cols x 10 rows, byte, 8.8 index, signed (rows: R32 = fn 1:242e output; spacing allows <=10)	Rf8+282	8:2f69	x: ldw R34,R30; y: ldw R36,R32	8:2ecf	14@8:2ba2	fuel-and-transient	100		table.tp_air_corr	
+1:41ca	table	10 cols x 10 rows, byte, 8.8 index	Rf8+2e6	8:2f01	x: fn 1:244e in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:242e in 017a TP relative? (R7b = R79-R7d, 8:4868)	8:2ecf	14@8:2ba2	fuel-and-transient	100	INFERENCE: alternate of 1:249a (same axes); also read at 8:2f1a with the row fixed at R36=0x900 (row 9)	table.tp_air_alt	
+1:422e	function	5 byte pairs, x signed	Rf8+34a	8:63b2,9:2251,9:27f4	00c5 Rc5 signed byte temperature (ECT? by axis)	8:63b1,9:2149,9:2608	58@8:f176,61@8:5f00	spark-and-ignition	10	normaliser for table(s) 1:46da,1:6e10	function.f_422e	
+1:423c	function	5 byte pairs, x signed	Rf8+358	8:63a8	00c5 Rc5 signed byte temperature (ECT? by axis)	8:63a7	61@8:5f00	spark-and-ignition	10	normaliser for table(s) 1:4330,1:434e	function.f_423c	
+1:424a	function	6 byte pairs	Rf8+366	8:5fdd	02b6	8:5f7d	61@8:5f00	spark-and-ignition	12		function.f_424a	
+1:4256	function	5 byte pairs	Rf8+372	8:5fcc	1315 load high byte	8:5f7d	61@8:5f00	spark-and-ignition	10		function.f_4256	
+1:4260	function	4 byte pairs	Rf8+37c	8:5f91	089b	8:5f7d	61@8:5f00	spark-and-ignition	8		function.f_4260	
+1:426a	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+386	8:5f82	x: [Rd2+a]; y: [Rd2+c]	8:5f7d	61@8:5f00	spark-and-ignition		INFERENCE: base spark (pair with 1:42cd, chosen by flags): values fall with load and rise with RPM, 11 RPM cols (fn 1:45ac via [Rd2+a]) x 9 load rows (fn 1:4588 via [Rd2+c]); task 8:5f00 sums signed adders into R24 and stores [Rd2+16] at 8:611c	table.t_426a	
+1:42cd	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+3e9	8:5f8c	x: [Rd2+a]; y: [Rd2+c]	8:5f7d	61@8:5f00	spark-and-ignition		INFERENCE: base spark alternate of 1:426a (same axes)	table.t_42cd	
+1:4330	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index, signed	Rf8+44c	8:63c6	x: fn 1:423c or 1:422e (Rc5); y: [Rd2+32]	8:63b1	61@8:5f00	spark-and-ignition		R46 set at 8:5fb1/8:5fb9, consumed at 8:63c3 (routine 8:63a7/8:63b1)	table.t_4330	
+1:434e	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index, signed	Rf8+46a	8:63c6	x: fn 1:423c or 1:422e (Rc5); y: [Rd2+32]	8:63b1	61@8:5f00	spark-and-ignition		R46 set at 8:5fb1/8:5fb9, consumed at 8:63c3 (routine 8:63a7/8:63b1)	table.t_434e	
+1:436c	table	6 cols x 5 rows (from the y source [Rd2+33]), byte, 4.4 index, signed	Rf8+488	8:5fed	x: [Rd2+34]; y: [Rd2+33]	8:5f7d	61@8:5f00	spark-and-ignition			table.t_436c	
+1:438a	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+4a6	0:8d42	x: [Rd2+a]; y: [Rd2+c]	0:8d2c	59@8:f0f2	spark-and-ignition			table.t_438a	
+1:43ed	function	6 byte pairs	Rf8+509	8:6044	1315 load high byte	8:6013	61@8:5f00	spark-and-ignition	12		function.f_43ed	
+1:43f9	function	2 byte pairs, y signed	Rf8+515	8:608f	089b	8:6013	61@8:5f00	spark-and-ignition	4		function.f_43f9	
+1:4401	function	4 byte pairs, y signed	Rf8+51d	8:602a	1785	8:6013	61@8:5f00	spark-and-ignition	8		function.f_4401	
+1:440f	function	7 byte pairs, x and y signed	Rf8+52b	8:605f	00c5 Rc5 signed byte temperature (ECT? by axis)	8:6013	61@8:5f00	spark-and-ignition	14		function.f_440f	
+1:441d	function	7 byte pairs, x and y signed	Rf8+539	8:607c	00c6 Rc6 signed byte temperature (ACT? by axis)	8:6013	61@8:5f00	spark-and-ignition	14		function.f_441d	
+1:442b	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+547	8:6018	x: [Rd2+a]; y: [Rd2+c]	8:6013	61@8:5f00	spark-and-ignition			table.t_442b	
+1:448e	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+5aa	8:605a	x: [Rd2+34]; y: [Rd2+32]	8:6013	61@8:5f00	spark-and-ignition			table.t_448e	
+1:44ac	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+5c8	8:6077	x: [Rd2+34]; y: [Rd2+32]	8:6013	61@8:5f00	spark-and-ignition			table.t_44ac	
+1:44ca	table	6 cols x 5 rows (from the y source [Rd2+33]), byte, 4.4 index, signed	Rf8+5e6	8:6042	x: [Rd2+34]; y: [Rd2+33]	8:6013	61@8:5f00	spark-and-ignition			table.t_44ca	
+1:44e8	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+604	8:6025	x: [Rd2+34]; y: [Rd2+32]	8:6013	61@8:5f00	spark-and-ignition			table.t_44e8	
+1:4506	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index, signed	Rf8+622	8:60aa	x: [Rd2+34]; y: [Rd2+32]	8:6013	61@8:5f00	spark-and-ignition			table.t_4506	
+1:4524	table	11 cols x 9 rows, byte, 8.8 index, signed (rows: y = [Rd2+c] = fn 1:4588 output (8:6149); spacing allows <=9)	Rf8+640	8:60cb	x: ldw R34,[Rd2+a]; y: ldw R36,[Rd2+c]	8:6013	61@8:5f00	spark-and-ignition	99		table.t_4524	
+1:4588	function	5 word pairs	Rf8+6a4	8:6142	1314 load (word [Re4+94], written 8:2ec9)	8:6121	61@8:5f00	spark-and-ignition	20		function.f_4588	
+1:45a0	function	4 byte pairs	Rf8+6bc	8:614d,8:e0e6	1315 load high byte	8:6121,8:e0e5	61@8:5f00,64@8:e0dc	spark-and-ignition	8		function.f_45a0	
+1:45ac	function	7 word pairs	Rf8+6c8	8:6121,8:e59f	0176 RPMx4 (R77 word, written 8:4c88)	8:6121,8:e4fd	61@8:5f00,71@8:e4fd	spark-and-ignition	28	normaliser for table(s) 1:4ded	function.f_45ac	
+1:45c8	function	4 byte pairs	Rf8+6e4	8:612c,8:e0f1	0177 RPMx4 high byte	8:6121,8:e0e5	61@8:5f00,64@8:e0dc	spark-and-ignition	8		function.f_45c8	
+1:45d6	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+6f2	0:8d5a	x: [Rd2+a]; y: [Rd2+c]	0:8d2c	59@8:f0f2	spark-and-ignition			table.t_45d6	
+1:463a	function	6 word pairs	Rf8+756	8:61f1	17a2	8:61ca	61@8:5f00	spark-and-ignition	24		function.f_463a	
+1:4656	table	7 cols x 6 rows, byte, 8.8 index	Rf8+772	8:622f	x: shlw R34,4; y: fn 1:39fe in 0040 (scratch register set by caller)	8:61ca	61@8:5f00	spark-and-ignition	42		table.t_4656	
+1:4680	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+79c	8:623a	x: [Rd2+34]; y: [Rd2+32]	8:61ca	61@8:5f00	spark-and-ignition			table.t_4680	
+1:469e	function	6 byte pairs, y signed	Rf8+7ba	8:62a3	02b6	8:6257	61@8:5f00	spark-and-ignition	12		function.f_469e	
+1:46ac	function	5 byte pairs	Rf8+7c8	8:6292	1315 load high byte	8:6257	61@8:5f00	spark-and-ignition	10		function.f_46ac	
+1:46b6	table	6 cols x 6 rows, byte, 8.8 index	Rf8+7d2	8:627b	x: fn 1:5ed4 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:5eb8 in 1314 load (word [Re4+94], written 8:2ec9)	8:6257	61@8:5f00	spark-and-ignition	36		table.t_46b6	
+1:46da	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index, signed	Rf8+7f6	8:63c6	x: fn 1:422e (Rc5) (routine 8:63b1); y: [Rd2+32]	8:63b1	61@8:5f00	spark-and-ignition		R46 set at 8:6282, consumed at 8:63c3 via scall 8:63b1	table.t_46da	
+1:46f8	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rf8+814	0:8d72	x: [Rd2+a]; y: [Rd2+c]	0:8d2c	59@8:f0f2	spark-and-ignition			table.t_46f8	
+1:475c	function	2 word pairs, x and y signed	Rf8+878	8:62db	0690	8:62bf	61@8:5f00	spark-and-ignition	8		function.f_475c	
+1:477c	function	2 byte pairs	Rf8+898	8:62c9	100f	8:62bf	61@8:5f00	spark-and-ignition	4		function.f_477c	
+1:478e	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index, signed	Rf8+8aa	8:62c4	x: [Rd2+34]; y: [Rd2+32]	8:62bf	61@8:5f00	spark-and-ignition			table.t_478e	
+1:47b0	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+8cc	0:8cb6	x: [Rd2+35]; y: [Rd2+32]	0:8c9f	60@8:f0ec	spark-and-ignition			table.t_47b0	
+1:47ce	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+8ea	0:8cd5	x: [Rd2+35]; y: [Rd2+32]	0:8c9f	60@8:f0ec	spark-and-ignition			table.t_47ce	
+1:47ec	table	6 cols x 5 rows (from the y source [Rd2+32]), byte, 4.4 index	Rf8+908	0:8cf4	x: [Rd2+35]; y: [Rd2+32]	0:8c9f	60@8:f0ec	spark-and-ignition			table.t_47ec	
+1:480a	function	4 byte pairs	Rf8+926	8:6137	0177 RPMx4 high byte	8:6121	61@8:5f00	spark-and-ignition	8		function.f_480a	
+1:4818	function	4 byte pairs	Rf8+934	9:788e	089b	9:785f	38@8:f1e8	fuel-and-transient	8		function.f_4818	
+1:492a	function	6 word pairs, x signed	Rfa+106	8:28a7	0046 (scratch register set by caller)	8:28a1	2@8:28a1	transmission-idle-and-other	24		function.run_rpm_ect	
+1:4942	function	4 byte pairs	Rfa+11e	8:343e,9:7871	089b	8:33f8,9:785f	6@8:33f8,38@8:f1e8	fuel-and-transient	8		function.f_4942	
+1:494c	function	2 word pairs	Rfa+128	8:2948	0176 RPMx4 (R77 word, written 8:4c88)	8:292a	8@8:292a	transmission-idle-and-other	8		function.tp_rpm_threshold	
+1:4964	function	4 byte pairs, x signed	Rfa+140	8:5d40	00c5 Rc5 signed byte temperature (ECT? by axis)	8:5c0e	50@8:5c0e	transmission-idle-and-other	8		function.egr_ect	
+1:4970	function	6 byte pairs	Rfa+14c	8:5d34	089b	8:5c0e	50@8:5c0e	transmission-idle-and-other	12		function.egr_second_weight	
+1:497c	function	4 byte pairs, x signed	Rfa+158	8:5d4a	00c6 Rc6 signed byte temperature (ACT? by axis)	8:5c0e	50@8:5c0e	transmission-idle-and-other	8		function.egr_act	
+1:4986	function	4 word pairs, x signed	Rfa+162	8:5d57	0a7e	8:5d53	61@8:5f00	spark-and-ignition	16	Correction (trace-3, unresolved 1): not task 61. The census read 8:5F51 as `scall 5D53`, but it is inline data of 0:43CB (7 bytes); the real routine is near 8:5C0E.	function.f_4986	
+1:499a	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rfa+176	8:5d17	x: [Re4+c4]; y: Rbf(0x1be)	8:5c0e	50@8:5c0e	transmission-idle-and-other			table.egr_base	
+1:49ea	table	10 cols x 8 rows (from the y source Rbf(0x1be)), byte, 8.8 index	Rfa+1c6	8:5d32	x: [Re4+c4]; y: Rbf(0x1be)	8:5c0e	50@8:5c0e	transmission-idle-and-other			table.egr_second	
+1:4a3a	function	2 byte pairs	Rfa+216	0:76be	089b	0:7553	98@8:7333	fuel-and-transient	4		function.f_4a3a	
+1:4a44	function	10 word pairs	Rfa+220	0:76cf	0170 air per intake event? (R71 word, written 8:2eb7)	0:7553	98@8:7333	fuel-and-transient	40		function.f_4a44	
+1:4a6c	function	12 word pairs	Rfa+248	9:6a35	0042 (scratch register set by caller)	9:6892	51@8:f1ac	fuel-and-transient	48		function.f_4a6c	
+1:4a9c	function	12 word pairs	Rfa+278	9:6a52	1326	9:6892	51@8:f1ac	fuel-and-transient	48		function.f_4a9c	
+1:4acc	function	2 word pairs	Rfa+2a8	8:5d8b	0264	8:5d53	61@8:5f00	spark-and-ignition	8	Correction (trace-3, unresolved 1): not task 61, as 1:4986; the real routine is near 8:5C0E.	function.f_4acc	
+1:4ae4	function	5 byte pairs, x signed	Rfa+2c0	8:5c2d	0042 (scratch register set by caller)	8:5c0e	50@8:5c0e	transmission-idle-and-other	10		function.egr_start_delay	
+1:4af4	function	6 word pairs, x and y signed	Rfa+2d0	8:ac48	12b0 [Re2+30]	8:abcc	81@8:914e	transmission-idle-and-other	24		function.f_4af4	
+1:4b24	function	2 word pairs	Rfa+300	8:6852	0024 (scratch register set by caller)	8:67d6	77@8:6674	fuel-and-transient	8		function.f_4b24	
+1:4b38	function	2 word pairs	Rfa+314	8:69d9	0040 (scratch register set by caller)	8:67d6	77@8:6674	fuel-and-transient	8		function.f_4b38	
+1:4b50	function	2 byte pairs	Rfa+32c	8:6903,8:6931	118f	8:67d6	77@8:6674	fuel-and-transient	4		function.f_4b50	
+1:4b5e	function	2 word pairs	Rfa+33a	8:6e2a,8:6ece	1342	8:6dc1	77@8:6674	fuel-and-transient	8		function.f_4b5e	
+1:4b76	function	2 byte pairs	Rfa+352	0:7f34	1019	0:7e7e	77@8:6674	fuel-and-transient	4		function.f_4b76	
+1:4b82	function	5 byte pairs	Rfa+35e	0:81f6	17e2	0:8139	77@8:6674	fuel-and-transient	10		function.f_4b82	
+1:4b96	function	2 byte pairs	Rfa+372	9:831d	17dd	9:82d2	69@8:f206	transmission-idle-and-other	4		function.purge_mult_17dd	
+1:4ba2	function	2 byte pairs	Rfa+37e	9:832c	1781	9:82d2	69@8:f206	transmission-idle-and-other	4		function.purge_mult_1781	
+1:4bae	function	2 word pairs, x signed	Rfa+38a	9:8358	0028 (scratch register set by caller)	9:82d2	69@8:f206	transmission-idle-and-other	8		function.purge_act	
+1:4bc6	function	2 word pairs	Rfa+3a2	9:830c	0170 air per intake event? (R71 word, written 8:2eb7)	9:82d2	69@8:f206	transmission-idle-and-other	8		function.purge_air	
+1:4bde	function	2 word pairs	Rfa+3ba	9:8828,9:8aaf	0176 RPMx4 (R77 word, written 8:4c88)	9:8649	69@8:f206	transmission-idle-and-other	8	normaliser for table(s) 1:4cce	function.t69_rpm_col	
+1:4bfe	function	2 word pairs	Rfa+3da	9:8834,9:8abb	0264	9:8649	69@8:f206	transmission-idle-and-other	8	normaliser for table(s) 1:4cce	function.t69_row_264	
+1:4c1e	function	5 word pairs	Rfa+3fa	9:8933	0170 air per intake event? (R71 word, written 8:2eb7)	9:8649	69@8:f206	transmission-idle-and-other	20		function.t69_fn_4c1e	
+1:4c3a	function	4 word pairs	Rfa+416	9:8940	0170 air per intake event? (R71 word, written 8:2eb7)	9:8649	69@8:f206	transmission-idle-and-other	16		function.t69_fn_4c3a	
+1:4c56	function	5 word pairs	Rfa+432	9:89ca	0170 air per intake event? (R71 word, written 8:2eb7)	9:8649	69@8:f206	transmission-idle-and-other	20		function.t69_fn_4c56	
+1:4c76	function	4 word pairs	Rfa+452	9:89d5	0170 air per intake event? (R71 word, written 8:2eb7)	9:8649	69@8:f206	transmission-idle-and-other	16		function.t69_fn_4c76	
+1:4c96	function	2 word pairs	Rfa+472	9:8751	0034 (scratch register set by caller)	9:8649	69@8:f206	transmission-idle-and-other	8		function.t69_fn_4c96	
+1:4cb2	function	2 word pairs	Rfa+48e	9:875c	0034 (scratch register set by caller)	9:8649	69@8:f206	transmission-idle-and-other	8		function.t69_fn_4cb2	
+1:4cce	table	8 cols x 1-8 rows, byte, 8.8 index (rows reachable 1: fn 1:4bfe is flat 0 in this calibration; spacing allows <=8)	Rfa+4aa	9:8848,9:8acf	x: fn 1:4bde in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:4bfe in 0264	9:8649	69@8:f206	transmission-idle-and-other	8		table.t69_table	
+1:4d11	function	2 byte pairs, x signed	Rfa+4ed	8:e463	0046 (scratch register set by caller)	8:e435	70@8:e435	transmission-idle-and-other	4		function.t70_fn_4d11	
+1:4d36	function	2 word pairs, x and y signed	Rfa+512	8:e55a	0046 (scratch register set by caller)	8:e4fd	71@8:e4fd	spark-and-ignition	8		function.f_4d36	
+1:4d52	function	2 word pairs, x and y signed	Rfa+52e	8:e567	0046 (scratch register set by caller)	8:e4fd	71@8:e4fd	spark-and-ignition	8		function.f_4d52	
+1:4d6e	function	2 byte pairs, x signed	Rfa+54a	8:e507	00c6 Rc6 signed byte temperature (ACT? by axis)	8:e4fd	71@8:e4fd	spark-and-ignition	4		function.f_4d6e	
+1:4d7c	function	2 byte pairs, x signed	Rfa+558	8:e511	00c5 Rc5 signed byte temperature (ECT? by axis)	8:e4fd	71@8:e4fd	spark-and-ignition	4		function.f_4d7c	
+1:4d8a	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rfa+566	8:e599	x: [Rd2+a]; y: [Rd2+c]	8:e4fd	71@8:e4fd	spark-and-ignition			table.t_4d8a	
+1:4ded	table	11 cols x 9 rows, byte, 8.8 index, signed	Rfa+5c9	8:e5bb	x: fn 1:45ac in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:4e50 in 017a TP relative? (R7b = R79-R7d, 8:4868)	8:e4fd	71@8:e4fd	spark-and-ignition	99		table.t_4ded	
+1:4e50	function	3 word pairs	Rfa+62c	8:e5a9	017a TP relative? (R7b = R79-R7d, 8:4868)	8:e4fd	71@8:e4fd	spark-and-ignition	12	normaliser for table(s) 1:4ded	function.f_4e50	
+1:4e8c	function	2 word pairs, x and y signed	Rfa+668	8:e7ab	0046 (scratch register set by caller)	8:e78a	73@8:e78a	spark-and-ignition	8		function.f_4e8c	
+1:4ea8	table	11 cols x 9 rows (from the y source [Rd2+c]), byte, 8.8 index, signed	Rfa+684	8:e7bb	x: [Rd2+a]; y: [Rd2+c]	8:e78a	73@8:e78a	spark-and-ignition			table.t_4ea8	
+1:52d8	function	2 word pairs	Rfc+382	8:c3ee	017a TP relative? (R7b = R79-R7d, 8:4868)	8:c3ad	87@8:ca60	transmission-idle-and-other	8		function.t87_fn_52d8	
+1:52fe	function	2 byte pairs	Rfc+3a8	0:aa5e	017b 0x17a high byte	0:aa4c	81@8:914e	transmission-idle-and-other	4	normaliser for table(s) 1:2a20	function.t81_tp_col_2a20	
+1:530e	function	2 byte pairs	Rfc+3b8	0:aa6a	102d [Rde+ad]	0:aa4c	81@8:914e	transmission-idle-and-other	4	normaliser for table(s) 1:2a20	function.t81_102d_row_2a20	
+1:531e	function array	byte functions (26c1), Rfc+3c8+R2c, R2c = 0x10 x (([Re2+4b]-2)>>1)	Rfc+3c8	0:ab01	0x17b	0:aae5	81@8:914e	transmission-idle-and-other		stride 16 bytes; interleaved with 1:534E/1:535E/1:53FE (bases differ by 0x10-0x30), N not known; Correction (trace-2): 3 members, INFERENCE (downshift path reaches gear codes 2-6; spacing agrees).	function.f_531e,function.f_532e,function.f_533e	
+1:534e	function array	byte functions (26c1), Rfc+3f8+R2c	Rfc+3f8	0:ab1a	[Rde+ad]	0:aae5	81@8:914e	transmission-idle-and-other		stride 16 bytes; Correction (trace-2): 3 members, INFERENCE (as 1:531E).	function.f_534e,function.f_535e,function.f_536e	
+1:535e	function array	word functions (2724), Rfc+428+R2c-0x20	Rfc+408	0:abbb	[Rde+ad]	0:ab4d	81@8:914e	transmission-idle-and-other		stride 16 bytes; Correction (trace-2 §14): 1:535E is the gear-code-0 base; the first member read is 1:537E; 3 members (gear codes 2, 4, 6), INFERENCE.	function.f_537e,function.f_539e,function.f_53be	
+1:53de	function	2 word pairs	Rfc+488	8:969a	0034 (scratch register set by caller)	8:9634	81@8:914e	transmission-idle-and-other	8		function.f_53de	
+1:53f6	function	2 word pairs	Rfc+4a0	8:9cbc	002a (scratch register set by caller)	8:9c1a	81@8:914e	transmission-idle-and-other	8		function.f_53f6	
+1:53fe	function array	byte functions (26c1), Rfc+4b8+R2c-0x10	Rfc+4a8	0:ab62	[Rde+ad]	0:ab4d	81@8:914e	transmission-idle-and-other		stride 16 bytes; Correction (trace-2 §14): 1:53FE is the gear-code-0 base; the first member read is 1:540E; 3 members, INFERENCE.	function.f_540e,function.f_541e,function.f_542e	
+1:543e	function	8 byte pairs	Rfc+4e8	0:aa9e	017b 0x17a high byte	0:aa4c	81@8:914e	transmission-idle-and-other	16		function.f_543e	
+1:544e	function	4 byte pairs	Rfc+4f8	0:aaad	017b 0x17a high byte	0:aa4c	81@8:914e	transmission-idle-and-other	8		function.f_544e	
+1:548e	function	5 word pairs	Rfc+538	0:aa3e	0042 (scratch register set by caller)	0:a9d1	81@8:914e	transmission-idle-and-other	20		function.f_548e	
+1:54aa	function	4 word pairs	Rfc+554	0:aa33	0042 (scratch register set by caller)	0:a9d1	81@8:914e	transmission-idle-and-other	16		function.f_54aa	
+1:54c6	function	7 word pairs	Rfc+570	0:aa8c	1294 [Re2+14]	0:aa4c	81@8:914e	transmission-idle-and-other	28		function.f_54c6	
+1:54e2	function	6 word pairs	Rfc+58c	0:aa51	1294 [Re2+14]	0:aa4c	81@8:914e	transmission-idle-and-other	24		function.f_54e2	
+1:54fe	function	5 word pairs, x and y signed	Rfc+5a8	0:af1d	1280	0:ad80	81@8:914e	transmission-idle-and-other	20		function.f_54fe	
+1:5516	function	6 word pairs, x signed	Rfc+5c0	9:6cc7	0042 (scratch register set by caller)	9:6cb8	32@8:f1c4	transmission-idle-and-other	24		function.t32_fn_5516	
+1:552e	function	4 word pairs, x and y signed	Rfc+5d8	0:aeed	1280	0:ad80	81@8:914e	transmission-idle-and-other	16		function.f_552e	
+1:5546	function	7 word pairs	Rfc+5f0	8:41da	0042 (scratch register set by caller)	8:4189	81@8:914e	transmission-idle-and-other	28	normaliser for table(s) 1:55aa	function.t81_row_55aa	
+1:5572	function	6 word pairs	Rfc+61c	8:41d0	0034 (scratch register set by caller)	8:4189	81@8:914e	transmission-idle-and-other	24	normaliser for table(s) 1:55aa	function.t81_col_55aa	
+1:559e	function	6 byte pairs, y signed	Rfc+648	8:4297	1055	8:4189	81@8:914e	transmission-idle-and-other	12		function.f_559e	
+1:55aa	table	10 cols x 10 rows, byte, 4.4 index	Rfc+654	8:41ec	x: fn 1:5572 in 0034 (scratch register set by caller); y: fn 1:5546 in 0042 (scratch register set by caller)	8:4189	81@8:914e	transmission-idle-and-other	100		table.t_55aa	
+1:560e	function	4 word pairs, x signed	Rfc+6b8	0:b320	12b0 [Re2+30]	0:b320	81@8:914e	transmission-idle-and-other	16		function.f_560e	
+1:5626	function array	word functions (2724), R36 = Rfc + 0x20 x (R26-2) + 6d0 (8:9d8a-8:9d95)	Rfc+6d0	8:9d9e	[Rde+ad]	8:9ceb	81@8:914e	transmission-idle-and-other		stride 0x20 (8 word pairs); index R26 not traced	function.f_5626,function.f_5646,function.f_5666	
+1:5686	function	2 word pairs, x signed	Rfc+730	8:9d59	12b0 [Re2+30]	8:9ceb	81@8:914e	transmission-idle-and-other	8		function.f_5686	
+1:569e	function	4 byte pairs, y signed	Rfc+748	9:61a9	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	8		function.f_569e	
+1:56b2	function	4 byte pairs, y signed	Rfc+75c	9:61db	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	8		function.f_56b2	
+1:56c6	function	7 byte pairs, y signed	Rfc+770	9:620d	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	14		function.f_56c6	
+1:56da	function	2 byte pairs, y signed	Rfc+784	9:6242	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	4		function.f_56da	
+1:56ee	function	2 byte pairs, y signed	Rfc+798	9:626d	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	4		function.f_56ee	
+1:5702	function	2 byte pairs, y signed	Rfc+7ac	9:6298	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	4		function.f_5702	
+1:5716	function	8 byte pairs	Rfc+7c0	9:61c1	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	16		function.f_5716	
+1:572a	function	10 byte pairs	Rfc+7d4	9:61f3	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_572a	
+1:573e	function	10 byte pairs	Rfc+7e8	9:6225	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_573e	
+1:5752	function	5 byte pairs	Rfc+7fc	9:625a	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	10		function.f_5752	
+1:5766	function	8 byte pairs	Rfc+810	9:6285	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	16		function.f_5766	
+1:577a	function	10 byte pairs	Rfc+824	9:62b0	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_577a	
+1:57ae	function	5 word pairs	Rfc+858	9:6192	017a TP relative? (R7b = R79-R7d, 8:4868)	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_57ae	
+1:57c2	function	7 word pairs	Rfc+86c	9:617d	017a TP relative? (R7b = R79-R7d, 8:4868)	9:60d9	81@8:914e	transmission-idle-and-other	28		function.f_57c2	
+1:57de	function	2 byte pairs	Rfc+888	9:60e4	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	4		function.f_57de	
+1:57f2	function	2 byte pairs	Rfc+89c	9:60f0	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	4		function.f_57f2	
+1:5806	function array	byte functions (26c1, via 8:af6b, y signed), Rfc+8b0+R24	Rfc+8b0	8:af2b	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_5806,function.f_581a,function.f_582e	
+1:5842	function array	byte functions (26c1, via 8:af6b, y signed), Rfc+8ec+R24	Rfc+8ec	8:af04	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_5842,function.f_5856,function.f_586a	
+1:587e	function array	word functions (2724), Rfc+928+R2c	Rfc+928	0:b177	[Re2+30]	0:b163	81@8:914e	transmission-idle-and-other		index R2c not traced	function.f_587e,function.f_589e,function.f_58be,function.f_58de	
+1:58fe	function array	byte functions (26c1, via 8:af6b), Rfc+9a8+R24 (alt Rfc+9e4 = 1:593a when R80 bit 2), R24 = 10 x R26	Rfc+9a8	8:af04	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes (5 byte pairs); with 1:5976 and 1:5842 in the same call (R40, R42, y signed); Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_58fe,function.f_5912,function.f_5926	
+1:593a	function array	byte functions (26c1, via 8:af6b), Rfc+9e4+R24	Rfc+9e4	8:af04	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		alternate of 1:58fe; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_593a,function.f_594e,function.f_5962	
+1:5976	function array	byte functions (26c1, via 8:af6b, R6e bit 4: y signed), Rfc+a20+R24	Rfc+a20	8:af04	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_5976,function.f_598a,function.f_599e	
+1:59b2	function array	byte functions (26c1, via 8:af6b), Rfc+a5c+R24 (alt Rfc+a98 = 1:59ee)	Rfc+a5c	8:af2b	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes; second set of the pair at 8:af04; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_59b2,function.f_59c6,function.f_59da	
+1:59ee	function array	byte functions (26c1, via 8:af6b), Rfc+a98+R24	Rfc+a98	8:af2b	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		alternate of 1:59b2; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_59ee,function.f_5a02,function.f_5a16	
+1:5a2a	function array	byte functions (26c1, via 8:af6b, y signed), Rfc+ad4+R24	Rfc+ad4	8:af2b	0x17b	8:aea2	81@8:914e	transmission-idle-and-other		stride 10 bytes; Correction (trace-2): stride-10 set read only at offsets 0, 20 and 40 (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_5a2a,function.f_5a3e,function.f_5a52	
+1:5a96	function	6 byte pairs	Rfc+b40	8:a640	1055	8:a63f	81@8:914e	transmission-idle-and-other	12		function.f_5a96	
+1:5aa2	function array	word functions (2724), Rfc + word at 1:7c54+2k (k 0-4): 1:5aa2, 5ad2, 5b02, 5b32, 5b62	Rfc+b4c	8:a569	[Re2+30]	8:a499	81@8:914e	transmission-idle-and-other	240	5 functions, stride 0x30 (12 word pairs); offsets read through data bank 1 (INFERENCE: R11 = 0x11 at that point)	function.f_5aa2,function.f_5ad2,function.f_5b02,function.f_5b32,function.f_5b62	
+1:5b92	function	6 word pairs, x and y signed	Rfc+c3c	8:a54b	12b0 [Re2+30]	8:a499	81@8:914e	transmission-idle-and-other	24		function.f_5b92	
+1:5c3c	function	4 word pairs, x and y signed	Rfc+ce6	8:b981	1280	8:b97e	81@8:914e	transmission-idle-and-other	16		function.f_5c3c	
+1:5c54	function array	byte functions (26c1), indexed: + R24 = 10 x min([Re2+4b]-2, 4)	Rfc+cfe	0:a13d	[Rde+ad]	0:a11b	81@8:914e	transmission-idle-and-other	50	stride 10 bytes (5 byte pairs); up to 5 functions (INFERENCE from the clamp at 0:a123); Correction (trace-2): only offsets 0, 20 and 40 are used (gear codes are even), so 3 functions of 10 byte pairs, not 6 of 5.	function.f_5c54,function.f_5c68,function.f_5c7c	
+1:5c90	function	6 byte pairs	Rfc+d3a	0:a4f3	017b 0x17a high byte	0:a2d1	81@8:914e	transmission-idle-and-other	12		function.f_5c90	
+1:5ca0	function	6 byte pairs	Rfc+d4a	0:a4e8,8:aa01	017b 0x17a high byte	0:a2d1,8:aa00	81@8:914e	transmission-idle-and-other	12		function.f_5ca0	
+1:5cb0	function	12 word pairs	Rfc+d5a	8:9479,8:aa1e,8:ad4d	12ac	8:943f,8:aa15,8:acea	81@8:914e	transmission-idle-and-other	48		function.tc_torque_ratio	
+1:5ce0	function	10 byte pairs	Rfc+d8a	8:ac3e	0028 (scratch register set by caller)	8:abcc	81@8:914e	transmission-idle-and-other	20		function.f_5ce0	
+1:5cf8	function	6 word pairs, x signed	Rfc+da2	8:ac26	12b0 [Re2+30]	8:abcc	81@8:914e	transmission-idle-and-other	24		function.f_5cf8	
+1:5d38	function	2 word pairs, x signed	Rfc+de2	0:a35b	12b0 [Re2+30]	0:a2d1	81@8:914e	transmission-idle-and-other	8		function.f_5d38	
+1:5d54	function array	word functions (2724), indexed + 0x1c x R24	Rfc+dfe	0:a45e	[Re2+8]	0:a2d1	81@8:914e	transmission-idle-and-other	84	stride 28 bytes (7 word pairs); 3 members by spacing to 1:5DA8	function.f_5d54,function.f_5d70,function.f_5d8c	
+1:5da8	function	2 word pairs	Rfc+e52	0:a393	1290 [Re2+10]	0:a2d1	81@8:914e	transmission-idle-and-other	8		function.f_5da8	
+1:5dc4	function array	word functions (2724), indexed + 0x1c x R42	Rfc+e6e	0:a476	[Re2+8]	0:a2d1	81@8:914e	transmission-idle-and-other	84	stride 28 bytes; 3 members by spacing to 1:5E18	function.f_5dc4,function.f_5de0,function.f_5dfc	
+1:5e18	function	5 word pairs	Rfc+ec2	0:a39f	1290 [Re2+10]	0:a2d1	81@8:914e	transmission-idle-and-other	20		function.f_5e18	
+1:5e34	function array	word functions (2724), indexed + 0x1c x R24	Rfc+ede	0:a48d	[Re2+8]	0:a2d1	81@8:914e	transmission-idle-and-other	84	stride 28 bytes; 3 members by spacing to 1:5E88	function.f_5e34,function.f_5e50,function.f_5e6c	
+1:5e88	function	6 word pairs, x and y signed	Rfc+f32	0:a667	12b0 [Re2+30]	0:a63c	81@8:914e	transmission-idle-and-other	24		function.f_5e88	
+1:5eb8	function	6 word pairs	Rfc+f62	8:6269,9:21a8,9:2ba2,9:37a8,9:7aa0	07b6 | 1314 load (word [Re4+94], written 8:2ec9)	8:6257,9:2149,9:2ac8,9:3453,9:7a72	38@8:f1e8,58@8:f176,61@8:5f00,97@8:f182	spark-and-ignition	24	normaliser for table(s) 1:3e8a,1:46b6,1:6dac; called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	function.f_5eb8	
+1:5ed4	function	6 word pairs	Rfc+f7e	8:625f,9:219c,9:27e8,9:2b96,9:379c,9:7a94	0176 RPMx4 (R77 word, written 8:4c88)	8:6257,9:2149,9:2608,9:2ac8,9:3453,9:7a72	38@8:f1e8,58@8:f176,61@8:5f00,97@8:f182	spark-and-ignition	24	normaliser for table(s) 1:3e8a,1:46b6,1:6dac,1:6e10; called from tasks in more than one batch: fuel-and-transient,spark-and-ignition	function.f_5ed4	
+1:5ef0	function	2 word pairs, x signed	Rfc+f9a	0:a366	12b0 [Re2+30]	0:a2d1	81@8:914e	transmission-idle-and-other	8		function.f_5ef0	
+1:5f0c	function	2 word pairs	Rfc+fb6	0:a3af	1290 [Re2+10]	0:a2d1	81@8:914e	transmission-idle-and-other	8		function.f_5f0c	
+1:5f28	function	2 word pairs	Rfc+fd2	0:a3bb	1290 [Re2+10]	0:a2d1	81@8:914e	transmission-idle-and-other	8		function.f_5f28	
+1:5f44	function array	byte functions (26c1, R6E bit 4 set: y signed), Rfc+fee / Rfc+1000 / Rfc+1012 chosen by R2a, R80, R82, R71 flags	Rfc+fee	8:a88e,8:a8b1	0x17b	8:a63f	81@8:914e	transmission-idle-and-other	54	3 functions, stride 0x12 (9 byte pairs): 1:5F44, 1:5F56, 1:5F68	function.f_5f44,function.f_5f56,function.f_5f68	
+1:5f7f	function	8 byte pairs	Rfc+1029	8:a37e	017b 0x17a high byte	8:a1fe	81@8:914e	transmission-idle-and-other	16	normaliser for table(s) 1:6041	function.t81_tp_row_a1fe	
+1:5f8f	function	5 byte pairs	Rfc+1039	8:a371	102d [Rde+ad]	8:a1fe	81@8:914e	transmission-idle-and-other	10	normaliser for table(s) 1:6041	function.t81_102d_col_a1fe	
+1:5fa1	function	2 byte pairs	Rfc+104b	8:a2a5	102d [Rde+ad]	8:a1fe	81@8:914e	transmission-idle-and-other	4		function.f_5fa1	
+1:5fb1	function	2 byte pairs	Rfc+105b	8:a304	102d [Rde+ad]	8:a1fe	81@8:914e	transmission-idle-and-other	4		function.f_5fb1	
+1:5fc1	table	8 cols x 8 rows, byte, 4.4 index (rows: R33 = fn 1:5f7f output (8:a385); spacing allows <=8)	Rfc+106b	8:a3af	x: ldb R34,R32; y: ldb R36,R33	8:a1fe	81@8:914e	transmission-idle-and-other	64		table.t_5fc1	
+1:6001	table	8 cols x 8 rows, byte, 4.4 index (rows: R33 = fn 1:5f7f output; spacing allows <=8)	Rfc+10ab	8:a3ec	x: ldb R34,R32; y: ldb R36,R33	8:a1fe	81@8:914e	transmission-idle-and-other	64		table.t_6001	
+1:6041	table	8 cols x 8 rows, byte, 4.4 index	Rfc+10eb	8:a393	x: fn 1:5f8f in 102d [Rde+ad]; y: fn 1:5f7f in 017b 0x17a high byte	8:a1fe	81@8:914e	transmission-idle-and-other	64		table.t_6041	
+1:6081	table	8 cols x 8 rows, byte, 4.4 index (rows: R33 = fn 1:5f7f output; spacing allows <=8)	Rfc+112b	8:a3d0	x: ldb R34,R32; y: ldb R36,R33	8:a1fe	81@8:914e	transmission-idle-and-other	64		table.t_6081	
+1:60c1	function	5 byte pairs	Rfc+116b	8:a2bd	102d [Rde+ad]	8:a1fe	81@8:914e	transmission-idle-and-other	10		function.f_60c1	
+1:60d1	function	4 byte pairs	Rfc+117b	8:a31c	102d [Rde+ad]	8:a1fe	81@8:914e	transmission-idle-and-other	8		function.f_60d1	
+1:60e2	function array	word functions (2724), R36 = Rfc + 0x20 x (R26-2) + 118c (8:9e11-8:9e1c)	Rfc+118c	8:9e25	[Rde+ad]	8:9ceb	81@8:914e	transmission-idle-and-other		stride 0x20 (8 word pairs); index R26 not traced	function.f_60e2,function.f_6102,function.f_6122	
+1:6142	function	2 word pairs	Rfc+11ec	8:9de2	0046 (scratch register set by caller)	8:9ceb	81@8:914e	transmission-idle-and-other	8		function.f_6142	
+1:6162	function	7 word pairs	Rfc+120c	8:9df6	0046 (scratch register set by caller)	8:9ceb	81@8:914e	transmission-idle-and-other	28		function.f_6162	
+1:6182	function array	byte functions (26c1, y signed), Rfc+122c..Rfc+1298 chosen by the same flags; the second call (8:a8b1) takes R32 copied to R36 at 8:a891, or Rfc+123e (8:a82e)	Rfc+122c	8:a88e,8:a8b1	0x17b	8:a63f	81@8:914e	transmission-idle-and-other	126	7 functions, stride 0x12: 1:6182, 6194, 61A6, 61B8, 61CA, 61DC, 61EE	function.f_6182,function.f_6194,function.f_61a6,function.f_61b8,function.f_61ca,function.f_61dc,function.f_61ee	
+1:6200	function	10 byte pairs	Rfc+12aa	9:61b5	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_6200	
+1:6214	function	8 byte pairs	Rfc+12be	9:624e	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	16		function.f_6214	
+1:6228	function	10 byte pairs	Rfc+12d2	9:61e7	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_6228	
+1:623c	function	9 byte pairs	Rfc+12e6	9:6279	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	18		function.f_623c	
+1:6250	function	10 byte pairs	Rfc+12fa	9:6219	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	20		function.f_6250	
+1:6264	function	9 byte pairs	Rfc+130e	9:62a4	017b 0x17a high byte	9:60d9	81@8:914e	transmission-idle-and-other	18		function.f_6264	
+1:6278	function	7 word pairs	Rfc+1322	9:6390	017a TP relative? (R7b = R79-R7d, 8:4868)	9:6344	81@8:914e	transmission-idle-and-other	28	normaliser for table(s) 1:62b0,1:62f0	function.t81_tp_col_6344	
+1:6294	function	7 word pairs, x signed	Rfc+133e	9:639c	13dc	9:6344	81@8:914e	transmission-idle-and-other	28	normaliser for table(s) 1:62b0,1:62f0	function.t81_tprate_row_6344	
+1:62b0	table	8 cols x 8 rows, byte, 8.8 index	Rfc+135a	9:63af	x: fn 1:6278 (0x17a); y: fn 1:6294	9:6344	81@8:914e	transmission-idle-and-other	64	R3c = Rfc + R46, R46 = 139a or 135a (9:6385/9:638c)	table.t_62b0	
+1:62f0	table	8 cols x 8 rows, byte, 8.8 index	Rfc+139a	9:63af	x: fn 1:6278 (0x17a); y: fn 1:6294	9:6344	81@8:914e	transmission-idle-and-other	64	R3c = Rfc + R46, R46 = 139a or 135a (9:6385/9:638c)	table.t_62f0	
+1:6370	function	6 word pairs	Rfc+141a	0:8ecb	0176 RPMx4 (R77 word, written 8:4c88)	0:8eaa	67@8:f0f8	fuel-and-transient	24	normaliser for table(s) 1:3d72	function.f_6370	
+1:638c	function	7 word pairs	Rfc+1436	0:8ed7	1314 load (word [Re4+94], written 8:2ec9)	0:8eaa	67@8:f0f8	fuel-and-transient	28	normaliser for table(s) 1:3d72	function.f_638c	
+1:63a8	function	4 word pairs	Rfc+1452	8:cc4e	0176 RPMx4 (R77 word, written 8:4c88)	8:cb7b	16@8:cb7b	transmission-idle-and-other	16		function.t16_rpm	
+1:63c2	function	6 word pairs, x signed	Rfc+146c	9:7acd	0034 (scratch register set by caller)	9:7a72	38@8:f1e8	fuel-and-transient	24	normaliser for table(s) 1:3eb4	function.f_63c2	
+1:63da	function	5 word pairs, x signed	Rfc+1484	9:7ad9	1164	9:7a72	38@8:f1e8	fuel-and-transient	20	normaliser for table(s) 1:3eb4	function.f_63da	
+1:6884	function	4 word pairs, x signed	Rfe+490	9:5cd9	12b0 [Re2+30]	9:5cab	83@8:ca08	transmission-idle-and-other	16		function.t83_tft_a	
+1:68a4	function	7 word pairs, x signed	Rfe+4b0	9:5cce	12b0 [Re2+30]	9:5cab	83@8:ca08	transmission-idle-and-other	28		function.t83_tft_b	
+1:68d4	function	7 word pairs, x signed	Rfe+4e0	8:baf4	0044 (scratch register set by caller)	8:bae2	83@8:ca08	transmission-idle-and-other	28		function.t83_ect	
+1:6920	function	2 word pairs, y signed	Rfe+52c	9:34cd	0034 (scratch register set by caller)	9:3453	97@8:f182	spark-and-ignition	8		function.f_6920	
+1:6938	function	3 byte pairs	Rfe+544	9:356f	079a	9:3453	97@8:f182	spark-and-ignition	6		function.f_6938	
+1:6962	function	6 word pairs, x signed	Rfe+56e	9:363b	0034 (scratch register set by caller)	9:3453	97@8:f182	spark-and-ignition	24		function.f_6962	
+1:6982	function	5 word pairs, x signed	Rfe+58e	9:364c	0034 (scratch register set by caller)	9:3453	97@8:f182	spark-and-ignition	20		function.f_6982	
+1:69a2	function	5 word pairs	Rfe+5ae	9:3592,9:39d5,9:580d,9:58ff,9:5a09	1314 load (word [Re4+94], written 8:2ec9)	9:3453,9:5658	97@8:f182	spark-and-ignition	20	normaliser for table(s) 1:69ea,1:6a3a,1:6b7a,1:6bca,1:6c1a	function.f_69a2	
+1:69c2	function	8 word pairs	Rfe+5ce	9:3583,9:39c9,9:5801,9:58f3,9:59fd	0176 RPMx4 (R77 word, written 8:4c88)	9:3453,9:5658	97@8:f182	spark-and-ignition	32	normaliser for table(s) 1:69ea,1:6a3a,1:6b7a,1:6bca,1:6c1a	function.f_69c2	
+1:69ea	table	10 cols x 8 rows, byte, 8.8 index	Rfe+5f6	9:39e9	x: fn 1:69c2 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:69a2 in 1314 load (word [Re4+94], written 8:2ec9)	9:3453	97@8:f182	spark-and-ignition	80		table.t_69ea	
+1:6a3a	table	10 cols x 8 rows, byte, 8.8 index	Rfe+646	9:35a9	x: fn 1:69c2 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:69a2 in 1314 load (word [Re4+94], written 8:2ec9)	9:3453	97@8:f182	spark-and-ignition	80		table.t_6a3a	
+1:6a8a	table	10 cols x 8 rows, byte, 8.8 index (rows: R26/R28 hold fn 1:69c2/1:69a2 outputs (9:358f, 9:359e); spacing allows <=8)	Rfe+696	9:35d8	x: ldw R34,R26; y: ldw R36,R28	9:3453	97@8:f182	spark-and-ignition	80		table.t_6a8a	
+1:6ada	table	10 cols x <=8 rows (spacing to the next known structure), byte, 8.8 index	Rfe+6e6	9:37bc	x: ldw R34,R26; y: ldw R36,R28	9:3453	97@8:f182	spark-and-ignition			table.t_6ada	
+1:6b2a	table	10 cols x 8 rows, byte, 8.8 index (rows: R26/R28 hold fn 1:69c2/1:69a2 outputs; spacing allows <=8)	Rfe+736	9:37f8	x: ldw R34,R26; y: ldw R36,R28	9:3453	97@8:f182	spark-and-ignition	80		table.t_6b2a	
+1:6b7a	table	10 cols x 8 rows, byte, 8.8 index	Rfe+786	9:5821	x: fn 1:69c2 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:69a2 in 1314 load (word [Re4+94], written 8:2ec9)	9:5658	97@8:f182	spark-and-ignition	80		table.t_6b7a	
+1:6bca	table	10 cols x 8 rows, byte, 8.8 index	Rfe+7d6	9:5913	x: fn 1:69c2 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:69a2 in 1314 load (word [Re4+94], written 8:2ec9)	9:5658	97@8:f182	spark-and-ignition	80		table.t_6bca	
+1:6c1a	table	10 cols x 8 rows, byte, 8.8 index	Rfe+826	9:5a1d	x: fn 1:69c2 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:69a2 in 1314 load (word [Re4+94], written 8:2ec9)	9:5658	97@8:f182	spark-and-ignition	80		table.t_6c1a	
+1:6c6a	function	7 byte pairs	Rfe+876	9:2c60,9:2cac,9:2dfb,9:2ea5,9:37c1	0026 (scratch register set by caller) | 002c (scratch register set by caller) | 02b6	9:2ac8,9:2dbe,9:2e5d,9:3453	58@8:f176,97@8:f182	spark-and-ignition	14		function.f_6c6a	
+1:6c78	function	4 word pairs	Rfe+884	9:2c3f,9:2de7	002c (scratch register set by caller)	9:2ac8,9:2dbe	58@8:f176	spark-and-ignition	16		function.f_6c78	
+1:6c94	function	2 byte pairs, x signed	Rfe+8a0	9:2d4e,9:2d95	00c5 Rc5 signed byte temperature (ECT? by axis)	9:2d27	58@8:f176	spark-and-ignition	4		function.f_6c94	
+1:6ca0	function	8 byte pairs	Rfe+8ac	9:242f,9:28cf,9:2d42	0026 (scratch register set by caller) | 002c (scratch register set by caller) | 079a	9:242c,9:28cc,9:2d27	58@8:f176	spark-and-ignition	16		function.f_6ca0	
+1:6cb4	function	7 word pairs, x signed	Rfe+8c0	9:2848,9:288a	12be	9:2848,9:288a	58@8:f176	spark-and-ignition	28	normaliser for table(s) 1:6d04,1:6d35	function.f_6cb4	
+1:6cdc	function	9 word pairs	Rfe+8e8	9:2858,9:289a	0026 (scratch register set by caller)	9:2848,9:288a	58@8:f176	spark-and-ignition	36	normaliser for table(s) 1:6d04,1:6d35	function.f_6cdc	
+1:6d04	table	7 cols x 7 rows, byte, 8.8 index	Rfe+910	9:286c	x: fn 1:6cb4 in 12be; y: fn 1:6cdc in 0026 (scratch register set by caller)	9:2848	58@8:f176	spark-and-ignition	49		table.t_6d04	
+1:6d35	table	7 cols x 7 rows, byte, 8.8 index	Rfe+941	9:28ae	x: fn 1:6cb4 in 12be; y: fn 1:6cdc in 0026 (scratch register set by caller)	9:288a	58@8:f176	spark-and-ignition	49		table.t_6d35	
+1:6d66	function	5 byte pairs	Rfe+972	9:2644	0026 (scratch register set by caller)	9:2608	58@8:f176	spark-and-ignition	10		function.f_6d66	
+1:6d74	function	4 word pairs	Rfe+980	9:222f	0176 RPMx4 (R77 word, written 8:4c88)	9:2149	58@8:f176	spark-and-ignition	16		function.f_6d74	
+1:6d90	function	4 word pairs	Rfe+99c	9:218d	0176 RPMx4 (R77 word, written 8:4c88)	9:2149	58@8:f176	spark-and-ignition	16		function.f_6d90	
+1:6dac	table	6 cols x 6 rows, byte, 8.8 index (rows: fn 1:5eb8; spacing allows <=6)	Rfe+9b8	9:21c2,9:37bc	x: fn 1:5ed4 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:5eb8 in 1314 load (word [Re4+94], written 8:2ec9) | x: ldw R34,R24; y: ldw R36,R26	9:2149,9:3453	58@8:f176,97@8:f182	spark-and-ignition	36		table.t_6dac	
+1:6dd0	table	6 cols x 6 rows, byte, 8.8 index (rows: R26 = fn 1:5eb8 output (9:21b1); spacing allows <=6)	Rfe+9dc	9:2224	x: ldw R34,R24; y: ldw R36,R26	9:2149	58@8:f176	spark-and-ignition	36		table.t_6dd0	
+1:6df4	function	7 word pairs	Rfe+a00	9:21f3	0176 RPMx4 (R77 word, written 8:4c88)	9:2149	58@8:f176	spark-and-ignition	28		function.f_6df4	
+1:6e10	table	6 cols x 6 rows, byte, 8.8 index	Rfe+a1c	9:226b,9:280b	x: fn 1:5ed4 in 0176 RPMx4 (R77 word, written 8:4c88); y: fn 1:422e in 00c5 Rc5 signed byte temperature (ECT? by axis) <<4 | x: ldw R34,R24; y: fn 1:422e in 00c5 Rc5 signed byte temperature (ECT? by axis) <<4	9:2149,9:2608	58@8:f176	spark-and-ignition	36		table.t_6e10	
+1:6e34	function	5 word pairs	Rfe+a40	9:24fb	0176 RPMx4 (R77 word, written 8:4c88)	9:24b3	58@8:f176	spark-and-ignition	20		function.f_6e34	
+1:6e50	function	4 byte pairs	Rfe+a5c	9:25c0	0032 (scratch register set by caller)	9:2532	58@8:f176	spark-and-ignition	8		function.f_6e50	
+1:6e5e	function	4 byte pairs	Rfe+a6a	9:259d	0032 (scratch register set by caller)	9:2532	58@8:f176	spark-and-ignition	8		function.f_6e5e	
+1:6e6c	function	2 byte pairs	Rfe+a78	9:25b5	0032 (scratch register set by caller)	9:2532	58@8:f176	spark-and-ignition	4		function.f_6e6c	
+1:6e76	function	2 byte pairs, x signed	Rfe+a82	9:29d3	00c5 Rc5 signed byte temperature (ECT? by axis)	9:298b	58@8:f176	spark-and-ignition	4		function.f_6e76	
+1:6e82	function	2 word pairs	Rfe+a8e	9:2a05	0176 RPMx4 (R77 word, written 8:4c88)	9:298b	58@8:f176	spark-and-ignition	8		function.f_6e82	
+1:6e9e	function	2 byte pairs, x signed	Rfe+aaa	9:294d	0034 (scratch register set by caller)	9:28ed	58@8:f176	spark-and-ignition	4		function.f_6e9e	
+1:6eac	function	5 word pairs, y signed	Rfe+ab8	9:2a98	0176 RPMx4 (R77 word, written 8:4c88)	9:2a17	58@8:f176	spark-and-ignition	20		function.f_6eac	
+1:6ec4	function	3 word pairs, y signed	Rfe+ad0	9:6018	0028 (scratch register set by caller)	9:5fdd	81@8:914e	transmission-idle-and-other	12		function.f_6ec4	
+1:6eec	function	2 byte pairs	Rfe+af8	9:6108	1693	9:60d9	81@8:914e	transmission-idle-and-other	4		function.t81_1693_row	
+1:6efc	function	7 byte pairs	Rfe+b08	9:606d,9:60fc	017b 0x17a high byte	9:5fdd,9:60d9	81@8:914e	transmission-idle-and-other	14		function.t81_tp_col_6efc	
+1:6f10	function	3 word pairs, y signed	Rfe+b1c	9:6024	0028 (scratch register set by caller)	9:5fdd	81@8:914e	transmission-idle-and-other	12		function.f_6f10	
+1:6f38	function	2 byte pairs	Rfe+b44	9:5ffc	118f	9:5fdd	81@8:914e	transmission-idle-and-other	4		function.f_6f38	
+1:6f48	function	7 byte pairs	Rfe+b54	9:6079	102d [Rde+ad]	9:5fdd	81@8:914e	transmission-idle-and-other	14		function.t81_102d_row_6f48	
+1:6f5c	table	10 cols x 10 rows, byte, 4.4 index, signed (rows: R28 = fn 1:6f48 output (9:6082); spacing allows <=10)	Rfe+b68	9:6093	x: ldw R34,R26; y: ldw R36,R28	9:5fdd	81@8:914e	transmission-idle-and-other	100		table.t_6f5c	
+1:6fc0	table	10 cols x 10 rows, byte, 4.4 index, signed (rows: R28 = fn 1:6f48 output; spacing allows <=10)	Rfe+bcc	9:60ba	x: ldw R34,R26; y: ldw R36,R28	9:5fdd	81@8:914e	transmission-idle-and-other	100		table.t_6fc0	
+1:7024	table	10 cols x 10 rows, byte, 4.4 index (rows: R28 = fn 1:6eec output (9:6111); spacing allows <=10)	Rfe+c30	9:6122	x: ldw R34,R26; y: ldw R36,R28	9:60d9	81@8:914e	transmission-idle-and-other	100		table.t_7024	
+1:7088	table	10 cols x 10 rows, byte, 4.4 index (rows: R28 = fn 1:6eec output; spacing allows <=10)	Rfe+c94	9:6139	x: ldw R34,R26; y: ldw R36,R28	9:60d9	81@8:914e	transmission-idle-and-other	100		table.t_7088	
+1:70ec	table	10 cols x 10 rows, byte, 4.4 index (rows: R28 = fn 1:6eec output; spacing allows <=10)	Rfe+cf8	9:6150	x: ldw R34,R26; y: ldw R36,R28	9:60d9	81@8:914e	transmission-idle-and-other	100		table.t_70ec	
+1:7150	function	2 byte pairs	Rfe+d5c	8:951f	102d [Rde+ad]	8:9516	81@8:914e	transmission-idle-and-other	4		function.f_7150	
+1:715c	function	2 byte pairs	Rfe+d68	8:953d	102d [Rde+ad]	8:9516	81@8:914e	transmission-idle-and-other	4		function.f_715c	
+1:7168	function	2 byte pairs	Rfe+d74	8:9529	102d [Rde+ad]	8:9516	81@8:914e	transmission-idle-and-other	4		function.f_7168	
+1:7174	function	2 byte pairs	Rfe+d80	8:9533	102d [Rde+ad]	8:9516	81@8:914e	transmission-idle-and-other	4		function.f_7174	
+1:7180	table array	tables (27fd, 10 cols, 4.4, signed), Rfe + word at 1:7c7a+R26: 1:7180..1:73d8	Rfe+d8c	8:a7a6	x: fn output 8:a780; y: fn output 8:a793	8:a63f	81@8:914e	transmission-idle-and-other	700	INFERENCE: gear/mode-indexed table set (offsets at 1:7c7a), part of the transmission-looking block; 7 tables, stride 0x64 = 10 x 10	table.t_7180,table.t_71e4,table.t_7248,table.t_72ac,table.t_7310,table.t_7374,table.t_73d8	
+1:743c	function array	byte functions (26c1), Rfe + word at 1:7c6c+R26: 1:743c..1:74c0	Rfe+1048	8:a793	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other	154	7 functions, stride 0x16	function.f_743c,function.f_7452,function.f_7468,function.f_747e,function.f_7494,function.f_74aa,function.f_74c0	
+1:74d6	function array	byte functions (26c1), Rfe + word at 1:7c5e+R26: 1:74d6..1:755a	Rfe+10e2	8:a780	0x17b	8:a63f	81@8:914e	transmission-idle-and-other	154	7 functions, stride 0x16 (11 byte pairs)	function.f_74d6,function.f_74ec,function.f_7502,function.f_7518,function.f_752e,function.f_7544,function.f_755a	
+1:7570	function array	word functions (2724), Rfe+117c+R28, R28 = 12 x R30	Rfe+117c	8:a695,8:a7c6	[Re2+30]	8:a63f	81@8:914e	transmission-idle-and-other		also 8:a7c6 (+R2c)	function.f_7570,function.f_7588,function.f_75a0,function.f_75b8,function.f_75d0,function.f_75e8,function.f_7600	
+1:7618	function array	byte function (26c1), Rfe+1224	Rfe+1224	8:a910	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other		alternative to 1:7628 by flags	function.f_7618	
+1:7628	function array	byte function (26c1), Rfe+1234	Rfe+1234	8:a910	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other		alternative to 1:7618 by flags	function.f_7628	
+1:7638	function array	word functions (2724), Rfe+1244+R2e, R2e = 12 x R26	Rfe+1244	8:a7db	R7b (0x17a)	8:a63f	81@8:914e	transmission-idle-and-other		stride 12 bytes	function.f_7638,function.f_7650,function.f_7668,function.f_7680,function.f_7698,function.f_76b0,function.f_76c8	
+1:76e0	function array	byte functions (26c1), Rfe+12ec+R28, R28 = 16 x R26	Rfe+12ec	8:a6fd	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other		stride 16 bytes; Correction (trace-2): 3 members, FACT (8:A66B skips target gear code 8).	function.f_76e0,function.f_76f0,function.f_7700	
+1:7710	function array	byte functions (26c1), Rfe+131c+R28, R28 = 12 x R26	Rfe+131c	8:a824	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other		stride 12 bytes	function.f_7710,function.f_771c,function.f_7728,function.f_7734,function.f_7740,function.f_774c,function.f_7758	
+1:7764	function array	byte functions (26c1), Rfe+1370+R2c	Rfe+1370	8:a6e3	[Rde+ad]	8:a63f	81@8:914e	transmission-idle-and-other		Correction (trace-2): 3 members, FACT (8:A66B skips target gear code 8).	function.f_7764,function.f_7770,function.f_777c	
+1:7788	table	4 cols x 6 rows, byte, 8.8 index	Rfe+1394	0:a250	x: fn 1:77b8 in 1290 [Re2+10]; y: fn 1:77d4 in 12b0 [Re2+30]	0:a18a	81@8:914e	transmission-idle-and-other	24		table.t_7788	
+1:77a0	table	4 cols x 6 rows, byte, 8.8 index	Rfe+13ac	0:a250	x: fn 1:77b8 in 1290 [Re2+10]; y: fn 1:77d4 in 12b0 [Re2+30]	0:a18a	81@8:914e	transmission-idle-and-other	24		table.t_77a0	
+1:77b8	function	4 word pairs	Rfe+13c4	0:a204	1290 [Re2+10]	0:a18a	81@8:914e	transmission-idle-and-other	16	normaliser for table(s) 1:7788,1:77a0	function.t81_nsp_col	
+1:77d4	function	4 word pairs, x signed	Rfe+13e0	0:a210	12b0 [Re2+30]	0:a18a	81@8:914e	transmission-idle-and-other	16	normaliser for table(s) 1:7788,1:77a0	function.t81_tft_row	
+1:77f0	function	6 byte pairs	Rfe+13fc	8:3a8d	002c (scratch register set by caller)	8:39d2	12@8:39d2	transmission-idle-and-other	12		function.t12_fn_77f0	
+1:7800	function	2 word pairs	Rfe+140c	8:cc80	0176 RPMx4 (R77 word, written 8:4c88)	8:cc7c	18@8:cc7c	transmission-idle-and-other	8		function.t18_rpm_a	
+1:7818	function	2 word pairs	Rfe+1424	8:ccb6	0176 RPMx4 (R77 word, written 8:4c88)	8:cc7c	18@8:cc7c	transmission-idle-and-other	8		function.t18_rpm_b	
+1:7858	function	6 word pairs, x signed	Rfe+1464	8:39b8	002a (scratch register set by caller)	8:37ba	5@8:37ba	transmission-idle-and-other	24		function.t5_fn_7858	
+1:7870	function	5 word pairs	Rfe+147c	9:724b	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	20		function.t39_set1_a	
+1:7898	function	7 word pairs	Rfe+14a4	9:7257	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	28		function.t39_set1_b	
+1:78c0	function	4 byte pairs	Rfe+14cc	9:7263	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	8		function.t39_set1_c	
+1:78d4	function	7 byte pairs	Rfe+14e0	9:726f	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	14		function.t39_set1_d	
+1:78e8	function	6 word pairs	Rfe+14f4	9:727d	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	24		function.t39_set2_a	
+1:7910	function	8 word pairs	Rfe+151c	9:7289	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	32		function.t39_set2_b	
+1:7938	function	4 byte pairs	Rfe+1544	9:7295	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	8		function.t39_set2_c	
+1:794c	function	5 byte pairs	Rfe+1558	9:72a1	0044 (scratch register set by caller)	9:7225	39@8:f1ee	transmission-idle-and-other	10		function.t39_set2_d	
+1:7960	function	4 word pairs	Rfe+156c	9:7603	079e	9:75dd	39@8:f1ee	transmission-idle-and-other	16		function.t39_fn_7960	
+1:7988	function	4 word pairs	Rfe+1594	9:7620	03c6	9:75dd	39@8:f1ee	transmission-idle-and-other	16		function.t39_fn_7988	
+1:79b0	function	3 word pairs	Rfe+15bc	9:7613	03c6	9:75dd	39@8:f1ee	transmission-idle-and-other	12		function.t39_fn_79b0	

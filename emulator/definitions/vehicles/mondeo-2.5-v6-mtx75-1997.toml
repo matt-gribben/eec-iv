@@ -1,0 +1,35 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# The car of strategy ATAFF (image RUTH): a Genk-built Mondeo Mk2 5-door, December 1996 (VIN field,
+# research/09-calibrations/ATAFF/group.toml). Trim (GT or Ghia) and tyres are not known.
+
+schema = "vehicle/1"
+id     = "mondeo-2.5-v6-mtx75-1997"
+name   = "1997 MY Ford Mondeo Mk2 2.5 V6 5-door, MTX-75 five-speed manual"
+note   = "The manual gearbox is INFERENCE (moderate) from one transmission-type byte in the ROM, S-ROM 1:36F4 = 02: every branch on it puts 02 on the side without automatic inputs (range-sensor test P1705 only for 3 or more at 0:690A; the automatic gear byte [Re2+4B] only for 4 or more at 9:7ECB, a digital input 0x074A bit 0 below that; clutch test P0704 eligible only below 4 at 9:65BA, but off because 1:373F = 00), and the automatic monitors are off (1:65E6 = 00, 1:6609 = 00). CD4E automatic code is present as shared family code. Body 5-door: VIN position 10 = A (S-WM97-ID 'A | 5-door'). The engine is ford-duratec-2.5-24v-v6 (INFERENCE)."
+
+[driveline]
+gearbox     = { v = "Ford MTX-75 five-speed manual, gear set A", label = "INFERENCE", src = "S-ROM 1:36F4 = 02 (see note); set A over B1 from the S-ROM 1:78D6 breakpoints (see gears)" }
+gears       = { v = [3.417, 2.136, 1.448, 1.028, 0.767], label = "INFERENCE", src = "S-WM97-MTX 'Gear set A' 3,417 / 2,136 / 1,448 / 1,028 / 0,767 (FACT for set A), the standard set for '2.5 Duratec-VE'. Set A over the sports set B1 (3,417 / 2,136 / 1,483 / 1,114 / 0,854, '**** = sports version'): the (x, y) byte pairs at S-ROM 1:78D4 start with an FF clamp pair, and the five points from 1:78D6 have x = 190/120/80/57/42 (FACT bytes); divided by set A they give 55.6/56.2/55.2/55.4/54.8, by B1 55.6/56.2/53.9/51.2/49.2 (calc). That the points are per-gear engine-speed/road-speed values is INFERENCE (weak): their reader and input were not traced. CONFLICT: S-UKC gives the B1 ratios for the Cougar 2.5 manual" }
+reverse     = { v = 3.46, label = "INFERENCE", src = "S-WM97-MTX 'Reverse gear 3,46' (FACT for every MTX-75 set; INFERENCE that this car has the MTX-75)" }
+final_drive = { v = 3.82, label = "INFERENCE", src = "S-WM97-MTX '2.5 Duratec-VE | A | 3,82' (FACT for the combination; '3,41*' France only, and B1 also 3,82). If the 1:78D6 points are rpm per mph, 3.82 with set A gives a rolling radius of 0.290-0.298 m (calc: 3.82 * 4.2686 * ratio / x) and 3.41 gives 0.259-0.266 m, too small for any Mondeo V6 tyre; the unit is not traced" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "placeholder: the value mustang-50-t5-1989.toml uses (emulator/src/engine.rs physics() drive torque factor); no Mondeo source" }
+
+[wheels]
+tyre   = { v = "195/60R15", label = "INFERENCE", src = "S-ADAC1 'Reifengröße 195/60R15H' for the 2.5 V6 24V GT 5-door 09/96-03/98, the trim and period nearest the VIN field; the trim of this car is not known. CONFLICT: 205/55R15 on a 1997 Ghia (S-CX, search summary), 205/50R16 on the Ghia 07/98-09/00 (S-ADAC2)" }
+radius = { v = 0.298, unit = "m", label = "INFERENCE", src = "calc: 195/60R15 unloaded (15 * 25.4 + 2 * 195 * 0.6) / 2 = 307.5 mm, less about 3 % for load (general knowledge) = 298 mm. 205/55R15 would give 303.3 mm unloaded, 205/50R16 305.7 mm. The 1:78D6 points read as rpm per mph with set A and 3.82 give 0.290-0.298 m (see final_drive), which agrees but is not independent evidence" }
+
+[body]
+mass = { v = 1412, unit = "kg", label = "INFERENCE", src = "S-ADAC1 'Leergewicht 1412 kg' (FACT for the 2.5 V6 24V GT 5-door manual, 09/96-03/98; whether it includes a 75 kg driver is not stated as fetched); the trim of this car is not known. CONFLICT: S-ADAC2 1396 kg (Ghia 5-door, 07/98-09/00), S-CARSDATA 1299 kg (2.5i V6 Ghia hatchback), 1345 kg quoted for the saloon (search summary)" }
+cda  = { v = 0.657, unit = "m2", label = "INFERENCE", src = "S-FC '0,657 m²' (Cd 0.31 x frontal area 2.12 m2) for a 1999 Mondeo Ghia 2.5 V6 automatic, body not stated; no source gives Cd by body style for the Mk2" }
+crr  = { v = 0.012, label = "INFERENCE", src = "placeholder: the value mustang-50-t5-1989.toml uses (emulator/src/engine.rs EngineConfig default); no Mondeo source" }
+
+[sources]
+S-WM97-MTX = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/308_manual_transmission-transaxle_clutch_and_transfer_case/308-03_manual_transmission-transaxle/specifications/ (Transmission Ratios; Engine/Transmission Combinations)"
+S-WM97-ID  = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/1_general_information/100_service_information/100-01_identification_codes/description_and_operation/identification_codes/"
+S-ROM      = "research/09-calibrations/ATAFF/roms/RUTH.bin, read directly (bank:address; bank 1 at file offset 0x10000); static traces of 2026-11-24, nothing run"
+S-UKC      = "https://www.ukcougar.club/pages/technical-specifications/"
+S-ADAC1    = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/mondeo/ii/984599/ (2.5 V6 24V GT, 09/96-03/98)"
+S-ADAC2    = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/mondeo/ii/987469/ (2.5 V6 24V Ghia, 07/98-09/00)"
+S-CX       = "https://www.carexpert.co.nz/ford/ford-mondeo/1997-ghia-jjo8ff5g19970223 (search summary only)"
+S-CARSDATA = "https://cars-data.com/en/ford/mondeo/mk2-1996-hatchback/2-5i-v6-ghia-12665--12665/specs"
+S-FC       = "https://www.fichacompleta.com.br/en/carros/comparativo/mondeo-glx-2-0-at-1997-vs-mondeo-ghia-2-5-v6-at-1999-vs-mondeo-glx-2-0-1996"

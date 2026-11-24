@@ -1,0 +1,82 @@
+# Engine definition (schema engine/1): the physical engine only. Format: docs/plans/engine-physics.md §6.
+# The engine of strategy ATAFF (image RUTH, research/09-calibrations/ATAFF/). Injectors, ignition,
+# sensors and the IMRC actuator belong in a hardware file, not here.
+
+schema = "engine/1"
+id     = "ford-duratec-2.5-24v-v6"
+name   = "Ford Duratec 25 (Duratec-VE, engine code SEA) 2.5 24V V6, Mondeo Mk2 from 1997 MY (strategy ATAFF)"
+note   = "That RUTH runs this engine is INFERENCE. The ROM is FACT for six cylinders (1:3716 = 06, 1:4834 = 06, 1:482A = 0x00C0; injector interrupts HSO0-5 enabled at 8:2482), firing order 1-4-2-5-3-6 (1:2BB0, 1:2C3D) and a spark output (HSO8, 0:3079-31C0), and the Duratec 25 is the only six-cylinder engine in the Mondeo Mk2 range. No displacement constant was traced in the ROM. S-WM97-* pages are the 1997 Mondeo workshop manual (08.1996-09.2000) and are FACT for the SEA engine; its 99.75 MY change (bore 81.66 mm, 2499 cm3) is not this engine."
+
+[geometry]
+cylinders        = { v = 6, label = "FACT", src = "S-WM97-25DESC 'The 2,5 liter 24-valve V6 engine'; the RUTH ROM agrees (S-ROM 1:3716 = 06, 1:4834 = 06, 1:482A = 0x00C0; injector interrupts HSO0-5 enabled at 8:2482)" }
+bank_angle       = { v = 60, unit = "deg", label = "FACT", src = "S-EJC 'The Duratec 25 is a 2.5 L (2544 cc) 60 deg V6'; S-WPD '60° V6' (secondary sources; the workshop manual pages fetched do not state it)" }
+bore             = { v = 82.4, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Bore (mm), up to 99.75 MY 82,4' (81,66 from 99.75 MY); cylinder bore 'Diameter, oversize 1 82.4-82.410 mm'; S-WPD, S-EJC and S-FB agree on 82.4" }
+stroke           = { v = 79.5, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Stroke (mm) 79,5'; S-WPD, S-EJC and S-FB agree" }
+displacement     = { v = 2543, unit = "cm3", label = "FACT", src = "S-WM97-25SPEC 'Capacity (cm 3 ) up to 99,75 MY 2543'; calc: pi/4 * 8.24^2 * 7.95 * 6 = 2543.7. CONFLICT: S-WPD, S-EJC and S-UKC 2544 (rounding); S-ADAC1 and S-ADAC2 '2495 ccm' (likely the later 2499 cm3 engine); the ROM holds no traced displacement constant" }
+rod_length       = { v = 138.2, unit = "mm", label = "FACT", src = "S-WM97-25SPEC connecting rod 'Length (centre-centre) 138.06-138.4 mm' (FACT for the range); calc: midpoint 138.23, rounded. A 0.34 mm tolerance is wide and may be a misprint of 138.06-138.14; the prototype's 138.1 (tests/cycle_calibrated.rs:33) fits either reading" }
+compression      = { v = 9.7, label = "FACT", src = "S-WM97-25SPEC 'Compression ratio 9,7:1' (ST200 10,25:1); S-FB, S-UKC and S-FC agree" }
+chamber_volume   = { v = 44.5, unit = "cm3", label = "FACT", src = "S-WM97-25SPEC 'Combustion chamber volume 44.5±1.5 cc' (head only); calc: swept 423.9 cm3 per cylinder / (9.7 - 1) = 48.7 cm3 total clearance, so about 4 cm3 in the gasket and piston" }
+firing_order     = { v = [1, 4, 2, 5, 3, 6], label = "FACT", src = "S-WM97-25SPEC 'Firing order 1-4-2-5-3-6'; S-FB; S-RR; RUTH ROM firing table S-ROM 1:2BB0 = 01 04 02 05 03 06 (repeated at 1:2C3D), injector channel = cylinder - 1 (0:3D0B, 0:3D3A)" }
+bank_of_cylinder = { v = [1, 1, 1, 2, 2, 2], label = "INFERENCE", src = "S-RR 'The first one on the passenger's side has cylinders 1, 2, and 3 ... the second one on the driver's side has cylinders 4, 5, and 6' (US terms; on the transverse Mondeo 1-3 is the rear (firewall) bank per forum snippets, no Ford of Europe diagram); RUTH ROM per-cylinder group bytes S-ROM 1:2BBF = 00 00 00 02 02 02 with group count 1:3717 = 02 (FACT bytes; that the groups are the banks is INFERENCE)" }
+valves_per_cyl   = { v = 4, label = "FACT", src = "S-WM97-25DESC '2,5 liter 24-valve V6'" }
+intake_valve_d   = { v = 32, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Valve head diameter, inlet 32 mm'" }
+exhaust_valve_d  = { v = 26, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Valve head diameter, outlet 26 mm'" }
+
+[cam]
+lift_in  = { v = 9.80, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Theoretical valve lift without play' inlet (primary) and inlet (secondary) '9.80 mm'. The same page gives cam lift 4.79 mm and 'Cam follower ratio 1,8:1', which multiply to 8.62 mm, not 9.80 (CONFLICT within the page; 9.80 is the printed valve lift)" }
+lift_ex  = { v = 9.80, unit = "mm", label = "FACT", src = "S-WM97-25SPEC 'Theoretical valve lift without play' outlet '9.80 mm' (same CONFLICT as lift_in)" }
+ivo      = { unit = "deg", label = "UNKNOWN", src = "valve timing is not on S-WM97-25SPEC nor in the other sources found" }
+ivc_abdc = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value: docs/plans/evidence/engine-physics/proto.rs:452 and the Duratec rows of tests/cycle_calibrated.rs:33 (ivc_abdc 50.0); no source gives the timing" }
+evo_bbdc = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value: proto.rs:452 and tests/cycle_calibrated.rs:33 (evo_bbdc 50.0); no source gives the timing" }
+evc      = { unit = "deg", label = "UNKNOWN", src = "valve timing is not on S-WM97-25SPEC nor in the other sources found" }
+drive    = { v = "two timing chains, four overhead camshafts", label = "FACT", src = "S-WM97-25DESC 'Four overhead camshafts are driven by two timing chains'" }
+
+[induction]
+aspiration      = { v = "NA", label = "INFERENCE", src = "S-WM97-25DESC lists no turbocharger or supercharger among the engine components; not stated in words" }
+variable_intake = { v = true, label = "FACT", src = "S-WM97-25DESC 'an electronically controlled intake manifold runner control system to optimise torque and power output', '16 - Electric IMRC actuator'; the RUTH ROM has an IMRC monitor (P1512, P1513, P1516-P1520, P1537, P1538 at S-ROM 8:EC77-EFE0)" }
+manifold_volume = { v = 2.5, unit = "L", label = "INFERENCE", src = "placeholder, no source: about one displacement, as the BOA build's '3.0 L' override for the 2.9 (definitions/builds/t4j1-on-boa.toml) and the 5.0's 4.0 L (ford-302-ho-1989.toml); the IMRC's two runner paths are not modelled" }
+runner_length   = { unit = "mm", label = "UNKNOWN", src = "no source found (two runner lengths, switched by the IMRC)" }
+
+[ratings]
+standard        = { v = "ISO, flywheel", label = "INFERENCE", src = "S-WM97-25SPEC 'Engine power output (ISO)', 'Torque (ISO)'; 'flywheel' is the inferred part" }
+peak_power      = { v = 125, unit = "kW", rpm = 6250, label = "FACT", src = "S-WM97-25SPEC 'Engine power output (ISO) (kW) 125' at '6250'; S-WM97-25DESC 'develops 125 kW at 6250 rev/min'; S-UKC '125 kW / 170 PS @ 6250 rpm'" }
+peak_torque     = { v = 220, unit = "N*m", rpm = 4250, label = "FACT", src = "S-WM97-25SPEC 'Torque (ISO) (Nm) 220' at '4250'; S-ADAC1 agrees. CONFLICT: S-WPD '165 lb⋅ft (224 N⋅m) of torque at 4250 rpm' (the figure engine-physics.md §4.7 adopted; likely the US Contour rating)" }
+bmep_at_peak_tq = { v = 10.87, unit = "bar", label = "FACT", src = "calc: 4*pi*220 / 2.5437e-3 / 1e5 = 10.87 (11.07 with 224 N*m)" }
+max_rpm         = { v = 6925, unit = "rpm", label = "FACT", src = "S-WM97-25SPEC 'Engine speed limit (rev/min) 6925'. CONFLICT: S-FB 6936. The RUTH strategy's fuel cut is 7000 (S-ROM 1:6450 = 1:6452 = 0x1B58, cut at 0:3AD0-3AF1; the rpm unit is INFERENCE): a strategy limit, not the engine's" }
+idle_rpm        = { v = 725, unit = "rpm", label = "FACT", src = "S-WM97-25SPEC 'Idle speed (rev/min) 725±50'; the idle target is the strategy's (not traced in RUTH)" }
+
+[ratings.curve]
+label = "UNKNOWN"
+
+[fuel]
+octane_required = { v = 95, unit = "RON", label = "INFERENCE", src = "S-WM97-ZSPEC 'Fuel | Premium 95 RON unleaded' is the Zetec-E page of the same manual; the 2.5 page (S-WM97-25SPEC) gives no fuel grade. The V6 has a '24 - Service plug (octane adjustment)' (S-WM97-25DESC), so a lower grade is allowed with the plug changed" }
+
+[friction]
+model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
+a       = { v = 0.45, unit = "bar", label = "INFERENCE", src = "prototype value: docs/plans/evidence/engine-physics/proto.rs:452 gives the Duratec cf (0.45, 0.006, 0.05, 0.0010), as ford-cosworth-boa-2.9-24v.toml takes its 0.50 from proto.rs:451; not fitted to an idle balance. The calibrated Duratec rows (tests/cycle_calibrated.rs:176-177) ran the 5.0's fitted 0.810 instead" }
+b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example value; proto.rs:452" }
+c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example value; proto.rs:452" }
+d       = { v = 0.001, unit = "bar*s2/m2", label = "INFERENCE", src = "prototype value (proto.rs:452); S-XENG gives 8.5e-4" }
+inertia = { v = 0.16, unit = "kg*m2", label = "INFERENCE", src = "placeholder, no source: the BOA build's '0.18' override for the 2.9 (definitions/builds/t4j1-on-boa.toml) scaled by displacement, calc 0.18 * 2543 / 2935 = 0.156, rounded; includes the flywheel. Engine mass 165 kg (S-WM97-25DESC 'Weighing just 165 kg') does not give it" }
+
+[model]
+burn_ref       = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value for a 4-valve pent roof (proto.rs:452, tests/cycle_calibrated.rs:33, engine-physics.md §4.3); not fitted to this engine" }
+wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
+knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[sources]
+S-WM97-25SPEC = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01b_engine_2.5l/specifications/ (Mondeo 1997 workshop manual, 303-01B Engine 2.5L, specifications)"
+S-WM97-25DESC = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01b_engine_2.5l/description_and_operation/engine/"
+S-WM97-ZSPEC  = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01a_engine_vehicles_built_up_to_05-1998_1.6l-1.8l-2.0l/specifications/"
+S-ROM         = "research/09-calibrations/ATAFF/roms/RUTH.bin, read directly (bank:address; bank 1 at file offset 0x10000); static traces of 2026-11-24, nothing run"
+S-WPD         = "https://en.wikipedia.org/wiki/Ford_Duratec_V6_engine"
+S-EJC         = "https://s3-us-west-2.amazonaws.com/ejc-guidebook2/FORD/2_5_DURATEC_V6.HTML"
+S-FB          = "https://www.fordbook.ru/en/mondeo/2/main/instruction/tekhnicheskiye-kharakteristiki"
+S-UKC         = "https://www.ukcougar.club/pages/technical-specifications/"
+S-FC          = "https://www.fichacompleta.com.br/en/carros/comparativo/mondeo-glx-2-0-at-1997-vs-mondeo-ghia-2-5-v6-at-1999-vs-mondeo-glx-2-0-1996"
+S-ADAC1       = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/mondeo/ii/984599/ (2.5 V6 24V GT, 09/96-03/98)"
+S-ADAC2       = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/mondeo/ii/987469/ (2.5 V6 24V Ghia, 07/98-09/00)"
+S-RR          = "https://www.rerev.com/firing-orders/ford/2-5l-duratec/"
+S-XENG        = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

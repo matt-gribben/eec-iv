@@ -21,13 +21,15 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 8] = [
+const FILES: [&str; 10] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
+    "engines/ford-duratec-2.5-24v-v6.toml",
     "hardware/mustang-50-sefi-maf-1989.toml",
     "hardware/scorpio-cosworth-boa-ema100-1991.toml",
     "vehicles/mustang-50-t5-1989.toml",
+    "vehicles/mondeo-2.5-v6-mtx75-1997.toml",
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
 ];
@@ -102,6 +104,22 @@ fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
     let swept = std::f64::consts::PI / 4.0 * num("geometry.bore").powi(2) * num("geometry.stroke") * 6.0;
     assert!((swept / num("geometry.displacement") - 1.0).abs() < 0.01, "{swept} m3");
     assert!((num("geometry.displacement") - 4.0e-3).abs() < 1e-9);
+}
+
+/// ATAFF's engine and car (research/05-hardware-io/ataff-definition/): both resolve, with the six
+/// cylinders and the firing order the RUTH ROM holds (1:3716, 1:2BB0) and a five-speed gearbox.
+#[test]
+fn the_duratec_engine_and_mondeo_resolve() {
+    let s = set();
+    let d = s.get(Schema::Engine, "ford-duratec-2.5-24v-v6").unwrap();
+    let e = EngineDef::from_doc(d).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((e.cylinders, e.firing_order.clone()), (6, vec![1, 4, 2, 5, 3, 6]));
+    // Bore x stroke x 6 agrees with the stated displacement within 1 %.
+    let num = |p: &str| d.field(p).unwrap().si().unwrap();
+    assert!((e.displacement_m3() / num("geometry.displacement") - 1.0).abs() < 0.01, "{} m3", e.displacement_m3());
+    let v = VehicleDef::from_doc(s.get(Schema::Vehicle, "mondeo-2.5-v6-mtx75-1997").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(v.gears.len(), 5);
+    assert!((v.final_drive - 3.82).abs() < 1e-12);
 }
 
 #[test]
