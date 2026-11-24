@@ -1077,7 +1077,8 @@ struct Image {
     /// The code the identity walk reached (instruction starts), for lookup details.
     code: identity::CodeMap,
     /// How the session's ledgers relate to it on the definition side: `Registry::match_image`,
-    /// or `Registry::related` when the verified ledger has no definition (a stub).
+    /// or `Registry::related` when the verified ledger has no definition (a stub) or marks its
+    /// definition as known wrong for the image's member (`definition_differs`).
     ledger_match: LedgerMatch,
     /// The definition side of that match.
     matched: DefinitionMatch,
@@ -1086,6 +1087,10 @@ struct Image {
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
     ledger: Option<&'static StrategyLedger>,
+    /// That ledger withholds its definition from this image (F14,
+    /// [`StrategyLedger::withholds_definition`]): `has(Definition)` is false although the ledger
+    /// declares it.
+    definition_withheld: bool,
     /// Where that ledger (or EEC-V group) was found: beside the image's file, in the session's
     /// ledgers, or nowhere ([`library::locate`]).
     located: library::Located,
@@ -1100,9 +1105,10 @@ impl Image {
         self.ledger.map(|l| &l.profile)
     }
 
-    /// Whether the verified ledger declares `c`.
+    /// Whether the verified ledger declares `c` for this image: `definition` not where the
+    /// ledger withholds it (F14).
     fn has(&self, c: Capability) -> bool {
-        self.profile().is_some_and(|p| p.has(c))
+        self.profile().is_some_and(|p| p.has(c)) && !(c == Capability::Definition && self.definition_withheld)
     }
 
     fn contains(&self, addr: u16, len: usize) -> bool {
@@ -1478,9 +1484,12 @@ impl Session {
         let ledger = located.ledger();
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
-        // (ledger-format.md §14.7).
+        // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
+        // it (`definition_differs`, §4.2, §5.2, F14): it is served no definition, and `info`'s
+        // capabilities leave `definition` out (`Image::has`).
+        let withheld = ledger.is_some_and(|l| l.withholds_definition(&bytes, &id.calibration.to_string()));
         let ledger_match = match ledger {
-            Some(l) if l.definition.is_some() => LedgerMatch::Verified(l),
+            Some(l) if l.definition.is_some() && !withheld => LedgerMatch::Verified(l),
             _ => registry.related(&cpu.bus, &map, &id),
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
@@ -1499,6 +1508,7 @@ impl Session {
             matched,
             definition,
             ledger,
+            definition_withheld: withheld,
             located,
             phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
         });

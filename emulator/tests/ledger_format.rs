@@ -326,6 +326,27 @@ fn member_for_breaks_calibration_ties() {
     assert_eq!(l2.member_for(&file, "0000000000000000").map(|m| m.id.as_str()), Some("a3m1"));
 }
 
+/// §5.2, F14: `definition_differs = true` marks a member the ledger's definition is known wrong
+/// for. It is refused on the reference member (whose bytes the definition is FACT for) and
+/// together with `definition_checked = true`; on any other member it loads, and is false when
+/// absent.
+#[test]
+fn definition_differs_is_refused_on_the_reference_member_or_when_checked() {
+    let member = |id: &str| format!("[members.{id}]\n");
+    let differs = |id: &str| edit(text(), &member(id), &format!("{}definition_differs = true\n", member(id)));
+    let l = parse(&differs("dantob-a9l")).unwrap_or_else(|r| panic!("{r}"));
+    assert!(l.member("dantob-a9l").unwrap().definition_differs);
+    assert!(l.members.iter().filter(|m| m.id != "dantob-a9l").all(|m| !m.definition_differs));
+    assert!(parse(text()).unwrap().members.iter().all(|m| !m.definition_differs), "absent means false");
+    let r = refused(&differs("openeec-a9l"), "members.openeec-a9l.definition_differs", "definition_differs on the reference member");
+    assert_eq!(r.problems.len(), 2, "the reference member is also checked: {r}");
+    refused(&differs("openeec-a9l"), "members.openeec-a9l.definition_differs", "definition_differs with definition_checked = true");
+    // a9m is checked (tests/identity.rs) and is not the reference.
+    let r = refused(&differs("a9m"), "members.a9m.definition_differs", "definition_differs with definition_checked = true");
+    assert_eq!(r.problems.len(), 1, "{r}");
+    refused(&edit(&differs("dantob-a9l"), "definition_differs = true", "definition_differs = 1"), "members.dantob-a9l.definition_differs", "expected true or false");
+}
+
 /// Each profile `Option` is `Some` exactly when its capability is declared.
 #[test]
 fn profile_options_follow_the_capability_list() {

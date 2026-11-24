@@ -1,0 +1,332 @@
+//! The ANY1 ledger (`research/09-calibrations/58665f2f/ledger.toml`, EDIS E4 step S1): the first
+//! native EDIS strategy loads from the repository library with its code signature, each member
+//! image opens through the ledger beside it (`58665f2f/roms/`), its reference
+//! data are ANY1.bin's bytes, its spark-table lookups confirm its definition, the key cycle keeps
+//! its KAM, and the four members whose axes differ (F14, `definition_differs`) get no definition.
+//! Research: `research/05-hardware-io/edis-native/ANY1.md` (§9.1, §9.6, §9.7).
+
+mod common;
+
+use eec_emu::cpu::Cpu;
+use eec_emu::identity::{self, CodeSignature};
+use eec_emu::ledger::{Capability, LedgerMatch, Registry, StrategyLedger};
+use eec_emu::machine_with_rom;
+use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::session::{Command, RunLength, Session, Value};
+use eec_emu::tables::{self, TableCursor, Width};
+
+/// ANY1's strategy key (`[identity] key`).
+const ANY1: &str = "v3-58665f2f230dd1ef";
+/// The members, by catch code, and their member ids.
+const MEMBERS: [&str; 8] = ["ANY1", "GUM0", "HAG0", "KIP0", "LAG0", "M3Y", "NAP2", "RAT1"];
+/// The members whose RPM and Load normalisers differ from ANY1.bin's (ANY1.md §9.7).
+const DIFFERS: [&str; 4] = ["KIP0", "LAG0", "M3Y", "RAT1"];
+/// The four part-throttle spark tables, one call site, 8 × 10 each (ANY1.md §9.6).
+const SPARK: [u16; 4] = [0xD09E, 0xD0EE, 0xD13E, 0xD18E];
+
+/// The repository's ledgers, read at run time as the tools read a library folder.
+fn registry() -> &'static Registry {
+    common::library()
+}
+
+fn any1(reg: &'static Registry) -> &'static StrategyLedger {
+    reg.by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
+}
+
+/// The member image of `catch`, relative to `common::corpus()`: the ledger names it relative to
+/// its own folder (`roms/<catch>.bin`).
+fn rel(catch: &str) -> String {
+    let l = any1(registry());
+    let m = l.members.iter().find(|m| m.catch.as_deref() == Some(catch)).unwrap_or_else(|| panic!("no member {catch}"));
+    assert_eq!(m.image, format!("roms/{catch}.bin"));
+    common::member_path(&l.source, &m.image)
+}
+
+fn image(catch: &str) -> Option<Vec<u8>> {
+    common::required(&rel(catch))
+}
+
+/// The image's real path, so a session finds the ledger beside it (ledger-format.md §5.1).
+fn real(catch: &str) -> String {
+    common::corpus().join(rel(catch)).to_str().unwrap().into()
+}
+
+fn member_id(catch: &str) -> String {
+    format!("eecanalyzer-{}", catch.to_lowercase())
+}
+
+/// The ANY1 ledger loads as a verified ledger with its code signature and exactly the
+/// capabilities the format can take today; all eight members share the key, and ANY1.bin is
+/// verified to it.
+#[test]
+fn any1_ledger_loads_with_its_capabilities() {
+    let reg = registry();
+    let l = any1(reg);
+    assert_eq!(l.strategy, "58665f2f");
+    assert_eq!(l.short_name, "ANY1");
+    // Named change per step: the list grows as each step declares a capability.
+    assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle]);
+    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
+    assert!(l.definition.is_some());
+    let sig = l.signature.as_ref().expect("code.sig");
+    assert_eq!((sig.name.as_str(), sig.key.to_string()), ("58665f2f", ANY1.to_string()));
+    assert_eq!(l.members.iter().map(|m| m.catch.as_deref().unwrap()).collect::<Vec<_>>(), MEMBERS);
+    assert_eq!(l.reference_member().id, "eecanalyzer-any1");
+    assert_eq!(l.members.iter().filter(|m| m.definition_differs).map(|m| m.catch.as_deref().unwrap()).collect::<Vec<_>>(), DIFFERS);
+    for catch in MEMBERS {
+        let Some(rom) = image(catch) else { return };
+        let cpu = machine_with_rom(&rom).unwrap();
+        let map = identity::code_map(&cpu.bus);
+        let id = identity::identify_with(&cpu.bus, &map);
+        assert_eq!(id.key().to_string(), ANY1, "{catch}");
+        assert!(matches!(reg.match_image(&cpu.bus, &map, &id), LedgerMatch::Verified(v) if v.key == l.key), "{catch}");
+        let m = l.member_for(&rom, &id.calibration.to_string()).unwrap();
+        assert_eq!(m.id, member_id(catch));
+        if catch == "ANY1" {
+            // The signature is current: ANY1.bin's reached code under this build's scheme.
+            assert_eq!(sig, &CodeSignature::of(&cpu.bus, &map, "58665f2f", id.key()), "regenerate 58665f2f/code.sig (identity_groups --signatures)");
+        }
+    }
+    let Some(rom) = image("ANY1") else { return };
+    let mut s = Session::with_registry(reg);
+    let info = s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())));
+    assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
+    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle"].map(|c| Value::Str(c.into())).to_vec())));
+}
+
+/// Every function and scalar `reference` is ANY1.bin's bytes (the check of
+/// `edis-native/tools/check_drafts.py`): a function's pairs up to and including the ROM's X
+/// terminator, as `tables::read_function` reads them; a scalar's `count` values, signed when the
+/// entry is; every table lies inside the image.
+#[test]
+fn any1_references_equal_its_image() {
+    let reg = registry();
+    let l = any1(reg);
+    let Some(rom) = image("ANY1") else { return };
+    let cpu = machine_with_rom(&rom).unwrap();
+    let raw = |a: u16, w: Width| match w {
+        Width::Byte => cpu.bus.peek8(a) as u16,
+        Width::Word => cpu.bus.peek16(a),
+    };
+    let mut checked = 0;
+    for f in &l.functions {
+        let Some(r) = &f.reference else { continue };
+        let w = f.def.width;
+        let (step, half) = if w == Width::Byte { (2, 1) } else { (4, 2) };
+        let got: Vec<(u16, u16)> = (0..r.len() as u16).map(|i| (raw(f.def.addr + i * step, w), raw(f.def.addr + i * step + half, w))).collect();
+        assert_eq!(&got, r, "function.{}", f.id);
+        let end = match (f.def.x_signed, w) {
+            (false, _) => 0,
+            (true, Width::Byte) => 0x80,
+            (true, Width::Word) => 0x8000,
+        };
+        assert_eq!(r.last().map(|p| p.0), Some(end), "function.{}: the reference ends at the X terminator", f.id);
+        let rf = tables::read_function(&cpu.bus, f.def.addr, w, f.def.x_signed, f.def.y_signed);
+        assert_eq!(rf.len(), r.len(), "function.{}: read_function reads {} pairs", f.id, rf.len());
+        checked += 1;
+    }
+    for s in &l.scalars {
+        let (Some(r), Some(a), Some(w)) = (&s.reference, s.addr, s.width) else { continue };
+        let size = if w == Width::Byte { 1 } else { 2 };
+        let got: Vec<i64> = (0..s.count as u16)
+            .map(|i| {
+                let v = raw(a + i * size, w) as i64;
+                match (s.signed, w) {
+                    (true, Width::Byte) => v as u8 as i8 as i64,
+                    (true, Width::Word) => v as u16 as i16 as i64,
+                    _ => v,
+                }
+            })
+            .collect();
+        assert_eq!(&got, r, "scalar.{}", s.id);
+        checked += 1;
+    }
+    for t in &l.tables {
+        let n = t.def.nrows() * t.def.ncols();
+        assert!(t.def.addr >= 0x2000 && t.def.addr as usize + n <= 0x2000 + rom.len(), "table.{} lies inside the image", t.id);
+    }
+    assert!(checked > 40, "{checked} references checked");
+}
+
+/// Runs `cpu` for `secs` with the table cursor observing.
+fn run(cpu: &mut Cpu, cursor: &mut TableCursor, secs: f64) {
+    let end = cpu.states + (secs * STATES_PER_SECOND as f64) as u64;
+    while cpu.states < end {
+        cursor.observe(cpu);
+        cpu.step();
+    }
+}
+
+/// Run `lookups_1500` of ANY1.md §9.6: a held PIP square wave of 3 per revolution at 1500 RPM
+/// from 0.3 s, ECT 0x100, ACT 0x180 and MAF 0x180 counts, every other A/D 0x200 and every HSI
+/// line high (STI open), for 6 s. Returns the cursor.
+fn lookups_1500(rom: &[u8]) -> TableCursor {
+    let mut cpu = machine_with_rom(rom).unwrap();
+    let sps = STATES_PER_SECOND as f64;
+    let p = &mut cpu.bus.periph;
+    p.ad_inputs[8] = 0x100;
+    p.ad_inputs[9] = 0x180;
+    p.ad_inputs[6] = 0x180;
+    let half = (sps * 60.0 / (1500.0 * 3.0) / 2.0).round() as u64;
+    let (mut at, end) = (cpu.states + (0.3 * sps) as u64 + 1000, cpu.states + (6.0 * sps) as u64);
+    while at < end {
+        cpu.bus.periph.schedule_hsi_edge(at, 0, true);
+        cpu.bus.periph.schedule_hsi_edge(at + half, 0, false);
+        at += 2 * half;
+    }
+    let mut cursor = TableCursor::for_image(&cpu.bus);
+    run(&mut cpu, &mut cursor, 6.0);
+    cursor
+}
+
+/// The definition is confirmed by the module's own lookups: at 1500 RPM the four part-throttle
+/// spark tables are each looked up with 10 columns inside 8 × 10, and every defined table that was
+/// looked up was looked up with its column count. The same run on GUM0, HAG0 and NAP2 (whose
+/// normalisers equal ANY1.bin's, ANY1.md §9.7) decides their `definition_checked`, so the ledger
+/// and this test cannot drift.
+#[test]
+fn any1_definition_is_confirmed_by_its_lookups() {
+    let reg = registry();
+    let l = any1(reg);
+    let def = l.definition.as_ref().unwrap();
+    for catch in ["ANY1", "GUM0", "HAG0", "NAP2"] {
+        let Some(rom) = image(catch) else { return };
+        let cursor = lookups_1500(&rom);
+        let spark_ok = SPARK.iter().all(|&a| cursor.get(a).is_some_and(|h| h.ncols == 10 && (0.0..=7.0).contains(&h.row) && (0.0..=9.0).contains(&h.col) && h.max_row <= 7));
+        let looked: Vec<_> = def.tables.iter().filter_map(|t| tables::confirmed(t, &cursor).map(|c| (t.addr, c))).collect();
+        let confirmed = spark_ok && looked.iter().all(|&(_, c)| c);
+        eprintln!("{catch}: spark {:?}; defined tables looked up {looked:X?}", SPARK.map(|a| cursor.get(a).map(|h| (h.ncols, h.row, h.col, h.count))));
+        if catch == "ANY1" {
+            assert!(spark_ok, "ANY1.bin looks up its four spark tables with 10 columns inside 8 x 10");
+            assert!(looked.iter().all(|&(_, c)| c), "every defined table looked up is confirmed: {looked:X?}");
+        }
+        let m = l.member(&member_id(catch)).unwrap();
+        assert_eq!(m.definition_checked, confirmed, "{catch}: definition_checked against its run");
+    }
+}
+
+/// `key_cycle` is accepted for ANY1.bin through a session on the repository library, and keeps
+/// exactly the ledger's KAM: 0x0700-0x07FF as the module left it, 0x0024-0x06FF cleared
+/// (ANY1.md §9.1: the reset clears 0x0024-0x06FF).
+#[test]
+fn any1_key_cycle_keeps_kam() {
+    let Some(rom) = image("ANY1") else { return };
+    let mut s = Session::with_registry(registry());
+    s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
+    let read = |s: &mut Session, from: u16, to: u16| -> Vec<Value> {
+        let r = s.execute(Command::Read { addr: from, len: to - from + 1 }).unwrap();
+        r.get("bytes").and_then(Value::as_list).unwrap().to_vec()
+    };
+    let kam = read(&mut s, 0x0700, 0x07FF);
+    assert!(kam.iter().any(|b| b.as_f64() != Some(0.0)), "the module has written its KAM");
+    let ram = read(&mut s, 0x0024, 0x06FF);
+    assert!(ram.iter().any(|b| b.as_f64() != Some(0.0)), "the module has written its RAM");
+    s.execute(Command::KeyCycle).unwrap();
+    assert_eq!(read(&mut s, 0x0700, 0x07FF), kam, "KAM kept");
+    assert!(read(&mut s, 0x0024, 0x06FF).iter().all(|b| b.as_f64() == Some(0.0)), "RAM below the KAM cleared");
+}
+
+/// F14: KIP0, LAG0, M3Y and RAT1 are verified to the ANY1 ledger (their member is named), but the
+/// definition side is the related search, which skips their own key, so they get no definition:
+/// `definition` gives its no-definition answer, `lookups` names no table, and `undefined` and
+/// `lookup_details` answer without one; `info.capabilities` leaves `definition` out while the
+/// `ledger` response keeps the ledger's own list. ANY1.bin and the other three get the verified
+/// definition. The `strategy` response marks exactly the four members.
+#[test]
+fn a_member_whose_definition_differs_gets_no_definition() {
+    let reg = registry();
+    let detail = Session::with_registry(reg).strategy_value(ANY1).unwrap();
+    let marked: Vec<String> = detail
+        .get("members")
+        .and_then(Value::as_list)
+        .unwrap()
+        .iter()
+        .filter(|m| {
+            let d = m.get("definition_differs");
+            assert!(matches!(d, None | Some(Value::Bool(true))), "written only when set: {d:?}");
+            d.is_some()
+        })
+        .map(|m| m.get("catch").and_then(Value::as_str).unwrap().to_string())
+        .collect();
+    assert_eq!(marked, DIFFERS);
+    let all = ["definition", "cal", "labels", "key_cycle"].map(|c| Value::Str(c.into())).to_vec();
+    for catch in MEMBERS {
+        let Some(rom) = image(catch) else { return };
+        let mut s = Session::with_registry(reg);
+        let info = s.execute(Command::Load { path: real(catch), image: rom }).unwrap();
+        assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{catch}");
+        let differs = DIFFERS.contains(&catch);
+        let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str).unwrap().to_string();
+        let l = s.ledger_value().unwrap();
+        assert_eq!((l.get("key"), l.get("member")), (Some(&Value::Str(ANY1.into())), Some(&Value::Str(member_id(catch)))), "{catch}");
+        s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
+        let lookups = s.execute(Command::Lookups).unwrap();
+        let tables = lookups.get("tables").and_then(Value::as_list).unwrap().to_vec();
+        assert!(!tables.is_empty(), "{catch}: tables were looked up");
+        let named = tables.iter().filter(|t| t.get("name") != Some(&Value::Null)).count();
+        let d = s.execute(Command::Definition).unwrap();
+        assert_eq!(l.get("capabilities"), Some(&Value::List(all.clone())), "{catch}: the ledger's own list");
+        let served: Vec<Value> = all.iter().filter(|c| !differs || c.as_str() != Some("definition")).cloned().collect();
+        assert_eq!(info.get("capabilities"), Some(&Value::List(served)), "{catch}: what the image is served");
+        if differs {
+            assert_ne!(kind, "verified", "{catch}");
+            assert_eq!(info.get("definition"), Some(&Value::Null), "{catch}");
+            assert_eq!((d.get("name"), d.get("tables").and_then(Value::as_list).map(<[Value]>::len)), (Some(&Value::Null), Some(0)), "{catch}");
+            assert_eq!(named, 0, "{catch}: lookups name no table");
+        } else {
+            assert_eq!(kind, "verified", "{catch}");
+            assert!(info.get("definition").and_then(Value::as_str).is_some(), "{catch}");
+            assert!(named > 0, "{catch}: lookups name the defined tables");
+        }
+        // The other definition consumers take the missing definition without a panic.
+        s.execute(Command::Undefined { details: true }).unwrap();
+        let _ = s.execute(Command::LookupDetails { addr: SPARK[1], kind: None });
+        // Capabilities other than the definition still apply.
+        assert!(s.execute(Command::KeyCycle).is_ok(), "{catch}: key_cycle");
+    }
+}
+
+/// F14 follows the image, not its path: KIP0 copied to a folder of its own, (1) alone, is found
+/// through the library by its key, and (2) with an extends ledger written beside it
+/// (`library::write_ledger_for`; its own member repeats KIP0's sha256 without the mark) is read
+/// beside it. Neither is served a definition, and neither match is verified. ANY1.bin copied the
+/// same way keeps its definition.
+#[test]
+fn a_copy_of_a_differing_member_gets_no_definition() {
+    use eec_emu::library::{self, RegistryLibrary};
+    let reg = registry();
+    for catch in ["KIP0", "ANY1"] {
+        let Some(rom) = image(catch) else { return };
+        let dir = std::env::temp_dir().join(format!("eec-any1-copy-{catch}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(format!("{catch}.bin"));
+        std::fs::write(&file, &rom).unwrap();
+        let open = |state: &str| {
+            let mut s = Session::with_registry(reg);
+            let info = s.execute(Command::Load { path: file.to_str().unwrap().into(), image: rom.clone() }).unwrap();
+            assert_eq!(info.get("ledger_state"), Some(&Value::Str(state.into())), "{catch}");
+            assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())), "{catch}");
+            let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str).unwrap().to_string();
+            let has = info.get("capabilities").and_then(Value::as_list).unwrap().iter().any(|c| c.as_str() == Some("definition"));
+            if catch == "KIP0" {
+                assert_ne!(kind, "verified", "{catch} ({state})");
+                assert_eq!(info.get("definition"), Some(&Value::Null), "{catch} ({state})");
+                assert!(!has, "{catch} ({state})");
+            } else {
+                assert_eq!(kind, "verified", "{catch} ({state})");
+                assert!(info.get("definition").and_then(Value::as_str).is_some(), "{catch} ({state})");
+                assert!(has, "{catch} ({state})");
+            }
+        };
+        open("library");
+        let w = library::write_ledger_for(&file, &rom, &RegistryLibrary(reg), false).unwrap();
+        assert_eq!(w.form.name(), "extends", "{catch}");
+        let text = std::fs::read_to_string(&w.path).unwrap();
+        assert!(!text.contains("definition_differs"), "the child member repeats the sha256 without the mark: {text}");
+        open("beside");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

@@ -91,7 +91,9 @@ impl fmt::Display for Capability {
 }
 
 /// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
-/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
+/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile; "ui
+/// PIP pulses per revolution": half the ledger's `[features] cylinders` when it is 4, 6 or 8,
+/// else 4). Each site's code carries a gate comment naming
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "session undefined", "ui instruments tables and curves"]),
@@ -316,6 +318,12 @@ pub struct Member {
     pub calibration: String,
     pub fingerprint: String,
     pub definition_checked: bool,
+    /// The ledger's definition is known wrong for this image (F14: its axes' normalisers differ
+    /// from the reference image's), so neither the session nor the UI serves it the definition
+    /// (ledger-format.md §4.2, §5.2; [`StrategyLedger::withholds_definition`]). Refused on the
+    /// reference member and together with `definition_checked = true`; on an extends member
+    /// (§4.21) it means the same.
+    pub definition_differs: bool,
     pub meta: Meta,
 }
 
@@ -1742,6 +1750,20 @@ impl StrategyLedger {
         &self.members[self.reference]
     }
 
+    /// Whether the ledger withholds its definition from the image `file` (F14, ledger-format.md
+    /// §4.2, §5.2): it has a definition, and a member marked `definition_differs` is the image,
+    /// by its `sha256` or as [`StrategyLedger::member_for`] picks it. The sha256 clause covers an
+    /// extends ledger written beside a copy (§4.21), whose own member repeats the library
+    /// member's sha256 without the mark and is found first. The session's `load` and the UI's
+    /// open both ask here, so the image is served no definition by either.
+    pub fn withholds_definition(&self, file: &[u8], calibration: &str) -> bool {
+        if self.definition.is_none() || !self.members.iter().any(|m| m.definition_differs) {
+            return false;
+        }
+        let digest = crate::sha256::hex(file);
+        self.members.iter().any(|m| m.definition_differs && m.sha256.as_deref() == Some(digest.as_str())) || self.member_for(file, calibration).is_some_and(|m| m.definition_differs)
+    }
+
     pub fn function(&self, id: &str) -> Option<&FunctionEntry> {
         self.functions.iter().find(|f| f.id == id)
     }
@@ -2250,6 +2272,10 @@ impl<'a> StrategyRef<'a> {
                             ("fingerprint".into(), V::Str(m.fingerprint.clone())),
                             ("definition_checked".into(), V::Bool(m.definition_checked)),
                         ];
+                        // Only when set, so every other ledger's members keep their keys (F14).
+                        if m.definition_differs {
+                            v.push(("definition_differs".into(), V::Bool(true)));
+                        }
                         v.extend(meta_pairs(&m.meta));
                         V::Map(v)
                     })
@@ -3109,7 +3135,7 @@ impl<'t> Walker<'t> {
         let mut members = Vec::new();
         for (id, t, line) in self.entries("members", true) {
             let path = format!("members.{id}");
-            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "definition_differs"], true);
             let catch = self.catch(&path, t, line);
             let image = self.image(&path, t, line);
             let size = self.size(&path, t, line);
@@ -3120,8 +3146,12 @@ impl<'t> Walker<'t> {
             }
             let fingerprint = self.str_(&path, t, line, "fingerprint", true).unwrap_or_default();
             let definition_checked = self.bool_(&path, t, line, "definition_checked", true).unwrap_or(false);
+            let definition_differs = self.bool_(&path, t, line, "definition_differs", false).unwrap_or(false);
+            if definition_differs && definition_checked {
+                self.add(format!("{path}.definition_differs"), line_of(t, "definition_differs").unwrap_or(line), "definition_differs with definition_checked = true");
+            }
             let meta = self.meta(&path, t, line);
-            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, meta });
+            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, definition_differs, meta });
         }
         members
     }
@@ -3346,6 +3376,9 @@ impl<'t> Walker<'t> {
                 Some(i) => {
                     if members[i].sha256.is_none() {
                         self.add(format!("members.{r}.sha256"), members[i].meta.line, "the reference member needs a sha256");
+                    }
+                    if members[i].definition_differs {
+                        self.add(format!("members.{r}.definition_differs"), members[i].meta.line, "definition_differs on the reference member");
                     }
                     i
                 }

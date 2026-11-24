@@ -1,8 +1,9 @@
 //! The strategy ledgers of the research tree (`research/09-calibrations/*/ledger.toml` and the
 //! EEC-V `group.toml` files) as `Registry::load_dir` reads them: every EEC-IV key of the identity
-//! golden file has its ledger, GUFB declares every capability but `dcl`, no stub declares a capability
-//! except `dcl` on the two strategies the DCL research decoded (X1L and CBAZA), and loading them
-//! changes no gate (`docs/plans/ledger-format.md` §14.7, §4.19, tests E5 and E6).
+//! golden file has its ledger, GUFB declares every capability but `dcl`, ANY1 (58665f2f, EDIS E4)
+//! declares a subset of E4's capabilities, no stub declares a capability except `dcl` on the two
+//! strategies the DCL research decoded (X1L and CBAZA), and loading the stubs changes no gate
+//! (`docs/plans/ledger-format.md` §14.7, §4.19, tests E5 and E6).
 
 mod common;
 
@@ -14,6 +15,22 @@ use eec_emu::ledger::{Capability, Registry, StrategyLedger};
 
 /// The strategies with a DCL profile (dcl part 2): X1L (b35a6967) and CBAZA.
 const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
+/// ANY1 (58665f2f), the native EDIS ledger of EDIS E4: a verified ledger with a signature and a
+/// definition, whose capabilities grow step by step (its exact list is pinned in
+/// `ledger_any1.rs`).
+const ANY1_KEY: &str = "v3-58665f2f230dd1ef";
+/// The capabilities EDIS E4 may give ANY1.
+const E4_CAPS: [Capability; 9] = [
+    Capability::Definition,
+    Capability::Cal,
+    Capability::Labels,
+    Capability::KeyCycle,
+    Capability::SelfTest,
+    Capability::Bench,
+    Capability::Dashboard,
+    Capability::Engine,
+    Capability::Phase,
+];
 use eec_emu::session::{Command, PlantKind, Session, Value};
 
 fn research() -> PathBuf {
@@ -63,9 +80,11 @@ fn profile_side(l: &StrategyLedger) -> String {
 
 /// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
 /// golden file, with exactly its images as members, and the 14 EEC-V groups; GUFB's capabilities
-/// and every part of its ledger that a consumer reads equal the built-in ledger's; no other ledger
-/// declares a capability, has a profile, a definition or a signature, except the DCL profile of
-/// X1L and CBAZA (their only capability).
+/// and every part of its ledger that a consumer reads equal the built-in ledger's; ANY1 declares
+/// a subset of E4's capabilities, with a signature, a definition and its profile parts following
+/// its list; no other ledger declares a capability, has a profile, a definition or a signature,
+/// except the DCL profile of X1L and CBAZA (their only capability). Each capability's strategy
+/// list names exactly the ledgers that declare it, in registry order.
 #[test]
 fn catalogue_ledgers_load() {
     let reg = catalogue();
@@ -97,8 +116,27 @@ fn catalogue_ledgers_load() {
     assert!(gufb.description.catalogue.is_some());
     assert_eq!(gufb.description.applications[0].engine(), Some("ford-302-ho-1989"));
 
+    // ANY1: a verified ledger whose profile parts follow its list.
+    let any1 = reg.by_key(ANY1_KEY.parse().unwrap()).expect("the ANY1 ledger");
+    let p = &any1.profile;
+    assert!(!p.capabilities.is_empty() && p.capabilities.iter().all(|c| E4_CAPS.contains(c)), "ANY1 declares {:?}", p.capabilities);
+    assert!(any1.signature.is_some() && any1.definition.is_some());
+    assert_eq!(any1.definition.is_some(), p.has(Capability::Definition));
+    for (has, c) in [
+        (p.labels.is_some(), Capability::Labels),
+        (p.key_cycle.is_some(), Capability::KeyCycle),
+        (p.self_test.is_some(), Capability::SelfTest),
+        (p.bench.is_some(), Capability::Bench),
+        (p.dashboard.is_some(), Capability::Dashboard),
+        (p.engine.is_some(), Capability::Engine),
+        (p.phase.is_some(), Capability::Phase),
+        (p.dcl.is_some(), Capability::Dcl),
+    ] {
+        assert_eq!(has, p.has(c), "ANY1 {c}");
+    }
+
     // Every other ledger is a stub; X1L and CBAZA declare dcl and nothing else.
-    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key()) {
+    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key() && l.key != any1.key) {
         let p = &l.profile;
         let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
         let want: &[Capability] = if dcl { &[Capability::Dcl] } else { &[] };
@@ -112,14 +150,18 @@ fn catalogue_ledgers_load() {
         assert!(l.definition.is_none() && l.signature.is_none(), "{}", l.source);
         assert!(l.description.catalogue.is_some() && !l.description.applications.is_empty(), "{}", l.source);
     }
-    assert_eq!(reg.list_with(Capability::Engine), "GUFB (A9L)");
+    // Each capability's list: the ledgers that declare it, in registry order (folder byte order,
+    // so 58665f2f before GUFB): "58665f2f (ANY1) or GUFB (A9L)" where ANY1 declares it, else
+    // GUFB's alone. The stubs add none.
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
-        assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}: the stubs add none");
+        let want = if any1.profile.has(c) { format!("{} or {}", any1.title(), common::gufb_only().list_with(c)) } else { common::gufb_only().list_with(c) };
+        assert_eq!(reg.list_with(c), want, "{c}");
     }
+    assert_eq!(reg.list_with(Capability::Definition), "58665f2f (ANY1) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
-    assert_eq!(reg.cal_ledgers().len(), 1);
+    assert_eq!(reg.cal_ledgers().len(), 2, "GUFB and ANY1");
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present.
@@ -150,8 +192,10 @@ fn catalogue_ledgers_load() {
 }
 
 /// The responses that a stub could change: the definition match, the capability report and every
-/// gated command's refusal.
-fn gate_view(s: &mut Session) -> Vec<String> {
+/// gated command's refusal. Each refusal's list of strategies (`reg.list_with(c)`, which names ANY1
+/// where it declares `c`) is written as GUFB's alone (`gufb_only().list_with(c)`), so the view
+/// compares what the stubs change, not what ANY1 declares.
+fn gate_view(s: &mut Session, reg: &Registry) -> Vec<String> {
     let info = s.execute(Command::Info).unwrap();
     let mut out = vec![
         format!("{:?}", info.get("definition_match")),
@@ -162,6 +206,14 @@ fn gate_view(s: &mut Session) -> Vec<String> {
     ];
     for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
         out.push(format!("{:?}", s.execute(c)));
+    }
+    for line in &mut out {
+        for c in Capability::ALL {
+            let (lib, gufb) = (reg.list_with(c), common::gufb_only().list_with(c));
+            if !lib.is_empty() && lib != gufb {
+                *line = line.replace(&format!("not {lib} ("), &format!("not {gufb} ("));
+            }
+        }
     }
     out
 }
@@ -187,7 +239,7 @@ fn stubs_change_no_gate() {
         let b = dir.execute(Command::Load { path: path.into(), image: rom }).unwrap();
         assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
         assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
-        assert_eq!(gate_view(&mut gufb_only), gate_view(&mut dir), "{path}");
+        assert_eq!(gate_view(&mut gufb_only, common::gufb_only()), gate_view(&mut dir, reg), "{path}");
         let l = dir.ledger_value().unwrap();
         assert_eq!(l.get("key"), Some(&Value::Str(key.into())), "{path}");
         assert_eq!(l.get("capabilities"), Some(&Value::List(Vec::new())), "{path}");
@@ -200,7 +252,19 @@ fn stubs_change_no_gate() {
     let m = info.get("definition_match").unwrap();
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
-    assert!(dir.execute(Command::KeyCycle).unwrap_err().contains("not GUFB (A9L) (nearest verified: GUFB"));
+    assert!(dir.execute(Command::KeyCycle).unwrap_err().contains(&format!("not {} (nearest verified: GUFB", reg.list_with(Capability::KeyCycle))));
+    // The library's own refusals name ANY1 for exactly the capabilities it declares.
+    let any1 = reg.by_key(ANY1_KEY.parse().unwrap()).unwrap();
+    for (c, cmd) in [
+        (Capability::KeyCycle, Command::KeyCycle),
+        (Capability::Dashboard, Command::A9lReadings),
+        (Capability::SelfTest, Command::Codes),
+        (Capability::Engine, Command::Plant(PlantKind::Engine)),
+        (Capability::Bench, Command::Plant(PlantKind::Bench)),
+    ] {
+        let why = dir.execute(cmd).unwrap_err();
+        assert_eq!(why.contains("not 58665f2f (ANY1) or GUFB (A9L) ("), any1.profile.has(c), "{c}: {why}");
+    }
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();
     assert_eq!((l.get("key"), l.get("related")), (Some(&Value::Str(images[0].1.into())), Some(&Value::Str(common::gufb_key().to_string()))));

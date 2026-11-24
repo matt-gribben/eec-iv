@@ -5,7 +5,7 @@
 //! cargo run --release --example identity_groups                 # groups and folder splits
 //! cargo run --release --example identity_groups -- --dynamic     # also: executed vs walked code
 //! cargo run --release --example identity_groups -- --golden      # rewrite tests/data/identity-golden.tsv
-//! cargo run --release --example identity_groups -- --signatures  # rewrite research/09-calibrations/GUFB/code.sig
+//! cargo run --release --example identity_groups -- --signatures  # rewrite the code.sig of GUFB and 58665f2f (ANY1)
 //! ```
 //!
 //! For each group: the strategy id, the reached code, and each member's path (relative to
@@ -245,5 +245,12 @@ fn main() {
         let out = here.join("../research/09-calibrations/GUFB/code.sig");
         std::fs::write(&out, sig.to_bytes()).unwrap();
         println!("wrote {} ({} instructions)", out.display(), sig.entries.len());
+        // ANY1 (58665f2f), the reference image of the first native EDIS ledger; the signature's
+        // name is the ledger's `strategy`, as the loader requires.
+        let any1 = images.iter().find(|im| im.path == "58665f2f/roms/ANY1.bin").expect("eecanalyzer ANY1 in the catalog");
+        let sig = CodeSignature::of(&any1.bus, &any1.map, "58665f2f", any1.id.key());
+        let out = here.join("../research/09-calibrations/58665f2f/code.sig");
+        std::fs::write(&out, sig.to_bytes()).unwrap();
+        println!("wrote {} ({} instructions, key {})", out.display(), sig.entries.len(), any1.id.key());
     }
 }

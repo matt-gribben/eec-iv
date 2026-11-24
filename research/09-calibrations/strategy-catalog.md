@@ -945,8 +945,8 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Cylinders | 6 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
 | Aspiration | naturally aspirated | INFERENCE | GK |
-| Fuel metering | MAF: MAF-shaped curve 0xC02A changes a run when scaled; bench injectors: two bank-fire channels (ch6, ch7 twice per cycle) | INFERENCE | SCAN, SW, IGN |
-| Transmission | UNKNOWN | UNKNOWN | CT, MC |
+| Fuel metering | MAF (ad6, curve 0xC02A); barometer inferred from load at WOT (0xC2FA = 0); two HEGOs (ad11, ad4) | FACT | SCAN, SW, IGN |
+| Transmission | 4 images with no gearbox control (0xD71E = 0: ANY1, GUM0, HAG0, NAP2) and 4 that drive a converter clutch and a 3-4 shift solenoid (0xD71E = 2: KIP0, LAG0, M3Y, RAT1) | INFERENCE | CT, MC |
 | Part no. / module | UNKNOWN | UNKNOWN | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -955,7 +955,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 19200 group: DCL on; Go CART CCR 0x93 at 4d86 | FACT | DCL |
 | DUCE | none | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels and key cycle with KAM 0x0700-0x07FF; no plant, self-test decode or dashboard; native EDIS-6 with no plant profile | FACT | EMU, ID |
 
 - [IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.
 - Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].
