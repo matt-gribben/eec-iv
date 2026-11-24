@@ -150,6 +150,8 @@ fn byte_fn(rom: &[u8], addr: usize, x: i32) -> f64 {
 ///   88 °C (ECT 0, ACT about +152, after-start +328).
 /// - Hot and free running, from 60 s it is Nubase alone, 47 (752 rpm), and the engine idles
 ///   within 3 % of it: the plant follows the ROM's target once warm.
+/// - At the two routine checks that miss their band: 99 (1584 rpm) at `cold-start.routine` L11
+///   (5 s after a −7 °C start), and 71 (1136 rpm) at `stall.routine` L22 (5 s after the restart).
 #[test]
 fn any1_desired_idle_is_the_roms() {
     let Some(rom) = image() else { return };
@@ -180,6 +182,16 @@ fn any1_desired_idle_is_the_roms() {
     eprintln!("hot idle: Dsdrpm {got} ({} rpm), engine {rpm:.0} rpm", got as u32 * 16);
     assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
     assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
+    // The routines up to the check that misses: the text before L11, and before L22.
+    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 71)] {
+        let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
+        let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+        let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
+        assert_eq!(r.status, RunStatus::Finished, "{file}");
+        let got = h.cpu.bus.peek8(0x0176);
+        eprintln!("{file}: Dsdrpm {got} ({} rpm), engine {:.0} rpm", got as u32 * 16, h.engine.state.rpm);
+        assert_eq!(got, want, "{file}");
+    }
 }
 
 /// The fuel ANY1 asks for is the fuel the 4.0 gets, and its closed loop holds λ at 1.
@@ -415,8 +427,10 @@ fn routines_any1_highway() {
 /// just under 5202 rpm and L16 `wait until rpm >= 5500` times out (5206 rpm). L17 `expect airflow
 /// > 400` reads 379.5 kg/h: the 4.0 at 5206 rpm. L19 `expect lambda 0.75..0.98` reads 0.70: both
 /// banks have been at 0.70-0.71 since about 4400 rpm, where the module's Lambse steps from 0.91
-/// to 0.781. Through the whole pull λ is 0.90 of Lambse (0.727 against 0.898 at 1580 rpm), the
-/// ratio of the hot-air slope trim (0x0310, ANY1.md §11.1): the ROM's own full-load mixture.
+/// to 0.781. Through the whole pull λ is what the module asks within 1 %: Lambse with its hot-air
+/// slope trim, Lambse × 4096 / (4096 + [0x0310]) (ANY1.md §11.1; run in the S9 review: 0x0310
+/// 825 at 1675 rpm, 418-456 above 4400 rpm, asking 0.703-0.709 there), the ROM's own full-load
+/// mixture.
 #[test]
 fn routines_any1_wot_pull() {
     routine_on_any1("wot-pull.routine", 2, &[16, 17, 19]);

@@ -596,7 +596,9 @@ as in §8: the walked listing, its alignment with the annotated A9L listing (`to
 of 9826 instructions aligned, as before) and headless runs with `tools/any1run.rs`. Every run named
 here is in the "EDIS E4 step R1" block of `tools/any1_runs.sh`, and every number below is read from
 those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries are in `research/09-calibrations/58665f2f/ledger-draft.toml`, and
-`tools/check_drafts.py` checks each of them against the bytes (0 mismatches).
+`tools/check_drafts.py` checks each of them against the bytes (0 mismatches). §11.11 (the
+desired idle, EDIS E4 S9 review) is the exception: its runs are the emulator's own tests in
+`emulator/tests/engine_any1.rs`, which read the module's RAM on ANY1's own engine.
 
 Timer ticks are 2.4 µs: FACT that the ROM converts microseconds to its timer with ×0x6AAB / 65536
 (0x5944, §3). RPM × 4 is Ra6 (§9.2).

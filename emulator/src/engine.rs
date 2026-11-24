@@ -751,7 +751,10 @@ impl PulseLog {
     /// ages, so the result does not jump when the cycle's edge passes a pulse; with a pulse every
     /// half cycle (bank fire, once per revolution) or every quarter, the weights add to exactly
     /// two per cycle's worth at any phase. Each pulse counts for one cycle in all, so fuel is
-    /// kept over time, and a signal with no pulse for a cycle gives none (fuel cut).
+    /// kept over time, and a signal with no pulse for a cycle gives none (fuel cut). A lone
+    /// longer pulse peaks at twice its grams half a cycle after it ends, as if both pulses of
+    /// that cycle were as long (the mixture of the cylinders it feeds); a count of the cycle's
+    /// pulses would show it at once for a whole cycle.
     fn cycle_grams(&self, now: u64, cycle: f64) -> f64 {
         if !cycle.is_finite() || cycle <= 0.0 {
             return 0.0;

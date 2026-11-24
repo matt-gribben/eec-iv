@@ -510,7 +510,8 @@ S8's shot shows it.
   of two whenever the RPM changes, so the plant's λ jumped about 2× or 0.67× for a step. The
   weights add to exactly two pulses per cycle at a steady pulse every half cycle (or quarter), at
   any phase; each pulse counts for one cycle in all, so fuel is kept over time; a channel with no
-  pulse for a cycle gives none.
+  pulse for a cycle gives none. A lone longer pulse peaks at twice its grams half a cycle after it
+  ends (the mixture of the cylinders it feeds), where the count showed it once for a whole cycle.
 - Each pulse's width comes from the channel's edge ring `p.hso_edges[ch]` (`periph.rs:110-170`):
   a per-channel cursor on `total()` gives the edges pushed since the last step, and each falling
   edge is paired with the rising edge before it. Grams = `injector_grams(width − dead time)`. A
