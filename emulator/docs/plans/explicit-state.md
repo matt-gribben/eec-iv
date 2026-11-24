@@ -1,6 +1,6 @@
 # Plan: make the implicit state machines explicit
 
-**Status:** planned 2026-11-24. X1-X4 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6, §4.4, §5.4); X5-X8 not started.
+**Status:** planned 2026-11-24. X1-X7 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6, §4.4, §5.4, §6.1); X8 examined and left as it is, with its reasons (§6.1).
 
 Scope: places where a component's state is spread across several `bool` / `Option` fields (or across call sites), so that
 impossible combinations can be represented and the transition rules are not written down in one place. Each item turns
@@ -419,6 +419,45 @@ Verification:
   is.
 - `ui/src/machine.rs`: `resume_pc` + `skip_bp_at` (531-534) form a three-state latch (fresh / resting at a PC / armed to
   skip it) cleared in four places. Optional; do it only if X1-X3 leave the file in a state where it reads clearly.
+
+### 6.1 Built (2026-11-24)
+
+**X5** as planned: `enum Key { Off, Acc, On, Start(Hold) }`, private to `power.rs`. A START pressed again replaces
+its hold, as before.
+
+**X6**, two of the three targets:
+- One source for the mode, but not `Mode { Uart(Uart), Cart(Frame) }`: the UART state is not UART-only. A host
+  character on the wire (`uart.rx`) exists in CART mode too (it occupies the line until its end and is lost as
+  `LostReason::CartMode`), and the pause latch is checked after it. So `uart_mode` is gone and `Phase::Stopped`,
+  documented as UART mode, is `Phase::Uart`; `uart_mode()` reads the phase. `Cart::new` used to pair `uart_mode: false`
+  with the UART phase until its first reset; that pair no longer exists.
+- `Phase::Slot { n, io: SlotIo }` as planned. `PauseAt` became `FramePos` (Idle, Sync, slot n): where `start_phase`
+  starts and where a pause resumes.
+- `Frame::collided` deleted.
+
+**X7** as planned: `Receiver { Preamble, Block { rec, plan } }`. The public field `DclHost::current` became the
+accessor `current()`, the same type as `current.as_ref()`; `tests/dcl_link.rs` reads it twice.
+
+**X8: neither change made.**
+- `hsi_hold` + `hsi_hold_valid` is not a value with a validity flag but the hardware's data holding register and its
+  status bit (I/O status bit 2). FACT (`peek_sfr`, `read_sfr`): when the register empties it keeps its last capture,
+  and reads of 0x0D-0x0F return it. `Option<HsiEvent>` would read back zeros instead. A9L reads the time (0x0E,
+  `2544`) before the pins (0x0D, `2553`), and its warm-reboot flush reads 0x0D into R0 (`20f5`), so A9L would not
+  notice; other strategies might. The fields now say so in their docs.
+- `resume_pc` + `skip_bp_at` are not three exclusive states: `begin_run` copies `resume_pc` into `skip_bp_at` and keeps
+  it, so both are set until `run` takes the second. An enum would need a "resting and armed" variant and read worse than
+  the two documented fields.
+
+Verification, each item against the commit before it: `eec-bench` scripts through the old and new binaries, byte for
+byte, all identical after each item. They cover:
+- X1L and ZA0 over DCL: handshake, faults, PIDs, baud changes, KOEO, a command that restarts the link, a pause, a reset
+  and detach;
+- A9L: every key position and START release, the refusals, a reset with START held, a key cycle and KOEO;
+- the X4 EDIS and TFI scripts.
+
+The tests of each module ran after each item. After all four:
+`cargo test --workspace --exclude eec-ui --no-fail-fast` 569 passed, 3 ignored, 0 failed, the X4 outcome for every
+test by name; `cargo test -p eec-ui` 169 passed, 1 failed, as before (§2.5).
 
 ---
 
