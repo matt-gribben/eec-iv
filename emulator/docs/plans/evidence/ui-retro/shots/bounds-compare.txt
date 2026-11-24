@@ -86,3 +86,6 @@
 86-edis-own-engine: same (21 panels)
 87-edis-koer: same (15 panels)
 88-edis-koeo-engine: same (15 panels)
+89-edis-dash-warm-up: same (5 panels)
+90-edis-dash-closed-loop: same (5 panels)
+91-edis-open-loop-high-load: same (21 panels)
