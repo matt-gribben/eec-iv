@@ -739,11 +739,12 @@ fn cal_curves_equal_the_old_stub() {
 
 /// D1: `cal:` resolves through the registry's views exactly as through GUFB's view alone, and a
 /// build naming the wrong strategy for the catch code is refused on `strategy`. The library's cal
-/// ledgers are ANY1's (EDIS E4 S1) and GUFB's, in registry order; ANY1's changes no A9L build.
+/// ledgers are VET1's (its engine profile), ANY1's (EDIS E4 S1) and GUFB's, in registry order;
+/// neither VET1's nor ANY1's changes an A9L build.
 #[test]
 fn cal_resolves_through_the_registry() {
     let views = common::library().cal_ledgers();
-    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["58665f2f", "GUFB"], "the ledgers that declare cal");
+    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "GUFB"], "the ledgers that declare cal");
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let a = defs_set().build("a9l-stock", &refs).unwrap();
     let b = defs_set().build("a9l-stock", &[&common::gufb_cal()]).unwrap();
