@@ -2998,8 +2998,8 @@ pub(crate) mod tests {
     /// U1: ANY1 opens through the ledger beside it with its definition, its pin names (A/D, HSI,
     /// LSO, BIDI and HSO) and its key cycle: the key Off then On keeps the KAM 0x0700-0x07FF and
     /// clears the RAM below it. Key cycle, Codes and the STI switch are enabled (S3: ANY1
-    /// declares self_test), and so is the Vehicle selector's Bench (S4: ANY1 declares bench); the
-    /// Dashboard and Engine give their capability tooltips.
+    /// declares self_test), so is the Vehicle selector's Bench (S4: ANY1 declares bench), and so
+    /// is the Dashboard (S5: ANY1 declares dashboard); Engine gives its capability tooltip.
     #[test]
     fn any1_opens_with_its_definition_labels_and_key_cycle() {
         let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
@@ -3018,10 +3018,8 @@ pub(crate) mod tests {
         // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
         assert!(m.enabled(Command::KeyCycle));
         assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
-        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench)), (Ok(()), Ok(()), Ok(())));
-        for (c, why) in [(Control::Dashboard, "No dashboard profile for this strategy"), (Control::VehicleEngine, "No engine profile for this strategy")] {
-            assert_eq!(m.gate(c), Err(why), "{c:?}");
-        }
+        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench), m.gate(Control::Dashboard)), (Ok(()), Ok(()), Ok(()), Ok(())));
+        assert_eq!(m.gate(Control::VehicleEngine), Err("No engine profile for this strategy"));
         m.break_on.watchdog = false;
         m.run(u64::MAX, 2 * STATES_PER_SECOND, || false);
         let ram = |m: &Machine, r: std::ops::RangeInclusive<u16>| r.map(|a| m.cpu.as_ref().unwrap().bus.peek8(a)).collect::<Vec<u8>>();

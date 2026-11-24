@@ -298,7 +298,9 @@ INFERENCE, UNKNOWN, CONFLICT), used in `[application.*]`, `[features]` and `[cat
 `{ pin, display, aliases, label, src, conflict, note }`. `pin` and `label` are required.
 
 **Mapping lines.** In `[readings]`, `[phase]` and the reference keys of `[self_test]`, `[bench]`
-and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with no label.
+and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with no label. A flag
+role of `[readings]` may also be written `"!ram.<id>"` (F11, §4.13); no other mapping line takes
+the `!`.
 
 - The claim's label is the label of the entry it names.
 - A mapping line only says which entry plays the role.
@@ -777,7 +779,8 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
-Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
+Each line is `role = "ram.<id>"`. The roles are fixed by the consumers. Every role is required
+but `fuel_in_sync`.
 
 | Role | Kind | The entry must have | `A9lReadings` field | GUFB |
 |---|---|---|---|---|
@@ -785,7 +788,7 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | `cranking` | flag | `bit` or `flag` | `cranking` | `ram.cranking` |
 | `underspeed` | flag | | `underspeed` | `ram.underspeed` |
 | `synced` | flag | | `synced` | `ram.synced` |
-| `fuel_in_sync` | flag | | `fuel_in_sync` | `ram.fuel_in_sync` |
+| `fuel_in_sync` | flag, optional | | `fuel_in_sync` (false without the role) | `ram.fuel_in_sync` |
 | `ect_f` | number | unit `"°F"` | `ect_f` | `ram.ect` |
 | `act_f` | number | unit `"°F"` | `act_f` | `ram.act` |
 | `vbat` | number | unit `"V"` | `vbat` | `ram.vbat` |
@@ -802,6 +805,18 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 - The UI's MAF readout in kg/h is the scaled value of the same entry (`ram.maf`: × 0.3168,
   `"kg/h"`). This replaces the literal at `instruments.rs:296`.
 - The loader checks each role's kind and unit, and names the role on a mismatch.
+- **Optional role (F3).** `fuel_in_sync` may be left out: a strategy with no sequential-fuel flag
+  (ANY1: nothing sets R2E.7, FACT) names none. `A9lReadings.fuel_in_sync` is then false, the
+  session's `a9l_readings` writes `null`, and the UI draws the Sequential lamps disabled ("No such
+  flag in this strategy"). A line that is present must still name a flag.
+- **Inverted flag (F11).** A flag role may be written `"!ram.<id>"`: the reading is the inverse of
+  the entry's bit. ANY1 maps `closed_loop = "!ram.olflg"`, its open-loop flag R98.2.
+  `ledger::split_invert` is the one parser of the form. `mapping` checks kind and existence on
+  the text after the `!` and keeps the line's text; the role goes into
+  `DashboardProfile.inverted`, and `A9lReadings::read_with` reads every flag through
+  `DashboardProfile::flag`. The `!` on a number or raw role is refused at its line ("! only on a
+  flag"), declared capability or not; `[phase]` takes no `!` ("no ! form in [phase]"): a chain item
+  uses `clear` and `unless` instead (§4.17).
 
 ### 4.14 `[self_test]`
 
@@ -1349,7 +1364,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
 | `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`, and `key` with `off` or `acc`; routine `key cycle` (`RoutineHost::key_cycle`) and `key off`/`key acc` (`RoutineHost::set_key`) in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K, routine key cycle, and the key switch's Off and Acc (toolbar, Run menu, rotary, `[`; site "ui key switch"); `eec-run --prerun` | refused; the key's On and Start need no KAM and stay available | `No key-cycle profile for this strategy` |
 | `self_test` | `[self_test] sto` naming a signal on an `lso` or `hso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
-| `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
+| `dashboard` | `[readings]` with every required role of §4.13 (all but `fuel_in_sync`), each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15 but the two optional ones; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `koeo_hsi_low` signal on an `hsi` pin, and `idm` on an `hsi` pin with `koeo_idm_half_period_states`; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |

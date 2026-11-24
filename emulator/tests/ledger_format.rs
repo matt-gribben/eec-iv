@@ -225,7 +225,8 @@ fn declared_capability_needs_its_fields() {
         no_defs = edit(&no_defs, &format!("[function.{}]\n", f.id), &format!("[function.{}]\ndefinition = false\n", f.id));
     }
     cases.push((no_defs, Capability::Definition, "at least one [table.*] or [function.*] in the definition".into()));
-    for role in ["rpm", "cranking", "underspeed", "synced", "fuel_in_sync", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
+    // fuel_in_sync is optional (EDIS E4 S5, fuel_in_sync_is_optional), so it is not in this list.
+    for role in ["rpm", "cranking", "underspeed", "synced", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
         cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
     }
     // A reading of the wrong kind or unit.
@@ -271,6 +272,73 @@ fn declared_capability_needs_its_fields() {
     let l = parse(&partial).unwrap_or_else(|r| panic!("{r}"));
     assert!(!l.profile.has(Capability::Phase) && l.profile.phase.is_none());
     assert!(l.profile.engine.is_some());
+}
+
+/// A module with nothing running (a blank image) whose RAM the tests write by hand.
+fn blank_cpu() -> eec_emu::Cpu {
+    eec_emu::machine_with_rom(&[0xFF; 0x8000]).unwrap()
+}
+
+/// F11 (EDIS E4 S5): a `[readings]` flag mapped `"!ram.<id>"` reads the inverse of its entry.
+/// `split_invert` is the one parser of the form; the profile keeps the role in `inverted`, and
+/// `read_with` gives the inverse of the plain mapping on the same RAM, both ways.
+#[test]
+fn an_inverted_flag_reads_the_inverse() {
+    use eec_emu::engine::A9lReadings;
+    use eec_emu::ledger::split_invert;
+    assert_eq!(split_invert("!ram.olflg"), (true, "ram.olflg"));
+    assert_eq!(split_invert("ram.clflg"), (false, "ram.clflg"));
+    let plain = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let inv = parse(&edit(text(), "closed_loop  = \"ram.clflg\"", "closed_loop  = \"!ram.clflg\"")).unwrap_or_else(|r| panic!("{r}"));
+    let (pd, id) = (plain.profile.dashboard.as_ref().unwrap(), inv.profile.dashboard.as_ref().unwrap());
+    assert!(pd.inverted.is_empty());
+    assert_eq!(id.inverted, ["closed_loop"]);
+    assert_eq!(id.closed_loop, pd.closed_loop, "the same entry, read inverted");
+    let mut cpu = blank_cpu();
+    for v in [0u8, 1] {
+        cpu.bus.write8(0x0210, v);
+        let (p, i) = (A9lReadings::read_with(pd, &cpu), A9lReadings::read_with(id, &cpu));
+        assert_eq!((p.closed_loop, i.closed_loop), (v != 0, v == 0), "Clflg {v}");
+        assert_eq!(A9lReadings { closed_loop: p.closed_loop, ..i }, p, "only the inverted role differs");
+    }
+}
+
+/// F11: the `!` form is for flags in `[readings]` only. On a number role it is refused at its
+/// line, and `[phase]` takes no `!` (a chain item uses `clear` and `unless` instead, §4.17).
+#[test]
+fn bang_is_refused_on_a_number_role() {
+    let t = text();
+    let r = refused(&edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"!ram.rpmx4\""), "readings.rpm", "! only on a flag");
+    let line = line_of(&edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"!ram.rpmx4\""), "\"!ram.rpmx4\"");
+    assert!(r.problems.iter().any(|p| p.field == "readings.rpm" && p.reason.starts_with(&format!("line {line}:"))), "{r}");
+    refused(&edit(t, "lugtmr       = \"ram.lugtmr\"", "lugtmr       = \"!ram.lugtmr\""), "readings.lugtmr", "! only on a flag");
+    // Refused whether or not the capability is declared: the line itself is wrong.
+    let undeclared = edit(t, "\"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "\"self_test\", \"bench\"]");
+    refused(&edit(&undeclared, "vbat         = \"ram.vbat\"", "vbat         = \"!ram.vbat\""), "readings.vbat", "! only on a flag");
+    refused(&edit(t, "cranking      = \"ram.cranking\"", "cranking      = \"!ram.cranking\""), "phase.cranking", "no ! form in [phase]");
+}
+
+/// F3 (EDIS E4 S5): `readings.fuel_in_sync` may be left out. The dashboard loads with
+/// `fuel_in_sync: None`, and the reading is false whatever R2E.7 holds. A line that is there must
+/// still name a flag.
+#[test]
+fn fuel_in_sync_is_optional() {
+    use eec_emu::engine::A9lReadings;
+    let l = parse(&remove_key(text(), "readings", "fuel_in_sync")).unwrap_or_else(|r| panic!("{r}"));
+    let d = l.profile.dashboard.as_ref().expect("dashboard without fuel_in_sync");
+    assert_eq!(d.fuel_in_sync, None);
+    assert!(d.entry("fuel_in_sync").is_none() && d.entry("synced").is_some());
+    let mut cpu = blank_cpu();
+    cpu.bus.write8(0x002E, 0xC0);
+    let r = A9lReadings::read_with(d, &cpu);
+    assert_eq!((r.synced, r.fuel_in_sync), (true, false));
+    let full = parse(text()).unwrap();
+    assert!(A9lReadings::read_with(full.profile.dashboard.as_ref().unwrap(), &cpu).fuel_in_sync, "GUFB maps R2E.7");
+    refused(
+        &edit(text(), "fuel_in_sync = \"ram.fuel_in_sync\"", "fuel_in_sync = \"ram.rpmx4\""),
+        "capability.dashboard",
+        "readings.fuel_in_sync to name a bit or flag entry",
+    );
 }
 
 /// T37: `[phase] chain` items are checked at load (§4.17): an unknown reason, an unknown `cmp`,

@@ -177,7 +177,7 @@ row = 21
 section = "ranger"
 strategy_name = { v = "ANY1 [MS] | RANG [CT] | W2E1 [MC] (GUM0, HAG0 under 'kip0' [MC])", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow); no engine plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow) and the dashboard (the module's own readings; closed loop read as the inverse of its open-loop flag, no sequential-fuel flag); no engine plant; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.",
   "Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].",
@@ -1642,6 +1642,27 @@ fpm      = { pin = "port_in:0x0930.3", label = "FACT", src = "research/05-hardwa
 boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.4: Rea.1 when [0xCBED] = 1 (automatic members), A9L's Biflg code" }
 # Not used by ANY1 (FACT): ad0, ad5, ad13-15 (not converted); LSO 1, 3, 5 (never written); HSO 0, 3.
 
+# ------------------------------------------------------------------------------------ dashboard
+
+# No fuel_in_sync: nothing sets R2E.7 (FACT, listing; ANY1.md section 9.2), so the role is left
+# out. closed_loop is the inverse of the open-loop flag R98.2 (F11, the "!" form).
+[readings]
+rpm          = "ram.rpmx4"
+cranking     = "ram.cranking"
+underspeed   = "ram.underspeed"
+synced       = "ram.sigsync"
+ect_f        = "ram.ect"
+act_f        = "ram.act"
+vbat         = "ram.vbat"
+bp_inhg      = "ram.bp"
+maf          = "ram.maf"
+spark_adv    = "ram.saftot"
+pw_ms        = "ram.pw_total"
+lambse1      = "ram.lambse1"
+closed_loop  = "!ram.olflg"
+load         = "ram.load"
+lugtmr       = "ram.lugtmr"
+
 # ------------------------------------------------------------------------------------ self-test
 
 # No mil: R47.7 reaches both HSO 9 and port 0x092F bit 5, and which of them drives the lamp is
@@ -1674,9 +1695,9 @@ fpm                   = "signal.fpm"
 fpm_follows           = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: 543 when the monitor stays low with the pump on (run koeo_no_fpm)" }
 
 # -------------------------------------------------------------------------------------- profile
-# Ready with today's format: definition, cal, labels, key_cycle, self_test and bench. The others need
-# the changes in ANY1.md section 10; their sections wait in ledger-draft.toml.
+# Ready with today's format: definition, cal, labels, key_cycle, self_test, dashboard and bench. The
+# others need the changes in ANY1.md section 10; their sections wait in ledger-draft.toml.
 
 [profile]
-capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "bench"]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench"]
 kam          = { v = ["0x0700..0x07FF"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.1: the reset clears 0x0024-0x06FF (0x2039-0x2046); runs koeo_pass (with key cycle) against koeo_default: CM 512 gone when 0x0700-0x07FF is kept" }

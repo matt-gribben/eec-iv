@@ -898,7 +898,8 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | Response field | Meaning |
 |---|---|
 | `rpm` | Rpmx4 / 4 |
-| `cranking`, `underspeed`, `synced`, `fuel_in_sync` | status flags |
+| `cranking`, `underspeed`, `synced` | status flags |
+| `fuel_in_sync` | status flag; `null` when the profile maps no sequential-fuel flag (ANY1) |
 | `ect_f`, `act_f` | °F |
 | `vbat` | volts |
 | `bp_inhg` | INFERENCE on the unit |
@@ -906,7 +907,7 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | `spark_adv` | Saftot, ° BTDC |
 | `pw_ms` | bank 1 pulse width including the offset |
 | `lambse1` | desired air-fuel ratio relative to stoichiometric |
-| `closed_loop` | the strategy is in closed loop |
+| `closed_loop` | the strategy is in closed loop (ANY1: the inverse of its open-loop flag) |
 | `load` | fraction of a full cylinder |
 | `lugtmr` | the load-management spark blend, 0-32 |
 

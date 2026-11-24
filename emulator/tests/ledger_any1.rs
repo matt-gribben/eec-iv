@@ -2,7 +2,8 @@
 //! native EDIS strategy loads from the repository library with its code signature, each member
 //! image opens through the ledger beside it (`58665f2f/roms/`), its reference
 //! data are ANY1.bin's bytes, its spark-table lookups confirm its definition, the key cycle keeps
-//! its KAM, and the four members whose axes differ (F14, `definition_differs`) get no definition.
+//! its KAM, the four members whose axes differ (F14, `definition_differs`) get no definition, and
+//! the dashboard reads the module's own RAM (S5: closed loop through the inverted open-loop flag).
 //! Research: `research/05-hardware-io/edis-native/ANY1.md` (§9.1, §9.6, §9.7).
 
 mod common;
@@ -65,7 +66,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     assert_eq!(l.strategy, "58665f2f");
     assert_eq!(l.short_name, "ANY1");
     // Named change per step: the list grows as each step declares a capability.
-    assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Bench]);
+    assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench]);
     assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
     assert!(l.definition.is_some());
     let sig = l.signature.as_ref().expect("code.sig");
@@ -92,7 +93,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     let info = s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())));
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
-    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "bench"].map(|c| Value::Str(c.into())).to_vec())));
+    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench"].map(|c| Value::Str(c.into())).to_vec())));
 }
 
 /// Every function and scalar `reference` is ANY1.bin's bytes and every table lies inside the
@@ -208,7 +209,7 @@ fn a_member_whose_definition_differs_gets_no_definition() {
         .map(|m| m.get("catch").and_then(Value::as_str).unwrap().to_string())
         .collect();
     assert_eq!(marked, DIFFERS);
-    let all = ["definition", "cal", "labels", "key_cycle", "self_test", "bench"].map(|c| Value::Str(c.into())).to_vec();
+    let all = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench"].map(|c| Value::Str(c.into())).to_vec();
     for catch in MEMBERS {
         let Some(rom) = image(catch) else { return };
         let mut s = Session::with_registry(reg);
@@ -303,4 +304,62 @@ fn a_copy_of_a_differing_member_gets_no_definition() {
         open("beside");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+}
+
+/// Reads `a9l_readings` and returns its map.
+fn readings(s: &mut Session) -> Value {
+    s.execute(Command::A9lReadings).unwrap()
+}
+
+/// S5 (F3, F11; emulator change 7): ANY1's dashboard follows the module. No plant, a PIP square
+/// wave of 3 per revolution at 2000 RPM, and the A/D inputs of run `closed_loop` (ANY1.md §9.2;
+/// `any1_runs.sh`: ECT 0x8C counts, a hot start), HSI 4 (A/C) low and IDM at 300 Hz as in the run.
+/// - `rpm` is Ra6 / 4: 1998 ± 4 (FACT: Ra6 = 7992 at 2000 RPM, ANY1.md §2).
+/// - `closed_loop` is the inverse of R98.2: open at 20 s, closed from 22.5 s (FACT, run
+///   `closed_loop`: R98 = 0x05 to 20 s, 0x01 from 22.5 s).
+/// - `spark_adv` is the spark word 0x0258 / 4.
+/// - `fuel_in_sync` is `null`: the profile maps no sequential-fuel flag.
+#[test]
+fn any1_readings_follow_the_module() {
+    let Some(rom) = image("ANY1") else { return };
+    let mut s = Session::with_registry(registry());
+    s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    s.execute(Command::Plant(eec_emu::session::PlantKind::None)).unwrap();
+    // Run closed_loop's A/D (KAD, then ad6 0xA0 and ad7 0xC0); every other channel stays 0x200.
+    for (ch, v) in [(1, 0x200), (2, 0x200), (3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+        s.execute(Command::SetAd { channel: ch, counts: v }).unwrap();
+    }
+    s.execute(Command::SetHsi { pins: 0xEF }).unwrap();
+    s.execute(Command::SetHsiWave { pin: 7, hz: 300.0 }).unwrap();
+    s.execute(Command::SetPipRpm { rpm: 2000.0, pips_per_rev: Some(3) }).unwrap();
+    // R98, the low byte of the word at 0x0098.
+    let r98 = |s: &mut Session| match s.execute(Command::ReadWord { addr: 0x0098 }).unwrap().get("value") {
+        Some(Value::Int(w)) => *w & 0xFF,
+        o => panic!("0x0098: {o:?}"),
+    };
+    s.execute(Command::Run(RunLength::Seconds(20.0))).unwrap();
+    let open = readings(&mut s);
+    let r98_open = r98(&mut s);
+    s.execute(Command::Run(RunLength::Seconds(2.5))).unwrap();
+    let closed = readings(&mut s);
+    let r98_closed = r98(&mut s);
+    let num = |v: &Value, k: &str| match v.get(k) {
+        Some(Value::Num(x)) => *x,
+        Some(Value::Int(x)) => *x as f64,
+        o => panic!("{k}: {o:?}"),
+    };
+    for (r, at) in [(&open, 20.0), (&closed, 22.5)] {
+        let rpm = num(r, "rpm");
+        assert!((rpm - 1998.0).abs() <= 4.0, "{at} s: rpm {rpm}");
+        assert_eq!(r.get("fuel_in_sync"), Some(&Value::Null), "{at} s");
+    }
+    // The open-loop flag R98.2 set, then clear; the reading is its inverse.
+    assert_eq!((r98_open & 4, r98_closed & 4), (4, 0), "R98 {r98_open:#04x} then {r98_closed:#04x}");
+    assert_eq!(open.get("closed_loop"), Some(&Value::Bool(false)), "20 s");
+    assert_eq!(closed.get("closed_loop"), Some(&Value::Bool(true)), "22.5 s");
+    let word = match s.execute(Command::ReadWord { addr: 0x0258 }).unwrap().get("signed") {
+        Some(Value::Int(w)) => *w,
+        o => panic!("0x0258: {o:?}"),
+    };
+    assert_eq!(num(&readings(&mut s), "spark_adv"), word as f64 / 4.0);
 }

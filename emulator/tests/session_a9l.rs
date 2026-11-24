@@ -324,13 +324,14 @@ fn a_data_word_equal_to_a_table_entry_keeps_the_a9l_features() {
 /// The A9L-only commands an image that is not GUFB must refuse.
 fn refuses_a9l_features(s: &mut Session, what: &str) {
     // Each refusal names the strategies with the profile, in registry order (the bench's lists
-    // ANY1 too since EDIS E4 S4).
+    // ANY1 too since EDIS E4 S4, the dashboard's since S5).
     for (kind, c) in [(PlantKind::Engine, eec_emu::ledger::Capability::Engine), (PlantKind::Bench, eec_emu::ledger::Capability::Bench)] {
         let e = s.execute(Command::Plant(kind)).unwrap_err();
         assert!(e.contains(&format!("not {}", common::library().list_with(c))), "{what}: {e}");
     }
     assert!(s.execute(Command::KeyCycle).is_err(), "{what}: key_cycle");
-    assert!(s.execute(Command::A9lReadings).unwrap_err().contains("not GUFB"), "{what}: a9l_readings");
+    let e = s.execute(Command::A9lReadings).unwrap_err();
+    assert!(e.contains(&format!("not {}", common::library().list_with(eec_emu::ledger::Capability::Dashboard))), "{what}: a9l_readings: {e}");
     assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
     assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
     // A routine runs without a plant, but its steps that read A9L's RAM or decode A9L's STO

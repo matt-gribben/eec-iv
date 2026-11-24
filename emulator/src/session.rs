@@ -2311,13 +2311,15 @@ impl Session {
     fn a9l_readings(&self) -> Response {
         // Gate: CONSUMERS[dashboard] "session a9l_readings".
         let p = self.need(Capability::Dashboard, "a9l_readings", "")?;
-        let r = A9lReadings::read_with(p.dashboard.as_ref().expect("declared"), &self.st().cpu);
+        let d = p.dashboard.as_ref().expect("declared");
+        let r = A9lReadings::read_with(d, &self.st().cpu);
         Ok(map([
             ("rpm", r.rpm.into()),
             ("cranking", r.cranking.into()),
             ("underspeed", r.underspeed.into()),
             ("synced", r.synced.into()),
-            ("fuel_in_sync", r.fuel_in_sync.into()),
+            // null where the profile maps no sequential-fuel flag (§4.13).
+            ("fuel_in_sync", if d.fuel_in_sync.is_some() { r.fuel_in_sync.into() } else { Value::Null }),
             ("ect_f", r.ect_f.into()),
             ("act_f", r.act_f.into()),
             ("vbat", r.vbat.into()),

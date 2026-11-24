@@ -544,14 +544,15 @@ impl SelfTestProfile {
     }
 }
 
-/// The dashboard roles (§4.13), one RAM entry each.
+/// The dashboard roles (§4.13), one RAM entry each. `fuel_in_sync` is optional: a strategy with
+/// no sequential-fuel flag (ANY1: nothing sets R2E.7) names none.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DashboardProfile {
     pub rpm: RamEntry,
     pub cranking: RamEntry,
     pub underspeed: RamEntry,
     pub synced: RamEntry,
-    pub fuel_in_sync: RamEntry,
+    pub fuel_in_sync: Option<RamEntry>,
     pub ect_f: RamEntry,
     pub act_f: RamEntry,
     pub vbat: RamEntry,
@@ -563,6 +564,50 @@ pub struct DashboardProfile {
     pub closed_loop: RamEntry,
     pub load: RamEntry,
     pub lugtmr: RamEntry,
+    /// The flag roles mapped with `!` (F11, [`split_invert`]): each reads the inverse of its
+    /// entry. Empty for GUFB; ANY1's `closed_loop` is `"!ram.olflg"`, the open-loop flag.
+    pub inverted: Vec<&'static str>,
+}
+
+impl DashboardProfile {
+    /// The entry that plays `role`; `None` for a role the profile does not map (only an optional
+    /// role can be absent) or a name that is no role.
+    pub fn entry(&self, role: &str) -> Option<&RamEntry> {
+        Some(match role {
+            "rpm" => &self.rpm,
+            "cranking" => &self.cranking,
+            "underspeed" => &self.underspeed,
+            "synced" => &self.synced,
+            "fuel_in_sync" => return self.fuel_in_sync.as_ref(),
+            "ect_f" => &self.ect_f,
+            "act_f" => &self.act_f,
+            "vbat" => &self.vbat,
+            "bp_inhg" => &self.bp_inhg,
+            "maf" => &self.maf,
+            "spark_adv" => &self.spark_adv,
+            "pw_ms" => &self.pw_ms,
+            "lambse1" => &self.lambse1,
+            "closed_loop" => &self.closed_loop,
+            "load" => &self.load,
+            "lugtmr" => &self.lugtmr,
+            _ => return None,
+        })
+    }
+
+    /// The flag `role` as the module means it: its entry's bit, inverted when the role is mapped
+    /// with `!`; false for a role the profile does not map.
+    pub fn flag(&self, role: &str, cpu: &Cpu) -> bool {
+        self.entry(role).is_some_and(|e| e.read_flag(cpu) != self.inverted.contains(&role))
+    }
+}
+
+/// F11: a `[readings]` mapping line may be written `"!ram.<id>"`, a flag read inverted. The one
+/// parser of that form: whether the line has the `!`, and the reference after it.
+pub fn split_invert(text: &str) -> (bool, &str) {
+    match text.strip_prefix('!') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    }
 }
 
 /// A dashboard role: what kind of entry it takes.
@@ -593,6 +638,9 @@ const READING_ROLES: [(&str, RoleKind); 16] = [
     ("load", RoleKind::Number("")),
     ("lugtmr", RoleKind::Raw(Width::Byte)),
 ];
+
+/// The dashboard roles a profile may leave out (§4.13).
+const OPTIONAL_READINGS: [&str; 1] = ["fuel_in_sync"];
 
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
@@ -3962,8 +4010,9 @@ impl<'t> Walker<'t> {
         };
 
         // Mapping sections: check every line names an entry of the right kind.
-        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &exists);
-        let phase_map = self.mapping("phase", &PHASE_ROLES, &["chain"], &exists);
+        let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
+        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &reading_flags, &exists);
+        let phase_map = self.mapping("phase", &PHASE_ROLES, &["chain"], &[], &exists);
         let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
@@ -4309,10 +4358,15 @@ impl<'t> Walker<'t> {
         };
         // dashboard
         let dashboard = if has(Capability::Dashboard) {
-            let mut got: Vec<Option<RamEntry>> = Vec::new();
+            let mut got: Vec<(&'static str, RamEntry)> = Vec::new();
+            let mut inverted = Vec::new();
+            let mut complete = true;
             for (role, kind) in READING_ROLES {
-                let entry = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)).and_then(|(_, t)| ram.iter().find(|r| format!("ram.{}", r.id) == *t));
+                // The `!` was checked by `mapping`: only on a flag role.
+                let line = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)).map(|(_, t)| split_invert(t));
+                let entry = line.and_then(|(_, t)| ram.iter().find(|r| format!("ram.{}", r.id) == t));
                 let ok = match (entry, kind) {
+                    (None, _) if OPTIONAL_READINGS.contains(&role) => continue,
                     (None, _) => {
                         need(self, Capability::Dashboard, false, format!("readings.{role}"));
                         false
@@ -4330,28 +4384,35 @@ impl<'t> Walker<'t> {
                     };
                     need(self, Capability::Dashboard, false, format!("readings.{role} to name {want}"));
                 }
-                got.push(if ok { entry.cloned() } else { None });
+                complete &= ok;
+                if let (true, Some(e)) = (ok, entry) {
+                    got.push((role, e.clone()));
+                    if line.is_some_and(|(inv, _)| inv) {
+                        inverted.push(role);
+                    }
+                }
             }
-            if got.iter().all(Option::is_some) {
-                let mut it = got.into_iter().map(Option::unwrap);
-                let mut n = || it.next().unwrap();
+            if complete {
+                let take = |role: &str| got.iter().find(|(r, _)| *r == role).map(|(_, e)| e.clone());
+                let n = |role: &str| take(role).expect("a required role");
                 Some(DashboardProfile {
-                    rpm: n(),
-                    cranking: n(),
-                    underspeed: n(),
-                    synced: n(),
-                    fuel_in_sync: n(),
-                    ect_f: n(),
-                    act_f: n(),
-                    vbat: n(),
-                    bp_inhg: n(),
-                    maf: n(),
-                    spark_adv: n(),
-                    pw_ms: n(),
-                    lambse1: n(),
-                    closed_loop: n(),
-                    load: n(),
-                    lugtmr: n(),
+                    rpm: n("rpm"),
+                    cranking: n("cranking"),
+                    underspeed: n("underspeed"),
+                    synced: n("synced"),
+                    fuel_in_sync: take("fuel_in_sync"),
+                    ect_f: n("ect_f"),
+                    act_f: n("act_f"),
+                    vbat: n("vbat"),
+                    bp_inhg: n("bp_inhg"),
+                    maf: n("maf"),
+                    spark_adv: n("spark_adv"),
+                    pw_ms: n("pw_ms"),
+                    lambse1: n("lambse1"),
+                    closed_loop: n("closed_loop"),
+                    load: n("load"),
+                    lugtmr: n("lugtmr"),
+                    inverted,
                 })
             } else {
                 None
@@ -5295,8 +5356,10 @@ impl<'t> Walker<'t> {
 
     /// A mapping section (`role = "<kind>.<id>"`): unknown roles and dangling or wrong-kind
     /// references are refused. `None` when the section is absent. Keys in `skip` are not roles
-    /// (the section's other lines, read elsewhere).
-    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
+    /// (the section's other lines, read elsewhere). The roles in `bang` may be written
+    /// `"!<kind>.<id>"` (F11, [`split_invert`]): the checks run on the text after the `!`, and the
+    /// line's text is kept; a `!` on any other role is refused.
+    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], bang: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
         let (t, _) = self.section(sec)?;
         let mut out = Vec::new();
         for e in &t.entries {
@@ -5308,8 +5371,16 @@ impl<'t> Walker<'t> {
                 self.add(&path, e.line, format!("unknown role '{}'", e.key));
                 continue;
             };
-            match e.value.as_str() {
-                Some(r) if r.starts_with(&format!("{kind}.")) && exists(r) => out.push((*role, r.to_string())),
+            let (inv, text) = e.value.as_str().map_or((false, None), |t| {
+                let (inv, r) = split_invert(t);
+                (inv, Some(r))
+            });
+            if inv && !bang.contains(role) {
+                self.add(&path, e.line, if bang.is_empty() { format!("no ! form in [{sec}]") } else { "! only on a flag".to_string() });
+                continue;
+            }
+            match text {
+                Some(r) if r.starts_with(&format!("{kind}.")) && exists(r) => out.push((*role, e.value.as_str().unwrap_or(r).to_string())),
                 Some(r) if exists(r) => self.add(&path, e.line, format!("{r:?} is not a {kind} entry")),
                 Some(r) => self.add(&path, e.line, format!("{r:?} names no entry")),
                 None => self.add(&path, e.line, format!("a mapping line is {role} = \"{kind}.<id>\"")),

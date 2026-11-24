@@ -1356,7 +1356,7 @@ pub struct A9lReadings {
     pub underspeed: bool,
     /// R2E.6: signature PIP seen 8 PIPs apart.
     pub synced: bool,
-    /// R2E.7: sequential injection in sync.
+    /// R2E.7: sequential injection in sync. False where the profile maps no such flag.
     pub fuel_in_sync: bool,
     /// ECT (0xB0) and ACT (0xB1), °F.
     pub ect_f: f64,
@@ -1373,7 +1373,7 @@ pub struct A9lReadings {
     pub pw_ms: f64,
     /// Lambse1 (0x20A) / 32768: desired air-fuel ratio relative to stoichiometric.
     pub lambse1: f64,
-    /// Clflg (0x210): closed loop.
+    /// Clflg (0x210): closed loop. A profile may map the inverse (ANY1's open-loop flag, `!`).
     pub closed_loop: bool,
     /// Load (0x25C) / 32768: cylinder air charge as a fraction of a full cylinder of standard air
     /// (research `a9l-tables-and-idle.md` §4.1).
@@ -1383,15 +1383,17 @@ pub struct A9lReadings {
 }
 
 impl A9lReadings {
-    /// The readings a dashboard profile names, read from the module's RAM.
+    /// The readings a dashboard profile names, read from the module's RAM. Every flag goes
+    /// through [`DashboardProfile::flag`](crate::ledger::DashboardProfile::flag), so a role mapped
+    /// with `!` reads inverted and a role the profile leaves out reads false.
     pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
         use crate::ledger::read_ram;
         A9lReadings {
             rpm: read_ram(&p.rpm, cpu),
-            cranking: p.cranking.read_flag(cpu),
-            underspeed: p.underspeed.read_flag(cpu),
-            synced: p.synced.read_flag(cpu),
-            fuel_in_sync: p.fuel_in_sync.read_flag(cpu),
+            cranking: p.flag("cranking", cpu),
+            underspeed: p.flag("underspeed", cpu),
+            synced: p.flag("synced", cpu),
+            fuel_in_sync: p.flag("fuel_in_sync", cpu),
             ect_f: read_ram(&p.ect_f, cpu),
             act_f: read_ram(&p.act_f, cpu),
             vbat: read_ram(&p.vbat, cpu),
@@ -1400,7 +1402,7 @@ impl A9lReadings {
             spark_adv: read_ram(&p.spark_adv, cpu),
             pw_ms: read_ram(&p.pw_ms, cpu),
             lambse1: read_ram(&p.lambse1, cpu),
-            closed_loop: p.closed_loop.read_flag(cpu),
+            closed_loop: p.flag("closed_loop", cpu),
             load: read_ram(&p.load, cpu),
             lugtmr: p.lugtmr.read_raw(cpu) as u8,
         }
