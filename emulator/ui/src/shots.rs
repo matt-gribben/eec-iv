@@ -17,7 +17,8 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67, skipped without);
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-78, skipped
+//!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
 //! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy whose ledger
@@ -673,6 +674,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     phases(kind, rom, out);
     identity(kind, rom, other, out);
     edis(kind, out);
+    edis_codes(kind, out);
     definitions(kind, out);
 }
 
@@ -1549,8 +1551,8 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         assert_eq!(st, LedgerState::Beside, "63");
         let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone()).unwrap_or_default();
         assert_eq!((value("Strategy").as_str(), value("Ledger").as_str()), ("ANY1 (58665f2f)", "Beside ROM"), "63: {rows:?}");
-        assert_eq!((value("Definition").as_str(), value("Key cycle").as_str()), (crate::gates::HAS, crate::gates::HAS), "63");
-        for label in ["Dashboard", "Self-test", "Engine", "DCL"] {
+        assert_eq!((value("Definition").as_str(), value("Key cycle").as_str(), value("Self-test").as_str()), (crate::gates::HAS, crate::gates::HAS, crate::gates::HAS), "63");
+        for label in ["Dashboard", "Engine", "DCL"] {
             assert_eq!(value(label), crate::theme::NO_VALUE, "63: {label}");
         }
         s.shot_main(out, "63-edis-identity");
@@ -1623,6 +1625,53 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         s.shot(out, "69-edis-withheld-tables", win);
         drop(s);
     }
+}
+
+/// ANY1's self-test, its STO on HSO 9 (EDIS E4 S3): Manual, STI grounded by a click on its
+/// switch, 70 s emulated at 10x, paused, Codes: the fast block, its digits put back in order
+/// (159 121 522 539 226 565 556, then 512), and the MIL row disabled, since ANY1 names no lamp
+/// output (76); the mouse on the status bar's MIL (77); the HSO log tab, its log not full (78).
+fn edis_codes(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::MilLamp;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "76: Manual");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let at = s.centre("@sti");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.machine.inputs().sti_grounded), "76: STI grounded by a click");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 70.0 {
+        s.run(0.5);
+    }
+    s.app(|a, _, _| a.pause());
+    let (fast, full, lamp) = s.app(|a, _, _| {
+        let fast = a.machine.sto_blocks().iter().find(|b| b.class == PulseClass::Fast && b.codes.len() > 1).map(|b| b.split_at_separator());
+        (fast, a.machine.sto_log_full_at(), a.machine.mil_lamp())
+    });
+    assert_eq!(fast, Some((vec![159, 121, 522, 539, 226, 565, 556], vec![512])), "76: the fast block");
+    assert_eq!((full, lamp), (None, MilLamp::NoLamp), "76");
+    println!("76: {:.1} s emulated", secs(&mut s));
+    s.shot_main(out, "76-edis-codes");
+    let at = s.centre("@status-mil");
+    s.hover(at);
+    let main = s.main;
+    s.snap(out, "77-edis-no-lamp", main);
+    s.tab(BottomTab::HsoLog);
+    let v = s.app(|a, _, _| a.machine.periph_view()).expect("a ROM");
+    assert!(!v.hso_log_full && v.hso_fired > 10_000, "78: the log raised, not full: {} fired", v.hso_fired);
+    s.shot_main(out, "78-edis-hso-log");
+    drop(s);
 }
 
 /// The native EDIS strategies whose definitions apply from EDIS E4 S1b, T4J1, VET1 and ANTI in
