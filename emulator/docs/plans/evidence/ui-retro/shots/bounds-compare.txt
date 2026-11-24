@@ -76,3 +76,5 @@
 76-edis-codes: same (18 panels)
 77-edis-no-lamp: same (18 panels)
 78-edis-hso-log: same (14 panels)
+79-edis-koeo-bench: same (14 panels)
+80-edis-bench-inputs: same (14 panels)

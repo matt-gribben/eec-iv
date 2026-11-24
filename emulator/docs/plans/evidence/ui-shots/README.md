@@ -214,7 +214,7 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 34 | A fresh launch, paused, the split between the columns and the bottom panel dragged 120 px up |
 | 35 | A fresh launch, paused, a click on Break on in the disassembly header (its menu open) |
 | 37 | 35, then a click on a disassembly row (selected) and F9 (a breakpoint on it) |
-| 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused |
+| 36 | A fresh launch: Run 3 s, Bench (a click), Codes (a click), a click on Run KOEO, then 10x until the routine passes; paused. Retaken in EDIS E4 S4: the routine's check reads `expect codes pass` and its log "codes pass" |
 | 38 | A fresh launch: Run 2 s, Engine (a click), Start, 6 s, paused; the mouse on the interrupt mask register (its definition tooltip) |
 | 39 | 38 with the mouse on BIDI bit 3 (the pin by its signal name, then its port and bit) |
 | 40 | 38 with the mouse on the ECT readout row in the Vehicle tab |
@@ -239,22 +239,24 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 60 | A9L copied to `shots-beside/copy/`, launched with the library: an extends ledger is written; Vehicle tab (Engine enabled), the card reads A9L (GUFB), Ledger Written, GUFB's capabilities |
 | 61 | A9L copied to `shots-beside/mismatch/` beside a copy of A9P's `ledger.toml`: the chip's mark, with the mouse on it ("Ledger does not match this ROM" and the file) |
 | 62 | A9L copied to `shots-beside/read-only/`, a folder made read-only (0555), launched with the library: the "Ledger kept for this session" toast |
-| 63 | A fresh launch with ANY1 (EDIS-6, beside its ledger), Run 3 s, paused, the identity card open: Strategy ANY1 (58665f2f), Ledger Beside ROM, Definition, Key cycle and Self-test ticked, Dashboard, Engine and DCL `--`; the status bar's MIL drawn disabled (ANY1 names no lamp output). Retaken in EDIS E4 S3 |
-| 64 | 63 with the card closed, Manual, the A/D inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), the PIP control at 1500 rpm (75 Hz at 3 PIPs per revolution), Inputs (a click), Vehicle tab, Run 10 s, paused, Inputs scrolled to its end: the last A/D channels and the HSI pins under ANY1's names (PIP lit at 75.0 Hz, KI, BP, STI, A/C, VSS, CID, IDM) and the STI switch enabled. Retaken in EDIS E4 S3 |
-| 65 | 64 with State (a click) scrolled to its HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the switching ones lit with their rates; the HSO count is every command fired, never "log full" (ANY1's STO is on HSO 9, so the machine keeps its HSO log from filling). Retaken in EDIS E4 S3 |
+| 63 | A fresh launch with ANY1 (EDIS-6, beside its ledger), Run 3 s, paused, the identity card open: Strategy ANY1 (58665f2f), Ledger Beside ROM, Definition, Key cycle and Self-test ticked, Dashboard, Engine and DCL `--`; the status bar's MIL drawn disabled (ANY1 names no lamp output). Retaken in EDIS E4 S3, and in S4: ANY1 has a bench, so it opens on the Bench and the 3 s run on it |
+| 64 | 63 with the card closed, Manual, the A/D inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180; TP and NDS put back to 0x200 from the bench's KOEO presets), the PIP control at 1500 rpm (75 Hz at 3 PIPs per revolution), Inputs (a click), Vehicle tab, Run 10 s, paused, Inputs scrolled to its end: the last A/D channels and the HSI pins under ANY1's names (PIP lit at 75.0 Hz, KI, BP, STI, A/C, VSS, CID, IDM) and the STI switch enabled. Retaken in EDIS E4 S3, and in S4 (63's run on the Bench; the Vehicle selector's Bench enabled) |
+| 65 | 64 with State (a click) scrolled to its HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the switching ones lit with their rates; the HSO count is every command fired, never "log full" (ANY1's STO is on HSO 9, so the machine keeps its HSO log from filling). Retaken in EDIS E4 S3, and in S4 (as 64) |
 | 66 | Instruments from 65, Tables: "Load-management spark, sea level" (0xD0EE) with its live cursor and its confirmed badge (checked) |
 | 67 | The same, Curves: the first defined curve the run has read, with its live input |
-| 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM"); Self-test ticked. Retaken in EDIS E4 S3 |
-| 69 | Instruments from 68, Tables: the first table read, raw (no definition) |
+| 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM"); Self-test ticked. Retaken in EDIS E4 S3, and in S4 (KIP0 opens on the Bench, its ledger's) |
+| 69 | Instruments from 68, Tables: the first table read, raw (no definition). Retaken in EDIS E4 S4 (as 68) |
 | 70 | T4J1 (EDIS-6, beside its ledger) from 73 with the card closed, Manual, the census's warm A/D inputs (VCAL 512, VPWR 700, MAF 130, TP 180, ECT 130, ACT 560, EGO 200 counts), the PIP control at 1500 rpm (3 PIPs per revolution), Vehicle tab, Run 5 s, paused; Instruments, Tables: the first defined table the run looked up with its column count and confirmed (checked), Base spark A, with its live cursor (Load 4915, RPM 1500) |
 | 71 | 70 for VET1 (EDIS-6, 3 PIPs per revolution) |
 | 72 | 70 for ANTI (EDIS-4, 2 PIPs per revolution) |
 | 73 | A fresh launch with T4J1, Run 3 s, paused, the identity card: Ledger Beside ROM, Definition ticked, Dashboard, Self-test, Key cycle, Engine and DCL `--` (checked) |
 | 74 | 73 for VET1 |
 | 75 | 73 for ANTI |
-| 76 | A fresh launch with ANY1, Vehicle tab, Manual (a click), Inputs scrolled to its end, STI grounded by a click on its switch, Codes (a click), Run at 10x past 70 s emulated and on to the end of the slow code being sent (79.2 s), paused: the fast block decoded from HSO 9 with its digits back in order, on demand 159 121 522 539 226 565 556, memory 512 on the next line (checked), the slow block 159 121 522 539 226; the MIL row and the status bar's MIL drawn disabled (checked: no lamp output) |
-| 77 | 76 with the mouse on the status bar's MIL ("No lamp output for this strategy") |
+| 76 | A fresh launch with ANY1, Vehicle tab, Manual (a click; MAF, TP and NDS put back to 0x200 from the bench's KOEO presets), Inputs scrolled to its end, STI grounded by a click on its switch, Codes (a click), Run at 10x past 70 s emulated and on to the end of the slow code being sent (79.2 s), paused: the fast block decoded from HSO 9 with its digits back in order, on demand 159 121 522 539 226 565 556, memory 512 on the next line (checked), the slow block 159 121 522 539 226; the MIL row and the status bar's MIL drawn disabled (checked: no lamp output). Retaken in EDIS E4 S4 (the Vehicle selector's Bench enabled) |
+| 77 | 76 with the mouse on the status bar's MIL ("No lamp output for this strategy"). Retaken in EDIS E4 S4 (as 76) |
 | 78 | 76, HSO log tab: the latest commands (HSO 9's among them), the log not full (checked) |
+| 79 | A fresh launch with ANY1, Vehicle tab, Bench (a click), Run 3 s, Codes (a click), a click on Run KOEO, then 10x until the routine ends; paused: fast and slow blocks on demand 111, memory 111 (checked: the fast block 111 10 111), the routine's log with "codes pass" and 1 passed (checked) |
+| 80 | 79 with Inputs (a click) scrolled to the HSI pins: IDM (HSI 7) lit at 2000 Hz (checked) and A/C (HSI 4) unlit, held low (checked), both indicators driven by the bench (checked), BP lit at 159 Hz |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points

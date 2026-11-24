@@ -1,8 +1,8 @@
-@bidi-3 1117 -279 51 18
+@bidi-3 1117 -297 51 18
 @break-on 712 37 72 20
 @follow 601 39 76 15
 @key-start 35 503 9 24
-@mask-08 929 -177 331 24
+@mask-08 929 -195 331 24
 @readout-ect 518 610 72 20
 @rom-name 1130 6 142 20
 @status-mil 502 801 33 18
