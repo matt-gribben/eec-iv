@@ -683,13 +683,14 @@ impl BenchProfile {
     }
 }
 
-/// The sensors' A/D channels the plant drives.
+/// The sensors' A/D channels the plant drives. TAR and SCCS are optional: a strategy that
+/// converts neither (ANY1) names no signal for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlantAd {
-    pub tar: usize,
+    pub tar: Option<usize>,
     pub vcal: usize,
     pub vpwr: usize,
-    pub sccs: usize,
+    pub sccs: Option<usize>,
     pub ego2: usize,
     pub maf: usize,
     pub tp: usize,
@@ -703,14 +704,18 @@ pub struct PlantAd {
 /// The module's input network and the resting values the plant drives (`[plant.inputs]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlantInputs {
-    pub tar_counts: u16,
+    /// With `signal.tar` only.
+    pub tar_counts: Option<u16>,
     pub vcal_counts: u16,
     pub vpwr_volts_per_count: f64,
-    pub sccs_counts: u16,
+    /// With `signal.sccs` only.
+    pub sccs_counts: Option<u16>,
     pub nds_neutral_counts: u16,
     pub nds_in_gear_counts: u16,
     pub maf_vcal_ratio: f64,
     pub ego_inverted: bool,
+    /// The MAF sensor's output below the curve (no flow), counts; 117 when the key is absent.
+    pub maf_zero_flow_counts: u16,
 }
 
 /// `[plant.ignition]`.
@@ -793,9 +798,14 @@ pub struct EngineProfile {
     pub driven_ad: u16,
     pub ad: PlantAd,
     pub lso_evr: u8,
-    pub lso_isc: u8,
-    pub bidi_am1: u8,
-    pub bidi_am2: u8,
+    /// The idle-air valve's drive: an LSO bit or an HSO channel (`signal.isc`).
+    pub isc: Pin,
+    /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each.
+    pub am1: Pin,
+    pub am2: Pin,
+    /// `[plant] injector_cylinders`: the cylinders each injector signal feeds, in `inj_hso`
+    /// order; `None` without the key (one each).
+    pub inj_cylinders: Option<Vec<u8>>,
     pub pips_per_rev: u8,
     pub inputs: PlantInputs,
     pub ignition: IgnitionProfile,
@@ -832,8 +842,8 @@ impl EngineProfile {
 
     /// A/D counts that the strategy's MAF function reads back as `units` (stored airflow units),
     /// with VCAL at its resting counts. Below the curve (no flow) this is the sensor's zero-flow
-    /// output, 117 counts (0.57 V); above it, 977. Those two are the plant sensor's, not the
-    /// strategy's.
+    /// output, `[plant.inputs] maf_zero_flow_counts` (117 counts, 0.57 V, without the key);
+    /// above it, 977. Those two are the plant sensor's, not the strategy's.
     pub fn maf_counts(&self, units: f64) -> u16 {
         let c = &self.maf;
         let per_count = self.inputs.maf_vcal_ratio / self.inputs.vcal_counts as f64;
@@ -846,7 +856,7 @@ impl EngineProfile {
         }
         let floor = c.raw.last().map_or(0.0, |p| c.y(p.1));
         if units < floor {
-            117
+            self.inputs.maf_zero_flow_counts
         } else {
             977
         }
@@ -4111,13 +4121,24 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
         let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
             None => None,
             Some(f) => match &f.v {
                 Some(Value::Array(a)) if a.iter().all(|v| matches!(v, Value::Int(0..=1))) => Some(a.iter().map(|v| if let Value::Int(i) = v { *i as u8 } else { 0 }).collect()),
                 _ => {
                     self.add("plant.injector_banks", line_of(plt, "injector_banks").unwrap_or(plline), "v is an array of banks 0 or 1");
+                    None
+                }
+            },
+        };
+        // Optional: the cylinders each injector feeds (bank fire), one entry per injector.
+        let pl_cyls: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_cylinders", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if !a.is_empty() && a.iter().all(|v| matches!(v, Value::Int(1..=8))) => Some(a.iter().map(|v| if let Value::Int(i) = v { *i as u8 } else { 0 }).collect()),
+                _ => {
+                    self.add("plant.injector_cylinders", line_of(plt, "injector_cylinders").unwrap_or(plline), "v is an array of cylinder counts 1-8, one per injector");
                     None
                 }
             },
@@ -4129,7 +4150,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts"], false);
         let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
         let i_tar = counts(self, "tar_counts");
         // maf_counts divides by VCAL's counts.
@@ -4137,6 +4158,7 @@ impl<'t> Walker<'t> {
         let i_sccs = counts(self, "sccs_counts");
         let i_ndsn = counts(self, "nds_neutral_counts");
         let i_ndsg = counts(self, "nds_in_gear_counts");
+        let i_maf0 = counts(self, "maf_zero_flow_counts");
         let num_field = |w: &mut Walker, key: &str| -> Option<f64> {
             pit.get(key)?;
             let f = w.field("plant.inputs", pit, piline, key, true)?;
@@ -4478,26 +4500,56 @@ impl<'t> Walker<'t> {
                 need(w, c, p.is_some(), format!("signal.{n} on an {space} pin"));
                 p
             };
+            // A pin in one of several spaces, named in the refusal as "an lso or hso pin".
+            let pin_in = |w: &mut Walker, n: &str, spaces: &[&str], what: &str| -> Option<Pin> {
+                let p = sig(n).map(|s| s.pin).filter(|p| spaces.contains(&p.space()));
+                need(w, c, p.is_some(), format!("signal.{n} on {what}"));
+                p
+            };
             let pip = pin_of(self, "pip", "hsi");
             let idm = pin_of(self, "idm", "hsi");
             let vss = pin_of(self, "vss", "hsi");
             let bp = pin_of(self, "bp", "hsi");
-            let spout = pin_of(self, "spout", "hso");
-            let isc = pin_of(self, "isc", "lso");
+            // The spark signal is the one `output` names ("spout" or "saw"), by its name or an
+            // alias (A9L's SAW is its SPOUT pin, §4.11); without `output` its own refusal stands.
+            let spark = g_output.as_deref().and_then(|o| {
+                let p = signals.iter().find(|s| s.name == o || s.aliases.iter().any(|a| a == o)).filter(|s| s.pin.space() == "hso").map(|s| s.pin.number());
+                need(self, c, p.is_some(), format!("signal.{o} on an hso pin"));
+                p
+            });
+            let isc = pin_in(self, "isc", &["lso", "hso"], "an lso or hso pin");
             let evr = pin_of(self, "evr", "lso");
-            let am1 = pin_of(self, "am1", "bidi");
-            let am2 = pin_of(self, "am2", "bidi");
-            let ad_names = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
+            let am1 = pin_in(self, "am1", &["lso", "bidi", "port_out"], "an lso, bidi or port_out pin");
+            let am2 = pin_in(self, "am2", &["lso", "bidi", "port_out"], "an lso, bidi or port_out pin");
+            let ad_names = ["vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
             let ad: Vec<Option<u8>> = ad_names.iter().map(|n| pin_of(self, n, "ad")).collect();
+            // TAR and SCCS are optional, each together with its resting count.
+            let optional_ad = |w: &mut Walker, n: &str, count: Option<i64>| -> Option<Option<(usize, u16)>> {
+                match (sig(n).is_some(), count) {
+                    (false, None) => Some(None),
+                    (true, Some(v)) => pin_of(w, n, "ad").map(|p| Some((p as usize, v as u16))),
+                    (true, None) => {
+                        need(w, c, false, format!("plant.inputs.{n}_counts with signal.{n}"));
+                        None
+                    }
+                    (false, Some(_)) => {
+                        need(w, c, false, format!("signal.{n} with plant.inputs.{n}_counts"));
+                        None
+                    }
+                }
+            };
+            let tar = optional_ad(self, "tar", i_tar);
+            let sccs = optional_ad(self, "sccs", i_sccs);
             let inj: Vec<Option<u8>> = (1..=injs.len()).map(|i| pin_of(self, &format!("inj{i}"), "hso")).collect();
             need(self, c, !inj.is_empty(), "signals inj1…injN".into());
             need(self, c, pl_banks.as_ref().is_some_and(|b| b.len() == inj.len()), "plant.injector_banks with one bank per injector".into());
+            need(self, c, pl_cyls.as_ref().is_none_or(|v| v.len() == inj.len()), "plant.injector_cylinders with one entry per injector".into());
             let dhsi: Option<u8> = pl_dhsi.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "hsi")).try_fold(0u8, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dhsi.is_some(), "plant.driven_hsi naming signals on hsi pins".into());
             let dad: Option<u16> = pl_dad.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "ad")).try_fold(0u16, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dad.is_some(), "plant.driven_ad naming signals on ad pins".into());
             need(self, c, pl_ppr.is_some(), "plant.pips_per_rev".into());
-            for (k, v) in [("tar_counts", i_tar), ("vcal_counts", i_vcal), ("sccs_counts", i_sccs), ("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
+            for (k, v) in [("vcal_counts", i_vcal), ("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
                 need(self, c, v.is_some(), format!("plant.inputs.{k}"));
             }
             need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
@@ -4541,44 +4593,47 @@ impl<'t> Walker<'t> {
             let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
             (|| {
                 let a = all_ad?;
+                let (tar, sccs) = (tar?, sccs?);
                 Some(EngineProfile {
                     pip_hsi: pip?,
                     idm_hsi: idm?,
                     vss_hsi: vss?,
                     bp_hsi: bp?,
-                    spark_hso: spout?,
+                    spark_hso: spark?,
                     inj_hso: inj_hso?,
                     inj_bank: pl_banks.clone()?,
                     driven_hsi: dhsi?,
                     driven_ad: dad?,
                     ad: PlantAd {
-                        tar: a[0] as usize,
-                        vcal: a[1] as usize,
-                        vpwr: a[2] as usize,
-                        sccs: a[3] as usize,
-                        ego2: a[4] as usize,
-                        maf: a[5] as usize,
-                        tp: a[6] as usize,
-                        ect: a[7] as usize,
-                        act: a[8] as usize,
-                        nds: a[9] as usize,
-                        ego1: a[10] as usize,
-                        evp: a[11] as usize,
+                        tar: tar.map(|t| t.0),
+                        vcal: a[0] as usize,
+                        vpwr: a[1] as usize,
+                        sccs: sccs.map(|t| t.0),
+                        ego2: a[2] as usize,
+                        maf: a[3] as usize,
+                        tp: a[4] as usize,
+                        ect: a[5] as usize,
+                        act: a[6] as usize,
+                        nds: a[7] as usize,
+                        ego1: a[8] as usize,
+                        evp: a[9] as usize,
                     },
                     lso_evr: evr?,
-                    lso_isc: isc?,
-                    bidi_am1: am1?,
-                    bidi_am2: am2?,
+                    isc: isc?,
+                    am1: am1?,
+                    am2: am2?,
+                    inj_cylinders: pl_cyls.clone(),
                     pips_per_rev: pl_ppr? as u8,
                     inputs: PlantInputs {
-                        tar_counts: i_tar? as u16,
+                        tar_counts: tar.map(|t| t.1),
                         vcal_counts: i_vcal? as u16,
                         vpwr_volts_per_count: i_vpwr?,
-                        sccs_counts: i_sccs? as u16,
+                        sccs_counts: sccs.map(|t| t.1),
                         nds_neutral_counts: i_ndsn? as u16,
                         nds_in_gear_counts: i_ndsg? as u16,
                         maf_vcal_ratio: i_ratio?,
                         ego_inverted: i_ego?,
+                        maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc? },
                     maf: maf?,

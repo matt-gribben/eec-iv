@@ -238,15 +238,22 @@ fn declared_capability_needs_its_fields() {
     for key in ["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev"] {
         cases.push((remove_key(t, "plant", key), Capability::Engine, format!("plant.{key}")));
     }
-    for key in ["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
+    // tar_counts and sccs_counts are required exactly with their signal (EDIS E4 S6): each case
+    // below has one without the other.
+    for key in ["vcal_counts", "vpwr_volts_per_count", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
         cases.push((remove_key(t, "plant.inputs", key), Capability::Engine, format!("plant.inputs.{key}")));
+    }
+    for s in ["tar", "sccs"] {
+        cases.push((remove_key(t, "plant.inputs", &format!("{s}_counts")), Capability::Engine, format!("plant.inputs.{s}_counts with signal.{s}")));
+        cases.push((without_signal(t, s), Capability::Engine, format!("signal.{s} with plant.inputs.{s}_counts")));
     }
     // The selector is optional (S2); without it GUFB's edis_from is left alone, which
     // edis_from_needs_a_selector covers.
     for key in ["output", "pips_per_cycle"] {
         cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
     }
-    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
+    // spout is the signal GUFB's `output` names (the_spark_signal_is_the_one_output_names).
+    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
         cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
     }
     for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
@@ -885,6 +892,137 @@ fn hso_tick_us_points_to_the_crystal_key() {
     // The other two stay reserved for this plan.
     let t = edit(text(), EDIS_FROM_1, &format!("saw_formula    = 1\n{EDIS_FROM_1}"));
     refused(&t, "plant.ignition.saw_formula", "'saw_formula' is reserved (EDIS E4)");
+}
+
+/// GUFB's text without signal `s` (`tar` or `sccs`) and its `driven_ad` entry.
+fn without_signal(t: &str, s: &str) -> String {
+    let t = remove_key(t, "signals", s);
+    let entry = format!("\"{s}\", ");
+    let at = t.find("driven_ad      = { v = [").expect("GUFB's driven_ad");
+    let i = at + t[at..].find(&entry).expect("the signal in driven_ad");
+    format!("{}{}", &t[..i], &t[i + entry.len()..])
+}
+
+const SPOUT_SIGNAL: &str = "spout    = { pin = \"hso:5\", aliases = [\"saw\"]";
+
+/// F4 (EDIS E4 S6): the spark signal is the one `[plant.ignition] output` names, by its name or
+/// an alias. GUFB's "spout" is HSO 5, and so is "saw" (an alias of spout: A9L's SAW is the SPOUT
+/// pin). A signal named `saw` on HSO 9 gives the spark on HSO 9; a signal under the other name
+/// with no alias does not stand in, and the signal must be on an HSO pin.
+#[test]
+fn the_spark_signal_is_the_one_output_names() {
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().spark_hso, 5);
+    let bare = remove_key(&remove_key(text(), "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    let alias = parse(&edit(&bare, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(alias.profile.engine.unwrap().spark_hso, 5);
+    let saw = edit(&edit(&bare, SPOUT_SIGNAL, "saw      = { pin = \"hso:9\""), OUTPUT_SPOUT, OUTPUT_SAW);
+    let l = parse(&saw).unwrap_or_else(|r| panic!("{r}"));
+    let e = l.profile.engine.as_ref().unwrap();
+    assert_eq!((e.ignition.output.as_str(), e.spark_hso, e.io_map().spark_hso), ("saw", 9, 9));
+    refused(&edit(&saw, OUTPUT_SAW, OUTPUT_SPOUT), "capability.engine", "engine needs signal.spout on an hso pin");
+    let no_alias = edit(&bare, SPOUT_SIGNAL, "spout    = { pin = \"hso:5\"");
+    refused(&edit(&no_alias, OUTPUT_SPOUT, OUTPUT_SAW), "capability.engine", "engine needs signal.saw on an hso pin");
+    refused(&edit(&saw, "saw      = { pin = \"hso:9\"", "saw      = { pin = \"lso:5\""), "capability.engine", "engine needs signal.saw on an hso pin");
+}
+
+const ISC_SIGNAL: &str = "isc      = { pin = \"lso:3\"";
+
+/// F4: `isc` may be an LSO bit (GUFB) or an HSO channel's duty (ANY1's HSO 8); no other space.
+#[test]
+fn isc_may_be_an_hso_duty() {
+    use eec_emu::ledger::Pin;
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().isc, Pin::Lso(3));
+    let hso = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"hso:9\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(hso.profile.engine.unwrap().isc, Pin::Hso(9));
+    for pin in ["bidi:7", "ad:13", "port_out:0x092F.6"] {
+        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso or hso pin");
+    }
+}
+
+/// F4: `am1` and `am2` may each be an LSO, BIDI or port-out bit (ANY1: LSO 0 and port 0x092F
+/// bit 4); an HSO channel, an HSI pin or an input port is refused.
+#[test]
+fn air_management_may_be_any_output_pin() {
+    use eec_emu::ledger::Pin;
+    let (am1, am2) = ("am1      = { pin = \"bidi:3\"", "am2      = { pin = \"bidi:4\"");
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (Pin::Bidi(3), Pin::Bidi(4)));
+    let moved = edit(&edit(text(), am1, "am1      = { pin = \"lso:0\""), am2, "am2      = { pin = \"port_out:0x092F.4\"");
+    let e = parse(&moved).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 }));
+    for (line, n) in [(am1, "am1"), (am2, "am2")] {
+        for pin in ["hso:9", "hsi:4", "port_in:0x0930.5"] {
+            let t = edit(text(), line, &format!("{n}      = {{ pin = \"{pin}\""));
+            refused(&t, "capability.engine", &format!("engine needs signal.{n} on an lso, bidi or port_out pin"));
+        }
+    }
+}
+
+/// F4: TAR and SCCS are optional. Without the signal, its count and its `driven_ad` entry the
+/// profile has no channel and no count for it; one without the other is refused
+/// (`declared_capability_needs_its_fields`).
+#[test]
+fn tar_and_sccs_are_optional_with_their_counts() {
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.tar, e.inputs.tar_counts, e.ad.sccs, e.inputs.sccs_counts), (Some(0), Some(700), Some(4), Some(690)));
+    let mut t = text().to_string();
+    for s in ["tar", "sccs"] {
+        t = remove_key(&without_signal(&t, s), "plant.inputs", &format!("{s}_counts"));
+        let e = parse(&t).unwrap_or_else(|r| panic!("{s}: {r}")).profile.engine.unwrap();
+        assert_eq!((e.ad.tar, e.inputs.tar_counts), (None, None), "{s}");
+        // The other channels keep their places.
+        assert_eq!((e.ad.vcal, e.ad.maf, e.ad.evp), (1, 6, 12));
+    }
+    let e = parse(&t).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.sccs, e.inputs.sccs_counts), (None, None));
+    assert_eq!(e.driven_ad, 0x1FFF & !(1 << 0) & !(1 << 4));
+}
+
+const BANKS_LINE: &str = "injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = \"FACT\"";
+
+/// GUFB's text with `[plant] injector_cylinders = <v>`.
+fn with_cylinders(v: &str) -> String {
+    let at = text().find(BANKS_LINE).expect("GUFB's injector_banks");
+    let end = at + text()[at..].find('\n').unwrap();
+    insert_after(text(), &text()[at..end], &format!("injector_cylinders = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
+}
+
+/// F5: `[plant] injector_cylinders` is optional (GUFB has none: one cylinder each) and, when
+/// present, has one entry of 1-8 per injector signal (ANY1's two channels feed three each).
+#[test]
+fn injector_cylinders_has_one_entry_per_injector() {
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().inj_cylinders, None);
+    let l = parse(&with_cylinders("[1, 1, 1, 1, 1, 1, 1, 2]")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.profile.engine.unwrap().inj_cylinders, Some(vec![1, 1, 1, 1, 1, 1, 1, 2]));
+    for v in ["[1, 1, 1, 1, 1, 1, 1]", "[3, 3]", "[1, 1, 1, 1, 1, 1, 1, 1, 1]"] {
+        refused(&with_cylinders(v), "capability.engine", "engine needs plant.injector_cylinders with one entry per injector");
+    }
+    for v in ["[1, 1, 1, 1, 1, 1, 1, 0]", "[1, 1, 1, 1, 1, 1, 1, 9]", "[]", "3", "[\"3\"]"] {
+        refused(&with_cylinders(v), "plant.injector_cylinders", "v is an array of cylinder counts 1-8, one per injector");
+    }
+}
+
+const VCAL_LINE: &str = "vcal_counts          = { v = 512,";
+
+/// F13: `[plant.inputs] maf_zero_flow_counts` is optional; without it the MAF sensor's no-flow
+/// output is 117 counts (GUFB, unchanged), with it the plant writes its value below the curve
+/// and nothing changes above.
+#[test]
+fn maf_zero_flow_counts_defaults_to_117() {
+    let gufb = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((gufb.inputs.maf_zero_flow_counts, gufb.maf_counts(0.0)), (117, 117));
+    let sixteen = edit(text(), VCAL_LINE, &format!("maf_zero_flow_counts = {{ v = 16, label = \"INFERENCE\", src = \"test\" }}\n{VCAL_LINE}"));
+    let e = parse(&sixteen).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.inputs.maf_zero_flow_counts, e.maf_counts(0.0)), (16, 16));
+    for i in 0..=1100 {
+        let u = i as f64 * 2.7;
+        let (want, got) = (gufb.maf_counts(u), e.maf_counts(u));
+        assert!(got == want || (want, got) == (117, 16), "at {u}: {got}, GUFB {want}");
+    }
+    for v in ["1024", "-1"] {
+        let t = edit(text(), VCAL_LINE, &format!("maf_zero_flow_counts = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}\n{VCAL_LINE}"));
+        refused(&t, "plant.inputs.maf_zero_flow_counts", "outside 0-1023");
+    }
 }
 
 /// GUFB's STO signal moved to an HSO pin (F10), with no `mil`, which stays on an LSO pin.

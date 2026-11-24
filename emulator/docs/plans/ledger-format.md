@@ -881,11 +881,16 @@ but `fuel_in_sync`.
 | Key | Form | GUFB | Label |
 |---|---|---|---|
 | `injector_banks` | field, `v` = array, one per `injN` signal | `[0, 0, 0, 0, 1, 1, 1, 1]` | FACT (fuel-side banks feeding the EGO sensors; `IoMap::a9l`) |
+| `injector_cylinders` (optional) | field, `v` = array of 1-8, one per `injN` signal | absent (one cylinder each) | ANY1: `[3, 3]`, INFERENCE (bank fire: two channels for six cylinders) |
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
+- `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
+  (EDIS E4 S6). Absent, each feeds one. Present, it has one entry per injector ("engine needs
+  plant.injector_cylinders with one entry per injector"), each 1-8 ("v is an array of cylinder
+  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
   Images with no engine profile keep 4 (§10.4).
 
@@ -893,16 +898,35 @@ but `fuel_in_sync`.
 
 | Key | GUFB | Label | Replaces |
 |---|---|---|---|
-| `tar_counts` | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
+| `tar_counts` (with `signal.tar` only) | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
 | `vcal_counts` | 512 | FACT | `engine.rs:1288` |
 | `vpwr_volts_per_count` | `{ v = 0.02737, unit = "V" }` | FACT (engine-sim §6.4) | `engine.rs:1289` |
-| `sccs_counts` | 690 | INFERENCE | `engine.rs:1290` |
+| `sccs_counts` (with `signal.sccs` only) | 690 | INFERENCE | `engine.rs:1290` |
 | `nds_neutral_counts`, `nds_in_gear_counts` | 704, 980 | FACT window 556-951, INFERENCE points | `engine.rs:1297-1298` |
 | `maf_vcal_ratio` | 10240 (0x2800) | FACT (Vmaf = MAF_raw × 0x2800 / VCAL_raw) | the `/ 20.0` in `maf_counts` (10240 / 512) |
 | `ego_inverted` | true | FACT direction (rich < 855 counts), INFERENCE polarity | `EngineConfig.ego_inverted` default |
+| `maf_zero_flow_counts` (optional, 0-1023) | absent: 117 | the MAF sensor's output with no flow; ANY1's KOEO posts 159 above 20 counts (FACT, ANY1.md §9.4) | the literal 117 in `maf_counts` |
+
+- **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
+  required exactly with `signal.tar`, and `sccs_counts` with `signal.sccs`: "engine needs
+  plant.inputs.tar_counts with signal.tar", "engine needs signal.tar with
+  plant.inputs.tar_counts". Without both, `PlantAd.tar` and `PlantInputs.tar_counts` are `None`
+  and the plant writes no TAR channel (likewise SCCS).
+- **`maf_zero_flow_counts`** (F13): `EngineProfile::maf_counts` returns it below the MAF curve's
+  floor. Without the key it is 117 counts (0.57 V), so GUFB's goldens do not move.
 
 The plant curves are not keys here. The engine reads the `reference` of the functions whose
 roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
+
+**The engine's pins** (EDIS E4 S6).
+- **The spark output** is the signal `[plant.ignition] output` names, `spout` or `saw`, matched
+  by its name or an alias, on an `hso` pin ("engine needs signal.saw on an hso pin"). GUFB's
+  `spout` carries the alias `saw` (A9L's SAW is the SPOUT pin); ANY1's `saw` is HSO 5.
+- **`isc`** is an `lso` bit or an `hso` channel (ANY1: HSO 8 at 160 Hz), held as
+  `EngineProfile.isc: Pin`; any other space is refused ("signal.isc on an lso or hso pin").
+- **`am1` and `am2`** are each an `lso`, `bidi` or `port_out` bit (ANY1: LSO 0 and port 0x092F
+  bit 4), held as `EngineProfile.am1`/`am2: Pin` ("signal.am1 on an lso, bidi or port_out pin").
+- `evr` stays an `lso` bit.
 
 **`[plant.ignition]`**
 
@@ -1366,7 +1390,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `self_test` | `[self_test] sto` naming a signal on an `lso` or `hso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every required role of §4.13 (all but `fuel_in_sync`), each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15 but the two optional ones; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `koeo_hsi_low` signal on an `hsi` pin, and `idm` on an `hsi` pin with `koeo_idm_half_period_states`; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key but the optional ones (`injector_cylinders`, with one entry per injector when present; `maf_zero_flow_counts`; `tar_counts` and `sccs_counts`, each exactly with its signal; `selector`, `edis_from`); signals `pip`, `idm`, `vss`, `bp` on `hsi` pins; the spark signal `output` names (by name or alias) on an `hso` pin; `inj1`… on `hso` pins; `isc` on an `lso` or `hso` pin; `evr` on an `lso` pin; `am1` and `am2` on `lso`, `bidi` or `port_out` pins; `vcal`, `vpwr`, `ego2`, `maf`, `tp`, `ect`, `act`, `nds`, `ego1`, `evp` (and `tar`, `sccs` when present) on `ad` pins; every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
@@ -1810,7 +1834,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `IoMap::a9l()` (149-152) | `IoMap::from_profile(&EngineProfile)`: `pip`/`idm`/`spout` signals, `inj1`…, `[plant] injector_banks`. `a9l()` wraps the built-in one. |
 | `pub mod pins` (166-198) | generated (§7.3); production reads signals |
 | `THERMISTOR`, `MAF_CURVE`, `INJ_OFFSET` (202-270) | the functions' `reference`; constants generated |
-| `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117 and 977 count fallbacks and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's zero output and the stage model). |
+| `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117-count fallback is `[plant.inputs] maf_zero_flow_counts`, 117 without the key (EDIS E4 S6, F13). The 977 count fallback and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's full-scale output and the stage model). |
 | `a9l_cal::{HPHIDRES, PIPSC}` (314-317) | `scalar.hphidres`, `scalar.pipsc`; consts generated |
 | `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars; EDIS when the selector byte is at least `edis_from`, or with no selector from `output` (EDIS E4 S2) |
 | `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | `pipsc` and `pipsc_ignored` stay (test-pinned keys). The field `hphidres` is `selector` (EDIS E4 S2); the JSON gains `selector` (absent with no selector) and keeps `hphidres`, with the same value, when the selector scalar is `hphidres` |
@@ -1824,9 +1848,9 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `EngineSim::a9l()` (818) | wrapper (§7.3) |
 | `attach`: BP wave always (845-869) | the `[bench] bp` signal and `bp_half_period_states` |
 | `select_ignition` (874-904): fuel side keeps the profile's injectors | Stays (M), with injectors from the profile |
-| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr` |
-| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1) |
-| `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]` |
+| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr`. `isc` is a `Pin` (EDIS E4 S6): an LSO bit is read as today; an HSO channel reads 0 duty until the plant reads HSO duty (E4 S7) |
+| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1). Each is a `Pin` (EDIS E4 S6): a BIDI bit is read as today; an LSO or port-out bit reads off until the plant samples it (E4 S7) |
+| `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]`; TAR and SCCS are written only when the profile has the channel and its count (EDIS E4 S6) |
 | `drive_inputs`: EVP formula `96 + 400·…` | Stays (PM) |
 | `drive_inputs`: VSS wave pin | signal `vss` |
 | `owned_ad`, `owned_hsi` (1337-1343) | `[plant] driven_ad`, `driven_hsi`, plus `pip`/`idm` |

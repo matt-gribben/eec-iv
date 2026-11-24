@@ -26,7 +26,7 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel};
-use crate::ledger::{EngineProfile, LedgerRef, StrategyLedger};
+use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
 use crate::periph::STATES_PER_SECOND;
 use crate::power::Supply;
@@ -1018,7 +1018,11 @@ impl EngineSim {
             d.min(1.0)
         };
         let prof = self.profile();
-        let isc = duty(prof.lso_isc, &mut self.lso_high);
+        // ISC on an LSO bit; an HSO channel reads 0 here.
+        let isc = match prof.isc {
+            Pin::Lso(b) => duty(b, &mut self.lso_high),
+            _ => 0.0,
+        };
         let evr = duty(prof.lso_evr, &mut self.lso_high);
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
@@ -1100,7 +1104,9 @@ impl EngineSim {
         let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
         let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
         let prof = self.cfg.ledger.engine();
-        let upstream_air = self.bidi >> prof.bidi_am1 & 1 == 1 && self.bidi >> prof.bidi_am2 & 1 == 1;
+        // AM on a BIDI bit, as sampled in `measure`; any other pin reads off here.
+        let am_on = |p: Pin| matches!(p, Pin::Bidi(b) if self.bidi >> b & 1 == 1);
+        let upstream_air = am_on(prof.am1) && am_on(prof.am2);
         for b in 0..banks {
             let l = seen.bank_or_last(b);
             s.lambda_exh[b] = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
@@ -1233,10 +1239,14 @@ impl EngineSim {
         let c = &self.cfg;
         let p = &mut cpu.bus.periph;
         let ad = &mut p.ad_inputs;
-        ad[ch.tar] = inp.tar_counts;
+        if let (Some(c), Some(v)) = (ch.tar, inp.tar_counts) {
+            ad[c] = v;
+        }
         ad[ch.vcal] = inp.vcal_counts;
         ad[ch.vpwr] = (s.vbat / inp.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16;
-        ad[ch.sccs] = inp.sccs_counts;
+        if let (Some(c), Some(v)) = (ch.sccs, inp.sccs_counts) {
+            ad[c] = v;
+        }
         ad[ch.maf] = prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit);
         let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot - c.tp_closed) as f64;
         ad[ch.tp] = tp.round() as u16;
