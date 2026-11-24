@@ -339,7 +339,19 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
             h_flex()
                 .gap_2()
                 .child(div().id(ElementId::Name(format!("code-class-{label}").into())).w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label).tooltip(theme::tip(glossary::text(&format!("codes.{label}")))))
-                .child(div().id(ElementId::Name(format!("code-kinds-{label}").into())).font_family(theme::mono()).child(format!("On demand {}   Memory {}", join(&demand), join(&memory))).tooltip(theme::gloss("codes.codes"))),
+                // Memory goes to its own line when both do not fit the column (seven three-digit
+                // codes on demand); on one line it reads as one text, the gap three spaces.
+                .child(
+                    h_flex()
+                        .id(ElementId::Name(format!("code-kinds-{label}").into()))
+                        .flex_1()
+                        .min_w_0()
+                        .flex_wrap()
+                        .font_family(theme::mono())
+                        .child(div().child(format!("On demand {}   ", join(&demand))))
+                        .child(div().whitespace_nowrap().child(format!("Memory {}", join(&memory))))
+                        .tooltip(theme::gloss("codes.codes")),
+                ),
         )
         .child(div().id(ElementId::Name(format!("code-sent-{label}").into())).pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
             "Sent {:.1}-{:.1} s, {} pulses",

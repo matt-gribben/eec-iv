@@ -73,3 +73,6 @@
 73-def-t4j1-identity: same (14 panels)
 74-def-vet1-identity: same (14 panels)
 75-def-anti-identity: same (14 panels)
+76-edis-codes: same (18 panels)
+77-edis-no-lamp: same (18 panels)
+78-edis-hso-log: same (14 panels)

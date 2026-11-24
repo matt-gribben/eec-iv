@@ -1628,7 +1628,8 @@ fn edis(kind: ThemeKind, out: &mut Out) {
 }
 
 /// ANY1's self-test, its STO on HSO 9 (EDIS E4 S3): Manual, STI grounded by a click on its
-/// switch, 70 s emulated at 10x, paused, Codes: the fast block, its digits put back in order
+/// switch, 70 s emulated at 10x and on to the end of the slow code then being sent, paused,
+/// Codes: the fast block, its digits put back in order
 /// (159 121 522 539 226 565 556, then 512), and the MIL row disabled, since ANY1 names no lamp
 /// output (76); the mouse on the status bar's MIL (77); the HSO log tab, its log not full (78).
 fn edis_codes(kind: ThemeKind, out: &mut Out) {
@@ -1653,6 +1654,17 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
     let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
     while secs(&mut s) < 70.0 {
         s.run(0.5);
+    }
+    // On to the end of the slow code being sent (the next-code gap after its last pulse), so the
+    // slow row shows whole codes.
+    let quiet = |s: &mut Session| {
+        s.app(|a, _, _| {
+            let now = a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64;
+            a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Slow).is_none_or(|b| now - b.end >= PulseClass::Slow.code_gap().unwrap_or(0.0))
+        })
+    };
+    while !quiet(&mut s) {
+        s.run(0.05);
     }
     s.app(|a, _, _| a.pause());
     let (fast, full, lamp) = s.app(|a, _, _| {

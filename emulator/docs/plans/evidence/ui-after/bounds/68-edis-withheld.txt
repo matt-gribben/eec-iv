@@ -4,6 +4,7 @@
 @identity-card 984 42 276 231
 @mask-08 929 292 331 24
 @rom-name 1135 6 137 20
+@status-mil 502 801 33 18
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20

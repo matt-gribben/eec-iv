@@ -4,6 +4,8 @@
 @key-start 35 503 9 24
 @readout-ect 518 610 72 20
 @rom-name 1133 6 139 20
+@status-mil 502 801 33 18
+@sti 929 447 109 16
 @tb-key 323 7 160 18
 @tb-key-cycle 255 6 59 20
 @tb-open 8 6 68 20

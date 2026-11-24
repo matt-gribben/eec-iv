@@ -39,7 +39,7 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 - `ROM` defaults to `research/09-calibrations/GUFB/roms/A9L.BIN`,
   `OTHER_ROM` (a strategy whose ledger declares no capability, shots 27-29 and 57) to
   `.../d444a58c/roms/A9P.BIN`, `DCL_ROM` (a strategy that declares DCL only, shot 58) to
-  `.../b35a6967/roms/X1L.bin`, `EDIS_ROM` (the native EDIS-6 strategy ANY1, shots 63-67) to
+  `.../b35a6967/roms/X1L.bin`, `EDIS_ROM` (the native EDIS-6 strategy ANY1, shots 63-67 and 76-78) to
   `.../58665f2f/roms/ANY1.bin`, and `DIFFERS_ROM` (a member its ledger withholds the definition
   from, shots 68-69) to `.../58665f2f/roms/KIP0.bin`, and `DEF_ROMS` (the native EDIS strategies
   whose definitions apply, colon-separated in shot order, shots 70-75) to
@@ -239,12 +239,12 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 60 | A9L copied to `shots-beside/copy/`, launched with the library: an extends ledger is written; Vehicle tab (Engine enabled), the card reads A9L (GUFB), Ledger Written, GUFB's capabilities |
 | 61 | A9L copied to `shots-beside/mismatch/` beside a copy of A9P's `ledger.toml`: the chip's mark, with the mouse on it ("Ledger does not match this ROM" and the file) |
 | 62 | A9L copied to `shots-beside/read-only/`, a folder made read-only (0555), launched with the library: the "Ledger kept for this session" toast |
-| 63 | A fresh launch with ANY1 (EDIS-6, beside its ledger), Run 3 s, paused, the identity card open: Strategy ANY1 (58665f2f), Ledger Beside ROM, Definition and Key cycle ticked, Dashboard, Self-test, Engine and DCL `--` |
-| 64 | 63 with the card closed, Manual, the A/D inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), the PIP control at 1500 rpm (75 Hz at 3 PIPs per revolution), Inputs (a click), Vehicle tab, Run 10 s, paused, Inputs scrolled to its end: the last A/D channels and the HSI pins under ANY1's names (PIP lit at 75.0 Hz, KI, BP, STI, A/C, VSS, CID, IDM) |
-| 65 | 64 with State (a click) scrolled to its HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the switching ones lit with their rates |
+| 63 | A fresh launch with ANY1 (EDIS-6, beside its ledger), Run 3 s, paused, the identity card open: Strategy ANY1 (58665f2f), Ledger Beside ROM, Definition, Key cycle and Self-test ticked, Dashboard, Engine and DCL `--`; the status bar's MIL drawn disabled (ANY1 names no lamp output). Retaken in EDIS E4 S3 |
+| 64 | 63 with the card closed, Manual, the A/D inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), the PIP control at 1500 rpm (75 Hz at 3 PIPs per revolution), Inputs (a click), Vehicle tab, Run 10 s, paused, Inputs scrolled to its end: the last A/D channels and the HSI pins under ANY1's names (PIP lit at 75.0 Hz, KI, BP, STI, A/C, VSS, CID, IDM) and the STI switch enabled. Retaken in EDIS E4 S3 |
+| 65 | 64 with State (a click) scrolled to its HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the switching ones lit with their rates; the HSO count is every command fired, never "log full" (ANY1's STO is on HSO 9, so the machine keeps its HSO log from filling). Retaken in EDIS E4 S3 |
 | 66 | Instruments from 65, Tables: "Load-management spark, sea level" (0xD0EE) with its live cursor and its confirmed badge (checked) |
 | 67 | The same, Curves: the first defined curve the run has read, with its live input |
-| 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM") |
+| 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM"); Self-test ticked. Retaken in EDIS E4 S3 |
 | 69 | Instruments from 68, Tables: the first table read, raw (no definition) |
 | 70 | T4J1 (EDIS-6, beside its ledger) from 73 with the card closed, Manual, the census's warm A/D inputs (VCAL 512, VPWR 700, MAF 130, TP 180, ECT 130, ACT 560, EGO 200 counts), the PIP control at 1500 rpm (3 PIPs per revolution), Vehicle tab, Run 5 s, paused; Instruments, Tables: the first defined table the run looked up with its column count and confirmed (checked), Base spark A, with its live cursor (Load 4915, RPM 1500) |
 | 71 | 70 for VET1 (EDIS-6, 3 PIPs per revolution) |
@@ -252,6 +252,9 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_RO
 | 73 | A fresh launch with T4J1, Run 3 s, paused, the identity card: Ledger Beside ROM, Definition ticked, Dashboard, Self-test, Key cycle, Engine and DCL `--` (checked) |
 | 74 | 73 for VET1 |
 | 75 | 73 for ANTI |
+| 76 | A fresh launch with ANY1, Vehicle tab, Manual (a click), Inputs scrolled to its end, STI grounded by a click on its switch, Codes (a click), Run at 10x past 70 s emulated and on to the end of the slow code being sent (79.2 s), paused: the fast block decoded from HSO 9 with its digits back in order, on demand 159 121 522 539 226 565 556, memory 512 on the next line (checked), the slow block 159 121 522 539 226; the MIL row and the status bar's MIL drawn disabled (checked: no lamp output) |
+| 77 | 76 with the mouse on the status bar's MIL ("No lamp output for this strategy") |
+| 78 | 76, HSO log tab: the latest commands (HSO 9's among them), the log not full (checked) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
