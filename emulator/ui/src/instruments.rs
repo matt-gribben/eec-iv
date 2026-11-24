@@ -83,6 +83,8 @@ struct Snap {
     dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
     mil: Option<bool>,
+    /// The self-test profile names no lamp output: CHECK ENGINE is drawn disabled.
+    no_lamp: bool,
     /// The ledger's blend over the selected table, as a line of text.
     blend: Option<String>,
     sti: bool,
@@ -261,6 +263,7 @@ impl Instruments {
             blend,
             // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
             mil: m.mil_bit().filter(|_| cpu.is_some()).map(|b| m.lso_lit(self.lamp_since) >> b & 1 == 1),
+            no_lamp: m.mil_lamp() == crate::machine::MilLamp::NoLamp,
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -583,7 +586,12 @@ impl Instruments {
             (e.is_some_and(|e| e.hold), theme::Role::Info),
         ];
         let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
-            let pill = theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}"))));
+            // CHECK ENGINE with no lamp output: disabled, the reason in its tooltip.
+            let pill = if i == 0 && s.no_lamp {
+                theme::indicator_pill(label, false, role).opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), crate::gates::NO_LAMP)))
+            } else {
+                theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}"))))
+            };
             // The first lamp is the one the tooltip shots rest on.
             if i == 0 { theme::probe(pill, "@dash-lamp").into_any_element() } else { pill.into_any_element() }
         }));

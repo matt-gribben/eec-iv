@@ -20,10 +20,10 @@ use crate::labels::{self, Labels};
 use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::{A9lReadings, EngineSim};
 use eec_emu::identity::{CodeMap, Identity};
-use eec_emu::ledger::{LedgerMatch, Profile, Registry, StrategyLedger, StrategyRef};
+use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, StrategyLedger, StrategyRef};
 use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::routine::RoutineHost;
-use eec_emu::harness::{A9lBench, InputModel, Static};
+use eec_emu::harness::{A9lBench, HSO_STO_LOG_LIMIT, InputModel, Static};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release, Supply};
@@ -442,8 +442,12 @@ pub struct PeriphView {
     pub hsi_pins: u8,
     pub hso_cam: Vec<HsoEntry>,
     pub hso_cam_depth: usize,
+    /// HSO commands fired: the log's length, or for an HSO STO line (whose log the machine
+    /// trims, so it never fills) every command since power-on.
     pub hso_fired: usize,
     pub hso_log_limit: usize,
+    /// The core's HSO log is full: commands after it are not logged.
+    pub hso_log_full: bool,
     pub hso_overflows: u64,
     /// Channel of the last A/D conversion (decoded from SFR 04).
     pub ad_channel: u8,
@@ -451,6 +455,17 @@ pub struct PeriphView {
     pub ad_result: u16,
     pub watchdog_enabled: bool,
     pub interrupts: [u64; 8],
+}
+
+/// The CHECK ENGINE lamp's source ([`Machine::mil_lamp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MilLamp {
+    /// The LSO bit the self-test profile names.
+    Bit(u8),
+    /// No self-test profile: the lamp is off, with this reason.
+    Gated(&'static str),
+    /// A self-test profile that names no lamp ([`gates::NO_LAMP`]): off and disabled.
+    NoLamp,
 }
 
 /// Who sent a command to the machine.
@@ -504,9 +519,15 @@ pub struct Machine {
     model: Option<Model>,
     /// STO-line transitions, moved out of the core's LSO log after every run. The core log is
     /// then emptied: it also records every software-PWM change of the other LSO bits (about 1,300
-    /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time.
+    /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time. For an
+    /// HSO STO line, the level changes of its channel's commands (level in bit 0): the HSO log is
+    /// not emptied, since the HSO log tab reads it, so `hso_seen` marks how far it was read.
     sto_edges: Vec<PortChange>,
     sto_level: bool,
+    /// For an HSO STO line: the HSO log entries already read into `sto_edges`, and the core's
+    /// fired count then (a count that grew by more than the entries added means lost commands).
+    hso_seen: usize,
+    hso_fired_seen: u64,
     /// The LSO latch at the last harvest, and the last machine state each LSO bit was high: a
     /// lamp lights for a bit that was high at any time since the frame before (a code pulse that
     /// starts and ends between two draws).
@@ -585,6 +606,8 @@ impl Default for Machine {
             model: None,
             sto_edges: Vec::new(),
             sto_level: false,
+            hso_seen: 0,
+            hso_fired_seen: 0,
             lso_seen: 0,
             lso_high_at: [0; 8],
             sto_gap: None,
@@ -806,8 +829,13 @@ impl Machine {
         self.resume_pc = None;
         self.skip_bp_at = None;
         // Load, reset and key cycle all leave LSO at 0, which is where decoding starts.
+        let hso_line = matches!(self.sto_line(), Some(Pin::Hso(_)));
         if let Some(cpu) = self.cpu.as_mut() {
             cpu.bus.periph.clear_lso_log();
+            // An HSO STO line is decoded from the HSO log, which must hold a whole run slice.
+            if hso_line {
+                cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(HSO_STO_LOG_LIMIT);
+            }
             // The module lost power: the engine stops with it (temperatures are kept).
             if let Some(Model::Engine(e)) = self.model.as_mut() {
                 e.key_off(cpu);
@@ -817,12 +845,9 @@ impl Machine {
         if let Some(m) = self.model.as_mut() {
             m.set_supply(self.power.supply());
         }
-        self.sto_edges.clear();
-        self.sto_level = false;
-        self.sto_gap = None;
+        self.restart_sto();
         self.lso_seen = 0;
         self.lso_high_at = [0; 8];
-        self.sto_cache = None;
         self.cursor.clear();
         self.generation += 1;
         self.apply_inputs();
@@ -842,18 +867,27 @@ impl Machine {
         if let Some(cpu) = self.cpu.as_mut() {
             cpu.bus.periph.clear_lso_log();
         }
-        self.sto_edges.clear();
-        self.sto_level = false;
-        self.sto_gap = None;
+        self.restart_sto();
         self.lso_seen = 0;
         self.lso_high_at = [0; 8];
-        self.sto_cache = None;
         self.cursor.clear();
         self.apply_inputs();
         if let (Some(m), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
             m.power_on(cpu);
         }
         self.mark_baseline();
+    }
+
+    /// The STO record starts again (a load, reset, key cycle or power-on: the line is low). An
+    /// HSO line is read from the HSO log's end, since a reset does not empty that log.
+    fn restart_sto(&mut self) {
+        self.sto_edges.clear();
+        self.sto_level = false;
+        self.sto_gap = None;
+        self.sto_cache = None;
+        let p = self.cpu.as_ref().map(|c| &c.bus.periph);
+        self.hso_seen = p.map_or(0, |p| p.hso_log.len());
+        self.hso_fired_seen = p.map_or(0, |p| p.hso_fired);
     }
 
     pub fn inputs(&self) -> &Inputs {
@@ -1190,11 +1224,17 @@ impl Machine {
         p.set_hsi_pins((cur & gen_pins) | (want_levels & !gen_pins));
     }
 
-    /// The STO line's LSO bit, where the self-test profile gives it.
-    fn sto_bit(&self) -> Option<u8> {
+    /// The STO line (an LSO bit or an HSO channel), where the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
         // Gate: CONSUMERS[self_test] "ui Codes".
         self.gate(Control::Codes).ok()?;
-        self.profile()?.self_test.as_ref()?.sto_lso()
+        self.profile()?.self_test.as_ref().map(|t| t.sto_line)
+    }
+
+    /// The fast-block digit order the self-test profile gives ([1, 2, 3] without one).
+    fn sto_order(&self) -> [u8; 3] {
+        // Gate: CONSUMERS[self_test] "ui Codes".
+        self.profile().and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order)
     }
 
     /// The LSO bit drawn as the CHECK ENGINE lamp, where the self-test profile names one.
@@ -1202,6 +1242,17 @@ impl Machine {
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
         self.gate(Control::Codes).ok()?;
         self.profile()?.self_test.as_ref()?.mil_bit
+    }
+
+    /// What the CHECK ENGINE lamp shows: the self-test profile's lamp bit; off with the gate's
+    /// reason without a self-test profile; off and disabled for a profile that names no lamp.
+    pub fn mil_lamp(&self) -> MilLamp {
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        match (self.mil_bit(), self.gate(Control::Codes)) {
+            (Some(b), _) => MilLamp::Bit(b),
+            (None, Err(tip)) => MilLamp::Gated(tip),
+            (None, Ok(())) => MilLamp::NoLamp,
+        }
     }
 
     /// The module's own readings, where the dashboard profile gives them.
@@ -1256,9 +1307,17 @@ impl Machine {
 
     /// Moves STO-line transitions out of the core's LSO log (see `sto_edges`), stamps when each
     /// LSO bit was last high (see [`Machine::lso_lit`]), and empties the log, also for a strategy
-    /// with no STO bit.
+    /// with no STO bit. For an HSO STO line, reads its channel's new commands from the HSO log
+    /// into `sto_edges` instead, and keeps the log from filling (see [`Machine::trim_hso_log`]).
     fn harvest_sto(&mut self) {
-        let bit = self.sto_bit();
+        let line = self.sto_line();
+        if let Some(Pin::Hso(ch)) = line {
+            self.harvest_hso(ch);
+        }
+        let bit = match line {
+            Some(Pin::Lso(b)) => Some(b),
+            _ => None,
+        };
         let Some(cpu) = self.cpu.as_mut() else { return };
         let p = &mut cpu.bus.periph;
         // A bit high before a change was high until it.
@@ -1286,6 +1345,40 @@ impl Machine {
         p.clear_lso_log();
     }
 
+    /// An HSO STO line: the channel's level changes in the HSO log since the last harvest
+    /// become STO edges (the core's decode, [`sto::hso_changes`]). Commands the core could not
+    /// log (its fired count grew by more than the entries added) stop the decode there, as a
+    /// full LSO log does. Then the log is trimmed.
+    fn harvest_hso(&mut self, ch: u8) {
+        let Some(cpu) = self.cpu.as_mut() else { return };
+        let p = &cpu.bus.periph;
+        let from = self.hso_seen.min(p.hso_log.len());
+        let added = (p.hso_log.len() - from) as u64;
+        let lost = p.hso_fired.saturating_sub(self.hso_fired_seen) > added;
+        if self.sto_gap.is_none() {
+            sto::hso_changes(&p.hso_log[from..], ch, &mut self.sto_level, &mut self.sto_edges);
+            if lost {
+                self.sto_gap = Some(p.hso_log.last().map_or(p.states, |e| e.state));
+            }
+        }
+        self.hso_seen = p.hso_log.len();
+        self.hso_fired_seen = p.hso_fired;
+        self.trim_hso_log();
+    }
+
+    /// Keeps an HSO STO line's log from filling: once it holds half its limit, its oldest half
+    /// goes (it has been read into `sto_edges`), so the decode never stops and a long warm-up
+    /// followed by a KOER still gets its codes. The HSO log tab then shows the latest commands.
+    fn trim_hso_log(&mut self) {
+        let Some(cpu) = self.cpu.as_mut() else { return };
+        let p = &mut cpu.bus.periph;
+        if p.hso_log.len() >= p.hso_log_limit / 2 {
+            let n = p.hso_log.len() / 2;
+            p.hso_log.drain(..n);
+            self.hso_seen = self.hso_seen.saturating_sub(n);
+        }
+    }
+
     /// The LSO bits to light: those high now, and those high at any time after machine state
     /// `since` (a window's [`LampAnchor`]), so a pulse shorter than a frame still shows on the
     /// MIL. The LSO register readout stays the latch.
@@ -1303,12 +1396,18 @@ impl Machine {
     /// reset or key cycle. Re-decoded when a new STO edge arrives, and every 0.1 s of emulated
     /// time so a code completes once enough quiet has followed it.
     pub fn sto_blocks(&mut self) -> &[StoBlock] {
-        let (Some(cpu), Some(bit)) = (self.cpu.as_ref(), self.sto_bit()) else { return &[] };
+        let (Some(cpu), Some(line)) = (self.cpu.as_ref(), self.sto_line()) else { return &[] };
+        // The bit of `sto_edges` that carries the line: the LSO bit as logged, bit 0 for HSO.
+        let bit = match line {
+            Pin::Lso(b) => b,
+            _ => 0,
+        };
+        let order = self.sto_order();
         let now = cpu.bus.periph.states;
         let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
         if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
             // As harness::sto_blocks: stop at an overflow and drop the block it cut short.
-            let mut blocks = sto::decode(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)));
+            let mut blocks = sto::decode_ordered(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)), order);
             if self.sto_gap.is_some() {
                 blocks.pop();
             }
@@ -1317,8 +1416,9 @@ impl Machine {
         self.sto_cache.as_ref().map_or(&[], |c| &c.blocks)
     }
 
-    /// The core's LSO log overflowed inside one run, so codes after this many emulated seconds
-    /// are not decoded (only possible with a run longer than about 80 s).
+    /// The core's LSO log overflowed inside one run (only possible with a run longer than about
+    /// 80 s), or an HSO line lost commands, so codes after this many emulated seconds are not
+    /// decoded.
     pub fn sto_log_full_at(&self) -> Option<f64> {
         Some(self.sto_gap? as f64 / STATES_PER_SECOND as f64)
     }
@@ -1494,8 +1594,11 @@ impl Machine {
             hsi_pins: bus.peek8(0x0B),
             hso_cam: p.hso_cam.clone(),
             hso_cam_depth: HSO_CAM_DEPTH,
-            hso_fired: p.hso_log.len(),
+            // Gate: CONSUMERS[self_test] "ui Codes" (an HSO line's log is trimmed, so its count
+            // is the core's).
+            hso_fired: if matches!(self.sto_line(), Some(Pin::Hso(_))) { p.hso_fired as usize } else { p.hso_log.len() },
             hso_log_limit: p.hso_log_limit,
+            hso_log_full: p.hso_log.len() >= p.hso_log_limit,
             hso_overflows: p.hso_overflows,
             ad_channel: ad_lo & 0x0F,
             ad_result: ((ad_hi as u16) << 2) | (ad_lo >> 6) as u16,
@@ -1661,7 +1764,7 @@ pub(crate) mod tests {
     #[test]
     fn lamps_light_for_a_pulse_inside_one_frame() {
         let mut m = machine(spin_rom());
-        assert!(m.sto_bit().is_none(), "the synthetic ROM has no self-test profile");
+        assert!(m.sto_line().is_none(), "the synthetic ROM has no self-test profile");
         m.begin_run();
         m.run(10_000, u64::MAX, || false);
         let since = m.lamp_clock();
@@ -2041,6 +2144,48 @@ pub(crate) mod tests {
         assert_eq!(m.sto_log_full_at(), None);
         assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]]);
         assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
+    }
+
+    /// ANY1 (EDIS E4 S3) by its real path, STI grounded and nothing else driven, 70 s at 10x
+    /// ticks: STO is HSO 9, read from the HSO log without draining it (the HSO log tab reads it),
+    /// and the fast block, sent second, third, first, decodes as the seven codes, the separator
+    /// and 512 (FACT, run koeo_default_hso9). Then with the log's limit at 20,000, 30 s: the log
+    /// is trimmed instead of filling, and the codes still decode.
+    #[test]
+    fn any1_codes_from_hso9_in_the_ui() {
+        use eec_emu::sto::PulseClass;
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/58665f2f/roms/ANY1.bin"));
+        if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+            return;
+        }
+        let fast = |m: &mut Machine| {
+            let blocks = m.sto_blocks().to_vec();
+            blocks.iter().find(|b| b.class == PulseClass::Fast && b.codes.len() > 1).map(|b| b.split_at_separator()).unwrap_or_else(|| panic!("no fast block: {blocks:?}"))
+        };
+        let seven = (vec![159, 121, 522, 539, 226, 565, 556], vec![512]);
+        let slice = 800_000; // one 16 ms tick at 10x
+        let mut m = crate::test_library::machine();
+        m.load(Rom::from_path(path.clone()).expect("ANY1 is in the repository")).expect("ANY1 loads");
+        assert_eq!(m.found.state, LedgerState::Beside);
+        assert_eq!((m.sto_line(), m.mil_lamp()), (Some(Pin::Hso(9)), MilLamp::NoLamp));
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hso_log_limit, HSO_STO_LOG_LIMIT);
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 70.0, slice);
+        assert_eq!(fast(&mut m), seven);
+        assert_eq!(m.sto_log_full_at(), None);
+        let v = m.periph_view().unwrap();
+        assert!(m.hso_len() > 10_000 && !v.hso_log_full, "the log was raised, not drained: {}", m.hso_len());
+        assert_eq!(v.hso_fired, m.hso_len(), "nothing trimmed yet: the fired count is the log's");
+        // A small limit: trimmed, never full, and the decode goes on.
+        m.load(Rom::from_path(path).unwrap()).unwrap();
+        m.cpu.as_mut().unwrap().bus.periph.hso_log_limit = 20_000;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 30.0, slice);
+        let v = m.periph_view().unwrap();
+        assert!(m.hso_len() < 20_000 && !v.hso_log_full, "{}", m.hso_len());
+        assert!(v.hso_fired > 20_000, "the State's count is every command: {}", v.hso_fired);
+        assert_eq!(m.sto_log_full_at(), None);
+        assert_eq!(fast(&mut m), seven);
     }
 
     /// A long session before grounding STI: the core's LSO log alone would fill after about
@@ -2832,8 +2977,8 @@ pub(crate) mod tests {
 
     /// U1: ANY1 opens through the ledger beside it with its definition, its pin names (A/D, HSI,
     /// LSO, BIDI and HSO) and its key cycle: the key Off then On keeps the KAM 0x0700-0x07FF and
-    /// clears the RAM below it. Key cycle is enabled; the Dashboard, Codes, Bench and Engine give
-    /// their capability tooltips.
+    /// clears the RAM below it. Key cycle, Codes and the STI switch are enabled (S3: ANY1
+    /// declares self_test); the Dashboard, Bench and Engine give their capability tooltips.
     #[test]
     fn any1_opens_with_its_definition_labels_and_key_cycle() {
         let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
@@ -2852,10 +2997,9 @@ pub(crate) mod tests {
         // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
         assert!(m.enabled(Command::KeyCycle));
         assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
+        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch)), (Ok(()), Ok(())));
         for (c, why) in [
             (Control::Dashboard, "No dashboard profile for this strategy"),
-            (Control::Codes, "No self-test profile for this strategy"),
-            (Control::StiSwitch, "No self-test profile for this strategy"),
             (Control::VehicleBench, "No engine profile for this strategy"),
             (Control::VehicleEngine, "No engine profile for this strategy"),
         ] {

@@ -4,7 +4,7 @@
 use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
 use crate::glossary;
 use crate::key_switch::{self, Let, Press};
-use crate::machine::{Command, Plant};
+use crate::machine::{Command, MilLamp, Plant};
 use crate::run_loop::{Speed, emulated_time};
 use crate::theme::{self, NO_VALUE};
 use gpui_kit::component::button::Button;
@@ -340,7 +340,7 @@ impl EecApp {
             None => NO_VALUE.into(),
         };
         // What sits left of the counters (they give way to it).
-        let (mut vehicle, mut mil, mut routine) = (false, false, false);
+        let (mut vehicle, mut routine) = (false, false);
         let mut bar = bar
             .child(item("status.Time", "Time", emulated_time(cpu.states), 11))
             .child(
@@ -371,9 +371,10 @@ impl EecApp {
         }
 
         // The start phase, after the vehicle strip, in the room the counters leave (the MIL below
-        // counts as shown whether lit or gated off).
+        // counts as shown: every arm draws it, lit, gated off or disabled).
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        let mil_shows = self.machine.mil_bit().is_some() || self.machine.gate(crate::gates::Control::Codes).is_err();
+        let mil_lamp = self.machine.mil_lamp();
+        let mil_shows = true;
         let routine_shows = self.routine.as_ref().is_some_and(|r| r.is_running());
         if status_phase_shown(window_w, t.t_note, vehicle, mil_shows, routine_shows)
             && let Some(m) = crate::phase_strip::of(&self.machine)
@@ -384,17 +385,19 @@ impl EecApp {
         // The MIL, where the self-test profile names its bit (gated: off, with the reason).
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
         let lso = self.machine.lso_lit(self.lamp_since);
-        match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
-            (Some(b), _) => {
+        match mil_lamp {
+            MilLamp::Bit(b) => {
                 let about = glossary::with("status.MIL", &glossary::identity(glossary::Port::Lso, b as usize));
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", lso >> b & 1 == 1, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(about)));
-                mil = true;
             }
-            (None, Err(tip)) => {
+            MilLamp::Gated(tip) => {
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(glossary::with("status.MIL", tip))));
-                mil = true;
             }
-            (None, Ok(())) => {}
+            // A self-test with no lamp output: drawn disabled, the reason in its tooltip.
+            MilLamp::NoLamp => {
+                let lamp = theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT).opacity(theme::DISABLED_ALPHA);
+                bar = bar.child(theme::probe(div().id("status-mil").flex_none().child(lamp).tooltip(theme::tip(glossary::with("status.MIL", crate::gates::NO_LAMP))), "@status-mil"));
+            }
         }
 
         // The running routine; a click shows its log.
@@ -430,7 +433,7 @@ impl EecApp {
             group(interrupts),
             group(self.machine.breakpoints.len() as u64),
         ];
-        let shown = status_counters_shown(window_w, t.t_note, vehicle, mil, routine);
+        let shown = status_counters_shown(window_w, t.t_note, vehicle, mil_shows, routine);
         let counters = h_flex().id("status-counters").flex_none().gap(px(STATUS_GAP)).children(
             COUNTERS.iter().zip(values).zip(shown).filter(|(_, on)| *on).map(|(((label, chars, _), v), _)| {
                 status_item(t.t_note, label, v, *chars).id(*label).tooltip(theme::tip(glossary::text(&format!("counter.{label}"))))

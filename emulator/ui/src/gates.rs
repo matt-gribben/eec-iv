@@ -68,6 +68,10 @@ pub const UNKNOWN_STRATEGY: &str = "Unknown strategy";
 /// definition from (F14): the strategy has one, and it is wrong for this ROM.
 pub const NO_DEFINITION_FOR_ROM: &str = "No definition for this ROM";
 
+/// The CHECK ENGINE lamp's note for a self-test profile that names no lamp output: the
+/// strategy has a self-test, but no pin of its own is the lamp.
+pub const NO_LAMP: &str = "No lamp output for this strategy";
+
 /// The tooltip of a control whose capability the profile lacks. The bench is grouped under the
 /// engine profile.
 pub fn tooltip(c: Capability) -> &'static str {
