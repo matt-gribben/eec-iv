@@ -100,7 +100,7 @@ original. That makes the routine's C a FACT, by the same standard the rest of th
 ### Start as a fork, then replace
 
 1. **Fork.** Keep Ford's reset, interrupt, HSO and A/D driver code, which is the hardest to get right and the most dangerous to get wrong. Replace the strategy logic above it.
-   - A fork contains Ford's code, so it is for the owner's own module only and cannot be published.
+   - A fork contains Ford's code, so it is for private use only and cannot be published.
 2. **Clean-room drivers.** Write each driver from the research notes and from observed behaviour, never from Ford's code, and document how it was written. Each one is swapped in and checked against the original in the emulator. When the last one is replaced, the ROM is entirely ours and can be shared.
 
 ### Milestones

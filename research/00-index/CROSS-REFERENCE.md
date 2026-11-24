@@ -181,7 +181,7 @@ Legend: **K** = known (cited in corpus) · **P** = partial · **U** = unknown / 
 
 **Related non-targets (do not confuse):** EXIT (BOB), AMOK (EEC-V 2.9 24V), ANTI/GHAJ0 (Escort RS Cosworth I4 — Moates lists GHAJ0; passionford has historical ANTI bin+def), A9L/GUFB (US Mustang — ISA reference only).
 
-**Acquisition status (2026-08-03 dump hunt):** Public **1GAA/1GAB/BABY** binaries still **missing** (web, GitHub, archive.org CDX). **FACT:** private TwEECer J3 dumps of **1GAA** existed (eectuning t=17477, t=21282) but were never hosted; size/sha256 unknown. Path remains physical EMA-100 J3 read. Full query log + owner leads: `09-calibrations/roms/MANIFEST.md`. Emulator ISA work can use public **A9L/GUFB** until any BOA dump lands.
+**Acquisition status (2026-08-03 dump hunt):** Public **1GAA/1GAB/BABY** binaries still **missing** (web, GitHub, archive.org CDX). **FACT:** private TwEECer J3 dumps of **1GAA** existed (eectuning t=17477, t=21282) but were never hosted; size/sha256 unknown. Path remains a J3 read of a physical EMA-100, if one is obtained (none is held). Full query log + owner leads: `09-calibrations/roms/MANIFEST.md`. Emulator ISA work can use public **A9L/GUFB** until any BOA dump lands.
 
 ---
 
