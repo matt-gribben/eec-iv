@@ -641,8 +641,8 @@ conflict recorded in it.
 doubles 0x035C and fires each bank once per revolution. So the unit is checked here against run
 `inj_ref` at 9 s: 1500 rpm, 0x035C = 522, MAF 0x0338 = 145, Lambse1 0x0360 = 29696.
 - Air: 145 × 0.3168 = 45.94 kg/h (§9.2 unit, INFERENCE).
-- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64 as A9L's,
-  INFERENCE).
+- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64, ANY1's
+  own immediate 0x117C, §11.13, FACT).
 - Each injector opens 2 × 522 × 2.4 µs = 2505.6 µs past its offset, 25 times a second (§8.6):
   0.06264 of the time.
 - Six injectors therefore flow 7.634 / (6 × 0.06264) = **20.31 lb/h** each.
@@ -859,13 +859,17 @@ emulated module, FACT):
 | Cranking, hot 88 °C (Rab 95, Rac 95) | 77 | 1232 rpm (752 + 0 + about 152 + 200 + 128) | 200 rpm | as above |
 | Hot, free running, from about 55 s | 47 | 752 rpm (Nubase alone) | 753 rpm | as above: the engine follows the ROM's target once warm |
 | `cold-start.routine` L11, 5.6 s after a −7 °C start | 99 | 1584 rpm, falling from 1632 as Bzzrpm ends at 5 s | 2126 rpm, ISC duty 0.64 | `routines_any1_cold_start` |
-| `stall.routine` L22, 5 s after the restart (Raa 95, Rac 86) | 71 | 1136 rpm, still falling through Desnlo | 1266 rpm | `routines_any1_stall` |
+| `stall.routine` L22, 5 s after the restart | 70 | 1120 rpm, still falling through Desnlo | 1241 rpm | `routines_any1_stall` |
 
 So:
 
 - **The stall routine's miss is the ROM's.** 5 s after a hot restart ANY1 itself asks for
-  1136 rpm (its after-start adders, +200 rpm to 5 s and +128 rpm to 35 s, falling through
-  Desnlo's filter), above the band's 950 rpm. The engine runs 130 rpm above that target.
+  1120 rpm (its after-start adders, +200 rpm to 5 s and +128 rpm to 35 s, falling through
+  Desnlo's filter), above the band's 950 rpm. The engine runs about 120 rpm above that target.
+  (EDIS E4 branch review: 71, 1136 rpm and 1266 rpm before. The plant then stalled the engine
+  on its take-off in first, where the mixture went to λ 0.31-0.5 and the plant gave no burn
+  below λ 0.5; it now burns a rich charge partly once the engine runs, so the engine pulls
+  away and stalls lugging in fifth, as the routine means, and the restart comes later.)
 - **The cold start's miss is the plant's.** The ROM's target 5 s after a −7 °C start is 1584 rpm,
   inside the band; the engine runs about 540 rpm above it at the idle-air duty the ROM commands.
   How fast the 4.0 idles cold on a given idle-air duty is the plant's model (its idle air and cold
@@ -938,4 +942,15 @@ Runs (`emulator/tests/key_any1.rs`, FACT):
 - **The mid-pass clear.** R98.2 is clear between 0x7323 and 0x7386 on every pass. Sampled every
   1 ms, the flag alone read closed loop for one sample eight times in the 19 s of warm-up, and
   twice in the high-load open loop's first 0.5 s. The phase model therefore reads closed loop only when R98.2 is clear
-  and every declared chain item passes.
+  and every declared chain item passes. The dashboard's `closed_loop` reading (the CLOSED LOOP
+  lamps, the status bar's CL/OL, the session's readings and the routine signal `closed-loop`)
+  uses the same rule (EDIS E4 branch review), so the lamps and the phase agree on every sample.
+
+### 11.13 Stoichiometry (EDIS E4 branch review)
+
+| Item | ANY1.bin | Evidence | Label |
+|---|---|---|---|
+| Stoichiometric A/F | 14.64: the immediate 0x117C = 4476 = 2^16 / 14.64 (`scalar.stoich`) | listing: `ml2w R40,117c` at 0x7ABF, `divw R40,[R16+360]` at 0x7AC3 (on overflow `ldsbw R40,ff`, 0xFFFF), `ml2w R40,[R16+704]` at 0x7ACD, `shldw R40,5` at 0x7AD2: A9L's Sub21 4C68 base-fuel multiply (`a9l-tables-and-idle.md` 411-421), the same bytes with ANY1's RAM operands. File offset 0x5ABF holds `6D 7C 11 40` in all eight members (ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1) | FACT |
+
+The Dashboard's Target AFR is Lambse1 × this value, and the λ tables offer the AFR view with it.
+

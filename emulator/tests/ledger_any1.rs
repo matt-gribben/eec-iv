@@ -363,3 +363,43 @@ fn any1_readings_follow_the_module() {
     };
     assert_eq!(num(&readings(&mut s), "spark_adv"), word as f64 / 4.0);
 }
+
+/// EDIS E4 branch review: ANY1's dashboard `closed_loop` ("!ram.olflg") is the phase's closed
+/// loop, the open-loop flag R98.2 clear with every `[phase]` chain item passing. The strategy
+/// clears R98.2 at 0x7323 before its tests and sets it again at 0x7386 when one fails, so between
+/// the two the flag alone reads closed: with Wrmego clear (the warm-up item fails) and R98.2
+/// clear, the reading with the phase profile is open and the flag alone closed. On any RAM the
+/// reading is `PhaseProfile::closed_loop`, and with R98.2 set it is open either way.
+#[test]
+fn any1_dashboard_closed_loop_is_the_phases() {
+    use eec_emu::engine::A9lReadings;
+    use eec_emu::phase::PhaseProfile;
+    let l = any1(registry());
+    let d = l.profile.dashboard.as_ref().expect("ANY1's dashboard");
+    let ph = PhaseProfile::from_ledger(l).expect("ANY1's phase profile");
+    let Some(rom) = image("ANY1") else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let (olflg, wrmego) = (ph.olflg, ph.wrmego);
+    let set = |cpu: &mut Cpu, addr: u16, bit: u8, on: bool| {
+        let v = cpu.bus.peek8(addr);
+        cpu.bus.mem[addr as usize] = if on { v | 1 << bit } else { v & !(1 << bit) };
+    };
+    set(&mut cpu, olflg.addr, olflg.bit, false);
+    set(&mut cpu, wrmego.addr, wrmego.bit, false);
+    assert!(A9lReadings::read_with(d, None, &cpu).closed_loop, "the flag alone reads closed");
+    assert!(!A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, "the warm-up item fails: open");
+    assert_eq!(ph.dashboard_closed_loop(d, &cpu), Some(false));
+    set(&mut cpu, olflg.addr, olflg.bit, true);
+    assert!(!A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop && !A9lReadings::read_with(d, None, &cpu).closed_loop, "R98.2 set: open");
+    // Any RAM: the reading is the phase's.
+    let mut x: u32 = 0x1234_5678;
+    for _ in 0..200 {
+        for a in 0x0010..0x0800u16 {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            cpu.bus.mem[a as usize] = x as u8;
+        }
+        assert_eq!(A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
+    }
+}

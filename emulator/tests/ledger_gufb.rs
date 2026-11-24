@@ -426,7 +426,7 @@ fn readings_equal_the_frozen_rust() {
             s => fill_ram(&mut cpu, s),
         }
         let want = frozen::readings(&cpu);
-        let got = A9lReadings::read_with(d, &cpu);
+        let got = A9lReadings::read_with(d, None, &cpu);
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
         assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
         assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());

@@ -1986,7 +1986,7 @@ impl Session {
         // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
         // the module's commanded advance (on A9L, Saftot).
         // Gate: CONSUMERS[dashboard] "session engine commanded spark".
-        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), &st.cpu).spark_adv)))
+        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -2312,7 +2312,8 @@ impl Session {
         // Gate: CONSUMERS[dashboard] "session a9l_readings".
         let p = self.need(Capability::Dashboard, "a9l_readings", "")?;
         let d = p.dashboard.as_ref().expect("declared");
-        let r = A9lReadings::read_with(d, &self.st().cpu);
+        let phase = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
+        let r = A9lReadings::read_with(d, phase, &self.st().cpu);
         Ok(map([
             ("rpm", r.rpm.into()),
             ("cranking", r.cranking.into()),
@@ -3205,9 +3206,10 @@ impl RoutineHost for Session {
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        let d = self.image.as_ref()?.profile()?.dashboard.as_ref()?;
+        let img = self.image.as_ref()?;
+        let d = img.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.state.as_ref().filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, &s.cpu))
+        self.state.as_ref().filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, img.phase_profile.as_ref().ok(), &s.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {

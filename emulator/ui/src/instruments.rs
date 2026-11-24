@@ -426,9 +426,14 @@ impl Render for Instruments {
 // ----------------------------------------------------------------------------- dashboard
 
 fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
+    readout_with(label, value, glossary::text(&format!("dash.{label}")).to_string(), t)
+}
+
+/// [`readout`] with `about` as its tooltip.
+fn readout_with(label: &'static str, value: String, about: String, t: &Tokens) -> Stateful<Div> {
     v_flex()
         .id(label)
-        .tooltip(theme::tip(glossary::text(&format!("dash.{label}"))))
+        .tooltip(theme::tip(about))
         .relative()
         .w(px(108.))
         .p_1()
@@ -437,6 +442,25 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(value))
         .children(theme::bevel(theme::Frame::Sunken))
+}
+
+/// The Target AFR readout: the module's Lambse1 times the strategy's stoichiometric ratio
+/// (`scalar.stoich`); `None` with no readings. Without the ratio the readout is drawn disabled
+/// with [`crate::gates::NO_STOICH`].
+pub(crate) fn target_afr(lambse1: Option<f64>, stoich: Option<f64>) -> Result<Option<f64>, &'static str> {
+    let k = stoich.ok_or(crate::gates::NO_STOICH)?;
+    Ok(lambse1.map(|l| l * k))
+}
+
+/// The λ/AFR toggle over a table: none unless the table is a λ table; enabled with the
+/// strategy's stoichiometric ratio, else disabled with [`crate::gates::NO_STOICH`].
+pub(crate) fn afr_toggle(is_lambda: bool, stoich: Option<f64>) -> Option<Result<f64, &'static str>> {
+    is_lambda.then(|| stoich.ok_or(crate::gates::NO_STOICH))
+}
+
+/// A readout with no source for its value: dimmed, `--`, the reason under its definition.
+fn readout_off(label: &'static str, why: &'static str, t: &Tokens) -> Stateful<Div> {
+    readout_with(label, NO_VALUE.to_string(), glossary::with(&format!("dash.{label}"), why), t).opacity(theme::DISABLED_ALPHA)
 }
 
 /// The dashboard's lamps, left to right.
@@ -640,7 +664,10 @@ impl Instruments {
                     .gap_1()
                     .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), t))
                     .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| units::for_unit(u).show(*v, 1).trim_end().to_string()), t))
-                    .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}")), t))
+                    .child(match target_afr(r.map(|r| r.lambse1), s.stoich) {
+                        Ok(v) => readout("Target AFR", fmt(v, &|v| format!("{v:.2}")), t),
+                        Err(why) => readout_off("Target AFR", why, t),
+                    })
                     .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t)),
             );
         v_flex()
@@ -916,12 +943,15 @@ impl Instruments {
             .when(defined, |d| d.child(span("ins.addr", format!("{addr:04X}"))))
             .child(span("ins.size", if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(div().id("ins.unit").font_family(theme::mono()).text_color(muted).child(unit.clone()).tooltip(theme::tip(unit_about))));
-        if stoich.is_some() {
+        // A λ table offers the AFR view; without the strategy's stoichiometric ratio the toggle
+        // is drawn disabled with the reason.
+        if let Some(gate) = afr_toggle(is_lambda, s.stoich) {
+            let why = gate.err().unwrap_or("");
             head = head.child(theme::segmented(
                 "afr-toggle",
-                vec![theme::Segment::new("λ").about(glossary::text("ins.λ")), theme::Segment::new("AFR").about(glossary::text("ins.AFR"))],
-                Some(self.afr as usize),
-                true,
+                vec![theme::Segment::new("λ").about(glossary::with("ins.λ", why)), theme::Segment::new("AFR").about(glossary::with("ins.AFR", why))],
+                Some(show_afr as usize),
+                stoich.is_some(),
                 40.0,
                 cx.listener(|this, ix: &usize, _, cx| {
                     this.afr = *ix == 1;

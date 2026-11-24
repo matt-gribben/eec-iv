@@ -150,7 +150,7 @@ pub fn a9l_definition() -> eec_emu::tables::Definition {
 
 /// The readings GUFB's dashboard profile names.
 pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::A9lReadings {
-    eec_emu::engine::A9lReadings::read_with(gufb_ref().dashboard(), cpu)
+    eec_emu::engine::A9lReadings::read_with(gufb_ref().dashboard(), None, cpu)
 }
 
 /// A registry of GUFB alone (the set the emulator once had compiled in), for tests that compare

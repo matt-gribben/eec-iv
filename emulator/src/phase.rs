@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 
 use crate::cpu::Cpu;
 use crate::engine::{EngineMode, EngineSim};
-use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, RamLoc, StrategyLedger};
+use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, DashboardProfile, RamLoc, StrategyLedger};
 use crate::periph::STATES_PER_SECOND;
 use crate::power::{KeyPosition, ModulePower, PowerEvent};
 use crate::tables::{FuncDef, TableDef, Width};
@@ -616,6 +616,24 @@ impl PhaseProfile {
         })
     }
 
+    /// Closed loop as the strategy decides it. With a closed-loop flag ([`ClosedTest::Set`]),
+    /// that flag. Without one ([`ClosedTest::NotOpen`]) the open-loop flag clear and every chain
+    /// item passing: the strategy clears the flag before its tests and sets it again when one
+    /// fails (ANY1: 0x7323 and 0x7386, EDIS E4 S10), so a sample between the two reads it clear.
+    pub fn closed_loop(&self, cpu: &Cpu) -> bool {
+        self.closed.holds(cpu) && (matches!(self.closed, ClosedTest::Set(_)) || self.chain.iter().all(|c| c.passes(cpu)))
+    }
+
+    /// The dashboard's `closed_loop` reading under this profile ([`PhaseProfile::closed_loop`]),
+    /// where the dashboard maps it as the inverse (`!`) of the open-loop flag the profile's
+    /// [`ClosedTest::NotOpen`] reads (ANY1's `"!ram.olflg"`); `None` otherwise, where the
+    /// reading is its flag alone (ledger-format §4.13).
+    pub fn dashboard_closed_loop(&self, d: &DashboardProfile, cpu: &Cpu) -> Option<bool> {
+        let ClosedTest::NotOpen(f) = self.closed else { return None };
+        let same = d.inverted.contains(&"closed_loop") && matches!(d.closed_loop.loc, RamLoc::Bit { addr, bit } if addr == f.addr && bit == f.bit);
+        same.then(|| self.closed_loop(cpu))
+    }
+
     /// The smallest Atmr1 (seconds) at which the after-start enrichment is over: the curve gives
     /// a row (fractional rows interpolate between their two neighbours) whose cells are all
     /// zero. `None` without the curve, or when no such row is reached.
@@ -828,11 +846,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     r.kam_error = p.kam_error.read(cpu);
     let gate = p.gate(cpu);
     let failing = p.chain.iter().find(|c| !c.passes(cpu));
-    // Without a closed-loop flag the decision is the open-loop flag alone, which the strategy
-    // clears before its tests and sets again when one fails (ANY1: 0x7323 and 0x7386, EDIS E4
-    // S10): a sample between the two reads it clear. So closed loop is that flag clear with
-    // every chain item passing.
-    let closed = p.closed.holds(cpu) && (matches!(p.closed, ClosedTest::Set(_)) || failing.is_none());
+    let closed = p.closed_loop(cpu);
     r.open_reason = match failing {
         Some(c) => Some(c.reason),
         None if closed => None,
@@ -1330,5 +1344,16 @@ mod tests {
         let (one, many) = (run(2), run(20));
         assert_eq!(one.history, many.history);
         assert_eq!(one.history.iter().map(|h| h.1).collect::<Vec<_>>(), [StartPhase::KeyOn, StartPhase::Unpowered]);
+    }
+
+    /// GUFB has a closed-loop flag (`ClosedTest::Set`): its dashboard reading is that flag alone,
+    /// never the chain rule of an open-loop-flag strategy (EDIS E4 branch review).
+    #[test]
+    fn gufb_dashboard_closed_loop_is_its_flag() {
+        let l = crate::library::tests::gufb();
+        let p = PhaseProfile::from_ledger(l).unwrap();
+        assert!(matches!(p.closed, ClosedTest::Set(_)));
+        let cpu = machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        assert_eq!(p.dashboard_closed_loop(l.profile.dashboard.as_ref().unwrap(), &cpu), None);
     }
 }

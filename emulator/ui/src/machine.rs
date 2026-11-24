@@ -1287,7 +1287,7 @@ impl Machine {
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.cpu.as_ref().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, c))
+        self.cpu.as_ref().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, self.phase_profile.as_ref(), c))
     }
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
@@ -1801,7 +1801,7 @@ pub(crate) mod tests {
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
         }
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         let p = &m.cpu.as_ref().unwrap().bus.periph;
         assert_eq!(p.lso & 0x20, 0, "the latch is off again");
         assert!(p.lso_log.is_empty(), "the log is drained with no STO bit");
@@ -1828,8 +1828,8 @@ pub(crate) mod tests {
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
         }
-        m.run(20_000, u64::MAX, || false);
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         let since = anchor.draw(m.lamp_clock(), true);
         assert_eq!(m.lso_lit(since) & 0x20, 0x20, "the pulse two frames back shows on the next draw");
         assert_eq!(anchor.draw(m.lamp_clock(), true), since, "a redraw counts from the same state");
@@ -1837,7 +1837,7 @@ pub(crate) mod tests {
         let mut stopped = anchor;
         assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0x20, "the draw at the stop");
         assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0, "a redraw while stopped shows the latch");
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock(), true)) & 0x20, 0, "the draw after next moves on");
         // A window opened now shows the latch only, not what was high before it opened.
         let fresh = LampAnchor::at(m.lamp_clock()).draw(m.lamp_clock(), true);
@@ -2328,7 +2328,7 @@ pub(crate) mod tests {
         });
         assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
         run_sliced(&mut m, 3.0, 800_000);
-        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), m.cpu.as_ref().unwrap());
+        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), None, m.cpu.as_ref().unwrap());
         assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();
@@ -3152,7 +3152,9 @@ pub(crate) mod tests {
     /// cranks, starts and runs by itself on the 4.0's geometry for 70 s, never below the ROM's
     /// underspeed entry (300 rpm, ANY1.md §11.5, FACT); over the last 20 s it idles between the
     /// underspeed exit (650 rpm) and 1500 rpm; the module's closed loop (`readings().closed_loop`)
-    /// comes on. (On the first run the module brought its after-start idle down at 33-35 s with
+    /// comes on and holds on consecutive samples, and on every sample past the crank the
+    /// dashboard's closed loop is the phase's (the open-loop flag clear with every chain item
+    /// passing, so the strategy's mid-pass clear of R98.2 reads open in both). (On the first run the module brought its after-start idle down at 33-35 s with
     /// the idle-air duty falling from 0.33 to 0.14, and the speed dipped to 619 rpm before it
     /// settled at about 753.)
     #[test]
@@ -3168,7 +3170,7 @@ pub(crate) mod tests {
         let e = m.engine().expect("the engine");
         assert_eq!(e.ctl.mode, EngineMode::Run, "started in 2 s of cranking");
         assert_eq!((e.cfg.geometry.firing_order.as_slice(), e.cfg.geometry.displacement_l), (&[1u8, 4, 2, 5, 3, 6][..], 4.0), "the 4.0 OHV");
-        let mut closed_at = None;
+        let (mut closed_at, mut run) = (None, 0);
         for t in 0..70 {
             run_sliced(&mut m, 1.0, 100_000);
             let e = m.engine().expect("the engine");
@@ -3178,11 +3180,17 @@ pub(crate) mod tests {
             if t >= 50 {
                 assert!(rpm > 650.0 && rpm < 1500.0, "idling between 650 and 1500 rpm: {rpm:.0} at {t} s");
             }
-            if closed_at.is_none() && m.readings().expect("the dashboard").closed_loop {
-                closed_at = Some(t);
+            let closed = m.readings().expect("the dashboard").closed_loop;
+            let phase = m.phase().expect("a ROM").phase;
+            if matches!(phase, StartPhase::ClosedLoop | StartPhase::OpenLoop | StartPhase::WarmUp | StartPhase::AfterStart) {
+                assert_eq!(closed, phase == StartPhase::ClosedLoop, "the dashboard's closed loop is the phase's at {t} s ({phase:?})");
+            }
+            run = if closed { run + 1 } else { 0 };
+            if closed_at.is_none() && run >= 2 {
+                closed_at = Some(t - 1);
             }
         }
-        assert!(closed_at.is_some(), "the loop closed");
+        assert!(closed_at.is_some(), "the loop closed and stayed closed");
     }
 
     /// U9 (EDIS E4 S9): the built-in KOER routine on ANY1's own engine in the UI, the machine as its
@@ -3198,6 +3206,67 @@ pub(crate) mod tests {
         assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 1, vec![12]));
         assert!(run.log.iter().any(|l| l.line == 12 && l.text.ends_with("538")), "{:#?}", run.log);
         assert!(!m.inputs().sti_grounded, "the routine opened STI again");
+    }
+
+    /// EDIS E4 branch review: ANY1's ledger gives its own stoichiometric ratio (14.64, the
+    /// immediate 0x117C at 0x7ABF), so the Dashboard's Target AFR has a value in open loop (the
+    /// module's Lambse1 times 14.64) and a λ table offers the AFR view. Without the ratio both are
+    /// drawn disabled with the reason.
+    #[test]
+    fn any1_dashboard_shows_target_afr() {
+        use crate::instruments::{afr_toggle, target_afr};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let stoich = m.ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value);
+        assert_eq!(stoich, Some(14.64));
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 4.0, 100_000);
+        let r = m.readings().expect("the dashboard");
+        assert!(!r.closed_loop, "open loop 4 s after the start");
+        let afr = target_afr(Some(r.lambse1), stoich).expect("a ratio").expect("a reading");
+        assert!((afr - r.lambse1 * 14.64).abs() < 1e-9 && (9.0..16.0).contains(&afr), "Target AFR {afr:.2} (λ {:.3})", r.lambse1);
+        assert_eq!(afr_toggle(true, stoich), Some(Ok(14.64)));
+        assert_eq!(afr_toggle(false, stoich), None);
+        assert_eq!(target_afr(Some(r.lambse1), None), Err(crate::gates::NO_STOICH));
+        assert_eq!(afr_toggle(true, None), Some(Err(crate::gates::NO_STOICH)));
+    }
+
+    /// The user's path to KOER on ANY1: Engine, Start (the key held until the engine runs), 6 s of
+    /// running, then the built-in KOER routine. It ends as from a stopped engine (one check passed,
+    /// L12 on 538: the routine gives no goose) and the engine keeps running (L13). On this timing
+    /// the module sends a rich pulse pair 62 s after STI is grounded (its air charge 0x033A steps
+    /// to 2.65 times for one pass, the pulse to 5.67 ms), and the mixture goes below λ 0.5 for
+    /// several samples: the plant burns that charge partly rather than not at all
+    /// (`engine::mixture_efficiency`), so the engine dips and recovers instead of stalling.
+    #[test]
+    fn the_koer_routine_runs_on_a_running_any1_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::routine::{self, BUILTIN, LogKind, RoutineRun, RunStatus};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 6.0, 100_000);
+        assert_eq!(m.engine().map(|e| e.ctl.mode), Some(EngineMode::Run), "running before Run KOER");
+        let text = BUILTIN.iter().find(|(f, _)| *f == "koer.routine").unwrap().1;
+        let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        run.poll(&mut m);
+        let mut richest = f64::MAX;
+        while run.is_running() {
+            let out = m.run(100_000, u64::MAX, || false);
+            assert_eq!(out.stop, None);
+            run.poll(&mut m);
+            let e = m.engine().expect("the engine");
+            if e.ctl.mode == EngineMode::Run && e.state.mode_s > 1.0 {
+                richest = richest.min(e.state.lambda.mean());
+            }
+        }
+        for l in &run.log {
+            eprintln!("koer.routine {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+        }
+        assert!(richest < 0.5, "the rich pulse came (richest λ {richest:.3})");
+        let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 1, vec![12]), "running through the rich pulse (richest λ {richest:.3})");
+        assert!(m.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled), "still running");
     }
 
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no

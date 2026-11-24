@@ -304,7 +304,7 @@ fn an_inverted_flag_reads_the_inverse() {
     let mut cpu = blank_cpu();
     for v in [0u8, 1] {
         cpu.bus.write8(0x0210, v);
-        let (p, i) = (A9lReadings::read_with(pd, &cpu), A9lReadings::read_with(id, &cpu));
+        let (p, i) = (A9lReadings::read_with(pd, None, &cpu), A9lReadings::read_with(id, None, &cpu));
         assert_eq!((p.closed_loop, i.closed_loop), (v != 0, v == 0), "Clflg {v}");
         assert_eq!(A9lReadings { closed_loop: p.closed_loop, ..i }, p, "only the inverted role differs");
     }
@@ -337,10 +337,10 @@ fn fuel_in_sync_is_optional() {
     assert!(d.entry("fuel_in_sync").is_none() && d.entry("synced").is_some());
     let mut cpu = blank_cpu();
     cpu.bus.write8(0x002E, 0xC0);
-    let r = A9lReadings::read_with(d, &cpu);
+    let r = A9lReadings::read_with(d, None, &cpu);
     assert_eq!((r.synced, r.fuel_in_sync), (true, false));
     let full = parse(text()).unwrap();
-    assert!(A9lReadings::read_with(full.profile.dashboard.as_ref().unwrap(), &cpu).fuel_in_sync, "GUFB maps R2E.7");
+    assert!(A9lReadings::read_with(full.profile.dashboard.as_ref().unwrap(), None, &cpu).fuel_in_sync, "GUFB maps R2E.7");
     refused(
         &edit(text(), "fuel_in_sync = \"ram.fuel_in_sync\"", "fuel_in_sync = \"ram.rpmx4\""),
         "capability.dashboard",

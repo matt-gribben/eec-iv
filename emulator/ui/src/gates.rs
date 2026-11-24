@@ -76,6 +76,10 @@ pub const NO_LAMP: &str = "No lamp output for this strategy";
 /// (the Sequential lamps where no flag says sequential fuel is in sync): drawn disabled.
 pub const NO_FLAG: &str = "No such flag in this strategy";
 
+/// The note of the Target AFR readout and the λ tables' AFR view where the strategy's ledger
+/// gives no stoichiometric ratio (`scalar.stoich`): drawn disabled.
+pub const NO_STOICH: &str = "No stoichiometric ratio for this strategy";
+
 /// The tooltip of a control whose capability the profile lacks. The bench is grouped under the
 /// engine profile.
 pub fn tooltip(c: Capability) -> &'static str {

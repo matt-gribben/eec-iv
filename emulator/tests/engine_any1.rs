@@ -151,7 +151,10 @@ fn byte_fn(rom: &[u8], addr: usize, x: i32) -> f64 {
 /// - Hot and free running, from 60 s it is Nubase alone, 47 (752 rpm), and the engine idles
 ///   within 3 % of it: the plant follows the ROM's target once warm.
 /// - At the two routine checks that miss their band: 99 (1584 rpm) at `cold-start.routine` L11
-///   (5 s after a −7 °C start), and 71 (1136 rpm) at `stall.routine` L22 (5 s after the restart).
+///   (5 s after a −7 °C start), and 70 (1120 rpm) at `stall.routine` L22 (5 s after the restart).
+///   (71, 1136 rpm, before the EDIS E4 branch review: the plant then stalled the engine on its
+///   take-off in first, λ 0.31-0.5 at 3.8-3.9 s, where it now burns that charge partly and
+///   stalls lugging in fifth at 7.6 s, as the routine means, so the restart comes later.)
 #[test]
 fn any1_desired_idle_is_the_roms() {
     let Some(rom) = image() else { return };
@@ -183,7 +186,7 @@ fn any1_desired_idle_is_the_roms() {
     assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
     assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
     // The routines up to the check that misses: the text before L11, and before L22.
-    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 71)] {
+    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 70)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
@@ -382,10 +385,10 @@ fn routines_any1_dyno_sweep() {
     routine_on_any1("dyno-sweep.routine", 3, &[13]);
 }
 
-/// L22 `expect rpm 600..950` 5 s after the restart reads 1266 rpm. The ROM's desired idle then is
-/// 1136 rpm (Dsdrpm 71): Nubase 752 plus the after-start adders, still falling through Desnlo's
+/// L22 `expect rpm 600..950` 5 s after the restart reads 1241 rpm. The ROM's desired idle then is
+/// 1120 rpm (Dsdrpm 70): Nubase 752 plus the after-start adders, still falling through Desnlo's
 /// filter ([`any1_desired_idle_is_the_roms`], ANY1.md §11.11), so the ROM's own target is above
-/// the band, and the engine runs 130 rpm above it. It falls to 752 rpm by 55 s
+/// the band, and the engine runs about 120 rpm above it. The stall is the lug in fifth (L13). It falls to 752 rpm by 55 s
 /// ([`any1_starts_and_idles_on_its_own_engine`]).
 #[test]
 fn routines_any1_stall() {

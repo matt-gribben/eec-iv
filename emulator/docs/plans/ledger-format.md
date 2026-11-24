@@ -817,6 +817,17 @@ but `fuel_in_sync`.
   `DashboardProfile::flag`. The `!` on a number or raw role is refused at its line ("! only on a
   flag"), declared capability or not; `[phase]` takes no `!` ("no ! form in [phase]"): a chain item
   uses `clear` and `unless` instead (§4.17).
+- **Closed loop from an open-loop flag (EDIS E4 branch review).** When `closed_loop` is the
+  inverse of the same bit the `[phase]` profile names as `olflg`, and that profile has no `clflg`
+  (`ClosedTest::NotOpen`, §4.17) and resolves, the reading is the phase's closed loop: the flag
+  clear **and** every `[phase]` chain item passing (`PhaseProfile::closed_loop`,
+  `PhaseProfile::dashboard_closed_loop`). The strategy clears the flag before its tests on every
+  pass and sets it again when one fails (ANY1: 0x7323 and 0x7386), so the bit alone reads closed
+  for a sample between the two. `A9lReadings::read_with` takes the phase profile for this; the
+  session's `a9l_readings` and `RoutineHost::readings` (the routine signal `closed-loop`), the
+  UI's lamps and status bar all read through it, so the dashboard and the phase agree on every
+  sample. Any other mapping (GUFB's `ram.clflg`, a `!` on another bit, no phase profile) reads
+  the flag alone.
 
 ### 4.14 `[self_test]`
 
@@ -1962,7 +1973,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `panels/toolbar.rs:20` "labels: A9L/generic" | strategy `short_name`, or nothing |
 | `panels/toolbar.rs:89-96` Key cycle | `gate(KeyCycle)` tooltip |
 | `panels/periph.rs:85-87, 99-100, 124-133` codes prose, KOEO how-to, MIL "(raw bit, polarity unknown)" | `gate(Codes)`; prose deleted; lamp from `[self_test] mil` |
-| `instruments.rs:23` `STOICH` | `scalar.stoich` `value`; A/F toggle hidden when absent |
+| `instruments.rs:23` `STOICH` | `scalar.stoich` `value`; when absent the Target AFR readout and the λ tables' λ/AFR toggle are drawn disabled ("No stoichiometric ratio for this strategy") |
 | `instruments.rs:147-149` module readings, MIL | `dashboard`, `self_test` |
 | `instruments.rs:296` `× 0.3168` | `ram.maf` scaled value |
 | `instruments.rs:300-306` dashboard prose | `gate(Dashboard)` |

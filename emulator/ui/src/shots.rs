@@ -1948,11 +1948,12 @@ fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine
 ///   CLOSED LOOP lit, the readouts' Engine and ECU columns.
 /// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
 ///   routine's log with line 12 failed on 538 (the routine gives no goose), as `engine_any1`'s
-///   `routines_any1_koer` pins it, and line 13 (`expect not stalled`) failed too: on this start
-///   timing (the engine running 6 s before the routine) ANY1 sends one 5.64 ms injector pulse
-///   pair about 62 s after STI is grounded, 2.7 times an idle pulse's fuel; that cycle's mixture
-///   is λ 0.49, under the plant's combustion limit of 0.5, and the engine stalls (S9 review run;
-///   1 of 24 start timings in the core does the same, `routines_any1_koer`'s does not).
+///   `routines_any1_koer` pins it, and line 13 (`expect not stalled`) passed: the engine still
+///   running. On this start timing (the engine running 6 s before the routine) ANY1 can send a
+///   rich injector pulse pair about 62 s after STI is grounded (S9 review run: 5.64 ms, λ 0.49
+///   for that cycle); the plant burns a rich charge partly once the engine runs (EDIS E4 branch
+///   review, `engine::mixture_efficiency`), so the engine dips and recovers instead of stalling
+///   (`machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`).
 /// - 88: a fresh launch, Engine with the engine stopped and the key on, Codes, a click on Run
 ///   KOEO, 10x until it ends: 226, separator, 111, as `any1_koeo_with_the_engine_plant` pins it.
 fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
@@ -2000,7 +2001,8 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.click(at);
     assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "87: Run KOER runs the self-test");
     let (status, passed, fails) = routine_to_end(&mut s, 300, "87");
-    assert_eq!((status, passed, fails), (RunStatus::Finished, 0, vec![12, 13]), "87: KOER as run, 538 and the stall");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![12]), "87: KOER as run, 538, the engine still running");
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled)), "87: still running");
     assert_eq!(fast(&mut s), Some(vec![538]), "87");
     println!("87: {:.1} s emulated", emulated_s(&mut s));
     s.shot_main(out, "87-edis-koer");

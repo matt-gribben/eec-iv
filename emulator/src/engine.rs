@@ -768,6 +768,28 @@ impl PulseLog {
     }
 }
 
+/// The richest mixture that still burns, λ (INFERENCE: about the rich flammability limit of
+/// gasoline in air, an equivalence ratio near 3.3).
+const RICH_BURN_LIMIT: f64 = 0.3;
+
+/// The share of the best torque a mixture of `lam` gives: best near λ 0.9, falling as the square
+/// either side; a misfire beyond λ 1.6 or below λ 0.5 (and nothing with no fuel). Once the engine
+/// is `running` past its catch, below λ 0.5 the burn instead falls in a straight line to nothing
+/// at [`RICH_BURN_LIMIT`] (INFERENCE: an over-rich charge in a warm running engine burns slowly
+/// and partly rather than not at all), so a rich pulse or two costs torque, not the engine (EDIS
+/// E4 branch review: ANY1's KOER, where one rich pulse pair stalled the engine at idle). The
+/// catch keeps the hard limit.
+fn mixture_efficiency(lam: f64, running: bool) -> f64 {
+    let peak = |l: f64| (1.0 - 1.2 * (l - 0.9).powi(2)).max(0.0);
+    if (0.5..1.6).contains(&lam) {
+        peak(lam)
+    } else if running && (RICH_BURN_LIMIT..0.5).contains(&lam) {
+        peak(0.5) * (lam - RICH_BURN_LIMIT) / (0.5 - RICH_BURN_LIMIT)
+    } else {
+        0.0
+    }
+}
+
 /// The engine simulator. Includes the profile's bench models (OCC and the fuel-pump monitor).
 #[derive(Clone)]
 pub struct EngineSim {
@@ -1352,8 +1374,8 @@ impl EngineSim {
             }
             _ => 0.0,
         };
-        // Mixture: best near λ 0.9, misfire beyond 1.6 or below 0.5 (and nothing with no fuel).
-        let f_lambda = if (0.5..1.6).contains(&lam) { (1.0 - 1.2 * (lam - 0.9).powi(2)).max(0.0) } else { 0.0 };
+        // A rich charge burns partly once the engine is past its catch (after the stall rule's 1 s).
+        let f_lambda = mixture_efficiency(lam, s.mode_s > 1.0);
         // Combustion needs the ignition and injector supply the key gives.
         let firing = ctl.mode == EngineMode::Run && ctl.supply.key.ignition();
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
@@ -1600,8 +1622,12 @@ pub struct A9lReadings {
 impl A9lReadings {
     /// The readings a dashboard profile names, read from the module's RAM. Every flag goes
     /// through [`DashboardProfile::flag`](crate::ledger::DashboardProfile::flag), so a role mapped
-    /// with `!` reads inverted and a role the profile leaves out reads false.
-    pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
+    /// with `!` reads inverted and a role the profile leaves out reads false. `closed_loop` mapped
+    /// as the inverse of the open-loop flag that `phase` (the strategy's phase profile, when it
+    /// resolves) reads with no closed-loop flag also needs every closed-loop chain item to pass
+    /// ([`PhaseProfile::dashboard_closed_loop`](crate::phase::PhaseProfile::dashboard_closed_loop)),
+    /// as the phase does.
+    pub fn read_with(p: &crate::ledger::DashboardProfile, phase: Option<&crate::phase::PhaseProfile>, cpu: &Cpu) -> A9lReadings {
         use crate::ledger::read_ram;
         A9lReadings {
             rpm: read_ram(&p.rpm, cpu),
@@ -1617,7 +1643,7 @@ impl A9lReadings {
             spark_adv: read_ram(&p.spark_adv, cpu),
             pw_ms: read_ram(&p.pw_ms, cpu),
             lambse1: read_ram(&p.lambse1, cpu),
-            closed_loop: p.flag("closed_loop", cpu),
+            closed_loop: phase.and_then(|ph| ph.dashboard_closed_loop(p, cpu)).unwrap_or_else(|| p.flag("closed_loop", cpu)),
             load: read_ram(&p.load, cpu),
             lugtmr: p.lugtmr.read_raw(cpu) as u8,
         }
@@ -1627,6 +1653,26 @@ impl A9lReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mixture curve: unchanged on λ 0.5 to 1.6 and at the catch; past the catch the rich side
+    /// is continuous at λ 0.5 and falls to nothing at the rich burn limit.
+    #[test]
+    fn mixture_efficiency_burns_rich_charges_partly_once_running() {
+        for lam in [0.5, 0.7, 0.9, 1.2, 1.59] {
+            let want = (1.0 - 1.2 * (lam - 0.9f64).powi(2)).max(0.0);
+            assert_eq!((mixture_efficiency(lam, false), mixture_efficiency(lam, true)), (want, want), "λ {lam}");
+        }
+        for lam in [0.0, 0.29, 0.31, 0.45, 0.4999, 1.6, 2.0, 4.0] {
+            assert_eq!(mixture_efficiency(lam, false), 0.0, "λ {lam} at the catch");
+        }
+        let at_half = mixture_efficiency(0.5, true);
+        assert!((mixture_efficiency(0.5 - 1e-9, true) - at_half).abs() < 1e-6, "continuous at λ 0.5");
+        assert_eq!(mixture_efficiency(RICH_BURN_LIMIT, true), 0.0);
+        assert!((mixture_efficiency(0.4, true) - at_half / 2.0).abs() < 1e-12, "a straight line");
+        for lam in [0.0, 0.29, 1.6, 2.0] {
+            assert_eq!(mixture_efficiency(lam, true), 0.0, "λ {lam} running");
+        }
+    }
 
     /// Runs the engine alone (no strategy: a blank ROM that never runs) with only injector
     /// `inj` (from 0) pulsing 3 ms every step, on the dyno at 1500 RPM, under `ignition`.

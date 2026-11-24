@@ -178,7 +178,7 @@ row = 21
 section = "ranger"
 strategy_name = { v = "ANY1 [MS] | RANG [CT] | W2E1 [MC] (GUM0, HAG0 under 'kip0' [MC])", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow) and the dashboard (the module's own readings; closed loop read as the inverse of its open-loop flag, no sequential-fuel flag), and the engine plant: native EDIS-6 (type byte 4, SAW on HSO 5, 3 PIPs per revolution), two injector banks of three cylinders and ISC from HSO 8; on the dyno the fired advance is its spark word and follows its own spark table; on its own engine, the 4.0 OHV (its definition file's geometry and displacement, the module's own injector slopes), it starts, idles at about 750 rpm, closes the loop with lambda within 1 % of 1 and passes KOER given the goose; KOEO under the engine plant sends 226 (the EDIS key-on heartbeat is not taken as IDM); and the start phase from its own flags and closed-loop chain (open loop on its load windows). After a hot start ANY1, GUM0, HAG0 and NAP2 go from crank to warm-up and close the loop at about 20 s, and KIP0 at about 17 s, with no after-start phase, since no row of their startup tables is all zero; LAG0, M3Y and RAT1 show after-start until the loop closes at about 17 s", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every closed-loop chain item passing, no sequential-fuel flag; Target AFR from its own stoichiometric 14.64), and the engine plant: native EDIS-6 (type byte 4, SAW on HSO 5, 3 PIPs per revolution), two injector banks of three cylinders and ISC from HSO 8; on the dyno the fired advance is its spark word and follows its own spark table; on its own engine, the 4.0 OHV (its definition file's geometry and displacement, the module's own injector slopes), it starts, idles at about 750 rpm, closes the loop with lambda within 1 % of 1 and passes KOER given the goose; KOEO under the engine plant sends 226 (the EDIS key-on heartbeat is not taken as IDM); and the start phase from its own flags and closed-loop chain (open loop on its load windows). After a hot start ANY1, GUM0, HAG0 and NAP2 go from crank to warm-up and close the loop at about 20 s, and KIP0 at about 17 s, with no after-start phase, since no row of their startup tables is all zero; LAG0, M3Y and RAT1 show after-start until the loop closes at about 17 s", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.",
   "Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].",
@@ -1195,6 +1195,13 @@ reference = 1400
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 11.5: Re2.2 cleared when Ra6 is above scalar.undsp_on plus this (0x63F1-0x63FF; jc at 0x63F8): 2600 = 650 rpm; run crank_thresholds: still set at 640 rpm, clear at 670 and staying clear at 500"
 note      = "KIP0 = 2000; LAG0, M3Y, RAT1 = 1120."
+
+[scalar.stoich]
+name  = "Stoichiometric A/F"
+value = 14.64
+raw   = 4476
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 11.13: the immediate 0x117C (2^16/14.64) of `ml2w R40,117c` at 0x7ABF, then `divw R40,[R16+360]` and `ml2w R40,[R16+704]` (0x7AC3-0x7AD2): A9L's Sub21 4C68 base-fuel multiply with ANY1's RAM operands; the same bytes in every member"
 # ----------------------------------------------------------------------------------------- RAM
 # Addresses of short-indexed operands are sign-extended (ANY1.md section 8).
 
@@ -1379,7 +1386,7 @@ addr  = "0x0098"
 bit   = 2
 label = "FACT"
 src   = "research/05-hardware-io/edis-native/ANY1.md section 9.2: cleared at 0x7323 and set at 0x7386 when any closed-loop condition fails (A9L's Olflg chain, Ppctr = Pipnum at 0x735D); run closed_loop: 1 until about 20 s after a hot start, then 0 with per-bank lambda trims"
-note  = "Set means open loop; the dashboard's closed_loop reading and the phase's closed loop are this flag clear."
+note  = "Set means open loop. The strategy clears it at 0x7323 before its tests on every pass and sets it again at 0x7386 when one fails, so the flag alone reads clear between the two; the dashboard's closed_loop reading (\"!ram.olflg\") and the phase's closed loop are this flag clear with every [phase] chain item passing (ledger-format section 4.13)."
 
 [ram.load]
 name   = "Load"

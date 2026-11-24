@@ -1255,7 +1255,7 @@ impl RoutineHost for BenchHost {
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
+        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), self.phase_profile.as_ref(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
