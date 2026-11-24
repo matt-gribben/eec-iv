@@ -2174,10 +2174,11 @@ impl Session {
     }
 
     /// What [`crate::details`] builds bundles from: this session's machine, lookup record, code
-    /// map, identity and verified ledger.
+    /// map, identity and verified ledger, whose table and curve entries are left out when the
+    /// ledger withholds its definition from the image (F14).
     fn details_scope(&self) -> details::Scope<'_> {
         let (img, st) = (self.img(), self.st());
-        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, image: &img.name }
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, definition_withheld: img.definition_withheld, image: &img.name }
     }
 
     fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {

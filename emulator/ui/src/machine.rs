@@ -867,10 +867,11 @@ impl Machine {
 
     /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the
     /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
-    /// (not the display units of [`Machine::definition`]).
+    /// (not the display units of [`Machine::definition`]), without its table and curve entries
+    /// when it withholds its definition from this ROM.
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         let (Some(cpu), Some(rom), Some((code, identity))) = (self.cpu.as_ref(), self.rom.as_ref(), self.walk.as_ref()) else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
+        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, definition_withheld: self.definition_withheld, image: &rom.name };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 
@@ -2877,6 +2878,7 @@ pub(crate) mod tests {
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
     /// definition (their tables read raw), and the card's Definition row is off with "No
     /// definition for this ROM"; GUM0, whose axes are ANY1.bin's, has the definition and a tick.
+    /// The Copy bundle follows: GUM0's names the ledger's entry at 0xD0EE, the four's do not.
     #[test]
     fn a_differing_member_shows_no_definition() {
         for catch in ["KIP0", "LAG0", "M3Y", "RAT1", "GUM0"] {
@@ -2886,12 +2888,17 @@ pub(crate) mod tests {
             assert_eq!(m.found.state, LedgerState::Beside, "{catch}");
             let rows = crate::gates::identity_rows(&m);
             assert_eq!(rows[4].label, "Definition");
+            // The Copy bundle at a spark table the ledger defines (0xD0EE), before any run.
+            let copy = m.lookup_details(LookupKind::Table, 0xD0EE);
             if catch == "GUM0" {
                 assert!(m.definition.is_some() && !m.definition_withheld);
                 assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::gates::HAS, ""));
+                assert!(copy.unwrap().contains("- Ledger entry: table.spark_lom_sea,"));
             } else {
                 assert!(m.definition.is_none() && m.definition_withheld, "{catch}");
                 assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{catch}");
+                let e = copy.expect_err(catch);
+                assert!(e.ends_with("the ledger's definition is withheld from this image"), "{catch}: {e}");
             }
             // The other capabilities are the ledger's: Key cycle ticked.
             assert_eq!((rows[7].label, rows[7].value.as_str()), ("Key cycle", crate::gates::HAS), "{catch}");

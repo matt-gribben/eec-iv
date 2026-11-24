@@ -202,9 +202,11 @@ Every site below was re-found on f5d7b00 + 5ef6b77 with `git grep`.
     - `ledger_format.rs:384-418` builds its registries from temp text.
 
     Effect: only the catalogue tests change for ANY1's capabilities.
-23. **Definition consumers take `None`**: `info.definition`, `lookups`, `definition`,
-    `lookup_details` and `undefined` read `img.definition` as an `Option`. Effect: F14 needs no
-    consumer edit in the session.
+23. **Definition consumers take `None`**: `info.definition`, `lookups`, `definition` and
+    `undefined` read `img.definition` as an `Option`. `lookup_details` does not: `details::Scope`
+    is given the verified ledger (`session.rs` `details_scope`, `Machine::lookup_details`), so it
+    would name the ledger's entries on a withheld image. Effect: F14 needs no consumer edit in the
+    session except `lookup_details`, which gets the S1 exception below.
 24. **Ledger beside the ROM (`f5d7b00`, design `ledger-beside-rom.md`).**
     - Every member ROM moved to `research/09-calibrations/<strategy>/roms/` (`roms/MOVED.tsv` maps
       the old paths), and a member's `image` is relative to its ledger's folder (§4.2).
@@ -859,8 +861,15 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - The new and changed tests pass. `info.capabilities` and the card agree with what is served for
     all eight members.
   - `eec_iv_regression` is unchanged.
-  - `git diff --stat main` touches no `tables.rs` code (its doc comment only), `tests/tables_a9l.rs`
-    or `src/details.rs`.
+  - `git diff --stat main` touches no `tables.rs` code (its doc comment only) or
+    `tests/tables_a9l.rs`.
+  - **Exception (S1 review, D10):** `src/details.rs` changes so `lookup_details` follows F14.
+    `details::Scope` gains `definition_withheld`; when set, its table and curve entries are not
+    used (no entry, no `table.`/`function.` name, the generic template), RAM names stay, and a
+    refusal says the definition is withheld. The session's `details_scope` and
+    `Machine::lookup_details` pass the image's flag; `library.rs` passes `false`.
+    `tests/details_a9l.rs` changes only in its three `Scope` literals (`definition_withheld:
+    false`); its assertions are unchanged.
   - Shots 63-69 in both themes, read, with README rows.
 - **Rules.** R-pace, R-release (the signature run if it is regenerated; the shots after the suite),
   R-ui, R-shots, R-library, R-gate, R-regress (the catalogue tests change as stated), R-trace,

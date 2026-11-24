@@ -230,10 +230,10 @@ fn any1_key_cycle_keeps_kam() {
 
 /// F14: KIP0, LAG0, M3Y and RAT1 are verified to the ANY1 ledger (their member is named), but the
 /// definition side is the related search, which skips their own key, so they get no definition:
-/// `definition` gives its no-definition answer, `lookups` names no table, and `undefined` answers
-/// without one (`lookup_details` still reads the verified ledger's entry: it is given the ledger,
-/// not the definition); `info.capabilities` leaves `definition` out while the
-/// `ledger` response keeps the ledger's own list. ANY1.bin and the other three get the verified
+/// `definition` gives its no-definition answer, `lookups` names no table, `undefined` answers
+/// without one, and `lookup_details` at a spark table names no ledger table or curve (its entry,
+/// its argument sources, its template, which is pre-filled from the lookup record); `info.capabilities` leaves
+/// `definition` out while the `ledger` response keeps the ledger's own list. ANY1.bin and the other three get the verified
 /// definition. The `strategy` response marks exactly the four members.
 #[test]
 fn a_member_whose_definition_differs_gets_no_definition() {
@@ -262,6 +262,8 @@ fn a_member_whose_definition_differs_gets_no_definition() {
         let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str).unwrap().to_string();
         let l = s.ledger_value().unwrap();
         assert_eq!((l.get("key"), l.get("member")), (Some(&Value::Str(ANY1.into())), Some(&Value::Str(member_id(catch)))), "{catch}");
+        // A PIP at 1500 RPM, 3 per revolution, so the part-throttle spark tables are read.
+        s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(3) }).unwrap();
         s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
         let lookups = s.execute(Command::Lookups).unwrap();
         let tables = lookups.get("tables").and_then(Value::as_list).unwrap().to_vec();
@@ -283,7 +285,22 @@ fn a_member_whose_definition_differs_gets_no_definition() {
         }
         // The other definition consumers take the missing definition without a panic.
         s.execute(Command::Undefined { details: true }).unwrap();
-        let _ = s.execute(Command::LookupDetails { addr: SPARK[1], kind: None });
+        let ld = s.execute(Command::LookupDetails { addr: SPARK[1], kind: None }).unwrap_or_else(|e| panic!("{catch}: lookup_details: {e}"));
+        let (entry, text, template) = (ld.get("entry"), ld.get("text").and_then(Value::as_str).unwrap(), ld.get("template").and_then(Value::as_str).unwrap());
+        // The ANY1 ledger's tables and curves the bundle names, as `table.<id>` or `function.<id>`.
+        let words = text.replace(['\n', '[', ']', ',', '"', '(', ')'], " ");
+        let l = any1(reg);
+        let ids = l.tables.iter().map(|t| format!("table.{}", t.id)).chain(l.functions.iter().map(|f| format!("function.{}", f.id)));
+        let named: Vec<String> = ids.filter(|r| words.split_whitespace().any(|w| w == r)).collect();
+        if differs {
+            assert_eq!((entry, ld.get("name")), (Some(&Value::Null), Some(&Value::Null)), "{catch}: lookup_details names no entry");
+            assert!(template.starts_with("# Pre-filled from the lookup record"), "{catch}: the generic template\n{template}");
+            assert!(named.is_empty(), "{catch}: no ledger table or curve named: {named:?}\n{text}");
+        } else {
+            assert_eq!(entry, Some(&Value::Str("table.spark_lom_sea".into())), "{catch}");
+            assert!(template.starts_with("# The ledger's entry, as loaded.\n[table.spark_lom_sea]"), "{catch}\n{template}");
+            assert!(named.iter().any(|r| r == "table.spark_lom_sea"), "{catch}: {named:?}");
+        }
         // Capabilities other than the definition still apply.
         assert!(s.execute(Command::KeyCycle).is_ok(), "{catch}: key_cycle");
     }
